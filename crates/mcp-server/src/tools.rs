@@ -26,51 +26,7 @@ impl Toolbox {
     }
 
     pub fn descriptors(&self) -> Value {
-        json!([
-            {
-                "name": "get_ui_tree",
-                "description": "Snapshot the AT-SPI accessibility tree of the current desktop. Returns a structural JSON node graph — no pixels.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "max_depth": { "type": "integer", "minimum": 1, "default": 8 }
-                    }
-                }
-            },
-            {
-                "name": "find_elements",
-                "description": "Look up nodes by name (and optional role) in the accessibility tree.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["name"],
-                    "properties": {
-                        "name": { "type": "string" },
-                        "role": { "type": "string" }
-                    }
-                }
-            },
-            {
-                "name": "click_element",
-                "description": "Click the center of an AT-SPI node identified by id. Synthesizes a real input event via /dev/uinput.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["id"],
-                    "properties": {
-                        "id": { "type": "string" },
-                        "button": { "type": "string", "enum": ["left", "right", "middle"], "default": "left" }
-                    }
-                }
-            },
-            {
-                "name": "type_text",
-                "description": "Type a UTF-8 string into the focused element via synthesized keyboard events.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["text"],
-                    "properties": { "text": { "type": "string" } }
-                }
-            }
-        ])
+        descriptors()
     }
 
     pub async fn call(&self, params: Value) -> Result<Value> {
@@ -131,5 +87,82 @@ impl Toolbox {
         let mut kb = self.keyboard.lock().await;
         kb.type_text(text)?;
         Ok(json!({ "typed_chars": text.chars().count() }))
+    }
+}
+
+pub fn descriptors() -> Value {
+    json!([
+        {
+            "name": "get_ui_tree",
+            "description": "Snapshot the AT-SPI accessibility tree of the current desktop. Returns a structural JSON node graph — no pixels.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "max_depth": { "type": "integer", "minimum": 1, "default": 8 }
+                }
+            }
+        },
+        {
+            "name": "find_elements",
+            "description": "Look up nodes by name (and optional role) in the accessibility tree.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                    "name": { "type": "string" },
+                    "role": { "type": "string" }
+                }
+            }
+        },
+        {
+            "name": "click_element",
+            "description": "Click the center of an AT-SPI node identified by id. Synthesizes a real input event via /dev/uinput.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                    "id": { "type": "string" },
+                    "button": { "type": "string", "enum": ["left", "right", "middle"], "default": "left" }
+                }
+            }
+        },
+        {
+            "name": "type_text",
+            "description": "Type a UTF-8 string into the focused element via synthesized keyboard events.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["text"],
+                "properties": { "text": { "type": "string" } }
+            }
+        }
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn descriptors_lists_four_tools_with_required_fields() {
+        let v = descriptors();
+        let arr = v.as_array().expect("descriptors is array");
+        assert_eq!(arr.len(), 4);
+
+        let mut names: Vec<&str> = arr.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        names.sort();
+        assert_eq!(names, ["click_element", "find_elements", "get_ui_tree", "type_text"]);
+
+        for tool in arr {
+            assert!(tool["description"].as_str().is_some(), "missing description");
+            assert_eq!(tool["inputSchema"]["type"], "object");
+        }
+    }
+
+    #[test]
+    fn click_element_schema_requires_id() {
+        let v = descriptors();
+        let click = v.as_array().unwrap().iter().find(|t| t["name"] == "click_element").unwrap();
+        let req = click["inputSchema"]["required"].as_array().unwrap();
+        assert!(req.iter().any(|r| r == "id"));
     }
 }

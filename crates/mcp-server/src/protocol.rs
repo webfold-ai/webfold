@@ -110,3 +110,44 @@ impl Server {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn request_parses_with_explicit_params() {
+        let line = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}"#;
+        let req: Request = serde_json::from_str(line).unwrap();
+        assert_eq!(req.jsonrpc, "2.0");
+        assert_eq!(req.method, "tools/list");
+        assert_eq!(req.id, Some(json!(1)));
+    }
+
+    #[test]
+    fn request_treats_missing_params_as_null() {
+        let line = r#"{"jsonrpc":"2.0","id":"abc","method":"ping"}"#;
+        let req: Request = serde_json::from_str(line).unwrap();
+        assert!(req.params.is_null());
+    }
+
+    #[test]
+    fn notification_has_no_id() {
+        let line = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
+        let req: Request = serde_json::from_str(line).unwrap();
+        assert!(req.id.is_none());
+    }
+
+    #[test]
+    fn response_omits_error_when_result_present() {
+        let r = Response {
+            jsonrpc: "2.0",
+            id: json!(1),
+            result: Some(json!({"ok": true})),
+            error: None,
+        };
+        let s = serde_json::to_string(&r).unwrap();
+        assert!(s.contains("\"result\""));
+        assert!(!s.contains("\"error\""));
+    }
+}

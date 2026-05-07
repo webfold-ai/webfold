@@ -52,6 +52,41 @@ target/release/atspi-kbm-mcp
 It speaks newline-delimited JSON-RPC on stdin/stdout. Wire it into Claude
 Code, OpenCode, or any MCP-aware client as a stdio MCP server.
 
+## Testing
+
+Three layers, separated by which system facilities they need.
+
+### Unit (`make test`)
+
+Pure-Rust assertions on `UiNode`/`Bounds`/`NodeRef`, JSON-RPC framing, and
+the static MCP tool schema. No bus, no display, no `/dev/uinput`. Runs in
+any CI.
+
+### Containerized smoke (`make smoke-alpine` / `make smoke-debian`)
+
+Spins up Xvfb + a session D-Bus + a `gtk4-demo` fixture inside a container,
+launches the MCP server, pipes `initialize` and `tools/list` through it,
+and asserts the responses. Verifies that the binary boots end-to-end against
+the AT-SPI bus stack on each distro.
+
+| target            | base image          | idle RSS  |
+| ----------------- | ------------------- | --------- |
+| `smoke-alpine`    | `alpine:3.20`       | ~150 MB   |
+| `smoke-debian`    | `debian:bookworm-slim` | ~600 MB |
+
+### Interactive (`make shell-alpine` / `make shell-debian`)
+
+Same image, but drops you into a shell with the bus and fixture already
+running. Useful for poking the AT-SPI tree manually with `accerciser` or
+`busctl --user call org.a11y.atspi.Registry ...`, then re-running the
+binary by hand.
+
+### Why never on the host?
+
+`/dev/uinput` synthesizes real input events — a runaway test will fight
+your cursor and accept dialogs you didn't see. Always run integration
+tests in a container or VM.
+
 ## Status
 
 Scaffold only. Tree-walk and uinput synthesis are stubbed pending

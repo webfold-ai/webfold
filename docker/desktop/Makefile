@@ -1,0 +1,44 @@
+.PHONY: check test fmt clippy \
+        docker-alpine docker-debian \
+        smoke-alpine smoke-debian \
+        shell-alpine shell-debian \
+        clean
+
+check:
+	cargo check --workspace --all-targets
+
+test:
+	cargo test --workspace
+
+fmt:
+	cargo fmt --all
+
+clippy:
+	cargo clippy --workspace --all-targets -- -D warnings
+
+docker-alpine:
+	docker build -f docker/Dockerfile.alpine -t atspi-kbm:alpine .
+
+docker-debian:
+	docker build -f docker/Dockerfile.debian -t atspi-kbm:debian .
+
+# Smoke tests do not need /dev/uinput because the binary's input synthesis is
+# stubbed; only AT-SPI bus connection and JSON-RPC framing are exercised here.
+smoke-alpine: docker-alpine
+	docker run --rm atspi-kbm:alpine
+
+smoke-debian: docker-debian
+	docker run --rm atspi-kbm:debian
+
+# Interactive shells with the test environment already booted (Xvfb, dbus,
+# fixture app). Useful for poking at AT-SPI manually with `accerciser` or
+# `busctl --user`.
+shell-alpine: docker-alpine
+	docker run --rm -it atspi-kbm:alpine /bin/bash
+
+shell-debian: docker-debian
+	docker run --rm -it atspi-kbm:debian /bin/bash
+
+clean:
+	cargo clean
+	docker image rm -f atspi-kbm:alpine atspi-kbm:debian 2>/dev/null || true
