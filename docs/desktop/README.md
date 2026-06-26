@@ -1,5 +1,7 @@
 # AT-SPI2-kbm-agents
 
+![AT-SPI2-cua social preview](assets/social-card.png)
+
 Structural computer-use bindings for Linux/GNOME agents. No screenshots, no
 vision-language pixel-guessing — perception comes from the AT-SPI2
 accessibility bus and action goes through the kernel via `/dev/uinput`, so it
