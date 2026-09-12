@@ -1,0 +1,1833 @@
+//! webfold-mcp — stdio MCP boundary for the full Webfold web stack.
+//!
+//! The MCP surface is a control plane over Webfold. It calls native library seams where they are
+//! exposed, and shells only for long-lived services or CLI-only batch/WARC surfaces.
+
+use serde_json::{json, Value};
+use std::hash::{Hash, Hasher};
+use std::io::{self, BufRead, Write};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use webfold::fetch::{FetchBackend, FetchOptions};
+use webfold::social::Channel;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAX_INLINE_BYTES: usize = 256 * 1024;
+
+static SERVICES: OnceLock<Mutex<Vec<ManagedService>>> = OnceLock::new();
+static RATE_LIMITS: OnceLock<Mutex<Vec<(String, u128)>>> = OnceLock::new();
+
+struct ManagedService {
+    id: String,
+    kind: String,
+    endpoint: String,
+    child: std::process::Child,
+}
+
+fn main() {
+    let stdin = io::stdin();
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else {
+            break;
+        };
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let msg: Value = match serde_json::from_str(line) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        handle(msg);
+    }
+}
+
+fn handle(msg: Value) {
+    let id = msg.get("id").cloned().unwrap_or(Value::Null);
+    let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
+    match method {
+        "initialize" => respond(
+            id,
+            json!({
+                "protocolVersion": "2025-03-26",
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "webfold-mcp", "version": VERSION }
+            }),
+        ),
+        "notifications/initialized" => {}
+        "tools/list" => respond(id, json!({ "tools": tools() })),
+        "tools/call" => {
+            let params = msg.get("params").unwrap_or(&Value::Null);
+            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            let args = params.get("arguments").unwrap_or(&Value::Null);
+            match call_tool(name, args) {
+                Ok(text) => respond(id, json!({ "content": [{ "type": "text", "text": text }] })),
+                Err(e) => error(id, -32000, &e),
+            }
+        }
+        _ => error(id, -32601, &format!("method not found: {method}")),
+    }
+}
+
+fn tools() -> Value {
+    json!([
+        tool("webfold_fetch", "Fetch a URL with Webfold and return markdown, raw HTML, or links.", json!({
+            "url": string_schema(),
+            "dump": { "type": "string", "enum": ["markdown", "text", "html", "original", "links"], "default": "markdown" },
+            "timeout_seconds": int_schema(1, 300, 30),
+            "json": { "type": "boolean", "default": false }
+        }), &["url"]),
+        tool("webfold_fetch_json", "Fetch through Webfold's native backend and return structured metadata plus markdown/links.", json!({
+            "url": string_schema(),
+            "timeout_seconds": int_schema(1, 300, 30),
+            "user_agent": string_schema(),
+            "proxy": string_schema(),
+            "follow_redirects": { "type": "boolean", "default": true },
+            "max_redirects": int_schema(0, 50, 10),
+            "include_html": { "type": "boolean", "default": false }
+        }), &["url"]),
+        tool("webfold_harness_fetch", "Policy fetch for harnesses: cache, retry, robots check, rate limit, fallback, confidence.", json!({
+            "url": string_schema(),
+            "timeout_seconds": int_schema(1, 300, 30),
+            "retries": int_schema(0, 10, 2),
+            "cache": { "type": "boolean", "default": true },
+            "cache_ttl_seconds": int_schema(0, 2592000, 86400),
+            "respect_robots": { "type": "boolean", "default": true },
+            "rate_limit_ms": int_schema(0, 60000, 250),
+            "fallback_headless": { "type": "boolean", "default": true },
+            "proxy": string_schema()
+        }), &["url"]),
+        tool("webfold_scrape", "Scrape a URL or local HTML file with Webfold and return clean markdown or chunks.", json!({
+            "url": string_schema(),
+            "chunk_chars": int_schema(256, 1000000, 4096),
+            "jsonl": { "type": "boolean", "default": false }
+        }), &["url"]),
+        tool("webfold_search", "Search through Webfold's subsumed search adapters. Defaults to the universal web adapter.", json!({
+            "query": string_schema(),
+            "platform": { "type": "string", "default": "web" },
+            "timeout_seconds": int_schema(1, 300, 60)
+        }), &["query"]),
+        tool("webfold_search_json", "Search through Webfold's subsumed adapters and return normalized result rows.", json!({
+            "query": string_schema(),
+            "platform": { "type": "string", "default": "web" },
+            "timeout_seconds": int_schema(1, 300, 60)
+        }), &["query"]),
+        tool("webfold_index_search", "Crawl from a seed URL, build the local Webfold index, and search it.", json!({
+            "seed_url": string_schema(),
+            "query": string_schema(),
+            "max_pages": int_schema(1, 10000, 50),
+            "depth": int_schema(0, 20, 2),
+            "top": int_schema(1, 1000, 10),
+            "timeout_seconds": int_schema(1, 1800, 300)
+        }), &["seed_url", "query"]),
+        tool("webfold_index_crawl", "Crawl from a seed URL and serialize the extracted local Webfold index as JSONL.", json!({
+            "seed_url": string_schema(),
+            "max_pages": int_schema(1, 10000, 50),
+            "depth": int_schema(0, 20, 2),
+            "out": string_schema(),
+            "timeout_seconds": int_schema(1, 1800, 300)
+        }), &["seed_url"]),
+        tool("webfold_index_map", "Map same-origin URLs from a seed URL with Webfold's crawl index.", json!({
+            "seed_url": string_schema(),
+            "max_pages": int_schema(1, 10000, 50),
+            "timeout_seconds": int_schema(1, 1800, 300)
+        }), &["seed_url"]),
+        tool("webfold_index_file_search", "Search a serialized Webfold index JSONL artifact without recrawling.", json!({
+            "path": string_schema(),
+            "query": string_schema(),
+            "top": int_schema(1, 1000, 10)
+        }), &["path", "query"]),
+        tool("webfold_index_update", "Crawl and merge extracted pages into a deduped persistent Webfold index JSONL artifact.", json!({
+            "path": string_schema(),
+            "seed_url": string_schema(),
+            "max_pages": int_schema(1, 10000, 50),
+            "depth": int_schema(0, 20, 2),
+            "timeout_seconds": int_schema(1, 1800, 300)
+        }), &["path", "seed_url"]),
+        tool("webfold_index_stats", "Inspect a persistent Webfold index JSONL artifact.", json!({
+            "path": string_schema()
+        }), &["path"]),
+        tool("webfold_index_prune", "Compact a persistent Webfold index JSONL artifact by URL and optional age.", json!({
+            "path": string_schema(),
+            "max_age_seconds": int_schema(0, 315360000, 0)
+        }), &["path"]),
+        tool("webfold_crawl", "Crawl a URL or HTML directory, fold shared chrome once, and optionally emit page markdown.", json!({
+            "target": string_schema(),
+            "max_pages": int_schema(1, 1000000, 50),
+            "min_pages": int_schema(1, 1000000, 2),
+            "chunk_chars": int_schema(256, 1000000, 4096),
+            "jsonl": { "type": "boolean", "default": false },
+            "emit": { "type": "boolean", "default": true },
+            "timeout_seconds": int_schema(1, 1800, 300)
+        }), &["target"]),
+        tool("webfold_links", "Fetch a URL with Webfold and return extracted links.", json!({
+            "url": string_schema(),
+            "timeout_seconds": int_schema(1, 300, 30)
+        }), &["url"]),
+        tool("webfold_chunk", "Convert HTML, markdown, text, PDF, or URL input to markdown chunks.", json!({
+            "source": string_schema(),
+            "size": int_schema(256, 1000000, 4096),
+            "jsonl": { "type": "boolean", "default": true },
+            "timeout_seconds": int_schema(1, 600, 120)
+        }), &["source"]),
+        tool("webfold_pdf", "Convert a PDF to clean markdown or chunks through Webfold/pdffold.", json!({
+            "path": string_schema(),
+            "chunk_chars": int_schema(256, 1000000, 4096),
+            "timeout_seconds": int_schema(1, 600, 120)
+        }), &["path"]),
+        tool("webfold_warc", "Run Webfold WARC extraction benchmark/summary on a WARC or WARC.GZ stream.", json!({
+            "path": string_schema(),
+            "limit": int_schema(1, 100000000, 1000000),
+            "threads": int_schema(1, 256, 1),
+            "timeout_seconds": int_schema(1, 86400, 3600)
+        }), &["path"]),
+        tool("webfold_warc_dump", "Dump response HTML pages from a WARC.GZ into a directory for identical-corpus comparisons.", json!({
+            "path": string_schema(),
+            "outdir": string_schema(),
+            "max_pages": int_schema(1, 1000000, 2000),
+            "timeout_seconds": int_schema(1, 86400, 3600)
+        }), &["path", "outdir"]),
+        tool("webfold_batch", "Run Webfold batch extraction over an HTML directory.", json!({
+            "dir": string_schema(),
+            "timeout_seconds": int_schema(1, 86400, 3600)
+        }), &["dir"]),
+        tool("webfold_headless", "Navigate with Webfold headless mode using stealth and optional proxy.", json!({
+            "url": string_schema(),
+            "stealth": { "type": "boolean", "default": true },
+            "proxy": string_schema(),
+            "timeout_seconds": int_schema(1, 600, 120)
+        }), &["url"]),
+        tool("webfold_social_platforms", "List Webfold's subsumed social/search platform registry.", json!({}), &[]),
+        tool("webfold_social_read", "Read posts/content from a URL through Webfold's routed social scraper.", json!({
+            "url": string_schema(),
+            "timeout_seconds": int_schema(1, 300, 60)
+        }), &["url"]),
+        tool("webfold_social_search", "Search a named Webfold social/search platform.", json!({
+            "platform": string_schema(),
+            "query": string_schema(),
+            "timeout_seconds": int_schema(1, 300, 60)
+        }), &["platform", "query"]),
+        tool("webfold_social_crawl", "Crawl a routed social graph from a start URL.", json!({
+            "url": string_schema(),
+            "max": int_schema(1, 10000, 10),
+            "timeout_seconds": int_schema(1, 1800, 300)
+        }), &["url"]),
+        tool("webfold_cdp_start", "Start Webfold's CDP server and return its WebSocket endpoint.", json!({
+            "port": int_schema(1, 65535, 9222),
+            "stealth": { "type": "boolean", "default": true }
+        }), &[]),
+        tool("webfold_proxy_start", "Start Webfold's intercepting HTTP/HTTPS proxy.", json!({
+            "port": int_schema(1, 65535, 8080)
+        }), &[]),
+        tool("webfold_flaresolverr_start", "Start Webfold's FlareSolverr-compatible service for Cloudflare-shaped flows.", json!({
+            "host": { "type": "string", "default": "127.0.0.1" },
+            "port": int_schema(1, 65535, 8191),
+            "prometheus": { "type": "boolean", "default": false }
+        }), &[]),
+        tool("webfold_service_status", "List MCP-managed Webfold CDP/proxy/FlareSolverr services and process status.", json!({}), &[]),
+        tool("webfold_service_stop", "Stop a service started by this Webfold MCP process.", json!({
+            "id": string_schema()
+        }), &["id"])
+    ])
+}
+
+fn call_tool(name: &str, args: &Value) -> Result<String, String> {
+    match name {
+        "webfold_fetch" => {
+            let url = required(args, "url")?;
+            let dump_raw = opt_str(args, "dump").unwrap_or("markdown");
+            let dump = if dump_raw == "text" {
+                "markdown"
+            } else {
+                dump_raw
+            };
+            let timeout = opt_u64(args, "timeout_seconds").unwrap_or(30);
+            let out = fetch_dump(url, dump, timeout)?;
+            if opt_bool(args, "json").unwrap_or(false) {
+                Ok(pack_json(
+                    "webfold_fetch",
+                    &ToolOutput {
+                        stdout: out,
+                        stderr: String::new(),
+                    },
+                ))
+            } else {
+                Ok(out)
+            }
+        }
+        "webfold_fetch_json" => fetch_json(args),
+        "webfold_harness_fetch" => harness_fetch(args),
+        "webfold_scrape" => {
+            let source = required(args, "url")?;
+            let timeout = opt_u64(args, "timeout_seconds").unwrap_or(30);
+            let markdown = markdown_source(source, timeout)?;
+            if opt_bool(args, "jsonl").unwrap_or(false) {
+                let chunk_chars = opt_u64(args, "chunk_chars").unwrap_or(4096) as usize;
+                return Ok(markdown_chunks_jsonl(source, &markdown, chunk_chars));
+            }
+            Ok(markdown)
+        }
+        "webfold_search" => {
+            let query = required(args, "query")?;
+            let platform = opt_str(args, "platform").unwrap_or("web");
+            let timeout = opt_u64(args, "timeout_seconds").unwrap_or(60);
+            let text = search_text(platform, query, timeout)?;
+            Ok(pack_json(
+                "webfold_search",
+                &ToolOutput {
+                    stdout: text,
+                    stderr: String::new(),
+                },
+            ))
+        }
+        "webfold_search_json" => search_json(args),
+        "webfold_index_search" => index_search(args),
+        "webfold_index_crawl" => index_crawl(args),
+        "webfold_index_map" => index_map(args),
+        "webfold_index_file_search" => index_file_search(args),
+        "webfold_index_update" => index_update(args),
+        "webfold_index_stats" => index_stats(args),
+        "webfold_index_prune" => index_prune(args),
+        "webfold_crawl" => {
+            let target = required(args, "target")?;
+            let max = opt_u64(args, "max_pages").unwrap_or(50).to_string();
+            let min = opt_u64(args, "min_pages").unwrap_or(2).to_string();
+            let timeout = opt_u64(args, "timeout_seconds").unwrap_or(300);
+            let mut argv = vec![
+                "crawl".to_string(),
+                target.to_string(),
+                "--max".into(),
+                max,
+                "--min".into(),
+                min,
+            ];
+            if let Some(n) = opt_u64(args, "chunk_chars") {
+                argv.push("--chunk".into());
+                argv.push(n.to_string());
+            }
+            if opt_bool(args, "jsonl").unwrap_or(false) {
+                argv.push("--jsonl".into());
+            }
+            let out = run_owned_with_emit(argv, timeout, opt_bool(args, "emit").unwrap_or(true))?;
+            Ok(pack_json("webfold_crawl", &out))
+        }
+        "webfold_links" => {
+            required(args, "url")?;
+            let mut fetch_args = args.clone();
+            fetch_args["include_html"] = json!(false);
+            let parsed: Value = serde_json::from_str(&fetch_json(&fetch_args)?)
+                .map_err(|e| format!("fetch links json: {e}"))?;
+            let links = parsed
+                .get("links")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            Ok(links
+                .iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join("\n"))
+        }
+        "webfold_chunk" => {
+            let src = required(args, "source")?;
+            let timeout = opt_u64(args, "timeout_seconds").unwrap_or(120);
+            let size = opt_u64(args, "size").unwrap_or(4096) as usize;
+            let markdown = markdown_source(src, timeout)?;
+            if opt_bool(args, "jsonl").unwrap_or(true) {
+                Ok(markdown_chunks_jsonl(src, &markdown, size))
+            } else {
+                Ok(markdown_chunks_text(src, &markdown, size))
+            }
+        }
+        "webfold_pdf" => {
+            let path = required(args, "path")?;
+            let timeout = opt_u64(args, "timeout_seconds").unwrap_or(120);
+            let mut argv = vec!["pdf".to_string(), path.to_string()];
+            if let Some(n) = opt_u64(args, "chunk_chars") {
+                argv.push("--chunk".into());
+                argv.push(n.to_string());
+            }
+            Ok(run_owned(argv, timeout)?.stdout)
+        }
+        "webfold_warc" => {
+            let path = required(args, "path")?;
+            let timeout = opt_u64(args, "timeout_seconds").unwrap_or(3600);
+            let threads = opt_u64(args, "threads").unwrap_or(1);
+            let limit = opt_u64(args, "limit").unwrap_or(1_000_000).to_string();
+            let out = if threads > 1 {
+                run_webfold(
+                    &["warc", path, "--threads", &threads.to_string()],
+                    timeout,
+                    false,
+                )?
+            } else {
+                run_webfold(&["warc", path, "--max", &limit], timeout, false)?
+            };
+            Ok(pack_json("webfold_warc", &out))
+        }
+        "webfold_warc_dump" => {
+            let path = required(args, "path")?;
+            let outdir = required(args, "outdir")?;
+            let max = opt_u64(args, "max_pages").unwrap_or(2000).to_string();
+            let timeout = opt_u64(args, "timeout_seconds").unwrap_or(3600);
+            let out = run_webfold(&["dump", path, outdir, "--max", &max], timeout, false)?;
+            Ok(pack_json("webfold_warc_dump", &out))
+        }
+        "webfold_batch" => {
+            let dir = required(args, "dir")?;
+            let timeout = opt_u64(args, "timeout_seconds").unwrap_or(3600);
+            let out = run_webfold(&["batch", dir], timeout, false)?;
+            Ok(pack_json("webfold_batch", &out))
+        }
+        "webfold_headless" => {
+            let url = required(args, "url")?;
+            let stealth = opt_bool(args, "stealth").unwrap_or(true);
+            let proxy = opt_str(args, "proxy").filter(|p| !p.is_empty());
+            Ok(headless_markdown(url, stealth, proxy)?)
+        }
+        "webfold_social_platforms" => Ok(social_platforms_json()),
+        "webfold_social_read" => {
+            let url = required(args, "url")?;
+            let mut scraper = webfold::social::Scraper::new();
+            let posts = scraper.read(url);
+            Ok(json!({
+                "kind": "webfold_social_read",
+                "url": url,
+                "results": normalized_post_rows(url, &posts)
+            })
+            .to_string())
+        }
+        "webfold_social_search" => {
+            let platform = required(args, "platform")?;
+            let query = required(args, "query")?;
+            let mut scraper = webfold::social::Scraper::new();
+            let posts = scraper.search(platform, query);
+            Ok(json!({
+                "kind": "webfold_social_search",
+                "platform": platform,
+                "query": query,
+                "results": normalized_post_rows(platform, &posts)
+            })
+            .to_string())
+        }
+        "webfold_social_crawl" => {
+            let url = required(args, "url")?;
+            let max = opt_u64(args, "max").unwrap_or(10) as usize;
+            let mut scraper = webfold::social::Scraper::new();
+            let posts = webfold::social::crawl(&mut scraper, url, max);
+            Ok(json!({
+                "kind": "webfold_social_crawl",
+                "url": url,
+                "max": max,
+                "results": normalized_post_rows(url, &posts)
+            })
+            .to_string())
+        }
+        "webfold_cdp_start" => {
+            let port = opt_u64(args, "port").unwrap_or(9222).to_string();
+            let mut argv = vec!["headless".to_string(), "serve".to_string(), port.clone()];
+            if opt_bool(args, "stealth").unwrap_or(true) {
+                argv.push("--stealth".into());
+            }
+            let endpoint = format!("ws://127.0.0.1:{port}");
+            let id = spawn_service("cdp", endpoint.as_str(), webfold_bin(), argv, &[])?;
+            Ok(
+                json!({ "id": id, "endpoint": endpoint, "command": "webfold headless serve" })
+                    .to_string(),
+            )
+        }
+        "webfold_proxy_start" => {
+            let port = opt_u64(args, "port").unwrap_or(8080).to_string();
+            let endpoint = format!("http://127.0.0.1:{port}");
+            let id = spawn_service(
+                "proxy",
+                endpoint.as_str(),
+                webfold_bin(),
+                vec!["proxy".into(), port.clone()],
+                &[],
+            )?;
+            Ok(json!({ "id": id, "endpoint": endpoint, "command": "webfold proxy" }).to_string())
+        }
+        "webfold_flaresolverr_start" => {
+            let host = opt_str(args, "host").unwrap_or("127.0.0.1");
+            let port = opt_u64(args, "port").unwrap_or(8191).to_string();
+            let prometheus = if opt_bool(args, "prometheus").unwrap_or(false) {
+                "1"
+            } else {
+                "0"
+            };
+            let endpoint = format!("http://{host}:{port}/v1");
+            let id = spawn_service(
+                "flaresolverr",
+                endpoint.as_str(),
+                flaresolverr_bin(),
+                Vec::new(),
+                &[
+                    ("HOST", host),
+                    ("PORT", &port),
+                    ("PROMETHEUS_ENABLED", prometheus),
+                ],
+            )?;
+            Ok(json!({ "id": id, "endpoint": endpoint, "health": format!("http://{host}:{port}/health"), "command": "flaresolverr" }).to_string())
+        }
+        "webfold_service_status" => service_status(),
+        "webfold_service_stop" => service_stop(args),
+        _ => Err(format!("unknown tool: {name}")),
+    }
+}
+
+fn fetch_json(args: &Value) -> Result<String, String> {
+    let url = required(args, "url")?;
+    let timeout = opt_u64(args, "timeout_seconds").unwrap_or(30);
+    let opts = FetchOptions {
+        user_agent: opt_str(args, "user_agent").map(str::to_string),
+        proxy: opt_str(args, "proxy")
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+        follow_redirects: opt_bool(args, "follow_redirects").unwrap_or(true),
+        max_redirects: opt_u64(args, "max_redirects").unwrap_or(10) as u32,
+        timeout_ms: timeout.saturating_mul(1000),
+        rate_limit_ms: 0,
+        extra_headers: None,
+    };
+    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
+    let started = std::time::Instant::now();
+    let resp = rt.block_on(async {
+        let fetcher = webfold::fetch::native::NativeFetcher::new();
+        fetcher.fetch(url, &opts).await
+    })?;
+    let elapsed_ms = started.elapsed().as_millis();
+    let html = String::from_utf8_lossy(&resp.body).into_owned();
+    let blocks = webfold::to_blocks(&html, url);
+    let (markdown, kept, dropped) = webfold::render(&blocks, None, 1);
+    let links = webfold::links(&blocks);
+    let content_type = header_value(&resp.headers, "content-type");
+    let title = title_from_html_or_markdown(&html, &markdown);
+    let mut out = json!({
+        "url": url,
+        "final_url": url,
+        "status": resp.status,
+        "content_type": content_type,
+        "headers": resp.headers,
+        "bytes": resp.body.len(),
+        "elapsed_ms": elapsed_ms,
+        "title": title,
+        "markdown": markdown,
+        "links": links,
+        "blocks": { "total": blocks.len(), "kept": kept, "dropped": dropped },
+        "confidence": confidence(&markdown, resp.status),
+    });
+    if opt_bool(args, "include_html").unwrap_or(false) {
+        out["html"] = json!(html);
+    }
+    Ok(pack_value("webfold_fetch_json", out))
+}
+
+fn harness_fetch(args: &Value) -> Result<String, String> {
+    let url = required(args, "url")?;
+    let cache_enabled = opt_bool(args, "cache").unwrap_or(true);
+    let ttl = opt_u64(args, "cache_ttl_seconds").unwrap_or(86400);
+    if cache_enabled {
+        if let Some(cached) = read_cache(url, ttl) {
+            return Ok(cached);
+        }
+    }
+
+    let respect_robots = opt_bool(args, "respect_robots").unwrap_or(true);
+    let rate_limit_ms = opt_u64(args, "rate_limit_ms").unwrap_or(250);
+
+    if respect_robots && !robots_allows(url)? {
+        return Ok(json!({
+            "url": url,
+            "policy": {
+                "cache": cache_enabled,
+                "robots": true,
+                "robots_status": "disallowed",
+                "rate_limit_ms": rate_limit_ms,
+                "fallback": "none"
+            },
+            "result": {
+                "url": url,
+                "status": 0,
+                "confidence": 0.0,
+                "markdown": ""
+            }
+        })
+        .to_string());
+    }
+
+    rate_limit(url, rate_limit_ms);
+
+    let retries = opt_u64(args, "retries").unwrap_or(2);
+    let fallback_headless = opt_bool(args, "fallback_headless").unwrap_or(true);
+    let mut last = String::new();
+    for attempt in 0..=retries {
+        let mut fetch_args = args.clone();
+        fetch_args["include_html"] = json!(false);
+        match fetch_json(&fetch_args) {
+            Ok(text) => {
+                let parsed: Value =
+                    serde_json::from_str(&text).unwrap_or_else(|_| json!({ "raw": text }));
+                let conf = parsed
+                    .get("confidence")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                if conf >= 0.35 || (attempt == retries && !fallback_headless) {
+                    let packed = json!({
+                        "policy": {
+                            "cache": cache_enabled,
+                            "robots": respect_robots,
+                            "robots_status": if respect_robots { "allowed" } else { "not_checked" },
+                            "rate_limit_ms": rate_limit_ms,
+                            "attempts": attempt + 1,
+                            "fallback": "native"
+                        },
+                        "result": parsed
+                    })
+                    .to_string();
+                    if cache_enabled {
+                        write_cache(url, &packed);
+                    }
+                    return Ok(packed);
+                }
+                last = text;
+            }
+            Err(e) => last = e,
+        }
+        std::thread::sleep(Duration::from_millis(200 * (attempt + 1)));
+    }
+
+    if fallback_headless {
+        let url = required(args, "url")?;
+        let markdown =
+            headless_markdown(url, true, opt_str(args, "proxy").filter(|p| !p.is_empty()))?;
+        let conf = confidence(&markdown, 200);
+        let packed = json!({
+            "policy": {
+                "cache": cache_enabled,
+                "robots": respect_robots,
+                "robots_status": if respect_robots { "allowed" } else { "not_checked" },
+                "rate_limit_ms": rate_limit_ms,
+                "fallback": "headless"
+            },
+            "result": {
+                "url": url,
+                "status": 200,
+                "markdown": markdown,
+                "stderr": "",
+                "confidence": conf
+            }
+        })
+        .to_string();
+        if cache_enabled {
+            write_cache(url, &packed);
+        }
+        return Ok(packed);
+    }
+
+    Err(last)
+}
+
+fn search_json(args: &Value) -> Result<String, String> {
+    let query = required(args, "query")?;
+    let platform = opt_str(args, "platform").unwrap_or("web");
+    let timeout = opt_u64(args, "timeout_seconds").unwrap_or(60);
+    let started = std::time::Instant::now();
+    if platform == "web" {
+        if let Ok(rows) = web_search_rows(query, timeout) {
+            if !rows.is_empty() {
+                return Ok(json!({
+                    "query": query,
+                    "platform": platform,
+                    "elapsed_ms": started.elapsed().as_millis(),
+                    "results": rows,
+                    "stderr": ""
+                })
+                .to_string());
+            }
+        }
+    }
+    let mut scraper = webfold::social::Scraper::new();
+    let posts = scraper.search(platform, query);
+    Ok(json!({
+        "query": query,
+        "platform": platform,
+        "elapsed_ms": started.elapsed().as_millis(),
+        "results": normalized_post_rows(platform, &posts),
+        "stderr": ""
+    })
+    .to_string())
+}
+
+fn web_search_rows(query: &str, timeout: u64) -> Result<Vec<Value>, String> {
+    let url = format!("https://duckduckgo.com/html/?q={}", query_encode(query));
+    let opts = FetchOptions {
+        user_agent: Some(
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
+                .to_string(),
+        ),
+        follow_redirects: true,
+        max_redirects: 5,
+        timeout_ms: timeout.saturating_mul(1000),
+        ..Default::default()
+    };
+    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
+    let resp = rt.block_on(async {
+        let fetcher = webfold::fetch::native::NativeFetcher::new();
+        fetcher.fetch(&url, &opts).await
+    })?;
+    if resp.status >= 400 {
+        return Ok(Vec::new());
+    }
+
+    let html = String::from_utf8_lossy(&resp.body);
+    let mut rows = Vec::new();
+    let mut rest = html.as_ref();
+    while let Some(pos) = rest.find("result__a") {
+        rest = &rest[pos..];
+        let Some(href_at) = rest.find("href=\"") else {
+            break;
+        };
+        let href_start = href_at + 6;
+        let Some(href_end) = rest[href_start..].find('"') else {
+            break;
+        };
+        let raw_href = &rest[href_start..href_start + href_end];
+        let after = &rest[href_start + href_end..];
+        let Some(gt) = after.find('>') else {
+            break;
+        };
+        let Some(close) = after[gt + 1..].find("</a>") else {
+            break;
+        };
+        let url = ddg_result_url(raw_href);
+        let title = html_text(&after[gt + 1..gt + 1 + close]);
+        if !url.is_empty() && !title.is_empty() && !is_ddg_ad_url(&url) {
+            let rank = rows.len();
+            rows.push(json!({
+                "rank": rank,
+                "kind": "web",
+                "title": title,
+                "url": url,
+                "snippet": "",
+                "source": "web",
+                "community": "",
+                "author": "",
+                "timestamp": 0,
+                "score": 1.0 / (rank as f64 + 1.0),
+                "matches": 0,
+                "stance": 0.0
+            }));
+            if rows.len() >= 20 {
+                break;
+            }
+        }
+        rest = after;
+    }
+    Ok(rows)
+}
+
+fn normalized_post_rows(source: &str, posts: &[webfold::social::Post]) -> Vec<Value> {
+    posts
+        .iter()
+        .enumerate()
+        .map(|(rank, post)| {
+            let stance = webfold::social::lexicon_stance(&post.text);
+            json!({
+                "rank": rank,
+                "kind": "post",
+                "title": title_from_html_or_markdown("", &post.text),
+                "url": post.url,
+                "snippet": post.text.chars().take(360).collect::<String>().replace('\n', " "),
+                "source": source,
+                "community": post.community,
+                "author": post.author,
+                "timestamp": post.ts,
+                "score": 1.0 / (rank as f64 + 1.0),
+                "matches": 0,
+                "stance": stance
+            })
+        })
+        .collect()
+}
+
+fn fetch_dump(url: &str, dump: &str, timeout: u64) -> Result<String, String> {
+    let opts = FetchOptions {
+        follow_redirects: true,
+        max_redirects: 10,
+        timeout_ms: timeout.saturating_mul(1000),
+        ..Default::default()
+    };
+    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
+    let resp = rt.block_on(async {
+        let fetcher = webfold::fetch::native::NativeFetcher::new();
+        fetcher.fetch(url, &opts).await
+    })?;
+    if resp.status >= 400 {
+        return Err(format!("HTTP {}", resp.status));
+    }
+    let html = String::from_utf8_lossy(&resp.body).into_owned();
+    match dump {
+        "html" | "original" => Ok(html),
+        "links" => {
+            let blocks = webfold::to_blocks(&html, url);
+            Ok(webfold::links(&blocks).join("\n"))
+        }
+        _ => {
+            let blocks = webfold::to_blocks(&html, url);
+            let (markdown, _, _) = webfold::render(&blocks, None, 1);
+            Ok(markdown)
+        }
+    }
+}
+
+fn search_text(platform: &str, query: &str, timeout: u64) -> Result<String, String> {
+    if platform == "web" {
+        let rows = web_search_rows(query, timeout)?;
+        if !rows.is_empty() {
+            return Ok(rows
+                .iter()
+                .enumerate()
+                .map(|(i, row)| {
+                    format!(
+                        "[{}] {} · {}",
+                        i,
+                        row.get("title").and_then(Value::as_str).unwrap_or(""),
+                        row.get("url").and_then(Value::as_str).unwrap_or("")
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n"));
+        }
+    }
+    let mut scraper = webfold::social::Scraper::new();
+    let posts = scraper.search(platform, query);
+    Ok(posts
+        .iter()
+        .enumerate()
+        .map(|(i, post)| {
+            let preview = post
+                .text
+                .chars()
+                .take(160)
+                .collect::<String>()
+                .replace('\n', " ");
+            format!("[{}] ({}) {}", i, post.community, preview)
+        })
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+fn social_platforms_json() -> String {
+    let platforms: Vec<Value> = webfold::social::PLATFORMS
+        .iter()
+        .map(|p| {
+            json!({
+                "name": p.name,
+                "host": p.host,
+                "search": p.search,
+                "backend": format!("{:?}", p.backend),
+                "auth": format!("{:?}", p.auth),
+                "origin": format!("{:?}", p.from)
+            })
+        })
+        .collect();
+    json!({
+        "kind": "webfold_social_platforms",
+        "count": platforms.len(),
+        "platforms": platforms
+    })
+    .to_string()
+}
+
+fn markdown_source(source: &str, timeout: u64) -> Result<String, String> {
+    if source.starts_with("http://") || source.starts_with("https://") {
+        let opts = FetchOptions {
+            follow_redirects: true,
+            max_redirects: 10,
+            timeout_ms: timeout.saturating_mul(1000),
+            ..Default::default()
+        };
+        let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
+        let resp = rt.block_on(async {
+            let fetcher = webfold::fetch::native::NativeFetcher::new();
+            fetcher.fetch(source, &opts).await
+        })?;
+        if resp.status >= 400 {
+            return Err(format!("HTTP {}", resp.status));
+        }
+        let html = String::from_utf8_lossy(&resp.body);
+        let blocks = webfold::to_blocks(&html, source);
+        let (markdown, _, _) = webfold::render(&blocks, None, 1);
+        return Ok(markdown);
+    }
+
+    let text = std::fs::read_to_string(source).map_err(|e| format!("read source: {e}"))?;
+    let blocks = webfold::to_blocks(&text, &format!("file://{source}"));
+    let (markdown, _, _) = webfold::render(&blocks, None, 1);
+    Ok(markdown)
+}
+
+fn markdown_chunks_jsonl(source: &str, markdown: &str, chunk_chars: usize) -> String {
+    let mut out = String::new();
+    for (i, chunk) in webfold::chunk_markdown(markdown, chunk_chars).iter() {
+        let text = chunk.as_str(markdown);
+        out.push_str(
+            &json!({
+                "source": source,
+                "chunk": i,
+                "start": chunk.start,
+                "end": chunk.end,
+                "text": text
+            })
+            .to_string(),
+        );
+        out.push('\n');
+    }
+    out
+}
+
+fn markdown_chunks_text(source: &str, markdown: &str, chunk_chars: usize) -> String {
+    let mut out = String::new();
+    for (i, chunk) in webfold::chunk_markdown(markdown, chunk_chars).iter() {
+        let text = chunk.as_str(markdown);
+        out.push_str(&format!(
+            "\n===== {source} :: chunk {i} [{}..{}] =====\n{text}",
+            chunk.start, chunk.end
+        ));
+    }
+    out
+}
+
+fn headless_markdown(url: &str, stealth: bool, proxy: Option<&str>) -> Result<String, String> {
+    let mut config = webfold::headless::Browser::config().stealth(stealth);
+    if let Some(proxy) = proxy {
+        config = config.proxy(proxy);
+    }
+    let mut browser = config.build();
+    let id = browser.new_page();
+    let page = browser
+        .page_mut(id)
+        .ok_or_else(|| "headless page missing".to_string())?;
+    page.goto(url).map(str::to_string)
+}
+
+fn index_search(args: &Value) -> Result<String, String> {
+    let seed = required(args, "seed_url")?;
+    let query = required(args, "query")?;
+    let max = opt_u64(args, "max_pages").unwrap_or(50) as usize;
+    let depth = opt_u64(args, "depth").unwrap_or(2) as usize;
+    let top = opt_u64(args, "top").unwrap_or(10) as usize;
+    let started = std::time::Instant::now();
+    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
+    let (fetched, results) = rt.block_on(async {
+        let fetcher = webfold::fetch::native::NativeFetcher::new();
+        let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
+        let fetched = index.crawl(seed, max, depth).await?;
+        let results = index.search(query, top);
+        Ok::<_, String>((fetched, results))
+    })?;
+    let rows: Vec<Value> = results
+        .into_iter()
+        .enumerate()
+        .map(|(rank, r)| {
+            json!({
+                "kind": "page",
+                "rank": rank,
+                "title": r.title,
+                "url": r.url,
+                "snippet": "",
+                "source": "webfold_index",
+                "community": "",
+                "author": "",
+                "timestamp": 0,
+                "score": r.score,
+                "matches": r.matches,
+                "stance": 0.0
+            })
+        })
+        .collect();
+    Ok(json!({
+        "seed": seed,
+        "query": query,
+        "pages": fetched.len(),
+        "elapsed_ms": started.elapsed().as_millis(),
+        "results": rows
+    })
+    .to_string())
+}
+
+fn index_crawl(args: &Value) -> Result<String, String> {
+    let seed = required(args, "seed_url")?;
+    let max = opt_u64(args, "max_pages").unwrap_or(50) as usize;
+    let depth = opt_u64(args, "depth").unwrap_or(2) as usize;
+    let out_path = opt_str(args, "out").map(str::to_string).unwrap_or_else(|| {
+        let dir = "/home/ctown/projects/.agent-work/webfold-index";
+        let _ = std::fs::create_dir_all(dir);
+        format!("{dir}/index-{}.jsonl", now_ms())
+    });
+    let (fetched, records) = crawl_index_records(seed, max, depth)?;
+    write_index_records(&out_path, records)?;
+    Ok(json!({
+        "seed": seed,
+        "pages": fetched.len(),
+        "artifact": out_path,
+        "format": "webfold-index-jsonl-v1"
+    })
+    .to_string())
+}
+
+fn index_map(args: &Value) -> Result<String, String> {
+    let seed = required(args, "seed_url")?;
+    let max = opt_u64(args, "max_pages").unwrap_or(50) as usize;
+    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
+    let urls = rt.block_on(async {
+        let fetcher = webfold::fetch::native::NativeFetcher::new();
+        let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
+        index.map(seed, max).await
+    })?;
+    Ok(json!({ "seed": seed, "urls": urls }).to_string())
+}
+
+fn index_file_search(args: &Value) -> Result<String, String> {
+    let path = required(args, "path")?;
+    let query = required(args, "query")?;
+    let top = opt_u64(args, "top").unwrap_or(10) as usize;
+    let text = std::fs::read_to_string(path).map_err(|e| format!("read index: {e}"))?;
+    let terms = tokenize(query);
+    let mut results = Vec::new();
+    for line in text.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let markdown = v.get("markdown").and_then(Value::as_str).unwrap_or("");
+        let term_freq = record_term_freq(&v);
+        let matches = if term_freq.is_empty() {
+            let hay = markdown.to_lowercase();
+            terms
+                .iter()
+                .map(|t| hay.matches(t).count() as u64)
+                .sum::<u64>()
+        } else {
+            terms
+                .iter()
+                .map(|t| *term_freq.get(t).unwrap_or(&0) as u64)
+                .sum::<u64>()
+        };
+        if matches == 0 {
+            continue;
+        }
+        let total = tokenize(markdown).len().max(1) as f64;
+        results.push(json!({
+            "kind": "page",
+            "url": v.get("url").and_then(Value::as_str).unwrap_or(""),
+            "title": v.get("title").and_then(Value::as_str).unwrap_or(""),
+            "source": "webfold_index_file",
+            "community": "",
+            "author": "",
+            "timestamp": 0,
+            "score": matches as f64 / total.ln_1p(),
+            "matches": matches,
+            "stance": 0.0,
+            "snippet": snippet(markdown, &terms)
+        }));
+    }
+    results.sort_by(|a, b| {
+        let aa = a.get("score").and_then(Value::as_f64).unwrap_or(0.0);
+        let bb = b.get("score").and_then(Value::as_f64).unwrap_or(0.0);
+        bb.partial_cmp(&aa).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    results.truncate(top);
+    for (rank, row) in results.iter_mut().enumerate() {
+        row["rank"] = json!(rank);
+    }
+    Ok(json!({ "path": path, "query": query, "results": results }).to_string())
+}
+
+fn index_update(args: &Value) -> Result<String, String> {
+    let path = required(args, "path")?;
+    let seed = required(args, "seed_url")?;
+    let max = opt_u64(args, "max_pages").unwrap_or(50) as usize;
+    let depth = opt_u64(args, "depth").unwrap_or(2) as usize;
+    let before = read_index_records(path)?.len();
+    let (fetched, records) = crawl_index_records(seed, max, depth)?;
+    let after = merge_index_records(path, records)?;
+    Ok(json!({
+        "path": path,
+        "seed": seed,
+        "format": "webfold-index-jsonl-v1",
+        "fetched": fetched.len(),
+        "records_before": before,
+        "records_after": after,
+        "deduped": true
+    })
+    .to_string())
+}
+
+fn index_stats(args: &Value) -> Result<String, String> {
+    let path = required(args, "path")?;
+    let records = read_index_records(path)?;
+    let mut urls = hashtrinity::Table::<String, bool>::new();
+    let mut bytes = 0usize;
+    let mut oldest = u128::MAX;
+    let mut newest = 0u128;
+    for record in &records {
+        if let Some(url) = record.get("url").and_then(Value::as_str) {
+            urls.mark(url.to_string());
+        }
+        if let Some(markdown) = record.get("markdown").and_then(Value::as_str) {
+            bytes += markdown.len();
+        }
+        if let Some(ts) = record.get("crawled_at_ms").and_then(Value::as_u64) {
+            let ts = ts as u128;
+            oldest = oldest.min(ts);
+            newest = newest.max(ts);
+        }
+    }
+    let unique_urls = urls.iter().count();
+    Ok(json!({
+        "path": path,
+        "records": records.len(),
+        "unique_urls": unique_urls,
+        "duplicates": records.len().saturating_sub(unique_urls),
+        "markdown_bytes": bytes,
+        "oldest_crawled_at_ms": if oldest == u128::MAX { 0 } else { oldest },
+        "newest_crawled_at_ms": newest,
+        "format": "webfold-index-jsonl-v1"
+    })
+    .to_string())
+}
+
+fn index_prune(args: &Value) -> Result<String, String> {
+    let path = required(args, "path")?;
+    let max_age = opt_u64(args, "max_age_seconds").unwrap_or(0);
+    let before = read_index_records(path)?;
+    let cutoff = if max_age == 0 {
+        0
+    } else {
+        now_ms().saturating_sub((max_age as u128).saturating_mul(1000)) as u64
+    };
+    let mut by_url = hashtrinity::Table::<String, Value>::new();
+    for record in before.iter().cloned() {
+        let ts = record
+            .get("crawled_at_ms")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        if cutoff > 0 && ts < cutoff {
+            continue;
+        }
+        let Some(url) = record.get("url").and_then(Value::as_str) else {
+            continue;
+        };
+        let key = url.to_string();
+        let replace = by_url
+            .get(&key)
+            .and_then(|old| old.get("crawled_at_ms"))
+            .and_then(Value::as_u64)
+            .map(|old_ts| ts >= old_ts)
+            .unwrap_or(true);
+        if replace {
+            by_url.put(key, record);
+        }
+    }
+    let mut records: Vec<Value> = by_url.iter().map(|(_, v)| v.clone()).collect();
+    sort_records(&mut records);
+    write_index_records(path, records.clone())?;
+    Ok(json!({
+        "path": path,
+        "records_before": before.len(),
+        "records_after": records.len(),
+        "dropped": before.len().saturating_sub(records.len())
+    })
+    .to_string())
+}
+
+fn crawl_index_records(
+    seed: &str,
+    max: usize,
+    depth: usize,
+) -> Result<(Vec<String>, Vec<Value>), String> {
+    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
+    rt.block_on(async {
+        let fetcher = webfold::fetch::native::NativeFetcher::new();
+        let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
+        let fetched = index.crawl(seed, max, depth).await?;
+        let crawled_at_ms = now_ms() as u64;
+        let mut records = Vec::new();
+        for (url, page) in index.iter_pages() {
+            records.push(index_record(
+                seed,
+                url,
+                page,
+                &index.outlinks(url),
+                crawled_at_ms,
+            ));
+        }
+        sort_records(&mut records);
+        Ok::<_, String>((fetched, records))
+    })
+}
+
+fn index_record(
+    seed: &str,
+    url: &str,
+    page: &webfold::crawl_index::PageNode,
+    outlinks: &[String],
+    crawled_at_ms: u64,
+) -> Value {
+    let mut terms: Vec<Value> = page
+        .term_freq
+        .iter()
+        .map(|(term, count)| json!([term, count]))
+        .collect();
+    terms.sort_by(|a, b| {
+        let aa = a.get(0).and_then(Value::as_str).unwrap_or("");
+        let bb = b.get(0).and_then(Value::as_str).unwrap_or("");
+        aa.cmp(bb)
+    });
+    json!({
+        "format": "webfold-index-jsonl-v1",
+        "kind": "page",
+        "source_seed": seed,
+        "url": url,
+        "title": &page.title,
+        "terms": page.total_terms,
+        "term_freq": terms,
+        "outlinks": outlinks,
+        "markdown_hash": content_hash(&page.markdown),
+        "markdown_bytes": page.markdown.len(),
+        "crawled_at_ms": crawled_at_ms,
+        "markdown": &page.markdown
+    })
+}
+
+fn read_index_records(path: &str) -> Result<Vec<Value>, String> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("read index: {e}")),
+    };
+    let mut records = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Ok(record) = serde_json::from_str::<Value>(line) {
+            records.push(record);
+        }
+    }
+    Ok(records)
+}
+
+fn record_term_freq(record: &Value) -> hashtrinity::Table<String, u32> {
+    let mut out = hashtrinity::Table::new();
+    let Some(rows) = record.get("term_freq").and_then(Value::as_array) else {
+        return out;
+    };
+    for row in rows {
+        let Some(term) = row.get(0).and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(count) = row.get(1).and_then(Value::as_u64) else {
+            continue;
+        };
+        out.put(term.to_string(), count.min(u32::MAX as u64) as u32);
+    }
+    out
+}
+
+fn write_index_records(path: &str, mut records: Vec<Value>) -> Result<usize, String> {
+    sort_records(&mut records);
+    if let Some(parent) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("create index dir: {e}"))?;
+    }
+    let tmp = format!("{path}.tmp-{}", now_ms());
+    let mut body = String::new();
+    for record in &records {
+        body.push_str(&record.to_string());
+        body.push('\n');
+    }
+    std::fs::write(&tmp, body).map_err(|e| format!("write index tmp: {e}"))?;
+    std::fs::rename(&tmp, path).map_err(|e| format!("replace index: {e}"))?;
+    Ok(records.len())
+}
+
+fn merge_index_records(path: &str, records: Vec<Value>) -> Result<usize, String> {
+    let mut by_url = hashtrinity::Table::<String, Value>::new();
+    for record in read_index_records(path)? {
+        if let Some(url) = record.get("url").and_then(Value::as_str) {
+            by_url.put(url.to_string(), record);
+        }
+    }
+    for record in records {
+        if let Some(url) = record.get("url").and_then(Value::as_str) {
+            by_url.put(url.to_string(), record);
+        }
+    }
+    let merged: Vec<Value> = by_url.iter().map(|(_, v)| v.clone()).collect();
+    write_index_records(path, merged)
+}
+
+fn sort_records(records: &mut [Value]) {
+    records.sort_by(|a, b| {
+        let aa = a.get("url").and_then(Value::as_str).unwrap_or("");
+        let bb = b.get("url").and_then(Value::as_str).unwrap_or("");
+        aa.cmp(bb)
+    });
+}
+
+fn content_hash(text: &str) -> String {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
+
+struct ToolOutput {
+    stdout: String,
+    stderr: String,
+}
+
+fn run_owned(argv: Vec<String>, timeout_secs: u64) -> Result<ToolOutput, String> {
+    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    run_webfold(&refs, timeout_secs, false)
+}
+
+fn run_owned_with_emit(
+    argv: Vec<String>,
+    timeout_secs: u64,
+    emit: bool,
+) -> Result<ToolOutput, String> {
+    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    run_webfold(&refs, timeout_secs, emit)
+}
+
+fn run_webfold(args: &[&str], timeout_secs: u64, emit: bool) -> Result<ToolOutput, String> {
+    let mut cmd = Command::new(webfold_bin());
+    cmd.args(args);
+    base_env(&mut cmd);
+    if emit {
+        cmd.env("WEBFOLD_EMIT", "1");
+    }
+    run_command(cmd, timeout_secs)
+}
+
+fn run_command(mut cmd: Command, timeout_secs: u64) -> Result<ToolOutput, String> {
+    let mut child = cmd
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("spawn: {e}"))?;
+    let start = std::time::Instant::now();
+    loop {
+        if start.elapsed() > Duration::from_secs(timeout_secs.max(1)) {
+            let _ = child.kill();
+            let out = child
+                .wait_with_output()
+                .map_err(|e| format!("wait after timeout: {e}"))?;
+            return Err(format!(
+                "timeout after {timeout_secs}s: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        match child.try_wait().map_err(|e| format!("wait: {e}"))? {
+            Some(status) => {
+                let out = child
+                    .wait_with_output()
+                    .map_err(|e| format!("output: {e}"))?;
+                let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+                let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+                if status.success() {
+                    return Ok(ToolOutput { stdout, stderr });
+                }
+                return Err(if stderr.trim().is_empty() {
+                    format!("exit {status}")
+                } else {
+                    stderr.trim().to_string()
+                });
+            }
+            None => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+}
+
+fn spawn_service(
+    kind: &str,
+    endpoint: &str,
+    bin: String,
+    args: Vec<String>,
+    envs: &[(&str, &str)],
+) -> Result<String, String> {
+    let mut cmd = Command::new(bin);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    base_env(&mut cmd);
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    let child = cmd.spawn().map_err(|e| format!("spawn service: {e}"))?;
+    let id = format!("{kind}-{}-{}", child.id(), now_ms());
+    services()
+        .lock()
+        .map_err(|_| "service lock poisoned")?
+        .push(ManagedService {
+            id: id.clone(),
+            kind: kind.to_string(),
+            endpoint: endpoint.to_string(),
+            child,
+        });
+    Ok(id)
+}
+
+fn service_status() -> Result<String, String> {
+    let mut guard = services().lock().map_err(|_| "service lock poisoned")?;
+    let mut rows = Vec::new();
+    for svc in guard.iter_mut() {
+        let status = match svc
+            .child
+            .try_wait()
+            .map_err(|e| format!("service wait: {e}"))?
+        {
+            Some(exit) => json!({ "state": "exited", "exit": exit.to_string() }),
+            None => json!({ "state": "running" }),
+        };
+        rows.push(json!({
+            "id": svc.id,
+            "kind": svc.kind,
+            "endpoint": svc.endpoint,
+            "pid": svc.child.id(),
+            "status": status
+        }));
+    }
+    Ok(json!({ "services": rows }).to_string())
+}
+
+fn service_stop(args: &Value) -> Result<String, String> {
+    let id = required(args, "id")?;
+    let mut guard = services().lock().map_err(|_| "service lock poisoned")?;
+    let Some(pos) = guard.iter().position(|s| s.id == id) else {
+        return Err(format!("unknown service id: {id}"));
+    };
+    let mut svc = guard.remove(pos);
+    let _ = svc.child.kill();
+    let status = svc.child.wait().map_err(|e| format!("service wait: {e}"))?;
+    Ok(json!({ "id": id, "stopped": true, "exit": status.to_string() }).to_string())
+}
+
+fn base_env(cmd: &mut Command) {
+    cmd.env(
+        "TMPDIR",
+        std::env::var("TMPDIR")
+            .unwrap_or_else(|_| "/home/ctown/projects/.agent-work/scratch".into()),
+    )
+    .env(
+        "TMP",
+        std::env::var("TMP").unwrap_or_else(|_| "/home/ctown/projects/.agent-work/scratch".into()),
+    )
+    .env(
+        "TEMP",
+        std::env::var("TEMP").unwrap_or_else(|_| "/home/ctown/projects/.agent-work/scratch".into()),
+    );
+}
+
+fn pack_json(kind: &str, out: &ToolOutput) -> String {
+    let mut value = json!({
+        "kind": kind,
+        "stdout": out.stdout,
+        "stderr": out.stderr
+    });
+    let size = value.to_string().len();
+    if size <= MAX_INLINE_BYTES {
+        return value.to_string();
+    }
+    let dir = "/home/ctown/projects/.agent-work/webfold-mcp";
+    let _ = std::fs::create_dir_all(dir);
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let path = format!("{dir}/{kind}-{ts}.json");
+    let full = value.to_string();
+    let _ = std::fs::write(&path, full);
+    value["stdout"] = json!(preview(&out.stdout));
+    value["stderr"] = json!(preview(&out.stderr));
+    value["truncated"] = json!(true);
+    value["artifact_path"] = json!(path);
+    value.to_string()
+}
+
+fn pack_value(kind: &str, value: Value) -> String {
+    let size = value.to_string().len();
+    if size <= MAX_INLINE_BYTES {
+        return value.to_string();
+    }
+    let dir = "/home/ctown/projects/.agent-work/webfold-mcp";
+    let _ = std::fs::create_dir_all(dir);
+    let path = format!("{dir}/{kind}-{}.json", now_ms());
+    let full = value.to_string();
+    let _ = std::fs::write(&path, full);
+    json!({
+        "kind": kind,
+        "truncated": true,
+        "artifact_path": path,
+        "preview": preview(&value.to_string())
+    })
+    .to_string()
+}
+
+fn preview(s: &str) -> String {
+    s.chars().take(8000).collect()
+}
+
+fn services() -> &'static Mutex<Vec<ManagedService>> {
+    SERVICES.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn now_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
+fn header_value(headers: &[(String, String)], name: &str) -> Option<String> {
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.clone())
+}
+
+fn title_from_html_or_markdown(html: &str, markdown: &str) -> String {
+    let lower = html.to_lowercase();
+    if let Some(start) = lower.find("<title>") {
+        if let Some(end) = lower[start..].find("</title>") {
+            return html[start + 7..start + end].trim().to_string();
+        }
+    }
+    for line in markdown.lines() {
+        if let Some(title) = line.trim().strip_prefix("# ") {
+            return title.trim().to_string();
+        }
+    }
+    String::new()
+}
+
+fn confidence(markdown: &str, status: u16) -> f64 {
+    if status >= 400 {
+        return 0.0;
+    }
+    let visible = markdown.chars().filter(|c| c.is_alphabetic()).count();
+    let lower = markdown.to_lowercase();
+    let friction = [
+        "are you a robot",
+        "captcha",
+        "just a moment",
+        "enable javascript",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle));
+    if friction {
+        return 0.2;
+    }
+    if visible >= 800 {
+        0.95
+    } else if visible >= 200 {
+        0.75
+    } else if visible >= 40 {
+        0.5
+    } else {
+        0.1
+    }
+}
+
+fn tokenize(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|s| s.len() > 2)
+        .map(|s| s.to_lowercase())
+        .collect()
+}
+
+fn query_encode(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+fn percent_decode(text: &str) -> String {
+    let mut out = Vec::new();
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(a), Some(b)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push(a * 16 + b);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn ddg_result_url(raw: &str) -> String {
+    let href = html_unescape(raw);
+    if let Some(start) = href.find("uddg=") {
+        let value = &href[start + 5..];
+        let end = value.find('&').unwrap_or(value.len());
+        return percent_decode(&value[..end]);
+    }
+    if href.starts_with("//") {
+        format!("https:{href}")
+    } else {
+        href
+    }
+}
+
+fn is_ddg_ad_url(url: &str) -> bool {
+    url.contains("duckduckgo.com/y.js") || url.contains("/y.js?")
+}
+
+fn html_text(raw: &str) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for ch in raw.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    html_unescape(&out)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn html_unescape(raw: &str) -> String {
+    raw.replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+}
+
+fn snippet(markdown: &str, terms: &[String]) -> String {
+    let lower = markdown.to_lowercase();
+    let byte_pos = terms
+        .iter()
+        .filter_map(|t| lower.find(t))
+        .min()
+        .unwrap_or(0);
+    let char_pos = lower[..byte_pos]
+        .chars()
+        .count()
+        .min(markdown.chars().count());
+    markdown
+        .chars()
+        .skip(char_pos.saturating_sub(160))
+        .take(360)
+        .collect::<String>()
+        .replace('\n', " ")
+}
+
+fn cache_path(url: &str) -> String {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    url.hash(&mut hasher);
+    let dir = "/home/ctown/projects/.agent-work/webfold-cache";
+    let _ = std::fs::create_dir_all(dir);
+    format!("{dir}/{:016x}.json", hasher.finish())
+}
+
+fn read_cache(url: &str, ttl_seconds: u64) -> Option<String> {
+    if ttl_seconds == 0 {
+        return None;
+    }
+    let path = cache_path(url);
+    let meta = std::fs::metadata(&path).ok()?;
+    let age = meta.modified().ok()?.elapsed().ok()?.as_secs();
+    if age > ttl_seconds {
+        return None;
+    }
+    let body = std::fs::read_to_string(path).ok()?;
+    Some(
+        json!({
+            "policy": { "cache": true, "cache_hit": true },
+            "cached": serde_json::from_str::<Value>(&body).unwrap_or_else(|_| json!({ "raw": body }))
+        })
+        .to_string(),
+    )
+}
+
+fn write_cache(url: &str, body: &str) {
+    let _ = std::fs::write(cache_path(url), body);
+}
+
+fn robots_allows(url: &str) -> Result<bool, String> {
+    let Some(origin) = origin(url) else {
+        return Ok(true);
+    };
+    let robots = format!("{origin}/robots.txt");
+    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
+    let text = rt.block_on(async {
+        let fetcher = webfold::fetch::native::NativeFetcher::new();
+        let opts = FetchOptions {
+            follow_redirects: true,
+            max_redirects: 5,
+            timeout_ms: 10_000,
+            ..Default::default()
+        };
+        fetcher.fetch(&robots, &opts).await
+    });
+    let Ok(resp) = text else {
+        return Ok(true);
+    };
+    if resp.status >= 400 {
+        return Ok(true);
+    }
+    let path = url_path(url);
+    let body = String::from_utf8_lossy(&resp.body).to_lowercase();
+    let mut active = false;
+    for line in body.lines().map(str::trim) {
+        if let Some(v) = line.strip_prefix("user-agent:") {
+            let ua = v.trim();
+            active = ua == "*" || ua.contains("webfold");
+        } else if active {
+            if let Some(v) = line.strip_prefix("disallow:") {
+                let disallow = v.trim();
+                if !disallow.is_empty() && path.starts_with(disallow) {
+                    return Ok(false);
+                }
+            }
+        }
+    }
+    Ok(true)
+}
+
+fn rate_limit(url: &str, ms: u64) {
+    if ms == 0 {
+        return;
+    }
+    let host = origin(url).unwrap_or_else(|| url.to_string());
+    let now = now_ms();
+    let guard = RATE_LIMITS.get_or_init(|| Mutex::new(Vec::new())).lock();
+    let Ok(mut rows) = guard else {
+        return;
+    };
+    if let Some((_, last)) = rows.iter_mut().find(|(h, _)| h == &host) {
+        let elapsed = now.saturating_sub(*last);
+        if elapsed < ms as u128 {
+            std::thread::sleep(Duration::from_millis((ms as u128 - elapsed) as u64));
+        }
+        *last = now_ms();
+    } else {
+        rows.push((host, now));
+    }
+}
+
+fn origin(url: &str) -> Option<String> {
+    let scheme_end = url.find("://").map(|p| p + 3)?;
+    let rest = &url[scheme_end..];
+    let host_end = rest.find('/').unwrap_or(rest.len());
+    Some(format!("{}{}", &url[..scheme_end], &rest[..host_end]))
+}
+
+fn url_path(url: &str) -> String {
+    let Some(scheme_end) = url.find("://").map(|p| p + 3) else {
+        return "/".to_string();
+    };
+    let rest = &url[scheme_end..];
+    rest.find('/')
+        .map_or_else(|| "/".to_string(), |i| rest[i..].to_string())
+}
+
+fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "inputSchema": {
+            "type": "object",
+            "properties": properties,
+            "required": required
+        }
+    })
+}
+
+fn string_schema() -> Value {
+    json!({ "type": "string" })
+}
+
+fn int_schema(min: u64, max: u64, default: u64) -> Value {
+    json!({ "type": "integer", "minimum": min, "maximum": max, "default": default })
+}
+
+fn required<'a>(args: &'a Value, name: &str) -> Result<&'a str, String> {
+    opt_str(args, name)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| format!("missing required string argument: {name}"))
+}
+
+fn opt_str<'a>(args: &'a Value, name: &str) -> Option<&'a str> {
+    args.get(name).and_then(Value::as_str)
+}
+
+fn opt_u64(args: &Value, name: &str) -> Option<u64> {
+    args.get(name).and_then(Value::as_u64)
+}
+
+fn opt_bool(args: &Value, name: &str) -> Option<bool> {
+    args.get(name).and_then(Value::as_bool)
+}
+
+fn webfold_bin() -> String {
+    std::env::var("WEBFOLD_BIN").unwrap_or_else(|_| "/home/ctown/.local/bin/webfold".into())
+}
+
+fn flaresolverr_bin() -> String {
+    std::env::var("WEBFOLD_FLARESOLVERR_BIN")
+        .unwrap_or_else(|_| "/home/ctown/.local/bin/flaresolverr".into())
+}
+
+fn respond(id: Value, result: Value) {
+    if id.is_null() {
+        return;
+    }
+    println!(
+        "{}",
+        json!({ "jsonrpc": "2.0", "id": id, "result": result })
+    );
+    let _ = io::stdout().flush();
+}
+
+fn error(id: Value, code: i64, message: &str) {
+    if id.is_null() {
+        return;
+    }
+    println!(
+        "{}",
+        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+    );
+    let _ = io::stdout().flush();
+}
