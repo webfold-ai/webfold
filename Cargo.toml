@@ -39,7 +39,7 @@ hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.gi
 # The network layer sits on bedrock's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
 # header set and the curl proxy shell-out are the only bespoke pieces left.
-bedrock = { path = "../bedrock", default-features = false, features = ["native"] }
+bedrock = { git = "https://gitlab.tas.twn.network/twn/ptyktos/bedrock.git", branch = "main", default-features = false, features = ["native"] }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }
 serde = { version = "1.0", features = ["derive"], optional = true }
 serde_json = { version = "1.0", optional = true }
