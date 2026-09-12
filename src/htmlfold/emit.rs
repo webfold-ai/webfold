@@ -2,7 +2,6 @@
 //! object graph ([`crate::htmlfold::pdf::Document`]) wrapping it in a page tree.
 
 use crate::htmlfold::cascade::Color;
-use crate::htmlfold::font::RealFont;
 use crate::htmlfold::layout::{Page, PageSize, PaintCommand, Rect};
 use crate::htmlfold::pdf::{Document, Object};
 use hashtrinity::Table;
@@ -48,13 +47,7 @@ fn text_operand(
 ) -> String {
     match face {
         crate::htmlfold::font::Face::Helvetica => format!("({})", escape(text)),
-        crate::htmlfold::font::Face::Real(font) => {
-            let mut hex = String::with_capacity(text.len() * 4 + 2);
-            hex.push('<');
-            for c in text.chars() {
-                let gid = font.glyph_id(c);
-                glyph_usage.put(gid, c);
-                hex.push_str(&format!("{gid:04X}"));
+"));
             }
             hex.push('>');
             hex
@@ -109,15 +102,10 @@ fn page_content(
                     // trick browsers/renderers use for a missing bold weight.
                     // `0 Tr` (fill only) is the default and must be restored
                     // after, or every subsequent Tj would stay stroked too.
-                    crate::htmlfold::font::Face::Real(_) if *bold => {
-                        let stroke_w = (*size * 0.02).max(0.3);
-                        out.push_str(&format!(
-                            "BT {r:.3} {g:.3} {b:.3} rg {r:.3} {g:.3} {b:.3} RG {stroke_w:.3} w 2 Tr /F1 {size:.2} Tf {x:.2} {y_pdf:.2} Td {operand} Tj 0 Tr ET\n"
+{g:.3} {b:.3} rg {r:.3} {g:.3} {b:.3} RG {stroke_w:.3} w 2 Tr /F1 {size:.2} Tf {x:.2} {y_pdf:.2} Td {operand} Tj 0 Tr ET\n"
                         ));
                     }
-                    crate::htmlfold::font::Face::Real(_) => {
-                        out.push_str(&format!(
-                            "BT {r:.3} {g:.3} {b:.3} rg /F1 {size:.2} Tf {x:.2} {y_pdf:.2} Td {operand} Tj ET\n"
+{g:.3} {b:.3} rg /F1 {size:.2} Tf {x:.2} {y_pdf:.2} Td {operand} Tj ET\n"
                         ));
                     }
                 }
@@ -174,66 +162,6 @@ fn helvetica_resources(doc: &mut Document) -> (u32, u32) {
 /// back to the whole, unsubsetted font when the font isn't TrueType-outline
 /// (`subset` returns `None` for CFF/`OTTO` fonts) — correct either way, just
 /// not shrunk for that font.
-fn embed_font(doc: &mut Document, font: &RealFont, glyph_usage: &Table<u16, char>) -> u32 {
-    let (ascent, descent, cap_height) = font.descriptor_metrics();
-    let used_gids: std::collections::BTreeSet<u16> = glyph_usage.iter().map(|(k, _)| *k).collect();
-    let font_bytes = crate::htmlfold::subset::subset(&font.bytes, &used_gids)
-        .unwrap_or_else(|| font.bytes.clone());
-    let font_file_id = doc.add(Object::Stream(
-        vec![("Length1".into(), Object::Int(font_bytes.len() as i64))],
-        font_bytes,
-    ));
-    let descriptor_id = doc.add(Object::dict([
-        ("Type", Object::Name("FontDescriptor".into())),
-        ("FontName", Object::Name("EmbeddedFace".into())),
-        ("Flags", Object::Int(4)), // bit 3 (symbolic) — safest default for an arbitrary embedded face
-        (
-            "FontBBox",
-            Object::Array(vec![
-                Object::Real(-200.0),
-                Object::Real(descent as f64),
-                Object::Real(1200.0),
-                Object::Real(ascent as f64),
-            ]),
-        ),
-        ("ItalicAngle", Object::Int(0)),
-        ("Ascent", Object::Real(ascent as f64)),
-        ("Descent", Object::Real(descent as f64)),
-        ("CapHeight", Object::Real(cap_height as f64)),
-        ("StemV", Object::Int(80)),
-        ("FontFile2", Object::Ref(font_file_id)),
-    ]));
-    let cid_font_id = doc.add(Object::dict([
-        ("Type", Object::Name("Font".into())),
-        ("Subtype", Object::Name("CIDFontType2".into())),
-        ("BaseFont", Object::Name("EmbeddedFace".into())),
-        (
-            "CIDSystemInfo",
-            Object::Dict(vec![
-                ("Registry".into(), Object::Str("Adobe".into())),
-                ("Ordering".into(), Object::Str("Identity".into())),
-                ("Supplement".into(), Object::Int(0)),
-            ]),
-        ),
-        ("FontDescriptor", Object::Ref(descriptor_id)),
-        ("CIDToGIDMap", Object::Name("Identity".into())),
-        ("DW", Object::Int(1000)),
-    ]));
-    let cmap_bytes = to_unicode_cmap(glyph_usage);
-    let to_unicode_id = doc.add(Object::Stream(Vec::new(), cmap_bytes));
-
-    doc.add(Object::dict([
-        ("Type", Object::Name("Font".into())),
-        ("Subtype", Object::Name("Type0".into())),
-        ("BaseFont", Object::Name("EmbeddedFace".into())),
-        ("Encoding", Object::Name("Identity-H".into())),
-        (
-            "DescendantFonts",
-            Object::Array(vec![Object::Ref(cid_font_id)]),
-        ),
-        ("ToUnicode", Object::Ref(to_unicode_id)),
-    ]))
-}
 
 /// A minimal but valid `/ToUnicode` CMap: one `bfchar` entry per used glyph
 /// id, mapping it to the Unicode codepoint that produced it. Needed for text
@@ -326,11 +254,7 @@ pub fn write_pdf(
 
     let (f1, f2) = match face {
         crate::htmlfold::font::Face::Helvetica => helvetica_resources(&mut doc),
-        crate::htmlfold::font::Face::Real(font) => {
-            let id = embed_font(&mut doc, font, &glyph_usage);
-            (id, id)
-        }
-    };
+};
     let pages_id = doc.reserve();
     let mut resource_pairs = vec![(
         "Font".to_string(),
