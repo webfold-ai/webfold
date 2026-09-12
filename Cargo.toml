@@ -2,6 +2,51 @@
 name = "webfold"
 version = "0.1.0"
 edition = "2021"
+description = "Platform-agnostic web extraction. URL→clean-markdown as the B/U content/chrome split. Native (macOS/Linux/Windows) with tokio+rustls; future Workers with cfg-gated backends."
+
+[features]
+default = ["native"]
+# `dep:tokio-tungstenite` added — `cdp.rs` (the CDP/screenshot server, pub mod cdp with no
+# feature gate of its own) needs it unconditionally whenever `native` is on, but nothing enabled
+# it before this: it sat `optional = true` with no feature ever turning it on, so any build
+# reaching this crate's default features failed on `cdp.rs`'s `use tokio_tungstenite::...`.
+native = [
+    "dep:tokio", "dep:futures-util",
+    "dep:serde", "dep:serde_json", "dep:uuid", "dep:tokio-tungstenite",
+]
+
+[[bin]]
+name = "webfold"
+path = "src/main.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "flaresolverr"
+path = "src/bin/flaresolverr.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "webfold-mcp"
+path = "src/bin/webfold_mcp.rs"
+required-features = ["native"]
+
 [lib]
-path = "lib.rs"
-# Extracted from the fold monorepo. See README.
+path = "src/lib.rs"
+
+[dependencies]
+transcode = { git = "https://gitlab.tas.twn.network/twn/ptyktos/transcode.git", branch = "main" }
+hashtrinity = { workspace = true }
+# The network layer sits on bedrock's native `Client` (pooled, redirects, cookies, retries,
+# system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
+# header set and the curl proxy shell-out are the only bespoke pieces left.
+bedrock = { path = "../bedrock", default-features = false, features = ["native"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }
+serde = { version = "1.0", features = ["derive"], optional = true }
+serde_json = { version = "1.0", optional = true }
+futures-util = { version = "0.3", features = ["sink"], optional = true }
+uuid = { version = "1", features = ["v4"], optional = true }
+# Restored 2026-08-22 from MR !8 (bb3d9be1) — the reconcile merges dropped these dep lines while
+# keeping the modules that use them (`diff.rs` needs similar, `brand.rs` needs regex).
+similar = { version = "2", default-features = false, features = ["text"] }
+regex = { version = "1", default-features = false }
+tokio-tungstenite = { version = "0.24", optional = true }

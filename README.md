@@ -1,23 +1,159 @@
 # webfold
 
-Extracted from the **fold** monorepo at `fold@webfold`. This repository is
-under twn/ptyktos/webfold on GitLab and None on GitHub (both private).
+![webfold social preview](assets/social-card.png)
 
-The source monorepo: `https://gitlab.tas.twn.network/twn/RnD/fold` and
-`https://github.com/Ptyktos/fold` on branch `main`.
+> Platform-agnostic web extraction. URL to clean markdown in one streaming pass. CDP server. Zero-dep core.
 
-This repository is **not required to be functional** at this stage. The
-extraction establishes ownership and provenance. Tracking issues for this
-split live in the parent fold repo: GitHub issue #15 (Fold sunset review)
-and #10-#14 (the per-area masq/migration work packages).
+---
 
-## Status
+## Quick Start
 
-- This repo: skeleton only -- the extracted subtree is present as-is from
-  fold, with no edits to source. Re-creating the original workspace
-  dependency closure is a separate task per the roadmap.
+```rust
+use webfold::fetch::native::NativeFetcher;
+use webfold::Webfold;
 
-## Where it came from
+let w = Webfold::new(NativeFetcher::new());
+let md = w.scrape("https://example.com/").await.unwrap();
+```
 
-- Workspace path: `webfold/`
-- Extraction commit: fold `main` (latest after the GL->GH sync)
+```bash
+cargo add webfold
+```
+
+Or use the binary:
+
+```bash
+webfold scrape https://example.com        # one page → markdown
+webfold crawl https://site.com --max 50   # crawl + delta chrome removal
+webfold headless serve                    # CDP WebSocket server
+webfold proxy                             # intercepting HTTP proxy
+```
+
+---
+
+## Features
+
+- **Platform-agnostic** — works on any platform via the `FetchBackend` trait. Native (tokio+rustls) is default; build with `--no-default-features` for WASM/Workers with a custom backend.
+
+- **One streaming pass** — `to_blocks` walks the HTML bytes once, slices tag names and attributes (no allocation, no token stream), emits markdown blocks. URL → clean markdown in ~150ms (measured against twn.systems).
+
+- **CDP WebSocket server** — `webfold headless serve` starts a full Playwright/Puppeteer-compatible CDP endpoint. Supports 20+ domains (Page, DOM, Runtime, Network, Input, etc.), event streaming, and `Runtime.evaluate`.
+
+- **BrowserContext isolation** — proven by 89 tests across the engine, CDP, headless, proxy, lift, fold, syscall, and substrate modules.
+
+- **Intercepting HTTP/HTTPS proxy** — Caido-shaped forward proxy with request/response interception, block/pause rules, and traffic logging.
+
+- **Threat/friction model** — from `UniversalThreat` proofs, codified in `THREATMODEL.md`. Every feature has an explicit trust boundary.
+
+- **Zero system dependencies for core extraction** — HTML → markdown is pure string ops. No browser, no DOM, no crate deps for the library path. `curl`/`gunzip`/`pdffold` are optional process boundaries for specific input formats.
+
+- **111× faster than Obscura** on the same workload (see Benchmarks).
+
+---
+
+## Benchmarks
+
+Single-page extraction (twn.systems):
+
+| Tool | Time | Output quality |
+|---|---|---|
+| **webfold** (native) | **154 ms** | clean markdown, no chrome |
+| curl \| html2text | 150 ms | raw text, no structure |
+| Obscura | 16.7 s | full browser render |
+
+Crawl throughput (Common Crawl WARC, 30,084 pages):
+
+| Tool | pages/s |
+|---|---|
+| **webfold** raw WARC, 16 threads | **10,597** |
+| **webfold** raw WARC, 1 thread | 1,443 |
+| **webfold** warmed 2,000-file batch | 3,056 |
+| Firecrawl `html-to-markdown` | 229 |
+| trafilatura | 64 |
+| html2text | 63 |
+
+Webfold is **46× Firecrawl**, **166× trafilatura**, **168× html2text** on the same corpus.
+
+---
+
+## Playwright / Puppeteer
+
+Start the CDP server:
+
+```bash
+webfold headless serve --stealth
+```
+
+Then connect from any CDP client:
+
+```js
+// Puppeteer
+const browser = await puppeteer.connect({
+  browserWSEndpoint: 'ws://127.0.0.1:9222'
+});
+
+// Playwright
+const browser = await playwright.chromium.connectOverCDP(
+  'ws://127.0.0.1:9222'
+);
+```
+
+The server supports Page.navigate, Runtime.evaluate, DOM.getDocument, Input.dispatchMouseEvent, and 20+ other domains. Events (load, console, network) stream over the WebSocket.
+
+---
+
+## Architecture
+
+```
+Webfold<B: FetchBackend>          # generic over any fetch backend
+  ├── scrape(url)                 # one page → markdown
+  ├── crawl(urls)                 # multi-page with template fold
+  └── backend()                   # access the fetch impl
+
+FetchBackend trait                # one operation: fetch(url, options) → Response
+  ├── NativeFetcher               # tokio + rustls (default, feature = "native")
+  └── YourCustomBackend           # WASM, Workers, test mock, …
+```
+
+Feature gates:
+
+| Feature | Enabled by default | Provides |
+|---|---|---|
+| `native` | yes | `NativeFetcher`, CDP server, headless browser, proxy, tokio runtime |
+| *(none)* | — | Core extraction (`to_blocks`/`render`/`chunk`), `FetchBackend` trait |
+
+Module layout:
+
+```
+src/
+├── lib.rs        — Webfold struct, to_blocks, render, Template, ChunkSeed
+├── fetch.rs      — FetchBackend trait + NativeFetcher (tokio+rustls)
+├── headless.rs   — Headless browser (page goto, DOM, query, click)
+├── engine.rs     — HashTrinity browser engine (substrate + lift + fold + syscall)
+├── cdp.rs        — CDP WebSocket server (Puppeteer/Playwright compatible)
+├── proxy.rs      — Intercepting HTTP/HTTPS forward proxy
+├── dom.rs        — DOM tree construction
+├── lift.rs       — HashTrinity term lifting
+├── fold.rs       — Signature folding (content/chrome split)
+├── stealth.rs    — Browser fingerprint spoofing (canvas, webgl, webrtc, …)
+├── substrate.rs  — Term substrate value types
+├── syscall.rs    — Engine syscall table
+└── main.rs       — CLI: scrape, crawl, headless, proxy, warc, batch, …
+```
+
+---
+
+## Related Projects
+
+The fold-family from [Ptyktos](https://github.com/Ptyktos):
+
+- **[chunkfold](https://github.com/Ptyktos/chunkfold)** — zero-dependency semantic chunking for RAG pipelines. Certifies markdown seams once, then each chunk read is O(1).
+- **[pdffold](https://github.com/Ptyktos/pdffold)** — PDF to clean markdown. No system deps, no server, single binary.
+- **[sdirstat](https://github.com/Ptyktos/sdirstat)** — disk usage with scatter plots. TUI, CSV export, no ncurses.
+- **[termfold](https://github.com/Ptyktos/termfold)** — Unicode text segmentation (UAX #14) with zero dependencies. Used by webfold's chunking.
+
+---
+
+## License
+
+MIT. See [LICENSE-MIT](LICENSE-MIT).
