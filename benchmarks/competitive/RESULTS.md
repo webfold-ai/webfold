@@ -27,6 +27,12 @@ not a peer win or a whole-host capacity claim. See
 `benchmarks/competitive/robustness/RESULT-20260915.md` and the ignored raw run
 directories for the complete evidence.
 
+The recovery profile completed its scheduled stages but failed the stability
+gate: 117 dropped iterations and p95 operation time of 5,473.2 ms under the
+16-iteration/second overload and return to baseline. Protocol and WebSocket
+errors stayed at zero, which locates the current boundary in task queueing and
+completion rather than framing.
+
 | Peer | Applicable work | Current status | What is needed |
 |---|---|---|---|
 | Maxun | T3/T4/T7/T8 | **MEASURED CORE + WEBFOLD CONTRACT** | Maxun core: 5/5 exact local click/extract workflows; median 6.08 s and sampled RSS 214,120 KiB. Webfold's Maxun-shaped workflow contract: 5/5 Page 2 results, median 7.92 ms and p95 15.92 ms in the same local fixture. These are different process/browser scopes; full Maxun app stack, whole-stack memory and cost remain open |
