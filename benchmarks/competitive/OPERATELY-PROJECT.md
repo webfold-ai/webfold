@@ -1,7 +1,7 @@
 # Operately project — created
 
 Remote project: `webfold-competitive-and-DYIWjPYAr6HHVKixx6VbSg`.
-Latest checkpoint document: `F3h4vy4k3XPJGHTMGNLQEv` (Robustness and load checkpoint 2026-09-15).
+Latest checkpoint document: `2026-09-15-E8yMEzGkuV8395eWqFsUPU` (Navigation semantics and bounded load checkpoint 2026-09-15).
 
 **Name:** Webfold competitive benchmarks and parity
 
