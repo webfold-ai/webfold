@@ -1524,6 +1524,11 @@ fn dom_arg_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> O
         JsExpr::BinOp { op: BinOp::Add, .. } => literal_string_concat(expr),
         JsExpr::Function { body, .. } => js_stmts_source(body),
         JsExpr::ArrowFunction { body, .. } => js_expr_source(body),
+        // History/storage APIs accept object and array state arguments. Their
+        // value is not inspected by the DOM dispatcher, but it must still be a
+        // serializable argument so a call such as pushState({}, "", url)
+        // reaches the engine instead of failing during lifting.
+        JsExpr::Object(_) | JsExpr::Array(_) => js_expr_source(expr),
         JsExpr::Group(e) => dom_arg_scoped(e, scope),
         // member/index access as a call arg (e.g. `info.parsed`) → its `local:`/dom path,
         // so the callee can resolve the bound record (not a debug string of the AST).
@@ -1621,6 +1626,22 @@ fn js_expr_source(expr: &JsExpr) -> Option<String> {
             js_expr_source(alternate)?
         )),
         JsExpr::Optional { expr } => Some(format!("{}?()", js_expr_source(expr)?)),
+        JsExpr::Object(fields) => Some(format!(
+            "{{{}}}",
+            fields
+                .iter()
+                .map(|(key, value)| Some(format!("{}:{}", key, js_expr_source(value)?)))
+                .collect::<Option<Vec<_>>>()?
+                .join(",")
+        )),
+        JsExpr::Array(items) => Some(format!(
+            "[{}]",
+            items
+                .iter()
+                .map(js_expr_source)
+                .collect::<Option<Vec<_>>>()?
+                .join(",")
+        )),
         // Event/timer callbacks keep their body as source text so the engine's
         // event rotor can lift and execute it when the event fires.  Returning
         // the statement sequence here is intentional: the callback runner

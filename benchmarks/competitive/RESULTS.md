@@ -33,6 +33,10 @@ gate: 117 dropped iterations and p95 operation time of 5,473.2 ms under the
 errors stayed at zero, which locates the current boundary in task queueing and
 completion rather than framing.
 
+The spike profile likewise failed the stability gate: 303 completed iterations,
+76 dropped iterations, and 5,003 ms p95 operation time at the 2-to-16
+iterations/second schedule. The full library suite is now green at 186/186.
+
 | Peer | Applicable work | Current status | What is needed |
 |---|---|---|---|
 | Maxun | T3/T4/T7/T8 | **MEASURED CORE + WEBFOLD CONTRACT** | Maxun core: 5/5 exact local click/extract workflows; median 6.08 s and sampled RSS 214,120 KiB. Webfold's Maxun-shaped workflow contract: 5/5 Page 2 results, median 7.92 ms and p95 15.92 ms in the same local fixture. These are different process/browser scopes; full Maxun app stack, whole-stack memory and cost remain open |

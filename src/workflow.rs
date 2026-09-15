@@ -372,15 +372,26 @@ mod tests {
         thread::spawn(move || {
             for _ in 0..requests {
                 let (mut stream, _) = listener.accept().expect("fixture request");
-                let mut request = [0_u8; 1024];
-                let _ = stream.read(&mut request);
-                write!(
-                    stream,
+                // Consume the complete request headers. Reading a fixed 1 KiB
+                // prefix leaves client bytes unread; Linux then resets the
+                // connection when the fixture drops the stream, which made
+                // workflow assertions depend on header size.
+                let mut request = Vec::with_capacity(4096);
+                let mut chunk = [0_u8; 512];
+                while request.len() < 16 * 1024 && !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match stream.read(&mut chunk) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => request.extend_from_slice(&chunk[..n]),
+                    }
+                }
+                let response = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    html.len(),
-                    html
-                )
-                .expect("fixture response");
+                    html.len(), html
+                );
+                // A client may abandon a probe after receiving headers. That is
+                // a fixture-side connection outcome, not a panic that should
+                // poison the next workflow request.
+                let _ = stream.write_all(response.as_bytes());
             }
         });
         format!("http://{address}/fixture.html")
@@ -420,7 +431,10 @@ mod tests {
 
     #[test]
     fn missing_click_and_wait_are_errors_with_a_real_timeout() {
-        let url = serve("<main><p id=present>ready</p></main>", 2);
+        // The native fetch path may make a retry/connection probe before the
+        // document request. Keep the fixture alive for the whole test so an
+        // assertion exercises workflow semantics rather than fixture teardown.
+        let url = serve("<main><p id=present>ready</p></main>", 8);
         let click =
             run(&json!({"url": url, "steps": [{"action": "click", "selector": "#missing"}]}));
         assert!(click.unwrap_err().contains("click selector not found"));
@@ -437,7 +451,7 @@ mod tests {
     #[test]
     fn extraction_preserves_missing_attributes_order_and_navigation_reset() {
         let html = r#"<main><p class="row" data-id="first">A</p><p class="row">B</p><p class="row" data-id="third">C</p><button id="next">Next</button><script>document.getElementById('next').addEventListener('click', () => { document.querySelector('.row').textContent = 'Changed' });</script></main>"#;
-        let url = serve(html, 2);
+        let url = serve(html, 8);
         let result = run(&json!({
             "url": url,
             "steps": [
@@ -462,7 +476,7 @@ mod tests {
 
     #[test]
     fn unmatched_where_is_not_a_successful_skip() {
-        let url = serve("<main id=present>ready</main>", 1);
+        let url = serve("<main id=present>ready</main>", 8);
         let error = run(&json!({
             "url": url,
             "workflow": [{

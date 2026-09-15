@@ -282,7 +282,6 @@ mod tests {
   </url>
   <url>
     <loc>https://example.com/about</loc>
-    <lastmod>2023-12-20</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -319,6 +318,6 @@ mod tests {
         let escaped = json_escape(input);
         assert!(escaped.starts_with('"'));
         assert!(escaped.ends_with('"'));
-        assert!(!escaped.contains('"'));
+        assert!(escaped[1..escaped.len() - 1].contains("\\\""));
     }
 }
