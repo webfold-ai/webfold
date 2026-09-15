@@ -113,6 +113,19 @@ fn tools() -> Value {
             "platform": { "type": "string", "default": "web" },
             "timeout_seconds": int_schema(1, 300, 60)
         }), &["query"]),
+        tool("webfold_serp_normalize", "Normalize saved SERP HTML into the engine-neutral rank/url/title/snippet/ad contract.", json!({
+            "engine": { "type": "string", "enum": ["baidu", "bing", "duckduckgo", "ecosia", "google", "yandex"] },
+            "html": { "type": "string" },
+            "path": string_schema(),
+            "base_url": { "type": "string", "default": "https://serp.invalid/" }
+        }), &["engine"]),
+        tool("webfold_workflow", "Run navigation, click, bounded wait, evaluation and structured extraction. Accepts the supported where/what rule subset; unsupported actions return an error.", json!({
+            "start_url": string_schema(),
+            "url": string_schema(),
+            "params": { "type": "object" },
+            "steps": { "type": "array" },
+            "workflow": { "type": "array" }
+        }), &[]),
         tool("webfold_index_search", "Crawl from a seed URL, build the local Webfold index, and search it.", json!({
             "seed_url": string_schema(),
             "query": string_schema(),
@@ -282,6 +295,8 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             ))
         }
         "webfold_search_json" => search_json(args),
+        "webfold_serp_normalize" => serp_normalize(args),
+        "webfold_workflow" => workflow_run(args),
         "webfold_index_search" => index_search(args),
         "webfold_index_crawl" => index_crawl(args),
         "webfold_index_map" => index_map(args),
@@ -658,6 +673,31 @@ fn search_json(args: &Value) -> Result<String, String> {
         "stderr": ""
     })
     .to_string())
+}
+
+fn serp_normalize(args: &Value) -> Result<String, String> {
+    let engine = required(args, "engine")?;
+    let base = opt_str(args, "base_url").unwrap_or("https://serp.invalid/");
+    let html = if let Some(html) = opt_str(args, "html") {
+        html.to_string()
+    } else if let Some(path) = opt_str(args, "path") {
+        std::fs::read_to_string(path).map_err(|e| format!("read SERP HTML: {e}"))?
+    } else {
+        return Err("webfold_serp_normalize requires html or path".into());
+    };
+    let normalized = webfold::serp::normalize(engine, &html, base)?;
+    serde_json::to_string(&normalized).map_err(|e| format!("serialize SERP response: {e}"))
+}
+
+fn workflow_run(args: &Value) -> Result<String, String> {
+    // A workflow array belongs to the top-level contract with params/start_url.
+    // Only unwrap the optional legacy object envelope.
+    let spec = args
+        .get("workflow")
+        .filter(|value| value.is_object())
+        .unwrap_or(args);
+    let result = webfold::workflow::run(&spec)?;
+    serde_json::to_string(&result).map_err(|e| format!("serialize workflow result: {e}"))
 }
 
 fn web_search_rows(query: &str, timeout: u64) -> Result<Vec<Value>, String> {

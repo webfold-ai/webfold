@@ -129,212 +129,163 @@ impl ScrapeOptions {
 /// Runs of whitespace are collapsed to single spaces; leading/trailing trimmed.
 pub fn plain_text(md: &str) -> String {
     let mut out = String::with_capacity(md.len());
-    let mut in_link = false;
-    let bytes = md.as_bytes();
-    let n = bytes.len();
-    let mut i = 0;
-
-    while i < n {
-        let c = bytes[i];
-
-        // Link dest [text](url) — skip the url portion
-        if i + 1 < n && bytes[i] == b'[' {
-            let j = i + 1;
-            while j < n
-                && bytes[j] != b'\n'
-                && !(bytes[j] == b']' && j + 1 < n && bytes[j + 1] == b'(')
-            {
-                if bytes[j] == b'(' {
-                    break;
-                }
-                i = j;
-                i += 1;
+    let mut fence: Option<&str> = None;
+    for raw in md.lines() {
+        let mut line = raw.trim_start();
+        if let Some(marker) = fence {
+            if line.starts_with(marker) {
+                fence = None;
+            } else {
+                out.push_str(raw);
+                out.push(' ');
             }
-            if j < n && bytes[j] == b'[' {
-                i = j;
-            }
-            // skip inline link [text](url)
-            if j < n && bytes[j] == b'(' {
-                let mut k = j + 1;
-                while k < n && bytes[k] != b')' && bytes[k] != b'\n' {
-                    i = k;
-                    k += 1;
-                }
-                if k < n && bytes[k] == b')' {
-                    i = k;
-                }
-            }
-            i += 1;
             continue;
         }
-
-        // Image ![alt](url) — skip entirely
-        if i + 1 < n && bytes[i] == b'!' && bytes[i + 1] == b'[' {
-            let j = i + 2;
-            let mut k = j;
-            while k < n
-                && bytes[k] != b'\n'
-                && !(bytes[k] == b']' && k + 1 < n && bytes[k + 1] == b'(')
-            {
-                k += 1;
-            }
-            if k < n && bytes[k] == b'(' {
-                let mut m = k + 1;
-                while m < n && bytes[m] != b')' && bytes[m] != b'\n' {
-                    k = m;
-                    m += 1;
-                }
-            }
-            i = k.max(i + 1);
-            i += 1;
+        if line.starts_with("```") || line.starts_with("~~~") {
+            fence = Some(if line.starts_with('`') { "```" } else { "~~~" });
             continue;
         }
-
-        // Headers: # at line start
-        if c == b'#' && (i == 0 || bytes[i - 1] == b'\n' || bytes[i - 1] == b'\r') {
-            while i < n && bytes[i] != b'\n' && bytes[i] != b'\r' {
-                i += 1;
-            }
-            out.push(' ');
-            continue;
+        while let Some(rest) = line.strip_prefix("> ") {
+            line = rest.trim_start();
         }
-
-        // Blockquote >
-        if c == b'>' && (i == 0 || bytes[i - 1] == b'\n' || bytes[i - 1] == b'\r') {
-            i += 1;
-            while i < n && bytes[i] == b' ' {
-                i += 1;
-            }
-            out.push(' ');
-            continue;
-        }
-
-        // HR: --- or *** or ___ on its own line
-        if (c == b'-' || c == b'*' || c == b'_')
-            && (i == 0 || bytes[i - 1] == b'\n' || bytes[i - 1] == b'\r')
+        let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+        if compact.len() >= 3
+            && [b'-', b'*', b'_']
+                .iter()
+                .any(|m| compact.bytes().all(|b| b == *m))
         {
-            let mut j = i + 1;
-            while j < n && (bytes[j] == c || bytes[j] == b' ') {
-                j += 1;
-            }
-            if j >= n || bytes[j] == b'\n' || bytes[j] == b'\r' || j - i >= 3 {
-                while i < n && bytes[i] != b'\n' && bytes[i] != b'\r' {
-                    i += 1;
-                }
-                out.push(' ');
-                continue;
-            }
-        }
-
-        // List markers: - * + at line start
-        if (c == b'-' || c == b'*' || c == b'+')
-            && (i == 0 || bytes[i - 1] == b'\n' || bytes[i - 1] == b'\r')
-        {
-            let j = i + 1;
-            if j < n && (bytes[j] == b' ' || bytes[j] == b'\t') {
-                while i < n && bytes[i] != b'\n' && bytes[i] != b'\r' {
-                    i += 1;
-                }
-                out.push(' ');
-                continue;
-            }
-        }
-
-        // Ordered list: digit+. at line start
-        if c.is_ascii_digit() && (i == 0 || bytes[i - 1] == b'\n' || bytes[i - 1] == b'\r') {
-            let mut j = i;
-            while j < n && bytes[j].is_ascii_digit() {
-                j += 1;
-            }
-            if j < n && (bytes[j] == b'.' || bytes[j] == b')') {
-                while i < n && bytes[i] != b'\n' && bytes[i] != b'\r' {
-                    i += 1;
-                }
-                out.push(' ');
-                continue;
-            }
-        }
-
-        // Inline code `...`
-        if c == b'`' {
-            let j = i + 1;
-            let mut k = j;
-            while k < n && bytes[k] != b'`' && bytes[k] != b'\n' {
-                k += 1;
-            }
-            // copy the inside without the backticks
-            out.push_str(&md[j..k]);
-            i = if k < n && bytes[k] == b'`' { k + 1 } else { k };
             continue;
         }
-
-        // Bold ** or __
-        if c == b'*' || c == b'_' {
-            let marker = c;
-            // Count consecutive markers
-            let mut j = i + 1;
-            while j < n && bytes[j] == marker {
-                j += 1;
-            }
-            let len = j - i;
-            if len >= 2 {
-                // Find closing
-                let mut k = j;
-                while k < n {
-                    if bytes[k] == marker {
-                        let mut m = k + 1;
-                        while m < n && bytes[m] == marker {
-                            m += 1;
-                        }
-                        if m - k == len {
-                            out.push_str(&md[j..k]);
-                            i = m;
-                            break;
-                        }
-                    }
-                    k += 1;
-                }
-                if k >= n {
-                    // No closing found, emit literally
-                    out.push(marker as char);
-                    i = j;
-                }
-                continue;
-            }
+        let heading = line.bytes().take_while(|b| *b == b'#').count();
+        if (1..=6).contains(&heading) && line.as_bytes().get(heading) == Some(&b' ') {
+            line = line[heading..].trim_start();
         }
-
-        // Regular char
-        if c == b'\n' || c == b'\r' {
-            if !out.ends_with(' ') {
-                out.push(' ');
-            }
+        if ["- ", "* ", "+ "]
+            .iter()
+            .any(|prefix| line.starts_with(prefix))
+        {
+            line = &line[2..];
         } else {
-            out.push(c as char);
+            let digits = line.bytes().take_while(u8::is_ascii_digit).count();
+            if digits > 0
+                && matches!(line.as_bytes().get(digits), Some(b'.' | b')'))
+                && line.as_bytes().get(digits + 1) == Some(&b' ')
+            {
+                line = &line[digits + 2..];
+            }
         }
+        strip_inline(line, &mut out);
+        out.push(' ');
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+// Pair delimiters once. Malformed brackets cannot restart a scan or stall the cursor.
+// This covers the Markdown emitted by Webfold; it is not a full CommonMark renderer.
+fn strip_inline(line: &str, out: &mut String) {
+    let chars: Vec<char> = line.chars().collect();
+    let mut pairs = vec![None; chars.len()];
+    let mut brackets = Vec::new();
+    let mut parens = Vec::new();
+    let mut escaped = false;
+    for (i, &c) in chars.iter().enumerate() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if c == '\\' {
+            escaped = true;
+            continue;
+        }
+        match c {
+            '[' => brackets.push(i),
+            '(' => parens.push(i),
+            ']' => {
+                if let Some(start) = brackets.pop() {
+                    pairs[start] = Some(i);
+                }
+            }
+            ')' => {
+                if let Some(start) = parens.pop() {
+                    pairs[start] = Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut destinations = vec![None; chars.len()];
+    for i in 0..chars.len() {
+        if chars[i] == '[' {
+            if let Some(close) = pairs[i] {
+                if chars.get(close + 1) == Some(&'(') {
+                    destinations[close] = pairs[close + 1].map(|end| end + 1);
+                }
+            }
+        }
+    }
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\\' && i + 1 < chars.len() && chars[i + 1].is_ascii_punctuation() {
+            out.push(chars[i + 1]);
+            i += 2;
+            continue;
+        }
+        if c == '!'
+            && chars.get(i + 1) == Some(&'[')
+            && pairs[i + 1].is_some_and(|close| destinations[close].is_some())
+        {
+            i += 1;
+            continue;
+        }
+        if c == '[' && pairs[i].is_some_and(|close| destinations[close].is_some()) {
+            i += 1;
+            continue;
+        }
+        if c == ']' {
+            if let Some(end) = destinations[i] {
+                i = end;
+                continue;
+            }
+        }
+        if c == '`' {
+            if let Some(offset) = chars[i + 1..].iter().position(|ch| *ch == '`') {
+                out.extend(chars[i + 1..i + 1 + offset].iter());
+                i += offset + 2;
+                continue;
+            }
+        }
+        // Keep underscores inside identifiers. Emphasis delimiters do not contribute text.
+        if c == '*'
+            || (c == '_'
+                && !(i > 0
+                    && chars[i - 1].is_alphanumeric()
+                    && chars.get(i + 1).is_some_and(|ch| ch.is_alphanumeric())))
+        {
+            i += 1;
+            continue;
+        }
+        out.push(c);
         i += 1;
     }
-
-    // Collapse multiple spaces/newlines to single space
-    let mut result = String::with_capacity(out.len());
-    let mut prev_was_space = false;
-    for ch in out.chars() {
-        let is_space = ch.is_ascii_whitespace();
-        if is_space {
-            if !prev_was_space {
-                result.push(' ');
-            }
-            prev_was_space = true;
-        } else {
-            result.push(ch);
-            prev_was_space = false;
-        }
-    }
-    result.trim().to_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preserves_content_and_unicode_without_hanging() {
+        assert_eq!(plain_text("# Café 東京\n- first\n2. second\n> quote\n[linked](https://e.test/a_(b)) ![alt](image.png)"),
+            "Café 東京 first second quote linked alt");
+        assert_eq!(
+            plain_text("unclosed [bracket and [link](broken"),
+            "unclosed [bracket and [link](broken"
+        );
+        assert_eq!(plain_text("user_name and `x * y`"), "user_name and x * y");
+        assert_eq!(plain_text(&"[".repeat(100_000)).len(), 100_000);
+        assert_eq!(plain_text(""), "");
+    }
 
     #[test]
     fn test_plain_text_basic() {

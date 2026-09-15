@@ -973,7 +973,7 @@ impl<'a> Parser<'a> {
                     if self.eat(&Token::FatArrow) {
                         return JsExpr::ArrowFunction {
                             params: vec![],
-                            body: Box::new(self.parse_expr()),
+                            body: Box::new(self.parse_arrow_body()),
                         };
                     }
                     return JsExpr::Group(Box::new(JsExpr::Null));
@@ -1312,11 +1312,12 @@ fn lift_expr(
             if let Some(path) = dom_path_scoped(callee, scope) {
                 if is_dom_path(&path) || is_host_path(&path) {
                     let mut parts = vec![path];
-                    parts.extend(
-                        args.iter().map(|a| {
-                            dom_arg_scoped(a, scope).unwrap_or_else(|| format!("{:?}", a))
-                        }),
-                    );
+                    let arguments = args
+                        .iter()
+                        .map(|arg| dom_arg_scoped(arg, scope))
+                        .collect::<Option<Vec<_>>>()
+                        .ok_or_else(|| "unsupported DOM call argument".to_string())?;
+                    parts.extend(arguments);
                     return Ok(Term::App(
                         Box::new(Term::Prim(PrimOp::DomCall)),
                         Box::new(Term::Str(parts.join(DOM_SEP))),
@@ -1429,8 +1430,8 @@ fn lift_expr(
             let val_t = lift_expr(value, scope, next)?;
             if let Some(path) = dom_path_scoped(target, scope) {
                 if is_dom_path(&path) {
-                    let value =
-                        dom_arg_scoped(value, scope).unwrap_or_else(|| format!("{val_t:?}"));
+                    let value = dom_arg_scoped(value, scope)
+                        .ok_or_else(|| format!("unsupported DOM assignment value for {path}"))?;
                     return Ok(Term::App(
                         Box::new(Term::Prim(PrimOp::DomSet)),
                         Box::new(Term::Str(format!("{path}{DOM_SEP}{value}"))),
@@ -1517,12 +1518,11 @@ fn dom_arg_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> O
             .get(s)
             .map(|idx| format!("local:{idx}"))
             .or_else(|| Some(s.clone())),
-        JsExpr::Function { body, .. } => Some(
-            body.iter()
-                .filter_map(js_stmt_source)
-                .collect::<Vec<_>>()
-                .join(";"),
-        ),
+        // A DOM setter needs its actual string value, while a callback is serialized by
+        // `js_expr_source` below. Keep literal concatenation in the setter path so `innerHTML =
+        // "..." + "..."` is one value, not source text treated as HTML.
+        JsExpr::BinOp { op: BinOp::Add, .. } => literal_string_concat(expr),
+        JsExpr::Function { body, .. } => js_stmts_source(body),
         JsExpr::ArrowFunction { body, .. } => js_expr_source(body),
         JsExpr::Group(e) => dom_arg_scoped(e, scope),
         // member/index access as a call arg (e.g. `info.parsed`) → its `local:`/dom path,
@@ -1530,6 +1530,31 @@ fn dom_arg_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> O
         JsExpr::Member { .. } => dom_path_scoped(expr, scope),
         _ => literal_arg(expr),
     }
+}
+
+fn literal_string_concat(expr: &JsExpr) -> Option<String> {
+    match expr {
+        JsExpr::Str(value) => Some(value.clone()),
+        JsExpr::Group(value) => literal_string_concat(value),
+        JsExpr::BinOp {
+            op: BinOp::Add,
+            left,
+            right,
+        } => Some(format!(
+            "{}{}",
+            literal_string_concat(left)?,
+            literal_string_concat(right)?
+        )),
+        _ => None,
+    }
+}
+
+fn js_stmts_source(stmts: &[JsStmt]) -> Option<String> {
+    stmts
+        .iter()
+        .map(js_stmt_source)
+        .collect::<Option<Vec<_>>>()
+        .map(|parts| parts.join(";"))
 }
 
 fn js_stmt_source(stmt: &JsStmt) -> Option<String> {
@@ -1541,13 +1566,7 @@ fn js_stmt_source(stmt: &JsStmt) -> Option<String> {
             js_expr_source(value)?
         )),
         JsStmt::Return(Some(e)) => js_expr_source(e),
-        JsStmt::Block(stmts) => Some(
-            stmts
-                .iter()
-                .filter_map(js_stmt_source)
-                .collect::<Vec<_>>()
-                .join(";"),
-        ),
+        JsStmt::Block(stmts) => js_stmts_source(stmts),
         _ => None,
     }
 }
@@ -1574,11 +1593,17 @@ fn js_expr_source(expr: &JsExpr) -> Option<String> {
         JsExpr::Call { callee, args, .. } => {
             let args = args
                 .iter()
-                .filter_map(js_expr_source)
-                .collect::<Vec<_>>()
+                .map(js_expr_source)
+                .collect::<Option<Vec<_>>>()?
                 .join(",");
             Some(format!("{}({args})", js_expr_source(callee)?))
         }
+        JsExpr::BinOp { op, left, right } => Some(format!(
+            "{} {} {}",
+            js_expr_source(left)?,
+            bin_op_source(*op),
+            js_expr_source(right)?
+        )),
         JsExpr::Assign { target, value } => Some(format!(
             "{} = {}",
             js_expr_source(target)?,
@@ -1596,11 +1621,36 @@ fn js_expr_source(expr: &JsExpr) -> Option<String> {
             js_expr_source(alternate)?
         )),
         JsExpr::Optional { expr } => Some(format!("{}?()", js_expr_source(expr)?)),
+        // Event/timer callbacks keep their body as source text so the engine's
+        // event rotor can lift and execute it when the event fires.  Returning
+        // the statement sequence here is intentional: the callback runner
+        // expects the body, not another function wrapper.
+        JsExpr::Block(stmts) => js_stmts_source(stmts),
         JsExpr::Unary {
             op: UnaryOp::TypeOf,
             arg,
         } => Some(format!("typeof {}", js_expr_source(arg)?)),
         _ => None,
+    }
+}
+
+fn bin_op_source(op: BinOp) -> &'static str {
+    match op {
+        BinOp::Add => "+",
+        BinOp::Sub => "-",
+        BinOp::Mul => "*",
+        BinOp::Div => "/",
+        BinOp::Rem => "%",
+        BinOp::Eq => "==",
+        BinOp::EqStrict => "===",
+        BinOp::Neq => "!=",
+        BinOp::NeqStrict => "!==",
+        BinOp::Lt => "<",
+        BinOp::Gt => ">",
+        BinOp::LtEq => "<=",
+        BinOp::GtEq => ">=",
+        BinOp::And => "&&",
+        BinOp::Or => "||",
     }
 }
 
@@ -1621,8 +1671,8 @@ fn dom_path_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> 
             let callee_path = dom_path_scoped(callee, scope)?;
             let args = args
                 .iter()
-                .map(|a| dom_arg_scoped(a, scope).unwrap_or_else(|| format!("{:?}", a)))
-                .collect::<Vec<_>>()
+                .map(|arg| dom_arg_scoped(arg, scope))
+                .collect::<Option<Vec<_>>>()?
                 .join(",");
             Some(format!("{callee_path}({args})"))
         }

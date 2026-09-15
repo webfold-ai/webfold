@@ -1,0 +1,32 @@
+[
+  {
+    "repo": "getmaxun/maxun",
+    "revision": "5b946a3d7c0676e53da92900c311e5ab21af4772",
+    "tree_truncated": false,
+    "url": "https://github.com/getmaxun/maxun/tree/5b946a3d7c0676e53da92900c311e5ab21af4772"
+  },
+  {
+    "repo": "karust/openserp",
+    "revision": "29c7b0fbe09640160efcfc1f1e04e60e0fbe60e9",
+    "tree_truncated": false,
+    "url": "https://github.com/karust/openserp/tree/29c7b0fbe09640160efcfc1f1e04e60e0fbe60e9"
+  },
+  {
+    "repo": "unclecode/crawl4ai",
+    "revision": "862f6bccb9c063f49b9d42701baa0eea17a4993f",
+    "tree_truncated": false,
+    "url": "https://github.com/unclecode/crawl4ai/tree/862f6bccb9c063f49b9d42701baa0eea17a4993f"
+  },
+  {
+    "repo": "firecrawl/firecrawl",
+    "revision": "51bdd34f1ae5983dde2fedb66a867e048d0886d5",
+    "tree_truncated": false,
+    "url": "https://github.com/firecrawl/firecrawl/tree/51bdd34f1ae5983dde2fedb66a867e048d0886d5"
+  },
+  {
+    "repo": "steel-dev/steel-browser",
+    "revision": "2b41124d8e2953b0afe355c534e3c9aa71edae26",
+    "tree_truncated": false,
+    "url": "https://github.com/steel-dev/steel-browser/tree/2b41124d8e2953b0afe355c534e3c9aa71edae26"
+  }
+]

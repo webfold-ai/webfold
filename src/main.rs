@@ -560,13 +560,16 @@ fn main() {
             println!("webfold v{}", env!("CARGO_PKG_VERSION"));
             return;
         }
-        eprintln!("webfold — Firecrawl as one collapse (content/chrome = B/U).\n  fetch <url> [--dump text|html|links] [--quiet] [--timeout N]\n  scrape <url|file> [base] [--chunk n]\n  crawl <dir|url> [--min n] [--max n] [--chunk n]\n  index crawl <seed-url> [--max n] [--depth n] [--out file]\n  index search <seed-url> <query> [--max n] [--depth n] [--top n]\n  md <file> [base] [--chunk n]\n  chunk <html|md|txt|pdf|url> [--size n] [--jsonl]\n  pdf <file.pdf> [--chunk n]\n  proxy [port]");
+        eprintln!("webfold — Firecrawl as one collapse (content/chrome = B/U).\n  fetch <url> [--dump text|html|links] [--quiet] [--timeout N]\n  scrape <url|file> [base] [--chunk n]\n  crawl <dir|url> [--min n] [--max n] [--chunk n]\n  index crawl <seed-url> [--max n] [--depth n] [--out file]\n  index search <seed-url> <query> [--max n] [--depth n] [--top n]\n  md <file> [base] [--chunk n]\n  chunk <html|md|txt|pdf|url> [--size n] [--jsonl]\n  pdf <file.pdf> [--chunk n]\n  serp <engine> <html-file> [base-url]\n  workflow <workflow.json>\n  proxy [port]");
         std::process::exit(2);
     }
     match args[1].as_str() {
         "fetch" => {
             // Obscura-compatible fetch subcommand for perf-bench
-            let src = &args[2];
+            let src = args.get(2).unwrap_or_else(|| {
+                eprintln!("usage: webfold fetch <url> [--dump text|html|links]");
+                std::process::exit(2)
+            });
             let dump = arg_val(&args, "--dump").unwrap_or_else(|| "markdown".into());
             let quiet = arg_present(&args, "--quiet");
             let timeout = arg_usize(&args, "--timeout").unwrap_or(30).to_string();
@@ -593,12 +596,18 @@ fn main() {
             }
         }
         "scrape" | "md" => {
-            let src = &args[2];
+            let src = args.get(2).unwrap_or_else(|| {
+                eprintln!("usage: webfold scrape|md <url-or-file> [base]");
+                std::process::exit(2)
+            });
             let base = args.get(3).filter(|s| !s.starts_with("--")).cloned();
             let chunk_size = arg_usize(&args, "--chunk");
             let (html, b) = if args[1] == "md" {
                 (
-                    std::fs::read_to_string(src).unwrap_or_default(),
+                    std::fs::read_to_string(src).unwrap_or_else(|e| {
+                        eprintln!("HTML read error: {e}");
+                        std::process::exit(1)
+                    }),
                     base.unwrap_or_default(),
                 )
             } else {
@@ -729,6 +738,47 @@ fn main() {
         "dump" => {
             let n = arg_usize(&args, "--max").unwrap_or(2000);
             dump_warc(&args[2], &args[3], n);
+        }
+        "serp" => {
+            let (Some(engine), Some(path)) = (args.get(2), args.get(3)) else {
+                eprintln!("usage: webfold serp <engine> <html-file> [base-url]");
+                std::process::exit(2)
+            };
+            let base = args
+                .get(4)
+                .map(String::as_str)
+                .unwrap_or("https://serp.invalid/");
+            let html = std::fs::read_to_string(path).unwrap_or_else(|e| {
+                eprintln!("SERP HTML read error: {e}");
+                std::process::exit(1)
+            });
+            let out = webfold::serp::normalize(engine, &html, base).unwrap_or_else(|e| {
+                eprintln!("SERP normalize error: {e}");
+                std::process::exit(1)
+            });
+            println!("{}", serde_json::to_string(&out).expect("serialize SERP"));
+        }
+        "workflow" => {
+            let path = args.get(2).unwrap_or_else(|| {
+                eprintln!("usage: webfold workflow <workflow.json>");
+                std::process::exit(2)
+            });
+            let text = std::fs::read_to_string(path).unwrap_or_else(|e| {
+                eprintln!("workflow read error: {e}");
+                std::process::exit(1)
+            });
+            let spec: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| {
+                eprintln!("workflow JSON error: {e}");
+                std::process::exit(1)
+            });
+            let out = webfold::workflow::run(&spec).unwrap_or_else(|e| {
+                eprintln!("workflow error: {e}");
+                std::process::exit(1)
+            });
+            println!(
+                "{}",
+                serde_json::to_string(&out).expect("serialize workflow")
+            );
         }
         "headless" | "browser" => {
             // webfold headless mode — Lightpanda/Obscura-style browser UX

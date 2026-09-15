@@ -10,13 +10,13 @@
 //!   B/U (Accum)  = the effect log (all cross-substrate contacts)
 //!   4th (Graph)  = inter-page contact graph
 
-use bedrock::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
 use crate::headless::{build_dom_tree, fetch_with_stealth_meta_async};
 use crate::lift::{lift_expression, lift_statement, parse_js, JsExpr, JsStmt};
 use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
 use crate::syscall::{register_defaults, SyscallTable};
+use bedrock::dom::{ChildRef, Document};
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::sync::mpsc;
 use tokio::time::{sleep, Duration};
@@ -129,7 +129,14 @@ impl Engine {
             page.origin = crate::syscall::url_to_origin(url);
             page_push_history(page, url);
 
-            // Build DOM tree
+            // Navigation replaces the document-scoped runtime. Reusing an event rotor from the
+            // previous document would make a same-URL reload dispatch stale callbacks.
+            page.event_rotors = hashtrinity::Table::new();
+            page.timer_rotors.clear();
+            while page.event_rx.try_recv().is_ok() {}
+            while page.timer_rx.try_recv().is_ok() {}
+
+            // Build DOM tree.
             let doc = build_dom_tree(&html, url);
             page.document = Some(doc);
 
@@ -387,6 +394,43 @@ impl Engine {
         None
     }
 
+    /// Return the text of every node matching a CSS selector.  This is the structured-workflow
+    /// read surface; it uses the same selector matcher as layout and CDP rather than a second
+    /// parser.
+    pub fn query_all_text(&self, page_id: u64, selector: &str) -> Vec<String> {
+        let Some(doc) = self.pages.get(&page_id).and_then(|p| p.document.as_ref()) else {
+            return Vec::new();
+        };
+        crate::css::select_all(doc, selector)
+            .into_iter()
+            .map(|idx| doc.inner_text(idx))
+            .collect()
+    }
+
+    /// Return one optional attribute value per matching node. Missing attributes remain absent
+    /// so structured extraction can distinguish them from an explicitly empty attribute.
+    pub fn query_all_attr(&self, page_id: u64, selector: &str, attr: &str) -> Vec<Option<String>> {
+        let Some(doc) = self.pages.get(&page_id).and_then(|p| p.document.as_ref()) else {
+            return Vec::new();
+        };
+        crate::css::select_all(doc, selector)
+            .into_iter()
+            .map(|idx| {
+                doc.elements
+                    .get(idx)
+                    .and_then(|e| e.attr(attr))
+                    .map(str::to_string)
+            })
+            .collect()
+    }
+
+    /// Current rendered DOM text. This reads the live document after workflow actions rather
+    /// than returning the pre-navigation extraction cache.
+    pub fn page_text(&self, page_id: u64) -> Option<String> {
+        let doc = self.pages.get(&page_id)?.document.as_ref()?;
+        doc.document_element.map(|root| doc.inner_text(root))
+    }
+
     /// Get the console output of a page (B/U Accum — append-only).
     pub fn console(&self, page_id: u64) -> Option<&[String]> {
         self.pages
@@ -622,7 +666,8 @@ fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
     if let Some((idx, field)) = resolve_dom_field(page, path) {
         if let Some(doc) = page.document.as_mut() {
             match field {
-                "innerText" | "textContent" | "innerHTML" => doc.set_text_content(idx, value),
+                "innerText" | "textContent" => doc.set_text_content(idx, value),
+                "innerHTML" => set_inner_html(doc, idx, value, &page.url),
                 "id" => {
                     if let Some(el) = doc.elements.get_mut(idx) {
                         el.set_attr("id", value);
@@ -654,6 +699,57 @@ fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
     }
 
     Ok(Value::Null)
+}
+
+/// Replace an element's children with a parsed HTML fragment.  The browser
+/// substrate intentionally has no stringly DOM shortcut: fragments are parsed
+/// into the same `Document` graph used by navigation, then cloned under the
+/// target node so subsequent selector extraction sees the post-click state.
+fn set_inner_html(doc: &mut Document, parent: usize, html: &str, base_url: &str) {
+    let parsed = build_dom_tree(html, base_url);
+    if let Some(target) = doc.elements.get_mut(parent) {
+        target.node.children.clear();
+        target.inner_html.clear();
+    }
+    let roots: Vec<usize> = parsed
+        .elements
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, element)| element.node.parent.is_none().then_some(idx))
+        .collect();
+    for root in roots {
+        clone_fragment_element(doc, &parsed, root, parent);
+    }
+}
+
+fn clone_fragment_element(
+    dst: &mut Document,
+    src: &Document,
+    src_idx: usize,
+    parent: usize,
+) -> usize {
+    let source = &src.elements[src_idx];
+    let new_idx = dst.create_element(&source.tag_name);
+    for (key, value) in &source.attributes {
+        dst.elements[new_idx].set_attr(key, value);
+    }
+    dst.elements[new_idx].parse_class_attr();
+    dst.append_child(parent, new_idx);
+    let children = source.node.children.clone();
+    for child in children {
+        match child {
+            ChildRef::Element(child_idx) => {
+                clone_fragment_element(dst, src, child_idx, new_idx);
+            }
+            ChildRef::Text(text_idx) => {
+                if let Some(text) = src.nodes.get(text_idx) {
+                    let idx = dst.create_text_node(&text.node_value);
+                    dst.append_text_child(new_idx, idx);
+                }
+            }
+        }
+    }
+    new_idx
 }
 
 fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String> {
@@ -2140,6 +2236,30 @@ mod tests {
                 .evaluate(id, r##"document.querySelector("#out").textContent"##)
                 .unwrap(),
             Value::Str("Clicked".to_string())
+        );
+    }
+
+    #[test]
+    fn arrow_event_listener_click_mutates_dom() {
+        let mut engine = Engine::new();
+        let id = engine.new_page("https://site.test/");
+        let html =
+            r#"<html><body><button id="btn">Go</button><main id="out">Idle</main></body></html>"#;
+        engine.pages.get_mut(&id).unwrap().document =
+            Some(build_dom_tree(html, "https://site.test/"));
+
+        engine
+            .evaluate(
+                id,
+                r##"document.querySelector("#btn").addEventListener("click", () => { document.querySelector("#out").textContent = "Arrow" }); document.querySelector("#btn").click()"##,
+            )
+            .unwrap();
+
+        assert_eq!(
+            engine
+                .evaluate(id, r##"document.querySelector("#out").textContent"##)
+                .unwrap(),
+            Value::Str("Arrow".to_string())
         );
     }
 
