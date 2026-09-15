@@ -88,7 +88,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
             self.connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 4096\r\nConnection: close\r\n\r\n" + partial)
             self.close_connection = True
             return
-        body = b"<html><body><main id=marker>WEBFOLD-FIXTURE-MALFORMED<p>unterminated" if case == "malformed" else html(case)
+        body = b"<html><body><main id=marker>WEBFOLD-FIXTURE-MALFORMED</main><broken>unterminated" if case == "malformed" else html(case)
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

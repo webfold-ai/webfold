@@ -18,7 +18,9 @@ const cases = [
   { name: 'malformed', marker: 'WEBFOLD-FIXTURE-MALFORMED', status: 200, expectTask: true },
   { name: 'rate429', marker: 'WEBFOLD-FIXTURE-429', status: 429, expectTask: true },
   { name: 'unavailable503', marker: 'WEBFOLD-FIXTURE-503', status: 503, expectTask: true },
-  { name: 'truncated', marker: 'WEBFOLD-FIXTURE-TRUNCATED', status: 200, expectTask: false },
+  // A truncated response has no committed HTTP document response in CDP;
+  // responseCode=0 is the explicit transport-failure sentinel.
+  { name: 'truncated', marker: 'WEBFOLD-FIXTURE-TRUNCATED', status: 200, navigationStatus: 0, expectTask: false },
 ];
 
 const cdpOperations = new Counter('cdp_operations');
@@ -31,6 +33,7 @@ const cdpDuration = new Trend('cdp_operation_duration', true);
 const contentAssertion = new Rate('content_assertion');
 const expectedErrorAssertion = new Rate('expected_error_assertion');
 const fixtureStatusAssertion = new Rate('fixture_status_assertion');
+const navigationStatusAssertion = new Rate('navigation_status_assertion');
 const taskExpectation = new Rate('task_expectation');
 
 function scenarios(profile) {
@@ -53,6 +56,7 @@ export const options = {
     // Checks do not affect k6 exit status; thresholds make every requirement fatal.
     cdp_operations: ['count>0'], task_expectation: ['rate==1'], content_assertion: ['rate==1'],
     expected_error_assertion: ['rate==1'], fixture_status_assertion: ['rate==1'],
+    navigation_status_assertion: ['rate==1'],
     cdp_operation_duration: ['p(95)<2500'], cdp_ws_errors: ['count==0'],
     cdp_protocol_errors: ['count==0'], dropped_iterations: ['count==0'],
     'task_expectation{phase:recovery}': ['rate==1'],
@@ -61,7 +65,7 @@ export const options = {
 };
 
 function executeCdp(testCase) {
-  const result = { taskSuccess: false, errorSeen: false, marker: '', navigateResponse: false, durationMs: 0 };
+  const result = { taskSuccess: false, errorSeen: false, marker: '', navigateResponse: false, responseCode: 0, durationMs: 0 };
   const start = Date.now();
   const response = ws.connect(CDP_ENDPOINT, { tags: { transport: 'webfold-cdp' } }, function (socket) {
     let targetId = null;
@@ -85,6 +89,7 @@ function executeCdp(testCase) {
         send(2, 'Page.navigate', { url: `${FIXTURE_BASE}/${testCase.name}?vu=${__VU}&iter=${__ITER}` });
       } else if (message.id === 2) {
         result.navigateResponse = true;
+        result.responseCode = Number((message.result && message.result.responseCode) || 0);
         send(3, 'Runtime.evaluate', { expression: 'document.querySelector("#marker").textContent', returnByValue: true });
       } else if (message.id === 3) {
         result.marker = String((message.result && message.result.result && message.result.result.value) || '');
@@ -110,6 +115,7 @@ export default function () {
   taskExpectation.add(result.taskSuccess === testCase.expectTask ? 1 : 0, tags);
   if (testCase.expectTask) contentAssertion.add(result.marker === testCase.marker ? 1 : 0, tags);
   else expectedErrorAssertion.add(result.errorSeen ? 1 : 0, tags);
+  navigationStatusAssertion.add(result.responseCode === (testCase.navigationStatus ?? testCase.status) ? 1 : 0, tags);
   const audit = http.get(`${FIXTURE_BASE}/audit/${testCase.name}?vu=${__VU}&iter=${__ITER}`, { tags: { role: 'fixture-audit' }, timeout: '2s' });
   let actualStatus = -1;
   try { actualStatus = JSON.parse(audit.body).latest.status; } catch (_) {}

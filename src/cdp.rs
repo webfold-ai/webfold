@@ -31,6 +31,8 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio::sync::Mutex;
+use tokio::sync::Semaphore;
+use tokio::time::{timeout, Duration};
 use tokio_tungstenite::{accept_async, tungstenite::Message, WebSocketStream};
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -47,10 +49,19 @@ struct Session {
     auto_attach: bool,
     attached: hashtrinity::Table<String, bool>,
     isolated_worlds: Vec<String>,
+    navigation_gate: Arc<Semaphore>,
 }
 
 impl Session {
     fn new(engine: Arc<Mutex<Engine>>, event_tx: mpsc::UnboundedSender<Value>) -> Self {
+        Self::with_gate(engine, event_tx, Arc::new(Semaphore::new(8)))
+    }
+
+    fn with_gate(
+        engine: Arc<Mutex<Engine>>,
+        event_tx: mpsc::UnboundedSender<Value>,
+        navigation_gate: Arc<Semaphore>,
+    ) -> Self {
         Self {
             engine,
             target_id: None,
@@ -61,7 +72,23 @@ impl Session {
             auto_attach: false,
             attached: hashtrinity::Table::new(),
             isolated_worlds: Vec::new(),
+            navigation_gate,
         }
+    }
+
+    async fn acquire_navigation(&self) -> Result<tokio::sync::OwnedSemaphorePermit, (i64, String)> {
+        timeout(
+            Duration::from_millis(1_500),
+            self.navigation_gate.clone().acquire_owned(),
+        )
+        .await
+        .map_err(|_| {
+            (
+                -32005,
+                "navigation queue full; retry after backoff".to_string(),
+            )
+        })?
+        .map_err(|_| (-32005, "navigation gate closed".to_string()))
     }
 
     fn next_node_id(&self) -> u64 {
@@ -100,33 +127,42 @@ type WsStream = WebSocketStream<tokio::net::TcpStream>;
 
 pub async fn serve(engine: Engine, addr: &str) -> Result<(), String> {
     let engine = Arc::new(Mutex::new(engine));
+    let navigation_gate = Arc::new(Semaphore::new(8));
     let listener = TcpListener::bind(addr)
         .await
         .map_err(|e| format!("cdp bind {addr}: {e}"))?;
     eprintln!("webfold CDP server on ws://{addr}");
-    accept_loop(listener, engine).await;
+    accept_loop(listener, engine, navigation_gate).await;
     Ok(())
 }
 
 fn accept_loop(
     listener: TcpListener,
     engine: Arc<Mutex<Engine>>,
+    navigation_gate: Arc<Semaphore>,
 ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
     Box::pin(async move {
         if let Ok((stream, _)) = listener.accept().await {
             let engine = engine.clone();
+            let navigation_gate = navigation_gate.clone();
             tokio::spawn(async move {
                 match accept_async(stream).await {
                     Ok(ws) => {
                         let (tx, rx) = ws.split();
                         let (event_tx, event_rx) = mpsc::unbounded_channel();
-                        message_loop(tx, rx, Session::new(engine, event_tx), event_rx).await;
+                        message_loop(
+                            tx,
+                            rx,
+                            Session::with_gate(engine, event_tx, navigation_gate),
+                            event_rx,
+                        )
+                        .await;
                     }
                     Err(e) => eprintln!("cdp ws accept: {e}"),
                 }
             });
         }
-        accept_loop(listener, engine).await;
+        accept_loop(listener, engine, navigation_gate).await;
     })
 }
 
@@ -484,6 +520,11 @@ fn emit_execution_context(session: &Session, frame_id: &str, ctx_id: u64, origin
 
 async fn target_create(session: &mut Session, params: Value) -> Result<Value, (i64, String)> {
     let url = params["url"].as_str().unwrap_or("about:blank");
+    let _permit = if !url.is_empty() && url != "about:blank" {
+        Some(session.acquire_navigation().await?)
+    } else {
+        None
+    };
     let mut engine = session.engine.lock().await;
     let id = engine.new_page(url);
     let target_id = id.to_string();
@@ -547,9 +588,13 @@ async fn page_navigate(session: &mut Session, params: Value) -> Result<Value, (i
         .ok_or((-32602, "missing url".to_string()))?;
     let id = target_id(session)?;
     let frame_id = id.to_string();
+    let _permit = session.acquire_navigation().await?;
+    let (response_code, response_headers);
     {
         let mut engine = session.engine.lock().await;
         engine.goto_async(id, url).await.map_err(|e| (-32000, e))?;
+        response_code = engine.page_status(id).unwrap_or(0);
+        response_headers = engine.page_headers(id).unwrap_or_default();
     }
     // Chrome clears the old JS worlds on a main-frame navigation, so Playwright drops
     // the stale (about:blank) context BEFORE the fresh one is announced — otherwise
@@ -604,7 +649,12 @@ async fn page_navigate(session: &mut Session, params: Value) -> Result<Value, (i
     Ok(json!({
         "frameId": frame_id,
         "loaderId": "loader-1",
-        "errorText": Value::Null
+        "errorText": Value::Null,
+        "responseCode": response_code,
+        "responseHeaders": response_headers
+            .iter()
+            .map(|(name, value)| json!({"name": name, "value": value}))
+            .collect::<Vec<_>>()
     }))
 }
 
@@ -651,6 +701,7 @@ fn page_create_isolated_world(
 
 async fn page_reload(session: &mut Session, _params: Value) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
+    let _permit = session.acquire_navigation().await?;
     {
         let mut engine = session.engine.lock().await;
         let url = engine.page_url(id).unwrap_or("").to_string();

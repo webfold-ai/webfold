@@ -16,31 +16,20 @@ performance and capability coverage; it does not average unlike tasks.
 
 ## Robustness and load boundary
 
-The candidate passed the transport portion of the loopback k6 runs (14/14
-smoke iterations and 214/214 normal iterations completed, with zero dropped
-iterations and zero protocol or WebSocket errors). The declared content/task
-thresholds failed on 429/503 navigations: the expected HTTP statuses were
-observed, but the CDP DOM task did not complete as a successful content task.
-Smoke median/p95 operation time was 223/642.6 ms; normal staged-load
-median/p95 was 182.5/530 ms. These are candidate-only robustness observations,
-not a peer win or a whole-host capacity claim. See
-`benchmarks/competitive/robustness/RESULT-20260915.md` and the ignored raw run
-directories for the complete evidence.
+After adding explicit `Page.navigate.responseCode`/headers and an eight-permit
+navigation admission gate, the loopback reruns passed smoke (14/14), normal
+(214/214), and bounded stability (301/301 at 4 iterations/sec), all with zero
+dropped iterations and zero protocol/WebSocket errors in those profiles. Normal
+p95 was 528.35 ms; stability p95 was 586 ms. 429/503 bodies and the truncated
+transport case now have explicit status assertions.
 
-The recovery profile completed its scheduled stages but failed the stability
-gate: 117 dropped iterations and p95 operation time of 5,473.2 ms under the
-16-iteration/second overload and return to baseline. Protocol and WebSocket
-errors stayed at zero, which locates the current boundary in task queueing and
-completion rather than framing.
-
-The spike profile likewise failed the stability gate: 303 completed iterations,
-76 dropped iterations, and 5,003 ms p95 operation time at the 2-to-16
-iterations/second schedule. The full library suite is now green at 186/186.
-
-The bounded stability profile sustained 4 iterations/second for 75 seconds
-(301 completed, 0 dropped, 184 ms median and 534 ms p95). Its only failures
-were the known 429/503 content-task cases, so transport stability is supported
-at that rate while full error-response correctness remains open.
+Overload remains bounded but not green: recovery completed 249 iterations with
+93 dropped and 246/249 task/status assertions; spike completed 314 with 66
+dropped and 307/314 assertions. These failures are admission/latency limits,
+not silent non-2xx misclassification. The full library suite is 186/186. The
+two-hour soak is intentionally not run yet. See
+`benchmarks/competitive/robustness/RESULT-20260915.md` for raw run IDs and
+resource evidence.
 
 | Peer | Applicable work | Current status | What is needed |
 |---|---|---|---|

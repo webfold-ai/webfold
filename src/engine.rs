@@ -84,6 +84,8 @@ impl Engine {
             cookies: HashMap::new(),       // LOOP-EXEMPT: .remove()
             history: vec![url.to_string()],
             history_index: 0,
+            last_status: 0,
+            last_headers: Vec::new(),
         };
         self.pages.insert(id, page);
         id
@@ -121,11 +123,13 @@ impl Engine {
         // response — the page loads with that content and a script can still run — and a
         // FlareSolverr-style caller specifically needs to execute a challenge page's script,
         // which by definition only ever arrives on a non-2xx status.
-        let (html, _status, _headers) =
+        let (html, status, headers) =
             fetch_with_stealth_meta_async(url, &ua, None, &stealth, None, None).await?;
         let scripts = {
             let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
             page.url = url.to_string();
+            page.last_status = status;
+            page.last_headers = headers;
             page.origin = crate::syscall::url_to_origin(url);
             page_push_history(page, url);
 
@@ -461,6 +465,16 @@ impl Engine {
     /// Access a page's url (for CDP frame tree).
     pub fn page_url(&self, page_id: u64) -> Option<&str> {
         self.pages.get(&page_id).map(|p| p.url.as_str())
+    }
+
+    /// HTTP status retained by the most recent document navigation.
+    pub fn page_status(&self, page_id: u64) -> Option<u16> {
+        self.pages.get(&page_id).map(|p| p.last_status)
+    }
+
+    /// Response headers retained by the most recent document navigation.
+    pub fn page_headers(&self, page_id: u64) -> Option<Vec<(String, String)>> {
+        self.pages.get(&page_id).map(|p| p.last_headers.clone())
     }
 
     /// Access a page's DOM Document (for CDP DOM domain).
@@ -1906,6 +1920,9 @@ struct Page {
     /// Same-tab navigation stack for history/location APIs.
     history: Vec<String>,
     history_index: usize,
+    /// HTTP metadata from the most recent document navigation.
+    last_status: u16,
+    last_headers: Vec<(String, String)>,
 }
 
 struct PageEvent {
