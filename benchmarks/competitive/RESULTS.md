@@ -14,6 +14,19 @@ performance and capability coverage; it does not average unlike tasks.
 
 ## Open rows
 
+## Robustness and load boundary
+
+The candidate passed the transport portion of the loopback k6 runs (14/14
+smoke iterations and 214/214 normal iterations completed, with zero dropped
+iterations and zero protocol or WebSocket errors). The declared content/task
+thresholds failed on 429/503 navigations: the expected HTTP statuses were
+observed, but the CDP DOM task did not complete as a successful content task.
+Smoke median/p95 operation time was 223/642.6 ms; normal staged-load
+median/p95 was 182.5/530 ms. These are candidate-only robustness observations,
+not a peer win or a whole-host capacity claim. See
+`benchmarks/competitive/robustness/RESULT-20260915.md` and the ignored raw run
+directories for the complete evidence.
+
 | Peer | Applicable work | Current status | What is needed |
 |---|---|---|---|
 | Maxun | T3/T4/T7/T8 | **MEASURED CORE + WEBFOLD CONTRACT** | Maxun core: 5/5 exact local click/extract workflows; median 6.08 s and sampled RSS 214,120 KiB. Webfold's Maxun-shaped workflow contract: 5/5 Page 2 results, median 7.92 ms and p95 15.92 ms in the same local fixture. These are different process/browser scopes; full Maxun app stack, whole-stack memory and cost remain open |

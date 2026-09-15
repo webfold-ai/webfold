@@ -1,6 +1,7 @@
-# Operately project — ready to create
+# Operately project — created
 
-Remote creation status: pending a working Operately MCP connection. No project ID exists yet.
+Remote project: `webfold-competitive-and-DYIWjPYAr6HHVKixx6VbSg`.
+Latest checkpoint document: `F3h4vy4k3XPJGHTMGNLQEv` (Robustness and load checkpoint 2026-09-15).
 
 **Name:** Webfold competitive benchmarks and parity
 
@@ -20,4 +21,4 @@ Tasks to create under M1: Crawl4AI upstream reproduction; OpenSERP parser regres
 
 Tasks to create under M2: static conversion; local HTTP crawl; browser workflows; structured extraction; saved SERP parsing; live search when available; scope/freshness/recovery; operational capability matrix.
 
-Do not assign human owners or deadlines without the actual Operately organisation/space context. The user authorised creating the project and plan. Writes remain pending because this session has no callable Operately tools; direct connection probes stopped after the configured failure limit. A connector reconnect has been requested while local work continues.
+The user authorised creating the project and plan. Milestones M0–M5 and the bounded execution tasks are created remotely. No human owners or deadlines were invented. The latest checkpoint records the 429/503 CDP task boundary under smoke and normal k6 load; spike, recovery, and sustained stability remain open.
