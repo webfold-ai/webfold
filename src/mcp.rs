@@ -435,6 +435,25 @@ struct CrawlState<B: FetchBackend + ?Sized> {
     _phantom: PhantomData<B>,
 }
 
+/// In-process proxy pool for the `proxy_pool` tool: a rotating set of proxy URLs with a strategy.
+/// `round_robin` hands out proxies in turn; `sticky_session` maps a session id to a fixed proxy.
+/// One process-global pool (the tool schema keys stickiness by session id, not by pool id).
+#[derive(Default)]
+struct ProxyPoolState {
+    proxies: Vec<String>,
+    strategy: String,
+    cursor: usize,
+    sticky: std::collections::HashMap<String, usize>,
+}
+
+#[cfg(feature = "native")]
+static PROXY_POOL: std::sync::OnceLock<Mutex<ProxyPoolState>> = std::sync::OnceLock::new();
+
+#[cfg(feature = "native")]
+fn proxy_pool() -> &'static Mutex<ProxyPoolState> {
+    PROXY_POOL.get_or_init(|| Mutex::new(ProxyPoolState::default()))
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // MCP protocol responses
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1604,6 +1623,138 @@ fn handle_tool(
                 ("total_warns".to_string(), JsonValue::Number(warns as f64)),
                 ("pages".to_string(), JsonValue::Array(per_page)),
             ]))
+        }
+
+        "proxy_pool" => {
+            let action = args
+                .get("action")
+                .and_then(|v| v.as_str())
+                .ok_or("missing action")?;
+            let mut pool = proxy_pool().lock().unwrap();
+            match action {
+                "create" => {
+                    let proxies: Vec<String> = match args.get("proxies") {
+                        Some(JsonValue::Array(a)) => {
+                            a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()
+                        }
+                        _ => Vec::new(),
+                    };
+                    if proxies.is_empty() {
+                        return Err("create requires a non-empty `proxies` list".into());
+                    }
+                    pool.strategy = args
+                        .get("strategy")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("round_robin")
+                        .to_string();
+                    pool.proxies = proxies;
+                    pool.cursor = 0;
+                    pool.sticky.clear();
+                    Ok(JsonValue::Object(vec![
+                        ("created".to_string(), JsonValue::Bool(true)),
+                        ("strategy".to_string(), JsonValue::String(pool.strategy.clone())),
+                        ("count".to_string(), JsonValue::Number(pool.proxies.len() as f64)),
+                    ]))
+                }
+                "get" => {
+                    if pool.proxies.is_empty() {
+                        return Err("no pool created; call proxy_pool create first".into());
+                    }
+                    let n = pool.proxies.len();
+                    let idx = if pool.strategy == "sticky_session" {
+                        let sid = args
+                            .get("session_id")
+                            .and_then(|v| v.as_str())
+                            .ok_or("sticky_session requires session_id")?
+                            .to_string();
+                        let next = pool.cursor % n;
+                        let idx = *pool.sticky.entry(sid).or_insert(next);
+                        // advance the cursor only when a NEW session is assigned
+                        if idx == next {
+                            pool.cursor = pool.cursor.wrapping_add(1);
+                        }
+                        idx % n
+                    } else {
+                        let idx = pool.cursor % n;
+                        pool.cursor = pool.cursor.wrapping_add(1);
+                        idx
+                    };
+                    Ok(JsonValue::Object(vec![
+                        ("proxy".to_string(), JsonValue::String(pool.proxies[idx].clone())),
+                        ("index".to_string(), JsonValue::Number(idx as f64)),
+                        ("strategy".to_string(), JsonValue::String(pool.strategy.clone())),
+                    ]))
+                }
+                "list" => Ok(JsonValue::Object(vec![
+                    ("strategy".to_string(), JsonValue::String(pool.strategy.clone())),
+                    (
+                        "proxies".to_string(),
+                        JsonValue::Array(
+                            pool.proxies.iter().map(|p| JsonValue::String(p.clone())).collect(),
+                        ),
+                    ),
+                    ("count".to_string(), JsonValue::Number(pool.proxies.len() as f64)),
+                ])),
+                other => Err(format!("unknown proxy_pool action: {other}")),
+            }
+        }
+
+        "crawl_pause" => {
+            let path = args
+                .get("path")
+                .and_then(|v| v.as_str())
+                .ok_or("missing path")?;
+            let mut state = crawl_state.lock().unwrap();
+            let Some(active) = state.active.as_mut() else {
+                return Err("no active crawl to pause".into());
+            };
+            // Snapshot the resumable identity: the seed URL and progress so far. The fetched
+            // pages persist in the CrawlIndex, so a resume re-crawls and the index skips them.
+            let snapshot = format!(
+                "{{\"url\":\"{}\",\"pages_fetched\":{}}}",
+                active.url.replace('\\', "\\\\").replace('"', "\\\""),
+                active.metrics.pages_fetched
+            );
+            active.cancelled = true;
+            std::fs::write(path, snapshot.as_bytes()).map_err(|e| e.to_string())?;
+            Ok(JsonValue::Object(vec![
+                ("paused".to_string(), JsonValue::Bool(true)),
+                ("snapshot".to_string(), JsonValue::String(path.to_string())),
+                (
+                    "pages_fetched".to_string(),
+                    JsonValue::Number(active.metrics.pages_fetched as f64),
+                ),
+            ]))
+        }
+
+        "crawl_resume" => {
+            let path = args
+                .get("path")
+                .and_then(|v| v.as_str())
+                .ok_or("missing path")?;
+            let max_pages = args.get("max_pages").and_then(|v| v.as_usize()).unwrap_or(50);
+            let snap = std::fs::read_to_string(path).map_err(|e| format!("read snapshot: {e}"))?;
+            let url = snap
+                .split("\"url\":\"")
+                .nth(1)
+                .and_then(|s| s.split('"').next())
+                .ok_or("snapshot missing url")?
+                .replace("\\\"", "\"")
+                .replace("\\\\", "\\");
+            // Resume by restarting the crawl on the seed; the persistent CrawlIndex dedups the
+            // pages already fetched before the pause, so it continues from where it left off.
+            let resume_args = JsonValue::Object(vec![
+                ("url".to_string(), JsonValue::String(url)),
+                ("max_pages".to_string(), JsonValue::Number(max_pages as f64)),
+            ]);
+            handle_tool(
+                "crawl_start",
+                &resume_args,
+                backend,
+                crawl_state,
+                session_counter,
+                stdout,
+            )
         }
 
         _ => Err(format!("unknown tool: {}", name)),
