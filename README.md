@@ -31,6 +31,32 @@ webfold proxy                             # intercepting HTTP proxy
 
 ---
 
+## Prebuilt Binaries
+
+`cargo add`/`cargo build` require access to internal `gitlab.tas.twn.network` dependencies
+(`transcode`, `ruler`, `hashtrinity`, `bedrock`). If you don't have that access, grab a
+prebuilt binary instead — no toolchain, no internal repos needed:
+
+**[Releases →](https://github.com/Ptyktos/webfold/releases)**
+
+```bash
+# Linux, dynamically linked (glibc)
+curl -LO https://github.com/Ptyktos/webfold/releases/download/v0.1.0/webfold-v0.1.0-x86_64-unknown-linux-gnu.tar.gz
+tar xzf webfold-v0.1.0-x86_64-unknown-linux-gnu.tar.gz
+
+# Linux, static (musl) — no glibc version dependency, works on any distro
+curl -LO https://github.com/Ptyktos/webfold/releases/download/v0.1.0/webfold-v0.1.0-x86_64-unknown-linux-musl.tar.gz
+tar xzf webfold-v0.1.0-x86_64-unknown-linux-musl.tar.gz
+```
+
+Each archive contains `webfold` (CLI), `webfold-mcp` (MCP server), and `flaresolverr`
+(Cloudflare challenge solver). Windows builds are currently blocked — `hashtrinity`
+(an internal dependency) uses `std::os::unix::net::UnixStream` unconditionally in
+`sync/tls.rs`, with no `cfg(unix)` gate, so it can't cross-compile to any non-Unix target
+yet. macOS builds haven't been attempted (no macOS SDK/toolchain in the build environment).
+
+---
+
 ## Features
 
 - **Platform-agnostic** — works on any platform via the `FetchBackend` trait. Native (tokio+rustls) is default; build with `--no-default-features` for WASM/Workers with a custom backend.
