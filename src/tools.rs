@@ -47,7 +47,7 @@ pub const TOOL_DEFINITIONS: &[ToolSpec] = &[
     // ── 4. search_crawl ───────────────────────────────────────────────────────
     ToolSpec {
         name: "search_crawl",
-        description: "Search the crawl index using BM25 full-text search. Returns ranked results with scores.",
+        description: "Search the crawl index using a B/U (being/null) relevance score: query-term boundary matches normalised by the log of page length. Returns ranked results with scores.",
         input_schema: r#"{"type":"object","properties":{"query":{"type":"string","description":"The search query"},"limit":{"type":"number","description":"Max results to return (default 10)"}},"required":["query"]}"#,
     },
     // ── 5. crawl_start ────────────────────────────────────────────────────────
