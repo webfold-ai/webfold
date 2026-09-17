@@ -24,7 +24,7 @@
 //! |---|---|
 //! | `seo_analyze` | Fetch a URL, return structured SEO analysis |
 //! | `scrape_page` | Fetch a URL, return clean markdown |
-//! | `search_crawl` | Search the crawl index with BM25 |
+//! | `search_crawl` | Search the crawl index with a B/U (being/null) score |
 //! | `crawl_status` | Get current crawl state (active/idle, pages, failures) |
 //! | `crawl_start` | Start a streaming crawl; returns immediately, events stream via notifications |
 //! | `crawl_cancel` | Cancel the active crawl |
@@ -356,7 +356,7 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "search_crawl",
-        description: "Search the crawl index using BM25 full-text search. Returns ranked results with scores.",
+        description: "Search the crawl index using a B/U (being/null) relevance score: query-term boundary matches normalised by the log of page length. Returns ranked results with scores.",
         input_schema: r#"{"type":"object","properties":{"query":{"type":"string","description":"The search query"},"limit":{"type":"number","description":"Max results to return (default 10)"}},"required":["query"]}"#,
     },
     ToolDef {
@@ -403,6 +403,16 @@ const TOOLS: &[ToolDef] = &[
         name: "sitemap_map",
         description: "Fetch and parse a sitemap (or sitemap index) and return all discovered URLs with their lastmod, changefreq, and priority metadata. Does not fetch page content.",
         input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The sitemap or sitemap-index URL"}},"required":["url"]}"#,
+    },
+    ToolDef {
+        name: "sitemap_urls",
+        description: "Fetch a sitemap (or sitemap index) and return a flat list of all URL strings found. Does not fetch page content.",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The sitemap or sitemap-index URL"}},"required":["url"]}"#,
+    },
+    ToolDef {
+        name: "web_search",
+        description: "Search the web via DuckDuckGo HTML and return structured results: rank, title, URL, and snippet. Useful for SERP analysis and competitive research.",
+        input_schema: r#"{"type":"object","properties":{"query":{"type":"string","description":"The search query"},"count":{"type":"number","description":"Number of results to return (default 10, max 50)"}},"required":["query"]}"#,
     },
 ];
 
@@ -1296,8 +1306,394 @@ fn handle_tool(
             ]))
         }
 
+        "sitemap_urls" => {
+            let url = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or("missing sitemap url")?;
+            let entries = crate::sitemap::fetch_sitemap(url).map_err(|e| e.to_string())?;
+            let urls: Vec<JsonValue> = entries
+                .iter()
+                .map(|e| JsonValue::String(e.loc.clone()))
+                .collect();
+            Ok(JsonValue::Object(vec![
+                ("url".to_string(), JsonValue::String(url.to_string())),
+                ("count".to_string(), JsonValue::Number(urls.len() as f64)),
+                ("urls".to_string(), JsonValue::Array(urls)),
+            ]))
+        }
+
+        "web_search" => {
+            let query = args
+                .get("query")
+                .and_then(|v| v.as_str())
+                .ok_or("missing query")?;
+            let count = args
+                .get("count")
+                .and_then(|v| v.as_usize())
+                .unwrap_or(10)
+                .min(50);
+
+            let ddg_url = format!(
+                "https://html.duckduckgo.com/html/?q={}",
+                urlencode_query(query)
+            );
+            let opts = FetchOptions {
+                follow_redirects: true,
+                max_redirects: 10,
+                timeout_ms: 30000,
+                ..Default::default()
+            };
+            let rt = tokio::runtime::Handle::current();
+            let resp = rt
+                .block_on(backend.fetch(&ddg_url, &opts))
+                .map_err(|e| e.to_string())?;
+            let html = String::from_utf8_lossy(&resp.body).into_owned();
+
+            let serp = crate::serp::normalize("duckduckgo", &html, &ddg_url)?;
+
+            let results: Vec<JsonValue> = serp
+                .results
+                .into_iter()
+                .take(count)
+                .map(|r| {
+                    JsonValue::Object(vec![
+                        ("rank".to_string(), JsonValue::Number(r.rank as f64)),
+                        ("title".to_string(), JsonValue::String(r.title)),
+                        ("url".to_string(), JsonValue::String(r.url)),
+                        ("snippet".to_string(), JsonValue::String(r.snippet)),
+                        ("ad".to_string(), JsonValue::Bool(r.ad)),
+                    ])
+                })
+                .collect();
+
+            Ok(JsonValue::Object(vec![
+                ("query".to_string(), JsonValue::String(query.to_string())),
+                ("engine".to_string(), JsonValue::String(serp.engine)),
+                (
+                    "classification".to_string(),
+                    JsonValue::String(serp.classification),
+                ),
+                (
+                    "count".to_string(),
+                    JsonValue::Number(results.len() as f64),
+                ),
+                ("results".to_string(), JsonValue::Array(results)),
+            ]))
+        }
+
+        "keyword_research" => {
+            let max_kw = args
+                .get("max_keywords")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(10.0) as usize;
+            let md = if let Some(text) = args.get("text").and_then(|v| v.as_str()) {
+                text.to_string()
+            } else {
+                let url = args
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing url or text")?;
+                let opts = FetchOptions {
+                    follow_redirects: true,
+                    max_redirects: 10,
+                    timeout_ms: 30000,
+                    ..Default::default()
+                };
+                let rt = tokio::runtime::Handle::current();
+                let resp = rt
+                    .block_on(backend.fetch(url, &opts))
+                    .map_err(|e| e.to_string())?;
+                let html = String::from_utf8_lossy(&resp.body).into_owned();
+                use transcode::doc::html::{render, to_blocks};
+                let blocks = to_blocks(&html, url);
+                let (md, _, _) = render(&blocks, None, 1);
+                md
+            };
+            let keywords: Vec<JsonValue> = rank_keywords(&md, max_kw)
+                .into_iter()
+                .map(|(term, score)| {
+                    JsonValue::Object(vec![
+                        ("term".to_string(), JsonValue::String(term)),
+                        ("score".to_string(), JsonValue::Number(score)),
+                    ])
+                })
+                .collect();
+            Ok(JsonValue::Object(vec![(
+                "keywords".to_string(),
+                JsonValue::Array(keywords),
+            )]))
+        }
+
+        "change_watch_check" => {
+            let url = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or("missing url")?;
+            let rt = tokio::runtime::Handle::current();
+            let mut state = crate::watch::WatchState::new(url);
+            let event = rt
+                .block_on(state.check(&backend))
+                .map_err(|e| e.to_string())?;
+            Ok(watch_event_to_json(&event))
+        }
+
+        "adaptive_parser" => {
+            let url = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or("missing url")?;
+            let opts = FetchOptions {
+                follow_redirects: true,
+                max_redirects: 10,
+                timeout_ms: 30000,
+                ..Default::default()
+            };
+            let rt = tokio::runtime::Handle::current();
+            let resp = rt
+                .block_on(backend.fetch(url, &opts))
+                .map_err(|e| e.to_string())?;
+            let html = String::from_utf8_lossy(&resp.body).into_owned();
+            let doc = crate::headless::build_dom_tree(&html, url);
+            // Field → CSS selector: explicit `selectors` map wins; otherwise each requested field
+            // name is tried as a bare type/class selector. Failed selectors are reported.
+            let mut fields = Vec::new();
+            let mut failed = Vec::new();
+            let sel_map: &[(String, JsonValue)] = match args.get("selectors") {
+                Some(JsonValue::Object(m)) => m.as_slice(),
+                _ => &[],
+            };
+            let field_names: Vec<String> = match args.get("fields") {
+                Some(JsonValue::Array(a)) => a
+                    .iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect(),
+                _ => Vec::new(),
+            };
+            for field in &field_names {
+                let selector = sel_map
+                    .iter()
+                    .find(|(k, _)| k == field)
+                    .and_then(|(_, v)| v.as_str())
+                    .unwrap_or(field.as_str());
+                match crate::css::select_first(&doc, selector) {
+                    Some(idx) => fields.push(JsonValue::Object(vec![
+                        ("field".to_string(), JsonValue::String(field.clone())),
+                        (
+                            "value".to_string(),
+                            JsonValue::String(doc.inner_text(idx).trim().to_string()),
+                        ),
+                    ])),
+                    None => failed.push(JsonValue::String(field.clone())),
+                }
+            }
+            Ok(JsonValue::Object(vec![
+                ("url".to_string(), JsonValue::String(url.to_string())),
+                ("fields".to_string(), JsonValue::Array(fields)),
+                ("failed_selectors".to_string(), JsonValue::Array(failed)),
+            ]))
+        }
+
+        "product_watch" => {
+            let url = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or("missing url")?;
+            let opts = FetchOptions {
+                follow_redirects: true,
+                max_redirects: 10,
+                timeout_ms: 30000,
+                ..Default::default()
+            };
+            let rt = tokio::runtime::Handle::current();
+            let resp = rt
+                .block_on(backend.fetch(url, &opts))
+                .map_err(|e| e.to_string())?;
+            let html = String::from_utf8_lossy(&resp.body).into_owned();
+            use transcode::doc::html::{render, to_blocks};
+            let blocks = to_blocks(&html, url);
+            let (md, _, _) = render(&blocks, None, 1);
+            let a = seo::analyze(url, url, &md, &html);
+            let og = |k: &str| a.og.get(k).cloned().unwrap_or_default();
+            let name = if a.title.is_empty() {
+                og("og:title")
+            } else {
+                a.title.clone()
+            };
+            Ok(JsonValue::Object(vec![
+                ("url".to_string(), JsonValue::String(url.to_string())),
+                ("name".to_string(), JsonValue::String(name)),
+                ("price".to_string(), JsonValue::String(og("product:price:amount"))),
+                ("currency".to_string(), JsonValue::String(og("product:price:currency"))),
+                ("availability".to_string(), JsonValue::String(og("og:availability"))),
+                ("brand".to_string(), JsonValue::String(og("product:brand"))),
+                ("image".to_string(), JsonValue::String(og("og:image"))),
+            ]))
+        }
+
+        "site_audit" => {
+            let start = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or("missing url")?;
+            let max_pages = args
+                .get("max_pages")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(50.0) as usize;
+            let opts = FetchOptions {
+                follow_redirects: true,
+                max_redirects: 10,
+                timeout_ms: 30000,
+                ..Default::default()
+            };
+            let rt = tokio::runtime::Handle::current();
+            let host = url_host(start);
+            let mut visited: hashtrinity::Table<String, bool> = hashtrinity::Table::new();
+            let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
+            queue.push_back(start.to_string());
+            let (mut pages, mut fails, mut warns) = (0usize, 0usize, 0usize);
+            let mut per_page = Vec::new();
+            // LOOP-EXEMPT: bounded BFS frontier; `visited` is the dedup Table face (has/put), the
+            // queue is a work list, not a Table accumulation.
+            while let Some(u) = queue.pop_front() {
+                if pages >= max_pages || visited.has(&u) {
+                    continue;
+                }
+                visited.put(u.clone(), true);
+                let Ok(resp) = rt.block_on(backend.fetch(&u, &opts)) else {
+                    continue;
+                };
+                let html = String::from_utf8_lossy(&resp.body).into_owned();
+                use transcode::doc::html::{render, to_blocks};
+                let blocks = to_blocks(&html, &u);
+                let (md, _, _) = render(&blocks, None, 1);
+                let a = seo::analyze(&u, &u, &md, &html);
+                pages += 1;
+                let (mut pf, mut pw) = (0usize, 0usize);
+                for s in &a.signals {
+                    match s.severity {
+                        seo::SignalSeverity::Fail => pf += 1,
+                        seo::SignalSeverity::Warn => pw += 1,
+                        _ => {}
+                    }
+                }
+                fails += pf;
+                warns += pw;
+                per_page.push(JsonValue::Object(vec![
+                    ("url".to_string(), JsonValue::String(u.clone())),
+                    ("fails".to_string(), JsonValue::Number(pf as f64)),
+                    ("warns".to_string(), JsonValue::Number(pw as f64)),
+                ]));
+                // LOOP-EXEMPT: enqueue same-origin internal links; `visited` guards dedup (has).
+                for l in &a.links {
+                    if l.internal
+                        && l.href.starts_with("http")
+                        && url_host(&l.href) == host
+                        && !visited.has(&l.href)
+                    {
+                        queue.push_back(l.href.clone());
+                    }
+                }
+            }
+            let score = (100i64 - (fails as i64 * 10 + warns as i64 * 3)).max(0);
+            Ok(JsonValue::Object(vec![
+                ("url".to_string(), JsonValue::String(start.to_string())),
+                ("pages_analyzed".to_string(), JsonValue::Number(pages as f64)),
+                ("overall_score".to_string(), JsonValue::Number(score as f64)),
+                ("total_fails".to_string(), JsonValue::Number(fails as f64)),
+                ("total_warns".to_string(), JsonValue::Number(warns as f64)),
+                ("pages".to_string(), JsonValue::Array(per_page)),
+            ]))
+        }
+
         _ => Err(format!("unknown tool: {}", name)),
     }
+}
+
+/// The host of an http(s) URL (scheme-and-path stripped), for same-origin BFS in `site_audit`.
+fn url_host(u: &str) -> String {
+    let rest = u
+        .strip_prefix("https://")
+        .or_else(|| u.strip_prefix("http://"))
+        .unwrap_or(u);
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    rest[..end].split('@').next_back().unwrap_or("").to_string()
+}
+
+/// Rank keywords from markdown: term frequency, boosted when the term appears in a heading line
+/// (markdown `#`/`##`/`###` = 5x/3x/2x). Returns `(term, score)` descending, up to `n`. Stopwords
+/// and short tokens dropped. A closed-form TF-with-structure-boost — no model, no external index.
+fn rank_keywords(md: &str, n: usize) -> Vec<(String, f64)> {
+    use hashtrinity::Table;
+    const STOP: &[&str] = &[
+        "the", "and", "for", "are", "but", "not", "you", "all", "can", "her", "was", "one",
+        "our", "out", "his", "has", "him", "how", "its", "who", "get", "this", "that", "with",
+        "from", "they", "will", "your", "have", "more", "than", "then", "them", "some", "what",
+        "into", "over", "such", "only", "also", "when", "here", "were", "been", "each", "which",
+    ];
+    let mut score: Table<String, f64> = Table::new();
+    for line in md.lines() {
+        let trimmed = line.trim_start();
+        let boost = if let Some(rest) = trimmed.strip_prefix("###") {
+            let _ = rest;
+            2.0
+        } else if trimmed.starts_with("##") {
+            3.0
+        } else if trimmed.starts_with('#') {
+            5.0
+        } else {
+            1.0
+        };
+        for raw in line.split(|c: char| !c.is_ascii_alphanumeric()) {
+            let t = raw.to_ascii_lowercase();
+            if t.len() < 3 || STOP.contains(&t.as_str()) || t.chars().all(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            let cur = score.get(&t).copied().unwrap_or(0.0);
+            score.put(t, cur + boost);
+        }
+    }
+    let mut ranked: Vec<(String, f64)> = score.iter().map(|(k, v)| (k.clone(), *v)).collect();
+    ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal).then(a.0.cmp(&b.0)));
+    ranked.truncate(n);
+    ranked
+}
+
+/// Serialize a `watch::WatchEvent` to the MCP JSON result.
+fn watch_event_to_json(e: &crate::watch::WatchEvent) -> JsonValue {
+    let kind = match &e.kind {
+        crate::watch::ChangeKind::FirstSeen => "first_seen".to_string(),
+        crate::watch::ChangeKind::PriceChange { old_price, new_price } => {
+            format!("price_change:{old_price}->{new_price}")
+        }
+        crate::watch::ChangeKind::ContentChanged => "content_changed".to_string(),
+        crate::watch::ChangeKind::Unavailable => "unavailable".to_string(),
+        crate::watch::ChangeKind::Unchanged => "unchanged".to_string(),
+    };
+    JsonValue::Object(vec![
+        ("url".to_string(), JsonValue::String(e.url.clone())),
+        ("title".to_string(), JsonValue::String(e.title.clone())),
+        ("change".to_string(), JsonValue::String(kind)),
+        ("checked_at".to_string(), JsonValue::String(e.now.clone())),
+    ])
+}
+
+/// Minimal percent-encoding for a query string component (RFC 3986 unreserved
+/// set kept verbatim; everything else is `%XX`-escaped). Used to build the
+/// DuckDuckGo HTML search URL for `web_search`.
+#[cfg(feature = "native")]
+fn urlencode_query(q: &str) -> String {
+    let mut out = String::with_capacity(q.len() * 2);
+    for b in q.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
 }
 
 fn origin_of(url: &str) -> String {

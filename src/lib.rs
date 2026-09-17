@@ -48,6 +48,7 @@ pub mod wasm;
 pub mod batch; // parallel multi-URL scrape
 pub mod brand; // brand asset extraction
 pub mod diff; // Record snapshot comparison
+pub mod watch; // change/price watching over Record snapshots
 #[cfg(feature = "native")]
 pub mod extract; // LLM → structured JSON + summarize
 #[cfg(feature = "native")]
