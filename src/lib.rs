@@ -57,6 +57,8 @@ pub mod scrape_options; // GTM scrape options: formats, selectors, plain_text
 pub mod seo; // SEO analysis
 pub mod sitemap; // sitemap.xml discovery + URL enumeration
 #[cfg(feature = "native")]
+pub mod scanner; // GitHub product-basis scanner: fingerprint packs -> evidence -> scores
+#[cfg(feature = "native")]
 pub mod streaming_crawl;
 
 pub use crate::scrape_options::{OutputFormat, ScrapeOptions};

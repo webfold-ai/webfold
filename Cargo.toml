@@ -30,6 +30,11 @@ path = "src/bin/flaresolverr.rs"
 required-features = ["native"]
 
 [[bin]]
+name = "webfold-scanner"
+path = "src/bin/webfold_scanner.rs"
+required-features = ["native"]
+
+[[bin]]
 name = "webfold-mcp"
 path = "src/bin/webfold_mcp.rs"
 required-features = ["native"]
@@ -55,3 +60,15 @@ uuid = { version = "1", features = ["v4"], optional = true }
 similar = { version = "2", default-features = false, features = ["text"] }
 regex = { version = "1", default-features = false }
 tokio-tungstenite = { version = "0.24", optional = true }
+# product scanner (src/scanner): fingerprint packs -> evidence -> classification -> scores
+anyhow = "1"
+serde_yaml = "0.9"
+walkdir = "2"
+sha2 = "0.10"
+flate2 = "1"
+tar = "0.4"
+
+# hashtrinity main (5be4ab3) imports apeiron::Words; the gitlab main tip (c450c22)
+# predates it. Patch to the local apeiron dev checkout (3799577) which exports it.
+[patch."https://gitlab.tas.twn.network/lucas/apeiron.git"]
+apeiron = { path = "/home/ctown/orca/apeiron" }
