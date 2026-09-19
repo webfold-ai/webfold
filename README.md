@@ -50,10 +50,12 @@ tar xzf webfold-v0.1.0-x86_64-unknown-linux-musl.tar.gz
 ```
 
 Each archive contains `webfold` (CLI), `webfold-mcp` (MCP server), and `flaresolverr`
-(Cloudflare challenge solver). Windows builds are currently blocked — `hashtrinity`
-(an internal dependency) uses `std::os::unix::net::UnixStream` unconditionally in
-`sync/tls.rs`, with no `cfg(unix)` gate, so it can't cross-compile to any non-Unix target
-yet. macOS builds haven't been attempted (no macOS SDK/toolchain in the build environment).
+(Cloudflare challenge solver). Windows builds are currently blocked — `modelfold`
+(pulled in transitively via `bedrock` -> `memoryfold` -> `sangsec`) uses
+`std::os::unix::io::AsRawFd` unconditionally in `src/medical/knee.rs`, with no
+`cfg(unix)` gate. Two earlier Windows blockers in this same chain (`hashtrinity`'s
+`sync/tls.rs`, `sangsec`'s ungated `indymilter`/talon-milter deps) are already fixed.
+macOS builds haven't been attempted (no macOS SDK/toolchain in the build environment).
 
 ---
 
