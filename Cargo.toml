@@ -43,9 +43,9 @@ required-features = ["native"]
 path = "src/lib.rs"
 
 [dependencies]
-transcode = { git = "https://gitlab.tas.twn.network/twn/ptyktos/transcode.git", branch = "main" }
-ruler = { git = "https://gitlab.tas.twn.network/twn/ptyktos/ruler.git", branch = "main" }
-hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git" }
+transcode = { path = "/home/ctown/projects/fold/transcode" }
+ruler = { path = "/home/ctown/projects/fold/ruler" }
+hashtrinity = { path = "/home/ctown/projects/fold/hashtrinity" }
 # The network layer sits on bedrock's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
 # header set and the curl proxy shell-out are the only bespoke pieces left.
