@@ -397,12 +397,40 @@ mod tests {
         format!("http://{address}/fixture.html")
     }
 
+    // Fixture previously lived at
+    // benchmarks/competitive/firecrawl_maxun/fixtures/t3_dynamic.html, moved to
+    // https://github.com/Ptyktos/web-agents-marketing/tree/main/benchmarks/competitive
+    // (firecrawl_maxun/fixtures/t3_dynamic.html). Inlined so the test does not
+    // depend on the benchmark tree.
+    const T3_DYNAMIC_HTML: &str = r#"<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Dynamic catalogue</title></head>
+<body>
+  <main>
+    <h1>Dynamic catalogue</h1>
+    <div id="status">Page 1</div>
+    <section id="records">
+      <article class="record" data-id="one"><h2>One</h2><time datetime="2026-09-15">2026-09-15</time><span class="price">19.95</span></article>
+      <article class="record" data-id="two"><h2>Two</h2><time datetime="2026-09-16">2026-09-16</time><span class="price">29.50</span></article>
+    </section>
+    <button id="next" type="button">Next</button>
+  </main>
+  <script>
+    document.getElementById('next').addEventListener('click', () => {
+      document.getElementById('status').textContent = 'Page 2';
+      document.getElementById('records').innerHTML =
+        '<article class="record" data-id="three"><h2>Three</h2><time datetime="2026-09-17">2026-09-17</time><span class="price">39.00</span></article>' +
+        '<article class="record" data-id="four"><h2>Four</h2><time datetime="2026-09-18">2026-09-18</time><span class="price">49.25</span></article>';
+      document.getElementById('next').disabled = true;
+    });
+  </script>
+</body>
+</html>
+"#;
+
     #[test]
     fn click_runs_each_braced_arrow_mutation_once() {
-        let url = serve(
-            include_str!("../benchmarks/competitive/firecrawl_maxun/fixtures/t3_dynamic.html"),
-            1,
-        );
+        let url = serve(T3_DYNAMIC_HTML, 1);
         let result = run(&json!({
             "url": url,
             "steps": [
