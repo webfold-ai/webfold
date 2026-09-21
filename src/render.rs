@@ -28,8 +28,15 @@ use std::collections::HashMap;
 /// (character, 5 bytes, one per row, LSB = leftmost pixel)
 type Glyph = (char, [u8; 5]);
 
+/// `glyph` is one row's 5-bit column pattern (bit 4 = col 0/leftmost .. bit 0 = col 4/
+/// rightmost — verified against `FONT`'s `'H'` entry `[17,17,31,17,17]`: 17 = 0b10001 =
+/// bits 4+0 = cols 0+4, the two side-bars; 31 = 0b11111 = all 5 columns, the crossbar row).
+/// Previously checked `0x80 >> col`, which only ever tests bits 0x80/0x40/0x20 — always zero
+/// for these ≤31 row values — meaning columns 0/1/2 could never render; this was never caught
+/// because this file was dead code (see `lib.rs`, `render` wasn't `mod`-declared) until the
+/// `Page.captureScreenshot` work wired it in.
 fn glyph_bit(glyph: u8, col: u8, row: u8) -> bool {
-    row < 7 && col < 5 && (glyph & (0x80 >> col)) != 0
+    row < 5 && col < 5 && (glyph & (0x10 >> col)) != 0
 }
 
 /// 5×7 monospace bitmap font.  Each glyph is 5 bytes (row0 → row6).
@@ -198,7 +205,9 @@ fn pixel_for(ch: char, col: u8, row: u8) -> bool {
     GLYPH_DATA
         .iter()
         .find(|(c, _)| *c == ch)
-        .map_or(false, |&(_, glyph)| glyph_bit(glyph[row as usize], col, row))
+        .map_or(false, |&(_, glyph)| {
+            (row as usize) < glyph.len() && glyph_bit(glyph[row as usize], col, row)
+        })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -250,12 +259,21 @@ impl<'a> Core<'a> {
         }
     }
 
-    /// Draw text using the 5×7 bitmap font.  `scale` multiplies the glyph size.
-    fn draw_text(&mut self, x: i64, mut y: i64, text: &str, scale: i64, color: Pixel) {
+    /// Draw text using the 5-row bitmap font (see [`glyph_bit`]'s doc comment for why "5×7"
+    /// in the module doc is aspirational, not real — `FONT`'s data is 5 rows).
+    /// `scale` multiplies the glyph size. `(x, y)` is the top-left of the first glyph; the
+    /// cursor advances horizontally per character, one text line at a fixed `y`.
+    ///
+    /// **Bug fixed here**: this previously advanced `y` (not `x`) between characters — every
+    /// string rendered as a vertical stack of glyphs at a single x position instead of a
+    /// horizontal line, because this file was dead code (see `glyph_bit`'s comment) until the
+    /// `Page.captureScreenshot` work wired it in and this was the first time any of it ran
+    /// against a real string.
+    fn draw_text(&mut self, mut x: i64, y: i64, text: &str, scale: i64, color: Pixel) {
         let scale = scale.max(1);
         for ch in text.chars() {
             if let Some(&(_, glyph)) = GLYPH_DATA.iter().find(|(c, _)| *c == ch) {
-                for row in 0..7i64 {
+                for row in 0..5i64 {
                     for col in 0..5i64 {
                         if glyph_bit(glyph[row as usize], col as u8, row as u8) {
                             for sy in 0..scale {
@@ -268,7 +286,7 @@ impl<'a> Core<'a> {
                 }
             }
             // Advance cursor by glyph width + 1px spacing.
-            y += 6 * scale;
+            x += 6 * scale;
         }
     }
 
@@ -340,8 +358,6 @@ pub fn render_string(
 #[cfg(feature = "native")]
 pub mod png_io {
     use super::*;
-    use std::io::Write;
-    use png::{Encoder, ColorType, BitDepth};
     use crate::layout::{Ink, PaintOp};
 
     fn resolve_ink(ink: &Ink) -> Pixel {
@@ -351,29 +367,30 @@ pub mod png_io {
             Ink::Paper => Pixel(255, 255, 255, 255),
             Ink::ControlFill => Pixel(200, 200, 200, 255),
             Ink::ControlBorder => Pixel(100, 100, 100, 255),
-            Ink::Custom(c) => Pixel(c.0, c.1, c.2, 255),
+            // `Color` is (R,G,B) (see `layout::parse_color`'s own tests); `Pixel` is (B,G,R,A)
+            // (see `Pixel::from_css`'s construction just above `impl Pixel`) — this dropped the
+            // channels in unswapped, so every real CSS `background-color`/`color`/
+            // `border-color` rendered with red and blue swapped. Caught by
+            // `ops_to_screenshot_round_trips_through_transcode_png`, the first test to ever
+            // exercise `Ink::Custom` (this file was dead code until `Page.captureScreenshot`).
+            Ink::Custom(c) => Pixel(c.2, c.1, c.0, 255),
         }
     }
 
-    /// Encode a BGRA pixel buffer as a PNG file.
-    ///
-    /// Requires the `native` feature (enables `png` crate).
-    pub fn encode_bgra(buf: &[u8], width: u32, height: u32, path: &std::path::Path) -> std::io::Result<()> {
-        let file = std::fs::File::create(path)?;
-        let mut encoder = Encoder::new(file, width, height);
-        encoder.set_color(ColorType::Rgba);
-        encoder.set_depth(BitDepth::Eight);
-        let mut writer = encoder.write_header()?;
-        let rgba: Vec<u8> = buf.chunks(4).flat_map(|px| [px[2], px[1], px[0], px[3]]).collect();
-        writer.write_image_data(&rgba)?;
-        Ok(())
+    /// BGRA (our in-memory pixel order) → RGBA8 (transcode's `Image` layout).
+    fn bgra_to_rgba(buf: &[u8]) -> Vec<u8> {
+        buf.chunks(4).flat_map(|px| [px[2], px[1], px[0], px[3]]).collect()
     }
 
-    /// Render `PaintOp`s to an in-memory PNG, returning raw bytes.
-    pub fn ops_to_png(ops: &[PaintOp], width: usize, height: usize) -> Vec<u8> {
+    /// Paint `ops` onto a fresh BGRA buffer of `width`×`height`, pre-filled with `background`.
+    /// Shared by [`ops_to_png`] (transparent, for a11y focus-ring overlays composited onto
+    /// something else) and [`ops_to_screenshot`] (opaque, for a standalone page capture) —
+    /// the only difference between the two call sites is what's already in the buffer before
+    /// painting starts.
+    fn paint(ops: &[PaintOp], width: usize, height: usize, background: Pixel) -> Vec<u8> {
         let mut buf = vec![0u8; width * height * 4];
         let mut core = Core::new(&mut buf, width as u32);
-        core.fill(Pixel(0, 0, 0, 0));
+        core.fill(background);
         for op in ops {
             match op {
                 PaintOp::FillRect { x, y, w, h, ink, .. } => {
@@ -395,16 +412,91 @@ pub mod png_io {
             }
         }
         core.flush();
-        let mut out = Vec::new();
-        {
-            let mut encoder = Encoder::new(&mut out, width as u32, height as u32);
-            encoder.set_color(ColorType::Rgba);
-            encoder.set_depth(BitDepth::Eight);
-            let mut writer = encoder.write_header().unwrap();
-            let rgba: Vec<u8> = buf.chunks(4).flat_map(|px| [px[2], px[1], px[0], px[3]]).collect();
-            writer.write_image_data(&rgba).unwrap();
+        buf
+    }
+
+    /// Encode a BGRA pixel buffer as a PNG file, via `transcode::png` (no external `png` crate).
+    pub fn encode_bgra(buf: &[u8], width: u32, height: u32, path: &std::path::Path) -> std::io::Result<()> {
+        let rgba = bgra_to_rgba(buf);
+        let png_bytes = transcode::png::encode(width, height, &rgba, true)
+            .map_err(std::io::Error::other)?;
+        std::fs::write(path, png_bytes)
+    }
+
+    /// Render `PaintOp`s to an in-memory PNG, returning raw bytes. Transparent background —
+    /// this is the a11y focus-ring path, meant to be composited onto something else, not a
+    /// standalone screenshot (see [`ops_to_screenshot`] for that).
+    pub fn ops_to_png(ops: &[PaintOp], width: usize, height: usize) -> Vec<u8> {
+        let buf = paint(ops, width, height, Pixel(0, 0, 0, 0));
+        let rgba = bgra_to_rgba(&buf);
+        // The a11y caller has no error path today (its own doc/tests assume this always
+        // succeeds for the small, fixed-size overlays it renders); an encode failure here
+        // would mean transcode rejected dimensions this module itself just allocated for,
+        // which is a bug in this function, not a runtime condition to recover from.
+        transcode::png::encode(width as u32, height as u32, &rgba, true)
+            .expect("transcode::png::encode: buffer size always matches width*height*4 here")
+    }
+
+    /// Image format for [`ops_to_screenshot`].
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ScreenshotFormat {
+        Png,
+        Jpeg,
+    }
+
+    /// Render `PaintOp`s to a standalone page screenshot: opaque white background (matching
+    /// normal browser screenshot expectations — a real page isn't transparent), optional crop
+    /// to a sub-rectangle (CDP's `clip`), PNG or JPEG via `transcode`.
+    ///
+    /// Known fidelity limit, inherited from [`crate::layout::PaintOp`] itself: no images, no
+    /// gradients, no `border-radius` rounding beyond a flat fill — see that module's doc
+    /// comment. A webfold screenshot is layout- and color-accurate for text/boxes/borders, not
+    /// pixel-identical to a real browser's render.
+    pub fn ops_to_screenshot(
+        ops: &[PaintOp],
+        width: usize,
+        height: usize,
+        clip: Option<(i64, i64, u32, u32)>,
+        format: ScreenshotFormat,
+        quality: Option<u8>,
+    ) -> Result<Vec<u8>, String> {
+        let buf = paint(ops, width, height, Pixel(255, 255, 255, 255));
+        let rgba = bgra_to_rgba(&buf);
+        let (crop_x, crop_y, crop_w, crop_h) = clip.unwrap_or((0, 0, width as u32, height as u32));
+        let cropped = crop_rgba(&rgba, width as u32, height as u32, crop_x, crop_y, crop_w, crop_h)?;
+        match format {
+            ScreenshotFormat::Png => transcode::png::encode(crop_w, crop_h, &cropped, false),
+            ScreenshotFormat::Jpeg => {
+                transcode::jpeg::encode(crop_w, crop_h, &cropped, quality.unwrap_or(80) as u32)
+            }
         }
-        out
+    }
+
+    /// Crop an RGBA8 buffer to `(x, y, w, h)`, clamped to the source bounds. Out-of-bounds
+    /// pixels (a `clip` rect that runs past the rendered viewport) come back transparent-black
+    /// rather than erroring — CDP callers expect a clip outside content to just be blank, not
+    /// a protocol error, and webfold has no scroll-driven "beyond viewport" content to reveal.
+    fn crop_rgba(rgba: &[u8], src_w: u32, src_h: u32, x: i64, y: i64, w: u32, h: u32) -> Result<Vec<u8>, String> {
+        if w == 0 || h == 0 {
+            return Err("screenshot: zero-size clip".to_string());
+        }
+        let mut out = vec![0u8; w as usize * h as usize * 4];
+        for row in 0..h as i64 {
+            let sy = y + row;
+            if sy < 0 || sy >= src_h as i64 {
+                continue;
+            }
+            for col in 0..w as i64 {
+                let sx = x + col;
+                if sx < 0 || sx >= src_w as i64 {
+                    continue;
+                }
+                let src_idx = (sy as u32 * src_w + sx as u32) as usize * 4;
+                let dst_idx = (row as u32 * w + col as u32) as usize * 4;
+                out[dst_idx..dst_idx + 4].copy_from_slice(&rgba[src_idx..src_idx + 4]);
+            }
+        }
+        Ok(out)
     }
 
     /// Encode bytes as base64 (standard alphabet, no URL-safe variant).
@@ -424,7 +516,7 @@ pub mod png_io {
     }
 }
 #[cfg(feature = "native")]
-pub use png_io::{ops_to_png, base64_encode};
+pub use png_io::{ops_to_png, ops_to_screenshot, base64_encode, ScreenshotFormat};
 
 /// Pure-Rust deflate using miniz_oxide if available, else no-compression zlib.
 #[cfg(feature = "native")]
@@ -526,5 +618,79 @@ mod tests {
             .chunks(4)
             .any(|px| px[2] > 0 && px[0] == 0 && px[1] == 0);
         assert!(has_red, "Expected red pixels in rendered output");
+    }
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn ops_to_screenshot_round_trips_through_transcode_png() {
+        use crate::layout::{Ink, PaintOp};
+        use png_io::ScreenshotFormat;
+
+        // A single 10x10 red square at (5,5) on a 20x20 canvas — real PaintOp, not a mock.
+        let ops = vec![PaintOp::FillRect {
+            x: 5,
+            y: 5,
+            w: 10,
+            h: 10,
+            ink: Ink::Custom(crate::layout::Color(255, 0, 0)),
+            radius: 0,
+        }];
+        let bytes = png_io::ops_to_screenshot(&ops, 20, 20, None, ScreenshotFormat::Png, None)
+            .expect("PNG encode should succeed for a valid buffer");
+        assert!(!bytes.is_empty());
+
+        // Decode it back with transcode's own decoder — proves the bytes are a real PNG,
+        // not just "some non-empty Vec<u8>", and that the background is opaque white (not
+        // the transparent background `ops_to_png`'s a11y path uses).
+        let decoded = transcode::png::decode(&bytes).expect("transcode should decode its own output");
+        assert_eq!(decoded.width, 20);
+        assert_eq!(decoded.height, 20);
+        let px_at = |x: usize, y: usize| {
+            let i = (y * 20 + x) * 4;
+            (decoded.pixels[i], decoded.pixels[i + 1], decoded.pixels[i + 2])
+        };
+        assert_eq!(px_at(0, 0), (255, 255, 255), "background should be opaque white");
+        assert_eq!(px_at(8, 8), (255, 0, 0), "the painted square should be red");
+    }
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn ops_to_screenshot_clip_crops_before_encoding() {
+        use crate::layout::{Ink, PaintOp};
+        use png_io::ScreenshotFormat;
+
+        let ops = vec![PaintOp::FillRect {
+            x: 0,
+            y: 0,
+            w: 20,
+            h: 20,
+            ink: Ink::Custom(crate::layout::Color(0, 255, 0)),
+            radius: 0,
+        }];
+        let bytes = png_io::ops_to_screenshot(
+            &ops,
+            20,
+            20,
+            Some((2, 2, 5, 5)),
+            ScreenshotFormat::Png,
+            None,
+        )
+        .expect("clipped encode should succeed");
+        let decoded = transcode::png::decode(&bytes).unwrap();
+        assert_eq!((decoded.width, decoded.height), (5, 5));
+    }
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn ops_to_screenshot_supports_jpeg_format() {
+        use crate::layout::PaintOp;
+        use png_io::ScreenshotFormat;
+
+        let ops: Vec<PaintOp> = vec![];
+        let bytes = png_io::ops_to_screenshot(&ops, 8, 8, None, ScreenshotFormat::Jpeg, Some(70))
+            .expect("JPEG encode should succeed");
+        assert!(!bytes.is_empty());
+        // JPEG magic bytes (SOI marker).
+        assert_eq!(&bytes[0..2], &[0xFF, 0xD8]);
     }
 }

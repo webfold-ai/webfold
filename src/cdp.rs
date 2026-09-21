@@ -4,11 +4,15 @@
 //! NOT a full browser protocol.
 //!
 //! Surface:
-//!   Supported   — Page.navigate/reload/getFrameTree/getLayoutMetrics, Runtime.evaluate/
-//!                 callFunctionOn, DOM.getDocument/querySelector/getOuterHTML, Target/Session setup.
-//!   Unsupported — Page.printToPDF, Page.captureScreenshot, DOM.getNodeForLocation,
-//!                 DOM.querySelectorAll, Runtime.getProperties — return JSON-RPC -32601
-//!                 ("method not found") rather than misleading empty data.
+//!   Supported   — Page.navigate/reload/getFrameTree/getLayoutMetrics/captureScreenshot,
+//!                 Runtime.evaluate/callFunctionOn, DOM.getDocument/querySelector/getOuterHTML,
+//!                 Target/Session setup. captureScreenshot is webfold's own render pipeline
+//!                 (layout → paint ops → rasterize → PNG/JPEG via `transcode`), not a desktop
+//!                 capture and not a stub — see `page_capture_screenshot` for its real, honest
+//!                 fidelity limit (no images/gradients/border-radius, inherited from `PaintOp`).
+//!   Unsupported — Page.printToPDF, DOM.getNodeForLocation, DOM.querySelectorAll,
+//!                 Runtime.getProperties — return JSON-RPC -32601 ("method not found") rather
+//!                 than misleading empty data.
 //!   No-op       — cookie/header/input/debugger/profiler/emulation setup methods are
 //!                 accepted and return {} for compatibility (acknowledged, not implemented).
 //!
@@ -360,10 +364,10 @@ async fn dispatch(
         "Page.getResourceTree" => page_frame_tree(session).await,
         "Page.printToPDF" => Err(unsupported("Page.printToPDF")),
         "Page.getLayoutMetrics" => Ok(json!({
-            "layoutViewport": {"x":0,"y":0,"width":1920,"height":1080},
-            "contentSize": {"x":0,"y":0,"width":1920,"height":1080}
+            "layoutViewport": {"x":0,"y":0,"width":DEFAULT_VIEWPORT_W,"height":DEFAULT_VIEWPORT_H},
+            "contentSize": {"x":0,"y":0,"width":DEFAULT_VIEWPORT_W,"height":DEFAULT_VIEWPORT_H}
         })),
-        "Page.captureScreenshot" => Err(unsupported("Page.captureScreenshot")),
+        "Page.captureScreenshot" => page_capture_screenshot(session, params),
 
         // Runtime
         "Runtime.evaluate" => runtime_evaluate(session, params).await,
@@ -959,6 +963,59 @@ fn dom_get_outer_html(session: &mut Session, params: Value) -> Result<Value, (i6
     Ok(json!({"outerHTML": doc.inner_html(idx)}))
 }
 
+/// Fixed default viewport for both `getLayoutMetrics` and `captureScreenshot` — webfold has
+/// no per-page viewport-size setting yet (`Page.setDeviceMetricsOverride` is a no-op today),
+/// so a caller that reads one and then captures the other gets consistent dimensions.
+const DEFAULT_VIEWPORT_W: i64 = 1920;
+const DEFAULT_VIEWPORT_H: i64 = 1080;
+
+/// `Page.captureScreenshot` — real webfold render-pipeline output (layout → paint ops →
+/// rasterize → encode), not a stub and not a desktop/compositor screenshot. Known fidelity
+/// limit inherited from [`crate::layout::PaintOp`]: text/boxes/borders with real resolved CSS
+/// colors, no images, no gradients, no border-radius rounding — see that module's doc comment
+/// and `render::png_io::ops_to_screenshot`'s.
+fn page_capture_screenshot(session: &Session, params: Value) -> Result<Value, (i64, String)> {
+    let id = target_id(session)?;
+    let doc = {
+        let engine = session
+            .engine
+            .try_lock()
+            .map_err(|_| (-32000, "locked".to_string()))?;
+        engine
+            .page_document(id)
+            .ok_or((-32000, "no document".to_string()))?
+            .clone()
+    };
+
+    let ops = crate::layout::layout_page(&doc, DEFAULT_VIEWPORT_W, DEFAULT_VIEWPORT_H);
+
+    let format = match params["format"].as_str().unwrap_or("png") {
+        "jpeg" | "jpg" => crate::render::ScreenshotFormat::Jpeg,
+        _ => crate::render::ScreenshotFormat::Png,
+    };
+    let quality = params["quality"].as_u64().map(|q| q.min(100) as u8);
+    let clip = params.get("clip").and_then(|c| {
+        Some((
+            c["x"].as_f64()? as i64,
+            c["y"].as_f64()? as i64,
+            c["width"].as_f64()? as u32,
+            c["height"].as_f64()? as u32,
+        ))
+    });
+
+    let bytes = crate::render::ops_to_screenshot(
+        &ops,
+        DEFAULT_VIEWPORT_W as usize,
+        DEFAULT_VIEWPORT_H as usize,
+        clip,
+        format,
+        quality,
+    )
+    .map_err(|e| (-32000, format!("screenshot encode failed: {e}")))?;
+
+    Ok(json!({ "data": crate::render::base64_encode(&bytes) }))
+}
+
 fn target_id(session: &Session) -> Result<u64, (i64, String)> {
     session
         .target_id
@@ -968,7 +1025,7 @@ fn target_id(session: &Session) -> Result<u64, (i64, String)> {
         .map_err(|_| (-32000, "bad targetId".to_string()))
 }
 
-fn query_selector_idx(doc: &bedrock::dom::Document, selector: &str) -> Option<usize> {
+fn query_selector_idx(doc: &crate::dom::Document, selector: &str) -> Option<usize> {
     if let Some(id) = selector.strip_prefix('#') {
         return doc.get_element_by_id(id);
     }
@@ -986,7 +1043,7 @@ fn query_selector_idx(doc: &bedrock::dom::Document, selector: &str) -> Option<us
 }
 
 fn build_dom_node(
-    doc: &bedrock::dom::Document,
+    doc: &crate::dom::Document,
     idx: usize,
     node_id: Option<u64>,
     session: &mut Session,
@@ -1003,14 +1060,14 @@ fn build_dom_node(
     let mut children = Vec::new();
     for &child_ref in &el.node.children {
         match child_ref {
-            bedrock::dom::ChildRef::Text(text_idx) => {
+            crate::dom::ChildRef::Text(text_idx) => {
                 if let Some(node) = doc.nodes.get(text_idx) {
                     children.push(json!({
                         "nodeType": 3, "nodeName": "#text", "nodeValue": node.node_value
                     }));
                 }
             }
-            bedrock::dom::ChildRef::Element(child_idx) => {
+            crate::dom::ChildRef::Element(child_idx) => {
                 let nid = session.next_node_id();
                 session.node_to_element.put(nid, child_idx);
                 children.push(build_dom_node(doc, child_idx, Some(nid), session));
@@ -1046,6 +1103,24 @@ mod tests {
         let r = dispatch(&mut session, "Target.createTarget", json!({"url": ""})).await;
         assert!(r.is_ok());
         assert_eq!(r.unwrap()["targetId"], "1");
+    }
+
+    #[tokio::test]
+    async fn cdp_capture_screenshot_errors_cleanly_with_no_document() {
+        // A page that's never navigated has no Document yet (Engine::new_page leaves it
+        // None) — captureScreenshot should surface that as a real error, not panic and not
+        // silently return an empty/garbage image.
+        let (event_tx, _event_rx) = mpsc::unbounded_channel();
+        let mut eng = Engine::new();
+        let id = eng.new_page("about:blank");
+        let engine = Arc::new(Mutex::new(eng));
+        let mut session = Session::new(engine, event_tx);
+        session.target_id = Some(id.to_string());
+        let r = dispatch(&mut session, "Page.captureScreenshot", json!({})).await;
+        assert!(r.is_err());
+        let (code, msg) = r.unwrap_err();
+        assert_eq!(code, -32000);
+        assert_eq!(msg, "no document");
     }
 
     #[tokio::test]
