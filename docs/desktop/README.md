@@ -24,13 +24,21 @@ Agent  ──JSON-RPC──▶  mcp-server (stdio)
 ### Crates
 
 - `crates/atspi-perception` — connects to `org.a11y.Bus`, walks the
-  accessibility tree, returns deterministic `UiNode`s with bounds, role,
-  state, and stable ids.
+  accessibility tree, returns `UiNode`s with bounds, role, state, and an
+  opaque `handle`. Handles are staleness-checked: each one is minted against
+  a fingerprint of the element's role/name/bounds at observation time, and
+  re-validated against a fresh read before `click_element`/`expand_element`
+  are allowed to act on it — an element that moved, resized, or vanished
+  invalidates its handle rather than being acted on blind.
 - `crates/uinput-action` — opens a virtual mouse + keyboard via `/dev/uinput`.
   Wayland cannot block these because the kernel surfaces them as real HID
   events.
-- `crates/mcp-server` — JSON-RPC 2.0 stdio server exposing four tools:
-  `get_ui_tree`, `find_elements`, `click_element`, `type_text`.
+- `crates/mcp-server` — JSON-RPC 2.0 stdio server exposing five tools:
+  `get_ui_tree`, `find_elements`, `expand_element`, `click_element`,
+  `type_text`. `get_ui_tree` returns a depth-limited skeleton by default
+  (`truncated: true` on any node with unwalked children) — call
+  `expand_element` on its handle to drill in, rather than requesting a large
+  depth up front.
 
 ## Building
 
@@ -91,5 +99,7 @@ tests in a container or VM.
 
 ## Status
 
-Scaffold only. Tree-walk and uinput synthesis are stubbed pending
-implementation — see `tree.rs` and `pointer.rs` / `keyboard.rs`.
+Tree-walk, handle/staleness checking, and uinput synthesis are implemented —
+see `tree.rs`, `registry.rs`, and `pointer.rs` / `keyboard.rs`. Still narrow:
+no scroll/drag/modifier-key input, no post-action re-observation, no session
+audit trail — see the crate-level docs for the current tool surface.
