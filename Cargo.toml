@@ -16,7 +16,7 @@ default = ["native"]
 # reaching this crate's default features failed on `cdp.rs`'s `use tokio_tungstenite::...`.
 native = [
     "dep:tokio", "dep:futures-util",
-    "dep:serde", "dep:serde_json", "dep:uuid", "dep:tokio-tungstenite",
+    "dep:serde", "dep:serde_json", "dep:uuid", "dep:tokio-tungstenite", "dep:transport",
 ]
 
 [[bin]]
@@ -45,11 +45,38 @@ path = "src/lib.rs"
 [dependencies]
 transcode = { git = "https://github.com/Ptyktos/transcode" }
 ruler = { git = "https://github.com/Ptyktos/ruler" }
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity" }
-# The network layer sits on bedrock's native `Client` (pooled, redirects, cookies, retries,
+# Must resolve to the exact same Cargo SourceId as every other consumer of hashtrinity in this
+# graph (`transcode`, `transport`) or `hashtrinity::Table<K, V>` built by one is a different type
+# from the one built by another (confirmed: E0308 "there are multiple different versions of
+# crate `hashtrinity`" — `cargo tree -p hashtrinity` showed both a `?branch=main` and a
+# branch-less SourceId for the identical gitlab URL/commit; `transcode`'s own manifest omits
+# `branch`, and it's an external dependency this repo can't edit, so this line and transport's
+# match its shape instead).
+hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git" }
+# The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
-# header set and the curl proxy shell-out are the only bespoke pieces left.
-bedrock = { git = "https://gitlab.tas.twn.network/twn/ptyktos/bedrock.git", branch = "main", default-features = false, features = ["native"] }
+# header set and the curl proxy shell-out are the only bespoke pieces left. Previously
+# `bedrock::Client` — moved 2026-09-21: bedrock's own `ops.rs`/`ontology/codebase_memory.rs`
+# don't compile against sangdb's post-extraction API (109 errors, unrelated to anything this
+# crate calls) so depending on it at all was unconditionally fatal. `transport` is the same
+# HTTP-client code under its real name (the crate was renamed from `bedrock-transport`,
+# bedrock's copy is the stale leftover) — `dom.rs` was un-hoisted back to `src/dom.rs` in the
+# same move, since it was zero-dep beyond `hashtrinity` (already a direct dependency here) and
+# only lived in bedrock to dodge a cycle in an unrelated crate (`appfold`), not because it
+# needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which
+# was pulled in unconditionally just to reach `dom`, this crate only needs an HTTP client under
+# `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight.
+transport = { git = "https://github.com/Ptyktos/transport", default-features = false, features = ["native"], optional = true }
+# `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the
+# HTTP client (see its own Cargo.toml: "HTTP client/router/proxy today"). `transport` only took
+# over the client half (it's the renamed `bedrock-transport`); the server/router half has no
+# renamed sibling. `biota-http-server` looked like the obvious successor ("Re-export kernel +
+# helpers extracted from bedrock") but its `lib.rs` opens with `#![cfg(feature =
+# "runtime-tokio")]` and that feature is never declared in its own `Cargo.toml` — the whole crate
+# compiles to an empty shell, and its `[dependencies]` table is empty too (needs tokio/rustls/
+# hashtrinity it never lists). Not this crate's bug to fix blind; `src/router.rs` is a small,
+# hand-scoped Router/serve instead, built directly on `transport::http_types` — see its own
+# module doc for exactly what it does and doesn't support.
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }
 serde = { version = "1.0", features = ["derive"], optional = true }
 serde_json = { version = "1.0", optional = true }
@@ -72,3 +99,10 @@ tar = "0.4"
 # predates it. Patch to the local apeiron dev checkout (3799577) which exports it.
 [patch."https://gitlab.tas.twn.network/lucas/apeiron.git"]
 apeiron = { path = "/home/ctown/orca/apeiron" }
+
+[dev-dependencies]
+# examples/verdict_escalation.rs only — the real computer-use decision loop
+# (verdict/VERDICT-QUICKSTART.md). Not a build-time dependency of webfold
+# itself (see [[no-live-dependency-on-biota-bedrock]]-style discipline: keep
+# it dev-only so nothing in webfold's own library code ever needs verdict).
+verdict = { path = "../tim/verdict" }

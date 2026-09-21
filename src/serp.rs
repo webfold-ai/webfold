@@ -171,7 +171,7 @@ fn blocked_marker(k: Kind, html: &str) -> bool {
             || (html.contains("<noscript") && !html.contains("tf2cxc")))
 }
 
-fn result_roots(k: Kind, doc: &bedrock::dom::Document) -> Vec<usize> {
+fn result_roots(k: Kind, doc: &crate::dom::Document) -> Vec<usize> {
     all_elements(doc)
         .into_iter()
         .filter(|idx| {
@@ -209,7 +209,7 @@ fn result_roots(k: Kind, doc: &bedrock::dom::Document) -> Vec<usize> {
 
 fn row_fields(
     k: Kind,
-    doc: &bedrock::dom::Document,
+    doc: &crate::dom::Document,
     root: usize,
 ) -> Option<(String, String, String)> {
     let nodes = subtree(doc, root);
@@ -299,7 +299,7 @@ fn row_fields(
     Some((url, title, snippet))
 }
 
-fn is_ad(k: Kind, doc: &bedrock::dom::Document, root: usize) -> bool {
+fn is_ad(k: Kind, doc: &crate::dom::Document, root: usize) -> bool {
     let nodes = subtree(doc, root);
     nodes.iter().any(|idx| {
         let e = &doc.elements[*idx];
@@ -316,13 +316,13 @@ fn is_ad(k: Kind, doc: &bedrock::dom::Document, root: usize) -> bool {
     })
 }
 
-fn subtree(doc: &bedrock::dom::Document, root: usize) -> Vec<usize> {
+fn subtree(doc: &crate::dom::Document, root: usize) -> Vec<usize> {
     let mut out = vec![root];
     doc.walk_children(root, &mut |idx, _| out.push(idx));
     out
 }
 
-fn all_elements(doc: &bedrock::dom::Document) -> Vec<usize> {
+fn all_elements(doc: &crate::dom::Document) -> Vec<usize> {
     // The lightweight HTML parser keeps every parsed element in the arena.  A
     // malformed page can contain multiple top-level fragments (common in saved
     // SERP captures), so walking only `document_element` would silently lose
@@ -330,7 +330,7 @@ fn all_elements(doc: &bedrock::dom::Document) -> Vec<usize> {
     (0..doc.elements.len()).collect()
 }
 
-fn class_prefix(element: &bedrock::dom::Element, prefix: &str) -> bool {
+fn class_prefix(element: &crate::dom::Element, prefix: &str) -> bool {
     element.attr("class").is_some_and(|classes| {
         classes
             .split_whitespace()

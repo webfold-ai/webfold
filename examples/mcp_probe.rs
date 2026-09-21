@@ -24,15 +24,26 @@ fn main() {
     drop(stdin);
     let mut out = String::new();
     use std::io::Read;
-    child.stdout.as_mut().unwrap().read_to_string(&mut out).unwrap();
+    child
+        .stdout
+        .as_mut()
+        .unwrap()
+        .read_to_string(&mut out)
+        .unwrap();
     let _ = child.wait();
     // the last line holds the tools/call response
     let resp = out.lines().last().unwrap_or(&out);
     if resp.contains("itemSummaries") || resp.contains("markdown") {
-        println!("MCP fetch OK — response contains listing data ({} bytes)", resp.len());
+        println!(
+            "MCP fetch OK — response contains listing data ({} bytes)",
+            resp.len()
+        );
         let itms = resp.matches("ebay.com.au/itm/").count();
         println!("...contains {} itm urls", itms);
     } else {
-        println!("resp (first 300): {}", resp.chars().take(300).collect::<String>());
+        println!(
+            "resp (first 300): {}",
+            resp.chars().take(300).collect::<String>()
+        );
     }
 }

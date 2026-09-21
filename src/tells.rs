@@ -73,17 +73,18 @@ fn title_case_headings(text: &str) -> i64 {
     text.lines()
         .filter(|l| l.trim_start().starts_with('#'))
         .filter(|l| {
-            let words: Vec<&str> =
-                l.trim_start_matches('#').trim().split_whitespace().collect();
+            let words: Vec<&str> = l
+                .trim_start_matches('#')
+                .trim()
+                .split_whitespace()
+                .collect();
             words.len() >= 3
                 && words
                     .iter()
-                    .filter(|w| {
-                        w.chars().next().map(|c| c.is_uppercase()).unwrap_or(false)
-                    })
+                    .filter(|w| w.chars().next().map(|c| c.is_uppercase()).unwrap_or(false))
                     .count()
-                * 2
-                > words.len()
+                    * 2
+                    > words.len()
         })
         .count() as i64
 }
@@ -141,202 +142,306 @@ fn detectors() -> Vec<Detector> {
     use Detector as D;
     vec![
         // ── content ──
-        D { name: "inflated_importance", f: |t| {
-            phrase_count(t, "pivotal moment")
-                + phrase_count(t, "rich history")
-                + phrase_count(t, "vibrant")
-                + phrase_count(t, "enduring spirit")
-                + phrase_count(t, "stole my heart")
-        } },
-        D { name: "name_dropping", f: |t| {
-            phrase_count(t, "cited in")
-                + phrase_count(t, "featured in")
-        } },
-        D { name: "shallow_ing_analysis", f: |t| {
-            phrase_count(t, "symbolizing")
-                + phrase_count(t, "showcasing")
-                + phrase_count(t, "reflecting the")
-                + phrase_count(t, "highlighting the")
-        } },
-        D { name: "sales_language", f: |t| {
-            phrase_count(t, "nestled")
-                + phrase_count(t, "breathtaking")
-                + phrase_count(t, "must-see")
-                + phrase_count(t, "simply divine")
-                + phrase_count(t, "beloved national treasure")
-        } },
-        D { name: "vague_sources", f: |t| {
-            phrase_count(t, "experts believe")
-                + phrase_count(t, "studies show")
-                + phrase_count(t, "it is widely believed")
-                + phrase_count(t, "many believe")
-        } },
-        D { name: "formulaic_challenges_outlook", f: |t| {
-            phrase_count(t, "despite challenges")
-                + phrase_count(t, "continues to thrive")
-                + phrase_count(t, "continues to evolve")
-                + phrase_count(t, "remains to be seen")
-        } },
+        D {
+            name: "inflated_importance",
+            f: |t| {
+                phrase_count(t, "pivotal moment")
+                    + phrase_count(t, "rich history")
+                    + phrase_count(t, "vibrant")
+                    + phrase_count(t, "enduring spirit")
+                    + phrase_count(t, "stole my heart")
+            },
+        },
+        D {
+            name: "name_dropping",
+            f: |t| phrase_count(t, "cited in") + phrase_count(t, "featured in"),
+        },
+        D {
+            name: "shallow_ing_analysis",
+            f: |t| {
+                phrase_count(t, "symbolizing")
+                    + phrase_count(t, "showcasing")
+                    + phrase_count(t, "reflecting the")
+                    + phrase_count(t, "highlighting the")
+            },
+        },
+        D {
+            name: "sales_language",
+            f: |t| {
+                phrase_count(t, "nestled")
+                    + phrase_count(t, "breathtaking")
+                    + phrase_count(t, "must-see")
+                    + phrase_count(t, "simply divine")
+                    + phrase_count(t, "beloved national treasure")
+            },
+        },
+        D {
+            name: "vague_sources",
+            f: |t| {
+                phrase_count(t, "experts believe")
+                    + phrase_count(t, "studies show")
+                    + phrase_count(t, "it is widely believed")
+                    + phrase_count(t, "many believe")
+            },
+        },
+        D {
+            name: "formulaic_challenges_outlook",
+            f: |t| {
+                phrase_count(t, "despite challenges")
+                    + phrase_count(t, "continues to thrive")
+                    + phrase_count(t, "continues to evolve")
+                    + phrase_count(t, "remains to be seen")
+            },
+        },
         // ── language ──
-        D { name: "overused_ai_words", f: |t| {
-            phrase_count(t, "additionally")
-                + phrase_count(t, "moreover")
-                + phrase_count(t, "testament to")
-                + phrase_count(t, "landscape of")
-                + phrase_count(t, "in today's")
-                + phrase_count(t, "delve")
-                + phrase_count(t, "crucial role")
-        } },
-        D { name: "avoiding_is_are", f: |t| {
-            phrase_count(t, "serves as")
-                + phrase_count(t, "stands as")
-                + phrase_count(t, "boasts")
-        } },
-        D { name: "not_x_but_y", f: not_x_but_y },
-        D { name: "rule_of_three", f: rule_of_three },
-        D { name: "repeated_openings", f: |t| {
-            // same first word on 3+ consecutive sentences
-            let sents: Vec<&str> = t
-                .split(|c| c == '.' || c == '!' || c == '?')
-                .filter(|s| !s.trim().is_empty())
-                .collect();
-            let mut hits = 0i64;
-            let mut run = 1i64;
-            let mut prev: Option<&str> = None;
-            for s in sents {
-                let first = s.trim().split_whitespace().next();
-                if first.is_some() && first == prev {
-                    run += 1;
-                    if run == 3 {
-                        hits += 1;
-                    }
-                } else {
-                    run = 1;
-                }
-                prev = first;
-            }
-            hits
-        } },
-        D { name: "false_range", f: |t| {
-            phrase_count(t, "from the big bang to")
-                + phrase_count(t, "from novice to expert")
-                + phrase_count(t, "from start to finish")
-        } },
-        D { name: "passive_no_subject", f: |t| {
-            phrase_count(t, "it should be noted")
-                + phrase_count(t, "it must be mentioned")
-                + phrase_count(t, "it is important to note")
-        } },
-        // ── style ──
-        D { name: "em_dashes", f: em_dashes },
-        D { name: "bold_overuse", f: bold_spans },
-        D { name: "title_case_headings", f: title_case_headings },
-        D { name: "emojis", f: |t| count_char(t, is_emoji) },
-        D { name: "curly_quotes", f: |t| count_char(t, is_curly_quote) },
-        D { name: "hyphen_pairs", f: hyphen_pairs },
-        D { name: "fake_deeper_truth", f: |t| {
-            phrase_count(t, "at its core")
-                + phrase_count(t, "what truly matters")
-                + phrase_count(t, "the real magic")
-        } },
-        D { name: "announcing_next_point", f: |t| {
-            phrase_count(t, "let's dive in")
-                + phrase_count(t, "let's explore")
-                + phrase_count(t, "buckle up")
-                + phrase_count(t, "here's the thing")
-        } },
-        D { name: "heading_repeated_below", f: |t| {
-            // "## X" heading whose first body line repeats X verbatim
-            let mut hits = 0i64;
-            let lines: Vec<&str> = t.lines().collect();
-            for (i, l) in lines.iter().enumerate() {
-                let trimmed = l.trim();
-                if let Some(h) = trimmed.strip_prefix("## ") {
-                    if let Some(next) = lines.get(i + 1) {
-                        if next.trim().to_lowercase().starts_with(&h.to_lowercase()) {
+        D {
+            name: "overused_ai_words",
+            f: |t| {
+                phrase_count(t, "additionally")
+                    + phrase_count(t, "moreover")
+                    + phrase_count(t, "testament to")
+                    + phrase_count(t, "landscape of")
+                    + phrase_count(t, "in today's")
+                    + phrase_count(t, "delve")
+                    + phrase_count(t, "crucial role")
+            },
+        },
+        D {
+            name: "avoiding_is_are",
+            f: |t| {
+                phrase_count(t, "serves as")
+                    + phrase_count(t, "stands as")
+                    + phrase_count(t, "boasts")
+            },
+        },
+        D {
+            name: "not_x_but_y",
+            f: not_x_but_y,
+        },
+        D {
+            name: "rule_of_three",
+            f: rule_of_three,
+        },
+        D {
+            name: "repeated_openings",
+            f: |t| {
+                // same first word on 3+ consecutive sentences
+                let sents: Vec<&str> = t
+                    .split(|c| c == '.' || c == '!' || c == '?')
+                    .filter(|s| !s.trim().is_empty())
+                    .collect();
+                let mut hits = 0i64;
+                let mut run = 1i64;
+                let mut prev: Option<&str> = None;
+                for s in sents {
+                    let first = s.trim().split_whitespace().next();
+                    if first.is_some() && first == prev {
+                        run += 1;
+                        if run == 3 {
                             hits += 1;
+                        }
+                    } else {
+                        run = 1;
+                    }
+                    prev = first;
+                }
+                hits
+            },
+        },
+        D {
+            name: "false_range",
+            f: |t| {
+                phrase_count(t, "from the big bang to")
+                    + phrase_count(t, "from novice to expert")
+                    + phrase_count(t, "from start to finish")
+            },
+        },
+        D {
+            name: "passive_no_subject",
+            f: |t| {
+                phrase_count(t, "it should be noted")
+                    + phrase_count(t, "it must be mentioned")
+                    + phrase_count(t, "it is important to note")
+            },
+        },
+        // ── style ──
+        D {
+            name: "em_dashes",
+            f: em_dashes,
+        },
+        D {
+            name: "bold_overuse",
+            f: bold_spans,
+        },
+        D {
+            name: "title_case_headings",
+            f: title_case_headings,
+        },
+        D {
+            name: "emojis",
+            f: |t| count_char(t, is_emoji),
+        },
+        D {
+            name: "curly_quotes",
+            f: |t| count_char(t, is_curly_quote),
+        },
+        D {
+            name: "hyphen_pairs",
+            f: hyphen_pairs,
+        },
+        D {
+            name: "fake_deeper_truth",
+            f: |t| {
+                phrase_count(t, "at its core")
+                    + phrase_count(t, "what truly matters")
+                    + phrase_count(t, "the real magic")
+            },
+        },
+        D {
+            name: "announcing_next_point",
+            f: |t| {
+                phrase_count(t, "let's dive in")
+                    + phrase_count(t, "let's explore")
+                    + phrase_count(t, "buckle up")
+                    + phrase_count(t, "here's the thing")
+            },
+        },
+        D {
+            name: "heading_repeated_below",
+            f: |t| {
+                // "## X" heading whose first body line repeats X verbatim
+                let mut hits = 0i64;
+                let lines: Vec<&str> = t.lines().collect();
+                for (i, l) in lines.iter().enumerate() {
+                    let trimmed = l.trim();
+                    if let Some(h) = trimmed.strip_prefix("## ") {
+                        if let Some(next) = lines.get(i + 1) {
+                            if next.trim().to_lowercase().starts_with(&h.to_lowercase()) {
+                                hits += 1;
+                            }
                         }
                     }
                 }
-            }
-            hits
-        } },
-        D { name: "writing_about_old_version", f: |t| {
-            phrase_count(t, "was added to replace")
-                + phrase_count(t, "previously, it used to")
-                + phrase_count(t, "in the old version")
-        } },
-        D { name: "forced_punchlines", f: |t| {
-            phrase_count(t, "no prior. no nostalgia")
-                + phrase_count(t, "it had no preference")
-        } },
-        D { name: "formulaic_sayings", f: |t| {
-            phrase_count(t, "is the language of")
-                + phrase_count(t, "is the currency of")
-                + phrase_count(t, "is the cornerstone of")
-        } },
-        D { name: "fake_candid_openings", f: |t| {
-            phrase_count(t, "honestly?")
-                + phrase_count(t, "here's the truth:")
-                + phrase_count(t, "let me be clear")
-        } },
-        D { name: "answering_unraised_objections", f: |t| {
-            phrase_count(t, "this isn't mainly about")
-                + phrase_count(t, "this is not about")
-        } },
-        D { name: "rejecting_fake_alternatives", f: |t| {
-            phrase_count(t, "a tempting option")
-                + phrase_count(t, "one might be tempted")
-                + phrase_count(t, "the obvious choice would be")
-        } },
+                hits
+            },
+        },
+        D {
+            name: "writing_about_old_version",
+            f: |t| {
+                phrase_count(t, "was added to replace")
+                    + phrase_count(t, "previously, it used to")
+                    + phrase_count(t, "in the old version")
+            },
+        },
+        D {
+            name: "forced_punchlines",
+            f: |t| {
+                phrase_count(t, "no prior. no nostalgia") + phrase_count(t, "it had no preference")
+            },
+        },
+        D {
+            name: "formulaic_sayings",
+            f: |t| {
+                phrase_count(t, "is the language of")
+                    + phrase_count(t, "is the currency of")
+                    + phrase_count(t, "is the cornerstone of")
+            },
+        },
+        D {
+            name: "fake_candid_openings",
+            f: |t| {
+                phrase_count(t, "honestly?")
+                    + phrase_count(t, "here's the truth:")
+                    + phrase_count(t, "let me be clear")
+            },
+        },
+        D {
+            name: "answering_unraised_objections",
+            f: |t| {
+                phrase_count(t, "this isn't mainly about") + phrase_count(t, "this is not about")
+            },
+        },
+        D {
+            name: "rejecting_fake_alternatives",
+            f: |t| {
+                phrase_count(t, "a tempting option")
+                    + phrase_count(t, "one might be tempted")
+                    + phrase_count(t, "the obvious choice would be")
+            },
+        },
         // ── chatbot ──
-        D { name: "chatbot_leftovers", f: |t| {
-            phrase_count(t, "i hope this helps")
-                + phrase_count(t, "let me know if")
-                + phrase_count(t, "feel free to")
-        } },
-        D { name: "knowledge_limit_disclaimers", f: |t| {
-            phrase_count(t, "while details are limited")
-                + phrase_count(t, "as of my last")
-                + phrase_count(t, "based on available sources")
-        } },
-        D { name: "overly_agreeable", f: |t| {
-            phrase_count(t, "great question")
-                + phrase_count(t, "you're absolutely right")
-                + phrase_count(t, "excellent point")
-        } },
+        D {
+            name: "chatbot_leftovers",
+            f: |t| {
+                phrase_count(t, "i hope this helps")
+                    + phrase_count(t, "let me know if")
+                    + phrase_count(t, "feel free to")
+            },
+        },
+        D {
+            name: "knowledge_limit_disclaimers",
+            f: |t| {
+                phrase_count(t, "while details are limited")
+                    + phrase_count(t, "as of my last")
+                    + phrase_count(t, "based on available sources")
+            },
+        },
+        D {
+            name: "overly_agreeable",
+            f: |t| {
+                phrase_count(t, "great question")
+                    + phrase_count(t, "you're absolutely right")
+                    + phrase_count(t, "excellent point")
+            },
+        },
         // ── filler ──
-        D { name: "filler_phrases", f: |t| {
-            phrase_count(t, "in order to")
-                + phrase_count(t, "due to the fact that")
-                + phrase_count(t, "at this point in time")
-        } },
-        D { name: "qualifier_stacks", f: |t| {
-            phrase_count(t, "could potentially possibly")
-                + phrase_count(t, "may potentially")
-                + phrase_count(t, "might possibly")
-        } },
-        D { name: "generic_positive_endings", f: |t| {
-            phrase_count(t, "the future looks bright")
-                + phrase_count(t, "exciting times ahead")
-                + phrase_count(t, "only time will tell")
-        } },
-        D { name: "insisting_importance", f: |t| {
-            phrase_count(t, "it's important to remember")
-                + phrase_count(t, "it's worth noting")
-                + phrase_count(t, "don't underestimate")
-        } },
-        D { name: "explore_further", f: |t| {
-            phrase_count(t, "opens the door to")
-                + phrase_count(t, "paves the way for")
-                + phrase_count(t, "unlocks the potential")
-                + phrase_count(t, "a world of")
-        } },
+        D {
+            name: "filler_phrases",
+            f: |t| {
+                phrase_count(t, "in order to")
+                    + phrase_count(t, "due to the fact that")
+                    + phrase_count(t, "at this point in time")
+            },
+        },
+        D {
+            name: "qualifier_stacks",
+            f: |t| {
+                phrase_count(t, "could potentially possibly")
+                    + phrase_count(t, "may potentially")
+                    + phrase_count(t, "might possibly")
+            },
+        },
+        D {
+            name: "generic_positive_endings",
+            f: |t| {
+                phrase_count(t, "the future looks bright")
+                    + phrase_count(t, "exciting times ahead")
+                    + phrase_count(t, "only time will tell")
+            },
+        },
+        D {
+            name: "insisting_importance",
+            f: |t| {
+                phrase_count(t, "it's important to remember")
+                    + phrase_count(t, "it's worth noting")
+                    + phrase_count(t, "don't underestimate")
+            },
+        },
+        D {
+            name: "explore_further",
+            f: |t| {
+                phrase_count(t, "opens the door to")
+                    + phrase_count(t, "paves the way for")
+                    + phrase_count(t, "unlocks the potential")
+                    + phrase_count(t, "a world of")
+            },
+        },
     ]
 }
 
 /// The scan result: per-detector hit counts in one `Table`, plus the raw inputs to
 /// density (tells per 100 words).
+#[derive(Debug, Clone)]
 pub struct TellReport {
     /// Detector name → hit count (the counter face; absent reads 0).
     pub counts: Table<String, i64>,
@@ -369,18 +474,19 @@ pub fn scan(text: &str) -> TellReport {
     let words = text.split_whitespace().count() as u64;
     // the scan IS a fold: detectors -> (name, hits) -> counter face, no external loop
     let mut total = 0i64;
-    let counts: Table<String, i64> = detectors().into_iter().fold(
-        Table::new(),
-        |mut acc, d| {
-            let hits = (d.f)(text);
-            if hits > 0 {
-                acc.add(d.name.to_string(), hits);
-                total += hits;
-            }
-            acc
-        },
-    );
-    TellReport { counts, total, words }
+    let counts: Table<String, i64> = detectors().into_iter().fold(Table::new(), |mut acc, d| {
+        let hits = (d.f)(text);
+        if hits > 0 {
+            acc.add(d.name.to_string(), hits);
+            total += hits;
+        }
+        acc
+    });
+    TellReport {
+        counts,
+        total,
+        words,
+    }
 }
 
 #[cfg(test)]
@@ -408,7 +514,10 @@ mod tests {
     #[test]
     fn specific_patterns_fire() {
         let r = scan(BEFORE);
-        assert!(r.count("sales_language") >= 2, "nestled + must-see + breathtaking");
+        assert!(
+            r.count("sales_language") >= 2,
+            "nestled + must-see + breathtaking"
+        );
         assert!(r.count("em_dashes") >= 3);
         assert!(r.count("emojis") >= 1);
         assert!(r.count("not_x_but_y") >= 1, "isn't just a place");
@@ -423,7 +532,9 @@ mod tests {
 
     #[test]
     fn chatbot_and_filler() {
-        let r = scan("I hope this helps! In order to proceed, great question! The future looks bright.");
+        let r = scan(
+            "I hope this helps! In order to proceed, great question! The future looks bright.",
+        );
         assert!(r.count("chatbot_leftovers") >= 1);
         assert!(r.count("filler_phrases") >= 1);
         assert!(r.count("overly_agreeable") >= 1);

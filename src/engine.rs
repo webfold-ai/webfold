@@ -16,7 +16,7 @@ use crate::lift::{lift_expression, lift_statement, parse_js, JsExpr, JsStmt};
 use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
 use crate::syscall::{register_defaults, SyscallTable};
-use bedrock::dom::{ChildRef, Document};
+use crate::dom::{ChildRef, Document};
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::sync::mpsc;
 use tokio::time::{sleep, Duration};
@@ -1839,7 +1839,7 @@ fn find_css(v: &Value) -> Option<String> {
 /// EVERY element matching the selector — `querySelectorAll` as the select over the web of
 /// nodes, generalizing the single-node `query_selector_idx`. `.length` over the result is
 /// the count (`preduce` summing 1 per node). ONE primitive, not a per-API case.
-fn query_selector_all_idx(doc: &bedrock::dom::Document, selector: &str) -> Vec<usize> {
+fn query_selector_all_idx(doc: &crate::dom::Document, selector: &str) -> Vec<usize> {
     let sel = selector.trim().trim_matches('"').trim_matches('\'');
     if let Some(id) = sel.strip_prefix('#') {
         return doc.get_element_by_id(id).into_iter().collect();
@@ -1859,7 +1859,7 @@ fn query_selector_all_idx(doc: &bedrock::dom::Document, selector: &str) -> Vec<u
     doc.get_elements_by_tag_name(sel)
 }
 
-fn query_selector_idx(doc: &bedrock::dom::Document, selector: &str) -> Option<usize> {
+fn query_selector_idx(doc: &crate::dom::Document, selector: &str) -> Option<usize> {
     if let Some(id) = selector.strip_prefix('#') {
         return doc.get_element_by_id(id);
     }
@@ -1876,7 +1876,7 @@ fn query_selector_idx(doc: &bedrock::dom::Document, selector: &str) -> Option<us
     doc.get_elements_by_tag_name(selector).first().copied()
 }
 
-fn element_text(doc: &bedrock::dom::Document, idx: usize) -> String {
+fn element_text(doc: &crate::dom::Document, idx: usize) -> String {
     let text = doc.inner_text(idx);
     if text.is_empty() {
         doc.inner_html(idx).trim().to_string()
@@ -2500,14 +2500,37 @@ mod tests {
 
     #[test]
     fn wasm_sandbox_hook_registers_through_syscall() {
+        // `wasm.instantiate` now parses+instantiates real WASM bytecode (previously a
+        // placeholder regardless of input — see syscall.rs's own comment on that change), so
+        // "module" here has to be real hex-encoded bytes, not a bare name like the old
+        // `"module.wasm"` placeholder-era version of this test used. Same minimal
+        // `(param i32 i32) (result i32) local.get 0; local.get 1; i32.add` module `wasm.rs`'s
+        // and `syscall.rs`'s own tests use.
+        let module_hex: String = [
+            0x00u8, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, // \0asm, version 1
+            0x01, 0x07, 0x01, 0x60, 0x02, 0x7F, 0x7F, 0x01, 0x7F, // type section: (i32,i32)->i32
+            0x03, 0x02, 0x01, 0x00, // function section: 1 func, type 0
+            0x07, 0x07, 0x01, 0x03, b'a', b'd', b'd', 0x00, 0x00, // export "add" func 0
+            0x0A, 0x09, 0x01, 0x07, 0x00, 0x20, 0x00, 0x20, 0x01, 0x6A, 0x0B, // code
+        ]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+
         let mut engine = Engine::new();
         let id = engine.new_page("https://site.test/");
-        let result = engine.wasm_sandbox(id, "module.wasm").unwrap();
-        assert!(result.contains("wasm-sandbox"));
+        let handle = engine.wasm_sandbox(id, &module_hex).unwrap();
+        assert!(handle.starts_with("wasm_inst_"), "got {handle:?}");
+
+        let result = engine
+            .syscalls
+            .invoke("wasm.call", &[handle, "add".into(), "i32:3".into(), "i32:4".into()], "https://site.test/")
+            .unwrap();
+        assert_eq!(result, "i32:7", "the registered instance must actually execute, not echo a placeholder");
+
         let effects = engine.effect_log();
-        assert!(effects.iter().any(|e| matches!(
-            e,
-            crate::syscall::SyscallEffect::Wasm { module, .. } if module == "module.wasm"
-        )));
+        assert!(effects
+            .iter()
+            .any(|e| matches!(e, crate::syscall::SyscallEffect::Wasm { module, .. } if module == &module_hex)));
     }
 }

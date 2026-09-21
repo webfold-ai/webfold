@@ -87,7 +87,12 @@ impl ChangeKind {
 
 impl WatchState {
     pub fn new(url: impl Into<String>) -> Self {
-        Self { url: url.into(), last: None, checks: 0, last_result: None }
+        Self {
+            url: url.into(),
+            last: None,
+            checks: 0,
+            last_result: None,
+        }
     }
 
     /// Check the watched URL: fetch → compare → classify. The α: one operation, per watch.
@@ -99,15 +104,26 @@ impl WatchState {
             timeout_ms: 30000,
             ..Default::default()
         };
-        let source = WebSource { url: self.url.clone() };
+        let source = WebSource {
+            url: self.url.clone(),
+        };
         let records = source.fetch(backend).await?;
-        let newest = records.into_iter().next().ok_or_else(|| format!("no records from {}", self.url))?;
+        let newest = records
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("no records from {}", self.url))?;
         let now = "2026-08-30".to_string(); // caller-provided clock, not std::time — fold style
 
         let event = match &self.last {
             None => {
                 let d = newest.diff_with(&newest); // empty diff
-                WatchEvent { url: self.url.clone(), title: newest.title.clone(), kind: ChangeKind::FirstSeen, diff: d, now }
+                WatchEvent {
+                    url: self.url.clone(),
+                    title: newest.title.clone(),
+                    kind: ChangeKind::FirstSeen,
+                    diff: d,
+                    now,
+                }
             }
             Some(old) => {
                 let diff = old.diff_with(&newest);
@@ -118,16 +134,28 @@ impl WatchState {
                     ChangeKind::Unavailable
                 } else if let (Some(a), Some(b)) = (old_price, new_price) {
                     if (a - b).abs() > 0.005 {
-                        ChangeKind::PriceChange { old_price: a, new_price: b }
+                        ChangeKind::PriceChange {
+                            old_price: a,
+                            new_price: b,
+                        }
                     } else {
                         ChangeKind::ContentChanged
                     }
-                } else if diff.added.is_empty() && diff.removed.is_empty() && diff.modified.is_empty() {
+                } else if diff.added.is_empty()
+                    && diff.removed.is_empty()
+                    && diff.modified.is_empty()
+                {
                     ChangeKind::Unchanged
                 } else {
                     ChangeKind::ContentChanged
                 };
-                WatchEvent { url: self.url.clone(), title: newest.title.clone(), kind, diff, now }
+                WatchEvent {
+                    url: self.url.clone(),
+                    title: newest.title.clone(),
+                    kind,
+                    diff,
+                    now,
+                }
             }
         };
         self.last = Some(newest);
@@ -140,22 +168,41 @@ impl WatchState {
 /// webhooks; today it's a structured log line (and the file the PriceGhost alerts land in).
 pub fn notify(event: &WatchEvent, out: &mut dyn std::io::Write) -> std::io::Result<()> {
     match &event.kind {
-        ChangeKind::PriceChange { old_price, new_price } => {
+        ChangeKind::PriceChange {
+            old_price,
+            new_price,
+        } => {
             let dir = if new_price < old_price { "DOWN" } else { "UP" };
             writeln!(
                 out,
                 "[{}] {} {} {}: AU${:.2} → AU${:.2} ({}{:.0}%)  {}",
-                event.now, dir, event.kind.label(), event.url, old_price, new_price,
+                event.now,
+                dir,
+                event.kind.label(),
+                event.url,
+                old_price,
+                new_price,
                 if new_price >= old_price { "+" } else { "" },
                 (new_price - old_price) / old_price.max(0.01) * 100.0,
                 event.title,
             )
         }
-        ChangeKind::Unavailable => writeln!(out, "[{}] GONE {} — {}", event.now, event.url, event.title),
-        ChangeKind::FirstSeen => writeln!(out, "[{}] NEW   {} — {}", event.now, event.url, event.title),
+        ChangeKind::Unavailable => {
+            writeln!(out, "[{}] GONE {} — {}", event.now, event.url, event.title)
+        }
+        ChangeKind::FirstSeen => {
+            writeln!(out, "[{}] NEW   {} — {}", event.now, event.url, event.title)
+        }
         ChangeKind::ContentChanged => {
-            writeln!(out, "[{}] CHANGED {} — {} (+{}/-{} lines)",
-                event.now, event.url, event.title, event.diff.added.len(), event.diff.removed.len())
+            writeln!(
+                out,
+                "[{}] CHANGED {} — {} (+{}/-{} lines)",
+                event.now,
+                event.url,
+                event.title,
+                event.diff.added.len(),
+                event.diff.removed.len()
+            )
         }
         ChangeKind::Unchanged => Ok(()), // silence no-change
     }
@@ -189,16 +236,31 @@ mod tests {
         let diff = old.diff_with(&new);
         assert!(!diff.added.is_empty() || !diff.removed.is_empty());
         let kind = if (op - np).abs() > 0.005 {
-            ChangeKind::PriceChange { old_price: op, new_price: np }
+            ChangeKind::PriceChange {
+                old_price: op,
+                new_price: np,
+            }
         } else {
             ChangeKind::ContentChanged
         };
-        assert!(matches!(kind, ChangeKind::PriceChange { old_price: 900.0, new_price: 780.0 }));
+        assert!(matches!(
+            kind,
+            ChangeKind::PriceChange {
+                old_price: 900.0,
+                new_price: 780.0
+            }
+        ));
 
         // notify formatting
         let ev = WatchEvent {
-            url: "https://ebay.example/1".into(), title: "MS-01 xeon".into(),
-            kind: ChangeKind::PriceChange { old_price: 900.0, new_price: 780.0 }, diff, now: "2026-08-30".into(),
+            url: "https://ebay.example/1".into(),
+            title: "MS-01 xeon".into(),
+            kind: ChangeKind::PriceChange {
+                old_price: 900.0,
+                new_price: 780.0,
+            },
+            diff,
+            now: "2026-08-30".into(),
         };
         let mut buf = Vec::new();
         notify(&ev, &mut buf).unwrap();

@@ -1393,10 +1393,7 @@ fn handle_tool(
                     "classification".to_string(),
                     JsonValue::String(serp.classification),
                 ),
-                (
-                    "count".to_string(),
-                    JsonValue::Number(results.len() as f64),
-                ),
+                ("count".to_string(), JsonValue::Number(results.len() as f64)),
                 ("results".to_string(), JsonValue::Array(results)),
             ]))
         }
@@ -1542,9 +1539,18 @@ fn handle_tool(
             Ok(JsonValue::Object(vec![
                 ("url".to_string(), JsonValue::String(url.to_string())),
                 ("name".to_string(), JsonValue::String(name)),
-                ("price".to_string(), JsonValue::String(og("product:price:amount"))),
-                ("currency".to_string(), JsonValue::String(og("product:price:currency"))),
-                ("availability".to_string(), JsonValue::String(og("og:availability"))),
+                (
+                    "price".to_string(),
+                    JsonValue::String(og("product:price:amount")),
+                ),
+                (
+                    "currency".to_string(),
+                    JsonValue::String(og("product:price:currency")),
+                ),
+                (
+                    "availability".to_string(),
+                    JsonValue::String(og("og:availability")),
+                ),
                 ("brand".to_string(), JsonValue::String(og("product:brand"))),
                 ("image".to_string(), JsonValue::String(og("og:image"))),
             ]))
@@ -1617,7 +1623,10 @@ fn handle_tool(
             let score = (100i64 - (fails as i64 * 10 + warns as i64 * 3)).max(0);
             Ok(JsonValue::Object(vec![
                 ("url".to_string(), JsonValue::String(start.to_string())),
-                ("pages_analyzed".to_string(), JsonValue::Number(pages as f64)),
+                (
+                    "pages_analyzed".to_string(),
+                    JsonValue::Number(pages as f64),
+                ),
                 ("overall_score".to_string(), JsonValue::Number(score as f64)),
                 ("total_fails".to_string(), JsonValue::Number(fails as f64)),
                 ("total_warns".to_string(), JsonValue::Number(warns as f64)),
@@ -1634,9 +1643,10 @@ fn handle_tool(
             match action {
                 "create" => {
                     let proxies: Vec<String> = match args.get("proxies") {
-                        Some(JsonValue::Array(a)) => {
-                            a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()
-                        }
+                        Some(JsonValue::Array(a)) => a
+                            .iter()
+                            .filter_map(|v| v.as_str().map(str::to_string))
+                            .collect(),
                         _ => Vec::new(),
                     };
                     if proxies.is_empty() {
@@ -1652,8 +1662,14 @@ fn handle_tool(
                     pool.sticky.clear();
                     Ok(JsonValue::Object(vec![
                         ("created".to_string(), JsonValue::Bool(true)),
-                        ("strategy".to_string(), JsonValue::String(pool.strategy.clone())),
-                        ("count".to_string(), JsonValue::Number(pool.proxies.len() as f64)),
+                        (
+                            "strategy".to_string(),
+                            JsonValue::String(pool.strategy.clone()),
+                        ),
+                        (
+                            "count".to_string(),
+                            JsonValue::Number(pool.proxies.len() as f64),
+                        ),
                     ]))
                 }
                 "get" => {
@@ -1680,20 +1696,35 @@ fn handle_tool(
                         idx
                     };
                     Ok(JsonValue::Object(vec![
-                        ("proxy".to_string(), JsonValue::String(pool.proxies[idx].clone())),
+                        (
+                            "proxy".to_string(),
+                            JsonValue::String(pool.proxies[idx].clone()),
+                        ),
                         ("index".to_string(), JsonValue::Number(idx as f64)),
-                        ("strategy".to_string(), JsonValue::String(pool.strategy.clone())),
+                        (
+                            "strategy".to_string(),
+                            JsonValue::String(pool.strategy.clone()),
+                        ),
                     ]))
                 }
                 "list" => Ok(JsonValue::Object(vec![
-                    ("strategy".to_string(), JsonValue::String(pool.strategy.clone())),
+                    (
+                        "strategy".to_string(),
+                        JsonValue::String(pool.strategy.clone()),
+                    ),
                     (
                         "proxies".to_string(),
                         JsonValue::Array(
-                            pool.proxies.iter().map(|p| JsonValue::String(p.clone())).collect(),
+                            pool.proxies
+                                .iter()
+                                .map(|p| JsonValue::String(p.clone()))
+                                .collect(),
                         ),
                     ),
-                    ("count".to_string(), JsonValue::Number(pool.proxies.len() as f64)),
+                    (
+                        "count".to_string(),
+                        JsonValue::Number(pool.proxies.len() as f64),
+                    ),
                 ])),
                 other => Err(format!("unknown proxy_pool action: {other}")),
             }
@@ -1732,7 +1763,10 @@ fn handle_tool(
                 .get("path")
                 .and_then(|v| v.as_str())
                 .ok_or("missing path")?;
-            let max_pages = args.get("max_pages").and_then(|v| v.as_usize()).unwrap_or(50);
+            let max_pages = args
+                .get("max_pages")
+                .and_then(|v| v.as_usize())
+                .unwrap_or(50);
             let snap = std::fs::read_to_string(path).map_err(|e| format!("read snapshot: {e}"))?;
             let url = snap
                 .split("\"url\":\"")
@@ -1777,10 +1811,10 @@ fn url_host(u: &str) -> String {
 fn rank_keywords(md: &str, n: usize) -> Vec<(String, f64)> {
     use hashtrinity::Table;
     const STOP: &[&str] = &[
-        "the", "and", "for", "are", "but", "not", "you", "all", "can", "her", "was", "one",
-        "our", "out", "his", "has", "him", "how", "its", "who", "get", "this", "that", "with",
-        "from", "they", "will", "your", "have", "more", "than", "then", "them", "some", "what",
-        "into", "over", "such", "only", "also", "when", "here", "were", "been", "each", "which",
+        "the", "and", "for", "are", "but", "not", "you", "all", "can", "her", "was", "one", "our",
+        "out", "his", "has", "him", "how", "its", "who", "get", "this", "that", "with", "from",
+        "they", "will", "your", "have", "more", "than", "then", "them", "some", "what", "into",
+        "over", "such", "only", "also", "when", "here", "were", "been", "each", "which",
     ];
     let mut score: Table<String, f64> = Table::new();
     for line in md.lines() {
@@ -1805,7 +1839,11 @@ fn rank_keywords(md: &str, n: usize) -> Vec<(String, f64)> {
         }
     }
     let mut ranked: Vec<(String, f64)> = score.iter().map(|(k, v)| (k.clone(), *v)).collect();
-    ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal).then(a.0.cmp(&b.0)));
+    ranked.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.0.cmp(&b.0))
+    });
     ranked.truncate(n);
     ranked
 }
@@ -1814,7 +1852,10 @@ fn rank_keywords(md: &str, n: usize) -> Vec<(String, f64)> {
 fn watch_event_to_json(e: &crate::watch::WatchEvent) -> JsonValue {
     let kind = match &e.kind {
         crate::watch::ChangeKind::FirstSeen => "first_seen".to_string(),
-        crate::watch::ChangeKind::PriceChange { old_price, new_price } => {
+        crate::watch::ChangeKind::PriceChange {
+            old_price,
+            new_price,
+        } => {
             format!("price_change:{old_price}->{new_price}")
         }
         crate::watch::ChangeKind::ContentChanged => "content_changed".to_string(),
@@ -2176,7 +2217,7 @@ pub async fn serve(backend: Arc<dyn FetchBackend>) {
     }
 }
 
-/// Run with a tokio-backed NativeFetcher from bedrock.
+/// Run with a tokio-backed NativeFetcher (transport::http_client).
 #[cfg(feature = "native")]
 pub fn run_with_defaults() {
     use crate::fetch::native::NativeFetcher;

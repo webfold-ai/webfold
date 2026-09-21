@@ -275,22 +275,107 @@ fn storage_set(args: &[String]) -> Result<String, String> {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §3b. WASM SANDBOX HOOK — isolated execution context via the one syscall cut
+//
+// `crate::wasm` is a real, hand-rolled WASM interpreter (`Module::parse` +
+// `Instance::instantiate`/`.call`) — it was sitting unused here, with these two
+// handlers still returning `<wasm-sandbox:...>`/`<wasm-call:...>` placeholder
+// strings regardless of what module or function was named. That's the gap this
+// closes: `wasm.instantiate`/`wasm.call` now actually parse and execute real
+// WASM bytecode instead of describing a sandbox that was never wired to one.
+//
+// Module bytes travel through this syscall's `&[String]` args as hex — the
+// syscall table is string-typed everywhere else (console/storage/fetch above),
+// and WASM bytecode isn't valid UTF-8 in general, so it can't go through as a
+// plain string; hex avoids pulling in a base64 crate for one call site (this
+// module's own "zero new external dependencies" principle, see
+// docs/EXTRACTION-PIPELINE.md §6). Instances are kept in a process-lifetime
+// registry keyed by a minted handle, mirroring the handle pattern the rest of
+// this codebase already uses for staleness-checked cross-call references.
+//
+// What this does NOT close: nothing on the `engine.rs`/`lift.rs` side yet
+// hex-encodes a real fetched WASM binary and calls `wasm.instantiate` with it
+// — `Engine::wasm_sandbox` still takes a bare `&str` "module" identifier, not
+// bytes. That's a separate, unverified change (it touches how `fetch()` +
+// `WebAssembly.instantiate()` compose in the JS engine) and isn't done here.
+// This closes the half that was a guaranteed no-op regardless of what fed it.
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn wasm_instantiate(args: &[String]) -> Result<String, String> {
-    let module = args
-        .first()
-        .ok_or("wasm.instantiate requires a module path")?;
-    // The actual WASM engine is intentionally absent here: this is the one cut.
-    // A real runtime (wasmtime/wasmer) plugs in at this handler; until then,
-    // the sandbox is represented by its origin-isolated syscall boundary.
-    Ok(format!("<wasm-sandbox:{module}>"))
+fn wasm_instances() -> &'static std::sync::Mutex<std::collections::HashMap<String, crate::wasm::Instance>> {
+    static REGISTRY: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, crate::wasm::Instance>>> =
+        std::sync::OnceLock::new();
+    REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
+fn next_wasm_handle() -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("wasm_inst_{n}")
+}
+
+fn hex_decode(s: &str) -> Result<Vec<u8>, String> {
+    let s = s.trim();
+    if s.len() % 2 != 0 {
+        return Err("hex module bytes: odd length".to_string());
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| format!("hex module bytes: {e}")))
+        .collect()
+}
+
+/// `"i32:5"` / `"i64:-1"` / `"f32:1.5"` / `"f64:2.25"` — the same shape `wasm_value_to_string`
+/// produces, so a `wasm.call` result can round-trip back in as a later call's argument.
+fn parse_wasm_value(s: &str) -> Result<crate::wasm::WasmValue, String> {
+    let (kind, val) = s.split_once(':').ok_or_else(|| format!("bad wasm value {s:?}: expected \"type:value\""))?;
+    match kind {
+        "i32" => val.parse().map(crate::wasm::WasmValue::I32).map_err(|e| e.to_string()),
+        "i64" => val.parse().map(crate::wasm::WasmValue::I64).map_err(|e| e.to_string()),
+        "f32" => val.parse().map(crate::wasm::WasmValue::F32).map_err(|e| e.to_string()),
+        "f64" => val.parse().map(crate::wasm::WasmValue::F64).map_err(|e| e.to_string()),
+        other => Err(format!("bad wasm value type {other:?}")),
+    }
+}
+
+fn wasm_value_to_string(v: crate::wasm::WasmValue) -> String {
+    match v {
+        crate::wasm::WasmValue::I32(n) => format!("i32:{n}"),
+        crate::wasm::WasmValue::I64(n) => format!("i64:{n}"),
+        crate::wasm::WasmValue::F32(n) => format!("f32:{n}"),
+        crate::wasm::WasmValue::F64(n) => format!("f64:{n}"),
+    }
+}
+
+/// `args[0]` = hex-encoded WASM module bytes. Parses and instantiates the module (no host
+/// imports resolved yet — a module that declares imports still instantiates, per `Instance::
+/// instantiate`'s own contract, but a CALL into one fails at call time, not here) and returns
+/// an opaque handle for `wasm_call` to address it by.
+fn wasm_instantiate(args: &[String]) -> Result<String, String> {
+    let hex = args.first().ok_or("wasm.instantiate requires module bytes (hex-encoded)")?;
+    let bytes = hex_decode(hex)?;
+    let module = crate::wasm::Module::parse(&bytes)?;
+    let instance = crate::wasm::Instance::instantiate(module, std::collections::HashMap::new())?;
+    let handle = next_wasm_handle();
+    wasm_instances().lock().unwrap().insert(handle.clone(), instance);
+    Ok(handle)
+}
+
+/// `args[0]` = instance handle from `wasm.instantiate`, `args[1]` = exported function name
+/// (default `_start`), `args[2..]` = `"type:value"`-encoded arguments. Returns the call's
+/// results in the same `"type:value"` shape, comma-joined (empty string for a no-return call).
 fn wasm_call(args: &[String]) -> Result<String, String> {
-    let module = args.first().ok_or("wasm.call requires a module")?;
-    let func = args.get(1).map(|s| s.as_str()).unwrap_or("_start");
-    Ok(format!("<wasm-call:{module}:{func}>"))
+    let handle = args.first().ok_or("wasm.call requires an instance handle")?;
+    let func = args.get(1).map(String::as_str).unwrap_or("_start");
+    let call_args = args[2.min(args.len())..]
+        .iter()
+        .map(|s| parse_wasm_value(s))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut instances = wasm_instances().lock().unwrap();
+    let instance = instances
+        .get_mut(handle)
+        .ok_or_else(|| format!("unknown wasm instance: {handle}"))?;
+    let results = instance.call(func, &call_args)?;
+    Ok(results.into_iter().map(wasm_value_to_string).collect::<Vec<_>>().join(","))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -515,5 +600,93 @@ mod tests {
             r.is_err(),
             "SSRF: cross-origin fetch to private IP must be zoned"
         );
+    }
+
+    // ── wasm.instantiate / wasm.call: real execution, not the old placeholder strings ──
+
+    fn leb_u32_test(mut v: u32, out: &mut Vec<u8>) {
+        loop {
+            let byte = (v & 0x7f) as u8;
+            v >>= 7;
+            if v == 0 {
+                out.push(byte);
+                break;
+            }
+            out.push(byte | 0x80);
+        }
+    }
+
+    fn section_test(id: u8, content: Vec<u8>) -> Vec<u8> {
+        let mut out = vec![id];
+        leb_u32_test(content.len() as u32, &mut out);
+        out.extend(content);
+        out
+    }
+
+    /// A minimal valid module: `(func (param i32 i32) (result i32) local.get 0; local.get 1;
+    /// i32.add)`, exported as `"add"` — the same construction `wasm.rs`'s own `one_func_module`
+    /// test helper uses, inlined here rather than exported from that module's `#[cfg(test)]`
+    /// scope just for this one cross-module test.
+    fn add_module_hex() -> String {
+        const I32: u8 = 0x7F;
+        let mut module = b"\0asm\x01\x00\x00\x00".to_vec();
+        // 1 type: (func (param i32 i32) (result i32)) — 0x60 tag, 2 params, 1 result.
+        module.extend(section_test(1, vec![1u8, 0x60, 2, I32, I32, 1, I32]));
+        module.extend(section_test(3, vec![1, 0]));
+        module.extend(section_test(7, {
+            let mut c = vec![1u8];
+            let name = "add";
+            leb_u32_test(name.len() as u32, &mut c);
+            c.extend_from_slice(name.as_bytes());
+            c.push(0x00); // func export kind
+            leb_u32_test(0, &mut c);
+            c
+        }));
+        module.extend(section_test(10, {
+            let code = [0x20u8, 0x00, 0x20, 0x01, 0x6A, 0x0B]; // local.get 0; local.get 1; i32.add
+            let mut body = vec![0u8]; // 0 local-decl groups
+            body.extend_from_slice(&code);
+            let mut c = vec![1u8];
+            leb_u32_test(body.len() as u32, &mut c);
+            c.extend(body);
+            c
+        }));
+        module.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    }
+
+    #[test]
+    fn wasm_instantiate_then_call_executes_real_bytecode() {
+        let mut table = SyscallTable::new();
+        register_defaults(&mut table);
+
+        let handle = table
+            .invoke("wasm.instantiate", &[add_module_hex()], "about:blank")
+            .expect("instantiate succeeds on a well-formed module");
+        assert!(handle.starts_with("wasm_inst_"), "got {handle:?}");
+
+        let result = table
+            .invoke(
+                "wasm.call",
+                &[handle, "add".into(), "i32:17".into(), "i32:25".into()],
+                "about:blank",
+            )
+            .expect("call succeeds");
+        assert_eq!(result, "i32:42", "17 + 25 must actually execute, not echo a placeholder");
+    }
+
+    #[test]
+    fn wasm_call_on_unknown_handle_is_an_error_not_a_placeholder_string() {
+        let mut table = SyscallTable::new();
+        register_defaults(&mut table);
+        let result = table.invoke("wasm.call", &["wasm_inst_999".into(), "add".into()], "about:blank");
+        assert!(result.is_err(), "an unregistered handle must fail, not silently format a string");
+    }
+
+    #[test]
+    fn wasm_instantiate_rejects_malformed_hex() {
+        let mut table = SyscallTable::new();
+        register_defaults(&mut table);
+        let result = table.invoke("wasm.instantiate", &["not hex".into()], "about:blank");
+        assert!(result.is_err());
     }
 }

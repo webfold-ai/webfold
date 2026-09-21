@@ -33,7 +33,7 @@
 //! `headless::query_selector` and `cdp::query_selector_idx`) — CDP `querySelector`/`click`
 //! sees exactly the same compound/combinator semantics real CSS rendering does.
 
-use bedrock::dom::Document;
+use crate::dom::Document;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. SELECTORS — compound simple-selectors chained by descendant/child combinators.

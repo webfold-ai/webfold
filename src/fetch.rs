@@ -64,7 +64,7 @@ impl FetchBackend for std::convert::Infallible {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Native backend (bedrock::Client — pooled, redirects, cookies, retries, system-CA TLS)
+// Native backend (transport::http_client::Client — pooled, redirects, cookies, retries, system-CA TLS)
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[cfg(feature = "native")]
@@ -73,7 +73,7 @@ pub mod native {
     use crate::stealth::StealthConfig;
     use std::time::Duration;
 
-    /// The native fetch backend — bedrock's `Client` + per-domain rate limiting + robots.txt politeness.
+    /// The native fetch backend — transport's `Client` + per-domain rate limiting + robots.txt politeness.
     ///
     /// The only bespoke pieces left vs. a plain HTTP client are the stealth browser header set
     /// and the curl shell-out for proxies.
@@ -84,7 +84,7 @@ pub mod native {
         last_request: std::sync::RwLock<std::collections::HashMap<String, std::time::Instant>>,
         /// Parsed robots.txt cache: domain → rules.
         robots_cache: std::sync::RwLock<std::collections::HashMap<String, RobotsRules>>,
-        client: bedrock::Client,
+        client: transport::http_client::Client,
     }
 
     impl NativeFetcher {
@@ -94,7 +94,7 @@ pub mod native {
                 rate_limit_ms: 0,
                 last_request: std::sync::RwLock::new(std::collections::HashMap::new()),
                 robots_cache: std::sync::RwLock::new(std::collections::HashMap::new()),
-                client: bedrock::Client::builder().build(),
+                client: transport::http_client::Client::builder().build(),
             }
         }
 
@@ -104,7 +104,7 @@ pub mod native {
                 rate_limit_ms: 0,
                 last_request: std::sync::RwLock::new(std::collections::HashMap::new()),
                 robots_cache: std::sync::RwLock::new(std::collections::HashMap::new()),
-                client: bedrock::Client::builder().build(),
+                client: transport::http_client::Client::builder().build(),
             }
         }
 
@@ -131,7 +131,7 @@ pub mod native {
                 }
             }
             let robots_url = format!("{}/robots.txt", domain);
-            let mut h = bedrock::HeaderMap::new();
+            let mut h = transport::http_types::HeaderMap::new();
             h.insert("User-Agent", "*");
             let rt = tokio::runtime::Handle::current();
             let resp = match rt.block_on(self.client.get(&robots_url).headers(&h).send()) {
@@ -207,7 +207,7 @@ pub mod native {
                 return proxy_fetch(url, &ua, proxy);
             }
 
-            let mut builder = bedrock::Client::builder();
+            let mut builder = transport::http_client::Client::builder();
             if !options.follow_redirects {
                 builder = builder.redirect(false);
             }
@@ -216,7 +216,7 @@ pub mod native {
             }
             let client = builder.build();
 
-            let mut headers = bedrock::HeaderMap::new();
+            let mut headers = transport::http_types::HeaderMap::new();
             headers.insert("User-Agent", ua.as_str());
             headers.insert(
                 "Accept",

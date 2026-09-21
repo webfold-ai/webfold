@@ -58,7 +58,12 @@ fn parse_args() -> Args {
         std::process::exit(1);
     }
 
-    Args { dataset, concurrency, timeout_sec, csv_output }
+    Args {
+        dataset,
+        concurrency,
+        timeout_sec,
+        csv_output,
+    }
 }
 
 // ── CSV row ───────────────────────────────────────────────────────────────────
@@ -145,7 +150,9 @@ fn read_csv_records<R: std::io::Read>(reader: R) -> Result<Vec<DatasetRow>, Stri
                         // Skip \r\n dual
                         if c == '\r' {
                             let mut peek_buf = [0u8; 1];
-                            if std::io::Read::read(&mut r, &mut peek_buf).ok() == Some(1) && peek_buf[0] as char != '\n' {
+                            if std::io::Read::read(&mut r, &mut peek_buf).ok() == Some(1)
+                                && peek_buf[0] as char != '\n'
+                            {
                                 // put it back
                             }
                         }
@@ -176,11 +183,19 @@ fn parse_dataset_fields(fields: &[String]) -> Option<DatasetRow> {
     // error is field[4]
     let error = if fields.len() > 4 {
         let e = fields[4].trim();
-        if e.is_empty() || e == "\"\"" { None } else { Some(e.to_string()) }
+        if e.is_empty() || e == "\"\"" {
+            None
+        } else {
+            Some(e.to_string())
+        }
     } else {
         None
     };
-    Some(DatasetRow { url, truth_text, error })
+    Some(DatasetRow {
+        url,
+        truth_text,
+        error,
+    })
 }
 
 // ── N-gram recall ─────────────────────────────────────────────────────────────
@@ -233,7 +248,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let load_ms = t0.elapsed().as_millis() as f64;
-    println!("[*] Dataset: {} labeled URLs (loaded in {:.0}ms)", urls.len(), load_ms);
+    println!(
+        "[*] Dataset: {} labeled URLs (loaded in {:.0}ms)",
+        urls.len(),
+        load_ms
+    );
 
     // ── Build backend + run batch ─────────────────────────────────────────────
     let backend: Arc<dyn FetchBackend> = Arc::new(webfold::fetch::native::NativeFetcher::new());
@@ -244,7 +263,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!(
         "[*] batch_scrape: {} URLs, concurrency={}, timeout={}s",
-        urls.len(), opts.concurrency, opts.timeout_ms / 1000
+        urls.len(),
+        opts.concurrency,
+        opts.timeout_ms / 1000
     );
 
     let scrape_t0 = Instant::now();
@@ -268,13 +289,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let md = &rec.text;
 
         // Use actual recorded elapsed_ms from batch_scrape; fall back to wall-clock estimate
-        let latency = error_latencies.get(url)
+        let latency = error_latencies
+            .get(url)
             .copied()
             .map(|ms| ms as f64)
             .unwrap_or_else(|| wall_ms / records.len() as f64);
         latencies.push(latency);
 
-        let recall = truth_by_url.get(url)
+        let recall = truth_by_url
+            .get(url)
             .map(|truth| ngram_recall(md, truth, 5))
             .unwrap_or(0.0);
 
@@ -288,14 +311,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let n = records.len();
     let reach = n as f64;
-    let score_pct = if n > 0 { passed as f64 / reach * 100.0 } else { 0.0 };
-    let avg_recall = if n > 0 { total_recall / reach * 100.0 } else { 0.0 };
+    let score_pct = if n > 0 {
+        passed as f64 / reach * 100.0
+    } else {
+        0.0
+    };
+    let avg_recall = if n > 0 {
+        total_recall / reach * 100.0
+    } else {
+        0.0
+    };
 
     latencies.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let median_ms = if !latencies.is_empty() { latencies[latencies.len() / 2] } else { 0.0 };
+    let median_ms = if !latencies.is_empty() {
+        latencies[latencies.len() / 2]
+    } else {
+        0.0
+    };
     let p95_idx = ((latencies.len() as f64 * 0.95) as usize).min(latencies.len().saturating_sub(1));
     let p95_ms = latencies.get(p95_idx).copied().unwrap_or(0.0);
-    let url_per_sec = if wall_ms > 0.0 { 1000.0 * reach / wall_ms } else { 0.0 };
+    let url_per_sec = if wall_ms > 0.0 {
+        1000.0 * reach / wall_ms
+    } else {
+        0.0
+    };
 
     // Write CSV if requested
     if let Some(csv_path) = &args.csv_output {
@@ -317,8 +356,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let escaped_url = e.url.replace('\"', "\\\"");
             writeln!(f, "{}	0.0	\"{}\"	error", e.elapsed_ms, escaped_url).unwrap();
         }
-        println!("[*] CSV written to {csv_path} ({} records + {} errors)",
-                 csv_lines.len(), errors.len());
+        println!(
+            "[*] CSV written to {csv_path} ({} records + {} errors)",
+            csv_lines.len(),
+            errors.len()
+        );
         println!();
     }
 
@@ -328,7 +370,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  WEBFOLD BENCHMARK  —  Firecrawl scrape-content-dataset-v1");
     println!("{}", "=".repeat(70));
     println!();
-    println!("  SCORE (passed@10%recall): {:.1}%  ({}/{})", score_pct, passed, n);
+    println!(
+        "  SCORE (passed@10%recall): {:.1}%  ({}/{})",
+        score_pct, passed, n
+    );
     println!("  AVG RECALL (5-gram):      {:.2}%", avg_recall);
     println!();
     println!("  MEDIAN LATENCY (est):     {:.0}ms", median_ms);

@@ -11,8 +11,8 @@
 //!   B/U (Accum) = cookie jar, inner_text, template freq — accumulate
 //!   4th (Graph) = children adjacency, proxy routing — `insert_with` on parent/child
 
-use bedrock::dom::Document;
 use crate::stealth::{StealthConfig, StealthFlag, TlsProfile};
+use crate::dom::Document;
 use std::collections::HashMap; // LOOP-EXEMPT: remove/get_mut needed for page lifecycle
 use std::future::Future;
 use std::time::Duration;
@@ -414,7 +414,7 @@ impl Page {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §4. FETCH — bedrock native HTTP + HTTPS, no curl dependency for direct fetches
+// §4. FETCH — transport native HTTP + HTTPS, no curl dependency for direct fetches
 // ─────────────────────────────────────────────────────────────────────────────
 
 pub(crate) fn fetch_with_stealth(
@@ -479,22 +479,22 @@ pub(crate) async fn fetch_with_stealth_meta_async(
     }
 
     let (html, status, headers) =
-        fetch_via_bedrock(url, ua, stealth, cookie_header, post_body).await?;
+        fetch_via_transport(url, ua, stealth, cookie_header, post_body).await?;
     Ok((inject_stealth(html, stealth), status, headers))
 }
 
-async fn fetch_via_bedrock(
+async fn fetch_via_transport(
     url: &str,
     ua: &str,
     stealth: &StealthConfig,
     cookie_header: Option<&str>,
     post_body: Option<&str>,
 ) -> Result<(String, u16, Vec<(String, String)>), String> {
-    let mut builder = bedrock::Client::builder();
+    let mut builder = transport::http_client::Client::builder();
     builder = builder.max_redirects(10);
     let client = builder.build();
 
-    let mut headers = bedrock::HeaderMap::new();
+    let mut headers = transport::http_types::HeaderMap::new();
     headers.insert("User-Agent", ua);
     headers.insert(
         "Accept",
@@ -587,7 +587,7 @@ where
         .block_on(future)
 }
 
-/// Fetch via curl (used for the proxy path — bedrock's native client doesn't speak proxy
+/// Fetch via curl (used for the proxy path — transport's native client doesn't speak proxy
 /// upstream connects yet). `-i` folds each hop's response headers into stdout ahead of its
 /// body; with `-L` a redirect chain leaves one header block per hop, so `split_curl_response`
 /// keeps only the LAST one (the final response) alongside the final body.
@@ -1064,7 +1064,7 @@ impl Crawl {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bedrock::dom::ChildRef;
+    use crate::dom::ChildRef;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]

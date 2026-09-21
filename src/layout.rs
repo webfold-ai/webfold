@@ -90,7 +90,8 @@
 //!     `!important` precedence) — this module just consumes whatever `css::cascade_declarations`
 //!     hands it, so it inherits that scope as-is.
 
-use bedrock::dom::{ChildRef, Document};
+use crate::dom::{ChildRef, Document};
+use std::collections::HashMap;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. PAINT OPS — the geometry+content contract handed to the pixel painter.
@@ -143,6 +144,72 @@ pub enum PaintOp {
         /// `border-radius` in px, `0` = square corners.
         radius: i64,
     },
+}
+
+/// A per-element bounding rectangle computed during [`layout_page_with_geometry`]'s box-model
+/// pass, in the same pixel coordinate space `PaintOp` uses (top-left origin, `x`/`y` growing
+/// right/down). Keyed by `el_idx` — the element's index into `Document::elements`, the same
+/// index every other webfold DOM API (`css::select_first`, `cdp`'s `node_to_element` map, ...)
+/// already uses to name an element.
+///
+/// Serves WCAG 2.1/2.2 SC 2.5.8 Target Size Minimum (is a control's actual rendered hit area
+/// big enough), 2.4.11 Focus Not Obscured (does a sticky/fixed element's rect overlap the
+/// currently-focused element's rect), and 1.4.10 Reflow (does content still fit without 2D
+/// scrolling once `layout_page`/`layout_page_with_geometry` is re-run at a narrow
+/// `viewport_w`).
+///
+/// **Coverage** — not every element gets a rect:
+///   - Every `Display::Block` element (div/p/header/nav/li/table/...) gets a rect from its own
+///     border box (margin excluded, matching what a real `getBoundingClientRect()` reports).
+///   - Every `Display::Replaced` element (`input`/`button`/`select`/`textarea`/`img`) gets a
+///     rect from its painted box, wherever it ends up placed inside an inline run.
+///   - An inline element that directly wraps text or a replaced child (`a`/`span`/`em`/
+///     `strong`/...) gets a rect that is the union of every atom (word or replaced box) placed
+///     directly under it — right for an ordinary single-line link, an honest (if loose) bounding
+///     box for one that word-wraps across lines, since this engine has no real per-fragment
+///     (multi-rect) inline box model.
+///   - **Known gap**: only the *innermost* enclosing inline element owns an atom. `<a><b>text
+///     </b></a>` — text nested two inline levels deep — attributes its rect to `<b>`, not `<a>`;
+///     `<a>` gets no rect at all unless it also has some direct text/replaced child of its own.
+///     Real target-size audits on a plain `<a>text</a>` or `<button>` (`Replaced`, never affected
+///     by this gap) are unaffected; a link that wraps other inline markup around its whole label
+///     is the case this doesn't cover.
+///   - An element that never contributes a painted atom (empty, `display:none` subtree, a bare
+///     wrapper around only other elements with no direct text) never appears in the map at all —
+///     there is nothing to derive a rect from. `<br>` never gets one either.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ElementRect {
+    pub el_idx: usize,
+    pub x: i64,
+    pub y: i64,
+    pub w: i64,
+    pub h: i64,
+}
+
+/// Grow (or create) `el_idx`'s entry in `geo` to also cover the box at `(x, y, w, h)` — a plain
+/// axis-aligned bounding-box union, so an element whose content spans multiple placements (an
+/// inline run wrapped across lines) ends up with one rect covering all of them rather than only
+/// the last.
+fn merge_rect(
+    geo: &mut HashMap<usize, ElementRect>,
+    el_idx: usize,
+    x: i64,
+    y: i64,
+    w: i64,
+    h: i64,
+) {
+    geo.entry(el_idx)
+        .and_modify(|r| {
+            let x0 = r.x.min(x);
+            let y0 = r.y.min(y);
+            let x1 = (r.x + r.w).max(x + w);
+            let y1 = (r.y + r.h).max(y + h);
+            r.x = x0;
+            r.y = y0;
+            r.w = x1 - x0;
+            r.h = y1 - y0;
+        })
+        .or_insert(ElementRect { el_idx, x, y, w, h });
 }
 
 impl PaintOp {
@@ -574,7 +641,11 @@ fn text_width(s: &str, scale: i64) -> i64 {
 
 #[derive(Debug, Clone)]
 enum InlineAtom {
-    Word(String, Ink, i64),
+    /// `owner`: the innermost enclosing `Display::Inline` element's index, if this word sits
+    /// inside one (`<a>`/`<span>`/...) — `None` for a block element's own direct text. Consumed
+    /// by `layout_inline` to build [`ElementRect`]s for inline elements; see that struct's doc
+    /// comment for exactly which inline elements do/don't end up with a rect.
+    Word(String, Ink, i64, Option<usize>),
     Space(i64),
     Break,
     Replaced(ReplacedBox),
@@ -586,6 +657,10 @@ struct ReplacedBox {
     h: i64,
     kind: ReplacedKind,
     style: ReplacedStyle,
+    /// This replaced element's own index — `Some` in every real case (the element existed to be
+    /// laid out at all); `None` only for the zero-size placeholder built when `doc.elements.get`
+    /// already failed upstream. Recorded into the geometry map by `layout_inline`.
+    el_idx: Option<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -622,7 +697,7 @@ impl ReplacedStyle {
 
 fn atom_size(a: &InlineAtom) -> (i64, i64) {
     match a {
-        InlineAtom::Word(s, _, scale) => (text_width(s, *scale), GLYPH_HEIGHT_UNITS * scale),
+        InlineAtom::Word(s, _, scale, _) => (text_width(s, *scale), GLYPH_HEIGHT_UNITS * scale),
         InlineAtom::Space(scale) => (glyph_advance(*scale), GLYPH_HEIGHT_UNITS * scale),
         InlineAtom::Break => (0, 0),
         InlineAtom::Replaced(r) => (r.w, r.h),
@@ -637,7 +712,7 @@ fn ensure_boundary_space(atoms: &mut Vec<InlineAtom>) {
     if let Some(last) = atoms.last() {
         if !matches!(last, InlineAtom::Space(_) | InlineAtom::Break) {
             let scale = match last {
-                InlineAtom::Word(_, _, s) => *s,
+                InlineAtom::Word(_, _, s, _) => *s,
                 _ => 2,
             };
             atoms.push(InlineAtom::Space(scale));
@@ -645,7 +720,9 @@ fn ensure_boundary_space(atoms: &mut Vec<InlineAtom>) {
     }
 }
 
-fn push_text(text: &str, ink: Ink, scale: i64, atoms: &mut Vec<InlineAtom>) {
+/// `owner`: see [`InlineAtom::Word`] — the innermost enclosing inline element's index, or `None`
+/// for a block element's own direct text.
+fn push_text(text: &str, ink: Ink, scale: i64, owner: Option<usize>, atoms: &mut Vec<InlineAtom>) {
     let words: Vec<&str> = text.split_whitespace().collect();
     if words.is_empty() {
         return;
@@ -655,7 +732,7 @@ fn push_text(text: &str, ink: Ink, scale: i64, atoms: &mut Vec<InlineAtom>) {
         if i > 0 {
             atoms.push(InlineAtom::Space(scale));
         }
-        atoms.push(InlineAtom::Word((*w).to_string(), ink, scale));
+        atoms.push(InlineAtom::Word((*w).to_string(), ink, scale, owner));
     }
 }
 
@@ -665,19 +742,24 @@ fn push_text(text: &str, ink: Ink, scale: i64, atoms: &mut Vec<InlineAtom>) {
 /// block-level tag nested *inside* inline content (invalid HTML, e.g. a
 /// stray `<div>` inside a `<span>`) is folded in as inline content too,
 /// rather than dropped or crashed on.
+/// `owner`: see [`InlineAtom::Word`]/[`ElementRect`] — the innermost enclosing inline element's
+/// index seen so far in this recursion (updated to `Some(idx)` on every descent into a nested
+/// inline element, so the *innermost* one wins — the documented "known gap" on doubly-nested
+/// inline markup).
 fn collect_inline(
     doc: &Document,
     sheet: &crate::css::Stylesheet,
     children: &[ChildRef],
     ink: Ink,
     scale: i64,
+    owner: Option<usize>,
     atoms: &mut Vec<InlineAtom>,
 ) {
     for cref in children {
         match *cref {
             ChildRef::Text(idx) => {
                 if let Some(node) = doc.nodes.get(idx) {
-                    push_text(&node.node_value, ink, scale, atoms);
+                    push_text(&node.node_value, ink, scale, owner, atoms);
                 }
             }
             ChildRef::Element(idx) => {
@@ -698,7 +780,15 @@ fn collect_inline(
                         }
                         let child_ink = if tag == "a" { Ink::Link } else { ink };
                         ensure_boundary_space(atoms);
-                        collect_inline(doc, sheet, &el.node.children, child_ink, scale, atoms);
+                        collect_inline(
+                            doc,
+                            sheet,
+                            &el.node.children,
+                            child_ink,
+                            scale,
+                            Some(idx),
+                            atoms,
+                        );
                     }
                 }
             }
@@ -719,6 +809,7 @@ fn replaced_atom(
             h: 0,
             kind: ReplacedKind::Image,
             style: ReplacedStyle::default(),
+            el_idx: None,
         });
     };
     let box_h = GLYPH_HEIGHT_UNITS * scale + LINE_GAP;
@@ -737,6 +828,7 @@ fn replaced_atom(
                 h: box_h,
                 kind: ReplacedKind::Input { value },
                 style: rstyle,
+                el_idx: Some(el_idx),
             })
         }
         "button" => {
@@ -747,6 +839,7 @@ fn replaced_atom(
                 h: box_h,
                 kind: ReplacedKind::Button { text, scale },
                 style: rstyle,
+                el_idx: Some(el_idx),
             })
         }
         "img" => {
@@ -762,13 +855,18 @@ fn replaced_atom(
                     h,
                     kind: ReplacedKind::Image,
                     style: rstyle,
+                    el_idx: Some(el_idx),
                 }),
-                // No declared size — an honest zero-box rather than an invented one.
+                // No declared size — an honest zero-box rather than an invented one. Still
+                // carries `el_idx` (the element existed): a zero-size `ElementRect` is a real,
+                // meaningful geometry answer ("this image has no target-size hit area at all"),
+                // distinct from the element never appearing in the geometry map.
                 _ => InlineAtom::Replaced(ReplacedBox {
                     w: 0,
                     h: 0,
                     kind: ReplacedKind::Image,
                     style: ReplacedStyle::default(),
+                    el_idx: Some(el_idx),
                 }),
             }
         }
@@ -777,6 +875,7 @@ fn replaced_atom(
             h: 0,
             kind: ReplacedKind::Image,
             style: ReplacedStyle::default(),
+            el_idx: Some(el_idx),
         }),
     }
 }
@@ -801,12 +900,17 @@ fn own_text(doc: &Document, el_idx: usize) -> String {
 
 /// Greedy line-breaking over `atoms` within `content_w`, emitting `PaintOp`s
 /// starting at `(x, y)`. Returns the total height consumed.
+/// `geo`: accumulates [`ElementRect`]s for inline elements (via `Word`'s/`Replaced`'s owner) as a
+/// side effect of placement — this is the only place word/replaced-box positions are actually
+/// known, so it's also the only place their rects can be recorded.
+#[allow(clippy::too_many_arguments)]
 fn layout_inline(
     atoms: &[InlineAtom],
     x: i64,
     y: i64,
     content_w: i64,
     ops: &mut Vec<PaintOp>,
+    geo: &mut HashMap<usize, ElementRect>,
 ) -> i64 {
     let mut lines: Vec<Vec<&InlineAtom>> = vec![Vec::new()];
     let mut line_w = 0i64;
@@ -851,7 +955,8 @@ fn layout_inline(
         let mut cx = x;
         for atom in &line {
             match atom {
-                InlineAtom::Word(s, ink, scale) => {
+                InlineAtom::Word(s, ink, scale, owner) => {
+                    let w = text_width(s, *scale);
                     ops.push(PaintOp::Text {
                         x: cx,
                         y: cy,
@@ -859,11 +964,17 @@ fn layout_inline(
                         scale: *scale,
                         ink: *ink,
                     });
-                    cx += text_width(s, *scale);
+                    if let Some(owner_idx) = owner {
+                        merge_rect(geo, *owner_idx, cx, cy, w, line_h);
+                    }
+                    cx += w;
                 }
                 InlineAtom::Space(scale) => cx += glyph_advance(*scale),
                 InlineAtom::Replaced(r) => {
                     push_replaced_ops(r, cx, cy, ops);
+                    if let Some(el_idx) = r.el_idx {
+                        merge_rect(geo, el_idx, cx, cy, r.w, r.h);
+                    }
                     cx += r.w;
                 }
                 InlineAtom::Break => {}
@@ -968,18 +1079,37 @@ fn push_replaced_ops(r: &ReplacedBox, x: i64, y: i64, ops: &mut Vec<PaintOp>) {
 /// The CSS cascade (every `<style>` block in `doc`, see `css::collect_stylesheet`) is parsed
 /// exactly once here and threaded down through the whole recursive layout, rather than
 /// re-parsed per element.
-pub fn layout_page(doc: &Document, viewport_w: i64, _viewport_h: i64) -> Vec<PaintOp> {
+pub fn layout_page(doc: &Document, viewport_w: i64, viewport_h: i64) -> Vec<PaintOp> {
+    layout_page_with_geometry(doc, viewport_w, viewport_h).0
+}
+
+/// Same box-model pass as [`layout_page`], additionally returning every element's rendered
+/// bounding rectangle (see [`ElementRect`] for exactly which elements get one and why). This is
+/// the geometry source for a11y checks that need real rendered position/size — target size,
+/// focus-obscured overlap, reflow — rather than just static markup. Runs the identical layout
+/// algorithm as `layout_page` (same cascade parse, same recursive walk); the two differ only in
+/// whether the caller wants the geometry side-channel, so `layout_page` is a thin wrapper over
+/// this that discards it.
+pub fn layout_page_with_geometry(
+    doc: &Document,
+    viewport_w: i64,
+    _viewport_h: i64,
+) -> (Vec<PaintOp>, Vec<ElementRect>) {
     let mut ops = Vec::new();
+    let mut geo = HashMap::new();
     let sheet = crate::css::collect_stylesheet(doc);
     if let Some(root) = doc.document_element {
-        layout_block(doc, &sheet, root, 0, 0, viewport_w, &mut ops);
+        layout_block(doc, &sheet, root, 0, 0, viewport_w, &mut ops, &mut geo);
     }
-    ops
+    let mut rects: Vec<ElementRect> = geo.into_values().collect();
+    rects.sort_by_key(|r| r.el_idx);
+    (ops, rects)
 }
 
 /// Lay out one block-level element at `(x, y)` with `avail_w` available for
 /// its margin box. Returns the total margin-box height so the caller can
 /// stack the next sibling under it.
+#[allow(clippy::too_many_arguments)]
 fn layout_block(
     doc: &Document,
     sheet: &crate::css::Stylesheet,
@@ -988,6 +1118,7 @@ fn layout_block(
     y: i64,
     avail_w: i64,
     ops: &mut Vec<PaintOp>,
+    geo: &mut HashMap<usize, ElementRect>,
 ) -> i64 {
     let Some(el) = doc.elements.get(el_idx) else {
         return 0;
@@ -1050,6 +1181,7 @@ fn layout_block(
             style.font_size_px,
             style.text_color,
             ops,
+            geo,
         )
     };
     let content_h = style.height.map(|h| h.max(content_h)).unwrap_or(content_h);
@@ -1099,6 +1231,20 @@ fn layout_block(
         }
     }
 
+    // `relative` positioning shifts the already-painted ops (above) but not the geometry
+    // recorded here — real CSS `position: relative` offsets the box visually while its
+    // *layout* footprint (what a sibling flows around) stays put; `getBoundingClientRect()`
+    // on a real browser, though, DOES report the shifted position, since that's where the box
+    // actually paints. This engine's `ElementRect` matches the paint position (post-shift), not
+    // the pre-shift layout footprint, since a11y geometry checks (target size, focus-obscured
+    // overlap) care about where the element visually IS, not where flow would have put it.
+    let (rect_x, rect_y) = if style.relative {
+        (x + ml + style.left, y + mt + style.top)
+    } else {
+        (x + ml, y + mt)
+    };
+    merge_rect(geo, el_idx, rect_x, rect_y, bw, bh);
+
     mt + border + pt + content_h + pb + border + mb
 }
 
@@ -1136,6 +1282,7 @@ fn layout_children(
     font_size_px: Option<i64>,
     text_color: Option<Color>,
     ops: &mut Vec<PaintOp>,
+    geo: &mut HashMap<usize, ElementRect>,
 ) -> i64 {
     let Some(el) = doc.elements.get(el_idx) else {
         return 0;
@@ -1147,7 +1294,7 @@ fn layout_children(
     macro_rules! flush_run {
         () => {
             if !run.is_empty() {
-                let h = layout_inline(&run, x, cy, content_w, ops);
+                let h = layout_inline(&run, x, cy, content_w, ops, geo);
                 cy += h;
                 run.clear();
             }
@@ -1162,6 +1309,7 @@ fn layout_children(
                         &node.node_value,
                         effective_ink(Ink::Text, text_color),
                         self_scale,
+                        None,
                         &mut run,
                     );
                 }
@@ -1175,7 +1323,7 @@ fn layout_children(
                     Display::None => {}
                     Display::Block => {
                         flush_run!();
-                        let h = layout_block(doc, sheet, child_idx, x, cy, content_w, ops);
+                        let h = layout_block(doc, sheet, child_idx, x, cy, content_w, ops, geo);
                         cy += h;
                     }
                     Display::Replaced => {
@@ -1193,7 +1341,15 @@ fn layout_children(
                             effective_ink(Ink::Text, text_color)
                         };
                         ensure_boundary_space(&mut run);
-                        collect_inline(doc, sheet, &child.node.children, ink, self_scale, &mut run);
+                        collect_inline(
+                            doc,
+                            sheet,
+                            &child.node.children,
+                            ink,
+                            self_scale,
+                            Some(child_idx),
+                            &mut run,
+                        );
                     }
                 }
             }

@@ -124,8 +124,13 @@ mod tests {
             &'a self,
             _url: &'a str,
             _o: &'a FetchOptions,
-        ) -> Pin<Box<dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>> + Send + 'a>>
-        {
+        ) -> Pin<
+            Box<
+                dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>>
+                    + Send
+                    + 'a,
+            >,
+        > {
             Box::pin(async move {
                 Ok(crate::fetch::FetchResponse {
                     status: 200,

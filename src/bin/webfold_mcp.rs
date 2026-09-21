@@ -141,9 +141,9 @@ fn tools() -> Value {
             "out": string_schema(),
             "timeout_seconds": int_schema(1, 1800, 300)
         }), &["seed_url"]),
-        tool("webfold_index_map", "Map same-origin URLs from a seed URL with Webfold's crawl index.", json!({
+        tool("webfold_index_map", "Discover same-origin URLs from a seed URL: sitemap first (with lastmod/changefreq/priority metadata when present), then a bounded crawl fallback when the sitemap is thin or absent, which also harvests the unfetched frontier — the returned URL count is typically far larger than max_pages.", json!({
             "seed_url": string_schema(),
-            "max_pages": int_schema(1, 10000, 50),
+            "max_pages": int_schema(1, 10000, 150),
             "timeout_seconds": int_schema(1, 1800, 300)
         }), &["seed_url"]),
         tool("webfold_index_file_search", "Search a serialized Webfold index JSONL artifact without recrawling.", json!({
@@ -1020,14 +1020,23 @@ fn index_crawl(args: &Value) -> Result<String, String> {
 
 fn index_map(args: &Value) -> Result<String, String> {
     let seed = required(args, "seed_url")?;
-    let max = opt_u64(args, "max_pages").unwrap_or(50) as usize;
+    // Sitemap-first, crawl-fallback-second (see CrawlIndex::map's doc comment): `max_pages` now
+    // bounds pages the fallback crawl actually fetches, not the URL count returned — the whole
+    // point of the layered strategy is that the returned set is usually far larger than the
+    // fetch budget, via sitemap entries plus the crawl's harvested frontier.
+    let opts = webfold::crawl_index::MapOptions {
+        max_crawl_pages: opt_u64(args, "max_pages").unwrap_or(150) as usize,
+        ..Default::default()
+    };
     let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
-    let urls = rt.block_on(async {
+    let entries = rt.block_on(async {
         let fetcher = webfold::fetch::native::NativeFetcher::new();
         let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
-        index.map(seed, max).await
-    })?;
-    Ok(json!({ "seed": seed, "urls": urls }).to_string())
+        index.map(seed, &opts).await
+    });
+    let entries_json: Value = serde_json::from_str(&webfold::sitemap::entries_to_json(&entries))
+        .map_err(|e| format!("serialize discovered entries: {e}"))?;
+    Ok(json!({ "seed": seed, "urls": entries_json }).to_string())
 }
 
 fn index_file_search(args: &Value) -> Result<String, String> {

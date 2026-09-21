@@ -758,6 +758,68 @@ fn main() {
             });
             println!("{}", serde_json::to_string(&out).expect("serialize SERP"));
         }
+        "job" => {
+            // One fetch, N pluggable checks (seo/tells/pii/brand), one-shot or recurring.
+            // See src/jobs.rs and webfold-bench's SWOT-BROWSERSKILL-WEBCHECK-BROWSERPANE.md
+            // for why this exists — closes the "webfold should be able to run jobs like
+            // web-check does" gap, with the one thing web-check itself doesn't do: `watch`
+            // re-runs on an interval instead of being request-only.
+            let sub = args.get(2).map(String::as_str).unwrap_or("run");
+            let url = args.get(3).unwrap_or_else(|| {
+                eprintln!("usage: webfold job run|watch <url> [--checks seo,tells,pii,brand] [--interval secs]");
+                std::process::exit(2)
+            });
+            let checks: Vec<webfold::jobs::CheckKind> = arg_val(&args, "--checks")
+                .map(|s| {
+                    s.split(',')
+                        .filter_map(|c| webfold::jobs::CheckKind::parse(c.trim()))
+                        .collect()
+                })
+                .filter(|v: &Vec<_>| !v.is_empty())
+                .unwrap_or_else(|| webfold::jobs::CheckKind::all().to_vec());
+
+            let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+            match sub {
+                "run" => {
+                    let result = rt.block_on(async {
+                        let fetcher = webfold::fetch::native::NativeFetcher::new();
+                        webfold::jobs::run_job(&fetcher, url, &checks).await
+                    });
+                    match result {
+                        Ok(report) => print_job_report(&report),
+                        Err(e) => {
+                            eprintln!("job error: {e}");
+                            std::process::exit(1);
+                        }
+                    }
+                }
+                "watch" => {
+                    let interval_secs = arg_usize(&args, "--interval").unwrap_or(60) as u64;
+                    eprintln!(
+                        "watching {url} every {interval_secs}s — checks: {}",
+                        checks.iter().map(|c| c.label()).collect::<Vec<_>>().join(",")
+                    );
+                    rt.block_on(async {
+                        let fetcher = webfold::fetch::native::NativeFetcher::new();
+                        webfold::jobs::watch_job(
+                            &fetcher,
+                            url,
+                            &checks,
+                            std::time::Duration::from_secs(interval_secs),
+                            |result| match result {
+                                Ok(report) => print_job_report(&report),
+                                Err(e) => eprintln!("job error: {e}"),
+                            },
+                        )
+                        .await
+                    });
+                }
+                other => {
+                    eprintln!("unknown job subcommand: {other}");
+                    std::process::exit(2);
+                }
+            }
+        }
         "workflow" => {
             let path = args.get(2).unwrap_or_else(|| {
                 eprintln!("usage: webfold workflow <workflow.json>");
@@ -946,32 +1008,34 @@ fn index_cmd(args: &[String]) {
         }
         "map" => {
             let Some(seed) = args.get(3) else {
-                eprintln!("webfold index map <seed-url> [--max n]");
+                eprintln!("webfold index map <seed-url> [--max n] [--no-crawl-fallback]");
                 std::process::exit(2);
             };
-            let max = arg_usize(args, "--max").unwrap_or(50);
+            // Sitemap-first, crawl-fallback-second (see CrawlIndex::map's doc
+            // comment): `--max` now bounds pages the fallback crawl actually
+            // fetches, not the URL count returned — the whole point of the
+            // layered strategy is that the returned set is usually far larger
+            // than the fetch budget, via sitemap entries plus the crawl's
+            // harvested frontier.
+            let opts = webfold::crawl_index::MapOptions {
+                max_crawl_pages: arg_usize(args, "--max").unwrap_or(150),
+                crawl_fallback: !args.iter().any(|a| a == "--no-crawl-fallback"),
+                ..Default::default()
+            };
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-            let result = rt.block_on(async {
+            let entries = rt.block_on(async {
                 let fetcher = webfold::fetch::native::NativeFetcher::new();
                 let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
-                index.map(seed, max).await
+                index.map(seed, &opts).await
             });
-            match result {
-                Ok(urls) => {
-                    println!("{{\"seed\":\"{}\",\"urls\":[", json_escape(seed));
-                    for (i, url) in urls.iter().enumerate() {
-                        if i > 0 {
-                            println!(",");
-                        }
-                        print!("\"{}\"", json_escape(url));
-                    }
-                    println!("]}}");
+            println!("{{\"seed\":\"{}\",\"urls\":[", json_escape(seed));
+            for (i, e) in entries.iter().enumerate() {
+                if i > 0 {
+                    println!(",");
                 }
-                Err(e) => {
-                    eprintln!("index error: {e}");
-                    std::process::exit(1);
-                }
+                print!("\"{}\"", json_escape(&e.loc));
             }
+            println!("]}}");
         }
         other => {
             eprintln!("unknown index subcommand: {other}  (crawl | search | map)");
@@ -1113,6 +1177,54 @@ fn report_posts(label: &str, posts: &[webfold::social::Post], jsonl: bool) {
                 lexicon_stance(&p.text),
                 preview.replace('\n', " ")
             );
+        }
+    }
+}
+
+fn print_job_report(report: &webfold::jobs::JobReport) {
+    println!("job: {}", report.url);
+    for (kind, result) in &report.results {
+        match result {
+            webfold::jobs::CheckResult::Seo(seo) => {
+                println!(
+                    "  [{}] title={:?} meta_description_len={} h1s={} links={}",
+                    kind.label(),
+                    seo.title,
+                    seo.meta_description.len(),
+                    seo.headings.iter().filter(|h| h.level == 1).count(),
+                    seo.links.len(),
+                );
+            }
+            webfold::jobs::CheckResult::AiTells(tells) => {
+                println!(
+                    "  [{}] density={:.2}/100w total={} words={}",
+                    kind.label(),
+                    tells.density(),
+                    tells.total,
+                    tells.words,
+                );
+            }
+            webfold::jobs::CheckResult::Pii(findings) => {
+                println!(
+                    "  [{}] {} finding(s): {}",
+                    kind.label(),
+                    findings.len(),
+                    findings
+                        .iter()
+                        .map(|f| f.entity)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+            }
+            webfold::jobs::CheckResult::Brand(brand) => {
+                println!(
+                    "  [{}] primary_color={:?} fonts={} favicon={:?}",
+                    kind.label(),
+                    brand.primary_color,
+                    brand.fonts.len(),
+                    brand.favicon,
+                );
+            }
         }
     }
 }

@@ -31,9 +31,9 @@ struct Listing {
     seller: String,
     seller_quality: f64, // feedback % as 0..100, default 0 unknown
     url: String,
-    image_url: String,      // i.ebayimg thumbnail from the anchor line
-    purchase_type: String,  // "Buy It Now" | "or Best Offer" | auction
-    watchers: u32,          // "N watchers" line, 0 when absent
+    image_url: String,     // i.ebayimg thumbnail from the anchor line
+    purchase_type: String, // "Buy It Now" | "or Best Offer" | auction
+    watchers: u32,         // "N watchers" line, 0 when absent
 }
 
 impl Listing {
@@ -73,26 +73,73 @@ fn domain_fit(title: &str) -> f64 {
     // "No HDD/TRAYS/RAM/RAID w/ FM487 NIC" → "w/ fm487 nic"
     let negated: String = strip_no_group(&t);
     let t = negated.trim();
-    let chassis = ["r740", "r750", "r760", "r730", "dl380", "dl180", "proliant", "x99"]
-        .iter()
-        .any(|k| t.contains(k));
+    let chassis = [
+        "r740", "r750", "r760", "r730", "dl380", "dl180", "proliant", "x99",
+    ]
+    .iter()
+    .any(|k| t.contains(k));
     let named = chassis || ["poweredge"].iter().any(|k| t.contains(k));
     let w = [
-        "server", "poweredge", "chassis", "rack", "1u", "2u", "xeon", "workstation",
+        "server",
+        "poweredge",
+        "chassis",
+        "rack",
+        "1u",
+        "2u",
+        "xeon",
+        "workstation",
     ];
     let whole_word = ngrams(t, &w);
-    let part_word = ["ram", "r dimm", "rdimm", "memory", "ssd", "hard drive", "hdd", "psu", "power supply",
-        "riser", "extender", "backplane", "shroud", "caddy", "tray", "filler", "bay", "pcie",
-        "sas", "nvme extender", "power board", "cpu", "noctua", "fan drop", "heatsink",
-        "raid", "h740", "h745", "controller", "network card", "nic", "mezzanine",
-        "motherboard", "board", "cable", "cooling fan", "fan unit", "replacement fan",
-        "cool fan", " fan ", "fans",
+    let part_word = [
+        "ram",
+        "r dimm",
+        "rdimm",
+        "memory",
+        "ssd",
+        "hard drive",
+        "hdd",
+        "psu",
+        "power supply",
+        "riser",
+        "extender",
+        "backplane",
+        "shroud",
+        "caddy",
+        "tray",
+        "filler",
+        "bay",
+        "pcie",
+        "sas",
+        "nvme extender",
+        "power board",
+        "cpu",
+        "noctua",
+        "fan drop",
+        "heatsink",
+        "raid",
+        "h740",
+        "h745",
+        "controller",
+        "network card",
+        "nic",
+        "mezzanine",
+        "motherboard",
+        "board",
+        "cable",
+        "cooling fan",
+        "fan unit",
+        "replacement fan",
+        "cool fan",
+        " fan ",
+        "fans",
     ]
     .iter()
     .any(|k| t.contains(k));
     // a parts-lot is recognizable from its head: "lot …", "100pcs …" — downweight hard
     let head_part_lot = t.starts_with("lot ")
-        || t.starts_with("100pcs") || t.starts_with("pcs") || t.contains(" 10 pcs");
+        || t.starts_with("100pcs")
+        || t.starts_with("pcs")
+        || t.contains(" 10 pcs");
 
     if head_part_lot {
         0.02
@@ -124,7 +171,9 @@ fn ngrams(_t: &str, words: &[&str]) -> bool {
         // tolerate the chassis token appended to a model ("r740xd", "r740xd2")
         if needle.starts_with('r')
             && needle.len() >= 4
-            && lower.split(|c: char| !c.is_alphanumeric()).any(|tok| tok.starts_with(&needle))
+            && lower
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|tok| tok.starts_with(&needle))
         {
             return true;
         }
@@ -142,13 +191,43 @@ fn strip_no_group(t: &str) -> String {
         let after = &rest[pos + 3..];
         // the group runs until a word that isn't a spec part or separator (" w/ ", " with")
         let mut g_end = 0;
-        let words: Vec<&str> = after.split(|c: char| c.is_ascii_whitespace() || c == '/' || c == ',' || c == '&').filter(|s| !s.is_empty()).collect();
+        let words: Vec<&str> = after
+            .split(|c: char| c.is_ascii_whitespace() || c == '/' || c == ',' || c == '&')
+            .filter(|s| !s.is_empty())
+            .collect();
         let mut i = 0;
         while i < words.len() {
             let w = words[i].to_ascii_lowercase();
-            let partish = ["ram", "ramdimm", "rdimm", "ssd", "hdd", "tray", "trays", "caddy", "caddies",
-                "raid", "nic", "cpu", "cpu", "gpu", "riser", "risers", "backplane", "psu", "heatsink",
-                "heatsinks", "rails", "cooler", "mezzanine", "shroud", "filler", "extender"].iter().any(|k| w.contains(k));
+            let partish = [
+                "ram",
+                "ramdimm",
+                "rdimm",
+                "ssd",
+                "hdd",
+                "tray",
+                "trays",
+                "caddy",
+                "caddies",
+                "raid",
+                "nic",
+                "cpu",
+                "cpu",
+                "gpu",
+                "riser",
+                "risers",
+                "backplane",
+                "psu",
+                "heatsink",
+                "heatsinks",
+                "rails",
+                "cooler",
+                "mezzanine",
+                "shroud",
+                "filler",
+                "extender",
+            ]
+            .iter()
+            .any(|k| w.contains(k));
             if !partish {
                 break;
             }
@@ -166,14 +245,35 @@ fn strip_no_group(t: &str) -> String {
 /// one. This replaces endless part-word listing — the whack-a-mole class, stopped.
 fn has_spec_marker(title: &str) -> bool {
     let t = title.to_lowercase();
-    ["xeon", "cpu", "ram", "dimm", "gb ", "gb,", "cores", "core", "bay", "drive", "disk",
-     "chassis", "raid controller", "pcie", "lff", "sff", "nvme", "ssd"]
-        .iter()
-        .any(|k| t.contains(k))
+    [
+        "xeon",
+        "cpu",
+        "ram",
+        "dimm",
+        "gb ",
+        "gb,",
+        "cores",
+        "core",
+        "bay",
+        "drive",
+        "disk",
+        "chassis",
+        "raid controller",
+        "pcie",
+        "lff",
+        "sff",
+        "nvme",
+        "ssd",
+    ]
+    .iter()
+    .any(|k| t.contains(k))
 }
 
 fn parse_aud(s: &str) -> Option<f64> {
-    let d: String = s.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect();
+    let d: String = s
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
     d.parse::<f64>().ok().filter(|v| *v > 0.0)
 }
 
@@ -201,9 +301,15 @@ fn is_condition_label(line: &str) -> bool {
 // Route 1 — Official Browse API (OAuth client-credentials, EBAY_AU)
 // ─────────────────────────────────────────────────────────────────────────────
 
-async fn browse_api(query: &str, budget: f64, client: &bedrock::Client) -> Result<Vec<Listing>, String> {
-    let app_id = std::env::var("EBAY_APP_ID").map_err(|_| "EBAY_APP_ID unset — needs the free eBay Developer Account keys")?;
-    let cert_id = std::env::var("EBAY_CERT_ID").map_err(|_| "EBAY_CERT_ID unset — needs the free eBay Developer Account keys")?;
+async fn browse_api(
+    query: &str,
+    budget: f64,
+    client: &transport::http_client::Client,
+) -> Result<Vec<Listing>, String> {
+    let app_id = std::env::var("EBAY_APP_ID")
+        .map_err(|_| "EBAY_APP_ID unset — needs the free eBay Developer Account keys")?;
+    let cert_id = std::env::var("EBAY_CERT_ID")
+        .map_err(|_| "EBAY_CERT_ID unset — needs the free eBay Developer Account keys")?;
 
     // OAuth client-credentials token: POST /identity/v1/oauth2/token, Basic auth, form body.
     let basic = base64(&format!("{app_id}:{cert_id}"));
@@ -221,7 +327,9 @@ async fn browse_api(query: &str, budget: f64, client: &bedrock::Client) -> Resul
     }
     let t: serde_json::Value = serde_json::from_slice(&token_resp.bytes().await)
         .map_err(|e| format!("token json: {e}"))?;
-    let token = t["access_token"].as_str().ok_or("no access_token in oauth reply")?;
+    let token = t["access_token"]
+        .as_str()
+        .ok_or("no access_token in oauth reply")?;
 
     // price filter: [0..budget]
     let url = format!(
@@ -243,16 +351,23 @@ async fn browse_api(query: &str, budget: f64, client: &bedrock::Client) -> Resul
         return Err(format!(
             "browse search status {}: {}",
             status,
-            String::from_utf8_lossy(&body_bytes).chars().take(200).collect::<String>()
+            String::from_utf8_lossy(&body_bytes)
+                .chars()
+                .take(200)
+                .collect::<String>()
         ));
     }
-    let v: serde_json::Value = serde_json::from_slice(&body_bytes).map_err(|e| format!("browse json: {e}"))?;
+    let v: serde_json::Value =
+        serde_json::from_slice(&body_bytes).map_err(|e| format!("browse json: {e}"))?;
     let sums = v["itemSummaries"].as_array().ok_or("no itemSummaries")?;
     let mut out = Vec::new();
     for s in sums {
         let id = s["itemId"].as_str().unwrap_or("").to_string();
         let title = s["title"].as_str().unwrap_or("").to_string();
-        let price = s["price"]["value"].as_str().and_then(parse_aud).unwrap_or(0.0);
+        let price = s["price"]["value"]
+            .as_str()
+            .and_then(parse_aud)
+            .unwrap_or(0.0);
         let delivery = s["shippingOptions"]
             .as_array()
             .and_then(|a| a.first())
@@ -261,7 +376,10 @@ async fn browse_api(query: &str, budget: f64, client: &bedrock::Client) -> Resul
             .unwrap_or(0.0);
         let condition = s["condition"].as_str().unwrap_or("").to_string();
         let seller = s["seller"]["username"].as_str().unwrap_or("").to_string();
-        let feedback = s["seller"]["feedbackPercentage"].as_str().and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
+        let feedback = s["seller"]["feedbackPercentage"]
+            .as_str()
+            .and_then(|p| p.parse::<f64>().ok())
+            .unwrap_or(0.0);
         let origin = s["itemLocation"]["country"]
             .as_str()
             .or_else(|| s["itemLocation"]["region"].as_str())
@@ -269,10 +387,25 @@ async fn browse_api(query: &str, budget: f64, client: &bedrock::Client) -> Resul
             .to_string();
         let url = s["itemWebUrl"].as_str().unwrap_or("").to_string();
         let image_url = s["thumbnailImages"]
-            .as_array().and_then(|a| a.first())
+            .as_array()
+            .and_then(|a| a.first())
             .and_then(|i| i["imageUrl"].as_str())
-            .unwrap_or("").to_string();
-        out.push(Listing { id, title, price_aud: price, condition, delivery_aud: delivery, origin, seller, seller_quality: feedback, url, image_url, purchase_type: String::new(), watchers: 0 });
+            .unwrap_or("")
+            .to_string();
+        out.push(Listing {
+            id,
+            title,
+            price_aud: price,
+            condition,
+            delivery_aud: delivery,
+            origin,
+            seller,
+            seller_quality: feedback,
+            url,
+            image_url,
+            purchase_type: String::new(),
+            watchers: 0,
+        });
     }
     Ok(out)
 }
@@ -288,11 +421,16 @@ async fn browse_api(query: &str, budget: f64, client: &bedrock::Client) -> Resul
 // ─────────────────────────────────────────────────────────────────────────────
 
 fn chrome_paths() -> Vec<&'static str> {
-    ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/snap/bin/chromium"]
-        .iter()
-        .copied()
-        .filter(|p| std::path::Path::new(p).exists())
-        .collect()
+    [
+        "/usr/bin/google-chrome",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/snap/bin/chromium",
+    ]
+    .iter()
+    .copied()
+    .filter(|p| std::path::Path::new(p).exists())
+    .collect()
 }
 
 fn default_profile_dir() -> String {
@@ -309,7 +447,10 @@ fn default_profile_dir() -> String {
 /// Fetch the SRP through the real browser, using its warm profile cookies.
 /// Returns the parsed listings (the SRP route reuses `parse_srp`).
 fn chrome_srp(query: &str, budget: f64, profile: &str) -> Result<Vec<Listing>, String> {
-    let chrome = chrome_paths().first().copied().ok_or("no chrome/chromium binary found")?;
+    let chrome = chrome_paths()
+        .first()
+        .copied()
+        .ok_or("no chrome/chromium binary found")?;
     let url = srp_url(query, budget);
     let mut child = std::process::Command::new(chrome)
         .args([
@@ -330,7 +471,11 @@ fn chrome_srp(query: &str, budget: f64, profile: &str) -> Result<Vec<Listing>, S
     // return Err (sweep moves on) rather than block the whole run.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
     loop {
-        if child.try_wait().map_err(|e| format!("chrome wait: {e}"))?.is_some() {
+        if child
+            .try_wait()
+            .map_err(|e| format!("chrome wait: {e}"))?
+            .is_some()
+        {
             use std::io::Read;
             let mut buf = Vec::new();
             if let Some(mut so) = child.stdout.take() {
@@ -367,7 +512,11 @@ fn srp_url(query: &str, budget: f64) -> String {
     )
 }
 
-async fn webfold_srp(query: &str, budget: f64, fetcher: &NativeFetcher) -> Result<Vec<Listing>, String> {
+async fn webfold_srp(
+    query: &str,
+    budget: f64,
+    fetcher: &NativeFetcher,
+) -> Result<Vec<Listing>, String> {
     let url = srp_url(query, budget);
     let opts = FetchOptions {
         follow_redirects: true,
@@ -377,7 +526,14 @@ async fn webfold_srp(query: &str, budget: f64, fetcher: &NativeFetcher) -> Resul
     };
     let resp = fetcher.fetch(&url, &opts).await?;
     if resp.status != 200 {
-        return Err(format!("srp status {} — {}", resp.status, String::from_utf8_lossy(&resp.body).chars().take(120).collect::<String>()));
+        return Err(format!(
+            "srp status {} — {}",
+            resp.status,
+            String::from_utf8_lossy(&resp.body)
+                .chars()
+                .take(120)
+                .collect::<String>()
+        ));
     }
     let html = String::from_utf8_lossy(&resp.body).into_owned();
     let blocks = to_blocks(&html, &url);
@@ -413,20 +569,28 @@ fn parse_srp(md: &str, budget: f64) -> Result<Vec<Listing>, String> {
             // thumbnail image: the `![TITLE](<img>)` is between `[![` and the first `](`.
             // The image URL is the `...](<img>)` — slice after `](`.
             let img_start = title_start + title_end_rel + 2;
-            let img_end = line[img_start..].find(')').map_or(line.len(), |e| img_start + e);
+            let img_end = line[img_start..]
+                .find(')')
+                .map_or(line.len(), |e| img_start + e);
             let image_url = line[img_start..img_end].to_string();
             // the item URL is the `](https://www.ebay.com.au/itm/...` pair — the LAST `](` on
             // the line (the first `](` was the thumbnail). Slice from that marker to the `)`.
             let item_marker = "](https://";
             let item_pos = line.rfind(item_marker)?;
             let url_start = item_pos + 2;
-            let url_end = line[url_start..].rfind(')').map_or(line.len(), |e| url_start + e);
+            let url_end = line[url_start..]
+                .rfind(')')
+                .map_or(line.len(), |e| url_start + e);
             let u = &line[url_start..url_end];
             if !u.contains("itm/") {
                 return None;
             }
-            let id_trim = u.split("itm/").nth(1)?
-                .split(['?', '&']).next().unwrap_or("");
+            let id_trim = u
+                .split("itm/")
+                .nth(1)?
+                .split(['?', '&'])
+                .next()
+                .unwrap_or("");
             // skip eBay's own ad placeholders (`itm/123456` filler)
             if !id_trim.chars().all(|c| c.is_ascii_digit()) || id_trim.len() < 7 {
                 return None;
@@ -465,19 +629,26 @@ fn parse_srp(md: &str, budget: f64) -> Result<Vec<Listing>, String> {
             }
             // price: `AU $445.27` (or a clamped range `AU $x to AU $y` — take the min)
             if l.price_aud == 0.0 && line.starts_with("AU $") && !line.contains("delivery") {
-                let nums: Vec<f64> = line.split("AU $").skip(1)
-                    .fold(Vec::new(), |mut acc: Vec<f64>, part| {
-                        if let Some(n) = part.split_whitespace().next().and_then(parse_aud) {
-                            acc.push(n);
-                        }
-                        acc
-                    });
+                let nums: Vec<f64> =
+                    line.split("AU $")
+                        .skip(1)
+                        .fold(Vec::new(), |mut acc: Vec<f64>, part| {
+                            if let Some(n) = part.split_whitespace().next().and_then(parse_aud) {
+                                acc.push(n);
+                            }
+                            acc
+                        });
                 l.price_aud = nums.into_iter().fold(f64::INFINITY, f64::min);
                 if l.price_aud == f64::INFINITY {
                     l.price_aud = 0.0;
                 }
-            } else if l.delivery_aud == 0.0 && line.starts_with("+AU $") && line.contains("delivery") {
-                l.delivery_aud = line.split("+AU $").nth(1)
+            } else if l.delivery_aud == 0.0
+                && line.starts_with("+AU $")
+                && line.contains("delivery")
+            {
+                l.delivery_aud = line
+                    .split("+AU $")
+                    .nth(1)
                     .and_then(|r| r.split_whitespace().next())
                     .and_then(parse_aud)
                     .unwrap_or(0.0);
@@ -490,11 +661,19 @@ fn parse_srp(md: &str, budget: f64) -> Result<Vec<Listing>, String> {
                 if let Some(name) = it.next() {
                     l.seller = name.to_string();
                 }
-                l.seller_quality = it.find_map(|w| w.trim_end_matches('%').parse::<f64>().ok()).unwrap_or(0.0);
-            } else if l.purchase_type.is_empty() && (line == "Buy It Now" || line == "or Best Offer") {
+                l.seller_quality = it
+                    .find_map(|w| w.trim_end_matches('%').parse::<f64>().ok())
+                    .unwrap_or(0.0);
+            } else if l.purchase_type.is_empty()
+                && (line == "Buy It Now" || line == "or Best Offer")
+            {
                 l.purchase_type = line;
             } else if l.watchers == 0 && line.ends_with(" watchers") {
-                if let Some(n) = line.split_whitespace().next().and_then(|w| w.parse::<u32>().ok()) {
+                if let Some(n) = line
+                    .split_whitespace()
+                    .next()
+                    .and_then(|w| w.parse::<u32>().ok())
+                {
                     l.watchers = n;
                 }
             } else if l.condition.is_empty() && is_condition_label(&line) {
@@ -527,12 +706,24 @@ fn base64(s: &str) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for chunk in s.as_bytes().chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -541,7 +732,9 @@ fn urlencode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
             _ => out.push_str(&format!("%{:02X}", b)),
         }
     }
@@ -561,7 +754,9 @@ async fn main() {
         // Scraper builds its own tokio runtime internally; we're inside #[tokio::main].
         // Isolate it in its own thread so the runtimes don't nest.
         let needs_path = std::env::args().nth(2).unwrap_or_default();
-        let ledger = std::env::args().nth(3).unwrap_or_else(|| "tcofold/data/observations.dork".to_string());
+        let ledger = std::env::args()
+            .nth(3)
+            .unwrap_or_else(|| "tcofold/data/observations.dork".to_string());
         let scoped = (needs_path.clone(), ledger.clone());
         std::thread::spawn(move || dork_sweep(&scoped.0, &scoped.1))
             .join()
@@ -571,7 +766,9 @@ async fn main() {
 
     if first == "--needs" {
         let needs_path = std::env::args().nth(2).expect("--needs <file>");
-        let ledger = std::env::args().nth(3).unwrap_or_else(|| "tcofold/data/observations.homelab".to_string());
+        let ledger = std::env::args()
+            .nth(3)
+            .unwrap_or_else(|| "tcofold/data/observations.homelab".to_string());
         let profile = default_profile_dir();
         let text = std::fs::read_to_string(&needs_path).expect("read needs");
         let cats = tcofold::needs::parse_needs(&text);
@@ -603,12 +800,19 @@ async fn main() {
                                 watchers: l.watchers,
                                 seller: l.seller.clone(),
                                 seller_score: l.seller_quality,
-                                source_channel: if cat.channel.is_empty() { "ebay".into() } else { cat.channel.clone() },
+                                source_channel: if cat.channel.is_empty() {
+                                    "ebay".into()
+                                } else {
+                                    cat.channel.clone()
+                                },
                                 valuation_version: "tcofold-0.2".into(),
                                 evidence_snapshot: String::new(),
                             };
                             if obs.price_aud > 0.0 {
-                                let _ = tcofold::needs::append_observation(std::path::Path::new(&ledger), &obs);
+                                let _ = tcofold::needs::append_observation(
+                                    std::path::Path::new(&ledger),
+                                    &obs,
+                                );
                             }
                         }
                     }
@@ -624,7 +828,10 @@ async fn main() {
     // instead of fetching — the offline/regression path and the GATE's verifiable half.
     if first == "--md" {
         let path = std::env::args().nth(2).expect("--md <file>");
-        let model = std::env::args().nth(3).map(|x| x == "--model").unwrap_or(false);
+        let model = std::env::args()
+            .nth(3)
+            .map(|x| x == "--model")
+            .unwrap_or(false);
         let md = std::fs::read_to_string(&path).expect("read md");
         let listings = match parse_srp(&md, 999999.0) {
             Ok(l) => l,
@@ -647,47 +854,58 @@ async fn main() {
             _ => query_args.push(a),
         }
     }
-    let query = query_args.first().cloned().unwrap_or_else(|| "dell r740xd server".to_string());
-    let budget: f64 = query_args.get(1).and_then(|a| a.parse().ok()).unwrap_or(800.0);
+    let query = query_args
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "dell r740xd server".to_string());
+    let budget: f64 = query_args
+        .get(1)
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(800.0);
     let now = Instant::now();
 
-    let client = bedrock::Client::new();
+    let client = transport::http_client::Client::new();
     let profile = profile_override.unwrap_or_else(default_profile_dir);
 
     // Prefer the official API when keys exist. Otherwise drive the real chromium against
     // the user's own profile (warm clearance cookie beats the Akamai wall), then the plain
     // native SRP fetch as the no-browser fallback.
-    let mut listings = if std::env::var("EBAY_APP_ID").is_ok() && std::env::var("EBAY_CERT_ID").is_ok() {
-        match browse_api(&query, budget, &client).await {
-            Ok(l) => l,
-            Err(e) => {
-                eprintln!("[api route] {e} — falling back to real-chromium SRP");
-                match chrome_srp(&query, budget, &profile) {
-                    Ok(l) => l,
-                    Err(e) => {
-                        eprintln!("[chrome route] {e} — falling back to native SRP");
-                        let fetcher = plain_fetcher();
-                        webfold_srp(&query, budget, &fetcher).await.unwrap_or_else(|e| {
-                            eprintln!("[srp route] {e}");
-                            std::process::exit(1);
-                        })
+    let mut listings =
+        if std::env::var("EBAY_APP_ID").is_ok() && std::env::var("EBAY_CERT_ID").is_ok() {
+            match browse_api(&query, budget, &client).await {
+                Ok(l) => l,
+                Err(e) => {
+                    eprintln!("[api route] {e} — falling back to real-chromium SRP");
+                    match chrome_srp(&query, budget, &profile) {
+                        Ok(l) => l,
+                        Err(e) => {
+                            eprintln!("[chrome route] {e} — falling back to native SRP");
+                            let fetcher = plain_fetcher();
+                            webfold_srp(&query, budget, &fetcher)
+                                .await
+                                .unwrap_or_else(|e| {
+                                    eprintln!("[srp route] {e}");
+                                    std::process::exit(1);
+                                })
+                        }
                     }
                 }
             }
-        }
-    } else {
-        match chrome_srp(&query, budget, &profile) {
-            Ok(l) => l,
-            Err(e) => {
-                eprintln!("[chrome route] {e} — falling back to native SRP");
-                let fetcher = plain_fetcher();
-                webfold_srp(&query, budget, &fetcher).await.unwrap_or_else(|e| {
-                    eprintln!("[srp route] {e}");
-                    std::process::exit(1);
-                })
+        } else {
+            match chrome_srp(&query, budget, &profile) {
+                Ok(l) => l,
+                Err(e) => {
+                    eprintln!("[chrome route] {e} — falling back to native SRP");
+                    let fetcher = plain_fetcher();
+                    webfold_srp(&query, budget, &fetcher)
+                        .await
+                        .unwrap_or_else(|e| {
+                            eprintln!("[srp route] {e}");
+                            std::process::exit(1);
+                        })
+                }
             }
-        }
-    };
+        };
 
     render_listings(listings, &query, now.elapsed().as_secs_f64(), model_enabled);
 }
@@ -712,8 +930,15 @@ fn dork_sweep(needs_path: &str, ledger: &str) {
                 if !p.url.contains("ebay.com.au/itm") {
                     continue;
                 }
-                let item_id = p.url.split("itm/").nth(1).unwrap_or("")
-                    .split(['?', '&']).next().unwrap_or("").to_string();
+                let item_id = p
+                    .url
+                    .split("itm/")
+                    .nth(1)
+                    .unwrap_or("")
+                    .split(['?', '&'])
+                    .next()
+                    .unwrap_or("")
+                    .to_string();
                 if item_id.chars().all(|c| c.is_ascii_digit()) && item_id.len() >= 7 {
                     let obs = tcofold::needs::Observation {
                         date: today.to_string(),
@@ -734,7 +959,8 @@ fn dork_sweep(needs_path: &str, ledger: &str) {
                         evidence_snapshot: String::new(),
                     };
                     if !obs.title.is_empty() {
-                        let _ = tcofold::needs::append_observation(std::path::Path::new(ledger), &obs);
+                        let _ =
+                            tcofold::needs::append_observation(std::path::Path::new(ledger), &obs);
                         wrote += 1;
                         fresh += 1;
                     }
@@ -763,7 +989,10 @@ fn dork_sweep(needs_path: &str, ledger: &str) {
 fn evaluate_needs(cats: &[tcofold::needs::Category], ledger: &str, today: &str) {
     use tcofold::spec;
     let merged = tcofold::needs::read_observations(std::path::Path::new(ledger));
-    println!("\n═══ buy/don't-buy — ledger {} rows, current needs file ═══", merged.len());
+    println!(
+        "\n═══ buy/don't-buy — ledger {} rows, current needs file ═══",
+        merged.len()
+    );
     for cat in cats {
         let cobs = tcofold::needs::for_category(&merged, &cat.name);
         println!("\n── {} — {} observations on file", cat.name, cobs.len());
@@ -780,15 +1009,28 @@ fn evaluate_needs(cats: &[tcofold::needs::Category], ledger: &str, today: &str) 
                 tcofold::needs::Verdict::Buy(_) => {
                     buys += 1;
                     if buys <= 5 {
-                        let (fit, node) = tcofold::fleet::fit_spec(&spec, &o.title, tcofold::fleet::DEFAULT_FLEET);
-                        println!("  BUY   ${:>7.2}  {}  | {}    [fleet-fit {:.2} {} vs {}]",
-                            o.ready_aud(), o.item_id, o.title.chars().take(40).collect::<String>(),
-                            fit.score, fit.verdict(), node.map(|n| n.name).unwrap_or("n/a"));
+                        let (fit, node) = tcofold::fleet::fit_spec(
+                            &spec,
+                            &o.title,
+                            tcofold::fleet::DEFAULT_FLEET,
+                        );
+                        println!(
+                            "  BUY   ${:>7.2}  {}  | {}    [fleet-fit {:.2} {} vs {}]",
+                            o.ready_aud(),
+                            o.item_id,
+                            o.title.chars().take(40).collect::<String>(),
+                            fit.score,
+                            fit.verdict(),
+                            node.map(|n| n.name).unwrap_or("n/a")
+                        );
                         // the "why this deal" line (deal.rs · M)
                         if o.purchase_type == "or Best Offer" || o.watchers > 0 {
                             let a = tcofold::deal::AuctionInput {
-                                current_bid: o.price_aud, watchers: o.watchers, time_remaining_h: 72.0,
-                                seller_score: o.seller_score.max(90.0), comparable_median: stats.median_aud.max(o.price_aud),
+                                current_bid: o.price_aud,
+                                watchers: o.watchers,
+                                time_remaining_h: 72.0,
+                                seller_score: o.seller_score.max(90.0),
+                                comparable_median: stats.median_aud.max(o.price_aud),
                             };
                             let pred = tcofold::deal::auction_prediction(&a);
                             println!("       deal: auction P50 ${:.0} / P90 ${:.0} ({} watchers, current ${:.0}) — {}",
@@ -799,7 +1041,12 @@ fn evaluate_needs(cats: &[tcofold::needs::Category], ledger: &str, today: &str) 
                 }
                 tcofold::needs::Verdict::NoBuy(..) => {
                     if buys == 0 && cobs.len() <= 12 {
-                        println!("  no-buy ${:>7.2}  {}  — {}", o.ready_aud(), o.title.chars().take(44).collect::<String>(), "reported as not-buy against needs");
+                        println!(
+                            "  no-buy ${:>7.2}  {}  — {}",
+                            o.ready_aud(),
+                            o.title.chars().take(44).collect::<String>(),
+                            "reported as not-buy against needs"
+                        );
                     }
                 }
             }
@@ -811,10 +1058,22 @@ fn evaluate_needs(cats: &[tcofold::needs::Category], ledger: &str, today: &str) 
 
 fn render_listings(listings: Vec<Listing>, query: &str, elapsed: f64, model: bool) {
     let mut listings = listings;
-    listings.sort_by(|a, b| value_score(b).partial_cmp(&value_score(a)).unwrap_or(std::cmp::Ordering::Equal));
-    let budget = listings.iter().map(|l| l.price_aud).fold(0.0f64, f64::max).max(0.0);
+    listings.sort_by(|a, b| {
+        value_score(b)
+            .partial_cmp(&value_score(a))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let budget = listings
+        .iter()
+        .map(|l| l.price_aud)
+        .fold(0.0f64, f64::max)
+        .max(0.0);
 
-    println!("eBay AU: {query:?}  budget AU${budget:.0}  |  {n} listings in {ms:.0} ms", n = listings.len(), ms = elapsed * 1000.0);
+    println!(
+        "eBay AU: {query:?}  budget AU${budget:.0}  |  {n} listings in {ms:.0} ms",
+        n = listings.len(),
+        ms = elapsed * 1000.0
+    );
     println!();
 
     for (i, l) in listings.iter().take(15).enumerate() {
@@ -837,7 +1096,9 @@ fn render_listings(listings: Vec<Listing>, query: &str, elapsed: f64, model: boo
         // listing qualifies, that IS the answer: say so, don't auto-rescue an accessory.
         let whole: Vec<&Listing> = listings
             .iter()
-            .filter(|l| domain_fit(&l.title) >= 0.7 && has_spec_marker(&l.title) && l.ready_aud() >= 200.0)
+            .filter(|l| {
+                domain_fit(&l.title) >= 0.7 && has_spec_marker(&l.title) && l.ready_aud() >= 200.0
+            })
             .collect();
         match whole.split_first() {
             Some((&best, _)) => Some(best),
@@ -848,7 +1109,11 @@ fn render_listings(listings: Vec<Listing>, query: &str, elapsed: f64, model: boo
         println!(
             "PICK: AU${:.2}{}  · {}  · {} ({}%, {} stars/value)  · {}",
             pick.price_aud,
-            if pick.delivery_aud > 0.0 { format!(" + AU${:.2} del", pick.delivery_aud) } else { " free delivery".to_string() },
+            if pick.delivery_aud > 0.0 {
+                format!(" + AU${:.2} del", pick.delivery_aud)
+            } else {
+                " free delivery".to_string()
+            },
             pick.condition,
             pick.title,
             pick.seller_quality,
@@ -881,20 +1146,37 @@ fn run_tco_report(listings: &[Listing], budget: f64) {
     // (a rack server cannot cost less). Budget filtering already happened at parse time.
     let cands: Vec<&Listing> = listings
         .iter()
-        .filter(|l| domain_fit(&l.title) >= 0.7 && has_spec_marker(&l.title) && l.ready_aud() >= 200.0)
+        .filter(|l| {
+            domain_fit(&l.title) >= 0.7 && has_spec_marker(&l.title) && l.ready_aud() >= 200.0
+        })
         .collect();
     if cands.is_empty() {
         println!("\n[model] no whole-server candidate under AU${budget:.0} ready cost in this result set.");
         return;
     }
 
-    println!("\n═══ tcofold TCO report (tariff ${:.2}/kWh, {:.2} kgCO2/kWh — SYNTHETIC) ═══", cfg.elec_aud_per_kwh, cfg.co2_kg_per_kwh);
+    println!(
+        "\n═══ tcofold TCO report (tariff ${:.2}/kWh, {:.2} kgCO2/kWh — SYNTHETIC) ═══",
+        cfg.elec_aud_per_kwh, cfg.co2_kg_per_kwh
+    );
     let mut models = Vec::new();
     for (i, l) in cands.iter().enumerate() {
         let spec = spec::parse_title(&l.title);
         let missing: Vec<MissingRisk> = missing_parts_from(&spec);
-        let fact = spec.cpu_model.as_ref().and_then(|m| real_cpu_fact(&m.value));
-        let m = TcoModel::run(&spec, l.price_aud, l.delivery_aud, &missing, &cfg, vps, 0.0, fact.as_ref());
+        let fact = spec
+            .cpu_model
+            .as_ref()
+            .and_then(|m| real_cpu_fact(&m.value));
+        let m = TcoModel::run(
+            &spec,
+            l.price_aud,
+            l.delivery_aud,
+            &missing,
+            &cfg,
+            vps,
+            0.0,
+            fact.as_ref(),
+        );
         println!(
             "\n── candidate {} — {}\n   ready ${:.2} (missing ${:.2}) · energy {:4.0} kWh/${:.0} · CO2 {:4.0}kg\n   capability U {:.2} (cpu {:.2} ram {:.2} bays {:.2} age {:.2})\n   resale net ${:.0} (complete ${:.0} / part-out ${:.0}) · TCO ${:.0}\n   payoff vs VPS {:6.1} mo   [cpu fact: {}{}]",
             i + 1, l.title, m.ready_cost_aud, m.missing_parts_aud, m.energy_kwh, m.energy_cost_aud, m.co2_kg,
@@ -911,9 +1193,24 @@ fn run_tco_report(listings: &[Listing], budget: f64) {
         let (n0, d0) = &models[0];
         let (n1, d1) = &models[1];
         let c = Compare::new(d0.clone(), d1.clone(), n0.to_string(), n1.to_string());
-        println!("\n   head-to-head: {} → TCO ${:.0}, U {:.2}, U/${:.3}k", c.a_name, c.a.tco_aud, c.a.capability.utility, c.a.value_score * 1000.0);
-        println!("                  {} → TCO ${:.0}, U {:.2}, U/${:.3}k", c.b_name, c.b.tco_aud, c.b.capability.utility, c.b.value_score * 1000.0);
-        println!("   cheaper TCO: {} · better value: {}", c.cheaper_tco, c.better_value);
+        println!(
+            "\n   head-to-head: {} → TCO ${:.0}, U {:.2}, U/${:.3}k",
+            c.a_name,
+            c.a.tco_aud,
+            c.a.capability.utility,
+            c.a.value_score * 1000.0
+        );
+        println!(
+            "                  {} → TCO ${:.0}, U {:.2}, U/${:.3}k",
+            c.b_name,
+            c.b.tco_aud,
+            c.b.capability.utility,
+            c.b.value_score * 1000.0
+        );
+        println!(
+            "   cheaper TCO: {} · better value: {}",
+            c.cheaper_tco, c.better_value
+        );
     }
 }
 
@@ -922,16 +1219,32 @@ fn missing_parts_from(spec: &tcofold::spec::ServerSpec) -> Vec<tcofold::parts::M
     let mut v = Vec::new();
     let has = |k: &str| spec.no_parts.iter().any(|p| p == k);
     if has("no_hdd") || has("no_drive") {
-        v.push(tcofold::parts::MissingRisk { name: "drives", prob_missing: 0.9, replace_aud: 240.0 });
+        v.push(tcofold::parts::MissingRisk {
+            name: "drives",
+            prob_missing: 0.9,
+            replace_aud: 240.0,
+        });
     }
     if has("no_ram") || spec.ram_gb == 0 {
-        v.push(tcofold::parts::MissingRisk { name: "RAM", prob_missing: 0.7, replace_aud: 180.0 });
+        v.push(tcofold::parts::MissingRisk {
+            name: "RAM",
+            prob_missing: 0.7,
+            replace_aud: 180.0,
+        });
     }
     if has("no_tray") || has("no_caddy") {
-        v.push(tcofold::parts::MissingRisk { name: "caddies", prob_missing: 0.8, replace_aud: 40.0 });
+        v.push(tcofold::parts::MissingRisk {
+            name: "caddies",
+            prob_missing: 0.8,
+            replace_aud: 40.0,
+        });
     }
     if has("no_rails") {
-        v.push(tcofold::parts::MissingRisk { name: "rails", prob_missing: 0.7, replace_aud: 45.0 });
+        v.push(tcofold::parts::MissingRisk {
+            name: "rails",
+            prob_missing: 0.7,
+            replace_aud: 45.0,
+        });
     }
     v
 }
@@ -944,20 +1257,50 @@ fn real_cpu_fact(model: &str) -> Option<tcofold::cpu_data::CpuFact> {
     let src = "https://www.cpubenchmark.net/";
     let m = model.to_ascii_lowercase();
     let f = if m.contains("4114") {
-        CpuFact { cpu_name: "Intel Xeon Silver 4114".into(), cores: 10, threads: 20, tdp_w: 85.0,
-            first_seen: "Q4 2017".into(), first_seen_year: 2017, multithread_mark: 13167.0,
-            single_thread_mark: 1684.0, street_price_usd: 49.00, cpu_mark_per_dollar: 268.71,
-            source_url: src.into(), fetched_on: "2026-08-30".into() }
+        CpuFact {
+            cpu_name: "Intel Xeon Silver 4114".into(),
+            cores: 10,
+            threads: 20,
+            tdp_w: 85.0,
+            first_seen: "Q4 2017".into(),
+            first_seen_year: 2017,
+            multithread_mark: 13167.0,
+            single_thread_mark: 1684.0,
+            street_price_usd: 49.00,
+            cpu_mark_per_dollar: 268.71,
+            source_url: src.into(),
+            fetched_on: "2026-08-30".into(),
+        }
     } else if m.contains("2680") {
-        CpuFact { cpu_name: "Intel Xeon E5-2680 v4".into(), cores: 14, threads: 28, tdp_w: 120.0,
-            first_seen: "Q2 2016".into(), first_seen_year: 2016, multithread_mark: 17162.0,
-            single_thread_mark: 1929.0, street_price_usd: 211.95, cpu_mark_per_dollar: 80.97,
-            source_url: src.into(), fetched_on: "2026-08-30".into() }
+        CpuFact {
+            cpu_name: "Intel Xeon E5-2680 v4".into(),
+            cores: 14,
+            threads: 28,
+            tdp_w: 120.0,
+            first_seen: "Q2 2016".into(),
+            first_seen_year: 2016,
+            multithread_mark: 17162.0,
+            single_thread_mark: 1929.0,
+            street_price_usd: 211.95,
+            cpu_mark_per_dollar: 80.97,
+            source_url: src.into(),
+            fetched_on: "2026-08-30".into(),
+        }
     } else if m.contains("2690") {
-        CpuFact { cpu_name: "Intel Xeon E5-2690 v4".into(), cores: 14, threads: 28, tdp_w: 135.0,
-            first_seen: "Q1 2016".into(), first_seen_year: 2016, multithread_mark: 19149.0,
-            single_thread_mark: 2067.0, street_price_usd: 289.0, cpu_mark_per_dollar: 66.0,
-            source_url: src.into(), fetched_on: "2026-08-30".into() }
+        CpuFact {
+            cpu_name: "Intel Xeon E5-2690 v4".into(),
+            cores: 14,
+            threads: 28,
+            tdp_w: 135.0,
+            first_seen: "Q1 2016".into(),
+            first_seen_year: 2016,
+            multithread_mark: 19149.0,
+            single_thread_mark: 2067.0,
+            street_price_usd: 289.0,
+            cpu_mark_per_dollar: 66.0,
+            source_url: src.into(),
+            fetched_on: "2026-08-30".into(),
+        }
     } else {
         return None;
     };

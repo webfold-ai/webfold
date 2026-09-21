@@ -9,17 +9,14 @@
 
 use std::hash::Hash;
 
+pub mod a11y;
 #[cfg(feature = "native")]
 pub mod cdp;
 pub mod crawl_index;
 pub mod css;
-pub use bedrock::dom;
+pub mod dom;
 #[cfg(feature = "native")]
 pub mod engine;
-#[cfg(feature = "native")]
-pub mod serp;
-#[cfg(feature = "native")]
-pub mod workflow;
 pub mod fetch;
 pub mod fold;
 #[cfg(feature = "native")]
@@ -32,27 +29,36 @@ pub mod pii;
 #[cfg(feature = "native")]
 pub mod proxy;
 pub mod record;
+pub mod render;
+#[cfg(feature = "native")]
+pub mod serp;
 pub mod social;
 pub mod stealth;
 pub mod substrate;
+#[cfg(feature = "native")]
+pub mod summarize;
+pub mod syscall;
 /// AI-tell detector — the 35 "signs of AI writing" (Wikipedia's list, the source of
 /// `blader/humanizer`) as a deterministic one-pass scanner. The third text-quality
 /// face beside [`crate::pii`] and `density`: pii redacts, density compresses,
 /// tells measures.
 pub mod tells;
 #[cfg(feature = "native")]
-pub mod summarize;
-pub mod syscall;
+pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/flaresolverr.rs
+#[cfg(feature = "native")]
+pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolverr.rs
 pub mod wasm;
+#[cfg(feature = "native")]
+pub mod workflow;
 
 pub mod batch; // parallel multi-URL scrape
 pub mod brand; // brand asset extraction
 pub mod diff; // Record snapshot comparison
-pub mod watch; // change/price watching over Record snapshots
 #[cfg(feature = "native")]
 pub mod extract; // LLM → structured JSON + summarize
 #[cfg(feature = "native")]
 pub mod mcp; // MCP server + tools
+pub mod jobs; // one fetch, many pluggable checks (seo/tells/pii/brand), one-shot or recurring
 pub mod scrape_options; // GTM scrape options: formats, selectors, plain_text
 pub mod seo; // SEO analysis
 pub mod sitemap; // sitemap.xml discovery + URL enumeration
@@ -60,6 +66,7 @@ pub mod sitemap; // sitemap.xml discovery + URL enumeration
 pub mod scanner; // GitHub product-basis scanner: fingerprint packs -> evidence -> scores
 #[cfg(feature = "native")]
 pub mod streaming_crawl;
+pub mod watch; // change/price watching over Record snapshots
 
 pub use crate::scrape_options::{OutputFormat, ScrapeOptions};
 pub use fetch::{FetchBackend, FetchOptions, FetchResponse};

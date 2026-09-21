@@ -1,6 +1,6 @@
 //! webfold llm — minimal OpenAI-compatible chat completions.
 //!
-//! One blocking POST to `{base_url}/chat/completions` via bedrock's native
+//! One blocking POST to `{base_url}/chat/completions` via transport's native
 //! `Client` (the same HTTP stack `fetch.rs` rides — pooled, system-CA TLS).
 //! The async call is driven on a throwaway current-thread runtime so the
 //! sync `main` binary (and library consumers) get a plain `Result<String, String>`.
@@ -54,7 +54,7 @@ pub fn chat_completion(prompt: &str, opts: &ChatOptions) -> Result<String, Strin
         .map_err(|e| format!("tokio runtime: {e}"))?;
 
     rt.block_on(async move {
-        let resp = bedrock::Client::builder()
+        let resp = transport::http_client::Client::builder()
             .build()
             .post(url)
             .header("Authorization", auth)

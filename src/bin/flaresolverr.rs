@@ -11,13 +11,18 @@
 //!   2. Stealth + cookie replay — `navigate_with_retry` falls back to webfold's TLS/JA3 +
 //!      fingerprint spoofing (stealth.rs) with backoff, which is what actually resolves
 //!      reputation-keyed "I'm Under Attack Mode" challenges.
-//! Stated honestly: neither layer executes a genuine Cloudflare Turnstile challenge — Turnstile
-//! ships heavily obfuscated, often WASM-backed JS that a from-scratch interpreter (not V8) is
-//! very unlikely to fully lift. A lift/eval failure in layer 1 is expected, not a bug, and falls
-//! straight through to layer 2. Closing that gap for real is tracked in webfold/TEMP_INSTRU.md.
+//! Stated honestly: neither layer executes a genuine Cloudflare Turnstile challenge yet.
+//! `syscall.rs`'s `wasm.instantiate`/`wasm.call` now run real WASM bytecode (2026-09-21 — they
+//! were placeholder strings before, regardless of what module was named), but nothing on the
+//! `engine.rs` side yet hex-encodes a real fetched WASM binary and drives it through that path —
+//! `Engine::wasm_sandbox` still takes a bare module-name `&str`, not bytes. A lift/eval failure
+//! in layer 1 is expected, not a bug, and falls straight through to layer 2. Closing the
+//! remaining half (real bytes in, from an actual `fetch()` + `WebAssembly.instantiate()` in the
+//! challenge page) is tracked in webfold/TEMP_INSTRU.md.
 
-use bedrock::runtime::metrics::{Counter, Gauge, Registry};
-use bedrock::{header, Method, Request, Response, Router, StatusCode};
+use transport::http_types::header;
+use webfold::metrics::{Counter, Gauge, Registry};
+use webfold::router::{Method, Request, Response, Router, StatusCode};
 use hashtrinity::codec::syntax::{
     parse_surface, render_surface, Atom, Surface, SyntaxTerm as Json,
 };
@@ -698,13 +703,13 @@ fn main() {
         let metrics_router = Router::new().route_sync(Method::GET, "/metrics", registry.handler());
         eprintln!("flaresolverr: metrics on http://{metrics_addr}/metrics");
         rt.spawn(async move {
-            if let Err(e) = bedrock::serve(&metrics_addr, metrics_router).await {
+            if let Err(e) = webfold::router::serve(&metrics_addr, metrics_router).await {
                 eprintln!("flaresolverr: metrics server error: {e}");
             }
         });
     }
 
-    if let Err(e) = rt.block_on(bedrock::serve(&addr, router)) {
+    if let Err(e) = rt.block_on(webfold::router::serve(&addr, router)) {
         eprintln!("server error: {e}");
         std::process::exit(1);
     }

@@ -5,7 +5,9 @@
 //! over the index, never a cold upstream re-scan.
 
 use crate::fetch::{FetchBackend, FetchOptions};
+use crate::sitemap;
 use crate::{links, render, resolve, to_blocks};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// One page in the local web graph.
@@ -146,18 +148,54 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
         Ok(fetched)
     }
 
-    /// Discover URLs from `seed` without storing full page content. Returns up to
-    /// `max_pages` URLs found by BFS over same-origin links.
-    pub async fn map(&mut self, seed: &str, max_pages: usize) -> Result<Vec<String>, String> {
+    /// Layered URL discovery, ported from webclaw's `map.rs`
+    /// (`0xMassi/webclaw`, `crates/webclaw-fetch/src/map.rs`): try the site's
+    /// sitemap first — authoritative, carries lastmod/changefreq/priority —
+    /// and only when it's thin or absent, run a bounded same-origin crawl and
+    /// harvest URLs from *three* places: every link found on a fetched page,
+    /// the fetched-page URLs themselves, and whatever's left in the frontier
+    /// when `max_crawl_pages` is hit (queued but never fetched). That last
+    /// bucket is the actual payoff — it's what turns a 150-page crawl budget
+    /// into a map of thousands of URLs on a link-dense, sitemap-poor site,
+    /// without raising the fetch budget at all.
+    ///
+    /// Sitemap discovery here only tries the conventional `{origin}/sitemap.xml`
+    /// — webfold has no robots.txt `Sitemap:` directive parser yet, so a site
+    /// whose sitemap lives elsewhere falls straight through to the crawl
+    /// fallback below, same as a site with no sitemap at all. That's a real,
+    /// known gap, not a silently accepted approximation.
+    pub async fn map(&mut self, seed: &str, opts: &MapOptions) -> Vec<sitemap::SitemapEntry> {
         let origin = origin_of(seed);
-        let mut queue = vec![seed.to_string()];
-        let mut discovered = Vec::new();
 
-        while let Some(url) = queue.pop() {
-            if discovered.len() >= max_pages {
+        // Layer 1: sitemap.
+        let sitemap_url = format!("{origin}/sitemap.xml");
+        let mut entries = tokio::task::spawn_blocking(move || sitemap::fetch_sitemap(&sitemap_url))
+            .await
+            .unwrap_or_else(|_| Ok(Vec::new()))
+            .unwrap_or_default();
+
+        // Cross-layer dedup set, canonicalized the same way crawl-discovered
+        // URLs will be — so a sitemap entry for `/about` correctly absorbs a
+        // crawl-discovered `/about/`.
+        let mut seen: HashSet<String> = entries.iter().map(|e| canonical_for_dedup(&e.loc)).collect();
+
+        // Layer 2: bounded crawl fallback, only when the sitemap came up thin.
+        if !opts.crawl_fallback || entries.len() >= opts.min_sitemap_urls {
+            return entries;
+        }
+
+        let mut queue: Vec<(String, usize)> = vec![(seed.to_string(), 0)];
+        let mut fetched_count = 0usize;
+        let mut discovered: Vec<String> = Vec::new();
+
+        while let Some((url, depth)) = queue.pop() {
+            if fetched_count >= opts.max_crawl_pages {
+                // The remaining frontier — this is "the gold" per webclaw's
+                // own doc comment: harvested for free, not bound by the fetch cap.
+                discovered.extend(queue.into_iter().map(|(u, _)| u));
                 break;
             }
-            if self.seen.has(&url) {
+            if depth > opts.crawl_depth || self.seen.has(&url) {
                 continue;
             }
             self.seen.mark(url.clone());
@@ -169,23 +207,21 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
                     continue;
                 }
             };
+            fetched_count += 1;
+            discovered.push(url.clone());
 
             let blocks = to_blocks(&html, &url);
-            let outlinks: Vec<String> = links(&blocks)
-                .into_iter()
-                .filter(|l| same_origin(&origin, l))
-                .map(|l| normalize_url(&url, &l))
-                .collect();
-
-            discovered.push(url.clone());
-            for link in outlinks {
-                if !self.seen.has(&link) && !queue.contains(&link) {
-                    queue.push(link);
+            for link in links(&blocks) {
+                let abs = normalize_url(&url, &link);
+                discovered.push(abs.clone());
+                if same_origin(&origin, &abs) && !self.seen.has(&abs) {
+                    queue.push((abs, depth + 1));
                 }
             }
         }
 
-        Ok(discovered)
+        append_crawl_discovered(&mut entries, &mut seen, discovered, &origin);
+        entries
     }
 
     /// Search the local index for `query`, returning the top `n` results by B/U score.
@@ -326,6 +362,77 @@ fn normalize_url(base: &str, url: &str) -> String {
     }
 }
 
+/// Tuning knobs for [`CrawlIndex::map`]'s layered discovery strategy. Mirrors
+/// webclaw's `MapOptions` (same defaults) — see `map`'s own doc comment for
+/// what each layer does.
+#[derive(Debug, Clone)]
+pub struct MapOptions {
+    /// Hard cap on pages the fallback crawl will actually fetch. The frontier
+    /// harvest means the returned URL count is typically far larger than this.
+    pub max_crawl_pages: usize,
+    /// How many link-hops the fallback crawl follows from the seed.
+    pub crawl_depth: usize,
+    /// Sitemap-URL count below which the crawl fallback kicks in. A site with
+    /// a rich sitemap (≥ this many URLs) skips the crawl entirely.
+    pub min_sitemap_urls: usize,
+    /// Master switch for the crawl fallback. `false` behaves exactly like
+    /// sitemap-only discovery.
+    pub crawl_fallback: bool,
+}
+
+impl Default for MapOptions {
+    fn default() -> Self {
+        Self {
+            max_crawl_pages: 150,
+            crawl_depth: 2,
+            min_sitemap_urls: 200,
+            crawl_fallback: true,
+        }
+    }
+}
+
+/// Canonical form used only for cross-layer dedup (sitemap vs. crawl-discovered
+/// URLs) — strips the fragment and a single trailing slash, mirroring
+/// webclaw's `crawler::normalize`. Crawl-discovered entries are stored in this
+/// form (they have no sitemap-supplied "original" spelling to preserve);
+/// sitemap entries keep their original `.loc` and are only canonicalized for
+/// the membership check.
+fn canonical_for_dedup(url: &str) -> String {
+    let without_fragment = url.split('#').next().unwrap_or(url);
+    if without_fragment.ends_with('/') && !without_fragment.ends_with("://") {
+        without_fragment[..without_fragment.len() - 1].to_string()
+    } else {
+        without_fragment.to_string()
+    }
+}
+
+/// Append crawl-discovered URLs to `entries`, same-origin-filtered and
+/// deduplicated (by [`canonical_for_dedup`]) against what's already there.
+/// Split out from [`CrawlIndex::map`] so the union/dedup/origin logic is
+/// unit-testable without a network call — ported from webclaw's
+/// `append_crawled`.
+fn append_crawl_discovered(
+    entries: &mut Vec<sitemap::SitemapEntry>,
+    seen: &mut HashSet<String>,
+    discovered: impl IntoIterator<Item = String>,
+    origin: &str,
+) {
+    for raw in discovered {
+        if !same_origin(origin, &raw) {
+            continue;
+        }
+        let canon = canonical_for_dedup(&raw);
+        if seen.insert(canon.clone()) {
+            entries.push(sitemap::SitemapEntry {
+                loc: canon,
+                lastmod: None,
+                changefreq: None,
+                priority: 0.5,
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,5 +443,99 @@ mod tests {
         let page = PageNode::from_html("https://example.com/", html);
         assert_eq!(page.title, "Hello World");
         assert!(page.term_freq.get(&"hello".to_string()).is_some() || page.total_terms > 0);
+    }
+
+    fn entry(loc: &str) -> sitemap::SitemapEntry {
+        sitemap::SitemapEntry { loc: loc.to_string(), lastmod: None, changefreq: None, priority: 0.5 }
+    }
+
+    #[test]
+    fn append_adds_new_same_origin_urls() {
+        let mut entries = vec![entry("https://example.com/")];
+        let mut seen: HashSet<String> = entries.iter().map(|e| canonical_for_dedup(&e.loc)).collect();
+
+        append_crawl_discovered(
+            &mut entries,
+            &mut seen,
+            vec!["https://example.com/about".to_string(), "https://example.com/contact".to_string()],
+            "https://example.com",
+        );
+
+        let urls: Vec<&str> = entries.iter().map(|e| e.loc.as_str()).collect();
+        assert_eq!(
+            urls,
+            vec!["https://example.com/", "https://example.com/about", "https://example.com/contact"]
+        );
+    }
+
+    #[test]
+    fn append_dedups_against_sitemap_and_self() {
+        let mut entries = vec![entry("https://example.com/about")];
+        let mut seen: HashSet<String> = entries.iter().map(|e| canonical_for_dedup(&e.loc)).collect();
+
+        append_crawl_discovered(
+            &mut entries,
+            &mut seen,
+            vec![
+                // Same as the sitemap entry once the trailing slash normalizes away.
+                "https://example.com/about/".to_string(),
+                // Fragment + duplicate — only one new entry survives.
+                "https://example.com/new#frag".to_string(),
+                "https://example.com/new".to_string(),
+            ],
+            "https://example.com",
+        );
+
+        let urls: Vec<&str> = entries.iter().map(|e| e.loc.as_str()).collect();
+        assert_eq!(urls, vec!["https://example.com/about", "https://example.com/new"]);
+    }
+
+    #[test]
+    fn append_filters_off_origin() {
+        let mut entries = Vec::new();
+        let mut seen = HashSet::new();
+
+        append_crawl_discovered(
+            &mut entries,
+            &mut seen,
+            vec![
+                "https://example.com/keep".to_string(),
+                "https://evil.com/drop".to_string(),
+                "https://sub.example.com/drop".to_string(), // different origin
+            ],
+            "https://example.com",
+        );
+
+        let urls: Vec<&str> = entries.iter().map(|e| e.loc.as_str()).collect();
+        assert_eq!(urls, vec!["https://example.com/keep"]);
+    }
+
+    #[test]
+    fn crawl_urls_carry_no_metadata() {
+        let mut entries = Vec::new();
+        let mut seen = HashSet::new();
+
+        append_crawl_discovered(&mut entries, &mut seen, vec!["https://example.com/x".to_string()], "https://example.com");
+
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].lastmod.is_none());
+        assert!(entries[0].changefreq.is_none());
+        assert!((entries[0].priority - 0.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn canonical_for_dedup_strips_fragment_and_trailing_slash() {
+        assert_eq!(canonical_for_dedup("https://example.com/about/"), "https://example.com/about");
+        assert_eq!(canonical_for_dedup("https://example.com/new#frag"), "https://example.com/new");
+        assert_eq!(canonical_for_dedup("https://example.com/"), "https://example.com");
+    }
+
+    #[test]
+    fn map_options_defaults_match_webclaw() {
+        let o = MapOptions::default();
+        assert_eq!(o.max_crawl_pages, 150);
+        assert_eq!(o.crawl_depth, 2);
+        assert_eq!(o.min_sitemap_urls, 200);
+        assert!(o.crawl_fallback);
     }
 }
