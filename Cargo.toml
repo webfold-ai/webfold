@@ -127,3 +127,9 @@ apeiron = { path = "/home/ctown/orca/apeiron" }
 # itself (see [[no-live-dependency-on-biota-bedrock]]-style discipline: keep
 # it dev-only so nothing in webfold's own library code ever needs verdict).
 verdict = { path = "../tim/verdict" }
+# examples/cpu_facts.rs only — real CPU spec extraction to replace tcofold's invented
+# constants (see that file's own doc comment). Same dev-only discipline as verdict above:
+# was referenced but never declared, so `cargo build --examples` has been broken since
+# a33d87b brought this example in (invisible to `cargo check --lib`/`cargo test --lib`,
+# which never touch examples — only found by actually building them).
+tcofold = { path = "/home/ctown/projects/ai-gateway/tcofold" }

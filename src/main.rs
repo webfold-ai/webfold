@@ -1225,6 +1225,74 @@ fn print_job_report(report: &webfold::jobs::JobReport) {
                     brand.favicon,
                 );
             }
+            webfold::jobs::CheckResult::SecurityHeaders(report) => {
+                println!(
+                    "  [{}] {}/{} security headers present",
+                    kind.label(),
+                    report.present_count,
+                    report.findings.len(),
+                );
+            }
+            webfold::jobs::CheckResult::TechStack(findings) => {
+                println!(
+                    "  [{}] {}",
+                    kind.label(),
+                    if findings.is_empty() {
+                        "no fingerprints matched".to_string()
+                    } else {
+                        findings.iter().map(|f| f.name).collect::<Vec<_>>().join(", ")
+                    }
+                );
+            }
+            #[cfg(feature = "native")]
+            webfold::jobs::CheckResult::Dns(report) => {
+                println!(
+                    "  [{}] A={} AAAA={} MX={} NS={} TXT={}{}",
+                    kind.label(),
+                    report.a.len(),
+                    report.aaaa.len(),
+                    report.mx.len(),
+                    report.ns.len(),
+                    report.txt.len(),
+                    if report.errors.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" errors={}", report.errors.len())
+                    }
+                );
+            }
+            #[cfg(not(feature = "native"))]
+            webfold::jobs::CheckResult::Dns(msg) => println!("  [{}] {}", kind.label(), msg),
+            #[cfg(feature = "native")]
+            webfold::jobs::CheckResult::Whois(Ok(whois)) => {
+                println!(
+                    "  [{}] registrar={:?} expires={:?}",
+                    kind.label(),
+                    whois.registrar,
+                    whois.expiry_date,
+                );
+            }
+            #[cfg(feature = "native")]
+            webfold::jobs::CheckResult::Whois(Err(e)) => println!("  [{}] error: {}", kind.label(), e),
+            #[cfg(not(feature = "native"))]
+            webfold::jobs::CheckResult::Whois(msg) => println!("  [{}] {}", kind.label(), msg),
+            #[cfg(feature = "native")]
+            webfold::jobs::CheckResult::SslChain(Ok(chain)) => {
+                println!(
+                    "  [{}] verified={} subject={:?} issuer={:?} expires={:?}",
+                    kind.label(),
+                    chain.verified,
+                    chain.subject_cn,
+                    chain.issuer_cn,
+                    chain.not_after,
+                );
+            }
+            #[cfg(feature = "native")]
+            webfold::jobs::CheckResult::SslChain(Err(e)) => {
+                println!("  [{}] error: {}", kind.label(), e)
+            }
+            #[cfg(not(feature = "native"))]
+            webfold::jobs::CheckResult::SslChain(msg) => println!("  [{}] {}", kind.label(), msg),
         }
     }
 }
