@@ -85,7 +85,11 @@ uuid = { version = "1", features = ["v4"], optional = true }
 # Restored 2026-08-22 from MR !8 (bb3d9be1) — the reconcile merges dropped these dep lines while
 # keeping the modules that use them (`diff.rs` needs similar, `brand.rs` needs regex).
 similar = { version = "2", default-features = false, features = ["text"] }
-regex = { version = "1", default-features = false }
+# default-features=false alone left even `(?i)` case-insensitivity and `\w`/`\s` Unicode
+# classes broken (regex parse errors at runtime in brand.rs/scanner/scan.rs — every
+# `(?i)pattern` in this crate needs `unicode-case`, every `\w`-class pattern needs
+# `unicode-perl`) since regex's Unicode support is opt-in per-table, not one bundled flag.
+regex = { version = "1", default-features = false, features = ["unicode-case", "unicode-perl"] }
 tokio-tungstenite = { version = "0.24", optional = true }
 # product scanner (src/scanner): fingerprint packs -> evidence -> classification -> scores
 anyhow = "1"

@@ -14,6 +14,7 @@ pub mod a11y;
 pub mod cdp;
 pub mod crawl_index;
 pub mod css;
+pub mod dns;
 pub mod dom;
 #[cfg(feature = "native")]
 pub mod engine;
@@ -60,12 +61,14 @@ pub mod extract; // LLM → structured JSON + summarize
 pub mod mcp; // MCP server + tools
 pub mod jobs; // one fetch, many pluggable checks (seo/tells/pii/brand), one-shot or recurring
 pub mod scrape_options; // GTM scrape options: formats, selectors, plain_text
+pub mod security_headers; // security-header presence checks (HSTS/CSP/X-Frame-Options/etc)
 pub mod seo; // SEO analysis
 pub mod sitemap; // sitemap.xml discovery + URL enumeration
 #[cfg(feature = "native")]
 pub mod scanner; // GitHub product-basis scanner: fingerprint packs -> evidence -> scores
 #[cfg(feature = "native")]
 pub mod streaming_crawl;
+pub mod tech_stack; // CMS/framework/analytics/CDN fingerprinting from HTML + headers
 pub mod watch; // change/price watching over Record snapshots
 
 pub use crate::scrape_options::{OutputFormat, ScrapeOptions};

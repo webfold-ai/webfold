@@ -10,18 +10,25 @@
 //! or on an interval, without inventing new fetch/scheduling machinery.
 //!
 //! Composition, not new analysis logic: every [`CheckKind`] maps directly onto an existing
-//! webfold module (`seo`, `tells`, `pii`, `brand`). What's NOT here yet, honestly flagged
-//! rather than faked: DNS records, WHOIS, SSL/TLS chain, security headers, tech-stack
-//! fingerprinting, and screenshots (the last needs the headless/rendering path — see
-//! `a11y.rs`'s own note that it requires a rendered `Document`, not just fetched HTML — these
-//! are real webfold gaps against web-check's check list, not implemented in this pass).
+//! webfold module (`seo`, `tells`, `pii`, `brand`, `security_headers`, `tech_stack`, `dns`).
+//! What's NOT here yet, honestly flagged rather than faked: WHOIS and the SSL/TLS certificate
+//! chain — both real remaining gaps against web-check's check list (see
+//! `docs/SWOT-BROWSERSKILL-WEBCHECK-BROWSERPANE.md`), and screenshots (that one needs the
+//! headless/rendering path, now real via `Page.captureScreenshot` — see `cdp.rs` — but not
+//! wired into this fetch-only job shape, since a job here is "one HTTP fetch," not "one
+//! rendered page").
 
 use crate::brand::{self, BrandAssets};
 use crate::fetch::{FetchBackend, FetchOptions};
 use crate::pii::{self, PiiFinding};
+use crate::security_headers::{self, SecurityHeadersReport};
 use crate::seo::{self, SeoAnalysis};
+use crate::tech_stack::{self, TechFinding};
 use crate::tells::{self, TellReport};
 use crate::{render, to_blocks};
+
+#[cfg(feature = "native")]
+use crate::dns::{self, DnsReport};
 
 /// One pluggable check a job can run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -30,6 +37,9 @@ pub enum CheckKind {
     AiTells,
     Pii,
     Brand,
+    SecurityHeaders,
+    TechStack,
+    Dns,
 }
 
 impl CheckKind {
@@ -39,6 +49,9 @@ impl CheckKind {
             CheckKind::AiTells => "tells",
             CheckKind::Pii => "pii",
             CheckKind::Brand => "brand",
+            CheckKind::SecurityHeaders => "security_headers",
+            CheckKind::TechStack => "tech_stack",
+            CheckKind::Dns => "dns",
         }
     }
 
@@ -48,15 +61,26 @@ impl CheckKind {
             "tells" => Some(CheckKind::AiTells),
             "pii" => Some(CheckKind::Pii),
             "brand" => Some(CheckKind::Brand),
+            "security_headers" => Some(CheckKind::SecurityHeaders),
+            "tech_stack" => Some(CheckKind::TechStack),
+            "dns" => Some(CheckKind::Dns),
             _ => None,
         }
     }
 
     /// All checks that only need a plain fetch — no headless/rendering engine required.
-    /// (Everything this module implements today; `a11y`/screenshot checks would extend this
-    /// list once wired, since they need a rendered `Document`, not just fetched HTML.)
-    pub fn all() -> [CheckKind; 4] {
-        [CheckKind::Seo, CheckKind::AiTells, CheckKind::Pii, CheckKind::Brand]
+    /// (`Dns` doesn't need the fetch's *body* at all, just the URL's host, but it composes
+    /// into the same one-job-many-checks shape rather than needing its own entry point.)
+    pub fn all() -> [CheckKind; 7] {
+        [
+            CheckKind::Seo,
+            CheckKind::AiTells,
+            CheckKind::Pii,
+            CheckKind::Brand,
+            CheckKind::SecurityHeaders,
+            CheckKind::TechStack,
+            CheckKind::Dns,
+        ]
     }
 }
 
@@ -66,6 +90,30 @@ pub enum CheckResult {
     AiTells(TellReport),
     Pii(Vec<PiiFinding>),
     Brand(BrandAssets),
+    SecurityHeaders(SecurityHeadersReport),
+    TechStack(Vec<TechFinding>),
+    #[cfg(feature = "native")]
+    Dns(DnsReport),
+    /// `CheckKind::Dns` was requested on a non-`native` build, where there's no tokio/UDP
+    /// socket to resolve with — an honest "can't" result rather than silently dropping the
+    /// check from the report or (worse) not compiling `CheckKind::Dns` out of a build where
+    /// a caller might still reasonably want to parse it back from a stored job spec.
+    #[cfg(not(feature = "native"))]
+    Dns(String),
+}
+
+/// Bare hostname for a DNS lookup — deliberately narrower than [`crate::syscall::url_to_origin`]
+/// (which keeps the scheme and is used for origin/security-boundary checks elsewhere): DNS
+/// doesn't care about scheme or port, only the host label sequence.
+fn host_from_url(url: &str) -> String {
+    let rest = url.split("://").nth(1).unwrap_or(url);
+    let host_part = rest.split('/').next().unwrap_or(rest);
+    let host = host_part.rsplit_once('@').map_or(host_part, |(_, h)| h);
+    // Strip a `:port` suffix, but not an IPv6 literal's own colons — `[::1]:8080` vs `[::1]`.
+    if let Some(bracket_end) = host.rfind(']') {
+        return host[..=bracket_end].to_string();
+    }
+    host.rsplit_once(':').map_or(host, |(h, _)| h).to_string()
 }
 
 /// The outcome of running one job once.
@@ -100,6 +148,16 @@ pub async fn run_job<B: FetchBackend>(
             CheckKind::AiTells => CheckResult::AiTells(tells::scan(&markdown)),
             CheckKind::Pii => CheckResult::Pii(pii::detect(&markdown)),
             CheckKind::Brand => CheckResult::Brand(brand::extract_brand(&html, url)),
+            CheckKind::SecurityHeaders => {
+                CheckResult::SecurityHeaders(security_headers::analyze(&resp.headers))
+            }
+            CheckKind::TechStack => CheckResult::TechStack(tech_stack::analyze(&html, &resp.headers)),
+            #[cfg(feature = "native")]
+            CheckKind::Dns => CheckResult::Dns(dns::resolve(&host_from_url(url)).await),
+            #[cfg(not(feature = "native"))]
+            CheckKind::Dns => {
+                CheckResult::Dns("DNS check needs the native feature (tokio UDP)".to_string())
+            }
         };
         results.push((check, result));
     }
@@ -177,7 +235,7 @@ mod tests {
             .await
             .expect("job should succeed");
 
-        assert_eq!(report.results.len(), 4);
+        assert_eq!(report.results.len(), 7);
         let kinds: Vec<CheckKind> = report.results.iter().map(|(k, _)| *k).collect();
         assert_eq!(kinds, CheckKind::all());
 
@@ -194,6 +252,21 @@ mod tests {
                 }
                 (CheckKind::AiTells, CheckResult::AiTells(_)) => {}
                 (CheckKind::Brand, CheckResult::Brand(_)) => {}
+                (CheckKind::SecurityHeaders, CheckResult::SecurityHeaders(report)) => {
+                    // StaticBackend never sets any headers — every check should report absent.
+                    assert_eq!(report.present_count, 0);
+                }
+                (CheckKind::TechStack, CheckResult::TechStack(_)) => {}
+                // DNS genuinely hits the network (or, on a non-native build, can't at all) —
+                // this test asserts the check ran and produced the right result shape, not
+                // that resolution succeeded, since that depends on this test environment
+                // actually having outbound UDP/53 available.
+                #[cfg(feature = "native")]
+                (CheckKind::Dns, CheckResult::Dns(_)) => {}
+                #[cfg(not(feature = "native"))]
+                (CheckKind::Dns, CheckResult::Dns(msg)) => {
+                    assert!(msg.contains("native"));
+                }
                 _ => panic!("check kind / result variant mismatch"),
             }
         }
@@ -205,5 +278,14 @@ mod tests {
             assert_eq!(CheckKind::parse(kind.label()), Some(kind));
         }
         assert_eq!(CheckKind::parse("not-a-real-check"), None);
+    }
+
+    #[test]
+    fn host_from_url_strips_scheme_path_port_and_userinfo() {
+        assert_eq!(host_from_url("https://example.com/a/b?c=1"), "example.com");
+        assert_eq!(host_from_url("https://example.com:8443/"), "example.com");
+        assert_eq!(host_from_url("http://user:pass@example.com/"), "example.com");
+        assert_eq!(host_from_url("example.com"), "example.com");
+        assert_eq!(host_from_url("https://[::1]:8080/"), "[::1]");
     }
 }
