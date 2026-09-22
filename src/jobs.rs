@@ -29,6 +29,8 @@ use crate::{render, to_blocks};
 
 #[cfg(feature = "native")]
 use crate::dns::{self, DnsReport};
+#[cfg(feature = "native")]
+use crate::whois::{self, WhoisReport};
 
 /// One pluggable check a job can run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -40,6 +42,7 @@ pub enum CheckKind {
     SecurityHeaders,
     TechStack,
     Dns,
+    Whois,
 }
 
 impl CheckKind {
@@ -52,6 +55,7 @@ impl CheckKind {
             CheckKind::SecurityHeaders => "security_headers",
             CheckKind::TechStack => "tech_stack",
             CheckKind::Dns => "dns",
+            CheckKind::Whois => "whois",
         }
     }
 
@@ -64,14 +68,16 @@ impl CheckKind {
             "security_headers" => Some(CheckKind::SecurityHeaders),
             "tech_stack" => Some(CheckKind::TechStack),
             "dns" => Some(CheckKind::Dns),
+            "whois" => Some(CheckKind::Whois),
             _ => None,
         }
     }
 
     /// All checks that only need a plain fetch — no headless/rendering engine required.
-    /// (`Dns` doesn't need the fetch's *body* at all, just the URL's host, but it composes
-    /// into the same one-job-many-checks shape rather than needing its own entry point.)
-    pub fn all() -> [CheckKind; 7] {
+    /// (`Dns`/`Whois` don't need the fetch's *body* at all, just the URL's host, but they
+    /// compose into the same one-job-many-checks shape rather than needing their own entry
+    /// point.)
+    pub fn all() -> [CheckKind; 8] {
         [
             CheckKind::Seo,
             CheckKind::AiTells,
@@ -80,6 +86,7 @@ impl CheckKind {
             CheckKind::SecurityHeaders,
             CheckKind::TechStack,
             CheckKind::Dns,
+            CheckKind::Whois,
         ]
     }
 }
@@ -100,6 +107,10 @@ pub enum CheckResult {
     /// a caller might still reasonably want to parse it back from a stored job spec.
     #[cfg(not(feature = "native"))]
     Dns(String),
+    #[cfg(feature = "native")]
+    Whois(Result<WhoisReport, String>),
+    #[cfg(not(feature = "native"))]
+    Whois(String),
 }
 
 /// Bare hostname for a DNS lookup — deliberately narrower than [`crate::syscall::url_to_origin`]
@@ -157,6 +168,12 @@ pub async fn run_job<B: FetchBackend>(
             #[cfg(not(feature = "native"))]
             CheckKind::Dns => {
                 CheckResult::Dns("DNS check needs the native feature (tokio UDP)".to_string())
+            }
+            #[cfg(feature = "native")]
+            CheckKind::Whois => CheckResult::Whois(whois::lookup(&host_from_url(url)).await),
+            #[cfg(not(feature = "native"))]
+            CheckKind::Whois => {
+                CheckResult::Whois("WHOIS check needs the native feature (tokio TCP)".to_string())
             }
         };
         results.push((check, result));
@@ -235,7 +252,7 @@ mod tests {
             .await
             .expect("job should succeed");
 
-        assert_eq!(report.results.len(), 7);
+        assert_eq!(report.results.len(), 8);
         let kinds: Vec<CheckKind> = report.results.iter().map(|(k, _)| *k).collect();
         assert_eq!(kinds, CheckKind::all());
 
@@ -265,6 +282,13 @@ mod tests {
                 (CheckKind::Dns, CheckResult::Dns(_)) => {}
                 #[cfg(not(feature = "native"))]
                 (CheckKind::Dns, CheckResult::Dns(msg)) => {
+                    assert!(msg.contains("native"));
+                }
+                // Same network-dependence caveat as DNS above.
+                #[cfg(feature = "native")]
+                (CheckKind::Whois, CheckResult::Whois(_)) => {}
+                #[cfg(not(feature = "native"))]
+                (CheckKind::Whois, CheckResult::Whois(msg)) => {
                     assert!(msg.contains("native"));
                 }
                 _ => panic!("check kind / result variant mismatch"),

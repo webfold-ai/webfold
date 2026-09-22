@@ -70,6 +70,7 @@ pub mod scanner; // GitHub product-basis scanner: fingerprint packs -> evidence 
 pub mod streaming_crawl;
 pub mod tech_stack; // CMS/framework/analytics/CDN fingerprinting from HTML + headers
 pub mod watch; // change/price watching over Record snapshots
+pub mod whois; // WHOIS lookup via IANA referral (registrar/dates/nameservers, best-effort)
 
 pub use crate::scrape_options::{OutputFormat, ScrapeOptions};
 pub use fetch::{FetchBackend, FetchOptions, FetchResponse};
