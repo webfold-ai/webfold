@@ -414,6 +414,16 @@ const TOOLS: &[ToolDef] = &[
         description: "Search the web via DuckDuckGo HTML and return structured results: rank, title, URL, and snippet. Useful for SERP analysis and competitive research.",
         input_schema: r#"{"type":"object","properties":{"query":{"type":"string","description":"The search query"},"count":{"type":"number","description":"Number of results to return (default 10, max 50)"}},"required":["query"]}"#,
     },
+    ToolDef {
+        name: "run_job",
+        description: "Run one or more analysis checks against a URL from a single fetch: seo, tells (AI-writing-tell density), pii, brand, security_headers, tech_stack, dns, whois. Returns one result object per requested check kind. Omit `checks` to run all of them.",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to run checks against"},"checks":{"type":"array","items":{"type":"string","enum":["seo","tells","pii","brand","security_headers","tech_stack","dns","whois"]},"description":"Which checks to run (default: all)"}},"required":["url"]}"#,
+    },
+    ToolDef {
+        name: "capture_screenshot",
+        description: "Fetch a URL and render it through webfold's own layout/paint pipeline into a PNG or JPEG screenshot (base64-encoded). Real layout/color fidelity for text, boxes, and borders — no images, gradients, or border-radius rounding (see PaintOp's own known limits). Not pixel-identical to a real browser; this is webfold's native, non-Chromium render, the same one CDP's Page.captureScreenshot uses.",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to screenshot"},"format":{"type":"string","enum":["png","jpeg"],"description":"Image format (default png)"},"quality":{"type":"number","description":"JPEG quality 1-100 (ignored for png, default 80)"},"width":{"type":"number","description":"Viewport width in px (default 1920)"},"height":{"type":"number","description":"Viewport height in px (default 1080)"}},"required":["url"]}"#,
+    },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1213,6 +1223,91 @@ fn handle_tool(
             ]))
         }
 
+        "run_job" => {
+            let url = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or("missing url")?;
+            let checks: Vec<crate::jobs::CheckKind> = match args.get("checks") {
+                Some(JsonValue::Array(items)) if !items.is_empty() => items
+                    .iter()
+                    .filter_map(|v| v.as_str())
+                    .filter_map(crate::jobs::CheckKind::parse)
+                    .collect(),
+                _ => crate::jobs::CheckKind::all().to_vec(),
+            };
+            let rt = tokio::runtime::Handle::current();
+            let report = rt
+                .block_on(crate::jobs::run_job(backend.as_ref(), url, &checks))
+                .map_err(|e| e.to_string())?;
+
+            let results: Vec<JsonValue> = report
+                .results
+                .iter()
+                .map(|(kind, result)| {
+                    JsonValue::Object(vec![
+                        ("check".to_string(), JsonValue::String(kind.label().to_string())),
+                        ("result".to_string(), check_result_to_json(result)),
+                    ])
+                })
+                .collect();
+
+            Ok(JsonValue::Object(vec![
+                ("url".to_string(), JsonValue::String(report.url)),
+                ("results".to_string(), JsonValue::Array(results)),
+            ]))
+        }
+
+        "capture_screenshot" => {
+            let url = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or("missing url")?;
+            let format = match args.get("format").and_then(|v| v.as_str()) {
+                Some("jpeg") | Some("jpg") => crate::render::ScreenshotFormat::Jpeg,
+                _ => crate::render::ScreenshotFormat::Png,
+            };
+            let quality = args.get("quality").and_then(|v| v.as_usize()).map(|q| q.min(100) as u8);
+            let width = args.get("width").and_then(|v| v.as_usize()).unwrap_or(1920) as i64;
+            let height = args.get("height").and_then(|v| v.as_usize()).unwrap_or(1080) as i64;
+
+            let opts = FetchOptions {
+                follow_redirects: true,
+                max_redirects: 10,
+                timeout_ms: 30000,
+                ..Default::default()
+            };
+            let rt = tokio::runtime::Handle::current();
+            let resp = rt
+                .block_on(backend.fetch(url, &opts))
+                .map_err(|e| e.to_string())?;
+            let html = String::from_utf8_lossy(&resp.body).into_owned();
+            let doc = crate::headless::build_dom_tree(&html, url);
+            let ops = crate::layout::layout_page(&doc, width, height);
+            let bytes = crate::render::ops_to_screenshot(
+                &ops,
+                width as usize,
+                height as usize,
+                None,
+                format,
+                quality,
+            )?;
+
+            let mime = match format {
+                crate::render::ScreenshotFormat::Png => "image/png",
+                crate::render::ScreenshotFormat::Jpeg => "image/jpeg",
+            };
+            Ok(JsonValue::Object(vec![
+                ("mimeType".to_string(), JsonValue::String(mime.to_string())),
+                ("width".to_string(), JsonValue::Number(width as f64)),
+                ("height".to_string(), JsonValue::Number(height as f64)),
+                (
+                    "data".to_string(),
+                    JsonValue::String(crate::render::base64_encode(&bytes)),
+                ),
+            ]))
+        }
+
         "diff_snapshots" => {
             let url = args
                 .get("url")
@@ -1896,6 +1991,152 @@ fn origin_of(url: &str) -> String {
 }
 
 #[cfg(feature = "native")]
+/// Converts one [`crate::jobs::CheckResult`] into this module's `JsonValue` shape, for the
+/// `run_job` tool. mcp.rs is `native`-only (see `lib.rs`), so `CheckResult::Dns`/`Whois` are
+/// always their `native`-feature shape here — no `#[cfg]` needed in this matcher itself.
+fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
+    use crate::jobs::CheckResult;
+    match result {
+        CheckResult::Seo(a) => seo_to_json(a),
+        CheckResult::AiTells(t) => JsonValue::Object(vec![
+            ("total".to_string(), JsonValue::Number(t.total as f64)),
+            ("words".to_string(), JsonValue::Number(t.words as f64)),
+            ("tells_per_100_words".to_string(), JsonValue::Number(t.density())),
+        ]),
+        CheckResult::Pii(findings) => JsonValue::Array(
+            findings
+                .iter()
+                .map(|f| {
+                    JsonValue::Object(vec![
+                        ("entity".to_string(), JsonValue::String(f.entity.to_string())),
+                        ("start".to_string(), JsonValue::Number(f.start as f64)),
+                        ("end".to_string(), JsonValue::Number(f.end as f64)),
+                    ])
+                })
+                .collect(),
+        ),
+        CheckResult::Brand(assets) => JsonValue::Object(vec![
+            (
+                "primary_color".to_string(),
+                assets.primary_color.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+            ),
+            (
+                "favicon".to_string(),
+                assets.favicon.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+            ),
+            (
+                "fonts".to_string(),
+                JsonValue::Array(assets.fonts.iter().map(|s| JsonValue::String(s.clone())).collect()),
+            ),
+        ]),
+        CheckResult::SecurityHeaders(report) => JsonValue::Object(vec![
+            (
+                "present_count".to_string(),
+                JsonValue::Number(report.present_count as f64),
+            ),
+            (
+                "findings".to_string(),
+                JsonValue::Array(
+                    report
+                        .findings
+                        .iter()
+                        .map(|f| {
+                            JsonValue::Object(vec![
+                                ("name".to_string(), JsonValue::String(f.name.to_string())),
+                                ("present".to_string(), JsonValue::Bool(f.present)),
+                                (
+                                    "value".to_string(),
+                                    f.value.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                                ),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+        ]),
+        CheckResult::TechStack(findings) => JsonValue::Array(
+            findings
+                .iter()
+                .map(|f| {
+                    JsonValue::Object(vec![
+                        ("name".to_string(), JsonValue::String(f.name.to_string())),
+                        ("category".to_string(), JsonValue::String(format!("{:?}", f.category))),
+                        ("matched_on".to_string(), JsonValue::String(f.matched_on.clone())),
+                    ])
+                })
+                .collect(),
+        ),
+        CheckResult::Dns(report) => JsonValue::Object(vec![
+            (
+                "a".to_string(),
+                JsonValue::Array(report.a.iter().map(|ip| JsonValue::String(ip.to_string())).collect()),
+            ),
+            (
+                "aaaa".to_string(),
+                JsonValue::Array(report.aaaa.iter().map(|ip| JsonValue::String(ip.to_string())).collect()),
+            ),
+            (
+                "mx".to_string(),
+                JsonValue::Array(
+                    report
+                        .mx
+                        .iter()
+                        .map(|(pref, host)| {
+                            JsonValue::Object(vec![
+                                ("preference".to_string(), JsonValue::Number(*pref as f64)),
+                                ("host".to_string(), JsonValue::String(host.clone())),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "txt".to_string(),
+                JsonValue::Array(report.txt.iter().map(|s| JsonValue::String(s.clone())).collect()),
+            ),
+            (
+                "ns".to_string(),
+                JsonValue::Array(report.ns.iter().map(|s| JsonValue::String(s.clone())).collect()),
+            ),
+            (
+                "errors".to_string(),
+                JsonValue::Array(
+                    report
+                        .errors
+                        .iter()
+                        .map(|(kind, msg)| JsonValue::String(format!("{kind}: {msg}")))
+                        .collect(),
+                ),
+            ),
+        ]),
+        CheckResult::Whois(Ok(report)) => JsonValue::Object(vec![
+            (
+                "registrar".to_string(),
+                report.registrar.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+            ),
+            (
+                "creation_date".to_string(),
+                report.creation_date.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+            ),
+            (
+                "expiry_date".to_string(),
+                report.expiry_date.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+            ),
+            (
+                "name_servers".to_string(),
+                JsonValue::Array(report.name_servers.iter().map(|s| JsonValue::String(s.clone())).collect()),
+            ),
+            (
+                "status".to_string(),
+                JsonValue::Array(report.status.iter().map(|s| JsonValue::String(s.clone())).collect()),
+            ),
+        ]),
+        CheckResult::Whois(Err(e)) => {
+            JsonValue::Object(vec![("error".to_string(), JsonValue::String(e.clone()))])
+        }
+    }
+}
+
 fn seo_to_json(a: &seo::SeoAnalysis) -> JsonValue {
     let signals: Vec<JsonValue> = a
         .signals

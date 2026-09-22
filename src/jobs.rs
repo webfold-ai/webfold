@@ -136,7 +136,7 @@ pub struct JobReport {
 
 /// Run the requested checks against `url` — one fetch, N checks, no redundant network calls
 /// (the same "chrome paid once" discipline `crawl`'s template fold already uses).
-pub async fn run_job<B: FetchBackend>(
+pub async fn run_job<B: FetchBackend + ?Sized>(
     backend: &B,
     url: &str,
     checks: &[CheckKind],
