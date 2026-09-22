@@ -17,6 +17,7 @@ default = ["native"]
 native = [
     "dep:tokio", "dep:futures-util",
     "dep:serde", "dep:serde_json", "dep:uuid", "dep:tokio-tungstenite", "dep:transport",
+    "dep:rustls", "dep:tokio-rustls", "dep:rustls-pki-types", "dep:rustls-native-certs",
 ]
 
 [[bin]]
@@ -82,13 +83,17 @@ serde = { version = "1.0", features = ["derive"], optional = true }
 serde_json = { version = "1.0", optional = true }
 futures-util = { version = "0.3", features = ["sink"], optional = true }
 uuid = { version = "1", features = ["v4"], optional = true }
-# Restored 2026-08-22 from MR !8 (bb3d9be1) — the reconcile merges dropped these dep lines while
-# keeping the modules that use them (`diff.rs` needs similar, `brand.rs` needs regex).
+# Restored 2026-08-22 from MR !8 (bb3d9be1) — the reconcile merges dropped this dep line while
+# keeping the module that uses it (`diff.rs` needs similar).
 similar = { version = "2", default-features = false, features = ["text"] }
-# default-features=false alone left even `(?i)` case-insensitivity and `\w`/`\s` Unicode
-# classes broken (regex parse errors at runtime in brand.rs/scanner/scan.rs — every
-# `(?i)pattern` in this crate needs `unicode-case`, every `\w`-class pattern needs
-# `unicode-perl`) since regex's Unicode support is opt-in per-table, not one bundled flag.
+# Sole remaining consumer is workflow.rs's `$regex` field — an arbitrary user-supplied pattern,
+# a genuine case that can't be hand-rolled away. brand.rs and scanner/scan.rs used to depend on
+# this too (2026-09-22) but never needed a real regex engine for their fixed-shape patterns —
+# rewritten as plain string scanning, which also surfaced and fixed real bugs the regex
+# patterns had (see `brand.rs`'s module doc comment). default-features=false alone left even
+# `(?i)` case-insensitivity and `\w`/`\s` Unicode classes broken (regex parse errors at
+# runtime) since regex's Unicode support is opt-in per-table, not one bundled flag — still
+# needed for workflow.rs's user-supplied patterns, which could use either.
 regex = { version = "1", default-features = false, features = ["unicode-case", "unicode-perl"] }
 tokio-tungstenite = { version = "0.24", optional = true }
 # product scanner (src/scanner): fingerprint packs -> evidence -> classification -> scores
@@ -98,6 +103,18 @@ walkdir = "2"
 sha2 = "0.10"
 flate2 = "1"
 tar = "0.4"
+# ssl_chain.rs's certificate-chain check. All four already sit in this crate's dependency
+# graph transitively (via `transport`'s TLS client) at these exact versions — pinning them
+# directly adds zero new crates to compile, just exposes APIs already being built. The real
+# security decision (is this cert chain trustworthy) is delegated entirely to
+# rustls-webpki's own verifier via `rustls_native_certs`, never reimplemented — only the
+# read-only metadata extraction (issuer/subject/expiry/SANs) is hand-rolled DER parsing,
+# matching this crate's existing "own the wire format" pattern (dns.rs, whois.rs) for a
+# question where getting it wrong means missing/wrong metadata, not a security hole.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"], optional = true }
+tokio-rustls = { version = "0.26", optional = true }
+rustls-pki-types = { version = "1", optional = true }
+rustls-native-certs = { version = "0.8", optional = true }
 
 # hashtrinity main (5be4ab3) imports apeiron::Words; the gitlab main tip (c450c22)
 # predates it. Patch to the local apeiron dev checkout (3799577) which exports it.

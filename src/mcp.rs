@@ -416,8 +416,8 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "run_job",
-        description: "Run one or more analysis checks against a URL from a single fetch: seo, tells (AI-writing-tell density), pii, brand, security_headers, tech_stack, dns, whois. Returns one result object per requested check kind. Omit `checks` to run all of them.",
-        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to run checks against"},"checks":{"type":"array","items":{"type":"string","enum":["seo","tells","pii","brand","security_headers","tech_stack","dns","whois"]},"description":"Which checks to run (default: all)"}},"required":["url"]}"#,
+        description: "Run one or more analysis checks against a URL from a single fetch: seo, tells (AI-writing-tell density), pii, brand, security_headers, tech_stack, dns, whois, ssl_chain. Returns one result object per requested check kind. Omit `checks` to run all of them.",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to run checks against"},"checks":{"type":"array","items":{"type":"string","enum":["seo","tells","pii","brand","security_headers","tech_stack","dns","whois","ssl_chain"]},"description":"Which checks to run (default: all)"}},"required":["url"]}"#,
     },
     ToolDef {
         name: "capture_screenshot",
@@ -2132,6 +2132,36 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
             ),
         ]),
         CheckResult::Whois(Err(e)) => {
+            JsonValue::Object(vec![("error".to_string(), JsonValue::String(e.clone()))])
+        }
+        CheckResult::SslChain(Ok(report)) => JsonValue::Object(vec![
+            ("verified".to_string(), JsonValue::Bool(report.verified)),
+            (
+                "verify_error".to_string(),
+                report.verify_error.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+            ),
+            (
+                "subject_cn".to_string(),
+                report.subject_cn.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+            ),
+            (
+                "issuer_cn".to_string(),
+                report.issuer_cn.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+            ),
+            (
+                "not_before".to_string(),
+                report.not_before.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+            ),
+            (
+                "not_after".to_string(),
+                report.not_after.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+            ),
+            (
+                "san_dns_names".to_string(),
+                JsonValue::Array(report.san_dns_names.iter().map(|s| JsonValue::String(s.clone())).collect()),
+            ),
+        ]),
+        CheckResult::SslChain(Err(e)) => {
             JsonValue::Object(vec![("error".to_string(), JsonValue::String(e.clone()))])
         }
     }
