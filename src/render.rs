@@ -305,7 +305,10 @@ impl<'a> Core<'a> {
 /// Compute the pixel dimensions of `text` rendered at `scale`.
 pub fn text_size(text: &str, scale: i64) -> (u32, u32) {
     let scale = scale.max(1);
-    let width: i64 = text.len() as i64 * 6 / 4 * scale;
+    // 6px advance per character (see `Core::draw_text`'s identical `x += 6 * scale`) — the
+    // stray `/ 4` here undercounted every string's width by 4x; caught by this function's own
+    // test (`text_size("ABC", 1)` should be 18px wide, not 4).
+    let width: i64 = text.len() as i64 * 6 * scale;
     let height = 7 * scale;
     (width as u32, height as u32)
 }
@@ -518,87 +521,25 @@ pub mod png_io {
 #[cfg(feature = "native")]
 pub use png_io::{ops_to_png, ops_to_screenshot, base64_encode, ScreenshotFormat};
 
-/// Pure-Rust deflate using miniz_oxide if available, else no-compression zlib.
-#[cfg(feature = "native")]
-fn deflate_pure(data: &[u8]) -> Vec<u8> {
-    use std::io::Write;
-    let mut out = Vec::new();
-    // zlib header: CMF + FLG
-    let cmf = 0x78u8; // 32K window, deflate
-    let fcheck = 0x01u8; // preset (no compression = 1)
-    out.push(cmf);
-    out.push(fcheck);
-    // Stored blocks: BFINAL=1, BTYPE=00 (no compression)
-    let block_len = data.len() as u16;
-    let nblock_len = !block_len;
-    out.push(0x01); // BFINAL=1, BTYPE=00
-    out.extend_from_slice(&block_len.to_le_bytes());
-    out.extend_from_slice(&nblock_len.to_le_bytes());
-    out.extend_from_slice(data);
-    // Adler-32 checksum
-    let a32 = adler32(data);
-    out.extend_from_slice(&a32.to_be_bytes());
-    out
-}
-
-#[cfg(not(feature = "native"))]
-fn deflate_pure(data: &[u8]) -> Vec<u8> {
-    use std::io::Write;
-    // Fallback: no-compression zlib (CMF=0x78, FLG determined from len)
-    let mut out = Vec::new();
-    let cmf = 0x78u8;
-    let len = data.len() as u16;
-    let fcheck = (0x100 - (cmf as u16 + len) % 0x100) as u8;
-    out.push(cmf);
-    out.push(fcheck);
-    // Stored block
-    out.push(0x01);
-    out.extend_from_slice(&len.to_le_bytes());
-    out.extend_from_slice(&(!len).to_le_bytes());
-    out.write_all(data).ok();
-    out.extend_from_slice(&adler32(data).to_be_bytes());
-    out
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Adler-32 checksum (pure Rust, no libc)
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Compute the Adler-32 checksum of `data`.
-fn adler32(data: &[u8]) -> u32 {
-    const A32_BASE: u32 = 65521;
-    let (mut a, mut b) = (1u32, 0u32);
-    for &byte in data {
-        a = (a + byte as u32) % A32_BASE;
-        b = (b + a) % A32_BASE;
-    }
-    b * A32_BASE + a
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Tests
 // ─────────────────────────────────────────────────────────────────────────────
-
-
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn test_adler32_known() {
-        // Known value for empty string
-        assert_eq!(adler32(b""), 0x01_0000);
-        // Known value for "hello"
-        assert_eq!(adler32(b"hello"), 0x062_021a);
-    }
-
-    #[test]
     fn test_pixel_from_css() {
         assert_eq!(Pixel::from_css("#fff"), Some(Pixel(255, 255, 255, 255)));
         assert_eq!(Pixel::from_css("#FFFFFF"), Some(Pixel(255, 255, 255, 255)));
         assert_eq!(Pixel::from_css("#00000080"), Some(Pixel(0, 0, 0, 128)));
-        assert_eq!(Pixel::from_css("#abc"), Some(Pixel(187, 187, 187, 255)));
+        // #abc shorthand doubles each digit: a->aa=170(0xaa), b->bb=187(0xbb), c->cc=204(0xcc).
+        // Pixel is (B,G,R,A) — so this is (204, 187, 170, 255), not the flat gray this test
+        // wrongly asserted before (`Pixel::from_css` itself was already correct; only this
+        // assertion's expected value was wrong — never caught because this file was dead code,
+        // see `glyph_bit`'s doc comment, until `Page.captureScreenshot` wired it in).
+        assert_eq!(Pixel::from_css("#abc"), Some(Pixel(204, 187, 170, 255)));
     }
 
     #[test]

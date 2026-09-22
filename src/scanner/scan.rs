@@ -2,12 +2,10 @@
 
 use crate::scanner::ghfetch;
 use crate::scanner::registry::{glob_match, tok_hit, Pack};
-use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 const MAX_FILE: u64 = 2_000_000;
 const MAX_SOURCE_SCAN: u64 = 512_000;
@@ -246,23 +244,115 @@ fn locale_path(rel: &str) -> bool {
     })
 }
 
-fn jsx_text_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r">\s*[A-Z][A-Za-z0-9 ,.&'!?-]{2,}\s*<").unwrap())
+/// True if a byte belongs to the candidate-UI-text char class `[A-Za-z0-9 ,.&'!?-]` — the same
+/// set the original regex used, just spelled out as a plain predicate instead of a pattern.
+fn jsx_text_allowed_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b' ' | b',' | b'.' | b'&' | b'\'' | b'!' | b'?' | b'-')
 }
 
-fn ui_attr_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?:placeholder|title|aria-label|alt|label)="[A-Za-z][^"]{2,}""#).unwrap()
-    })
+/// Counts non-overlapping occurrences of `>\s*[A-Z][A-Za-z0-9 ,.&'!?-]{2,}\s*<` — a heuristic
+/// for "looks like real UI copy sitting between JSX/HTML tags" (candidate strings a real i18n
+/// setup would extract). Hand-rolled rather than `regex`: this whole crate's rendering/parsing
+/// story is zero-dependency by design, and this pattern needs none of a regex engine's real
+/// power (no alternation, no backreferences, no lookahead) — it's a fixed-shape scan.
+fn count_jsx_text_matches(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let mut count = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'>' {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        if j >= bytes.len() || !bytes[j].is_ascii_uppercase() {
+            i += 1;
+            continue;
+        }
+        let content_start = j;
+        j += 1;
+        while j < bytes.len() && jsx_text_allowed_byte(bytes[j]) {
+            j += 1;
+        }
+        if j - content_start < 3 {
+            // `[A-Z][allowed]{2,}` needs at least 1 + 2 = 3 chars total.
+            i += 1;
+            continue;
+        }
+        let mut k = j;
+        while k < bytes.len() && bytes[k].is_ascii_whitespace() {
+            k += 1;
+        }
+        if k < bytes.len() && bytes[k] == b'<' {
+            count += 1;
+            i = k + 1; // non-overlapping: resume right after this match's '<'
+        } else {
+            i += 1;
+        }
+    }
+    count
 }
 
-fn locale_gate_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new("(?i)i18n|locale|translat|lingo|crowdin|tolgee|inlang|paraglide").unwrap()
-    })
+/// `s` starts right after one of [`UI_ATTRS`]'s attribute names; matches `="[A-Za-z][^"]{2,}"`
+/// and returns the byte length consumed (from the `=`) if it does.
+fn match_ui_attr_value_len(s: &str) -> Option<usize> {
+    let rest = s.strip_prefix('=')?;
+    let rest = rest.strip_prefix('"')?;
+    let close = rest.find('"')?;
+    let value = &rest[..close];
+    let first = value.chars().next()?;
+    if !first.is_ascii_alphabetic() || value.chars().count() < 3 {
+        return None;
+    }
+    Some(1 + 1 + close + 1) // '=' + opening '"' + value bytes + closing '"'
+}
+
+const UI_ATTRS: &[&str] = &["placeholder", "title", "aria-label", "alt", "label"];
+
+/// Counts non-overlapping occurrences of
+/// `(?:placeholder|title|aria-label|alt|label)="[A-Za-z][^"]{2,}"`. Checked as one combined
+/// left-to-right scan (not five independent per-attribute scans) because `"label"` is a
+/// substring of `"aria-label"` — five independent scans would double-count `aria-label="..."`
+/// once for itself and once for the "label=..." tail embedded inside it, exactly the way a
+/// naive re-implementation of alternation gets wrong.
+fn count_ui_attr_matches(text: &str) -> usize {
+    let mut count = 0;
+    let mut i = 0;
+    while i < text.len() {
+        let consumed = UI_ATTRS.iter().find_map(|attr| {
+            text[i..]
+                .strip_prefix(attr)
+                .and_then(match_ui_attr_value_len)
+                .map(|len| attr.len() + len)
+        });
+        match consumed {
+            Some(len) => {
+                count += 1;
+                i += len;
+            }
+            None => {
+                // Advance to the next char boundary (page text isn't guaranteed ASCII, even
+                // though the attribute names/values we're matching are).
+                i += text[i..].chars().next().map_or(1, |c| c.len_utf8());
+            }
+        }
+    }
+    count
+}
+
+const LOCALE_GATE_KEYWORDS: &[&str] = &[
+    "i18n", "locale", "translat", "lingo", "crowdin", "tolgee", "inlang", "paraglide",
+];
+
+/// True if any locale/i18n-tooling keyword appears (case-insensitively) in `text` — was
+/// `(?i)i18n|locale|translat|...`, a plain case-insensitive substring search with no need for
+/// a regex engine at all.
+fn locale_gate_matches(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    LOCALE_GATE_KEYWORDS.iter().any(|k| lower.contains(k))
 }
 
 fn flatten_keys(v: &serde_json::Value, prefix: &str, out: &mut HashSet<String>) {
@@ -457,7 +547,7 @@ pub fn scan_repo(root: &Path, packs: &[Pack]) -> anyhow::Result<ScanResult> {
                 }
             }
             Cat::Workflow => {
-                if locale_gate_re().is_match(&text) {
+                if locale_gate_matches(&text) {
                     locale_ci_gate = true;
                 }
                 for (si, p) in packs.iter().enumerate() {
@@ -629,8 +719,7 @@ pub fn scan_repo(root: &Path, packs: &[Pack]) -> anyhow::Result<ScanResult> {
                         ext,
                         Some("tsx") | Some("jsx") | Some("vue") | Some("svelte")
                     ) {
-                        let n = jsx_text_re().find_iter(&text).count()
-                            + ui_attr_re().find_iter(&text).count();
+                        let n = count_jsx_text_matches(&text) + count_ui_attr_matches(&text);
                         if n > 0 {
                             cand_files += 1;
                             cand_total += n;
@@ -753,6 +842,41 @@ fn meta_note(m: Option<&ghfetch::RepoMeta>) -> String {
 mod tests {
     use super::*;
     use crate::scanner::registry::load_pack;
+
+    #[test]
+    fn jsx_text_matches_a_capitalized_label_between_tags() {
+        assert_eq!(count_jsx_text_matches("<h1>Welcome Home</h1>"), 1);
+        // Lowercase-first content isn't a candidate — mirrors the original `[A-Z]` anchor.
+        assert_eq!(count_jsx_text_matches("<span>welcome home</span>"), 0);
+        // Too short: `[A-Z][allowed]{2,}` needs 3+ chars total.
+        assert_eq!(count_jsx_text_matches("<b>Hi</b>"), 0);
+        assert_eq!(
+            count_jsx_text_matches("<h1>Welcome</h1><p>Home Page</p>"),
+            2,
+            "two independent, non-overlapping candidates"
+        );
+    }
+
+    #[test]
+    fn ui_attr_matches_the_five_known_attributes() {
+        assert_eq!(count_ui_attr_matches(r#"<input placeholder="Search here">"#), 1);
+        assert_eq!(count_ui_attr_matches(r#"<img alt="A cat">"#), 1);
+        // Too short: `[A-Za-z][^"]{2,}` needs 3+ chars inside the quotes.
+        assert_eq!(count_ui_attr_matches(r#"<img alt="Hi">"#), 0);
+        // "label" is a substring of "aria-label" — must count once, not twice.
+        assert_eq!(
+            count_ui_attr_matches(r#"<div aria-label="Close dialog"></div>"#),
+            1,
+            "aria-label must not also register a nested 'label=' match"
+        );
+    }
+
+    #[test]
+    fn locale_gate_matches_is_case_insensitive() {
+        assert!(locale_gate_matches("uses react-i18next for I18N"));
+        assert!(locale_gate_matches("Crowdin sync workflow"));
+        assert!(!locale_gate_matches("nothing relevant here"));
+    }
 
     fn packs() -> Vec<Pack> {
         vec![
