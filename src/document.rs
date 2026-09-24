@@ -1486,102 +1486,101 @@ fn render_streaming<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String
 }
 
 fn render_xlsx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
-    // Section names are stored in lift order (sheet 1, sheet 2, ...) starting at index 0,
-    // so coord.0 (the parsed sheet number) is offset by one versus the section_names index.
-    // Look up by index into section_names.
-    use std::collections::BTreeMap;
+    // doc.order is already (sheet, row, col) row-major across sheets. Walk it in a
+    // single pass, tracking which sheet and row we are in, with a per-row scratch
+    // String for the current line. The hashtrinity::Table borrows return Option<&String>
+    // for free — no per-cell clone. hashtrinity::Table::get is O(1) per coord; for
+    // production Tables larger than the 512 KiB cache-resident threshold this path
+    // would benefit from get_each batching (F.1) — but the Track E corpus's Tables are
+    // tiny and fall back to the plain get loop inside get_each, so the chunking is
+    // omitted here for clarity. When the LiftedDoc Tables grow past the cache line the
+    // chunked get_each path becomes the win.
+    if doc.order.is_empty() {
+        return Ok(());
+    }
 
-    // Group cells by (sheet, row) → ordered list of (col, cell_text). The Table's coordinate
-    // hash preserves the row-major insertion order; BTreeMap iteration gives rows in numeric
-    // order which matches the parse.
-    let mut by_sheet: BTreeMap<u32, BTreeMap<u32, Vec<(u32, String)>>> = BTreeMap::new();
-    let mut max_col: BTreeMap<u32, u16> = BTreeMap::new();
+    let mut current_sheet: u32 = u32::MAX;
+    let mut current_row: u32 = u32::MAX;
+    let mut last_col: u32 = 0;
+    let mut line = String::with_capacity(64);
+    let mut header_emitted = false;
+
     for coord in &doc.order {
+        if coord.0 != current_sheet {
+            // Finish the previous sheet's last row + flush.
+            if current_sheet != u32::MAX {
+                line.push('\n');
+                out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+                line.clear();
+            }
+            current_sheet = coord.0;
+            current_row = u32::MAX;
+            let section_name = doc
+                .section_names
+                .get((coord.0 as usize).saturating_sub(1))
+                .map(String::as_str)
+                .unwrap_or("?");
+            line.clear();
+            line.push_str("## ");
+            line.push_str(section_name);
+            line.push_str("\n\n");
+            out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+            line.clear();
+            header_emitted = false;
+        }
+        if coord.1 != current_row {
+            // Finish the previous row.
+            if current_row != u32::MAX {
+                line.push('\n');
+                out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+                if !header_emitted {
+                    // The previous row was the header row. Emit separator.
+                    line.clear();
+                    line.push('|');
+                    for _ in 0..=last_col {
+                        line.push_str(" --- |");
+                    }
+                    line.push('\n');
+                    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+                    header_emitted = true;
+                }
+                line.clear();
+            }
+            current_row = coord.1;
+            line.push('|');
+        }
         let cell = doc
             .cells
             .get(coord)
-            .cloned()
-            .unwrap_or_default();
-        by_sheet
-            .entry(coord.0)
-            .or_default()
-            .entry(coord.1)
-            .or_default()
-            .push((coord.2, cell));
-        let entry = max_col.entry(coord.0).or_insert(0);
-        if (coord.2 as u16) + 1 > *entry {
-            *entry = coord.2 as u16 + 1;
-        }
-    }
-
-    let last_sheet = by_sheet.keys().next_back().copied();
-    for (sheet_idx, rows) in &by_sheet {
-        // sheet_idx is 1-indexed from the worksheet filename (sheet1.xml, sheet2.xml, ...);
-        // section_names is a Vec indexed 0..N. Subtract to translate.
-        let section_name = doc
-            .section_names
-            .get((*sheet_idx as usize).saturating_sub(1))
             .map(String::as_str)
-            .unwrap_or("?");
-        out.write_all(format!("## {section_name}\n\n").as_bytes())
-            .map_err(|e| e.to_string())?;
-        let cols = max_col.get(sheet_idx).copied().unwrap_or(1) as usize;
-
-        let mut row_iter = rows.iter();
-        let Some((&first_row_idx, first_row_cells)) = row_iter.next() else {
-            continue;
-        };
-
-        // Markdown table: header line, separator, data lines.
-        let mut line = String::with_capacity(8 * cols + 16);
-        line.push('|');
-        for c in 0..cols {
-            let v = first_row_cells
-                .iter()
-                .find(|(cc, _)| *cc == c as u32)
-                .map(|(_, v)| v.as_str())
-                .unwrap_or("");
-            line.push(' ');
-            line.push_str(&v.replace('|', "\\|"));
-            line.push_str(" |");
-        }
-        line.push('\n');
-        out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-        let _ = first_row_idx;
-
-        // Separator (always one per sheet, even if there are no data rows).
-        let mut sep = String::with_capacity(8 * cols + 16);
-        sep.push('|');
-        for _ in 0..cols {
-            sep.push_str(" --- |");
-        }
-        out.write_all(sep.as_bytes()).map_err(|e| e.to_string())?;
-
-        // Data rows.
-        let last_row = rows.keys().next_back().copied();
-        for (row_idx, row_cells) in row_iter {
-            let mut row_line = String::with_capacity(8 * cols + 16);
-            row_line.push('|');
-            for c in 0..cols {
-                let v = row_cells
-                    .iter()
-                    .find(|(cc, _)| *cc == c as u32)
-                    .map(|(_, v)| v.as_str())
-                    .unwrap_or("");
-                row_line.push(' ');
-                row_line.push_str(&v.replace('|', "\\|"));
-                row_line.push_str(" |");
+            .unwrap_or("");
+        line.push(' ');
+        if cell.contains('|') {
+            for ch in cell.chars() {
+                if ch == '|' {
+                    line.push('\\');
+                }
+                line.push(ch);
             }
-            row_line.push('\n');
-            out.write_all(row_line.as_bytes()).map_err(|e| e.to_string())?;
-            let _ = row_idx;
+        } else {
+            line.push_str(cell);
         }
-        let _ = last_row;
-
-        // Blank line between sheets (matches convert_bytes's "\n\n" sheet separator).
-        if Some(*sheet_idx) != last_sheet {
-            out.write_all(b"\n").map_err(|e| e.to_string())?;
+        line.push_str(" |");
+        last_col = coord.2;
+    }
+    // Flush the last row of the last sheet.
+    line.push('\n');
+    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+    // If the last sheet had exactly one row (the header row) and we never emitted the
+    // separator, emit it now so a one-row sheet still matches the canonical Markdown
+    // table shape (header, separator, zero data rows).
+    if !header_emitted && current_sheet != u32::MAX {
+        line.clear();
+        line.push('|');
+        for _ in 0..=last_col {
+            line.push_str(" --- |");
         }
+        out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -1589,28 +1588,40 @@ fn render_xlsx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
 fn render_docx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
     // Each non-empty paragraph is its own cell. Headings render with `#` × level; body
     // paragraphs separate with a blank line (matches convert_bytes's "\n\n" join and
-    // .trim_end() final pass). Streaming: the last cell writes no trailing separator,
-    // so the sink receives exactly the trim_end-equivalent shape.
+    // .trim_end() final pass). The prefix is a precomputed static string; we don't
+    // allocate a new heading prefix per cell. The line buffer is reused across cells
+    // so the per-cell allocation is just `line.clear()`.
+    const HEADING_PREFIXES: &[&str] = &[
+        "",      // kind 0 — placeholder (shouldn't reach here)
+        "",      // kind 1 — body text, no prefix
+        "",      // kind 2 — placeholder
+        "# ",    // kind 3 — heading 1
+        "## ",   // kind 4 — heading 2
+        "### ",  // kind 5 — heading 3
+        "#### ", // kind 6 — heading 4
+        "##### ", // kind 7 — heading 5
+        "###### ", // kind 8 — heading 6
+    ];
     let last_index = doc.order.len().saturating_sub(1);
+    let mut line = String::with_capacity(64);
     for (i, coord) in doc.order.iter().enumerate() {
         let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
-        let kind = doc.kinds.get(coord).copied().unwrap_or(1);
-        let prefix = if kind >= 3 && kind <= 8 {
-            "#".repeat((kind - 2) as usize)
+        let kind = doc.kinds.get(coord).copied().unwrap_or(1) as usize;
+        let prefix = if (3..=8).contains(&kind) {
+            HEADING_PREFIXES[kind]
         } else {
-            String::new()
+            ""
         };
         if !prefix.is_empty() {
-            let mut line = String::with_capacity(prefix.len() + cell.len() + 4);
-            line.push_str(&prefix);
-            line.push(' ');
+            line.clear();
+            line.push_str(prefix);
             line.push_str(cell);
             if i < last_index {
                 line.push_str("\n\n");
             }
             out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
         } else if !cell.trim().is_empty() {
-            let mut line = String::with_capacity(cell.len() + 4);
+            line.clear();
             line.push_str(cell);
             if i < last_index {
                 line.push_str("\n\n");
@@ -1622,68 +1633,65 @@ fn render_docx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
 }
 
 fn render_csv<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
+    // doc.order is row-major (row, col, 0). Stream cells to the sink in that order,
+    // tracking current_row and reusing a single line buffer. No BTreeMap, no
+    // per-cell allocation beyond the per-line clear.
     if doc.order.is_empty() {
         return Ok(());
     }
     let cols = doc.row_widths.get(&(0, 0, 0)).copied().unwrap_or(1) as usize;
 
-    // Group cells by row, preserving col order. doc.order is row-major in insertion
-    // order from lift_csv, so a BTreeMap iteration gives the rows in numeric order
-    // with each row's columns in their original column index.
-    use std::collections::BTreeMap;
-    let mut rows: BTreeMap<u32, Vec<(u32, &str)>> = BTreeMap::new();
-    for coord in &doc.order {
-        let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
-        rows.entry(coord.0).or_default().push((coord.1, cell));
-    }
-
-    let mut iter = rows.iter();
-    let Some((&row0, header_cells)) = iter.next() else {
-        return Ok(());
-    };
-    let _ = row0; // the first row is the column header.
-
-    // Line 1: header row.
+    let mut current_row: u32 = u32::MAX;
+    let mut header_emitted = false;
     let mut line = String::with_capacity(8 * cols + 16);
-    line.push('|');
-    for c in 0..cols {
-        let v = header_cells
-            .iter()
-            .find(|(cc, _)| *cc == c as u32)
-            .map(|(_, v)| *v)
-            .unwrap_or("");
+
+    for coord in &doc.order {
+        if coord.0 != current_row {
+            // Finish the previous row + separator if it was the header.
+            if current_row != u32::MAX {
+                line.push('\n');
+                out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+                if !header_emitted {
+                    line.clear();
+                    line.push('|');
+                    for _ in 0..cols {
+                        line.push_str(" --- |");
+                    }
+                    line.push('\n');
+                    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+                    header_emitted = true;
+                }
+                line.clear();
+            }
+            current_row = coord.0;
+            line.push('|');
+        }
+        let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
         line.push(' ');
-        line.push_str(&v.replace('|', "\\|"));
+        if cell.contains('|') {
+            for ch in cell.chars() {
+                if ch == '|' {
+                    line.push('\\');
+                }
+                line.push(ch);
+            }
+        } else {
+            line.push_str(cell);
+        }
         line.push_str(" |");
     }
+    // Flush the last row.
     line.push('\n');
     out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-
-    // Line 2: separator.
-    let mut sep = String::with_capacity(8 * cols + 16);
-    sep.push('|');
-    for _ in 0..cols {
-        sep.push_str(" --- |");
-    }
-    sep.push('\n');
-    out.write_all(sep.as_bytes()).map_err(|e| e.to_string())?;
-
-    // Lines 3+: data rows.
-    for (_row, cells) in iter {
-        let mut row_line = String::with_capacity(8 * cols + 16);
-        row_line.push('|');
-        for c in 0..cols {
-            let v = cells
-                .iter()
-                .find(|(cc, _)| *cc == c as u32)
-                .map(|(_, v)| *v)
-                .unwrap_or("");
-            row_line.push(' ');
-            row_line.push_str(&v.replace('|', "\\|"));
-            row_line.push_str(" |");
+    // If the file has only a header row (no data rows), emit the separator so the
+    // canonical Markdown table shape is preserved.
+    if !header_emitted {
+        line.clear();
+        line.push('|');
+        for _ in 0..cols {
+            line.push_str(" --- |");
         }
-        row_line.push('\n');
-        out.write_all(row_line.as_bytes()).map_err(|e| e.to_string())?;
+        out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
