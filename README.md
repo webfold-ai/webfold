@@ -81,6 +81,12 @@ macOS builds haven't been attempted (no macOS SDK/toolchain in the build environ
 
 ## Benchmarks
 
+For a current, fixture-level comparison of structured HTML conversion and a
+capability inventory, see [Structured conversion](docs/STRUCTURED-CONVERSION.md)
+and the [Webfold benchmark harness](../webfold-bench/bench/STRUCTURED-CONVERSION.md).
+The figures below are historical measurements on different workloads and are
+not the Firecrawl `html-extractor` comparison.
+
 Single-page extraction (twn.systems):
 
 | Tool | Time | Output quality |

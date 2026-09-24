@@ -345,6 +345,23 @@ fn clean_text(value: &str) -> String {
 fn normalize_url(value: &str) -> String {
     let value = value.trim();
     let value = value.split('#').next().unwrap_or(value);
+    let absolute = if value.starts_with("//") {
+        format!("https:{value}")
+    } else {
+        value.to_string()
+    };
+    // DuckDuckGo's live HTML currently wraps result URLs in protocol-relative
+    // /l/?uddg= links. Decode the destination before deduplication and ranking.
+    if absolute.starts_with("https://duckduckgo.com/l/") {
+        if let Some(encoded) = absolute.split("uddg=").nth(1) {
+            let encoded = encoded.split('&').next().unwrap_or(encoded);
+            let decoded = percent_decode(encoded);
+            if decoded.starts_with("https://") || decoded.starts_with("http://") {
+                return decoded;
+            }
+        }
+    }
+    let value = absolute.as_str();
     if let Some((scheme, rest)) = value.split_once("://") {
         let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
         let authority = authority.to_ascii_lowercase();
@@ -359,9 +376,32 @@ fn normalize_url(value: &str) -> String {
     }
 }
 
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(a), Some(b)) = ((bytes[i + 1] as char).to_digit(16), (bytes[i + 2] as char).to_digit(16)) {
+                out.push(((a << 4) | b) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decodes_live_duckduckgo_redirect() {
+        assert_eq!(normalize_url("//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa%3Fx%3D1&amp;rut=abc"), "https://example.com/a?x=1");
+    }
 
     #[test]
     fn result_text_and_noscript_are_not_challenges() {
