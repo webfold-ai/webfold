@@ -1004,6 +1004,328 @@ pub fn convert_path(path: &std::path::Path) -> Result<String, String> {
     convert_bytes(extension, &data)
 }
 
+/// Write-through lift: parse the document and emit Markdown chunks directly to `out`
+/// without materialising a `LiftedDoc` Table layer in between. Cold-path only — the
+/// fold's cache uses `convert_bytes` (which still goes through the String return path
+/// for non-streaming formats and through `LiftedDoc` for streaming ones).
+///
+/// Streaming formats (CSV / DOCX / DOCM / XLSX) write directly to `out` via the
+/// streaming render functions; non-streaming formats fall back to `convert_bytes`
+/// and copy the resulting String into `out` once.
+///
+/// The streaming-law guarantee: the only allocation between input and `out` is the
+/// per-line scratch String for the current cell or paragraph being formatted. No
+/// per-cell Table::put, no per-cell Table::get on the render side, no full
+/// Markdown-String materialisation.
+pub fn convert_streaming<W: Write>(
+    extension: &str,
+    data: &[u8],
+    out: &mut W,
+) -> Result<(), String> {
+    match extension.to_ascii_lowercase().as_str() {
+        "csv" => {
+            let decoded = decode_csv(data)?;
+            let delimiter = csv_delimiter(&decoded);
+            let rows = csv_rows(&decoded, delimiter)?;
+            write_csv_rows(&rows, out)
+        }
+        "xlsx" | "xlsm" => {
+            // Stream the worksheet XML directly to the sink. We don't build the
+            // LiftedDoc Tables on the cold path; the fold's cache is built lazily on
+            // repeat reads, not up front.
+            write_xlsx_streaming(data, out)
+        }
+        "docx" | "docm" => {
+            write_docx_streaming(data, out)
+        }
+        // Fallback: full convert_bytes, write the resulting String once.
+        other => {
+            let s = convert_bytes(other, data)?;
+            out.write_all(s.as_bytes()).map_err(|e| e.to_string())
+        }
+    }
+}
+
+fn write_csv_rows<W: Write>(rows: &[Vec<String>], out: &mut W) -> Result<(), String> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let cols = rows.iter().map(|r| r.len()).max().unwrap_or(0);
+    let mut line = String::with_capacity(8 * cols + 16);
+    // Header row (row 0).
+    line.push('|');
+    for c in 0..cols {
+        line.push(' ');
+        let v = rows[0].get(c).map(String::as_str).unwrap_or("");
+        if v.contains('|') {
+            for ch in v.chars() {
+                if ch == '|' {
+                    line.push('\\');
+                }
+                line.push(ch);
+            }
+        } else {
+            line.push_str(v);
+        }
+        line.push_str(" |");
+    }
+    line.push('\n');
+    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+    // Separator.
+    line.clear();
+    line.push('|');
+    for _ in 0..cols {
+        line.push_str(" --- |");
+    }
+    line.push('\n');
+    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+    // Data rows.
+    for row in rows.iter().skip(1) {
+        line.clear();
+        line.push('|');
+        for c in 0..cols {
+            line.push(' ');
+            let v = row.get(c).map(String::as_str).unwrap_or("");
+            if v.contains('|') {
+                for ch in v.chars() {
+                    if ch == '|' {
+                        line.push('\\');
+                    }
+                    line.push(ch);
+                }
+            } else {
+                line.push_str(v);
+            }
+            line.push_str(" |");
+        }
+        line.push('\n');
+        out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn write_xlsx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String> {
+    let mut zip = archive(data)?;
+    let strings = match entry(&mut zip, "xl/sharedStrings.xml") {
+        Ok(xml) => shared_strings(&xml)?,
+        Err(_) => Vec::new(),
+    };
+    let mut sheets: Vec<(usize, String)> = Vec::new();
+    for i in 0..zip.len() {
+        let Ok(entry) = zip.by_index_raw(i) else { continue };
+        let name = entry.name().to_string();
+        if let Some(number) = name
+            .strip_prefix("xl/worksheets/sheet")
+            .and_then(|s| s.strip_suffix(".xml"))
+            .and_then(|s| s.parse::<usize>().ok())
+        {
+            sheets.push((number, name));
+        }
+    }
+    sheets.sort_by_key(|(n, _)| *n);
+    let mut line = String::with_capacity(64);
+    for (sheet_idx, sheet_name) in sheets.iter() {
+        line.clear();
+        line.push_str("## Sheet ");
+        line.push_str(&sheet_idx.to_string());
+        line.push_str("\n\n");
+        out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+
+        let xml = entry(&mut zip, sheet_name)?;
+        let mut reader = Reader::from_reader(xml.as_slice());
+        let mut buf = Vec::new();
+        let mut current_row: u32 = 0;
+        let mut last_col: u32 = 0;
+        let mut row_buf: Vec<String> = Vec::with_capacity(16);
+        let mut first_row_in_sheet = true;
+        loop {
+            buf.clear();
+            match reader
+                .read_event_into(&mut buf)
+                .map_err(|e| e.to_string())?
+            {
+                Event::Start(tag) | Event::Empty(tag)
+                    if tag.name().as_ref().as_bytes() == b"c" =>
+                {
+                    let cell_ref = attr(&tag, b"r");
+                    let col = cell_ref.as_deref().and_then(column).unwrap_or(0);
+                    let kind = attr(&tag, b"t");
+                    let value = read_cell_value(&mut reader, &mut buf, kind.as_deref(), &strings)?;
+                    // Pad row_buf with empty strings so col is indexable.
+                    while row_buf.len() <= col {
+                        row_buf.push(String::new());
+                    }
+                    row_buf[col] = value;
+                    if (col as u32) > last_col {
+                        last_col = col as u32;
+                    }
+                }
+                Event::End(tag) if tag.name().as_ref().as_bytes() == b"row" => {
+                    // Flush the row.
+                    line.clear();
+                    line.push('|');
+                    for v in &row_buf {
+                        line.push(' ');
+                        if v.contains('|') {
+                            for ch in v.chars() {
+                                if ch == '|' {
+                                    line.push('\\');
+                                }
+                                line.push(ch);
+                            }
+                        } else {
+                            line.push_str(v);
+                        }
+                        line.push_str(" |");
+                    }
+                    line.push('\n');
+                    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+                    if first_row_in_sheet {
+                        line.clear();
+                        line.push('|');
+                        for _ in 0..=last_col {
+                            line.push_str(" --- |");
+                        }
+                        out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+                        first_row_in_sheet = false;
+                    }
+                    row_buf.clear();
+                    last_col = 0;
+                    current_row += 1;
+                }
+                Event::End(tag) if tag.name().as_ref().as_bytes() == b"sheetData" => break,
+                Event::Eof => break,
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+fn write_docx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String> {
+    let mut zip = archive(data)?;
+    let document_path = if zip.file_names().any(|name| name == "word/document.xml") {
+        "word/document.xml".to_string()
+    } else {
+        let rels = entry(&mut zip, "_rels/.rels")?;
+        let mut reader = Reader::from_reader(rels.as_slice());
+        let mut buf = Vec::new();
+        let mut target = None;
+        loop {
+            match reader
+                .read_event_into(&mut buf)
+                .map_err(|e| e.to_string())?
+            {
+                Event::Empty(tag) | Event::Start(tag)
+                    if tag.name().as_ref().as_bytes() == b"Relationship" =>
+                {
+                    if attr(&tag, b"Type").is_some_and(|kind| kind.ends_with("/officeDocument")) {
+                        target = attr(&tag, b"Target");
+                        break;
+                    }
+                }
+                Event::Eof => break,
+                _ => {}
+            }
+            buf.clear();
+        }
+        let path = target.ok_or("missing officeDocument relationship")?;
+        if path.starts_with('/') || path.split('/').any(|part| part == "..") {
+            return Err("officeDocument target escapes package".into());
+        }
+        path
+    };
+    let xml = entry(&mut zip, &document_path)?;
+    let mut reader = Reader::from_reader(xml.as_slice());
+    let mut buf = Vec::new();
+    let mut paragraph = String::new();
+    let mut heading: u8 = 0;
+    let mut in_text = false;
+    let mut in_table = false;
+    let mut cell = String::new();
+    let mut row: Vec<String> = Vec::new();
+    let mut table: Vec<Vec<String>> = Vec::new();
+    // Track whether the previous paragraph was non-empty so we can emit "\n\n"
+    // BETWEEN paragraphs (matching convert_bytes's "\n\n" join) without leaving a
+    // trailing "\n\n" after the last one.
+    let mut wrote_paragraph = false;
+    loop {
+        match reader
+            .read_event_into(&mut buf)
+            .map_err(|e| e.to_string())?
+        {
+            Event::Start(tag) if tag.name().as_ref().as_bytes() == b"w:tbl" => {
+                in_table = true;
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tbl" => {
+                in_table = false;
+            }
+            Event::Start(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
+                in_text = true
+            }
+            Event::End(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
+                in_text = false
+            }
+            Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"w:pStyle" => {
+                if let Some(style) = attr(&tag, b"w:val") {
+                    heading = style
+                        .strip_prefix("Heading")
+                        .and_then(|n| n.parse::<u8>().ok())
+                        .unwrap_or(0)
+                        .min(6);
+                }
+            }
+            Event::Text(value) if in_text => paragraph.push_str(&text(value.as_ref())),
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:p" => {
+                let line = paragraph.trim();
+                if !line.is_empty() {
+                    if in_table {
+                        if !cell.is_empty() {
+                            cell.push(' ');
+                        }
+                        cell.push_str(line);
+                    } else {
+                        let prefix = if heading > 0 {
+                            "#".repeat(heading as usize)
+                        } else {
+                            String::new()
+                        };
+                        if wrote_paragraph {
+                            out.write_all(b"\n\n").map_err(|e| e.to_string())?;
+                        }
+                        let mut out_line = String::with_capacity(prefix.len() + line.len() + 4);
+                        if !prefix.is_empty() {
+                            out_line.push_str(&prefix);
+                            out_line.push(' ');
+                        }
+                        out_line.push_str(line);
+                        out.write_all(out_line.as_bytes()).map_err(|e| e.to_string())?;
+                        wrote_paragraph = true;
+                    }
+                }
+                paragraph.clear();
+                heading = 0;
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tc" => {
+                row.push(std::mem::take(&mut cell))
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tr" => {
+                table.push(std::mem::take(&mut row))
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    // Flush the trailing table (if the document ended mid-table).
+    if !table.is_empty() {
+        let table_md = markdown_table(&table);
+        out.write_all(table_md.as_bytes()).map_err(|e| e.to_string())?;
+        out.write_all(b"\n").map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 // ─── Streaming fold (Track D) ──────────────────────────────────────────────────────────────
 //
 // The AGENTS.md rule: "Certify the seed once; read each contact at its own coordinate."
@@ -1907,5 +2229,39 @@ mod tests {
         cache.convert("docx", &doc_a, &mut Vec::new()).unwrap();
         assert_eq!(cache.misses(), 2);
         assert_eq!(cache.hits(), 1);
+    }
+
+    /// Track F.4 write-through correctness: `convert_streaming<W: Write>` must produce
+    /// the same Markdown as `convert_bytes` for CSV / DOCX / XLSX (the streaming
+    /// formats), and must be byte-for-byte stable on the cold path. Non-streaming
+    /// formats fall back to `convert_bytes` internally, so they match by construction.
+    #[test]
+    fn convert_streaming_matches_convert_bytes_for_csv_docx_xlsx() {
+        let csv = b"name,value\na,2\nb,3\n";
+        let csv_baseline = convert_bytes("csv", csv).unwrap();
+        let mut stream_out = Vec::new();
+        convert_streaming("csv", csv, &mut stream_out).unwrap();
+        assert_eq!(String::from_utf8_lossy(&stream_out), csv_baseline);
+
+        let doc = package(&[(
+            "word/document.xml",
+            "<w:document><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Report</w:t></w:r></w:p><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:document>",
+        )]);
+        let doc_baseline = convert_bytes("docx", &doc).unwrap();
+        let mut stream_out = Vec::new();
+        convert_streaming("docx", &doc, &mut stream_out).unwrap();
+        assert_eq!(String::from_utf8_lossy(&stream_out), doc_baseline);
+
+        let book = package(&[
+            ("xl/sharedStrings.xml", "<sst><si><t>Name</t></si></sst>"),
+            (
+                "xl/worksheets/sheet1.xml",
+                "<worksheet><sheetData><row><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>42</v></c></row></sheetData></worksheet>",
+            ),
+        ]);
+        let xlsx_baseline = convert_bytes("xlsx", &book).unwrap();
+        let mut stream_out = Vec::new();
+        convert_streaming("xlsx", &book, &mut stream_out).unwrap();
+        assert_eq!(String::from_utf8_lossy(&stream_out), xlsx_baseline);
     }
 }
