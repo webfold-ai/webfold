@@ -18,6 +18,32 @@ const MAX_INLINE_BYTES: usize = 256 * 1024;
 static SERVICES: OnceLock<Mutex<Vec<ManagedService>>> = OnceLock::new();
 static RATE_LIMITS: OnceLock<Mutex<Vec<(String, u128)>>> = OnceLock::new();
 
+// Single process-wide tokio runtime for fetch paths. Previously every fetch handler built
+// `tokio::runtime::Runtime::new()` per call (~5–20 ms of worker-thread creation each, plus the
+// transport connection pool's pooled connections got dropped alongside the runtime they lived
+// in). Sharing one runtime across the process keeps the pool alive between calls and amortizes
+// the runtime startup across all of them.
+static FETCH_RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+
+fn fetch_runtime() -> &'static tokio::runtime::Runtime {
+    FETCH_RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .worker_threads(4)
+            .thread_name("webfold-fetch")
+            .build()
+            .expect("build fetch runtime")
+    })
+}
+
+fn run_fetch<F>(fut: F) -> F::Output
+where
+    F: std::future::Future,
+{
+    let _guard = fetch_runtime().enter();
+    tokio::runtime::Handle::current().block_on(fut)
+}
+
 struct ManagedService {
     id: String,
     kind: String,
@@ -269,7 +295,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                 Ok(out)
             }
         }
-        "webfold_fetch_json" => fetch_json(args),
+        "webfold_fetch_json" => fetch_json_tool(args),
         "webfold_harness_fetch" => harness_fetch(args),
         "webfold_scrape" => {
             let source = required(args, "url")?;
@@ -506,11 +532,12 @@ fn fetch_json(args: &Value) -> Result<String, String> {
         rate_limit_ms: 0,
         extra_headers: None,
     };
-    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
     let started = std::time::Instant::now();
-    let resp = rt.block_on(async {
-        let fetcher = webfold::fetch::native::NativeFetcher::new();
-        fetcher.fetch(url, &opts).await
+    let resp = run_fetch(async {
+        // The fetcher picks up the shared process-wide pool via `tokio::runtime::Handle::current()`,
+        // which `run_fetch` enters before driving the future. Pooled keepalive connections
+        // survive across calls within the same MCP process for the first time.
+        webfold::fetch::native::NativeFetcher::new().fetch(url, &opts).await
     })?;
     let elapsed_ms = started.elapsed().as_millis();
     let html = String::from_utf8_lossy(&resp.body).into_owned();
@@ -537,6 +564,168 @@ fn fetch_json(args: &Value) -> Result<String, String> {
         out["html"] = json!(html);
     }
     Ok(pack_value("webfold_fetch_json", out))
+}
+
+// 5xx, 408 (Request Timeout), 429 (Too Many Requests) — transient and worth retrying.
+// 4xx other than those (e.g. 403, 404, 401) are not transient — headless fallback may help
+// with 403 bot-blocks but a retry on the same path won't.
+fn is_transient_status(status: u16) -> bool {
+    status == 408 || status == 429 || (status >= 500 && status < 600)
+}
+
+// Classify a fetch error string as transient (network/race) vs fatal (auth, gone).
+// Conservative: anything we can't classify as transient is treated as fatal.
+fn is_transient_error(err: &str) -> bool {
+    let lower = err.to_ascii_lowercase();
+    lower.contains("timeout")
+        || lower.contains("connection reset")
+        || lower.contains("connection refused")
+        || lower.contains("temporarily unavailable")
+        || lower.contains("handshake") // some TLS servers fail intermittent; one retry can pass
+}
+
+// MCP-side `webfold_fetch_json` tool entry: lifts the harness_fetch policy defaults
+// (retry + headless fallback) so the *direct product path* doesn't underperform
+// `webfold_harness_fetch`. The internals (harness_fetch's own retry loop) call
+// `fetch_json(args)` directly, so this policy is only paid once per tool call.
+fn fetch_json_tool(args: &Value) -> Result<String, String> {
+    // Keep the response size honest by NOT pasting include_html into retries/fallback.
+    let mut thin_args = args.clone();
+    thin_args["include_html"] = json!(false);
+
+    let retries: u64 = opt_u64(&thin_args, "retries").unwrap_or(1); // 0 = no retry, 1 = one retry
+    let fallback_headless: bool = opt_bool(&thin_args, "fallback_headless").unwrap_or(true);
+    let mut attempts: u64 = 0;
+    let mut last_text: Option<String> = None;
+    let mut last_err: Option<String> = None;
+    for attempt in 0..=retries {
+        attempts = attempt + 1;
+        match fetch_json(&thin_args) {
+            Ok(text) => {
+                // Parse to inspect confidence and decide whether to retry / accept.
+                let parsed: Value = match serde_json::from_str(&text) {
+                    Ok(v) => v,
+                    Err(_) => {
+                        last_text = Some(text);
+                        break;
+                    }
+                };
+                let conf = parsed
+                    .get("confidence")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                let status = parsed
+                    .get("status")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0) as u16;
+                // Accept when confidence is good; otherwise, if there's still budget AND
+                // the failure looks transient, retry. On the final attempt, break out and
+                // let the headless fallback (if enabled) try to rescue low-confidence pages.
+                if conf >= 0.35 {
+                    last_text = Some(text);
+                    last_err = None;
+                    break;
+                }
+                let still_budget = attempt < retries;
+                let transient = is_transient_status(status)
+                    || (status == 0 && is_transient_error(
+                        parsed.get("error").and_then(Value::as_str).unwrap_or(""),
+                    ));
+                if still_budget && transient {
+                    std::thread::sleep(std::time::Duration::from_millis(
+                        150 * (attempt + 1) as u64,
+                    ));
+                    last_text = Some(text);
+                    continue;
+                }
+                last_text = Some(text);
+                last_err = None;
+                break;
+            }
+            Err(e) => {
+                last_err = Some(e.clone());
+                let transient = is_transient_error(&e);
+                if attempt < retries && transient {
+                    std::thread::sleep(std::time::Duration::from_millis(
+                        150 * (attempt + 1) as u64,
+                    ));
+                    continue;
+                }
+                break;
+            }
+        }
+    }
+
+    if last_text.is_none() {
+        return Err(last_err.unwrap_or_else(|| "fetch_json: no response".into()));
+    }
+    let mut text = last_text.unwrap();
+    // Inline headless fallback when the parsed page looks like a JS shell or a
+    // bot-friction placeholder — same `confidence` threshold as `harness_fetch`'s
+    // outer fallback. 0.35 is the documented seam (see harness_fetch).
+    let mut parsed: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("fetch_json: parse post-retry: {e}"))?;
+    let conf = parsed
+        .get("confidence")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let status = parsed
+        .get("status")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as u16;
+    if conf < 0.35 && fallback_headless && (status == 200 || status == 0 || status == 403) {
+        let url = required(&thin_args, "url")?;
+        let proxy = opt_str(&thin_args, "proxy").filter(|p| !p.is_empty());
+        let mut fallback_outcome = "headless_failed";
+        match headless_markdown(url, true, proxy) {
+            Ok(hmd) if !hmd.trim().is_empty() => {
+                let new_conf = confidence(&hmd, 200);
+                if new_conf > conf {
+                    let bytes = hmd.len();
+                    let title = title_from_html_or_markdown("", &hmd);
+                    let blocks_count = hmd.matches('\n').count() + 1;
+                    parsed["markdown"] = json!(hmd);
+                    parsed["title"] = json!(title);
+                    parsed["status"] = json!(200);
+                    parsed["content_type"] = json!("text/html; render=headless");
+                    parsed["bytes"] = json!(bytes);
+                    parsed["elapsed_ms"] = json!(
+                        parsed.get("elapsed_ms")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(0)
+                    );
+                    parsed["confidence"] = json!(new_conf);
+                    parsed["blocks"] = json!({
+                        "total": blocks_count,
+                        "kept": blocks_count,
+                        "dropped": 0,
+                        "render": "headless"
+                    });
+                    fallback_outcome = "headless";
+                }
+            }
+            Ok(_) => {
+                fallback_outcome = "headless_empty";
+            }
+            Err(_) => {
+                fallback_outcome = "headless_error";
+            }
+        }
+        parsed["policy"] = json!({
+            "attempts": attempts,
+            "fallback": fallback_outcome,
+            "transient_retries": retries,
+        });
+    } else {
+        // Even on the happy path, surface the policy metadata so the boundary is visible.
+        parsed["policy"] = json!({
+            "attempts": attempts,
+            "fallback": "native",
+            "transient_retries": retries,
+        });
+    }
+    text = pack_value("webfold_fetch_json", parsed);
+    Ok(text)
 }
 
 fn harness_fetch(args: &Value) -> Result<String, String> {

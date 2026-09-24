@@ -207,14 +207,38 @@ pub mod native {
                 return proxy_fetch(url, &ua, proxy);
             }
 
-            let mut builder = transport::http_client::Client::builder();
-            if !options.follow_redirects {
-                builder = builder.redirect(false);
-            }
-            if options.max_redirects > 0 {
-                builder = builder.max_redirects(options.max_redirects.max(1) as usize);
-            }
-            let client = builder.build();
+            // Reuse the pooled `self.client` for the common case (default redirect policy).
+            // The transport crate's keepalive connection pool sits behind `Client`, keyed by
+            // `Arc<ClientInner>` — the same identity the underlying `connect()` consults when
+            // looking for an idle pooled socket, so reusing this Client across calls lets pooled
+            // connections actually persist between them. For non-default redirect policies
+            // (custom `follow_redirects`/`max_redirects`, which are client-level in transport)
+            // we lazily build a dedicated client and cache it process-wide.
+            let redirect_key = (
+                options.follow_redirects,
+                options.max_redirects as usize,
+            );
+            let client: transport::http_client::Client = if redirect_key == (true, 10) {
+                self.client.clone()
+            } else {
+                static CLIENT_CACHE: std::sync::OnceLock<
+                    std::sync::Mutex<std::collections::HashMap<(bool, usize), transport::http_client::Client>>
+                > = std::sync::OnceLock::new();
+                let cache = CLIENT_CACHE.get_or_init(|| std::sync::Mutex::new(
+                    std::collections::HashMap::new()
+                ));
+                let mut guard = cache.lock().expect("client cache poisoned");
+                guard.entry(redirect_key).or_insert_with(|| {
+                    let mut builder = transport::http_client::Client::builder();
+                    if !options.follow_redirects {
+                        builder = builder.redirect(false);
+                    }
+                    if options.max_redirects > 0 {
+                        builder = builder.max_redirects(options.max_redirects.max(1) as usize);
+                    }
+                    builder.build()
+                }).clone()
+            };
 
             let mut headers = transport::http_types::HeaderMap::new();
             headers.insert("User-Agent", ua.as_str());
