@@ -17,6 +17,8 @@ pub mod css;
 pub mod dns;
 pub mod dom;
 #[cfg(feature = "native")]
+pub mod document;
+#[cfg(feature = "native")]
 pub mod engine;
 pub mod fetch;
 pub mod fold;
@@ -24,6 +26,7 @@ pub mod fold;
 pub mod headless;
 pub mod layout;
 pub mod lift;
+pub mod node_signature;
 #[cfg(feature = "native")]
 pub mod llm;
 pub mod pii;

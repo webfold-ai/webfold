@@ -1,0 +1,1093 @@
+//! Native document-to-Markdown conversion over bounded ZIP/XML inputs.
+//!
+//! This is Webfold's document face over the existing transcode HTML/PDF face.
+//! It handles the formats needed by the public anydoc and calamine tracks;
+//! binary Office formats are delegated to calamine separately when enabled.
+
+use calamine::Reader as _;
+use quick_xml::events::{BytesStart, Event};
+use quick_xml::Reader;
+use std::io::{Cursor, Read};
+use zip::ZipArchive;
+
+const MAX_ENTRY: u64 = 32 * 1024 * 1024;
+const MAX_TOTAL: u64 = 128 * 1024 * 1024;
+const MAX_ENTRIES: usize = 4096;
+
+fn text(raw: &str) -> String {
+    quick_xml::escape::unescape(raw).map_or_else(|_| raw.to_string(), |s| s.into_owned())
+}
+
+fn attr(tag: &BytesStart<'_>, name: &[u8]) -> Option<String> {
+    tag.attributes()
+        .flatten()
+        .find(|a| a.key.as_ref().as_bytes() == name)
+        .map(|a| text(a.value.as_ref()))
+}
+
+fn archive(data: &[u8]) -> Result<ZipArchive<Cursor<&[u8]>>, String> {
+    let mut zip = ZipArchive::new(Cursor::new(data)).map_err(|e| format!("invalid ZIP: {e}"))?;
+    if zip.len() > MAX_ENTRIES {
+        return Err("too many archive entries".into());
+    }
+    let mut total = 0u64;
+    for i in 0..zip.len() {
+        let entry = zip.by_index_raw(i).map_err(|e| e.to_string())?;
+        if entry.size() > MAX_ENTRY {
+            return Err(format!("entry too large: {}", entry.name()));
+        }
+        total = total
+            .checked_add(entry.size())
+            .ok_or("archive size overflow")?;
+        if total > MAX_TOTAL {
+            return Err("archive expands beyond limit".into());
+        }
+    }
+    Ok(zip)
+}
+
+fn entry(zip: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<Vec<u8>, String> {
+    let mut file = zip.by_name(name).map_err(|_| format!("missing {name}"))?;
+    if file.size() > MAX_ENTRY {
+        return Err(format!("entry too large: {name}"));
+    }
+    let mut data = Vec::with_capacity(file.size() as usize);
+    file.take(MAX_ENTRY + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| e.to_string())?;
+    if data.len() as u64 > MAX_ENTRY {
+        return Err(format!("entry exceeds read limit: {name}"));
+    }
+    Ok(data)
+}
+
+fn xml_text(data: &[u8], wanted: &[u8]) -> Result<String, String> {
+    let mut reader = Reader::from_reader(data);
+    let mut buf = Vec::new();
+    let mut depth = 0usize;
+    let mut out = String::new();
+    loop {
+        match reader
+            .read_event_into(&mut buf)
+            .map_err(|e| e.to_string())?
+        {
+            Event::Start(tag) if tag.name().as_ref().as_bytes() == wanted => depth += 1,
+            Event::End(tag) if tag.name().as_ref().as_bytes() == wanted => {
+                depth = depth.saturating_sub(1);
+                if !out.chars().last().is_some_and(char::is_whitespace) {
+                    out.push(' ');
+                }
+            }
+            Event::Text(value) if depth > 0 => out.push_str(&text(value.as_ref())),
+            Event::CData(value) if depth > 0 => out.push_str(value.as_ref()),
+            Event::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(out)
+}
+
+fn markdown_table(rows: &[Vec<String>]) -> String {
+    if rows.is_empty() {
+        return String::new();
+    }
+    let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if width == 0 {
+        return String::new();
+    }
+    let mut out = String::new();
+    for (row_index, row) in rows.iter().enumerate() {
+        out.push('|');
+        for col in 0..width {
+            out.push(' ');
+            out.push_str(&row.get(col).map_or("", String::as_str).replace('|', "\\|"));
+            out.push_str(" |");
+        }
+        out.push('\n');
+        if row_index == 0 {
+            out.push('|');
+            for _ in 0..width {
+                out.push_str(" --- |");
+            }
+            out.push('\n');
+        }
+    }
+    out
+}
+
+fn csv_delimiter(data: &str) -> char {
+    let mut counts = [0usize; 3];
+    let mut quoted = false;
+    let mut chars = data.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '"' {
+            if quoted && chars.peek() == Some(&'"') {
+                chars.next();
+            } else {
+                quoted = !quoted;
+            }
+        } else if !quoted {
+            if ch == '\n' {
+                break;
+            }
+            match ch {
+                ',' => counts[0] += 1,
+                ';' => counts[1] += 1,
+                '\t' => counts[2] += 1,
+                _ => {}
+            }
+        }
+    }
+    [',', ';', '\t'][counts
+        .iter()
+        .enumerate()
+        .max_by_key(|(index, count)| (*count, usize::MAX - index))
+        .map_or(0, |(index, _)| index)]
+}
+
+fn decode_csv(data: &[u8]) -> Result<String, String> {
+    if data.starts_with(&[0xff, 0xfe]) || data.starts_with(&[0xfe, 0xff]) {
+        let little = data[0] == 0xff;
+        let payload = &data[2..];
+        if payload.len() % 2 != 0 {
+            return Err("odd UTF-16 CSV byte length".into());
+        }
+        let units: Vec<u16> = payload
+            .chunks_exact(2)
+            .map(|pair| {
+                if little {
+                    u16::from_le_bytes([pair[0], pair[1]])
+                } else {
+                    u16::from_be_bytes([pair[0], pair[1]])
+                }
+            })
+            .collect();
+        String::from_utf16(&units).map_err(|e| e.to_string())
+    } else {
+        String::from_utf8(
+            data.strip_prefix(&[0xef, 0xbb, 0xbf])
+                .unwrap_or(data)
+                .to_vec(),
+        )
+        .map_err(|e| e.to_string())
+    }
+}
+
+fn csv_rows(data: &str, delimiter: char) -> Result<Vec<Vec<String>>, String> {
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut cell = String::new();
+    let mut quoted = false;
+    let mut chars = data.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                cell.push('"');
+                chars.next();
+            }
+            '"' => quoted = !quoted,
+            ch if ch == delimiter && !quoted => row.push(std::mem::take(&mut cell)),
+            '\n' if !quoted => {
+                row.push(std::mem::take(&mut cell));
+                rows.push(std::mem::take(&mut row));
+            }
+            '\r' if !quoted && chars.peek() == Some(&'\n') => {}
+            _ => cell.push(ch),
+        }
+    }
+    if quoted {
+        return Err("unterminated CSV quote".into());
+    }
+    if !row.is_empty() || !cell.is_empty() {
+        row.push(cell);
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
+fn docx(data: &[u8]) -> Result<String, String> {
+    let mut zip = archive(data)?;
+    let document_path = if zip.file_names().any(|name| name == "word/document.xml") {
+        "word/document.xml".to_string()
+    } else {
+        let rels = entry(&mut zip, "_rels/.rels")?;
+        let mut reader = Reader::from_reader(rels.as_slice());
+        let mut buf = Vec::new();
+        let mut target = None;
+        loop {
+            match reader
+                .read_event_into(&mut buf)
+                .map_err(|e| e.to_string())?
+            {
+                Event::Empty(tag) | Event::Start(tag)
+                    if tag.name().as_ref().as_bytes() == b"Relationship" =>
+                {
+                    if attr(&tag, b"Type").is_some_and(|kind| kind.ends_with("/officeDocument")) {
+                        target = attr(&tag, b"Target");
+                        break;
+                    }
+                }
+                Event::Eof => break,
+                _ => {}
+            }
+            buf.clear();
+        }
+        let path = target.ok_or("missing officeDocument relationship")?;
+        if path.starts_with('/') || path.split('/').any(|part| part == "..") {
+            return Err("officeDocument target escapes package".into());
+        }
+        path
+    };
+    let xml = entry(&mut zip, &document_path)?;
+    let mut reader = Reader::from_reader(xml.as_slice());
+    let mut buf = Vec::new();
+    let (mut paragraph, mut output, mut in_text, mut heading) =
+        (String::new(), String::new(), false, 0usize);
+    let (mut in_table, mut cell, mut row, mut table) =
+        (false, String::new(), Vec::new(), Vec::new());
+    loop {
+        match reader
+            .read_event_into(&mut buf)
+            .map_err(|e| e.to_string())?
+        {
+            Event::Start(tag) if tag.name().as_ref().as_bytes() == b"w:tbl" => in_table = true,
+            Event::Start(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
+                in_text = true
+            }
+            Event::End(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
+                in_text = false
+            }
+            Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"wp:docPr" => {
+                if let Some(description) = attr(&tag, b"descr") {
+                    if !paragraph.is_empty() {
+                        paragraph.push(' ');
+                    }
+                    paragraph.push_str(&description);
+                }
+            }
+            Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"o:OLEObject" => {
+                if let Some(kind) = attr(&tag, b"ProgID") {
+                    paragraph.push_str(&format!("Embedded object: {kind}"));
+                }
+            }
+            Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"w:pStyle" => {
+                if let Some(style) = attr(&tag, b"w:val") {
+                    heading = style
+                        .strip_prefix("Heading")
+                        .and_then(|n| n.parse::<usize>().ok())
+                        .unwrap_or(0)
+                        .min(6);
+                }
+            }
+            Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"w:tab" => paragraph.push('\t'),
+            Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"w:br" => paragraph.push('\n'),
+            Event::Text(value) if in_text => paragraph.push_str(&text(value.as_ref())),
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:p" => {
+                let line = paragraph.trim();
+                if !line.is_empty() {
+                    if in_table {
+                        if !cell.is_empty() {
+                            cell.push(' ');
+                        }
+                        cell.push_str(line);
+                    } else {
+                        if heading > 0 {
+                            output.push_str(&"#".repeat(heading));
+                            output.push(' ');
+                        }
+                        output.push_str(line);
+                        output.push_str("\n\n");
+                    }
+                }
+                paragraph.clear();
+                heading = 0;
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tc" => {
+                row.push(std::mem::take(&mut cell))
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tr" => {
+                table.push(std::mem::take(&mut row))
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tbl" => {
+                output.push_str(&markdown_table(&table));
+                output.push('\n');
+                table.clear();
+                in_table = false;
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    for index in 0..zip.len() {
+        let name = zip
+            .by_index_raw(index)
+            .map_err(|e| e.to_string())?
+            .name()
+            .to_string();
+        if name.starts_with("word/charts/") && name.ends_with(".xml") {
+            let chart = entry(&mut zip, &name)?;
+            let title = xml_text(&chart, b"a:t")?;
+            let values = xml_text(&chart, b"c:v")?;
+            if !title.trim().is_empty() || !values.trim().is_empty() {
+                output.push_str(&format!(
+                    "\n**Chart: {}**\n\n{}\n",
+                    title.trim(),
+                    values.trim()
+                ));
+            }
+        } else if name.starts_with("word/diagrams/") && name.ends_with(".xml") {
+            let diagram = entry(&mut zip, &name)?;
+            let values = xml_text(&diagram, b"a:t")?;
+            if !values.trim().is_empty() {
+                output.push_str(&format!("\nDiagram: {}\n", values.trim()));
+            }
+        }
+    }
+    Ok(output.trim_end().to_string())
+}
+
+fn pptx(data: &[u8]) -> Result<String, String> {
+    let mut zip = archive(data)?;
+    let mut slides = Vec::new();
+    for i in 0..zip.len() {
+        let name = zip
+            .by_index_raw(i)
+            .map_err(|e| e.to_string())?
+            .name()
+            .to_string();
+        if let Some(number) = name
+            .strip_prefix("ppt/slides/slide")
+            .and_then(|s| s.strip_suffix(".xml"))
+            .and_then(|s| s.parse::<usize>().ok())
+        {
+            slides.push((number, name));
+        }
+    }
+    slides.sort_by_key(|(number, _)| *number);
+    let mut out = String::new();
+    for (number, name) in slides {
+        let xml = entry(&mut zip, &name)?;
+        let lines = xml_text(&xml, b"a:t")?;
+        if !lines.trim().is_empty() {
+            if !out.is_empty() {
+                out.push_str("\n\n---\n\n");
+            }
+            out.push_str(&format!("## Slide {number}\n\n{}", lines.trim()));
+        }
+    }
+    Ok(out)
+}
+
+fn shared_strings(xml: &[u8]) -> Result<Vec<String>, String> {
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let (mut strings, mut current, mut in_t, mut in_si) = (Vec::new(), String::new(), false, false);
+    loop {
+        match reader
+            .read_event_into(&mut buf)
+            .map_err(|e| e.to_string())?
+        {
+            Event::Start(tag) if tag.name().as_ref().as_bytes() == b"si" => {
+                in_si = true;
+                current.clear();
+            }
+            Event::Start(tag) if tag.name().as_ref().as_bytes() == b"t" => in_t = true,
+            Event::Text(value) if in_si && in_t => current.push_str(&text(value.as_ref())),
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"t" => in_t = false,
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"si" => {
+                strings.push(std::mem::take(&mut current));
+                in_si = false;
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(strings)
+}
+
+fn column(reference: &str) -> Option<usize> {
+    let mut value = 0usize;
+    for byte in reference.bytes().take_while(u8::is_ascii_alphabetic) {
+        value = value
+            .checked_mul(26)?
+            .checked_add((byte.to_ascii_uppercase() - b'A' + 1) as usize)?;
+    }
+    value.checked_sub(1).filter(|v| *v < 16_384)
+}
+
+fn worksheet(xml: &[u8], strings: &[String]) -> Result<Vec<Vec<String>>, String> {
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut rows = Vec::new();
+    let (mut row, mut cell, mut cell_type, mut cell_col, mut in_value) =
+        (Vec::new(), String::new(), String::new(), None, false);
+    loop {
+        match reader
+            .read_event_into(&mut buf)
+            .map_err(|e| e.to_string())?
+        {
+            Event::Start(tag) if tag.name().as_ref().as_bytes() == b"row" => row.clear(),
+            Event::Start(tag) if tag.name().as_ref().as_bytes() == b"c" => {
+                cell.clear();
+                cell_type = attr(&tag, b"t").unwrap_or_default();
+                cell_col = attr(&tag, b"r").and_then(|r| column(&r));
+            }
+            Event::Start(tag) if matches!(tag.name().as_ref().as_bytes(), b"v" | b"t") => {
+                in_value = true
+            }
+            Event::Text(value) if in_value => cell.push_str(&text(value.as_ref())),
+            Event::End(tag) if matches!(tag.name().as_ref().as_bytes(), b"v" | b"t") => {
+                in_value = false
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"c" => {
+                let value = if cell_type == "s" {
+                    let index = cell
+                        .parse::<usize>()
+                        .map_err(|_| "bad shared-string index")?;
+                    strings
+                        .get(index)
+                        .cloned()
+                        .ok_or("shared-string index out of range")?
+                } else {
+                    std::mem::take(&mut cell)
+                };
+                let col = cell_col.unwrap_or(row.len());
+                if row.len() <= col {
+                    row.resize(col + 1, String::new());
+                }
+                row[col] = value;
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"row" => {
+                rows.push(std::mem::take(&mut row))
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(rows)
+}
+
+fn xlsx(data: &[u8]) -> Result<String, String> {
+    let mut zip = archive(data)?;
+    let strings = match entry(&mut zip, "xl/sharedStrings.xml") {
+        Ok(xml) => shared_strings(&xml)?,
+        Err(_) => Vec::new(),
+    };
+    let mut sheets = Vec::new();
+    for i in 0..zip.len() {
+        let name = zip
+            .by_index_raw(i)
+            .map_err(|e| e.to_string())?
+            .name()
+            .to_string();
+        if let Some(number) = name
+            .strip_prefix("xl/worksheets/sheet")
+            .and_then(|s| s.strip_suffix(".xml"))
+            .and_then(|s| s.parse::<usize>().ok())
+        {
+            sheets.push((number, name));
+        }
+    }
+    sheets.sort_by_key(|(number, _)| *number);
+    let mut out = String::new();
+    for (number, name) in sheets {
+        let xml = entry(&mut zip, &name)?;
+        let rows = worksheet(&xml, &strings)?;
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        out.push_str(&format!("## Sheet {number}\n\n{}", markdown_table(&rows)));
+    }
+    Ok(out.trim_end().to_string())
+}
+
+fn odt(data: &[u8]) -> Result<String, String> {
+    let mut zip = archive(data)?;
+    let xml = entry(&mut zip, "content.xml")?;
+    let mut reader = Reader::from_reader(xml.as_slice());
+    let mut buf = Vec::new();
+    let (mut paragraph, mut out, mut active) = (String::new(), String::new(), false);
+    loop {
+        match reader
+            .read_event_into(&mut buf)
+            .map_err(|e| e.to_string())?
+        {
+            Event::Start(tag)
+                if matches!(tag.name().as_ref().as_bytes(), b"text:p" | b"text:h") =>
+            {
+                active = true
+            }
+            Event::Text(value) if active => paragraph.push_str(&text(value.as_ref())),
+            Event::End(tag) if matches!(tag.name().as_ref().as_bytes(), b"text:p" | b"text:h") => {
+                if !paragraph.trim().is_empty() {
+                    if tag.name().as_ref().as_bytes() == b"text:h" {
+                        out.push_str("## ");
+                    }
+                    out.push_str(paragraph.trim());
+                    out.push_str("\n\n");
+                }
+                paragraph.clear();
+                active = false;
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(out.trim_end().to_string())
+}
+
+fn ods(data: &[u8]) -> Result<String, String> {
+    let mut zip = archive(data)?;
+    let xml = entry(&mut zip, "content.xml")?;
+    let mut reader = Reader::from_reader(xml.as_slice());
+    let mut buf = Vec::new();
+    let (mut out, mut sheet_name, mut rows, mut row, mut cell) = (
+        String::new(),
+        String::new(),
+        Vec::<Vec<String>>::new(),
+        Vec::new(),
+        String::new(),
+    );
+    let (mut in_cell, mut in_text) = (false, false);
+    loop {
+        match reader
+            .read_event_into(&mut buf)
+            .map_err(|e| e.to_string())?
+        {
+            Event::Start(tag) if tag.name().as_ref().as_bytes() == b"table:table" => {
+                sheet_name = attr(&tag, b"table:name").unwrap_or_else(|| "Sheet".into());
+                rows.clear();
+            }
+            Event::Start(tag) if tag.name().as_ref().as_bytes() == b"table:table-row" => {
+                row.clear();
+            }
+            Event::Start(tag) if tag.name().as_ref().as_bytes() == b"table:table-cell" => {
+                in_cell = true;
+                cell = odf_cell_value(&tag);
+            }
+            Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"table:table-cell" => {
+                let repeat = odf_repeat(&tag);
+                let value = odf_cell_value(&tag);
+                row.extend(std::iter::repeat_n(value, repeat));
+            }
+            Event::Start(tag) if in_cell && tag.name().as_ref().as_bytes() == b"text:p" => {
+                in_text = true
+            }
+            Event::Text(value) if in_cell && in_text => cell.push_str(&text(value.as_ref())),
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"text:p" => {
+                in_text = false;
+                if !cell.ends_with(' ') {
+                    cell.push(' ');
+                }
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"table:table-cell" => {
+                row.push(cell.trim().to_string());
+                cell.clear();
+                in_cell = false;
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"table:table-row" => {
+                while row.last().is_some_and(String::is_empty) {
+                    row.pop();
+                }
+                if !row.is_empty() {
+                    rows.push(std::mem::take(&mut row));
+                }
+                // Empty repeated rows have no visible Markdown cells; do not
+                // expand a potentially huge blank grid.
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"table:table" => {
+                if !out.is_empty() {
+                    out.push_str("\n\n");
+                }
+                out.push_str(&format!(
+                    "## {}\n\n{}",
+                    sheet_name.replace('\n', " "),
+                    markdown_table(&rows)
+                ));
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(out.trim_end().to_string())
+}
+
+fn odf_repeat(tag: &BytesStart<'_>) -> usize {
+    attr(tag, b"table:number-columns-repeated")
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(1)
+        .min(16_384)
+}
+
+fn odf_cell_value(tag: &BytesStart<'_>) -> String {
+    for key in [
+        b"office:string-value".as_slice(),
+        b"office:value",
+        b"office:date-value",
+        b"office:time-value",
+        b"office:boolean-value",
+    ] {
+        if let Some(value) = attr(tag, key) {
+            return value;
+        }
+    }
+    String::new()
+}
+
+fn epub(data: &[u8]) -> Result<String, String> {
+    let mut zip = archive(data)?;
+    let mut chapters = Vec::new();
+    for i in 0..zip.len() {
+        let name = zip
+            .by_index_raw(i)
+            .map_err(|e| e.to_string())?
+            .name()
+            .to_string();
+        if name.ends_with(".xhtml") || name.ends_with(".html") {
+            chapters.push(name);
+        }
+    }
+    chapters.sort();
+    let mut out = String::new();
+    for name in chapters {
+        let html = String::from_utf8_lossy(&entry(&mut zip, &name)?).into_owned();
+        let blocks = crate::to_blocks(&html, &format!("epub:///{name}"));
+        let chapter = crate::render(&blocks, None, 1).0;
+        if !chapter.trim().is_empty() {
+            if !out.is_empty() {
+                out.push_str("\n\n");
+            }
+            out.push_str(chapter.trim());
+        }
+    }
+    Ok(out)
+}
+
+fn calamine_spreadsheet(extension: &str, data: &[u8]) -> Result<String, String> {
+    let sheets = match extension {
+        "xls" => calamine::Xls::new(Cursor::new(data))
+            .map_err(|e| e.to_string())?
+            .worksheets(),
+        "xlsb" => calamine::Xlsb::new(Cursor::new(data))
+            .map_err(|e| e.to_string())?
+            .worksheets(),
+        "ods" => calamine::Ods::new(Cursor::new(data))
+            .map_err(|e| e.to_string())?
+            .worksheets(),
+        _ => return Err(format!("calamine does not handle {extension}")),
+    };
+    let mut out = String::new();
+    for (name, range) in sheets {
+        let rows: Vec<Vec<String>> = range
+            .rows()
+            .map(|row| row.iter().map(ToString::to_string).collect())
+            .collect();
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        out.push_str(&format!(
+            "## {}\n\n{}",
+            name.replace('\n', " "),
+            markdown_table(&rows)
+        ));
+    }
+    Ok(out.trim_end().to_string())
+}
+
+// Binary SpreadsheetML's framed records. This reader covers cached scalar
+// cells and shared strings; formulas and style formatting are not reconstructed.
+fn bin_record<'a>(data: &'a [u8], pos: &mut usize) -> Result<Option<(u16, &'a [u8])>, String> {
+    if *pos == data.len() {
+        return Ok(None);
+    }
+    let first = *data.get(*pos).ok_or("truncated XLSB record type")?;
+    *pos += 1;
+    let kind = if first & 0x80 != 0 {
+        let second = *data.get(*pos).ok_or("truncated XLSB record type")?;
+        *pos += 1;
+        u16::from(first & 0x7f) | (u16::from(second & 0x7f) << 7)
+    } else {
+        u16::from(first)
+    };
+    let mut size = 0usize;
+    for shift in (0..28).step_by(7) {
+        let byte = *data.get(*pos).ok_or("truncated XLSB record size")?;
+        *pos += 1;
+        size |= usize::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            break;
+        }
+        if shift == 21 {
+            return Err("oversized XLSB record header".into());
+        }
+    }
+    let end = pos
+        .checked_add(size)
+        .filter(|end| *end <= data.len())
+        .ok_or("XLSB record exceeds part")?;
+    let payload = &data[*pos..end];
+    *pos = end;
+    Ok(Some((kind, payload)))
+}
+
+fn bin_u32(data: &[u8], offset: usize) -> Result<u32, String> {
+    let bytes: [u8; 4] = data
+        .get(offset..offset + 4)
+        .ok_or("truncated XLSB u32")?
+        .try_into()
+        .map_err(|_| "truncated XLSB u32")?;
+    Ok(u32::from_le_bytes(bytes))
+}
+
+fn bin_wide(data: &[u8], offset: usize) -> Result<(String, usize), String> {
+    let count = bin_u32(data, offset)? as usize;
+    let size = count.checked_mul(2).ok_or("oversized XLSB string")?;
+    let end = offset
+        .checked_add(4)
+        .and_then(|v| v.checked_add(size))
+        .ok_or("oversized XLSB string")?;
+    let bytes = data.get(offset + 4..end).ok_or("truncated XLSB string")?;
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|v| u16::from_le_bytes([v[0], v[1]]))
+        .collect();
+    Ok((String::from_utf16_lossy(&units), end))
+}
+
+fn xlsb(data: &[u8]) -> Result<String, String> {
+    let mut zip = archive(data)?;
+    let mut names = Vec::new();
+    if let Ok(workbook) = entry(&mut zip, "xl/workbook.bin") {
+        let mut pos = 0;
+        while let Some((kind, payload)) = bin_record(&workbook, &mut pos)? {
+            if kind == 156 {
+                let (_, next) = bin_wide(payload, 8)?;
+                let (name, _) = bin_wide(payload, next)?;
+                names.push(name);
+            }
+        }
+    }
+    let mut shared = Vec::new();
+    if let Ok(strings) = entry(&mut zip, "xl/sharedStrings.bin") {
+        let mut pos = 0;
+        while let Some((kind, payload)) = bin_record(&strings, &mut pos)? {
+            if kind == 19 {
+                shared.push(bin_wide(payload, 1)?.0);
+            }
+        }
+    }
+    let mut sheet_parts = Vec::new();
+    for index in 0..zip.len() {
+        let name = zip
+            .by_index_raw(index)
+            .map_err(|e| e.to_string())?
+            .name()
+            .to_string();
+        if let Some(number) = name
+            .strip_prefix("xl/worksheets/sheet")
+            .and_then(|s| s.strip_suffix(".bin"))
+            .and_then(|s| s.parse::<usize>().ok())
+        {
+            sheet_parts.push((number, name));
+        }
+    }
+    sheet_parts.sort_by_key(|(number, _)| *number);
+    let mut out = String::new();
+    for (number, name) in sheet_parts {
+        let bytes = entry(&mut zip, &name)?;
+        let mut pos = 0;
+        let mut current_row = None;
+        let mut row = Vec::new();
+        let mut rows = Vec::new();
+        while let Some((kind, payload)) = bin_record(&bytes, &mut pos)? {
+            if kind == 0 {
+                if current_row.is_some() {
+                    rows.push(std::mem::take(&mut row));
+                }
+                current_row = Some(bin_u32(payload, 0)?);
+            } else if (2..=11).contains(&kind) && current_row.is_some() {
+                let col = bin_u32(payload, 0)? as usize;
+                if col >= 16_384 {
+                    continue;
+                }
+                let value = match kind {
+                    2 if payload.len() >= 12 => {
+                        let rk = bin_u32(payload, 8)?;
+                        let value = if rk & 2 != 0 {
+                            ((rk as i32) >> 2) as f64
+                        } else {
+                            f64::from_bits(u64::from(rk & !3) << 32)
+                        };
+                        (if rk & 1 != 0 { value / 100.0 } else { value }).to_string()
+                    }
+                    4 | 10 => match payload.get(8) {
+                        Some(0) => "FALSE".into(),
+                        Some(1) => "TRUE".into(),
+                        _ => String::new(),
+                    },
+                    5 | 9 if payload.len() >= 16 => {
+                        let value = f64::from_le_bytes(
+                            payload[8..16].try_into().map_err(|_| "bad XLSB f64")?,
+                        );
+                        value.to_string()
+                    }
+                    6 | 8 => bin_wide(payload, 8)?.0,
+                    7 => shared
+                        .get(bin_u32(payload, 8)? as usize)
+                        .cloned()
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
+                if row.len() <= col {
+                    row.resize(col + 1, String::new());
+                }
+                row[col] = value;
+            }
+        }
+        if current_row.is_some() {
+            rows.push(row);
+        }
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        let title = names
+            .get(number.saturating_sub(1))
+            .cloned()
+            .unwrap_or_else(|| format!("Sheet {number}"));
+        out.push_str(&format!("## {title}\n\n{}", markdown_table(&rows)));
+    }
+    Ok(out.trim_end().to_string())
+}
+
+fn rtf(data: &[u8]) -> Result<String, String> {
+    if !data.starts_with(b"{\\rtf") {
+        return Err("invalid RTF header".into());
+    }
+    let mut out = String::new();
+    let mut hidden = false;
+    let mut stack = Vec::new();
+    let mut i = 0usize;
+    while i < data.len() {
+        match data[i] {
+            b'{' => {
+                stack.push(hidden);
+                i += 1;
+            }
+            b'}' => {
+                hidden = stack.pop().ok_or("unbalanced RTF group")?;
+                i += 1;
+            }
+            b'\\' => {
+                i += 1;
+                let Some(&next) = data.get(i) else {
+                    break;
+                };
+                if matches!(next, b'\\' | b'{' | b'}') {
+                    if !hidden {
+                        out.push(next as char);
+                    }
+                    i += 1;
+                } else if next == b'\'' {
+                    let hex = data.get(i + 1..i + 3).ok_or("truncated RTF hex escape")?;
+                    let hex = std::str::from_utf8(hex).map_err(|e| e.to_string())?;
+                    let byte = u8::from_str_radix(hex, 16).map_err(|e| e.to_string())?;
+                    if !hidden {
+                        out.push_str(&encoding_rs::WINDOWS_1252.decode(&[byte]).0);
+                    }
+                    i += 3;
+                } else if next == b'*' {
+                    hidden = true;
+                    i += 1;
+                } else if next.is_ascii_alphabetic() {
+                    let start = i;
+                    while data.get(i).is_some_and(u8::is_ascii_alphabetic) {
+                        i += 1;
+                    }
+                    let word = &data[start..i];
+                    let number_start = i;
+                    if data.get(i) == Some(&b'-') {
+                        i += 1;
+                    }
+                    while data.get(i).is_some_and(u8::is_ascii_digit) {
+                        i += 1;
+                    }
+                    let number = std::str::from_utf8(&data[number_start..i])
+                        .ok()
+                        .and_then(|s| s.parse::<i32>().ok());
+                    if data.get(i) == Some(&b' ') {
+                        i += 1;
+                    }
+                    match word {
+                        b"bin" => {
+                            let count = number.ok_or("RTF bin length missing")?;
+                            let count =
+                                usize::try_from(count).map_err(|_| "negative RTF bin length")?;
+                            i = i
+                                .checked_add(count)
+                                .filter(|end| *end <= data.len())
+                                .ok_or("truncated RTF binary run")?;
+                        }
+                        b"fonttbl" | b"colortbl" | b"stylesheet" | b"pict" | b"object"
+                        | b"info" => hidden = true,
+                        b"par" | b"line" if !hidden => out.push_str("\n\n"),
+                        b"tab" if !hidden => out.push('\t'),
+                        b"u" if !hidden => {
+                            if let Some(value) = number {
+                                let codepoint = (value as i16 as u16) as u32;
+                                if let Some(ch) = char::from_u32(codepoint) {
+                                    out.push(ch);
+                                }
+                            }
+                            if data.get(i) == Some(&b'?') {
+                                i += 1;
+                            }
+                        }
+                        _ => {}
+                    }
+                } else {
+                    if !hidden && next == b'~' {
+                        out.push(' ');
+                    }
+                    i += 1;
+                }
+            }
+            b'\r' | b'\n' => i += 1,
+            byte => {
+                if !hidden {
+                    out.push(byte as char);
+                }
+                i += 1;
+            }
+        }
+    }
+    if !stack.is_empty() {
+        return Err("unclosed RTF group".into());
+    }
+    Ok(out.trim().to_string())
+}
+
+/// Convert an in-memory document to Markdown. Unsupported extensions return an
+/// error rather than silently interpreting binary Office bytes as text.
+pub fn convert_bytes(extension: &str, data: &[u8]) -> Result<String, String> {
+    match extension.to_ascii_lowercase().as_str() {
+        "docx" | "docm" => docx(data),
+        "pptx" => pptx(data),
+        "xlsx" | "xlsm" => xlsx(data),
+        "odt" | "odp" => odt(data),
+        "ods" => ods(data),
+        "xls" => calamine_spreadsheet(extension, data),
+        "xlsb" => xlsb(data),
+        "epub" => epub(data),
+        "rtf" => rtf(data),
+        "csv" => {
+            let decoded = decode_csv(data)?;
+            csv_rows(&decoded, csv_delimiter(&decoded)).map(|rows| markdown_table(&rows))
+        }
+        "txt" | "md" | "markdown" => Ok(String::from_utf8_lossy(data).into_owned()),
+        other => Err(format!("unsupported document extension: {other}")),
+    }
+}
+
+pub fn convert_path(path: &std::path::Path) -> Result<String, String> {
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .ok_or("missing document extension")?;
+    let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    convert_bytes(extension, &data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn package(entries: &[(&str, &str)]) -> Vec<u8> {
+        let cursor = Cursor::new(Vec::new());
+        let mut writer = zip::ZipWriter::new(cursor);
+        for (name, value) in entries {
+            writer
+                .start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(value.as_bytes()).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn csv_quotes_and_tables() {
+        assert_eq!(
+            csv_rows("name,value\n\"a,b\",2\n", ',').unwrap(),
+            vec![vec!["name", "value"], vec!["a,b", "2"]]
+        );
+        assert!(convert_bytes("csv", b"name,value\na,2\n")
+            .unwrap()
+            .contains("| name | value |"));
+        assert!(convert_bytes("csv", b"name;value\na;2\n")
+            .unwrap()
+            .contains("| name | value |"));
+        let utf16: Vec<u8> = [0xff, 0xfe]
+            .into_iter()
+            .chain(
+                "name,value\na,2\n"
+                    .encode_utf16()
+                    .flat_map(u16::to_le_bytes),
+            )
+            .collect();
+        assert!(convert_bytes("csv", &utf16)
+            .unwrap()
+            .contains("| name | value |"));
+    }
+
+    #[test]
+    fn spreadsheet_cells_preserve_sparse_columns() {
+        let xml = br#"<worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="C1"><v>42</v></c></row></sheetData></worksheet>"#;
+        assert_eq!(
+            worksheet(xml, &["hello".into()]).unwrap(),
+            vec![vec!["hello", "", "42"]]
+        );
+    }
+
+    #[test]
+    fn office_packages_convert_through_public_api() {
+        let doc = package(&[("word/document.xml", "<w:document><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Report</w:t></w:r></w:p><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:document>")]);
+        assert_eq!(convert_bytes("docx", &doc).unwrap(), "# Report\n\nBody");
+        let relocated = package(&[("_rels/.rels", "<Relationships><Relationship Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"content/main.xml\"/></Relationships>"),
+            ("content/main.xml", "<w:document><w:p><w:t>Moved</w:t></w:p></w:document>")]);
+        assert_eq!(convert_bytes("docx", &relocated).unwrap(), "Moved");
+        let slide = package(&[(
+            "ppt/slides/slide1.xml",
+            "<p:sld><a:p><a:t>Launch</a:t></a:p></p:sld>",
+        )]);
+        assert!(convert_bytes("pptx", &slide).unwrap().contains("Launch"));
+        let book = package(&[("xl/sharedStrings.xml", "<sst><si><t>Name</t></si></sst>"),
+            ("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>42</v></c></row></sheetData></worksheet>")]);
+        assert!(convert_bytes("xlsx", &book)
+            .unwrap()
+            .contains("| Name | 42 |"));
+        let odf = package(&[(
+            "content.xml",
+            "<office:document><text:h>Title</text:h><text:p>Body</text:p></office:document>",
+        )]);
+        assert_eq!(convert_bytes("odt", &odf).unwrap(), "## Title\n\nBody");
+        let sheet = package(&[("content.xml", "<office:document><table:table table:name=\"Data\"><table:table-row><table:table-cell office:value=\"42\"/></table:table-row></table:table></office:document>")]);
+        assert!(convert_bytes("ods", &sheet).unwrap().contains("| 42 |"));
+    }
+
+    #[test]
+    fn binary_format_failure_is_explicit() {
+        assert!(convert_bytes("xlsb", b"binary").is_err());
+    }
+
+    #[test]
+    fn rtf_text_and_metadata_groups() {
+        let source = br"{\rtf1{\fonttbl{\f0 Hidden;}}Hello\par world \'e9}";
+        assert_eq!(convert_bytes("rtf", source).unwrap(), "Hello\n\nworld é");
+    }
+}

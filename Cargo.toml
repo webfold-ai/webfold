@@ -18,6 +18,7 @@ native = [
     "dep:tokio", "dep:futures-util",
     "dep:serde", "dep:serde_json", "dep:uuid", "dep:tokio-tungstenite", "dep:transport",
     "dep:rustls", "dep:tokio-rustls", "dep:rustls-pki-types", "dep:rustls-native-certs",
+    "dep:zip", "dep:quick-xml", "dep:calamine", "dep:encoding_rs",
 ]
 
 [[bin]]
@@ -54,6 +55,10 @@ ruler = { git = "https://github.com/Ptyktos/ruler" }
 # `branch`, and it's an external dependency this repo can't edit, so this line and transport's
 # match its shape instead).
 hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git" }
+zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
+quick-xml = { version = "0.42", optional = true }
+calamine = { path = "../calamine-apeiron", optional = true }
+encoding_rs = { version = "0.8", optional = true }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
 # header set and the curl proxy shell-out are the only bespoke pieces left. Previously
@@ -120,6 +125,12 @@ rustls-native-certs = { version = "0.8", optional = true }
 # predates it. Patch to the local apeiron dev checkout (3799577) which exports it.
 [patch."https://gitlab.tas.twn.network/lucas/apeiron.git"]
 apeiron = { path = "/home/ctown/orca/apeiron" }
+
+# Local Apeiron → HashTrinity → Webfold development path. This also prevents
+# the branch-qualified and unqualified Git SourceIds in transcode/transport from
+# producing incompatible Table types in one Webfold process.
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
+hashtrinity = { path = "../hashtrinity/hashtrinity" }
 
 [dev-dependencies]
 # examples/verdict_escalation.rs only — the real computer-use decision loop
