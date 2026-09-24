@@ -1156,17 +1156,20 @@ impl DocumentCache {
         let key = pack_key(hash, format);
 
         if format.is_streaming() {
-            if self.lifted.get(&key).is_some() {
+            if let Some(arc) = self.lifted.get(&key) {
+                // Hot path: single Table::get (no .is_some() + .expect() double-lookup)
+                // and no Arc::clone — the render takes &LiftedDoc, deref the Arc once.
                 self.hits += 1;
-                let doc = self.lifted.get(&key).expect("just checked").clone();
-                render_streaming(&doc, out)
+                render_streaming(arc.as_ref(), out)
             } else {
                 self.misses += 1;
-                let doc = Arc::new(lift(format, data)?);
-                self.lifted.put(key, doc.clone());
-                render_streaming(&doc, out)
+                let arc = Arc::new(lift(format, data)?);
+                self.lifted.put(key, arc.clone());
+                render_streaming(arc.as_ref(), out)
             }
         } else if let Some(cached) = self.rendered.get(&key) {
+            // Non-streaming cache hit: single Table::get, no Arc::clone (we borrow the
+            // bytes directly out of the cached Arc<String>).
             self.hits += 1;
             out.write_all(cached.as_bytes())
                 .map_err(|e| e.to_string())
