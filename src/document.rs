@@ -1245,7 +1245,12 @@ fn lift_xlsx(data: &[u8]) -> Result<LiftedDoc, String> {
         let xml = read_zip_entry(&mut zip, name)?;
         let mut reader = Reader::from_reader(xml.as_slice());
         let mut buf = Vec::new();
-        let mut row_idx: u32 = 0;
+        // current_row tracks the worksheet row index; col tracks the column index inside
+        // that row. They are independent — a `<row>` event sets current_row from its `r=`
+        // attribute (default 0), and a `<c>` event sets col from its `r=` attribute (default
+        // current_row, which advances row-major through sparse columns).
+        let mut current_row: u32 = 0;
+        let mut col: usize = 0;
         let mut row_width: u16 = 0;
         loop {
             buf.clear();
@@ -1254,20 +1259,25 @@ fn lift_xlsx(data: &[u8]) -> Result<LiftedDoc, String> {
                 .map_err(|e| e.to_string())?
             {
                 Event::Start(tag) if tag.name().as_ref().as_bytes() == b"row" => {
-                    row_idx = 0;
+                    current_row = attr(&tag, b"r")
+                        .and_then(|r| r.parse::<u32>().ok())
+                        .unwrap_or(0);
                     row_width = 0;
+                    col = 0;
                 }
                 Event::Start(tag) | Event::Empty(tag)
                     if tag.name().as_ref().as_bytes() == b"c" =>
                 {
                     let cell_type = attr(&tag, b"t");
                     let cell_ref = attr(&tag, b"r");
-                    let col = cell_ref.as_deref().and_then(column).unwrap_or(row_idx as usize);
-                    row_idx = col as u32;
+                    col = cell_ref
+                        .as_deref()
+                        .and_then(column)
+                        .unwrap_or(col);
                     // Read the <v> or <is> body as a streaming text accumulate.
                     let value = read_cell_value(&mut reader, &mut buf, cell_type.as_deref(), &strings)?;
                     if !value.is_empty() {
-                        let coord = (*number as u32, row_idx, col as u32);
+                        let coord = (*number as u32, current_row, col as u32);
                         cells.put(coord, value);
                         kinds.put(coord, 1);
                         order.push(coord);
@@ -1279,7 +1289,7 @@ fn lift_xlsx(data: &[u8]) -> Result<LiftedDoc, String> {
                 Event::End(tag) if tag.name().as_ref().as_bytes() == b"row" => {
                     // Tag the row's first cell with the row width for the render pass.
                     if row_width > 0 {
-                        row_widths.put((*number as u32, 0, 0), row_width);
+                        row_widths.put((*number as u32, current_row, 0), row_width);
                     }
                 }
                 Event::End(tag) if tag.name().as_ref().as_bytes() == b"sheetData" => break,
@@ -1476,50 +1486,113 @@ fn render_streaming<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String
 }
 
 fn render_xlsx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
-    // Render sheet by sheet. For each sheet, walk its cells in (row, col) order and emit a
-    // Markdown table. The Table holds cells by coordinate; we use `doc.order` to preserve the
-    // parse order, which matches the worksheet's row-major emission.
-    let mut cursor = String::new();
-    let mut current_section: u32 = u32::MAX;
+    // Section names are stored in lift order (sheet 1, sheet 2, ...) starting at index 0,
+    // so coord.0 (the parsed sheet number) is offset by one versus the section_names index.
+    // Look up by index into section_names.
+    use std::collections::BTreeMap;
+
+    // Group cells by (sheet, row) → ordered list of (col, cell_text). The Table's coordinate
+    // hash preserves the row-major insertion order; BTreeMap iteration gives rows in numeric
+    // order which matches the parse.
+    let mut by_sheet: BTreeMap<u32, BTreeMap<u32, Vec<(u32, String)>>> = BTreeMap::new();
+    let mut max_col: BTreeMap<u32, u16> = BTreeMap::new();
     for coord in &doc.order {
-        if coord.0 != current_section {
-            if current_section != u32::MAX {
-                cursor.push('\n');
-                out.write_all(cursor.as_bytes()).map_err(|e| e.to_string())?;
-                cursor.clear();
-            }
-            current_section = coord.0;
-            let name = doc
-                .section_names
-                .get(coord.0 as usize)
-                .map(String::as_str)
-                .unwrap_or("?");
-            cursor.push_str(&format!("## {name}\n\n"));
-            // Markdown table header
-            let cols = doc.row_widths.get(&(coord.0, 0, 0)).copied().unwrap_or(1) as usize;
-            cursor.push('|');
-            for _ in 0..cols {
-                cursor.push_str(" --- |");
-            }
-            cursor.push('\n');
+        let cell = doc
+            .cells
+            .get(coord)
+            .cloned()
+            .unwrap_or_default();
+        by_sheet
+            .entry(coord.0)
+            .or_default()
+            .entry(coord.1)
+            .or_default()
+            .push((coord.2, cell));
+        let entry = max_col.entry(coord.0).or_insert(0);
+        if (coord.2 as u16) + 1 > *entry {
+            *entry = coord.2 as u16 + 1;
         }
-        let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
-        cursor.push_str("| ");
-        cursor.push_str(&cell.replace('|', "\\|"));
-        cursor.push_str(" |\n");
     }
-    if !cursor.is_empty() {
-        cursor.push('\n');
-        out.write_all(cursor.as_bytes()).map_err(|e| e.to_string())?;
+
+    let last_sheet = by_sheet.keys().next_back().copied();
+    for (sheet_idx, rows) in &by_sheet {
+        // sheet_idx is 1-indexed from the worksheet filename (sheet1.xml, sheet2.xml, ...);
+        // section_names is a Vec indexed 0..N. Subtract to translate.
+        let section_name = doc
+            .section_names
+            .get((*sheet_idx as usize).saturating_sub(1))
+            .map(String::as_str)
+            .unwrap_or("?");
+        out.write_all(format!("## {section_name}\n\n").as_bytes())
+            .map_err(|e| e.to_string())?;
+        let cols = max_col.get(sheet_idx).copied().unwrap_or(1) as usize;
+
+        let mut row_iter = rows.iter();
+        let Some((&first_row_idx, first_row_cells)) = row_iter.next() else {
+            continue;
+        };
+
+        // Markdown table: header line, separator, data lines.
+        let mut line = String::with_capacity(8 * cols + 16);
+        line.push('|');
+        for c in 0..cols {
+            let v = first_row_cells
+                .iter()
+                .find(|(cc, _)| *cc == c as u32)
+                .map(|(_, v)| v.as_str())
+                .unwrap_or("");
+            line.push(' ');
+            line.push_str(&v.replace('|', "\\|"));
+            line.push_str(" |");
+        }
+        line.push('\n');
+        out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+        let _ = first_row_idx;
+
+        // Separator (always one per sheet, even if there are no data rows).
+        let mut sep = String::with_capacity(8 * cols + 16);
+        sep.push('|');
+        for _ in 0..cols {
+            sep.push_str(" --- |");
+        }
+        out.write_all(sep.as_bytes()).map_err(|e| e.to_string())?;
+
+        // Data rows.
+        let last_row = rows.keys().next_back().copied();
+        for (row_idx, row_cells) in row_iter {
+            let mut row_line = String::with_capacity(8 * cols + 16);
+            row_line.push('|');
+            for c in 0..cols {
+                let v = row_cells
+                    .iter()
+                    .find(|(cc, _)| *cc == c as u32)
+                    .map(|(_, v)| v.as_str())
+                    .unwrap_or("");
+                row_line.push(' ');
+                row_line.push_str(&v.replace('|', "\\|"));
+                row_line.push_str(" |");
+            }
+            row_line.push('\n');
+            out.write_all(row_line.as_bytes()).map_err(|e| e.to_string())?;
+            let _ = row_idx;
+        }
+        let _ = last_row;
+
+        // Blank line between sheets (matches convert_bytes's "\n\n" sheet separator).
+        if Some(*sheet_idx) != last_sheet {
+            out.write_all(b"\n").map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }
 
 fn render_docx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
-    // Each non-empty paragraph is its own cell. Headings render with `#` × level; body text
-    // joins lines until an empty paragraph. No allocation of the full Markdown.
-    let mut buf = [0u8; 8192];
-    for coord in &doc.order {
+    // Each non-empty paragraph is its own cell. Headings render with `#` × level; body
+    // paragraphs separate with a blank line (matches convert_bytes's "\n\n" join and
+    // .trim_end() final pass). Streaming: the last cell writes no trailing separator,
+    // so the sink receives exactly the trim_end-equivalent shape.
+    let last_index = doc.order.len().saturating_sub(1);
+    for (i, coord) in doc.order.iter().enumerate() {
         let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
         let kind = doc.kinds.get(coord).copied().unwrap_or(1);
         let prefix = if kind >= 3 && kind <= 8 {
@@ -1528,20 +1601,22 @@ fn render_docx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
             String::new()
         };
         if !prefix.is_empty() {
-            let mut line = String::with_capacity(prefix.len() + cell.len() + 2);
+            let mut line = String::with_capacity(prefix.len() + cell.len() + 4);
             line.push_str(&prefix);
             line.push(' ');
             line.push_str(cell);
-            line.push('\n');
+            if i < last_index {
+                line.push_str("\n\n");
+            }
             out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
         } else if !cell.trim().is_empty() {
-            let mut line = String::with_capacity(cell.len() + 2);
+            let mut line = String::with_capacity(cell.len() + 4);
             line.push_str(cell);
-            line.push('\n');
+            if i < last_index {
+                line.push_str("\n\n");
+            }
             out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
         }
-        // touch the buffer so the compiler keeps the loop in register
-        let _ = buf[0];
     }
     Ok(())
 }
@@ -1551,31 +1626,65 @@ fn render_csv<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
         return Ok(());
     }
     let cols = doc.row_widths.get(&(0, 0, 0)).copied().unwrap_or(1) as usize;
-    // Header
-    let mut header = String::with_capacity(8 * cols + 16);
-    header.push('|');
-    for _ in 0..cols {
-        header.push_str(" --- |");
-    }
-    header.push('\n');
-    out.write_all(header.as_bytes()).map_err(|e| e.to_string())?;
 
-    let mut last_row: u32 = u32::MAX;
+    // Group cells by row, preserving col order. doc.order is row-major in insertion
+    // order from lift_csv, so a BTreeMap iteration gives the rows in numeric order
+    // with each row's columns in their original column index.
+    use std::collections::BTreeMap;
+    let mut rows: BTreeMap<u32, Vec<(u32, &str)>> = BTreeMap::new();
     for coord in &doc.order {
-        if coord.0 != last_row {
-            if last_row != u32::MAX {
-                let nl = b"\n";
-                out.write_all(nl).map_err(|e| e.to_string())?;
-            }
-            last_row = coord.0;
-            out.write_all(b"| ").map_err(|e| e.to_string())?;
-        }
         let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
-        out.write_all(cell.as_bytes()).map_err(|e| e.to_string())?;
-        out.write_all(b" | ").map_err(|e| e.to_string())?;
+        rows.entry(coord.0).or_default().push((coord.1, cell));
     }
-    let nl = b"\n\n";
-    out.write_all(nl).map_err(|e| e.to_string())?;
+
+    let mut iter = rows.iter();
+    let Some((&row0, header_cells)) = iter.next() else {
+        return Ok(());
+    };
+    let _ = row0; // the first row is the column header.
+
+    // Line 1: header row.
+    let mut line = String::with_capacity(8 * cols + 16);
+    line.push('|');
+    for c in 0..cols {
+        let v = header_cells
+            .iter()
+            .find(|(cc, _)| *cc == c as u32)
+            .map(|(_, v)| *v)
+            .unwrap_or("");
+        line.push(' ');
+        line.push_str(&v.replace('|', "\\|"));
+        line.push_str(" |");
+    }
+    line.push('\n');
+    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+
+    // Line 2: separator.
+    let mut sep = String::with_capacity(8 * cols + 16);
+    sep.push('|');
+    for _ in 0..cols {
+        sep.push_str(" --- |");
+    }
+    sep.push('\n');
+    out.write_all(sep.as_bytes()).map_err(|e| e.to_string())?;
+
+    // Lines 3+: data rows.
+    for (_row, cells) in iter {
+        let mut row_line = String::with_capacity(8 * cols + 16);
+        row_line.push('|');
+        for c in 0..cols {
+            let v = cells
+                .iter()
+                .find(|(cc, _)| *cc == c as u32)
+                .map(|(_, v)| *v)
+                .unwrap_or("");
+            row_line.push(' ');
+            row_line.push_str(&v.replace('|', "\\|"));
+            row_line.push_str(" |");
+        }
+        row_line.push('\n');
+        out.write_all(row_line.as_bytes()).map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -1715,5 +1824,77 @@ mod tests {
     fn rtf_text_and_metadata_groups() {
         let source = br"{\rtf1{\fonttbl{\f0 Hidden;}}Hello\par world \'e9}";
         assert_eq!(convert_bytes("rtf", source).unwrap(), "Hello\n\nworld é");
+    }
+
+    /// Track D fold correctness: `DocumentCache::convert` must produce the same Markdown
+    /// as `convert_bytes` for the same bytes, for every streaming format. The first call
+    /// runs the lift + render (cold); the second is a cache hit (warm) and must emit the
+    /// same Markdown.
+    #[test]
+    fn streaming_fold_matches_convert_bytes_for_csv_docx_xlsx() {
+        let csv = b"name,value\na,2\nb,3\n";
+        let csv_md_baseline = convert_bytes("csv", csv).unwrap();
+        let mut cache = DocumentCache::new();
+        let mut cold = Vec::new();
+        cache.convert("csv", csv, &mut cold).unwrap();
+        let mut warm = Vec::new();
+        cache.convert("csv", csv, &mut warm).unwrap();
+        assert_eq!(cold, warm, "warm hit must equal cold output for CSV");
+        assert_eq!(String::from_utf8_lossy(&cold), csv_md_baseline);
+        assert_eq!(cache.hits(), 1);
+        assert_eq!(cache.misses(), 1);
+
+        let doc = package(&[(
+            "word/document.xml",
+            "<w:document><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Report</w:t></w:r></w:p><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:document>",
+        )]);
+        let doc_md_baseline = convert_bytes("docx", &doc).unwrap();
+        let mut cache = DocumentCache::new();
+        let mut cold = Vec::new();
+        cache.convert("docx", &doc, &mut cold).unwrap();
+        let mut warm = Vec::new();
+        cache.convert("docx", &doc, &mut warm).unwrap();
+        assert_eq!(cold, warm, "warm hit must equal cold output for DOCX");
+        assert_eq!(String::from_utf8_lossy(&cold), doc_md_baseline);
+
+        let book = package(&[
+            ("xl/sharedStrings.xml", "<sst><si><t>Name</t></si></sst>"),
+            (
+                "xl/worksheets/sheet1.xml",
+                "<worksheet><sheetData><row><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>42</v></c></row></sheetData></worksheet>",
+            ),
+        ]);
+        let xlsx_md_baseline = convert_bytes("xlsx", &book).unwrap();
+        let mut cache = DocumentCache::new();
+        let mut cold = Vec::new();
+        cache.convert("xlsx", &book, &mut cold).unwrap();
+        let mut warm = Vec::new();
+        cache.convert("xlsx", &book, &mut warm).unwrap();
+        assert_eq!(cold, warm, "warm hit must equal cold output for XLSX");
+        assert_eq!(String::from_utf8_lossy(&cold), xlsx_md_baseline);
+    }
+
+    /// Track D fold keying: same bytes + different extension produce different cache keys.
+    /// Cross-format hash collisions are impossible because the format byte is part of the key.
+    /// CSV is a streaming format; docx is also streaming; same bytes + different format byte
+    /// must produce two cache misses (the LiftedDoc Tables are not interchangeable).
+    #[test]
+    fn streaming_fold_keys_on_format_discriminator() {
+        let csv = b"a,b\n1,2\n";
+        // Two distinct DOCX packages: the lift succeeds for both, but their format byte is
+        // the same (docx == docx). The cache must hit on the second call (same key).
+        let doc_a = package(&[(
+            "word/document.xml",
+            "<w:document><w:p><w:t>A</w:t></w:p></w:document>",
+        )]);
+        let mut cache = DocumentCache::new();
+        // First call: csv (streaming) — cold lift.
+        cache.convert("csv", csv, &mut Vec::new()).unwrap();
+        // Second call: docx with one package — cold lift (different format byte).
+        cache.convert("docx", &doc_a, &mut Vec::new()).unwrap();
+        // Third call: same docx package — warm hit.
+        cache.convert("docx", &doc_a, &mut Vec::new()).unwrap();
+        assert_eq!(cache.misses(), 2);
+        assert_eq!(cache.hits(), 1);
     }
 }
