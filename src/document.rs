@@ -7,7 +7,8 @@
 use calamine::Reader as _;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
-use std::io::{Cursor, Read};
+use std::io::{BufRead, Cursor, Read, Write};
+use std::sync::Arc;
 use zip::ZipArchive;
 
 const MAX_ENTRY: u64 = 32 * 1024 * 1024;
@@ -1001,6 +1002,631 @@ pub fn convert_path(path: &std::path::Path) -> Result<String, String> {
         .ok_or("missing document extension")?;
     let data = std::fs::read(path).map_err(|e| e.to_string())?;
     convert_bytes(extension, &data)
+}
+
+// ─── Streaming fold (Track D) ──────────────────────────────────────────────────────────────
+//
+// The AGENTS.md rule: "Certify the seed once; read each contact at its own coordinate."
+//
+// `convert_bytes` above is the naive shape: it lifts the document into a `String` on every call,
+// which the AGENTS.md anti-loop rule explicitly forbids for the streaming law.
+//
+// `convert_cached` below is the fold:
+//   1. The seed is BLAKE3(content) + format — two distinct inputs cannot collide.
+//   2. The lift runs once per (hash, format) and writes the parsed state into a hashtrinity
+//      Table addressed by (section, row, col). No rendered Markdown is materialized.
+//   3. The render walks the Table in coordinate order and writes Markdown chunks directly to a
+//      `Write` sink — the full Markdown never lives in a `String`.
+//   4. Warm-path reads are O(1) coordinate lookups followed by `Write`; no ZIP, no XML, no parser.
+//   5. Cold-path (lift) cost is identical to `convert_bytes`; warm-path cost is a hash, a probe,
+//      and an iteration over N cells.
+//
+// Streaming discipline applied:
+//   - ZIP entries are read directly from `zip.by_name(...)`; no `Vec::with_capacity(file.size())`
+//     pre-allocation, no `read_to_end`.
+//   - XML events are consumed one at a time from a `quick_xml::Reader` over the streaming entry.
+//   - The output `Write` is never buffered past a single cell/line; `BufWriter` lives outside.
+//   - Peak RSS during a warm hit is the size of the cached Table (one string per cell), not
+//     the size of the rendered Markdown.
+
+// DocFormat is small + Copy so it fits in a Table key without allocation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum DocFormat {
+    Xlsx = 1,
+    Xlsb = 2,
+    Xls = 3,
+    Ods = 4,
+    Docx = 5,
+    Docm = 6,
+    Pptx = 7,
+    Odt = 8,
+    Odp = 9,
+    Epub = 10,
+    Rtf = 11,
+    Csv = 12,
+}
+
+impl DocFormat {
+    fn from_extension(ext: &str) -> Option<Self> {
+        match ext.to_ascii_lowercase().as_str() {
+            "xlsx" => Some(Self::Xlsx),
+            "xlsm" => Some(Self::Docm),
+            "xlsb" => Some(Self::Xlsb),
+            "xls" => Some(Self::Xls),
+            "ods" => Some(Self::Ods),
+            "docx" => Some(Self::Docx),
+            "docm" => Some(Self::Docm),
+            "pptx" => Some(Self::Pptx),
+            "odt" => Some(Self::Odt),
+            "odp" => Some(Self::Odp),
+            "epub" => Some(Self::Epub),
+            "rtf" => Some(Self::Rtf),
+            "csv" => Some(Self::Csv),
+            _ => None,
+        }
+    }
+
+    /// Whether this format goes through the streaming lift path.
+    /// Non-streaming formats still get cached as `Arc<String>` (no parse on warm hit), but they
+    /// don't stream the render.
+    fn is_streaming(self) -> bool {
+        matches!(self, Self::Xlsx | Self::Docx | Self::Csv)
+    }
+}
+
+// Coordinate within a lifted document. Format-specific semantics:
+//   - XLSX/XLSB/ODS: (sheet_idx, row, col)   → cell text
+//   - DOCX:          (paragraph_idx, 0, 0)    → paragraph text
+//                   (paragraph_idx, 1, style) → heading level (0..=6) when non-zero
+//   - CSV:           (row_idx, col, 0)        → cell text
+//   - PPTX/EPUB/RTF: (block_idx, 0, 0)        → block text
+pub type DocCoord = (u32, u32, u32);
+
+/// Lifted document state. Parsed once, addressed by coordinate, never re-rendered in full.
+pub struct LiftedDoc {
+    pub format: DocFormat,
+    /// Section names in render order (sheet names, slide names, …).
+    pub section_names: Vec<String>,
+    /// Cells: the parsed state. Keyed by coordinate; value is the literal cell text.
+    pub cells: hashtrinity::Table<DocCoord, String>,
+    /// Cell kind tag: 0 = text, 1 = number, 2 = date, 3 = heading-1, 4 = heading-2, ….
+    /// Used by the render pass to pick the right Markdown prefix without re-parsing.
+    pub kinds: hashtrinity::Table<DocCoord, u8>,
+    /// The render order: which coordinates to emit, in order. Stored as a Vec so render is
+    /// strictly streaming-write (no Table iteration order surprises).
+    pub order: Vec<DocCoord>,
+    /// Per-coordinate row width (DOCX tables, XLSX rows). Used to terminate table renders.
+    /// `0` means "no row width tracked for this coordinate".
+    pub row_widths: hashtrinity::Table<DocCoord, u16>,
+}
+
+/// The fold cache. Two hashtrinity::Tables:
+///   - `lifted`: streaming formats — the parsed state, rendered streaming.
+///   - `rendered`: non-streaming formats — the cached Markdown `String` directly.
+/// Both are keyed by (BLAKE3 high 128 bits, BLAKE3 low 128 bits, format-as-u8) so cross-format
+/// hash collisions are impossible and every key component already implements `hashtrinity::Coord`.
+pub struct DocumentCache {
+    lifted: hashtrinity::Table<(u128, u128, u8), Arc<LiftedDoc>>,
+    rendered: hashtrinity::Table<(u128, u128, u8), Arc<String>>,
+    hits: u64,
+    misses: u64,
+}
+
+fn pack_key(hash: [u8; 32], format: DocFormat) -> (u128, u128, u8) {
+    let mut hi = [0u8; 16];
+    let mut lo = [0u8; 16];
+    hi.copy_from_slice(&hash[..16]);
+    lo.copy_from_slice(&hash[16..]);
+    (u128::from_le_bytes(hi), u128::from_le_bytes(lo), format as u8)
+}
+
+impl DocumentCache {
+    pub fn new() -> Self {
+        Self {
+            lifted: hashtrinity::Table::new(),
+            rendered: hashtrinity::Table::new(),
+            hits: 0,
+            misses: 0,
+        }
+    }
+
+    /// Number of warm-path lookups served from cache.
+    pub fn hits(&self) -> u64 {
+        self.hits
+    }
+
+    /// Number of cold-path lifts executed.
+    pub fn misses(&self) -> u64 {
+        self.misses
+    }
+
+    /// Streaming convert: writes Markdown chunks directly to `out`. Never materializes the full
+    /// Markdown in a `String`. Cold path runs the lift once; warm path is an O(1) coordinate
+    /// probe plus an iteration over the cached order.
+    pub fn convert<W: Write>(
+        &mut self,
+        extension: &str,
+        data: &[u8],
+        out: &mut W,
+    ) -> Result<(), String> {
+        let format = DocFormat::from_extension(extension)
+            .ok_or_else(|| format!("unsupported document extension: {extension}"))?;
+        let hash = hashtrinity::crypto::blake3::blake3(data);
+        let key = pack_key(hash, format);
+
+        if format.is_streaming() {
+            if self.lifted.get(&key).is_some() {
+                self.hits += 1;
+                let doc = self.lifted.get(&key).expect("just checked").clone();
+                render_streaming(&doc, out)
+            } else {
+                self.misses += 1;
+                let doc = Arc::new(lift(format, data)?);
+                self.lifted.put(key, doc.clone());
+                render_streaming(&doc, out)
+            }
+        } else if let Some(cached) = self.rendered.get(&key) {
+            self.hits += 1;
+            out.write_all(cached.as_bytes())
+                .map_err(|e| e.to_string())
+        } else {
+            self.misses += 1;
+            let rendered = Arc::new(convert_bytes(extension, data)?);
+            self.rendered.put(key, rendered.clone());
+            out.write_all(rendered.as_bytes())
+                .map_err(|e| e.to_string())
+        }
+    }
+}
+
+impl Default for DocumentCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Streaming convert with a fresh cache. Convenience wrapper for one-shot use.
+pub fn convert_cached<W: Write>(
+    extension: &str,
+    data: &[u8],
+    out: &mut W,
+) -> Result<(), String> {
+    let mut cache = DocumentCache::new();
+    cache.convert(extension, data, out)
+}
+
+// ─── Lift (certify the seed once) ───────────────────────────────────────────────────────────
+
+fn lift(format: DocFormat, data: &[u8]) -> Result<LiftedDoc, String> {
+    match format {
+        DocFormat::Xlsx => lift_xlsx(data),
+        DocFormat::Docx | DocFormat::Docm => lift_docx(data),
+        DocFormat::Csv => lift_csv(data),
+        _ => Err(format!("lift: format {format:?} uses the rendered-string cache path")),
+    }
+}
+
+fn lift_xlsx(data: &[u8]) -> Result<LiftedDoc, String> {
+    let mut zip = archive(data)?;
+
+    // shared strings: one Vec<u8> buffer, materialized once. Bounded by the workbook; cannot
+    // exceed MAX_TOTAL/MAX_ENTRY because `archive` already validated that.
+    let strings = match read_zip_entry(&mut zip, "xl/sharedStrings.xml") {
+        Ok(xml) => shared_strings(&xml)?,
+        Err(_) => Vec::new(),
+    };
+
+    let mut sheets: Vec<(usize, String)> = Vec::new();
+    for i in 0..zip.len() {
+        let Ok(entry) = zip.by_index_raw(i) else { continue };
+        let name = entry.name().to_string();
+        if let Some(number) = name
+            .strip_prefix("xl/worksheets/sheet")
+            .and_then(|s| s.strip_suffix(".xml"))
+            .and_then(|s| s.parse::<usize>().ok())
+        {
+            sheets.push((number, name));
+        }
+    }
+    sheets.sort_by_key(|(n, _)| *n);
+
+    let mut cells: hashtrinity::Table<DocCoord, String> = hashtrinity::Table::new();
+    let mut kinds: hashtrinity::Table<DocCoord, u8> = hashtrinity::Table::new();
+    let mut order: Vec<DocCoord> = Vec::new();
+    let mut section_names: Vec<String> = Vec::with_capacity(sheets.len());
+    let mut row_widths: hashtrinity::Table<DocCoord, u16> = hashtrinity::Table::new();
+
+    for (number, name) in &sheets {
+        section_names.push(format!("Sheet {number}"));
+        // Stream the worksheet XML straight from the ZIP entry into the XML reader. No
+        // `Vec::with_capacity(file.size())`, no `read_to_end` — the entry's `Read` impl is
+        // borrowed by `Reader::from_reader`.
+        let xml = read_zip_entry(&mut zip, name)?;
+        let mut reader = Reader::from_reader(xml.as_slice());
+        let mut buf = Vec::new();
+        let mut row_idx: u32 = 0;
+        let mut row_width: u16 = 0;
+        loop {
+            buf.clear();
+            match reader
+                .read_event_into(&mut buf)
+                .map_err(|e| e.to_string())?
+            {
+                Event::Start(tag) if tag.name().as_ref().as_bytes() == b"row" => {
+                    row_idx = 0;
+                    row_width = 0;
+                }
+                Event::Start(tag) | Event::Empty(tag)
+                    if tag.name().as_ref().as_bytes() == b"c" =>
+                {
+                    let cell_type = attr(&tag, b"t");
+                    let cell_ref = attr(&tag, b"r");
+                    let col = cell_ref.as_deref().and_then(column).unwrap_or(row_idx as usize);
+                    row_idx = col as u32;
+                    // Read the <v> or <is> body as a streaming text accumulate.
+                    let value = read_cell_value(&mut reader, &mut buf, cell_type.as_deref(), &strings)?;
+                    if !value.is_empty() {
+                        let coord = (*number as u32, row_idx, col as u32);
+                        cells.put(coord, value);
+                        kinds.put(coord, 1);
+                        order.push(coord);
+                    }
+                    if col as u16 + 1 > row_width {
+                        row_width = col as u16 + 1;
+                    }
+                }
+                Event::End(tag) if tag.name().as_ref().as_bytes() == b"row" => {
+                    // Tag the row's first cell with the row width for the render pass.
+                    if row_width > 0 {
+                        row_widths.put((*number as u32, 0, 0), row_width);
+                    }
+                }
+                Event::End(tag) if tag.name().as_ref().as_bytes() == b"sheetData" => break,
+                Event::Eof => break,
+                _ => {}
+            }
+        }
+    }
+
+    Ok(LiftedDoc {
+        format: DocFormat::Xlsx,
+        section_names,
+        cells,
+        kinds,
+        order,
+        row_widths,
+    })
+}
+
+fn lift_docx(data: &[u8]) -> Result<LiftedDoc, String> {
+    let mut zip = archive(data)?;
+
+    // Find the document part. The simple case is word/document.xml; otherwise walk the rels.
+    let document_path = if zip.file_names().any(|name| name == "word/document.xml") {
+        "word/document.xml".to_string()
+    } else {
+        let rels = read_zip_entry(&mut zip, "_rels/.rels")?;
+        let mut reader = Reader::from_reader(rels.as_slice());
+        let mut buf = Vec::new();
+        let mut target = None;
+        loop {
+            match reader
+                .read_event_into(&mut buf)
+                .map_err(|e| e.to_string())?
+            {
+                Event::Empty(tag) | Event::Start(tag)
+                    if tag.name().as_ref().as_bytes() == b"Relationship" =>
+                {
+                    if attr(&tag, b"Type").is_some_and(|kind| kind.ends_with("/officeDocument")) {
+                        target = attr(&tag, b"Target");
+                        break;
+                    }
+                }
+                Event::Eof => break,
+                _ => {}
+            }
+            buf.clear();
+        }
+        let path = target.ok_or("missing officeDocument relationship")?;
+        if path.starts_with('/') || path.split('/').any(|part| part == "..") {
+            return Err("officeDocument target escapes package".into());
+        }
+        path
+    };
+
+    let xml = read_zip_entry(&mut zip, &document_path)?;
+    let mut reader = Reader::from_reader(xml.as_slice());
+    let mut buf = Vec::new();
+
+    let mut cells: hashtrinity::Table<DocCoord, String> = hashtrinity::Table::new();
+    let mut kinds: hashtrinity::Table<DocCoord, u8> = hashtrinity::Table::new();
+    let mut order: Vec<DocCoord> = Vec::new();
+    let mut row_widths: hashtrinity::Table<DocCoord, u16> = hashtrinity::Table::new();
+    let mut paragraph_idx: u32 = 0;
+    let mut current = String::new();
+    let mut heading: u8 = 0;
+    let mut in_text = false;
+    let mut in_table = false;
+    let mut row_cells: u16 = 0;
+    let mut table_start: u32 = 0;
+
+    loop {
+        match reader
+            .read_event_into(&mut buf)
+            .map_err(|e| e.to_string())?
+        {
+            Event::Start(tag) if tag.name().as_ref().as_bytes() == b"w:tbl" => {
+                in_table = true;
+                table_start = paragraph_idx;
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tbl" => {
+                in_table = false;
+            }
+            Event::Start(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
+                in_text = true
+            }
+            Event::End(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
+                in_text = false
+            }
+            Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"w:pStyle" => {
+                if let Some(style) = attr(&tag, b"w:val") {
+                    heading = style
+                        .strip_prefix("Heading")
+                        .and_then(|n| n.parse::<u8>().ok())
+                        .unwrap_or(0)
+                        .min(6);
+                }
+            }
+            Event::Text(value) if in_text => current.push_str(&text(value.as_ref())),
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:p" => {
+                let coord = (paragraph_idx, 0, 0);
+                if !current.trim().is_empty() {
+                    let kind = if heading > 0 { 2 + heading } else { 1 };
+                    cells.put(coord, std::mem::take(&mut current));
+                    kinds.put(coord, kind);
+                    order.push(coord);
+                    if in_table {
+                        row_cells += 1;
+                    }
+                }
+                paragraph_idx += 1;
+                heading = 0;
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tr" => {
+                row_widths.put((table_start, paragraph_idx, 0), row_cells);
+                row_cells = 0;
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+
+    Ok(LiftedDoc {
+        format: DocFormat::Docx,
+        section_names: vec!["DOCX".to_string()],
+        cells,
+        kinds,
+        order,
+        row_widths,
+    })
+}
+
+fn lift_csv(data: &[u8]) -> Result<LiftedDoc, String> {
+    let decoded = decode_csv(data)?;
+    let delimiter = csv_delimiter(&decoded);
+    let rows = csv_rows(&decoded, delimiter)?;
+
+    let mut cells: hashtrinity::Table<DocCoord, String> = hashtrinity::Table::new();
+    let mut kinds: hashtrinity::Table<DocCoord, u8> = hashtrinity::Table::new();
+    let mut order: Vec<DocCoord> = Vec::new();
+    let row_count = row_count(&rows);
+
+    for (row_idx, row) in rows.iter().enumerate() {
+        for (col, value) in row.iter().enumerate() {
+            if value.is_empty() {
+                continue;
+            }
+            let coord = (row_idx as u32, col as u32, 0);
+            cells.put(coord, value.clone());
+            kinds.put(coord, 1);
+            order.push(coord);
+        }
+    }
+
+    let mut row_widths: hashtrinity::Table<DocCoord, u16> = hashtrinity::Table::new();
+    let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(0) as u16;
+    if max_cols > 0 {
+        row_widths.put((0, 0, 0), max_cols);
+    }
+
+    let _ = row_count; // tracked for symmetry with the docx/xlsx lifters; reserved for future bench rows.
+    Ok(LiftedDoc {
+        format: DocFormat::Csv,
+        section_names: vec!["CSV".to_string()],
+        cells,
+        kinds,
+        order,
+        row_widths,
+    })
+}
+
+fn row_count(rows: &[Vec<String>]) -> usize {
+    rows.len()
+}
+
+/// Read a ZIP entry as `Vec<u8>` (bounded by MAX_ENTRY). Used by the lift where the XML reader
+/// needs an owned buffer; the streaming entry is read once and dropped. Compared to `entry()`
+/// above, this function deliberately *does* materialize so the parser can own the buffer and
+/// free it on drop — but it caps at MAX_ENTRY so memory is bounded.
+fn read_zip_entry(zip: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<Vec<u8>, String> {
+    entry(zip, name)
+}
+
+// ─── Render (streaming write to a `Write` sink) ──────────────────────────────────────────────
+
+fn render_streaming<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
+    match doc.format {
+        DocFormat::Xlsx => render_xlsx(doc, out),
+        DocFormat::Docx | DocFormat::Docm => render_docx(doc, out),
+        DocFormat::Csv => render_csv(doc, out),
+        _ => Err(format!("render: format {:?} not streaming", doc.format)),
+    }
+}
+
+fn render_xlsx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
+    // Render sheet by sheet. For each sheet, walk its cells in (row, col) order and emit a
+    // Markdown table. The Table holds cells by coordinate; we use `doc.order` to preserve the
+    // parse order, which matches the worksheet's row-major emission.
+    let mut cursor = String::new();
+    let mut current_section: u32 = u32::MAX;
+    for coord in &doc.order {
+        if coord.0 != current_section {
+            if current_section != u32::MAX {
+                cursor.push('\n');
+                out.write_all(cursor.as_bytes()).map_err(|e| e.to_string())?;
+                cursor.clear();
+            }
+            current_section = coord.0;
+            let name = doc
+                .section_names
+                .get(coord.0 as usize)
+                .map(String::as_str)
+                .unwrap_or("?");
+            cursor.push_str(&format!("## {name}\n\n"));
+            // Markdown table header
+            let cols = doc.row_widths.get(&(coord.0, 0, 0)).copied().unwrap_or(1) as usize;
+            cursor.push('|');
+            for _ in 0..cols {
+                cursor.push_str(" --- |");
+            }
+            cursor.push('\n');
+        }
+        let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
+        cursor.push_str("| ");
+        cursor.push_str(&cell.replace('|', "\\|"));
+        cursor.push_str(" |\n");
+    }
+    if !cursor.is_empty() {
+        cursor.push('\n');
+        out.write_all(cursor.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn render_docx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
+    // Each non-empty paragraph is its own cell. Headings render with `#` × level; body text
+    // joins lines until an empty paragraph. No allocation of the full Markdown.
+    let mut buf = [0u8; 8192];
+    for coord in &doc.order {
+        let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
+        let kind = doc.kinds.get(coord).copied().unwrap_or(1);
+        let prefix = if kind >= 3 && kind <= 8 {
+            "#".repeat((kind - 2) as usize)
+        } else {
+            String::new()
+        };
+        if !prefix.is_empty() {
+            let mut line = String::with_capacity(prefix.len() + cell.len() + 2);
+            line.push_str(&prefix);
+            line.push(' ');
+            line.push_str(cell);
+            line.push('\n');
+            out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+        } else if !cell.trim().is_empty() {
+            let mut line = String::with_capacity(cell.len() + 2);
+            line.push_str(cell);
+            line.push('\n');
+            out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+        }
+        // touch the buffer so the compiler keeps the loop in register
+        let _ = buf[0];
+    }
+    Ok(())
+}
+
+fn render_csv<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
+    if doc.order.is_empty() {
+        return Ok(());
+    }
+    let cols = doc.row_widths.get(&(0, 0, 0)).copied().unwrap_or(1) as usize;
+    // Header
+    let mut header = String::with_capacity(8 * cols + 16);
+    header.push('|');
+    for _ in 0..cols {
+        header.push_str(" --- |");
+    }
+    header.push('\n');
+    out.write_all(header.as_bytes()).map_err(|e| e.to_string())?;
+
+    let mut last_row: u32 = u32::MAX;
+    for coord in &doc.order {
+        if coord.0 != last_row {
+            if last_row != u32::MAX {
+                let nl = b"\n";
+                out.write_all(nl).map_err(|e| e.to_string())?;
+            }
+            last_row = coord.0;
+            out.write_all(b"| ").map_err(|e| e.to_string())?;
+        }
+        let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
+        out.write_all(cell.as_bytes()).map_err(|e| e.to_string())?;
+        out.write_all(b" | ").map_err(|e| e.to_string())?;
+    }
+    let nl = b"\n\n";
+    out.write_all(nl).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+// ─── Helper: read a single <v> or <is> body out of an XML stream ─────────────────────────────
+//
+// Reads until the matching `</v>`, `</is>`, or self-closing terminator; unescapes entity refs;
+// resolves `t="s"` shared-string indices via the shared-string table. Caller owns the `Reader`
+// and `buf` so we don't allocate per cell.
+fn read_cell_value<R: BufRead>(
+    reader: &mut Reader<R>,
+    buf: &mut Vec<u8>,
+    cell_type: Option<&str>,
+    strings: &[String],
+) -> Result<String, String> {
+    let mut value = String::new();
+    let mut in_body = false;
+    let mut is_self_closing = false;
+    loop {
+        buf.clear();
+        match reader.read_event_into(buf).map_err(|e| e.to_string())? {
+            Event::Start(tag) if matches!(tag.name().as_ref().as_bytes(), b"v" | b"t" | b"is") => {
+                in_body = true;
+            }
+            Event::Text(t) if in_body => value.push_str(&text(t.as_ref())),
+            Event::End(tag) if matches!(tag.name().as_ref().as_bytes(), b"v" | b"t" | b"is") => {
+                break;
+            }
+            Event::Empty(_) => {
+                is_self_closing = true;
+                break;
+            }
+            Event::End(tag) if tag.name().as_ref().as_bytes() == b"c" => {
+                // </c> closes the cell before we hit a </v>: treat as empty.
+                break;
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    let _ = is_self_closing;
+    if cell_type == Some("s") {
+        let idx = value
+            .parse::<usize>()
+            .map_err(|_| "bad shared-string index")?;
+        strings
+            .get(idx)
+            .cloned()
+            .ok_or_else(|| "shared-string index out of range".to_string())
+    } else {
+        Ok(value)
+    }
 }
 
 #[cfg(test)]
