@@ -64,3 +64,6 @@ leakage, not factual correctness, metadata fidelity or document rendering.
 Search benchmarks use a fixed agent and external provider APIs; an HTML
 conversion result cannot be used as their score. See the benchmark repo's
 separate track status before quoting any cross-product result.
+
+Per-call cost structure and bottlenecks of `document::convert` and the
+streaming fold are in [`PERFORMANCE.md`](PERFORMANCE.md).
