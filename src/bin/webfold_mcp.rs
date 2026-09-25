@@ -111,7 +111,9 @@ fn tools() -> Value {
             "proxy": string_schema(),
             "follow_redirects": { "type": "boolean", "default": true },
             "max_redirects": int_schema(0, 50, 10),
-            "include_html": { "type": "boolean", "default": false }
+            "include_html": { "type": "boolean", "default": false },
+            "fallback_flaresolverr": { "type": "boolean", "default": true },
+            "flaresolverr_timeout_ms": int_schema(1000, 60000, 20000)
         }), &["url"]),
         tool("webfold_harness_fetch", "Policy fetch for harnesses: cache, retry, robots check, rate limit, fallback, confidence.", json!({
             "url": string_schema(),
@@ -584,6 +586,185 @@ fn is_transient_error(err: &str) -> bool {
         || lower.contains("handshake") // some TLS servers fail intermittent; one retry can pass
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// FlareSolverr fallback — kept in sync by hand with `bin/flaresolverr.rs`'s own
+// `looks_like_challenge`: same five markers, same 403/503 gate. Not shared via the lib because
+// it's a five-line heuristic and these are two independent binaries (webfold-mcp shells or calls
+// flaresolverr as a service; it doesn't link against the flaresolverr binary).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Text markers that show up on known Cloudflare/DDoS-Guard interstitials. Marker-only (no
+/// status check) so it can also grade a FlareSolverr *solution* body, which may still be an
+/// interstitial even when FlareSolverr itself answers "ok" at the wire-protocol level.
+fn has_challenge_markers(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    lower.contains("just a moment")
+        || lower.contains("checking your browser")
+        || lower.contains("cf-browser-verification")
+        || lower.contains("cf_chl_opt")
+        || lower.contains("ddos-guard")
+        || lower.contains("attention required! | cloudflare")
+}
+
+/// A *fetch* response is only worth escalating to FlareSolverr when it's shaped like a known
+/// challenge/bot-block: a 403/503 status carrying one of the interstitial markers above. Plain
+/// low-confidence pages (thin content, no markers) never reach FlareSolverr — that's what keeps
+/// ordinary fetches from paying its latency.
+fn looks_like_challenge_response(status: u16, text: &str) -> bool {
+    (status == 403 || status == 503) && has_challenge_markers(text)
+}
+
+/// What FlareSolverr actually solved, once its solution has passed the honesty gate below.
+#[derive(Debug)]
+struct FlareSolverrOutcome {
+    html: String,
+    final_url: String,
+    status: u16,
+}
+
+/// An already-managed FlareSolverr service's endpoint, if `webfold_flaresolverr_start` (or this
+/// module's own auto-start below) already registered one in this process's `services()`.
+fn flaresolverr_endpoint() -> Option<String> {
+    let guard = services().lock().ok()?;
+    guard
+        .iter()
+        .find(|s| s.kind == "flaresolverr")
+        .map(|s| s.endpoint.clone())
+}
+
+/// GET `health_url` with a short bound; true only on a 200. Used both to detect an
+/// externally-started instance already listening on the default port, and to poll a freshly
+/// spawned one until it accepts connections.
+fn flaresolverr_healthy(health_url: &str) -> bool {
+    run_fetch(async {
+        let client = transport::http_client::Client::new();
+        matches!(
+            tokio::time::timeout(Duration::from_millis(700), client.get(health_url).send()).await,
+            Ok(Ok(resp)) if resp.status().as_u16() == 200
+        )
+    })
+}
+
+/// Resolve a FlareSolverr `/v1` endpoint, starting one via the same service lifecycle
+/// `webfold_flaresolverr_start` uses if none is available yet. Reuse order: (1) an instance this
+/// process already manages (any port), (2) an instance already listening on the default port
+/// (started outside this process — e.g. by hand for manual validation), (3) spawn a new one and
+/// wait, bounded, for it to become healthy.
+fn ensure_flaresolverr() -> Result<String, String> {
+    if let Some(endpoint) = flaresolverr_endpoint() {
+        return Ok(endpoint);
+    }
+    let host = "127.0.0.1";
+    let port = "8191";
+    let endpoint = format!("http://{host}:{port}/v1");
+    let health_url = format!("http://{host}:{port}/health");
+    if flaresolverr_healthy(&health_url) {
+        return Ok(endpoint);
+    }
+    spawn_service(
+        "flaresolverr",
+        &endpoint,
+        flaresolverr_bin(),
+        Vec::new(),
+        &[("HOST", host), ("PORT", port), ("PROMETHEUS_ENABLED", "0")],
+    )?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(8);
+    while std::time::Instant::now() < deadline {
+        if flaresolverr_healthy(&health_url) {
+            return Ok(endpoint);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    Err("flaresolverr did not become healthy within 8s of starting".to_string())
+}
+
+/// Call FlareSolverr's `/v1` `request.get` for `url`, bounded by `max_timeout_ms`.
+///
+/// `Ok(None)` means FlareSolverr answered but did NOT solve the challenge — its `solution`
+/// still carries a 403/503 or challenge markers. That is reported as "not solved," never
+/// upgraded to a success: a caller must not claim a challenge was solved when the service's own
+/// solution is itself a challenge/block page. `Err` covers transport/service failures (can't
+/// reach/start the service, malformed response).
+fn flaresolverr_solve(
+    url: &str,
+    max_timeout_ms: u64,
+) -> Result<Option<FlareSolverrOutcome>, String> {
+    let endpoint = ensure_flaresolverr()?;
+    let body = json!({
+        "cmd": "request.get",
+        "url": url,
+        "maxTimeout": max_timeout_ms,
+    })
+    .to_string();
+    let resp_text = run_fetch(async {
+        let client = transport::http_client::Client::new();
+        let resp = tokio::time::timeout(
+            Duration::from_millis(max_timeout_ms.saturating_add(5_000)),
+            client
+                .post(&endpoint)
+                .header(
+                    transport::http_types::header::CONTENT_TYPE,
+                    "application/json",
+                )
+                .body(body.into_bytes())
+                .send(),
+        )
+        .await
+        .map_err(|_| "flaresolverr request timed out".to_string())?
+        .map_err(|e| format!("flaresolverr request failed: {e}"))?;
+        let http_status = resp.status().as_u16();
+        let bytes = resp.bytes().await;
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        if http_status != 200 {
+            return Err(format!(
+                "flaresolverr HTTP {http_status}: {}",
+                preview(&text)
+            ));
+        }
+        Ok(text)
+    })?;
+
+    let parsed: Value = serde_json::from_str(&resp_text)
+        .map_err(|e| format!("flaresolverr: invalid JSON response: {e}"))?;
+    let outer_status = parsed.get("status").and_then(Value::as_str).unwrap_or("");
+    if outer_status != "ok" {
+        let msg = parsed
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown error");
+        return Err(format!("flaresolverr: {msg}"));
+    }
+    let solution = parsed.get("solution").cloned().unwrap_or(Value::Null);
+    let sol_status = solution.get("status").and_then(Value::as_u64).unwrap_or(0) as u16;
+    let html = solution
+        .get("response")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let final_url = solution
+        .get("url")
+        .and_then(Value::as_str)
+        .unwrap_or(url)
+        .to_string();
+
+    // Honesty gate: the /v1 call itself succeeding (outer "status":"ok") says nothing about
+    // whether the CHALLENGE was solved — FlareSolverr still answers "ok" and hands back the
+    // last page it saw even when that page is the unsolved 403/503 interstitial, or a 200 that
+    // still carries challenge markers (Cloudflare serves some Turnstile pages with a 200).
+    if sol_status == 403
+        || sol_status == 503
+        || has_challenge_markers(&html)
+        || html.trim().is_empty()
+    {
+        return Ok(None);
+    }
+    Ok(Some(FlareSolverrOutcome {
+        html,
+        final_url,
+        status: sol_status,
+    }))
+}
+
 // MCP-side `webfold_fetch_json` tool entry: lifts the harness_fetch policy defaults
 // (retry + headless fallback) so the *direct product path* doesn't underperform
 // `webfold_harness_fetch`. The internals (harness_fetch's own retry loop) call
@@ -673,6 +854,17 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
         .get("status")
         .and_then(Value::as_u64)
         .unwrap_or(0) as u16;
+    // Captured before the engine/headless fallback below can overwrite `status`/`markdown` in
+    // `parsed` — the FlareSolverr tier needs to know whether the ORIGINAL response looked like a
+    // recognized challenge, independent of whatever those cheaper tiers did with it afterward.
+    let original_challenge = looks_like_challenge_response(
+        status,
+        &format!(
+            "{} {}",
+            parsed.get("title").and_then(Value::as_str).unwrap_or(""),
+            parsed.get("markdown").and_then(Value::as_str).unwrap_or("")
+        ),
+    );
     if conf < 0.35 && fallback_headless && (status == 200 || status == 0 || status == 403) {
         let url = required(&thin_args, "url")?;
         let proxy = opt_str(&thin_args, "proxy").filter(|p| !p.is_empty());
@@ -795,6 +987,51 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
             "transient_retries": retries,
         });
     }
+
+    // FlareSolverr tier — only reached when the ORIGINAL response was challenge-shaped (403/503
+    // + a known interstitial marker) AND confidence is still low after whatever the engine/
+    // headless tier above managed. Gating on `original_challenge` (not just low confidence) is
+    // what keeps ordinary low-confidence-but-not-blocked fetches from ever paying FlareSolverr's
+    // latency — a ~10s+ browser round trip is only worth it for a recognized bot-block.
+    let fallback_flaresolverr = opt_bool(&thin_args, "fallback_flaresolverr").unwrap_or(true);
+    let conf_after = parsed
+        .get("confidence")
+        .and_then(Value::as_f64)
+        .unwrap_or(conf);
+    if original_challenge && fallback_flaresolverr && conf_after < 0.35 {
+        let url = required(&thin_args, "url")?;
+        let max_timeout_ms = opt_u64(&thin_args, "flaresolverr_timeout_ms")
+            .unwrap_or(20_000)
+            .clamp(1_000, 60_000);
+        let flare_outcome = match flaresolverr_solve(url, max_timeout_ms) {
+            Ok(Some(outcome)) => {
+                let blocks = webfold::to_blocks(&outcome.html, &outcome.final_url);
+                let (markdown, kept, dropped) = webfold::render(&blocks, None, 1);
+                let new_conf = confidence(&markdown, outcome.status);
+                parsed["markdown"] = json!(markdown);
+                parsed["title"] = json!(title_from_html_or_markdown(&outcome.html, &markdown));
+                parsed["status"] = json!(outcome.status);
+                parsed["final_url"] = json!(outcome.final_url);
+                parsed["content_type"] = json!("text/html; render=flaresolverr");
+                parsed["bytes"] = json!(outcome.html.len());
+                parsed["confidence"] = json!(new_conf);
+                parsed["blocks"] = json!({
+                    "total": blocks.len(),
+                    "kept": kept,
+                    "dropped": dropped,
+                    "render": "flaresolverr"
+                });
+                "solved"
+            }
+            Ok(None) => "challenge_not_solved",
+            Err(e) => {
+                parsed["policy"]["flaresolverr_error"] = json!(e);
+                "error"
+            }
+        };
+        parsed["policy"]["flaresolverr"] = json!(flare_outcome);
+    }
+
     text = pack_value("webfold_fetch_json", parsed);
     Ok(text)
 }
@@ -2139,4 +2376,394 @@ fn error(id: Value, code: i64, message: &str) {
         json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
     );
     let _ = io::stdout().flush();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TESTS — FlareSolverr fallback: challenge detection, request/response/error handling against a
+// mocked `/v1` service, and the latency guarantee for ordinary (non-challenge) fetches.
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// Serializes every test that mutates the process-wide `services()` registry (the
+    /// FlareSolverr fallback's service-discovery state). Without this, tests running on
+    /// different threads could register/clear each other's fake service mid-call and produce
+    /// flaky cross-talk — `services()` has no per-test namespacing, by design (it mirrors real
+    /// process-wide service management).
+    static REGISTRY_LOCK: Mutex<()> = Mutex::new(());
+
+    /// Consume whatever the client has sent so far, bounded by a short read timeout (every
+    /// payload in this test module is well under a kilobyte, sent in one write). Closing a
+    /// socket with unread bytes still sitting in its receive buffer makes Linux send RST instead
+    /// of FIN — the client then sees "connection reset by peer" even though the exchange
+    /// actually completed; draining first avoids that.
+    fn drain(stream: &mut std::net::TcpStream) {
+        let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+        let mut buf = [0u8; 4096];
+        loop {
+            match stream.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => continue,
+            }
+        }
+    }
+
+    /// A minimal blocking (non-tokio) HTTP/1.1 mock server: accepts exactly one connection,
+    /// drains its request, and replies with `status_line`/`content_type`/`body`. Blocking rather
+    /// than async so it can run from a plain `#[test]` alongside `flaresolverr_solve`'s own
+    /// `run_fetch` (which blocks on a separate static runtime — nesting two tokio runtimes on
+    /// one thread panics, so this mock deliberately never enters one). Returns the bare
+    /// `http://host:port` origin (no trailing slash).
+    fn spawn_mock_http(status_line: &str, content_type: &str, body: String) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind mock listener");
+        let addr = listener.local_addr().expect("mock listener addr");
+        let status_line = status_line.to_string();
+        let content_type = content_type.to_string();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            drain(&mut stream);
+            let resp = format!(
+                "HTTP/1.1 {status_line}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            let _ = stream.flush();
+        });
+        format!("http://{addr}")
+    }
+
+    /// Registers `endpoint` as a managed `kind: "flaresolverr"` service, matching what
+    /// `webfold_flaresolverr_start` would have produced — this is the "already managed" reuse
+    /// path `ensure_flaresolverr` checks first.
+    fn register_fake_flaresolverr(endpoint: &str) {
+        let child = Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn placeholder child for fake service entry");
+        services().lock().unwrap().push(ManagedService {
+            id: format!("test-flaresolverr-{}", child.id()),
+            kind: "flaresolverr".to_string(),
+            endpoint: endpoint.to_string(),
+            child,
+        });
+    }
+
+    fn clear_flaresolverr_services() {
+        let mut guard = services().lock().unwrap();
+        let mut i = 0;
+        while i < guard.len() {
+            if guard[i].kind == "flaresolverr" {
+                let mut svc = guard.remove(i);
+                let _ = svc.child.kill();
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn has_challenge_markers_matches_known_interstitials() {
+        assert!(has_challenge_markers("<title>Just a moment...</title>"));
+        assert!(has_challenge_markers("served by ddos-guard protection"));
+        assert!(has_challenge_markers(
+            "<title>Attention Required! | Cloudflare</title>"
+        ));
+        assert!(!has_challenge_markers("<h1>Ordinary Article Title</h1>"));
+    }
+
+    #[test]
+    fn looks_like_challenge_response_requires_both_status_and_marker() {
+        assert!(looks_like_challenge_response(
+            403,
+            "Attention Required! | Cloudflare"
+        ));
+        assert!(looks_like_challenge_response(503, "Just a moment..."));
+        assert!(
+            !looks_like_challenge_response(200, "Just a moment..."),
+            "a 200 page isn't a bot-block even if it happens to contain the phrase"
+        );
+        assert!(
+            !looks_like_challenge_response(403, "Forbidden: no access for you"),
+            "a bare 403 without a recognized marker isn't a recognized challenge"
+        );
+    }
+
+    #[test]
+    fn flaresolverr_solve_accepts_a_genuine_solution() {
+        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear_flaresolverr_services();
+
+        let solved_html = "<html><body><h1>Real content once the challenge was actually \
+             solved, with enough alphabetic text to clear the confidence floor for this \
+             fixture used only by this test.</h1></body></html>";
+        let body = json!({
+            "status": "ok",
+            "message": "Challenge solved!",
+            "solution": {
+                "url": "http://example.test/",
+                "status": 200,
+                "headers": {},
+                "response": solved_html,
+                "cookies": [],
+                "userAgent": "test-agent"
+            },
+            "startTimestamp": 0,
+            "endTimestamp": 0,
+            "version": "test"
+        })
+        .to_string();
+        let origin = spawn_mock_http("200 OK", "application/json", body);
+        register_fake_flaresolverr(&format!("{origin}/v1"));
+
+        let result = flaresolverr_solve("http://example.test/", 5_000);
+        clear_flaresolverr_services();
+
+        let outcome = result
+            .expect("solve should not error")
+            .expect("a genuine 200 solution must be accepted");
+        assert_eq!(outcome.status, 200);
+        assert!(outcome.html.contains("Real content"));
+        assert_eq!(outcome.final_url, "http://example.test/");
+    }
+
+    #[test]
+    fn flaresolverr_solve_rejects_when_solution_is_still_a_challenge_403() {
+        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear_flaresolverr_services();
+
+        // A service that gave up still answers "ok" at the wire-protocol level — the honesty
+        // gate lives in inspecting `solution.status`/body, not the outer envelope.
+        let body = json!({
+            "status": "ok",
+            "message": "Challenge solved!",
+            "solution": {
+                "url": "http://example.test/",
+                "status": 403,
+                "headers": {},
+                "response": "<html><title>Attention Required! | Cloudflare</title></html>",
+                "cookies": [],
+                "userAgent": "test-agent"
+            },
+            "startTimestamp": 0,
+            "endTimestamp": 0,
+            "version": "test"
+        })
+        .to_string();
+        let origin = spawn_mock_http("200 OK", "application/json", body);
+        register_fake_flaresolverr(&format!("{origin}/v1"));
+
+        let result = flaresolverr_solve("http://example.test/", 5_000);
+        clear_flaresolverr_services();
+
+        assert!(
+            matches!(result, Ok(None)),
+            "a 403 solution must be reported as unsolved, not fabricated as success: {result:?}"
+        );
+    }
+
+    #[test]
+    fn flaresolverr_solve_rejects_a_200_that_still_carries_challenge_markers() {
+        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear_flaresolverr_services();
+
+        // Some Turnstile pages come back with a 200 status; the marker check is what catches
+        // those when the status alone would look like success.
+        let body = json!({
+            "status": "ok",
+            "message": "Challenge solved!",
+            "solution": {
+                "url": "http://example.test/",
+                "status": 200,
+                "headers": {},
+                "response": "<html><title>Just a moment...</title></html>",
+                "cookies": [],
+                "userAgent": "test-agent"
+            },
+            "startTimestamp": 0,
+            "endTimestamp": 0,
+            "version": "test"
+        })
+        .to_string();
+        let origin = spawn_mock_http("200 OK", "application/json", body);
+        register_fake_flaresolverr(&format!("{origin}/v1"));
+
+        let result = flaresolverr_solve("http://example.test/", 5_000);
+        clear_flaresolverr_services();
+
+        assert!(matches!(result, Ok(None)), "got {result:?}");
+    }
+
+    #[test]
+    fn flaresolverr_solve_errors_when_registered_service_is_unreachable() {
+        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear_flaresolverr_services();
+
+        // A registered endpoint short-circuits `ensure_flaresolverr`'s spawn/health-check path
+        // (see its own doc comment), so this deliberately-unreachable loopback port surfaces a
+        // transport error immediately instead of waiting out an 8s spawn timeout.
+        register_fake_flaresolverr("http://127.0.0.1:1/v1");
+
+        let result = flaresolverr_solve("http://example.test/", 2_000);
+        clear_flaresolverr_services();
+
+        assert!(
+            result.is_err(),
+            "an unreachable service must surface as an error, not a silent non-solve: {result:?}"
+        );
+    }
+
+    #[test]
+    fn ordinary_200_fetch_never_touches_flaresolverr_and_stays_fast() {
+        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear_flaresolverr_services();
+
+        let html = format!(
+            "<html><head><title>Ordinary Page</title></head><body><p>{}</p></body></html>",
+            "This is an ordinary, unblocked page with plenty of real paragraph text so the \
+             native fetch clears the confidence floor on the very first attempt. "
+                .repeat(6)
+        );
+        let origin = spawn_mock_http("200 OK", "text/html", html);
+
+        let url = format!("{origin}/");
+        let args = json!({ "url": url, "timeout_seconds": 5, "retries": 0 });
+
+        let started = std::time::Instant::now();
+        let result = fetch_json_tool(&args).expect("ordinary fetch should succeed");
+        let elapsed = started.elapsed();
+        clear_flaresolverr_services();
+
+        let parsed: Value = serde_json::from_str(&result).expect("valid JSON result");
+        assert!(
+            parsed
+                .get("policy")
+                .and_then(|p| p.get("flaresolverr"))
+                .is_none(),
+            "an ordinary 200 fetch must never reach the flaresolverr tier: {parsed}"
+        );
+        assert!(
+            elapsed < Duration::from_secs(3),
+            "ordinary fetch took {elapsed:?} — looks like it paid flaresolverr-tier latency \
+             (spawn/health-check is bounded at 8s, well above this)"
+        );
+    }
+
+    #[test]
+    fn challenge_response_triggers_flaresolverr_and_returns_solved_content() {
+        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear_flaresolverr_services();
+
+        // Origin: answers with a Cloudflare-shaped 403 interstitial.
+        let block_html = "<html><head><title>Attention Required! | Cloudflare</title></head>\
+             <body>blocked</body></html>";
+        let origin = spawn_mock_http("403 Forbidden", "text/html", block_html.to_string());
+
+        let solved_html = format!(
+            "<html><body><p>{}</p></body></html>",
+            "This is the real article content once flaresolverr actually solved the challenge \
+             on behalf of the caller and returned the underlying page text in full. "
+                .repeat(6)
+        );
+        let flare_body = json!({
+            "status": "ok",
+            "message": "Challenge solved!",
+            "solution": {
+                "url": format!("{origin}/"),
+                "status": 200,
+                "headers": {},
+                "response": solved_html,
+                "cookies": [],
+                "userAgent": "test-agent"
+            },
+            "startTimestamp": 0,
+            "endTimestamp": 0,
+            "version": "test"
+        })
+        .to_string();
+        let flare_origin = spawn_mock_http("200 OK", "application/json", flare_body);
+        register_fake_flaresolverr(&format!("{flare_origin}/v1"));
+
+        let url = format!("{origin}/");
+        let args = json!({
+            "url": url,
+            "timeout_seconds": 5,
+            "retries": 0,
+            "fallback_headless": false
+        });
+        let result = fetch_json_tool(&args).expect("fetch_json_tool should not hard-error");
+        clear_flaresolverr_services();
+
+        let parsed: Value = serde_json::from_str(&result).expect("valid JSON result");
+        assert_eq!(
+            parsed["policy"]["flaresolverr"],
+            json!("solved"),
+            "{parsed}"
+        );
+        assert_eq!(parsed["status"], json!(200));
+        assert!(parsed["markdown"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("real article content"));
+    }
+
+    #[test]
+    fn challenge_not_solved_does_not_claim_success() {
+        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear_flaresolverr_services();
+
+        let block_html = "<html><head><title>Attention Required! | Cloudflare</title></head>\
+             <body>blocked</body></html>";
+        let origin = spawn_mock_http("403 Forbidden", "text/html", block_html.to_string());
+
+        // FlareSolverr itself still reports the challenge unsolved (403 solution).
+        let flare_body = json!({
+            "status": "ok",
+            "message": "Challenge solved!",
+            "solution": {
+                "url": format!("{origin}/"),
+                "status": 403,
+                "headers": {},
+                "response": block_html,
+                "cookies": [],
+                "userAgent": "test-agent"
+            },
+            "startTimestamp": 0,
+            "endTimestamp": 0,
+            "version": "test"
+        })
+        .to_string();
+        let flare_origin = spawn_mock_http("200 OK", "application/json", flare_body);
+        register_fake_flaresolverr(&format!("{flare_origin}/v1"));
+
+        let url = format!("{origin}/");
+        let args = json!({
+            "url": url,
+            "timeout_seconds": 5,
+            "retries": 0,
+            "fallback_headless": false
+        });
+        let result = fetch_json_tool(&args).expect("fetch_json_tool should not hard-error");
+        clear_flaresolverr_services();
+
+        let parsed: Value = serde_json::from_str(&result).expect("valid JSON result");
+        assert_eq!(
+            parsed["policy"]["flaresolverr"],
+            json!("challenge_not_solved"),
+            "{parsed}"
+        );
+        assert_ne!(
+            parsed["status"],
+            json!(200),
+            "must not report success when flaresolverr's own solution is still a 403: {parsed}"
+        );
+    }
 }
