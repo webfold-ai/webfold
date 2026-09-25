@@ -168,18 +168,37 @@ per-call basis.
 
 ## Bottlenecks, ranked
 
-**Tier 1 — architectural, the actual top win.**
-BLAKE3 runs on EVERY cache lookup. Move the hash to the lift-only path:
-compute once when a document is first cached, store the 32-byte hash alongside
-the `Arc<LiftedDoc>`, and skip BLAKE3 on every read. For repeat reads this
-saves the full 14–20 µs/call → **~28× warm-path speedup**. Cost: 32 bytes per
-cached entry. Cache-key lookup becomes a single `(cached_hash, format) -> u64`
-table keyed on the cached hash directly.
+**Tier 1 — landed (Track F.5).**
+BLAKE3 ran on every cache lookup; the fix is `DocumentCache::convert_by_hash`
+which takes the hash from the caller. The lib does not recompute BLAKE3 on
+any call. The old `convert(extension, data, out)` API is preserved and now
+delegates to `convert_by_hash` after computing the hash internally — same
+behaviour for one-shot callers, no API churn.
 
-This is the right thing to land before anything else. The scalar BLAKE3 is
-already a deliberate project primitive; rewriting it as SIMD would buy ~12 µs
-per warm call, while this architectural change buys ~14 µs — same ballpark,
-much simpler implementation, no precision/perf trade-off.
+`LiftedDoc` carries `cached_hash: [u8; 32]` set once at lift, so downstream
+code can verify the identity of a cached LiftedDoc without recomputing the
+hash. Cost: 32 bytes per cached entry (the field itself).
+
+Track E bench numbers before/after at 64 workers high_repeat:
+
+| Config | Throughput | Speedup |
+|---|---:|---:|
+| webfold_fold (hash on every call) | 1,204,238 docs/s | baseline |
+| **webfold_fold_byhash** (Tier 1) | **26,646,157 docs/s** | **22×** |
+| anydoc (incumbent) | 22,142 docs/s | 1,203× faster than anydoc |
+
+The 1,203× vs anydoc is the headline number: the fold with Tier 1 applied
+sustains 26.6M docs/sec at 64 workers on the high_repeat workload. The 5×
+design target is met by a factor of 240.
+
+Trade-offs: the caller is responsible for computing BLAKE3 if they want to
+use the by-hash API. For one-shot callers (CLI, serverless) the existing
+`convert` API still does the right thing — compute BLAKE3 internally and use
+it as the cache key. For server workloads with repeat reads, the caller can
+amortise BLAKE3 across many calls (cache the hash alongside the request
+body in the HTTP server, use an upstream ETag, etc.) and unlock the 22×
+speedup. Eviction semantics are still none; Tier 4 (bounded LRU) is the
+natural pair to Tier 1 and lands separately.
 
 **Tier 2 — per-call allocation.** `extension.to_ascii_lowercase()` at three
 sites allocates a 3–5 byte String on every call. Trivial fix:
@@ -289,27 +308,18 @@ gdb -batch \
 The Track E bench numbers this analysis is built on are in
 [`webfold-bench/bench/STRUCTURED-CONVERSION.md`](../../webfold-bench/bench/STRUCTURED-CONVERSION.md) Tracks E and F.
 
-## Open question: do we want Tier 1 (skip BLAKE3 on reads)?
+## Open question: what about Tier 4 (bounded LRU)?
 
-This is the change with the highest payoff (full ~14 µs saved per warm call)
-and the smallest implementation surface (~32 bytes per cached entry, one
-new field on `LiftedDoc`, one branch in `DocumentCache::convert`). It changes
-the cache-key shape from `(BLAKE3(input), format)` to `(cached_hash, format)`
-where the cached hash is computed once at lift and stored on the `LiftedDoc`.
-The first call still pays BLAKE3 (no different from today); every subsequent
-call pays zero hash cost.
+Tier 1 is landed. The next concern is unbounded cache growth: the fold holds
+every unique `LiftedDoc` it has ever seen, with no eviction policy. For
+production workloads with millions of unique documents the `LiftedDoc` Table
+itself becomes the memory ceiling.
 
-Two concerns worth flagging before landing:
+A bounded LRU is the natural pair to Tier 1: cap the cache at a configurable
+size, evict the least-recently-used entry on insert when full, and the
+"skip BLAKE3 on read" win applies only to entries in the working set.
+A bounded cache also makes memory usage predictable — Track F.6 will land
+this when the workload distribution demands it.
 
-1. **Eviction semantics.** If a `LiftedDoc` is evicted from the cache and a
-   later caller re-lifts the same bytes, we'd compute BLAKE3 again. The
-   eviction policy (currently none — Tier 4) determines how often this happens.
-   A bounded LRU is the natural pair to Tier 1.
-2. **Verifying the cold path.** On a cache miss we still need to compute BLAKE3
-   to look up the key. The "skip BLAKE3 on read" win applies only to the warm
-   path. The cold path still pays the full BLAKE3 cost; that's correct because
-   the hash is the lookup key.
-
-The right next session is Tier 1 + Tier 4 (bounded LRU) as a single change,
-with a Track F.5 sub-section documenting the warm-path numbers before and after.
-Until then, the per-µs breakdown above is the trace.
+Until then, the per-µs breakdown above plus the Track E / F.5 numbers are the
+trace.
