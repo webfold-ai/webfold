@@ -677,17 +677,49 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
         let url = required(&thin_args, "url")?;
         let proxy = opt_str(&thin_args, "proxy").filter(|p| !p.is_empty());
         let mut fallback_outcome = "headless_failed";
-        match headless_markdown(url, true, proxy) {
-            Ok(hmd) if !hmd.trim().is_empty() => {
-                let new_conf = confidence(&hmd, 200);
+        // Engine-based fallback: webfold's own browser engine (`webfold::engine::Engine`)
+        // fetches + builds the DOM tree + extracts `<script>` blocks + lifts each one through
+        // `crate::lift::parse_js` + evaluates on the page's substrate. The post-JS DOM is
+        // reachable via `Engine::page_text`. The previous `headless_markdown` path was
+        // transport + stealth headers only — it never ran JS, so it couldn't render any
+        // page whose content lives in script-driven DOM.
+        let engine_outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut eng = webfold::engine::Engine::new();
+            let pid = eng.new_page(url);
+            // The Engine runs async on its own runtime; bridge via `run_fetch` so we don't
+            // create yet another per-call tokio runtime here.
+            let url_owned = url.to_string();
+            run_fetch(async move {
+                match eng.goto_async(pid, &url_owned).await {
+                    Ok(_) => {
+                        // Pull the post-JS DOM text via the existing query path. `page_text`
+                        // returns the inner_text of the rendered document; for sites where
+                        // scripts mutated the DOM this is what the user sees, not the raw
+                        // HTML the server sent.
+                        let pt = eng.page_text(pid).unwrap_or_default();
+                        let ttl = eng
+                            .query(pid, "title")
+                            .and_then(|s| if s.is_empty() { None } else { Some(s) })
+                            .unwrap_or_else(|| {
+                                pt.lines().find_map(|l| l.strip_prefix("# ").map(str::to_string))
+                                    .unwrap_or_default()
+                            });
+                        Ok::<_, String>((pt, ttl, eng.active_pages()))
+                    }
+                    Err(e) => Err(e),
+                }
+            })
+        }));
+        match engine_outcome {
+            Ok(Ok((post_js_md, ttl, _active_pages))) if !post_js_md.trim().is_empty() => {
+                let new_conf = confidence(&post_js_md, 200);
                 if new_conf > conf {
-                    let bytes = hmd.len();
-                    let title = title_from_html_or_markdown("", &hmd);
-                    let blocks_count = hmd.matches('\n').count() + 1;
-                    parsed["markdown"] = json!(hmd);
-                    parsed["title"] = json!(title);
+                    let bytes = post_js_md.len();
+                    let blocks_count = post_js_md.matches('\n').count() + 1;
+                    parsed["markdown"] = json!(post_js_md);
+                    parsed["title"] = json!(ttl);
                     parsed["status"] = json!(200);
-                    parsed["content_type"] = json!("text/html; render=headless");
+                    parsed["content_type"] = json!("text/html; render=webfold-engine");
                     parsed["bytes"] = json!(bytes);
                     parsed["elapsed_ms"] = json!(
                         parsed.get("elapsed_ms")
@@ -699,16 +731,55 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                         "total": blocks_count,
                         "kept": blocks_count,
                         "dropped": 0,
-                        "render": "headless"
+                        "render": "webfold-engine"
                     });
-                    fallback_outcome = "headless";
+                    fallback_outcome = "webfold_engine";
                 }
             }
-            Ok(_) => {
-                fallback_outcome = "headless_empty";
+            Ok(Ok(_)) => {
+                fallback_outcome = "engine_empty";
             }
-            Err(_) => {
-                fallback_outcome = "headless_error";
+            Ok(Err(_)) | Err(_) => {
+                // Engine itself failed (TLS, transport, etc.) — fall back to the shallow
+                // `headless_markdown` only if the URL would otherwise be empty. This keeps
+                // the policy metadata honest: `webfold_engine` is the primary path,
+                // `headless` is the legacy fallback used only when the engine itself errors.
+                match headless_markdown(url, true, proxy) {
+                    Ok(hmd) if !hmd.trim().is_empty() => {
+                        let new_conf = confidence(&hmd, 200);
+                        if new_conf > conf {
+                            let bytes = hmd.len();
+                            let title = title_from_html_or_markdown("", &hmd);
+                            let blocks_count = hmd.matches('\n').count() + 1;
+                            parsed["markdown"] = json!(hmd);
+                            parsed["title"] = json!(title);
+                            parsed["status"] = json!(200);
+                            parsed["content_type"] = json!("text/html; render=headless");
+                            parsed["bytes"] = json!(bytes);
+                            parsed["elapsed_ms"] = json!(
+                                parsed.get("elapsed_ms")
+                                    .and_then(Value::as_u64)
+                                    .unwrap_or(0)
+                            );
+                            parsed["confidence"] = json!(new_conf);
+                            parsed["blocks"] = json!({
+                                "total": blocks_count,
+                                "kept": blocks_count,
+                                "dropped": 0,
+                                "render": "headless"
+                            });
+                            fallback_outcome = "headless";
+                        } else {
+                            fallback_outcome = "engine_then_headless_lower";
+                        }
+                    }
+                    Ok(_) => {
+                        fallback_outcome = "engine_error_headless_empty";
+                    }
+                    Err(_) => {
+                        fallback_outcome = "engine_error_headless_error";
+                    }
+                }
             }
         }
         parsed["policy"] = json!({
