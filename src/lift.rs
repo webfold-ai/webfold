@@ -1651,6 +1651,11 @@ fn js_expr_source(expr: &JsExpr) -> Option<String> {
             op: UnaryOp::TypeOf,
             arg,
         } => Some(format!("typeof {}", js_expr_source(arg)?)),
+        // Arrow function in source position: render its body as source text. Used by stealth
+        // injection like `Object.defineProperty(navigator,'webdriver',{get:()=>undefined})` where
+        // the getter body is `undefined`. The body may itself be another JsExpr; recurse.
+        JsExpr::ArrowFunction { body, .. } => js_expr_source(body),
+        JsExpr::Function { body, .. } => js_stmts_source(body),
         _ => None,
     }
 }
@@ -1687,6 +1692,17 @@ fn dom_path_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> 
         } => {
             let base = dom_path_scoped(object, scope)?;
             Some(format!("{base}.{property}"))
+        }
+        // `window.navigator[''].constructor.prototype.querySelector` and similar
+        // indexed-member chains are common in stealth-injection scripts. Render the
+        // index with the same `dom_arg_scoped` rule so a quoted string, an identifier,
+        // or a member access all reduce to one segment.
+        JsExpr::Index {
+            object, index, ..
+        } => {
+            let base = dom_path_scoped(object, scope)?;
+            let idx = dom_arg_scoped(index, scope)?;
+            Some(format!("{base}[{idx}]"))
         }
         JsExpr::Call { callee, args, .. } => {
             let callee_path = dom_path_scoped(callee, scope)?;
