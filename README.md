@@ -1,5 +1,9 @@
 # webfold
 
+Websites bury useful information in clutter and teams waste time copying it by hand. Webfold turns pages into clean text that people and AI can use.
+
+The measured speedups below apply to specific conversion and archive workloads. They are not a claim about every website, the full Firecrawl service, or electricity and hosting costs.
+
 ![webfold social preview](assets/social-card.png)
 
 > Platform-agnostic web extraction. URL to clean markdown in one streaming pass. CDP server. Zero-dep core.
