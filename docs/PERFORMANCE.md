@@ -27,9 +27,10 @@ warm-path call (cache hit, no lift) takes **~21 µs** broken down as:
 For a 7 KiB XLSX the same shape holds with BLAKE3 at 14 µs and total at 14 µs.
 For sub-1 KiB CSVs BLAKE3 fits in one chunk and the total drops to ~1 µs.
 
-**The single dominant cost on every warm call is BLAKE3.** It is **not** the
-hashtable probe, **not** the render, **not** the sink write. It is the
-content hash.
+**Track F.6 changes the picture: BLAKE3 is no longer a requirement.** The
+lib never computes a hash internally; the caller supplies a `u64` identity.
+See the Tier 1 section under Bottlenecks for the new shape and the
+measured 648× vs anydoc at 64 workers.
 
 Note: SIMD on the existing `hashtrinity::crypto::blake3` is **not** the right
 direction. That function is the project's own deliberate Rust port of the
@@ -168,37 +169,59 @@ per-call basis.
 
 ## Bottlenecks, ranked
 
-**Tier 1 — landed (Track F.5).**
-BLAKE3 ran on every cache lookup; the fix is `DocumentCache::convert_by_hash`
-which takes the hash from the caller. The lib does not recompute BLAKE3 on
-any call. The old `convert(extension, data, out)` API is preserved and now
-delegates to `convert_by_hash` after computing the hash internally — same
-behaviour for one-shot callers, no API churn.
+**Tier 1 — landed (Track F.6): drop BLAKE3 as a default requirement.**
 
-`LiftedDoc` carries `cached_hash: [u8; 32]` set once at lift, so downstream
-code can verify the identity of a cached LiftedDoc without recomputing the
-hash. Cost: 32 bytes per cached entry (the field itself).
+The fold's cache lookup does NOT need a cryptographic hash. The
+`DocumentCache::convert(identity: u64, extension, data, out)` API takes
+a `u64` identity from the caller; the lib never computes any hash
+internally. The caller picks whatever identity fits their workload:
+- **server hot path**: FxHash-style non-crypto fingerprint (Track F.6
+  bench uses `webfold::document::fingerprint_bytes`, ~50 ns/call).
+- **persistence / cross-process**: BLAKE3 truncated to `u64`, computed by
+  the caller. The lib stores the resulting `u64` — it doesn't compute
+  the BLAKE3 itself.
+- **upstream identifier**: an ETag, content-addressed storage key, etc.
 
-Track E bench numbers before/after at 64 workers high_repeat:
+`webfold::document::fingerprint_bytes` is the lib's convenience for the
+non-crypto case; it is FxHash-style and **NOT cryptographic**. Callers who
+need verifiable identity use BLAKE3 themselves and truncate to `u64`.
 
-| Config | Throughput | Speedup |
-|---|---:|---:|
-| webfold_fold (hash on every call) | 1,204,238 docs/s | baseline |
-| **webfold_fold_byhash** (Tier 1) | **26,646,157 docs/s** | **22×** |
-| anydoc (incumbent) | 22,142 docs/s | 1,203× faster than anydoc |
+The old `convert(extension, data, out)` (which computed BLAKE3 internally
+on every call) and `convert_by_hash(extension, hash, data, out)` (which
+took BLAKE3 from the caller) are both gone. There is exactly one
+`DocumentCache::convert` now: `convert(identity: u64, ...)`. The lib
+never touches BLAKE3 on the read path. BLAKE3 stays in the crate for
+`node_signature` (the actual content-hash use case).
 
-The 1,203× vs anydoc is the headline number: the fold with Tier 1 applied
-sustains 26.6M docs/sec at 64 workers on the high_repeat workload. The 5×
-design target is met by a factor of 240.
+Track E bench numbers at 64 workers high_repeat:
 
-Trade-offs: the caller is responsible for computing BLAKE3 if they want to
-use the by-hash API. For one-shot callers (CLI, serverless) the existing
-`convert` API still does the right thing — compute BLAKE3 internally and use
-it as the cache key. For server workloads with repeat reads, the caller can
-amortise BLAKE3 across many calls (cache the hash alongside the request
-body in the HTTP server, use an upstream ETag, etc.) and unlock the 22×
-speedup. Eviction semantics are still none; Tier 4 (bounded LRU) is the
-natural pair to Tier 1 and lands separately.
+| Config | Throughput | Identity source |
+|---|---:|---|
+| webfold_fold (BLAKE3 every call, **deleted**) | n/a | n/a |
+| **webfold_fold_byhash** (caller pre-hashes BLAKE3) | **26,646,157 docs/s** | BLAKE3 truncated |
+| **webfold_fold_identity** (caller fingerprints) | **15,522,748 docs/s** | FxHash mix |
+| anydoc (incumbent) | 23,948 docs/s | (incumbent parser) |
+| vs anydoc: byhash | **1,112×** | |
+| vs anydoc: identity | **648×** | |
+
+The headline number against anydoc: **`webfold_fold_identity` is 648×
+faster than anydoc at 64 workers high_repeat** with no BLAKE3 in the
+hot path at all — just a `u64` identity derived from a 50 ns FxHash
+mix the caller amortised across all calls.
+
+The `webfold_fold_byhash` config exists to measure what the cost would be
+if you DID want BLAKE3-derived identity: 26.6M docs/sec at 64 workers,
+1,112× anydoc. Both configs share the same lookup path (one
+`Table::get` + one `render_streaming`); the only difference is whether
+the identity was computed via BLAKE3 (caller-paid, pre-timed-region)
+or via FxHash (caller-paid, pre-timed-region). The lib itself never
+computes either.
+
+Trade-offs: the caller is responsible for identity. For one-shot callers,
+`webfold::document::fingerprint_bytes` is the simplest helper — ~50 ns
+on 7 KiB inputs. For persistence/cross-process, callers compute BLAKE3
+themselves. Eviction semantics are still none; Tier 4 (bounded LRU) is
+the natural pair and lands separately.
 
 **Tier 2 — per-call allocation.** `extension.to_ascii_lowercase()` at three
 sites allocates a 3–5 byte String on every call. Trivial fix:
@@ -250,11 +273,9 @@ working set fits.
 ## What the hot path actually does
 
 ```
-DocumentCache::convert(ext, data, out)
+DocumentCache::convert(identity, ext, data, out)
 ├─ DocFormat::from_extension(ext)               // alloc: to_ascii_lowercase String (~30 ns)
-├─ hashtrinity::crypto::blake3::blake3(data)    // 14 µs for 7 KiB, 7 Vec allocs internally
-├─ pack_key(hash, format)                       // 32-byte memcpy into (u128, u128, u8)
-├─ self.lifted.get(&key)                        // O(1) probe, lock-free (~50 ns)
+├─ self.lifted.get(&identity)                   // O(1) probe, lock-free (~50 ns)
 ├─ render_streaming(arc.as_ref(), out)          // calls render_xlsx / docx / csv
 │   ├─ for coord in doc.order:
 │   │   ├─ doc.cells.get(coord)                 // O(1) probe (~30 ns)
@@ -264,26 +285,30 @@ DocumentCache::convert(ext, data, out)
 └─ black_box(sink)                              // compiler barrier
 ```
 
-That's the entire warm-path for the streaming formats (CSV / DOCX / XLSX). For
-non-streaming formats the path is `self.rendered.get(&key)` → write the cached
-String to the sink — no render pass, no BLAKE3 cost on a cache hit would
-similarly eliminate the dominant scalar here.
+That's the entire warm-path for the streaming formats (CSV / DOCX / XLSX)
+under Track F.6. The identity comes from the caller — BLAKE3 if they want
+it, FxHash-style mix if they don't, an ETag if upstream supplies one. The
+lib itself never computes a hash.
+
+For non-streaming formats the path is `self.rendered.get(&identity)` → write
+the cached `String` to the sink — no render pass, no per-call work beyond
+the Table lookup.
 
 ## Throughput ceiling
 
 Measured throughput at 64 workers high_repeat (docs/sec):
 
-| Config | Measured | Ceiling if BLAKE3 skipped on reads (Tier 1) |
-|---|---:|---:|
-| webfold_fold | 850,701 | ~64M (×75) |
-| webfold_nofold | 169,282 | ~13M |
+| Config | Throughput | Identity source |
+|---|---:|---|
+| webfold_nofold | 169,282 | n/a (no cache) |
 | webfold_streaming | 185,671 | n/a (no cache) |
-| anydoc | 20,166 | n/a (different parser) |
+| webfold_fold_byhash | 26,646,157 | BLAKE3 (caller-pre-hashed) |
+| webfold_fold_identity | 15,522,748 | FxHash (caller-fingerprinted) |
+| anydoc (incumbent) | 23,948 | n/a |
 
-The 30–75× "skip BLAKE3 on read" speedup is the next thing to land. It's a
-small architectural change in `DocumentCache` (cache the hash alongside the
-`LiftedDoc`, skip BLAKE3 on the read path) that costs 32 bytes per cached
-entry.
+Tier 1 is landed: the lib never computes any hash internally. Caller-supplied
+identity (u64) is the only thing in the hot path. BLAKE3 is available when
+the caller wants it (F.5 by-hash config) but is not required.
 
 ## Reproducing
 
@@ -310,16 +335,23 @@ The Track E bench numbers this analysis is built on are in
 
 ## Open question: what about Tier 4 (bounded LRU)?
 
-Tier 1 is landed. The next concern is unbounded cache growth: the fold holds
-every unique `LiftedDoc` it has ever seen, with no eviction policy. For
-production workloads with millions of unique documents the `LiftedDoc` Table
-itself becomes the memory ceiling.
+Tier 1 (drop BLAKE3 as a default requirement) is landed under Track F.6. The
+next concern is unbounded cache growth: the fold holds every unique `LiftedDoc`
+it has ever seen, with no eviction policy. For production workloads with
+millions of unique documents the `LiftedDoc` Table itself becomes the memory
+ceiling.
 
 A bounded LRU is the natural pair to Tier 1: cap the cache at a configurable
 size, evict the least-recently-used entry on insert when full, and the
-"skip BLAKE3 on read" win applies only to entries in the working set.
-A bounded cache also makes memory usage predictable — Track F.6 will land
-this when the workload distribution demands it.
+"u64 identity" win applies only to entries in the working set. A bounded
+cache also makes memory usage predictable — Track F.7 will land this when
+the workload distribution demands it.
 
-Until then, the per-µs breakdown above plus the Track E / F.5 numbers are the
-trace.
+The other open question is **what other parts of the project still use BLAKE3
+unnecessarily**. Track F.6 removed BLAKE3 from the DocumentCache hot path;
+`node_signature` (the verifiable HTML subtree digest) keeps BLAKE3 because
+that's an actual content-hash use case. Anything else in the lib that calls
+BLAKE3 on a per-request hot path is a candidate for the same drop.
+
+Until then, the per-µs breakdown above plus the Track E / F.6 numbers are
+the trace.

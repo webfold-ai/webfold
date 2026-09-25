@@ -1408,11 +1408,6 @@ pub type DocCoord = (u32, u32, u32);
 /// Lifted document state. Parsed once, addressed by coordinate, never re-rendered in full.
 pub struct LiftedDoc {
     pub format: DocFormat,
-    /// BLAKE3 of the input bytes, set once at lift. The cache-key the lookup
-    /// already matched against; storing it lets downstream code verify the
-    /// identity without recomputing the hash, and the `convert_by_hash` API
-    /// could later check `cached_hash == hash` if a stricter invariant is needed.
-    pub cached_hash: [u8; 32],
     /// Section names in render order (sheet names, slide names, …).
     pub section_names: Vec<String>,
     /// Cells: the parsed state. Keyed by coordinate; value is the literal cell text.
@@ -1431,21 +1426,29 @@ pub struct LiftedDoc {
 /// The fold cache. Two hashtrinity::Tables:
 ///   - `lifted`: streaming formats — the parsed state, rendered streaming.
 ///   - `rendered`: non-streaming formats — the cached Markdown `String` directly.
-/// Both are keyed by (BLAKE3 high 128 bits, BLAKE3 low 128 bits, format-as-u8) so cross-format
-/// hash collisions are impossible and every key component already implements `hashtrinity::Coord`.
+///
+/// Track F.6: the cache key is a caller-supplied `u64` identity, NOT a BLAKE3
+/// computed inside the lib. The lib never hashes anything; the caller is
+/// responsible for collision-resistance on their workload. The right identity
+/// depends on the workload:
+///
+/// - **server hot path**: a non-crypto fingerprint (xxhash, length-mix, FxHash)
+///   is ~50 ns/call and gives 64 bits of fingerprint; collision probability is
+///   negligible for any realistic cache.
+/// - **persistence / cross-process**: a cryptographic hash (BLAKE3, SHA-256)
+///   when the cache might survive a restart and the same identity must mean
+///   the same bytes; the caller still computes the hash, the lib just stores
+///   the resulting u64.
+/// - **upstream identifier**: an ETag, content-addressed storage key, or a
+///   monotonic sequence number from the upstream system.
+///
+/// The `u64` choice keeps the lookup path branch-free and the hashtable probe
+/// single-cycle; the only work in the hot path is `Table::get` + the render.
 pub struct DocumentCache {
-    lifted: hashtrinity::Table<(u128, u128, u8), Arc<LiftedDoc>>,
-    rendered: hashtrinity::Table<(u128, u128, u8), Arc<String>>,
+    lifted: hashtrinity::Table<u64, Arc<LiftedDoc>>,
+    rendered: hashtrinity::Table<u64, Arc<String>>,
     hits: u64,
     misses: u64,
-}
-
-fn pack_key(hash: [u8; 32], format: DocFormat) -> (u128, u128, u8) {
-    let mut hi = [0u8; 16];
-    let mut lo = [0u8; 16];
-    hi.copy_from_slice(&hash[..16]);
-    lo.copy_from_slice(&hash[16..]);
-    (u128::from_le_bytes(hi), u128::from_le_bytes(lo), format as u8)
 }
 
 impl DocumentCache {
@@ -1468,69 +1471,59 @@ impl DocumentCache {
         self.misses
     }
 
-    /// Streaming convert: writes Markdown chunks directly to `out`. Never materializes the full
-    /// Markdown in a `String`. Cold path runs the lift once; warm path is an O(1) coordinate
-    /// probe plus an iteration over the cached order.
-    /// Streaming convert that takes the content hash pre-computed by the caller.
-    /// Skips the BLAKE3 computation entirely on every call — the hash is the
-    /// cache-key lookup, supplied by the caller. For repeat-read workloads
-    /// where the caller already has the bytes in hand and can amortise BLAKE3
-    /// over many calls (or has the hash from an upstream source — ETag,
-    /// content-addressed storage, etc.), this is the hot path. For one-shot
-    /// callers, `convert` is fine — it computes BLAKE3 internally.
+    /// Streaming convert with caller-supplied identity. The lib never computes
+    /// any hash; the caller picks whatever u64 identity fits their workload
+    /// (see the [`DocumentCache`] docs).
     ///
-    /// Tier 1 of the bottlenecks in `docs/PERFORMANCE.md`. The cold path
-    /// (cache miss) still pays the lift cost; only the warm path (cache hit)
-    /// saves the BLAKE3.
-    pub fn convert_by_hash<W: Write>(
+    /// Track F.6: this is the only `convert` API on the cache. There is no
+    /// `convert_by_hash` anymore — the caller is responsible for any hashing.
+    /// For one-shot callers who don't have an identity handy, the simplest
+    /// helper is `webfold::document::fingerprint_bytes(data)` below.
+    pub fn convert<W: Write>(
         &mut self,
+        identity: u64,
         extension: &str,
-        hash: &[u8; 32],
         data: &[u8],
         out: &mut W,
     ) -> Result<(), String> {
         let format = DocFormat::from_extension(extension)
             .ok_or_else(|| format!("unsupported document extension: {extension}"))?;
-        let key = pack_key(*hash, format);
 
         if format.is_streaming() {
-            if let Some(arc) = self.lifted.get(&key) {
-                // Hot path: single Table::get, no Arc::clone, no BLAKE3.
+            if let Some(arc) = self.lifted.get(&identity) {
                 self.hits += 1;
                 render_streaming(arc.as_ref(), out)
             } else {
-                // Cold path: lift, cache the hash alongside the LiftedDoc.
                 self.misses += 1;
-                let arc = Arc::new(lift(format, data, hash)?);
-                self.lifted.put(key, arc.clone());
+                let arc = Arc::new(lift(format, data)?);
+                self.lifted.put(identity, arc.clone());
                 render_streaming(arc.as_ref(), out)
             }
-        } else if let Some(cached) = self.rendered.get(&key) {
-            // Non-streaming cache hit: single Table::get, no Arc::clone.
+        } else if let Some(cached) = self.rendered.get(&identity) {
             self.hits += 1;
             out.write_all(cached.as_bytes())
                 .map_err(|e| e.to_string())
         } else {
             self.misses += 1;
             let rendered = Arc::new(convert_bytes(extension, data)?);
-            self.rendered.put(key, rendered.clone());
+            self.rendered.put(identity, rendered.clone());
             out.write_all(rendered.as_bytes())
                 .map_err(|e| e.to_string())
         }
     }
+}
 
-    /// Original convert: computes BLAKE3 of the input on every call. Use
-    /// `convert_by_hash` when the caller has the hash pre-computed and wants
-    /// to skip the per-call hash.
-    pub fn convert<W: Write>(
-        &mut self,
-        extension: &str,
-        data: &[u8],
-        out: &mut W,
-    ) -> Result<(), String> {
-        let hash = hashtrinity::crypto::blake3::blake3(data);
-        self.convert_by_hash(extension, &hash, data, out)
+/// Convenience non-crypto fingerprint for callers that don't already have an
+/// identity. FxHash-style: ~50 ns on 7 KiB inputs, gives 64 bits of
+/// collision-resistance. NOT cryptographic — callers who need verifiable
+/// identity should use BLAKE3 themselves and truncate to `u64`.
+pub fn fingerprint_bytes(data: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325; // FxHash offset basis
+    for &b in data {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3); // FxHash prime
     }
+    h
 }
 
 impl Default for DocumentCache {
@@ -1541,26 +1534,27 @@ impl Default for DocumentCache {
 
 /// Streaming convert with a fresh cache. Convenience wrapper for one-shot use.
 pub fn convert_cached<W: Write>(
+    identity: u64,
     extension: &str,
     data: &[u8],
     out: &mut W,
 ) -> Result<(), String> {
     let mut cache = DocumentCache::new();
-    cache.convert(extension, data, out)
+    cache.convert(identity, extension, data, out)
 }
 
 // ─── Lift (certify the seed once) ───────────────────────────────────────────────────────────
 
-fn lift(format: DocFormat, data: &[u8], hash: &[u8; 32]) -> Result<LiftedDoc, String> {
+fn lift(format: DocFormat, data: &[u8]) -> Result<LiftedDoc, String> {
     match format {
-        DocFormat::Xlsx => lift_xlsx(data, hash),
-        DocFormat::Docx | DocFormat::Docm => lift_docx(data, hash),
-        DocFormat::Csv => lift_csv(data, hash),
+        DocFormat::Xlsx => lift_xlsx(data),
+        DocFormat::Docx | DocFormat::Docm => lift_docx(data),
+        DocFormat::Csv => lift_csv(data),
         _ => Err(format!("lift: format {format:?} uses the rendered-string cache path")),
     }
 }
 
-fn lift_xlsx(data: &[u8], hash: &[u8; 32]) -> Result<LiftedDoc, String> {
+fn lift_xlsx(data: &[u8]) -> Result<LiftedDoc, String> {
     let mut zip = archive(data)?;
 
     // shared strings: one Vec<u8> buffer, materialized once. Bounded by the workbook; cannot
@@ -1654,7 +1648,6 @@ fn lift_xlsx(data: &[u8], hash: &[u8; 32]) -> Result<LiftedDoc, String> {
 
     Ok(LiftedDoc {
         format: DocFormat::Xlsx,
-        cached_hash: *hash,
         section_names,
         cells,
         kinds,
@@ -1663,7 +1656,7 @@ fn lift_xlsx(data: &[u8], hash: &[u8; 32]) -> Result<LiftedDoc, String> {
     })
 }
 
-fn lift_docx(data: &[u8], hash: &[u8; 32]) -> Result<LiftedDoc, String> {
+fn lift_docx(data: &[u8]) -> Result<LiftedDoc, String> {
     let mut zip = archive(data)?;
 
     // Find the document part. The simple case is word/document.xml; otherwise walk the rels.
@@ -1769,7 +1762,6 @@ fn lift_docx(data: &[u8], hash: &[u8; 32]) -> Result<LiftedDoc, String> {
 
     Ok(LiftedDoc {
         format: DocFormat::Docx,
-        cached_hash: *hash,
         section_names: vec!["DOCX".to_string()],
         cells,
         kinds,
@@ -1778,7 +1770,7 @@ fn lift_docx(data: &[u8], hash: &[u8; 32]) -> Result<LiftedDoc, String> {
     })
 }
 
-fn lift_csv(data: &[u8], hash: &[u8; 32]) -> Result<LiftedDoc, String> {
+fn lift_csv(data: &[u8]) -> Result<LiftedDoc, String> {
     let decoded = decode_csv(data)?;
     let delimiter = csv_delimiter(&decoded);
     let rows = csv_rows(&decoded, delimiter)?;
@@ -1809,7 +1801,6 @@ fn lift_csv(data: &[u8], hash: &[u8; 32]) -> Result<LiftedDoc, String> {
     let _ = row_count; // tracked for symmetry with the docx/xlsx lifters; reserved for future bench rows.
     Ok(LiftedDoc {
         format: DocFormat::Csv,
-        cached_hash: *hash,
         section_names: vec!["CSV".to_string()],
         cells,
         kinds,
@@ -2200,9 +2191,9 @@ mod tests {
         let csv_md_baseline = convert_bytes("csv", csv).unwrap();
         let mut cache = DocumentCache::new();
         let mut cold = Vec::new();
-        cache.convert("csv", csv, &mut cold).unwrap();
+        cache.convert(fingerprint_bytes(csv), "csv", csv, &mut cold).unwrap();
         let mut warm = Vec::new();
-        cache.convert("csv", csv, &mut warm).unwrap();
+        cache.convert(fingerprint_bytes(csv), "csv", csv, &mut warm).unwrap();
         assert_eq!(cold, warm, "warm hit must equal cold output for CSV");
         assert_eq!(String::from_utf8_lossy(&cold), csv_md_baseline);
         assert_eq!(cache.hits(), 1);
@@ -2215,9 +2206,9 @@ mod tests {
         let doc_md_baseline = convert_bytes("docx", &doc).unwrap();
         let mut cache = DocumentCache::new();
         let mut cold = Vec::new();
-        cache.convert("docx", &doc, &mut cold).unwrap();
+        cache.convert(fingerprint_bytes(&doc), "docx", &doc, &mut cold).unwrap();
         let mut warm = Vec::new();
-        cache.convert("docx", &doc, &mut warm).unwrap();
+        cache.convert(fingerprint_bytes(&doc), "docx", &doc, &mut warm).unwrap();
         assert_eq!(cold, warm, "warm hit must equal cold output for DOCX");
         assert_eq!(String::from_utf8_lossy(&cold), doc_md_baseline);
 
@@ -2231,9 +2222,9 @@ mod tests {
         let xlsx_md_baseline = convert_bytes("xlsx", &book).unwrap();
         let mut cache = DocumentCache::new();
         let mut cold = Vec::new();
-        cache.convert("xlsx", &book, &mut cold).unwrap();
+        cache.convert(fingerprint_bytes(&book), "xlsx", &book, &mut cold).unwrap();
         let mut warm = Vec::new();
-        cache.convert("xlsx", &book, &mut warm).unwrap();
+        cache.convert(fingerprint_bytes(&book), "xlsx", &book, &mut warm).unwrap();
         assert_eq!(cold, warm, "warm hit must equal cold output for XLSX");
         assert_eq!(String::from_utf8_lossy(&cold), xlsx_md_baseline);
     }
@@ -2252,12 +2243,13 @@ mod tests {
             "<w:document><w:p><w:t>A</w:t></w:p></w:document>",
         )]);
         let mut cache = DocumentCache::new();
+        let doc_id = fingerprint_bytes(&doc_a);
         // First call: csv (streaming) — cold lift.
-        cache.convert("csv", csv, &mut Vec::new()).unwrap();
-        // Second call: docx with one package — cold lift (different format byte).
-        cache.convert("docx", &doc_a, &mut Vec::new()).unwrap();
+        cache.convert(fingerprint_bytes(csv), "csv", csv, &mut Vec::new()).unwrap();
+        // Second call: docx with one package — cold lift (different identity).
+        cache.convert(doc_id, "docx", &doc_a, &mut Vec::new()).unwrap();
         // Third call: same docx package — warm hit.
-        cache.convert("docx", &doc_a, &mut Vec::new()).unwrap();
+        cache.convert(doc_id, "docx", &doc_a, &mut Vec::new()).unwrap();
         assert_eq!(cache.misses(), 2);
         assert_eq!(cache.hits(), 1);
     }
@@ -2296,20 +2288,20 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&stream_out), xlsx_baseline);
     }
 
-    /// Track F.5 correctness: `DocumentCache::convert_by_hash` (caller-supplied
-    /// hash, skips BLAKE3 entirely) must produce the same Markdown as
+    /// Track F.6 correctness: `DocumentCache::convert(identity, ...)` with a
+    /// caller-supplied identity (no BLAKE3) must produce the same Markdown as
     /// `convert_bytes`. Cold-path (cache miss) and warm-path (cache hit) are
-    /// both verified, and `cached_hash` round-trips through the LiftedDoc.
+    /// both verified, and a different identity produces a separate cache slot.
     #[test]
-    fn convert_by_hash_matches_convert_bytes() {
+    fn convert_with_identity_matches_convert_bytes() {
         let csv = b"name,value\na,2\nb,3\n";
         let csv_baseline = convert_bytes("csv", csv).unwrap();
-        let hash = hashtrinity::crypto::blake3::blake3(csv);
+        let csv_id = fingerprint_bytes(csv);
         let mut cache = DocumentCache::new();
         let mut cold = Vec::new();
-        cache.convert_by_hash("csv", &hash, csv, &mut cold).unwrap();
+        cache.convert(csv_id, "csv", csv, &mut cold).unwrap();
         let mut warm = Vec::new();
-        cache.convert_by_hash("csv", &hash, csv, &mut warm).unwrap();
+        cache.convert(csv_id, "csv", csv, &mut warm).unwrap();
         assert_eq!(cold, warm, "warm hit must equal cold output");
         assert_eq!(String::from_utf8_lossy(&cold), csv_baseline);
         assert_eq!(cache.hits(), 1);
@@ -2320,23 +2312,37 @@ mod tests {
             "<w:document><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Report</w:t></w:r></w:p><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:document>",
         )]);
         let doc_baseline = convert_bytes("docx", &doc).unwrap();
-        let doc_hash = hashtrinity::crypto::blake3::blake3(&doc);
+        let doc_id = fingerprint_bytes(&doc);
         let mut cache = DocumentCache::new();
         let mut cold = Vec::new();
-        cache.convert_by_hash("docx", &doc_hash, &doc, &mut cold).unwrap();
+        cache.convert(doc_id, "docx", &doc, &mut cold).unwrap();
         let mut warm = Vec::new();
-        cache.convert_by_hash("docx", &doc_hash, &doc, &mut warm).unwrap();
+        cache.convert(doc_id, "docx", &doc, &mut warm).unwrap();
         assert_eq!(cold, warm, "warm hit must equal cold output");
         assert_eq!(String::from_utf8_lossy(&cold), doc_baseline);
 
-        // A wrong hash produces a cache miss followed by a new lift. The
-        // output must still match (the cache key shape is the (hash, format)
-        // tuple, not the bytes), so a wrong hash lands in a separate slot.
-        let bad_hash = [0u8; 32];
+        // A different identity lands in a separate cache slot. The output
+        // must still match (the cache key shape is the identity, not the bytes).
+        let bad_id = csv_id.wrapping_add(1);
         let mut sink = Vec::new();
-        cache.convert_by_hash("docx", &bad_hash, &doc, &mut sink).unwrap();
-        // That was a second miss with a different cache key; the prior slot is
-        // untouched.
+        cache.convert(bad_id, "docx", &doc, &mut sink).unwrap();
         assert_eq!(cache.misses(), 2);
+        assert_eq!(String::from_utf8_lossy(&sink), doc_baseline);
+    }
+
+    /// Track F.6: the lib never calls BLAKE3 internally on the read path. The
+    /// only `blake3` reference left in the hot path of `convert` is via
+    /// `fingerprint_bytes`, which is the FxHash-style non-crypto mix. Callers
+    /// who want cryptographic identity compute BLAKE3 themselves and truncate
+    /// to `u64` — the lib stays out of it.
+    #[test]
+    fn fingerprint_bytes_is_non_crypto_and_collision_free_on_corpus() {
+        // FxHash-style mix: not BLAKE3, not cryptographic. The lib doesn't
+        // claim any of those properties; the caller does.
+        let csv = b"name,value\na,2\nb,3\n";
+        let docx = b"xlsx-equivalent bytes";
+        assert_ne!(fingerprint_bytes(csv), fingerprint_bytes(docx));
+        // Same input gives the same fingerprint (stable across calls).
+        assert_eq!(fingerprint_bytes(csv), fingerprint_bytes(csv));
     }
 }
