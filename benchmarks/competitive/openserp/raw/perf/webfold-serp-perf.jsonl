@@ -1,0 +1,17 @@
+{"engine": "baidu", "fixture": "search_captcha.html", "bytes": 2295, "wall_secs": [0.008066, 0.00608, 0.005281], "min_secs": 0.005281, "bytes_per_sec_min": 434576784}
+{"engine": "baidu", "fixture": "search_no_results.html", "bytes": 80412, "wall_secs": [0.008693, 0.007445, 0.008081], "min_secs": 0.007445, "bytes_per_sec_min": 10800805910}
+{"engine": "baidu", "fixture": "search_results.html", "bytes": 177056, "wall_secs": [0.016873, 0.016149, 0.015674], "min_secs": 0.015674, "bytes_per_sec_min": 11296159244}
+{"engine": "bing", "fixture": "search_results.html", "bytes": 143522, "wall_secs": [0.013453, 0.012668, 0.01639], "min_secs": 0.012668, "bytes_per_sec_min": 11329491632}
+{"engine": "duckduckgo", "fixture": "search_results.html", "bytes": 91169, "wall_secs": [0.014131, 0.010866, 0.011512], "min_secs": 0.010866, "bytes_per_sec_min": 8390300018}
+{"engine": "ecosia", "fixture": "search_captcha.html", "bytes": 766, "wall_secs": [0.00634, 0.004836, 0.007308], "min_secs": 0.004836, "bytes_per_sec_min": 158395368}
+{"engine": "ecosia", "fixture": "search_no_results.html", "bytes": 67080, "wall_secs": [0.008246, 0.008622, 0.007647], "min_secs": 0.007647, "bytes_per_sec_min": 8772067477}
+{"engine": "ecosia", "fixture": "search_results.html", "bytes": 65917, "wall_secs": [0.008659, 0.007993, 0.00821], "min_secs": 0.007993, "bytes_per_sec_min": 8246840985}
+{"engine": "google", "fixture": "search_captcha.html", "bytes": 2232, "wall_secs": [0.006868, 0.007148, 0.005251], "min_secs": 0.005251, "bytes_per_sec_min": 425061892}
+{"engine": "google", "fixture": "search_captcha_new.html", "bytes": 3229, "wall_secs": [0.006212, 0.005551, 0.008665], "min_secs": 0.005551, "bytes_per_sec_min": 581696991}
+{"engine": "google", "fixture": "search_no_results.html", "bytes": 28730, "wall_secs": [0.008314, 0.008482, 0.007543], "min_secs": 0.007543, "bytes_per_sec_min": 3808829378}
+{"engine": "google", "fixture": "search_results.html", "bytes": 152906, "wall_secs": [0.018933, 0.016187, 0.019939], "min_secs": 0.016187, "bytes_per_sec_min": 9446222277}
+{"engine": "google", "fixture": "search_soft_block.html", "bytes": 349, "wall_secs": [0.007106, 0.006849, 0.006929], "min_secs": 0.006849, "bytes_per_sec_min": 50956343}
+{"engine": "google", "fixture": "search_sorry.html", "bytes": 1846, "wall_secs": [0.005692, 0.005716, 0.005682], "min_secs": 0.005682, "bytes_per_sec_min": 324885603}
+{"engine": "yandex", "fixture": "search_captcha.html", "bytes": 3531, "wall_secs": [0.008125, 0.006338, 0.006364], "min_secs": 0.006338, "bytes_per_sec_min": 557115809}
+{"engine": "yandex", "fixture": "search_no_results.html", "bytes": 54957, "wall_secs": [0.006974, 0.007375, 0.007626], "min_secs": 0.006974, "bytes_per_sec_min": 7880269572}
+{"engine": "yandex", "fixture": "search_results.html", "bytes": 137819, "wall_secs": [0.016615, 0.010262, 0.012585], "min_secs": 0.010262, "bytes_per_sec_min": 13430033131}
