@@ -86,6 +86,7 @@ impl Engine {
             history_index: 0,
             last_status: 0,
             last_headers: Vec::new(),
+            defined_properties: std::collections::HashMap::new(),
         };
         self.pages.insert(id, page);
         id
@@ -305,6 +306,20 @@ impl Engine {
         let stmts = parse_js(js);
         let mut scope = hashtrinity::Table::new();
         let mut next_idx = 0;
+
+        // If the *only* statement is `return …;` (followed by the parser's trailing
+        // Expr(Null) for the semicolon), inline the lift+eval here so the return value
+        // actually returns. The side-effect loop below would otherwise ignore the Return
+        // (every arm falls into `_ => {}`), leaving the trailing Expr(Null) as the result.
+        if stmts.len() == 2
+            && matches!(&stmts[0], JsStmt::Return(Some(_)))
+            && matches!(&stmts[1], JsStmt::Expr(JsExpr::Null))
+        {
+            let only = stmts[0].clone();
+            if let JsStmt::Return(Some(e)) = only {
+                return eval_return_value(page, &mut scope, &mut next_idx, &e);
+            }
+        }
 
         // Evaluate all but the last statement for side effects (var declarations populate locals)
         for stmt in &stmts[..stmts.len().saturating_sub(1)] {
@@ -545,6 +560,16 @@ fn dom_prim_payload(term: &Term) -> Option<(PrimOp, &str)> {
     }
 }
 
+/// Split `target.last_segment` → `(target, last_segment)` for `defined_properties`
+/// lookups. The defined-property registry stores entries keyed by
+/// `(target_path, prop_name)` — `prop_name` is the LAST identifier after the last `.`
+/// in the full property path. Used by `dom_get` to recognize `Object.defineProperty`
+/// mutations.
+fn split_path_property(path: &str) -> Option<(String, String)> {
+    let idx = path.rfind('.')?;
+    Some((path[..idx].to_string(), path[idx + 1..].to_string()))
+}
+
 fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
     if let Some(v) = location_dispatch(page, path, &[]) {
         return Ok(v);
@@ -554,6 +579,22 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
     }
     if let Some(v) = history_dispatch(page, path, &[]) {
         return Ok(v);
+    }
+
+    // `Object.defineProperty` mutations — stealth-injection sets `navigator.webdriver`,
+    // `navigator.plugins`, `navigator.languages` etc. by calling defineProperty. If a
+    // descriptor was registered, return its `value` (or undefined for getter-only).
+    // `__null__` is the sentinel `dom_call` writes when the getter body was the JS literal
+    // `undefined` — the runtime otherwise can't tell apart "value really is the empty
+    // string" from "value is undefined" without a marker.
+    if let Some((prop, key)) = split_path_property(path) {
+        if let Some(entry) = page.defined_properties.get(&(prop.clone(), key.clone())) {
+            return Ok(match &entry.value {
+                None => Value::Null,
+                Some(v) if v == "__null__" => Value::Null,
+                Some(v) => Value::Str(v.clone()),
+            });
+        }
     }
 
     match path {
@@ -868,6 +909,90 @@ fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String>
     }
 
     match path {
+        // `Object.defineProperty(target_path, prop_name, descriptor)` — stealth-injection
+        // calls land here. The descriptor is a stringified object literal (the lift path
+        // emits descriptors as source so a single DomCall carries all three args). We
+        // extract `get`/`set`/`value`/`writable`, store them on the page, and let dom_get
+        // re-read the value.
+        "Object.defineProperty" => {
+            let target = args.first().copied().unwrap_or("");
+            let prop = args.get(1).copied().unwrap_or("");
+            let descriptor = args.get(2).copied().unwrap_or("");
+            if !target.is_empty() && !prop.is_empty() {
+                let mut entry = PropertyDescriptor::default();
+                // Parse `key:value, key:value` pairs from the descriptor. The descriptor
+                // from the lift looks like `{get:Null}` or `{get:"Win32"}` — wrap-strip
+                // before splitting because the leading `{` would otherwise bind to the first
+                // `get` key (giving "{get" as key and "..." as value).
+                let body = descriptor.trim();
+                let body = body
+                    .strip_prefix('{')
+                    .unwrap_or(body)
+                    .strip_suffix('}')
+                    .unwrap_or(body);
+                // The descriptor body looks like `get:["a","b"]` — single key. Splitting on
+                // ',' here would shred array/object literals (commas inside the value). So
+                // walk it as a single key:value pair if there's no comma outside string/object/
+                // array boundaries. The stealth `Object.defineProperty` always has at most
+                // one of {get, set, value, writable}; we read up to four keys by finding the
+                // first occurrence of each known key and the value extends to the next
+                // recognized key or end-of-string.
+                for key in ["get", "set", "value", "writable"] {
+                    let key_prefix = format!("{key}:");
+                    if let Some(start) = body.find(&key_prefix) {
+                        let v_start = start + key_prefix.len();
+                        // The value runs from v_start to the next known key prefix (or end).
+                        let mut v_end = body.len();
+                        for next in &["get:", "set:", "value:", "writable:"] {
+                            if *next == key_prefix {
+                                continue;
+                            }
+                            if let Some(p) = body[v_start..].find(next) {
+                                let abs = v_start + p;
+                                if abs < v_end {
+                                    v_end = abs;
+                                }
+                            }
+                        }
+                        let v = body[v_start..v_end].trim().to_string();
+                        match key {
+                            "get" => entry.get_source = Some(v),
+                            "set" => entry.set_source = Some(v),
+                            "value" => entry.value = Some(v),
+                            "writable" => entry.writable = matches!(v.as_str(), "true" | "1"),
+                            _ => {}
+                        }
+                    }
+                }
+                // For the common stealth pattern `get: () => <literal>` — resolve the
+                // literal eagerly so subsequent `navigator.webdriver` / `navigator.platform`
+                // reads return a real value. The body string from the lift is the JS source
+                // of the arrow's body expression. `js_expr_source` emits:
+                //   - `Null` (the bare keyword for JsExpr::Null — `undefined` in arrow body)
+                //   - `"Win32"` (a JSON-style string with surrounding quotes for Str literals)
+                //   - `[a,b,c]` (array literals) and `{a:1,b:2}` (object literals)
+                // Anything else (function calls, arithmetic) is left as a getter-only entry
+                // whose reads return Null.
+                if entry.get_source.is_some() && entry.value.is_none() {
+                    let body = entry.get_source.as_deref().unwrap_or("");
+                    let stripped = body.trim();
+                    if stripped == "Null" {
+                        entry.value = Some("__null__".to_string());
+                    } else if stripped.starts_with('"') && stripped.ends_with('"') && stripped.len() >= 2 {
+                        entry.value = Some(stripped[1..stripped.len() - 1].to_string());
+                    } else if stripped.starts_with('\'') && stripped.ends_with('\'') && stripped.len() >= 2 {
+                        entry.value = Some(stripped[1..stripped.len() - 1].to_string());
+                    } else if stripped.starts_with('[') && stripped.ends_with(']') {
+                        entry.value = Some(stripped.to_string());
+                    } else if stripped.starts_with('{') && stripped.ends_with('}') {
+                        entry.value = Some(stripped.to_string());
+                    }
+                }
+                page.defined_properties
+                    .insert((target.to_string(), prop.to_string()), entry);
+            }
+            return Ok(Value::Null);
+        }
         "setTimeout" | "window.setTimeout" => {
             let callback = args.first().copied().unwrap_or("");
             let delay_ms = args.get(1).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
@@ -1923,6 +2048,29 @@ struct Page {
     /// HTTP metadata from the most recent document navigation.
     last_status: u16,
     last_headers: Vec<(String, String)>,
+    /// `Object.defineProperty(target, prop, descriptor)` mutations — keyed by
+    /// `(target_path, prop_name)`. Stealth injection uses this to redefine
+    /// `navigator.webdriver` / `navigator.plugins` etc. When `dom_get` reads one
+    /// of these paths, the stored descriptor's `value` is returned (or the
+    /// `__null__` marker for getter-only `() => undefined`).
+    defined_properties: std::collections::HashMap<(String, String), PropertyDescriptor>,
+}
+
+/// A stored descriptor from `Object.defineProperty`. The runtime supports the
+/// read-mostly stealth pattern (getter returning a literal value); write-side
+/// setters are kept as source for a future write-path implementation.
+#[derive(Debug, Clone, Default)]
+struct PropertyDescriptor {
+    /// `get: () => value` — kept as source. Currently we evaluate simple literals
+    /// eagerly (Null / string / array / object) at defineProperty time and cache as
+    /// `value`. Function-body getters stay unevaluated (reads return Null).
+    get_source: Option<String>,
+    /// `set: (v) => …` — stored for future write-side support.
+    set_source: Option<String>,
+    /// Direct value: `value: …` OR the result of an eager eval of a literal getter.
+    value: Option<String>,
+    /// `writable: false` flag — if false, writes via `dom_set` are rejected.
+    writable: bool,
 }
 
 struct PageEvent {

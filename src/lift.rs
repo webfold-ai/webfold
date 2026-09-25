@@ -1730,6 +1730,10 @@ fn is_dom_path(path: &str) -> bool {
             | "history"
             | "localStorage"
             | "sessionStorage"
+            // Object.* static methods — stealth-injection calls `Object.defineProperty`
+            // to redefine `navigator.webdriver` / `navigator.platform` etc.; without this
+            // the call lifts as an apply-chain that the substrate can't execute.
+            | "Object"
     ) || path.starts_with("local:")
         || path.starts_with("node:")
 }
