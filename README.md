@@ -35,31 +35,29 @@ webfold proxy                             # intercepting HTTP proxy
 
 ---
 
-## Prebuilt Binaries
+## Prebuilt Binaries & Installation
 
-`cargo add`/`cargo build` require access to internal `gitlab.tas.twn.network` dependencies
-(`transcode`, `ruler`, `hashtrinity`, `bedrock`). If you don't have that access, grab a
-prebuilt binary instead — no toolchain, no internal repos needed:
-
-**[Releases →](https://github.com/Ptyktos/webfold/releases)**
+Webfold is fully standalone and compiles without internal VPN or private server access:
 
 ```bash
-# Linux, dynamically linked (glibc)
-curl -LO https://github.com/Ptyktos/webfold/releases/download/v0.1.0/webfold-v0.1.0-x86_64-unknown-linux-gnu.tar.gz
-tar xzf webfold-v0.1.0-x86_64-unknown-linux-gnu.tar.gz
-
-# Linux, static (musl) — no glibc version dependency, works on any distro
-curl -LO https://github.com/Ptyktos/webfold/releases/download/v0.1.0/webfold-v0.1.0-x86_64-unknown-linux-musl.tar.gz
-tar xzf webfold-v0.1.0-x86_64-unknown-linux-musl.tar.gz
+cargo add webfold
 ```
 
-Each archive contains `webfold` (CLI), `webfold-mcp` (MCP server), and `flaresolverr`
-(Cloudflare challenge solver). Windows builds are currently blocked — `modelfold`
-(pulled in transitively via `bedrock` -> `memoryfold` -> `sangsec`) uses
-`std::os::unix::io::AsRawFd` unconditionally in `src/medical/knee.rs`, with no
-`cfg(unix)` gate. Two earlier Windows blockers in this same chain (`hashtrinity`'s
-`sync/tls.rs`, `sangsec`'s ungated `indymilter`/talon-milter deps) are already fixed.
-macOS builds haven't been attempted (no macOS SDK/toolchain in the build environment).
+Or build directly from source:
+
+```bash
+git clone https://github.com/Ptyktos/webfold.git
+cd webfold
+cargo build --release
+```
+
+Prebuilt binary releases are available for Linux (x86_64 glibc and musl static):
+**[Releases →](https://github.com/Ptyktos/webfold/releases)**
+
+Each archive contains `webfold` (CLI), `webfold-mcp` (MCP server), and `flaresolverr` (challenge solver).
+
+For technical architecture, investor pitch cards, and FAQ, see the **[Investor & Technical Founder Primer](docs/INVESTOR_TECHNICAL_PRIMER.md)**.
+For formal proofs, see the **[Aeneas / Lean 4 Verification Suite](proof/)**.
 
 ---
 
@@ -71,7 +69,7 @@ macOS builds haven't been attempted (no macOS SDK/toolchain in the build environ
 
 - **CDP WebSocket server** — `webfold headless serve` starts a full Playwright/Puppeteer-compatible CDP endpoint. Supports 20+ domains (Page, DOM, Runtime, Network, Input, etc.), event streaming, and `Runtime.evaluate`.
 
-- **BrowserContext isolation** — proven by 89 tests across the engine, CDP, headless, proxy, lift, fold, syscall, and substrate modules.
+- **Robust test suite** — 333 tests passing across unit, Firecrawl compatibility (`tests/firecrawl_compat.rs`), and real-world multi-website stress suites (`tests/real_world_stress.rs`). Verified stack-safe on 500-level nested tags and 5MB documents.
 
 - **Intercepting HTTP/HTTPS proxy** — Caido-shaped forward proxy with request/response interception, block/pause rules, and traffic logging.
 

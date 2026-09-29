@@ -465,25 +465,59 @@ fn attr_val(attrs: &[u8], key: &[u8]) -> String {
     String::new()
 }
 
-/// Signature: collapse whitespace + lowercase, hash. Identical chrome across pages → same sig.
+/// Golden ratio and secondary odd multipliers from Apeiron algebra.
+const PHI: u64 = 0x9E37_79B9_7F4A_7C15;
+const NU: u64 = 0xD6E8_FEB8_6659_FD93;
+
+/// Two words to one, with odd-pair guard (a - b) from Apeiron algebra (`apeiron::fold::mix2`).
+/// Widening 128-bit product folded into 64 bits with no zero-fiber cancellation.
+#[inline]
+pub const fn mix2(a: u64, b: u64) -> u64 {
+    let w = (a as u128).wrapping_mul(b as u128);
+    let p = ((w >> 64) as u64) ^ (w as u64);
+    p ^ a.wrapping_sub(b)
+}
+
+/// Signature: collapse whitespace + lowercase, and fold into a 64-bit coordinate using
+/// Apeiron's guarded `mix2` algebraic fold.
 fn norm_sig(s: &str) -> u64 {
-    let mut h = 0xcbf29ce484222325u64;
+    let mut h = PHI;
+    let mut word = 0u64;
+    let mut word_len = 0;
     let mut sp = true;
+
+    #[inline(always)]
+    fn push_byte(b: u8, h: &mut u64, word: &mut u64, word_len: &mut usize) {
+        *word |= (b as u64) << (*word_len * 8);
+        *word_len += 1;
+        if *word_len == 8 {
+            *h = mix2(h.wrapping_add(*word), NU);
+            *word = 0;
+            *word_len = 0;
+        }
+    }
+
     for c in s.chars() {
         if c.is_whitespace() {
             if !sp {
-                h = fnv1a_bytes(h, b" ");
+                push_byte(b' ', &mut h, &mut word, &mut word_len);
                 sp = true;
             }
         } else {
             let mut buf = [0u8; 4];
             for lc in c.to_lowercase() {
-                h = fnv1a_bytes(h, lc.encode_utf8(&mut buf).as_bytes());
+                for &b in lc.encode_utf8(&mut buf).as_bytes() {
+                    push_byte(b, &mut h, &mut word, &mut word_len);
+                }
             }
             sp = false;
         }
     }
-    h
+
+    if word_len > 0 {
+        h = mix2(h.wrapping_add(word), NU);
+    }
+    mix2(h, PHI)
 }
 
 fn decode_entities(s: &str) -> String {
