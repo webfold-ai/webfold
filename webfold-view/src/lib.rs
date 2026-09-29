@@ -12,4 +12,5 @@ pub mod acquire;
 pub mod convert;
 pub mod host_api;
 pub mod l0_primitives;
+pub mod l1_arena;
 pub mod structured_surface;
