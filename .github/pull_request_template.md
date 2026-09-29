@@ -23,7 +23,7 @@ Governed by `AGENTS.md` §4:
   - Invariants verified: DropTag stack containment, SSRF loopback/cloud metadata rejection, scheme preservation.
 - [ ] **Pillar 3: Rigorous Mathematical Attribution & Formal Proof**
   - Formal Lean 4 proofs in `proof/` pass `lake build` with 0 axioms and 0 sorries.
-  - Canonical correspondences mapped directly to Apeiron algebra (`apeiron::fold::mix2`).
+  - Block signatures use odd-pair coordinate fold (`mix2`).
 - [ ] **Pillar 4: Falsifiable Verification Gates & Negative Mutation Controls**
   - Passing positive test suites covering nominal and boundary paths.
   - Negative mutation control executed (`./tools/webfold/controls.sh`) turning RED on injected fault and GREEN on restore.

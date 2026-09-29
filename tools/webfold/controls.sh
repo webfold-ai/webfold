@@ -90,9 +90,9 @@ cargo test --lib html_extract::tests::resolve_preserves_dangerous_and_non_http_s
 echo "  [OK] Baseline restored (GREEN)."
 
 # ─────────────────────────────────────────────────────────────────────────────
-# MUTATION CONTROL 3: Apeiron mix2 Guarded Coordinate Fold
+# MUTATION CONTROL 3: mix2 Guarded Coordinate Fold
 # ─────────────────────────────────────────────────────────────────────────────
-echo "--> Testing Control 3: Apeiron mix2 Guarded Coordinate Fold"
+echo "--> Testing Control 3: mix2 Guarded Coordinate Fold"
 
 # Verify baseline passes
 cargo test --test firecrawl_compat -- template_deduplication --quiet
