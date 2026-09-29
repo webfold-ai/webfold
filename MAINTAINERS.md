@@ -26,10 +26,10 @@ Before merging any non-trivial change, verify that every row of the **Five-Pilla
 
 The review checklist verifies:
 1. **Primary Artifact Grounding:** Real implementation on active build/run paths; no disconnected code or mocks.
-2. **Non-Vacuous Contracts:** Invariants verified (SSRF loopback rejection, DropTag containment, non-HTTP scheme preservation).
-3. **Rigorous Formal Attribution:** Formal Lean 4 proofs in `proof/` pass `lake build` with 0 axioms and 0 sorries.
-4. **Falsifiable Verification Gates:** Tests pass nominal and edge cases; negative mutation controls turn RED on injected faults and restore GREEN.
-5. **System Pass & Perimeter Bounds:** Zero clippy warnings with `-D warnings`, zero format diffs, all workspace tests pass, and structural bounds ($\le 1,500$ lines/file, $\le 12$ files/dir) hold against `exempt.txt`.
+2. **Non-Vacuous Contracts & Complexity Bounds:** Strict spatial and temporal bounds enforced ($\mathcal{O}(N)$ lexer, $\mathcal{O}(D)$ stack, $\mathcal{O}(1)$ coordinate hash, $\mathcal{O}(1)$ monoid lookup, $\mathcal{O}(1)$ 64KB arena reduction) per `docs/SPEC-ALGEBRAIC-EXTRACTION.md`.
+3. **Formal Verification via Aeneas / Lean 4:** Formal Lean 4 proofs in `proof/` pass `lake build` with 0 axioms and 0 sorries.
+4. **Falsifiable Verification Gates & Negative Controls:** Positive tests pass nominal and edge cases; negative mutation controls turn RED on injected faults and restore GREEN.
+5. **Clean System Pass & Perimeter Bounds:** Zero clippy warnings with `-D warnings`, zero format diffs, all workspace tests pass, and structural bounds ($\le 1,500$ lines/file, $\le 12$ files/dir) hold against `exempt.txt`.
 
 For extraction or performance changes, also run at least one smoke command:
 

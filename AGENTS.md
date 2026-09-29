@@ -99,20 +99,29 @@ No task, wave, PR, or milestone SHALL be closed or merged without satisfying all
 - Disconnected files, uncalled functions, stubs, and mock paths are strictly prohibited.
 - Adherence to layer stratification ($L_0 \to L_4$) with downward-only invocation authority.
 
-### Pillar 2: Non-Vacuous Verified Contracts
+### Pillar 2: Non-Vacuous Verified Contracts & Algorithmic Bounds
 - Explicit admissible domain and partiality (`Option`, `Result`, checked bounds).
 - Preconditions independently verified as satisfiable (non-vacuous).
-- **Security & Correctness Invariants:**
-  - *DropTag Stack Containment:* Mismatched closing tags must never prematurely decrement the containment counter or leak boilerplate/scripts into output markdown.
-  - *SSRF Defense Invariant:* All URL resolution and network fetches must reject loopback (`127.0.0.0/8`, `::1`), cloud metadata (`169.254.169.254`), and private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) unless explicitly overridden by loopback-testing flags.
-  - *Scheme Invariance:* Non-HTTP schemes (`data:`, `blob:`, `file:`, `javascript:`) must not be mangled by relative path resolvers.
+- **Deterministic Complexity Guarantees:**
+  - *Streaming Byte Lexer:* $\mathcal{O}(N)$ time, $\mathcal{O}(D)$ space ($D \le 64$ stack depth) with zero dynamic DOM allocations.
+  - *Guarded Coordinate Fold (`mix2`):* $\mathcal{O}(B)$ time, $\mathcal{O}(1)$ space (two 64-bit words). Odd-pair guard $(a - b)$ guarantees non-zero address injectivity.
+  - *Template Monoid Accumulation:* $\mathcal{O}(1)$ lookup/insert time, $\mathcal{O}(U)$ space for $U$ unique signatures. Commutative monoid (`Species::Free`) merges across parallel threads with zero locking.
+  - *Environment Addressing:* $\mathcal{O}(1)$ time, $\mathcal{O}(1)$ space via elliptic coordinate packing (`Packed (i32, i32)`) with bounded `i21` slots ($\pm 2^{20}$).
+  - *Combinator Reduction:* $\mathcal{O}(1)$ time per reduction step, bounded step budget $K \le 256$ guaranteeing termination, strictly confined to a fixed 64KB linear arena (`System`).
+  - *SSRF Defense Invariant:* $\mathcal{O}(1)$ time and space, unconditionally rejecting loopback (`127.0.0.0/8`, `::1`), cloud metadata (`169.254.169.254`), and private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`).
+  - *Scheme Invariance:* Non-HTTP schemes (`data:`, `blob:`, `file:`, `javascript:`) preserved without HTTP path traversal.
 
-### Pillar 3: Falsifiable Verification Gates & Negative Mutation Controls
+### Pillar 3: Formal Verification via Aeneas / Lean 4
+- Core algebraic kernels (template frequency monoid, content/chrome hyperbolic separation, SSRF predicates, tag containment) must resolve to formal Lean 4 theorems in `proof/WebfoldProofs.lean`.
+- Proofs must build cleanly (`lake build`) with **0 axioms** and **0 sorries**.
+- Rust implementations must be translated via Charon and Aeneas into pure Lean mathematical models (`proof/extract_algebra.rs` $\to$ `WebfoldMath.lean`).
+
+### Pillar 4: Falsifiable Verification Gates & Negative Mutation Controls
 - Positive tests verifying nominal and boundary cases across real-world workloads.
-- **Negative Mutation Control Protocol:** For every critical invariant, an injected fault or mutant (e.g. disabling the DropTag stack or disabling scheme checks) MUST turn the verification gate RED. Restoring the clean source returns the gate to GREEN.
+- **Negative Mutation Control Protocol:** For every critical invariant, an injected fault or mutant (e.g. disabling the DropTag stack, setting the odd-pair guard to 0, or disabling scheme checks) MUST turn the verification gate RED. Restoring the clean source returns the gate to GREEN.
 - Tests that pass regardless of mutant injection are rejected.
 
-### Pillar 4: Clean System Pass & Bounded Trusted Perimeter
+### Pillar 5: Clean System Pass & Bounded Trusted Perimeter
 - Clean pass across all standard checks:
   - `cargo fmt --all -- --check`
   - `cargo clippy --workspace --all-targets --locked -- -D warnings` (zero warnings; `|| true` is forbidden)
