@@ -230,9 +230,19 @@ impl System {
         matches!(f, Term::App(op, _) if *op.as_ref() == Term::K)
     }
 
-    #[allow(dead_code)]
     fn is_s_app(f: &Term) -> bool {
         matches!(f, Term::App(op, _) if *op.as_ref() == Term::S)
+    }
+
+    fn extract_s_args<'a>(f: &'a Term, z: &'a Term) -> Option<(&'a Term, &'a Term, &'a Term)> {
+        if let Term::App(inner_f, y) = f {
+            if let Term::App(s, x) = inner_f.as_ref() {
+                if **s == Term::S {
+                    return Some((x.as_ref(), y.as_ref(), z));
+                }
+            }
+        }
+        None
     }
 
     fn extract_binop(inner: &Term, arg: &Term) -> Option<(PrimOp, i64, i64)> {
@@ -260,9 +270,13 @@ impl System {
                 Term::App(_, a) => Ok(Some(*a.clone())),
                 _ => Err("impossible: k_app but not App(K, _)".into()),
             },
-            // S x y z = x z (y z): App(App(App(S, x), y), z) → App(App(x, z), App(y, z))
-            // For now, partial: App(App(S, x), y) stays normal (needs 3 args)
-            // S x y = normal
+            // S x y z = (x z) (y z): App(App(App(S, x), y), z) → App(App(x, z), App(y, z))
+            Term::App(f, z) if Self::extract_s_args(f, z).is_some() => {
+                let (x, y, z) = Self::extract_s_args(f, z).unwrap();
+                let xz = Term::App(Box::new(x.clone()), Box::new(z.clone()));
+                let yz = Term::App(Box::new(y.clone()), Box::new(z.clone()));
+                Ok(Some(Term::App(Box::new(xz), Box::new(yz))))
+            }
             // Check for fully applied primitive: App(App(Prim(op), a), b)
             Term::App(f, x) if Self::is_prim_app(f) => {
                 match Self::extract_binop(f.as_ref(), x.as_ref()) {
@@ -380,6 +394,9 @@ impl System {
                                 // inner is normal — try the outer arg
                                 if let Some(x_reduced) = self.reduce(x.as_ref())? {
                                     Ok(Some(Term::App(Box::new(inner), Box::new(x_reduced))))
+                                } else if Self::is_k_app(&inner) || Self::is_s_app(&inner) {
+                                    // Partially applied K (1 arg) or S (1 or 2 args) is in normal form
+                                    Ok(None)
                                 } else {
                                     Err(format!("stuck: {:?} {:?}", inner, x))
                                 }
@@ -410,10 +427,24 @@ impl System {
         }
     }
 
-    /// Fully reduce a Term to a Value (call-by-value, no internal step visibility).
+    pub const MAX_REDUCTION_STEPS: usize = 256;
+
+    /// Fully reduce a Term to a Value (call-by-value, bounded step budget).
     pub fn eval(&mut self, term: &Term) -> Result<Value, String> {
+        self.eval_bounded(term, Self::MAX_REDUCTION_STEPS)
+    }
+
+    /// Reduce a Term to a Value with an explicit step budget to guarantee termination.
+    pub fn eval_bounded(&mut self, term: &Term, max_steps: usize) -> Result<Value, String> {
         let mut t = term.clone();
+        let mut steps = 0;
         while let Some(next) = self.reduce(&t)? {
+            steps += 1;
+            if steps >= max_steps {
+                return Err(format!(
+                    "reduction step budget exceeded ({max_steps} steps)"
+                ));
+            }
             t = next;
         }
         Ok(self.term_to_value(&t))
@@ -423,15 +454,10 @@ impl System {
         match term {
             Term::Num(n) => Value::Num(*n),
             Term::Str(s) => Value::Str(s.clone()),
-            Term::K | Term::S | Term::I | Term::Iota | Term::Prim(_) => Value::Term(term.clone()),
-            Term::Var(idx) => self.get_local(*idx).cloned().unwrap_or(Value::Null),
-            Term::App(_, _) => {
-                // Try to reduce one more step
-                match self.reduce(term) {
-                    Ok(Some(next)) => self.term_to_value(&next),
-                    _ => Value::Term(term.clone()),
-                }
+            Term::K | Term::S | Term::I | Term::Iota | Term::Prim(_) | Term::App(_, _) => {
+                Value::Term(term.clone())
             }
+            Term::Var(idx) => self.get_local(*idx).cloned().unwrap_or(Value::Null),
         }
     }
 
@@ -613,5 +639,21 @@ mod tests {
         let term = Term::App(Box::new(eq5), Box::new(Term::Num(7)));
         let res = sys.eval(&term).unwrap();
         assert_eq!(res, Value::Num(0));
+    }
+
+    #[test]
+    fn step_budget_prevents_infinite_reduction_loop() {
+        let mut sys = System::new(1024, "https://test/");
+        // W = S I I  (λx. x x)
+        let s_i = Term::App(Box::new(Term::S), Box::new(Term::I));
+        let w = Term::App(Box::new(s_i), Box::new(Term::I));
+        // Omega = W W  ((λx. x x)(λx. x x) -> infinite reduction)
+        let omega = Term::App(Box::new(w.clone()), Box::new(w));
+
+        let res = sys.eval_bounded(&omega, 32);
+        assert!(res.is_err());
+        assert!(res
+            .unwrap_err()
+            .contains("reduction step budget exceeded (32 steps)"));
     }
 }
