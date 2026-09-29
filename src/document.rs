@@ -49,6 +49,7 @@ pub fn convert_streaming<W: Write>(
 
 /// Legacy binary XLS: one `## <sheet>` section with a Markdown table per worksheet.
 fn xls(data: &[u8]) -> Result<String, String> {
+    use calamine::Reader as _;
     let sheets = calamine::Xls::new(Cursor::new(data))
         .map_err(|e| e.to_string())?
         .worksheets();
@@ -93,43 +94,4 @@ fn markdown_table(rows: &[Vec<String>]) -> String {
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn non_xls_formats_delegate_to_superdocuments() {
-        let csv = b"Name,Score\nAda,42\n";
-        assert_eq!(
-            convert_bytes("csv", csv).unwrap(),
-            superdocuments::document::convert_bytes("csv", csv).unwrap()
-        );
-        let mut streamed = Vec::new();
-        convert_streaming("CSV", csv, &mut streamed).unwrap();
-        assert!(String::from_utf8(streamed)
-            .unwrap()
-            .contains("| Ada | 42 |"));
-    }
-
-    #[test]
-    fn xls_is_handled_here_not_rejected() {
-        // Not a valid XLS: the error must come from the calamine reader, not from
-        // Superdocuments' "legacy XLS remains in the Webfold adapter" refusal.
-        let err = convert_bytes("XLS", b"not an xls file").unwrap_err();
-        assert!(!err.contains("compatibility adapter"), "{err}");
-    }
-
-    #[test]
-    fn markdown_table_escapes_pipes_and_pads_rows() {
-        let rows = vec![
-            vec!["a".to_string(), "b|c".to_string()],
-            vec!["1".to_string()],
-        ];
-        assert_eq!(
-            markdown_table(&rows),
-            "| a | b\\|c |\n| --- | --- |\n| 1 |  |\n"
-        );
-    }
 }

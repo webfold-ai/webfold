@@ -20,9 +20,6 @@
 //! remaining half (real bytes in, from an actual `fetch()` + `WebAssembly.instantiate()` in the
 //! challenge page) is tracked in webfold/TEMP_INSTRU.md.
 
-use transport::http_types::header;
-use webfold::metrics::{Counter, Gauge, Registry};
-use webfold::router::{Method, Request, Response, Router, StatusCode};
 use hashtrinity::codec::syntax::{
     parse_surface, render_surface, Atom, Surface, SyntaxTerm as Json,
 };
@@ -31,8 +28,11 @@ use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
+use transport::http_types::header;
 use webfold::engine::Engine;
 use webfold::headless::{BrowserConfig, BrowserContext};
+use webfold::metrics::{Counter, Gauge, Registry};
+use webfold::router::{Method, Request, Response, Router, StatusCode};
 use webfold::stealth::StealthConfig;
 
 const VERSION: &str = concat!("webfold-flaresolverr/", env!("CARGO_PKG_VERSION"));

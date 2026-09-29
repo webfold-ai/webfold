@@ -31,7 +31,9 @@ use webfold::fetch::{FetchBackend, FetchOptions};
 use webfold::headless::{Browser, BrowserConfig};
 
 #[derive(Choice, Debug, Clone, PartialEq, Eq)]
-#[verdict(instructions = "Should this fetch result be accepted, or escalated to a stealthier engine?")]
+#[verdict(
+    instructions = "Should this fetch result be accepted, or escalated to a stealthier engine?"
+)]
 enum FetchAction {
     #[verdict("Real content came back at a reasonable ratio to the raw HTML")]
     Accept,
@@ -78,7 +80,8 @@ async fn main() {
         .nth(1)
         .unwrap_or_else(|| "https://example.com".to_string());
 
-    let engine = Engine::distill(&training_examples()).expect("distill: 7 real examples, 2 classes");
+    let engine =
+        Engine::distill(&training_examples()).expect("distill: 7 real examples, 2 classes");
 
     println!("=== real computer-use loop: {url} ===\n");
 
@@ -110,7 +113,9 @@ async fn main() {
             print_markdown(&md);
         }
         Verdict::Act(FetchAction::Escalate) => {
-            println!("verdict: Act(Escalate) -- escalating to webfold's stealth headless::Page engine");
+            println!(
+                "verdict: Act(Escalate) -- escalating to webfold's stealth headless::Page engine"
+            );
             escalate(&url).await;
         }
         Verdict::Review(guess) => {

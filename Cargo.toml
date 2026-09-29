@@ -18,7 +18,7 @@ native = [
     "dep:tokio", "dep:futures-util",
     "dep:serde", "dep:serde_json", "dep:uuid", "dep:tokio-tungstenite", "dep:transport",
     "dep:rustls", "dep:tokio-rustls", "dep:rustls-pki-types", "dep:rustls-native-certs",
-    "dep:zip", "dep:quick-xml", "dep:calamine", "dep:encoding_rs",
+    "dep:calamine",
 ]
 
 [[bin]]
@@ -45,8 +45,10 @@ required-features = ["native"]
 path = "src/lib.rs"
 
 [dependencies]
-transcode = { git = "https://github.com/Ptyktos/transcode" }
+transcode = { git = "https://github.com/Ptyktos/transcode", rev = "d8dc8ea95a000e8e87cbb3c0d3ce2eb226ba40ae" }
 ruler = { git = "https://github.com/Ptyktos/ruler" }
+# Shared document conversion; `document.rs` preserves Webfold's compatibility API.
+superdocuments = { git = "https://github.com/Ptyktos/superdocuments", tag = "v0.8.1" }
 # Must resolve to the exact same Cargo SourceId as every other consumer of hashtrinity in this
 # graph (`transcode`, `transport`) or `hashtrinity::Table<K, V>` built by one is a different type
 # from the one built by another (confirmed: E0308 "there are multiple different versions of
@@ -57,7 +59,7 @@ ruler = { git = "https://github.com/Ptyktos/ruler" }
 hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity.git", features = ["codec"] }
 zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
-calamine = { version = "0.26", default-features = false, optional = true }
+calamine = { path = "../calamine-apeiron", optional = true }
 encoding_rs = { version = "0.8", optional = true }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
@@ -123,5 +125,6 @@ rustls-native-certs = { version = "0.8", optional = true }
 
 [patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
 hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity.git" }
+
 
 

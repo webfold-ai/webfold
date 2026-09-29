@@ -539,7 +539,9 @@ fn fetch_json(args: &Value) -> Result<String, String> {
         // The fetcher picks up the shared process-wide pool via `tokio::runtime::Handle::current()`,
         // which `run_fetch` enters before driving the future. Pooled keepalive connections
         // survive across calls within the same MCP process for the first time.
-        webfold::fetch::native::NativeFetcher::new().fetch(url, &opts).await
+        webfold::fetch::native::NativeFetcher::new()
+            .fetch(url, &opts)
+            .await
     })?;
     let elapsed_ms = started.elapsed().as_millis();
     let html = String::from_utf8_lossy(&resp.body).into_owned();
@@ -795,10 +797,7 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                     .get("confidence")
                     .and_then(Value::as_f64)
                     .unwrap_or(0.0);
-                let status = parsed
-                    .get("status")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0) as u16;
+                let status = parsed.get("status").and_then(Value::as_u64).unwrap_or(0) as u16;
                 // Accept when confidence is good; otherwise, if there's still budget AND
                 // the failure looks transient, retry. On the final attempt, break out and
                 // let the headless fallback (if enabled) try to rescue low-confidence pages.
@@ -809,9 +808,10 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                 }
                 let still_budget = attempt < retries;
                 let transient = is_transient_status(status)
-                    || (status == 0 && is_transient_error(
-                        parsed.get("error").and_then(Value::as_str).unwrap_or(""),
-                    ));
+                    || (status == 0
+                        && is_transient_error(
+                            parsed.get("error").and_then(Value::as_str).unwrap_or(""),
+                        ));
                 if still_budget && transient {
                     std::thread::sleep(std::time::Duration::from_millis(
                         150 * (attempt + 1) as u64,
@@ -844,16 +844,13 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
     // Inline headless fallback when the parsed page looks like a JS shell or a
     // bot-friction placeholder — same `confidence` threshold as `harness_fetch`'s
     // outer fallback. 0.35 is the documented seam (see harness_fetch).
-    let mut parsed: Value = serde_json::from_str(&text)
-        .map_err(|e| format!("fetch_json: parse post-retry: {e}"))?;
+    let mut parsed: Value =
+        serde_json::from_str(&text).map_err(|e| format!("fetch_json: parse post-retry: {e}"))?;
     let conf = parsed
         .get("confidence")
         .and_then(Value::as_f64)
         .unwrap_or(0.0);
-    let status = parsed
-        .get("status")
-        .and_then(Value::as_u64)
-        .unwrap_or(0) as u16;
+    let status = parsed.get("status").and_then(Value::as_u64).unwrap_or(0) as u16;
     // Captured before the engine/headless fallback below can overwrite `status`/`markdown` in
     // `parsed` — the FlareSolverr tier needs to know whether the ORIGINAL response looked like a
     // recognized challenge, independent of whatever those cheaper tiers did with it afterward.
@@ -893,7 +890,8 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                             .query(pid, "title")
                             .and_then(|s| if s.is_empty() { None } else { Some(s) })
                             .unwrap_or_else(|| {
-                                pt.lines().find_map(|l| l.strip_prefix("# ").map(str::to_string))
+                                pt.lines()
+                                    .find_map(|l| l.strip_prefix("# ").map(str::to_string))
                                     .unwrap_or_default()
                             });
                         Ok::<_, String>((pt, ttl, eng.active_pages()))
@@ -913,11 +911,10 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                     parsed["status"] = json!(200);
                     parsed["content_type"] = json!("text/html; render=webfold-engine");
                     parsed["bytes"] = json!(bytes);
-                    parsed["elapsed_ms"] = json!(
-                        parsed.get("elapsed_ms")
-                            .and_then(Value::as_u64)
-                            .unwrap_or(0)
-                    );
+                    parsed["elapsed_ms"] = json!(parsed
+                        .get("elapsed_ms")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0));
                     parsed["confidence"] = json!(new_conf);
                     parsed["blocks"] = json!({
                         "total": blocks_count,
@@ -948,11 +945,10 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                             parsed["status"] = json!(200);
                             parsed["content_type"] = json!("text/html; render=headless");
                             parsed["bytes"] = json!(bytes);
-                            parsed["elapsed_ms"] = json!(
-                                parsed.get("elapsed_ms")
-                                    .and_then(Value::as_u64)
-                                    .unwrap_or(0)
-                            );
+                            parsed["elapsed_ms"] = json!(parsed
+                                .get("elapsed_ms")
+                                .and_then(Value::as_u64)
+                                .unwrap_or(0));
                             parsed["confidence"] = json!(new_conf);
                             parsed["blocks"] = json!({
                                 "total": blocks_count,

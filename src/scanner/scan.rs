@@ -344,7 +344,14 @@ fn count_ui_attr_matches(text: &str) -> usize {
 }
 
 const LOCALE_GATE_KEYWORDS: &[&str] = &[
-    "i18n", "locale", "translat", "lingo", "crowdin", "tolgee", "inlang", "paraglide",
+    "i18n",
+    "locale",
+    "translat",
+    "lingo",
+    "crowdin",
+    "tolgee",
+    "inlang",
+    "paraglide",
 ];
 
 /// True if any locale/i18n-tooling keyword appears (case-insensitively) in `text` — was
@@ -859,7 +866,10 @@ mod tests {
 
     #[test]
     fn ui_attr_matches_the_five_known_attributes() {
-        assert_eq!(count_ui_attr_matches(r#"<input placeholder="Search here">"#), 1);
+        assert_eq!(
+            count_ui_attr_matches(r#"<input placeholder="Search here">"#),
+            1
+        );
         assert_eq!(count_ui_attr_matches(r#"<img alt="A cat">"#), 1);
         // Too short: `[A-Za-z][^"]{2,}` needs 3+ chars inside the quotes.
         assert_eq!(count_ui_attr_matches(r#"<img alt="Hi">"#), 0);

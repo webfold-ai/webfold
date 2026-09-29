@@ -292,9 +292,11 @@ fn storage_set(args: &[String]) -> Result<String, String> {
 // This closes the half that was a guaranteed no-op regardless of what fed it.
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn wasm_instances() -> &'static std::sync::Mutex<std::collections::HashMap<String, crate::wasm::Instance>> {
-    static REGISTRY: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, crate::wasm::Instance>>> =
-        std::sync::OnceLock::new();
+fn wasm_instances(
+) -> &'static std::sync::Mutex<std::collections::HashMap<String, crate::wasm::Instance>> {
+    static REGISTRY: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, crate::wasm::Instance>>,
+    > = std::sync::OnceLock::new();
     REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
@@ -318,12 +320,26 @@ fn hex_decode(s: &str) -> Result<Vec<u8>, String> {
 /// `"i32:5"` / `"i64:-1"` / `"f32:1.5"` / `"f64:2.25"` — the same shape `wasm_value_to_string`
 /// produces, so a `wasm.call` result can round-trip back in as a later call's argument.
 fn parse_wasm_value(s: &str) -> Result<crate::wasm::WasmValue, String> {
-    let (kind, val) = s.split_once(':').ok_or_else(|| format!("bad wasm value {s:?}: expected \"type:value\""))?;
+    let (kind, val) = s
+        .split_once(':')
+        .ok_or_else(|| format!("bad wasm value {s:?}: expected \"type:value\""))?;
     match kind {
-        "i32" => val.parse().map(crate::wasm::WasmValue::I32).map_err(|e| e.to_string()),
-        "i64" => val.parse().map(crate::wasm::WasmValue::I64).map_err(|e| e.to_string()),
-        "f32" => val.parse().map(crate::wasm::WasmValue::F32).map_err(|e| e.to_string()),
-        "f64" => val.parse().map(crate::wasm::WasmValue::F64).map_err(|e| e.to_string()),
+        "i32" => val
+            .parse()
+            .map(crate::wasm::WasmValue::I32)
+            .map_err(|e| e.to_string()),
+        "i64" => val
+            .parse()
+            .map(crate::wasm::WasmValue::I64)
+            .map_err(|e| e.to_string()),
+        "f32" => val
+            .parse()
+            .map(crate::wasm::WasmValue::F32)
+            .map_err(|e| e.to_string()),
+        "f64" => val
+            .parse()
+            .map(crate::wasm::WasmValue::F64)
+            .map_err(|e| e.to_string()),
         other => Err(format!("bad wasm value type {other:?}")),
     }
 }
@@ -342,12 +358,17 @@ fn wasm_value_to_string(v: crate::wasm::WasmValue) -> String {
 /// instantiate`'s own contract, but a CALL into one fails at call time, not here) and returns
 /// an opaque handle for `wasm_call` to address it by.
 fn wasm_instantiate(args: &[String]) -> Result<String, String> {
-    let hex = args.first().ok_or("wasm.instantiate requires module bytes (hex-encoded)")?;
+    let hex = args
+        .first()
+        .ok_or("wasm.instantiate requires module bytes (hex-encoded)")?;
     let bytes = hex_decode(hex)?;
     let module = crate::wasm::Module::parse(&bytes)?;
     let instance = crate::wasm::Instance::instantiate(module, std::collections::HashMap::new())?;
     let handle = next_wasm_handle();
-    wasm_instances().lock().unwrap().insert(handle.clone(), instance);
+    wasm_instances()
+        .lock()
+        .unwrap()
+        .insert(handle.clone(), instance);
     Ok(handle)
 }
 
@@ -355,7 +376,9 @@ fn wasm_instantiate(args: &[String]) -> Result<String, String> {
 /// (default `_start`), `args[2..]` = `"type:value"`-encoded arguments. Returns the call's
 /// results in the same `"type:value"` shape, comma-joined (empty string for a no-return call).
 fn wasm_call(args: &[String]) -> Result<String, String> {
-    let handle = args.first().ok_or("wasm.call requires an instance handle")?;
+    let handle = args
+        .first()
+        .ok_or("wasm.call requires an instance handle")?;
     let func = args.get(1).map(String::as_str).unwrap_or("_start");
     let call_args = args[2.min(args.len())..]
         .iter()
@@ -367,7 +390,11 @@ fn wasm_call(args: &[String]) -> Result<String, String> {
         .get_mut(handle)
         .ok_or_else(|| format!("unknown wasm instance: {handle}"))?;
     let results = instance.call(func, &call_args)?;
-    Ok(results.into_iter().map(wasm_value_to_string).collect::<Vec<_>>().join(","))
+    Ok(results
+        .into_iter()
+        .map(wasm_value_to_string)
+        .collect::<Vec<_>>()
+        .join(","))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -643,7 +670,10 @@ mod tests {
             c.extend(body);
             c
         }));
-        module.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        module
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
     }
 
     #[test]
@@ -663,15 +693,25 @@ mod tests {
                 "about:blank",
             )
             .expect("call succeeds");
-        assert_eq!(result, "i32:42", "17 + 25 must actually execute, not echo a placeholder");
+        assert_eq!(
+            result, "i32:42",
+            "17 + 25 must actually execute, not echo a placeholder"
+        );
     }
 
     #[test]
     fn wasm_call_on_unknown_handle_is_an_error_not_a_placeholder_string() {
         let mut table = SyscallTable::new();
         register_defaults(&mut table);
-        let result = table.invoke("wasm.call", &["wasm_inst_999".into(), "add".into()], "about:blank");
-        assert!(result.is_err(), "an unregistered handle must fail, not silently format a string");
+        let result = table.invoke(
+            "wasm.call",
+            &["wasm_inst_999".into(), "add".into()],
+            "about:blank",
+        );
+        assert!(
+            result.is_err(),
+            "an unregistered handle must fail, not silently format a string"
+        );
     }
 
     #[test]

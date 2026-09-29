@@ -49,7 +49,7 @@ use crate::streaming_crawl::streaming::{self, CrawlEvent, CrawlMetrics};
 use crate::{
     crawl_index::{CrawlIndex, PageNode},
     fetch::{FetchBackend, FetchOptions},
-    seo,
+    seo, to_blocks,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1246,7 +1246,10 @@ fn handle_tool(
                 .iter()
                 .map(|(kind, result)| {
                     JsonValue::Object(vec![
-                        ("check".to_string(), JsonValue::String(kind.label().to_string())),
+                        (
+                            "check".to_string(),
+                            JsonValue::String(kind.label().to_string()),
+                        ),
                         ("result".to_string(), check_result_to_json(result)),
                     ])
                 })
@@ -1267,9 +1270,15 @@ fn handle_tool(
                 Some("jpeg") | Some("jpg") => crate::render::ScreenshotFormat::Jpeg,
                 _ => crate::render::ScreenshotFormat::Png,
             };
-            let quality = args.get("quality").and_then(|v| v.as_usize()).map(|q| q.min(100) as u8);
+            let quality = args
+                .get("quality")
+                .and_then(|v| v.as_usize())
+                .map(|q| q.min(100) as u8);
             let width = args.get("width").and_then(|v| v.as_usize()).unwrap_or(1920) as i64;
-            let height = args.get("height").and_then(|v| v.as_usize()).unwrap_or(1080) as i64;
+            let height = args
+                .get("height")
+                .and_then(|v| v.as_usize())
+                .unwrap_or(1080) as i64;
 
             let opts = FetchOptions {
                 follow_redirects: true,
@@ -2001,14 +2010,20 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
         CheckResult::AiTells(t) => JsonValue::Object(vec![
             ("total".to_string(), JsonValue::Number(t.total as f64)),
             ("words".to_string(), JsonValue::Number(t.words as f64)),
-            ("tells_per_100_words".to_string(), JsonValue::Number(t.density())),
+            (
+                "tells_per_100_words".to_string(),
+                JsonValue::Number(t.density()),
+            ),
         ]),
         CheckResult::Pii(findings) => JsonValue::Array(
             findings
                 .iter()
                 .map(|f| {
                     JsonValue::Object(vec![
-                        ("entity".to_string(), JsonValue::String(f.entity.to_string())),
+                        (
+                            "entity".to_string(),
+                            JsonValue::String(f.entity.to_string()),
+                        ),
                         ("start".to_string(), JsonValue::Number(f.start as f64)),
                         ("end".to_string(), JsonValue::Number(f.end as f64)),
                     ])
@@ -2018,15 +2033,29 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
         CheckResult::Brand(assets) => JsonValue::Object(vec![
             (
                 "primary_color".to_string(),
-                assets.primary_color.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                assets
+                    .primary_color
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "favicon".to_string(),
-                assets.favicon.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                assets
+                    .favicon
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "fonts".to_string(),
-                JsonValue::Array(assets.fonts.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    assets
+                        .fonts
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
         ]),
         CheckResult::SecurityHeaders(report) => JsonValue::Object(vec![
@@ -2046,7 +2075,10 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
                                 ("present".to_string(), JsonValue::Bool(f.present)),
                                 (
                                     "value".to_string(),
-                                    f.value.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                                    f.value
+                                        .clone()
+                                        .map(JsonValue::String)
+                                        .unwrap_or(JsonValue::Null),
                                 ),
                             ])
                         })
@@ -2060,8 +2092,14 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
                 .map(|f| {
                     JsonValue::Object(vec![
                         ("name".to_string(), JsonValue::String(f.name.to_string())),
-                        ("category".to_string(), JsonValue::String(format!("{:?}", f.category))),
-                        ("matched_on".to_string(), JsonValue::String(f.matched_on.clone())),
+                        (
+                            "category".to_string(),
+                            JsonValue::String(format!("{:?}", f.category)),
+                        ),
+                        (
+                            "matched_on".to_string(),
+                            JsonValue::String(f.matched_on.clone()),
+                        ),
                     ])
                 })
                 .collect(),
@@ -2069,11 +2107,23 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
         CheckResult::Dns(report) => JsonValue::Object(vec![
             (
                 "a".to_string(),
-                JsonValue::Array(report.a.iter().map(|ip| JsonValue::String(ip.to_string())).collect()),
+                JsonValue::Array(
+                    report
+                        .a
+                        .iter()
+                        .map(|ip| JsonValue::String(ip.to_string()))
+                        .collect(),
+                ),
             ),
             (
                 "aaaa".to_string(),
-                JsonValue::Array(report.aaaa.iter().map(|ip| JsonValue::String(ip.to_string())).collect()),
+                JsonValue::Array(
+                    report
+                        .aaaa
+                        .iter()
+                        .map(|ip| JsonValue::String(ip.to_string()))
+                        .collect(),
+                ),
             ),
             (
                 "mx".to_string(),
@@ -2092,11 +2142,23 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
             ),
             (
                 "txt".to_string(),
-                JsonValue::Array(report.txt.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    report
+                        .txt
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
             (
                 "ns".to_string(),
-                JsonValue::Array(report.ns.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    report
+                        .ns
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
             (
                 "errors".to_string(),
@@ -2112,23 +2174,47 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
         CheckResult::Whois(Ok(report)) => JsonValue::Object(vec![
             (
                 "registrar".to_string(),
-                report.registrar.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .registrar
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "creation_date".to_string(),
-                report.creation_date.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .creation_date
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "expiry_date".to_string(),
-                report.expiry_date.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .expiry_date
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "name_servers".to_string(),
-                JsonValue::Array(report.name_servers.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    report
+                        .name_servers
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
             (
                 "status".to_string(),
-                JsonValue::Array(report.status.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    report
+                        .status
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
         ]),
         CheckResult::Whois(Err(e)) => {
@@ -2138,27 +2224,53 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
             ("verified".to_string(), JsonValue::Bool(report.verified)),
             (
                 "verify_error".to_string(),
-                report.verify_error.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .verify_error
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "subject_cn".to_string(),
-                report.subject_cn.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .subject_cn
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "issuer_cn".to_string(),
-                report.issuer_cn.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .issuer_cn
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "not_before".to_string(),
-                report.not_before.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .not_before
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "not_after".to_string(),
-                report.not_after.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .not_after
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "san_dns_names".to_string(),
-                JsonValue::Array(report.san_dns_names.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    report
+                        .san_dns_names
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
         ]),
         CheckResult::SslChain(Err(e)) => {

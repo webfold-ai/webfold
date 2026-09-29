@@ -6,13 +6,14 @@
 //!   Accumulator    = cookie jar, inner_text, template frequencies
 //!   Adjacency list = children adjacency, proxy routing
 
-use crate::stealth::{StealthConfig, StealthFlag, TlsProfile};
 use crate::dom::Document;
+use crate::stealth::{StealthConfig, StealthFlag, TlsProfile};
+use crate::to_blocks;
+use crate::html_extract::{insert_with, render, Block};
 use std::collections::HashMap; // LOOP-EXEMPT: remove/get_mut needed for page lifecycle
 use std::future::Future;
 use std::time::Duration;
 use tokio::time::timeout;
-use crate::html_extract::{insert_with, render, to_blocks, Block};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. CONFIG (B Map — replace merge) — Obscura's builder pattern

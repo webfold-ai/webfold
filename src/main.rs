@@ -431,7 +431,9 @@ fn query_component(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for byte in value.bytes() {
         match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(byte as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
             b' ' => out.push('+'),
             _ => out.push_str(&format!("%{byte:02X}")),
         }
@@ -455,7 +457,13 @@ fn read_source_with_timeout(src: &str, timeout: &str) -> std::io::Result<(String
 }
 
 fn markdown_source(src: &str, base: Option<&str>) -> Result<(String, String), String> {
-    if is_ext(src, &["docx", "docm", "pptx", "xlsx", "xlsm", "xls", "xlsb", "odt", "ods", "odp", "epub", "rtf", "csv"]) {
+    if is_ext(
+        src,
+        &[
+            "docx", "docm", "pptx", "xlsx", "xlsm", "xls", "xlsb", "odt", "ods", "odp", "epub",
+            "rtf", "csv",
+        ],
+    ) {
         return webfold::document::convert_path(Path::new(src))
             .map(|s| (s, format!("file://{src}")));
     }
@@ -471,26 +479,48 @@ fn markdown_source(src: &str, base: Option<&str>) -> Result<(String, String), St
     }
     let (html, b) = read_source(src).map_err(|e| format!("fetch error: {e}"))?;
     let base = base.unwrap_or(&b);
-    let blocks = to_blocks(&html, base);
-    let (md, _, _) = render(&blocks, None, 1);
+    let md = superdocuments::html::to_markdown_str(&html, base);
     Ok((md, base.to_string()))
 }
 
 fn note_cmd(args: &[String]) -> Result<String, String> {
-    let source = args.get(2).ok_or("usage: webfold note <url-or-file> --vault <dir> [--folder name] [--title text]")?;
+    let source = args
+        .get(2)
+        .ok_or("usage: webfold note <url-or-file> --vault <dir> [--folder name] [--title text]")?;
     let vault = arg_val(args, "--vault").ok_or("--vault is required")?;
     let folder = arg_val(args, "--folder").unwrap_or_else(|| "Webfold".into());
     let relative = Path::new(&folder);
-    if relative.is_absolute() || relative.components().any(|part| matches!(part, std::path::Component::ParentDir)) {
+    if relative.is_absolute()
+        || relative
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir))
+    {
         return Err("--folder must stay inside the vault".into());
     }
     let (markdown, _) = markdown_source(source, None)?;
-    if markdown.trim().is_empty() { return Err("empty conversion".into()); }
+    if markdown.trim().is_empty() {
+        return Err("empty conversion".into());
+    }
     let title = arg_val(args, "--title")
-        .or_else(|| markdown.lines().find_map(|line| line.strip_prefix("# ").map(str::to_string)))
+        .or_else(|| {
+            markdown
+                .lines()
+                .find_map(|line| line.strip_prefix("# ").map(str::to_string))
+        })
         .unwrap_or_else(|| source.rsplit('/').next().unwrap_or("source").to_string());
-    let slug: String = title.chars().map(|ch| if ch.is_alphanumeric() || ch == '-' || ch == '_' { ch } else { '-' })
-        .take(100).collect::<String>().trim_matches('-').to_string();
+    let slug: String = title
+        .chars()
+        .map(|ch| {
+            if ch.is_alphanumeric() || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .take(100)
+        .collect::<String>()
+        .trim_matches('-')
+        .to_string();
     let slug = if slug.is_empty() { "source" } else { &slug };
     let directory = Path::new(&vault).join(relative);
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
@@ -500,9 +530,20 @@ fn note_cmd(args: &[String]) -> Result<String, String> {
         path = directory.join(format!("{slug}-{suffix}.md"));
         suffix += 1;
     }
-    let yaml = |value: &str| format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', " ").replace('\r', " "));
-    let captured_at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| e.to_string())?.as_secs();
+    let yaml = |value: &str| {
+        format!(
+            "\"{}\"",
+            value
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('\n', " ")
+                .replace('\r', " ")
+        )
+    };
+    let captured_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs();
     let note = format!("---\ntitle: {}\nsource: {}\ncaptured_at_unix: {captured_at}\nconverter: webfold\n---\n\n{markdown}\n", yaml(&title), yaml(source));
     std::fs::write(&path, note).map_err(|e| e.to_string())?;
     Ok(path.display().to_string())
@@ -516,33 +557,19 @@ fn is_ext(path: &str, exts: &[&str]) -> bool {
 }
 
 fn pdf_to_markdown(path: &str) -> std::io::Result<String> {
-    if let Ok(bin) = std::env::var("PDFFOLD_BIN") {
-        return command_stdout(std::process::Command::new(bin).arg(path));
-    }
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let legacy_manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap_or_else(|| Path::new("."))
         .join("pdffold/Cargo.toml");
-    if manifest.exists() {
-        let mut cmd = std::process::Command::new("cargo");
-        cmd.args(["run", "--quiet", "--example", "md", "--manifest-path"])
-            .arg(manifest)
-            .args(["--", path]);
-        return command_stdout(&mut cmd);
-    }
-    Err(std::io::Error::new(
-        std::io::ErrorKind::NotFound,
-        "set PDFFOLD_BIN or clone pdffold beside webfold",
-    ))
-}
-
-fn command_stdout(cmd: &mut std::process::Command) -> std::io::Result<String> {
-    let out = cmd.output()?;
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    let legacy_manifest = legacy_manifest.exists().then_some(legacy_manifest);
+    if std::env::var_os("PDFFOLD_BIN").is_some()
+        || std::env::var_os("PDFFOLD_MANIFEST").is_some()
+        || legacy_manifest.is_some()
+    {
+        // Preserve the old sibling-manifest discovery and explicit overrides.
+        superdocuments::pdf::to_markdown_with_manifest(path, legacy_manifest.as_deref())
     } else {
-        let err = String::from_utf8_lossy(&out.stderr);
-        Err(std::io::Error::other(err.trim().to_string()))
+        superdocuments::pdf::extract_file_with_ocr(path)
     }
 }
 
@@ -621,9 +648,12 @@ fn main() {
                 eprintln!("nodesig read error: {e}");
                 std::process::exit(1)
             });
-            let rows: Vec<_> = webfold::node_signature::signatures(&html).into_iter()
-                .map(|node| serde_json::json!({"node_id":node.node_id,"tag":node.tag,
-                    "signature":format!("v1:b3:{}", webfold::node_signature::hex(&node.digest))}))
+            let rows: Vec<_> = webfold::node_signature::signatures(&html)
+                .into_iter()
+                .map(|node| {
+                    serde_json::json!({"node_id":node.node_id,"tag":node.tag,
+                    "signature":format!("v1:b3:{}", webfold::node_signature::hex(&node.digest))})
+                })
                 .collect();
             println!("{}", serde_json::json!({"version":1,"nodes":rows}));
         }
@@ -634,29 +664,44 @@ fn main() {
             });
             match markdown_source(source, None) {
                 Ok((markdown, _)) => println!("{markdown}"),
-                Err(error) => { eprintln!("convert error: {error}"); std::process::exit(1); }
+                Err(error) => {
+                    eprintln!("convert error: {error}");
+                    std::process::exit(1);
+                }
             }
         }
         "note" => match note_cmd(&args) {
             Ok(path) => println!("{path}"),
-            Err(error) => { eprintln!("note error: {error}"); std::process::exit(1); }
+            Err(error) => {
+                eprintln!("note error: {error}");
+                std::process::exit(1);
+            }
         },
         "search" => {
             let query = args.get(2).unwrap_or_else(|| {
                 eprintln!("usage: webfold search <query> [--count n]");
                 std::process::exit(2)
             });
-            let url = format!("https://html.duckduckgo.com/html/?q={}", query_component(query));
+            let url = format!(
+                "https://html.duckduckgo.com/html/?q={}",
+                query_component(query)
+            );
             let (html, _) = read_source(&url).unwrap_or_else(|e| {
                 eprintln!("search fetch error: {e}");
                 std::process::exit(1)
             });
-            let mut result = webfold::serp::normalize("duckduckgo", &html, &url).unwrap_or_else(|e| {
-                eprintln!("search normalize error: {e}");
-                std::process::exit(1)
-            });
-            result.results.truncate(arg_usize(&args, "--count").unwrap_or(10).min(50));
-            println!("{}", serde_json::to_string(&result).expect("serialize search results"));
+            let mut result =
+                webfold::serp::normalize("duckduckgo", &html, &url).unwrap_or_else(|e| {
+                    eprintln!("search normalize error: {e}");
+                    std::process::exit(1)
+                });
+            result
+                .results
+                .truncate(arg_usize(&args, "--count").unwrap_or(10).min(50));
+            println!(
+                "{}",
+                serde_json::to_string(&result).expect("serialize search results")
+            );
         }
         "fetch" => {
             // Obscura-compatible fetch subcommand for perf-bench
@@ -891,7 +936,11 @@ fn main() {
                     let interval_secs = arg_usize(&args, "--interval").unwrap_or(60) as u64;
                     eprintln!(
                         "watching {url} every {interval_secs}s — checks: {}",
-                        checks.iter().map(|c| c.label()).collect::<Vec<_>>().join(",")
+                        checks
+                            .iter()
+                            .map(|c| c.label())
+                            .collect::<Vec<_>>()
+                            .join(",")
                     );
                     rt.block_on(async {
                         let fetcher = webfold::fetch::native::NativeFetcher::new();
@@ -1334,7 +1383,11 @@ fn print_job_report(report: &webfold::jobs::JobReport) {
                     if findings.is_empty() {
                         "no fingerprints matched".to_string()
                     } else {
-                        findings.iter().map(|f| f.name).collect::<Vec<_>>().join(", ")
+                        findings
+                            .iter()
+                            .map(|f| f.name)
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     }
                 );
             }
@@ -1367,7 +1420,9 @@ fn print_job_report(report: &webfold::jobs::JobReport) {
                 );
             }
             #[cfg(feature = "native")]
-            webfold::jobs::CheckResult::Whois(Err(e)) => println!("  [{}] error: {}", kind.label(), e),
+            webfold::jobs::CheckResult::Whois(Err(e)) => {
+                println!("  [{}] error: {}", kind.label(), e)
+            }
             #[cfg(not(feature = "native"))]
             webfold::jobs::CheckResult::Whois(msg) => println!("  [{}] {}", kind.label(), msg),
             #[cfg(feature = "native")]

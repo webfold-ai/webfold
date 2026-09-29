@@ -16,8 +16,8 @@ use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, ToSocketAddrs};
 
-pub use transport::http_types::{Method, Request, Response, StatusCode};
 use transport::http_types::{header, HeaderMap, HeaderName, HeaderValue, Uri, Version};
+pub use transport::http_types::{Method, Request, Response, StatusCode};
 
 type HandlerFuture = Pin<Box<dyn Future<Output = Response> + Send>>;
 type BoxHandler = Arc<dyn Fn(Request) -> HandlerFuture + Send + Sync>;
@@ -33,7 +33,9 @@ pub struct Router {
 
 impl Router {
     pub fn new() -> Self {
-        Router { routes: Arc::new(Vec::new()) }
+        Router {
+            routes: Arc::new(Vec::new()),
+        }
     }
 
     pub fn route<H, F>(mut self, method: Method, path: impl Into<String>, handler: H) -> Self
@@ -119,7 +121,10 @@ async fn read_request_buffered<R: tokio::io::AsyncRead + Unpin>(
     reader: &mut BufReader<R>,
 ) -> Result<Request, String> {
     let mut line_buf = Vec::new();
-    reader.read_until(b'\n', &mut line_buf).await.map_err(|e| e.to_string())?;
+    reader
+        .read_until(b'\n', &mut line_buf)
+        .await
+        .map_err(|e| e.to_string())?;
     if line_buf.is_empty() {
         return Err("empty request".to_string());
     }
@@ -129,8 +134,12 @@ async fn read_request_buffered<R: tokio::io::AsyncRead + Unpin>(
         return Err(format!("bad request line: {line}"));
     }
 
-    let method: Method = parts[0].parse().map_err(|e: transport::http_types::Error| e.to_string())?;
-    let uri: Uri = parts[1].parse().map_err(|e: transport::http_types::Error| e.to_string())?;
+    let method: Method = parts[0]
+        .parse()
+        .map_err(|e: transport::http_types::Error| e.to_string())?;
+    let uri: Uri = parts[1]
+        .parse()
+        .map_err(|e: transport::http_types::Error| e.to_string())?;
     let _version = match parts[2] {
         "HTTP/1.0" => Version::HTTP_10,
         "HTTP/2.0" => Version::HTTP_2,
@@ -141,16 +150,28 @@ async fn read_request_buffered<R: tokio::io::AsyncRead + Unpin>(
     let mut content_length = 0usize;
     loop {
         line_buf.clear();
-        reader.read_until(b'\n', &mut line_buf).await.map_err(|e| e.to_string())?;
+        reader
+            .read_until(b'\n', &mut line_buf)
+            .await
+            .map_err(|e| e.to_string())?;
         if line_buf == b"\r\n" || line_buf == b"\n" || line_buf.is_empty() {
             break;
         }
         let line = std::str::from_utf8(&line_buf).map_err(|e| e.to_string())?;
         if let Some((n, v)) = line.split_once(':') {
-            let name: HeaderName = n.parse().map_err(|e: transport::http_types::Error| e.to_string())?;
-            let value: HeaderValue = v.trim().parse().map_err(|e: transport::http_types::Error| e.to_string())?;
+            let name: HeaderName = n
+                .parse()
+                .map_err(|e: transport::http_types::Error| e.to_string())?;
+            let value: HeaderValue = v
+                .trim()
+                .parse()
+                .map_err(|e: transport::http_types::Error| e.to_string())?;
             if name.as_str() == header::CONTENT_LENGTH {
-                content_length = value.to_str().ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+                content_length = value
+                    .to_str()
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
             }
             request.headers_mut().insert(name, value);
         }
@@ -158,7 +179,10 @@ async fn read_request_buffered<R: tokio::io::AsyncRead + Unpin>(
 
     let mut body = vec![0u8; content_length];
     if content_length > 0 {
-        reader.read_exact(&mut body).await.map_err(|e| e.to_string())?;
+        reader
+            .read_exact(&mut body)
+            .await
+            .map_err(|e| e.to_string())?;
     }
 
     Ok(request.with_body(body))
@@ -180,7 +204,11 @@ pub async fn serve<A: ToSocketAddrs>(addr: A, router: Router) -> Result<(), Stri
     }
 }
 
-async fn serve_connection(stream: tokio::net::TcpStream, router: Router, peer_addr: Option<std::net::SocketAddr>) {
+async fn serve_connection(
+    stream: tokio::net::TcpStream,
+    router: Router,
+    peer_addr: Option<std::net::SocketAddr>,
+) {
     let mut reader = BufReader::with_capacity(8192, stream);
     loop {
         let req = match read_request_buffered(&mut reader).await {
@@ -211,15 +239,22 @@ fn connection_close(headers: &HeaderMap) -> bool {
 /// separate `write_all` calls is a real latency bug on a non-pipelining client (Nagle holds each
 /// small write back waiting for an ack, the peer's delayed-ACK timer holds that ack back waiting
 /// to piggyback on its own next write, and the two waits deadlock into one stall per response).
-async fn write_response<W: AsyncWriteExt + Unpin>(writer: &mut W, mut response: Response) -> Result<(), String> {
+async fn write_response<W: AsyncWriteExt + Unpin>(
+    writer: &mut W,
+    mut response: Response,
+) -> Result<(), String> {
     if response.headers().get(header::CONNECTION).is_none() {
-        response.headers_mut().insert(header::CONNECTION, "keep-alive");
+        response
+            .headers_mut()
+            .insert(header::CONNECTION, "keep-alive");
     }
     let has_content_length = response.headers().get(header::CONTENT_LENGTH).is_some();
     let status = response.status();
 
     let mut buf = Vec::with_capacity(128);
-    buf.extend_from_slice(format!("HTTP/1.1 {} {}\r\n", status.as_u16(), status_reason(status)).as_bytes());
+    buf.extend_from_slice(
+        format!("HTTP/1.1 {} {}\r\n", status.as_u16(), status_reason(status)).as_bytes(),
+    );
     for (name, value) in response.headers().iter() {
         buf.extend_from_slice(name.as_bytes());
         buf.extend_from_slice(b": ");

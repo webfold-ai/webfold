@@ -30,9 +30,9 @@ use crate::{render, to_blocks};
 #[cfg(feature = "native")]
 use crate::dns::{self, DnsReport};
 #[cfg(feature = "native")]
-use crate::whois::{self, WhoisReport};
-#[cfg(feature = "native")]
 use crate::ssl_chain::{self, SslChainReport};
+#[cfg(feature = "native")]
+use crate::whois::{self, WhoisReport};
 
 /// One pluggable check a job can run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -172,7 +172,9 @@ pub async fn run_job<B: FetchBackend + ?Sized>(
             CheckKind::SecurityHeaders => {
                 CheckResult::SecurityHeaders(security_headers::analyze(&resp.headers))
             }
-            CheckKind::TechStack => CheckResult::TechStack(tech_stack::analyze(&html, &resp.headers)),
+            CheckKind::TechStack => {
+                CheckResult::TechStack(tech_stack::analyze(&html, &resp.headers))
+            }
             #[cfg(feature = "native")]
             CheckKind::Dns => CheckResult::Dns(dns::resolve(&host_from_url(url)).await),
             #[cfg(not(feature = "native"))]
@@ -186,11 +188,13 @@ pub async fn run_job<B: FetchBackend + ?Sized>(
                 CheckResult::Whois("WHOIS check needs the native feature (tokio TCP)".to_string())
             }
             #[cfg(feature = "native")]
-            CheckKind::SslChain => CheckResult::SslChain(ssl_chain::inspect(&host_from_url(url)).await),
-            #[cfg(not(feature = "native"))]
             CheckKind::SslChain => {
-                CheckResult::SslChain("SSL chain check needs the native feature (tokio-rustls)".to_string())
+                CheckResult::SslChain(ssl_chain::inspect(&host_from_url(url)).await)
             }
+            #[cfg(not(feature = "native"))]
+            CheckKind::SslChain => CheckResult::SslChain(
+                "SSL chain check needs the native feature (tokio-rustls)".to_string(),
+            ),
         };
         results.push((check, result));
     }
@@ -245,8 +249,9 @@ mod tests {
             &'a self,
             _url: &'a str,
             _opts: &'a FetchOptions,
-        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
-        {
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>,
+        > {
             Box::pin(async move {
                 Ok(FetchResponse {
                     status: 200,
@@ -331,7 +336,10 @@ mod tests {
     fn host_from_url_strips_scheme_path_port_and_userinfo() {
         assert_eq!(host_from_url("https://example.com/a/b?c=1"), "example.com");
         assert_eq!(host_from_url("https://example.com:8443/"), "example.com");
-        assert_eq!(host_from_url("http://user:pass@example.com/"), "example.com");
+        assert_eq!(
+            host_from_url("http://user:pass@example.com/"),
+            "example.com"
+        );
         assert_eq!(host_from_url("example.com"), "example.com");
         assert_eq!(host_from_url("https://[::1]:8080/"), "[::1]");
     }
