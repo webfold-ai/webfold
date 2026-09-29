@@ -338,6 +338,48 @@ mod standard_conversions {
     }
 
     #[test]
+    fn test_blockquote_nested_blocks() {
+        let html = "<p>Before</p><blockquote><p>First</p><div><p>Second<br>line</p></div><blockquote><p>Nested</p></blockquote><h2>Title</h2><ul><li>Item</li></ul><p>Last</p></blockquote><p>After</p></blockquote><p>Still outside</p>";
+        assert_eq!(
+            html_to_markdown(html, "https://example.com"),
+            "Before\n\n> First\n\n> Second  \n> line\n\n> > Nested\n\n> ## Title\n\n> - Item\n\n> Last\n\nAfter\n\nStill outside"
+        );
+        let hidden = "<blockquote hidden><blockquote>Hidden</blockquote></blockquote><blockquote><p>Visible</p></blockquote><p>Outside</p>";
+        assert_eq!(html_to_markdown(hidden, ""), "> Visible\n\nOutside");
+    }
+
+    #[test]
+    fn test_pre_code_language_classes() {
+        for class in [
+            "language-python",
+            "highlight lang-python numbered",
+            "language- lang-python",
+        ] {
+            let html = format!("<pre><code class='{class}'>def hello():\n    print(&quot;hello&quot;)\n</code></pre>");
+            assert_eq!(
+                html_to_markdown(&html, ""),
+                "```python\ndef hello():\n    print(\"hello\")\n\n```"
+            );
+        }
+        for class in ["highlight", "language-", "language-py&#96;thon"] {
+            let html = format!("<pre><code class='{class}'>plain</code></pre>");
+            assert_eq!(html_to_markdown(&html, ""), "```\nplain\n```");
+        }
+        let html = "<code class='language-rust'>inline</code><pre>\n<code class='lang-rust'>let x = 1;</code></pre><pre><code>plain</code></pre>";
+        assert_eq!(
+            html_to_markdown(html, ""),
+            "`inline`\n\n```rust\n\nlet x = 1;\n```\n\n```\nplain\n```"
+        );
+        assert_eq!(
+            html_to_markdown(
+                "<blockquote><pre><code class='lang-rust'>x\ny</code></pre></blockquote>",
+                ""
+            ),
+            "> ```rust\n> x\n> y\n> ```"
+        );
+    }
+
+    #[test]
     fn test_tables() {
         let html = r#"
             <table>
@@ -892,6 +934,6 @@ mod firecrawl_parity {
         assert!(md.contains("# Title"));
         assert!(md.contains("- Item 1"));
         assert!(md.contains("- Item 2"));
-        assert!(md.contains("```\nconsole.log('hello');\n```"));
+        assert!(md.contains("```javascript\nconsole.log('hello');\n```"));
     }
 }

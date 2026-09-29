@@ -166,6 +166,51 @@ rm -f "${SUBSTRATE_BAK}"
 cargo test --lib substrate::tests::step_budget_prevents_infinite_reduction_loop --quiet
 echo "  [OK] Baseline restored (GREEN)."
 
+# Parser formatting contracts: each mutant must compile and fail its named assertion.
+cp "${TARGET_FILE}" "${BACKUP_FILE}"
+for control in blockquote language empty_attrs; do
+    if [[ "$control" == blockquote ]]; then
+        test_name=standard_conversions::test_blockquote_nested_blocks
+    elif [[ "$control" == language ]]; then
+        test_name=standard_conversions::test_pre_code_language_classes
+    else
+        test_name=standard_conversions::test_paragraphs_single_and_multiple
+    fi
+    cargo test --locked --test firecrawl_compat "$test_name" -- --exact
+    python3 - "$control" <<'PY'
+import pathlib
+import sys
+path = pathlib.Path("src/html_extract.rs")
+source = path.read_text()
+old, new = {
+    "blockquote": ("w.blockquote_depth += 1;", "w.blockquote_depth += 0;"),
+    "language": ("w.cur.insert_str(3, lang);", "let _ = lang;"),
+    "empty_attrs": ("if attrs.is_empty() {\n        return false;", "if attrs.is_empty() {\n        return true;"),
+}[sys.argv[1]]
+assert source.count(old) == 1, "mutation target must be unique"
+path.write_text(source.replace(old, new))
+PY
+    log=$(mktemp)
+    if cargo test --locked --test firecrawl_compat "$test_name" -- --exact >"$log" 2>&1; then
+        cat "$log"
+        rm -f "$log"
+        echo "FALSIFIABILITY FAILURE: $control mutant survived"
+        exit 1
+    fi
+    if ! grep -F "test $test_name ... FAILED" "$log"; then
+        cat "$log"
+        rm -f "$log"
+        echo "FAIL: $control mutation did not reach its assertion"
+        exit 1
+    fi
+    rm -f "$log"
+    echo "  [OK] $control mutant detected by assertion (RED)."
+    cp "${BACKUP_FILE}" "${TARGET_FILE}"
+    cargo test --locked --test firecrawl_compat "$test_name" -- --exact
+    echo "  [OK] $control baseline restored (GREEN)."
+done
+rm -f "${BACKUP_FILE}"
+
 echo "========================================="
 echo "ALL NEGATIVE MUTATION CONTROLS PASSED."
 echo "========================================="

@@ -117,6 +117,7 @@ struct Walk {
     hidden_stack: Vec<Vec<u8>>, // tag stack for display:none, visibility:hidden, aria-hidden
     pre_depth: i32,             // inside <pre> (verbatim)
     list_depth: usize,
+    blockquote_depth: usize,
     ordered: Vec<bool>,
     emph: Vec<u8>, // emphasis stack: 1 = *, 2 = **
     href_stack: Vec<String>,
@@ -136,6 +137,12 @@ impl Walk {
                 body.to_string()
             } else {
                 format!("{}{body}", self.prefix)
+            };
+            let md = if self.blockquote_depth == 0 {
+                md
+            } else {
+                let quote = "> ".repeat(self.blockquote_depth);
+                format!("{quote}{}", md.replace('\n', &format!("\n{quote}")))
             };
             let sig = norm_sig(body);
             self.blocks.push(Block {
@@ -487,6 +494,7 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
         hidden_stack: Vec::new(),
         pre_depth: 0,
         list_depth: 0,
+        blockquote_depth: 0,
         ordered: Vec::new(),
         emph: Vec::new(),
         href_stack: Vec::new(),
@@ -655,6 +663,9 @@ fn has_attr_name(attrs: &[u8], key: &[u8]) -> bool {
 }
 
 fn is_hidden_element(attrs: &[u8]) -> bool {
+    if attrs.is_empty() {
+        return false;
+    }
     if has_attr_name(attrs, b"hidden") {
         return true;
     }
@@ -789,7 +800,8 @@ fn handle_open(w: &mut Walk, tag: &[u8], attrs: &[u8], base: &str, self_close: b
         }
         b"blockquote" => {
             w.flush();
-            w.prefix = "> ".into();
+            w.prefix.clear();
+            w.blockquote_depth += 1;
         }
         b"ul" => {
             w.ordered.push(false);
@@ -815,6 +827,16 @@ fn handle_open(w: &mut Walk, tag: &[u8], attrs: &[u8], base: &str, self_close: b
             w.cur.push_str("```\n");
         }
         b"code" if w.pre_depth == 0 => w.cur.push('`'),
+        b"code" if w.cur.starts_with("```\n") => {
+            let class = attr_val(attrs, b"class");
+            if let Some(lang) = class.split_ascii_whitespace().find_map(|c| {
+                c.strip_prefix("language-")
+                    .or_else(|| c.strip_prefix("lang-"))
+                    .filter(|s| !s.is_empty() && !s.contains('`'))
+            }) {
+                w.cur.insert_str(3, lang);
+            }
+        }
         b"a" => {
             let href = attr_val(attrs, b"href");
             w.cur.push('[');
@@ -890,8 +912,13 @@ fn handle_close(w: &mut Walk, tag: &[u8]) {
         return;
     }
     match tag {
-        b"p" | b"div" | b"section" | b"article" | b"main" | b"blockquote" | b"li" | b"dd"
-        | b"dt" | b"figcaption" | b"tr" | b"form" => {
+        b"blockquote" => {
+            w.flush();
+            w.prefix.clear();
+            w.blockquote_depth = w.blockquote_depth.saturating_sub(1);
+        }
+        b"p" | b"div" | b"section" | b"article" | b"main" | b"li" | b"dd" | b"dt"
+        | b"figcaption" | b"tr" | b"form" => {
             w.flush();
             w.prefix.clear();
         }
