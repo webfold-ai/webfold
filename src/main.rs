@@ -635,7 +635,7 @@ fn main() {
             println!("webfold v{}", env!("CARGO_PKG_VERSION"));
             return;
         }
-        eprintln!("webfold — high-performance web extraction (content/chrome separation).\n  fetch <url> [--dump text|html|links] [--quiet] [--timeout N]\n  scrape <url|file> [base] [--chunk n]\n  convert <document-file>\n  nodesig <html-file-or-url>\n  search <query> [--count n]\n  note <url|file> --vault <dir> [--folder name] [--title text]\n  crawl <dir|url> [--min n] [--max n] [--chunk n]\n  index crawl <seed-url> [--max n] [--depth n] [--out file]\n  index search <seed-url> <query> [--max n] [--depth n] [--top n]\n  md <file> [base] [--chunk n]\n  chunk <html|md|txt|pdf|url> [--size n] [--jsonl]\n  pdf <file.pdf> [--chunk n]\n  serp <engine> <html-file> [base-url]\n  workflow <workflow.json>\n  proxy [port]");
+        eprintln!("webfold — high-performance web extraction (content/chrome separation).\n  fetch <url> [--dump text|html|links] [--quiet] [--timeout N]\n  scrape <url|file> [base] [--chunk n]\n  convert <document-file>\n  nodesig <html-file-or-url>\n  search <query> [--count n]\n  note <url|file> --vault <dir> [--folder name] [--title text]\n  crawl <dir|url> [--min n] [--max n] [--chunk n]\n  index crawl <seed-url> [--max n] [--depth n] [--out file]\n  index search <seed-url> <query> [--max n] [--depth n] [--top n]\n  md <file> [base] [--chunk n]\n  chunk <html|md|txt|pdf|url> [--size n] [--jsonl]\n  pdf <file.pdf> [--chunk n]\n  serp <engine> <html-file> [base-url]\n  workflow <workflow.json>\n  proxy [port]\n  sink <jsonl|parquet|iceberg> [options] < records.ndjson");
         std::process::exit(2);
     }
     match args[1].as_str() {
@@ -1045,6 +1045,7 @@ fn main() {
         }
         "batch" => bench_batch(&args[2]),
         "social" => social_cmd(&args),
+        "sink" => sink_cmd(&args),
         other => {
             eprintln!("unknown command: {other}");
             std::process::exit(2);
@@ -1286,6 +1287,90 @@ fn social_cmd(args: &[String]) {
         other => {
             eprintln!("unknown social subcommand: {other}  (platforms | read | search | crawl | trajectory)");
             std::process::exit(2);
+        }
+    }
+}
+
+/// **sink** — the extract4llm migration's writer surface (`docs/REFINERY-PARITY-AND-MIGRATION.md`
+/// wave W1). Reads NDJSON from stdin — one [`webfold::sink::SinkRecord`] (`source`/`record`/
+/// `extracted_at`) per line — and writes every line to the chosen backend.
+///   sink jsonl   --out <path>
+///   sink parquet --out <path>
+///   sink iceberg --catalog-uri <uri> --tenant <id> --table <name>
+///   sink iceberg --catalog-uri <uri> --warehouse <w> --namespace <a.b> --table <name>
+fn sink_cmd(args: &[String]) {
+    use webfold::sink::{iceberg::IcebergSinkConfig, open, SinkConfig, SinkKind, SinkRecord};
+
+    let Some(kind_str) = args.get(2) else {
+        eprintln!("usage: webfold sink <jsonl|parquet|iceberg> [options] < records.ndjson");
+        std::process::exit(2);
+    };
+    let Some(kind) = SinkKind::parse(kind_str) else {
+        eprintln!("unknown sink kind: {kind_str}  (jsonl | parquet | iceberg)");
+        std::process::exit(2);
+    };
+
+    let config = match kind {
+        SinkKind::Jsonl | SinkKind::Parquet => {
+            let Some(out) = arg_val(args, "--out") else {
+                eprintln!("webfold sink {kind_str} --out <path>");
+                std::process::exit(2);
+            };
+            if kind == SinkKind::Jsonl {
+                SinkConfig::Jsonl { path: out.into() }
+            } else {
+                SinkConfig::Parquet { path: out.into() }
+            }
+        }
+        SinkKind::Iceberg => {
+            let Some(catalog_uri) = arg_val(args, "--catalog-uri") else {
+                eprintln!("webfold sink iceberg --catalog-uri <uri> ...");
+                std::process::exit(2);
+            };
+            let Some(table) = arg_val(args, "--table") else {
+                eprintln!("webfold sink iceberg --catalog-uri <uri> --table <name> ...");
+                std::process::exit(2);
+            };
+            let props = std::collections::HashMap::new();
+            let cfg = if let Some(tenant) = arg_val(args, "--tenant") {
+                IcebergSinkConfig::for_tenant(catalog_uri, &tenant, table, props)
+            } else {
+                let Some(warehouse) = arg_val(args, "--warehouse") else {
+                    eprintln!(
+                        "webfold sink iceberg --catalog-uri <uri> --warehouse <w> --namespace <a.b> --table <name>  (or --tenant <id>)"
+                    );
+                    std::process::exit(2);
+                };
+                let namespace = arg_val(args, "--namespace").unwrap_or_default();
+                IcebergSinkConfig::new(catalog_uri, warehouse, &namespace, table, props)
+            };
+            SinkConfig::Iceberg(cfg)
+        }
+    };
+
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let result: Result<u64, String> = rt.block_on(async {
+        let mut sink = open(config).await.map_err(|e| format!("{e:#}"))?;
+        let stdin = std::io::stdin();
+        let mut n = 0u64;
+        for line in stdin.lock().lines() {
+            let line = line.map_err(|e| format!("reading stdin: {e}"))?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            let record: SinkRecord = serde_json::from_str(&line)
+                .map_err(|e| format!("parsing NDJSON line {}: {e}", n + 1))?;
+            sink.write(&record).await.map_err(|e| format!("{e:#}"))?;
+            n += 1;
+        }
+        sink.finish().await.map_err(|e| format!("{e:#}"))?;
+        Ok(n)
+    });
+    match result {
+        Ok(n) => eprintln!("[sink {kind_str}] wrote {n} record(s)"),
+        Err(e) => {
+            eprintln!("sink error: {e}");
+            std::process::exit(1);
         }
     }
 }
