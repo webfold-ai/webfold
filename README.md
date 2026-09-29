@@ -37,9 +37,13 @@ webfold proxy                             # intercepting HTTP proxy
 
 ## Prebuilt Binaries
 
-`cargo add`/`cargo build` require access to internal `gitlab.tas.twn.network` dependencies
-(`transcode`, `ruler`, `hashtrinity`, `bedrock`). If you don't have that access, grab a
-prebuilt binary instead — no toolchain, no internal repos needed:
+`cargo build` needs read access to the private Ptyktos GitHub repositories this crate depends on
+(`superdocuments`, `hashtrinity`, `apeiron`, `calamine-apeiron`, `transcode`, `ruler`,
+`transport`), each pinned to a revision in `Cargo.toml`. `transport` still names hashtrinity by
+the internal `gitlab.tas.twn.network` URL; the `[patch]` in `Cargo.toml` redirects it to the same
+GitHub revision, but fresh dependency resolution still contacts that host until `transport` (and
+`relayfold` under it) are switched to the GitHub URL. Without that access, grab a prebuilt binary
+instead — no toolchain, no internal repos needed:
 
 **[Releases →](https://github.com/Ptyktos/webfold/releases)**
 
@@ -77,7 +81,7 @@ macOS builds haven't been attempted (no macOS SDK/toolchain in the build environ
 
 - **Threat/friction model** — from `UniversalThreat` proofs, codified in `THREATMODEL.md`. Every feature has an explicit trust boundary.
 
-- **Zero system dependencies for core extraction** — HTML → markdown is pure string ops. No browser, no DOM, no crate deps for the library path. `curl`/`gunzip`/`pdffold` are optional process boundaries for specific input formats.
+- **No browser for core extraction** — HTML → markdown (`to_blocks`/`render`, re-exported from [`superdocuments`](https://github.com/Ptyktos/superdocuments)) is a single pass of string scanning: no browser, no DOM. Office/ebook/PDF conversion also comes from superdocuments. `curl`/`gunzip` are optional process boundaries for specific inputs.
 
 - **111× faster than Obscura** on the same workload (see Benchmarks).
 
@@ -85,9 +89,16 @@ macOS builds haven't been attempted (no macOS SDK/toolchain in the build environ
 
 ## Benchmarks
 
-For a current, fixture-level comparison of structured HTML conversion and a
-capability inventory, see [Structured conversion](docs/STRUCTURED-CONVERSION.md)
-and the [Webfold benchmark harness](../webfold-bench/bench/STRUCTURED-CONVERSION.md).
+Benchmarks and their raw results live outside this repo: web acquisition and competitive runs in
+[`webfold-bench`](https://github.com/Ptyktos/webfold-bench) (the `benchmarks/competitive/` tree that
+used to live here moved there), conversion quality in
+[`superdocuments-bench`](https://github.com/Ptyktos/superdocuments-bench). For a current,
+fixture-level comparison of structured HTML conversion and a capability inventory, see
+[Structured conversion](docs/STRUCTURED-CONVERSION.md) and the
+[benchmark write-up](https://github.com/Ptyktos/webfold-bench/blob/main/bench/STRUCTURED-CONVERSION.md):
+on Firecrawl's 54 `html-extractor` fixtures, conversion is about 5× faster hot (14.0 µs vs
+70.5 µs median) with a quality deficit (0.955 vs 1.000; the remaining leaks are class-named ad
+banners).
 The figures below are historical measurements on different workloads and are
 not the Firecrawl `html-extractor` comparison.
 
@@ -164,7 +175,8 @@ Module layout:
 
 ```
 src/
-├── lib.rs        — Webfold struct, to_blocks, render, Template, ChunkSeed
+├── lib.rs        — Webfold struct; re-exports to_blocks/render/Template/ChunkSeed from superdocuments::html
+├── document.rs   — superdocuments::document re-export + the legacy XLS adapter (calamine-apeiron)
 ├── fetch.rs      — FetchBackend trait + NativeFetcher (tokio+rustls)
 ├── headless.rs   — Headless browser (page goto, DOM, query, click)
 ├── engine.rs     — HashTrinity browser engine (substrate + lift + fold + syscall)
@@ -186,12 +198,37 @@ src/
 The fold-family from [Ptyktos](https://github.com/Ptyktos):
 
 - **[chunkfold](https://github.com/Ptyktos/chunkfold)** — zero-dependency semantic chunking for RAG pipelines. Certifies markdown seams once, then each chunk read is O(1).
+- **[superdocuments](https://github.com/Ptyktos/superdocuments)** — the HTML, document and PDF conversion webfold uses (see "Where things live").
 - **[pdffold](https://github.com/Ptyktos/pdffold)** — PDF to clean markdown. No system deps, no server, single binary.
 - **[sdirstat](https://github.com/Ptyktos/sdirstat)** — disk usage with scatter plots. TUI, CSV export, no ncurses.
 - **[termfold](https://github.com/Ptyktos/termfold)** — Unicode text segmentation (UAX #14) with zero dependencies. Used by webfold's chunking.
 
 ---
 
+## Where things live
+
+Webfold is one repo in a small set. Each kind of content has exactly one home:
+
+| Repo | Owns | Put here |
+|---|---|---|
+| [`webfold`](https://github.com/Ptyktos/webfold) | Web acquisition: fetch, crawl, headless browser + CDP server, SERP, proxy, `webfold` CLI and `webfold-mcp` | Anything that touches the network or a browser |
+| [`superdocuments`](https://github.com/Ptyktos/superdocuments) | Conversion: HTML → Markdown (`to_blocks`/`render`/`Template`), DOCX/PPTX/XLSX/ODF/EPUB/RTF/CSV, PDF parsing + OCR fallback, `DocumentGraph` | Any bytes → Markdown/structure code. Webfold re-exports it; only legacy XLS stays in webfold |
+| [`calamine-apeiron`](https://github.com/Ptyktos/calamine-apeiron) | Our calamine fork (Apeiron-backed workbook maps) | Spreadsheet-reader changes; used by webfold's XLS adapter |
+| [`hashtrinity`](https://github.com/Ptyktos/hashtrinity), [`apeiron`](https://github.com/Ptyktos/apeiron) | Base data structures | One pinned revision shared by every crate above |
+| [`webfold-bench`](https://github.com/Ptyktos/webfold-bench) | Web benchmarks: competitive (Firecrawl, Crawl4AI, OpenSERP, Steel, …), SERP, chaos/load, capacity | Measurements of fetching, crawling, browsing |
+| [`superdocuments-bench`](https://github.com/Ptyktos/superdocuments-bench) | Conversion/OCR benchmarks | Measurements of HTML/document/PDF conversion quality and speed |
+| [`hashtrinity-bench`](https://github.com/Ptyktos/hashtrinity-bench) | Base-structure benchmarks | Table/map microbenchmarks, block-signature hash comparisons |
+| [`arxiv-search`](https://github.com/Ptyktos/arxiv-search), [`youtube-transcript-mcp`](https://github.com/Ptyktos/youtube-transcript-mcp) | Public MIT MCP servers for arXiv and YouTube sources | Source-specific search/retrieval; webfold may consume their `-core` crates, never the reverse |
+| [`web-agents-marketing`](https://github.com/Ptyktos/web-agents-marketing) | Positioning, pitch and investor material | Anything written for buyers or investors. Every number it quotes links to a result file in a bench repo |
+
+Rule of thumb: code lives where its dependencies are lightest, numbers live in a bench repo next to the raw results, and claims live in `web-agents-marketing` pointing at those numbers.
+
+Examples that tie webfold to other Ptyktos crates (verdict, tcofold) live in
+[`integrations/`](integrations/), a separate workspace, so their dependency trees never resolve
+on a plain webfold build.
+
+---
+
 ## License
 
-MIT. See [LICENSE-MIT](LICENSE-MIT).
+Functional Source License 1.1 with Apache 2.0 future license (FSL-1.1-ALv2). See [LICENSE](LICENSE).
