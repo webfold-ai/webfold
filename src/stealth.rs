@@ -541,6 +541,25 @@ pub mod challenge {
         },
     }
 
+    impl BlockClassification {
+        pub fn format_diagnostic(&self, url: &str) -> String {
+            match self {
+                Self::Clean => format!("[webfold: clean] Content extracted successfully from {url}"),
+                Self::Empty => format!(
+                    "[webfold: empty_content] No substantive content extracted from {url}\n  Reason: Body text is thin (< 50 words) and no hydration payload was detected.\n  Resolution: Target may require client-side JavaScript execution via headless browser."
+                ),
+                Self::Blocked {
+                    challenge,
+                    status,
+                    detail,
+                } => format!(
+                    "[webfold: blocked] {} challenge detected at {url} (HTTP {status})\n  Detail: {detail}\n  Resolution: Target requires stealth headless browser escalation or residential proxy routing.",
+                    challenge.as_str()
+                ),
+            }
+        }
+    }
+
     /// Detects if an HTTP response represents an anti-bot challenge interstitial.
     pub fn detect_challenge(
         status: u16,

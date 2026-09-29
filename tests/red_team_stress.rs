@@ -570,3 +570,41 @@ fn test_red_team_hardened_stealth_prototype_cloaking_and_entropy() {
     );
     assert!(script.contains("csi"), "Missing window.chrome.csi!");
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 13. Graceful Diagnostic Formatting & Actionable UX (AI & Human Consumers)
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn test_red_team_graceful_diagnostic_formatting_and_ux() {
+    let url = "https://protected-portal.test/api/data";
+
+    // 1. Blocked Turnstile Challenge Diagnostic
+    let blocked = BlockClassification::Blocked {
+        challenge: ChallengeType::CloudflareTurnstile,
+        status: 403,
+        detail: "Interactive Turnstile verification required".into(),
+    };
+    let diag = blocked.format_diagnostic(url);
+    println!("\n=== Graceful Blocked Diagnostic ===\n{}\n", diag);
+
+    assert!(diag.contains("[webfold: blocked]"));
+    assert!(diag.contains("cloudflare_turnstile"));
+    assert!(diag.contains("HTTP 403"));
+    assert!(diag.contains("Resolution:"));
+    assert!(diag.contains("stealth headless browser"));
+
+    // 2. Empty Content Diagnostic
+    let empty = BlockClassification::Empty;
+    let empty_diag = empty.format_diagnostic(url);
+    println!("=== Graceful Empty Diagnostic ===\n{}\n", empty_diag);
+
+    assert!(empty_diag.contains("[webfold: empty_content]"));
+    assert!(empty_diag.contains("Reason:"));
+    assert!(empty_diag.contains("Resolution:"));
+
+    // 3. Clean Diagnostic
+    let clean = BlockClassification::Clean;
+    let clean_diag = clean.format_diagnostic(url);
+    assert!(clean_diag.contains("[webfold: clean]"));
+}

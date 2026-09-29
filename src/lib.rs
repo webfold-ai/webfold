@@ -147,11 +147,7 @@ impl<B: FetchBackend + Clone> Webfold<B> {
 
         match classification {
             BlockClassification::Clean => Ok(md),
-            BlockClassification::Blocked {
-                challenge,
-                status,
-                detail,
-            } => {
+            BlockClassification::Blocked { .. } => {
                 // Tier 2 Escalation (Headless Browser with Stealth)
                 #[cfg(feature = "native")]
                 {
@@ -161,16 +157,19 @@ impl<B: FetchBackend + Clone> Webfold<B> {
                     let page = browser
                         .page_mut(page_id)
                         .ok_or_else(|| "Failed to create headless page".to_string())?;
-                    page.goto_async(url).await.map_err(|e| {
-                        format!("Tier 2 escalation failed for {challenge:?} ({detail}): {e}")
-                    })?;
-                    Ok(page.markdown.clone())
+                    page.goto_async(url)
+                        .await
+                        .map_err(|_e| classification.format_diagnostic(url))?;
+                    let page_md = page.markdown.clone();
+                    if page_md.trim().is_empty() {
+                        Err(classification.format_diagnostic(url))
+                    } else {
+                        Ok(page_md)
+                    }
                 }
                 #[cfg(not(feature = "native"))]
                 {
-                    Err(format!(
-                        "Target blocked ({challenge:?}, status {status}): {detail}"
-                    ))
+                    Err(classification.format_diagnostic(url))
                 }
             }
             BlockClassification::Empty => {
@@ -185,8 +184,13 @@ impl<B: FetchBackend + Clone> Webfold<B> {
                         .ok_or_else(|| "Failed to create headless page".to_string())?;
                     page.goto_async(url)
                         .await
-                        .map_err(|e| format!("Tier 2 escalation failed for empty page: {e}"))?;
-                    Ok(page.markdown.clone())
+                        .map_err(|_e| classification.format_diagnostic(url))?;
+                    let page_md = page.markdown.clone();
+                    if page_md.trim().is_empty() {
+                        Err(classification.format_diagnostic(url))
+                    } else {
+                        Ok(page_md)
+                    }
                 }
                 #[cfg(not(feature = "native"))]
                 {
