@@ -1,0 +1,219 @@
+# SPEC.md — Project ego
+
+Status: spec-before-code. No implementation exists. This document is
+normative for all future implementation work.
+
+The key words "MUST", "MUST NOT", "SHOULD", "SHOULD NOT", and "MAY" in this
+document are to be interpreted as described in RFC 2119.
+
+This document uses simplified English (ASD-STE100 style): short sentences,
+active voice, one requirement per sentence, approved-verb discipline. A
+sentence states one fact or one rule. A sentence does not exceed about 20
+words where possible.
+
+---
+
+## 1. Product Definition
+
+`ego` is a render/interaction engine. It runs inside a host application. It
+is not a standalone browser. A user does not launch `ego` directly.
+
+1.1 `ego` MUST provide a host-embedding API. A host application links this
+API into its own process.
+
+1.2 `ego` MUST render acquired documents into a structured DOM
+representation. The representation MUST support structured interaction: read
+a node, query a node, dispatch an event to a node.
+
+1.3 `ego` MUST NOT present itself as a general-purpose consumer browser. It
+has no address bar. It has no tab strip. It has no bookmark manager.
+
+1.4 `ego` MUST expose a host-embedding surface that a host application uses
+to open a document, read its structure, interact with it, and navigate away
+from it.
+
+1.5 `ego` is one component in the Ptyktos ecosystem. `ego` acquires
+documents through `webfold`. `ego` converts documents through
+`superdocuments`. `ego` stores and hashes bytes through `apeiron` and
+`hashtrinity`.
+
+---
+
+## 2. Non-Goals
+
+2.1 `ego` MUST NOT implement a general-purpose JavaScript engine. Script
+execution MUST route through the UT-seam (§5).
+
+2.2 `ego` MUST NOT bundle Chromium. `ego` MUST NOT embed CEF. `ego` MUST NOT
+embed Electron.
+
+2.3 `ego` MUST NOT reimplement web acquisition. `webfold` owns fetch, crawl,
+and WARC capture. `ego` calls `webfold`; `ego` does not fork it.
+
+2.4 `ego` MUST NOT reimplement document conversion. `superdocuments` owns
+HTML-to-structure conversion and the `DocumentGraph` provenance model. `ego`
+calls `superdocuments`; `ego` does not fork it.
+
+2.5 `ego` MUST NOT implement its own WCAG audit engine. `webfold::a11y` owns
+WCAG audit computed from render. That surface belongs to ptyktos-qa. It is
+out of scope for `ego`.
+
+2.6 `ego` MUST NOT claim full Chromium compatibility. Partial, measured
+parity on named surfaces is the only compatibility claim `ego` may make (see
+`CLAIMS.md`).
+
+2.7 `ego` MUST NOT claim stealth or anti-detection efficacy. `ego` has no
+anti-bot posture requirement. A host application that needs stealth uses
+`webfold`'s stealth layer, not `ego`.
+
+---
+
+## 3. Architecture Layers
+
+`ego` is stratified into five layers, L0 through L4. A layer MUST call only
+layers at or below its own number. A lower layer MUST NOT call a higher
+layer.
+
+### 3.1 L0 — Core Primitives
+
+L0 MUST sit on `apeiron` for raw-byte and hash operations. L0 MUST sit on
+`hashtrinity::Table` for content-addressed storage. L0 MUST NOT parse HTML.
+L0 MUST NOT execute script. L0 MUST NOT perform layout.
+
+### 3.2 L1 — Parse/Layout Arena
+
+L1 MUST tokenize acquired markup into a bounded-memory arena. L1 MUST
+compute layout from the arena. L1 MUST NOT open a network connection. L1
+MUST NOT execute script. L1's memory bound MUST be stated as a requirement
+(§6) before any implementation starts.
+
+### 3.3 L2 — Runtime + JS Seam
+
+L2 MUST dispatch DOM mutation from script execution results. L2 MUST call
+the UT-seam (§5) for script execution. L2 MUST NOT implement its own JS
+interpreter. L2 MUST treat every UT-seam call as fallible; a UT-seam error
+MUST NOT crash L1 or L0.
+
+### 3.4 L3 — Acquisition + Conversion
+
+L3 MUST acquire documents through `webfold`'s public API. L3 MUST convert
+documents through `superdocuments`'s public API. L3 MUST NOT read
+`webfold` or `superdocuments` internal, non-public items. L3 MUST treat both
+as external crates at a pinned revision (see `AGENTS.md` §8).
+
+### 3.5 L4 — Host-Embedding API
+
+L4 MUST expose the only public surface a host application links against. L4
+MUST NOT expose L0, L1, L2, or L3 internal types directly; L4 MUST wrap them.
+L4 MUST provide: open a document, read structure, interact with a node,
+navigate.
+
+---
+
+## 4. The Cleanroom Rule
+
+This is the most important rule in this document. It governs how `ego` is
+built, not just what it does.
+
+4.1 `ego` MUST NOT read Lightpanda source code. Lightpanda is AGPL-3.0
+licensed. Reading its source and then writing similar code creates a
+derivative-work risk `ego` MUST NOT accept.
+
+4.2 `ego` MUST NOT read Obscura source code. The same rule applies. Obscura's
+license terms do not change this rule.
+
+4.3 `ego` MUST NOT fork Lightpanda. `ego` MUST NOT fork Obscura. `ego` MUST
+NOT copy a function, a data structure, or an algorithm from either project.
+
+4.4 Lightpanda and Obscura MAY be studied as reference specifications. A
+reference specification is public documentation and independently measured
+behavior. A reference specification is not source code.
+
+4.5 The reference-specification record for Lightpanda and Obscura MUST be
+`webfold-bench/stealth/SURFACES.md` and the E2 track proposal in
+`web-agents-marketing/.../webfold-vs-crawler-incumbents/GAPS.md`. These
+documents record measured navigator/CDP surfaces, header behavior, and
+JS-engine capability — not source code.
+
+4.6 Phase 1 of `ego` MUST re-derive required render/interaction semantics in
+Lean 4. This re-derivation MUST start from public specifications (HTML
+Living Standard, CSS specifications, ECMAScript specification) and measured
+black-box behavior. This re-derivation MUST NOT start from Lightpanda or
+Obscura source.
+
+4.7 This method MUST follow the pattern `webfold` already uses in `proof/`
+for Charon+Aeneas-derived Lean models: model the invariant, prove it, then
+implement the Rust that satisfies the proof.
+
+4.8 An engineer or agent who has read Lightpanda or Obscura source for any
+reason MUST NOT write `ego` implementation code in the area they read, per
+the anti-loop and contamination-avoidance discipline in `AGENTS.md`.
+
+---
+
+## 5. The UT-Seam (Incoming Dependency)
+
+5.1 Lucas is finishing a universal-translation layer for SPA rendering. It
+is not yet pushed to any repository `ego` can depend on.
+
+5.2 `ego` MUST treat this layer as an external dependency, reached through
+one interface boundary: the UT-seam.
+
+5.3 `ego` MUST NOT design any L0–L1 component against UT internals. `ego`
+MUST NOT read UT source before it is pushed and reviewed as a normal
+dependency.
+
+5.4 `ego` MUST NOT gate any milestone (`PLAN.md` M0–M3) on UT's push date.
+L2 work that depends on the UT-seam MAY proceed against a documented seam
+contract (call signature, error type, timeout behavior) before UT itself
+lands.
+
+5.5 The UT-seam contract MUST be a narrow interface: given a script and a
+DOM snapshot, return a mutation list or an error. `ego` MUST NOT depend on
+any UT capability beyond this contract without a `SPEC.md` revision.
+
+5.6 When UT is pushed, integrating it is an L2 task under the normal
+Engineering Lifecycle (`AGENTS.md` §2). It is not exempt from Arc Block,
+gate, or negative-mutation-control discipline.
+
+---
+
+## 6. Memory and Performance Bounds
+
+6.1 Every memory or performance bound stated in this section MUST carry an
+evidence grade (`AGENTS.md` §3: tested, measured, or anchor).
+
+6.2 L1's tokenizer MUST run in bounded stack depth. `webfold`'s own L0
+lexer is bounded at $D \le 64$ (evidence: `AGENTS.md`, `webfold` repo,
+grade: anchor — a design mapping from a sibling project, not yet measured
+for `ego`). `ego`'s own bound MUST be re-measured at M2 and MUST NOT
+inherit `webfold`'s number as a `measured` grade for `ego`.
+
+6.3 `ego`'s embedded-surface cold-start latency and resident RSS are
+unmeasured today. GAPS.md's E2 track proposal names this gap explicitly:
+"the footprint/fidelity half has no run" (source:
+`web-agents-marketing/.../webfold-vs-crawler-incumbents/GAPS.md`, grade:
+anchor — a proposal, not a measurement). `ego`'s M0 milestone MUST produce
+the first `measured`-grade cold-start and RSS numbers for the host-embedded
+shell, on named hardware, per `TEST-PLAN.md` §PARITY.
+
+6.4 A memory or performance requirement in this document without a citation
+MUST be treated as unset, not zero. An implementer MUST NOT invent a number
+to fill a gap; an implementer MUST measure it and record the grade.
+
+6.5 `ego` MUST report footprint claims on the same three-column discipline
+`webfold-bench`'s `REGRESSION-PLAN.md` REG-1 requires: quality, latency
+(or footprint), and baseline, together, never one column alone.
+
+---
+
+## 7. Terminology
+
+| Term | Definition |
+|---|---|
+| Host application | The application embedding `ego`. Owns the process `ego` runs inside. |
+| Host-embedding API | `ego`'s L4 public surface. |
+| UT-seam | The interface boundary to Lucas's incoming universal-translation layer. Not an internal API. |
+| Cleanroom | Built from public specifications and measured behavior, never from a competitor's source. |
+| Reference specification | Public documentation plus independently measured black-box behavior. Not source code. |
+| `DocumentGraph` | `superdocuments`'s provenance model: per-region provenance, source labels, reading order. `ego` consumes it; `ego` does not redefine it. |
