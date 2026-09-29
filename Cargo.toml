@@ -59,7 +59,7 @@ superdocuments = { git = "https://github.com/Ptyktos/superdocuments", tag = "v0.
 hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity.git", features = ["codec"] }
 zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
-calamine = { path = "../calamine-apeiron", optional = true }
+calamine = { git = "https://github.com/Ptyktos/calamine-apeiron.git", optional = true }
 encoding_rs = { version = "0.8", optional = true }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
