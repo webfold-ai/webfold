@@ -7,6 +7,7 @@
 use calamine::Reader as _;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
+use std::fmt::Write as _;
 use std::io::{BufRead, Cursor, Read, Write};
 use std::sync::Arc;
 use zip::ZipArchive;
@@ -16,7 +17,7 @@ const MAX_TOTAL: u64 = 128 * 1024 * 1024;
 const MAX_ENTRIES: usize = 4096;
 
 fn text(raw: &str) -> String {
-    quick_xml::escape::unescape(raw).map_or_else(|_| raw.to_string(), |s| s.into_owned())
+    quick_xml::escape::unescape(raw).map_or_else(|_| raw.to_string(), std::borrow::Cow::into_owned)
 }
 
 fn attr(tag: &BytesStart<'_>, name: &[u8]) -> Option<String> {
@@ -254,10 +255,10 @@ fn docx(data: &[u8]) -> Result<String, String> {
         {
             Event::Start(tag) if tag.name().as_ref().as_bytes() == b"w:tbl" => in_table = true,
             Event::Start(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
-                in_text = true
+                in_text = true;
             }
             Event::End(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
-                in_text = false
+                in_text = false;
             }
             Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"wp:docPr" => {
                 if let Some(description) = attr(&tag, b"descr") {
@@ -269,7 +270,7 @@ fn docx(data: &[u8]) -> Result<String, String> {
             }
             Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"o:OLEObject" => {
                 if let Some(kind) = attr(&tag, b"ProgID") {
-                    paragraph.push_str(&format!("Embedded object: {kind}"));
+                    let _ = write!(paragraph, "Embedded object: {kind}");
                 }
             }
             Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"w:pStyle" => {
@@ -305,10 +306,10 @@ fn docx(data: &[u8]) -> Result<String, String> {
                 heading = 0;
             }
             Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tc" => {
-                row.push(std::mem::take(&mut cell))
+                row.push(std::mem::take(&mut cell));
             }
             Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tr" => {
-                table.push(std::mem::take(&mut row))
+                table.push(std::mem::take(&mut row));
             }
             Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tbl" => {
                 output.push_str(&markdown_table(&table));
@@ -327,22 +328,31 @@ fn docx(data: &[u8]) -> Result<String, String> {
             .map_err(|e| e.to_string())?
             .name()
             .to_string();
-        if name.starts_with("word/charts/") && name.ends_with(".xml") {
+        if name.starts_with("word/charts/")
+            && std::path::Path::new(&name)
+                .extension()
+                .map_or(false, |ext| ext.eq_ignore_ascii_case("xml"))
+        {
             let chart = entry(&mut zip, &name)?;
             let title = xml_text(&chart, b"a:t")?;
             let values = xml_text(&chart, b"c:v")?;
             if !title.trim().is_empty() || !values.trim().is_empty() {
-                output.push_str(&format!(
+                let _ = write!(
+                    output,
                     "\n**Chart: {}**\n\n{}\n",
                     title.trim(),
                     values.trim()
-                ));
+                );
             }
-        } else if name.starts_with("word/diagrams/") && name.ends_with(".xml") {
+        } else if name.starts_with("word/diagrams/")
+            && std::path::Path::new(&name)
+                .extension()
+                .map_or(false, |ext| ext.eq_ignore_ascii_case("xml"))
+        {
             let diagram = entry(&mut zip, &name)?;
             let values = xml_text(&diagram, b"a:t")?;
             if !values.trim().is_empty() {
-                output.push_str(&format!("\nDiagram: {}\n", values.trim()));
+                let _ = write!(output, "\nDiagram: {}\n", values.trim());
             }
         }
     }
@@ -375,7 +385,7 @@ fn pptx(data: &[u8]) -> Result<String, String> {
             if !out.is_empty() {
                 out.push_str("\n\n---\n\n");
             }
-            out.push_str(&format!("## Slide {number}\n\n{}", lines.trim()));
+            let _ = write!(out, "## Slide {number}\n\n{}", lines.trim());
         }
     }
     Ok(out)
@@ -437,11 +447,11 @@ fn worksheet(xml: &[u8], strings: &[String]) -> Result<Vec<Vec<String>>, String>
                 cell_col = attr(&tag, b"r").and_then(|r| column(&r));
             }
             Event::Start(tag) if matches!(tag.name().as_ref().as_bytes(), b"v" | b"t") => {
-                in_value = true
+                in_value = true;
             }
             Event::Text(value) if in_value => cell.push_str(&text(value.as_ref())),
             Event::End(tag) if matches!(tag.name().as_ref().as_bytes(), b"v" | b"t") => {
-                in_value = false
+                in_value = false;
             }
             Event::End(tag) if tag.name().as_ref().as_bytes() == b"c" => {
                 let value = if cell_type == "s" {
@@ -462,7 +472,7 @@ fn worksheet(xml: &[u8], strings: &[String]) -> Result<Vec<Vec<String>>, String>
                 row[col] = value;
             }
             Event::End(tag) if tag.name().as_ref().as_bytes() == b"row" => {
-                rows.push(std::mem::take(&mut row))
+                rows.push(std::mem::take(&mut row));
             }
             Event::Eof => break,
             _ => {}
@@ -501,7 +511,7 @@ fn xlsx(data: &[u8]) -> Result<String, String> {
         if !out.is_empty() {
             out.push_str("\n\n");
         }
-        out.push_str(&format!("## Sheet {number}\n\n{}", markdown_table(&rows)));
+        let _ = write!(out, "## Sheet {number}\n\n{}", markdown_table(&rows));
     }
     Ok(out.trim_end().to_string())
 }
@@ -520,7 +530,7 @@ fn odt(data: &[u8]) -> Result<String, String> {
             Event::Start(tag)
                 if matches!(tag.name().as_ref().as_bytes(), b"text:p" | b"text:h") =>
             {
-                active = true
+                active = true;
             }
             Event::Text(value) if active => paragraph.push_str(&text(value.as_ref())),
             Event::End(tag) if matches!(tag.name().as_ref().as_bytes(), b"text:p" | b"text:h") => {
@@ -577,7 +587,7 @@ fn ods(data: &[u8]) -> Result<String, String> {
                 row.extend(std::iter::repeat_n(value, repeat));
             }
             Event::Start(tag) if in_cell && tag.name().as_ref().as_bytes() == b"text:p" => {
-                in_text = true
+                in_text = true;
             }
             Event::Text(value) if in_cell && in_text => cell.push_str(&text(value.as_ref())),
             Event::End(tag) if tag.name().as_ref().as_bytes() == b"text:p" => {
@@ -605,11 +615,12 @@ fn ods(data: &[u8]) -> Result<String, String> {
                 if !out.is_empty() {
                     out.push_str("\n\n");
                 }
-                out.push_str(&format!(
+                let _ = write!(
+                    out,
                     "## {}\n\n{}",
                     sheet_name.replace('\n', " "),
                     markdown_table(&rows)
-                ));
+                );
             }
             Event::Eof => break,
             _ => {}
@@ -650,7 +661,12 @@ fn epub(data: &[u8]) -> Result<String, String> {
             .map_err(|e| e.to_string())?
             .name()
             .to_string();
-        if name.ends_with(".xhtml") || name.ends_with(".html") {
+        if std::path::Path::new(&name)
+            .extension()
+            .map_or(false, |ext| {
+                ext.eq_ignore_ascii_case("xhtml") || ext.eq_ignore_ascii_case("html")
+            })
+        {
             chapters.push(name);
         }
     }
@@ -692,11 +708,12 @@ fn calamine_spreadsheet(extension: &str, data: &[u8]) -> Result<String, String> 
         if !out.is_empty() {
             out.push_str("\n\n");
         }
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             "## {}\n\n{}",
             name.replace('\n', " "),
             markdown_table(&rows)
-        ));
+        );
     }
     Ok(out.trim_end().to_string())
 }
@@ -861,7 +878,7 @@ fn xlsb(data: &[u8]) -> Result<String, String> {
             .get(number.saturating_sub(1))
             .cloned()
             .unwrap_or_else(|| format!("Sheet {number}"));
-        out.push_str(&format!("## {title}\n\n{}", markdown_table(&rows)));
+        let _ = write!(out, "## {title}\n\n{}", markdown_table(&rows));
     }
     Ok(out.trim_end().to_string())
 }
@@ -1048,13 +1065,13 @@ fn write_csv_rows<W: Write>(rows: &[Vec<String>], out: &mut W) -> Result<(), Str
     if rows.is_empty() {
         return Ok(());
     }
-    let cols = rows.iter().map(|r| r.len()).max().unwrap_or(0);
+    let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
     let mut line = String::with_capacity(8 * cols + 16);
     // Header row (row 0).
     line.push('|');
     for c in 0..cols {
         line.push(' ');
-        let v = rows[0].get(c).map(String::as_str).unwrap_or("");
+        let v = rows[0].get(c).map_or("", String::as_str);
         if v.contains('|') {
             for ch in v.chars() {
                 if ch == '|' {
@@ -1083,7 +1100,7 @@ fn write_csv_rows<W: Write>(rows: &[Vec<String>], out: &mut W) -> Result<(), Str
         line.push('|');
         for c in 0..cols {
             line.push(' ');
-            let v = row.get(c).map(String::as_str).unwrap_or("");
+            let v = row.get(c).map_or("", String::as_str);
             if v.contains('|') {
                 for ch in v.chars() {
                     if ch == '|' {
@@ -1124,7 +1141,7 @@ fn write_xlsx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String
     }
     sheets.sort_by_key(|(n, _)| *n);
     let mut line = String::with_capacity(64);
-    for (sheet_idx, sheet_name) in sheets.iter() {
+    for (sheet_idx, sheet_name) in &sheets {
         line.clear();
         line.push_str("## Sheet ");
         line.push_str(&sheet_idx.to_string());
@@ -1134,7 +1151,6 @@ fn write_xlsx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String
         let xml = entry(&mut zip, sheet_name)?;
         let mut reader = Reader::from_reader(xml.as_slice());
         let mut buf = Vec::new();
-        let mut current_row: u32 = 0;
         let mut last_col: u32 = 0;
         let mut row_buf: Vec<String> = Vec::with_capacity(16);
         let mut first_row_in_sheet = true;
@@ -1189,7 +1205,6 @@ fn write_xlsx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String
                     }
                     row_buf.clear();
                     last_col = 0;
-                    current_row += 1;
                 }
                 Event::End(tag) if tag.name().as_ref().as_bytes() == b"sheetData" => break,
                 Event::Eof => break,
@@ -1259,10 +1274,10 @@ fn write_docx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String
                 in_table = false;
             }
             Event::Start(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
-                in_text = true
+                in_text = true;
             }
             Event::End(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
-                in_text = false
+                in_text = false;
             }
             Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"w:pStyle" => {
                 if let Some(style) = attr(&tag, b"w:val") {
@@ -1306,10 +1321,10 @@ fn write_docx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String
                 heading = 0;
             }
             Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tc" => {
-                row.push(std::mem::take(&mut cell))
+                row.push(std::mem::take(&mut cell));
             }
             Event::End(tag) if tag.name().as_ref().as_bytes() == b"w:tr" => {
-                table.push(std::mem::take(&mut row))
+                table.push(std::mem::take(&mut row));
             }
             Event::Eof => break,
             _ => {}
@@ -1373,12 +1388,11 @@ impl DocFormat {
     fn from_extension(ext: &str) -> Option<Self> {
         match ext.to_ascii_lowercase().as_str() {
             "xlsx" => Some(Self::Xlsx),
-            "xlsm" => Some(Self::Docm),
+            "xlsm" | "docm" => Some(Self::Docm),
             "xlsb" => Some(Self::Xlsb),
             "xls" => Some(Self::Xls),
             "ods" => Some(Self::Ods),
             "docx" => Some(Self::Docx),
-            "docm" => Some(Self::Docm),
             "pptx" => Some(Self::Pptx),
             "odt" => Some(Self::Odt),
             "odp" => Some(Self::Odp),
@@ -1517,10 +1531,10 @@ impl DocumentCache {
 /// collision-resistance. NOT cryptographic — callers who need verifiable
 /// identity should use BLAKE3 themselves and truncate to `u64`.
 pub fn fingerprint_bytes(data: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf29ce484222325; // FxHash offset basis
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325; // FxHash offset basis
     for &b in data {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x100000001b3); // FxHash prime
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3); // FxHash prime
     }
     h
 }
@@ -1720,10 +1734,10 @@ fn lift_docx(data: &[u8]) -> Result<LiftedDoc, String> {
                 in_table = false;
             }
             Event::Start(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
-                in_text = true
+                in_text = true;
             }
             Event::End(tag) if matches!(tag.name().as_ref().as_bytes(), b"w:t" | b"m:t") => {
-                in_text = false
+                in_text = false;
             }
             Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"w:pStyle" => {
                 if let Some(style) = attr(&tag, b"w:val") {
@@ -1792,7 +1806,7 @@ fn lift_csv(data: &[u8]) -> Result<LiftedDoc, String> {
     }
 
     let mut row_widths: hashtrinity::Table<DocCoord, u16> = hashtrinity::Table::new();
-    let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(0) as u16;
+    let max_cols = rows.iter().map(Vec::len).max().unwrap_or(0) as u16;
     if max_cols > 0 {
         row_widths.put((0, 0, 0), max_cols);
     }
@@ -1864,8 +1878,7 @@ fn render_xlsx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
             let section_name = doc
                 .section_names
                 .get((coord.0 as usize).saturating_sub(1))
-                .map(String::as_str)
-                .unwrap_or("?");
+                .map_or("?", String::as_str);
             line.clear();
             line.push_str("## ");
             line.push_str(section_name);
@@ -1895,7 +1908,7 @@ fn render_xlsx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
             current_row = coord.1;
             line.push('|');
         }
-        let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
+        let cell = doc.cells.get(coord).map_or("", String::as_str);
         line.push(' ');
         if cell.contains('|') {
             for ch in cell.chars() {
@@ -1947,7 +1960,7 @@ fn render_docx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
     let last_index = doc.order.len().saturating_sub(1);
     let mut line = String::with_capacity(64);
     for (i, coord) in doc.order.iter().enumerate() {
-        let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
+        let cell = doc.cells.get(coord).map_or("", String::as_str);
         let kind = doc.kinds.get(coord).copied().unwrap_or(1) as usize;
         let prefix = if (3..=8).contains(&kind) {
             HEADING_PREFIXES[kind]
@@ -2008,7 +2021,7 @@ fn render_csv<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
             current_row = coord.0;
             line.push('|');
         }
-        let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
+        let cell = doc.cells.get(coord).map_or("", String::as_str);
         line.push(' ');
         if cell.contains('|') {
             for ch in cell.chars() {

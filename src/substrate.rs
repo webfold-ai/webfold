@@ -55,11 +55,9 @@ pub enum PrimOp {
 
 impl Term {
     /// Normal-form check: irreducible if it's not an App with a combinator head.
+    #[must_use]
     pub fn is_normal(&self) -> bool {
-        match self {
-            Term::App(_, _) => false,
-            _ => true,
-        }
+        !matches!(self, Term::App(_, _))
     }
 }
 
@@ -90,13 +88,13 @@ pub enum Value {
 
 impl Value {
     /// Project a field from a record (member access); `length` reads a list/record size.
+    #[must_use]
     pub fn project(&self, key: &str) -> Value {
         match self {
             Value::Record(fields) => fields
                 .iter()
                 .find(|(k, _)| k == key)
-                .map(|(_, v)| v.clone())
-                .unwrap_or(Value::Null),
+                .map_or(Value::Null, |(_, v)| v.clone()),
             Value::List(items) if key == "length" => Value::Num(items.len() as i64),
             _ => Value::Null,
         }
@@ -221,39 +219,31 @@ impl System {
     }
 
     // ── Helpers for detecting fully-applied primitives and combinators ──
-    fn is_prim_app(f: &Box<Term>) -> bool {
-        match f.as_ref() {
+    fn is_prim_app(f: &Term) -> bool {
+        match f {
             Term::App(op, _) => matches!(op.as_ref(), Term::Prim(_)),
             _ => false,
         }
     }
 
-    fn is_k_app(f: &Box<Term>) -> bool {
-        matches!(f.as_ref(), Term::App(op, _) if *op.as_ref() == Term::K)
+    fn is_k_app(f: &Term) -> bool {
+        matches!(f, Term::App(op, _) if *op.as_ref() == Term::K)
     }
 
-    fn is_s_app(f: &Box<Term>) -> bool {
-        matches!(f.as_ref(), Term::App(op, _) if *op.as_ref() == Term::S)
+    #[allow(dead_code)]
+    fn is_s_app(f: &Term) -> bool {
+        matches!(f, Term::App(op, _) if *op.as_ref() == Term::S)
     }
 
     fn extract_binop(inner: &Term, arg: &Term) -> Option<(PrimOp, i64, i64)> {
-        match inner {
-            Term::App(op, a) => match op.as_ref() {
-                Term::Prim(p) => {
-                    let a_val = match a.as_ref() {
-                        Term::Num(n) => *n,
-                        _ => return None,
-                    };
-                    let b_val = match arg {
-                        Term::Num(n) => *n,
-                        _ => return None,
-                    };
-                    Some((*p, a_val, b_val))
+        if let Term::App(op, a) = inner {
+            if let Term::Prim(p) = op.as_ref() {
+                if let (Term::Num(a_val), Term::Num(b_val)) = (a.as_ref(), arg) {
+                    return Some((*p, *a_val, *b_val));
                 }
-                _ => None,
-            },
-            _ => None,
+            }
         }
+        None
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -287,9 +277,9 @@ impl System {
                                 Ok(Some(Term::Num(a / b)))
                             }
                         }
-                        PrimOp::Eq => Ok(Some(Term::Num(if a == b { 1 } else { 0 }))),
-                        PrimOp::Lt => Ok(Some(Term::Num(if a < b { 1 } else { 0 }))),
-                        _ => Err(format!("unimplemented binary prim: {:?}", op)),
+                        PrimOp::Eq => Ok(Some(Term::Num(i64::from(a == b)))),
+                        PrimOp::Lt => Ok(Some(Term::Num(i64::from(a < b)))),
+                        _ => Err(format!("unimplemented binary prim: {op:?}")),
                     },
                     None => {
                         // Args aren't all numbers yet — reduce the inner App first
@@ -299,11 +289,11 @@ impl System {
                                 Some(reduced) => Ok(Some(Term::App(Box::new(reduced), x.clone()))),
                                 None => match self.reduce(x.as_ref())? {
                                     Some(xr) => Ok(Some(Term::App(f.clone(), Box::new(xr)))),
-                                    None => Err(format!("stuck prim app: {:?} {:?}", f, x)),
+                                    None => Err(format!("stuck prim app: {f:?} {x:?}")),
                                 },
                             }
                         } else {
-                            Err(format!("is_prim_app true but not App(Prim,_): {:?}", f))
+                            Err(format!("is_prim_app true but not App(Prim,_): {f:?}"))
                         }
                     }
                 }
@@ -388,19 +378,17 @@ impl System {
                             Some(reduced) => Ok(Some(Term::App(Box::new(reduced), x.clone()))),
                             None => {
                                 // inner is normal — try the outer arg
-                                let x_reduced = self.reduce(x.as_ref())?;
-                                match x_reduced {
-                                    Some(x_reduced) => {
-                                        Ok(Some(Term::App(Box::new(inner), Box::new(x_reduced))))
-                                    }
-                                    None => Err(format!("stuck: {:?} {:?}", inner, x)),
+                                if let Some(x_reduced) = self.reduce(x.as_ref())? {
+                                    Ok(Some(Term::App(Box::new(inner), Box::new(x_reduced))))
+                                } else {
+                                    Err(format!("stuck: {:?} {:?}", inner, x))
                                 }
                             }
                         }
                     }
                     Term::Num(_) | Term::Str(_) => {
                         // Num or Str applied to something — stuck state, return the arg
-                        Err(format!("cannot apply function to {:?}", x))
+                        Err(format!("cannot apply function to {x:?}"))
                     }
                 }
             }
@@ -425,11 +413,8 @@ impl System {
     /// Fully reduce a Term to a Value (call-by-value, no internal step visibility).
     pub fn eval(&mut self, term: &Term) -> Result<Value, String> {
         let mut t = term.clone();
-        loop {
-            match self.reduce(&t)? {
-                Some(next) => t = next,
-                None => break,
-            }
+        while let Some(next) = self.reduce(&t)? {
+            t = next;
         }
         Ok(self.term_to_value(&t))
     }
@@ -438,8 +423,7 @@ impl System {
         match term {
             Term::Num(n) => Value::Num(*n),
             Term::Str(s) => Value::Str(s.clone()),
-            Term::K | Term::S | Term::I | Term::Iota => Value::Term(term.clone()),
-            Term::Prim(_) => Value::Term(term.clone()),
+            Term::K | Term::S | Term::I | Term::Iota | Term::Prim(_) => Value::Term(term.clone()),
             Term::Var(idx) => self.get_local(*idx).cloned().unwrap_or(Value::Null),
             Term::App(_, _) => {
                 // Try to reduce one more step
@@ -452,13 +436,14 @@ impl System {
     }
 
     /// Evaluate a Term to a number, expecting a Num result.
+    #[allow(dead_code)]
     fn eval_to_num(&mut self, term: &Term) -> Result<i64, String> {
         match self.eval(term)? {
             Value::Num(n) => Ok(n),
             Value::Str(s) => s
                 .parse::<i64>()
                 .map_err(|e| format!("cannot parse num: {e}")),
-            _ => Err(format!("expected number, got {:?}", term)),
+            _ => Err(format!("expected number, got {term:?}")),
         }
     }
 
@@ -467,7 +452,7 @@ impl System {
         match self.eval(term)? {
             Value::Str(s) => Ok(s),
             Value::Num(n) => Ok(n.to_string()),
-            _ => Err(format!("expected string, got {:?}", term)),
+            _ => Err(format!("expected string, got {term:?}")),
         }
     }
 }
@@ -477,12 +462,11 @@ impl Value {
         match self {
             Value::Num(n) => Term::Num(n),
             Value::Str(s) => Term::Str(s),
-            Value::Bool(b) => Term::Num(if b { 1 } else { 0 }),
+            Value::Bool(b) => Term::Num(i64::from(b)),
             Value::Closure { body, .. } => body,
             Value::Term(t) => t,
             // records/lists carry through as opaque terms (re-wrapped on read).
-            Value::Record(_) | Value::List(_) => Term::Num(0),
-            Value::Null => Term::Num(0),
+            Value::Record(_) | Value::List(_) | Value::Null => Term::Num(0),
         }
     }
 }
@@ -514,10 +498,12 @@ impl SubstrateConfig {
     pub fn new() -> Self {
         Self::default()
     }
+    #[must_use]
     pub fn memory(mut self, pages: usize) -> Self {
         self.memory_pages = pages;
         self
     }
+    #[must_use]
     pub fn origin(mut self, origin: impl Into<String>) -> Self {
         self.origin = origin.into();
         self

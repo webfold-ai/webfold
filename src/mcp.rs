@@ -49,6 +49,7 @@ use crate::streaming_crawl::streaming::{self, CrawlEvent, CrawlMetrics};
 use crate::{
     crawl_index::{CrawlIndex, PageNode},
     fetch::{FetchBackend, FetchOptions},
+    html_extract::{render, to_blocks},
     seo,
 };
 
@@ -496,11 +497,11 @@ fn error_result(code: i32, message: &str) -> String {
     )
 }
 
-fn notification(method: &str, params: JsonValue) -> String {
+fn notification(method: &str, params: &JsonValue) -> String {
     format!(
         r#"{{"jsonrpc":"2.0","method":"{}","params":{}}}"#,
         method,
-        json_value_to_string(&params)
+        json_value_to_string(params)
     )
 }
 
@@ -621,7 +622,7 @@ fn crawl_event_to_notification(
             ),
         ]),
     };
-    notification("crawl/progress", params)
+    notification("crawl/progress", &params)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -655,7 +656,6 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
             let analysis = seo::analyze(url, url, &md, &html);
@@ -679,7 +679,6 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
 
@@ -888,7 +887,6 @@ fn handle_tool(
                                         backend_for_index.fetch(event_url, &opts).await
                                     {
                                         let html = String::from_utf8_lossy(&resp.body).into_owned();
-                                        use crate::html_extract::{render, to_blocks};
                                         let blocks = to_blocks(&html, event_url);
                                         let (_md, _, _) = render(&blocks, None, 1);
 
@@ -1093,7 +1091,6 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (_md, _, _) = render(&blocks, None, 1);
 
@@ -1135,7 +1132,6 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
 
@@ -1267,7 +1263,7 @@ fn handle_tool(
                 .and_then(|v| v.as_str())
                 .ok_or("missing url")?;
             let format = match args.get("format").and_then(|v| v.as_str()) {
-                Some("jpeg") | Some("jpg") => crate::render::ScreenshotFormat::Jpeg,
+                Some("jpeg" | "jpg") => crate::render::ScreenshotFormat::Jpeg,
                 _ => crate::render::ScreenshotFormat::Png,
             };
             let quality = args
@@ -1525,7 +1521,6 @@ fn handle_tool(
                     .block_on(backend.fetch(url, &opts))
                     .map_err(|e| e.to_string())?;
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
-                use crate::html_extract::{render, to_blocks};
                 let blocks = to_blocks(&html, url);
                 let (md, _, _) = render(&blocks, None, 1);
                 md
@@ -1630,7 +1625,6 @@ fn handle_tool(
                 .block_on(backend.fetch(url, &opts))
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
             let a = seo::analyze(url, url, &md, &html);
@@ -1693,7 +1687,6 @@ fn handle_tool(
                     continue;
                 };
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
-                use crate::html_extract::{render, to_blocks};
                 let blocks = to_blocks(&html, &u);
                 let (md, _, _) = render(&blocks, None, 1);
                 let a = seo::analyze(&u, &u, &md, &html);
@@ -1703,7 +1696,7 @@ fn handle_tool(
                     match s.severity {
                         seo::SignalSeverity::Fail => pf += 1,
                         seo::SignalSeverity::Warn => pw += 1,
-                        _ => {}
+                        seo::SignalSeverity::Pass => {}
                     }
                 }
                 fails += pf;
@@ -1979,14 +1972,17 @@ fn watch_event_to_json(e: &crate::watch::WatchEvent) -> JsonValue {
 /// DuckDuckGo HTML search URL for `web_search`.
 #[cfg(feature = "native")]
 fn urlencode_query(q: &str) -> String {
+    use std::fmt::Write;
     let mut out = String::with_capacity(q.len() * 2);
     for b in q.bytes() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
+                out.push(b as char);
             }
             b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{b:02X}")),
+            _ => {
+                let _ = write!(out, "%{b:02X}");
+            }
         }
     }
     out
@@ -2217,9 +2213,6 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
                 ),
             ),
         ]),
-        CheckResult::Whois(Err(e)) => {
-            JsonValue::Object(vec![("error".to_string(), JsonValue::String(e.clone()))])
-        }
         CheckResult::SslChain(Ok(report)) => JsonValue::Object(vec![
             ("verified".to_string(), JsonValue::Bool(report.verified)),
             (
@@ -2273,7 +2266,7 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
                 ),
             ),
         ]),
-        CheckResult::SslChain(Err(e)) => {
+        CheckResult::Whois(Err(e)) | CheckResult::SslChain(Err(e)) => {
             JsonValue::Object(vec![("error".to_string(), JsonValue::String(e.clone()))])
         }
     }
@@ -2517,7 +2510,7 @@ fn dispatch(
             match handle_tool(
                 tool_name,
                 &arguments,
-                backend.clone(),
+                backend,
                 crawl_state,
                 session_counter,
                 stdout,
@@ -2547,6 +2540,7 @@ fn dispatch(
 /// Run the MCP server. Reads JSON-RPC requests from stdin, writes responses to stdout.
 /// Requires the `native` feature (network access).
 #[cfg(feature = "native")]
+#[allow(clippy::unused_async)]
 pub async fn serve(backend: Arc<dyn FetchBackend>) {
     let crawl_index = CrawlIndex::new(Arc::clone(&backend));
     let crawl_state: Arc<Mutex<CrawlState<dyn FetchBackend>>> = Arc::new(Mutex::new(CrawlState {
@@ -2560,26 +2554,20 @@ pub async fn serve(backend: Arc<dyn FetchBackend>) {
     let stdout = Arc::new(Mutex::new(io::stdout()));
 
     for line in stdin.lock().lines() {
-        let line = match line {
-            Ok(l) => l,
-            Err(_) => break,
-        };
+        let Ok(line) = line else { break };
 
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
 
-        let req = match parse_request(line) {
-            Some(r) => r,
-            None => {
-                let _ = stdout
-                    .lock()
-                    .unwrap()
-                    .write_all(format!("{}\n", error_result(-32700, "parse error")).as_bytes());
-                let _ = stdout.lock().unwrap().flush();
-                continue;
-            }
+        let Some(req) = parse_request(line) else {
+            let _ = stdout
+                .lock()
+                .unwrap()
+                .write_all(format!("{}\n", error_result(-32700, "parse error")).as_bytes());
+            let _ = stdout.lock().unwrap().flush();
+            continue;
         };
 
         let response = dispatch(
@@ -2606,5 +2594,5 @@ pub fn run_with_defaults() {
     use crate::fetch::native::NativeFetcher;
     let fetcher: Arc<dyn FetchBackend> = Arc::new(NativeFetcher::new());
     let rt = tokio::runtime::Runtime::new().unwrap();
-    rt.block_on(serve(fetcher))
+    rt.block_on(serve(fetcher));
 }
