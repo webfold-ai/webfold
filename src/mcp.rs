@@ -655,7 +655,7 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use transcode::doc::html::{render, to_blocks};
+            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
             let analysis = seo::analyze(url, url, &md, &html);
@@ -679,7 +679,7 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use transcode::doc::html::{render, to_blocks};
+            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
 
@@ -888,7 +888,7 @@ fn handle_tool(
                                         backend_for_index.fetch(event_url, &opts).await
                                     {
                                         let html = String::from_utf8_lossy(&resp.body).into_owned();
-                                        use transcode::doc::html::{render, to_blocks};
+                                        use crate::html_extract::{render, to_blocks};
                                         let blocks = to_blocks(&html, event_url);
                                         let (md, _, _) = render(&blocks, None, 1);
 
@@ -1093,7 +1093,7 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use transcode::doc::html::{render, to_blocks};
+            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
 
@@ -1135,7 +1135,7 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use transcode::doc::html::{render, to_blocks};
+            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
 
@@ -1516,7 +1516,7 @@ fn handle_tool(
                     .block_on(backend.fetch(url, &opts))
                     .map_err(|e| e.to_string())?;
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
-                use transcode::doc::html::{render, to_blocks};
+                use crate::html_extract::{render, to_blocks};
                 let blocks = to_blocks(&html, url);
                 let (md, _, _) = render(&blocks, None, 1);
                 md
@@ -1621,7 +1621,7 @@ fn handle_tool(
                 .block_on(backend.fetch(url, &opts))
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
-            use transcode::doc::html::{render, to_blocks};
+            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
             let a = seo::analyze(url, url, &md, &html);
@@ -1684,7 +1684,7 @@ fn handle_tool(
                     continue;
                 };
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
-                use transcode::doc::html::{render, to_blocks};
+                use crate::html_extract::{render, to_blocks};
                 let blocks = to_blocks(&html, &u);
                 let (md, _, _) = render(&blocks, None, 1);
                 let a = seo::analyze(&u, &u, &md, &html);

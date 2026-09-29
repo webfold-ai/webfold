@@ -17,7 +17,7 @@ use std::collections::HashMap; // LOOP-EXEMPT: remove/get_mut needed for page li
 use std::future::Future;
 use std::time::Duration;
 use tokio::time::timeout;
-use transcode::doc::html::{insert_with, render, to_blocks, Block};
+use crate::html_extract::{insert_with, render, to_blocks, Block};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. CONFIG (B Map — replace merge) — Obscura's builder pattern

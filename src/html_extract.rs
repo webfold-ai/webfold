@@ -1,0 +1,790 @@
+use hashtrinity::Table;
+#[derive(Debug, Clone)]
+pub struct Block {
+    pub md: String,
+    pub sig: u64,
+    pub links: Vec<String>,
+}
+
+#[inline]
+fn fnv1a_bytes(h0: u64, bytes: &[u8]) -> u64 {
+    let mut h = h0;
+    for &c in bytes {
+        h ^= c as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+/// HashTrinity's one operation in Rust: update one key by merging the new value with the old.
+/// The merge `f` is the only freedom (`HashTrinityCore.merge_is_the_only_freedom`).
+/// Four standard merges = four data-structure faces:
+///   NB (Set)     = `\|_, old\| old \|\| new`          → presence (template fold)
+///   B  (Map)     = `\|new, _old\| new`               → ChunkSeed push
+///   B/U (Accum)  = `\|new, old\| new + old`           → Template.freq counting
+///   4th (Graph)  = `\|new, old\| [new, old].concat()` → links adjacency
+#[inline]
+pub fn insert_with<K: hashtrinity::Coord + Eq, V>(
+    m: &mut hashtrinity::Table<K, V>,
+    k: K,
+    v: V,
+    f: impl FnOnce(V, V) -> V,
+) {
+    m.insert_with(k, v, f);
+}
+
+/// Chrome subtrees dropped wholesale — never content.
+/// HashTrinity face: **NB (idempotent Set merge)** — once in the drop set, never content.
+/// These are the static chrome cone: script/style/nav/header/footer/aside/form/iframe.
+/// The NB face collapses to the cone; every page pays it once, never N times.
+#[inline]
+fn is_drop_subtree(tag: &[u8]) -> bool {
+    matches!(
+        tag,
+        b"script"
+            | b"style"
+            | b"noscript"
+            | b"svg"
+            | b"head"
+            | b"nav"
+            | b"header"
+            | b"footer"
+            | b"aside"
+            | b"form"
+            | b"button"
+            | b"iframe"
+            | b"template"
+            | b"dialog"
+            | b"select"
+            | b"option"
+            | b"figure"
+    )
+}
+
+#[inline]
+fn heading_level(tag: &[u8]) -> Option<u8> {
+    if tag.len() == 2 && tag[0] == b'h' && (b'1'..=b'6').contains(&tag[1]) {
+        Some(tag[1] - b'0')
+    } else {
+        None
+    }
+}
+
+/// State carried through the one pass.
+struct Walk {
+    blocks: Vec<Block>,
+    cur: String, // current inline buffer (the only per-block alloc beyond output)
+    cur_links: Vec<String>,
+    prefix: String,  // pending block prefix (#, -, > …)
+    drop_depth: i32, // inside a chrome subtree
+    pre_depth: i32,  // inside <pre> (verbatim)
+    list_depth: usize,
+    ordered: Vec<bool>,
+    emph: Vec<u8>, // emphasis stack: 1 = *, 2 = **
+    href_stack: Vec<String>,
+    sp: bool, // last char was space (inline whitespace collapse)
+}
+
+impl Walk {
+    fn flush(&mut self) {
+        let body = self.cur.trim();
+        if !body.is_empty() {
+            let md = if self.prefix.is_empty() {
+                body.to_string()
+            } else {
+                format!("{}{body}", self.prefix)
+            };
+            let sig = norm_sig(body);
+            self.blocks.push(Block {
+                md,
+                sig,
+                links: std::mem::take(&mut self.cur_links),
+            });
+        }
+        self.cur.clear();
+        self.cur_links.clear();
+        self.sp = true;
+    }
+    #[inline]
+    fn push_text(&mut self, s: &str, verbatim: bool) {
+        if verbatim {
+            self.cur.push_str(s);
+            return;
+        }
+        for c in s.chars() {
+            if c.is_whitespace() {
+                if !self.sp {
+                    self.cur.push(' ');
+                    self.sp = true;
+                }
+            } else {
+                self.cur.push(c);
+                self.sp = false;
+            }
+        }
+    }
+}
+
+/// **The one pass.** Walk the bytes; tags are byte-slices (no allocation); emit markdown blocks.
+pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
+    let b = html.as_bytes();
+    let n = b.len();
+    let mut i = 0;
+    let mut w = Walk {
+        blocks: Vec::new(),
+        cur: String::new(),
+        cur_links: Vec::new(),
+        prefix: String::new(),
+        drop_depth: 0,
+        pre_depth: 0,
+        list_depth: 0,
+        ordered: Vec::new(),
+        emph: Vec::new(),
+        href_stack: Vec::new(),
+        sp: true,
+    };
+
+    while i < n {
+        if b[i] == b'<' {
+            // comment / doctype / pi
+            if i + 3 < n && &b[i + 1..i + 4] == b"!--" {
+                i = find(b, i + 4, b"-->").map_or(n, |e| e + 3);
+                continue;
+            }
+            if i + 1 < n && (b[i + 1] == b'!' || b[i + 1] == b'?') {
+                i = memchr(b, i, b'>').map_or(n, |e| e + 1);
+                continue;
+            }
+            let close = i + 1 < n && b[i + 1] == b'/';
+            let start = i + if close { 2 } else { 1 };
+            // tag name
+            let mut j = start;
+            while j < n && !matches!(b[j], b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/') {
+                j += 1;
+            }
+            let tag = &b[start..j.min(n)];
+            // find the end of the tag
+            let mut k = j;
+            while k < n && b[k] != b'>' {
+                k += 1;
+            }
+            if k >= n {
+                break;
+            }
+            let attr_region = &b[j..k]; // raw attrs (sliced, not parsed unless needed)
+            let self_close = k > start && b[k - 1] == b'/';
+            i = k + 1;
+
+            if close {
+                handle_close(&mut w, tag);
+            } else {
+                // raw-text: skip script/style content verbatim
+                if (eqi(tag, b"script") || eqi(tag, b"style")) && !self_close {
+                    let end = if eqi(tag, b"script") {
+                        b"</script" as &[u8]
+                    } else {
+                        b"</style"
+                    };
+                    i = find_ci(b, i, end).map_or(n, |e| e);
+                    continue;
+                }
+                handle_open(&mut w, tag, attr_region, base, self_close);
+            }
+        } else {
+            let s = i;
+            while i < n && b[i] != b'<' {
+                i += 1;
+            }
+            if w.drop_depth == 0 {
+                let raw = &html[s..i];
+                let decoded = decode_entities(raw);
+                w.push_text(&decoded, w.pre_depth > 0);
+            }
+        }
+    }
+    w.flush();
+    w.blocks
+}
+
+fn handle_open(w: &mut Walk, tag: &[u8], attrs: &[u8], base: &str, self_close: bool) {
+    if w.drop_depth > 0 {
+        if is_drop_subtree(tag) && !self_close {
+            w.drop_depth += 1;
+        }
+        return;
+    }
+    if is_drop_subtree(tag) {
+        if !self_close {
+            w.drop_depth = 1;
+        }
+        return;
+    }
+    if let Some(lvl) = heading_level(tag) {
+        w.flush();
+        w.prefix = format!("{} ", "#".repeat(lvl as usize));
+        return;
+    }
+    match tag {
+        b"p" | b"div" | b"section" | b"article" | b"main" | b"dd" | b"dt" | b"figcaption" => {
+            w.flush();
+            w.prefix.clear();
+        }
+        b"blockquote" => {
+            w.flush();
+            w.prefix = "> ".into();
+        }
+        b"ul" => {
+            w.ordered.push(false);
+            w.list_depth += 1;
+        }
+        b"ol" => {
+            w.ordered.push(true);
+            w.list_depth += 1;
+        }
+        b"li" => {
+            w.flush();
+            let ind = "  ".repeat(w.list_depth.saturating_sub(1));
+            let mark = if *w.ordered.last().unwrap_or(&false) {
+                "1. "
+            } else {
+                "- "
+            };
+            w.prefix = format!("{ind}{mark}");
+        }
+        b"pre" => {
+            w.flush();
+            w.pre_depth += 1;
+            w.cur.push_str("```\n");
+        }
+        b"code" if w.pre_depth == 0 => w.cur.push('`'),
+        b"a" => {
+            let href = attr_val(attrs, b"href");
+            w.cur.push('[');
+            w.href_stack.push(resolve(base, &href));
+            w.sp = false;
+        }
+        b"img" => {
+            let src = attr_val(attrs, b"src");
+            if !src.is_empty() {
+                let alt = attr_val(attrs, b"alt");
+                w.cur
+                    .push_str(&format!("![{alt}]({})", resolve(base, &src)));
+                w.sp = false;
+            }
+        }
+        b"strong" | b"b" => {
+            w.cur.push_str("**");
+            w.emph.push(2);
+            w.sp = false;
+        }
+        b"em" | b"i" => {
+            w.cur.push('*');
+            w.emph.push(1);
+            w.sp = false;
+        }
+        b"br" => {
+            w.cur.push_str("  \n");
+            w.sp = true;
+        }
+        b"hr" => {
+            w.flush();
+            w.cur.push_str("---");
+            w.flush();
+        }
+        b"tr" => {
+            w.flush();
+            w.prefix.clear();
+            w.cur.push_str("| ");
+            w.sp = true;
+        }
+        b"td" | b"th" => {
+            w.cur.push_str(" | ");
+            w.sp = true;
+        }
+        _ => {}
+    }
+}
+
+fn handle_close(w: &mut Walk, tag: &[u8]) {
+    if w.drop_depth > 0 {
+        if is_drop_subtree(tag) {
+            w.drop_depth -= 1;
+        }
+        return;
+    }
+    if heading_level(tag).is_some() {
+        w.flush();
+        w.prefix.clear();
+        return;
+    }
+    match tag {
+        b"p" | b"div" | b"section" | b"article" | b"main" | b"blockquote" | b"li" | b"dd"
+        | b"dt" | b"figcaption" | b"tr" => {
+            w.flush();
+            w.prefix.clear();
+        }
+        b"ul" | b"ol" => {
+            w.ordered.pop();
+            w.list_depth = w.list_depth.saturating_sub(1);
+        }
+        b"pre" => {
+            w.cur.push_str("\n```");
+            w.pre_depth = (w.pre_depth - 1).max(0);
+            w.flush();
+        }
+        b"code" if w.pre_depth == 0 => w.cur.push('`'),
+        b"a" => {
+            let href = w.href_stack.pop().unwrap_or_default();
+            w.cur.push_str(&format!("]({href})"));
+            if !href.is_empty() {
+                w.cur_links.push(href);
+            }
+            w.sp = false;
+        }
+        b"strong" | b"b" | b"em" | b"i" => {
+            if let Some(m) = w.emph.pop() {
+                w.cur.push_str(if m == 2 { "**" } else { "*" });
+            }
+            w.sp = false;
+        }
+        _ => {}
+    }
+}
+
+// ── byte helpers (no allocation) ──
+#[inline]
+fn eqi(a: &[u8], b: &[u8]) -> bool {
+    a.eq_ignore_ascii_case(b)
+}
+#[inline]
+fn memchr(b: &[u8], from: usize, c: u8) -> Option<usize> {
+    b[from..].iter().position(|&x| x == c).map(|p| p + from)
+}
+#[inline]
+fn find(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
+    b[from..]
+        .windows(pat.len())
+        .position(|w| w == pat)
+        .map(|p| p + from)
+}
+fn find_ci(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
+    b[from..]
+        .windows(pat.len())
+        .position(|w| w.eq_ignore_ascii_case(pat))
+        .map(|p| p + from)
+}
+
+/// Extract one attribute value from the raw attr region (only for `a`/`img` — lazy, no full parse).
+fn attr_val(attrs: &[u8], key: &[u8]) -> String {
+    let n = attrs.len();
+    let mut i = 0;
+    while i < n {
+        while i < n && attrs[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let ks = i;
+        while i < n && attrs[i] != b'=' && !attrs[i].is_ascii_whitespace() && attrs[i] != b'/' {
+            i += 1;
+        }
+        let k = &attrs[ks..i];
+        while i < n && attrs[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i < n && attrs[i] == b'=' {
+            i += 1;
+            while i < n && attrs[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            let (vs, ve);
+            if i < n && (attrs[i] == b'"' || attrs[i] == b'\'') {
+                let q = attrs[i];
+                i += 1;
+                vs = i;
+                while i < n && attrs[i] != q {
+                    i += 1;
+                }
+                ve = i;
+                i += 1;
+            } else {
+                vs = i;
+                while i < n && !attrs[i].is_ascii_whitespace() {
+                    i += 1;
+                }
+                ve = i;
+            }
+            if eqi(k, key) {
+                return decode_entities(&String::from_utf8_lossy(&attrs[vs..ve]));
+            }
+        } else if i == ks {
+            i += 1;
+        }
+    }
+    String::new()
+}
+
+/// Signature: collapse whitespace + lowercase, hash. Identical chrome across pages → same sig.
+fn norm_sig(s: &str) -> u64 {
+    let mut h = 0xcbf29ce484222325u64;
+    let mut sp = true;
+    for c in s.chars() {
+        if c.is_whitespace() {
+            if !sp {
+                h = fnv1a_bytes(h, b" ");
+                sp = true;
+            }
+        } else {
+            let mut buf = [0u8; 4];
+            for lc in c.to_lowercase() {
+                h = fnv1a_bytes(h, lc.encode_utf8(&mut buf).as_bytes());
+            }
+            sp = false;
+        }
+    }
+    h
+}
+
+fn decode_entities(s: &str) -> String {
+    if !s.contains('&') {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(p) = rest.find('&') {
+        out.push_str(&rest[..p]);
+        rest = &rest[p..];
+        if let Some(e) = rest.find(';').filter(|&e| e <= 10) {
+            let ent = &rest[1..e];
+            let rep = match ent {
+                "amp" => "&",
+                "lt" => "<",
+                "gt" => ">",
+                "quot" => "\"",
+                "apos" | "#39" => "'",
+                "nbsp" | "#160" => " ",
+                "mdash" | "#8212" => "—",
+                "ndash" | "#8211" => "–",
+                "hellip" | "#8230" => "…",
+                "rsquo" | "#8217" => "'",
+                "lsquo" | "#8216" => "'",
+                "ldquo" | "#8220" => "\u{201c}",
+                "rdquo" | "#8221" => "\u{201d}",
+                _ if ent.starts_with('#') => {
+                    let code = if let Some(h) =
+                        ent.strip_prefix("#x").or_else(|| ent.strip_prefix("#X"))
+                    {
+                        u32::from_str_radix(h, 16).ok()
+                    } else {
+                        ent[1..].parse::<u32>().ok()
+                    };
+                    if let Some(c) = code.and_then(char::from_u32) {
+                        out.push(c);
+                        rest = &rest[e + 1..];
+                        continue;
+                    }
+                    out.push('&');
+                    rest = &rest[1..];
+                    continue;
+                }
+                _ => {
+                    out.push('&');
+                    rest = &rest[1..];
+                    continue;
+                }
+            };
+            out.push_str(rep);
+            rest = &rest[e + 1..];
+        } else {
+            out.push('&');
+            rest = &rest[1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Resolve a possibly-relative URL against a base.
+pub fn resolve(base: &str, href: &str) -> String {
+    if href.is_empty() || href.starts_with("javascript:") || href.starts_with('#') {
+        return href.to_string();
+    }
+    if href.starts_with("http://") || href.starts_with("https://") || href.starts_with("//") {
+        return href.to_string();
+    }
+    let scheme_end = base.find("://").map(|p| p + 3).unwrap_or(0);
+    let host_end = base[scheme_end..]
+        .find('/')
+        .map(|p| scheme_end + p)
+        .unwrap_or(base.len());
+    let origin = &base[..host_end];
+    if let Some(rest) = href.strip_prefix('/') {
+        format!("{origin}/{rest}")
+    } else {
+        let dir_end = base
+            .rfind('/')
+            .filter(|&p| p > host_end)
+            .unwrap_or(base.len());
+        format!("{}/{href}", &base[..dir_end])
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §2. THE TEMPLATE — the chrome cone, certified ONCE (the streaming-law crawl seed)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// The fold over a crawl: block signature → how many pages carry it.
+///
+/// HashTrinity face: **B/U accumulator merge** (counter). `insert_with(freq, sig, 1, |new, old| new + old)`
+/// = `HashTrinityCore.merge_BU`. A signature on `>= min_pages` pages IS chrome (the template cone).
+/// The monoid laws (commutative, associative, (0,0) unit) hold per `count_two` / `fusion_is_commutative_monoid`.
+#[derive(Default)]
+pub struct Template {
+    pub freq: hashtrinity::Table<u64, u32>,
+    pub pages: u32,
+}
+
+impl Template {
+    pub fn new() -> Self {
+        Template::default()
+    }
+    pub fn fold(&mut self, blocks: &[Block]) {
+        self.pages += 1;
+        let mut seen = hashtrinity::Table::new();
+        for b in blocks {
+            if !seen.has(&b.sig) {
+                seen.mark(b.sig);
+                self.freq.insert_with(b.sig, 1, |new, old| new + old);
+            }
+        }
+    }
+    #[inline]
+    pub fn is_chrome(&self, sig: u64, min_pages: u32) -> bool {
+        self.freq.get(&sig).is_some_and(|&c| c >= min_pages)
+    }
+}
+
+/// Render content blocks to markdown — the scrape, or a crawl page after the template GET drops chrome.
+/// HashTrinity face: **B (Map get) + NB (drop)** — template.chrome? drops NB content folds to cone.
+/// The content that survives IS `x = B/U`: content/B over chrome/U. The streaming law: template
+/// certified ONCE (the seed), each page O(Δ) — only the content blocks pass through.
+pub fn render(
+    blocks: &[Block],
+    template: Option<&Template>,
+    min_pages: u32,
+) -> (String, usize, usize) {
+    let mut out = String::new();
+    let (mut kept, mut dropped) = (0, 0);
+    for b in blocks {
+        if let Some(t) = template {
+            if t.is_chrome(b.sig, min_pages) {
+                dropped += 1;
+                continue;
+            }
+        }
+        kept += 1;
+        out.push_str(&b.md);
+        out.push_str("\n\n");
+    }
+    (out.trim().to_string(), kept, dropped)
+}
+
+/// Extract all links across blocks.
+/// HashTrinity face: **4th (Graph/list merge)** — `merge_loop` = `++` over the adjacency.
+/// Every page's resolved links = the B/U medium over itself (`/∘/`), the reflexive fourth.
+pub fn links(blocks: &[Block]) -> Vec<String> {
+    let mut out = Vec::new();
+    for b in blocks {
+        out.extend(b.links.iter().cloned());
+    }
+    out
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §3. THE FOLD-FAMILY READOUT — markdown chunks by certified seams
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// One markdown chunk as byte offsets into the source markdown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextChunk {
+    pub start: usize,
+    pub end: usize,
+}
+
+impl TextChunk {
+    #[inline]
+    pub fn as_str<'a>(&self, text: &'a str) -> &'a str {
+        text[self.start..self.end].trim()
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.end.saturating_sub(self.start)
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.start >= self.end
+    }
+}
+
+/// The certified chunk table. `chunk(i)` = one HashTrinity **B face** (Map replace) `get`.
+/// `push` uses `insert_with(—, count, chunk, |new, _old| new)` = `HashTrinityCore.merge_B`.
+/// Building the seed is the one certification pass; every later read is O(1) — the streaming law.
+#[derive(Debug, Clone, Default)]
+pub struct ChunkSeed {
+    chunks: hashtrinity::Table<usize, TextChunk>,
+    count: usize,
+}
+
+impl ChunkSeed {
+    pub fn new() -> Self {
+        ChunkSeed::default()
+    }
+
+    #[inline]
+    fn push(&mut self, chunk: TextChunk) {
+        self.chunks.put(self.count, chunk);
+        self.count += 1;
+    }
+
+    /// Read chunk `i` in O(1): HashTrinity `get` on the chunk table.
+    #[inline]
+    pub fn chunk(&self, i: usize) -> Option<&TextChunk> {
+        self.chunks.get(&i)
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.count
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (usize, &TextChunk)> {
+        (0..self.count).filter_map(|i| self.chunk(i).map(|chunk| (i, chunk)))
+    }
+}
+
+/// Certify clean markdown into a HashTrinity chunk table. The one pass folds seams into keyed chunks;
+/// each later chunk read is a table `get`, not a coordinate search.
+pub fn chunk_markdown(markdown: &str, target_bytes: usize) -> ChunkSeed {
+    let len = markdown.len();
+    let mut seed = ChunkSeed::new();
+    if len == 0 {
+        return seed;
+    }
+    let target = target_bytes.max(1);
+    if len <= target {
+        seed.push(TextChunk { start: 0, end: len });
+        return seed;
+    }
+
+    let mut start = 0usize;
+    let mut last_seam: Option<usize> = None;
+    let mut prev = '\0';
+    for (i, c) in markdown.char_indices() {
+        let end = i + c.len_utf8();
+        if is_markdown_seam(c, prev) && end > start {
+            last_seam = Some(end);
+        }
+        if end.saturating_sub(start) >= target {
+            let cut = last_seam.filter(|&s| s > start).unwrap_or(end);
+            seed.push(TextChunk { start, end: cut });
+            start = cut;
+            last_seam = if is_markdown_seam(c, prev) && end > start {
+                Some(end)
+            } else {
+                None
+            };
+        }
+        prev = c;
+    }
+    if start < len {
+        seed.push(TextChunk { start, end: len });
+    }
+    seed
+}
+
+fn is_markdown_seam(c: char, prev: char) -> bool {
+    let class = break_class(c);
+    let sentence = matches!(
+        c,
+        '.' | '!' | '?' | ';' | ':' | '。' | '！' | '？' | '；' | '：'
+    );
+    let para = c == '\n' && prev == '\n';
+    let soft = matches!(class, Break::Soft) && !matches!(c, ' ' | '\t');
+    sentence || para || matches!(class, Break::Mandatory) || soft
+}
+
+/// Text boundary behavior lifted from `termfold`'s zero-dependency UAX-14 core.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Break {
+    None,
+    Soft,
+    Mandatory,
+}
+
+fn break_class(c: char) -> Break {
+    match c {
+        '\n' | '\r' | '\u{000B}' | '\u{000C}' | '\u{0085}' | '\u{2028}' | '\u{2029}' => {
+            Break::Mandatory
+        }
+        '\u{00A0}' | '\u{202F}' | '\u{2060}' => Break::None,
+        ' ' | '\t' | '\u{200B}' => Break::Soft,
+        '-' | '\u{2010}' | '\u{2012}' | '\u{2013}' | '\u{2014}' | '/' => Break::Soft,
+        c if is_ideograph(c) => Break::Soft,
+        _ => Break::None,
+    }
+}
+
+fn is_ideograph(c: char) -> bool {
+    matches!(c as u32,
+        0x1100..=0x11FF |
+        0x2E80..=0x2FFF |
+        0x3040..=0x30FF |
+        0x3400..=0x4DBF |
+        0x4E00..=0x9FFF |
+        0xAC00..=0xD7AF |
+        0xF900..=0xFAFF |
+        0x20000..=0x2FA1F
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunk_markdown_tiles_without_losing_bytes() {
+        let md = "# Title\n\nFirst sentence. Second sentence. Third sentence.\n\nTail.";
+        let chunks = chunk_markdown(md, 24);
+        assert!(chunks.len() > 1);
+        assert_eq!(chunks.chunk(0).unwrap().start, 0);
+        assert_eq!(chunks.chunk(chunks.len() - 1).unwrap().end, md.len());
+        let mut last = 0;
+        for (_, chunk) in chunks.iter() {
+            assert_eq!(chunk.start, last);
+            last = chunk.end;
+        }
+    }
+
+    #[test]
+    fn chunk_markdown_keeps_utf8_boundaries() {
+        let md = "Intro。第二段は長い。Tail paragraph with words.";
+        let chunks = chunk_markdown(md, 10);
+        for (_, c) in chunks.iter() {
+            assert!(md.is_char_boundary(c.start));
+            assert!(md.is_char_boundary(c.end));
+            assert!(!c.as_str(md).is_empty());
+        }
+    }
+
+    #[test]
+    fn chunk_read_is_table_get() {
+        let md = "First sentence. Second sentence. Third sentence.";
+        let chunks = chunk_markdown(md, 16);
+        assert_eq!(chunks.chunk(0).unwrap().as_str(md), "First sentence.");
+    }
+}
