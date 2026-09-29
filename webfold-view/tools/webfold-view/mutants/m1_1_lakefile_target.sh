@@ -37,7 +37,26 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== MUTANT: point default_target roots at a nonexistent module =="
-sed -i 's/roots := #\[\]/roots := #[`NonexistentModule]/' lakefile.lean
+# Append a nonexistent module into whatever `roots := #[...]` currently
+# holds, rather than assuming a specific (e.g. empty) roots list — the
+# roots list grows as later M1 tasks land, so the mutation must be robust
+# to its current contents, not just the M1.1-era empty list.
+python3 - lakefile.lean <<'PY'
+import re, sys
+path = sys.argv[1]
+src = open(path).read()
+mutated, n = re.subn(
+    r"roots := #\[(.*?)\]",
+    lambda m: "roots := #[" + (m.group(1) + ", " if m.group(1).strip() else "") + "`NonexistentModule]",
+    src,
+    count=1,
+)
+assert n == 1, "expected exactly one `roots := #[...]` occurrence"
+open(path, "w").write(mutated)
+PY
+
+echo "-- mutated roots line: --"
+grep -n "roots :=" lakefile.lean
 
 if lake build; then
   echo "FAIL: mutant build succeeded (expected RED)" >&2
