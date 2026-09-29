@@ -47,7 +47,7 @@ path = "src/lib.rs"
 [dependencies]
 # Document and HTML conversion (the `document` module and the `to_blocks`/`render`/`Template`
 # re-exports in lib.rs). Webfold keeps only the legacy XLS adapter locally.
-superdocuments = { git = "https://github.com/Ptyktos/superdocuments", rev = "605e6e995922874be72efdc62659edc4705d0af3" }
+superdocuments = { git = "https://github.com/Ptyktos/superdocuments", rev = "7fa4cdf47bc9436a1fe26d43bb5d1d88ed7c4be8" }
 # Media codecs only: PNG/JPEG encode/decode for CDP screenshots (render.rs).
 transcode = { git = "https://github.com/Ptyktos/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
 ruler = { git = "https://github.com/Ptyktos/ruler", rev = "bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673" }
