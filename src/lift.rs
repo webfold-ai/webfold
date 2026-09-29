@@ -1540,6 +1540,28 @@ fn dom_arg_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> O
 fn literal_string_concat(expr: &JsExpr) -> Option<String> {
     match expr {
         JsExpr::Str(value) => Some(value.clone()),
+        JsExpr::Num(n) => Some(n.to_string()),
+        JsExpr::Bool(b) => Some(b.to_string()),
+        JsExpr::Null => Some("null".to_string()),
+        JsExpr::Ident(s) => Some(s.clone()),
+        JsExpr::Member { .. } => {
+            let mut parts = Vec::new();
+            let mut cur = expr;
+            while let JsExpr::Member {
+                object, property, ..
+            } = cur
+            {
+                parts.push(property.clone());
+                cur = object.as_ref();
+            }
+            if let JsExpr::Ident(root) = cur {
+                parts.push(root.clone());
+                parts.reverse();
+                Some(parts.join("."))
+            } else {
+                None
+            }
+        }
         JsExpr::Group(value) => literal_string_concat(value),
         JsExpr::BinOp {
             op: BinOp::Add,

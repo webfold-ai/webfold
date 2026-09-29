@@ -719,12 +719,29 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
+fn resolve_dom_val(page: &mut Page, value: &str) -> String {
+    if let Some(pos) = value.find("navigator.") {
+        let (prefix, prop) = (&value[..pos], &value[pos..]);
+        let s = match dom_get(page, prop).unwrap_or(Value::Null) {
+            Value::Str(s) => s,
+            Value::Num(n) => n.to_string(),
+            Value::Bool(b) => b.to_string(),
+            _ => "undefined".to_string(),
+        };
+        format!("{prefix}{s}")
+    } else {
+        value.to_string()
+    }
+}
+
 fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
     if path == "document.title" {
-        if let Some(doc) = page.document.as_mut() {
-            doc.title = value.to_string();
-        }
-        return Ok(Value::Str(value.to_string()));
+        let title_val = resolve_dom_val(page, value);
+        let url = page.url.clone();
+        page.document
+            .get_or_insert_with(|| crate::dom::Document::new(&url))
+            .title = title_val.clone();
+        return Ok(Value::Str(title_val));
     }
 
     match path {
@@ -930,11 +947,7 @@ fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String>
     }
 
     match path {
-        // `Object.defineProperty(target_path, prop_name, descriptor)` — stealth-injection
-        // calls land here. The descriptor is a stringified object literal (the lift path
-        // emits descriptors as source so a single DomCall carries all three args). We
-        // extract `get`/`set`/`value`/`writable`, store them on the page, and let dom_get
-        // re-read the value.
+        // `Object.defineProperty(target, prop, descriptor)` — store descriptor on page.
         "Object.defineProperty" => {
             let target = args.first().copied().unwrap_or("");
             let prop = args.get(1).copied().unwrap_or("");
@@ -951,13 +964,7 @@ fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String>
                     .unwrap_or(body)
                     .strip_suffix('}')
                     .unwrap_or(body);
-                // The descriptor body looks like `get:["a","b"]` — single key. Splitting on
-                // ',' here would shred array/object literals (commas inside the value). So
-                // walk it as a single key:value pair if there's no comma outside string/object/
-                // array boundaries. The stealth `Object.defineProperty` always has at most
-                // one of {get, set, value, writable}; we read up to four keys by finding the
-                // first occurrence of each known key and the value extends to the next
-                // recognized key or end-of-string.
+                // Walk key:value pairs without splitting commas inside array/object literals.
                 for key in ["get", "set", "value", "writable"] {
                     let key_prefix = format!("{key}:");
                     if let Some(start) = body.find(&key_prefix) {
@@ -2706,19 +2713,11 @@ mod tests {
 
     #[test]
     fn wasm_sandbox_hook_registers_through_syscall() {
-        // `wasm.instantiate` now parses+instantiates real WASM bytecode (previously a
-        // placeholder regardless of input — see syscall.rs's own comment on that change), so
-        // "module" here has to be real hex-encoded bytes, not a bare name like the old
-        // `"module.wasm"` placeholder-era version of this test used. Same minimal
-        // `(param i32 i32) (result i32) local.get 0; local.get 1; i32.add` module `wasm.rs`'s
-        // and `syscall.rs`'s own tests use.
+        // wasm.instantiate parses and executes real WASM bytecode.
         let module_hex: String = [
-            0x00u8, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, // \0asm, version 1
-            0x01, 0x07, 0x01, 0x60, 0x02, 0x7F, 0x7F, 0x01,
-            0x7F, // type section: (i32,i32)->i32
-            0x03, 0x02, 0x01, 0x00, // function section: 1 func, type 0
-            0x07, 0x07, 0x01, 0x03, b'a', b'd', b'd', 0x00, 0x00, // export "add" func 0
-            0x0A, 0x09, 0x01, 0x07, 0x00, 0x20, 0x00, 0x20, 0x01, 0x6A, 0x0B, // code
+            0x00u8, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, 0x01, 0x07, 0x01, 0x60, 0x02, 0x7F,
+            0x7F, 0x01, 0x7F, 0x03, 0x02, 0x01, 0x00, 0x07, 0x07, 0x01, 0x03, b'a', b'd', b'd',
+            0x00, 0x00, 0x0A, 0x09, 0x01, 0x07, 0x00, 0x20, 0x00, 0x20, 0x01, 0x6A, 0x0B,
         ]
         .iter()
         .map(|b| format!("{b:02x}"))

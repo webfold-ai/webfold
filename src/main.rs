@@ -1045,7 +1045,8 @@ fn main() {
                     let addr = format!("127.0.0.1:{port}");
                     let mut engine = webfold::engine::Engine::new();
                     if arg_present(&args, "--stealth") {
-                        let stealth = webfold::stealth::StealthConfig::new();
+                        let mut stealth = webfold::stealth::StealthConfig::new();
+                        stealth.enable_all();
                         engine = engine.with_stealth(stealth);
                     }
                     eprintln!("webfold headless server starting on ws://{addr} ...");

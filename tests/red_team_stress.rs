@@ -608,3 +608,25 @@ fn test_red_team_graceful_diagnostic_formatting_and_ux() {
     let clean_diag = clean.format_diagnostic(url);
     assert!(clean_diag.contains("[webfold: clean]"));
 }
+
+#[test]
+fn test_red_team_define_and_read_webdriver_in_engine() {
+    let mut engine = webfold::engine::Engine::new();
+    let id = engine.new_page("https://example.com");
+    let r1 = engine.evaluate(
+        id,
+        "Object.defineProperty(navigator,'webdriver',{get:function(){return undefined;}});",
+    );
+    assert!(r1.is_ok(), "Object.defineProperty failed: {:?}", r1);
+    let r2 = engine.evaluate(
+        id,
+        "document.title = 'OK_READ_WEBDRIVER:' + navigator.webdriver;",
+    );
+    assert!(r2.is_ok(), "Setting document.title failed: {:?}", r2);
+    let title = engine.evaluate(id, "document.title").unwrap();
+    println!("Title after read: {:?}", title);
+    assert_eq!(
+        title,
+        webfold::substrate::Value::Str("OK_READ_WEBDRIVER:undefined".into())
+    );
+}
