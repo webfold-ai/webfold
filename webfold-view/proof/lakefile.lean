@@ -9,4 +9,4 @@ package webfoldViewProof where
 
 @[default_target]
 lean_lib WebfoldViewProofs where
-  roots := #[`WebfoldViewArena, `WebfoldViewLayout]
+  roots := #[`WebfoldViewArena, `WebfoldViewLayout, `WebfoldViewDom]
