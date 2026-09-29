@@ -453,7 +453,14 @@ fn read_source_with_timeout(src: &str, timeout: &str) -> std::io::Result<(String
     // (html, base-url). A file path → read it; a URL → fetch via the wire (curl, the one cut).
     if src.starts_with("http://") || src.starts_with("https://") {
         let out = std::process::Command::new("curl")
-            .args(["-sL", "--max-time", timeout, "-A", "webfold/0.1", src])
+            .args([
+                "-sL",
+                "--max-time",
+                timeout,
+                "-A",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
+                src,
+            ])
             .output()?;
         Ok((
             String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -642,12 +649,13 @@ fn emit_markdown_or_chunks(
     jsonl: bool,
     heading: bool,
 ) {
+    use std::io::Write;
     if let Some(size) = chunk_size {
         print_chunks(label, md, size, jsonl);
     } else if heading {
-        println!("\n===== {label} =====\n{md}");
+        let _ = writeln!(std::io::stdout(), "\n===== {label} =====\n{md}");
     } else {
-        println!("{md}");
+        let _ = writeln!(std::io::stdout(), "{md}");
     }
 }
 

@@ -725,6 +725,24 @@ fn is_aspnet_form(attrs: &[u8]) -> bool {
     false
 }
 
+#[inline]
+fn is_void_tag(tag: &[u8]) -> bool {
+    eqi(tag, b"area")
+        || eqi(tag, b"base")
+        || eqi(tag, b"br")
+        || eqi(tag, b"col")
+        || eqi(tag, b"embed")
+        || eqi(tag, b"hr")
+        || eqi(tag, b"img")
+        || eqi(tag, b"input")
+        || eqi(tag, b"link")
+        || eqi(tag, b"meta")
+        || eqi(tag, b"param")
+        || eqi(tag, b"source")
+        || eqi(tag, b"track")
+        || eqi(tag, b"wbr")
+}
+
 fn handle_open(w: &mut Walk, tag: &[u8], attrs: &[u8], base: &str, self_close: bool) {
     if eqi(tag, b"form") && is_aspnet_form(attrs) {
         w.flush();
@@ -744,7 +762,7 @@ fn handle_open(w: &mut Walk, tag: &[u8], attrs: &[u8], base: &str, self_close: b
         return;
     }
     if is_hidden_element(attrs) {
-        if !self_close {
+        if !self_close && !is_void_tag(tag) {
             w.hidden_stack.push(tag.to_ascii_lowercase());
         }
         return;
