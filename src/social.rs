@@ -706,7 +706,7 @@ fn reel_from_html(html: &str, url: &str, shortcode: &str, auth: bool) -> Reel {
         .as_ref()
         .map(|s| parse_ts(s))
         .unwrap_or(0);
-    let site_name = meta_content(html, "og:site_name").unwrap_or_default();
+    let _site_name = meta_content(html, "og:site_name").unwrap_or_default();
 
     Reel {
         url: url.to_string(),

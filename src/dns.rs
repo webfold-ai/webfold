@@ -84,7 +84,9 @@ fn read_name(buf: &[u8], start: usize) -> Result<(String, usize), String> {
         if hops > 128 {
             return Err("DNS: name compression pointer loop".to_string());
         }
-        let len = *buf.get(pos).ok_or("DNS: truncated message reading name length")? as usize;
+        let len = *buf
+            .get(pos)
+            .ok_or("DNS: truncated message reading name length")? as usize;
         if len == 0 {
             if !jumped {
                 end_pos = pos + 1;
@@ -92,7 +94,9 @@ fn read_name(buf: &[u8], start: usize) -> Result<(String, usize), String> {
             pos += 1;
             break;
         } else if len & 0xC0 == 0xC0 {
-            let b2 = *buf.get(pos + 1).ok_or("DNS: truncated compression pointer")? as usize;
+            let b2 = *buf
+                .get(pos + 1)
+                .ok_or("DNS: truncated compression pointer")? as usize;
             if !jumped {
                 end_pos = pos + 2;
             }
@@ -253,10 +257,7 @@ pub async fn resolve(domain: &str) -> DnsReport {
                 let preference = u16::from_be_bytes([ans.rdata[0], ans.rdata[1]]);
                 // The exchange name starts at byte 2 of RDATA, but any compression pointer in
                 // it is relative to the whole message — reconstruct that absolute position.
-                match read_name(
-                    &full_buf_hint(&ans),
-                    ans.rdata_offset + 2,
-                ) {
+                match read_name(&full_buf_hint(&ans), ans.rdata_offset + 2) {
                     Ok((host, _)) => report.mx.push((preference, host)),
                     Err(e) => report.errors.push(("MX", e)),
                 }

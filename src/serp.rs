@@ -382,7 +382,10 @@ fn percent_decode(input: &str) -> String {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(a), Some(b)) = ((bytes[i + 1] as char).to_digit(16), (bytes[i + 2] as char).to_digit(16)) {
+            if let (Some(a), Some(b)) = (
+                (bytes[i + 1] as char).to_digit(16),
+                (bytes[i + 2] as char).to_digit(16),
+            ) {
                 out.push(((a << 4) | b) as u8);
                 i += 3;
                 continue;
@@ -400,7 +403,12 @@ mod tests {
 
     #[test]
     fn decodes_live_duckduckgo_redirect() {
-        assert_eq!(normalize_url("//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa%3Fx%3D1&amp;rut=abc"), "https://example.com/a?x=1");
+        assert_eq!(
+            normalize_url(
+                "//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa%3Fx%3D1&amp;rut=abc"
+            ),
+            "https://example.com/a?x=1"
+        );
     }
 
     #[test]

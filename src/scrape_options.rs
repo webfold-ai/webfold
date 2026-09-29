@@ -11,7 +11,7 @@
 //!   - `include_selector` — only render blocks whose root element matches
 //!   - `exclude_selector` — drop any block whose root element matches
 
-use crate::css::{select_all, select_first};
+use crate::css::select_all;
 use crate::dom::Document;
 
 /// Output format for the scrape endpoint.

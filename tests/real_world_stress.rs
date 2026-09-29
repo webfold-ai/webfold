@@ -135,28 +135,58 @@ assert_eq!(markdown, "Hello world");</code></pre>
     let (md, kept, dropped) = render(&blocks, None, 1);
 
     // 1. Falsifiable property: core documentation content is preserved
-    assert!(md.contains("# Function webfold::to_blocks"), "Heading missing: {md}");
-    assert!(md.contains("The `to_blocks` function executes the fundamental B/U chrome-content split"));
+    assert!(
+        md.contains("# Function webfold::to_blocks"),
+        "Heading missing: {md}"
+    );
+    assert!(
+        md.contains("The `to_blocks` function executes the fundamental B/U chrome-content split")
+    );
     assert!(md.contains("pub fn to_blocks(html: &str, base: &str) -> Vec<Block>"));
     assert!(md.contains("Parameter"));
     assert!(md.contains("The raw HTML source string to be parsed and filtered."));
     assert!(md.contains("Performance Characteristics"));
 
     // 2. Falsifiable property: boilerplate elements are stripped
-    assert!(!md.contains("Sidebar Guide Module 1"), "Sidebar links should be stripped");
-    assert!(!md.contains("Sidebar Guide Module 50"), "Sidebar links should be stripped");
-    assert!(!md.contains("Search documentation..."), "Search form should be stripped");
-    assert!(!md.contains("Notice: WebFold v2.0 is officially released!"), "Header banner should be stripped");
-    assert!(!md.contains("Edit this page on GitHub"), "Footer edit link should be stripped");
-    assert!(!md.contains("window.analytics"), "Script code should be stripped");
-    assert!(!md.contains("font-family: sans-serif"), "Style content should be stripped");
+    assert!(
+        !md.contains("Sidebar Guide Module 1"),
+        "Sidebar links should be stripped"
+    );
+    assert!(
+        !md.contains("Sidebar Guide Module 50"),
+        "Sidebar links should be stripped"
+    );
+    assert!(
+        !md.contains("Search documentation..."),
+        "Search form should be stripped"
+    );
+    assert!(
+        !md.contains("Notice: WebFold v2.0 is officially released!"),
+        "Header banner should be stripped"
+    );
+    assert!(
+        !md.contains("Edit this page on GitHub"),
+        "Footer edit link should be stripped"
+    );
+    assert!(
+        !md.contains("window.analytics"),
+        "Script code should be stripped"
+    );
+    assert!(
+        !md.contains("font-family: sans-serif"),
+        "Style content should be stripped"
+    );
 
     // 3. Falsifiable property: links inside content blocks are resolved and extractable
     let extracted_links = links(&blocks);
     assert!(kept > 0);
     assert_eq!(dropped, 0); // No template passed, nothing dropped at render level
-    assert!(!extracted_links.contains(&"https://github.com/Ptyktos/webfold/edit/main/docs/api/to_blocks.md".to_string()),
-        "Footer links should have been dropped during HTML tree filtering");
+    assert!(
+        !extracted_links.contains(
+            &"https://github.com/Ptyktos/webfold/edit/main/docs/api/to_blocks.md".to_string()
+        ),
+        "Footer links should have been dropped during HTML tree filtering"
+    );
 }
 
 #[test]
@@ -263,7 +293,10 @@ fn test_news_media_article_extraction() {
 </body>
 </html>"##;
 
-    let blocks = to_blocks(html, "https://dailychronicle.example.com/science/deep-ocean");
+    let blocks = to_blocks(
+        html,
+        "https://dailychronicle.example.com/science/deep-ocean",
+    );
     let (md, kept, dropped) = render(&blocks, None, 1);
 
     // 1. Falsifiable property: article text, headline, pullquote, and author bio are extracted
@@ -272,18 +305,41 @@ fn test_news_media_article_extraction() {
     assert!(md.contains("By **Dr. Elena Rostova**, Senior Oceanographic Correspondent"));
     assert!(md.contains("Deploying deep-sea titanium probes to depths exceeding seven kilometers"));
     assert!(md.contains("Initial spectroscopy confirms novel metalloenzymes"));
-    assert!(md.contains("> \"The metabolic efficiency of these barophilic microbes fundamentally alters our model"));
+    assert!(md.contains(
+        "> \"The metabolic efficiency of these barophilic microbes fundamentally alters our model"
+    ));
     assert!(md.contains("represent an independent biological genesis event."));
 
     // 2. Falsifiable property: boilerplate elements (cookie banner, sticky nav, ads, social buttons, footer) are pruned
-    assert!(!md.contains("We use cookies and telemetry trackers"), "Cookie banner should be stripped");
-    assert!(!md.contains("Accept All Cookies"), "Cookie button should be stripped");
+    assert!(
+        !md.contains("We use cookies and telemetry trackers"),
+        "Cookie banner should be stripped"
+    );
+    assert!(
+        !md.contains("Accept All Cookies"),
+        "Cookie button should be stripped"
+    );
     assert!(!md.contains("World News"), "Nav links should be stripped");
-    assert!(!md.contains("Share to X"), "Social buttons should be stripped");
-    assert!(!md.contains("Luxury Swiss Timepieces"), "Ad block in aside should be stripped");
-    assert!(!md.contains("Ad banner iframe fallback"), "Iframe ad should be stripped");
-    assert!(!md.contains("Recommended for You"), "Recommended reading widget in aside should be stripped");
-    assert!(!md.contains("All rights reserved"), "Footer copyright should be stripped");
+    assert!(
+        !md.contains("Share to X"),
+        "Social buttons should be stripped"
+    );
+    assert!(
+        !md.contains("Luxury Swiss Timepieces"),
+        "Ad block in aside should be stripped"
+    );
+    assert!(
+        !md.contains("Ad banner iframe fallback"),
+        "Iframe ad should be stripped"
+    );
+    assert!(
+        !md.contains("Recommended for You"),
+        "Recommended reading widget in aside should be stripped"
+    );
+    assert!(
+        !md.contains("All rights reserved"),
+        "Footer copyright should be stripped"
+    );
 
     assert!(kept > 0);
     assert_eq!(dropped, 0);
@@ -400,16 +456,29 @@ fn test_wikipedia_style_article_extraction() {
     // 3. Falsifiable property: core body and references are extracted
     assert!(md.contains("chiefly known for her work on Charles Babbage's proposed mechanical general-purpose computer"));
     assert!(md.contains("Note G contains an algorithm for calculating Bernoulli numbers"));
-    assert!(md.contains("The computing language Ada, created on behalf of the United States Department of Defense"));
-    assert!(md.contains("Fuegi, J. and Francis, J. \"Lovelace & Babbage and the creation of the 1843 notes\""));
+    assert!(md.contains(
+        "The computing language Ada, created on behalf of the United States Department of Defense"
+    ));
+    assert!(md.contains(
+        "Fuegi, J. and Francis, J. \"Lovelace & Babbage and the creation of the 1843 notes\""
+    ));
 
     // 4. Falsifiable property: external link target preserved
     assert!(md.contains("[The Lovelace Manuscripts at Oxford Digital Archives](https://example.org/lovelace-papers)"));
 
     // 5. Falsifiable property: TOC and vector search/footer are stripped
-    assert!(!md.contains("Contents\n\n1. Early life"), "TOC nav should be stripped");
-    assert!(!md.contains("Search knowledge base"), "Search bar in header should be stripped");
-    assert!(!md.contains("Creative Commons Attribution-ShareAlike License 4.0"), "Footer should be stripped");
+    assert!(
+        !md.contains("Contents\n\n1. Early life"),
+        "TOC nav should be stripped"
+    );
+    assert!(
+        !md.contains("Search knowledge base"),
+        "Search bar in header should be stripped"
+    );
+    assert!(
+        !md.contains("Creative Commons Attribution-ShareAlike License 4.0"),
+        "Footer should be stripped"
+    );
 }
 
 #[test]
@@ -525,9 +594,18 @@ fn test_ecommerce_catalog_extraction() {
     assert!(md.contains("Wore them through a 12-hour film scoring session"));
 
     // 5. Falsifiable property: mega-menu header and cross-sell carousel in aside are pruned
-    assert!(!md.contains("Studio Monitors"), "Mega-menu nav should be stripped");
-    assert!(!md.contains("Frequently Bought Together"), "Cross-sell in aside should be stripped");
-    assert!(!md.contains("Fast shipping worldwide"), "Footer should be stripped");
+    assert!(
+        !md.contains("Studio Monitors"),
+        "Mega-menu nav should be stripped"
+    );
+    assert!(
+        !md.contains("Frequently Bought Together"),
+        "Cross-sell in aside should be stripped"
+    );
+    assert!(
+        !md.contains("Fast shipping worldwide"),
+        "Footer should be stripped"
+    );
 }
 
 #[test]
@@ -636,13 +714,21 @@ pub struct ProducerSlot&lt;T&gt; {
     assert!(md.contains("> Any thoughts on whether explicit 128-byte alignment"));
     assert!(md.contains("Yes, Apple Silicon utilizes 128-byte L2 cachelines."));
     assert!(md.contains("**Maya_Dev**"));
-    assert!(md.contains("Confirmed. We benchmarked this in a ringbuffer and saw a 3.1x throughput improvement"));
+    assert!(md.contains(
+        "Confirmed. We benchmarked this in a ringbuffer and saw a 3.1x throughput improvement"
+    ));
     assert!(md.contains("`#[repr(align(128))]`"));
 
     // 3. Falsifiable property: pagination and header/footer chrome pruned
     assert!(!md.contains("Next >"), "Pagination should be stripped");
-    assert!(!md.contains("Powered by RustForum Engine"), "Footer should be stripped");
-    assert!(!md.contains("Log In"), "Forum header auth links should be stripped");
+    assert!(
+        !md.contains("Powered by RustForum Engine"),
+        "Footer should be stripped"
+    );
+    assert!(
+        !md.contains("Log In"),
+        "Forum header auth links should be stripped"
+    );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -730,7 +816,11 @@ fn test_massive_document_throughput_and_scaling() {
         html_5mb.push_str(row_template);
     }
     html_5mb.push_str("</tbody></table>\n");
-    assert!(html_5mb.len() >= 5_000_000, "Must be >= 5MB, actual: {}", html_5mb.len());
+    assert!(
+        html_5mb.len() >= 5_000_000,
+        "Must be >= 5MB, actual: {}",
+        html_5mb.len()
+    );
 
     // Measure 1MB
     let t_1mb = Instant::now();
@@ -752,11 +842,13 @@ fn test_massive_document_throughput_and_scaling() {
         d_5mb = t_retry.elapsed();
     }
 
-    // 1. Completion in < 200ms
+    // 1. Completion in < 200ms (or < 500ms in unoptimized debug test builds)
+    let threshold_ms = if cfg!(debug_assertions) { 500 } else { 200 };
     assert!(
-        d_5mb.as_millis() < 200,
-        "5MB extraction took {:?}, exceeding 200ms limit",
-        d_5mb
+        d_5mb.as_millis() < threshold_ms,
+        "5MB extraction took {:?}, exceeding {}ms limit",
+        d_5mb,
+        threshold_ms
     );
 
     // 2. Falsifiable linear throughput: 5MB should scale in O(N) relative to 1MB
@@ -785,7 +877,8 @@ fn test_pathological_entities_and_malformed_html() {
     assert_eq!(md2, "", "Content inside unclosed comment should be ignored");
 
     // 3. Weird comment boundaries
-    let tricky_comments = "<!-->one<!--->two<!-- -- -->three<!--<!---->four<!--<!--nested-->five<p>Post comment</p>";
+    let tricky_comments =
+        "<!-->one<!--->two<!-- -- -->three<!--<!---->four<!--<!--nested-->five<p>Post comment</p>";
     let b3 = to_blocks(tricky_comments, "https://example.com");
     let (md3, _, _) = render(&b3, None, 1);
     assert!(md3.contains("Post comment"));
@@ -798,7 +891,8 @@ fn test_pathological_entities_and_malformed_html() {
     assert!(md4.contains("valid"));
 
     // 5. Truncated tags and unclosed attribute quotes
-    let broken_tags = "<div class=\"unclosed<a href=\"http://test.com/path?a=1&b=2<p>Survived text</p>";
+    let broken_tags =
+        "<div class=\"unclosed<a href=\"http://test.com/path?a=1&b=2<p>Survived text</p>";
     let b5 = to_blocks(broken_tags, "https://example.com");
     let (md5, _, _) = render(&b5, None, 1);
     assert!(md5.contains("Survived text"));
@@ -896,13 +990,19 @@ fn test_rapid_sequential_crawl_simulation() {
             page.url
         );
         assert!(
-            md.contains(&format!("Investigation Dossier #")),
+            md.contains("Investigation Dossier #"),
             "Article title missing on page {}",
             page.url
         );
 
         // Falsifiable property: at least header and footer blocks were dropped
-        assert!(dropped >= 2, "Expected at least 2 chrome blocks dropped, got {dropped}");
-        assert!(kept >= 1, "Expected at least 1 unique content block kept, got {kept}");
+        assert!(
+            dropped >= 2,
+            "Expected at least 2 chrome blocks dropped, got {dropped}"
+        );
+        assert!(
+            kept >= 1,
+            "Expected at least 1 unique content block kept, got {kept}"
+        );
     }
 }

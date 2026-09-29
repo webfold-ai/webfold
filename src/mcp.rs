@@ -49,6 +49,7 @@ use crate::streaming_crawl::streaming::{self, CrawlEvent, CrawlMetrics};
 use crate::{
     crawl_index::{CrawlIndex, PageNode},
     fetch::{FetchBackend, FetchOptions},
+    html_extract::{render, to_blocks},
     seo,
 };
 
@@ -496,11 +497,11 @@ fn error_result(code: i32, message: &str) -> String {
     )
 }
 
-fn notification(method: &str, params: JsonValue) -> String {
+fn notification(method: &str, params: &JsonValue) -> String {
     format!(
         r#"{{"jsonrpc":"2.0","method":"{}","params":{}}}"#,
         method,
-        json_value_to_string(&params)
+        json_value_to_string(params)
     )
 }
 
@@ -621,7 +622,7 @@ fn crawl_event_to_notification(
             ),
         ]),
     };
-    notification("crawl/progress", params)
+    notification("crawl/progress", &params)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -655,7 +656,6 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
             let analysis = seo::analyze(url, url, &md, &html);
@@ -679,7 +679,6 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
 
@@ -810,9 +809,9 @@ fn handle_tool(
             }
 
             // Spawn the async crawl in the background; events are sent to stdout
-            let url_clone = url.to_string();
-            let crawl_state_clone = crawl_state.clone();
-            let stdout_clone = stdout.clone();
+            let _url_clone = url.to_string();
+            let _crawl_state_clone = crawl_state.clone();
+            let _stdout_clone = stdout.clone();
             let session_id_clone = session_id.clone();
 
             tokio::task::spawn_blocking({
@@ -838,13 +837,13 @@ fn handle_tool(
                             on_progress: None,
                         };
 
-                        let (mut rx, crawl_metrics) =
+                        let (mut rx, _crawl_metrics) =
                             streaming::crawl_streaming(backend_for_crawl, &url_clone, config).await;
 
                         // Read events and emit notifications to stdout
                         let mut pages_fetched = 0usize;
                         let mut pages_failed = 0usize;
-                        let mut bytes_downloaded = 0u64;
+                        let bytes_downloaded = 0u64;
                         while let Some(event) = rx.recv().await {
                             let state = crawl_state_clone.lock().unwrap();
                             if state.active.as_ref().map(|s| s.cancelled).unwrap_or(false) {
@@ -888,11 +887,10 @@ fn handle_tool(
                                         backend_for_index.fetch(event_url, &opts).await
                                     {
                                         let html = String::from_utf8_lossy(&resp.body).into_owned();
-                                        use crate::html_extract::{render, to_blocks};
                                         let blocks = to_blocks(&html, event_url);
-                                        let (md, _, _) = render(&blocks, None, 1);
+                                        let (_md, _, _) = render(&blocks, None, 1);
 
-                                        let title = blocks
+                                        let _title = blocks
                                             .iter()
                                             .find_map(|b| {
                                                 b.md.strip_prefix("# ").map(str::to_string)
@@ -900,7 +898,7 @@ fn handle_tool(
                                             .unwrap_or_default();
 
                                         let page_node = PageNode::from_html(event_url, &html);
-                                        let mut state = crawl_state_clone.lock().unwrap();
+                                        let state = crawl_state_clone.lock().unwrap();
                                         state
                                             .index
                                             .lock()
@@ -1093,9 +1091,8 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
-            let (md, _, _) = render(&blocks, None, 1);
+            let (_md, _, _) = render(&blocks, None, 1);
 
             let summarize_opts = crate::summarize::SummarizeOptions {
                 model: "gpt-4o-mini".into(),
@@ -1118,7 +1115,7 @@ fn handle_tool(
                 .and_then(|v| v.as_str())
                 .ok_or("missing url")?;
             let schema = args.get("schema").ok_or("missing schema")?;
-            let schema_type = args
+            let _schema_type = args
                 .get("schema_type")
                 .and_then(|v| v.as_str())
                 .unwrap_or("custom");
@@ -1135,7 +1132,6 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
 
@@ -1246,7 +1242,10 @@ fn handle_tool(
                 .iter()
                 .map(|(kind, result)| {
                     JsonValue::Object(vec![
-                        ("check".to_string(), JsonValue::String(kind.label().to_string())),
+                        (
+                            "check".to_string(),
+                            JsonValue::String(kind.label().to_string()),
+                        ),
                         ("result".to_string(), check_result_to_json(result)),
                     ])
                 })
@@ -1264,12 +1263,18 @@ fn handle_tool(
                 .and_then(|v| v.as_str())
                 .ok_or("missing url")?;
             let format = match args.get("format").and_then(|v| v.as_str()) {
-                Some("jpeg") | Some("jpg") => crate::render::ScreenshotFormat::Jpeg,
+                Some("jpeg" | "jpg") => crate::render::ScreenshotFormat::Jpeg,
                 _ => crate::render::ScreenshotFormat::Png,
             };
-            let quality = args.get("quality").and_then(|v| v.as_usize()).map(|q| q.min(100) as u8);
+            let quality = args
+                .get("quality")
+                .and_then(|v| v.as_usize())
+                .map(|q| q.min(100) as u8);
             let width = args.get("width").and_then(|v| v.as_usize()).unwrap_or(1920) as i64;
-            let height = args.get("height").and_then(|v| v.as_usize()).unwrap_or(1080) as i64;
+            let height = args
+                .get("height")
+                .and_then(|v| v.as_usize())
+                .unwrap_or(1080) as i64;
 
             let opts = FetchOptions {
                 follow_redirects: true,
@@ -1516,7 +1521,6 @@ fn handle_tool(
                     .block_on(backend.fetch(url, &opts))
                     .map_err(|e| e.to_string())?;
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
-                use crate::html_extract::{render, to_blocks};
                 let blocks = to_blocks(&html, url);
                 let (md, _, _) = render(&blocks, None, 1);
                 md
@@ -1621,7 +1625,6 @@ fn handle_tool(
                 .block_on(backend.fetch(url, &opts))
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
             let a = seo::analyze(url, url, &md, &html);
@@ -1684,7 +1687,6 @@ fn handle_tool(
                     continue;
                 };
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
-                use crate::html_extract::{render, to_blocks};
                 let blocks = to_blocks(&html, &u);
                 let (md, _, _) = render(&blocks, None, 1);
                 let a = seo::analyze(&u, &u, &md, &html);
@@ -1694,7 +1696,7 @@ fn handle_tool(
                     match s.severity {
                         seo::SignalSeverity::Fail => pf += 1,
                         seo::SignalSeverity::Warn => pw += 1,
-                        _ => {}
+                        seo::SignalSeverity::Pass => {}
                     }
                 }
                 fails += pf;
@@ -1970,14 +1972,17 @@ fn watch_event_to_json(e: &crate::watch::WatchEvent) -> JsonValue {
 /// DuckDuckGo HTML search URL for `web_search`.
 #[cfg(feature = "native")]
 fn urlencode_query(q: &str) -> String {
+    use std::fmt::Write;
     let mut out = String::with_capacity(q.len() * 2);
     for b in q.bytes() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
+                out.push(b as char);
             }
             b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{b:02X}")),
+            _ => {
+                let _ = write!(out, "%{b:02X}");
+            }
         }
     }
     out
@@ -2001,14 +2006,20 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
         CheckResult::AiTells(t) => JsonValue::Object(vec![
             ("total".to_string(), JsonValue::Number(t.total as f64)),
             ("words".to_string(), JsonValue::Number(t.words as f64)),
-            ("tells_per_100_words".to_string(), JsonValue::Number(t.density())),
+            (
+                "tells_per_100_words".to_string(),
+                JsonValue::Number(t.density()),
+            ),
         ]),
         CheckResult::Pii(findings) => JsonValue::Array(
             findings
                 .iter()
                 .map(|f| {
                     JsonValue::Object(vec![
-                        ("entity".to_string(), JsonValue::String(f.entity.to_string())),
+                        (
+                            "entity".to_string(),
+                            JsonValue::String(f.entity.to_string()),
+                        ),
                         ("start".to_string(), JsonValue::Number(f.start as f64)),
                         ("end".to_string(), JsonValue::Number(f.end as f64)),
                     ])
@@ -2018,15 +2029,29 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
         CheckResult::Brand(assets) => JsonValue::Object(vec![
             (
                 "primary_color".to_string(),
-                assets.primary_color.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                assets
+                    .primary_color
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "favicon".to_string(),
-                assets.favicon.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                assets
+                    .favicon
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "fonts".to_string(),
-                JsonValue::Array(assets.fonts.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    assets
+                        .fonts
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
         ]),
         CheckResult::SecurityHeaders(report) => JsonValue::Object(vec![
@@ -2046,7 +2071,10 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
                                 ("present".to_string(), JsonValue::Bool(f.present)),
                                 (
                                     "value".to_string(),
-                                    f.value.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                                    f.value
+                                        .clone()
+                                        .map(JsonValue::String)
+                                        .unwrap_or(JsonValue::Null),
                                 ),
                             ])
                         })
@@ -2060,8 +2088,14 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
                 .map(|f| {
                     JsonValue::Object(vec![
                         ("name".to_string(), JsonValue::String(f.name.to_string())),
-                        ("category".to_string(), JsonValue::String(format!("{:?}", f.category))),
-                        ("matched_on".to_string(), JsonValue::String(f.matched_on.clone())),
+                        (
+                            "category".to_string(),
+                            JsonValue::String(format!("{:?}", f.category)),
+                        ),
+                        (
+                            "matched_on".to_string(),
+                            JsonValue::String(f.matched_on.clone()),
+                        ),
                     ])
                 })
                 .collect(),
@@ -2069,11 +2103,23 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
         CheckResult::Dns(report) => JsonValue::Object(vec![
             (
                 "a".to_string(),
-                JsonValue::Array(report.a.iter().map(|ip| JsonValue::String(ip.to_string())).collect()),
+                JsonValue::Array(
+                    report
+                        .a
+                        .iter()
+                        .map(|ip| JsonValue::String(ip.to_string()))
+                        .collect(),
+                ),
             ),
             (
                 "aaaa".to_string(),
-                JsonValue::Array(report.aaaa.iter().map(|ip| JsonValue::String(ip.to_string())).collect()),
+                JsonValue::Array(
+                    report
+                        .aaaa
+                        .iter()
+                        .map(|ip| JsonValue::String(ip.to_string()))
+                        .collect(),
+                ),
             ),
             (
                 "mx".to_string(),
@@ -2092,11 +2138,23 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
             ),
             (
                 "txt".to_string(),
-                JsonValue::Array(report.txt.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    report
+                        .txt
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
             (
                 "ns".to_string(),
-                JsonValue::Array(report.ns.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    report
+                        .ns
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
             (
                 "errors".to_string(),
@@ -2112,56 +2170,103 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
         CheckResult::Whois(Ok(report)) => JsonValue::Object(vec![
             (
                 "registrar".to_string(),
-                report.registrar.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .registrar
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "creation_date".to_string(),
-                report.creation_date.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .creation_date
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "expiry_date".to_string(),
-                report.expiry_date.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .expiry_date
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "name_servers".to_string(),
-                JsonValue::Array(report.name_servers.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    report
+                        .name_servers
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
             (
                 "status".to_string(),
-                JsonValue::Array(report.status.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    report
+                        .status
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
         ]),
-        CheckResult::Whois(Err(e)) => {
-            JsonValue::Object(vec![("error".to_string(), JsonValue::String(e.clone()))])
-        }
         CheckResult::SslChain(Ok(report)) => JsonValue::Object(vec![
             ("verified".to_string(), JsonValue::Bool(report.verified)),
             (
                 "verify_error".to_string(),
-                report.verify_error.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .verify_error
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "subject_cn".to_string(),
-                report.subject_cn.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .subject_cn
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "issuer_cn".to_string(),
-                report.issuer_cn.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .issuer_cn
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "not_before".to_string(),
-                report.not_before.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .not_before
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "not_after".to_string(),
-                report.not_after.clone().map(JsonValue::String).unwrap_or(JsonValue::Null),
+                report
+                    .not_after
+                    .clone()
+                    .map(JsonValue::String)
+                    .unwrap_or(JsonValue::Null),
             ),
             (
                 "san_dns_names".to_string(),
-                JsonValue::Array(report.san_dns_names.iter().map(|s| JsonValue::String(s.clone())).collect()),
+                JsonValue::Array(
+                    report
+                        .san_dns_names
+                        .iter()
+                        .map(|s| JsonValue::String(s.clone()))
+                        .collect(),
+                ),
             ),
         ]),
-        CheckResult::SslChain(Err(e)) => {
+        CheckResult::Whois(Err(e)) | CheckResult::SslChain(Err(e)) => {
             JsonValue::Object(vec![("error".to_string(), JsonValue::String(e.clone()))])
         }
     }
@@ -2405,7 +2510,7 @@ fn dispatch(
             match handle_tool(
                 tool_name,
                 &arguments,
-                backend.clone(),
+                backend,
                 crawl_state,
                 session_counter,
                 stdout,
@@ -2435,6 +2540,7 @@ fn dispatch(
 /// Run the MCP server. Reads JSON-RPC requests from stdin, writes responses to stdout.
 /// Requires the `native` feature (network access).
 #[cfg(feature = "native")]
+#[allow(clippy::unused_async)]
 pub async fn serve(backend: Arc<dyn FetchBackend>) {
     let crawl_index = CrawlIndex::new(Arc::clone(&backend));
     let crawl_state: Arc<Mutex<CrawlState<dyn FetchBackend>>> = Arc::new(Mutex::new(CrawlState {
@@ -2448,26 +2554,20 @@ pub async fn serve(backend: Arc<dyn FetchBackend>) {
     let stdout = Arc::new(Mutex::new(io::stdout()));
 
     for line in stdin.lock().lines() {
-        let line = match line {
-            Ok(l) => l,
-            Err(_) => break,
-        };
+        let Ok(line) = line else { break };
 
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
 
-        let req = match parse_request(line) {
-            Some(r) => r,
-            None => {
-                let _ = stdout
-                    .lock()
-                    .unwrap()
-                    .write_all(format!("{}\n", error_result(-32700, "parse error")).as_bytes());
-                let _ = stdout.lock().unwrap().flush();
-                continue;
-            }
+        let Some(req) = parse_request(line) else {
+            let _ = stdout
+                .lock()
+                .unwrap()
+                .write_all(format!("{}\n", error_result(-32700, "parse error")).as_bytes());
+            let _ = stdout.lock().unwrap().flush();
+            continue;
         };
 
         let response = dispatch(
@@ -2494,5 +2594,5 @@ pub fn run_with_defaults() {
     use crate::fetch::native::NativeFetcher;
     let fetcher: Arc<dyn FetchBackend> = Arc::new(NativeFetcher::new());
     let rt = tokio::runtime::Runtime::new().unwrap();
-    rt.block_on(serve(fetcher))
+    rt.block_on(serve(fetcher));
 }

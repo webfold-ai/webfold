@@ -10,13 +10,13 @@
 //!   Append-only accumulator    = the effect log (cross-boundary contacts)
 //!   Contact graph              = inter-page contact graph
 
+use crate::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
 use crate::headless::{build_dom_tree, fetch_with_stealth_meta_async};
 use crate::lift::{lift_expression, lift_statement, parse_js, JsExpr, JsStmt};
 use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
 use crate::syscall::{register_defaults, SyscallTable};
-use crate::dom::{ChildRef, Document};
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::sync::mpsc;
 use tokio::time::{sleep, Duration};
@@ -163,9 +163,10 @@ impl Engine {
         // this problem: it dispatches per statement, checking the DOM-syscall shape on each
         // statement's own (unwrapped) term before folding. This is exactly the case a
         // Cloudflare-style challenge script hits — its whole effect IS a DOM/cookie write.
+        // Real browser semantics: if one script fails to parse or execute, log the error
+        // and continue executing subsequent scripts on the page rather than aborting.
         for script in &scripts {
-            self.evaluate_once(page_id, script)
-                .map_err(|e| format!("script error: {e}"))?;
+            let _ = self.evaluate_once(page_id, script);
         }
 
         // Return markdown content (reuse the existing rendering)
@@ -978,9 +979,15 @@ fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String>
                     let stripped = body.trim();
                     if stripped == "Null" {
                         entry.value = Some("__null__".to_string());
-                    } else if stripped.starts_with('"') && stripped.ends_with('"') && stripped.len() >= 2 {
+                    } else if stripped.starts_with('"')
+                        && stripped.ends_with('"')
+                        && stripped.len() >= 2
+                    {
                         entry.value = Some(stripped[1..stripped.len() - 1].to_string());
-                    } else if stripped.starts_with('\'') && stripped.ends_with('\'') && stripped.len() >= 2 {
+                    } else if stripped.starts_with('\'')
+                        && stripped.ends_with('\'')
+                        && stripped.len() >= 2
+                    {
                         entry.value = Some(stripped[1..stripped.len() - 1].to_string());
                     } else if stripped.starts_with('[') && stripped.ends_with(']') {
                         entry.value = Some(stripped.to_string());
@@ -2655,7 +2662,8 @@ mod tests {
         // and `syscall.rs`'s own tests use.
         let module_hex: String = [
             0x00u8, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, // \0asm, version 1
-            0x01, 0x07, 0x01, 0x60, 0x02, 0x7F, 0x7F, 0x01, 0x7F, // type section: (i32,i32)->i32
+            0x01, 0x07, 0x01, 0x60, 0x02, 0x7F, 0x7F, 0x01,
+            0x7F, // type section: (i32,i32)->i32
             0x03, 0x02, 0x01, 0x00, // function section: 1 func, type 0
             0x07, 0x07, 0x01, 0x03, b'a', b'd', b'd', 0x00, 0x00, // export "add" func 0
             0x0A, 0x09, 0x01, 0x07, 0x00, 0x20, 0x00, 0x20, 0x01, 0x6A, 0x0B, // code
@@ -2671,9 +2679,16 @@ mod tests {
 
         let result = engine
             .syscalls
-            .invoke("wasm.call", &[handle, "add".into(), "i32:3".into(), "i32:4".into()], "https://site.test/")
+            .invoke(
+                "wasm.call",
+                &[handle, "add".into(), "i32:3".into(), "i32:4".into()],
+                "https://site.test/",
+            )
             .unwrap();
-        assert_eq!(result, "i32:7", "the registered instance must actually execute, not echo a placeholder");
+        assert_eq!(
+            result, "i32:7",
+            "the registered instance must actually execute, not echo a placeholder"
+        );
 
         let effects = engine.effect_log();
         assert!(effects

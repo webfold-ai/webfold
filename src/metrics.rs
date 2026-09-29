@@ -104,7 +104,11 @@ impl Histogram {
         let n = bounds.len();
         Histogram {
             bounds: Arc::new(bounds),
-            state: Arc::new(Mutex::new(HistogramState { bucket_counts: vec![0; n], sum: 0.0, count: 0 })),
+            state: Arc::new(Mutex::new(HistogramState {
+                bucket_counts: vec![0; n],
+                sum: 0.0,
+                count: 0,
+            })),
         }
     }
 
@@ -144,7 +148,9 @@ impl Histogram {
 
 /// Standard web-latency bucket bounds (seconds) — a reasonable default for
 /// `Registry::histogram`'s callers that don't need a custom distribution shape.
-pub const DEFAULT_LATENCY_BOUNDS: [f64; 11] = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0];
+pub const DEFAULT_LATENCY_BOUNDS: [f64; 11] = [
+    0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0,
+];
 
 /// The registry — named counters/gauges, rendered in Prometheus text exposition format.
 /// `Clone` is cheap (every field is `Arc`-shared): clone it into as many handlers/call sites as
@@ -222,7 +228,10 @@ impl Registry {
             let mut entries: Vec<(&String, &Counter)> = counters.iter().collect();
             entries.sort_by_key(|(name, _)| *name);
             for (name, counter) in entries {
-                out.push_str(&format!("# TYPE {name} counter\n{name} {}\n", counter.get()));
+                out.push_str(&format!(
+                    "# TYPE {name} counter\n{name} {}\n",
+                    counter.get()
+                ));
             }
         }
         {
@@ -283,7 +292,11 @@ mod tests {
         let a = registry.counter("x");
         let b = registry.counter("x");
         a.inc();
-        assert_eq!(b.get(), 1, "two counter() calls with the same name must share state");
+        assert_eq!(
+            b.get(),
+            1,
+            "two counter() calls with the same name must share state"
+        );
     }
 
     #[test]
@@ -311,10 +324,22 @@ mod tests {
         assert!((hist.sum() - (0.05 + 0.3 + 0.3 + 2.0)).abs() < 1e-9);
 
         let rendered = hist.render("req_duration");
-        assert!(rendered.contains("req_duration_bucket{le=\"0.1\"} 1"), "rendered: {rendered}");
-        assert!(rendered.contains("req_duration_bucket{le=\"0.5\"} 3"), "cumulative through 0.5: {rendered}");
-        assert!(rendered.contains("req_duration_bucket{le=\"1\"} 3"), "cumulative through 1.0 unchanged: {rendered}");
-        assert!(rendered.contains("req_duration_bucket{le=\"+Inf\"} 4"), "the outlier only counts here: {rendered}");
+        assert!(
+            rendered.contains("req_duration_bucket{le=\"0.1\"} 1"),
+            "rendered: {rendered}"
+        );
+        assert!(
+            rendered.contains("req_duration_bucket{le=\"0.5\"} 3"),
+            "cumulative through 0.5: {rendered}"
+        );
+        assert!(
+            rendered.contains("req_duration_bucket{le=\"1\"} 3"),
+            "cumulative through 1.0 unchanged: {rendered}"
+        );
+        assert!(
+            rendered.contains("req_duration_bucket{le=\"+Inf\"} 4"),
+            "the outlier only counts here: {rendered}"
+        );
         assert!(rendered.contains("req_duration_count 4"));
     }
 
@@ -324,7 +349,11 @@ mod tests {
         let a = registry.histogram("latency", DEFAULT_LATENCY_BOUNDS.to_vec());
         let b = registry.histogram("latency", vec![]); // bounds ignored on the second call
         a.observe(0.2);
-        assert_eq!(b.count(), 1, "two histogram() calls with the same name must share state");
+        assert_eq!(
+            b.count(),
+            1,
+            "two histogram() calls with the same name must share state"
+        );
 
         let text = registry.render();
         assert!(text.contains("# TYPE latency histogram"));

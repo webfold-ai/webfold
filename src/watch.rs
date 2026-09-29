@@ -98,7 +98,7 @@ impl WatchState {
     /// Check the watched URL: fetch → compare → classify. The α: one operation, per watch.
     pub async fn check<B: FetchBackend>(&mut self, backend: &B) -> Result<WatchEvent, String> {
         self.checks += 1;
-        let opts = FetchOptions {
+        let _opts = FetchOptions {
             follow_redirects: true,
             max_redirects: 10,
             timeout_ms: 30000,

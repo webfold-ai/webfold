@@ -3,6 +3,21 @@
 //! The MCP surface is a control plane over Webfold. It calls native library seams where they are
 //! exposed, and shells only for long-lived services or CLI-only batch/WARC surfaces.
 
+#![warn(clippy::pedantic)]
+#![allow(
+    clippy::must_use_candidate,
+    clippy::doc_markdown,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap,
+    clippy::too_many_lines,
+    clippy::similar_names,
+    clippy::module_name_repetitions
+)]
+
 use serde_json::{json, Value};
 use std::hash::{Hash, Hasher};
 use std::io::{self, BufRead, Write};
@@ -65,30 +80,33 @@ fn main() {
             Ok(v) => v,
             Err(_) => continue,
         };
-        handle(msg);
+        handle(&msg);
     }
 }
 
-fn handle(msg: Value) {
-    let id = msg.get("id").cloned().unwrap_or(Value::Null);
+fn handle(msg: &Value) {
+    let id = msg.get("id").unwrap_or(&Value::Null);
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
     match method {
         "initialize" => respond(
             id,
-            json!({
+            &json!({
                 "protocolVersion": "2025-03-26",
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "webfold-mcp", "version": VERSION }
             }),
         ),
         "notifications/initialized" => {}
-        "tools/list" => respond(id, json!({ "tools": tools() })),
+        "tools/list" => respond(id, &json!({ "tools": tools() })),
         "tools/call" => {
             let params = msg.get("params").unwrap_or(&Value::Null);
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").unwrap_or(&Value::Null);
             match call_tool(name, args) {
-                Ok(text) => respond(id, json!({ "content": [{ "type": "text", "text": text }] })),
+                Ok(text) => respond(
+                    id,
+                    &json!({ "content": [{ "type": "text", "text": text }] }),
+                ),
                 Err(e) => error(id, -32000, &e),
             }
         }
@@ -120,7 +138,7 @@ fn tools() -> Value {
             "timeout_seconds": int_schema(1, 300, 30),
             "retries": int_schema(0, 10, 2),
             "cache": { "type": "boolean", "default": true },
-            "cache_ttl_seconds": int_schema(0, 2592000, 86400),
+            "cache_ttl_seconds": int_schema(0, 2_592_000, 86400),
             "respect_robots": { "type": "boolean", "default": true },
             "rate_limit_ms": int_schema(0, 60000, 250),
             "fallback_headless": { "type": "boolean", "default": true },
@@ -128,7 +146,7 @@ fn tools() -> Value {
         }), &["url"]),
         tool("webfold_scrape", "Scrape a URL or local HTML file with Webfold and return clean markdown or chunks.", json!({
             "url": string_schema(),
-            "chunk_chars": int_schema(256, 1000000, 4096),
+            "chunk_chars": int_schema(256, 1_000_000, 4096),
             "jsonl": { "type": "boolean", "default": false }
         }), &["url"]),
         tool("webfold_search", "Search through Webfold's subsumed search adapters. Defaults to the universal web adapter.", json!({
@@ -191,13 +209,13 @@ fn tools() -> Value {
         }), &["path"]),
         tool("webfold_index_prune", "Compact a persistent Webfold index JSONL artifact by URL and optional age.", json!({
             "path": string_schema(),
-            "max_age_seconds": int_schema(0, 315360000, 0)
+            "max_age_seconds": int_schema(0, 315_360_000, 0)
         }), &["path"]),
         tool("webfold_crawl", "Crawl a URL or HTML directory, fold shared chrome once, and optionally emit page markdown.", json!({
             "target": string_schema(),
-            "max_pages": int_schema(1, 1000000, 50),
-            "min_pages": int_schema(1, 1000000, 2),
-            "chunk_chars": int_schema(256, 1000000, 4096),
+            "max_pages": int_schema(1, 1_000_000, 50),
+            "min_pages": int_schema(1, 1_000_000, 2),
+            "chunk_chars": int_schema(256, 1_000_000, 4096),
             "jsonl": { "type": "boolean", "default": false },
             "emit": { "type": "boolean", "default": true },
             "timeout_seconds": int_schema(1, 1800, 300)
@@ -208,25 +226,25 @@ fn tools() -> Value {
         }), &["url"]),
         tool("webfold_chunk", "Convert HTML, markdown, text, PDF, or URL input to markdown chunks.", json!({
             "source": string_schema(),
-            "size": int_schema(256, 1000000, 4096),
+            "size": int_schema(256, 1_000_000, 4096),
             "jsonl": { "type": "boolean", "default": true },
             "timeout_seconds": int_schema(1, 600, 120)
         }), &["source"]),
         tool("webfold_pdf", "Convert a PDF to clean markdown or chunks through Webfold/pdffold.", json!({
             "path": string_schema(),
-            "chunk_chars": int_schema(256, 1000000, 4096),
+            "chunk_chars": int_schema(256, 1_000_000, 4096),
             "timeout_seconds": int_schema(1, 600, 120)
         }), &["path"]),
         tool("webfold_warc", "Run Webfold WARC extraction benchmark/summary on a WARC or WARC.GZ stream.", json!({
             "path": string_schema(),
-            "limit": int_schema(1, 100000000, 1000000),
+            "limit": int_schema(1, 100_000_000, 1_000_000),
             "threads": int_schema(1, 256, 1),
             "timeout_seconds": int_schema(1, 86400, 3600)
         }), &["path"]),
         tool("webfold_warc_dump", "Dump response HTML pages from a WARC.GZ into a directory for identical-corpus comparisons.", json!({
             "path": string_schema(),
             "outdir": string_schema(),
-            "max_pages": int_schema(1, 1000000, 2000),
+            "max_pages": int_schema(1, 1_000_000, 2000),
             "timeout_seconds": int_schema(1, 86400, 3600)
         }), &["path", "outdir"]),
         tool("webfold_batch", "Run Webfold batch extraction over an HTML directory.", json!({
@@ -352,7 +370,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             if opt_bool(args, "jsonl").unwrap_or(false) {
                 argv.push("--jsonl".into());
             }
-            let out = run_owned_with_emit(argv, timeout, opt_bool(args, "emit").unwrap_or(true))?;
+            let out = run_owned_with_emit(&argv, timeout, opt_bool(args, "emit").unwrap_or(true))?;
             Ok(pack_json("webfold_crawl", &out))
         }
         "webfold_links" => {
@@ -391,7 +409,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                 argv.push("--chunk".into());
                 argv.push(n.to_string());
             }
-            Ok(run_owned(argv, timeout)?.stdout)
+            Ok(run_owned(&argv, timeout)?.stdout)
         }
         "webfold_warc" => {
             let path = required(args, "path")?;
@@ -539,7 +557,9 @@ fn fetch_json(args: &Value) -> Result<String, String> {
         // The fetcher picks up the shared process-wide pool via `tokio::runtime::Handle::current()`,
         // which `run_fetch` enters before driving the future. Pooled keepalive connections
         // survive across calls within the same MCP process for the first time.
-        webfold::fetch::native::NativeFetcher::new().fetch(url, &opts).await
+        webfold::fetch::native::NativeFetcher::new()
+            .fetch(url, &opts)
+            .await
     })?;
     let elapsed_ms = started.elapsed().as_millis();
     let html = String::from_utf8_lossy(&resp.body).into_owned();
@@ -565,14 +585,14 @@ fn fetch_json(args: &Value) -> Result<String, String> {
     if opt_bool(args, "include_html").unwrap_or(false) {
         out["html"] = json!(html);
     }
-    Ok(pack_value("webfold_fetch_json", out))
+    Ok(pack_value("webfold_fetch_json", &out))
 }
 
 // 5xx, 408 (Request Timeout), 429 (Too Many Requests) — transient and worth retrying.
 // 4xx other than those (e.g. 403, 404, 401) are not transient — headless fallback may help
 // with 403 bot-blocks but a retry on the same path won't.
 fn is_transient_status(status: u16) -> bool {
-    status == 408 || status == 429 || (status >= 500 && status < 600)
+    status == 408 || status == 429 || (500..600).contains(&status)
 }
 
 // Classify a fetch error string as transient (network/race) vs fatal (auth, gone).
@@ -784,21 +804,15 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
         match fetch_json(&thin_args) {
             Ok(text) => {
                 // Parse to inspect confidence and decide whether to retry / accept.
-                let parsed: Value = match serde_json::from_str(&text) {
-                    Ok(v) => v,
-                    Err(_) => {
-                        last_text = Some(text);
-                        break;
-                    }
+                let Ok(parsed) = serde_json::from_str::<Value>(&text) else {
+                    last_text = Some(text);
+                    break;
                 };
                 let conf = parsed
                     .get("confidence")
                     .and_then(Value::as_f64)
                     .unwrap_or(0.0);
-                let status = parsed
-                    .get("status")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0) as u16;
+                let status = parsed.get("status").and_then(Value::as_u64).unwrap_or(0) as u16;
                 // Accept when confidence is good; otherwise, if there's still budget AND
                 // the failure looks transient, retry. On the final attempt, break out and
                 // let the headless fallback (if enabled) try to rescue low-confidence pages.
@@ -809,13 +823,12 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                 }
                 let still_budget = attempt < retries;
                 let transient = is_transient_status(status)
-                    || (status == 0 && is_transient_error(
-                        parsed.get("error").and_then(Value::as_str).unwrap_or(""),
-                    ));
+                    || (status == 0
+                        && is_transient_error(
+                            parsed.get("error").and_then(Value::as_str).unwrap_or(""),
+                        ));
                 if still_budget && transient {
-                    std::thread::sleep(std::time::Duration::from_millis(
-                        150 * (attempt + 1) as u64,
-                    ));
+                    std::thread::sleep(std::time::Duration::from_millis(150 * (attempt + 1)));
                     last_text = Some(text);
                     continue;
                 }
@@ -827,9 +840,7 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                 last_err = Some(e.clone());
                 let transient = is_transient_error(&e);
                 if attempt < retries && transient {
-                    std::thread::sleep(std::time::Duration::from_millis(
-                        150 * (attempt + 1) as u64,
-                    ));
+                    std::thread::sleep(std::time::Duration::from_millis(150 * (attempt + 1)));
                     continue;
                 }
                 break;
@@ -844,16 +855,13 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
     // Inline headless fallback when the parsed page looks like a JS shell or a
     // bot-friction placeholder — same `confidence` threshold as `harness_fetch`'s
     // outer fallback. 0.35 is the documented seam (see harness_fetch).
-    let mut parsed: Value = serde_json::from_str(&text)
-        .map_err(|e| format!("fetch_json: parse post-retry: {e}"))?;
+    let mut parsed: Value =
+        serde_json::from_str(&text).map_err(|e| format!("fetch_json: parse post-retry: {e}"))?;
     let conf = parsed
         .get("confidence")
         .and_then(Value::as_f64)
         .unwrap_or(0.0);
-    let status = parsed
-        .get("status")
-        .and_then(Value::as_u64)
-        .unwrap_or(0) as u16;
+    let status = parsed.get("status").and_then(Value::as_u64).unwrap_or(0) as u16;
     // Captured before the engine/headless fallback below can overwrite `status`/`markdown` in
     // `parsed` — the FlareSolverr tier needs to know whether the ORIGINAL response looked like a
     // recognized challenge, independent of whatever those cheaper tiers did with it afterward.
@@ -893,7 +901,8 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                             .query(pid, "title")
                             .and_then(|s| if s.is_empty() { None } else { Some(s) })
                             .unwrap_or_else(|| {
-                                pt.lines().find_map(|l| l.strip_prefix("# ").map(str::to_string))
+                                pt.lines()
+                                    .find_map(|l| l.strip_prefix("# ").map(str::to_string))
                                     .unwrap_or_default()
                             });
                         Ok::<_, String>((pt, ttl, eng.active_pages()))
@@ -913,11 +922,10 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                     parsed["status"] = json!(200);
                     parsed["content_type"] = json!("text/html; render=webfold-engine");
                     parsed["bytes"] = json!(bytes);
-                    parsed["elapsed_ms"] = json!(
-                        parsed.get("elapsed_ms")
-                            .and_then(Value::as_u64)
-                            .unwrap_or(0)
-                    );
+                    parsed["elapsed_ms"] = json!(parsed
+                        .get("elapsed_ms")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0));
                     parsed["confidence"] = json!(new_conf);
                     parsed["blocks"] = json!({
                         "total": blocks_count,
@@ -948,11 +956,10 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                             parsed["status"] = json!(200);
                             parsed["content_type"] = json!("text/html; render=headless");
                             parsed["bytes"] = json!(bytes);
-                            parsed["elapsed_ms"] = json!(
-                                parsed.get("elapsed_ms")
-                                    .and_then(Value::as_u64)
-                                    .unwrap_or(0)
-                            );
+                            parsed["elapsed_ms"] = json!(parsed
+                                .get("elapsed_ms")
+                                .and_then(Value::as_u64)
+                                .unwrap_or(0));
                             parsed["confidence"] = json!(new_conf);
                             parsed["blocks"] = json!({
                                 "total": blocks_count,
@@ -1032,7 +1039,7 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
         parsed["policy"]["flaresolverr"] = json!(flare_outcome);
     }
 
-    text = pack_value("webfold_fetch_json", parsed);
+    text = pack_value("webfold_fetch_json", &parsed);
     Ok(text)
 }
 
@@ -1193,7 +1200,7 @@ fn workflow_run(args: &Value) -> Result<String, String> {
         .get("workflow")
         .filter(|value| value.is_object())
         .unwrap_or(args);
-    let result = webfold::workflow::run(&spec)?;
+    let result = webfold::workflow::run(spec)?;
     serde_json::to_string(&result).map_err(|e| format!("serialize workflow result: {e}"))
 }
 
@@ -1426,13 +1433,15 @@ fn markdown_chunks_jsonl(source: &str, markdown: &str, chunk_chars: usize) -> St
 }
 
 fn markdown_chunks_text(source: &str, markdown: &str, chunk_chars: usize) -> String {
+    use std::fmt::Write as _;
     let mut out = String::new();
     for (i, chunk) in webfold::chunk_markdown(markdown, chunk_chars).iter() {
         let text = chunk.as_str(markdown);
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             "\n===== {source} :: chunk {i} [{}..{}] =====\n{text}",
             chunk.start, chunk.end
-        ));
+        );
     }
     out
 }
@@ -1499,11 +1508,14 @@ fn index_crawl(args: &Value) -> Result<String, String> {
     let seed = required(args, "seed_url")?;
     let max = opt_u64(args, "max_pages").unwrap_or(50) as usize;
     let depth = opt_u64(args, "depth").unwrap_or(2) as usize;
-    let out_path = opt_str(args, "out").map(str::to_string).unwrap_or_else(|| {
-        let dir = "/home/ctown/projects/.agent-work/webfold-index";
-        let _ = std::fs::create_dir_all(dir);
-        format!("{dir}/index-{}.jsonl", now_ms())
-    });
+    let out_path = opt_str(args, "out").map_or_else(
+        || {
+            let dir = "/home/ctown/projects/.agent-work/webfold-index";
+            let _ = std::fs::create_dir_all(dir);
+            format!("{dir}/index-{}.jsonl", now_ms())
+        },
+        str::to_string,
+    );
     let (fetched, records) = crawl_index_records(seed, max, depth)?;
     write_index_records(&out_path, records)?;
     Ok(json!({
@@ -1558,7 +1570,7 @@ fn index_file_search(args: &Value) -> Result<String, String> {
         } else {
             terms
                 .iter()
-                .map(|t| *term_freq.get(t).unwrap_or(&0) as u64)
+                .map(|t| u64::from(*term_freq.get(t).unwrap_or(&0)))
                 .sum::<u64>()
         };
         if matches == 0 {
@@ -1626,7 +1638,7 @@ fn index_stats(args: &Value) -> Result<String, String> {
             bytes += markdown.len();
         }
         if let Some(ts) = record.get("crawled_at_ms").and_then(Value::as_u64) {
-            let ts = ts as u128;
+            let ts = u128::from(ts);
             oldest = oldest.min(ts);
             newest = newest.max(ts);
         }
@@ -1652,7 +1664,7 @@ fn index_prune(args: &Value) -> Result<String, String> {
     let cutoff = if max_age == 0 {
         0
     } else {
-        now_ms().saturating_sub((max_age as u128).saturating_mul(1000)) as u64
+        now_ms().saturating_sub(u128::from(max_age).saturating_mul(1000)) as u64
     };
     let mut by_url = hashtrinity::Table::<String, Value>::new();
     for record in before.iter().cloned() {
@@ -1671,8 +1683,7 @@ fn index_prune(args: &Value) -> Result<String, String> {
             .get(&key)
             .and_then(|old| old.get("crawled_at_ms"))
             .and_then(Value::as_u64)
-            .map(|old_ts| ts >= old_ts)
-            .unwrap_or(true);
+            .is_none_or(|old_ts| ts >= old_ts);
         if replace {
             by_url.put(key, record);
         }
@@ -1779,7 +1790,7 @@ fn record_term_freq(record: &Value) -> hashtrinity::Table<String, u32> {
         let Some(count) = row.get(1).and_then(Value::as_u64) else {
             continue;
         };
-        out.put(term.to_string(), count.min(u32::MAX as u64) as u32);
+        out.put(term.to_string(), count.min(u64::from(u32::MAX)) as u32);
     }
     out
 }
@@ -1835,13 +1846,13 @@ struct ToolOutput {
     stderr: String,
 }
 
-fn run_owned(argv: Vec<String>, timeout_secs: u64) -> Result<ToolOutput, String> {
+fn run_owned(argv: &[String], timeout_secs: u64) -> Result<ToolOutput, String> {
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     run_webfold(&refs, timeout_secs, false)
 }
 
 fn run_owned_with_emit(
-    argv: Vec<String>,
+    argv: &[String],
     timeout_secs: u64,
     emit: bool,
 ) -> Result<ToolOutput, String> {
@@ -1993,8 +2004,7 @@ fn pack_json(kind: &str, out: &ToolOutput) -> String {
     let _ = std::fs::create_dir_all(dir);
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_millis());
     let path = format!("{dir}/{kind}-{ts}.json");
     let full = value.to_string();
     let _ = std::fs::write(&path, full);
@@ -2005,21 +2015,20 @@ fn pack_json(kind: &str, out: &ToolOutput) -> String {
     value.to_string()
 }
 
-fn pack_value(kind: &str, value: Value) -> String {
-    let size = value.to_string().len();
-    if size <= MAX_INLINE_BYTES {
-        return value.to_string();
+fn pack_value(kind: &str, value: &Value) -> String {
+    let full = value.to_string();
+    if full.len() <= MAX_INLINE_BYTES {
+        return full;
     }
     let dir = "/home/ctown/projects/.agent-work/webfold-mcp";
     let _ = std::fs::create_dir_all(dir);
     let path = format!("{dir}/{kind}-{}.json", now_ms());
-    let full = value.to_string();
-    let _ = std::fs::write(&path, full);
+    let _ = std::fs::write(&path, &full);
     json!({
         "kind": kind,
         "truncated": true,
         "artifact_path": path,
-        "preview": preview(&value.to_string())
+        "preview": preview(&full)
     })
     .to_string()
 }
@@ -2035,8 +2044,7 @@ fn services() -> &'static Mutex<Vec<ManagedService>> {
 fn now_ms() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_millis())
 }
 
 fn header_value(headers: &[(String, String)], name: &str) -> Option<String> {
@@ -2092,19 +2100,22 @@ fn confidence(markdown: &str, status: u16) -> f64 {
 fn tokenize(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|s| s.len() > 2)
-        .map(|s| s.to_lowercase())
+        .map(str::to_lowercase)
         .collect()
 }
 
 fn query_encode(text: &str) -> String {
+    use std::fmt::Write as _;
     let mut out = String::new();
     for b in text.bytes() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
+                out.push(b as char);
             }
             b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{b:02X}")),
+            _ => {
+                let _ = write!(out, "%{b:02X}");
+            }
         }
     }
     out
@@ -2284,8 +2295,9 @@ fn rate_limit(url: &str, ms: u64) {
     };
     if let Some((_, last)) = rows.iter_mut().find(|(h, _)| h == &host) {
         let elapsed = now.saturating_sub(*last);
-        if elapsed < ms as u128 {
-            std::thread::sleep(Duration::from_millis((ms as u128 - elapsed) as u64));
+        let ms_u128 = u128::from(ms);
+        if elapsed < ms_u128 {
+            std::thread::sleep(Duration::from_millis((ms_u128 - elapsed) as u64));
         }
         *last = now_ms();
     } else {
@@ -2310,15 +2322,18 @@ fn url_path(url: &str) -> String {
 }
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
-    json!({
-        "name": name,
-        "description": description,
-        "inputSchema": {
-            "type": "object",
-            "properties": properties,
-            "required": required
-        }
-    })
+    let mut schema = serde_json::Map::new();
+    schema.insert("type".to_string(), Value::String("object".to_string()));
+    schema.insert("properties".to_string(), properties);
+    schema.insert("required".to_string(), json!(required));
+    let mut obj = serde_json::Map::new();
+    obj.insert("name".to_string(), Value::String(name.to_string()));
+    obj.insert(
+        "description".to_string(),
+        Value::String(description.to_string()),
+    );
+    obj.insert("inputSchema".to_string(), Value::Object(schema));
+    Value::Object(obj)
 }
 
 fn string_schema() -> Value {
@@ -2356,7 +2371,7 @@ fn flaresolverr_bin() -> String {
         .unwrap_or_else(|_| "/home/ctown/.local/bin/flaresolverr".into())
 }
 
-fn respond(id: Value, result: Value) {
+fn respond(id: &Value, result: &Value) {
     if id.is_null() {
         return;
     }
@@ -2367,7 +2382,7 @@ fn respond(id: Value, result: Value) {
     let _ = io::stdout().flush();
 }
 
-fn error(id: Value, code: i64, message: &str) {
+fn error(id: &Value, code: i64, message: &str) {
     if id.is_null() {
         return;
     }
@@ -2406,7 +2421,7 @@ mod tests {
         loop {
             match stream.read(&mut buf) {
                 Ok(0) | Err(_) => break,
-                Ok(_) => continue,
+                Ok(_) => {}
             }
         }
     }
@@ -2499,7 +2514,9 @@ mod tests {
 
     #[test]
     fn flaresolverr_solve_accepts_a_genuine_solution() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = REGISTRY_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         clear_flaresolverr_services();
 
         let solved_html = "<html><body><h1>Real content once the challenge was actually \
@@ -2537,7 +2554,9 @@ mod tests {
 
     #[test]
     fn flaresolverr_solve_rejects_when_solution_is_still_a_challenge_403() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = REGISTRY_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         clear_flaresolverr_services();
 
         // A service that gave up still answers "ok" at the wire-protocol level — the honesty
@@ -2572,7 +2591,9 @@ mod tests {
 
     #[test]
     fn flaresolverr_solve_rejects_a_200_that_still_carries_challenge_markers() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = REGISTRY_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         clear_flaresolverr_services();
 
         // Some Turnstile pages come back with a 200 status; the marker check is what catches
@@ -2604,7 +2625,9 @@ mod tests {
 
     #[test]
     fn flaresolverr_solve_errors_when_registered_service_is_unreachable() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = REGISTRY_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         clear_flaresolverr_services();
 
         // A registered endpoint short-circuits `ensure_flaresolverr`'s spawn/health-check path
@@ -2623,7 +2646,9 @@ mod tests {
 
     #[test]
     fn ordinary_200_fetch_never_touches_flaresolverr_and_stays_fast() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = REGISTRY_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         clear_flaresolverr_services();
 
         let html = format!(
@@ -2659,7 +2684,9 @@ mod tests {
 
     #[test]
     fn challenge_response_triggers_flaresolverr_and_returns_solved_content() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = REGISTRY_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         clear_flaresolverr_services();
 
         // Origin: answers with a Cloudflare-shaped 403 interstitial.
@@ -2717,7 +2744,9 @@ mod tests {
 
     #[test]
     fn challenge_not_solved_does_not_claim_success() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = REGISTRY_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         clear_flaresolverr_services();
 
         let block_html = "<html><head><title>Attention Required! | Cloudflare</title></head>\

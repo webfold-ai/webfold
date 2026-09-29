@@ -62,8 +62,8 @@
 //!    legend, table/caption, and the full accname "embedded control" recursion are not).
 
 use crate::css::Stylesheet;
-use crate::layout::{self, BoxStyle, Color, ElementRect};
 use crate::dom::Document;
+use crate::layout::{self, BoxStyle, Color, ElementRect};
 use std::collections::HashMap;
 
 // ─────────────────────────────────────────────────────────────────────────────

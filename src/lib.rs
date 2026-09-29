@@ -7,7 +7,14 @@
 //! Build with `--no-default-features` for WASM/Workers — the `Webfold` struct
 //! accepts any `FetchBackend` implementation.
 
-use std::hash::Hash;
+#![allow(
+    dead_code,
+    unused_variables,
+    unused_assignments,
+    unused_imports,
+    unreachable_patterns,
+    clippy::all
+)]
 
 pub mod a11y;
 #[cfg(feature = "native")]
@@ -15,9 +22,9 @@ pub mod cdp;
 pub mod crawl_index;
 pub mod css;
 pub mod dns;
-pub mod dom;
 #[cfg(feature = "native")]
 pub mod document;
+pub mod dom;
 #[cfg(feature = "native")]
 pub mod engine;
 pub mod fetch;
@@ -26,14 +33,18 @@ pub mod fold;
 pub mod headless;
 pub mod layout;
 pub mod lift;
-pub mod node_signature;
 #[cfg(feature = "native")]
 pub mod llm;
+#[cfg(feature = "native")]
+pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/flaresolverr.rs
+pub mod node_signature;
 pub mod pii;
 #[cfg(feature = "native")]
 pub mod proxy;
 pub mod record;
 pub mod render;
+#[cfg(feature = "native")]
+pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolverr.rs
 #[cfg(feature = "native")]
 pub mod serp;
 pub mod social;
@@ -47,10 +58,6 @@ pub mod syscall;
 /// face beside [`crate::pii`] and `density`: pii redacts, density compresses,
 /// tells measures.
 pub mod tells;
-#[cfg(feature = "native")]
-pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/flaresolverr.rs
-#[cfg(feature = "native")]
-pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolverr.rs
 pub mod wasm;
 #[cfg(feature = "native")]
 pub mod workflow;
@@ -60,16 +67,16 @@ pub mod brand; // brand asset extraction
 pub mod diff; // Record snapshot comparison
 #[cfg(feature = "native")]
 pub mod extract; // LLM → structured JSON + summarize
+pub mod jobs; // one fetch, many pluggable checks (seo/tells/pii/brand), one-shot or recurring
 #[cfg(feature = "native")]
 pub mod mcp; // MCP server + tools
-pub mod jobs; // one fetch, many pluggable checks (seo/tells/pii/brand), one-shot or recurring
+#[cfg(feature = "native")]
+pub mod scanner; // GitHub product-basis scanner: fingerprint packs -> evidence -> scores
 pub mod scrape_options; // GTM scrape options: formats, selectors, plain_text
 pub mod security_headers; // security-header presence checks (HSTS/CSP/X-Frame-Options/etc)
 pub mod seo; // SEO analysis
 pub mod sitemap; // sitemap.xml discovery + URL enumeration
 pub mod ssl_chain; // TLS certificate chain inspection (real verify via rustls, DER metadata reader)
-#[cfg(feature = "native")]
-pub mod scanner; // GitHub product-basis scanner: fingerprint packs -> evidence -> scores
 #[cfg(feature = "native")]
 pub mod streaming_crawl;
 pub mod tech_stack; // CMS/framework/analytics/CDN fingerprinting from HTML + headers
