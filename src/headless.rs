@@ -1,15 +1,10 @@
-//! webfold headless — a true-headless browser UX built on the HashTrinity engine.
+//! webfold headless — headless browser context and DOM representation.
 //!
-//! Merges:
-//!   **Obscura's** stealth layer (sang-identified: ×5 builder folds, ×3 evaluate scripts)
-//!   **Lightpanda's** DOM tree (sang-identified: ×63% structural dup → generic children/attrs/dispatch)
-//!
-//! The browser structures ARE the four merge faces:
-//!
-//!   NB (Set)    = stealth flags, class_list, blocklist domains — presence, idempotent
-//!   B (Map)     = session id → Page, id → element, attrs — replace on write
-//!   B/U (Accum) = cookie jar, inner_text, template freq — accumulate
-//!   4th (Graph) = children adjacency, proxy routing — `insert_with` on parent/child
+//! State representations:
+//!   Presence set   = stealth flags, class_list, blocklist domains — presence filtering
+//!   Key-value map  = session id → Page, id → element, attributes
+//!   Accumulator    = cookie jar, inner_text, template frequencies
+//!   Adjacency list = children adjacency, proxy routing
 
 use crate::stealth::{StealthConfig, StealthFlag, TlsProfile};
 use crate::dom::Document;
@@ -17,7 +12,7 @@ use std::collections::HashMap; // LOOP-EXEMPT: remove/get_mut needed for page li
 use std::future::Future;
 use std::time::Duration;
 use tokio::time::timeout;
-use crate::{insert_with, render, to_blocks, Block};
+use crate::html_extract::{insert_with, render, to_blocks, Block};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. CONFIG (B Map — replace merge) — Obscura's builder pattern
@@ -73,7 +68,7 @@ impl BrowserConfig {
         self.stealth.enable(flag);
         self
     }
-    /// Custom JS to inject into the page (B/U Accum: fragments merge per page).
+    /// Custom JS to inject into the page (fragments merge per page).
     pub fn add_script(mut self, script: &str) -> Self {
         self.stealth.custom_scripts.push(script.to_string());
         self
@@ -82,7 +77,7 @@ impl BrowserConfig {
         self.storage_dir = Some(dir.into());
         self
     }
-    /// Add a domain to the blocklist (NB Set face — drop on presence).
+    /// Add a domain to the blocklist.
     pub fn block(mut self, domain: impl Into<String>) -> Self {
         self.blocklist.push(domain.into());
         self
@@ -243,11 +238,11 @@ impl Browser {
 /// A single page/session. Holds a DOM tree (collapsed from Lightpanda's ×63% structural dup)
 /// plus extracted markdown. `goto()` parses the HTML into a Document tree AND extracts clean markdown.
 ///
-/// The DOM tree uses HashTrinity faces:
-///   NB Set = class_list, connected state
-///   B Map = attributes, id→element
-///   B/U Accum = inner_text, children order
-///   4th Graph = parent/child/sibling adjacency
+/// The DOM tree structure:
+///   Class list = class_list, connected state
+///   Attribute map = attributes, id→element
+///   Child list = inner_text, children order
+///   Adjacency = parent/child/sibling relations
 #[derive(Debug, Clone)]
 pub struct Page {
     pub id: u64,
@@ -1017,7 +1012,7 @@ fn find_byte_range(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §6. CRAWL — template fold (B/U Accum) over a list of URLs
+// §6. CRAWL — template boilerplate deduplication over a list of URLs
 // ─────────────────────────────────────────────────────────────────────────────
 
 pub struct Crawl {
@@ -1033,8 +1028,8 @@ impl Crawl {
         }
     }
 
-    /// Fetch each URL, fold signatures into the template (the B/U accumulator
-    /// — `merge_BU` = counter), return content-delta per page.
+    /// Fetch each URL, fold block signatures into the template counter,
+    /// and return clean content per page.
     pub fn run(&mut self, urls: &[String], config: &BrowserConfig) -> Vec<(String, String)> {
         for url in urls {
             let ua = if config.stealth.is_enabled() {

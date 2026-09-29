@@ -17,16 +17,16 @@
 //!   ×64  `.html => "http://www.w3.org/1999/xhtml"`     → `NAMESPACE_MAP` lookup
 //!   ×127 tag enum dispatch                             → `match_tag!` macro
 //!
-//! HashTrinity faces:
-//!   NB (Set)     = class_list, connected, drop_tag     — presence, idempotent
-//!   B  (Map)     = attrs (key→val), id→node lookup    — replace on write
-//!   B/U (Accum)  = children insertion, inner_text      — append merge
-//!   4th (Graph)  = tree adjacency (parent/child/sib)   — `insert_with(children, .., |a,b| a)`
+//! Data structures:
+//!   Presence set / HashSet        = class_list, connected status, drop tags
+//!   Key-value map / Table         = attributes (key→val), id→node index lookup
+//!   Append-only accumulator / Log = children insertion, inner_text concatenation
+//!   Tree adjacency (Graph)        = parent / child / sibling links
 
 use std::collections::HashSet; // LOOP-EXEMPT: class_list needs .clear()/.remove()
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §1. NODE (4th Graph face — tree adjacency via insert_with)
+// §1. NODE (tree adjacency links)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Lightpanda's NodeType — sang showed ×21 `.element => |el|` switch patterns.
@@ -47,8 +47,8 @@ pub enum ChildRef {
     Text(usize),
 }
 
-/// One DOM node — the 4th Graph face: children use `insert_with` adjacency merge.
-/// B/U Accum: children are push-ordered; B Map: id → node; NB Set: flags.
+/// One DOM node.
+/// Children are push-ordered; id maps to node; flags track presence.
 #[derive(Debug, Clone)]
 pub struct Node {
     pub node_type: NodeType,
@@ -59,7 +59,7 @@ pub struct Node {
     pub children: Vec<ChildRef>,
     pub prev_sibling: Option<usize>,
     pub next_sibling: Option<usize>,
-    // NB Set: connected flag
+    // Connected status flag
     pub connected: bool,
 }
 
@@ -92,18 +92,18 @@ impl Node {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §2. ELEMENT (B Map attrs + NB Set class_list)
+// §2. ELEMENT (Attributes Table + class_list HashSet)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Lightpanda's tag enum ×64 folded to a static lookup + NAMESPACE_MAP.
-/// B Map: attrs Table; NB Set: class_list HashSet. // LOOP-EXEMPT: prose
+/// Attributes: Table; class_list: HashSet. // LOOP-EXEMPT: prose
 #[derive(Debug, Clone)]
 pub struct Element {
     pub node: Node,
     pub tag_name: String,
-    // B Map: attribute key → value, replace-on-write via insert_with(.., |new, _| new)
+    // Attribute key → value map
     pub attributes: hashtrinity::Table<String, String>,
-    // NB Set: class presence — idempotent insert
+    // Class presence set
     pub class_list: HashSet<String>, // LOOP-EXEMPT: .clear()/.remove()
     // namespace URI (Lightpanda's ×127 `.html => "http://www.w3.org/1999/xhtml"`)
     pub namespace_uri: Option<String>,
@@ -153,12 +153,12 @@ impl Element {
         self.attributes.put(key.to_string(), value.to_string());
     }
 
-    // B Map: get
+    // Attribute map lookup
     pub fn attr(&self, key: &str) -> Option<&str> {
         self.attributes.get(&key.to_string()).map(|s| s.as_str())
     }
 
-    // NB Set: idempotent class insert
+    // Class presence set insert
     pub fn add_class(&mut self, class: &str) {
         self.class_list.insert(class.to_string());
     }
@@ -171,7 +171,7 @@ impl Element {
         self.class_list.contains(class)
     }
 
-    /// Parse class attribute into NB Set (×21 from Lightpanda's connected patterns).
+    /// Parse class attribute into class_list HashSet (×21 from Lightpanda's connected patterns).
     pub fn parse_class_attr(&mut self) {
         let classes = self.attributes.get(&"class".to_string()).cloned();
         if let Some(ref val) = classes {
@@ -285,7 +285,7 @@ impl Document {
         }
     }
 
-    /// Replace element text content through the same B/U text-node accumulator.
+    /// Replace element text content using a new text node.
     pub fn set_text_content(&mut self, el_idx: usize, value: &str) {
         if let Some(el) = self.elements.get_mut(el_idx) {
             el.node.children.clear();
@@ -337,7 +337,7 @@ impl Document {
         }
     }
 
-    /// Query by ID — O(1) B Map lookup (replace of Lightpanda's getElementById traversal).
+    /// Query by ID — O(1) table lookup.
     pub fn get_element_by_id(&self, id: &str) -> Option<usize> {
         self.id_map.get(&id.to_string()).copied()
     }
@@ -355,7 +355,7 @@ impl Document {
         out
     }
 
-    /// Inner text — accumulate all text nodes recursively (B/U Accum).
+    /// Inner text — accumulate all text nodes recursively.
     pub fn inner_text(&self, el_idx: usize) -> String {
         let mut out = String::new();
         if let Some(el) = self.elements.get(el_idx) {

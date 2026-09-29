@@ -45,21 +45,19 @@ required-features = ["native"]
 path = "src/lib.rs"
 
 [dependencies]
-# Document and HTML conversion (the `document` module and the `to_blocks`/`render`/`Template`
-# re-exports in lib.rs). Webfold keeps only the legacy XLS adapter locally.
-superdocuments = { git = "https://github.com/Ptyktos/superdocuments", rev = "7fa4cdf47bc9436a1fe26d43bb5d1d88ed7c4be8" }
-# Media codecs only: PNG/JPEG encode/decode for CDP screenshots (render.rs).
-transcode = { git = "https://github.com/Ptyktos/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
-ruler = { git = "https://github.com/Ptyktos/ruler", rev = "bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673" }
-# One hashtrinity for the whole graph: this GitHub URL at this revision, the same pin superdocuments
-# uses. Two copies make `hashtrinity::Table<K, V>` two distinct types (E0308 "multiple different
-# versions of crate `hashtrinity`"). Crates that still name the internal gitlab URL (transport,
-# via relayfold) are redirected to this same revision by the [patch] below.
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0" }
+transcode = { git = "https://github.com/Ptyktos/transcode" }
+ruler = { git = "https://github.com/Ptyktos/ruler" }
+# Must resolve to the exact same Cargo SourceId as every other consumer of hashtrinity in this
+# graph (`transcode`, `transport`) or `hashtrinity::Table<K, V>` built by one is a different type
+# from the one built by another (confirmed: E0308 "there are multiple different versions of
+# crate `hashtrinity`" — `cargo tree -p hashtrinity` showed both a `?branch=main` and a
+# branch-less SourceId for the identical gitlab URL/commit; `transcode`'s own manifest omits
+# `branch`, and it's an external dependency this repo can't edit, so this line and transport's
+# match its shape instead).
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity.git", features = ["codec"] }
 zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
-# Legacy binary XLS only (src/document.rs). Our apeiron fork of calamine.
-calamine = { git = "https://github.com/Ptyktos/calamine-apeiron", rev = "ec31d2d5a6b15f55988a5e90bb08494a800d421a", optional = true }
+calamine = { version = "0.26", default-features = false, optional = true }
 encoding_rs = { version = "0.8", optional = true }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
@@ -123,11 +121,7 @@ tokio-rustls = { version = "0.26", optional = true }
 rustls-pki-types = { version = "1", optional = true }
 rustls-native-certs = { version = "0.8", optional = true }
 
-# transport (and relayfold under it) still name hashtrinity by the internal gitlab URL. Redirect
-# that URL to the GitHub revision above so the graph holds one hashtrinity. Patches only apply at
-# the workspace root: every root that builds webfold (webfold-bench crates) carries this block too.
 [patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0" }
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity.git" }
 
-# The verdict / tcofold examples live in `integrations/` (their own workspace), so their
-# dependency trees never resolve on a plain webfold build.
+

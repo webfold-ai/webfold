@@ -8,7 +8,7 @@
 //! The four HashTrinity faces, instantiated for web:
 //!   NB (Set)     = presence — dropped subtrees (script, style, nav, ...)
 //!   B  (Map)     = replace — ChunkSeed table (last-write-wins)
-//!   B/U (Accum)  = + count — Template frequency (Kalman merge)
+//!   Frequency counter            = Template frequency counting
 //!   4th (Graph)  = ++ concat — links adjacency
 
 /// Token-level HTML scanning (tag matching, close-index lookup) — the

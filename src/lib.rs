@@ -197,7 +197,7 @@ impl<B: FetchBackend + Clone> Webfold<B> {
         Ok((ok_count, pps))
     }
 
-    /// Fetch multiple URLs and extract content, folding the shared template.
+    /// Fetch multiple URLs and extract content, aggregating a shared boilerplate template.
     /// Equivalent to `webfold crawl <url> --max <count>`.
     pub async fn crawl(&self, urls: &[String]) -> Result<Vec<(String, String)>, String> {
         let opts = FetchOptions {
@@ -386,7 +386,9 @@ fn json_escape(s: &str) -> String {
     r
 }
 
-pub use superdocuments::html::{
+pub mod html_extract;
+
+pub use html_extract::{
     chunk_markdown, insert_with, links, render, resolve, to_blocks, Block, ChunkSeed, Template,
     TextChunk,
 };

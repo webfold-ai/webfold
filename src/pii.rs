@@ -1,11 +1,9 @@
-//! **PII detection + redaction — native, zero-dep.** The one genuinely valuable piece of pademelon.
+//! **PII detection + redaction — native, zero-dep.**
 //!
-//! pademelon's `pii` crate is a thin HTTP adapter to a remote service (Cloudflare Worker / Presidio);
-//! the *actual* detection — regex + checksum — lives in its WASM worker (`pii-worker`), excluded from
-//! the host build and unusable natively. Re-derived here as a pure-`std` pass: the discriminator isn't
-//! a pattern, it's a **checksum** (Luhn, the AU TFN mod-11, Medicare, and the ABN mod-89), so a 9/10/11
-//! digit run is only PII when its check digit verifies. Hand-rolled scanning, no `regex` dependency —
-//! webfold's zero-dep core stance, and the checksums *are* the test surface.
+//! Native Rust detection and redaction: no network calls, zero latency, runs offline.
+//! The discriminator uses checksum validation (Luhn, the AU TFN mod-11, Medicare, and the ABN mod-89),
+//! so digit runs are only flagged when their check digit verifies. Hand-rolled scanning with no
+//! external regex dependency.
 //!
 //! Entities: EMAIL · IP (v4) · PHONE (AU) · CREDIT_CARD (Luhn) · TFN · MEDICARE · ABN.
 
@@ -28,7 +26,7 @@ pub struct PiiFinding {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Checksums — the real discriminators (faithful to pademelon's worker)
+// Checksums — algorithmic check-digit discriminators
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Luhn (credit cards): double every second digit from the right, digit-sum, total ≡ 0 (mod 10).

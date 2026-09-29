@@ -1,4 +1,4 @@
-//! webfold CLI — the Firecrawl operations as the B/U content/chrome collapse.
+//! webfold CLI — fast content/chrome extraction and crawling operations.
 //!   scrape <url|file> [base]      one page → clean markdown
 //!   crawl  <dir|url> [--min n] [--max n]   a site → per-page content, template certified ONCE
 //!   md     <file> [base]          raw HTML → markdown (no fetch)
@@ -608,7 +608,7 @@ fn main() {
             println!("webfold v{}", env!("CARGO_PKG_VERSION"));
             return;
         }
-        eprintln!("webfold — Firecrawl as one collapse (content/chrome = B/U).\n  fetch <url> [--dump text|html|links] [--quiet] [--timeout N]\n  scrape <url|file> [base] [--chunk n]\n  convert <document-file>\n  nodesig <html-file-or-url>\n  search <query> [--count n]\n  note <url|file> --vault <dir> [--folder name] [--title text]\n  crawl <dir|url> [--min n] [--max n] [--chunk n]\n  index crawl <seed-url> [--max n] [--depth n] [--out file]\n  index search <seed-url> <query> [--max n] [--depth n] [--top n]\n  md <file> [base] [--chunk n]\n  chunk <html|md|txt|pdf|url> [--size n] [--jsonl]\n  pdf <file.pdf> [--chunk n]\n  serp <engine> <html-file> [base-url]\n  workflow <workflow.json>\n  proxy [port]");
+        eprintln!("webfold — high-performance web extraction (content/chrome separation).\n  fetch <url> [--dump text|html|links] [--quiet] [--timeout N]\n  scrape <url|file> [base] [--chunk n]\n  convert <document-file>\n  nodesig <html-file-or-url>\n  search <query> [--count n]\n  note <url|file> --vault <dir> [--folder name] [--title text]\n  crawl <dir|url> [--min n] [--max n] [--chunk n]\n  index crawl <seed-url> [--max n] [--depth n] [--out file]\n  index search <seed-url> <query> [--max n] [--depth n] [--top n]\n  md <file> [base] [--chunk n]\n  chunk <html|md|txt|pdf|url> [--size n] [--jsonl]\n  pdf <file.pdf> [--chunk n]\n  serp <engine> <html-file> [base-url]\n  workflow <workflow.json>\n  proxy [port]");
         std::process::exit(2);
     }
     match args[1].as_str() {

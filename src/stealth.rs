@@ -1,22 +1,21 @@
-//! webfold stealth — Obscura's fingerprint spoof as HashTrinity NB Set flags.
+//! webfold stealth — browser fingerprint spoofing configuration and script injection.
 //!
-//! Sang adapt on Obscura browser.rs/page.rs showed:
-//!   ×5  builder methods (`stealth()`, `proxy()`, `storage_dir`, `user_agent`, `block`)
-//!   ×3  evaluate-into-page patterns (canvas, webgl, webrtc scripts)
-//!   ×2  query_selector → DOM evaluate patterns
+//! Replaces individual builder methods with unified configuration flags and scripts:
+//!   - canvas, webgl, audio, webrtc spoofing
+//!   - navigator property overrides (webdriver, plugins, platform)
+//!   - profile rotation
 //!
-//! HashTrinity face mapping:
-//!   NB (Set)     = each spoof flag — presence, idempotent, set once
-//!   B  (Map)     = profile rotation (Chrome version → config, replace on write)
-//!   B/U (Accum)  = injected script body fragments accumulated per domain
-//!   4th (Graph)  = interceptor chains (request → handler adjacency)
+//! Data structures:
+//!   Presence set / HashSet     = active spoof flags
+//!   Key-value map / Table      = profile rotation mapping
+//!   Append-only accumulator    = injected script body fragments
+//!   Interception graph         = request handler chains
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §1. STEALTH FLAGS (NB Set — presence, idempotent)
+// §1. STEALTH FLAGS (Presence set)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Each flag is NB Set: once present, stays. Collapse of Obscura's ×5 builder
-/// methods into a bitfield.
+/// Each flag is a presence toggle in the active spoof set.
 impl hashtrinity::Coord for StealthFlag {
     fn coord(&self) -> u64 {
         *self as u64
@@ -42,16 +41,16 @@ pub enum StealthFlag {
 
 #[derive(Debug, Clone)]
 pub struct StealthConfig {
-    // NB Set: which spoofs are active
+    // Presence set: which spoofs are active
     pub enabled_flags: hashtrinity::Table<StealthFlag, bool>,
-    // B Map: Chrome version profile (Obscura's profile rotation)
+    // Chrome version profile (Obscura's profile rotation)
     pub chrome_major: u64,
     pub chrome_minor: u64,
     pub chrome_build: u64,
     pub chrome_patch: u64,
-    // NB: platform
+    // Platform string
     pub platform: String,
-    // B/U: custom script fragments injected into each page
+    // Custom script fragments injected into each page
     pub custom_scripts: Vec<String>,
 }
 
@@ -74,7 +73,7 @@ impl StealthConfig {
         Self::default()
     }
 
-    // NB Set: set the flag, idempotent
+    // Presence set: set the flag, idempotent
     pub fn enable(&mut self, flag: StealthFlag) -> Self {
         self.enabled_flags.mark(flag);
         self.clone()
@@ -145,7 +144,7 @@ impl StealthConfig {
         }
     }
 
-    // ── The spoof scripts (NB Set → JS string generation) ──
+    // ── The spoof scripts (Presence set → JS string generation) ──
 
     /// Generate all enabled stealth injection scripts — collapse of Obscura's ×3
     /// `page.evaluate()` patterns into one script block.
@@ -191,7 +190,7 @@ impl StealthConfig {
             parts.push(self.chrome_runtime_spoof());
         }
 
-        // Custom scripts accumulated via B/U merge
+        // Custom script fragments injected into page
         for script in &self.custom_scripts {
             parts.push(script.clone());
         }
