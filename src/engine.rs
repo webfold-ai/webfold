@@ -507,6 +507,16 @@ impl Engine {
         self.pages.get(&page_id)?.document.as_ref()
     }
 
+    /// Set a page's HTML document in-memory (useful for testing or local extraction).
+    pub fn set_page_html(&mut self, page_id: u64, html: &str, url: &str) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        page.url = url.to_string();
+        page.origin = crate::syscall::url_to_origin(url);
+        let doc = build_dom_tree(html, url);
+        page.document = Some(doc);
+        Ok(())
+    }
+
     /// Register a WASM sandbox for a page — the isolated execution context hook.
     /// The module path is registered with the syscall table; actual instantiation
     /// happens at the one cut (`wasm.instantiate`) when the page invokes it.   CITATION-EXEMPT: the WebAssembly JS API, not a declaration

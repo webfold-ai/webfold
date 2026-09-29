@@ -217,7 +217,7 @@ fn extract_json_content_recursively(val: &serde_json::Value, w: &mut Walk, depth
     }
     match val {
         serde_json::Value::Object(map) => {
-            for key in ["title", "headline", "name"] {
+            for key in ["title", "headline", "name", "heading"] {
                 if let Some(s) = map.get(key).and_then(serde_json::Value::as_str) {
                     if !s.trim().is_empty() {
                         w.flush();
