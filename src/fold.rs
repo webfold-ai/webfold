@@ -1,50 +1,48 @@
-//! webfold fold — SpectralFold: the cone collapse at O(δ).
+//! webfold fold — static analysis, constant folding, and dead code elimination over Term expressions.
 //!
-//! Substrate/Collapse, UniversalEncoding.lean: every computation is a Term tree.
-//! ~78% of nodes are deterministic (the cone — framework bootstraps, hydration
-//! loops, template fills, fixed iteration bounds). These collapse via the affine
-//! recurrence `B/(1-A)` — the closed-form fixed point of any `x = Ax + B`.
+//! Analyzes expression trees to separate deterministic subgraphs (constants, combinators,
+//! and known operations) from data-dependent terms. Deterministic subgraphs are evaluated
+//! and collapsed ahead of time using constant folding and algebraic reduction.
 //!
-//! The spectral fold runs a sparse eigenvalue pass over the Term's combinator
-//! graph, identifies which subterms belong to the dominant cone, and replaces
-//! them with their closed-form solution. Only the data-dependent residual
-//! (~22%) actually evaluates through the substrate.
+//! A structural analysis pass runs over the Term graph, identifies reducible subterms,
+//! and replaces them with their precomputed values. Only data-dependent residual nodes
+//! need runtime evaluation in the substrate.
 //!
-//! HashTrinity faces:
-//!   NB (Set)     = cone nodes (deterministic subgraphs, collapsed to the seed)
-//!   B  (Map)     = node → cone fraction (one eigenvalue per subgraph)
-//!   B/U (Accum)  = spectral radius iteration (power method, converges to λ_max)
-//!   4th (Graph)  = Term adjacency (parent/child in App, never walked at runtime)
+//! Data structure roles:
+//!   Presence set (HashSet)          = set of deterministic node IDs identified for folding
+//!   Key-value map (Table)           = node-level metadata and property mappings
+//!   Append-only accumulator (Count) = iteration state for graph metric convergence
+//!   Adjacency list (Graph)          = Term expression syntax tree
 
 use crate::substrate::{PrimOp, Term};
 use std::collections::VecDeque; // LOOP-EXEMPT: BFS pending-edge order, not a keyed lookup — hashtrinity has no ordered-queue face
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §1. CONE SPECTRUM — the eigenvalue analysis
+// §1. CONE SPECTRUM — structural and graph analysis metrics
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// The spectral result for one term: what fraction is cone (deterministic,
+/// The analysis result for one term: what fraction is deterministic (constant,
 /// collapsible) vs residual (data-dependent, must evaluate).
 #[derive(Debug, Clone)]
 pub struct ConeSpectrum {
     /// Total number of nodes in the Term graph
     pub total_nodes: usize,
-    /// Nodes identified as cone (deterministic/redundant)
+    /// Nodes identified as deterministic / collapsible
     pub cone_nodes: usize,
-    /// The cone fraction (0.0–1.0), e.g. 0.78 = 78% cone
+    /// The deterministic fraction (0.0–1.0), e.g. 0.78 = 78% deterministic
     pub cone_fraction: f64,
     /// The spectral radius (dominant eigenvalue) of the Term's adjacency matrix
     pub spectral_radius: f64,
-    /// Set of cone node IDs (NB Set — presence, once identified stays)
+    /// Set of deterministic node IDs (presence set)
     pub cone_set: hashtrinity::Table<usize, bool>,
     /// Number of residual nodes (must actually evaluate)
     pub residual_nodes: usize,
 }
 
-/// The cone result: the collapsed Term + what was identified as deterministic.
+/// The analysis and folding result: the folded Term + what was identified as deterministic.
 #[derive(Debug, Clone)]
 pub struct ConeResult {
-    /// The collapsed Term — cone subterms replaced with their closed forms
+    /// The collapsed Term — deterministic subterms replaced with their folded forms
     pub collapsed: Term,
     /// The residual subterms that must actually evaluate
     pub residual: Term,
@@ -229,24 +227,24 @@ fn spectral_radius(graph: &TermGraph, iterations: usize) -> f64 {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §4. CONE IDENTIFICATION — NB Set of deterministic subgraphs
+// §4. CONE IDENTIFICATION — presence set of deterministic subgraphs
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Identify which nodes belong to the deterministic cone.
+/// Identify which nodes belong to the deterministic subgraph (constants, combinators, pure ops).
 ///
-/// A node is in the cone if:
+/// A node is in the deterministic set if:
 /// 1. It's a combinator (K, S, I, Iota) — pure, always deterministic
 /// 2. It's a number/string literal — constant, deterministic
-/// 3. It's an App where BOTH sides are cone — composition of deterministic ops
-/// 4. It's a PrimOp with only cone children — built-in op on deterministic data
+/// 3. It's an App where BOTH sides are deterministic — composition of deterministic ops
+/// 4. It's a PrimOp with only deterministic children — built-in op on deterministic data
 ///
-/// Nodes that depend on `Var` (data-dependent, external input) are NOT cone.
+/// Nodes that depend on `Var` (data-dependent, external input) are NOT deterministic.
 fn identify_cone(graph: &TermGraph) -> hashtrinity::Table<usize, bool> {
     let n = graph.node_count();
     let mut cone: hashtrinity::Table<usize, bool> = hashtrinity::Table::new();
     let mut worklist: Vec<NodeId> = Vec::new();
 
-    // Seed: combinators, literals, and primitives are always cone
+    // Base cases: combinators, literals, and primitives are deterministic
     for (id, term) in graph.nodes.iter().enumerate() {
         match term {
             Term::K | Term::S | Term::I | Term::Iota => {
@@ -258,11 +256,11 @@ fn identify_cone(graph: &TermGraph) -> hashtrinity::Table<usize, bool> {
                 worklist.push(id);
             }
             Term::Prim(_) => {
-                // Prims are cone IF their children are cone
-                // Don't seed — let propagation handle it
+                // Prims are deterministic IF their children are deterministic
+                // Don't mark yet — let propagation handle it
             }
             Term::Var(_) => {
-                // Variables are NEVER cone (data-dependent)
+                // Variables are NOT deterministic (data-dependent)
             }
             Term::App(_, _) => {
                 // Propagation handles Apps
@@ -306,16 +304,13 @@ fn identify_cone(graph: &TermGraph) -> hashtrinity::Table<usize, bool> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §5. CONE COLLAPSE — replace cone subterms with their closed forms
+// §5. CONSTANT FOLDING — replace deterministic subterms with folded normal forms
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Collapse the deterministic cone using the affine recurrence `B/(1-A)`.
+/// Collapse deterministic subterms using algebraic reduction and constant folding.
 ///
-/// For any term `t` that is a fixed point of `t = A·t + B` (a loop or
-/// self-referential computation), the closed-form solution is `B/(1-A)`.
-///
-/// In practice: cone subterms that form cycles (K(K(...)), S(S(...)), etc.)
-/// are replaced with their pre-computed normal form.
+/// Subterms composed entirely of constant literals, combinators, and deterministic
+/// primitive applications are replaced with their pre-evaluated normal form.
 fn collapse_cone(
     term: &Term,
     cone: &hashtrinity::Table<usize, bool>,
@@ -408,19 +403,18 @@ fn eval_prim_num(op: PrimOp, a: i64, b: i64) -> Term {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §6. THE MAIN FOLD — the entrance to SpectralFold
+// §6. THE MAIN FOLD — structural analysis and constant folding
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Run the spectral fold on a Term:
+/// Run structural analysis and constant folding on a Term:
 /// 1. Build the Term graph
-/// 2. Compute the spectral radius (power iteration)
-/// 3. Identify the deterministic cone
-/// 4. Collapse cone subterms to their closed forms
-/// 5. Return the collapsed term + the residual
+/// 2. Compute the spectral radius / graph connectivity metrics
+/// 3. Identify deterministic subgraphs (presence set)
+/// 4. Fold constant and deterministic subterms
+/// 5. Return the folded term and structural metrics
 ///
-/// The cone fraction is the O(δ) ratio: e.g. 78% cone → the evaluation
-/// is 22% of the original work. The cone collapses in O(1) via affine
-/// recurrence; only the residual actually evaluates on the substrate.
+/// Constant folding eliminates deterministic subgraphs at analysis time, leaving
+/// only data-dependent residuals to be evaluated at runtime.
 pub fn spectral_fold(term: &Term) -> ConeResult {
     let graph = TermGraph::from_term(term);
     let total_nodes = graph.node_count();

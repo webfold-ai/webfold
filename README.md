@@ -145,7 +145,7 @@ The server supports Page.navigate, Runtime.evaluate, DOM.getDocument, Input.disp
 ```
 Webfold<B: FetchBackend>          # generic over any fetch backend
   ├── scrape(url)                 # one page → markdown
-  ├── crawl(urls)                 # multi-page with template fold
+  ├── crawl(urls)                 # multi-page with shared boilerplate removal
   └── backend()                   # access the fetch impl
 
 FetchBackend trait                # one operation: fetch(url, options) → Response
@@ -167,12 +167,12 @@ src/
 ├── lib.rs        — Webfold struct, to_blocks, render, Template, ChunkSeed
 ├── fetch.rs      — FetchBackend trait + NativeFetcher (tokio+rustls)
 ├── headless.rs   — Headless browser (page goto, DOM, query, click)
-├── engine.rs     — HashTrinity browser engine (substrate + lift + fold + syscall)
+├── engine.rs     — Browser engine (substrate + lift + fold + syscall)
 ├── cdp.rs        — CDP WebSocket server (Puppeteer/Playwright compatible)
 ├── proxy.rs      — Intercepting HTTP/HTTPS forward proxy
 ├── dom.rs        — DOM tree construction
-├── lift.rs       — HashTrinity term lifting
-├── fold.rs       — Signature folding (content/chrome split)
+├── lift.rs       — JS expression AST lifting
+├── fold.rs       — Constant folding and structural analysis
 ├── stealth.rs    — Browser fingerprint spoofing (canvas, webgl, webrtc, …)
 ├── substrate.rs  — Term substrate value types
 ├── syscall.rs    — Engine syscall table
@@ -185,7 +185,7 @@ src/
 
 The fold-family from [Ptyktos](https://github.com/Ptyktos):
 
-- **[chunkfold](https://github.com/Ptyktos/chunkfold)** — zero-dependency semantic chunking for RAG pipelines. Certifies markdown seams once, then each chunk read is O(1).
+- **[chunkfold](https://github.com/Ptyktos/chunkfold)** — zero-dependency semantic chunking for RAG pipelines. Indexes markdown seams once, then each chunk read is O(1).
 - **[pdffold](https://github.com/Ptyktos/pdffold)** — PDF to clean markdown. No system deps, no server, single binary.
 - **[sdirstat](https://github.com/Ptyktos/sdirstat)** — disk usage with scatter plots. TUI, CSV export, no ncurses.
 - **[termfold](https://github.com/Ptyktos/termfold)** — Unicode text segmentation (UAX #14) with zero dependencies. Used by webfold's chunking.

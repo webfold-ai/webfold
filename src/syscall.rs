@@ -1,36 +1,30 @@
-//! webfold syscall — the one cut between substrates.
+//! webfold syscall — inter-substrate boundary and mediation layer.
 //!
-//! ThreatModel.lean / UniversalThreat.lean: every vulnerability is a non-intertwining
-//! contact (Wire.friction). The syscall IS the only bridge between substrates —
-//! tabs, origins, script↔DOM, script↔network all meet here. `invoke(sc, args)` probes
-//! the contact: frictionless → fuse (proceed), friction → zone (block).
+//! Mediates interactions between execution contexts — tabs, origins, script↔DOM,
+//! and script↔network. Probes contacts to allow valid same-origin flows
+//! or enforce isolation across security boundaries.
 //!
-//! HashTrinity faces:
-//!   NB (Set)     = blocked origins (presence — once blocked, stays blocked)
-//!   B  (Map)     = origin → substrate mapping (replace on navigation)
-//!   B/U (Accum)  = syscall log (append-only effect trace)
-//!   4th (Graph)  = inter-substrate contact graph (origin pairs → friction state)
+//! Data structures:
+//!   Presence set / HashSet     = blocked origins (presence-based security filter)
+//!   Key-value map / Table      = service name → handler dispatch
+//!   Append-only log            = syscall effect trace
+//!   Contact graph              = inter-origin communication tracking
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §1. FRICTION — the one-cell probe result
+// §1. SECURITY PROBE RESULT
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// The result of a contact probe between two substrates.
-/// UniversalThreat.lean: `frictionless_iff_cell` — friction = `/` is singular
-/// at the boundary (CORS mismatch, different origin, no permission).
+/// The result of an origin security check between caller and target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Friction {
-    /// Contact is admitted — substrates share a `/` (same origin, same page).
-    /// The probe fuses: data flows, no security boundary needed.
+    /// Contact is admitted (same origin, permitted access).
     Fuse,
-    /// Contact has friction — substrates are separate sovereignty cells.
-    /// Zone the contact: block, log, isolate.
+    /// Contact is restricted or blocked (cross-origin violation, untrusted source).
     Zone,
 }
 
-/// A syscall effect — emitted when the substrate's `invoke` crosses a boundary.
-/// The effect trace is the B/U Accum (append-only log) of all cross-substrate
-/// contacts in a session.
+/// A syscall effect — emitted when a boundary call crosses execution contexts.
+/// The effect trace is an append-only log of cross-boundary calls in a session.
 #[derive(Debug, Clone)]
 pub enum SyscallEffect {
     Fetch {
@@ -78,15 +72,14 @@ pub enum SyscallEffect {
 /// The handler signature mirrors `invoke(sc, args) → result`.
 pub type SyscallHandler = fn(args: &[String]) -> Result<String, String>;
 
-/// The syscall dispatch table. B Map: service name → handler function.
-/// `insert_with(service, name, handler, |new, _| new)` — replace on register.
+/// The syscall dispatch table: service name → handler function.
 pub struct SyscallTable {
     handlers: hashtrinity::Table<String, SyscallHandler>,
-    /// Log of all effects (B/U Accum — append-only)
+    /// Log of all effects (append-only log)
     pub effects: Vec<SyscallEffect>,
-    /// NB Set: blocked origins
+    /// Blocked origins presence set
     pub blocked_origins: hashtrinity::Table<String, bool>,
-    /// 4th Graph: contact pairs (origin, target) → friction
+    /// Contact pairs (origin, target) → security status
     pub contact_graph: hashtrinity::Table<(String, String), Friction>,
 }
 
@@ -100,19 +93,18 @@ impl SyscallTable {
         }
     }
 
-    /// Register a handler for a service name. B Map: replace on write.
+    /// Register a handler for a service name.
     pub fn register(&mut self, name: &str, handler: SyscallHandler) {
         self.handlers.put(name.to_string(), handler);
     }
 
-    /// Invoke a syscall. This is the one cut — every cross-substrate contact
-    /// routes through this function.
+    /// Invoke a syscall. Mediates cross-boundary calls.
     ///
-    /// 1. Resolve the service handler (B Map lookup)
-    /// 2. Probe the contact for friction (origin check, CORS)
-    /// 3. If fuse: dispatch to handler
-    /// 4. If zone: log and return error
-    /// 5. Log the effect (B/U Accum)
+    /// 1. Resolve the service handler via table lookup
+    /// 2. Probe origin permissions and CORS rules
+    /// 3. If permitted (Fuse): dispatch to handler
+    /// 4. If blocked (Zone): log and return error
+    /// 5. Record the effect in the append-only log
     pub fn invoke(
         &mut self,
         service: &str,
@@ -157,7 +149,7 @@ impl SyscallTable {
     /// containment when the cross-coordinate term is absent from federation's `/`.
     /// Here: no term in the syscall table for a blocked origin → friction = Zone.
     fn probe(&self, _service: &str, origin: &str) -> Friction {
-        // NB Set check: blocked origin → always Zone
+        // Blocked origin check: blocked origin → always Zone
         if self.blocked_origins.has(&origin.to_string()) {
             return Friction::Zone;
         }
@@ -195,7 +187,7 @@ impl SyscallTable {
         }
     }
 
-    /// Block an origin (NB Set — once blocked, stays).
+    /// Block an origin (presence set — once blocked, stays blocked).
     pub fn block_origin(&mut self, origin: &str) {
         self.blocked_origins.mark(origin.to_string());
     }
@@ -211,14 +203,14 @@ impl SyscallTable {
         });
     }
 
-    /// Check if a contact pair has been seen (4th Graph adjacency probe).
+    /// Check if a contact pair has been recorded in the contact graph.
     pub fn has_contact(&self, from: &str, to: &str) -> Option<Friction> {
         self.contact_graph
             .get(&(from.to_string(), to.to_string()))
             .copied()
     }
 
-    /// Drain the effect log (B/U Accum — collect and reset).
+    /// Drain the effect log (collect and reset).
     pub fn drain_effects(&mut self) -> Vec<SyscallEffect> {
         std::mem::take(&mut self.effects)
     }

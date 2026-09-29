@@ -1,17 +1,13 @@
-//! The unified ingestion **Record** + the **Source** trait — the α of every ingest.
+//! The unified ingestion **Record** and **Source** trait for data connectors.
 //!
-//! extract4llm had **23 connectors and no trait**: a hand-written `match` per subcommand, each source
-//! its own struct with an inconsistently-named driver (`harvest`/`fetch`/`pull`/`tap`/`extract`/`run`)
-//! emitting bare `serde_json::Value`. The merge gives them **one operation and one envelope** —
-//! Axiom XX: one encoder, the source kind the only freedom. webfold's own HTML→markdown scrape is the
-//! first `Source` (`WebSource`); the remaining connectors (RSS · arXiv · GitHub · ArcGIS/WFS · GTFS ·
-//! XLSX · NEMWEB · ACMA · OAI-PMH · OpenAlex · …) become **mechanical `Source` impls** — the named
-//! next wave, one each, no new mechanism. pademelon's own extractor is a clean drop (its HTML
-//! body-strip is strictly weaker than `to_blocks`); its value, the PII pass, lives in `pii.rs`.
+//! Replaces ad-hoc per-connector parsers with **one unified interface and record envelope**.
+//! webfold's own HTML→markdown scrape is the first `Source` (`WebSource`); additional connectors
+//! (RSS, arXiv, GitHub, etc.) implement the same `Source` trait.
+//! PII redaction is provided via `pii.rs`.
 //!
 //! Zero-dep: `Record` is std-only (metadata is `Vec<(String,String)>`, not `serde_json::Value`), and
 //! `Source` is generic over the platform-agnostic `FetchBackend`, so a source runs native / Workers /
-//! WASM alike — the same reach webfold's core already has.
+//! WASM alike.
 
 use std::pin::Pin;
 
@@ -34,7 +30,7 @@ pub struct Record {
 
 impl Record {
     /// Redact PII in place (the `pii.rs` pass) — returns the findings. The ingest→PII adjacency
-    /// pademelon wired only at answer-time; here it's a first-class record pass.
+    /// Redaction wired as a first-class record pass.
     pub fn redact(&mut self) -> Vec<crate::pii::PiiFinding> {
         let (clean, findings) = crate::pii::redact(&self.text);
         self.text = clean;
@@ -42,7 +38,7 @@ impl Record {
     }
 }
 
-/// THE α — one source kind. One operation (`fetch` → records), the kind the only freedom. Generic
+/// Unified source trait. Defines a single operation (`fetch` → records). Generic
 /// over `FetchBackend` so the source is platform-agnostic, exactly like webfold's core.
 pub trait Source {
     /// The source kind tag (`"web"`, `"rss"`, `"arxiv"`, …) — what lands in `Record::source`.

@@ -19,7 +19,7 @@
 //! HashTrinity faces:
 //!   NB (Set)    = enabled domains, blocked origins
 //!   B  (Map)    = session id → Session, target id → Page
-//!   B/U (Accum) = events, console messages, network log
+//!   Event log (buffer)           = events, console messages, network log
 //!   4th (Graph) = frame tree / page adjacency
 
 use crate::engine::Engine;

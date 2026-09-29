@@ -16,13 +16,12 @@ fn fnv1a_bytes(h0: u64, bytes: &[u8]) -> u64 {
     h
 }
 
-/// HashTrinity's one operation in Rust: update one key by merging the new value with the old.
-/// The merge `f` is the only freedom (`HashTrinityCore.merge_is_the_only_freedom`).
-/// Four standard merges = four data-structure faces:
-///   NB (Set)     = `\|_, old\| old \|\| new`          → presence (template fold)
-///   B  (Map)     = `\|new, _old\| new`               → ChunkSeed push
-///   B/U (Accum)  = `\|new, old\| new + old`           → Template.freq counting
-///   4th (Graph)  = `\|new, old\| [new, old].concat()` → links adjacency
+/// HashTrinity update operation: update one key by merging the new value with the old.
+/// Four standard merge patterns:
+///   Presence set (HashSet)          = `\|_, old\| old \|\| new`          → presence (template fold)
+///   Key-value map (Table)           = `\|new, _old\| new`               → ChunkSeed push
+///   Append-only accumulator (Count) = `\|new, old\| new + old`           → Template.freq counting
+///   Adjacency list (Graph)          = `\|new, old\| [new, old].concat()` → links adjacency
 #[inline]
 pub fn insert_with<K: hashtrinity::Coord + Eq, V>(
     m: &mut hashtrinity::Table<K, V>,
@@ -34,9 +33,9 @@ pub fn insert_with<K: hashtrinity::Coord + Eq, V>(
 }
 
 /// Chrome subtrees dropped wholesale — never content.
-/// HashTrinity face: **NB (idempotent Set merge)** — once in the drop set, never content.
-/// These are the static chrome cone: script/style/nav/header/footer/aside/form/iframe.
-/// The NB face collapses to the cone; every page pays it once, never N times.
+/// Uses idempotent presence set filtering — once tagged in the drop set, never treated as content.
+/// These are the static boilerplate tags: script/style/nav/header/footer/aside/form/iframe.
+/// Boilerplate tags are filtered out early during traversal.
 #[inline]
 fn is_drop_subtree(tag: &[u8]) -> bool {
     matches!(
@@ -528,14 +527,14 @@ pub fn resolve(base: &str, href: &str) -> String {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §2. THE TEMPLATE — the chrome cone, certified ONCE (the streaming-law crawl seed)
+// §2. THE TEMPLATE — boilerplate detection and template baseline across crawl pages
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// The fold over a crawl: block signature → how many pages carry it.
 ///
-/// HashTrinity face: **B/U accumulator merge** (counter). `insert_with(freq, sig, 1, |new, old| new + old)`
-/// = `HashTrinityCore.merge_BU`. A signature on `>= min_pages` pages IS chrome (the template cone).
-/// The monoid laws (commutative, associative, (0,0) unit) hold per `count_two` / `fusion_is_commutative_monoid`.
+/// Append-only accumulator merge (counter). `insert_with(freq, sig, 1, |new, old| new + old)`.
+/// A block signature appearing on `>= min_pages` pages is classified as recurring boilerplate/chrome.
+/// Count merging is commutative and associative.
 #[derive(Default)]
 pub struct Template {
     pub freq: hashtrinity::Table<u64, u32>,
@@ -562,10 +561,9 @@ impl Template {
     }
 }
 
-/// Render content blocks to markdown — the scrape, or a crawl page after the template GET drops chrome.
-/// HashTrinity face: **B (Map get) + NB (drop)** — template.chrome? drops NB content folds to cone.
-/// The content that survives IS `x = B/U`: content/B over chrome/U. The streaming law: template
-/// certified ONCE (the seed), each page O(Δ) — only the content blocks pass through.
+/// Render content blocks to markdown — boilerplate / content separation.
+/// Key-value map lookup and presence filtering drop recurring chrome blocks.
+/// Only unique content blocks pass through to the final output.
 pub fn render(
     blocks: &[Block],
     template: Option<&Template>,
@@ -588,8 +586,7 @@ pub fn render(
 }
 
 /// Extract all links across blocks.
-/// HashTrinity face: **4th (Graph/list merge)** — `merge_loop` = `++` over the adjacency.
-/// Every page's resolved links = the B/U medium over itself (`/∘/`), the reflexive fourth.
+/// Graph adjacency list merge aggregating all outbound page links.
 pub fn links(blocks: &[Block]) -> Vec<String> {
     let mut out = Vec::new();
     for b in blocks {
@@ -626,9 +623,8 @@ impl TextChunk {
     }
 }
 
-/// The certified chunk table. `chunk(i)` = one HashTrinity **B face** (Map replace) `get`.
-/// `push` uses `insert_with(—, count, chunk, |new, _old| new)` = `HashTrinityCore.merge_B`.
-/// Building the seed is the one certification pass; every later read is O(1) — the streaming law.
+/// The chunk index table. `chunk(i)` = direct key-value map lookup.
+/// Pre-indexes text chunks into a table for O(1) random-access slice reads.
 #[derive(Debug, Clone, Default)]
 pub struct ChunkSeed {
     chunks: hashtrinity::Table<usize, TextChunk>,
@@ -667,8 +663,8 @@ impl ChunkSeed {
     }
 }
 
-/// Certify clean markdown into a HashTrinity chunk table. The one pass folds seams into keyed chunks;
-/// each later chunk read is a table `get`, not a coordinate search.
+/// Split clean markdown into a chunk table. Splits on markdown seams and boundaries;
+/// each later chunk read is an O(1) table lookup.
 pub fn chunk_markdown(markdown: &str, target_bytes: usize) -> ChunkSeed {
     let len = markdown.len();
     let mut seed = ChunkSeed::new();

@@ -1,9 +1,8 @@
 //! webfold summarize — LLM page summarization.
 //!
-//! Raw HTML in → webfold's own extraction (`to_blocks`/`render`, the content/chrome
-//! B/U split) → one chat completion asking for a 2-3 sentence summary. The LLM only
-//! ever sees the content cone, never the chrome — that's the point of sitting on
-//! the fold instead of feeding it raw markup.
+//! Raw HTML in → webfold's own extraction (`to_blocks`/`render`, boilerplate / content separation)
+//! → one chat completion asking for a 2-3 sentence summary. The LLM only
+//! ever sees the extracted content, never the navigation/chrome boilerplate.
 
 use crate::llm::{chat_completion, ChatOptions};
 
@@ -46,7 +45,7 @@ pub fn summarize_page(html: &str, opts: &SummarizeOptions) -> Result<String, Str
     chat_completion(&prompt, &llm_opts)
 }
 
-/// HTML → trimmed, capped markdown content cone. Empty when nothing survived the fold.
+/// HTML → trimmed, capped markdown content. Empty when no content was extracted.
 fn extract_content(html: &str, opts: &SummarizeOptions) -> String {
     let blocks = crate::to_blocks(html, &opts.base_url);
     let (md, _, _) = crate::render(&blocks, None, 1);

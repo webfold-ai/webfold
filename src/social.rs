@@ -1,22 +1,9 @@
-//! # social — the subsumed social scraper, on webfold's own browser
+//! # social — social media scraper built on webfold's headless browser
 //!
-//! MediaCrawler (7 browser crawlers) and Agent-Reach (13 `BaseChannel` files) are
-//! both **one operation repeated**. `sang adapt` measured it: MediaCrawler's
-//! `media_platform/` folds 83.45% (1.23 bits/symbol irreducible), Agent-Reach's
-//! `channels/` folds 87.09% (0.95 bits/symbol). The per-platform files are α (the
-//! platform); the ~1-bit core is the one operation — Agent-Reach's own `BaseChannel`
-//! contract, the Channel trinity `can_handle · read · search · check`.
-//!
-//! This re-stands that invariant on webfold's **own browser** (`crate::headless::
-//! Browser` — Obscura/Lightpanda/Chromium subsumed: real fetch, JS, stealth, cookies)
-//! and its own collapse (`to_blocks` → `render`). By `UniversalEncoding` the per-
-//! platform parser is **α, not code**: each platform is one row of data — a host and a
-//! search-URL template — and extraction is the *one* universal lift, never 18 parsers
-//! (Axiom XX). The crawl follows `Page::links` — `Web.lean`'s adjacency, the 4th face —
-//! so the scrape builds the social graph whose edges `fit_influence` reads as the
-//! influence matrix. Anti-bot is `ThreatModel` friction; stealth is the `normalize`.
-//!
-//! `.seed → .s → .rs`: the resonance read → the Channel trinity → this module.
+//! Provides a unified social extraction interface across media platforms.
+//! Per-platform configs define platform parameters (host and search-URL template),
+//! while core extraction handles page fetching, DOM parsing, and content rendering.
+//! The Channel interface provides standard operations: `can_handle`, `read`, `search`, and `check`.
 
 // Browser-backed scraping is native-only; the platform data types below (Post, Backend,
 // Channel, PLATFORMS, route, …) stay available without the `native` feature.
@@ -397,8 +384,8 @@ fn extract_posts(url: &str, md: &str) -> Vec<Post> {
 
 /// Count the alphabetic characters of a markdown block's **visible prose**, dropping the
 /// link targets `](…)` and bare URLs. Chrome (a list of `[Sign in](url)` links, nav) has
-/// almost no prose left; real posts keep their text. The link-vs-prose split is the
-/// content/chrome `B/U` at block granularity — universal, no per-site rules.
+/// almost no prose left; real posts keep their text. The link-vs-prose split separates
+/// content from boilerplate chrome at block granularity — universal, no per-site rules.
 fn prose_letters(block: &str) -> usize {
     let mut s = block.to_string();
     // drop markdown link/image targets: `](target)` and `(http…)`

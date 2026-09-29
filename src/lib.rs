@@ -197,7 +197,7 @@ impl<B: FetchBackend + Clone> Webfold<B> {
         Ok((ok_count, pps))
     }
 
-    /// Fetch multiple URLs and extract content, folding the shared template.
+    /// Fetch multiple URLs and extract content, aggregating a shared boilerplate template.
     /// Equivalent to `webfold crawl <url> --max <count>`.
     pub async fn crawl(&self, urls: &[String]) -> Result<Vec<(String, String)>, String> {
         let opts = FetchOptions {
