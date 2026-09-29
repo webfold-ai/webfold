@@ -112,9 +112,10 @@ struct Walk {
     blocks: Vec<Block>,
     cur: String, // current inline buffer (the only per-block alloc beyond output)
     cur_links: Vec<String>,
-    prefix: String,           // pending block prefix (#, -, > …)
-    drop_stack: Vec<DropTag>, // containment stack: cannot be fooled by mismatched closing tags
-    pre_depth: i32,           // inside <pre> (verbatim)
+    prefix: String,             // pending block prefix (#, -, > …)
+    drop_stack: Vec<DropTag>,   // containment stack: cannot be fooled by mismatched closing tags
+    hidden_stack: Vec<Vec<u8>>, // tag stack for display:none, visibility:hidden, aria-hidden
+    pre_depth: i32,             // inside <pre> (verbatim)
     list_depth: usize,
     ordered: Vec<bool>,
     emph: Vec<u8>, // emphasis stack: 1 = *, 2 = **
@@ -125,7 +126,7 @@ struct Walk {
 impl Walk {
     #[inline]
     fn is_dropping(&self) -> bool {
-        !self.drop_stack.is_empty()
+        !self.drop_stack.is_empty() || !self.hidden_stack.is_empty()
     }
 
     fn flush(&mut self) {
@@ -167,47 +168,197 @@ impl Walk {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HydrationKind {
+    NextData,
+    NextAppRouterRsc,
+    Nuxt3Data,
+    SvelteKit,
+    JsonLd,
+}
+
 #[derive(Debug, Clone)]
 struct HydrationPayload {
-    is_next_data: bool,
-    is_json_ld: bool,
+    kind: HydrationKind,
     json: String,
 }
 
 #[cfg(feature = "native")]
 fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk) {
     for h in hydrations {
-        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&h.json) {
-            if h.is_json_ld {
-                if let Some(headline) = val
-                    .get("headline")
-                    .or_else(|| val.get("name"))
-                    .and_then(serde_json::Value::as_str)
-                {
-                    w.flush();
-                    w.prefix = "# ".to_string();
-                    w.push_text(headline, false);
-                    w.flush();
+        match h.kind {
+            HydrationKind::JsonLd => {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&h.json) {
+                    if let Some(headline) = val
+                        .get("headline")
+                        .or_else(|| val.get("name"))
+                        .and_then(serde_json::Value::as_str)
+                    {
+                        w.flush();
+                        w.prefix = "# ".to_string();
+                        w.push_text(headline, false);
+                        w.flush();
+                    }
+                    if let Some(desc) = val.get("description").and_then(serde_json::Value::as_str) {
+                        w.flush();
+                        w.push_text(desc, false);
+                        w.flush();
+                    }
+                    if let Some(body) = val.get("articleBody").and_then(serde_json::Value::as_str) {
+                        w.flush();
+                        w.push_text(body, false);
+                        w.flush();
+                    }
                 }
-                if let Some(desc) = val.get("description").and_then(serde_json::Value::as_str) {
-                    w.flush();
-                    w.push_text(desc, false);
-                    w.flush();
+            }
+            HydrationKind::NextData => {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&h.json) {
+                    let props = val
+                        .get("props")
+                        .and_then(|p| p.get("pageProps"))
+                        .unwrap_or(&val);
+                    extract_json_content_recursively(props, w, 0);
                 }
-                if let Some(body) = val.get("articleBody").and_then(serde_json::Value::as_str) {
-                    w.flush();
-                    w.push_text(body, false);
-                    w.flush();
+            }
+            HydrationKind::SvelteKit => {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&h.json) {
+                    let target = val
+                        .get("body")
+                        .and_then(serde_json::Value::as_str)
+                        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+                        .unwrap_or(val);
+                    extract_json_content_recursively(&target, w, 0);
                 }
-            } else if h.is_next_data {
-                let props = val
-                    .get("props")
-                    .and_then(|p| p.get("pageProps"))
-                    .unwrap_or(&val);
-                extract_json_content_recursively(props, w, 0);
+            }
+            HydrationKind::Nuxt3Data => {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&h.json) {
+                    if let serde_json::Value::Array(ref arr) = val {
+                        for item in arr {
+                            if let serde_json::Value::Object(map) = item {
+                                for key in ["title", "headline", "name", "heading"] {
+                                    if let Some(serde_json::Value::Number(num)) = map.get(key) {
+                                        if let Some(idx) = num.as_u64() {
+                                            if let Some(serde_json::Value::String(s)) =
+                                                arr.get(idx as usize)
+                                            {
+                                                if !s.trim().is_empty() {
+                                                    w.flush();
+                                                    w.prefix = "# ".to_string();
+                                                    w.push_text(s, false);
+                                                    w.flush();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                for key in [
+                                    "content",
+                                    "articleBody",
+                                    "body",
+                                    "markdown",
+                                    "description",
+                                    "text",
+                                ] {
+                                    if let Some(serde_json::Value::Number(num)) = map.get(key) {
+                                        if let Some(idx) = num.as_u64() {
+                                            if let Some(serde_json::Value::String(s)) =
+                                                arr.get(idx as usize)
+                                            {
+                                                if !s.trim().is_empty() {
+                                                    w.flush();
+                                                    w.push_text(s, false);
+                                                    w.flush();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            HydrationKind::NextAppRouterRsc => {
+                extract_rsc_stream_content(&h.json, w);
             }
         }
     }
+}
+
+fn extract_rsc_stream_content(script: &str, w: &mut Walk) {
+    let mut search_from = 0;
+    while let Some(push_idx) = script[search_from..].find("push([") {
+        let abs_push = search_from + push_idx + "push([".len();
+        if let Some(comma_idx) = script[abs_push..].find(',') {
+            let chunk_start = abs_push + comma_idx + 1;
+            if let Some(q_start_rel) = script[chunk_start..].find('"') {
+                let s_start = chunk_start + q_start_rel + 1;
+                let bytes = script.as_bytes();
+                let mut s_end = s_start;
+                let mut escaped = false;
+                while s_end < bytes.len() {
+                    if escaped {
+                        escaped = false;
+                    } else if bytes[s_end] == b'\\' {
+                        escaped = true;
+                    } else if bytes[s_end] == b'"' {
+                        break;
+                    }
+                    s_end += 1;
+                }
+                if s_end < bytes.len() {
+                    let raw_chunk = &script[s_start..s_end];
+                    let unescaped = unescape_json_string(raw_chunk);
+                    let json_payload =
+                        if let Some(bracket_idx) = unescaped.find(|c| c == '[' || c == '{') {
+                            &unescaped[bracket_idx..]
+                        } else {
+                            &unescaped
+                        };
+                    #[cfg(feature = "native")]
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_payload) {
+                        extract_json_content_recursively(&val, w, 0);
+                    }
+                    search_from = s_end + 1;
+                    continue;
+                }
+            }
+        }
+        search_from = abs_push;
+    }
+}
+
+fn unescape_json_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            if let Some(next) = chars.next() {
+                match next {
+                    '"' => out.push('"'),
+                    '\\' => out.push('\\'),
+                    'n' => out.push('\n'),
+                    'r' => out.push('\r'),
+                    't' => out.push('\t'),
+                    'u' => {
+                        let hex: String = chars.by_ref().take(4).collect();
+                        if let Ok(code) = u32::from_str_radix(&hex, 16) {
+                            if let Some(ch) = char::from_u32(code) {
+                                out.push(ch);
+                            }
+                        }
+                    }
+                    other => {
+                        out.push('\\');
+                        out.push(other);
+                    }
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 #[cfg(feature = "native")]
@@ -316,6 +467,7 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
         cur_links: Vec::new(),
         prefix: String::new(),
         drop_stack: Vec::new(),
+        hidden_stack: Vec::new(),
         pre_depth: 0,
         list_depth: 0,
         ordered: Vec::new(),
@@ -369,13 +521,31 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
                     if eqi(tag, b"script") {
                         let id = attr_val(attr_region, b"id");
                         let typ = attr_val(attr_region, b"type");
-                        if id.eq_ignore_ascii_case("__NEXT_DATA__")
-                            || typ.eq_ignore_ascii_case("application/ld+json")
-                        {
-                            if let Ok(raw_json) = std::str::from_utf8(&b[i..end_pos]) {
+                        let has_svelte = has_attr_name(attr_region, b"data-sveltekit-fetched")
+                            || has_attr_name(attr_region, b"data-sveltekit-hydrate");
+
+                        let raw_slice = &b[i..end_pos];
+                        let is_rsc = find_ci(raw_slice, 0, b"self.__next_f.push").is_some()
+                            || find_ci(raw_slice, 0, b"__next_f.push").is_some();
+
+                        let kind = if id.eq_ignore_ascii_case("__NEXT_DATA__") {
+                            Some(HydrationKind::NextData)
+                        } else if id.eq_ignore_ascii_case("__NUXT_DATA__") {
+                            Some(HydrationKind::Nuxt3Data)
+                        } else if typ.eq_ignore_ascii_case("application/ld+json") {
+                            Some(HydrationKind::JsonLd)
+                        } else if has_svelte {
+                            Some(HydrationKind::SvelteKit)
+                        } else if is_rsc {
+                            Some(HydrationKind::NextAppRouterRsc)
+                        } else {
+                            None
+                        };
+
+                        if let Some(kind) = kind {
+                            if let Ok(raw_json) = std::str::from_utf8(raw_slice) {
                                 hydrations.push(HydrationPayload {
-                                    is_next_data: id.eq_ignore_ascii_case("__NEXT_DATA__"),
-                                    is_json_ld: typ.eq_ignore_ascii_case("application/ld+json"),
+                                    kind,
                                     json: raw_json.trim().to_string(),
                                 });
                             }
@@ -410,10 +580,93 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
     w.blocks
 }
 
+fn has_attr_name(attrs: &[u8], key: &[u8]) -> bool {
+    let n = attrs.len();
+    let mut i = 0;
+    while i < n {
+        while i < n && attrs[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let ks = i;
+        while i < n
+            && attrs[i] != b'='
+            && !attrs[i].is_ascii_whitespace()
+            && attrs[i] != b'/'
+            && attrs[i] != b'>'
+        {
+            i += 1;
+        }
+        let k = &attrs[ks..i];
+        if !k.is_empty() && eqi(k, key) {
+            return true;
+        }
+        while i < n && attrs[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i < n && attrs[i] == b'=' {
+            i += 1;
+            while i < n && attrs[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i < n && (attrs[i] == b'"' || attrs[i] == b'\'') {
+                let q = attrs[i];
+                i += 1;
+                while i < n && attrs[i] != q {
+                    i += 1;
+                }
+                if i < n {
+                    i += 1;
+                }
+            } else {
+                while i < n && !attrs[i].is_ascii_whitespace() && attrs[i] != b'>' {
+                    i += 1;
+                }
+            }
+        } else if i == ks {
+            i += 1;
+        }
+    }
+    false
+}
+
+fn is_hidden_element(attrs: &[u8]) -> bool {
+    if has_attr_name(attrs, b"hidden") {
+        return true;
+    }
+    let aria_hidden = attr_val(attrs, b"aria-hidden");
+    if aria_hidden.eq_ignore_ascii_case("true") {
+        return true;
+    }
+    let style = attr_val(attrs, b"style");
+    if !style.is_empty() {
+        let clean: String = style
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        if clean.contains("display:none")
+            || clean.contains("visibility:hidden")
+            || clean.contains("font-size:0px")
+            || clean.contains("font-size:0pt")
+            || clean.contains("font-size:0;")
+            || clean.ends_with("font-size:0")
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn handle_open(w: &mut Walk, tag: &[u8], attrs: &[u8], base: &str, self_close: bool) {
     if let Some(drop_tag) = DropTag::from_tag(tag) {
         if !self_close {
             w.drop_stack.push(drop_tag);
+        }
+        return;
+    }
+    if is_hidden_element(attrs) {
+        if !self_close {
+            w.hidden_stack.push(tag.to_ascii_lowercase());
         }
         return;
     }
@@ -511,6 +764,10 @@ fn handle_close(w: &mut Walk, tag: &[u8]) {
         if let Some(pos) = w.drop_stack.iter().rposition(|&t| t == drop_tag) {
             w.drop_stack.truncate(pos);
         }
+        return;
+    }
+    if let Some(pos) = w.hidden_stack.iter().rposition(|t| eqi(t, tag)) {
+        w.hidden_stack.truncate(pos);
         return;
     }
     if w.is_dropping() {
