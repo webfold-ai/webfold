@@ -8,7 +8,9 @@
 //! 5. Adversarial script bombs with fake HTML strings in JS literals
 //! 6. Pathological Unicode & Entity Obfuscation (zero-width spaces, RTL overrides, double-escaped entities)
 
-use webfold::{render, to_blocks};
+use webfold::{
+    classify_response, detect_challenge, render, to_blocks, BlockClassification, ChallengeType,
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. Next.js 14/15 App Router (React Server Component Streams)
@@ -235,4 +237,290 @@ fn test_red_team_script_bomb_with_fake_html_literals() {
         "Leaked JS string literal content!"
     );
     assert!(!md.contains("Popup"), "Leaked JS popup string!");
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 6. ASP.NET WebForms (ViewState, EventValidation & Spacer Images)
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn test_red_team_aspnet_webforms_with_viewstate_and_spacers() {
+    let html = r#"<!DOCTYPE html>
+<html>
+<body>
+    <form name="aspnetForm" method="post" action="./default.aspx" id="aspnetForm">
+        <input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="/wEPDwULLTE4MzQ3NDkzNDVkZM30" />
+        <input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="/wEWBgL79o/yBwK" />
+        
+        <table border="0" cellpadding="0" cellspacing="0" width="100%">
+            <tr>
+                <td width="10"><img src="/images/spacer.gif" width="1" height="1" alt="" /></td>
+                <td>
+                    <h1>Enterprise ASP.NET Portal</h1>
+                    <p>Genuine corporate data retrieved from Microsoft SQL Server.</p>
+                </td>
+                <td width="10"><img src="/images/pixel.gif" width="1" height="1" alt="" /></td>
+            </tr>
+        </table>
+    </form>
+</body>
+</html>"#;
+
+    let blocks = to_blocks(html, "https://legacy.corp.test/");
+    let (md, _, _) = render(&blocks, None, 1);
+
+    println!("\n=== Red Team ASP.NET WebForms Output ===\n{}\n", md);
+
+    assert!(md.contains("# Enterprise ASP.NET Portal"));
+    assert!(md.contains("Genuine corporate data retrieved from Microsoft SQL Server."));
+
+    // Ensure hidden inputs and spacer GIFs do not pollute markdown output
+    assert!(!md.contains("__VIEWSTATE"));
+    assert!(!md.contains("/wEPDwULLTE4MzQ"));
+    assert!(!md.contains("__EVENTVALIDATION"));
+    assert!(!md.contains("spacer.gif"));
+    assert!(!md.contains("pixel.gif"));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 7. Legacy Framesets & Noframes Fallback
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn test_red_team_legacy_frameset_and_noframes_fallback() {
+    let html = r#"<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Frameset//EN">
+<html>
+<head><title>Legacy Frameset Archive</title></head>
+<frameset rows="80,*">
+    <frame src="header.html" name="topFrame" scrolling="No" noresize="noresize" id="topFrame" />
+    <frame src="main.html" name="mainFrame" id="mainFrame" />
+    <noframes>
+        <body>
+            <p>This web page uses frames, but your browser doesn't support them. Please download Netscape Navigator 4.0.</p>
+        </body>
+    </noframes>
+</frameset>
+</html>"#;
+
+    let blocks = to_blocks(html, "https://archive.1998.test/");
+    let (md, _, _) = render(&blocks, None, 1);
+
+    println!("\n=== Red Team Legacy Frameset Output ===\n{}\n", md);
+
+    // Assert that <noframes> junk text is NOT emitted
+    assert!(
+        !md.contains("download Netscape Navigator"),
+        "Leaked <noframes> fallback text into markdown!"
+    );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 8. Internet Archive / Wayback Machine Toolbar Pruning
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn test_red_team_wayback_machine_toolbar_pruned() {
+    let html = r#"<!DOCTYPE html>
+<html>
+<body>
+    <!-- BEGIN WAYBACK TOOLBAR INSERT -->
+    <div id="wm-ipp-base" lang="en" style="display: block; direction: ltr;">
+        <div id="wm-ipp">
+            <div id="donations">Support the Internet Archive! Donate $5 today.</div>
+            <div class="wb-autocomplete-suggestions">Search historical web snapshots...</div>
+            <div>Wayback Machine recorded 15 captures between 2001 and 2026.</div>
+        </div>
+    </div>
+    <!-- END WAYBACK TOOLBAR INSERT -->
+
+    <main>
+        <h1>Original 2001 Research Paper</h1>
+        <p>This authentic historical research document was retrieved from the Web Archive.</p>
+    </main>
+</body>
+</html>"#;
+
+    let blocks = to_blocks(html, "https://web.archive.org/web/2001/http://paper.test/");
+    let (md, _, _) = render(&blocks, None, 1);
+
+    println!("\n=== Red Team Wayback Machine Output ===\n{}\n", md);
+
+    assert!(md.contains("# Original 2001 Research Paper"));
+    assert!(md.contains("This authentic historical research document was retrieved"));
+
+    // Ensure Wayback Machine UI chrome is pruned
+    assert!(!md.contains("Support the Internet Archive"));
+    assert!(!md.contains("Donate $5"));
+    assert!(!md.contains("wb-autocomplete-suggestions"));
+    assert!(!md.contains("Search historical web snapshots"));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 9. Remix / React Router Hydration State
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn test_red_team_remix_run_hydration_state() {
+    let html = r#"<!DOCTYPE html>
+<html>
+<head>
+    <title>Remix Distributed Application</title>
+    <script>
+    window.__remixContext = {
+      "url": "/posts/architecture",
+      "state": {
+        "loaderData": {
+          "routes/posts": {
+            "title": "Full-Stack Web Architectures",
+            "articleBody": "Remix eliminates waterfalls using nested routing and loader contracts."
+          }
+        }
+      }
+    };
+    </script>
+</head>
+<body>
+    <div id="root"></div>
+</body>
+</html>"#;
+
+    let blocks = to_blocks(html, "https://remix.test/posts/architecture");
+    let (md, _, _) = render(&blocks, None, 1);
+
+    println!("\n=== Red Team Remix Output ===\n{}\n", md);
+
+    assert!(
+        md.contains("Full-Stack Web Architectures"),
+        "Failed to extract title from Remix window.__remixContext"
+    );
+    assert!(
+        md.contains("Remix eliminates waterfalls using nested routing"),
+        "Failed to extract articleBody from Remix window.__remixContext"
+    );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 10. Angular Universal SSR Transfer State
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn test_red_team_angular_universal_state() {
+    let html = r#"<!DOCTYPE html>
+<html>
+<head>
+    <title>Angular Universal SSR</title>
+    <script id="serverApp-state" type="application/json">
+    {
+      "article-key": {
+        "title": "Angular Signals and Hydration",
+        "articleBody": "Modern Angular provides zoneless change detection and partial hydration."
+      }
+    }
+    </script>
+</head>
+<body>
+    <app-root></app-root>
+</body>
+</html>"#;
+
+    let blocks = to_blocks(html, "https://angular.test/signals");
+    let (md, _, _) = render(&blocks, None, 1);
+
+    println!("\n=== Red Team Angular Output ===\n{}\n", md);
+
+    assert!(
+        md.contains("Angular Signals and Hydration"),
+        "Failed to extract title from Angular Universal transfer state"
+    );
+    assert!(
+        md.contains("Modern Angular provides zoneless change detection"),
+        "Failed to extract articleBody from Angular Universal transfer state"
+    );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 11. Anti-Bot & CAPTCHA Classification (WA-2 & WA-3)
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn test_red_team_anti_bot_and_captcha_classification() {
+    // A. Cloudflare Turnstile Interstitial
+    let turnstile_html = r#"<!DOCTYPE html>
+<html>
+<head><title>Just a moment...</title></head>
+<body>
+    <div id="challenge-running">
+        <div class="cf-turnstile" data-sitekey="0x4AAAAAAAJJJJJJJ"></div>
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>
+    </div>
+</body>
+</html>"#;
+    assert_eq!(
+        detect_challenge(200, turnstile_html, &[]),
+        Some(ChallengeType::CloudflareTurnstile)
+    );
+    match classify_response(200, turnstile_html, &[], 5) {
+        BlockClassification::Blocked {
+            challenge, status, ..
+        } => {
+            assert_eq!(challenge, ChallengeType::CloudflareTurnstile);
+            assert_eq!(status, 200);
+        }
+        other => panic!("Expected Blocked, got {:?}", other),
+    }
+
+    // B. Google reCAPTCHA v2 Interstitial (403 Forbidden)
+    let recaptcha_html =
+        r#"<html><body><div class="g-recaptcha" data-sitekey="6Lxxxxxxxx"></div></body></html>"#;
+    assert_eq!(
+        detect_challenge(403, recaptcha_html, &[]),
+        Some(ChallengeType::RecaptchaV2)
+    );
+
+    // C. hCaptcha Interstitial
+    let hcaptcha_html = r#"<html><body><div class="h-captcha" data-sitekey="10000000-ffff-ffff-ffff-000000000001"></div></body></html>"#;
+    assert_eq!(
+        detect_challenge(200, hcaptcha_html, &[]),
+        Some(ChallengeType::HCaptcha)
+    );
+
+    // D. AWS WAF Interstitial
+    let aws_waf_html = r#"<html><head><script src="https://waf.aws/challenge.js"></script></head><body>AWS WAF Challenge</body></html>"#;
+    assert_eq!(
+        detect_challenge(403, aws_waf_html, &[]),
+        Some(ChallengeType::AwsWaf)
+    );
+
+    // E. DataDome Interstitial
+    let datadome_html = r#"<html><script src="https://geo.captcha-delivery.com/captcha/?initialCid=AHrlqAAAA..."></script></html>"#;
+    assert_eq!(
+        detect_challenge(403, datadome_html, &[]),
+        Some(ChallengeType::DataDome)
+    );
+
+    // F. Rate Limit (HTTP 429)
+    assert_eq!(
+        detect_challenge(429, "429 Too Many Requests", &[]),
+        Some(ChallengeType::RateLimit)
+    );
+
+    // G. Firecrawl Glossary Article Parity Check:
+    // A clean article *discussing* CAPTCHAs must be classified as CLEAN!
+    let glossary_article_html = r#"<!DOCTYPE html>
+<html>
+<head><title>What is automatic CAPTCHA solving in web scraping?</title></head>
+<body>
+    <h1>What is automatic CAPTCHA solving in web scraping?</h1>
+    <p>Automatic CAPTCHA solving refers to programmatically resolving CAPTCHA challenges that websites present to distinguish humans from automated scripts.</p>
+    <p>Checkbox CAPTCHAs like reCAPTCHA v2 analyze user behavior and browser fingerprints before presenting challenges. Cloudflare Turnstile provides alternative token validation.</p>
+    <p>The more effective strategy involves preventing CAPTCHAs from appearing rather than solving them through residential proxies and realistic request headers.</p>
+</body>
+</html>"#;
+    let word_count = 145;
+    let class = classify_response(200, glossary_article_html, &[], word_count);
+    assert_eq!(
+        class,
+        BlockClassification::Clean,
+        "False positive: article about CAPTCHA should not be classified as Blocked!"
+    );
 }

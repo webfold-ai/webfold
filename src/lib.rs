@@ -84,6 +84,9 @@ pub mod watch; // change/price watching over Record snapshots
 pub mod whois; // WHOIS lookup via IANA referral (registrar/dates/nameservers, best-effort)
 
 pub use crate::scrape_options::{OutputFormat, ScrapeOptions};
+pub use crate::stealth::{
+    classify_response, detect_challenge, is_challenge_page, BlockClassification, ChallengeType,
+};
 pub use fetch::{FetchBackend, FetchOptions, FetchResponse};
 pub use record::{Record, Source, WebSource};
 #[cfg(feature = "native")]

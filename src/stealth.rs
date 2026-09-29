@@ -384,3 +384,214 @@ pub fn rotated_profile(time_seed: u64) -> StealthConfig {
     cfg.chrome_patch = patch;
     cfg
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §4. ANTI-BOT & CHALLENGE CLASSIFICATION (Clay's WA-2 & WA-3)
+// ─────────────────────────────────────────────────────────────────────────────
+
+pub mod challenge {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ChallengeType {
+        CloudflareTurnstile,
+        CloudflareIuam,
+        RecaptchaV2,
+        RecaptchaV3,
+        HCaptcha,
+        AwsWaf,
+        DataDome,
+        PerimeterX,
+        RateLimit,
+        GenericBotWall,
+    }
+
+    impl ChallengeType {
+        pub fn as_str(&self) -> &'static str {
+            match self {
+                Self::CloudflareTurnstile => "cloudflare_turnstile",
+                Self::CloudflareIuam => "cloudflare_iuam",
+                Self::RecaptchaV2 => "recaptcha_v2",
+                Self::RecaptchaV3 => "recaptcha_v3",
+                Self::HCaptcha => "hcaptcha",
+                Self::AwsWaf => "aws_waf",
+                Self::DataDome => "datadome",
+                Self::PerimeterX => "perimeterx",
+                Self::RateLimit => "rate_limit",
+                Self::GenericBotWall => "generic_bot_wall",
+            }
+        }
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum BlockClassification {
+        Clean,
+        Empty,
+        Blocked {
+            challenge: ChallengeType,
+            status: u16,
+            detail: String,
+        },
+    }
+
+    /// Detects if an HTTP response represents an anti-bot challenge interstitial.
+    pub fn detect_challenge(
+        status: u16,
+        html: &str,
+        headers: &[(String, String)],
+    ) -> Option<ChallengeType> {
+        let lower = html.to_ascii_lowercase();
+
+        // 1. Rate limiting (HTTP 429 or explicit rate limit headers/phrases)
+        if status == 429 {
+            return Some(ChallengeType::RateLimit);
+        }
+        for (k, v) in headers {
+            if k.eq_ignore_ascii_case("retry-after") && (status == 429 || status == 503) {
+                return Some(ChallengeType::RateLimit);
+            }
+            if k.eq_ignore_ascii_case("cf-mitigated") && v.eq_ignore_ascii_case("challenge") {
+                return Some(ChallengeType::CloudflareTurnstile);
+            }
+        }
+
+        // Check specific known challenge signatures
+        if lower.contains("challenges.cloudflare.com/turnstile")
+            || lower.contains("cf-turnstile")
+            || lower.contains("challenge-running")
+            || lower.contains("turnstile.render")
+        {
+            return Some(ChallengeType::CloudflareTurnstile);
+        }
+
+        if lower.contains("hcaptcha.com/1/api.js")
+            || lower.contains("assets.hcaptcha.com")
+            || lower.contains("h-captcha")
+            || (lower.contains("data-sitekey") && lower.contains("hcaptcha"))
+        {
+            return Some(ChallengeType::HCaptcha);
+        }
+
+        if lower.contains("recaptcha/api.js?render=") || lower.contains("grecaptcha.execute") {
+            return Some(ChallengeType::RecaptchaV3);
+        }
+
+        if lower.contains("google.com/recaptcha/api.js")
+            || lower.contains("g-recaptcha")
+            || lower.contains("grecaptcha.render")
+        {
+            return Some(ChallengeType::RecaptchaV2);
+        }
+
+        if lower.contains("geo.captcha-delivery.com")
+            || lower.contains("datadome.js")
+            || lower.contains("datadome")
+        {
+            if status == 403 || status == 200 && lower.contains("captcha-delivery") {
+                return Some(ChallengeType::DataDome);
+            }
+        }
+
+        if lower.contains("awswaf") || lower.contains("aws-waf-token") || lower.contains("waf.aws")
+        {
+            return Some(ChallengeType::AwsWaf);
+        }
+
+        if lower.contains("client.perimeterx.net")
+            || lower.contains("px-captcha")
+            || lower.contains("_px3")
+            || lower.contains("perimeterx")
+        {
+            return Some(ChallengeType::PerimeterX);
+        }
+
+        // Cloudflare IUAM & DDOS-Guard
+        if lower.contains("just a moment...")
+            || lower.contains("just a moment")
+            || lower.contains("checking your browser")
+            || lower.contains("cf-browser-verification")
+            || lower.contains("cf_chl_opt")
+            || lower.contains("attention required! | cloudflare")
+            || lower.contains("ddos-guard")
+        {
+            return Some(ChallengeType::CloudflareIuam);
+        }
+
+        // Generic 403/503 bot-wall
+        if status == 403 || status == 503 {
+            if lower.contains("access denied")
+                || lower.contains("bot detection")
+                || lower.contains("security check")
+                || lower.contains("block")
+            {
+                return Some(ChallengeType::GenericBotWall);
+            }
+        }
+
+        None
+    }
+
+    /// Classifies a page's response into `Clean`, `Empty`, or `Blocked`.
+    ///
+    /// Avoids false positives by verifying content density: an article with hundreds
+    /// of words discussing CAPTCHAs is NOT classified as a challenge block, even if
+    /// the text mentions "recaptcha" or "turnstile".
+    pub fn classify_response(
+        status: u16,
+        html: &str,
+        headers: &[(String, String)],
+        extracted_word_count: usize,
+    ) -> BlockClassification {
+        let lower = html.to_ascii_lowercase();
+
+        // Detect challenge marker
+        let detected = detect_challenge(status, html, headers);
+
+        if let Some(challenge) = detected {
+            // If status is 403, 429, or 503, any detected challenge is an unconditional block
+            if status == 403 || status == 429 || status == 503 {
+                return BlockClassification::Blocked {
+                    challenge,
+                    status,
+                    detail: format!("Status {} challenge: {}", status, challenge.as_str()),
+                };
+            }
+
+            // If status is 200, only treat as blocked if it is a genuine interstitial
+            // (i.e. very low legitimate body content < 60 words, or dedicated challenge title)
+            let is_dedicated_title = lower.contains("<title>just a moment")
+                || lower.contains("<title>attention required")
+                || lower.contains("<title>security check")
+                || lower.contains("<title>access denied")
+                || lower.contains("<title>challenge");
+
+            if extracted_word_count < 60 || is_dedicated_title {
+                return BlockClassification::Blocked {
+                    challenge,
+                    status,
+                    detail: format!("HTTP 200 interstitial challenge: {}", challenge.as_str()),
+                };
+            }
+        }
+
+        // Check for empty body
+        if extracted_word_count == 0 {
+            if status == 403 || status == 503 {
+                return BlockClassification::Blocked {
+                    challenge: ChallengeType::GenericBotWall,
+                    status,
+                    detail: format!("HTTP {} empty body denial", status),
+                };
+            }
+            return BlockClassification::Empty;
+        }
+
+        BlockClassification::Clean
+    }
+
+    /// Convenience checker for `looks_like_challenge` used in `flaresolverr.rs` and `webfold_mcp.rs`.
+    pub fn is_challenge_page(status: u16, html: &str) -> bool {
+        (status == 403 || status == 503 || status == 429)
+            && detect_challenge(status, html, &[]).is_some()
+    }
+}
+
+pub use challenge::*;

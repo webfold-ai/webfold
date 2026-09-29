@@ -174,6 +174,8 @@ enum HydrationKind {
     NextAppRouterRsc,
     Nuxt3Data,
     SvelteKit,
+    RemixContext,
+    AngularState,
     JsonLd,
 }
 
@@ -280,6 +282,21 @@ fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk) {
             }
             HydrationKind::NextAppRouterRsc => {
                 extract_rsc_stream_content(&h.json, w);
+            }
+            HydrationKind::RemixContext => {
+                if let Some(pos) = h.json.find('{') {
+                    if let Some(end_pos) = h.json.rfind('}') {
+                        let json_part = &h.json[pos..=end_pos];
+                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_part) {
+                            extract_json_content_recursively(&val, w, 0);
+                        }
+                    }
+                }
+            }
+            HydrationKind::AngularState => {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&h.json) {
+                    extract_json_content_recursively(&val, w, 0);
+                }
             }
         }
     }
@@ -527,6 +544,10 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
                         let raw_slice = &b[i..end_pos];
                         let is_rsc = find_ci(raw_slice, 0, b"self.__next_f.push").is_some()
                             || find_ci(raw_slice, 0, b"__next_f.push").is_some();
+                        let is_remix = find_ci(raw_slice, 0, b"__remixContext").is_some();
+                        let is_angular = id.eq_ignore_ascii_case("serverApp-state")
+                            || id.eq_ignore_ascii_case("app-state")
+                            || id.ends_with("-state");
 
                         let kind = if id.eq_ignore_ascii_case("__NEXT_DATA__") {
                             Some(HydrationKind::NextData)
@@ -538,6 +559,10 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
                             Some(HydrationKind::SvelteKit)
                         } else if is_rsc {
                             Some(HydrationKind::NextAppRouterRsc)
+                        } else if is_remix {
+                            Some(HydrationKind::RemixContext)
+                        } else if is_angular {
+                            Some(HydrationKind::AngularState)
                         } else {
                             None
                         };
@@ -637,6 +662,24 @@ fn is_hidden_element(attrs: &[u8]) -> bool {
     if aria_hidden.eq_ignore_ascii_case("true") {
         return true;
     }
+    let typ = attr_val(attrs, b"type");
+    if typ.eq_ignore_ascii_case("hidden") {
+        return true;
+    }
+    let id = attr_val(attrs, b"id");
+    if id.eq_ignore_ascii_case("wm-ipp-base")
+        || id.eq_ignore_ascii_case("wm-ipp")
+        || id.eq_ignore_ascii_case("donations")
+        || id.eq_ignore_ascii_case("wayback-toolbar")
+        || id.eq_ignore_ascii_case("__VIEWSTATE")
+        || id.eq_ignore_ascii_case("__EVENTVALIDATION")
+    {
+        return true;
+    }
+    let class = attr_val(attrs, b"class");
+    if class.contains("wm-ipp") || class.contains("wb-autocomplete-suggestions") {
+        return true;
+    }
     let style = attr_val(attrs, b"style");
     if !style.is_empty() {
         let clean: String = style
@@ -657,10 +700,46 @@ fn is_hidden_element(attrs: &[u8]) -> bool {
     false
 }
 
+fn is_aspnet_form(attrs: &[u8]) -> bool {
+    let id = attr_val(attrs, b"id");
+    if id.eq_ignore_ascii_case("aspnetForm")
+        || id.eq_ignore_ascii_case("form1")
+        || id.eq_ignore_ascii_case("aspnet_form")
+    {
+        return true;
+    }
+    let name = attr_val(attrs, b"name");
+    if name.eq_ignore_ascii_case("aspnetForm")
+        || name.eq_ignore_ascii_case("form1")
+        || name.eq_ignore_ascii_case("aspnet_form")
+    {
+        return true;
+    }
+    if has_attr_name(attrs, b"runat") {
+        return true;
+    }
+    let action = attr_val(attrs, b"action");
+    if action.ends_with(".aspx") || action.contains(".aspx?") {
+        return true;
+    }
+    false
+}
+
 fn handle_open(w: &mut Walk, tag: &[u8], attrs: &[u8], base: &str, self_close: bool) {
+    if eqi(tag, b"form") && is_aspnet_form(attrs) {
+        w.flush();
+        w.prefix.clear();
+        return;
+    }
     if let Some(drop_tag) = DropTag::from_tag(tag) {
         if !self_close {
             w.drop_stack.push(drop_tag);
+        }
+        return;
+    }
+    if eqi(tag, b"noframes") {
+        if !self_close {
+            w.hidden_stack.push(tag.to_ascii_lowercase());
         }
         return;
     }
@@ -721,9 +800,16 @@ fn handle_open(w: &mut Walk, tag: &[u8], attrs: &[u8], base: &str, self_close: b
             let src = attr_val(attrs, b"src");
             if !src.is_empty() {
                 let alt = attr_val(attrs, b"alt");
-                w.cur
-                    .push_str(&format!("![{alt}]({})", resolve(base, &src)));
-                w.sp = false;
+                let is_spacer = alt.is_empty()
+                    && (src.contains("spacer")
+                        || src.contains("pixel")
+                        || src.contains("blank.gif")
+                        || attr_val(attrs, b"width") == "1");
+                if !is_spacer {
+                    w.cur
+                        .push_str(&format!("![{alt}]({})", resolve(base, &src)));
+                    w.sp = false;
+                }
             }
         }
         b"strong" | b"b" => {
@@ -780,7 +866,7 @@ fn handle_close(w: &mut Walk, tag: &[u8]) {
     }
     match tag {
         b"p" | b"div" | b"section" | b"article" | b"main" | b"blockquote" | b"li" | b"dd"
-        | b"dt" | b"figcaption" | b"tr" => {
+        | b"dt" | b"figcaption" | b"tr" | b"form" => {
             w.flush();
             w.prefix.clear();
         }

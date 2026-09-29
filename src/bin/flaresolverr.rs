@@ -323,16 +323,7 @@ fn host_of(url: &str) -> String {
 // ─────────────────────────────────────────────────────────────────────────────
 
 fn looks_like_challenge(html: &str, status: u16) -> bool {
-    if status != 503 && status != 403 {
-        return false;
-    }
-    let lower = html.to_lowercase();
-    lower.contains("just a moment")
-        || lower.contains("checking your browser")
-        || lower.contains("cf-browser-verification")
-        || lower.contains("cf_chl_opt")
-        || lower.contains("ddos-guard")
-        || lower.contains("attention required! | cloudflare")
+    webfold::is_challenge_page(status, html)
 }
 
 /// Parse `set-cookie` response headers into (name, value) pairs — first `name=value` segment
