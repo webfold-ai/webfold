@@ -12,11 +12,13 @@ fn main() {
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
         &format!("{{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{{\"name\":\"webfold_fetch_json\",\"arguments\":{{\"url\":\"{url}\"}}}}}}"),
     ];
-    let mut child = std::process::Command::new("/home/ctown/.local/bin/webfold-mcp")
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .expect("spawn webfold-mcp");
+    let mut child = std::process::Command::new(
+        std::env::var("WEBFOLD_MCP_BIN").unwrap_or_else(|_| "webfold-mcp".into()),
+    )
+    .stdin(std::process::Stdio::piped())
+    .stdout(std::process::Stdio::piped())
+    .spawn()
+    .expect("spawn webfold-mcp");
     let mut stdin = child.stdin.take().unwrap();
     for r in reqs {
         writeln!(stdin, "{r}").unwrap();

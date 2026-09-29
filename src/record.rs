@@ -16,7 +16,7 @@
 use std::pin::Pin;
 
 use crate::fetch::{FetchBackend, FetchOptions};
-use transcode::doc::html::{render, to_blocks};
+use crate::{render, to_blocks};
 
 /// The unified record every source produces — the envelope extract4llm never had. `text` is the clean
 /// content (markdown for a web page, the row/record text for a data source); `metadata` carries the

@@ -386,7 +386,7 @@ fn json_escape(s: &str) -> String {
     r
 }
 
-pub use transcode::doc::html::{
+pub use superdocuments::html::{
     chunk_markdown, insert_with, links, render, resolve, to_blocks, Block, ChunkSeed, Template,
     TextChunk,
 };

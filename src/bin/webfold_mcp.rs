@@ -1500,7 +1500,8 @@ fn index_crawl(args: &Value) -> Result<String, String> {
     let max = opt_u64(args, "max_pages").unwrap_or(50) as usize;
     let depth = opt_u64(args, "depth").unwrap_or(2) as usize;
     let out_path = opt_str(args, "out").map(str::to_string).unwrap_or_else(|| {
-        let dir = "/home/ctown/projects/.agent-work/webfold-index";
+        let dir = work_dir("index");
+        let dir = dir.as_str();
         let _ = std::fs::create_dir_all(dir);
         format!("{dir}/index-{}.jsonl", now_ms())
     });
@@ -1964,18 +1965,19 @@ fn service_stop(args: &Value) -> Result<String, String> {
 }
 
 fn base_env(cmd: &mut Command) {
+    let scratch = work_dir("scratch");
+    let _ = std::fs::create_dir_all(&scratch);
     cmd.env(
         "TMPDIR",
-        std::env::var("TMPDIR")
-            .unwrap_or_else(|_| "/home/ctown/projects/.agent-work/scratch".into()),
+        std::env::var("TMPDIR").unwrap_or_else(|_| scratch.clone()),
     )
     .env(
         "TMP",
-        std::env::var("TMP").unwrap_or_else(|_| "/home/ctown/projects/.agent-work/scratch".into()),
+        std::env::var("TMP").unwrap_or_else(|_| scratch.clone()),
     )
     .env(
         "TEMP",
-        std::env::var("TEMP").unwrap_or_else(|_| "/home/ctown/projects/.agent-work/scratch".into()),
+        std::env::var("TEMP").unwrap_or_else(|_| scratch),
     );
 }
 
@@ -1989,7 +1991,8 @@ fn pack_json(kind: &str, out: &ToolOutput) -> String {
     if size <= MAX_INLINE_BYTES {
         return value.to_string();
     }
-    let dir = "/home/ctown/projects/.agent-work/webfold-mcp";
+    let dir = work_dir("artifacts");
+    let dir = dir.as_str();
     let _ = std::fs::create_dir_all(dir);
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -2010,7 +2013,8 @@ fn pack_value(kind: &str, value: Value) -> String {
     if size <= MAX_INLINE_BYTES {
         return value.to_string();
     }
-    let dir = "/home/ctown/projects/.agent-work/webfold-mcp";
+    let dir = work_dir("artifacts");
+    let dir = dir.as_str();
     let _ = std::fs::create_dir_all(dir);
     let path = format!("{dir}/{kind}-{}.json", now_ms());
     let full = value.to_string();
@@ -2202,7 +2206,8 @@ fn snippet(markdown: &str, terms: &[String]) -> String {
 fn cache_path(url: &str) -> String {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     url.hash(&mut hasher);
-    let dir = "/home/ctown/projects/.agent-work/webfold-cache";
+    let dir = work_dir("cache");
+    let dir = dir.as_str();
     let _ = std::fs::create_dir_all(dir);
     format!("{dir}/{:016x}.json", hasher.finish())
 }
@@ -2347,13 +2352,26 @@ fn opt_bool(args: &Value, name: &str) -> Option<bool> {
     args.get(name).and_then(Value::as_bool)
 }
 
+/// Root for everything this server writes (crawl indexes, truncated-result artifacts, the fetch
+/// cache, child-process scratch): `$WEBFOLD_WORK_DIR`, else `$XDG_CACHE_HOME/webfold`, else
+/// `$HOME/.cache/webfold`, else the system temp dir.
+fn work_dir(sub: &str) -> String {
+    let root = std::env::var("WEBFOLD_WORK_DIR")
+        .ok()
+        .or_else(|| std::env::var("XDG_CACHE_HOME").ok().map(|d| format!("{d}/webfold")))
+        .or_else(|| std::env::var("HOME").ok().map(|d| format!("{d}/.cache/webfold")))
+        .unwrap_or_else(|| std::env::temp_dir().join("webfold").to_string_lossy().into_owned());
+    format!("{root}/{sub}")
+}
+
 fn webfold_bin() -> String {
-    std::env::var("WEBFOLD_BIN").unwrap_or_else(|_| "/home/ctown/.local/bin/webfold".into())
+    // Resolved on PATH unless overridden.
+    std::env::var("WEBFOLD_BIN").unwrap_or_else(|_| "webfold".into())
 }
 
 fn flaresolverr_bin() -> String {
     std::env::var("WEBFOLD_FLARESOLVERR_BIN")
-        .unwrap_or_else(|_| "/home/ctown/.local/bin/flaresolverr".into())
+        .unwrap_or_else(|_| "flaresolverr".into())
 }
 
 fn respond(id: Value, result: Value) {

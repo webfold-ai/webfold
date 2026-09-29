@@ -45,19 +45,21 @@ required-features = ["native"]
 path = "src/lib.rs"
 
 [dependencies]
-transcode = { git = "https://github.com/Ptyktos/transcode" }
-ruler = { git = "https://github.com/Ptyktos/ruler" }
-# Must resolve to the exact same Cargo SourceId as every other consumer of hashtrinity in this
-# graph (`transcode`, `transport`) or `hashtrinity::Table<K, V>` built by one is a different type
-# from the one built by another (confirmed: E0308 "there are multiple different versions of
-# crate `hashtrinity`" — `cargo tree -p hashtrinity` showed both a `?branch=main` and a
-# branch-less SourceId for the identical gitlab URL/commit; `transcode`'s own manifest omits
-# `branch`, and it's an external dependency this repo can't edit, so this line and transport's
-# match its shape instead).
-hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git" }
+# Document and HTML conversion (the `document` module and the `to_blocks`/`render`/`Template`
+# re-exports in lib.rs). Webfold keeps only the legacy XLS adapter locally.
+superdocuments = { git = "https://github.com/Ptyktos/superdocuments", rev = "605e6e995922874be72efdc62659edc4705d0af3" }
+# Media codecs only: PNG/JPEG encode/decode for CDP screenshots (render.rs).
+transcode = { git = "https://github.com/Ptyktos/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
+ruler = { git = "https://github.com/Ptyktos/ruler", rev = "bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673" }
+# One hashtrinity for the whole graph: this GitHub URL at this revision, the same pin superdocuments
+# uses. Two copies make `hashtrinity::Table<K, V>` two distinct types (E0308 "multiple different
+# versions of crate `hashtrinity`"). Crates that still name the internal gitlab URL (transport,
+# via relayfold) are redirected to this same revision by the [patch] below.
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0" }
 zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
-calamine = { path = "../calamine-apeiron", optional = true }
+# Legacy binary XLS only (src/document.rs). Our apeiron fork of calamine.
+calamine = { git = "https://github.com/Ptyktos/calamine-apeiron", optional = true }
 encoding_rs = { version = "0.8", optional = true }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
@@ -72,7 +74,7 @@ encoding_rs = { version = "0.8", optional = true }
 # needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which
 # was pulled in unconditionally just to reach `dom`, this crate only needs an HTTP client under
 # `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight.
-transport = { git = "https://github.com/Ptyktos/transport", default-features = false, features = ["native"], optional = true }
+transport = { git = "https://github.com/Ptyktos/transport", rev = "f2d67d77d6a008e3dcc1410874b977ca10490977", default-features = false, features = ["native"], optional = true }
 # `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the
 # HTTP client (see its own Cargo.toml: "HTTP client/router/proxy today"). `transport` only took
 # over the client half (it's the renamed `bedrock-transport`); the server/router half has no
@@ -121,26 +123,11 @@ tokio-rustls = { version = "0.26", optional = true }
 rustls-pki-types = { version = "1", optional = true }
 rustls-native-certs = { version = "0.8", optional = true }
 
-# hashtrinity main (5be4ab3) imports apeiron::Words; the gitlab main tip (c450c22)
-# predates it. Patch to the local apeiron dev checkout (3799577) which exports it.
-[patch."https://gitlab.tas.twn.network/lucas/apeiron.git"]
-apeiron = { path = "/home/ctown/orca/apeiron" }
-
-# Local Apeiron → HashTrinity → Webfold development path. This also prevents
-# the branch-qualified and unqualified Git SourceIds in transcode/transport from
-# producing incompatible Table types in one Webfold process.
+# transport (and relayfold under it) still name hashtrinity by the internal gitlab URL. Redirect
+# that URL to the GitHub revision above so the graph holds one hashtrinity. Patches only apply at
+# the workspace root: every root that builds webfold (webfold-bench crates) carries this block too.
 [patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
-hashtrinity = { path = "../hashtrinity/hashtrinity" }
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0" }
 
-[dev-dependencies]
-# examples/verdict_escalation.rs only — the real computer-use decision loop
-# (verdict/VERDICT-QUICKSTART.md). Not a build-time dependency of webfold
-# itself (see [[no-live-dependency-on-biota-bedrock]]-style discipline: keep
-# it dev-only so nothing in webfold's own library code ever needs verdict).
-verdict = { path = "../tim/verdict" }
-# examples/cpu_facts.rs only — real CPU spec extraction to replace tcofold's invented
-# constants (see that file's own doc comment). Same dev-only discipline as verdict above:
-# was referenced but never declared, so `cargo build --examples` has been broken since
-# a33d87b brought this example in (invisible to `cargo check --lib`/`cargo test --lib`,
-# which never touch examples — only found by actually building them).
-tcofold = { path = "/home/ctown/projects/ai-gateway/tcofold" }
+# The verdict / tcofold examples live in `integrations/` (their own workspace), so their
+# dependency trees never resolve on a plain webfold build.
