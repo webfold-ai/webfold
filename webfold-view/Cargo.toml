@@ -1,0 +1,14 @@
+[package]
+name = "webfold-view"
+version = "0.1.0"
+edition = "2021"
+description = "Embedded, in-application browser-like render/interaction engine. Host-embedding API over webfold acquisition and superdocuments conversion. Not a standalone browser."
+# No LICENSE file exists in this repo yet (scope question — flagged in the M0 PR,
+# not decided here). Omitting `license`/`license-file` rather than inventing one.
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+
+[dev-dependencies]
