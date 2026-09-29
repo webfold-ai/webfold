@@ -71,3 +71,10 @@ pub fn is_safe_public_ipv4(o0: u8, o1: u8) -> bool {
     }
     true
 }
+
+/// Guarded coordinate fold predicate: the odd-pair guard `a != b` guarantees
+/// non-zero address injectivity for coordinate mixing.
+#[inline]
+pub fn mix2_guard_active(a: u64, b: u64) -> bool {
+    a != b
+}

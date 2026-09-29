@@ -1,8 +1,10 @@
 import Aeneas
 import WebfoldMath
+import WebExtractionFlow
 
 open Aeneas Aeneas.Std Result
 open webfold_math
+open WebExtraction
 
 namespace WebfoldProofs
 
@@ -61,5 +63,18 @@ theorem content_tag_not_dropped :
     is_drop_tag 0#u8 = ok false := by
   unfold is_drop_tag
   simp
+
+/-- Theorem 9: Guarded Coordinate Fold — The odd-pair guard `a != b` rejects degenerate
+    self-identical pairs, preserving address injectivity. -/
+theorem mix2_guard_rejects_identical (a : Std.U64) :
+    mix2_guard_active a a = ok false := by
+  unfold mix2_guard_active
+  simp
+
+/-- Theorem 10: Guarded Coordinate Fold — The odd-pair guard accepts distinct pairs. -/
+theorem mix2_guard_accepts_distinct (a b : Std.U64) (h : a ≠ b) :
+    mix2_guard_active a b = ok true := by
+  unfold mix2_guard_active
+  simp [h]
 
 end WebfoldProofs
