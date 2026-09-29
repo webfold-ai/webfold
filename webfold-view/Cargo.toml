@@ -1,0 +1,36 @@
+[package]
+name = "webfold-view"
+version = "0.1.0"
+edition = "2021"
+description = "Embedded, in-application browser-like render/interaction engine. Host-embedding API over webfold acquisition and superdocuments conversion. Not a standalone browser."
+# No LICENSE file exists in this repo yet (scope question — flagged in the M0 PR,
+# not decided here). Omitting `license`/`license-file` rather than inventing one.
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "m0_footprint"
+path = "bench/m0_footprint.rs"
+
+[dependencies]
+# Pinned per AGENTS.md §8: resolves from its GitHub URL at a pinned revision.
+# `native` (tokio + rustls + transport, etc.) is webfold's default feature set
+# already, listed explicitly here so the acquisition dependency is self-documenting:
+# L3 acquisition needs webfold's real network fetch path, not the WASM/no_std shape.
+webfold = { git = "https://github.com/Ptyktos/webfold", rev = "8b164d61ada2642aceac9df5d937fc8c2eb87502", features = [
+    "native",
+] }
+# webfold::fetch::native::NativeFetcher::fetch is async; our own acquire() and its
+# tests need an executor. Feature set mirrors webfold's own tokio needs.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util"] }
+# Pinned per AGENTS.md §8. Note: webfold (above) depends on superdocuments too, at
+# `tag = "v0.8.1"` (a different commit than this rev) — two separate superdocuments
+# crate instances end up in this build's graph. That is only a problem if a
+# superdocuments type crosses from one instance into the other; it does not here:
+# webfold::document::convert_bytes returns a plain String (std, not a foreign
+# type), and this crate's own superdocuments::graph usage is entirely ours. See
+# src/convert.rs's module doc for the full argument.
+superdocuments = { git = "https://github.com/Ptyktos/superdocuments", rev = "38ff1bedb05e5abc512f3aa63048ddde90b26799" }
+
+[dev-dependencies]
