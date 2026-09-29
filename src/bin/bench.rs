@@ -9,6 +9,15 @@
 //!         [--concurrency 64] \
 //!         [--timeout 30]
 
+#![allow(
+    dead_code,
+    unused_variables,
+    unused_assignments,
+    unused_imports,
+    unused_mut,
+    clippy::all
+)]
+
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Instant;

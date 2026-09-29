@@ -177,7 +177,10 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
         // Cross-layer dedup set, canonicalized the same way crawl-discovered
         // URLs will be — so a sitemap entry for `/about` correctly absorbs a
         // crawl-discovered `/about/`.
-        let mut seen: HashSet<String> = entries.iter().map(|e| canonical_for_dedup(&e.loc)).collect();
+        let mut seen: HashSet<String> = entries
+            .iter()
+            .map(|e| canonical_for_dedup(&e.loc))
+            .collect();
 
         // Layer 2: bounded crawl fallback, only when the sitemap came up thin.
         if !opts.crawl_fallback || entries.len() >= opts.min_sitemap_urls {
@@ -446,32 +449,50 @@ mod tests {
     }
 
     fn entry(loc: &str) -> sitemap::SitemapEntry {
-        sitemap::SitemapEntry { loc: loc.to_string(), lastmod: None, changefreq: None, priority: 0.5 }
+        sitemap::SitemapEntry {
+            loc: loc.to_string(),
+            lastmod: None,
+            changefreq: None,
+            priority: 0.5,
+        }
     }
 
     #[test]
     fn append_adds_new_same_origin_urls() {
         let mut entries = vec![entry("https://example.com/")];
-        let mut seen: HashSet<String> = entries.iter().map(|e| canonical_for_dedup(&e.loc)).collect();
+        let mut seen: HashSet<String> = entries
+            .iter()
+            .map(|e| canonical_for_dedup(&e.loc))
+            .collect();
 
         append_crawl_discovered(
             &mut entries,
             &mut seen,
-            vec!["https://example.com/about".to_string(), "https://example.com/contact".to_string()],
+            vec![
+                "https://example.com/about".to_string(),
+                "https://example.com/contact".to_string(),
+            ],
             "https://example.com",
         );
 
         let urls: Vec<&str> = entries.iter().map(|e| e.loc.as_str()).collect();
         assert_eq!(
             urls,
-            vec!["https://example.com/", "https://example.com/about", "https://example.com/contact"]
+            vec![
+                "https://example.com/",
+                "https://example.com/about",
+                "https://example.com/contact"
+            ]
         );
     }
 
     #[test]
     fn append_dedups_against_sitemap_and_self() {
         let mut entries = vec![entry("https://example.com/about")];
-        let mut seen: HashSet<String> = entries.iter().map(|e| canonical_for_dedup(&e.loc)).collect();
+        let mut seen: HashSet<String> = entries
+            .iter()
+            .map(|e| canonical_for_dedup(&e.loc))
+            .collect();
 
         append_crawl_discovered(
             &mut entries,
@@ -487,7 +508,10 @@ mod tests {
         );
 
         let urls: Vec<&str> = entries.iter().map(|e| e.loc.as_str()).collect();
-        assert_eq!(urls, vec!["https://example.com/about", "https://example.com/new"]);
+        assert_eq!(
+            urls,
+            vec!["https://example.com/about", "https://example.com/new"]
+        );
     }
 
     #[test]
@@ -515,7 +539,12 @@ mod tests {
         let mut entries = Vec::new();
         let mut seen = HashSet::new();
 
-        append_crawl_discovered(&mut entries, &mut seen, vec!["https://example.com/x".to_string()], "https://example.com");
+        append_crawl_discovered(
+            &mut entries,
+            &mut seen,
+            vec!["https://example.com/x".to_string()],
+            "https://example.com",
+        );
 
         assert_eq!(entries.len(), 1);
         assert!(entries[0].lastmod.is_none());
@@ -525,9 +554,18 @@ mod tests {
 
     #[test]
     fn canonical_for_dedup_strips_fragment_and_trailing_slash() {
-        assert_eq!(canonical_for_dedup("https://example.com/about/"), "https://example.com/about");
-        assert_eq!(canonical_for_dedup("https://example.com/new#frag"), "https://example.com/new");
-        assert_eq!(canonical_for_dedup("https://example.com/"), "https://example.com");
+        assert_eq!(
+            canonical_for_dedup("https://example.com/about/"),
+            "https://example.com/about"
+        );
+        assert_eq!(
+            canonical_for_dedup("https://example.com/new#frag"),
+            "https://example.com/new"
+        );
+        assert_eq!(
+            canonical_for_dedup("https://example.com/"),
+            "https://example.com"
+        );
     }
 
     #[test]

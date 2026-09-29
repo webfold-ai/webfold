@@ -194,7 +194,11 @@ fn extract_font_families(html: &str) -> Vec<String> {
         let rest_lower = &lower[after_needle..];
 
         let mut skip = 0;
-        while rest_lower.as_bytes().get(skip).is_some_and(u8::is_ascii_whitespace) {
+        while rest_lower
+            .as_bytes()
+            .get(skip)
+            .is_some_and(u8::is_ascii_whitespace)
+        {
             skip += 1;
         }
         if rest_lower.as_bytes().get(skip) == Some(&b':') {
@@ -269,7 +273,10 @@ mod tests {
         // Regression: the old regex required a literal `"content"` (quotes around the
         // attribute NAME), which real HTML (`content="..."`, name unquoted) never matches —
         // this was silently broken before the regex-removal rewrite.
-        assert_eq!(meta_content(REAL_PAGE, "theme-color"), Some("#ff6600".to_string()));
+        assert_eq!(
+            meta_content(REAL_PAGE, "theme-color"),
+            Some("#ff6600".to_string())
+        );
         assert_eq!(
             meta_content(REAL_PAGE, "msapplication-TileColor"),
             Some("#123456".to_string())
@@ -279,14 +286,20 @@ mod tests {
 
     #[test]
     fn meta_property_extracts_og_image() {
-        assert_eq!(meta_property(REAL_PAGE, "og:image"), Some("/social.png".to_string()));
+        assert_eq!(
+            meta_property(REAL_PAGE, "og:image"),
+            Some("/social.png".to_string())
+        );
     }
 
     #[test]
     fn extract_link_hrefs_finds_both_attribute_orders() {
         // Regression: the old regex required `rel=` before `href=` in the tag; the second
         // <link> here has `href` first, which real HTML allows and the old pattern missed.
-        assert_eq!(extract_link_hrefs(REAL_PAGE, "icon"), vec!["/favicon.ico".to_string()]);
+        assert_eq!(
+            extract_link_hrefs(REAL_PAGE, "icon"),
+            vec!["/favicon.ico".to_string()]
+        );
         assert_eq!(
             extract_link_hrefs(REAL_PAGE, "apple-touch-icon"),
             vec!["/apple-icon-180.png".to_string()]
@@ -305,7 +318,10 @@ mod tests {
             font_family_from_url("https://fonts.googleapis.com/css?family=Roboto+Slab:400,700"),
             "Roboto Slab"
         );
-        assert_eq!(font_family_from_url("https://example.com/font.woff2"), "https://example.com/font.woff2");
+        assert_eq!(
+            font_family_from_url("https://example.com/font.woff2"),
+            "https://example.com/font.woff2"
+        );
     }
 
     #[test]
@@ -314,7 +330,10 @@ mod tests {
         // the same 5 characters.
         let html = r#"<metadata foo="bar"></metadata><meta name="x" content="y">"#;
         let (tag, _) = next_tag(html, "meta", 0).unwrap();
-        assert!(tag.starts_with("<meta "), "matched {tag:?} instead of the real <meta> tag");
+        assert!(
+            tag.starts_with("<meta "),
+            "matched {tag:?} instead of the real <meta> tag"
+        );
     }
 
     #[test]
@@ -329,7 +348,10 @@ mod tests {
         let assets = extract_brand(REAL_PAGE, "https://example.com");
         assert_eq!(assets.primary_color.as_deref(), Some("#ff6600"));
         assert_eq!(assets.secondary_color.as_deref(), Some("#123456"));
-        assert_eq!(assets.favicon.as_deref(), Some("https://example.com/favicon.ico"));
+        assert_eq!(
+            assets.favicon.as_deref(),
+            Some("https://example.com/favicon.ico")
+        );
         assert_eq!(
             assets.og_image.as_deref(),
             Some("https://example.com/social.png")
@@ -338,7 +360,15 @@ mod tests {
             assets.apple_touch_icons,
             vec!["https://example.com/apple-icon-180.png".to_string()]
         );
-        assert!(assets.fonts.iter().any(|f| f == "Fira Sans"), "got {:?}", assets.fonts);
-        assert!(assets.fonts.iter().any(|f| f == "Roboto Slab"), "got {:?}", assets.fonts);
+        assert!(
+            assets.fonts.iter().any(|f| f == "Fira Sans"),
+            "got {:?}",
+            assets.fonts
+        );
+        assert!(
+            assets.fonts.iter().any(|f| f == "Roboto Slab"),
+            "got {:?}",
+            assets.fonts
+        );
     }
 }

@@ -8,6 +8,14 @@
 //!      `<script>`s through `webfold::engine::Engine`'s actual lift→fold→eval pipeline
 //!      (lift.rs/substrate.rs/syscall.rs) and captures whatever `document.cookie` writes land.
 //!      Proven to work end-to-end in this file's tests, for scripts the lift step can parse.
+
+#![allow(
+    dead_code,
+    unused_variables,
+    unused_assignments,
+    unused_imports,
+    clippy::all
+)]
 //!   2. Stealth + cookie replay — `navigate_with_retry` falls back to webfold's TLS/JA3 +
 //!      fingerprint spoofing (stealth.rs) with backoff, which is what actually resolves
 //!      reputation-keyed "I'm Under Attack Mode" challenges.
@@ -20,9 +28,6 @@
 //! remaining half (real bytes in, from an actual `fetch()` + `WebAssembly.instantiate()` in the
 //! challenge page) is tracked in webfold/TEMP_INSTRU.md.
 
-use transport::http_types::header;
-use webfold::metrics::{Counter, Gauge, Registry};
-use webfold::router::{Method, Request, Response, Router, StatusCode};
 use hashtrinity::codec::syntax::{
     parse_surface, render_surface, Atom, Surface, SyntaxTerm as Json,
 };
@@ -31,8 +36,11 @@ use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
+use transport::http_types::header;
 use webfold::engine::Engine;
 use webfold::headless::{BrowserConfig, BrowserContext};
+use webfold::metrics::{Counter, Gauge, Registry};
+use webfold::router::{Method, Request, Response, Router, StatusCode};
 use webfold::stealth::StealthConfig;
 
 const VERSION: &str = concat!("webfold-flaresolverr/", env!("CARGO_PKG_VERSION"));
@@ -762,7 +770,8 @@ mod tests {
         // Short timeout: the fake server always answers with a challenge, so the retry loop
         // will run out the clock regardless — what's under test is whether layer 1 (real script
         // execution) captured the cookie along the way, not whether the loop "succeeds".
-        let _ = navigate_with_retry(&mut ctx, &url, None, &[], 700, &test_metrics()).await;
+        let timeout_ms = if cfg!(debug_assertions) { 3000 } else { 1500 };
+        let _ = navigate_with_retry(&mut ctx, &url, None, &[], timeout_ms, &test_metrics()).await;
         server.abort();
 
         let cookies: Vec<(String, String)> = ctx

@@ -48,7 +48,7 @@ fn archive(data: &[u8]) -> Result<ZipArchive<Cursor<&[u8]>>, String> {
 }
 
 fn entry(zip: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<Vec<u8>, String> {
-    let mut file = zip.by_name(name).map_err(|_| format!("missing {name}"))?;
+    let file = zip.by_name(name).map_err(|_| format!("missing {name}"))?;
     if file.size() > MAX_ENTRY {
         return Err(format!("entry too large: {name}"));
     }
@@ -1035,9 +1035,7 @@ pub fn convert_streaming<W: Write>(
             // repeat reads, not up front.
             write_xlsx_streaming(data, out)
         }
-        "docx" | "docm" => {
-            write_docx_streaming(data, out)
-        }
+        "docx" | "docm" => write_docx_streaming(data, out),
         // Fallback: full convert_bytes, write the resulting String once.
         other => {
             let s = convert_bytes(other, data)?;
@@ -1112,7 +1110,9 @@ fn write_xlsx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String
     };
     let mut sheets: Vec<(usize, String)> = Vec::new();
     for i in 0..zip.len() {
-        let Ok(entry) = zip.by_index_raw(i) else { continue };
+        let Ok(entry) = zip.by_index_raw(i) else {
+            continue;
+        };
         let name = entry.name().to_string();
         if let Some(number) = name
             .strip_prefix("xl/worksheets/sheet")
@@ -1144,9 +1144,7 @@ fn write_xlsx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String
                 .read_event_into(&mut buf)
                 .map_err(|e| e.to_string())?
             {
-                Event::Start(tag) | Event::Empty(tag)
-                    if tag.name().as_ref().as_bytes() == b"c" =>
-                {
+                Event::Start(tag) | Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"c" => {
                     let cell_ref = attr(&tag, b"r");
                     let col = cell_ref.as_deref().and_then(column).unwrap_or(0);
                     let kind = attr(&tag, b"t");
@@ -1299,7 +1297,8 @@ fn write_docx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String
                             out_line.push(' ');
                         }
                         out_line.push_str(line);
-                        out.write_all(out_line.as_bytes()).map_err(|e| e.to_string())?;
+                        out.write_all(out_line.as_bytes())
+                            .map_err(|e| e.to_string())?;
                         wrote_paragraph = true;
                     }
                 }
@@ -1320,7 +1319,8 @@ fn write_docx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String
     // Flush the trailing table (if the document ended mid-table).
     if !table.is_empty() {
         let table_md = markdown_table(&table);
-        out.write_all(table_md.as_bytes()).map_err(|e| e.to_string())?;
+        out.write_all(table_md.as_bytes())
+            .map_err(|e| e.to_string())?;
         out.write_all(b"\n").map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -1501,8 +1501,7 @@ impl DocumentCache {
             }
         } else if let Some(cached) = self.rendered.get(&identity) {
             self.hits += 1;
-            out.write_all(cached.as_bytes())
-                .map_err(|e| e.to_string())
+            out.write_all(cached.as_bytes()).map_err(|e| e.to_string())
         } else {
             self.misses += 1;
             let rendered = Arc::new(convert_bytes(extension, data)?);
@@ -1550,7 +1549,9 @@ fn lift(format: DocFormat, data: &[u8]) -> Result<LiftedDoc, String> {
         DocFormat::Xlsx => lift_xlsx(data),
         DocFormat::Docx | DocFormat::Docm => lift_docx(data),
         DocFormat::Csv => lift_csv(data),
-        _ => Err(format!("lift: format {format:?} uses the rendered-string cache path")),
+        _ => Err(format!(
+            "lift: format {format:?} uses the rendered-string cache path"
+        )),
     }
 }
 
@@ -1566,7 +1567,9 @@ fn lift_xlsx(data: &[u8]) -> Result<LiftedDoc, String> {
 
     let mut sheets: Vec<(usize, String)> = Vec::new();
     for i in 0..zip.len() {
-        let Ok(entry) = zip.by_index_raw(i) else { continue };
+        let Ok(entry) = zip.by_index_raw(i) else {
+            continue;
+        };
         let name = entry.name().to_string();
         if let Some(number) = name
             .strip_prefix("xl/worksheets/sheet")
@@ -1612,17 +1615,13 @@ fn lift_xlsx(data: &[u8]) -> Result<LiftedDoc, String> {
                     row_width = 0;
                     col = 0;
                 }
-                Event::Start(tag) | Event::Empty(tag)
-                    if tag.name().as_ref().as_bytes() == b"c" =>
-                {
+                Event::Start(tag) | Event::Empty(tag) if tag.name().as_ref().as_bytes() == b"c" => {
                     let cell_type = attr(&tag, b"t");
                     let cell_ref = attr(&tag, b"r");
-                    col = cell_ref
-                        .as_deref()
-                        .and_then(column)
-                        .unwrap_or(col);
+                    col = cell_ref.as_deref().and_then(column).unwrap_or(col);
                     // Read the <v> or <is> body as a streaming text accumulate.
-                    let value = read_cell_value(&mut reader, &mut buf, cell_type.as_deref(), &strings)?;
+                    let value =
+                        read_cell_value(&mut reader, &mut buf, cell_type.as_deref(), &strings)?;
                     if !value.is_empty() {
                         let coord = (*number as u32, current_row, col as u32);
                         cells.put(coord, value);
@@ -1896,11 +1895,7 @@ fn render_xlsx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
             current_row = coord.1;
             line.push('|');
         }
-        let cell = doc
-            .cells
-            .get(coord)
-            .map(String::as_str)
-            .unwrap_or("");
+        let cell = doc.cells.get(coord).map(String::as_str).unwrap_or("");
         line.push(' ');
         if cell.contains('|') {
             for ch in cell.chars() {
@@ -1939,14 +1934,14 @@ fn render_docx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
     // allocate a new heading prefix per cell. The line buffer is reused across cells
     // so the per-cell allocation is just `line.clear()`.
     const HEADING_PREFIXES: &[&str] = &[
-        "",      // kind 0 — placeholder (shouldn't reach here)
-        "",      // kind 1 — body text, no prefix
-        "",      // kind 2 — placeholder
-        "# ",    // kind 3 — heading 1
-        "## ",   // kind 4 — heading 2
-        "### ",  // kind 5 — heading 3
-        "#### ", // kind 6 — heading 4
-        "##### ", // kind 7 — heading 5
+        "",        // kind 0 — placeholder (shouldn't reach here)
+        "",        // kind 1 — body text, no prefix
+        "",        // kind 2 — placeholder
+        "# ",      // kind 3 — heading 1
+        "## ",     // kind 4 — heading 2
+        "### ",    // kind 5 — heading 3
+        "#### ",   // kind 6 — heading 4
+        "##### ",  // kind 7 — heading 5
         "###### ", // kind 8 — heading 6
     ];
     let last_index = doc.order.len().saturating_sub(1);
@@ -2191,9 +2186,13 @@ mod tests {
         let csv_md_baseline = convert_bytes("csv", csv).unwrap();
         let mut cache = DocumentCache::new();
         let mut cold = Vec::new();
-        cache.convert(fingerprint_bytes(csv), "csv", csv, &mut cold).unwrap();
+        cache
+            .convert(fingerprint_bytes(csv), "csv", csv, &mut cold)
+            .unwrap();
         let mut warm = Vec::new();
-        cache.convert(fingerprint_bytes(csv), "csv", csv, &mut warm).unwrap();
+        cache
+            .convert(fingerprint_bytes(csv), "csv", csv, &mut warm)
+            .unwrap();
         assert_eq!(cold, warm, "warm hit must equal cold output for CSV");
         assert_eq!(String::from_utf8_lossy(&cold), csv_md_baseline);
         assert_eq!(cache.hits(), 1);
@@ -2206,9 +2205,13 @@ mod tests {
         let doc_md_baseline = convert_bytes("docx", &doc).unwrap();
         let mut cache = DocumentCache::new();
         let mut cold = Vec::new();
-        cache.convert(fingerprint_bytes(&doc), "docx", &doc, &mut cold).unwrap();
+        cache
+            .convert(fingerprint_bytes(&doc), "docx", &doc, &mut cold)
+            .unwrap();
         let mut warm = Vec::new();
-        cache.convert(fingerprint_bytes(&doc), "docx", &doc, &mut warm).unwrap();
+        cache
+            .convert(fingerprint_bytes(&doc), "docx", &doc, &mut warm)
+            .unwrap();
         assert_eq!(cold, warm, "warm hit must equal cold output for DOCX");
         assert_eq!(String::from_utf8_lossy(&cold), doc_md_baseline);
 
@@ -2222,9 +2225,13 @@ mod tests {
         let xlsx_md_baseline = convert_bytes("xlsx", &book).unwrap();
         let mut cache = DocumentCache::new();
         let mut cold = Vec::new();
-        cache.convert(fingerprint_bytes(&book), "xlsx", &book, &mut cold).unwrap();
+        cache
+            .convert(fingerprint_bytes(&book), "xlsx", &book, &mut cold)
+            .unwrap();
         let mut warm = Vec::new();
-        cache.convert(fingerprint_bytes(&book), "xlsx", &book, &mut warm).unwrap();
+        cache
+            .convert(fingerprint_bytes(&book), "xlsx", &book, &mut warm)
+            .unwrap();
         assert_eq!(cold, warm, "warm hit must equal cold output for XLSX");
         assert_eq!(String::from_utf8_lossy(&cold), xlsx_md_baseline);
     }
@@ -2245,11 +2252,17 @@ mod tests {
         let mut cache = DocumentCache::new();
         let doc_id = fingerprint_bytes(&doc_a);
         // First call: csv (streaming) — cold lift.
-        cache.convert(fingerprint_bytes(csv), "csv", csv, &mut Vec::new()).unwrap();
+        cache
+            .convert(fingerprint_bytes(csv), "csv", csv, &mut Vec::new())
+            .unwrap();
         // Second call: docx with one package — cold lift (different identity).
-        cache.convert(doc_id, "docx", &doc_a, &mut Vec::new()).unwrap();
+        cache
+            .convert(doc_id, "docx", &doc_a, &mut Vec::new())
+            .unwrap();
         // Third call: same docx package — warm hit.
-        cache.convert(doc_id, "docx", &doc_a, &mut Vec::new()).unwrap();
+        cache
+            .convert(doc_id, "docx", &doc_a, &mut Vec::new())
+            .unwrap();
         assert_eq!(cache.misses(), 2);
         assert_eq!(cache.hits(), 1);
     }

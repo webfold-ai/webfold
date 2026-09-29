@@ -6,13 +6,13 @@
 //!   Accumulator    = cookie jar, inner_text, template frequencies
 //!   Adjacency list = children adjacency, proxy routing
 
-use crate::stealth::{StealthConfig, StealthFlag, TlsProfile};
 use crate::dom::Document;
+use crate::html_extract::{render, to_blocks, Block};
+use crate::stealth::{StealthConfig, StealthFlag, TlsProfile};
 use std::collections::HashMap; // LOOP-EXEMPT: remove/get_mut needed for page lifecycle
 use std::future::Future;
 use std::time::Duration;
 use tokio::time::timeout;
-use crate::html_extract::{insert_with, render, to_blocks, Block};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. CONFIG (B Map — replace merge) — Obscura's builder pattern
@@ -1415,9 +1415,9 @@ mod tests {
 
         // PROOF 5: Even with the same page id collision (unlikely with AtomicU64),
         // the context boundary holds — pages exist only in their owning context
-        drop(malicious_ctx);
-        drop(legit_ctx);
-        drop(default_ctx);
+        let _ = malicious_ctx;
+        let _ = legit_ctx;
+        let _ = default_ctx;
         let ctx = b.context_mut("legitimate").unwrap();
         ctx.close_page(id_legit);
         // Closing legit page does NOT affect malicious or default contexts

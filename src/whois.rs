@@ -143,7 +143,10 @@ mod tests {
     #[test]
     fn parse_referral_finds_the_refer_line() {
         let iana = "refer:        whois.verisign-grs.com\nwhois:        whois.iana.org\n";
-        assert_eq!(parse_referral(iana), Some("whois.verisign-grs.com".to_string()));
+        assert_eq!(
+            parse_referral(iana),
+            Some("whois.verisign-grs.com".to_string())
+        );
         assert_eq!(parse_referral("no refer line here"), None);
     }
 
@@ -158,9 +161,15 @@ mod tests {
                     Name Server: B.IANA-SERVERS.NET\r\n";
         let report = extract_fields(raw);
         assert_eq!(report.registrar.as_deref(), Some("Example Registrar, LLC"));
-        assert_eq!(report.creation_date.as_deref(), Some("1995-08-14T04:00:00Z"));
+        assert_eq!(
+            report.creation_date.as_deref(),
+            Some("1995-08-14T04:00:00Z")
+        );
         assert_eq!(report.expiry_date.as_deref(), Some("2026-08-13T04:00:00Z"));
-        assert_eq!(report.name_servers, vec!["A.IANA-SERVERS.NET", "B.IANA-SERVERS.NET"]);
+        assert_eq!(
+            report.name_servers,
+            vec!["A.IANA-SERVERS.NET", "B.IANA-SERVERS.NET"]
+        );
         assert_eq!(report.status, vec!["clientTransferProhibited"]);
         assert_eq!(report.raw, raw);
     }

@@ -72,9 +72,7 @@ pub fn analyze(headers: &[(String, String)]) -> SecurityHeadersReport {
     let mut findings = Vec::with_capacity(CHECKED_HEADERS.len());
     let mut present_count = 0;
     for &(name, note) in CHECKED_HEADERS {
-        let found = headers
-            .iter()
-            .find(|(h, _)| h.eq_ignore_ascii_case(name));
+        let found = headers.iter().find(|(h, _)| h.eq_ignore_ascii_case(name));
         let present = found.is_some();
         if present {
             present_count += 1;
@@ -99,7 +97,10 @@ mod tests {
     #[test]
     fn detects_present_and_missing_headers_case_insensitively() {
         let headers = vec![
-            ("Strict-Transport-Security".to_string(), "max-age=31536000".to_string()),
+            (
+                "Strict-Transport-Security".to_string(),
+                "max-age=31536000".to_string(),
+            ),
             ("x-frame-options".to_string(), "DENY".to_string()),
         ];
         let report = analyze(&headers);

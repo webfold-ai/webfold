@@ -42,7 +42,7 @@ impl Record {
 
         let mut added = Vec::new();
         let mut removed = Vec::new();
-        let mut modified = Vec::new();
+        let modified = Vec::new();
 
         for change in diff.iter_all_changes() {
             match change.tag() {
@@ -74,7 +74,7 @@ pub fn diff_markdown(before: &str, after: &str) -> RecordDiff {
 
     let mut added = Vec::new();
     let mut removed = Vec::new();
-    let mut modified = Vec::new();
+    let modified = Vec::new();
 
     for change in diff.iter_all_changes() {
         match change.tag() {

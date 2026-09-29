@@ -1,4 +1,3 @@
-use hashtrinity::Table;
 #[derive(Debug, Clone)]
 pub struct Block {
     pub md: String,
@@ -596,7 +595,10 @@ pub fn resolve(base: &str, href: &str) -> String {
     {
         return trimmed.to_string();
     }
-    if trimmed.starts_with("http://") || trimmed.starts_with("https://") || trimmed.starts_with("//") {
+    if trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("//")
+    {
         return trimmed.to_string();
     }
     let scheme_end = base.find("://").map(|p| p + 3).unwrap_or(0);
@@ -879,17 +881,29 @@ mod tests {
         let html = "<nav><div></header>This is inside nav and must not leak!</div></nav><p>Real Content</p>";
         let blocks = to_blocks(html, "https://example.com/");
         let (md, _, _) = render(&blocks, None, 1);
-        assert!(!md.contains("must not leak"), "Mismatched close tag leaked nav content!");
+        assert!(
+            !md.contains("must not leak"),
+            "Mismatched close tag leaked nav content!"
+        );
         assert!(md.contains("Real Content"), "Real content was lost!");
     }
 
     #[test]
     fn resolve_preserves_dangerous_and_non_http_schemes() {
         let base = "https://example.com/dir/page";
-        assert_eq!(resolve(base, "data:text/html;base64,AAA"), "data:text/html;base64,AAA");
+        assert_eq!(
+            resolve(base, "data:text/html;base64,AAA"),
+            "data:text/html;base64,AAA"
+        );
         assert_eq!(resolve(base, "javascript:alert(1)"), "javascript:alert(1)");
-        assert_eq!(resolve(base, "blob:https://example.com/uuid"), "blob:https://example.com/uuid");
-        assert_eq!(resolve(base, "mailto:test@example.com"), "mailto:test@example.com");
+        assert_eq!(
+            resolve(base, "blob:https://example.com/uuid"),
+            "blob:https://example.com/uuid"
+        );
+        assert_eq!(
+            resolve(base, "mailto:test@example.com"),
+            "mailto:test@example.com"
+        );
         assert_eq!(resolve(base, "tel:+1234567890"), "tel:+1234567890");
         assert_eq!(resolve(base, "subpage"), "https://example.com/dir/subpage");
         assert_eq!(resolve(base, "/root"), "https://example.com/root");

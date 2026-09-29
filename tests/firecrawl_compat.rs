@@ -134,7 +134,8 @@ mod standard_conversions {
         let md = html_to_markdown(html, "https://example.com");
         assert_eq!(md, "Run `npm install firecrawl` to get started.");
 
-        let html_multi = "<p>Use <code>let</code> or <code>const</code>, avoid <code>var</code>.</p>";
+        let html_multi =
+            "<p>Use <code>let</code> or <code>const</code>, avoid <code>var</code>.</p>";
         let md_multi = html_to_markdown(html_multi, "https://example.com");
         assert_eq!(md_multi, "Use `let` or `const`, avoid `var`.");
     }
@@ -155,7 +156,8 @@ mod standard_conversions {
         );
 
         // Code block containing special characters (properly entity-encoded in HTML)
-        let html_special = "<pre><code>if (x &lt; 10 &amp;&amp; y &gt; 20) { return true; }</code></pre>";
+        let html_special =
+            "<pre><code>if (x &lt; 10 &amp;&amp; y &gt; 20) { return true; }</code></pre>";
         let md_special = html_to_markdown(html_special, "https://example.com");
         assert_eq!(
             md_special,
@@ -309,13 +311,11 @@ mod standard_conversions {
             </ul>
         "#;
         let md_nested_3 = html_to_markdown(html_nested_3, "https://example.com");
-        assert_eq!(
-            md_nested_3,
-            "- Level 1\n\n  - Level 2\n\n    - Level 3"
-        );
+        assert_eq!(md_nested_3, "- Level 1\n\n  - Level 2\n\n    - Level 3");
 
         // List item with formatting
-        let html_formatted_li = "<ul><li>Item with <b>bold</b> and <a href=\"https://example.com\">link</a></li></ul>";
+        let html_formatted_li =
+            "<ul><li>Item with <b>bold</b> and <a href=\"https://example.com\">link</a></li></ul>";
         let md_formatted_li = html_to_markdown(html_formatted_li, "https://example.com");
         assert_eq!(
             md_formatted_li,
@@ -331,7 +331,8 @@ mod standard_conversions {
         assert_eq!(md_single, "> Design is how it works.");
 
         // Multiple blockquotes
-        let html_multi = "<blockquote>First quote</blockquote><blockquote>Second quote</blockquote>";
+        let html_multi =
+            "<blockquote>First quote</blockquote><blockquote>Second quote</blockquote>";
         let md_multi = html_to_markdown(html_multi, "https://example.com");
         assert_eq!(md_multi, "> First quote\n\n> Second quote");
     }
@@ -620,7 +621,9 @@ mod template_deduplication {
         assert_eq!(kept1, 2);
 
         assert!(md1.contains("# Getting Started with Firecrawl and Webfold"));
-        assert!(md1.contains("This is the detailed tutorial for getting started with web scraping."));
+        assert!(
+            md1.contains("This is the detailed tutorial for getting started with web scraping.")
+        );
 
         // Repeated chrome must NOT be in the rendered output
         assert!(!md1.contains("Free shipping on all developer tool orders this week!"));
@@ -737,7 +740,8 @@ mod adversarial_and_malformed {
     #[test]
     fn test_empty_and_whitespace_inputs() {
         // Completely empty string
-        let (md_empty, kept_empty, dropped_empty) = html_to_markdown_stats("", "https://example.com");
+        let (md_empty, kept_empty, dropped_empty) =
+            html_to_markdown_stats("", "https://example.com");
         assert_eq!(md_empty, "");
         assert_eq!(kept_empty, 0);
         assert_eq!(dropped_empty, 0);
@@ -783,7 +787,10 @@ mod adversarial_and_malformed {
         assert_eq!(md_trunc3, "");
 
         // Unclosed HTML comment at EOF
-        let md_trunc_comment = html_to_markdown("<p>Start text<!-- unterminated comment", "https://example.com");
+        let md_trunc_comment = html_to_markdown(
+            "<p>Start text<!-- unterminated comment",
+            "https://example.com",
+        );
         assert_eq!(md_trunc_comment, "Start text");
     }
 
@@ -867,7 +874,14 @@ mod firecrawl_parity {
         let md = html_to_markdown(test_html, "https://example.com");
 
         // Verify all key elements required by Firecrawl's test case are present
-        let expected_elements = ["Title", "**bold**", "*italic*", "Item 1", "Item 2", "console.log('hello');"];
+        let expected_elements = [
+            "Title",
+            "**bold**",
+            "*italic*",
+            "Item 1",
+            "Item 2",
+            "console.log('hello');",
+        ];
         for elem in expected_elements {
             assert!(
                 md.contains(elem),

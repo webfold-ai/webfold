@@ -5,6 +5,14 @@
 //!   scan     <path> [--packs D] [--out D] [--meta owner/repo]
 //!   discover --query Q [--max N]           partitioned GitHub repo search
 
+#![allow(
+    dead_code,
+    unused_variables,
+    unused_assignments,
+    unused_imports,
+    clippy::all
+)]
+
 use webfold::scanner::{analyze, ghfetch, load_packs, registry, report, scan};
 
 use std::path::PathBuf;

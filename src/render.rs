@@ -382,7 +382,9 @@ pub mod png_io {
 
     /// BGRA (our in-memory pixel order) → RGBA8 (transcode's `Image` layout).
     fn bgra_to_rgba(buf: &[u8]) -> Vec<u8> {
-        buf.chunks(4).flat_map(|px| [px[2], px[1], px[0], px[3]]).collect()
+        buf.chunks(4)
+            .flat_map(|px| [px[2], px[1], px[0], px[3]])
+            .collect()
     }
 
     /// Paint `ops` onto a fresh BGRA buffer of `width`×`height`, pre-filled with `background`.
@@ -396,7 +398,9 @@ pub mod png_io {
         core.fill(background);
         for op in ops {
             match op {
-                PaintOp::FillRect { x, y, w, h, ink, .. } => {
+                PaintOp::FillRect {
+                    x, y, w, h, ink, ..
+                } => {
                     let ink = resolve_ink(ink);
                     for row in 0..*h {
                         for col in 0..*w {
@@ -404,12 +408,26 @@ pub mod png_io {
                         }
                     }
                 }
-                PaintOp::StrokeRect { x, y, w, h, ink, .. } => {
+                PaintOp::StrokeRect {
+                    x, y, w, h, ink, ..
+                } => {
                     let ink = resolve_ink(ink);
-                    for col in 0..*w { core.set(*x + col, *y, ink); core.set(*x + col, *y + h - 1, ink); }
-                    for row in 0..*h { core.set(*x, *y + row, ink); core.set(*x + w - 1, *y + row, ink); }
+                    for col in 0..*w {
+                        core.set(*x + col, *y, ink);
+                        core.set(*x + col, *y + h - 1, ink);
+                    }
+                    for row in 0..*h {
+                        core.set(*x, *y + row, ink);
+                        core.set(*x + w - 1, *y + row, ink);
+                    }
                 }
-                PaintOp::Text { x, y, s, scale: ts, ink } => {
+                PaintOp::Text {
+                    x,
+                    y,
+                    s,
+                    scale: ts,
+                    ink,
+                } => {
                     core.draw_text(*x, *y, s, *ts, resolve_ink(ink));
                 }
             }
@@ -419,10 +437,15 @@ pub mod png_io {
     }
 
     /// Encode a BGRA pixel buffer as a PNG file, via `transcode::png` (no external `png` crate).
-    pub fn encode_bgra(buf: &[u8], width: u32, height: u32, path: &std::path::Path) -> std::io::Result<()> {
+    pub fn encode_bgra(
+        buf: &[u8],
+        width: u32,
+        height: u32,
+        path: &std::path::Path,
+    ) -> std::io::Result<()> {
         let rgba = bgra_to_rgba(buf);
-        let png_bytes = transcode::png::encode(width, height, &rgba, true)
-            .map_err(std::io::Error::other)?;
+        let png_bytes =
+            transcode::png::encode(width, height, &rgba, true).map_err(std::io::Error::other)?;
         std::fs::write(path, png_bytes)
     }
 
@@ -466,7 +489,15 @@ pub mod png_io {
         let buf = paint(ops, width, height, Pixel(255, 255, 255, 255));
         let rgba = bgra_to_rgba(&buf);
         let (crop_x, crop_y, crop_w, crop_h) = clip.unwrap_or((0, 0, width as u32, height as u32));
-        let cropped = crop_rgba(&rgba, width as u32, height as u32, crop_x, crop_y, crop_w, crop_h)?;
+        let cropped = crop_rgba(
+            &rgba,
+            width as u32,
+            height as u32,
+            crop_x,
+            crop_y,
+            crop_w,
+            crop_h,
+        )?;
         match format {
             ScreenshotFormat::Png => transcode::png::encode(crop_w, crop_h, &cropped, false),
             ScreenshotFormat::Jpeg => {
@@ -479,7 +510,15 @@ pub mod png_io {
     /// pixels (a `clip` rect that runs past the rendered viewport) come back transparent-black
     /// rather than erroring — CDP callers expect a clip outside content to just be blank, not
     /// a protocol error, and webfold has no scroll-driven "beyond viewport" content to reveal.
-    fn crop_rgba(rgba: &[u8], src_w: u32, src_h: u32, x: i64, y: i64, w: u32, h: u32) -> Result<Vec<u8>, String> {
+    fn crop_rgba(
+        rgba: &[u8],
+        src_w: u32,
+        src_h: u32,
+        x: i64,
+        y: i64,
+        w: u32,
+        h: u32,
+    ) -> Result<Vec<u8>, String> {
         if w == 0 || h == 0 {
             return Err("screenshot: zero-size clip".to_string());
         }
@@ -512,14 +551,22 @@ pub mod png_io {
             let b2 = chunk.get(2).copied().unwrap_or(0) as usize;
             out.push(CHARS[b0 >> 2] as char);
             out.push(CHARS[((b0 & 3) << 4) | (b1 >> 4)] as char);
-            out.push(if chunk.len() > 1 { CHARS[((b1 & 0xF) << 2) | (b2 >> 6)] as char } else { '=' });
-            out.push(if chunk.len() > 2 { CHARS[b2 & 0x3F] as char } else { '=' });
+            out.push(if chunk.len() > 1 {
+                CHARS[((b1 & 0xF) << 2) | (b2 >> 6)] as char
+            } else {
+                '='
+            });
+            out.push(if chunk.len() > 2 {
+                CHARS[b2 & 0x3F] as char
+            } else {
+                '='
+            });
         }
         out
     }
 }
 #[cfg(feature = "native")]
-pub use png_io::{ops_to_png, ops_to_screenshot, base64_encode, ScreenshotFormat};
+pub use png_io::{base64_encode, ops_to_png, ops_to_screenshot, ScreenshotFormat};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Tests
@@ -583,14 +630,23 @@ mod tests {
         // Decode it back with transcode's own decoder — proves the bytes are a real PNG,
         // not just "some non-empty Vec<u8>", and that the background is opaque white (not
         // the transparent background `ops_to_png`'s a11y path uses).
-        let decoded = transcode::png::decode(&bytes).expect("transcode should decode its own output");
+        let decoded =
+            transcode::png::decode(&bytes).expect("transcode should decode its own output");
         assert_eq!(decoded.width, 20);
         assert_eq!(decoded.height, 20);
         let px_at = |x: usize, y: usize| {
             let i = (y * 20 + x) * 4;
-            (decoded.pixels[i], decoded.pixels[i + 1], decoded.pixels[i + 2])
+            (
+                decoded.pixels[i],
+                decoded.pixels[i + 1],
+                decoded.pixels[i + 2],
+            )
         };
-        assert_eq!(px_at(0, 0), (255, 255, 255), "background should be opaque white");
+        assert_eq!(
+            px_at(0, 0),
+            (255, 255, 255),
+            "background should be opaque white"
+        );
         assert_eq!(px_at(8, 8), (255, 0, 0), "the painted square should be red");
     }
 

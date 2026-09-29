@@ -30,9 +30,11 @@ check:
   <<: *cargo_cache
   before_script: *git_auth
   script:
-    - rustup component add clippy
-    - cargo build --release --locked
-    - cargo clippy --release -- -D warnings || true
+    - rustup component add clippy rustfmt
+    - cargo fmt --all -- --check
+    - cargo clippy --workspace --all-targets --locked -- -D warnings
+    - cargo test --workspace --locked
+    - ./tools/webfold/controls.sh
     # cross-compilation must keep working
     - rustup target add x86_64-pc-windows-gnu x86_64-unknown-linux-musl
     - cargo check --release --target x86_64-pc-windows-gnu

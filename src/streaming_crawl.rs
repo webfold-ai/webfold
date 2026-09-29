@@ -115,7 +115,7 @@ pub mod streaming {
 
             loop {
                 // Prioritise retry queue before new frontier items
-                let (url, depth, is_retry) = if let Some((url, retries)) = retry_queue.pop() {
+                let (url, depth, is_retry) = if let Some((url, _retries)) = retry_queue.pop() {
                     (url, 0, true)
                 } else {
                     match queue.pop() {
@@ -172,7 +172,7 @@ pub mod streaming {
                 // Fetch asynchronously
                 let tx_for_task = tx_clone.clone();
                 let metrics_for_task = metrics_clone.clone();
-                let seen_for_task = seen.clone();
+                let _seen_for_task = seen.clone();
                 let same_origin_only = config.same_origin_only;
                 let max_retries = config.max_retries;
 

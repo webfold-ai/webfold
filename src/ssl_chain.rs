@@ -164,11 +164,15 @@ fn parse_san_dns_names(extensions_seq_contents: &[u8]) -> Vec<String> {
 /// Parses the fields this module reports out of a DER-encoded X.509 certificate.
 fn parse_certificate(der: &[u8]) -> SslChainReport {
     let mut report = SslChainReport::default();
-    let Some((cert, _)) = read_tlv(der) else { return report };
+    let Some((cert, _)) = read_tlv(der) else {
+        return report;
+    };
     if cert.tag != TAG_SEQUENCE {
         return report;
     }
-    let Some(tbs) = children(cert.value).into_iter().next() else { return report };
+    let Some(tbs) = children(cert.value).into_iter().next() else {
+        return report;
+    };
     if tbs.tag != TAG_SEQUENCE {
         return report;
     }
@@ -180,11 +184,21 @@ fn parse_certificate(der: &[u8]) -> SslChainReport {
     if matches!(&next, Some(t) if t.tag == 0xA0) {
         next = fields.next();
     }
-    let Some(_serial_number) = next else { return report };
-    let Some(_signature_alg) = fields.next() else { return report };
-    let Some(issuer) = fields.next() else { return report };
-    let Some(validity) = fields.next() else { return report };
-    let Some(subject) = fields.next() else { return report };
+    let Some(_serial_number) = next else {
+        return report;
+    };
+    let Some(_signature_alg) = fields.next() else {
+        return report;
+    };
+    let Some(issuer) = fields.next() else {
+        return report;
+    };
+    let Some(validity) = fields.next() else {
+        return report;
+    };
+    let Some(subject) = fields.next() else {
+        return report;
+    };
 
     report.issuer_cn = parse_name_cn(issuer.value);
     report.subject_cn = parse_name_cn(subject.value);
@@ -242,8 +256,13 @@ mod handshake {
             now: UnixTime,
         ) -> Result<ServerCertVerified, rustls::Error> {
             *self.captured_leaf.lock().unwrap() = Some(end_entity.as_ref().to_vec());
-            self.inner
-                .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+            self.inner.verify_server_cert(
+                end_entity,
+                intermediates,
+                server_name,
+                ocsp_response,
+                now,
+            )
         }
 
         fn verify_tls12_signature(
@@ -307,20 +326,15 @@ mod handshake {
         let server_name = ServerName::try_from(host.to_string())
             .map_err(|e| format!("ssl_chain: invalid hostname {host:?}: {e}"))?;
 
-        let tcp = tokio::time::timeout(
-            Duration::from_secs(10),
-            TcpStream::connect((host, 443)),
-        )
-        .await
-        .map_err(|_| format!("ssl_chain: connect to {host}:443 timed out"))?
-        .map_err(|e| format!("ssl_chain: connect to {host}:443 failed: {e}"))?;
+        let tcp = tokio::time::timeout(Duration::from_secs(10), TcpStream::connect((host, 443)))
+            .await
+            .map_err(|_| format!("ssl_chain: connect to {host}:443 timed out"))?
+            .map_err(|e| format!("ssl_chain: connect to {host}:443 failed: {e}"))?;
 
-        let handshake_result = tokio::time::timeout(
-            Duration::from_secs(10),
-            connector.connect(server_name, tcp),
-        )
-        .await
-        .map_err(|_| format!("ssl_chain: handshake with {host} timed out"))?;
+        let handshake_result =
+            tokio::time::timeout(Duration::from_secs(10), connector.connect(server_name, tcp))
+                .await
+                .map_err(|_| format!("ssl_chain: handshake with {host} timed out"))?;
 
         let leaf = verifier.captured_leaf.lock().unwrap().clone();
         let Some(leaf_der) = leaf else {
@@ -390,7 +404,7 @@ mod tests {
         let extensions = tlv(0xA3, &tlv(TAG_SEQUENCE, &tlv(TAG_SEQUENCE, &san_extension)));
 
         let tbs_fields = [
-            tlv(0x02, &[0x01]), // serialNumber
+            tlv(0x02, &[0x01]),                     // serialNumber
             tlv(TAG_SEQUENCE, &tlv(0x06, &[0x2A])), // signature AlgorithmIdentifier (dummy OID)
             tlv(TAG_SEQUENCE, &issuer_name),
             tlv(TAG_SEQUENCE, &validity),
@@ -448,7 +462,10 @@ mod tests {
         let report = super::inspect("example.com")
             .await
             .expect("a real TLS handshake against example.com should succeed");
-        assert!(report.verified, "example.com's real cert should verify against system roots");
+        assert!(
+            report.verified,
+            "example.com's real cert should verify against system roots"
+        );
         assert!(report.verify_error.is_none());
         assert!(report.subject_cn.is_some() || !report.san_dns_names.is_empty());
         assert!(report.not_before.is_some());

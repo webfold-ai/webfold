@@ -1697,9 +1697,7 @@ fn dom_path_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> 
         // indexed-member chains are common in stealth-injection scripts. Render the
         // index with the same `dom_arg_scoped` rule so a quoted string, an identifier,
         // or a member access all reduce to one segment.
-        JsExpr::Index {
-            object, index, ..
-        } => {
+        JsExpr::Index { object, index, .. } => {
             let base = dom_path_scoped(object, scope)?;
             let idx = dom_arg_scoped(index, scope)?;
             Some(format!("{base}[{idx}]"))
