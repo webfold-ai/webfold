@@ -677,7 +677,14 @@ fn is_hidden_element(attrs: &[u8]) -> bool {
         return true;
     }
     let class = attr_val(attrs, b"class");
-    if class.contains("wm-ipp") || class.contains("wb-autocomplete-suggestions") {
+    let c = class.to_ascii_lowercase();
+    if c.contains("wm-ipp")
+        || c.contains("wb-autocomplete-suggestions")
+        || c.contains("advert")
+        || c.contains("ad-banner")
+        || c.contains("cookie-banner")
+        || c.contains("cookie-consent")
+    {
         return true;
     }
     let style = attr_val(attrs, b"style");
