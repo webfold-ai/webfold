@@ -167,11 +167,149 @@ impl Walk {
     }
 }
 
+#[derive(Debug, Clone)]
+struct HydrationPayload {
+    is_next_data: bool,
+    is_json_ld: bool,
+    json: String,
+}
+
+#[cfg(feature = "native")]
+fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk) {
+    for h in hydrations {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&h.json) {
+            if h.is_json_ld {
+                if let Some(headline) = val
+                    .get("headline")
+                    .or_else(|| val.get("name"))
+                    .and_then(serde_json::Value::as_str)
+                {
+                    w.flush();
+                    w.prefix = "# ".to_string();
+                    w.push_text(headline, false);
+                    w.flush();
+                }
+                if let Some(desc) = val.get("description").and_then(serde_json::Value::as_str) {
+                    w.flush();
+                    w.push_text(desc, false);
+                    w.flush();
+                }
+                if let Some(body) = val.get("articleBody").and_then(serde_json::Value::as_str) {
+                    w.flush();
+                    w.push_text(body, false);
+                    w.flush();
+                }
+            } else if h.is_next_data {
+                let props = val
+                    .get("props")
+                    .and_then(|p| p.get("pageProps"))
+                    .unwrap_or(&val);
+                extract_json_content_recursively(props, w, 0);
+            }
+        }
+    }
+}
+
+#[cfg(feature = "native")]
+fn extract_json_content_recursively(val: &serde_json::Value, w: &mut Walk, depth: usize) {
+    if depth > 6 {
+        return;
+    }
+    match val {
+        serde_json::Value::Object(map) => {
+            for key in ["title", "headline", "name"] {
+                if let Some(s) = map.get(key).and_then(serde_json::Value::as_str) {
+                    if !s.trim().is_empty() {
+                        w.flush();
+                        w.prefix = "# ".to_string();
+                        w.push_text(s, false);
+                        w.flush();
+                    }
+                }
+            }
+            for key in [
+                "content",
+                "articleBody",
+                "body",
+                "markdown",
+                "description",
+                "text",
+            ] {
+                if let Some(s) = map.get(key).and_then(serde_json::Value::as_str) {
+                    if !s.trim().is_empty() {
+                        w.flush();
+                        w.push_text(s, false);
+                        w.flush();
+                    }
+                }
+            }
+            for (k, v) in map {
+                if !matches!(
+                    k.as_str(),
+                    "title"
+                        | "headline"
+                        | "name"
+                        | "content"
+                        | "articleBody"
+                        | "body"
+                        | "markdown"
+                        | "description"
+                        | "text"
+                        | "__N_SSG"
+                        | "__N_SSP"
+                        | "page"
+                ) {
+                    extract_json_content_recursively(v, w, depth + 1);
+                }
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for v in arr {
+                extract_json_content_recursively(v, w, depth + 1);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[cfg(not(feature = "native"))]
+fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk) {
+    for h in hydrations {
+        if let Some(headline) = extract_simple_json_field(&h.json, "headline")
+            .or_else(|| extract_simple_json_field(&h.json, "title"))
+        {
+            w.flush();
+            w.prefix = "# ".to_string();
+            w.push_text(&headline, false);
+            w.flush();
+        }
+        if let Some(body) = extract_simple_json_field(&h.json, "articleBody")
+            .or_else(|| extract_simple_json_field(&h.json, "content"))
+            .or_else(|| extract_simple_json_field(&h.json, "description"))
+        {
+            w.flush();
+            w.push_text(&body, false);
+            w.flush();
+        }
+    }
+}
+
+#[cfg(not(feature = "native"))]
+fn extract_simple_json_field(json: &str, field: &str) -> Option<String> {
+    let needle = format!("\"{field}\":");
+    let pos = json.find(&needle)?;
+    let rem = &json[pos + needle.len()..];
+    let start = rem.find('"')? + 1;
+    let end = rem[start..].find('"')? + start;
+    Some(rem[start..end].replace("\\n", "\n").replace("\\\"", "\""))
+}
+
 /// **The one pass.** Walk the bytes; tags are byte-slices (no allocation); emit markdown blocks.
 pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
     let b = html.as_bytes();
     let n = b.len();
     let mut i = 0;
+    let mut hydrations: Vec<HydrationPayload> = Vec::new();
     let mut w = Walk {
         blocks: Vec::new(),
         cur: String::new(),
@@ -227,7 +365,23 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
                     } else {
                         b"</style"
                     };
-                    i = find_ci(b, i, end).map_or(n, |e| e);
+                    let end_pos = find_ci(b, i, end).map_or(n, |e| e);
+                    if eqi(tag, b"script") {
+                        let id = attr_val(attr_region, b"id");
+                        let typ = attr_val(attr_region, b"type");
+                        if id.eq_ignore_ascii_case("__NEXT_DATA__")
+                            || typ.eq_ignore_ascii_case("application/ld+json")
+                        {
+                            if let Ok(raw_json) = std::str::from_utf8(&b[i..end_pos]) {
+                                hydrations.push(HydrationPayload {
+                                    is_next_data: id.eq_ignore_ascii_case("__NEXT_DATA__"),
+                                    is_json_ld: typ.eq_ignore_ascii_case("application/ld+json"),
+                                    json: raw_json.trim().to_string(),
+                                });
+                            }
+                        }
+                    }
+                    i = end_pos;
                     continue;
                 }
                 handle_open(&mut w, tag, attr_region, base, self_close);
@@ -245,6 +399,14 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
         }
     }
     w.flush();
+    let word_count: usize = w
+        .blocks
+        .iter()
+        .map(|b| b.md.split_whitespace().count())
+        .sum();
+    if (w.blocks.is_empty() || word_count < 50) && !hydrations.is_empty() {
+        unpack_hydration_to_blocks(&hydrations, &mut w);
+    }
     w.blocks
 }
 
@@ -907,5 +1069,31 @@ mod tests {
         assert_eq!(resolve(base, "tel:+1234567890"), "tel:+1234567890");
         assert_eq!(resolve(base, "subpage"), "https://example.com/dir/subpage");
         assert_eq!(resolve(base, "/root"), "https://example.com/root");
+    }
+
+    #[test]
+    fn next_data_hydration_payload_unpacks_when_body_is_empty() {
+        let html = r#"<html><head>
+            <script id="__NEXT_DATA__" type="application/json">
+            {"props":{"pageProps":{"title":"Hydrated Post","content":"This content was extracted directly from Next.js hydration payload without executing React."}}}
+            </script>
+        </head><body><div id="__next"></div></body></html>"#;
+        let blocks = to_blocks(html, "https://example.com/");
+        let (md, _, _) = render(&blocks, None, 1);
+        assert!(md.contains("# Hydrated Post"));
+        assert!(md.contains("This content was extracted directly from Next.js hydration payload without executing React."));
+    }
+
+    #[test]
+    fn json_ld_hydration_payload_unpacks_when_body_is_empty() {
+        let html = r#"<html><head>
+            <script type="application/ld+json">
+            {"@context":"https://schema.org","@type":"NewsArticle","headline":"Breaking Tech News","articleBody":"Full story details unpacked from structured metadata."}
+            </script>
+        </head><body><div id="root"></div></body></html>"#;
+        let blocks = to_blocks(html, "https://example.com/");
+        let (md, _, _) = render(&blocks, None, 1);
+        assert!(md.contains("# Breaking Tech News"));
+        assert!(md.contains("Full story details unpacked from structured metadata."));
     }
 }
