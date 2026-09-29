@@ -78,3 +78,21 @@ pub fn is_safe_public_ipv4(o0: u8, o1: u8) -> bool {
 pub fn mix2_guard_active(a: u64, b: u64) -> bool {
     a != b
 }
+
+/// Bounded retry budget step: decrements remaining budget if positive,
+/// enforcing strict termination across network retry loops.
+#[inline]
+pub fn retry_step(remaining: u32) -> u32 {
+    if remaining > 0 {
+        remaining - 1
+    } else {
+        0
+    }
+}
+
+/// Dynamic escalation predicate (WA-3): determines whether a request must escalate
+/// from Tier 0 to Tier 1/2 because it is blocked or has thin content (< min_words).
+#[inline]
+pub fn must_escalate(is_blocked: bool, word_count: u32, min_words: u32) -> bool {
+    is_blocked || word_count < min_words
+}

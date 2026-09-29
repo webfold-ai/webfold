@@ -77,4 +77,28 @@ theorem mix2_guard_accepts_distinct (a b : Std.U64) (h : a ≠ b) :
   unfold mix2_guard_active
   simp [h]
 
+/-- Theorem 11: Bounded Retry Termination — Consuming budget when empty remains zero. -/
+theorem retry_step_zero :
+    retry_step 0#u32 = ok 0#u32 := by
+  unfold retry_step
+  simp
+
+/-- Theorem 12: Dynamic Escalation (WA-3) — Blocked responses unconditionally escalate. -/
+theorem escalate_when_blocked (w m : Std.U32) :
+    must_escalate true w m = ok true := by
+  unfold must_escalate
+  simp
+
+/-- Theorem 13: Dynamic Escalation (WA-3) — Thin content unconditionally escalates. -/
+theorem escalate_when_thin (w m : Std.U32) (h : w < m) :
+    must_escalate false w m = ok true := by
+  unfold must_escalate
+  simp [h]
+
+/-- Theorem 14: Dynamic Escalation (WA-3) — Unblocked content with sufficient density does not escalate. -/
+theorem no_escalate_when_clean_and_dense (w m : Std.U32) (h : ¬(w < m)) :
+    must_escalate false w m = ok false := by
+  unfold must_escalate
+  simp [h]
+
 end WebfoldProofs

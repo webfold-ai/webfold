@@ -20,6 +20,8 @@ echo "== running charon =="
     --start-from crate::to_lowercase_ascii \
     --start-from crate::is_safe_public_ipv4 \
     --start-from crate::mix2_guard_active \
+    --start-from crate::retry_step \
+    --start-from crate::must_escalate \
     -- \
     --crate-type lib \
     --crate-name "$CRATE" \
