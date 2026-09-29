@@ -11,3 +11,4 @@
 pub mod acquire;
 pub mod convert;
 pub mod host_api;
+pub mod structured_surface;
