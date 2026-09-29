@@ -842,12 +842,18 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
             // Skip script raw content; a real `<style>` element keeps its CSS text as
             // a text child so `css::collect_stylesheet` can find it (CSS is not HTML
             // markup, so entity-decoding does not apply to it).
-            if !close && !self_close && (tag_lower == "script" || tag_lower == "style") {
-                let end_tag = format!("</{}", tag_lower);
-                if let Some(e) = html[i..].to_lowercase().find(&end_tag) {
-                    let text = &html[i..i + e];
+            let is_script = tag_lower == "script";
+            let is_style = tag_lower == "style";
+            if !close && !self_close && (is_script || is_style) {
+                let end_pat = if is_script {
+                    b"</script" as &[u8]
+                } else {
+                    b"</style" as &[u8]
+                };
+                if let Some(e) = find_byte_range_ci(b, i, end_pat) {
+                    let text = &html[i..e];
                     if !text.trim().is_empty() {
-                        if tag_lower == "style" {
+                        if is_style {
                             let el_idx = doc.create_element("style");
                             parse_attributes(&mut doc, el_idx, attr_region);
                             if let Some(&parent_idx) = stack.last() {
@@ -865,7 +871,7 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                             }
                         }
                     }
-                    i += e;
+                    i = e;
                 }
                 continue;
             }
@@ -1008,6 +1014,17 @@ fn find_byte_range(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
     b[from..]
         .windows(pat.len())
         .position(|w| w == pat)
+        .map(|p| p + from)
+}
+
+#[inline]
+fn find_byte_range_ci(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
+    if pat.is_empty() || from + pat.len() > b.len() {
+        return None;
+    }
+    b[from..]
+        .windows(pat.len())
+        .position(|w| w.eq_ignore_ascii_case(pat))
         .map(|p| p + from)
 }
 

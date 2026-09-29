@@ -169,16 +169,17 @@ impl Engine {
             let _ = self.evaluate_once(page_id, script);
         }
 
-        // Return markdown content: serialize the mutated DOM if available so client-side
-        // DOM mutations (e.g. createElement, appendChild, textContent) flow into the extracted Markdown.
-        let rendered_html = self
-            .pages
-            .get(&page_id)
-            .and_then(|p| p.document.as_ref())
-            .map(crate::dom::Document::serialize_html)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(html);
-
+        // Serialize mutated DOM only if scripts ran; else reuse original HTML to bypass DOM walk.
+        let rendered_html = if !scripts.is_empty() {
+            self.pages
+                .get(&page_id)
+                .and_then(|p| p.document.as_ref())
+                .map(crate::dom::Document::serialize_html)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(html)
+        } else {
+            html
+        };
         let blocks = crate::to_blocks(&rendered_html, url);
         let (md, _, _) = crate::render(&blocks, None, 1);
         Ok(md)
