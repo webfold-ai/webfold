@@ -169,8 +169,17 @@ impl Engine {
             let _ = self.evaluate_once(page_id, script);
         }
 
-        // Return markdown content (reuse the existing rendering)
-        let blocks = crate::to_blocks(&html, url);
+        // Return markdown content: serialize the mutated DOM if available so client-side
+        // DOM mutations (e.g. createElement, appendChild, textContent) flow into the extracted Markdown.
+        let rendered_html = self
+            .pages
+            .get(&page_id)
+            .and_then(|p| p.document.as_ref())
+            .map(crate::dom::Document::serialize_html)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(html);
+
+        let blocks = crate::to_blocks(&rendered_html, url);
         let (md, _, _) = crate::render(&blocks, None, 1);
         Ok(md)
     }
@@ -2584,6 +2593,38 @@ mod tests {
                 .unwrap(),
             Value::Str("Body mount".to_string())
         );
+    }
+
+    #[test]
+    fn dynamic_script_dom_mutation_renders_into_markdown() {
+        let mut engine = Engine::new();
+        let id = engine.new_page("https://site.test/");
+        let html = r#"<html><body><div id="root"></div></body></html>"#;
+        engine.pages.get_mut(&id).unwrap().document =
+            Some(build_dom_tree(html, "https://site.test/"));
+
+        engine
+            .evaluate(
+                id,
+                r##"
+                var p = document.createElement("p");
+                p.textContent = "Hydrated dynamic content from algebraic engine";
+                document.querySelector("#root").appendChild(p);
+                "##,
+            )
+            .unwrap();
+
+        let page = engine.pages.get(&id).unwrap();
+        let rendered_html = page
+            .document
+            .as_ref()
+            .map(crate::dom::Document::serialize_html)
+            .unwrap();
+        assert!(rendered_html.contains("Hydrated dynamic content from algebraic engine"));
+
+        let blocks = crate::to_blocks(&rendered_html, "https://site.test/");
+        let (md, _, _) = crate::render(&blocks, None, 1);
+        assert!(md.contains("Hydrated dynamic content from algebraic engine"));
     }
 
     #[test]
