@@ -20,5 +20,13 @@ webfold = { git = "https://github.com/Ptyktos/webfold", rev = "8b164d61ada2642ac
 # webfold::fetch::native::NativeFetcher::fetch is async; our own acquire() and its
 # tests need an executor. Feature set mirrors webfold's own tokio needs.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util"] }
+# Pinned per AGENTS.md §8. Note: webfold (above) depends on superdocuments too, at
+# `tag = "v0.8.1"` (a different commit than this rev) — two separate superdocuments
+# crate instances end up in this build's graph. That is only a problem if a
+# superdocuments type crosses from one instance into the other; it does not here:
+# webfold::document::convert_bytes returns a plain String (std, not a foreign
+# type), and this crate's own superdocuments::graph usage is entirely ours. See
+# src/convert.rs's module doc for the full argument.
+superdocuments = { git = "https://github.com/Ptyktos/superdocuments", rev = "38ff1bedb05e5abc512f3aa63048ddde90b26799" }
 
 [dev-dependencies]

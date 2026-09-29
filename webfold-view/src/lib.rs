@@ -9,4 +9,5 @@
 //! (core primitives, parse/layout arena, the UT-seam) land at M1-M2.
 
 pub mod acquire;
+pub mod convert;
 pub mod host_api;
