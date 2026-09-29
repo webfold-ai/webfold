@@ -1,12 +1,12 @@
-//! webfold proxy — Caido-shaped intercepting forward proxy.
+//! webfold proxy — intercepting forward proxy.
 //!
-//! HashTrinity faces:
-//!   NB (Set)    = intercept rules (url pattern → block/pause)
-//!   B  (Map)    = exchange id → CapturedExchange
-//!   B/U (Accum) = traffic log (append-only chronological history)
-//!   4th (Graph) = exchange ↔ exchange relation (request chain)
+//! State representations:
+//!   Rule table   = intercept rules (url pattern → block/pause)
+//!   Exchange map = exchange id → CapturedExchange
+//!   Traffic log  = append-only chronological history
+//!   Relations    = exchange ↔ exchange relation (request chain)
 //!
-//! The request–response pair is the ONE unit of work (Caido's `/`).
+//! The request–response pair is the unit of work.
 
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut on exchange_map
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -17,7 +17,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §1. CAPTURED EXCHANGE — the one unit of work
+// §1. CAPTURED EXCHANGE — the unit of work
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
@@ -45,7 +45,7 @@ pub struct CapturedExchange {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §2. RULE — NB Set: url pattern → action
+// §2. RULE — url pattern → action
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
@@ -57,7 +57,7 @@ pub struct ProxyRule {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §3. PROXY — the intercepting forward proxy (B Map + B/U Accum)
+// §3. PROXY — the intercepting forward proxy
 // ─────────────────────────────────────────────────────────────────────────────
 
 pub struct Proxy {

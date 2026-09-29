@@ -7,7 +7,7 @@
 //! HashTrinity faces:
 //!   NB (Set)     = reserved keywords (presence check for identifier disambiguation)
 //!   B  (Map)     = scope: name → de Bruijn index (replace on entry)
-//!   B/U (Accum)  = JS expression sequence → combinator composition chain
+//!   Stream buffer                = JS expression sequence → combinator composition chain
 //!   4th (Graph)  = AST adjacency (parent/child in parsing), consumed by lift
 
 use crate::substrate::{PrimOp, Term};

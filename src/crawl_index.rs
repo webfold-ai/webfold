@@ -1,7 +1,7 @@
 //! webfold crawl index — a local web graph built on webfold's own browser.
 //!
 //! The web is a primitive: nodes are pages, edges are links (HashTrinity's 4th face).
-//! The crawl certifies the graph once (streaming law); search is an O(1) B/U collapse
+//! The crawl indexes the graph once; search is an O(1) keyword index lookup
 //! over the index, never a cold upstream re-scan.
 
 use crate::fetch::{FetchBackend, FetchOptions};
@@ -16,7 +16,7 @@ pub struct PageNode {
     pub url: String,
     pub title: String,
     pub markdown: String,
-    /// Term frequencies — the B/U accumulator face (merge_BU = +).
+    /// Term frequencies — frequency counter table.
     pub term_freq: hashtrinity::Table<String, u32>,
     /// Total terms in the page — the undifferentiated drag U.
     pub total_terms: u64,
@@ -224,7 +224,7 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
         entries
     }
 
-    /// Search the local index for `query`, returning the top `n` results by B/U score.
+    /// Search the local index for `query`, returning the top `n` results by relevance score.
     pub fn search(&self, query: &str, n: usize) -> Vec<SearchResult> {
         let qterms: Vec<String> = tokenize(query).collect();
         if qterms.is_empty() {
@@ -244,7 +244,7 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
             if matches == 0 {
                 continue;
             }
-            // B/U score = boundary matches over total terms (the bulk ratio).
+            // Relevance score = boundary matches over total terms.
             // Add a small prior so very short pages don't dominate.
             let b = matches as f64;
             let u = (page.total_terms as f64).max(1.0);

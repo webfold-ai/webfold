@@ -1,14 +1,14 @@
 //! webfold engine — the headless browser engine: page = substrate + lift + fold + syscall.
 //!
 //! One page = one `System` (substrate) + its DOM tree. The JS that runs on the page
-//! goes through: `universalLift(js)` → `Term` → SpectralFold (cone collapse) →
+//! goes through: `universalLift(js)` → `Term` → constant folding / structural reduction →
 //! residual evaluates on the substrate. No V8, no wasmtime, no interpreter loop.
 //!
-//! HashTrinity faces:
-//!   NB (Set)     = blocked origins, stealth flags, page tags
-//!   B  (Map)     = page id → Page, origin → substrate, syscall handlers
-//!   B/U (Accum)  = the effect log (all cross-substrate contacts)
-//!   4th (Graph)  = inter-page contact graph
+//! Data structures:
+//!   Presence set / HashSet     = blocked origins, stealth flags, page tags
+//!   Key-value map / Table      = page id → Page, origin → substrate, syscall handlers
+//!   Append-only accumulator    = the effect log (cross-boundary contacts)
+//!   Contact graph              = inter-page contact graph
 
 use crate::fold::spectral_fold;
 use crate::headless::{build_dom_tree, fetch_with_stealth_meta_async};
@@ -28,9 +28,9 @@ use tokio::time::{sleep, Duration};
 /// The headless browser engine. Owns all substrates (pages) and the syscall table
 /// that mediates cross-substrate contact.
 pub struct Engine {
-    /// B Map: page id → Page
+    /// Page id → Page map
     pages: HashMap<u64, Page>, // LOOP-EXEMPT: get_mut/remove
-    /// The syscall table (the one cut between substrates)
+    /// The syscall table (mediates cross-context calls)
     pub syscalls: SyscallTable,
     /// Next page id
     next_id: u64,
@@ -450,7 +450,7 @@ impl Engine {
         doc.document_element.map(|root| doc.inner_text(root))
     }
 
-    /// Get the console output of a page (B/U Accum — append-only).
+    /// Get the console output of a page (append-only log).
     pub fn console(&self, page_id: u64) -> Option<&[String]> {
         self.pages
             .get(&page_id)
@@ -462,7 +462,7 @@ impl Engine {
         self.pages.get(&page_id)?.cone_stats.as_ref()
     }
 
-    /// Block an origin at the engine level (NB Set).
+    /// Block an origin at the engine level (presence set).
     pub fn block_origin(&mut self, origin: &str) {
         self.syscalls.block_origin(origin);
     }
@@ -516,7 +516,7 @@ impl Engine {
         Ok(result)
     }
 
-    /// The effect log from the syscall table (B/U Accum).
+    /// The effect log from the syscall table (append-only log).
     pub fn effect_log(&mut self) -> Vec<crate::syscall::SyscallEffect> {
         self.syscalls.drain_effects()
     }
@@ -1767,7 +1767,7 @@ fn eval_arrow_value(
     e: &JsExpr,
 ) -> Result<Value, String> {
     match e {
-        // NB: Object/Array literals stay the Str/`[N]` lift-stub here. Promoting them to real
+        // Note: Object/Array literals stay the Str/`[N]` lift-stub here. Promoting them to real
         // Record/List values IS the universal direction, but it unmasks that page.content()'s
         // block mis-parses (`new`/`if`/`+=`) into a stray object — the real fix is parser
         // robustness + the resolve→callback layer (injected.eval+closure), landed together.
@@ -2197,9 +2197,8 @@ impl CrawlEngine {
         }
     }
 
-    /// Crawl a list of URLs, folding the template (B/U Accum) and returning
-    /// content-delta per page (the streaming law: template certified once,
-    /// each page O(Δ)).
+    /// Crawl a list of URLs, aggregating recurring boilerplate into a shared template
+    /// and returning content-delta per page.
     pub fn run(&mut self, urls: &[String]) -> Vec<(String, String)> {
         let mut results = Vec::new();
 

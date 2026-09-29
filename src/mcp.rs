@@ -24,7 +24,7 @@
 //! |---|---|
 //! | `seo_analyze` | Fetch a URL, return structured SEO analysis |
 //! | `scrape_page` | Fetch a URL, return clean markdown |
-//! | `search_crawl` | Search the crawl index with a B/U (being/null) score |
+//! | `search_crawl` | Search the crawl index with a term-frequency relevance score |
 //! | `crawl_status` | Get current crawl state (active/idle, pages, failures) |
 //! | `crawl_start` | Start a streaming crawl; returns immediately, events stream via notifications |
 //! | `crawl_cancel` | Cancel the active crawl |
@@ -356,7 +356,7 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "search_crawl",
-        description: "Search the crawl index using a B/U (being/null) relevance score: query-term boundary matches normalised by the log of page length. Returns ranked results with scores.",
+        description: "Search the crawl index using a term-frequency relevance score: query-term boundary matches normalised by the log of page length. Returns ranked results with scores.",
         input_schema: r#"{"type":"object","properties":{"query":{"type":"string","description":"The search query"},"limit":{"type":"number","description":"Max results to return (default 10)"}},"required":["query"]}"#,
     },
     ToolDef {
@@ -655,7 +655,7 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use transcode::doc::html::{render, to_blocks};
+            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
             let analysis = seo::analyze(url, url, &md, &html);
@@ -679,7 +679,7 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use transcode::doc::html::{render, to_blocks};
+            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
 
@@ -888,7 +888,7 @@ fn handle_tool(
                                         backend_for_index.fetch(event_url, &opts).await
                                     {
                                         let html = String::from_utf8_lossy(&resp.body).into_owned();
-                                        use transcode::doc::html::{render, to_blocks};
+                                        use crate::html_extract::{render, to_blocks};
                                         let blocks = to_blocks(&html, event_url);
                                         let (md, _, _) = render(&blocks, None, 1);
 
@@ -1093,7 +1093,7 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use transcode::doc::html::{render, to_blocks};
+            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
 
@@ -1135,7 +1135,7 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use transcode::doc::html::{render, to_blocks};
+            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
 
@@ -1516,7 +1516,7 @@ fn handle_tool(
                     .block_on(backend.fetch(url, &opts))
                     .map_err(|e| e.to_string())?;
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
-                use transcode::doc::html::{render, to_blocks};
+                use crate::html_extract::{render, to_blocks};
                 let blocks = to_blocks(&html, url);
                 let (md, _, _) = render(&blocks, None, 1);
                 md
@@ -1621,7 +1621,7 @@ fn handle_tool(
                 .block_on(backend.fetch(url, &opts))
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
-            use transcode::doc::html::{render, to_blocks};
+            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
             let a = seo::analyze(url, url, &md, &html);
@@ -1684,7 +1684,7 @@ fn handle_tool(
                     continue;
                 };
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
-                use transcode::doc::html::{render, to_blocks};
+                use crate::html_extract::{render, to_blocks};
                 let blocks = to_blocks(&html, &u);
                 let (md, _, _) = render(&blocks, None, 1);
                 let a = seo::analyze(&u, &u, &md, &html);
@@ -1834,7 +1834,7 @@ fn handle_tool(
             let Some(active) = state.active.as_mut() else {
                 return Err("no active crawl to pause".into());
             };
-            // Snapshot the resumable identity: the seed URL and progress so far. The fetched
+            // Snapshot the resumable identity: the starting URL and progress so far. The fetched
             // pages persist in the CrawlIndex, so a resume re-crawls and the index skips them.
             let snapshot = format!(
                 "{{\"url\":\"{}\",\"pages_fetched\":{}}}",
@@ -1870,7 +1870,7 @@ fn handle_tool(
                 .ok_or("snapshot missing url")?
                 .replace("\\\"", "\"")
                 .replace("\\\\", "\\");
-            // Resume by restarting the crawl on the seed; the persistent CrawlIndex dedups the
+            // Resume by restarting the crawl on the starting URL; the persistent CrawlIndex dedups the
             // pages already fetched before the pause, so it continues from where it left off.
             let resume_args = JsonValue::Object(vec![
                 ("url".to_string(), JsonValue::String(url)),

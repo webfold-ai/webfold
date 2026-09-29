@@ -1,27 +1,24 @@
-//! webfold substrate — the one applicative: `System<T>` over the carrier.
+//! webfold substrate — combinator evaluation engine: `System` over execution state.
 //!
-//! `x = B/U` made runtime: the Term algebra (UniversalEncoding.lean) reduced under a substrate's
-//! applicative. The substrate IS the runtime — K reduces as the carrier's identity, S routes the
-//! topology, App is the only composition. There is no interpreter loop: the combinator tree IS the
-//! program (`fromTerm(metal)`).
+//! Evaluates combinator terms (SKI / Iota calculus) with variable bindings and linear memory.
+//! K reduces as constant projection, S routes arguments, and App represents function application.
 //!
-//! HashTrinity faces:
-//!   NB (Set)     = stack (presence-only locals, idempotent push/pop)
-//!   B  (Map)     = linear memory (byte array, replace-on-write)
-//!   B/U (Accum)  = call frames (append-only frame chain, the "/" of execution)
-//!   4th (Graph)  = combinator graph adjacency (parent/child in `App`), never walked
-
+//! Core data structure roles:
+//!   Presence set / Stack        = value stack (scoped locals)
+//!   Key-value map / Table       = linear memory (byte array, indexed lookup/write)
+//!   Append-only accumulator/Log = call frames and execution traces
+//!   Graph adjacency             = combinator expression tree
+//!
 // ─────────────────────────────────────────────────────────────────────────────
-// §1. THE TERM — the one combinator tree (UniversalEncoding.lean, Comb AST)
+// §1. THE TERM — combinator abstract syntax tree
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// The one combinator tree. Five constructors, same as `Comb` in the proofs:
-/// `{Var, K, S, I, Iota, App}`. Every program, every expression, every opcode
-/// is an instance of this tree.
+/// The combinator tree representation.
+/// Constructors: `{Var, K, S, I, Iota, App, Num, Str, Prim}`.
 ///
-/// The SKI/Iota basis is emergent (`BulkInevitability`): any bulk algebra forces
-/// K, S, ι. K = `λab.a` (projection), S = `λabc.ac(bc)` (routing),
-/// I = SKK = λa.a (identity), Iota = λf.fSK (the universal combinator).
+/// The SKI/Iota combinator basis:
+/// K = `λab.a` (constant projection), S = `λabc.ac(bc)` (substitution),
+/// I = SKK = λa.a (identity), Iota = λf.fSK (universal combinator).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Term {
     Var(usize),                // de Bruijn index
@@ -35,8 +32,7 @@ pub enum Term {
     Prim(PrimOp),              // primitive operations — the syscall bridge
 }
 
-/// Primitive operations that substrate `apply` knows. These are the twelve ops
-/// of the metal (`MetalNative.isa_is_twelve_depth_two`): one trinity + three sub-trinities.
+/// Primitive operations supported by the substrate evaluation engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PrimOp {
     // Arithmetic (DiscreteArithmetic — O(1) via Z/2ⁿ)
@@ -142,22 +138,21 @@ impl Memory {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §3. THE SYSTEM — one substrate owns one carrier
+// §3. THE SYSTEM — execution context
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// One substrate = one WASM instance = one page/tab. Owns linear memory, a value
-/// stack (NB Set — presence/locals), and call frames (B/U Accum).
+/// One substrate execution context (e.g. per-page/tab or sandbox). Owns linear memory,
+/// value stack (scoped locals), and variable bindings.
 ///
-/// The substrate IS the applicative: `System::apply(term)` reduces the Term to
-/// a Value by applying it under the carrier's semantics.
+/// `System::apply(term)` reduces a Term to a Value by evaluating it in this execution context.
 pub struct System {
-    /// Linear memory (B Map — byte array)
+    /// Linear memory (byte array)
     pub memory: Memory,
-    /// Value stack for evaluation (NB Set — scoped locals)
+    /// Value stack for evaluation (scoped locals)
     stack: Vec<Value>,
-    /// Local variable bindings (B Map — de Bruijn index → Value)
+    /// Local variable bindings (index → Value)
     locals: Vec<Value>,
-    /// Origin for CORS/friction checks (set at page load)
+    /// Origin for CORS checks (set at page load)
     pub origin: String,
     /// Console output buffer
     pub console: Vec<String>,
@@ -174,7 +169,7 @@ impl System {
         }
     }
 
-    /// Push a value onto the stack (NB Set — presence, idempotent for the frame).
+    /// Push a value onto the stack.
     pub fn push(&mut self, v: Value) {
         self.stack.push(v);
     }
@@ -189,7 +184,7 @@ impl System {
         self.stack.last()
     }
 
-    /// Bind a local (B Map — replace on write).
+    /// Bind a local variable by index.
     pub fn bind(&mut self, idx: usize, v: Value) {
         if idx >= self.locals.len() {
             self.locals.resize(idx + 1, Value::Null);
@@ -197,7 +192,7 @@ impl System {
         self.locals[idx] = v;
     }
 
-    /// Get a local (B Map — read).
+    /// Get a local variable by index.
     pub fn get_local(&self, idx: usize) -> Option<&Value> {
         self.locals.get(idx)
     }
@@ -208,7 +203,7 @@ impl System {
         self.locals.len()
     }
 
-    /// Enter a new scope: push current locals frame (B/U Accum).
+    /// Enter a new scope: push frame marker on the locals stack.
     pub fn enter_scope(&mut self) -> usize {
         let depth = self.locals.len();
         self.locals.push(Value::Null); // scope marker
