@@ -33,31 +33,70 @@ pub fn insert_with<K: hashtrinity::Coord + Eq, V>(
 }
 
 /// Chrome subtrees dropped wholesale — never content.
-/// Uses idempotent presence set filtering — once tagged in the drop set, never treated as content.
-/// These are the static boilerplate tags: script/style/nav/header/footer/aside/form/iframe.
-/// Boilerplate tags are filtered out early during traversal.
-#[inline]
-fn is_drop_subtree(tag: &[u8]) -> bool {
-    matches!(
-        tag,
-        b"script"
-            | b"style"
-            | b"noscript"
-            | b"svg"
-            | b"head"
-            | b"nav"
-            | b"header"
-            | b"footer"
-            | b"aside"
-            | b"form"
-            | b"button"
-            | b"iframe"
-            | b"template"
-            | b"dialog"
-            | b"select"
-            | b"option"
-            | b"figure"
-    )
+/// Uses a tag stack so mismatched closing tags (e.g. `</header>` inside `<nav>`) cannot
+/// prematurely exit drop containment and leak script/nav markup into extracted content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropTag {
+    Script,
+    Style,
+    Noscript,
+    Svg,
+    Head,
+    Nav,
+    Header,
+    Footer,
+    Aside,
+    Form,
+    Button,
+    Iframe,
+    Template,
+    Dialog,
+    Select,
+    Option,
+    Figure,
+}
+
+impl DropTag {
+    #[inline]
+    pub fn from_tag(tag: &[u8]) -> Option<Self> {
+        if eqi(tag, b"script") {
+            Some(Self::Script)
+        } else if eqi(tag, b"style") {
+            Some(Self::Style)
+        } else if eqi(tag, b"noscript") {
+            Some(Self::Noscript)
+        } else if eqi(tag, b"svg") {
+            Some(Self::Svg)
+        } else if eqi(tag, b"head") {
+            Some(Self::Head)
+        } else if eqi(tag, b"nav") {
+            Some(Self::Nav)
+        } else if eqi(tag, b"header") {
+            Some(Self::Header)
+        } else if eqi(tag, b"footer") {
+            Some(Self::Footer)
+        } else if eqi(tag, b"aside") {
+            Some(Self::Aside)
+        } else if eqi(tag, b"form") {
+            Some(Self::Form)
+        } else if eqi(tag, b"button") {
+            Some(Self::Button)
+        } else if eqi(tag, b"iframe") {
+            Some(Self::Iframe)
+        } else if eqi(tag, b"template") {
+            Some(Self::Template)
+        } else if eqi(tag, b"dialog") {
+            Some(Self::Dialog)
+        } else if eqi(tag, b"select") {
+            Some(Self::Select)
+        } else if eqi(tag, b"option") {
+            Some(Self::Option)
+        } else if eqi(tag, b"figure") {
+            Some(Self::Figure)
+        } else {
+            None
+        }
+    }
 }
 
 #[inline]
@@ -74,9 +113,9 @@ struct Walk {
     blocks: Vec<Block>,
     cur: String, // current inline buffer (the only per-block alloc beyond output)
     cur_links: Vec<String>,
-    prefix: String,  // pending block prefix (#, -, > …)
-    drop_depth: i32, // inside a chrome subtree
-    pre_depth: i32,  // inside <pre> (verbatim)
+    prefix: String,           // pending block prefix (#, -, > …)
+    drop_stack: Vec<DropTag>, // containment stack: cannot be fooled by mismatched closing tags
+    pre_depth: i32,           // inside <pre> (verbatim)
     list_depth: usize,
     ordered: Vec<bool>,
     emph: Vec<u8>, // emphasis stack: 1 = *, 2 = **
@@ -85,6 +124,11 @@ struct Walk {
 }
 
 impl Walk {
+    #[inline]
+    fn is_dropping(&self) -> bool {
+        !self.drop_stack.is_empty()
+    }
+
     fn flush(&mut self) {
         let body = self.cur.trim();
         if !body.is_empty() {
@@ -134,7 +178,7 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
         cur: String::new(),
         cur_links: Vec::new(),
         prefix: String::new(),
-        drop_depth: 0,
+        drop_stack: Vec::new(),
         pre_depth: 0,
         list_depth: 0,
         ordered: Vec::new(),
@@ -194,7 +238,7 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
             while i < n && b[i] != b'<' {
                 i += 1;
             }
-            if w.drop_depth == 0 {
+            if !w.is_dropping() {
                 let raw = &html[s..i];
                 let decoded = decode_entities(raw);
                 w.push_text(&decoded, w.pre_depth > 0);
@@ -206,16 +250,13 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
 }
 
 fn handle_open(w: &mut Walk, tag: &[u8], attrs: &[u8], base: &str, self_close: bool) {
-    if w.drop_depth > 0 {
-        if is_drop_subtree(tag) && !self_close {
-            w.drop_depth += 1;
+    if let Some(drop_tag) = DropTag::from_tag(tag) {
+        if !self_close {
+            w.drop_stack.push(drop_tag);
         }
         return;
     }
-    if is_drop_subtree(tag) {
-        if !self_close {
-            w.drop_depth = 1;
-        }
+    if w.is_dropping() {
         return;
     }
     if let Some(lvl) = heading_level(tag) {
@@ -305,10 +346,13 @@ fn handle_open(w: &mut Walk, tag: &[u8], attrs: &[u8], base: &str, self_close: b
 }
 
 fn handle_close(w: &mut Walk, tag: &[u8]) {
-    if w.drop_depth > 0 {
-        if is_drop_subtree(tag) {
-            w.drop_depth -= 1;
+    if let Some(drop_tag) = DropTag::from_tag(tag) {
+        if let Some(pos) = w.drop_stack.iter().rposition(|&t| t == drop_tag) {
+            w.drop_stack.truncate(pos);
         }
+        return;
+    }
+    if w.is_dropping() {
         return;
     }
     if heading_level(tag).is_some() {
@@ -503,11 +547,23 @@ fn decode_entities(s: &str) -> String {
 
 /// Resolve a possibly-relative URL against a base.
 pub fn resolve(base: &str, href: &str) -> String {
-    if href.is_empty() || href.starts_with("javascript:") || href.starts_with('#') {
-        return href.to_string();
+    let trimmed = href.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return trimmed.to_string();
     }
-    if href.starts_with("http://") || href.starts_with("https://") || href.starts_with("//") {
-        return href.to_string();
+    // Filter non-web and dangerous schemes so they never become relative HTTP paths
+    if trimmed.starts_with("javascript:")
+        || trimmed.starts_with("data:")
+        || trimmed.starts_with("blob:")
+        || trimmed.starts_with("vbscript:")
+        || trimmed.starts_with("file:")
+        || trimmed.starts_with("mailto:")
+        || trimmed.starts_with("tel:")
+    {
+        return trimmed.to_string();
+    }
+    if trimmed.starts_with("http://") || trimmed.starts_with("https://") || trimmed.starts_with("//") {
+        return trimmed.to_string();
     }
     let scheme_end = base.find("://").map(|p| p + 3).unwrap_or(0);
     let host_end = base[scheme_end..]
@@ -515,14 +571,14 @@ pub fn resolve(base: &str, href: &str) -> String {
         .map(|p| scheme_end + p)
         .unwrap_or(base.len());
     let origin = &base[..host_end];
-    if let Some(rest) = href.strip_prefix('/') {
+    if let Some(rest) = trimmed.strip_prefix('/') {
         format!("{origin}/{rest}")
     } else {
         let dir_end = base
             .rfind('/')
             .filter(|&p| p > host_end)
             .unwrap_or(base.len());
-        format!("{}/{href}", &base[..dir_end])
+        format!("{}/{trimmed}", &base[..dir_end])
     }
 }
 
@@ -782,5 +838,26 @@ mod tests {
         let md = "First sentence. Second sentence. Third sentence.";
         let chunks = chunk_markdown(md, 16);
         assert_eq!(chunks.chunk(0).unwrap().as_str(md), "First sentence.");
+    }
+
+    #[test]
+    fn mismatched_drop_close_tags_do_not_leak_subtrees() {
+        let html = "<nav><div></header>This is inside nav and must not leak!</div></nav><p>Real Content</p>";
+        let blocks = to_blocks(html, "https://example.com/");
+        let (md, _, _) = render(&blocks, None, 1);
+        assert!(!md.contains("must not leak"), "Mismatched close tag leaked nav content!");
+        assert!(md.contains("Real Content"), "Real content was lost!");
+    }
+
+    #[test]
+    fn resolve_preserves_dangerous_and_non_http_schemes() {
+        let base = "https://example.com/dir/page";
+        assert_eq!(resolve(base, "data:text/html;base64,AAA"), "data:text/html;base64,AAA");
+        assert_eq!(resolve(base, "javascript:alert(1)"), "javascript:alert(1)");
+        assert_eq!(resolve(base, "blob:https://example.com/uuid"), "blob:https://example.com/uuid");
+        assert_eq!(resolve(base, "mailto:test@example.com"), "mailto:test@example.com");
+        assert_eq!(resolve(base, "tel:+1234567890"), "tel:+1234567890");
+        assert_eq!(resolve(base, "subpage"), "https://example.com/dir/subpage");
+        assert_eq!(resolve(base, "/root"), "https://example.com/root");
     }
 }
