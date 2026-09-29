@@ -1,4 +1,4 @@
-# PLAN.md — Project ego
+# PLAN.md — Project webfold-view
 
 This plan defines milestone profiles M0 through M3. Each milestone lists
 tasks. Each task touches at most 3 files, per `AGENTS.md` §2 (Planning
@@ -12,7 +12,7 @@ Status: planning only. No task below has started implementation.
 
 ## Milestone M0 — Host-embeddable shell + structured surface
 
-**Goal:** a host application can link `ego`, open a document acquired via
+**Goal:** a host application can link `webfold-view`, open a document acquired via
 existing `webfold`/`superdocuments` code paths, and read a structured,
 a11y-relevant DOM surface. No new render/layout engine yet — M0 wires
 existing acquisition and conversion into an embeddable shell and measures
@@ -20,10 +20,10 @@ its footprint.
 
 | Task | Files (≤3) | Gate command | Negative mutation control |
 |---|---|---|---|
-| M0.1 Host-embedding API skeleton (L4 open/close) | `src/lib.rs`, `src/host_api.rs`, `Cargo.toml` | `cargo test -p ego host_api::` | Mutate `open()` to skip validating the acquired-document handle; test asserting handle-validity MUST go RED. |
-| M0.2 Acquisition wiring (L3 → `webfold`) | `src/acquire.rs`, `Cargo.toml` | `cargo test -p ego acquire::` | Mutate the pinned `webfold` revision check to accept any revision; a test pinning a known-bad revision MUST go RED. |
-| M0.3 Conversion wiring (L3 → `superdocuments`) | `src/convert.rs`, `Cargo.toml` | `cargo test -p ego convert::` | Mutate the `DocumentGraph` provenance passthrough to drop source labels; a provenance-preservation test MUST go RED. |
-| M0.4 Structured DOM surface (read/query) | `src/structured_surface.rs` | `cargo test -p ego structured_surface::` | Mutate node-query to ignore the requested selector and return the root; a selector-specificity test MUST go RED. |
+| M0.1 Host-embedding API skeleton (L4 open/close) | `src/lib.rs`, `src/host_api.rs`, `Cargo.toml` | `cargo test -p webfold-view host_api::` | Mutate `open()` to skip validating the acquired-document handle; test asserting handle-validity MUST go RED. |
+| M0.2 Acquisition wiring (L3 → `webfold`) | `src/acquire.rs`, `Cargo.toml` | `cargo test -p webfold-view acquire::` | Mutate the pinned `webfold` revision check to accept any revision; a test pinning a known-bad revision MUST go RED. |
+| M0.3 Conversion wiring (L3 → `superdocuments`) | `src/convert.rs`, `Cargo.toml` | `cargo test -p webfold-view convert::` | Mutate the `DocumentGraph` provenance passthrough to drop source labels; a provenance-preservation test MUST go RED. |
+| M0.4 Structured DOM surface (read/query) | `src/structured_surface.rs` | `cargo test -p webfold-view structured_surface::` | Mutate node-query to ignore the requested selector and return the root; a selector-specificity test MUST go RED. |
 | M0.5 Cold-start + RSS measurement harness | `bench/m0_footprint.rs`, `bench/README.md` | `cargo run --release --bin m0_footprint -- --report` | Mutate the RSS sampler to read `/proc/self/status` once at process start instead of after load; a before/after-load delta test MUST go RED. |
 
 **Arc Block template for this milestone:**
@@ -33,7 +33,7 @@ SCOPE:      src/host_api.rs — open()/close() lifecycle, completes when a
             host process can open and close a document without a leak
 REGISTER:   host-api; excludes render, excludes layout
 REFERENCE:  /home/ctown/projects/webfold/src/headless.rs (public API only)
-GATE:       cargo test -p ego host_api:: (cwd repo root), observed RED:
+GATE:       cargo test -p webfold-view host_api:: (cwd repo root), observed RED:
             "assertion failed: handle.is_valid()", budget 30s
 GRADE:      tested — 4/4 pass after fix, 0/4 before
 ```
@@ -84,11 +84,11 @@ starts implementation before its M1 model has 0 axioms and 0 sorries.
 
 | Task | Files (≤3) | Gate command | Negative mutation control |
 |---|---|---|---|
-| M2.1 L0 primitives on `apeiron`/`hashtrinity` | `src/l0_primitives.rs`, `Cargo.toml` | `cargo test -p ego l0_primitives::` | Mutate the hash-table lookup to ignore key collisions; a collision test MUST go RED. |
-| M2.2 L1 tokenizer (Charon+Aeneas-verified) | `src/l1_tokenizer.rs`, `proof/extract_tokenizer.rs` | `cargo test -p ego l1_tokenizer:: && (cd proof && lake build)` | Mutate the stack-depth guard from 64 to unbounded; both the Rust bounds test and the Lean-extracted proof obligation MUST go RED. |
-| M2.3 L1 arena allocator | `src/l1_arena.rs` | `cargo test -p ego l1_arena::` | Mutate the arena to allow allocation past its declared bound; a bounds-overflow test MUST go RED. |
-| M2.4 L1 layout fold (Charon+Aeneas-verified) | `src/l1_layout.rs`, `proof/extract_layout.rs` | `cargo test -p ego l1_layout:: && (cd proof && lake build)` | Mutate the fold to be order-dependent; a commutativity test MUST go RED. |
-| M2.5 L2 UT-seam client (contract-only, no UT internals) | `src/l2_ut_seam.rs` | `cargo test -p ego l2_ut_seam::` | Mutate the seam client to swallow UT-seam errors instead of propagating them; an error-propagation test MUST go RED. |
+| M2.1 L0 primitives on `apeiron`/`hashtrinity` | `src/l0_primitives.rs`, `Cargo.toml` | `cargo test -p webfold-view l0_primitives::` | Mutate the hash-table lookup to ignore key collisions; a collision test MUST go RED. |
+| M2.2 L1 tokenizer (Charon+Aeneas-verified) | `src/l1_tokenizer.rs`, `proof/extract_tokenizer.rs` | `cargo test -p webfold-view l1_tokenizer:: && (cd proof && lake build)` | Mutate the stack-depth guard from 64 to unbounded; both the Rust bounds test and the Lean-extracted proof obligation MUST go RED. |
+| M2.3 L1 arena allocator | `src/l1_arena.rs` | `cargo test -p webfold-view l1_arena::` | Mutate the arena to allow allocation past its declared bound; a bounds-overflow test MUST go RED. |
+| M2.4 L1 layout fold (Charon+Aeneas-verified) | `src/l1_layout.rs`, `proof/extract_layout.rs` | `cargo test -p webfold-view l1_layout:: && (cd proof && lake build)` | Mutate the fold to be order-dependent; a commutativity test MUST go RED. |
+| M2.5 L2 UT-seam client (contract-only, no UT internals) | `src/l2_ut_seam.rs` | `cargo test -p webfold-view l2_ut_seam::` | Mutate the seam client to swallow UT-seam errors instead of propagating them; an error-propagation test MUST go RED. |
 
 **Arc Block template for this milestone:**
 
@@ -97,7 +97,7 @@ SCOPE:      src/l1_tokenizer.rs — streaming tokenizer, completes when it
             matches proof/EgoArena.lean's D<=64 bound on the real build path
 REGISTER:   parser; excludes layout, excludes L2
 REFERENCE:  proof/EgoArena.lean (this repo, M1)
-GATE:       cargo test -p ego l1_tokenizer:: (cwd repo root), observed RED:
+GATE:       cargo test -p webfold-view l1_tokenizer:: (cwd repo root), observed RED:
             "stack depth 65 exceeds bound 64", budget 60s
 GRADE:      tested — 12/12 pass; measured — 5MB fixture in 28ms release,
             named hardware TBD at M2 kickoff
@@ -110,7 +110,7 @@ once available.
 
 ## Milestone M3 — Parity + integration surface vs Chromium CDP
 
-**Goal:** measure `ego` against a real Chromium-via-CDP baseline on the
+**Goal:** measure `webfold-view` against a real Chromium-via-CDP baseline on the
 shared `webfold-bench` fixtures. Produce the compat matrix and footprint
 columns. No parity claim ships without the three-column discipline (quality,
 latency, baseline) from `TEST-PLAN.md` §PARITY.
@@ -119,7 +119,7 @@ latency, baseline) from `TEST-PLAN.md` §PARITY.
 |---|---|---|---|
 | M3.1 CDP-surface compat matrix generator | `bench/m3_compat_matrix.rs`, `bench/README.md` | `cargo run --release --bin m3_compat_matrix -- --check` | Mutate the matrix generator to mark an unsupported CDP method as supported; a known-unsupported-method fixture MUST flip the check to RED. |
 | M3.2 Fixture-registry wiring (SHA-256 + provenance) | `bench/fixtures/registry.json`, `bench/fixtures/README.md` | `sha256sum -c bench/fixtures/registry.sha256` | Mutate one fixture byte after pinning; the SHA-256 check MUST go RED. |
-| M3.3 Footprint comparison (cold start, RSS) vs Chromium | `bench/m3_footprint.rs` | `cargo run --release --bin m3_footprint -- --baseline chromium` | Mutate the RSS baseline to read `ego`'s own number as the Chromium baseline (self-comparison bug); a distinct-process-tree check MUST go RED. |
+| M3.3 Footprint comparison (cold start, RSS) vs Chromium | `bench/m3_footprint.rs` | `cargo run --release --bin m3_footprint -- --baseline chromium` | Mutate the RSS baseline to read `webfold-view`'s own number as the Chromium baseline (self-comparison bug); a distinct-process-tree check MUST go RED. |
 | M3.4 Quality parity on shared fixtures | `bench/m3_quality.rs` | `cargo run --release --bin m3_quality -- --report` | Mutate the quality scorer to accept an empty extraction as a pass; a known-bad-input control (per `TEST-PLAN.md` §PARITY) MUST go RED. |
 | M3.5 Provenance JSON per fixture run | `bench/m3_provenance.rs` | `cargo run --bin m3_provenance -- --verify` | Remove the git-commit field for one consumed repo from the provenance schema; a required-field check MUST go RED. |
 
@@ -154,5 +154,5 @@ once available.
   shell (M0) and the implemented core (M2) to measure.
 - Every task's negative mutation control MUST follow the same BASELINE
   GREEN → MUTANT RED → RESTORE GREEN protocol as `webfold`'s
-  `tools/webfold/controls.sh`, adapted into `tools/ego/controls.sh` once M0
+  `tools/webfold/controls.sh`, adapted into `tools/webfold-view/controls.sh` once M0
   lands.

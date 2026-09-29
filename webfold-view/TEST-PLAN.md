@@ -1,8 +1,8 @@
-# TEST-PLAN.md — Project ego
+# TEST-PLAN.md — Project webfold-view
 
 Four-layer test pyramid: UNIT, INTEGRATION, E2E, PARITY. Every layer names
 its oracle — the thing that decides pass or fail — and its negative-control
-protocol. Status: spec-before-code; this plan defines the harness `ego`'s
+protocol. Status: spec-before-code; this plan defines the harness `webfold-view`'s
 implementation milestones (`PLAN.md` M0–M3) must satisfy. No test below has
 run yet.
 
@@ -10,7 +10,7 @@ run yet.
 
 ## UNIT
 
-**Scope:** `apeiron`/`hashtrinity` invariants as consumed by `ego`'s L0;
+**Scope:** `apeiron`/`hashtrinity` invariants as consumed by `webfold-view`'s L0;
 lexer/arena bounds in L1; monoid folds in L1's layout accumulation.
 
 **Oracle:** the invariant's own formal statement (post-M1, the Lean proof in
@@ -19,7 +19,7 @@ assertions. Pre-M1, the oracle is the stated bound in `SPEC.md` §6.
 
 **Negative mutation control protocol** — identical to `webfold`'s
 `tools/webfold/controls.sh` (BASELINE GREEN → MUTANT RED → RESTORE GREEN),
-adapted into `tools/ego/controls.sh` at M0:
+adapted into `tools/webfold-view/controls.sh` at M0:
 
 1. **BASELINE GREEN:** run the focused gate on clean source. Record exit 0.
 2. **MUTANT RED:** apply a named, single, critical-invariant-breaking
@@ -53,24 +53,24 @@ RSS against a baseline — the three-column discipline from `TEST-PLAN.md`
 ## INTEGRATION
 
 **Scope:** `webfold` fetch + `superdocuments` conversion, exercised through
-`ego`'s embedded surface (L3 wiring, `PLAN.md` M0.2/M0.3).
+`webfold-view`'s embedded surface (L3 wiring, `PLAN.md` M0.2/M0.3).
 
 **Oracle:** `superdocuments`'s `DocumentGraph` is the provenance oracle.
-Every converted document passing through `ego`'s L3 MUST preserve
+Every converted document passing through `webfold-view`'s L3 MUST preserve
 `DocumentGraph`'s per-region provenance, source labels, and reading order
-unmodified. A test compares the `DocumentGraph` `ego` receives from
-`superdocuments` against the `DocumentGraph` `ego`'s structured surface
+unmodified. A test compares the `DocumentGraph` `webfold-view` receives from
+`superdocuments` against the `DocumentGraph` `webfold-view`'s structured surface
 (L4, M0.4) exposes to the host application — they MUST match on provenance
-fields; `ego` MAY add presentation-layer fields but MUST NOT drop or mutate
+fields; `webfold-view` MAY add presentation-layer fields but MUST NOT drop or mutate
 provenance fields.
 
 **Negative control:** a known-bad-input fixture (malformed HTML, from the
 same pathological-fixture family `webfold`'s `real_world_stress.rs` and
 `REGRESSION-PLAN.md` §7 describe) that `superdocuments` is expected to
-reject or degrade on. `ego`'s L3 wiring MUST surface the same
+reject or degrade on. `webfold-view`'s L3 wiring MUST surface the same
 rejection/degradation, not silently produce an empty or fabricated
 `DocumentGraph`. A control whose known-bad fixture "passes" cleanly through
-`ego` is broken — it means the fixture stopped being bad, or `ego` is
+`webfold-view` is broken — it means the fixture stopped being bad, or `webfold-view` is
 silently discarding the failure.
 
 **Fixture provenance:** every INTEGRATION fixture MUST carry a
@@ -86,11 +86,11 @@ without provenance.
 structured interaction, extract structured content, navigate to a new
 document.
 
-**Test harness seam:** `ego` defines a minimal reference host application
-(`tests/e2e/reference_host/`) that links `ego`'s L4 API exactly as a real
+**Test harness seam:** `webfold-view` defines a minimal reference host application
+(`tests/e2e/reference_host/`) that links `webfold-view`'s L4 API exactly as a real
 host application would, with no privileged access to L0–L3 internals. This
 reference host is the seam: any host application integration test targets
-this harness's API surface, not `ego`'s internal crate.
+this harness's API surface, not `webfold-view`'s internal crate.
 
 **Flows covered:**
 
@@ -110,7 +110,7 @@ the E2E level), not silently ignored.
 
 ## PARITY
 
-**Scope:** `ego` vs. a real Chromium-via-CDP baseline, on the shared
+**Scope:** `webfold-view` vs. a real Chromium-via-CDP baseline, on the shared
 `webfold-bench` fixtures, following `webfold-bench`'s conventions in
 `parity-harness/REGRESSION-PLAN.md`.
 
@@ -122,7 +122,7 @@ the E2E level), not silently ignored.
   date. No fixture enters without a `.provenance.json`.
 - **Per-run `.provenance.json`**, matching the best existing example
   (`document-vs-incumbents-2026-09-25.provenance.json`'s schema, per
-  `REGRESSION-PLAN.md` §3): git commit for every repo involved (`ego`,
+  `REGRESSION-PLAN.md` §3): git commit for every repo involved (`webfold-view`,
   `webfold`, `superdocuments`, `hashtrinity`, `apeiron`), `dirty_entries`
   count disclosed honestly, rustc/tool version, CPU model, exact command,
   Chromium version resolved to an exact binary path, SHA-256 of fixture
@@ -143,17 +143,17 @@ footprint), baseline — or explicitly states in its provenance why one is
 out of scope, per `REGRESSION-PLAN.md` §5's REG-1 rule. No PARITY number
 ships alone.
 
-| Column | What it measures for `ego` |
+| Column | What it measures for `webfold-view` |
 |---|---|
 | Quality | Content/structure match against Chromium's rendered DOM/`DocumentGraph`, on the same fixture. |
 | Speed | Cold start to first usable page; steady-state interaction latency. |
 | Baseline | Chromium version, resolved binary path, same fixture, same hardware, same run. |
-| (Footprint, where claimed) | Resident RSS, whole-process-tree scoped (cgroup-scoped accounting, per `REGRESSION-PLAN.md` §5's rule for multi-process incumbents — `ego`'s own process tree, not just its main thread). |
+| (Footprint, where claimed) | Resident RSS, whole-process-tree scoped (cgroup-scoped accounting, per `REGRESSION-PLAN.md` §5's rule for multi-process incumbents — `webfold-view`'s own process tree, not just its main thread). |
 
 ### JS/CDP-surface compat matrix
 
 `bench/m3_compat_matrix.rs` (`PLAN.md` M3.1) enumerates, per CDP method
-`ego` claims to support:
+`webfold-view` claims to support:
 
 | CDP method | Supported | Parity grade | Fixture | Notes |
 |---|---|---|---|---|
@@ -176,12 +176,12 @@ this gap — until they run, `CLAIMS.md` C5/C6 stay `unmeasured`.
 ### Negative controls for PARITY
 
 - **Known-bad-input control**: at least one fixture in the quality-scored
-  corpus that `ego` is expected to fail or degrade on (ported from the same
+  corpus that `webfold-view` is expected to fail or degrade on (ported from the same
   pathological-fixture family `REGRESSION-PLAN.md` §7 names). A control
   that "passes" is broken.
-- **Null-comparator run**: `ego` vs. `ego` on an unchanged binary,
+- **Null-comparator run**: `webfold-view` vs. `webfold-view` on an unchanged binary,
   establishing the harness's own measurement noise floor before trusting
-  any `ego`-vs-Chromium delta — same rationale as `REGRESSION-PLAN.md` §7's
+  any `webfold-view`-vs-Chromium delta — same rationale as `REGRESSION-PLAN.md` §7's
   argument from Track E's config discrepancy.
 - **Single-seed ban**: no latency/throughput/footprint number from a single
   run. Minimum 5 independent samples, mean ± sd reported, matching the
@@ -189,12 +189,12 @@ this gap — until they run, `CLAIMS.md` C5/C6 stay `unmeasured`.
 
 ### License-boundary note
 
-`SPEC.md` §4 and `CLAIMS.md` §2.5 govern what `ego` may say about its
-relationship to Lightpanda/Obscura. PARITY tasks MUST NOT compare `ego`
+`SPEC.md` §4 and `CLAIMS.md` §2.5 govern what `webfold-view` may say about its
+relationship to Lightpanda/Obscura. PARITY tasks MUST NOT compare `webfold-view`
 against Lightpanda or Obscura binaries by running them as a peer — that
 would put a cleanroom project's PARITY harness in direct byte-for-byte
 output comparison against AGPL-licensed output, an unnecessary and
 unrequested legal-adjacent risk. Chromium-via-CDP is the only PARITY
 baseline this test plan authorizes; the AGPL-embedding-license boundary
-GAPS.md records for Lightpanda is a recorded constraint for `ego`'s
+GAPS.md records for Lightpanda is a recorded constraint for `webfold-view`'s
 motivation, not a PARITY comparator.

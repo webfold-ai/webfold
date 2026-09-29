@@ -1,13 +1,13 @@
-# ego: working agreement
+# webfold-view: working agreement
 
 Embedded, in-application browser-like render engine. Rust, built on Ptyktos
 primitives (apeiron, hashtrinity, transport, superdocuments, webfold). Not a
 standalone browser. Not a Chromium embed.
 
 This file governs engineering workflow, quality standards, definition of
-done, and acceptance criteria for `ego`; source code and automated
+done, and acceptance criteria for `webfold-view`; source code and automated
 verification gates are the binding record once implementation begins. As of
-this document, `ego` is spec-before-code: `SPEC.md`, `PLAN.md`, `CLAIMS.md`,
+this document, `webfold-view` is spec-before-code: `SPEC.md`, `PLAN.md`, `CLAIMS.md`,
 and `TEST-PLAN.md` are the current binding record.
 
 ---
@@ -16,7 +16,7 @@ and `TEST-PLAN.md` are the current binding record.
 
 ### 1.0 Scope and Sovereignty
 
-`ego` is a sovereign project inside the Ptyktos ecosystem. It owns:
+`webfold-view` is a sovereign project inside the Ptyktos ecosystem. It owns:
 
 - **Host-Embedding Surface:** the API a host application uses to embed a
   browser-like render/interaction surface — not a standalone browser
@@ -28,7 +28,7 @@ and `TEST-PLAN.md` are the current binding record.
   specifications and measured behavior, never from reading Lightpanda or
   Obscura source.
 
-`ego` does not own, and MUST NOT duplicate:
+`webfold-view` does not own, and MUST NOT duplicate:
 
 - Web acquisition (fetch, crawl, WARC, CDP-to-Chromium browser automation) —
   owned by `webfold`.
@@ -37,26 +37,26 @@ and `TEST-PLAN.md` are the current binding record.
 - Base data structures (hashing, content-addressed storage, arena/monoid
   primitives) — owned by `apeiron` and `hashtrinity`.
 - A general-purpose JavaScript engine — the UT-seam (see `SPEC.md` §5)
-  provides script execution; `ego` does not implement its own JS engine.
+  provides script execution; `webfold-view` does not implement its own JS engine.
 - WCAG audit computed from render (`webfold::a11y`) — owned by
   ptyktos-qa, out of scope here.
 
 ### 1.1 Canonical Reading Sequence
 
-Before designing or modifying features in `ego`, an engineer or agent MUST
+Before designing or modifying features in `webfold-view`, an engineer or agent MUST
 review the relevant context in this sequence:
 
 | Stage | Document | Purpose & Scope |
 |---|---|---|
 | **1** | `SPEC.md` | Normative product definition, architecture layers, cleanroom rule, non-goals. |
 | **2** | `PLAN.md` | Milestone profiles, task-level gates, single-writer wave discipline. |
-| **3** | `CLAIMS.md` | The claims ledger — what `ego` may and may not say about itself, and the evidence each claim requires. |
+| **3** | `CLAIMS.md` | The claims ledger — what `webfold-view` may and may not say about itself, and the evidence each claim requires. |
 | **4** | `TEST-PLAN.md` | The four-layer test pyramid and named oracles. |
 | **5** | Source & Tests (once M2 begins) | `src/`, `proof/`, `tests/` read directly from disk. |
 
 ### 1.2 Architectural Layers
 
-When reading, modifying, or auditing `ego`, traverse downward layers strictly
+When reading, modifying, or auditing `webfold-view`, traverse downward layers strictly
 in execution order (mirrors `webfold`'s L0–L4 stratification; see `SPEC.md`
 §3 for the normative definition):
 
@@ -67,7 +67,7 @@ in execution order (mirrors `webfold`'s L0–L4 stratification; see `SPEC.md`
    execution.
 3. **L2 Runtime + JS Seam:** script execution and DOM mutation dispatch via
    the UT-seam (external, owned by Lucas's universal-translation layer — see
-   `SPEC.md` §5). `ego` calls through the seam; it does not implement the
+   `SPEC.md` §5). `webfold-view` calls through the seam; it does not implement the
    interpreter behind it.
 4. **L3 Acquisition + Conversion:** document acquisition and structural
    conversion via `webfold` and `superdocuments` APIs, consumed, not
@@ -131,7 +131,7 @@ GRADE:      evidence grade (tested | measured | anchor) and before/after result
 Every stated result, metric, or correctness claim carries an explicit
 evidence grade:
 
-| Grade | Meaning | Example in `ego` |
+| Grade | Meaning | Example in `webfold-view` |
 |---|---|---|
 | `tested` | An automated test executed on the real build path; pass output read. | A layout-arena bounds test in `tests/` exercising a real input |
 | `measured` | A benchmark or timing command ran on a named machine, metric, and scope. | Cold-start latency of the embedded surface on named hardware |
@@ -144,8 +144,8 @@ evidence grade:
 - A test that cannot fail has zero evidentiary weight.
 - A number copied from `webfold-bench`/`stealth/SURFACES.md` or the GAPS.md
   E2 track proposal is a **cited prior measurement**, not a fresh `measured`
-  grade for `ego` — re-cite it as `anchor` with its source, and re-measure on
-  `ego`'s own build before ever calling it `measured` for `ego`.
+  grade for `webfold-view` — re-cite it as `anchor` with its source, and re-measure on
+  `webfold-view`'s own build before ever calling it `measured` for `webfold-view`.
 
 ---
 
@@ -176,7 +176,7 @@ all applicable pillars:
 
 - Core render/layout invariants (arena bounds, layout-fold determinism, DOM
   structural invariants) must resolve to formal Lean 4 theorems in
-  `proof/EgoProofs.lean`, modelled at M1 before any Rust implementation
+  `proof/WebfoldViewProofs.lean`, modelled at M1 before any Rust implementation
   begins at M2.
 - Proofs must build cleanly (`lake build`) with **0 axioms** and **0
   sorries**.
@@ -236,9 +236,9 @@ A task is accepted if and only if:
 
 A pull request is accepted if and only if:
 
-1. The aggregate repository gates (`tools/ego/check.sh`, once `src/` exists)
+1. The aggregate repository gates (`tools/webfold-view/check.sh`, once `src/` exists)
    exit 0.
-2. The negative mutation control suite (`tools/ego/controls.sh`) exits 0.
+2. The negative mutation control suite (`tools/webfold-view/controls.sh`) exits 0.
 3. All unit, integration, and parity tests pass per `TEST-PLAN.md`.
 4. No new unacknowledged exemptions are added to `exempt.txt`.
 5. PR description includes the Arc Block and DoD checklist.
@@ -257,7 +257,7 @@ A release is accepted if and only if:
 
 ## 6 · The Cleanroom Rule
 
-`ego` MUST NOT read or copy source from Lightpanda (AGPL-3.0) or Obscura.
+`webfold-view` MUST NOT read or copy source from Lightpanda (AGPL-3.0) or Obscura.
 Both are studied at arm's length as reference specifications only: public
 documentation and measured behavior, recorded in
 `webfold-bench/stealth/SURFACES.md` and the E2 track proposal in
@@ -273,10 +273,10 @@ repository root:
 
 ```bash
 # 1. Single source of truth verification harness
-./tools/ego/check.sh
+./tools/webfold-view/check.sh
 
 # 2. Negative mutation control suite
-./tools/ego/controls.sh
+./tools/webfold-view/controls.sh
 
 # 3. Individual verification commands
 cargo fmt --all -- --check
@@ -299,8 +299,8 @@ of done. Its checks **a–g** are binding once `src/`/`proof/`/`tools/` exist:
 |---|---|
 | **(a)** | `AGENTS.md` has a Definition of Done section covering all five DoD pillar categories. |
 | **(b)** | `proof/` + `lakefile.lean` exist; 0 axioms, 0 sorries; `lake build` passes where `lake` is installed. |
-| **(c)** | `tools/ego/check.sh` references `cargo fmt`, `clippy -D warnings`, `cargo test`, and the proof gate. |
-| **(d)** | `tools/ego/controls.sh` implements BASELINE GREEN → MUTANT RED → RESTORE GREEN. |
+| **(c)** | `tools/webfold-view/check.sh` references `cargo fmt`, `clippy -D warnings`, `cargo test`, and the proof gate. |
+| **(d)** | `tools/webfold-view/controls.sh` implements BASELINE GREEN → MUTANT RED → RESTORE GREEN. |
 | **(e)** | File-length ($\le$ 1,500 lines) and directory-fanout ($\le$ 12 files) perimeter, `exempt.txt`-aware. |
 | **(f)** | Claims discipline: no performance-claim-shaped line in `README.md`/`docs/` without a nearby evidence pointer. |
 | **(g)** | Arc Block (`SCOPE:`/`REGISTER:`/`GATE:`) present on commits touching `src/`/`Cargo.toml`. |
@@ -309,7 +309,7 @@ Checks (a), (f), and (g) are meaningfully checkable today, against this
 spec-before-code repository (`AGENTS.md` exists; `README.md`/`CLAIMS.md`
 carry no unevidenced performance claims; there is no `src/`/`Cargo.toml`
 history yet to scan). Checks (b), (c), (d), and (e) are N/A until `proof/`,
-`tools/ego/`, and `src/` exist at M1/M2 — their absence is not a passing
+`tools/webfold-view/`, and `src/` exist at M1/M2 — their absence is not a passing
 result, it is a deferred obligation, recorded here so it is not
 forgotten. Do not run `ptyktos-governance-check --skip-*` to manufacture a
 green result before those directories exist; let the check report FAIL and
@@ -319,7 +319,7 @@ treat FAIL as accurate until the milestone that closes it lands.
 
 ## 8 · Dependency Pins Discipline
 
-`ego`'s `Cargo.toml` (once it exists, at M0) resolves Ptyktos dependencies
+`webfold-view`'s `Cargo.toml` (once it exists, at M0) resolves Ptyktos dependencies
 the way `webfold`'s does:
 
 - Every Ptyktos crate resolves from its GitHub URL at a pinned revision or
@@ -342,6 +342,6 @@ the way `webfold`'s does:
 ## 9 · Incoming Dependency: the UT-seam
 
 Lucas is separately finishing a universal-translation layer (SPA rendering),
-not yet pushed. `ego`'s L2 depends on it through the UT-seam — an interface
-boundary, not an internal API. `ego` MUST NOT design against UT internals and
+not yet pushed. `webfold-view`'s L2 depends on it through the UT-seam — an interface
+boundary, not an internal API. `webfold-view` MUST NOT design against UT internals and
 MUST NOT gate any milestone on UT's push date. See `SPEC.md` §5.
