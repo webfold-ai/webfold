@@ -42,10 +42,20 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== MUTANT: delete one row (close_match_pops) while its theorem still exists =="
-sed -i '/^| `close_match_pops` \|/d' proof/TRACEABILITY.md
+rows_before="$(grep -cE '^\| `[A-Za-z0-9_'"'"']+` \|' proof/TRACEABILITY.md)"
+# NOTE: GNU sed treats an unescaped '\|' inside a BRE as alternation (a GNU
+# extension), not a literal pipe. Do not backslash-escape the pipe here —
+# that would turn this address into "match everything" and wipe the whole
+# table instead of the one target row.
+sed -i '/^| `close_match_pops` |/d' proof/TRACEABILITY.md
+rows_after="$(grep -cE '^\| `[A-Za-z0-9_'"'"']+` \|' proof/TRACEABILITY.md)"
 
 if grep -q 'close_match_pops' proof/TRACEABILITY.md; then
   echo "FAIL: mutation did not remove the close_match_pops row" >&2
+  exit 1
+fi
+if [[ "$rows_before" -ne 16 || "$rows_after" -ne 15 ]]; then
+  echo "FAIL: mutation removed the wrong number of rows (before=$rows_before, after=$rows_after, expected 16 -> 15)" >&2
   exit 1
 fi
 if ! grep -q '^theorem close_match_pops' proof/WebfoldViewDom.lean; then
