@@ -8,4 +8,5 @@
 //! (this crate's host-embedding API) without a new render/layout engine. L0-L2
 //! (core primitives, parse/layout arena, the UT-seam) land at M1-M2.
 
+pub mod acquire;
 pub mod host_api;
