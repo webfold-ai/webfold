@@ -9,6 +9,10 @@ description = "Embedded, in-application browser-like render/interaction engine. 
 [lib]
 path = "src/lib.rs"
 
+[[bin]]
+name = "m0_footprint"
+path = "bench/m0_footprint.rs"
+
 [dependencies]
 # Pinned per AGENTS.md §8: resolves from its GitHub URL at a pinned revision.
 # `native` (tokio + rustls + transport, etc.) is webfold's default feature set
