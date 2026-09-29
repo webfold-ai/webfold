@@ -524,3 +524,49 @@ fn test_red_team_anti_bot_and_captcha_classification() {
         "False positive: article about CAPTCHA should not be classified as Blocked!"
     );
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 12. Hardened Stealth Prototype Cloaking & Client Hints (Obscura / Camoufox Parity)
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn test_red_team_hardened_stealth_prototype_cloaking_and_entropy() {
+    use webfold::stealth::StealthConfig;
+
+    let mut cfg = StealthConfig::new();
+    cfg.enable_all();
+    let script = cfg.injection_script();
+
+    // 1. Prototype Reflection Defense: Function.prototype.toString must be hooked with _markNative
+    assert!(
+        script.contains("_markNative"),
+        "Missing native function cloaking hook!"
+    );
+    assert!(
+        script.contains("Function.prototype.toString"),
+        "Missing Function.prototype.toString hook!"
+    );
+
+    // 2. WebDriver Detection Probe Defense
+    assert!(
+        script.contains("function webdriver()"),
+        "Missing named webdriver getter for native reflection!"
+    );
+
+    // 3. Client Hints & userAgentData Consistency
+    assert!(
+        script.contains("userAgentData"),
+        "Missing navigator.userAgentData client hints!"
+    );
+    assert!(
+        script.contains("getHighEntropyValues"),
+        "Missing getHighEntropyValues implementation!"
+    );
+
+    // 4. Chrome Runtime & Timing Fingerprint Invariants
+    assert!(
+        script.contains("loadTimes"),
+        "Missing window.chrome.loadTimes!"
+    );
+    assert!(script.contains("csi"), "Missing window.chrome.csi!");
+}

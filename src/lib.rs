@@ -125,6 +125,77 @@ impl<B: FetchBackend + Clone> Webfold<B> {
         Ok(md)
     }
 
+    /// Scrape a URL using the Three-Tier Dynamic Escalation Ladder (Clay's WA-3):
+    /// 1. Tier 0 (Fast Path): Fetch via direct HTTP backend; extract with single-pass lexer.
+    /// 2. If blocked (Cloudflare Turnstile, IUAM, reCAPTCHA, hCaptcha, WAF) or content is empty:
+    ///    Escalate to Tier 2 stealth headless browser.
+    pub async fn scrape_tiered(&self, url: &str) -> Result<String, String> {
+        let opts = FetchOptions {
+            follow_redirects: true,
+            max_redirects: 10,
+            timeout_ms: 30000,
+            ..Default::default()
+        };
+        let resp = self.backend.fetch(url, &opts).await?;
+        let html = String::from_utf8_lossy(&resp.body).into_owned();
+        let blocks = to_blocks(&html, url);
+        let (md, _, _) = render(&blocks, None, 1);
+        let word_count = md.split_whitespace().count();
+
+        // Classify response per WA-2
+        let classification = classify_response(resp.status, &html, &resp.headers, word_count);
+
+        match classification {
+            BlockClassification::Clean => Ok(md),
+            BlockClassification::Blocked {
+                challenge,
+                status,
+                detail,
+            } => {
+                // Tier 2 Escalation (Headless Browser with Stealth)
+                #[cfg(feature = "native")]
+                {
+                    use crate::headless::Browser;
+                    let mut browser = Browser::config().stealth(true).build();
+                    let page_id = browser.new_page();
+                    let page = browser
+                        .page_mut(page_id)
+                        .ok_or_else(|| "Failed to create headless page".to_string())?;
+                    page.goto_async(url).await.map_err(|e| {
+                        format!("Tier 2 escalation failed for {challenge:?} ({detail}): {e}")
+                    })?;
+                    Ok(page.markdown.clone())
+                }
+                #[cfg(not(feature = "native"))]
+                {
+                    Err(format!(
+                        "Target blocked ({challenge:?}, status {status}): {detail}"
+                    ))
+                }
+            }
+            BlockClassification::Empty => {
+                // If empty, escalate to headless browser to allow client JS rendering
+                #[cfg(feature = "native")]
+                {
+                    use crate::headless::Browser;
+                    let mut browser = Browser::config().stealth(true).build();
+                    let page_id = browser.new_page();
+                    let page = browser
+                        .page_mut(page_id)
+                        .ok_or_else(|| "Failed to create headless page".to_string())?;
+                    page.goto_async(url)
+                        .await
+                        .map_err(|e| format!("Tier 2 escalation failed for empty page: {e}"))?;
+                    Ok(page.markdown.clone())
+                }
+                #[cfg(not(feature = "native"))]
+                {
+                    Ok(md)
+                }
+            }
+        }
+    }
+
     /// Scrape a list of URLs in parallel, emitting JSONL results.
     ///
     /// `urls` is an iterator yielding one URL per item.

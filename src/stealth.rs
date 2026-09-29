@@ -151,7 +151,25 @@ impl StealthConfig {
     /// Returns the JS to inject via `--eval` or into the HTML head.
     pub fn injection_script(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
-        parts.push("(function(){".to_string());
+        parts.push(
+            r#"(()=>{
+// ── Native Function Cloaking (_markNative) ──
+const _nativeFns = new Set();
+const _origToString = Function.prototype.toString;
+function _markNative(fn) {
+    if (typeof fn === 'function') { _nativeFns.add(fn); }
+    return fn;
+}
+Function.prototype.toString = function toString() {
+    if (_nativeFns.has(this)) {
+        return `function ${this.name || ''}() { [native code] }`;
+    }
+    return _origToString.call(this);
+};
+_markNative(Function.prototype.toString);
+"#
+            .to_string(),
+        );
 
         if self.has(StealthFlag::Navigator) {
             parts.push(self.navigator_spoof());
@@ -200,14 +218,78 @@ impl StealthConfig {
     }
 
     fn navigator_spoof(&self) -> String {
+        let ua_plat = if self.platform.contains("Win") {
+            "Windows"
+        } else {
+            "macOS"
+        };
         format!(
-            r##"Object.defineProperty(navigator,'webdriver',{{get:()=>undefined}});
-Object.defineProperty(navigator,'plugins',{{get:()=>[{{name:'Chrome PDF Plugin',filename:'internal-pdf-viewer'}},{{name:'Chrome PDF Viewer',filename:'mhjfbmdgcfjbbpaeojofohoefgiehjai'}},{{name:'Native Client',filename:'internal-nacl-plugin'}}]}});
-Object.defineProperty(navigator,'languages',{{get:()=>['en-US','en']}});
-Object.defineProperty(navigator,'platform',{{get:()=>'{}'}});
-navigator.k__oldQuery=window.navigator[''''].constructor.prototype.querySelector;
+            r##"try {{
+    const wdGetter = _markNative(function webdriver() {{ return undefined; }});
+    Object.defineProperty(navigator, 'webdriver', {{
+        get: wdGetter,
+        enumerable: true,
+        configurable: true
+    }});
+}} catch(e) {{}}
+
+try {{
+    const pluginsGetter = _markNative(function plugins() {{
+        return [
+            {{ name: 'Chrome PDF Plugin', filename: 'internal-pdf-viewer' }},
+            {{ name: 'Chrome PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai' }},
+            {{ name: 'Native Client', filename: 'internal-nacl-plugin' }}
+        ];
+    }});
+    Object.defineProperty(navigator, 'plugins', {{ get: pluginsGetter, enumerable: true, configurable: true }});
+}} catch(e) {{}}
+
+try {{
+    const langGetter = _markNative(function languages() {{ return ['en-US', 'en']; }});
+    Object.defineProperty(navigator, 'languages', {{ get: langGetter, enumerable: true, configurable: true }});
+}} catch(e) {{}}
+
+try {{
+    const platGetter = _markNative(function platform() {{ return '{platform}'; }});
+    Object.defineProperty(navigator, 'platform', {{ get: platGetter, enumerable: true, configurable: true }});
+}} catch(e) {{}}
+
+try {{
+    const uaData = {{
+        brands: [
+            {{ brand: 'Chromium', version: '{major}' }},
+            {{ brand: 'Google Chrome', version: '{major}' }},
+            {{ brand: 'Not-A.Brand', version: '24' }}
+        ],
+        mobile: false,
+        platform: '{ua_plat}',
+        getHighEntropyValues: _markNative(function getHighEntropyValues(hints) {{
+            return Promise.resolve({{
+                architecture: 'x86',
+                bitness: '64',
+                brands: [
+                    {{ brand: 'Chromium', version: '{major}' }},
+                    {{ brand: 'Google Chrome', version: '{major}' }},
+                    {{ brand: 'Not-A.Brand', version: '24' }}
+                ],
+                mobile: false,
+                model: '',
+                platform: '{ua_plat}',
+                platformVersion: '10.0.0',
+                uaFullVersion: '{major}.0.0.0'
+            }});
+        }})
+    }};
+    Object.defineProperty(navigator, 'userAgentData', {{
+        get: _markNative(function userAgentData() {{ return uaData; }}),
+        enumerable: true,
+        configurable: true
+    }});
+}} catch(e) {{}}
 "##,
-            self.platform
+            platform = self.platform,
+            major = self.chrome_major,
+            ua_plat = ua_plat
         )
     }
 
@@ -316,8 +398,35 @@ performance.now=function(){const t=_orig_now();const drift=0.01*(Math.sin(Date.n
     }
 
     fn chrome_runtime_spoof(&self) -> String {
-        r##"if(!window.chrome){window.chrome={};}
-window.chrome.runtime={id:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'};
+        r##"try {
+    if (!window.chrome) { window.chrome = {}; }
+    window.chrome.runtime = { id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' };
+    window.chrome.loadTimes = _markNative(function loadTimes() {
+        return {
+            requestTime: Date.now() / 1000 - 0.5,
+            startLoadTime: Date.now() / 1000 - 0.4,
+            commitLoadTime: Date.now() / 1000 - 0.2,
+            finishDocumentLoadTime: Date.now() / 1000 - 0.1,
+            finishLoadTime: Date.now() / 1000,
+            firstPaintTime: Date.now() / 1000 - 0.15,
+            firstPaintAfterLoadTime: 0,
+            navigationType: 'Other',
+            wasFetchedViaSpdy: true,
+            wasNpnNegotiated: true,
+            npnNegotiatedProtocol: 'h2',
+            wasAlternateProtocolAvailable: false,
+            connectionInfo: 'h2'
+        };
+    });
+    window.chrome.csi = _markNative(function csi() {
+        return {
+            startE: Date.now() - 500,
+            onloadT: Date.now() - 100,
+            pageT: 400.5,
+            tran: 15
+        };
+    });
+} catch(e) {}
 "##
         .to_string()
     }
