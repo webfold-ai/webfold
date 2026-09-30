@@ -17,6 +17,10 @@ path = "bench/m0_footprint.rs"
 name = "cdp_compat_matrix"
 path = "bench/cdp_compat_matrix.rs"
 
+[[bin]]
+name = "fixture_registry"
+path = "bench/fixture_registry.rs"
+
 [dependencies]
 # Pinned per AGENTS.md §8: resolves from its GitHub URL at a pinned revision.
 # `native` (tokio + rustls + transport, etc.) is webfold's default feature set

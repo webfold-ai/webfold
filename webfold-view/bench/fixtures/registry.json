@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0.0",
+  "tool": "bench/fixture_registry.rs",
+  "generated_on": "2026-09-30",
+  "fixtures": [
+    { "id": "document/simple", "path": "document/simple.csv", "domain": "document", "size_bytes": 92, "sha256": "c17d1ecdba3d03d7686b3a1e813cfdd070770308311ee965052cc2a1f5f50157", "provenance": "document/simple.csv.provenance.json", "last_verified": "2026-09-30" },
+    { "id": "html/minimal", "path": "html/minimal.html", "domain": "html", "size_bytes": 548, "sha256": "dd90207b65f034b68072cda8573e3fbe15653955ea205f63b8a98c427f27eb43", "provenance": "html/minimal.html.provenance.json", "last_verified": "2026-09-30" },
+    { "id": "html/structured_article", "path": "html/structured_article.html", "domain": "html", "size_bytes": 770, "sha256": "65b0963a77992f26a0a5ddb3c7e80ad10d14bc9f2130b0f2ada1318318276f32", "provenance": "html/structured_article.html.provenance.json", "last_verified": "2026-09-30" }
+  ]
+}
