@@ -355,5 +355,55 @@ pub mod wire {
             let plan = TargetPlan::new(0x0A00_0100, 24, 1, 0, 1);
             assert_eq!(dry_run_count(plan), 256);
         }
+
+        /// Real-I/O proof: drive the sweep through an actual OS socket, but on
+        /// loopback only — a UDP socket carrying the built 40-byte SYN buffers to
+        /// a local listener. No raw sockets, no external traffic, no privileges;
+        /// this only proves the wire layer moves real bytes through a real socket.
+        #[test]
+        fn sweep_drives_real_loopback_socket() {
+            use std::net::UdpSocket;
+            use std::time::Duration;
+
+            let listener = UdpSocket::bind("127.0.0.1:0").unwrap();
+            listener
+                .set_read_timeout(Some(Duration::from_millis(200)))
+                .unwrap();
+            let target = listener.local_addr().unwrap();
+
+            struct LoopbackSink {
+                sock: UdpSocket,
+                to: std::net::SocketAddr,
+            }
+            impl ProbeSink for LoopbackSink {
+                fn send(&mut self, p: &[u8; 40]) -> Result<(), String> {
+                    self.sock.send_to(p, self.to).map(|_| ()).map_err(|e| e.to_string())
+                }
+            }
+
+            let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
+            let mut sink = LoopbackSink { sock: sender, to: target };
+            let mut replies = MockReplies(Vec::new());
+
+            let base = 0x0A00_0100; // /29 = 8 hosts
+            let plan = TargetPlan::new(base, 29, 99, 0, 1);
+            sweep(plan, 0x0A00_0101, 33333, 80, 7, &mut sink, &mut replies).unwrap();
+
+            // Drain the listener: every built SYN actually transited the socket.
+            let mut got = 0usize;
+            let mut buf = [0u8; 64];
+            loop {
+                match listener.recv_from(&mut buf) {
+                    Ok((n, _)) => {
+                        assert_eq!(n, 40, "each datagram is a full 40-byte SYN segment");
+                        assert_eq!(buf[0], 0x45, "IPv4/IHL preserved over the wire");
+                        assert_eq!(buf[33], 0x02, "SYN flag preserved over the wire");
+                        got += 1;
+                    }
+                    Err(_) => break, // timeout: nothing more queued
+                }
+            }
+            assert_eq!(got, 8, "all 8 /29 SYNs transited the loopback socket");
+        }
     }
 }
