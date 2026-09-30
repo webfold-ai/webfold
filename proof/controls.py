@@ -3,7 +3,9 @@
 import contextlib
 import pathlib
 import signal
+import shutil
 import subprocess
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -29,6 +31,18 @@ def mutated(path, old, new):
 
 
 def main():
+    # No copied build products: missing module roots must fail on a fresh checkout.
+    files = ('Constructive.lean', 'WebfoldMath.lean', 'WebfoldProofs.lean',
+             'WebExtractionFlow.lean', 'lakefile.lean', 'lake-manifest.json',
+             'lean-toolchain', 'audit.py')
+    with tempfile.TemporaryDirectory(prefix='webfold-clean-proof-') as tmp:
+        for filename in files:
+            shutil.copyfile(ROOT / 'proof' / filename, pathlib.Path(tmp) / filename)
+        result = subprocess.run(['python3', 'audit.py'], cwd=tmp, capture_output=True,
+                                text=True, timeout=180)
+        if result.returncode or 'AXIOM AUDIT PASS:' not in result.stdout:
+            raise RuntimeError(f'Fresh proof build failed:\n{result.stdout}{result.stderr}')
+    print('PASS: fresh proof build and audit without cached modules or external packages.', flush=True)
     audit = ['python3', 'proof/audit.py']
     regen = ['./proof/regen.sh', '--check']
     runtime = ['cargo', 'test', '--locked', '--lib',

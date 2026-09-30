@@ -66,6 +66,9 @@ their dependencies, not every declaration distributed with Lean.
 Four permanent negative controls check regenerated-source drift, the shared
 runtime assertion, a newly added `Classical.choice` theorem, and deletion of a
 required contract. Every mutation is restored before the clean gate is rerun.
+The controls first build and audit a copy containing only the checked-in proof
+sources and configuration, ensuring that missing module roots cannot be hidden
+by pre-existing compiled files.
 
 ## Coverage and remaining work
 
