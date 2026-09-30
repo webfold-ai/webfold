@@ -38,6 +38,8 @@ pub mod record;
 pub mod render;
 #[cfg(feature = "native")]
 pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolverr.rs
+#[cfg(feature = "scan")]
+pub mod scan;
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]

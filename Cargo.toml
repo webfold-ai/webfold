@@ -10,6 +10,10 @@ license-file = "LICENSE"
 
 [features]
 default = ["native"]
+# Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
+scan = []
+# Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.
+scan-raw = ["scan", "dep:libc"]
 # `dep:tokio-tungstenite` added — `cdp.rs` (the CDP/screenshot server, pub mod cdp with no
 # feature gate of its own) needs it unconditionally whenever `native` is on, but nothing enabled
 # it before this: it sat `optional = true` with no feature ever turning it on, so any build
@@ -53,20 +57,17 @@ required-features = ["native"]
 path = "src/lib.rs"
 
 [dependencies]
-transcode = { git = "https://github.com/Ptyktos/transcode", rev = "d8dc8ea95a000e8e87cbb3c0d3ce2eb226ba40ae" }
+transcode = { git = "https://github.com/Ptyktos/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
 ruler = { git = "https://github.com/Ptyktos/ruler" }
 # Shared document conversion; `document.rs` preserves Webfold's compatibility API.
-superdocuments = { git = "https://github.com/Ptyktos/superdocuments", tag = "v0.8.1" }
-# Must resolve to the exact same Cargo SourceId as every other consumer of hashtrinity in this
-# graph (`transcode`, `transport`) or `hashtrinity::Table<K, V>` built by one is a different type
-# from the one built by another (confirmed: E0308 "there are multiple different versions of
-# crate `hashtrinity`" — `cargo tree -p hashtrinity` showed both a `?branch=main` and a
-# branch-less SourceId for the identical gitlab URL/commit; `transcode`'s own manifest omits
-# `branch`, and it's an external dependency this repo can't edit, so this line and transport's
-# match its shape instead).
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity.git", features = ["codec"] }
+superdocuments = { git = "https://github.com/Ptyktos/superdocuments", rev = "38ff1bedb05e5abc512f3aa63048ddde90b26799" }
+# One hashtrinity for the whole graph: the exact SourceId transport and superdocuments pin
+# (GitHub URL, this rev, no `.git`) so `hashtrinity::Table<K, V>` is one type everywhere. A
+# differing URL/rev makes it two crates (E0308 "multiple different versions of crate `hashtrinity`").
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", features = ["codec"] }
 zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
+libc = { version = "0.2", optional = true }
 calamine = { git = "https://github.com/Ptyktos/calamine-apeiron.git", optional = true }
 encoding_rs = { version = "0.8", optional = true }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
@@ -146,8 +147,7 @@ iceberg-catalog-rest = { version = "0.9", optional = true }
 arrow-array = { version = "57", optional = true }
 arrow-schema = { version = "57", optional = true }
 
-[patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity.git" }
-
-
-
+# No `[patch."…gitlab…hashtrinity.git"]`: transport#3 merged, so nothing in the graph reaches the
+# gitlab source any more — every hashtrinity user pins the GitHub rev directly (see the hashtrinity
+# line above). A patch would only matter if something still referenced gitlab, and reintroducing it
+# would fork hashtrinity into two SourceIds (github vs github/.git-no-rev) → E0308 duplicate crate.
