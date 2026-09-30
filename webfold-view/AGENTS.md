@@ -341,7 +341,10 @@ the way `webfold`'s does:
 
 ## 9 · Incoming Dependency: the UT-seam
 
-Lucas is separately finishing a universal-translation layer (SPA rendering),
-not yet pushed. `webfold-view`'s L2 depends on it through the UT-seam — an interface
-boundary, not an internal API. `webfold-view` MUST NOT design against UT internals and
-MUST NOT gate any milestone on UT's push date. See `SPEC.md` §5.
+The universal-translation layer for SPA rendering is `webfold`'s
+`Engine::evaluate` (`Ptyktos/webfold`, maintained by Lucas 'Paperboy'
+Rose-Winters, shipped in `webfold` main). `webfold-view`'s L2 reaches it
+through the UT-seam — an interface boundary (`src/l2_ut_seam.rs`'s
+`trait UtSeam`), not an internal API. `webfold-view` MUST NOT depend on
+`webfold`'s runtime internals (`engine`, `lift`, `substrate`, `dom`) from
+L0–L1; only the documented seam contract is allowed. See `SPEC.md` §5.
