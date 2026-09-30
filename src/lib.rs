@@ -22,6 +22,8 @@ pub mod dom;
 pub mod engine;
 pub mod fetch;
 pub mod fold;
+#[cfg(feature = "scan")]
+pub mod scan;
 #[cfg(feature = "native")]
 pub mod headless;
 pub mod layout;

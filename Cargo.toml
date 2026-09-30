@@ -10,6 +10,8 @@ license-file = "LICENSE"
 
 [features]
 default = ["native"]
+# Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
+scan = []
 # `dep:tokio-tungstenite` added — `cdp.rs` (the CDP/screenshot server, pub mod cdp with no
 # feature gate of its own) needs it unconditionally whenever `native` is on, but nothing enabled
 # it before this: it sat `optional = true` with no feature ever turning it on, so any build
