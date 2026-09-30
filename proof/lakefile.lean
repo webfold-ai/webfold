@@ -11,4 +11,4 @@ require aeneas from "../../aeneas/backends/lean"
 
 @[default_target]
 lean_lib WebfoldProofs where
-  roots := #[`WebfoldMath, `WebfoldProofs]
+  roots := #[`WebfoldMath, `WebfoldProofs, `ScanMath, `ScanProofs]
