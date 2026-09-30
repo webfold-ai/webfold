@@ -158,30 +158,41 @@ the anti-loop and contamination-avoidance discipline in `AGENTS.md`.
 
 ---
 
-## 5. The UT-Seam (Incoming Dependency)
+## 5. The UT-Seam (Reachable Dependency)
 
-5.1 Lucas is finishing a universal-translation layer for SPA rendering. It
-is not yet pushed to any repository `webfold-view` can depend on.
+5.1 The universal-translation layer for SPA rendering is `webfold`'s
+`Engine::evaluate` (`webfold/src/engine.rs`, `Engine::evaluate(page_id, js) -> Result<Value, String>`),
+maintained by Lucas 'Paperboy' Rose-Winters and shipped in
+`Ptyktos/webfold` main. `webfold-view`'s L2 reaches it through the
+UT-seam (`src/l2_ut_seam.rs`); it does not reimplement the interpreter
+behind the seam.
 
-5.2 `webfold-view` MUST treat this layer as an external dependency, reached through
-one interface boundary: the UT-seam.
+5.2 `webfold-view` MUST treat the UT-seam as a single interface boundary
+it owns — `trait UtSeam { fn execute(&self, script: &str, snapshot: &DomSnapshot) -> Result<Vec<Mutation>, UtSeamError> }`.
+The webfold-backed implementation is `WebfoldEngineSeam` in
+`src/l2_ut_seam.rs`, which wraps `webfold::engine::Engine::evaluate`.
+`webfold-view` MUST NOT expose `Engine`, the substrate, `lift::*`, `dom::*`,
+or any other webfold runtime type through the host-embedding API.
 
-5.3 `webfold-view` MUST NOT design any L0–L1 component against UT internals. `webfold-view`
-MUST NOT read UT source before it is pushed and reviewed as a normal
-dependency.
+5.3 `webfold-view` MUST NOT design any L0–L1 component against webfold's
+runtime internals. L0–L1 may depend on `webfold`'s L0 primitives (BLAKE3,
+content addressing, structural fingerprints) only through `apeiron`/`hashtrinity`,
+not via the `engine`/`lift`/`substrate`/`dom` modules.
 
-5.4 `webfold-view` MUST NOT gate any milestone (`PLAN.md` M0–M3) on UT's push date.
-L2 work that depends on the UT-seam MAY proceed against a documented seam
-contract (call signature, error type, timeout behavior) before UT itself
-lands.
+5.4 `webfold-view` MUST NOT gate any milestone (`PLAN.md` M0–M3) on a future
+push of UT. UT is reachable today at the revision pinned in
+`Cargo.toml`; if that pin is bumped, `webfold-view` MUST re-verify the
+seam contract still holds on the new pin before relying on it.
 
 5.5 The UT-seam contract MUST be a narrow interface: given a script and a
 DOM snapshot, return a mutation list or an error. `webfold-view` MUST NOT depend on
-any UT capability beyond this contract without a `SPEC.md` revision.
+any UT capability beyond this contract without a `SPEC.md` revision. The
+current `WebfoldEngineSeam` reports the script's evaluated value plus a
+post-eval DOM read via `Engine::page_document`; richer before/after diffing
+is an M2.5.x follow-up.
 
-5.6 When UT is pushed, integrating it is an L2 task under the normal
-Engineering Lifecycle (`AGENTS.md` §2). It is not exempt from Arc Block,
-gate, or negative-mutation-control discipline.
+5.6 UT integration is the M2.5 task (`PLAN.md` M2.5). It is not exempt from
+Arc Block, gate, or negative-mutation-control discipline.
 
 ---
 
@@ -220,7 +231,7 @@ to fill a gap; an implementer MUST measure it and record the grade.
 |---|---|
 | Host application | The application embedding `webfold-view`. Owns the process `webfold-view` runs inside. |
 | Host-embedding API | `webfold-view`'s L4 public surface. |
-| UT-seam | The interface boundary to Lucas's incoming universal-translation layer. Not an internal API. |
+| UT-seam | The interface boundary to `webfold`'s `Engine::evaluate` (the universal-translation layer for SPA rendering, `Ptyktos/webfold` main, maintained by Lucas 'Paperboy' Rose-Winters). `webfold-view` owns the trait (`src/l2_ut_seam.rs`); the webfold-backed implementation wraps `Engine::evaluate` and reads back via `Engine::page_document`. Not an internal API. |
 | Cleanroom | Built from public specifications and measured behavior, never from a competitor's source. |
 | Reference specification | Public documentation plus independently measured black-box behavior. Not source code. |
 | `DocumentGraph` | `superdocuments`'s provenance model: per-region provenance, source labels, reading order. `webfold-view` consumes it; `webfold-view` does not redefine it. |

@@ -26,12 +26,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 [[package]]
 name = "apeiron"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/apeiron?rev=a2b50938679888cba22e5174e8dce92dfb6414cc#a2b50938679888cba22e5174e8dce92dfb6414cc"
-
-[[package]]
-name = "apeiron"
-version = "0.1.0"
-source = "git+https://gitlab.tas.twn.network/lucas/apeiron.git?rev=da01485#da01485d24be8900824750431a70f19100bee200"
+source = "git+https://github.com/Ptyktos/apeiron.git?rev=a2b50938679888cba22e5174e8dce92dfb6414cc#a2b50938679888cba22e5174e8dce92dfb6414cc"
 
 [[package]]
 name = "arbitrary"
@@ -119,7 +114,7 @@ name = "calamine"
 version = "0.36.1"
 source = "git+https://github.com/Ptyktos/calamine-apeiron.git#0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/Ptyktos/apeiron?rev=a2b50938679888cba22e5174e8dce92dfb6414cc)",
+ "apeiron",
  "atoi_simd",
  "byteorder",
  "codepage",
@@ -470,7 +465,7 @@ name = "hashtrinity"
 version = "0.1.0"
 source = "git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0#2c36b995c82c073c71df7c28b14c62665d62cbf0"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/Ptyktos/apeiron?rev=a2b50938679888cba22e5174e8dce92dfb6414cc)",
+ "apeiron",
  "rustls",
  "serde",
  "serde_json",
@@ -481,18 +476,7 @@ name = "hashtrinity"
 version = "0.1.0"
 source = "git+https://github.com/Ptyktos/hashtrinity.git#2c36b995c82c073c71df7c28b14c62665d62cbf0"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/Ptyktos/apeiron?rev=a2b50938679888cba22e5174e8dce92dfb6414cc)",
- "rustls",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "hashtrinity"
-version = "0.1.0"
-source = "git+https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git#d656765b6ee7f85caff8c149e6a228df94fa7f80"
-dependencies = [
- "apeiron 0.1.0 (git+https://gitlab.tas.twn.network/lucas/apeiron.git?rev=da01485)",
+ "apeiron",
  "rustls",
  "serde",
  "serde_json",
@@ -1119,7 +1103,7 @@ version = "0.8.1"
 source = "git+https://github.com/Ptyktos/superdocuments?tag=v0.8.1#2440320740742dbf9a92ad5e6dc12c40b07329b0"
 dependencies = [
  "encoding_rs",
- "hashtrinity 0.1.0 (git+https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git)",
+ "hashtrinity 0.1.0 (git+https://github.com/Ptyktos/hashtrinity.git)",
  "quick-xml",
  "transcode",
  "zip 2.4.2",
@@ -1326,7 +1310,7 @@ name = "transcode"
 version = "0.1.0"
 source = "git+https://github.com/Ptyktos/transcode?rev=d8dc8ea95a000e8e87cbb3c0d3ce2eb226ba40ae#d8dc8ea95a000e8e87cbb3c0d3ce2eb226ba40ae"
 dependencies = [
- "hashtrinity 0.1.0 (git+https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git)",
+ "hashtrinity 0.1.0 (git+https://github.com/Ptyktos/hashtrinity.git)",
 ]
 
 [[package]]
@@ -1335,7 +1319,7 @@ version = "0.1.0"
 source = "git+https://github.com/Ptyktos/transport#f2d67d77d6a008e3dcc1410874b977ca10490977"
 dependencies = [
  "bytes",
- "hashtrinity 0.1.0 (git+https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git)",
+ "hashtrinity 0.1.0 (git+https://github.com/Ptyktos/hashtrinity.git)",
  "relayfold",
  "rustls",
  "rustls-native-certs",
@@ -1514,6 +1498,8 @@ dependencies = [
 name = "webfold-view"
 version = "0.1.0"
 dependencies = [
+ "apeiron",
+ "hashtrinity 0.1.0 (git+https://github.com/Ptyktos/hashtrinity.git)",
  "superdocuments 0.8.1 (git+https://github.com/Ptyktos/superdocuments?rev=38ff1bedb05e5abc512f3aa63048ddde90b26799)",
  "tokio",
  "webfold",

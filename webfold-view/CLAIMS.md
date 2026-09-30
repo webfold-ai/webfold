@@ -73,10 +73,13 @@ this claim is never true and never made.
 §2.5). `webfold-view` MUST NOT claim accessibility-audit features it does not
 implement.
 
-2.7 **No claim gated on the UT-seam's unshipped internals.** `webfold-view` MUST NOT
-claim a capability that depends on knowledge of Lucas's unpushed
-universal-translation layer beyond the documented seam contract (`SPEC.md`
-§5.5).
+2.7 **No claim gated on UT internals.** `webfold-view` MUST NOT claim a
+capability that depends on knowledge of `webfold`'s runtime internals
+(`engine`, `lift`, `substrate`, `dom`) beyond the documented seam
+contract (`SPEC.md` §5.5). The seam contract — given a script and a DOM
+snapshot, return a mutation list or an error — is the only allowed
+dependency; the underlying UT is `webfold::engine::Engine::evaluate`,
+reachable through the pinned `webfold` git revision in `Cargo.toml`.
 
 ---
 
