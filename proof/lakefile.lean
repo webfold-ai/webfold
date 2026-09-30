@@ -7,8 +7,6 @@ package webfoldProof where
     { name := `warningAsError, value := true }
   ]
 
-require aeneas from "../../aeneas/backends/lean"
-
 @[default_target]
 lean_lib WebfoldProofs where
   roots := #[`WebfoldMath, `WebfoldProofs, `WebExtractionFlow]
