@@ -593,6 +593,24 @@ fn is_ext(path: &str, exts: &[&str]) -> bool {
         .is_some_and(|e| exts.iter().any(|want| e.eq_ignore_ascii_case(want)))
 }
 
+/// Recursively collects every `.html`/`.htm` file under `dir` into `out`. Plain
+/// `std::fs::read_dir` recursion, not a new crate dependency — `gather()` above already walks a
+/// single directory level this way for `crawl`; this is that same approach made recursive for
+/// `search --corpus`, which needs to index a multi-site fixture tree (each site a subdirectory).
+fn collect_html_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.filter_map(|e| e.ok()) {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_html_files(&path, out);
+        } else if path.extension().is_some_and(|e| e == "html" || e == "htm") {
+            out.push(path);
+        }
+    }
+}
+
 fn pdf_to_markdown(path: &str) -> std::io::Result<String> {
     let legacy_manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -777,9 +795,67 @@ fn main() {
         },
         "search" => {
             let query = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold search <query> [--count n]");
+                eprintln!("usage: webfold search <query> [--count n] [--corpus <dir>]");
                 std::process::exit(2)
             });
+            if let Some(dir) = arg_val(&args, "--corpus") {
+                // Offline mode: index a local directory of saved HTML fixtures (no live fetch,
+                // no DuckDuckGo) with the same `CrawlIndex`/`PageNode` term-frequency substrate
+                // `index search` uses — this is the "webfold search" half of the offline search
+                // primitive dev-search-bench measures. No seed/crawl step: the whole directory
+                // is indexed up front, so it's O(files) to build plus `CrawlIndex::search`'s own
+                // O(pages * query terms) per query (see crawl_index.rs's doc comment).
+                let count = arg_usize(&args, "--count").unwrap_or(10).min(50);
+                let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(
+                    webfold::fetch::FileFetchBackend,
+                ));
+                let mut pages = 0usize;
+                let mut html_paths: Vec<std::path::PathBuf> = Vec::new();
+                collect_html_files(Path::new(&dir), &mut html_paths);
+                html_paths.sort();
+                for path in &html_paths {
+                    let html = std::fs::read_to_string(path).unwrap_or_else(|e| {
+                        eprintln!(
+                            "corpus read error for {path:?}: {e} — check the file is valid UTF-8 HTML"
+                        );
+                        std::process::exit(1)
+                    });
+                    let abs = path.canonicalize().unwrap_or_else(|_| path.clone());
+                    let page_url = format!("file://{}", abs.display());
+                    index.add(
+                        page_url.clone(),
+                        webfold::crawl_index::PageNode::from_html(&page_url, &html),
+                    );
+                    pages += 1;
+                }
+                if pages == 0 {
+                    eprintln!(
+                        "no .html/.htm files found under {dir:?} — check the corpus path is a directory of saved fixture pages"
+                    );
+                    std::process::exit(1);
+                }
+                let results = index.search(query, count);
+                println!(
+                    "{{\"query\":\"{}\",\"corpus\":\"{}\",\"pages\":{},\"results\":[",
+                    json_escape(query),
+                    json_escape(&dir),
+                    pages
+                );
+                for (i, r) in results.iter().enumerate() {
+                    if i > 0 {
+                        println!(",");
+                    }
+                    print!(
+                        "{{\"url\":\"{}\",\"title\":\"{}\",\"score\":{},\"matches\":{}}}",
+                        json_escape(&r.url),
+                        json_escape(&r.title),
+                        r.score,
+                        r.matches
+                    );
+                }
+                println!("]}}");
+                return;
+            }
             let url = format!(
                 "https://html.duckduckgo.com/html/?q={}",
                 query_component(query)
@@ -1264,6 +1340,34 @@ fn doctor_cmd(args: &[String]) {
     );
 }
 
+/// A seed is either a live `http(s)://` URL (fetched over the network via `NativeFetcher`) or a
+/// local path — a fixture file or directory — resolved to a `file://<absolute-path>` URL and
+/// served by `FileFetchBackend`, entirely offline. This is `index crawl|search|map`'s equivalent
+/// of the top-level `crawl` command's existing "a directory of `.html` files, or a live URL"
+/// convention (`gather()`), extended to the indexed/seeded commands.
+fn resolve_seed(seed: &str) -> Result<String, String> {
+    if seed.starts_with("http://") || seed.starts_with("https://") || seed.starts_with("file://") {
+        return Ok(seed.to_string());
+    }
+    let abs = std::fs::canonicalize(seed).map_err(|e| {
+        format!(
+            "could not resolve seed {seed:?} as a local path: {e} — pass an http(s):// URL, \
+             or a path to a local fixture file/directory"
+        )
+    })?;
+    Ok(format!("file://{}", abs.display()))
+}
+
+/// Picks the `FetchBackend` for a resolved seed: `NativeFetcher` for `http(s)://`, the offline
+/// `FileFetchBackend` for `file://` — see `resolve_seed`.
+fn index_backend(seed: &str) -> Arc<dyn webfold::fetch::FetchBackend> {
+    if seed.starts_with("http://") || seed.starts_with("https://") {
+        Arc::new(webfold::fetch::native::NativeFetcher::new())
+    } else {
+        Arc::new(webfold::fetch::FileFetchBackend)
+    }
+}
+
 fn index_cmd(args: &[String]) {
     let sub = args.get(2).map(|s| s.as_str()).unwrap_or("search");
     match sub {
@@ -1272,14 +1376,18 @@ fn index_cmd(args: &[String]) {
                 eprintln!("webfold index crawl <seed-url> [--max n] [--depth n] [--out file]");
                 std::process::exit(2);
             };
+            let seed = resolve_seed(seed).unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
             let max = arg_usize(args, "--max").unwrap_or(50);
             let depth = arg_usize(args, "--depth").unwrap_or(2);
             let out_path = arg_val(args, "--out");
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let result = rt.block_on(async {
-                let fetcher = webfold::fetch::native::NativeFetcher::new();
-                let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
-                let fetched = index.crawl(seed, max, depth).await?;
+                let backend = index_backend(&seed);
+                let mut index = webfold::crawl_index::CrawlIndex::new(backend);
+                let fetched = index.crawl(&seed, max, depth).await?;
                 let mut lines = String::new();
                 for (url, page) in index.iter_pages() {
                     lines.push_str(&format!(
@@ -1301,7 +1409,7 @@ fn index_cmd(args: &[String]) {
                         }
                         println!(
                             "{{\"seed\":\"{}\",\"pages\":{},\"artifact\":\"{}\"}}",
-                            json_escape(seed),
+                            json_escape(&seed),
                             fetched.len(),
                             json_escape(&path)
                         );
@@ -1322,14 +1430,18 @@ fn index_cmd(args: &[String]) {
                 );
                 std::process::exit(2);
             };
+            let seed = resolve_seed(seed).unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
             let max = arg_usize(args, "--max").unwrap_or(50);
             let depth = arg_usize(args, "--depth").unwrap_or(2);
             let top = arg_usize(args, "--top").unwrap_or(10);
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let result = rt.block_on(async {
-                let fetcher = webfold::fetch::native::NativeFetcher::new();
-                let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
-                let fetched = index.crawl(seed, max, depth).await?;
+                let backend = index_backend(&seed);
+                let mut index = webfold::crawl_index::CrawlIndex::new(backend);
+                let fetched = index.crawl(&seed, max, depth).await?;
                 let results = index.search(query, top);
                 Ok::<_, String>((fetched, results))
             });
@@ -1337,7 +1449,7 @@ fn index_cmd(args: &[String]) {
                 Ok((fetched, results)) => {
                     println!(
                         "{{\"seed\":\"{}\",\"query\":\"{}\",\"pages\":{},\"results\":[",
-                        json_escape(seed),
+                        json_escape(&seed),
                         json_escape(query),
                         fetched.len()
                     );
@@ -1372,6 +1484,10 @@ fn index_cmd(args: &[String]) {
             // layered strategy is that the returned set is usually far larger
             // than the fetch budget, via sitemap entries plus the crawl's
             // harvested frontier.
+            let seed = resolve_seed(seed).unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
             let opts = webfold::crawl_index::MapOptions {
                 max_crawl_pages: arg_usize(args, "--max").unwrap_or(150),
                 crawl_fallback: !args.iter().any(|a| a == "--no-crawl-fallback"),
@@ -1379,11 +1495,11 @@ fn index_cmd(args: &[String]) {
             };
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let entries = rt.block_on(async {
-                let fetcher = webfold::fetch::native::NativeFetcher::new();
-                let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
-                index.map(seed, &opts).await
+                let backend = index_backend(&seed);
+                let mut index = webfold::crawl_index::CrawlIndex::new(backend);
+                index.map(&seed, &opts).await
             });
-            println!("{{\"seed\":\"{}\",\"urls\":[", json_escape(seed));
+            println!("{{\"seed\":\"{}\",\"urls\":[", json_escape(&seed));
             for (i, e) in entries.iter().enumerate() {
                 if i > 0 {
                     println!(",");
