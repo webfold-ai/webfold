@@ -23,6 +23,14 @@ native = [
     "dep:serde", "dep:serde_json", "dep:uuid", "dep:tokio-tungstenite", "dep:transport",
     "dep:rustls", "dep:tokio-rustls", "dep:rustls-pki-types", "dep:rustls-native-certs",
     "dep:calamine",
+    # src/sink/ — webfold sink jsonl|parquet|iceberg (extract4llm/auspublic-core +
+    # extract4llm/iceberg-sink migration, docs/REFINERY-PARITY-AND-MIGRATION.md wave W1).
+    # iceberg/arrow-*/parquet stay in `native` rather than a further-isolated feature: this CLI
+    # is "the one binary that builds everything anyway" per the archived iceberg-sink's own doc
+    # comment — the heavy-tree isolation that mattered when iceberg-sink was a separate crate
+    # (keeping auspublic-core's harvester deps lean) doesn't apply once both live in one crate.
+    "dep:async-trait", "dep:chrono", "dep:parquet",
+    "dep:iceberg", "dep:iceberg-catalog-rest", "dep:arrow-array", "dep:arrow-schema",
 ]
 
 [[bin]]
@@ -86,7 +94,8 @@ transport = { git = "https://github.com/Ptyktos/transport", default-features = f
 # hashtrinity it never lists). Not this crate's bug to fix blind; `src/router.rs` is a small,
 # hand-scoped Router/serve instead, built directly on `transport::http_types` — see its own
 # module doc for exactly what it does and doesn't support.
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }
+# "fs" added for src/sink/jsonl.rs's tokio::fs::File (JsonlSink::create).
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }
 serde = { version = "1.0", features = ["derive"], optional = true }
 serde_json = { version = "1.0", optional = true }
 futures-util = { version = "0.3", features = ["sink"], optional = true }
@@ -123,3 +132,22 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tokio-rustls = { version = "0.26", optional = true }
 rustls-pki-types = { version = "1", optional = true }
 rustls-native-certs = { version = "0.8", optional = true }
+# src/sink/ — moved from extract4llm/auspublic-core + extract4llm/iceberg-sink (both archived).
+async-trait = { version = "0.1", optional = true }
+chrono = { version = "0.4", features = ["serde"], optional = true }
+# Pinned to 57, not auspublic-core's original 53: iceberg 0.9 (below) transitively needs
+# arrow/parquet 57, and one crate can only declare one direct `parquet` dependency — 57 is the
+# version both `sink::parquet` and `sink::iceberg` share, so there's exactly one `parquet`
+# SourceId in this graph (same reasoning as the hashtrinity SourceId match above).
+parquet = { version = "57", default-features = false, features = ["snap"], optional = true }
+# The lakehouse on-ramp (sink::iceberg) — kept as its own dependency group (was its own crate in
+# extract4llm) since it's the heaviest tree in the sink module.
+iceberg = { version = "0.9", optional = true }
+iceberg-catalog-rest = { version = "0.9", optional = true }
+arrow-array = { version = "57", optional = true }
+arrow-schema = { version = "57", optional = true }
+
+# No `[patch."…gitlab…hashtrinity.git"]`: transport#3 merged, so nothing in the graph reaches the
+# gitlab source any more — every hashtrinity user pins the GitHub rev directly (see the hashtrinity
+# line above). A patch would only matter if something still referenced gitlab, and reintroducing it
+# would fork hashtrinity into two SourceIds (github vs github/.git-no-rev) → E0308 duplicate crate.
