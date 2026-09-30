@@ -63,8 +63,15 @@ fn fetch_sitemap_depth(
     }
 }
 
-/// Do a quick HTTP GET for the sitemap.
+/// Do a quick HTTP GET for the sitemap — or, for `file://` URLs, a local read. The `file://`
+/// path makes `fetch_sitemap` (and so `CrawlIndex::map`, which calls it directly rather than
+/// through the pluggable `FetchBackend`) usable against an offline fixture corpus with zero
+/// network calls, same as `FileFetchBackend` does for the crawl-fallback layer.
 fn quick_fetch(url: &str) -> Result<String, String> {
+    if let Some(path) = url.strip_prefix("file://") {
+        return std::fs::read_to_string(path)
+            .map_err(|e| format!("could not read sitemap file {path:?}: {e}"));
+    }
     let output = std::process::Command::new("curl")
         .args(["-sL", "--max-time", "30", "-A", "webfold-sitemap/0.1", url])
         .output()
