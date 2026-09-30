@@ -14,8 +14,8 @@ name = "m0_footprint"
 path = "bench/m0_footprint.rs"
 
 [[bin]]
-name = "m3_compat_matrix"
-path = "bench/m3_compat_matrix.rs"
+name = "cdp_compat_matrix"
+path = "bench/cdp_compat_matrix.rs"
 
 [dependencies]
 # Pinned per AGENTS.md §8: resolves from its GitHub URL at a pinned revision.

@@ -18,9 +18,9 @@ from this cold path — see `bench/m0_footprint.rs`'s module doc for why.
 | Speed / footprint | cold_start: 17.6-30.6 ms (4 single-process runs, release build, see raw runs below); RSS delta: 4860-4920 kB (~4.8 MB), stable across runs |
 | Baseline | **None yet.** This is `webfold-view`'s first self-measurement (`SPEC.md` §6.3, `CLAIMS.md` C5/C6: "the footprint/fidelity half has no run" before this task closed it). A Chromium-via-CDP baseline is `PLAN.md` M3.3's job, not M0's — do not read the numbers below as a comparison against anything. |
 
-## m3_compat_matrix
+## cdp_compat_matrix
 
-`cargo run --release --bin m3_compat_matrix` (PLAN.md M3.1's gate command).
+`cargo run --release --bin cdp_compat_matrix` (PLAN.md M3.1's gate command).
 
 Emits a JSON document enumerating Chromium CDP method coverage by
 `webfold-view` (via its `webfold` dependency). 23 rows covering the
@@ -39,7 +39,7 @@ artefacts that other tools consume.
 ### `--check` flag
 
 Asserts a fixed `CHECK_FIXTURE` of 12 `(domain, method, expected_status)`
-rows is preserved. Used by `tools/webfold-view/mutants/m3_1_unsupported_marked_supported.sh`
+rows is preserved. Used by `tools/webfold-view/mutants/cdp_compat_matrix_unsupported_marked_supported.sh`
 (BASELINE GREEN -> MUTANT RED -> RESTORE GREEN). Same protocol as
 `tools/webfold-view/mutants/m0_*` and `m2_*`.
 

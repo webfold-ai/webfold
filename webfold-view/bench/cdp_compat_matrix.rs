@@ -1,4 +1,4 @@
-//! `bench/m3_compat_matrix.rs` — M3.1 CDP-surface compat matrix
+//! `bench/cdp_compat_matrix.rs` — M3.1 CDP-surface compat matrix
 //! (`PLAN.md` M3.1).
 //!
 //! Produces a per-CDP-method support matrix comparing `webfold-view` (via
@@ -280,7 +280,7 @@ fn render_json() -> String {
     let mut out = String::new();
     out.push_str("{\n");
     out.push_str("  \"schema_version\": \"1.0.0\",\n");
-    out.push_str("  \"tool\": \"bench/m3_compat_matrix.rs\",\n");
+    out.push_str("  \"tool\": \"bench/cdp_compat_matrix.rs\",\n");
     out.push_str("  \"baseline\": \"Chromium CDP (per PLAN.md M3.1 Arc Block REFERENCE)\",\n");
     out.push_str("  \"rows\": [\n");
     for (i, row) in MATRIX.iter().enumerate() {
@@ -431,7 +431,7 @@ mod tests {
     #[test]
     fn check_fixture_passes_by_default() {
         // The matrix in source MUST satisfy CHECK_FIXTURE. If you edit
-        // a row, rerun `cargo test --bin m3_compat_matrix` and update
+        // a row, rerun `cargo test --bin cdp_compat_matrix` and update
         // CHECK_FIXTURE if the change is intended.
         check().unwrap();
     }

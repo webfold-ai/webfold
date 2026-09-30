@@ -152,7 +152,7 @@ ships alone.
 
 ### JS/CDP-surface compat matrix
 
-`bench/m3_compat_matrix.rs` (`PLAN.md` M3.1) enumerates, per CDP method
+`bench/cdp_compat_matrix.rs` (`PLAN.md` M3.1) enumerates, per CDP method
 `webfold-view` claims to support:
 
 | CDP method | Supported | Parity grade | Fixture | Notes |
