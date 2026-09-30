@@ -212,5 +212,7 @@ done
 rm -f "${BACKUP_FILE}"
 
 echo "========================================="
+echo "Running source/formal mutation controls..."
+timeout 600 python3 proof/controls.py
 echo "ALL NEGATIVE MUTATION CONTROLS PASSED."
 echo "========================================="

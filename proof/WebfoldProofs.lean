@@ -97,4 +97,30 @@ theorem no_escalate_when_clean_and_dense (w m : Std.U32) (h : ¬(w < m)) :
     must_escalate false w m = ok false := by
   exact congrArg Result.ok (decide_eq_false h)
 
+/-- The runtime/model counter contract is explicitly modular at the u32 boundary. -/
+theorem frequency_rollover : template_freq_add 4294967295#u32 1#u32 = ok 0#u32 := rfl
+
+/-- Checked arithmetic preserves Rust's failure branches rather than silently wrapping. -/
+theorem checked_byte_add_overflow :
+    Std.checkedAdd 255#u8 1#u8 = Result.fail Error.integerOverflow := rfl
+
+theorem checked_byte_sub_underflow :
+    Std.checkedSub 0#u8 1#u8 = Result.fail Error.integerOverflow := rfl
+
+theorem retry_one : retry_step 1#u32 = ok 0#u32 := rfl
+
+/-- The checked addition in ASCII normalization cannot overflow on its guarded branch. -/
+theorem ascii_lowercase_total (b : Std.U8) : ∃ value, to_lowercase_ascii b = ok value := by
+  cases (inferInstance : Decidable (65#u8 ≤ b)) with
+  | isFalse lower => exact ⟨b, if_neg lower⟩
+  | isTrue lower =>
+    cases (inferInstance : Decidable (b ≤ 90#u8)) with
+    | isFalse upper => exact ⟨b, (if_pos lower).trans (if_neg upper)⟩
+    | isTrue upper =>
+      refine ⟨BitVec.ofNat 8 (b.toNat + 32), ?_⟩
+      apply (if_pos lower).trans
+      apply (if_pos upper).trans
+      apply if_pos
+      exact Nat.add_lt_add_right (Nat.lt_of_le_of_lt upper (by decide : 90 < 224)) 32
+
 end WebfoldProofs
