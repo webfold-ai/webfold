@@ -32,7 +32,7 @@ const REGISTRY_SHA256: &str = "bench/fixtures/registry.sha256";
 
 /// Files in a fixture directory that are NOT themselves fixtures. These
 /// are walked past, not indexed.
-const SKIP_SUFFIXES: &[&str] = &[".provenance.json", ".sha256"];
+const SKIP_SUFFIXES: &[&str] = &[".provenance.json", ".sha256", ".sh"];
 
 #[derive(Debug)]
 struct FixtureEntry {
@@ -291,10 +291,17 @@ fn check(strict: bool) -> Result<(), String> {
     if !errors.is_empty() {
         return Err(format!("{} error(s):\n  - {}", errors.len(), errors.join("\n  - ")));
     }
-    let manifest = render_sha256_manifest(&entries);
-    // Verify each line of the manifest against the on-disk SHA-256. We
-    // already computed the truth above; this is the cross-check that
-    // catches bit-rot between runs (the negative mutation's target).
+    // Read the on-disk manifest so the check is a true bit-for-bit
+    // comparison against the pinned pins, not a tautology against a
+    // re-rendered manifest. This is the surface the negative mutation
+    // targets.
+    let manifest_path = Path::new(REGISTRY_SHA256);
+    let manifest = match fs::read_to_string(manifest_path) {
+        Ok(s) => s,
+        Err(e) => {
+            return Err(format!("cannot read {REGISTRY_SHA256}: {e}"));
+        }
+    };
     let mut line_no = 0usize;
     for line in manifest.lines() {
         line_no += 1;
