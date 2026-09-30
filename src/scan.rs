@@ -126,7 +126,7 @@ pub fn build_syn(src: u32, dst: u32, sport: u16, dport: u16, seq: u32) -> [u8; 4
     p[7] = 0x00;
     p[8] = 64; // TTL
     p[9] = 6; // protocol TCP
-    // p[10..12] checksum, left zero for computation
+              // p[10..12] checksum, left zero for computation
     p[12..16].copy_from_slice(&src.to_be_bytes());
     p[16..20].copy_from_slice(&dst.to_be_bytes());
     let ip_ck = internet_checksum(&p[0..20]);
@@ -139,8 +139,8 @@ pub fn build_syn(src: u32, dst: u32, sport: u16, dport: u16, seq: u32) -> [u8; 4
     p[32] = 0x50; // data offset 5, reserved 0
     p[33] = 0x02; // flags: SYN
     p[34..36].copy_from_slice(&65535u16.to_be_bytes()); // window
-    // p[36..38] checksum zero for computation, p[38..40] urgent
-    // TCP checksum covers a 12-byte pseudo-header + the 20-byte TCP header.
+                                                        // p[36..38] checksum zero for computation, p[38..40] urgent
+                                                        // TCP checksum covers a 12-byte pseudo-header + the 20-byte TCP header.
     let mut pseudo = [0u8; 32];
     pseudo[0..4].copy_from_slice(&src.to_be_bytes());
     pseudo[4..8].copy_from_slice(&dst.to_be_bytes());
@@ -196,7 +196,11 @@ mod tests {
         // A correct checksum makes the ones-complement sum over the whole
         // checksummed region 0xFFFF (verification yields the all-ones word).
         let pkt = build_syn(0x0A00_0101, 0x5DB8_D822, 40000, 443, 0x1234_5678);
-        assert_eq!(ones_complement_sum(&pkt[0..20]), 0xFFFF, "IPv4 header verifies");
+        assert_eq!(
+            ones_complement_sum(&pkt[0..20]),
+            0xFFFF,
+            "IPv4 header verifies"
+        );
 
         let mut pseudo = [0u8; 32];
         pseudo[0..4].copy_from_slice(&0x0A00_0101u32.to_be_bytes());
@@ -204,7 +208,11 @@ mod tests {
         pseudo[9] = 6;
         pseudo[10..12].copy_from_slice(&20u16.to_be_bytes());
         pseudo[12..32].copy_from_slice(&pkt[20..40]);
-        assert_eq!(ones_complement_sum(&pseudo), 0xFFFF, "TCP checksum verifies");
+        assert_eq!(
+            ones_complement_sum(&pseudo),
+            0xFFFF,
+            "TCP checksum verifies"
+        );
     }
 
     #[test]
@@ -317,7 +325,10 @@ pub mod wire {
             // SAFETY: plain libc socket setup; fd checked before use.
             let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_RAW, libc::IPPROTO_TCP) };
             if fd < 0 {
-                return Err(format!("socket(SOCK_RAW): {}", std::io::Error::last_os_error()));
+                return Err(format!(
+                    "socket(SOCK_RAW): {}",
+                    std::io::Error::last_os_error()
+                ));
             }
             let one: libc::c_int = 1;
             let rc = unsafe {
@@ -389,7 +400,10 @@ pub mod wire {
         pub fn new(budget: usize) -> Result<Self, String> {
             let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_RAW, libc::IPPROTO_TCP) };
             if fd < 0 {
-                return Err(format!("socket(SOCK_RAW): {}", std::io::Error::last_os_error()));
+                return Err(format!(
+                    "socket(SOCK_RAW): {}",
+                    std::io::Error::last_os_error()
+                ));
             }
             let flags = unsafe { libc::fcntl(fd, libc::F_GETFL, 0) };
             unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) };
@@ -503,12 +517,18 @@ pub mod wire {
             }
             impl ProbeSink for LoopbackSink {
                 fn send(&mut self, p: &[u8; 40]) -> Result<(), String> {
-                    self.sock.send_to(p, self.to).map(|_| ()).map_err(|e| e.to_string())
+                    self.sock
+                        .send_to(p, self.to)
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
                 }
             }
 
             let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
-            let mut sink = LoopbackSink { sock: sender, to: target };
+            let mut sink = LoopbackSink {
+                sock: sender,
+                to: target,
+            };
             let mut replies = MockReplies(Vec::new());
 
             let base = 0x0A00_0100; // /29 = 8 hosts
@@ -543,8 +563,8 @@ pub mod wire {
         #[test]
         #[ignore = "needs CAP_NET_RAW; run with --features scan-raw -- --ignored"]
         fn raw_socket_send_and_capture_loopback() {
-            let mut rx = RawSocketReplySource::new(64)
-                .expect("raw recv socket (needs CAP_NET_RAW)");
+            let mut rx =
+                RawSocketReplySource::new(64).expect("raw recv socket (needs CAP_NET_RAW)");
             let mut tx = RawSocketSink::new().expect("raw send socket (needs CAP_NET_RAW)");
             let lo = 0x7f00_0001u32; // 127.0.0.1
             let seq = 0x0BAD_C0DEu32;
