@@ -184,13 +184,13 @@ def is_safe_public_ipv4 (o0 : Std.U8) (o1 : Std.U8) : Result Bool := do
                  else ok true
 
 /-- [webfold_math::mix2_guard_active]:
-    Source: 'proof/extract_algebra.rs', lines 78:0-80:1
+    Source: 'proof/extract_algebra.rs', lines 77:0-79:1
     Visibility: public -/
 def mix2_guard_active (a : Std.U64) (b : Std.U64) : Result Bool := do
   ok (a != b)
 
 /-- [webfold_math::retry_step]:
-    Source: 'proof/extract_algebra.rs', lines 85:0-91:1
+    Source: 'proof/extract_algebra.rs', lines 84:0-90:1
     Visibility: public -/
 def retry_step (remaining : Std.U32) : Result Std.U32 := do
   if remaining > 0#u32
@@ -198,7 +198,7 @@ def retry_step (remaining : Std.U32) : Result Std.U32 := do
   else ok 0#u32
 
 /-- [webfold_math::must_escalate]:
-    Source: 'proof/extract_algebra.rs', lines 96:0-98:1
+    Source: 'proof/extract_algebra.rs', lines 95:0-97:1
     Visibility: public -/
 def must_escalate
   (is_blocked : Bool) (word_count : Std.U32) (min_words : Std.U32) :

@@ -1,3 +1,6 @@
+#[path = "../proof/extract_algebra.rs"]
+mod algebra;
+
 #[derive(Debug, Clone)]
 pub struct Block {
     pub md: String,
@@ -1195,18 +1198,20 @@ impl Template {
         Template::default()
     }
     pub fn fold(&mut self, blocks: &[Block]) {
-        self.pages += 1;
+        self.pages = algebra::template_freq_add(self.pages, 1);
         let mut seen = hashtrinity::Table::new();
         for b in blocks {
             if !seen.has(&b.sig) {
                 seen.mark(b.sig);
-                self.freq.insert_with(b.sig, 1, |new, old| new + old);
+                self.freq.insert_with(b.sig, 1, algebra::template_freq_add);
             }
         }
     }
     #[inline]
     pub fn is_chrome(&self, sig: u64, min_pages: u32) -> bool {
-        self.freq.get(&sig).is_some_and(|&c| c >= min_pages)
+        self.freq
+            .get(&sig)
+            .is_some_and(|&c| algebra::is_chrome(c, min_pages))
     }
 }
 
