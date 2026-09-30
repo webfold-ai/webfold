@@ -230,4 +230,4 @@ Every pipeline operation strictly enforces deterministic spatial and temporal co
 - `Template.fold` is strictly commutative: $\mathcal{T}(D_1 \cup D_2) = \mathcal{T}(D_1) \oplus \mathcal{T}(D_2)$.
 - `render` must preserve source block order.
 - Mismatched closing tags in `drop_stack` cannot prematurely pop unclosed parent subtrees.
-- All core invariants are mathematically verified in Lean 4 via Aeneas (`proof/WebfoldProofs.lean`) under 0 axioms and 0 sorries. Full formal specification lives in [`docs/SPEC-ALGEBRAIC-EXTRACTION.md`](docs/SPEC-ALGEBRAIC-EXTRACTION.md).
+- The finite extraction kernels and explicit flow-model declarations have empty transitive Lean axiom dependencies, checked by `proof/audit.py`. `Template` shares its frequency/threshold Rust functions with the extracted model; the other predicates and flow theory still have model-to-runtime obligations. See [`proof/README.md`](proof/README.md) for the constructive prelude, regeneration boundary, controls and exact coverage. The broader formal specification lives in [`docs/SPEC-ALGEBRAIC-EXTRACTION.md`](docs/SPEC-ALGEBRAIC-EXTRACTION.md).
