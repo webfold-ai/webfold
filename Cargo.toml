@@ -12,6 +12,8 @@ license-file = "LICENSE"
 default = ["native"]
 # Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
 scan = []
+# Real raw-socket send path (unimplemented stub here; authorization-gated). Implies `scan`.
+scan-raw = ["scan"]
 # `dep:tokio-tungstenite` added — `cdp.rs` (the CDP/screenshot server, pub mod cdp with no
 # feature gate of its own) needs it unconditionally whenever `native` is on, but nothing enabled
 # it before this: it sat `optional = true` with no feature ever turning it on, so any build

@@ -216,3 +216,144 @@ mod tests {
         assert_eq!(u16::from_be_bytes([pkt[2], pkt[3]]), 40); // total length
     }
 }
+
+/// Port states — the production mirror of the proven `classify_tcp` kernel.
+pub const PORT_OPEN: u8 = 0;
+pub const PORT_CLOSED: u8 = 1;
+pub const PORT_FILTERED: u8 = 2;
+
+/// Classify a TCP probe result (SYN-ACK ⇒ open, RST ⇒ closed, else filtered).
+/// Total and deterministic; proven in `proof/ScanProofs.lean`.
+#[inline]
+pub fn classify_tcp(syn_ack: bool, rst: bool) -> u8 {
+    if syn_ack {
+        PORT_OPEN
+    } else if rst {
+        PORT_CLOSED
+    } else {
+        PORT_FILTERED
+    }
+}
+
+/// Wire orchestration: drive the proven kernel over a transport, without
+/// binding to any specific socket. The send/recv boundary is a trait, so the
+/// sweep loop is testable with an in-memory mock and the real raw-socket path
+/// is a separate, authorization-gated implementation that this module does not
+/// enable.
+pub mod wire {
+    use super::{build_syn, classify_tcp, TargetPlan, PORT_OPEN};
+    use std::collections::BTreeMap;
+
+    /// Where built probe packets go. A real implementation writes to a raw
+    /// socket; the test mock records them. Errors are the caller's to surface.
+    pub trait ProbeSink {
+        fn send(&mut self, packet: &[u8; 40]) -> Result<(), String>;
+    }
+
+    /// A reply observed for a target: `(dst_ip, syn_ack, rst)`.
+    pub type Reply = (u32, bool, bool);
+
+    /// Replies available this pass. A real implementation reads from the socket;
+    /// the mock returns a scripted set.
+    pub trait ReplySource {
+        fn drain(&mut self) -> Vec<Reply>;
+    }
+
+    /// One sweep pass: enumerate the plan, build+send a SYN per target, then fold
+    /// replies into a deterministic `ip -> port_state` map (deduped, last write
+    /// wins per ip). Pure orchestration over the two traits — no socket here.
+    pub fn sweep<S: ProbeSink, R: ReplySource>(
+        plan: TargetPlan,
+        src: u32,
+        sport: u16,
+        dport: u16,
+        seq: u32,
+        sink: &mut S,
+        replies: &mut R,
+    ) -> Result<BTreeMap<u32, u8>, String> {
+        let mut sent = 0u64;
+        for dst in plan {
+            let pkt = build_syn(src, dst, sport, dport, seq);
+            sink.send(&pkt)?;
+            sent += 1;
+        }
+        let mut out: BTreeMap<u32, u8> = BTreeMap::new();
+        for (ip, syn_ack, rst) in replies.drain() {
+            out.insert(ip, classify_tcp(syn_ack, rst));
+        }
+        let _ = sent;
+        Ok(out)
+    }
+
+    /// Count of targets a plan would probe — coverage without sending.
+    pub fn dry_run_count(plan: TargetPlan) -> u64 {
+        plan.count() as u64
+    }
+
+    /// Whether a classified result set marks `ip` open.
+    pub fn is_open(results: &BTreeMap<u32, u8>, ip: u32) -> bool {
+        results.get(&ip) == Some(&PORT_OPEN)
+    }
+
+    /// Real raw-socket sink — deliberately unimplemented in this crate. Sending
+    /// packets on a wire is the `transport`-backed layer and is gated on the
+    /// authorization rules in webfold-bench/peer-lanes/INTERNET-SCAN-LANE.md §0
+    /// (authorized ranges only, banner/observation only). Feature `scan-raw`.
+    #[cfg(feature = "scan-raw")]
+    pub struct RawSocketSink;
+
+    #[cfg(feature = "scan-raw")]
+    impl ProbeSink for RawSocketSink {
+        fn send(&mut self, _packet: &[u8; 40]) -> Result<(), String> {
+            Err("raw-socket send not implemented: authorized transport layer required".into())
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::scan::TargetPlan;
+
+        struct MockSink {
+            sent: Vec<[u8; 40]>,
+        }
+        impl ProbeSink for MockSink {
+            fn send(&mut self, p: &[u8; 40]) -> Result<(), String> {
+                self.sent.push(*p);
+                Ok(())
+            }
+        }
+        struct MockReplies(Vec<Reply>);
+        impl ReplySource for MockReplies {
+            fn drain(&mut self) -> Vec<Reply> {
+                std::mem::take(&mut self.0)
+            }
+        }
+
+        #[test]
+        fn sweep_sends_one_per_target_and_classifies() {
+            let base = 0x0A00_0100; // 10.0.1.0/28 = 16 hosts, single worker
+            let plan = TargetPlan::new(base, 28, 42, 0, 1);
+            let mut sink = MockSink { sent: Vec::new() };
+            // scripted replies: .1 open (syn-ack), .2 closed (rst), .3 silent->filtered
+            let mut replies = MockReplies(vec![
+                (base + 1, true, false),
+                (base + 2, false, true),
+                (base + 3, false, false),
+            ]);
+            let out = sweep(plan, 0x0A00_0101, 40000, 443, 1, &mut sink, &mut replies).unwrap();
+            assert_eq!(sink.sent.len(), 16, "one SYN per host");
+            assert_eq!(out.get(&(base + 1)), Some(&0)); // open
+            assert_eq!(out.get(&(base + 2)), Some(&1)); // closed
+            assert_eq!(out.get(&(base + 3)), Some(&2)); // filtered
+            assert!(is_open(&out, base + 1));
+            assert!(!is_open(&out, base + 2));
+        }
+
+        #[test]
+        fn dry_run_counts_without_sending() {
+            let plan = TargetPlan::new(0x0A00_0100, 24, 1, 0, 1);
+            assert_eq!(dry_run_count(plan), 256);
+        }
+    }
+}
