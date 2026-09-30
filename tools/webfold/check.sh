@@ -20,12 +20,9 @@ cargo test --workspace --locked
 echo "PASS: All workspace test suites passed cleanly."
 
 echo "=== [4/5] Formal Verification Gate (Lean 4 proofs) ==="
-if command -v lake >/dev/null 2>&1; then
-    (cd proof && lake build)
-    echo "PASS: Formal verification built successfully (0 axioms, 0 sorries)."
-else
-    echo "SKIP: lake (Lean 4) not installed in current environment; proof check deferred to CI."
-fi
+timeout 240 ./proof/regen.sh --check
+timeout 180 python3 proof/audit.py
+echo "PASS: Regeneration matches and all audited model/proof roots have zero axioms."
 
 echo "=== [5/5] Structural Perimeter & Boundary Audit ==="
 python3 - << 'EOF'
