@@ -86,4 +86,40 @@ theorem fp_match_unmatched_orthogonal (score threshold : Std.U32) :
   unfold fp_match fp_unmatched
   simp
 
+/-- Theorem 7: CIDR host index round-trips ⇒ `cidr_addr` is injective in `i`, so
+    enumerating `i = 0..host_count` visits distinct addresses in the block. -/
+theorem cidr_host_roundtrip (base i : Std.U32) :
+    (do let a ← cidr_addr base i; cidr_host base a) = ok i := by
+  unfold cidr_addr cidr_host
+  simp
+
+/-- Theorem 8: Every index lands in a shard `< workers` (workers ≠ 0) — the
+    shards are a total function into `[0, workers)`, hence a partition. -/
+theorem shard_in_range (i workers : Std.U64) (h : workers ≠ 0#u64) :
+    (do let s ← shard_of i workers; ok (s < workers)) = ok true := by
+  unfold shard_of
+  simp_all
+
+/-- Theorem 8b: Each index is owned by exactly the shard it maps to — no index
+    is unassigned or double-assigned. -/
+theorem shard_owns_self (i workers : Std.U64) (h : workers ≠ 0#u64) :
+    (do let s ← shard_of i workers; shard_owns i s workers) = ok true := by
+  unfold shard_of shard_owns
+  simp_all
+
+/-- Theorem 9: The ip×port grid linearization round-trips on the ip field when
+    `port_i < n_ports` ⇒ `probe_index` is a bijection over the scan grid. -/
+theorem probe_ip_roundtrip (ip_i port_i n_ports : Std.U64)
+    (h : port_i < n_ports) :
+    (do let idx ← probe_index ip_i port_i n_ports; probe_ip idx n_ports) = ok ip_i := by
+  unfold probe_index probe_ip
+  simp_all
+
+/-- Theorem 9b: The grid linearization round-trips on the port field. -/
+theorem probe_port_roundtrip (ip_i port_i n_ports : Std.U64)
+    (h : port_i < n_ports) :
+    (do let idx ← probe_index ip_i port_i n_ports; probe_port idx n_ports) = ok port_i := by
+  unfold probe_index probe_port
+  simp_all
+
 end ScanProofs

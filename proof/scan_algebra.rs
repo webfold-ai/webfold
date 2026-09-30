@@ -106,3 +106,58 @@ pub fn fp_match(score: u32, threshold: u32) -> bool {
 pub fn fp_unmatched(score: u32, threshold: u32) -> bool {
     score < threshold
 }
+
+// ── Address plane: CIDR enumeration, worker sharding, ip×port grid ──────────
+// The permutation (`addr_step`) scrambles an index; these map the index to and
+// from the concrete target space a scan actually walks.
+
+/// Number of host addresses in an IPv4 CIDR of the given prefix length.
+/// `prefix_len` in `0..=32`; `host_count(32) = 1`, `host_count(24) = 256`.
+#[inline]
+pub fn host_count(prefix_len: u8) -> u64 {
+    1u64 << (32u8 - prefix_len)
+}
+
+/// The i-th address in a CIDR block: `base + i` (base is the aligned network
+/// address, so for `i < host_count` this stays inside the block).
+#[inline]
+pub fn cidr_addr(base: u32, i: u32) -> u32 {
+    base.wrapping_add(i)
+}
+
+/// Recover the host index from an address in the block — inverse of `cidr_addr`.
+#[inline]
+pub fn cidr_host(base: u32, addr: u32) -> u32 {
+    addr.wrapping_sub(base)
+}
+
+/// Which of `workers` shards owns index `i`. Workers sum their own shard with
+/// zero coordination — the parallel-scan analogue of the template monoid.
+#[inline]
+pub fn shard_of(i: u64, workers: u64) -> u64 {
+    i % workers
+}
+
+/// Whether shard `w` owns index `i`.
+#[inline]
+pub fn shard_owns(i: u64, w: u64, workers: u64) -> bool {
+    i % workers == w
+}
+
+/// Linearize an `(ip_index, port_index)` grid point into one scan index.
+#[inline]
+pub fn probe_index(ip_i: u64, port_i: u64, n_ports: u64) -> u64 {
+    ip_i.wrapping_mul(n_ports).wrapping_add(port_i)
+}
+
+/// Recover the ip index from a linear probe index — inverse when `port_i < n_ports`.
+#[inline]
+pub fn probe_ip(idx: u64, n_ports: u64) -> u64 {
+    idx / n_ports
+}
+
+/// Recover the port index from a linear probe index.
+#[inline]
+pub fn probe_port(idx: u64, n_ports: u64) -> u64 {
+    idx % n_ports
+}

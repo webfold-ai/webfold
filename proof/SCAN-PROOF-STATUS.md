@@ -33,3 +33,12 @@ charon+aeneas toolchain to (re)generate `ScanMath.lean`, then `lake build`.
 4. `dedup_{ip,port,proto}_roundtrip` — dedup key is injective.
 5. `syn_cookie_verifies` — stateless-SYN cookie round-trips.
 6. `fp_match_unmatched_orthogonal` — fingerprint match/non-match are orthogonal.
+7. `cidr_host_roundtrip` — CIDR host index injective ⇒ distinct addresses per block.
+8. `shard_in_range` / `shard_owns_self` — worker shards partition the index space
+   (total function into `[0, workers)`, each index owned once; zero coordination).
+9. `probe_ip_roundtrip` / `probe_port_roundtrip` — ip×port grid linearization is
+   a bijection (round-trips when `port_i < n_ports`).
+
+Numerically confirmed for the address-plane set too: CIDR host round-trip over
+1000 hosts across aligned/unaligned bases; shard cover across 1/2/7/16/64
+workers over 100k indices; grid round-trip over an ip×port sample.

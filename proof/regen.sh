@@ -47,6 +47,14 @@ SCAN_LLBC="$PROOF_DIR/$SCAN_CRATE.llbc"
     --start-from crate::dedup_proto \
     --start-from crate::fp_match \
     --start-from crate::fp_unmatched \
+    --start-from crate::host_count \
+    --start-from crate::cidr_addr \
+    --start-from crate::cidr_host \
+    --start-from crate::shard_of \
+    --start-from crate::shard_owns \
+    --start-from crate::probe_index \
+    --start-from crate::probe_ip \
+    --start-from crate::probe_port \
     -- \
     --crate-type lib \
     --crate-name "$SCAN_CRATE" \
