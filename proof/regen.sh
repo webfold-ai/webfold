@@ -55,6 +55,10 @@ SCAN_LLBC="$PROOF_DIR/$SCAN_CRATE.llbc"
     --start-from crate::probe_index \
     --start-from crate::probe_ip \
     --start-from crate::probe_port \
+    --start-from crate::classify_tcp \
+    --start-from crate::should_retry \
+    --start-from crate::retries_left \
+    --start-from crate::backoff_ms \
     -- \
     --crate-type lib \
     --crate-name "$SCAN_CRATE" \

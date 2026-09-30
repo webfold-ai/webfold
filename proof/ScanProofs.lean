@@ -122,4 +122,47 @@ theorem probe_port_roundtrip (ip_i port_i n_ports : Std.U64)
   unfold probe_index probe_port
   simp_all
 
+/-- Theorem 10: A SYN-ACK is classified OPEN regardless of the RST flag —
+    SYN-ACK takes priority. -/
+theorem classify_syn_ack_open (rst : Bool) :
+    classify_tcp true rst = ok 0#u8 := by
+  unfold classify_tcp
+  simp
+
+/-- Theorem 10b: No SYN-ACK but a RST ⇒ CLOSED. -/
+theorem classify_rst_closed :
+    classify_tcp false true = ok 1#u8 := by
+  unfold classify_tcp
+  simp
+
+/-- Theorem 10c: Neither SYN-ACK nor RST ⇒ FILTERED (no response / ICMP). Together
+    with 10/10b, classification is total and deterministic: exactly one state. -/
+theorem classify_silent_filtered :
+    classify_tcp false false = ok 2#u8 := by
+  unfold classify_tcp
+  simp
+
+/-- Theorem 11: Retry is absorbing at the bound — no attempt is allowed once
+    `attempt = max`, so the retry loop cannot run past `max`. -/
+theorem retry_absorbing (max : Std.U32) :
+    should_retry max max = ok false := by
+  unfold should_retry
+  simp
+
+/-- Theorem 11b: `retries_left` is a strictly decreasing measure while retrying
+    (`attempt < max`) ⇒ the retry loop terminates. -/
+theorem retry_measure_decreases (attempt max : Std.U32)
+    (h : attempt < max) :
+    (do let l1 ← retries_left attempt max
+        let l0 ← retries_left (attempt + 1#u32) max
+        ok (l0 < l1)) = ok true := by
+  unfold retries_left
+  simp_all
+
+/-- Theorem 12: Backoff never exceeds the cap, for any attempt/base. -/
+theorem backoff_le_cap (attempt base_ms cap_ms : Std.U32) :
+    (do let b ← backoff_ms attempt base_ms cap_ms; ok (b <= cap_ms)) = ok true := by
+  unfold backoff_ms
+  simp_all
+
 end ScanProofs

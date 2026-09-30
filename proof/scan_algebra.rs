@@ -161,3 +161,58 @@ pub fn probe_ip(idx: u64, n_ports: u64) -> u64 {
 pub fn probe_port(idx: u64, n_ports: u64) -> u64 {
     idx % n_ports
 }
+
+// ── Probe lifecycle: response classification, retry termination, backoff ─────
+// The address plane decides what to send and where; this decides what a reply
+// means and when to stop.
+
+/// Port states. A scan result is exactly one of these.
+pub const PORT_OPEN: u8 = 0;
+pub const PORT_CLOSED: u8 = 1;
+pub const PORT_FILTERED: u8 = 2;
+
+/// Classify a TCP probe result: SYN-ACK ⇒ open, RST ⇒ closed, neither
+/// (no response / ICMP unreachable) ⇒ filtered. Total and deterministic —
+/// every input yields exactly one of the three states, SYN-ACK taking priority.
+#[inline]
+pub fn classify_tcp(syn_ack: bool, rst: bool) -> u8 {
+    if syn_ack {
+        PORT_OPEN
+    } else if rst {
+        PORT_CLOSED
+    } else {
+        PORT_FILTERED
+    }
+}
+
+/// Whether another attempt is allowed. Absorbing at `max`.
+#[inline]
+pub fn should_retry(attempt: u32, max: u32) -> bool {
+    attempt < max
+}
+
+/// Retries remaining — a strictly decreasing measure while `should_retry` holds,
+/// so the retry loop terminates.
+#[inline]
+pub fn retries_left(attempt: u32, max: u32) -> u32 {
+    if attempt >= max {
+        0
+    } else {
+        max - attempt
+    }
+}
+
+/// Capped exponential backoff. `attempt` is clamped so the shift can't overflow;
+/// the result never exceeds `cap_ms`.
+#[inline]
+pub fn backoff_ms(attempt: u32, base_ms: u32, cap_ms: u32) -> u32 {
+    if attempt >= 20 {
+        return cap_ms;
+    }
+    let v: u64 = (base_ms as u64) << attempt;
+    if v >= cap_ms as u64 {
+        cap_ms
+    } else {
+        v as u32
+    }
+}

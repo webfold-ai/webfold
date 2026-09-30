@@ -38,7 +38,16 @@ charon+aeneas toolchain to (re)generate `ScanMath.lean`, then `lake build`.
    (total function into `[0, workers)`, each index owned once; zero coordination).
 9. `probe_ip_roundtrip` / `probe_port_roundtrip` — ip×port grid linearization is
    a bijection (round-trips when `port_i < n_ports`).
+10. `classify_syn_ack_open` / `classify_rst_closed` / `classify_silent_filtered`
+    — TCP result classification is total and deterministic: exactly one of
+    open/closed/filtered, SYN-ACK first.
+11. `retry_absorbing` — no attempt past `max`; `retry_measure_decreases` —
+    `retries_left` strictly decreases while retrying ⇒ the retry loop terminates.
+12. `backoff_le_cap` — capped exponential backoff never exceeds the cap.
 
 Numerically confirmed for the address-plane set too: CIDR host round-trip over
 1000 hosts across aligned/unaligned bases; shard cover across 1/2/7/16/64
-workers over 100k indices; grid round-trip over an ip×port sample.
+workers over 100k indices; grid round-trip over an ip×port sample. And for the
+probe-lifecycle set: classification exhaustive over all four (syn_ack, rst)
+inputs; retry measure strictly decreasing for every `attempt < max` up to 50;
+backoff ≤ cap and monotone over 40 attempts.
