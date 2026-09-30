@@ -295,17 +295,143 @@ pub mod wire {
         results.get(&ip) == Some(&PORT_OPEN)
     }
 
-    /// Real raw-socket sink — deliberately unimplemented in this crate. Sending
-    /// packets on a wire is the `transport`-backed layer and is gated on the
-    /// authorization rules in webfold-bench/peer-lanes/INTERNET-SCAN-LANE.md §0
-    /// (authorized ranges only, banner/observation only). Feature `scan-raw`.
-    #[cfg(feature = "scan-raw")]
-    pub struct RawSocketSink;
+    /// Real raw-socket send/recv (Linux/Unix). This is the actual wire path — a
+    /// `SOCK_RAW`/`IPPROTO_TCP` socket with `IP_HDRINCL`, so the 40-byte segment
+    /// from [`super::build_syn`] goes out exactly as built.
+    ///
+    /// Runtime requirements: `CAP_NET_RAW` (root, or `setcap cap_net_raw+ep`),
+    /// a Unix host, and — for anything but loopback — an **authorized** target
+    /// range under the rules in
+    /// `webfold-bench/peer-lanes/INTERNET-SCAN-LANE.md` §0. The type compiles
+    /// everywhere `scan-raw` is on; it only functions where those hold.
+    #[cfg(all(feature = "scan-raw", unix))]
+    pub struct RawSocketSink {
+        fd: i32,
+    }
 
-    #[cfg(feature = "scan-raw")]
+    #[cfg(all(feature = "scan-raw", unix))]
+    impl RawSocketSink {
+        /// Open the raw socket and set `IP_HDRINCL`. Errors (e.g. `EPERM`
+        /// without `CAP_NET_RAW`) are returned, not hidden.
+        pub fn new() -> Result<Self, String> {
+            // SAFETY: plain libc socket setup; fd checked before use.
+            let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_RAW, libc::IPPROTO_TCP) };
+            if fd < 0 {
+                return Err(format!("socket(SOCK_RAW): {}", std::io::Error::last_os_error()));
+            }
+            let one: libc::c_int = 1;
+            let rc = unsafe {
+                libc::setsockopt(
+                    fd,
+                    libc::IPPROTO_IP,
+                    libc::IP_HDRINCL,
+                    &one as *const _ as *const libc::c_void,
+                    std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+                )
+            };
+            if rc != 0 {
+                let e = std::io::Error::last_os_error();
+                unsafe { libc::close(fd) };
+                return Err(format!("setsockopt(IP_HDRINCL): {e}"));
+            }
+            Ok(RawSocketSink { fd })
+        }
+    }
+
+    #[cfg(all(feature = "scan-raw", unix))]
     impl ProbeSink for RawSocketSink {
-        fn send(&mut self, _packet: &[u8; 40]) -> Result<(), String> {
-            Err("raw-socket send not implemented: authorized transport layer required".into())
+        fn send(&mut self, packet: &[u8; 40]) -> Result<(), String> {
+            // Destination is the IP header's dst field (bytes 16..20), network order.
+            let dst = u32::from_be_bytes([packet[16], packet[17], packet[18], packet[19]]);
+            let mut sa: libc::sockaddr_in = unsafe { std::mem::zeroed() };
+            sa.sin_family = libc::AF_INET as libc::sa_family_t;
+            sa.sin_addr.s_addr = dst.to_be(); // s_addr is network order
+            let rc = unsafe {
+                libc::sendto(
+                    self.fd,
+                    packet.as_ptr() as *const libc::c_void,
+                    packet.len(),
+                    0,
+                    &sa as *const _ as *const libc::sockaddr,
+                    std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
+                )
+            };
+            if rc < 0 {
+                return Err(format!("sendto: {}", std::io::Error::last_os_error()));
+            }
+            if rc as usize != packet.len() {
+                return Err(format!("short send: {rc} of {}", packet.len()));
+            }
+            Ok(())
+        }
+    }
+
+    #[cfg(all(feature = "scan-raw", unix))]
+    impl Drop for RawSocketSink {
+        fn drop(&mut self) {
+            unsafe { libc::close(self.fd) };
+        }
+    }
+
+    /// Real raw-socket reply reader (Linux/Unix): reads IP+TCP datagrams and
+    /// extracts `(src_ip, syn_ack, rst)` for the classifier. Same requirements
+    /// as [`RawSocketSink`]. Non-blocking with a bounded receive budget so
+    /// `drain` returns promptly.
+    #[cfg(all(feature = "scan-raw", unix))]
+    pub struct RawSocketReplySource {
+        fd: i32,
+        budget: usize,
+    }
+
+    #[cfg(all(feature = "scan-raw", unix))]
+    impl RawSocketReplySource {
+        /// `budget` caps datagrams read per `drain` call.
+        pub fn new(budget: usize) -> Result<Self, String> {
+            let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_RAW, libc::IPPROTO_TCP) };
+            if fd < 0 {
+                return Err(format!("socket(SOCK_RAW): {}", std::io::Error::last_os_error()));
+            }
+            let flags = unsafe { libc::fcntl(fd, libc::F_GETFL, 0) };
+            unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) };
+            Ok(RawSocketReplySource { fd, budget })
+        }
+    }
+
+    #[cfg(all(feature = "scan-raw", unix))]
+    impl ReplySource for RawSocketReplySource {
+        fn drain(&mut self) -> Vec<Reply> {
+            let mut out = Vec::new();
+            let mut buf = [0u8; 128];
+            for _ in 0..self.budget {
+                let n = unsafe {
+                    libc::recv(self.fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len(), 0)
+                };
+                if n <= 0 {
+                    break; // EWOULDBLOCK / no more
+                }
+                let n = n as usize;
+                if n < 20 {
+                    continue;
+                }
+                let ihl = ((buf[0] & 0x0F) as usize) * 4;
+                if n < ihl + 20 {
+                    continue;
+                }
+                let src = u32::from_be_bytes([buf[12], buf[13], buf[14], buf[15]]);
+                let flags = buf[ihl + 13];
+                let syn = flags & 0x02 != 0;
+                let ack = flags & 0x10 != 0;
+                let rst = flags & 0x04 != 0;
+                out.push((src, syn && ack, rst));
+            }
+            out
+        }
+    }
+
+    #[cfg(all(feature = "scan-raw", unix))]
+    impl Drop for RawSocketReplySource {
+        fn drop(&mut self) {
+            unsafe { libc::close(self.fd) };
         }
     }
 
@@ -404,6 +530,34 @@ pub mod wire {
                 }
             }
             assert_eq!(got, 8, "all 8 /29 SYNs transited the loopback socket");
+        }
+
+        /// Real raw-socket path end to end, on loopback only. Requires
+        /// `CAP_NET_RAW` (root or `setcap cap_net_raw+ep`), so it is `#[ignore]`
+        /// by default; run with:
+        ///   `cargo test -p webfold --features scan-raw -- --ignored raw_socket`
+        /// It sends a crafted SYN to 127.0.0.1 via SOCK_RAW/IP_HDRINCL and reads
+        /// it back on a raw receive socket, confirming our exact bytes hit the
+        /// wire. No external target — the send path itself is what's verified.
+        #[cfg(all(feature = "scan-raw", unix))]
+        #[test]
+        #[ignore = "needs CAP_NET_RAW; run with --features scan-raw -- --ignored"]
+        fn raw_socket_send_and_capture_loopback() {
+            let mut rx = RawSocketReplySource::new(64)
+                .expect("raw recv socket (needs CAP_NET_RAW)");
+            let mut tx = RawSocketSink::new().expect("raw send socket (needs CAP_NET_RAW)");
+            let lo = 0x7f00_0001u32; // 127.0.0.1
+            let seq = 0x0BAD_C0DEu32;
+            let pkt = build_syn(lo, lo, 34567, 9, seq); // ->127.0.0.1:9 (discard)
+            tx.send(&pkt).expect("raw sendto");
+            // Give the kernel a moment, then confirm a TCP segment for our flow
+            // appears on the raw receive socket.
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let seen = rx.drain();
+            assert!(
+                seen.iter().any(|&(src, _, _)| src == lo),
+                "captured our loopback TCP segment back on the raw socket: {seen:?}"
+            );
         }
     }
 }

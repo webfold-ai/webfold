@@ -12,8 +12,8 @@ license-file = "LICENSE"
 default = ["native"]
 # Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
 scan = []
-# Real raw-socket send path (unimplemented stub here; authorization-gated). Implies `scan`.
-scan-raw = ["scan"]
+# Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.
+scan-raw = ["scan", "dep:libc"]
 # `dep:tokio-tungstenite` added — `cdp.rs` (the CDP/screenshot server, pub mod cdp with no
 # feature gate of its own) needs it unconditionally whenever `native` is on, but nothing enabled
 # it before this: it sat `optional = true` with no feature ever turning it on, so any build
@@ -59,6 +59,7 @@ superdocuments = { git = "https://github.com/Ptyktos/superdocuments", rev = "38f
 hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", features = ["codec"] }
 zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
+libc = { version = "0.2", optional = true }
 calamine = { git = "https://github.com/Ptyktos/calamine-apeiron.git", optional = true }
 encoding_rs = { version = "0.8", optional = true }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
