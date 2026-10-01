@@ -5,6 +5,23 @@
 //! Cargo feature (`--features tor`) because `arti-client` and its
 //! transitive `tor_proto` graph are large and not everyone needs them.
 //!
+//! ## Wire-math contract
+//!
+//! The runtime shape of this module is the witness side of a wire-math
+//! contract proven in `proof/Substrate/Algebra/Web/Wire.lean` and
+//! extracted at `../.agent-work/sanguine-network-adapters/lean-extract/TorWire.lean`.
+//! The sister-spec at `docs/tor-wire-math.md` maps each Lean theorem to the
+//! Rust obligation that satisfies it:
+//!
+//! - `Frictionless`         ↔ per-job circuit isolation invariant
+//! - `frictionless_transports` ↔ `Ok(FetchResponse)` return shape
+//! - `fusion_round_trips`   ↔ body SHA-256 in WARC (`Webfold-Body-SHA256-B64`)
+//! - `relay_egress_is_the_relays` ↔ `Webfold-Circuit-Token` from `fresh_circuit`
+//! - `frictionless_comp`    ↔ per-target slot map, no circuit reuse
+//! - `friction_detected`    ↔ `is_onion_v3` URL gate
+//!
+//! Read `docs/tor-wire-math.md` before changing anything in this file.
+//!
 //! ## Correctness invariant: per-job circuit isolation
 //!
 //! A TorFetcher MUST NOT reuse a circuit across unrelated targets. The
