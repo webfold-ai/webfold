@@ -6,5 +6,7 @@
   "source": "hand-authored; see bench/fixtures/README.md for the canonical source",
   "date_collected": "2026-09-30",
   "size_bytes": 0,
-  "sha256": ""
+  "sha256": "",
+  "expected": ["Minimal fixture", "Three small paragraphs", "registry bump"],
+  "min_chars": 100
 }

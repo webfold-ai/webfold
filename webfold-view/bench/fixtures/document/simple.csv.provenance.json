@@ -6,5 +6,7 @@
   "source": "hand-authored 4-row CSV; used by webfold's CSV converter path",
   "date_collected": "2026-09-30",
   "size_bytes": 0,
-  "sha256": ""
+  "sha256": "",
+  "expected": ["id", "name", "alpha", "beta", "gamma"],
+  "min_chars": 50
 }
