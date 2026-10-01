@@ -3048,8 +3048,8 @@
     },
     {
       "path": "docs/REPAIR-LEDGER.md",
-      "bytes": 62768,
-      "sha256": "4a35cf3b2cfbc5a1f94d9a5dd3791d3f04d0ec586157ae5ff31107f2dc266b97"
+      "bytes": 69072,
+      "sha256": "3b5ced6229b1a3dd82d5e9afe42c95ca0129f678f70a3db4ed836ec56c55d071"
     },
     {
       "path": "docs/VERIFIED-RECOVERY-ENGINE.md",
@@ -4593,19 +4593,28 @@
       "status": "open_current",
       "title": "Origin changes retain prior origin state",
       "path": "src/engine.rs",
-      "line": 134,
+      "line": 133,
       "caller": "Engine::goto_async; set_page_html; location/history dispatch",
       "impact": "Navigation changes page.origin but retains cookie/local/session maps, System locals/origin and defined properties. A new origin can read previous origin state.",
       "counterexample": "Set localStorage secret and document.cookie at origin A, then navigate the same page to B and read both.",
       "closure_gate": "Two local fixture origins; assert isolation and System origin reset; mutation disabling partition/reset must fail.",
-      "evidence_grade": "static_source",
+      "evidence_grade": "static: the recorded digest is src/engine.rs at 98836f1f; the current file is merge 5882db84. That merge's engine diff is 6 insertions and 5 deletions and none of it is on the navigation path: the two tokio imports at :21 collapse to `use tokio::{sync::mpsc, time}`, two sleep call sites (:1591, :1615) become time::sleep(time::Duration::from_millis(..)), and a test comment grows at :2715. Reading the current source, goto_async assigns page.origin = url_to_origin(url) at src/engine.rs:133 and then resets only page.event_rotors at :139, page.timer_rotors at :140 and both rotors' channels at :141-142 before rebuilding the document at :145; local_storage, session_storage and cookies (:2073-2077, initialised empty at :81-83) and defined_properties are not touched, and page.system is the System built once in new_page at :62 (System::new stores the origin at src/substrate.rs:165) and is never rebuilt or re-origined. Every clause of the finding still reproduces by reading, so the status is unchanged. The two-origin counterexample was not executed and no cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-02",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
+        "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+        "move": "The recorded digest is the src/engine.rs committed at 98836f1f ('Repair extraction and bind acquisition evidence to actual sources'); the current digest is the same path in merge commit 5882db84 ('Merge remote-tracking branch origin/main into feat/tiered-algebraic-extraction'), whose conflict list names src/engine.rs. `git diff 98836f1f 5882db84 -- src/engine.rs` is the 6/5 hunk set above; `git hash-object src/engine.rs` shows the worktree copy is that merge blob. The two-line import collapsing to one line is why the cited line 134 is now 133.",
+        "cited_construct_unaffected": "The cited line was the origin assignment inside the goto_async navigation block; that block, the four page state fields it fails to reset, and new_page's System construction are byte-identical across the merge.",
+        "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
+        "not_run": "No cargo and no two-origin fixture. The row's closure gate (isolation assertions plus a mutant disabling partition/reset) needs an execution this pass did not perform.",
+        "boundary": "Covers the goto_async navigation path in src/engine.rs. Does not cover set_page_html (:514), the history/location dispatch (:1156, :1233), the headless/CDP navigation paths, or the cross-origin contact rules in src/syscall.rs::probe."
+      }
     },
     {
       "id": "RT-03",
@@ -4614,19 +4623,28 @@
       "status": "open_current",
       "title": "WASM execution lacks fuel and recursion limits",
       "path": "src/wasm.rs",
-      "line": 880,
+      "line": 905,
       "caller": "Engine::wasm_sandbox -> SyscallTable wasm.instantiate/start or wasm.call -> Instance::call_index -> Exec::run",
       "impact": "A loop has no instruction budget. Recursive calls have no activation-depth bound. wasm.call holds the global mutex while running, so one invocation can block other instances.",
       "counterexample": "(func (export \"f\") (result i32) (loop (br 0)) (i32.const 7))",
       "closure_gate": "Add fuel/depth checks to call and start paths; assert explicit error with finite fuel rather than using timeout as proof.",
-      "evidence_grade": "static_source_and_bounded_diagnostic",
+      "evidence_grade": "static_source: the recorded digest is src/wasm.rs at 67188a1b ('fix(clippy): eliminate pedantic clippy warnings'); the current file is b24efa1c ('runtime: bind wasm handles to an origin, and honour the declared limits'). Its non-test hunks are :36 (MAX_MEMORY_PAGES), :715/:721/:741 (instantiate memory guards and the retained maximum) and :1090 (memory.grow); none adds an execution budget. Reading the current source, Exec::run at :905 allocates `let mut ctrl: Vec<CtrlFrame> = Vec::new()` at :906 with no instruction counter and no cap on the pushes at :931 and :947, the call opcode at :992-1000 recurses into Instance::call_index at :797 with no activation-depth field on Instance (:691-696), and src/syscall.rs:402 takes the process-wide registry lock before Instance::call at :422, so the mutex is held for the whole invocation. All three clauses still reproduce by reading. The recorded bounded diagnostic on `(loop (br 0))` was not re-run; no cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-03",
       "reviewed_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "current_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
+        "current_digest": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+        "move": "The recorded digest is src/wasm.rs at 67188a1b; the current digest is that path at b24efa1c, the commit that added the memory-limit guards and the handle owner field. `git diff 67188a1b b24efa1c -- src/wasm.rs` has six hunks, at old lines 30, 684, 700, 717, 1065 and the test module at 2111; the first five are the memory work and the last is new tests, so the interpreter loop is unchanged by the move.",
+        "cited_construct_unaffected": "The cited line 880 was Exec::run in the recorded file; after the +25 lines added above it, the same statement is at :905 and still starts the loop with an empty control stack.",
+        "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
+        "not_run": "No cargo run. The row's closure gate (finite fuel/depth checks with an explicit error) is unimplemented, so the recorded `static_source_and_bounded_diagnostic` is restated here as a source read.",
+        "boundary": "Covers the interpreter loop and the registry lock in the call path. Does not cover the engine's own wasm_sandbox timeout behaviour or host-import callbacks."
+      }
     },
     {
       "id": "RT-04",
@@ -4635,19 +4653,29 @@
       "status": "open_current",
       "title": "WASM ignores declared memory limits",
       "path": "src/wasm.rs",
-      "line": 1068,
+      "line": 1093,
       "caller": "SyscallTable wasm.instantiate/call -> Instance -> memory.grow",
       "impact": "Instantiation trusts unrestricted initial memory/table counts and locals; memory.grow ignores maximum, host cap and failure result. Small modules can demand large allocations. Negative delta incorrectly becomes zero growth.",
       "counterexample": "memory min=0 max=0; function grows by 1 then reads memory.size",
       "closure_gate": "Assert grow returns -1 and size remains 0; reject excessive module counts before allocation; finite mutant removing maximum guard fails.",
-      "evidence_grade": "tested_current_source",
+      "evidence_grade": "static: the recorded digest is src/wasm.rs at 67188a1b; the current file is b24efa1c. Two of the row's four clauses no longer reproduce. memory.grow now reinterprets the delta as unsigned at :1098, compares current+requested against the declared maximum capped at the 256-page host limit at :1101-1105, grows only inside the `Some(new_pages) if new_pages <= limit` arm at :1106-1112 and pushes I32(-1) with memory unchanged at :1112; instantiate refuses mem_min > 256 at :716-720 and mem_min above its own declared max at :721-727. So the counterexample (min=0 max=0, grow by 1) yields -1 with size 0, and the negative-delta clause is gone. Five tests assert this by name - memory_grow_past_declared_maximum_returns_minus_one (:2201), refused_memory_grow_leaves_size_unchanged (:2217), negative_grow_delta_is_refused_not_clamped (:2233), memory_grow_within_declared_maximum_succeeds (:2248), declared_min_above_declared_max_is_rejected (:2279); they were read, not run. The allocation clauses still reproduce: table_min is taken from the module at :730 and allocated unchecked as `vec![None; table_min as usize]` at :731 (Option<u32>, 8 bytes per slot, table max discarded at :730), and declared locals are expanded unchecked at :829-830 from the module's local-group counts, so a small module still dictates two unbounded allocations. The status is preserved as open_current because two clauses stand; it is not upgraded on a commit message alone. No cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-04",
       "reviewed_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "current_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
+        "current_digest": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+        "move": "The recorded digest is src/wasm.rs at 67188a1b; the current digest is that path at b24efa1c, whose commit body claims this row closed. The claim is half right: the diff's hunks are the memory work at old lines 30/684/700/717/1065 plus tests, and no hunk touches table sizing or local counts.",
+        "cited_construct_relocated": "The cited line 1068 was the memory.grow handling; after +25 lines above it and +19 inside it, the delta read is at :1091 and the unsigned reinterpretation at :1098.",
+        "disposition": "partially_closed_by_reading: grow, maximum, host cap, failure result and negative-delta clauses no longer reproduce; unrestricted table and locals allocation clauses still reproduce; status preserved as open_current",
+        "residual": "Closing the row still needs a host cap on table_min and on the declared local count with a finite mutant that removes it, as the row's own closure gate requires.",
+        "not_run": "The five named tests were read, not run. The commit body b24efa1c records `cargo test --locked --lib 346 passed` in a scratch copy with two other files reverted and check.sh dead at step 0; that receipt was read but it does not cover this residual and it is not attributed to this worktree's digests.",
+        "boundary": "Covers memory min/max/grow in Instance::instantiate and Exec::run. Does not cover table sizing, declared locals, host imports, or the module parser's own limits."
+      }
     },
     {
       "id": "RT-05",
@@ -4656,19 +4684,29 @@
       "status": "open_current",
       "title": "WASM handles are process-global and origin-unbound",
       "path": "src/syscall.rs",
-      "line": 300,
+      "line": 416,
       "caller": "Engine::wasm_sandbox -> wasm.instantiate; public SyscallTable::invoke wasm.call",
       "impact": "Sequential wasm_inst_N handles share one static registry without origin ownership or destroy operation. A caller from B can invoke the handle created from A; instances survive page close.",
       "counterexample": "Instantiate f->7 at https://a.test; call the returned handle at https://b.test.",
       "closure_gate": "Cross-origin and closed-page handle use must fail; same-origin live handle succeeds; owner-check mutant fails.",
-      "evidence_grade": "tested_current_source",
+      "evidence_grade": "static: the recorded digest is src/syscall.rs at 3202ee96 ('feat(governance): establish five-pillar Definition of Done'); the current file is b24efa1c. The origin clause no longer reproduces by reading: wasm_instantiate records `origin: url_to_origin(origin)` on the OwnedInstance at :382 and wasm_call normalizes the caller's origin at :414 then refuses when `owned.origin != caller_origin` at :416-420, so the counterexample's cross-origin call returns Err instead of running. Two tests assert it by name, wasm_handle_is_owned_by_its_instantiating_origin (:846) and engine_wasm_handle_does_not_cross_origins (:885); they were read, not run. The registry clauses still reproduce: wasm_instances at :305 is a single process-wide `Mutex<HashMap<String, OwnedInstance>>`, and the only operations on it are the insert at :377 and the get_mut at :404 - no remove, no drop path, no page-close hook - so a handle outlives its page for the process lifetime, as the finding's third clause states. The status is preserved as open_current because that clause stands. No cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-05",
       "reviewed_source_sha256": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
-      "current_source_sha256": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "a34d4adb6a6fdf60a4f22d91540238069cf841aca2f76416a4dcc76374dd6ad9",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
+        "current_digest": "a34d4adb6a6fdf60a4f22d91540238069cf841aca2f76416a4dcc76374dd6ad9",
+        "move": "The recorded digest is src/syscall.rs at 3202ee96; the current digest is that path at b24efa1c, whose diff hunks at old 292/357/365/386 add the origin field to the registry, the refusal in wasm_call and the two tests, plus the url_to_origin rewrite that row RT-26 covers.",
+        "cited_construct_relocated": "The cited line 300 was the handle registry and storage-set region; the registry is now at :305 and the refusal that closes the origin clause is at :414-420.",
+        "disposition": "partially_closed_by_reading: the origin-ownership clause no longer reproduces; the process-global-registry and instances-survive-page-close clauses still reproduce; status preserved as open_current",
+        "residual": "No wasm.destroy handler exists and nothing removes a handle when its page closes, so the row's own closure gate ('closed-page handle use must fail') is still unmet.",
+        "not_run": "The two named tests were read, not run. The b24efa1c commit body records 346 lib tests passing in a scratch copy with two other files reverted and check.sh dead at step 0; read, but not attributed to this worktree's digests.",
+        "boundary": "Covers the handle registry's owner field and the cross-origin refusal. Does not cover handle lifetime, the concurrency claim in RT-03, or non-wasm state that outlives a page."
+      }
     },
     {
       "id": "RT-06",
@@ -4689,7 +4727,16 @@
       "reviewed_source_sha256": "d42f74bbcf8443395109ab9fec6118ad1f412829dfb3eed115b7f120c8ae8eb1",
       "current_source_sha256": "d42f74bbcf8443395109ab9fec6118ad1f412829dfb3eed115b7f120c8ae8eb1",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "current_digest": "d42f74bbcf8443395109ab9fec6118ad1f412829dfb3eed115b7f120c8ae8eb1",
+        "recorded_digest_replaced": null,
+        "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+        "cited_construct_re_read": false,
+        "disposition": "static: the recorded current_source_sha256 equals the worktree file, so no re-review was required for this row and none is claimed; the row's evidence_grade is carried forward unchanged. The row's status and evidence_grade are carried forward unchanged; no re-review is claimed and no source region was read in this pass.",
+        "not_run": "No cargo and no gate for this row.",
+        "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
+      }
     },
     {
       "id": "RT-07",
@@ -4710,7 +4757,16 @@
       "reviewed_source_sha256": "8b246d1c954b8c2e8d713850d071176654d8f13e84a7b79ea99e32312945c7f1",
       "current_source_sha256": "8b246d1c954b8c2e8d713850d071176654d8f13e84a7b79ea99e32312945c7f1",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "current_digest": "8b246d1c954b8c2e8d713850d071176654d8f13e84a7b79ea99e32312945c7f1",
+        "recorded_digest_replaced": null,
+        "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+        "cited_construct_re_read": false,
+        "disposition": "static: the recorded current_source_sha256 equals the worktree file, so no re-review was required for this row and none is claimed; the row's evidence_grade is carried forward unchanged. The row's status and evidence_grade are carried forward unchanged; no re-review is claimed and no source region was read in this pass.",
+        "not_run": "No cargo and no gate for this row.",
+        "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
+      }
     },
     {
       "id": "RT-08",
@@ -4731,7 +4787,16 @@
       "reviewed_source_sha256": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
       "current_source_sha256": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "current_digest": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
+        "recorded_digest_replaced": null,
+        "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+        "cited_construct_re_read": false,
+        "disposition": "static: the recorded current_source_sha256 equals the worktree file, so no re-review was required for this row and none is claimed; the row's evidence_grade is carried forward unchanged. The row's status and evidence_grade are carried forward unchanged; no re-review is claimed and no source region was read in this pass.",
+        "not_run": "No cargo and no gate for this row.",
+        "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
+      }
     },
     {
       "id": "RT-09",
@@ -4752,7 +4817,16 @@
       "reviewed_source_sha256": "d76e2fce5b3d065288f9516326dbeb98d02eddae1af709effddef83f547d7ab9",
       "current_source_sha256": "2a57a30d48ce95ce85a986cd407939184c86cbf06b5508042883a29a5a98d096",
       "source_hash_matches": false,
-      "repair_evidence": "Six arithmetic tests cover normal division, zero, i64::MIN / -1 and nested folded denominators; five named mutants fail assertions and restored source passes. See benchmarks/review/repairs/arithmetic-controls.json."
+      "repair_evidence": "Six arithmetic tests cover normal division, zero, i64::MIN / -1 and nested folded denominators; five named mutants fail assertions and restored source passes. See benchmarks/review/repairs/arithmetic-controls.json.",
+      "re_review": {
+        "current_digest": "2a57a30d48ce95ce85a986cd407939184c86cbf06b5508042883a29a5a98d096",
+        "recorded_digest_replaced": null,
+        "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+        "cited_construct_re_read": false,
+        "disposition": "static: the recorded current_source_sha256 equals the worktree file, so no re-review was required for this row and none is claimed; the row's evidence_grade is carried forward unchanged. The row's status and evidence_grade are carried forward unchanged; no re-review is claimed and no source region was read in this pass.",
+        "not_run": "No cargo and no gate for this row.",
+        "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
+      }
     },
     {
       "id": "RT-10",
@@ -4761,19 +4835,28 @@
       "status": "open_current",
       "title": "Completed if/else retains control frame",
       "path": "src/wasm.rs",
-      "line": 934,
+      "line": 959,
       "caller": "wasm.call -> Exec::run -> branch",
       "impact": "Taking then branch and reaching else skips past end without popping the if frame. Branch depths after the if target a stale frame, producing incorrect control flow. False if without else also skips its frame cleanup.",
       "counterexample": "Outer result-i32 block with inner empty block; completed true if/else; i32.const7 br1; inner end; i32.const9; outer end. Expected7, observed9.",
       "closure_gate": "Valid nested structured-control fixtures must match 7 and reject stale-frame mutant.",
-      "evidence_grade": "tested_current_source",
+      "evidence_grade": "tested_current_source_restated_static: the recorded digest is src/wasm.rs at 67188a1b; the current file is b24efa1c, whose non-test hunks (:36, :715, :741, :1090) do not touch control-frame handling. In the current source opcode 0x05 at :956 takes `ctrl.last()`, errors when the stack is empty at :958 and sets `self.pc = top.end_pc + 1` at :959 without popping the frame, so the 0x0B end that would pop at :963 is skipped and the if frame is still on ctrl when the next branch resolves its target at :1151-1155. The clause stands by reading. The nested-fixture expectation (br 1 to the outer block yields 7, not 9) was not re-run; no cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-10",
       "reviewed_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "current_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
+        "current_digest": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+        "move": "The recorded digest is src/wasm.rs at 67188a1b; the current digest is that path at b24efa1c. The diff's hunks are the memory work at old lines 30, 684, 700, 717, 1065 and a new test module at 2111; the opcode dispatch at 0x05 is in none of them.",
+        "cited_construct_relocated": "The cited line 934 was the 0x05 else arm; after +25 lines above it, that arm is at :956 and its frame skip at :959.",
+        "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
+        "not_run": "No cargo run; the recorded tests were not re-executed against this digest.",
+        "boundary": "Covers the else arm's control-frame handling. Does not cover the loop re-entry truncate at :1171, br_table target selection at :989, or the function-level end at :963."
+      }
     },
     {
       "id": "RT-11",
@@ -4782,19 +4865,28 @@
       "status": "open_current",
       "title": "Float-to-integer conversions do not trap",
       "path": "src/wasm.rs",
-      "line": 1717,
+      "line": 1761,
       "caller": "wasm.call -> exec_numeric_op",
       "impact": "Rust float casts saturate and map NaN to zero; WASM trunc conversion must trap for NaN and out-of-range input. f32/f64 min/max also use Rust NaN behavior.",
       "counterexample": "f32.const NaN; i32.trunc_f32_s; expected trap, observed I32(0).",
       "closure_gate": "NaN/infinity/range/signed-zero numeric differential fixtures; finite trap-removal mutant fails.",
-      "evidence_grade": "tested_current_source_truncation",
+      "evidence_grade": "tested_current_source_truncation_restated_static: the recorded digest is src/wasm.rs at 67188a1b; the current file is b24efa1c, whose non-test hunks do not touch exec_numeric_op. The current conversions are Rust casts: i32.trunc_f32_s at :1761-1764 and i32.trunc_f64_s at :1769-1772 compute `a.trunc() as i32`, the unsigned forms at :1765-1768 and :1773-1776 add `as u32 as i32`, and i64.trunc_f32_s at :1785-1788 does `a.trunc() as i64`. NaN.trunc() is NaN and `NaN as i32` is 0, and an out-of-range float saturates, so no opcode in 0xA8..=0xB7 returns a trap; the only trap string in the interpreter is the `unreachable` at :916 (:1459 is an internal unreachable!). The clause stands by reading. The NaN/range differential fixtures were not re-run; no cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-11",
       "reviewed_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "current_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
+        "current_digest": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+        "move": "The recorded digest is src/wasm.rs at 67188a1b; the current digest is that path at b24efa1c. The diff's hunks are the memory work at old lines 30, 684, 700, 717, 1065 and a new test module at 2111; exec_numeric_op is in none of them.",
+        "cited_construct_relocated": "The cited line 1717 was the trunc conversion group; after +25 and +19 lines above it, 0xA8 is at :1761 and the group ends at :1795.",
+        "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
+        "not_run": "No cargo run; the recorded truncation test was not re-executed against this digest.",
+        "boundary": "Covers the trunc conversions and the f32/f64 min/max NaN arms at :1745-1754. Does not cover the other saturating casts (i32.wrap_i64 at :1757) or host-import float handling."
+      }
     },
     {
       "id": "RT-12",
