@@ -14,6 +14,9 @@ default = ["native"]
 scan = []
 # Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.
 scan-raw = ["scan", "dep:libc"]
+# Tor transport via `fetch_tor::TorFetcher`. Pulls in `arti-client` and its full tor_proto
+# graph. Off by default; enable on the worker that does onion collection.
+# tor = ["dep:arti-client"]  # PARKED with arti-client above — restore together
 # Sandbox primitive (Linux 5.13+ only — graceful no-op otherwise). When enabled, the
 # `webfold sandbox` CLI runs commands inside a landlock-restricted filesystem. Use for
 # processing untrusted dark-web content (PDF / Office parsing) so a malicious file can't
@@ -85,6 +88,15 @@ quick-xml = { version = "0.42", optional = true }
 libc = { version = "0.2", optional = true }
 calamine = { git = "https://github.com/Ptyktos/calamine-apeiron.git", optional = true }
 encoding_rs = { version = "0.8", optional = true }
+# Pure-Rust Tor client for `webfold::fetch_tor::TorFetcher`. Off by default; enable with
+# `--features tor`. The crate is large and pulls in its own tor_proto / async / tls graph,
+# so it is opt-in rather than baked into the default build.
+# PARKED 2026-09-30: the arti git source (gitlab twn/ptyktos/arti) is not
+# fetchable — repo missing or access not granted to @ctown (ls-remote fails).
+# An unresolvable optional dep fails the ENTIRE tree's build for everyone, so
+# the tor feature is parked until that repo is pushed or access is granted.
+# To restore: uncomment this line + the `tor` feature entry below.
+# arti-client = { git = "https://gitlab.tas.twn.network/twn/ptyktos/arti.git", version = "0.27", optional = true, features = ["tokio", "rustls"] }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
 # header set and the curl proxy shell-out are the only bespoke pieces left. Previously
