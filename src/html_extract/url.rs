@@ -156,6 +156,42 @@ fn join_http(base: &str, reference: &str) -> Option<String> {
     Some(output)
 }
 
+fn join_file(base: &str, reference: &str) -> Option<String> {
+    let base_path = base.strip_prefix("file://")?;
+    if !base_path.starts_with('/') {
+        return None;
+    }
+    let (without_fragment, fragment) = reference
+        .split_once('#')
+        .map_or((reference, None), |(path, suffix)| (path, Some(suffix)));
+    let (path, query) = without_fragment
+        .split_once('?')
+        .map_or((without_fragment, None), |(path, suffix)| {
+            (path, Some(suffix))
+        });
+    let base_path = base_path.split(['?', '#']).next().unwrap_or(base_path);
+    let merged = if path.is_empty() {
+        base_path.to_string()
+    } else if path.starts_with('/') {
+        remove_dot_segments(path)
+    } else {
+        let directory = base_path
+            .rfind('/')
+            .map_or("/", |index| &base_path[..=index]);
+        remove_dot_segments(&format!("{directory}{path}"))
+    };
+    let mut output = format!("file://{merged}");
+    if let Some(query) = query {
+        output.push('?');
+        output.push_str(query);
+    }
+    if let Some(fragment) = fragment {
+        output.push('#');
+        output.push_str(fragment);
+    }
+    Some(output)
+}
+
 /// Resolve relative HTTP paths; preserve the existing direct-target contract.
 /// An unsupported/malformed page base leaves the trimmed reference unchanged.
 pub(crate) fn resolve_url(base: &str, href: &str) -> String {
@@ -164,7 +200,9 @@ pub(crate) fn resolve_url(base: &str, href: &str) -> String {
     {
         return href.to_string();
     }
-    join_http(base, href).unwrap_or_else(|| href.to_string())
+    join_http(base, href)
+        .or_else(|| join_file(base, href))
+        .unwrap_or_else(|| href.to_string())
 }
 
 fn declared_base(page_url: &str, href: &str) -> Option<String> {
@@ -299,7 +337,7 @@ pub(crate) fn effective_base(html: &str, page_url: &str) -> String {
 
 #[cfg(test)]
 mod base_prefix_review {
-    use super::effective_base;
+    use super::{effective_base, resolve_url};
 
     #[test]
     fn all_ascii_base_name_cases_keep_authority() {
@@ -339,5 +377,26 @@ mod base_prefix_review {
                 "https://example.test/page"
             );
         }
+    }
+
+    #[test]
+    fn file_base_resolves_relative_fixture_links_without_http_rewriting() {
+        let base = "file:///tmp/site/dir/index.html";
+        assert_eq!(
+            resolve_url(base, "page.html"),
+            "file:///tmp/site/dir/page.html"
+        );
+        assert_eq!(
+            resolve_url(base, "../page.html"),
+            "file:///tmp/site/page.html"
+        );
+        assert_eq!(
+            resolve_url(base, "/root/page.html"),
+            "file:///root/page.html"
+        );
+        assert_eq!(
+            resolve_url(base, "https://example.test/page"),
+            "https://example.test/page"
+        );
     }
 }
