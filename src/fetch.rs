@@ -64,6 +64,46 @@ impl FetchBackend for std::convert::Infallible {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// File backend — local-disk fetch for `file://` URLs, no network at all.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Offline `FetchBackend`: serves `file://<absolute-path>` URLs straight off local disk via
+/// `std::fs::read`. Exists so `CrawlIndex` (crawl/search/map — see `crawl_index.rs`) can run
+/// against a saved fixture corpus with zero network calls, the same way `webfold crawl`'s
+/// `gather()` already supports a plain directory of `.html` files — this is that same offline
+/// affordance extended to the indexed/seeded commands (`index crawl|search|map`, and top-level
+/// `search --corpus`), which previously only accepted a live URL via `NativeFetcher`.
+#[cfg(feature = "native")]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FileFetchBackend;
+
+#[cfg(feature = "native")]
+impl FetchBackend for FileFetchBackend {
+    fn fetch<'a>(
+        &'a self,
+        url: &'a str,
+        _options: &'a FetchOptions,
+    ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
+        Box::pin(async move {
+            let path = url
+                .strip_prefix("file://")
+                .ok_or_else(|| format!("FileFetchBackend only serves file:// URLs, got {url:?}"))?;
+            std::fs::read(path)
+                .map(|body| FetchResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body,
+                })
+                .map_err(|e| {
+                    format!(
+                        "could not read fixture file {path:?}: {e} — check the path exists under the fixture corpus"
+                    )
+                })
+        })
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Native backend (transport::http_client::Client — pooled, redirects, cookies, retries, system-CA TLS)
 // ─────────────────────────────────────────────────────────────────────────────
 
