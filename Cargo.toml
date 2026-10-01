@@ -14,6 +14,9 @@ default = ["native"]
 scan = []
 # Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.
 scan-raw = ["scan", "dep:libc"]
+# Tor transport via `fetch_tor::TorFetcher`. Pulls in `arti-client` and its full tor_proto
+# graph. Off by default; enable on the worker that does onion collection.
+tor = ["dep:arti-client"]
 # `dep:tokio-tungstenite` added — `cdp.rs` (the CDP/screenshot server, pub mod cdp with no
 # feature gate of its own) needs it unconditionally whenever `native` is on, but nothing enabled
 # it before this: it sat `optional = true` with no feature ever turning it on, so any build
@@ -75,6 +78,10 @@ quick-xml = { version = "0.42", optional = true }
 libc = { version = "0.2", optional = true }
 calamine = { git = "https://github.com/Ptyktos/calamine-apeiron.git", optional = true }
 encoding_rs = { version = "0.8", optional = true }
+# Pure-Rust Tor client for `webfold::fetch_tor::TorFetcher`. Off by default; enable with
+# `--features tor`. The crate is large and pulls in its own tor_proto / async / tls graph,
+# so it is opt-in rather than baked into the default build.
+arti-client = { git = "https://gitlab.tas.twn.network/twn/ptyktos/arti.git", version = "0.27", optional = true, features = ["tokio", "rustls"] }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
 # header set and the curl proxy shell-out are the only bespoke pieces left. Previously
@@ -156,3 +163,6 @@ arrow-schema = { version = "57", optional = true }
 # gitlab source any more — every hashtrinity user pins the GitHub rev directly (see the hashtrinity
 # line above). A patch would only matter if something still referenced gitlab, and reintroducing it
 # would fork hashtrinity into two SourceIds (github vs github/.git-no-rev) → E0308 duplicate crate.
+
+# webfold is its own workspace root (a parent projects/ manifest must not claim it).
+[workspace]
