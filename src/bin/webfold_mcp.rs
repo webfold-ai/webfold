@@ -116,178 +116,338 @@ fn handle(msg: &Value) {
 
 fn tools() -> Value {
     json!([
-        tool("webfold_fetch", "Fetch a URL with Webfold and return markdown, raw HTML, or links.", json!({
-            "url": string_schema(),
-            "dump": { "type": "string", "enum": ["markdown", "text", "html", "original", "links"], "default": "markdown" },
-            "timeout_seconds": int_schema(1, 300, 30),
-            "json": { "type": "boolean", "default": false }
-        }), &["url"]),
-        tool("webfold_fetch_json", "Fetch through Webfold's native backend and return structured metadata plus markdown/links.", json!({
-            "url": string_schema(),
-            "timeout_seconds": int_schema(1, 300, 30),
-            "user_agent": string_schema(),
-            "proxy": string_schema(),
-            "follow_redirects": { "type": "boolean", "default": true },
-            "max_redirects": int_schema(0, 50, 10),
-            "include_html": { "type": "boolean", "default": false },
-            "fallback_flaresolverr": { "type": "boolean", "default": true },
-            "flaresolverr_timeout_ms": int_schema(1000, 60000, 20000)
-        }), &["url"]),
-        tool("webfold_harness_fetch", "Policy fetch for harnesses: cache, retry, robots check, rate limit, fallback, confidence.", json!({
-            "url": string_schema(),
-            "timeout_seconds": int_schema(1, 300, 30),
-            "retries": int_schema(0, 10, 2),
-            "cache": { "type": "boolean", "default": true },
-            "cache_ttl_seconds": int_schema(0, 2_592_000, 86400),
-            "respect_robots": { "type": "boolean", "default": true },
-            "rate_limit_ms": int_schema(0, 60000, 250),
-            "fallback_headless": { "type": "boolean", "default": true },
-            "proxy": string_schema()
-        }), &["url"]),
-        tool("webfold_scrape", "Scrape a URL or local HTML file with Webfold and return clean markdown or chunks.", json!({
-            "url": string_schema(),
-            "chunk_chars": int_schema(256, 1_000_000, 4096),
-            "jsonl": { "type": "boolean", "default": false }
-        }), &["url"]),
-        tool("webfold_search", "Search through Webfold's subsumed search adapters. Defaults to the universal web adapter.", json!({
-            "query": string_schema(),
-            "platform": { "type": "string", "default": "web" },
-            "timeout_seconds": int_schema(1, 300, 60)
-        }), &["query"]),
-        tool("webfold_search_json", "Search through Webfold's subsumed adapters and return normalized result rows.", json!({
-            "query": string_schema(),
-            "platform": { "type": "string", "default": "web" },
-            "timeout_seconds": int_schema(1, 300, 60)
-        }), &["query"]),
-        tool("webfold_serp_normalize", "Normalize saved SERP HTML into the engine-neutral rank/url/title/snippet/ad contract.", json!({
-            "engine": { "type": "string", "enum": ["baidu", "bing", "duckduckgo", "ecosia", "google", "yandex"] },
-            "html": { "type": "string" },
-            "path": string_schema(),
-            "base_url": { "type": "string", "default": "https://serp.invalid/" }
-        }), &["engine"]),
-        tool("webfold_workflow", "Run navigation, click, bounded wait, evaluation and structured extraction. Accepts the supported where/what rule subset; unsupported actions return an error.", json!({
-            "start_url": string_schema(),
-            "url": string_schema(),
-            "params": { "type": "object" },
-            "steps": { "type": "array" },
-            "workflow": { "type": "array" }
-        }), &[]),
-        tool("webfold_index_search", "Crawl from a seed URL, build the local Webfold index, and search it.", json!({
-            "seed_url": string_schema(),
-            "query": string_schema(),
-            "max_pages": int_schema(1, 10000, 50),
-            "depth": int_schema(0, 20, 2),
-            "top": int_schema(1, 1000, 10),
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["seed_url", "query"]),
-        tool("webfold_index_crawl", "Crawl from a seed URL and serialize the extracted local Webfold index as JSONL.", json!({
-            "seed_url": string_schema(),
-            "max_pages": int_schema(1, 10000, 50),
-            "depth": int_schema(0, 20, 2),
-            "out": string_schema(),
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["seed_url"]),
-        tool("webfold_index_map", "Discover same-origin URLs from a seed URL: sitemap first (with lastmod/changefreq/priority metadata when present), then a bounded crawl fallback when the sitemap is thin or absent, which also harvests the unfetched frontier — the returned URL count is typically far larger than max_pages.", json!({
-            "seed_url": string_schema(),
-            "max_pages": int_schema(1, 10000, 150),
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["seed_url"]),
-        tool("webfold_index_file_search", "Search a serialized Webfold index JSONL artifact without recrawling.", json!({
-            "path": string_schema(),
-            "query": string_schema(),
-            "top": int_schema(1, 1000, 10)
-        }), &["path", "query"]),
-        tool("webfold_index_update", "Crawl and merge extracted pages into a deduped persistent Webfold index JSONL artifact.", json!({
-            "path": string_schema(),
-            "seed_url": string_schema(),
-            "max_pages": int_schema(1, 10000, 50),
-            "depth": int_schema(0, 20, 2),
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["path", "seed_url"]),
-        tool("webfold_index_stats", "Inspect a persistent Webfold index JSONL artifact.", json!({
-            "path": string_schema()
-        }), &["path"]),
-        tool("webfold_index_prune", "Compact a persistent Webfold index JSONL artifact by URL and optional age.", json!({
-            "path": string_schema(),
-            "max_age_seconds": int_schema(0, 315_360_000, 0)
-        }), &["path"]),
-        tool("webfold_crawl", "Crawl a URL or HTML directory, fold shared chrome once, and optionally emit page markdown.", json!({
-            "target": string_schema(),
-            "max_pages": int_schema(1, 1_000_000, 50),
-            "min_pages": int_schema(1, 1_000_000, 2),
-            "chunk_chars": int_schema(256, 1_000_000, 4096),
-            "jsonl": { "type": "boolean", "default": false },
-            "emit": { "type": "boolean", "default": true },
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["target"]),
-        tool("webfold_links", "Fetch a URL with Webfold and return extracted links.", json!({
-            "url": string_schema(),
-            "timeout_seconds": int_schema(1, 300, 30)
-        }), &["url"]),
-        tool("webfold_chunk", "Convert HTML, markdown, text, PDF, or URL input to markdown chunks.", json!({
-            "source": string_schema(),
-            "size": int_schema(256, 1_000_000, 4096),
-            "jsonl": { "type": "boolean", "default": true },
-            "timeout_seconds": int_schema(1, 600, 120)
-        }), &["source"]),
-        tool("webfold_pdf", "Convert a PDF to clean markdown or chunks through Webfold/pdffold.", json!({
-            "path": string_schema(),
-            "chunk_chars": int_schema(256, 1_000_000, 4096),
-            "timeout_seconds": int_schema(1, 600, 120)
-        }), &["path"]),
-        tool("webfold_warc", "Run Webfold WARC extraction benchmark/summary on a WARC or WARC.GZ stream.", json!({
-            "path": string_schema(),
-            "limit": int_schema(1, 100_000_000, 1_000_000),
-            "threads": int_schema(1, 256, 1),
-            "timeout_seconds": int_schema(1, 86400, 3600)
-        }), &["path"]),
-        tool("webfold_warc_dump", "Dump response HTML pages from a WARC.GZ into a directory for identical-corpus comparisons.", json!({
-            "path": string_schema(),
-            "outdir": string_schema(),
-            "max_pages": int_schema(1, 1_000_000, 2000),
-            "timeout_seconds": int_schema(1, 86400, 3600)
-        }), &["path", "outdir"]),
-        tool("webfold_batch", "Run Webfold batch extraction over an HTML directory.", json!({
-            "dir": string_schema(),
-            "timeout_seconds": int_schema(1, 86400, 3600)
-        }), &["dir"]),
-        tool("webfold_headless", "Navigate with Webfold headless mode using stealth and optional proxy.", json!({
-            "url": string_schema(),
-            "stealth": { "type": "boolean", "default": true },
-            "proxy": string_schema(),
-            "timeout_seconds": int_schema(1, 600, 120)
-        }), &["url"]),
-        tool("webfold_social_platforms", "List Webfold's subsumed social/search platform registry.", json!({}), &[]),
-        tool("webfold_social_read", "Read posts/content from a URL through Webfold's routed social scraper.", json!({
-            "url": string_schema(),
-            "timeout_seconds": int_schema(1, 300, 60)
-        }), &["url"]),
-        tool("webfold_social_search", "Search a named Webfold social/search platform.", json!({
-            "platform": string_schema(),
-            "query": string_schema(),
-            "timeout_seconds": int_schema(1, 300, 60)
-        }), &["platform", "query"]),
-        tool("webfold_social_crawl", "Crawl a routed social graph from a start URL.", json!({
-            "url": string_schema(),
-            "max": int_schema(1, 10000, 10),
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["url"]),
-        tool("webfold_cdp_start", "Start Webfold's CDP server and return its WebSocket endpoint.", json!({
-            "port": int_schema(1, 65535, 9222),
-            "stealth": { "type": "boolean", "default": true }
-        }), &[]),
-        tool("webfold_proxy_start", "Start Webfold's intercepting HTTP/HTTPS proxy.", json!({
-            "port": int_schema(1, 65535, 8080)
-        }), &[]),
-        tool("webfold_flaresolverr_start", "Start Webfold's FlareSolverr-compatible service for Cloudflare-shaped flows.", json!({
-            "host": { "type": "string", "default": "127.0.0.1" },
-            "port": int_schema(1, 65535, 8191),
-            "prometheus": { "type": "boolean", "default": false }
-        }), &[]),
-        tool("webfold_service_status", "List MCP-managed Webfold CDP/proxy/FlareSolverr services and process status.", json!({}), &[]),
-        tool("webfold_service_stop", "Stop a service started by this Webfold MCP process.", json!({
-            "id": string_schema()
-        }), &["id"])
+        tool(
+            "webfold_fetch",
+            "Fetch a URL with Webfold and return markdown, raw HTML, or links.",
+            json!({
+                "url": string_schema(),
+                "dump": { "type": "string", "enum": ["markdown", "text", "html", "original", "links"], "default": "markdown" },
+                "timeout_seconds": int_schema(1, 300, 30),
+                "json": { "type": "boolean", "default": false }
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_fetch_json",
+            "Fetch through Webfold's native backend and return structured metadata plus markdown/links.",
+            json!({
+                "url": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 30),
+                "user_agent": string_schema(),
+                "proxy": string_schema(),
+                "follow_redirects": { "type": "boolean", "default": true },
+                "max_redirects": int_schema(0, 50, 10),
+                "include_html": { "type": "boolean", "default": false },
+                "fallback_flaresolverr": { "type": "boolean", "default": true },
+                "flaresolverr_timeout_ms": int_schema(1000, 60000, 20000)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_harness_fetch",
+            "Policy fetch for harnesses: cache, retry, robots check, rate limit, fallback, confidence.",
+            json!({
+                "url": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 30),
+                "retries": int_schema(0, 10, 2),
+                "cache": { "type": "boolean", "default": true },
+                "cache_ttl_seconds": int_schema(0, 2_592_000, 86400),
+                "respect_robots": { "type": "boolean", "default": true },
+                "rate_limit_ms": int_schema(0, 60000, 250),
+                "fallback_headless": { "type": "boolean", "default": true },
+                "proxy": string_schema()
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_scrape",
+            "Scrape a URL or local HTML file with Webfold and return clean markdown or chunks.",
+            json!({
+                "url": string_schema(),
+                "chunk_chars": int_schema(256, 1_000_000, 4096),
+                "jsonl": { "type": "boolean", "default": false }
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_search",
+            "Search through Webfold's subsumed search adapters. Defaults to the universal web adapter.",
+            json!({
+                "query": string_schema(),
+                "platform": { "type": "string", "default": "web" },
+                "timeout_seconds": int_schema(1, 300, 60)
+            }),
+            &["query"]
+        ),
+        tool(
+            "webfold_search_json",
+            "Search through Webfold's subsumed adapters and return normalized result rows.",
+            json!({
+                "query": string_schema(),
+                "platform": { "type": "string", "default": "web" },
+                "timeout_seconds": int_schema(1, 300, 60)
+            }),
+            &["query"]
+        ),
+        tool(
+            "webfold_serp_normalize",
+            "Normalize saved SERP HTML into the engine-neutral rank/url/title/snippet/ad contract.",
+            json!({
+                "engine": { "type": "string", "enum": ["baidu", "bing", "duckduckgo", "ecosia", "google", "yandex"] },
+                "html": { "type": "string" },
+                "path": string_schema(),
+                "base_url": { "type": "string", "default": "https://serp.invalid/" }
+            }),
+            &["engine"]
+        ),
+        tool(
+            "webfold_workflow",
+            "Run navigation, click, bounded wait, evaluation and structured extraction. Accepts the supported where/what rule subset; unsupported actions return an error.",
+            json!({
+                "start_url": string_schema(),
+                "url": string_schema(),
+                "params": { "type": "object" },
+                "steps": { "type": "array" },
+                "workflow": { "type": "array" }
+            }),
+            &[]
+        ),
+        tool(
+            "webfold_index_search",
+            "Crawl from a seed URL, build the local Webfold index, and search it.",
+            json!({
+                "seed_url": string_schema(),
+                "query": string_schema(),
+                "max_pages": int_schema(1, 10000, 50),
+                "depth": int_schema(0, 20, 2),
+                "top": int_schema(1, 1000, 10),
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["seed_url", "query"]
+        ),
+        tool(
+            "webfold_index_crawl",
+            "Crawl from a seed URL and serialize the extracted local Webfold index as JSONL.",
+            json!({
+                "seed_url": string_schema(),
+                "max_pages": int_schema(1, 10000, 50),
+                "depth": int_schema(0, 20, 2),
+                "out": string_schema(),
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["seed_url"]
+        ),
+        tool(
+            "webfold_index_map",
+            "Discover same-origin URLs from a seed URL: sitemap first (with lastmod/changefreq/priority metadata when present), then a bounded crawl fallback when the sitemap is thin or absent, which also harvests the unfetched frontier — the returned URL count is typically far larger than max_pages.",
+            json!({
+                "seed_url": string_schema(),
+                "max_pages": int_schema(1, 10000, 150),
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["seed_url"]
+        ),
+        tool(
+            "webfold_index_file_search",
+            "Search a serialized Webfold index JSONL artifact without recrawling.",
+            json!({
+                "path": string_schema(),
+                "query": string_schema(),
+                "top": int_schema(1, 1000, 10)
+            }),
+            &["path", "query"]
+        ),
+        tool(
+            "webfold_index_update",
+            "Crawl and merge extracted pages into a deduped persistent Webfold index JSONL artifact.",
+            json!({
+                "path": string_schema(),
+                "seed_url": string_schema(),
+                "max_pages": int_schema(1, 10000, 50),
+                "depth": int_schema(0, 20, 2),
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["path", "seed_url"]
+        ),
+        tool(
+            "webfold_index_stats",
+            "Inspect a persistent Webfold index JSONL artifact.",
+            json!({
+                "path": string_schema()
+            }),
+            &["path"]
+        ),
+        tool(
+            "webfold_index_prune",
+            "Compact a persistent Webfold index JSONL artifact by URL and optional age.",
+            json!({
+                "path": string_schema(),
+                "max_age_seconds": int_schema(0, 315_360_000, 0)
+            }),
+            &["path"]
+        ),
+        tool(
+            "webfold_crawl",
+            "Crawl a URL or HTML directory, fold shared chrome once, and optionally emit page markdown.",
+            json!({
+                "target": string_schema(),
+                "max_pages": int_schema(1, 1_000_000, 50),
+                "min_pages": int_schema(1, 1_000_000, 2),
+                "chunk_chars": int_schema(256, 1_000_000, 4096),
+                "jsonl": { "type": "boolean", "default": false },
+                "emit": { "type": "boolean", "default": true },
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["target"]
+        ),
+        tool(
+            "webfold_links",
+            "Fetch a URL with Webfold and return extracted links.",
+            json!({
+                "url": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 30)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_chunk",
+            "Convert HTML, markdown, text, PDF, or URL input to markdown chunks.",
+            json!({
+                "source": string_schema(),
+                "size": int_schema(256, 1_000_000, 4096),
+                "jsonl": { "type": "boolean", "default": true },
+                "timeout_seconds": int_schema(1, 600, 120)
+            }),
+            &["source"]
+        ),
+        tool(
+            "webfold_pdf",
+            "Convert a PDF to clean markdown or chunks through Webfold/pdffold.",
+            json!({
+                "path": string_schema(),
+                "chunk_chars": int_schema(256, 1_000_000, 4096),
+                "timeout_seconds": int_schema(1, 600, 120)
+            }),
+            &["path"]
+        ),
+        tool(
+            "webfold_warc",
+            "Run Webfold WARC extraction benchmark/summary on a WARC or WARC.GZ stream.",
+            json!({
+                "path": string_schema(),
+                "limit": int_schema(1, 100_000_000, 1_000_000),
+                "threads": int_schema(1, 256, 1),
+                "timeout_seconds": int_schema(1, 86400, 3600)
+            }),
+            &["path"]
+        ),
+        tool(
+            "webfold_warc_dump",
+            "Dump response HTML pages from a WARC.GZ into a directory for identical-corpus comparisons.",
+            json!({
+                "path": string_schema(),
+                "outdir": string_schema(),
+                "max_pages": int_schema(1, 1_000_000, 2000),
+                "timeout_seconds": int_schema(1, 86400, 3600)
+            }),
+            &["path", "outdir"]
+        ),
+        tool(
+            "webfold_batch",
+            "Run Webfold batch extraction over an HTML directory.",
+            json!({
+                "dir": string_schema(),
+                "timeout_seconds": int_schema(1, 86400, 3600)
+            }),
+            &["dir"]
+        ),
+        tool(
+            "webfold_headless",
+            "Navigate with Webfold headless mode using stealth and optional proxy.",
+            json!({
+                "url": string_schema(),
+                "stealth": { "type": "boolean", "default": true },
+                "proxy": string_schema(),
+                "timeout_seconds": int_schema(1, 600, 120)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_social_platforms",
+            "List Webfold's subsumed social/search platform registry.",
+            json!({}),
+            &[]
+        ),
+        tool(
+            "webfold_social_read",
+            "Read posts/content from a URL through Webfold's routed social scraper.",
+            json!({
+                "url": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 60)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_social_search",
+            "Search a named Webfold social/search platform.",
+            json!({
+                "platform": string_schema(),
+                "query": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 60)
+            }),
+            &["platform", "query"]
+        ),
+        tool(
+            "webfold_social_crawl",
+            "Crawl a routed social graph from a start URL.",
+            json!({
+                "url": string_schema(),
+                "max": int_schema(1, 10000, 10),
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_cdp_start",
+            "Start Webfold's CDP server and return its WebSocket endpoint.",
+            json!({
+                "port": int_schema(1, 65535, 9222),
+                "stealth": { "type": "boolean", "default": true }
+            }),
+            &[]
+        ),
+        tool(
+            "webfold_proxy_start",
+            "Start Webfold's intercepting HTTP/HTTPS proxy.",
+            json!({
+                "port": int_schema(1, 65535, 8080)
+            }),
+            &[]
+        ),
+        tool(
+            "webfold_flaresolverr_start",
+            "Start Webfold's FlareSolverr-compatible service for Cloudflare-shaped flows.",
+            json!({
+                "host": { "type": "string", "default": "127.0.0.1" },
+                "port": int_schema(1, 65535, 8191),
+                "prometheus": { "type": "boolean", "default": false }
+            }),
+            &[]
+        ),
+        tool(
+            "webfold_service_status",
+            "List MCP-managed Webfold CDP/proxy/FlareSolverr services and process status.",
+            json!({}),
+            &[]
+        ),
+        tool(
+            "webfold_service_stop",
+            "Stop a service started by this Webfold MCP process.",
+            json!({
+                "id": string_schema()
+            }),
+            &["id"]
+        )
     ])
 }
 
@@ -2460,6 +2620,13 @@ mod tests {
     /// one thread panics, so this mock deliberately never enters one). Returns the bare
     /// `http://host:port` origin (no trailing slash).
     fn spawn_mock_http(status_line: &str, content_type: &str, body: String) -> String {
+        // Operator-side test configuration: the mock binds loopback, which the
+        // untrusted-caller destination guard refuses by default. The loopback class is
+        // authorised here, in process, by a Rust call — nothing a request carries, and
+        // no CLI flag or environment variable, participates in that decision.
+        webfold::fetch::hop_guard::set_destination_policy(
+            webfold::fetch::hop_guard::DestinationPolicy { loopback: true },
+        );
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind mock listener");
         let addr = listener.local_addr().expect("mock listener addr");
         let status_line = status_line.to_string();
