@@ -1349,12 +1349,9 @@ fn lift_stmt(
         }
         JsStmt::Assign { target, value } => {
             let val_t = lift_expr(value, scope, next)?;
-            // Variable assignment = binding update
             if let JsExpr::Ident(name) = target {
-                if let Some(&_idx) = scope.get(name) {
-                    // Re-bind: store to the de Bruijn slot
-                    // Just return the value for now
-                    return Ok(Term::App(Box::new(Term::K), Box::new(val_t)));
+                if scope.get(name).is_some() {
+                    return Err(assign_local_refusal(name));
                 }
             }
             Ok(val_t)
@@ -1567,6 +1564,16 @@ fn lift_expr(
         }
         JsExpr::Assign { target, value } => {
             let val_t = lift_expr(value, scope, next)?;
+            // Refuse a rebinding ahead of the DOM branch, because `dom_path_scoped` maps a bound
+            // name to `local:<idx>` and `is_dom_path` admits a `local:` prefix: a rebinding would
+            // otherwise leave as `DomSet`, and `PrimOp::DomSet` reduces to
+            // `Term::Str("<dom:set:…>")` without writing the locals stack — the next read of the
+            // name still sees the old value, under a host-write term.
+            if let JsExpr::Ident(name) = target.as_ref() {
+                if scope.get(name).is_some() {
+                    return Err(assign_local_refusal(name));
+                }
+            }
             if let Some(path) = dom_path_scoped(target, scope) {
                 if is_dom_path(&path) {
                     let value = dom_arg_scoped(value, scope)
@@ -1575,12 +1582,6 @@ fn lift_expr(
                         Box::new(Term::Prim(PrimOp::DomSet)),
                         Box::new(Term::Str(format!("{path}{DOM_SEP}{value}"))),
                     ));
-                }
-            }
-            if let JsExpr::Ident(name) = target.as_ref() {
-                if let Some(&_idx) = scope.get(name) {
-                    // Return the assigned value
-                    return Ok(Term::App(Box::new(Term::K), Box::new(val_t)));
                 }
             }
             Ok(val_t)
@@ -1624,19 +1625,53 @@ fn lift_expr(
         }
         JsExpr::Group(e) => lift_expr(e, scope, next),
         JsExpr::Block(stmts) => lift_stmts(stmts, scope, next),
-        JsExpr::Ternary {
-            test: _,
-            consequent,
-            alternate: _,
-        } => {
-            // Simplified: return consequent (ternary with 1/0 booleans needs
-            // Church encoding conversion in the substrate; for now, just eval
-            // the taken branch as if truthy — covers the common pattern
-            // `cond ? value : default` where cond is compile-time known.
-            lift_expr(consequent, scope, next)
-        }
+        JsExpr::Ternary { .. } => Err(ternary_refusal()),
         JsExpr::Optional { expr } => lift_expr(expr, scope, next),
     }
+}
+
+/// Diagnostic for `test ? consequent : alternate`.
+///
+/// `Term` is `Var | K | S | I | Iota | App | Num | Str | Prim`, and this lifter's booleans are
+/// numbers: `Bool(b)` is `Num 1`/`Num 0` and `!a` is `Eq(a, 0)`. A selector therefore needs a
+/// `Num` head to choose between two branches, and the substrate cannot do that — a `Num`/`Str`
+/// in function position is a stuck redex (`cannot apply function to …`,
+/// `src/substrate.rs`) — and no `PrimOp` takes a test with both branches. `App(App(test, cons),
+/// alt)` is a Church selector over a *Church* boolean, which this lifter never produces. Lifting
+/// the consequent alone answered `1` for `false ? 1 : 2`, a term computing a different value than
+/// the source (RT-12). A faithful encoding needs a primitive and an evaluator arm, i.e. an edit to
+/// `src/substrate.rs`, which this module does not own; refuse until one exists.
+fn ternary_refusal() -> String {
+    "unsupported conditional `test ? consequent : alternate`: no faithful representation in the \
+     Term algebra"
+        .to_string()
+}
+
+/// Diagnostic for assigning to a name the scope already binds.
+///
+/// A rebinding has no faithful representation in the Term algebra as it stands, and the two routes
+/// it used to take both dropped the update:
+///
+/// * Returning the value — as `K val`, or bare — computes the assignment's result and never the
+///   update, so a later read of the name sees the old value.
+/// * Routing it through `dom_path_scoped`/`is_dom_path`, which admit a `local:<idx>` prefix,
+///   emits `DomSet("local:<idx>…")`; `PrimOp::DomSet` reduces to `Term::Str("<dom:set:…>")` and
+///   the substring `local:` appears nowhere in `src/substrate.rs`, so no locals slot is written.
+///
+/// `Ident` reads `Term::Var(idx)`, resolved by `get_local`, whose only writer is `set_local` on
+/// the host binding path — no `Term` writes it. `PrimOp::Store` is the nearest candidate and is a
+/// no-op: it takes no slot and returns its argument as a `Str`. Re-`put`ting the name at lift time
+/// does not help either, since the index is what `Ident` reads and the slot holds the
+/// pre-assignment value at run time. Both shapes compute something else, silently (RT-12). A
+/// faithful update needs a primitive that writes the locals stack, i.e. an edit to
+/// `src/substrate.rs`; refuse until one exists.
+///
+/// Assignment to an unbound name is not this clause: that creates a global rather than rebinding
+/// a local, and it is not a lost update.
+fn assign_local_refusal(name: &str) -> String {
+    format!(
+        "unsupported assignment to local `{name}`: no faithful representation in the Term algebra"
+    )
 }
 
 fn literal_arg(expr: &JsExpr) -> Option<String> {
@@ -2164,5 +2199,93 @@ mod tests {
             detect_and_lift(b"1 + 2").is_ok(),
             "detect_and_lift rejected js"
         );
+    }
+
+    #[test]
+    fn r12_conditional_is_refused_instead_of_lifting_the_consequent() {
+        // Every one of these lifted as its consequent before: `false ? 1 : 2` became `Num 1`.
+        for source in [
+            "false ? 1 : 2",
+            "true ? 1 : 2",
+            "a ? b : c",
+            "1 ? 2 : 3",
+            "x > y ? x : y",
+            "f() ? g() : h()",
+        ] {
+            match lift_js(source) {
+                Ok(term) => panic!("RT-12: lift_js({source:?}) accepted a conditional as {term:?}"),
+                Err(error) => assert!(
+                    error.starts_with("unsupported conditional"),
+                    "{source}: unexpected refusal {error:?}"
+                ),
+            }
+        }
+        // The refusal names the construct and its cause, so the diagnostic is actionable.
+        let error = lift_js("false ? 1 : 2").unwrap_err();
+        assert!(error.contains('?'), "no conditional syntax in {error:?}");
+        assert!(
+            error.contains("no faithful representation in the Term algebra"),
+            "no cause in {error:?}"
+        );
+        // A conditional nested in another expression is refused too, not reached around.
+        assert!(lift_js("1 + (a ? b : c)").is_err());
+        // Non-vacuity: each branch on its own lifts, so the refusal above is the conditional
+        // and not this module rejecting the operands.
+        assert_eq!(lift_js("1").unwrap(), Term::Num(1));
+        assert!(lift_js("b").is_ok());
+        assert!(lift_js("c").is_ok());
+        assert!(lift_js("x > y").is_ok());
+    }
+
+    #[test]
+    fn r12_local_assignment_is_refused_instead_of_returning_the_value() {
+        // `x` is bound by `let`, so `x = 2` is a rebinding. The DOM branch came first and
+        // `dom_path_scoped` resolves a bound name to `local:<idx>`, which `is_dom_path` admits, so
+        // this lifted as `App(Prim(DomSet), Str("local:0␟2"))` — a host-write term that leaves
+        // `x` on its old value. With no DOM branch in the way it lifted as `K 2`, the
+        // assignment's value, again with no update to the binding `x` reads.
+        for source in [
+            "let x = 1; x = 2;",
+            "let x = 1; x = x + 1;",
+            "var x = 1; x = 2;",
+        ] {
+            match lift_js(source) {
+                Ok(term) => {
+                    panic!("RT-12: lift_js({source:?}) accepted a local assignment as {term:?}")
+                }
+                Err(error) => assert!(
+                    error.starts_with("unsupported assignment to local"),
+                    "{source}: unexpected refusal {error:?}"
+                ),
+            }
+        }
+        let error = lift_js("let x = 1; x = 2;").unwrap_err();
+        assert!(error.contains("`x`"), "no bound name in {error:?}");
+        assert!(
+            error.contains("no faithful representation in the Term algebra"),
+            "no cause in {error:?}"
+        );
+        // The statement-level `Assign` carries the same defect and is reachable through the public
+        // `JsStmt` enum even though the parser only builds the expression form.
+        let mut scope = hashtrinity::Table::new();
+        scope.put("x".to_string(), 0);
+        let mut next = 1;
+        let stmt = JsStmt::Assign {
+            target: JsExpr::Ident("x".to_string()),
+            value: JsExpr::Num(2),
+        };
+        match lift_stmt(&stmt, &mut scope, &mut next) {
+            Ok(term) => panic!("RT-12: lift_stmt(Assign) accepted as {term:?}"),
+            Err(error) => assert!(
+                error.starts_with("unsupported assignment to local"),
+                "unexpected refusal {error:?}"
+            ),
+        }
+        // Non-vacuity, in three directions: a DOM assignment is a host effect the substrate
+        // models, an unbound name creates a global rather than rebinding a local, and a local
+        // read still lifts. Only the lost update is refused.
+        assert!(lift_js("document.title = \"ok\"").is_ok());
+        assert_eq!(lift_js("x = 5 + 3").unwrap(), lift_js("5 + 3").unwrap());
+        assert!(lift_js("let x = 1; x").is_ok());
     }
 }
