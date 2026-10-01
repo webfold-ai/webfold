@@ -30,6 +30,11 @@ use std::collections::HashMap; // LOOP-EXEMPT: see the doc comment above
 
 const PAGE_SIZE: usize = 65536;
 
+/// Host ceiling on linear memory, in pages: 256 pages = 16 MiB. Applied at instantiate (to the
+/// module's declared `min`) and at every `memory.grow`, so a module that declares no maximum
+/// still cannot grow without bound. A module declaring more is rejected rather than truncated.
+const MAX_MEMORY_PAGES: u32 = 256;
+
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. VALUES + TYPES
 // ─────────────────────────────────────────────────────────────────────────────
@@ -684,6 +689,9 @@ pub type HostFn = Box<dyn FnMut(&[WasmValue]) -> Result<Vec<WasmValue>, String> 
 pub struct Instance {
     module: Module,
     memory: Memory,
+    /// Declared maximum linear-memory size in pages, from the module's memory section. `None`
+    /// when the module declared no maximum. `memory.grow` refuses past this.
+    memory_max_pages: Option<u32>,
     globals: Vec<WasmValue>,
     table: Vec<Option<u32>>,
     /// Host functions for imports, keyed by "module.name" — resolved once at instantiate time.
@@ -700,7 +708,23 @@ impl Instance {
         module: Module,
         mut imports: HashMap<String, HostFn>, // LOOP-EXEMPT: host import table, see import above
     ) -> Result<Self, String> {
-        let (mem_min, _mem_max) = module.memory_limits.unwrap_or((0, None));
+        let (mem_min, mem_max) = module.memory_limits.unwrap_or((0, None));
+        // Bound the declared limits before allocating: a module's own `min` is attacker-chosen
+        // (a few bytes of input can declare gigabytes), so `min` is checked against the host cap
+        // and against its declared `max` — the WASM validity rule — rather than trusted.
+        let mem_max_pages = mem_max.map(|m| m.min(MAX_MEMORY_PAGES));
+        if mem_min > MAX_MEMORY_PAGES {
+            return Err(format!(
+                "memory min {mem_min} pages exceeds the host limit of {MAX_MEMORY_PAGES} pages"
+            ));
+        }
+        if let Some(max) = mem_max {
+            if mem_min > max {
+                return Err(format!(
+                    "memory min {mem_min} pages exceeds its declared max {max} pages"
+                ));
+            }
+        }
         let memory = Memory::new(mem_min as usize * PAGE_SIZE);
         let globals = module.globals.iter().map(|g| g.init).collect();
         let (table_min, _table_max) = module.table_limits.unwrap_or((0, None));
@@ -717,6 +741,7 @@ impl Instance {
         let mut inst = Instance {
             module,
             memory,
+            memory_max_pages: mem_max_pages,
             globals,
             table: Vec::new(),
             host_fns,
@@ -1065,8 +1090,27 @@ impl<'a> Exec<'a> {
                     self.read_leb_u32()?; // reserved memory index byte, must be 0
                     let delta = self.pop()?.as_i32()?;
                     let old_pages = (self.instance.memory.size() / PAGE_SIZE) as i32;
-                    self.instance.memory.grow(delta.max(0) as usize * PAGE_SIZE);
-                    self.push(WasmValue::I32(old_pages));
+                    // WASM types the delta as an unsigned 32-bit page count, so a negative i32
+                    // is a huge count (2^32 - n), never a request to shrink. Reinterpret it as
+                    // u32 rather than clamping at zero — `delta.max(0)` turned a refusal into a
+                    // zero-page grow that reported success. On refusal the memory is unchanged
+                    // and the instruction yields -1; on success it yields the previous size.
+                    let requested = delta as u32 as u64;
+                    let current = (self.instance.memory.size() / PAGE_SIZE) as u64;
+                    // The host cap applies even when the module declared no maximum.
+                    let limit = self
+                        .instance
+                        .memory_max_pages
+                        .map_or(MAX_MEMORY_PAGES as u64, |m| m as u64);
+                    match current.checked_add(requested) {
+                        Some(new_pages) if new_pages <= limit => {
+                            self.instance
+                                .memory
+                                .grow((new_pages - current) as usize * PAGE_SIZE);
+                            self.push(WasmValue::I32(old_pages));
+                        }
+                        _ => self.push(WasmValue::I32(-1)),
+                    }
                 }
                 0x41 => {
                     let v = self.read_leb_i32()?;
@@ -2109,6 +2153,138 @@ mod tests {
         assert_eq!(
             inst.call("twice", &[WasmValue::I32(21)]).unwrap(),
             vec![WasmValue::I32(42)]
+        );
+    }
+
+    /// Build a one-function module `(func (export "g") (result i32) <code>)` whose memory
+    /// section declares `min`/`max` pages (a `max` of `None` emits flags=0, no maximum).
+    fn grow_module(min: u32, max: Option<u32>, code: &[u8]) -> Vec<u8> {
+        let mut m = b"\0asm\x01\x00\x00\x00".to_vec();
+        m.extend(section(1, vec![0x01, 0x60, 0x00, 0x01, I32])); // () -> i32
+        m.extend(section(3, vec![0x01, 0x00])); // one function, type 0
+        m.extend(section(5, {
+            let mut c = vec![0x01u8];
+            match max {
+                Some(mx) => {
+                    c.push(0x01);
+                    leb_u32(min, &mut c);
+                    leb_u32(mx, &mut c);
+                }
+                None => {
+                    c.push(0x00);
+                    leb_u32(min, &mut c);
+                }
+            }
+            c
+        }));
+        m.extend(section(7, {
+            let mut c = vec![0x01u8];
+            c.extend(export_entry("g", 0x00, 0));
+            c
+        }));
+        m.extend(section(10, {
+            let mut body = vec![0u8];
+            body.extend_from_slice(code);
+            let mut c = vec![0x01u8];
+            leb_u32(body.len() as u32, &mut c);
+            c.extend(body);
+            c
+        }));
+        m
+    }
+
+    /// RT-04: a module declaring `max = 0` has no growable memory, so `memory.grow(1)` must
+    /// yield -1. Before the fix the declared maximum was discarded at instantiate
+    /// (`_mem_max`) and `memory.grow` reported the old size unconditionally, so the grow
+    /// "succeeded" past a declared ceiling of zero.
+    #[test]
+    fn memory_grow_past_declared_maximum_returns_minus_one() {
+        // i32.const 1; memory.grow 0
+        let code = [0x41, 0x01, 0x40, 0x00, 0x0B];
+        let module = Module::parse(&grow_module(0, Some(0), &code)).expect("module parses");
+        let mut inst = Instance::instantiate(module, HashMap::new()).expect("instantiates"); // LOOP-EXEMPT: see import above
+        assert_eq!(
+            inst.call("g", &[]).unwrap(),
+            vec![WasmValue::I32(-1)],
+            "grow past a declared max of 0 must fail with -1"
+        );
+    }
+
+    /// RT-04: the refusal must also leave the memory unchanged — reporting -1 while still
+    /// allocating would satisfy the return value but not the contract the module observes
+    /// through `memory.size`.
+    #[test]
+    fn refused_memory_grow_leaves_size_unchanged() {
+        // i32.const 1; memory.grow 0; drop; memory.size 0
+        let code = [0x41, 0x01, 0x40, 0x00, 0x1A, 0x3F, 0x00, 0x0B];
+        let module = Module::parse(&grow_module(0, Some(0), &code)).expect("module parses");
+        let mut inst = Instance::instantiate(module, HashMap::new()).expect("instantiates"); // LOOP-EXEMPT: see import above
+        assert_eq!(
+            inst.call("g", &[]).unwrap(),
+            vec![WasmValue::I32(0)],
+            "a refused grow must not change memory.size"
+        );
+    }
+
+    /// RT-04: a negative delta is an unsigned 32-bit page count (WASM types the operand u32), so
+    /// -1 is a request for 2^32-1 pages, not a shrink. `delta.max(0)` collapsed it to a
+    /// zero-page grow that reported success; it must be refused instead.
+    #[test]
+    fn negative_grow_delta_is_refused_not_clamped() {
+        // i32.const -1; memory.grow 0
+        let code = [0x41, 0x7F, 0x40, 0x00, 0x0B];
+        let module = Module::parse(&grow_module(0, Some(1), &code)).expect("module parses");
+        let mut inst = Instance::instantiate(module, HashMap::new()).expect("instantiates"); // LOOP-EXEMPT: see import above
+        assert_eq!(
+            inst.call("g", &[]).unwrap(),
+            vec![WasmValue::I32(-1)],
+            "a negative delta is a huge unsigned count and must be refused, not clamped to 0"
+        );
+    }
+
+    /// RT-04: growth WITHIN the declared maximum still succeeds and returns the previous size
+    /// in pages, so the new guard refuses only what it should.
+    #[test]
+    fn memory_grow_within_declared_maximum_succeeds() {
+        // i32.const 1; memory.grow 0
+        let code = [0x41, 0x01, 0x40, 0x00, 0x0B];
+        let module = Module::parse(&grow_module(1, Some(2), &code)).expect("module parses");
+        let mut inst = Instance::instantiate(module, HashMap::new()).expect("instantiates"); // LOOP-EXEMPT: see import above
+        assert_eq!(
+            inst.call("g", &[]).unwrap(),
+            vec![WasmValue::I32(1)],
+            "growing 1 -> 2 pages within a declared max of 2 returns the previous size, 1"
+        );
+    }
+
+    /// RT-04: a module declaring no maximum is still bounded by the host cap, so a small
+    /// module cannot demand an unbounded allocation.
+    #[test]
+    fn declared_min_above_the_host_cap_is_rejected_before_allocating() {
+        let code = [0x41, 0x00, 0x0B];
+        let module =
+            Module::parse(&grow_module(MAX_MEMORY_PAGES + 1, None, &code)).expect("module parses");
+        let err = Instance::instantiate(module, HashMap::new()) // LOOP-EXEMPT: see import above
+            .err()
+            .expect("a min above the host cap must be rejected, not allocated");
+        assert!(
+            err.contains("exceeds the host limit"),
+            "expected a host-limit refusal, got {err:?}"
+        );
+    }
+
+    /// RT-04: `min` above the module's own declared `max` is invalid (the WASM validity rule)
+    /// and is rejected at instantiate rather than allocated.
+    #[test]
+    fn declared_min_above_declared_max_is_rejected() {
+        let code = [0x41, 0x00, 0x0B];
+        let module = Module::parse(&grow_module(4, Some(2), &code)).expect("module parses");
+        let err = Instance::instantiate(module, HashMap::new()) // LOOP-EXEMPT: see import above
+            .err()
+            .expect("min above the declared max must be rejected");
+        assert!(
+            err.contains("exceeds its declared max"),
+            "expected a declared-max refusal, got {err:?}"
         );
     }
 }
