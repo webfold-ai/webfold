@@ -38,17 +38,19 @@ echo "== BASELINE GREEN =="
 
 echo "== MUTANT RED: partial-score branch returns 1.0 (instead of partial) =="
 # The partial branch's last expression is the char-floor multiplier.
-# Replacing it with 1.0 makes the partial score always 1.0.
+# Multiply it by 1.0 and comment-out the rest so the partial score
+# becomes `(h/total) * 1.0` (always 1.0 when all substrings hit)
+# without breaking the surrounding expression syntax. Use python
+# for the substitution — sed's escape rules get fragile across the
+# nested shell interpolation here.
 NEEDLE='* (md.chars().count() as f64 / min_chars as f64)'
-REPLACEMENT='1.0'
+REPLACEMENT='* 1.0 /* mutated: ignore the char-floor ratio */'
 
 if ! grep -qF "$NEEDLE" "$FILE"; then
   echo "FAIL: needle not found in $FILE — was the file edited?" >&2
   exit 1
 fi
 
-# Sanity check: ensure the matched line is inside score_markdown's
-# partial branch (the line above has `h as f64 / total as f64`).
 LINE_NUM=$(grep -nF "$NEEDLE" "$FILE" | head -1 | cut -d: -f1)
 PREV_LINE=$(sed -n "$((LINE_NUM - 1))p" "$FILE")
 if ! grep -q "h as f64 / total as f64" <<< "$PREV_LINE"; then
@@ -56,7 +58,26 @@ if ! grep -q "h as f64 / total as f64" <<< "$PREV_LINE"; then
   exit 1
 fi
 
-sed -i "s/$(printf '%s' "$NEEDLE" | sed 's/[][\.*^$/]/\\&/g')/$(printf '%s' "$REPLACEMENT" | sed 's/[][\.*^$/]/\\&/g')/g" "$FILE"
+python3 - <<PYEOF
+import pathlib, os
+p = pathlib.Path("$FILE")
+text = p.read_text()
+needle = '''$NEEDLE'''
+replacement = '''$REPLACEMENT'''
+count = text.count(needle)
+if count == 0:
+    raise SystemExit("FAIL: needle vanished between check and apply")
+new = text.replace(needle, replacement, 1)
+p.write_text(new)
+PYEOF
+
+# Verify the mutation is on disk before running cargo (in case of
+# filesystem buffering or python exit-without-flush edge cases).
+if grep -qF "$NEEDLE" "$FILE"; then
+  echo "FAIL: mutation did not apply (needle still present after python)" >&2
+  git checkout -- "$FILE"
+  exit 1
+fi
 
 if grep -qF "$NEEDLE" "$FILE"; then
   echo "FAIL: mutation did not apply (needle still present)" >&2
@@ -64,13 +85,26 @@ if grep -qF "$NEEDLE" "$FILE"; then
   exit 1
 fi
 
-if "${GATE[@]}" 2>&1 | grep -q "non_empty_partial_scores_partial_not_one .* FAILED"; then
+# Capture cargo's exit and grep's match separately so set -o pipefail
+# on a failing cargo test doesn't poison the gate's exit.
+GATE_LOG=$(mktemp)
+trap 'rm -f "$GATE_LOG"' EXIT
+set +e
+"${GATE[@]}" > "$GATE_LOG" 2>&1
+CARGO_EXIT=$?
+set -e
+if grep -q "non_empty_partial_scores_partial_not_one.*FAILED" "$GATE_LOG"; then
   echo "confirmed RED as expected (partial-score mutation caught by unit test)"
 else
   echo "FAIL: gate did not flag the partial-score mutation" >&2
+  echo "--- gate log (cargo exit $CARGO_EXIT) ---"
+  tail -30 "$GATE_LOG"
+  echo "--- end gate log ---"
   git checkout -- "$FILE"
   exit 1
 fi
+rm -f "$GATE_LOG"
+trap - EXIT
 
 echo "== RESTORE GREEN =="
 git checkout -- "$FILE"
