@@ -1,8 +1,0 @@
-
-> maxun-core@0.0.38 build
-> npm run clean && tsc
-
-
-> maxun-core@0.0.38 clean
-> rimraf ./build
-

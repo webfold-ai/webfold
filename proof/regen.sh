@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
 PROOF_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
-cd "$PROOF_DIR/.."
+ROOT_DIR="$(cd -- "$PROOF_DIR/.." && pwd)"
+cd "$ROOT_DIR"
+
 CHARON="${WEBFOLD_CHARON:-/home/socol/Workspace/aeneas/charon/bin/charon}"
 AENEAS="${WEBFOLD_AENEAS:-/home/socol/Workspace/aeneas/bin/aeneas}"
 MODE="${1:-write}"
@@ -9,8 +12,19 @@ if [[ "$MODE" != write && "$MODE" != --check ]]; then
     echo "usage: proof/regen.sh [--check]" >&2
     exit 2
 fi
-TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+
+TMP="$(mktemp -d)"
+trap 'rm -rf -- "$TMP"' EXIT
+if [[ -n "${WEBFOLD_SCAN_MODEL_OUT:-}" ]]; then
+    SCAN_MODEL_OUT="$WEBFOLD_SCAN_MODEL_OUT"
+elif [[ "$MODE" == write ]]; then
+    SCAN_MODEL_OUT="$PROOF_DIR/ScanMath.lean"
+else
+    # Pure check callers do not leave an untracked generated module behind.
+    SCAN_MODEL_OUT="$TMP/ScanMath.lean"
+fi
+
+echo "== extracting constructive Webfold kernel =="
 "$CHARON" rustc --sysroot default --preset aeneas \
     --dest-file "$TMP/webfold_math.llbc" \
     --start-from crate::template_freq_add --start-from crate::is_chrome \
@@ -19,15 +33,16 @@ trap 'rm -rf "$TMP"' EXIT
     --start-from crate::mix2_guard_active --start-from crate::retry_step \
     --start-from crate::must_escalate --start-from crate::aria_hidden_suppressed \
     -- --crate-type lib --crate-name webfold_math "$PROOF_DIR/extract_algebra.rs"
-"$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar "$TMP/webfold_math.llbc"
+"$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar \
+    "$TMP/webfold_math.llbc"
+
 python3 - "$TMP/WebfoldMath.lean" <<'PY'
 import pathlib
 import re
 import sys
+
 path = pathlib.Path(sys.argv[1])
 raw = path.read_text()
-# The constructive adapter changes only the support prologue. Rust-translated
-# bodies remain byte-for-byte Aeneas output; unsupported effects fail to compile.
 assert raw.count('public import Aeneas') == 1
 assert raw.count('open Aeneas Aeneas.Std Result ControlFlow Error') == 1
 body = raw.split('namespace webfold_math\n', 1)[1]
@@ -40,9 +55,34 @@ adapted = '\n'.join(line for line in adapted.split('\n') if not line.startswith(
 assert adapted.split('namespace webfold_math\n', 1)[1] == body
 path.write_text(adapted)
 PY
+
 if [[ "$MODE" == --check ]]; then
     diff -u "$PROOF_DIR/WebfoldMath.lean" "$TMP/WebfoldMath.lean"
     echo "PASS: fresh Charon/Aeneas extraction matches the constructive model."
 else
     cp "$TMP/WebfoldMath.lean" "$PROOF_DIR/WebfoldMath.lean"
 fi
+
+# ScanProofs intentionally uses Aeneas's result carrier. Emit the generated
+# model next to ScanProofs.lean so the following Lake build checks it directly.
+echo "== extracting scanner kernel =="
+"$CHARON" rustc --sysroot default --preset aeneas \
+    --dest-file "$TMP/scan_algebra.llbc" \
+    --start-from crate::odd_mult_is_odd --start-from crate::addr_step \
+    --start-from crate::blocklist_emit --start-from crate::rate_ok \
+    --start-from crate::syn_cookie --start-from crate::syn_verify \
+    --start-from crate::dedup_key --start-from crate::dedup_ip \
+    --start-from crate::dedup_port --start-from crate::dedup_proto \
+    --start-from crate::fp_match --start-from crate::fp_unmatched \
+    --start-from crate::host_count --start-from crate::cidr_addr \
+    --start-from crate::cidr_host --start-from crate::shard_of \
+    --start-from crate::shard_owns --start-from crate::probe_index \
+    --start-from crate::probe_ip --start-from crate::probe_port \
+    --start-from crate::classify_tcp --start-from crate::should_retry \
+    --start-from crate::retries_left --start-from crate::backoff_ms \
+    -- --crate-type lib --crate-name scan_algebra "$PROOF_DIR/scan_algebra.rs"
+"$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar \
+    "$TMP/scan_algebra.llbc"
+test -s "$TMP/ScanAlgebra.lean"
+cp "$TMP/ScanAlgebra.lean" "$SCAN_MODEL_OUT"
+echo "PASS: generated ScanMath.lean for the subsequent Lake proof build."

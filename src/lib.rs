@@ -57,8 +57,14 @@ pub mod redoc;
 pub mod render;
 #[cfg(feature = "native")]
 pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolverr.rs
+#[cfg(feature = "sandbox")]
+pub mod sandbox; // Landlock-backed sandbox primitive — closes CTI-LANE.md §7 sandbox gap
+#[cfg(feature = "scan")]
+pub mod scan;
 #[cfg(feature = "native")]
 pub mod serp;
+#[cfg(feature = "native")]
+pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration
 pub mod social;
 pub mod stealth;
 pub mod substrate;
@@ -70,6 +76,8 @@ pub mod syscall;
 /// face beside [`crate::pii`] and `density`: pii redacts, density compresses,
 /// tells measures.
 pub mod tells;
+#[cfg(feature = "native")]
+pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid + chrono)
 pub mod wasm;
 #[cfg(feature = "native")]
 pub mod workflow;
@@ -822,9 +830,14 @@ fn json_escape(s: &str) -> String {
 pub mod html_extract;
 
 pub use html_extract::{
-    chunk_markdown, insert_with, links, render, resolve, to_blocks, Block, ChunkSeed, Template,
-    TextChunk,
+    chunk_markdown, insert_with, links, render, resolve, Block, ChunkSeed, Template, TextChunk,
 };
+
+/// Extract HTML through Webfold's active parser while preserving the shared Block API.
+/// Document conversion and its graph/streaming APIs remain delegated to Superdocuments.
+pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
+    html_extract::to_blocks(html, base)
+}
 
 #[cfg(test)]
 mod tests {
@@ -838,6 +851,18 @@ mod tests {
         );
         assert_eq!(trace_final_url(Some("https://example.test/"), true), None);
         assert_eq!(trace_final_url(None, false), None);
+    }
+
+    #[test]
+    fn public_html_block_api_uses_repaired_extraction_path() {
+        let html = "<nav>Chrome</nav><main><h1>Title</h1><p><a href='/guide'>Guide</a></p><pre><code>  x\n</code></pre></main>";
+        let blocks = to_blocks(html, "https://example.test/");
+        assert_eq!(
+            render(&blocks, None, 1).0,
+            "# Title\n\n[Guide](https://example.test/guide)\n\n```\n  x\n```"
+        );
+        assert_eq!(blocks.len(), 3);
+        assert!(blocks.iter().all(|block| !block.md.contains("Chrome")));
     }
 
     #[test]

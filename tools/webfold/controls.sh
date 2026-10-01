@@ -11,6 +11,7 @@ cd "${ROOT_DIR}"
 
 # Restore exact frozen artifacts before any gate consumes their descriptors.
 python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
+python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle-merge-main-20261001 --root .
 
 mkdir -p "${ROOT_DIR}/.bench-out"
 CONTROL_OUT="${WEBFOLD_CONTROL_OUT:-$(mktemp -d "${ROOT_DIR}/.bench-out/controls.XXXXXX")}"
@@ -249,7 +250,7 @@ python3 tools/webfold/check_dataset.py --controls
 python3 tools/webfold/runtime_parser_controls.py
 python3 tools/webfold/cli_controls.py
 python3 tools/webfold/bench_controls.py
-python3 benchmarks/competitive/openserp/scripts/verify_perf_units.py --controls
+python3 tools/webfold/verify_perf_units.py --controls
 python3 tools/corpus_review/capture.py --self-test
 python3 tools/corpus_review/check_review.py --controls
 python3 tools/corpus_review/table_controls.py
@@ -257,10 +258,10 @@ python3 tools/corpus_review/table_controls.py
 python3 tools/webfold/empty_forms_controls.py --receipt "${CONTROL_OUT}/aggregate-forms-controls.json"
 python3 tools/webfold/repaired_controls.py --receipt "${CONTROL_OUT}/aggregate-controls.json"
 python3 tools/webfold/acquisition_controls.py --receipt "${CONTROL_OUT}/acquisition-controls.json"
-python3 tools/webfold/check_repair_ledger.py --controls
-python3 tools/corpus_review/replay_repairs.py --verify benchmarks/review/repairs/recovery-native-trace/cut/live-replay/manifest.json --controls
-python3 tools/corpus_review/check_repair_provenance.py --provenance benchmarks/review/repairs/recovery-native-trace/cut/provenance.json --controls
-python3 tools/corpus_review/check_empty_cases.py --current benchmarks/review/repairs/recovery-native-trace/cut/live-replay/manifest.json --controls
+python3 tools/webfold/check_repair_ledger.py --ledger benchmarks/review/repairs/merge-main-20261001/repair-ledger.json --controls
+python3 tools/corpus_review/replay_repairs.py --verify benchmarks/review/repairs/merge-main-20261001/replay/manifest.json --controls
+python3 tools/corpus_review/check_repair_provenance.py --provenance benchmarks/review/repairs/merge-main-20261001/provenance.json --controls
+python3 tools/corpus_review/check_empty_cases.py --current benchmarks/review/repairs/merge-main-20261001/replay/manifest.json --controls
 
 python3 tools/corpus_review/adapter_policy_controls.py --receipt "${CONTROL_OUT}/aggregate-adapter-controls.json"
 
@@ -271,4 +272,9 @@ python3 tools/webfold/browser_controls.py --receipt "${CONTROL_OUT}/browser-cont
 python3 tools/webfold/native_response_controls.py --receipt "${CONTROL_OUT}/native-response-controls.json"
 python3 tools/webfold/rendered_cli_controls.py --receipt-dir "${CONTROL_OUT}/rendered-cli"
 WEBFOLD_NATIVE_TRACE_CONTROL_OUT="${CONTROL_OUT}/native-trace" python3 tools/webfold/native_trace_controls.py
+
+# Retain main's scanner sink and development-search mutation suites alongside
+# the PR's expanded parser, runtime, corpus, formal, and acquisition controls.
+"${ROOT_DIR}/tools/webfold/w1_sink_controls.sh"
+"${ROOT_DIR}/tools/webfold/dev_search_bench_mutants.sh"
 echo "PASS: all implemented negative controls completed and clean sources restored."

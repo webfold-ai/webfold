@@ -18,8 +18,7 @@ use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
 use crate::syscall::{register_defaults, SyscallTable};
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
-use tokio::sync::mpsc;
-use tokio::time::{sleep, Duration};
+use tokio::{sync::mpsc, time};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. ENGINE — the top-level browser engine
@@ -1589,7 +1588,7 @@ fn set_timeout(page: &mut Page, callback: &str, delay_ms: u64) -> Result<Value, 
     if tokio::runtime::Handle::try_current().is_ok() {
         tokio::spawn(async move {
             if delay_ms > 0 {
-                sleep(Duration::from_millis(delay_ms)).await;
+                time::sleep(time::Duration::from_millis(delay_ms)).await;
             }
             let _ = tx.send(TimerEvent { id });
         });
@@ -1613,7 +1612,7 @@ fn drain_runtime(page: &mut Page) -> Result<(), String> {
 async fn pump_runtime_async(page: &mut Page) -> Result<(), String> {
     drain_runtime(page)?;
 
-    let deadline = sleep(Duration::from_millis(250));
+    let deadline = time::sleep(time::Duration::from_millis(250));
     tokio::pin!(deadline);
 
     while !page.timer_rotors.is_empty() {
@@ -2713,7 +2712,9 @@ mod tests {
 
     #[test]
     fn wasm_sandbox_hook_registers_through_syscall() {
-        // wasm.instantiate parses and executes real WASM bytecode.
+        // `wasm.instantiate` parses and executes real WASM bytecode (previously a
+        // placeholder regardless of input). This is the minimal
+        // `(param i32 i32) (result i32) local.get 0; local.get 1; i32.add` module.
         let module_hex: String = [
             0x00u8, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, 0x01, 0x07, 0x01, 0x60, 0x02, 0x7F,
             0x7F, 0x01, 0x7F, 0x03, 0x02, 0x01, 0x00, 0x07, 0x07, 0x01, 0x03, b'a', b'd', b'd',

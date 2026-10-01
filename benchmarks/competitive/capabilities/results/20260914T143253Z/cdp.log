@@ -1,4 +1,0 @@
-webfold headless server starting on ws://127.0.0.1:36925 ...
-connect Puppeteer/Playwright with browserWSEndpoint: ws://127.0.0.1:36925
-webfold CDP server on ws://127.0.0.1:36925
-cdp ws accept: WebSocket protocol error: Handshake not finished

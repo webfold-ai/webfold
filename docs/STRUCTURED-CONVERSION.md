@@ -1,66 +1,39 @@
-# Structured conversion: implemented surface and boundaries
+# Structured conversion: entry points and boundaries
 
-This inventory is tied to the current source tree. A source is an input; a
-record is a structured output. The benchmark protocol and measured numbers are
-in [the benchmark protocol](https://github.com/Ptyktos/webfold-bench/blob/main/bench/STRUCTURED-CONVERSION.md).
+This page records the public routes in the merged source. Focused document and
+cache tests cover the contracts listed below; broad format fidelity still needs
+per-format fixtures and review.
 
-| Buyer task | Current entry point | Output and boundary |
+## Active routes
+
+| Input or task | Webfold entry point | Current route and boundary |
 |---|---|---|
-| Convert one HTML page | `webfold scrape <url-or-file>`; `to_blocks` + `render` in `src/lib.rs` | Markdown. Local file timing excludes fetch; live URL timing includes it. |
-| Remove shared site chrome | `webfold crawl <dir-or-url>`; `Template::fold` and `render` | Markdown deltas across pages. Needs multiple pages from the same template. |
-| Select and normalize a SERP | `webfold serp <engine> <html-file>`; `src/serp.rs` | JSON with result rank, URL, title, snippet, ad flag and explicit empty/blocked/captcha classification. Six engines are named in `benchmarks/competitive/CONTRACTS.md`. |
-| Extract a known field after interaction | `webfold workflow <workflow.json>`; `src/workflow.rs` | JSON captures from selectors, attributes, `all` fields, click/wait/evaluate steps. This is deterministic schema extraction, not a general agent research answer. |
-| Get site signals | `webfold job run <url> --checks seo,brand,tech_stack,...`; `src/jobs.rs` | One fetch, typed check results for SEO, brand, PII, security headers, technology, DNS, WHOIS and TLS chain. `job watch` repeats. |
-| Extract metadata | `src/seo.rs`, `src/brand.rs` | JSON-LD, OpenGraph, social, heading, link, contact and brand signals via library/job surfaces. Presence of a signal is not proof the source's claim is true. |
-| Retrieve within a site | `webfold index crawl/search/map`; `src/crawl_index.rs` | Bounded crawl index and keyword search. No global developer index comparable to Firecrawl Developer Index. |
-| Search the public web | `webfold search <query> --count 10`; MCP `web_search`; `src/serp.rs` | DuckDuckGo HTML results normalized to rank, title, URL and snippet. Search blocks/captchas remain explicit. It is not an independent global index. |
-| Make a JSON record | `src/record.rs`, `src/diff.rs`, `src/watch.rs` | Source URL, content, change data and optional PII redaction. |
-| Convert PDF | `webfold pdf <file>` delegates to `pdffold` (`PDFFOLD_BIN` or sibling manifest) | Markdown; external binary/build needed. |
-| Convert Office and ebook documents | `webfold convert <path>`; `src/document.rs` | Native Rust DOCX, PPTX, XLSX, XLSB, ODT, ODS, ODP, EPUB, RTF and CSV paths. Legacy XLS uses the Calamine dependency selected by the resolved Cargo graph. Binary DOC/PPT remain unsupported. Complex layout, formulas, styles and EPUB spine order are not yet fidelity claims. |
-| Identify stable DOM subtrees | `webfold nodesig <html-file-or-url>`; `src/node_signature.rs` | Versioned BLAKE3 digest over tag, stable attributes, text and child digests. Unrelated sibling insertion preserves the node signature. The HTML parser is best effort, not a full HTML5 tree builder. |
-| Export to Obsidian | `webfold note <url> --vault <dir>` | New Markdown note with source, capture time and converter frontmatter; Rust CLI export, not an Obsidian plugin. |
+| Extract a page or convert HTML | CLI `scrape`, `convert`, `chunk`, `note`; `webfold::to_blocks` | Webfold's `src/html_extract.rs` parser produces public `Block` values, and Webfold's `render` applies the page-template fold. CLI HTML conversion uses this same path. |
+| Convert a document path | `webfold::document::convert_path` | Non-XLS formats delegate to pinned Superdocuments; legacy `.xls` uses Webfold's Calamine adapter. The CLI uses this entry point for supported Office, CSV, and OpenDocument extensions. |
+| Convert in-memory bytes | `webfold::document::convert_bytes` | CSV and legacy `.xls` use local compatibility adapters; other formats delegate to Superdocuments. |
+| Stream a conversion to a writer | `webfold::document::convert_streaming` | CSV streams the Webfold compatibility renderer after parsing rows; legacy `.xls` renders locally then writes; other formats delegate to Superdocuments. |
+| Cache converted documents | `webfold::document::DocumentCache` | Webfold's bounded cache keys on identity and format and checks exact source bytes. It retains rendered Markdown, capped at 128 entries and 32 MiB by default; it does not retain Superdocuments' lifted structures. |
+| Convert PDF | CLI `webfold pdf`, `convert`, `chunk`, and `note` | The CLI expands direct `/ObjStm` members (at most 32 MiB per stream, 64 MiB total, 128 streams, and 32,768 objects) before retrying the pinned Superdocuments parser, then retains its OCR fallback. The tracked WeasyPrint fixture's text is extracted; non-ASCII glyph decoding remains lossy. This bounded adapter does not resolve general xref streams and is not exposed through `document::convert_path`. |
 
-## Example
+The document re-exports also include `convert_cached`, `fingerprint_bytes`,
+`DocCoord`, `DocFormat`, and `LiftedDoc`. The re-exported `LiftedDoc` type does
+not imply that Webfold's `DocumentCache` stores lifted structures.
 
-```bash
-webfold scrape https://example.com/article
-webfold search 'Rust browser engines' --count 10
-webfold serp google saved-serp.html https://www.google.com/
-webfold workflow extraction.json
-webfold convert report.docx
-webfold convert workbook.xlsb
-webfold nodesig saved-page.html
-webfold note https://example.com/article --vault ~/Notes
-```
+## Compatibility and verification
 
-## `nodesig` decision
+The focused public document tests pass 9/9. Document mutation controls reject
+four CSV/table mutants and four cache mutants by assertion and restore source
+bytes exactly. These checks cover the local CSV/XLS and rendered-output cache
+contracts; they do not establish layout fidelity for every delegated format.
 
-Webfold's `src/node_signature.rs` provides a BLAKE3 subtree-signature path.
-It is separate from `html_extract::Template` block-frequency filtering and
-from semantic selector repair. No selector-healing improvement is measured in
-the current HTML conversion receipt.
+HTML parsing and rendering are Webfold-owned. The pinned Superdocuments
+dependency remains responsible for delegated document formats and its
+`DocumentGraph` and streaming APIs. The CLI's HTML routes use Webfold's parser;
+the `webfold::document` streaming API is a separate document-conversion route.
 
-## Dependency path
-
-`Cargo.toml` declares Git dependencies including HashTrinity, transcode and
-ruler, plus native networking/document dependencies. Local overrides and changes to the
-tracked lockfile can change the resolved graph. A paper artifact must pin
-that graph explicitly; a dependency name alone does not identify the code run.
-
-## Evidence limits
-
-The HTML fixture comparison uses Firecrawl's own permissive gold assertions.
-Its expected lines and forbidden phrases test content retention and chrome
-leakage, not factual correctness, metadata fidelity or document rendering.
-Search benchmarks use a fixed agent and external provider APIs; an HTML
-conversion result cannot be used as their score. See the benchmark repo's
-separate track status before quoting any cross-product result.
-
-Per-call cost structure and bottlenecks of `document::convert` and the
-streaming fold are in [`PERFORMANCE.md`](PERFORMANCE.md).
-
-The source review reproduced format-specific failures outside the HTML corpus:
-multiline CSV table corruption, namespace-equivalent DOCX text loss, ODS value
-duplication/repetition loss and RTF Unicode/fallback loss. Those remain open in
-[the core receipt](../benchmarks/review/core-audit.json). HTML fixture parity
-cannot supply a document-conversion fidelity score.
+Active benchmark ownership is in
+[`webfold-bench`](https://github.com/Ptyktos/webfold-bench) for acquisition and
+competitive runs, and
+[`superdocuments-bench`](https://github.com/Ptyktos/superdocuments-bench) for
+conversion. The local `benchmarks/competitive` compatibility subset is
+historical-only; it is not the active benchmark suite.
