@@ -170,15 +170,203 @@ fn accept_loop(
     })
 }
 
+/// Largest header block accepted before the connection is dropped. O(1) space: the head buffer
+/// stops growing once it passes this bound, so an unterminated header block cannot grow the proxy.
+const MAX_HEAD: usize = 64 * 1024;
+
+/// Largest request body the proxy will buffer and forward, in bytes (WEBFOLD-PROXY-T3). The bound
+/// is enforced on the *declared* `Content-Length` inside `read_framing`, before the first body
+/// byte is read, so a client cannot make the proxy hold more than this by lying late — and it is
+/// never exceeded, because `read_body` reads exactly the declared count. 1 MiB is the smallest
+/// power-of-two cap that admits a whole small upload (a 512 KiB JSON document with form
+/// encoding) while leaving the per-connection buffer a fixed constant.
+const MAX_BODY: usize = 1 << 20;
+
+/// Bytes pulled per body read. A fixed stack buffer, so `read_body` holds O(1) space beyond the
+/// returned `Vec` and issues `ceil(len / BODY_CHUNK)` reads plus at most one short read.
+const BODY_CHUNK: usize = 16 * 1024;
+
+/// A request the proxy decides from the header block alone, before any body byte is buffered. The
+/// status is carried because the decisions are not one shape: an unsupported framing is 501, an
+/// unparseable or ambiguous one is 400, and an over-cap declared length is 413.
+#[derive(Debug)]
+struct Rejection {
+    status: u16,
+    reason: String,
+}
+
+impl Rejection {
+    fn new(status: u16, reason: impl Into<String>) -> Self {
+        Self {
+            status,
+            reason: reason.into(),
+        }
+    }
+}
+
+/// How a request body is framed, decided from the header block before a body byte is read.
+#[derive(Debug)]
+enum Framing {
+    /// No body. RFC 9112 §6.3 rule 3: a request carrying neither `Content-Length` nor
+    /// `Transfer-Encoding` has no body, whatever its method claims.
+    None,
+    /// Exactly `Length` bytes follow the header block.
+    Length(usize),
+}
+
+/// Decide the body framing from the header block. O(h) time in the header count (one
+/// `eq_ignore_ascii_case` and at most one `usize` parse per header) and O(1) space.
+///
+/// `Transfer-Encoding` is refused rather than decoded, and this is a deliberate refusal of a real
+/// capability: this module has no transfer-coding layer at all. `find_header_end` splits on
+/// `\r\n\r\n` and `HttpResponse::parse` treats everything after it as opaque body, so a chunk
+/// stream decoded here would have to be *re-framed* by the forward path — strip
+/// `Transfer-Encoding`, synthesize a `Content-Length` — and the failure mode of that re-framing is
+/// a body that differs from the one the client sent while both ends report success. Refusing with
+/// 501 names the gap; forwarding the bytes verbatim would be worse than either, because the
+/// upstream would read a chunk-size line as payload.
+fn read_framing(headers: &[(String, String)]) -> Result<Framing, Rejection> {
+    let mut coding = false;
+    let mut length: Option<usize> = None;
+    for (k, v) in headers {
+        if k.eq_ignore_ascii_case("transfer-encoding") {
+            coding = true;
+        } else if k.eq_ignore_ascii_case("content-length") {
+            // RFC 9112 §6.3 rule 5: a repeated `Content-Length` is acceptable only when every
+            // field value agrees. Disagreement is a request-smuggling ambiguity, not a body.
+            let parsed = v
+                .parse::<usize>()
+                .map_err(|_| Rejection::new(400, format!("unparseable content-length: {v}")))?;
+            match length {
+                Some(seen) if seen != parsed => {
+                    return Err(Rejection::new(400, "conflicting content-length values"));
+                }
+                Some(_) => {}
+                None => length = Some(parsed),
+            }
+        }
+    }
+    if coding {
+        return Err(Rejection::new(
+            501,
+            "transfer-encoding is not supported by this proxy; resend with content-length",
+        ));
+    }
+    match length {
+        // Refuse on the declared length, not on bytes held: a 2 MiB `Content-Length` is answered
+        // without reading 2 MiB, and no truncation path exists that could forward a prefix.
+        Some(len) if len > MAX_BODY => Err(Rejection::new(
+            413,
+            format!("content-length {len} exceeds the {MAX_BODY} byte body cap"),
+        )),
+        Some(len) => Ok(Framing::Length(len)),
+        None => Ok(Framing::None),
+    }
+}
+
+/// The request line and header block of one HTTP/1.1 request, with the body deliberately left
+/// unread: the body length is declared in the head, so reading the body before deciding the
+/// framing is what would let a client dictate the buffer size. O(n) time in the head length and
+/// O(h) space in the header strings.
+#[derive(Debug)]
+struct RequestHead {
+    method: String,
+    url: String,
+    headers: Vec<(String, String)>,
+}
+
+fn parse_request_head(header_str: &str) -> Result<RequestHead, Rejection> {
+    let mut lines = header_str.split("\r\n");
+    let request_line = lines
+        .next()
+        .ok_or_else(|| Rejection::new(400, "empty request"))?;
+    let parts: Vec<&str> = request_line.splitn(3, ' ').collect();
+    if parts.len() < 3 {
+        return Err(Rejection::new(
+            400,
+            format!("bad request line: {request_line}"),
+        ));
+    }
+    let method = parts[0].to_string();
+    let url = parts[1].to_string();
+    let mut headers = Vec::new();
+    for line in lines {
+        if line.is_empty() {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            headers.push((k.trim().to_string(), v.trim().to_string()));
+        }
+    }
+    Ok(RequestHead {
+        method,
+        url,
+        headers,
+    })
+}
+
+/// Attach the body that `read_framing` bounded and `read_body` drained to a parsed head. This is
+/// where the body stops being discarded (WEBFOLD-PROXY-T3): `CapturedRequest::body` is what
+/// `write_forward_request` writes after the header block, and what the capture stores. O(1) time,
+/// moving the `Vec` the caller already read.
+fn parse_client_request(head: RequestHead, body: Vec<u8>) -> CapturedRequest {
+    CapturedRequest {
+        method: head.method,
+        url: head.url,
+        headers: head.headers,
+        body,
+    }
+}
+
+/// Read exactly the framed body length. O(len / BODY_CHUNK + 1) reads and O(1) space beyond the
+/// returned `Vec`, which is pre-sized to the declared length — at most `MAX_BODY`, because
+/// `read_framing` refuses anything longer before this is reached. `prefetched` is what the head
+/// read already pulled past the header terminator.
+async fn read_body<S: AsyncRead + Unpin>(
+    stream: &mut S,
+    prefetched: &[u8],
+    framing: Framing,
+) -> Result<Vec<u8>, Rejection> {
+    let Framing::Length(len) = framing else {
+        return Ok(Vec::new());
+    };
+    let mut body = Vec::with_capacity(len);
+    body.extend_from_slice(&prefetched[..prefetched.len().min(len)]);
+    if prefetched.len() >= len {
+        // Bytes beyond the declared body are a pipelined request. This proxy serves one exchange
+        // per connection, so they are dropped here rather than smuggled into the forward.
+        return Ok(body);
+    }
+    let mut chunk = [0u8; BODY_CHUNK];
+    while body.len() < len {
+        let want = (len - body.len()).min(BODY_CHUNK);
+        let n = stream
+            .read(&mut chunk[..want])
+            .await
+            .map_err(|e| Rejection::new(400, format!("read body: {e}")))?;
+        if n == 0 {
+            // A short body is a framing error, not an empty one: forwarding what arrived under a
+            // `Content-Length` that says otherwise would hand the upstream a truncated payload.
+            return Err(Rejection::new(
+                400,
+                format!("body closed after {} of {len} declared bytes", body.len()),
+            ));
+        }
+        body.extend_from_slice(&chunk[..n]);
+    }
+    Ok(body)
+}
+
 /// Generic over the connection so the CONNECT/forward decision points are reachable from an
 /// in-memory pipe as well as a real socket; the accept loop passes the accepted `TcpStream`.
 async fn handle_connection<S>(mut stream: S, proxy: &Arc<Mutex<Proxy>>) -> Result<(), String>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
+    // The head is read first and on its own: the body length is declared in it, so the body is
+    // not touched until `read_framing` has bounded it.
     let mut buf = Vec::new();
-    let header_end;
-    loop {
+    let header_end = loop {
         let mut tmp = [0u8; 4096];
         let n = stream
             .read(&mut tmp)
@@ -189,19 +377,40 @@ where
         }
         buf.extend_from_slice(&tmp[..n]);
         if let Some(pos) = find_header_end(&buf) {
-            header_end = Some(pos);
-            break;
+            break pos;
         }
-        if buf.len() > 65536 {
+        if buf.len() > MAX_HEAD {
             return Err("request too large".to_string());
         }
-    }
-    let header_end = header_end.unwrap();
+    };
     let header_str =
         std::str::from_utf8(&buf[..header_end]).map_err(|e| format!("bad request: {e}"))?;
-    let body = buf[header_end..].to_vec();
+    // `find_header_end` returns the index of the `\r\n\r\n` itself, so the body begins four bytes
+    // past it; including those CRLFs would prepend framing to the payload.
+    let prefetched = buf[header_end + 4..].to_vec();
 
-    let req = parse_client_request(header_str, &body)?;
+    let head = match parse_request_head(header_str) {
+        Ok(head) => head,
+        Err(reject) => {
+            refuse_with_status(&mut stream, reject.status, &reject.reason).await;
+            return Ok(());
+        }
+    };
+    let framing = match read_framing(&head.headers) {
+        Ok(framing) => framing,
+        Err(reject) => {
+            refuse_with_status(&mut stream, reject.status, &reject.reason).await;
+            return Ok(());
+        }
+    };
+    let body = match read_body(&mut stream, &prefetched, framing).await {
+        Ok(body) => body,
+        Err(reject) => {
+            refuse_with_status(&mut stream, reject.status, &reject.reason).await;
+            return Ok(());
+        }
+    };
+    let req = parse_client_request(head, body);
     let url = req.url.clone();
 
     // Handle CONNECT (HTTPS tunnel)
@@ -274,14 +483,32 @@ async fn blocked_by_rule(proxy: &Arc<Mutex<Proxy>>, url: &str) -> bool {
 }
 
 /// Tell the client the request was refused and close. `reason` names the decision that refused
-/// it. O(1): one bounded write of a fixed-length response.
+/// it. O(1): one bounded write of a fixed-shape response.
 async fn refuse<S: AsyncWrite + Unpin>(stream: &mut S, reason: &str) {
+    refuse_with_status(stream, 403, reason).await;
+}
+
+/// Answer a decided refusal with the status the decision carries — 400 for a malformed or
+/// ambiguous request, 413 for a body over `MAX_BODY`, 501 for a framing this parser does not
+/// implement — so the client learns which of the three it hit. O(1): one bounded write.
+async fn refuse_with_status<S: AsyncWrite + Unpin>(stream: &mut S, status: u16, reason: &str) {
     let body = format!("proxy refused: {reason}\n");
     let response = format!(
-        "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status} {}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        status_text(status),
         body.len()
     );
     let _ = stream.write_all(response.as_bytes()).await;
+}
+
+fn status_text(status: u16) -> &'static str {
+    match status {
+        400 => "Bad Request",
+        403 => "Forbidden",
+        413 => "Content Too Large",
+        501 => "Not Implemented",
+        _ => "Refused",
+    }
 }
 
 /// Maximum resolved addresses accepted for one destination. O(1) time and space per dial: the
@@ -369,30 +596,50 @@ fn is_link_local_v6(s: &[u16; 8]) -> bool {
     s[0] == 0xfe80 && s[1..] == [0, 0, 0, 0, 0, 0]
 }
 
-fn parse_client_request(header_str: &str, _body: &[u8]) -> Result<CapturedRequest, String> {
-    let mut lines = header_str.split("\r\n");
-    let request_line = lines.next().ok_or("empty request")?;
-    let parts: Vec<&str> = request_line.splitn(3, ' ').collect();
-    if parts.len() < 3 {
-        return Err(format!("bad request line: {request_line}"));
-    }
-    let method = parts[0].to_string();
-    let url = parts[1].to_string();
-    let mut headers = Vec::new();
-    for line in lines {
-        if line.is_empty() {
-            break;
+/// Serialize one captured request onto the upstream connection: the origin-form request line over
+/// `path`, the hop-by-hop headers stripped, the origin headers verbatim, then the body. The
+/// client's own `Content-Length` is passed through unchanged and `body` holds exactly the count it
+/// declared, so the forwarded framing and the forwarded bytes agree by construction. Split out of
+/// `forward_request` so the bytes on the wire are reachable without a dial: `dial_guarded`
+/// refuses loopback by design, so a fixture cannot reach this function through the guarded
+/// forward, and a test-only bypass of that guard would be a weaker statement than driving the real
+/// serializer over a real socket. O(head + body) bytes in at most two `write_all` calls, O(head)
+/// space for the header text.
+async fn write_forward_request<S: AsyncWrite + Unpin>(
+    stream: &mut S,
+    req: &CapturedRequest,
+    path: &str,
+    host: &str,
+    port: u16,
+) -> Result<(), String> {
+    let mut head = String::new();
+    head.push_str(&format!("{} {} HTTP/1.1\r\n", req.method, path));
+    head.push_str(&format!("Host: {}\r\n", host_header(host, port)));
+    for (k, v) in &req.headers {
+        if !k.eq_ignore_ascii_case("host")
+            && !k.eq_ignore_ascii_case("proxy-connection")
+            && !k.eq_ignore_ascii_case("connection")
+            && !k.eq_ignore_ascii_case("keep-alive")
+        {
+            head.push_str(&format!("{k}: {v}\r\n"));
         }
-        if let Some((k, v)) = line.split_once(':') {
-            headers.push((k.trim().to_string(), v.trim().to_string()));
-        }
     }
-    Ok(CapturedRequest {
-        method,
-        url,
-        headers,
-        body: Vec::new(),
-    })
+    head.push_str("Connection: close\r\n\r\n");
+
+    stream
+        .write_all(head.as_bytes())
+        .await
+        .map_err(|e| format!("write: {e}"))?;
+    // After the header block, in the same connection and before the response is read. Skipping
+    // this is the defect WEBFOLD-PROXY-T3 closes: a POST reached its upstream as a bodyless
+    // request while its `Content-Length` header still announced the payload.
+    if !req.body.is_empty() {
+        stream
+            .write_all(&req.body)
+            .await
+            .map_err(|e| format!("write body: {e}"))?;
+    }
+    Ok(())
 }
 
 async fn forward_request(req: &CapturedRequest) -> Result<CapturedResponse, String> {
@@ -423,25 +670,7 @@ async fn forward_request(req: &CapturedRequest) -> Result<CapturedResponse, Stri
 
     let mut stream = dial_guarded(&host, port).await?;
 
-    // Build the full request
-    let mut request = String::new();
-    request.push_str(&format!("{} {} HTTP/1.1\r\n", req.method, path));
-    request.push_str(&format!("Host: {}\r\n", host_header(&host, port)));
-    for (k, v) in &req.headers {
-        if !k.eq_ignore_ascii_case("host")
-            && !k.eq_ignore_ascii_case("proxy-connection")
-            && !k.eq_ignore_ascii_case("connection")
-            && !k.eq_ignore_ascii_case("keep-alive")
-        {
-            request.push_str(&format!("{k}: {v}\r\n"));
-        }
-    }
-    request.push_str("Connection: close\r\n\r\n");
-
-    stream
-        .write_all(request.as_bytes())
-        .await
-        .map_err(|e| format!("write: {e}"))?;
+    write_forward_request(&mut stream, req, &path, &host, port).await?;
 
     let mut resp_buf = Vec::new();
     stream
@@ -586,11 +815,434 @@ mod tests {
 
     #[test]
     fn parse_http_request_line() {
-        let req =
-            parse_client_request("GET /path HTTP/1.1\r\nHost: example.com\r\n\r\n", &[]).unwrap();
-        assert_eq!(req.method, "GET");
-        assert_eq!(req.url, "/path");
+        let head = parse_request_head("GET /path HTTP/1.1\r\nHost: example.com\r\n\r\n").unwrap();
+        assert_eq!(head.method, "GET");
+        assert_eq!(head.url, "/path");
+        assert_eq!(
+            head.headers,
+            vec![("Host".to_string(), "example.com".to_string())]
+        );
     }
+    // ── WEBFOLD-PROXY-T3 fixtures — the body the forward path used to discard ─────────────
+    //
+    // The framing table and the two handler refusals are decision tests and need no network. The
+    // upstream fixture is a real `TcpListener` on 127.0.0.1 that reads the whole request and
+    // answers with the length and digest of the bytes it received, and the client half connects
+    // to it with a plain `TcpStream::connect` — deliberately *not* through `dial_guarded`, which
+    // refuses loopback. That refusal is the guard working; a test that reached the forward through
+    // it would have to weaken it to observe this, so the guard is left intact and the fixture
+    // drives the real serializer directly.
+
+    fn header(headers: &[(String, String)], name: &str) -> Option<String> {
+        headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.clone())
+    }
+
+    /// FNV-1a 64, so the reply carries a digest the test can compare without a dependency.
+    fn fnv1a64(bytes: &[u8]) -> String {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for byte in bytes {
+            hash ^= *byte as u64;
+            hash = hash.wrapping_mul(0x100_0000_01b3);
+        }
+        format!("{hash:016x}")
+    }
+
+    /// A body whose bytes are not text: CRLF, NUL, 0xFF and a UTF-8 sequence, so a test that
+    /// compares it byte for byte cannot be satisfied by a string round trip.
+    fn payload() -> Vec<u8> {
+        let mut body = Vec::new();
+        for i in 0..5_000u32 {
+            body.extend_from_slice(&i.to_le_bytes());
+        }
+        body.extend_from_slice(b"\r\n\r\n");
+        body.push(0);
+        body.push(0xff);
+        body.extend_from_slice("κόσμε".as_bytes());
+        body
+    }
+
+    /// One upstream connection: read the head, read the declared body, answer with what arrived,
+    /// then close so the client's read to end returns. `seen` carries the exact bytes.
+    struct Upstream {
+        authority: String,
+        seen: tokio::sync::oneshot::Receiver<Vec<u8>>,
+        service: tokio::task::JoinHandle<()>,
+    }
+
+    async fn digesting_upstream() -> Upstream {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let authority = listener.local_addr().unwrap().to_string();
+        let (tx, seen) = tokio::sync::oneshot::channel();
+        let service = tokio::spawn(async move {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            let mut got = Vec::new();
+            let mut chunk = [0u8; 8192];
+            // The head first: the body length is what the upstream is about to be asked to read.
+            let head_end = loop {
+                let n = match socket.read(&mut chunk).await {
+                    Ok(n) => n,
+                    Err(_) => return,
+                };
+                if n == 0 {
+                    return;
+                }
+                got.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = find_header_end(&got) {
+                    break pos;
+                }
+            };
+            let declared: usize = std::str::from_utf8(&got[..head_end])
+                .ok()
+                .and_then(|head| parse_request_head(head).ok())
+                .and_then(|head| header(&head.headers, "content-length"))
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+            let mut body = got[head_end + 4..].to_vec();
+            // Bounded, so a proxy that forwards fewer bytes than it declared answers with the
+            // short body instead of waiting forever: a missing byte must surface as a digest
+            // mismatch, not as a hung test.
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                while body.len() < declared {
+                    let n = match socket.read(&mut chunk).await {
+                        Ok(n) => n,
+                        Err(_) => break,
+                    };
+                    if n == 0 {
+                        break;
+                    }
+                    body.extend_from_slice(&chunk[..n]);
+                }
+            })
+            .await;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nX-Body-Bytes: {}\r\nX-Body-Digest: {}\r\nContent-Length: 2\r\n\r\nok",
+                body.len(),
+                fnv1a64(&body)
+            );
+            let _ = socket.write_all(response.as_bytes()).await;
+            let _ = socket.shutdown().await;
+            let _ = tx.send(body);
+        });
+        Upstream {
+            authority,
+            seen,
+            service,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_upstream_receives_the_body_byte_for_byte() {
+        let Upstream {
+            authority,
+            seen,
+            service,
+        } = digesting_upstream().await;
+        let body = payload();
+        let req = CapturedRequest {
+            method: "POST".into(),
+            url: format!("http://{authority}/submit"),
+            headers: vec![
+                ("Host".into(), authority.clone()),
+                ("Content-Type".into(), "application/octet-stream".into()),
+                ("Content-Length".into(), body.len().to_string()),
+            ],
+            body,
+        };
+        let (host, port) = parse_authority(&authority).unwrap();
+
+        // A direct connect, not `dial_guarded`: the guard refuses 127.0.0.1 and must keep doing
+        // so, so the serializer is reached with the same stream type `forward_request` hands it.
+        let mut stream = TcpStream::connect(&authority)
+            .await
+            .expect("fixture upstream");
+        write_forward_request(&mut stream, &req, "/submit", &host, port)
+            .await
+            .expect("write forward");
+        let mut reply = Vec::new();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            stream.read_to_end(&mut reply),
+        )
+        .await
+        .expect("the upstream never answered")
+        .expect("read reply");
+
+        // Served-response fixture: the reply really came back over loopback and is parsed, not
+        // assumed. A host where a paired read returned Ok(0) would fail here, not pass vacuously.
+        let response = HttpResponse::parse(&reply).expect("upstream reply");
+        assert_eq!(response.status, 200);
+        assert_eq!(
+            header(&response.headers, "x-body-bytes").as_deref(),
+            Some(req.body.len().to_string().as_str()),
+            "the upstream read a body of a different length than the proxy wrote"
+        );
+        assert_eq!(
+            header(&response.headers, "x-body-digest"),
+            Some(fnv1a64(&req.body)),
+            "the upstream read a body with different bytes than the proxy wrote"
+        );
+        let seen = seen
+            .await
+            .expect("upstream never reported the bytes it read");
+        assert_eq!(
+            seen, req.body,
+            "the bytes the upstream read off the socket are not the captured body"
+        );
+        service.abort();
+    }
+
+    /// The mutation target: drop the `write_all(&req.body)` and the digest above disagrees.
+    #[tokio::test]
+    async fn a_body_that_arrives_split_across_reads_is_still_whole() {
+        let body = payload();
+        let head = parse_request_head(&format!(
+            "POST http://example.com/x HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        ))
+        .unwrap();
+        let framing = read_framing(&head.headers).unwrap();
+        assert!(matches!(framing, Framing::Length(n) if n == body.len()));
+
+        // The head read and the first body read are two separate socket reads here, as they are
+        // when a client writes the headers and the payload in two packets.
+        let (mut client, server) = tokio::io::duplex(BODY_CHUNK);
+        let head_bytes = format!(
+            "POST http://example.com/x HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        let expected = body.clone();
+        let writer = tokio::spawn(async move {
+            client.write_all(head_bytes.as_bytes()).await.ok();
+            client.write_all(&expected[..64]).await.ok();
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            client.write_all(&expected[64..]).await.ok();
+        });
+        let mut reader = server;
+        // The head is consumed first, exactly as `handle_connection` does; what follows the
+        // terminator is the `prefetched` remainder, which here is the 64-byte prefix.
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        let header_end = loop {
+            let n = reader.read(&mut chunk).await.unwrap();
+            assert!(n > 0, "the stream ended before the header block");
+            buf.extend_from_slice(&chunk[..n]);
+            if let Some(pos) = find_header_end(&buf) {
+                break pos;
+            }
+        };
+        let prefetched = buf[header_end + 4..].to_vec();
+        let read = read_body(&mut reader, &prefetched, framing).await;
+        writer.abort();
+        assert_eq!(
+            prefetched.len(),
+            64,
+            "the prefix was not prefetched as expected"
+        );
+        assert_eq!(
+            read.expect("a complete body must be read"),
+            body,
+            "the body was assembled from the wrong bytes"
+        );
+    }
+
+    #[test]
+    fn framing_is_decided_from_the_header_block_alone() {
+        let h = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect()
+        };
+        assert!(matches!(read_framing(&h(&[])).unwrap(), Framing::None));
+        // RFC 9112 §6.3 rule 3: a POST with no framing header has no body.
+        assert!(matches!(
+            read_framing(&h(&[("Content-Type", "text/plain")])).unwrap(),
+            Framing::None
+        ));
+        assert!(matches!(
+            read_framing(&h(&[("Content-Length", "0")])).unwrap(),
+            Framing::Length(0)
+        ));
+        assert!(matches!(
+            read_framing(&h(&[("content-length", "12")])).unwrap(),
+            Framing::Length(12)
+        ));
+        // A repeated Content-Length is legal only when every value agrees.
+        assert!(matches!(
+            read_framing(&h(&[("Content-Length", "7"), ("Content-Length", "7")])).unwrap(),
+            Framing::Length(7)
+        ));
+        for (status, pairs) in [
+            (400, vec![("Content-Length", "7"), ("Content-Length", "8")]),
+            (400, vec![("Content-Length", "seven")]),
+            (400, vec![("Content-Length", "-1")]),
+            (400, vec![("Content-Length", "")]),
+            (501, vec![("Transfer-Encoding", "chunked")]),
+            (501, vec![("transfer-encoding", "gzip, chunked")]),
+            // RFC 9112 §6.1: both framings at once is the smuggling shape, and it is refused even
+            // though chunked is refused anyway.
+            (
+                501,
+                vec![("Content-Length", "7"), ("Transfer-Encoding", "chunked")],
+            ),
+            (413, vec![("Content-Length", &(MAX_BODY + 1).to_string())]),
+            (413, vec![("Content-Length", &usize::MAX.to_string())]),
+        ] {
+            let reject = read_framing(&h(&pairs)).expect_err(&format!("{pairs:?} must be refused"));
+            assert_eq!(
+                reject.status, status,
+                "{pairs:?} was refused with {}",
+                reject.status
+            );
+        }
+        assert!(matches!(
+            read_framing(&h(&[("Content-Length", &MAX_BODY.to_string())])).unwrap(),
+            Framing::Length(MAX_BODY)
+        ));
+    }
+
+    /// Drive the real handler over an in-memory pipe and return the bytes it wrote to the client.
+    async fn handle_and_read_reply(
+        proxy: Proxy,
+        request: &str,
+        bound: std::time::Duration,
+    ) -> Option<String> {
+        let (mut client, server) = tokio::io::duplex(64 * 1024);
+        let proxy = Arc::new(Mutex::new(proxy));
+        let handler = tokio::spawn(async move { handle_connection(server, &proxy).await });
+        client.write_all(request.as_bytes()).await.ok()?;
+        client.shutdown().await.ok();
+        match tokio::time::timeout(bound, handler).await {
+            Ok(joined) => {
+                joined.expect("handler task panicked").ok();
+                let mut reply = Vec::new();
+                client.read_to_end(&mut reply).await.ok()?;
+                Some(String::from_utf8_lossy(&reply).into_owned())
+            }
+            Err(_) => None,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_handler_refuses_a_chunked_request_with_501() {
+        // A chunked body is not forwarded bodyless: the client is told the framing is
+        // unimplemented instead of receiving a success for a payload the upstream never saw.
+        let reply = handle_and_read_reply(
+            Proxy::new(),
+            "POST http://example.com/x HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n",
+            std::time::Duration::from_secs(2),
+        )
+        .await
+        .expect("the handler never answered");
+        assert!(
+            reply.starts_with("HTTP/1.1 501 Not Implemented"),
+            "a chunked request must be refused with 501; got {reply:?}"
+        );
+        assert!(
+            reply.contains("transfer-encoding is not supported"),
+            "the 501 must name the reason; got {reply:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_handler_refuses_a_body_over_the_cap_with_413() {
+        // The refusal is decided from the declared length, so the body is never sent: a 1 MiB + 1
+        // declaration is answered without a byte of payload, and nothing is truncated.
+        let reply = handle_and_read_reply(
+            Proxy::new(),
+            &format!(
+                "POST http://example.com/x HTTP/1.1\r\nHost: example.com\r\nContent-Length: {}\r\n\r\n",
+                MAX_BODY + 1
+            ),
+            std::time::Duration::from_secs(2),
+        )
+        .await
+        .expect("the handler never answered");
+        assert!(
+            reply.starts_with("HTTP/1.1 413 Content Too Large"),
+            "an over-cap body must be refused with 413; got {reply:?}"
+        );
+        assert!(
+            reply.contains(&MAX_BODY.to_string()) && reply.contains("exceeds"),
+            "the 413 must name the cap; got {reply:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_handler_refuses_a_short_body_with_400() {
+        // Declared 64, sent 4: forwarding the 4 under a `Content-Length: 64` would hand the
+        // upstream a truncated payload, so it is refused instead.
+        let reply = handle_and_read_reply(
+            Proxy::new(),
+            "POST http://example.com/x HTTP/1.1\r\nHost: example.com\r\nContent-Length: 64\r\n\r\nabcd",
+            std::time::Duration::from_secs(2),
+        )
+        .await
+        .expect("the handler never answered");
+        assert!(
+            reply.starts_with("HTTP/1.1 400 Bad Request"),
+            "a short body must be refused with 400; got {reply:?}"
+        );
+        assert!(
+            reply.contains("body closed after 4 of 64"),
+            "the 400 must name the shortfall; got {reply:?}"
+        );
+    }
+
+    /// A body is framed, read and attached by the same three functions `handle_connection` calls,
+    /// so the capture the handler would store carries it. The forward is not driven here: it
+    /// needs a public upstream, and `dial_guarded` refuses the loopback one on purpose.
+    #[tokio::test]
+    async fn a_declared_body_is_read_and_attached_to_the_capture() {
+        let body = payload();
+        let head_bytes = format!(
+            "POST http://example.com/x HTTP/1.1\r\nContent-Length: {}\r\nHost: example.com\r\n\r\n",
+            body.len()
+        );
+        let (mut client, mut server) = tokio::io::duplex(256 * 1024);
+        client.write_all(head_bytes.as_bytes()).await.unwrap();
+        client.write_all(&body).await.unwrap();
+
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        let header_end = loop {
+            let n = server.read(&mut chunk).await.unwrap();
+            assert!(n > 0, "the stream ended before the header block");
+            buf.extend_from_slice(&chunk[..n]);
+            if let Some(pos) = find_header_end(&buf) {
+                break pos;
+            }
+        };
+        let head_str = std::str::from_utf8(&buf[..header_end]).unwrap();
+        let prefetched = buf[header_end + 4..].to_vec();
+        let head = parse_request_head(head_str).unwrap();
+        let framing = read_framing(&head.headers).unwrap();
+        let read = read_body(&mut server, &prefetched, framing).await.unwrap();
+        let req = parse_client_request(head, read);
+
+        let mut proxy = Proxy::new();
+        proxy.capture(req.clone(), None);
+        assert_eq!(
+            req.body, body,
+            "the capture did not carry the exact body bytes"
+        );
+        assert_eq!(
+            proxy.exchange(1).unwrap().request.body,
+            body,
+            "the stored exchange lost the body"
+        );
+        // The declared length and the body agree, which is what the forward relies on.
+        assert_eq!(
+            header(&req.headers, "content-length").as_deref(),
+            Some(req.body.len().to_string().as_str())
+        );
+    }
+
     // ── APP-PROXY-01 fixtures ────────────────────────────────────────────────────────────
     //
     // These drive the real `handle_connection` and the real `dial_guarded`, and assert the
