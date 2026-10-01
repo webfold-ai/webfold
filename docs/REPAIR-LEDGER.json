@@ -5137,15 +5137,24 @@
       "caller": "Every `/v1` `request.get` and `request.post` reaches `handle_request`; `navigate_with_retry` returns `Ok(page_id)` even after exhausting its deadline while the last page is still a challenge.",
       "impact": "The response unconditionally reports `status: ok` and `message: Challenge solved!` for any successful navigation call, including an unresolved challenge or ordinary 403 response. Consumers can accept a blocked page as solved.",
       "counterexample": "Return a persistent challenge page from the target until `maxTimeout` expires. The retry function breaks with `last_challenge == true`, then the response builder still emits `ok` / `Challenge solved!` and includes the challenge body/status.",
-      "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "Static; no HTTP fixture executed in this lane. Retry exit `src/bin/flaresolverr.rs:370-424`; unconditional success payload `:486-523`.",
+      "closure_gate": "Closed by the focused real-caller tests for the cited counterexample plus six named faults in benchmarks/review/repairs/flare-controls.json, each exit 101 with a restored pass, gated by cargo test --locked --bin flaresolverr; the fixture set is bound to digest 5da989dd while the production code is unchanged at the current digest.",
+      "evidence_grade": "tested: four response tests pass on the current src/bin/flaresolverr.rs digest (cargo test --locked --bin flaresolverr, 9 passed / 1 failed, the failure being the separate APP-FLARE-03 navigation fixture added by e226a7b1); six named response mutants at exit 101 with a restored pass are bound to the previous digest 5da989dd in benchmarks/review/repairs/flare-controls.json",
       "source_receipt": "benchmarks/review/application-audit.json",
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-FLARE-02",
       "reviewed_source_sha256": "1b61ac5b9fa02518871711792f90ee1f5b901f49ccc5cf8d937ebe4210d80749",
-      "current_source_sha256": "5da989ddbec8ed65d670f31c03df04edcb10fdf440e72834c17e9723dd0ac38f",
+      "current_source_sha256": "16eec21446c2abf8dd03456ba35d60e9608fa3144ab3b1fb95f648c4b6269108",
       "source_hash_matches": false,
-      "repair_evidence": "Focused FlareSolverr tests and six named response mutants verify unresolved navigation and ordinary HTTP errors are not reported as solved; restored source passes. See benchmarks/review/repairs/flare-controls.json."
+      "repair_evidence": "Focused FlareSolverr tests and six named response mutants verify unresolved navigation and ordinary HTTP errors are not reported as solved; restored source passes. See benchmarks/review/repairs/flare-controls.json.",
+      "re_review": {
+        "recorded_digest_replaced": "5da989ddbec8ed65d670f31c03df04edcb10fdf440e72834c17e9723dd0ac38f",
+        "current_digest": "16eec21446c2abf8dd03456ba35d60e9608fa3144ab3b1fb95f648c4b6269108",
+        "move": "e226a7b1 moved src/bin/flaresolverr.rs from 5da989dd to 16eec214: the atomic import line at :32 became `use std::sync::atomic::{AtomicU64, Ordering};` and the APP-FLARE-03 navigation fixture was added at :892. Two hunks, no production statement changed.",
+        "disposition": "The row stays fixed_verified on the current source; the repair is untouched by the move. The binary's test target exits 101 only on the APP-FLARE-03 fixture the same commit added, a separate row with a fix in flight.",
+        "control": "The six named mutants and the restored pass in benchmarks/review/repairs/flare-controls.json were measured against 5da989dd, the pre-move digest; the production code under test is byte-identical across the move apart from the import, so the controls still apply, but their recorded source digest is the previous file.",
+        "gate": "cargo test --locked --bin flaresolverr at 16eec214: 9 passed, 1 failed. The four response tests named in the counterexample pass; the failure is tests::a_slow_session_navigation_does_not_block_another_session.",
+        "boundary": "Covers the response payload built from navigate_with_retry's outcome for ephemeral and session requests. Does not cover the session-map lock across navigation (APP-FLARE-03), explicit HOST binding, authentication or browser SSRF (APP-FLARE-01)."
+      }
     },
     {
       "id": "APP-FETCH-01",
