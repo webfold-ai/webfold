@@ -514,6 +514,7 @@ fn crawl_event_to_notification(
     event: &CrawlEvent,
     pages_fetched: usize,
     pages_failed: usize,
+    retries: usize,
     bytes_downloaded: u64,
 ) -> String {
     let params = match event {
@@ -532,6 +533,7 @@ fn crawl_event_to_notification(
                 "pages_failed".to_string(),
                 JsonValue::Number(pages_failed as f64),
             ),
+            ("retries".to_string(), JsonValue::Number(retries as f64)),
             (
                 "bytes_downloaded".to_string(),
                 JsonValue::Number(bytes_downloaded as f64),
@@ -564,6 +566,7 @@ fn crawl_event_to_notification(
                 "pages_failed".to_string(),
                 JsonValue::Number(pages_failed as f64),
             ),
+            ("retries".to_string(), JsonValue::Number(retries as f64)),
             (
                 "bytes_downloaded".to_string(),
                 JsonValue::Number(bytes_downloaded as f64),
@@ -589,6 +592,7 @@ fn crawl_event_to_notification(
                 "pages_failed".to_string(),
                 JsonValue::Number(pages_failed as f64),
             ),
+            ("retries".to_string(), JsonValue::Number(retries as f64)),
             (
                 "bytes_downloaded".to_string(),
                 JsonValue::Number(bytes_downloaded as f64),
@@ -598,6 +602,24 @@ fn crawl_event_to_notification(
             ("type".to_string(), JsonValue::String("retried".to_string())),
             ("url".to_string(), JsonValue::String(url.clone())),
             ("status".to_string(), JsonValue::Number(*status as f64)),
+            // The counters travel with every progress notification, so a client reading
+            // only `retried` still sees the totals. `pages_fetched` here is the count of
+            // `Fetched` events, and the crawler sends `Fetched` for the retried page as
+            // well, so the recovered page is included once — not twice, and not under
+            // `pages_failed`.
+            (
+                "pages_fetched".to_string(),
+                JsonValue::Number(pages_fetched as f64),
+            ),
+            (
+                "pages_failed".to_string(),
+                JsonValue::Number(pages_failed as f64),
+            ),
+            ("retries".to_string(), JsonValue::Number(retries as f64)),
+            (
+                "bytes_downloaded".to_string(),
+                JsonValue::Number(bytes_downloaded as f64),
+            ),
         ]),
         CrawlEvent::Done {
             total_fetched,
@@ -616,6 +638,7 @@ fn crawl_event_to_notification(
                 "urls_discovered".to_string(),
                 JsonValue::Number(pages_fetched as f64),
             ),
+            ("retries".to_string(), JsonValue::Number(retries as f64)),
             (
                 "bytes_downloaded".to_string(),
                 JsonValue::Number(bytes_downloaded as f64),
@@ -851,16 +874,23 @@ fn handle_tool(
                             }
                             drop(state);
 
-                            // Track metrics locally for notifications
+                            // Track metrics locally for notifications. `Retried` is its own
+                            // count, not a fetch and not a failure: the retry it announces
+                            // is *also* announced as `Fetched` by the crawler, so counting
+                            // it here too would double-count the recovered page, and counting
+                            // it as a failure would contradict `pages_failed`.
+                            let mut retries = 0usize;
                             match &event {
                                 CrawlEvent::Fetched { .. } => pages_fetched += 1,
                                 CrawlEvent::Failed { .. } => pages_failed += 1,
+                                CrawlEvent::Retried { .. } => retries += 1,
                                 _ => {}
                             }
                             let notification = crawl_event_to_notification(
                                 &event,
                                 pages_fetched,
                                 pages_failed,
+                                retries,
                                 bytes_downloaded,
                             );
                             if let Ok(mut out) = stdout_clone.lock() {

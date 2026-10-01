@@ -36,7 +36,9 @@ pub mod streaming {
             error: String,
             retries_left: usize,
         },
-        /// A page was retried successfully.
+        /// A retry attempt succeeded. Emitted alongside the `Fetched` event for the
+        /// same page: the fetch is reported as the retry it was *and* as the page it
+        /// finally produced, so a consumer counting `Fetched` counts the page once.
         Retried { url: String, status: u16 },
         /// The crawl finished (either exhausted frontier or hit max_pages).
         Done {
@@ -270,6 +272,22 @@ pub mod streaming {
                         fetched_count += 1;
                         metrics_for_task.write().unwrap().pages_fetched += 1;
 
+                        // A successful *retry* attempt is reported twice over: once as
+                        // `Retried`, which the variant declares to mean a retry that
+                        // succeeded (it carries the retried response's status), and once
+                        // as the `Fetched` record of the page itself. `Retried` is not a
+                        // substitute for `Fetched` — `pages_fetched` counts every
+                        // successful fetch, including this one (see `CrawlMetrics`), and a
+                        // consumer counting events as fetches must not lose this page.
+                        if is_retry {
+                            let _ = tx_for_task
+                                .send(CrawlEvent::Retried {
+                                    url: url.clone(),
+                                    status,
+                                })
+                                .await;
+                        }
+
                         let _ = tx_for_task
                             .send(CrawlEvent::Fetched {
                                 url: url.clone(),
@@ -334,7 +352,13 @@ pub mod streaming {
             // Drain the retry queue that outlived the page budget. Repeated until empty so
             // this path spends the same `max_retries` budget as the main loop: one
             // pass retries each survivor once, and a survivor that still has budget
-            // goes back on the queue with one unit less.
+            // goes back on the queue with one unit less. The queue is empty at both of
+            // the loop's breaks — a retry entry is popped before any frontier entry, and
+            // the budget break only fires on a frontier pop — so this loop is unreachable
+            // while `in_flight` is 0 at every loop head, which the sequential fetch
+            // below guarantees. `Retried` is emitted on the retry's own success in the
+            // main loop, so this path stays the only other place a retry is announced and
+            // cannot duplicate one.
             while !retry_queue.is_empty() {
                 let mut deferred = Vec::new();
                 for (url, retries_left) in std::mem::take(&mut retry_queue) {
@@ -353,10 +377,22 @@ pub mod streaming {
                         Ok(resp) => {
                             fetched_count += 1;
                             metrics_clone.write().unwrap().pages_fetched += 1;
+                            let status = resp.status;
                             let _ = tx_clone
                                 .send(CrawlEvent::Retried {
                                     url: url.clone(),
-                                    status: resp.status,
+                                    status,
+                                })
+                                .await;
+                            // The same pair the main loop sends for a successful retry:
+                            // `Retried` names the retry, `Fetched` the page, so a consumer
+                            // counting `Fetched` sees the `pages_fetched` counted above.
+                            let _ = tx_clone
+                                .send(CrawlEvent::Fetched {
+                                    url: url.clone(),
+                                    status,
+                                    outlinks: vec![],
+                                    depth: 0,
                                 })
                                 .await;
                         }
@@ -701,6 +737,21 @@ pub mod streaming {
             max_depth: usize,
             max_retries: usize,
         ) -> CrawlMetrics {
+            run_collecting(fixture, seed_path, max_depth, max_retries)
+                .await
+                .1
+        }
+
+        /// Run the entry point to completion, returning every event it emitted in
+        /// stream order together with the final counts. The event stream, not the
+        /// counts, is what an event-consuming client sees, so an assertion about an
+        /// event has to read it here.
+        async fn run_collecting(
+            fixture: &Fixture,
+            seed_path: &str,
+            max_depth: usize,
+            max_retries: usize,
+        ) -> (Vec<CrawlEvent>, CrawlMetrics) {
             let backend = LoopbackBackend {
                 origin: fixture.base.clone(),
             };
@@ -710,8 +761,22 @@ pub mod streaming {
                 config(50, max_depth, max_retries),
             )
             .await;
-            while rx.recv().await.is_some() {}
-            metrics_snapshot(&handle)
+            let mut events = Vec::new();
+            while let Some(e) = rx.recv().await {
+                events.push(e);
+            }
+            (events, metrics_snapshot(&handle))
+        }
+
+        /// Every `Retried` event in the stream, as `(url, status)`.
+        fn retried_events(events: &[CrawlEvent]) -> Vec<(String, u16)> {
+            events
+                .iter()
+                .filter_map(|e| match e {
+                    CrawlEvent::Retried { url, status } => Some((url.clone(), *status)),
+                    _ => None,
+                })
+                .collect()
         }
 
         // ── clause 1: max_depth ────────────────────────────────────────────
@@ -814,6 +879,129 @@ pub mod streaming {
             run(&fixture, "/", 1, 3).await;
 
             assert_eq!(fixture.requested(), vec![("/".to_string(), 3)]);
+        }
+
+        // ── the Retried event ───────────────────────────────────────────────
+
+        #[tokio::test]
+        async fn a_retry_that_succeeds_emits_exactly_one_retried_event() {
+            // The seed fails once, then the retry succeeds: one attempt, one retry,
+            // one successful fetch of one URL.
+            let fixture = Fixture::start(vec![("/", page("root", &[]), 1)]);
+            let (events, m) = run_collecting(&fixture, "/", 1, 1).await;
+
+            assert_eq!(
+                fixture.requested(),
+                vec![("/".to_string(), 2)],
+                "one attempt plus one retry"
+            );
+            assert_eq!(
+                retried_events(&events),
+                vec![(fixture.url("/"), 200)],
+                "one Retried event, naming the URL and the retried response's status: {events:?}"
+            );
+            // The retry is also the page: it is announced as Fetched too, so a consumer
+            // counting `Fetched` (src/mcp.rs does) keeps counting the recovered page.
+            let fetched: Vec<&String> = events
+                .iter()
+                .filter_map(|e| match e {
+                    CrawlEvent::Fetched { url, .. } => Some(url),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                fetched,
+                vec![&fixture.url("/")],
+                "the retried page is announced as Fetched exactly once: {events:?}"
+            );
+            let failed: Vec<(&String, &usize)> = events
+                .iter()
+                .filter_map(|e| match e {
+                    CrawlEvent::Failed {
+                        url, retries_left, ..
+                    } => Some((url, retries_left)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                failed,
+                vec![(&fixture.url("/"), &0usize)],
+                "one Failed event, reporting the post-decrement budget: {events:?}"
+            );
+
+            assert_eq!(m.retries, 1, "the single retry issued");
+            assert_eq!(m.pages_fetched, 1, "the retry's success is one fetch");
+            assert_eq!(m.pages_failed, 1, "the first attempt failed once");
+            assert_eq!(
+                retried_events(&events).len(),
+                m.retries,
+                "one Retried event per retry issued: {events:?}"
+            );
+        }
+
+        #[tokio::test]
+        async fn a_url_that_fails_twice_emits_one_retried_event_for_the_successful_retry() {
+            let fixture = Fixture::start(vec![("/", page("root", &[]), 2)]);
+            let (events, m) = run_collecting(&fixture, "/", 1, 3).await;
+
+            assert_eq!(
+                fixture.requested(),
+                vec![("/".to_string(), 3)],
+                "two attempts and one retry"
+            );
+            // The two failures are announced as Failed; only the retry that succeeded is
+            // a Retried event, so two retries issued and one Retried event is the
+            // faithful count, not a missing event.
+            assert_eq!(
+                retried_events(&events),
+                vec![(fixture.url("/"), 200)],
+                "only the successful retry is announced: {events:?}"
+            );
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|e| matches!(e, CrawlEvent::Failed { .. }))
+                    .count(),
+                2,
+                "both failures announced: {events:?}"
+            );
+            assert_eq!(m.retries, 2, "two retry attempts issued");
+            assert_eq!(m.pages_fetched, 1);
+            assert_eq!(m.pages_failed, 2);
+        }
+
+        #[tokio::test]
+        async fn a_crawl_with_no_failure_emits_no_retried_event() {
+            let fixture = Fixture::start(vec![
+                ("/", page("root", &["/a"]), 0),
+                ("/a", page("a", &[]), 0),
+            ]);
+            let (events, m) = run_collecting(&fixture, "/", 1, 3).await;
+
+            assert_eq!(
+                fixture.requested(),
+                vec![("/".to_string(), 1), ("/a".to_string(), 1)]
+            );
+            assert!(
+                retried_events(&events).is_empty(),
+                "nothing failed, so no retry was scheduled and none is announced: {events:?}"
+            );
+            assert_eq!(m.retries, 0, "no retry issued");
+            assert_eq!(m.pages_failed, 0);
+            assert_eq!(m.pages_fetched, 2);
+        }
+
+        #[tokio::test]
+        async fn retries_that_all_fail_emit_no_retried_event() {
+            let fixture = Fixture::start(always_failing());
+            let (events, m) = run_collecting(&fixture, "/", 1, 2).await;
+
+            assert_eq!(fixture.requested(), vec![("/".to_string(), 3)]);
+            assert_eq!(m.retries, 2, "two retries issued");
+            assert!(
+                retried_events(&events).is_empty(),
+                "a retry that fails is a Failed event, never a Retried one: {events:?}"
+            );
         }
 
         // ── clause 3: metrics ──────────────────────────────────────────────
