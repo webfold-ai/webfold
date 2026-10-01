@@ -213,7 +213,7 @@ impl WarcWriter {
     }
 
     /// Flush only. Convenience wrapper for tests.
-    pub fn finish(self) -> io::Result<()> {
+    pub fn finish(&mut self) -> io::Result<()> {
         self.warc.flush()?;
         self.cdx.flush()?;
         Ok(())

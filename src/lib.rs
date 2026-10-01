@@ -40,7 +40,10 @@ pub mod render;
 pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolverr.rs
 #[cfg(feature = "scan")]
 pub mod scan;
-pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap)
+#[cfg(feature = "native")]
+pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid + chrono)
+#[cfg(feature = "tor")]
+pub mod fetch_tor; // TorFetcher — per-job circuit isolation over arti-client (closes CTI-LANE.md §7)
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]
