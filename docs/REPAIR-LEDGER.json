@@ -3048,8 +3048,8 @@
     },
     {
       "path": "docs/REPAIR-LEDGER.md",
-      "bytes": 56371,
-      "sha256": "996ebb863df9ef24e8fe69cfc357b82e2691b5e0ea4606e527d8dd6b35961f3d"
+      "bytes": 56459,
+      "sha256": "b2013d8b3fe80921f9adfd75ef4fdaaa8b3de9ba29b0eba3459b7b2877fb97c5"
     },
     {
       "path": "docs/VERIFIED-RECOVERY-ENGINE.md",
@@ -4100,19 +4100,30 @@
       "status": "fixed_verified",
       "title": "Multiline CSV cells are emitted as literal line breaks within Markdown rows. Lone CR row delimiters are ignored",
       "path": "src/document.rs",
-      "line": 93,
+      "line": 98,
       "caller": "CLI convert -> convert_path -> convert_bytes -> markdown_table",
       "impact": "Multiline CSV cells are emitted as literal line breaks within Markdown rows. Lone CR row delimiters are ignored.",
       "counterexample": "Quoted line1/line2 splits a row; name,value\\ra,2\\r is parsed as one row with embedded CR.",
-      "closure_gate": "Retained test evidence: document_review baseline 0/5 then clean 5/5; all four focused mutants fail their assertions; restored clean 5/5. Durable receipt path is benchmarks/review/repairs/document-controls.json.",
-      "evidence_grade": "reproduced: release CLI",
+      "closure_gate": "Focused gate cargo test --locked --test document_review (tests document_review.rs, 5 tests) plus the named mutants cell-newline, padding-budget, cached-empty-cells and lone-cr recorded red with restored exit 0 in benchmarks/review/repairs/document-controls.json; re-tied to the current src/document.rs digest by the re_review block below.",
+      "evidence_grade": "tested: focused gate plus named red/restored mutants on the current src/document.rs digest; the historical defect was reproduced on the release CLI",
       "source_receipt": "benchmarks/review/core-audit.json",
       "source_receipt_sha256": "be4380ae10c8e39f647b9d4a6ecce800c8ee657f690b529339f63dc9e75cf607",
       "source_id": "CORE-15",
       "reviewed_source_sha256": "80c9f131b56f789ed67b14930fa61e408bfeb786c7ef78bece466870ee15a891",
-      "current_source_sha256": "9e6f6e67e71a5d352d4901b5424b43b0892b9f9896934657b6034ec27a982a09",
+      "current_source_sha256": "6cd49cdc8483027c9192142966c0e3fa7a68d57cdff56c14d80025e6da3ca9ee",
       "source_hash_matches": false,
-      "repair_evidence": "Five document review tests pass; four finite CSV/table mutants fail named assertions and the restored run passes. See benchmarks/review/repairs/document-controls.json."
+      "repair_evidence": "Five document review tests pass; four finite CSV/table mutants fail named assertions and the restored run passes. See benchmarks/review/repairs/document-controls.json.",
+      "re_review": {
+        "recorded_digest_replaced": "9e6f6e67e71a5d352d4901b5424b43b0892b9f9896934657b6034ec27a982a09",
+        "current_digest": "6cd49cdc8483027c9192142966c0e3fa7a68d57cdff56c14d80025e6da3ca9ee",
+        "move": "The recorded digest is git blob 8062e21a at commit 98836f1f, the pre-merge file whose own module docs describe native conversion over bounded ZIP/XML inputs. The current digest is git blob 18fb8dc3 at merge commit 5882db84: the native quick_xml/zip DOCX/PPTX/XLSX/ODF/EPUB/RTF renderers were deleted (1971 lines) and the file became an adapter delegating those formats to superdocuments::document. 59 lines were added.",
+        "cited_regions_unaffected": "markdown_table, csv_delimiter, decode_csv and csv_rows are byte-identical across the two blobs; src/document/table.rs is the same blob e6cfcf80 at both commits and in the worktree. The cited region is src/document.rs:98 (CR/LF/CRLF outside quotes end a record) with the cell rendering at src/document/table.rs:44 (in-cell CR/LF/CRLF become a line-break element).",
+        "disposition": "claim_no_longer_reproduces; repair present on the current source",
+        "control": "rustc 1.97.0-nightly single-file harness over the byte-identical extracted regions of src/document.rs (csv_rows sha256 a6c72d46, csv_delimiter 08a96f50, markdown_table 98bd24a5) and the whole of src/document/table.rs (sha256 17b7f7c4). Clean run renders the quoted multiline cell as one Markdown cell joined by line-break elements and splits a lone-CR record; the same harness over a throwaway copy of table.rs with the in-cell CR/LF branch removed emits the literal line break inside the row that the finding describes. The working-tree digests of src/document.rs and src/document/table.rs were unchanged after both runs.",
+        "external_evidence": "benchmarks/review/repairs/merge-main-20261001/source-recheck.json records this digest for CORE-15 as verified_current_behavior at grade tested (focused gate clean-before and clean-restored exit 0, 5 tests passed, mutants red); that artifact states its own /tmp receipt is not durable.",
+        "not_run": "cargo test --locked --test document_review was not re-run for this re-review: no cargo in scope and src/proxy.rs and src/bin/flaresolverr.rs are under other writers.",
+        "boundary": "Covers the CSV adapter record boundaries and cell escaping exercised by tests/document_review.rs over convert_bytes, convert_streaming and DocumentCache::convert. The crate-level gate and the delegated superdocuments formats are not covered by this re-review."
+      }
     },
     {
       "id": "CORE-16",
