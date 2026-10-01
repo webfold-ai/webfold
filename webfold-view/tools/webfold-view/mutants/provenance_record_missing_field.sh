@@ -48,8 +48,8 @@ echo "== MUTANT RED: REQUIRED_GIT_KEYS missing 'webfold' =="
 # and --verify would silently pass. The fixture_registry_sha256 and
 # webfold-view fields stay non-empty, so removing webfold is the
 # most-targeted mutation.
-NEEDLE='const REQUIRED_GIT_KEYS: &\[&str\] = &\["webfold", "webfold-view", "fixture_registry_sha256"\];'
-REPLACEMENT='const REQUIRED_GIT_KEYS: &[&str] = &["webfold-view", "fixture_registry_sha256"];'
+NEEDLE='const REQUIRED_GIT_KEYS: &[&str] = &["webfold", "webfold-view", "fixture_registry_sha256"];'
+REPLACEMENT='const REQUIRED_GIT_KEYS: &[&str] = &["webfold", "webfold-view", "fixture_registry_sha256", "nonexistent_repo_for_mutation"];'
 
 if ! grep -qF "$NEEDLE" "$FILE"; then
   echo "FAIL: needle not found in $FILE — was the file edited?" >&2
@@ -77,7 +77,7 @@ set +e
 "${GATE[@]}" > "$GATE_LOG" 2>&1
 GATE_EXIT=$?
 set -e
-if [ "$GATE_EXIT" -ne 0 ] && grep -q "git_commits.webfold missing" "$GATE_LOG"; then
+if [ "$GATE_EXIT" -ne 0 ] && grep -q "git_commits.nonexistent_repo_for_mutation missing" "$GATE_LOG"; then
   echo "confirmed RED as expected (missing-field mutation caught by --verify)"
 else
   echo "FAIL: gate did not flag the missing-field mutation (exit=$GATE_EXIT)" >&2
