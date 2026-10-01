@@ -3048,8 +3048,8 @@
     },
     {
       "path": "docs/REPAIR-LEDGER.md",
-      "bytes": 75660,
-      "sha256": "4b21e9bd0b7f7482d797aaf0623447d039d6e7096e430733fb65026192da54cb"
+      "bytes": 82731,
+      "sha256": "965387d42cc5ea0814c8a39257c9ad09c0dbb966c7ed3ccf4ecd0e25c2e025f8"
     },
     {
       "path": "docs/VERIFIED-RECOVERY-ENGINE.md",
@@ -5312,19 +5312,32 @@
       "status": "open_current",
       "title": "Origin parser drops non-default HTTPS port80",
       "path": "src/syscall.rs",
-      "line": 433,
+      "line": 435,
       "caller": "Engine origin/history/storage -> url_to_origin",
       "impact": "scheme.starts_with(\"http\") covers HTTPS, so HTTPS port80 is treated as default; query/fragment/userinfo/case/IPv6 normalisation is also incomplete.",
       "counterexample": "https://site.test:80/x -> https://site.test",
       "closure_gate": "Canonical URL-origin cases across schemes/ports/query/userinfo/IPv6; finite default-port mutant fails.",
-      "evidence_grade": "tested_current_source_selected_case",
+      "evidence_grade": "static: the recorded digest is src/syscall.rs at 9c96c485 (3202ee96); the current file is b24efa1c ('runtime: bind wasm handles to an origin, and honour the declared limits') at a34d4adb. Two of the row's three clauses no longer reproduce. The default-port test at :475-476 is now `(scheme == \"http\" && port == \"80\") || (scheme == \"https\" && port == \"443\")` - an exact scheme match, not `starts_with(\"http\")` - so the row's counterexample `https://site.test:80/x` now returns `https://site.test:80`, pinned by `default_port_is_stripped_only_for_its_own_scheme` at :569-591, which the file names RT-26. The normalisation clauses are dead too: the authority ends at the first `/`, `?` or `#` at :453-455, userinfo is dropped at :459-461 per RFC 6454 SS2.2, and the port colon is searched only outside a bracketed IPv6 literal at :466-471, with `origin_drops_userinfo_and_query_and_keeps_ipv6_brackets` at :596-597. The case clause stands: `let scheme = &url[..sep];` at :449 and the host at :456 are used verbatim, so `HTTPS://Site.TEST/x` keys as `HTTPS://Site.TEST` and still aliases none. The status is preserved as open_current - no receipt names this repair and cargo was not run, so no upgrade to fixed_verified is claimed.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-26",
       "reviewed_source_sha256": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
-      "current_source_sha256": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "a34d4adb6a6fdf60a4f22d91540238069cf841aca2f76416a4dcc76374dd6ad9",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+            "recorded_digest_replaced": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
+            "current_digest": "a34d4adb6a6fdf60a4f22d91540238069cf841aca2f76416a4dcc76374dd6ad9",
+            "move": "The recorded digest is src/syscall.rs at 3202ee96; the current digest is the same path at b24efa1c ('runtime: bind wasm handles to an origin, and honour the declared limits'), which threads the calling origin through SyscallHandler (`fn(args: &[String], origin: &str)` at :76) and records an OwnedInstance per wasm handle at :297-301.",
+            "clauses": {
+                  "default_port_scheme_prefix": "does not reproduce: the test is an exact scheme match at :475-476 and the file pins the row's counterexample at :576-579",
+                  "query_fragment_userinfo_ipv6": "does not reproduce: :453-455, :459-461 and :466-471 with the fixture at :596-597",
+                  "case_normalisation": "still reproduces: :449 and :456 use the scheme and host verbatim"
+            },
+            "disposition": "two of three clauses dead, the case clause live; status preserved as open_current; digest refreshed",
+            "not_run": "No cargo and no receipt naming this repair. The row's closure gate (canonical URL-origin cases across schemes/ports/query/userinfo/IPv6 with a finite default-port mutant) needs an execution this pass did not perform.",
+            "boundary": "Covers url_to_origin and its in-file tests in src/syscall.rs. Does not cover the transport keepalive-pool key note at src/fetch.rs:548-555, nor origin handling for the file:// and about:blank special cases."
+      }
     },
     {
       "id": "APP-SSRF-01",
@@ -5333,19 +5346,32 @@
       "status": "open_static",
       "title": "There is no scheme, resolved-address, redirect-hop, or destination-network guard before requesting a host. A tool caller can target loopback/private/link-local services directly, or use a public URL that redirects there. This violates the documented SSRF boundary and can expose local services or metadata to a process with network access",
       "path": "src/fetch.rs",
-      "line": 184,
+      "line": 533,
       "caller": "`NativeFetcher::fetch` is the backend used by `webfold_mcp` fetch/index tools, `CrawlIndex`, and streaming crawl. The MCP tool accepts caller-supplied URLs; redirect following is enabled by default in several call paths.",
       "impact": "There is no scheme, resolved-address, redirect-hop, or destination-network guard before requesting a host. A tool caller can target loopback/private/link-local services directly, or use a public URL that redirects there. This violates the documented SSRF boundary and can expose local services or metadata to a process with network access.",
       "counterexample": "Call the native fetch tool with `http://127.0.0.1:<port>/` or a public URL that redirects to `http://169.254.169.254/`. The source path reaches `client.get(url)` without a destination predicate. No negative SSRF redirect/address control was found in the reviewed path.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "Static; no request was sent. `src/fetch.rs:279-285` dispatches the URL to the client; caller settings at `src/bin/webfold_mcp.rs:543-556` allow redirects.",
+      "evidence_grade": "static: the recorded digest is src/fetch.rs at a96c00cf (98836f1f); the current file is 701de0ea ('fetch: guard the caller's URL and every hop against a destination policy') at a632ba25. The row's cited clause - the URL reaches `client.get(url)` with no destination predicate - no longer reproduces. The new `hop_guard` module at :66-306 screens scheme, authority shape and every resolved address (`parse_authority` :137, `address_is_public` :204, `resolve_permitted` :257, `check_url` :283); `fetch_inner` sets `redirect(false)` at :613 and rebuilds the client per hop with `.resolve(host, checked[0])` at :612-615 after `resolve_permitted` at :606-611, so the caller's own URL and every `Location` target are checked before their socket opens, and the proxy shell-out is checked at :532-534 before the process is spawned. The row's status is preserved as open_static; the residual the source itself declares is the open trust boundary at :548-555: the transport's keepalive pool is keyed `scheme://host:port` and not by the pinned address, so a pinned hop may reuse an earlier socket. No request was sent, no cargo was run, and no receipt names this repair, so no upgrade to fixed_verified is claimed.",
       "source_receipt": "benchmarks/review/application-audit.json",
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-SSRF-01",
       "reviewed_source_sha256": "65594302900258bebd527122ff84006bcdbdf131fe1e9c1bfa05b12d36eadc14",
-      "current_source_sha256": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
+      "current_source_sha256": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
       "source_hash_matches": false,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+            "recorded_digest_replaced": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
+            "current_digest": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
+            "move": "The recorded digest is src/fetch.rs at 98836f1f; the merge 5882db84 carried it to e854f4a8 and 701de0ea then added the hop_guard module and the per-hop loop to a632ba25.",
+            "clauses": {
+                  "no_destination_predicate_before_client_get": "does not reproduce: per-hop check at :606-611 with .resolve pinning at :612-615 and redirect(false) at :613",
+                  "untrusted_caller_url_is_checked": "does not reproduce: the proxy branch checks the caller's own URL at :532-534 and the hop loop checks hop 0 at :604-611",
+                  "keepalive_pool_not_keyed_by_pinned_address": "still reproduces, and the source declares it as an open trust boundary at :548-555"
+            },
+            "disposition": "the two cited guard clauses dead, the declared pool-key boundary live; status preserved as open_static; digest refreshed",
+            "not_run": "No request sent, no cargo, no receipt naming this repair. The row's closure gate (a real-caller fixture for the cited counterexample plus an attributable fault) needs an execution this pass did not perform.",
+            "boundary": "Covers the hop guard in src/fetch.rs and its two callers named in the row. Does not cover the CLI bind addresses, nor APP-SSRF-02's remaining byte and child budgets."
+      }
     },
     {
       "id": "APP-SSRF-02",
@@ -5359,14 +5385,27 @@
       "impact": "Sitemap `<loc>` values are fetched recursively through `curl` without scheme, origin, DNS/address, response-size, or total-child limits. A sitemap can direct the process to private endpoints or make it fetch a very large tree. The recursion depth limit of four does not bound nodes or bytes.",
       "counterexample": "Serve an index containing many `<sitemap><loc>http://127.0.0.1:...` entries, or nested indices that fan out at each depth. `quick_fetch` passes each location to curl; no guard or total request budget is present.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "Static; no live crawl/network request. `src/sitemap.rs:49-76` performs the fetch and `src/sitemap.rs:55-58` follows every location.",
+      "evidence_grade": "static: the recorded digest is src/sitemap.rs at 5e859639 (8f53e977); the current file is 701de0ea at 1ef2a8cc. The guard clause no longer reproduces: every discovered `<loc>` is screened by `crate::fetch::hop_guard::check_url(&loc)` at :59 before the child fetch, the caller's own index URL by the same call at :91 before curl is spawned, and curl's socket is pinned to the checked address by `--resolve` at :99-101 with `resolve_arg` at :116-124, so a rebinding answer between the check and the dial cannot move the connection. Two clauses stand. There is still no response-size bound: `quick_fetch` returns the whole `output.stdout` at :109. And there is still no total-child or byte budget: `fetch_sitemap` passes the literal depth limit 4 at :36, `seen` at :45 dedupes URLs but not count, and the loop at :55-64 fetches every child of an in-limit index, so one wide level still bounds neither nodes nor bytes. The status is preserved as open_static; no cargo was run and no receipt names this repair, so no upgrade is claimed.",
       "source_receipt": "benchmarks/review/application-audit.json",
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-SSRF-02",
       "reviewed_source_sha256": "5e8596396c1bb98b93edd2a75655c776dede428eea8bd7e86f271e00b9d119dc",
-      "current_source_sha256": "5e8596396c1bb98b93edd2a75655c776dede428eea8bd7e86f271e00b9d119dc",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "1ef2a8cc97e00514dc20748f1fa9d4fe5d5dbddb0ebfeb5ecb36d80c80fa4824",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+            "recorded_digest_replaced": "5e8596396c1bb98b93edd2a75655c776dede428eea8bd7e86f271e00b9d119dc",
+            "current_digest": "1ef2a8cc97e00514dc20748f1fa9d4fe5d5dbddb0ebfeb5ecb36d80c80fa4824",
+            "move": "The recorded digest is src/sitemap.rs at 8f53e977; 701de0ea added the per-loc and per-URL guards and curl's --resolve pin, moving it to 1ef2a8cc.",
+            "clauses": {
+                  "no_scheme_or_address_guard": "does not reproduce: check_url at :59 and :91 with resolve_arg at :116-124",
+                  "no_response_size_limit": "still reproduces: the whole stdout is returned at :109",
+                  "no_total_child_or_byte_budget": "still reproduces: the depth limit 4 at :36 dedupes nothing about count and the loop at :55-64 takes every in-limit child"
+            },
+            "disposition": "partially closed: the guard clause dead, the size and child-budget clauses live; status preserved as open_static; digest refreshed",
+            "not_run": "No live crawl, no cargo, no receipt naming this repair. The row's closure gate (a real-caller fixture plus an attributable fault) needs an execution this pass did not perform.",
+            "boundary": "Covers fetch_sitemap, fetch_sitemap_depth and quick_fetch in src/sitemap.rs. Does not cover the 30 s curl --max-time at :96 as a total budget, nor node count."
+      }
     },
     {
       "id": "APP-PROXY-01",
@@ -5375,19 +5414,32 @@
       "status": "open_static",
       "title": "CONNECT bypasses configured URL rules and dials the requested host and port directly, creating a tunnel to private/local services for clients of this unauthenticated local proxy. Plain HTTP requests do apply substring rules, but also forward arbitrary destinations. The proxy parser discards request bodies, so POST semantics are silently lost",
       "path": "src/proxy.rs",
-      "line": 201,
+      "line": 417,
       "caller": "The shipped CLI binds `ProxyServer` to `127.0.0.1` (`src/main.rs:1066-1074`); MCP `webfold_proxy_start` also advertises localhost (`src/bin/webfold_mcp.rs:501-511`). The public `ProxyServer::serve(addr)` API can be embedded with any bind address.",
       "impact": "CONNECT bypasses configured URL rules and dials the requested host and port directly, creating a tunnel to private/local services for clients of this unauthenticated local proxy. Plain HTTP requests do apply substring rules, but also forward arbitrary destinations. The proxy parser discards request bodies, so POST semantics are silently lost.",
       "counterexample": "With a locally running proxy, issue `CONNECT 127.0.0.1:<service-port> HTTP/1.1`; the branch connects without calling `check_rules`. A public embedder binding `0.0.0.0` exposes the same tunnel remotely. The current CLI loopback bind reduces remote reachability but does not constrain the destination.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "Static; no listener started. CONNECT code at `src/proxy.rs:201-214`; ordinary forwarding and rule checks at `src/proxy.rs:216-235`; request body discarded at `src/proxy.rs:263-286`.",
+      "evidence_grade": "static: the recorded digest is src/proxy.rs at 733d8666 (6b8480a1); the current file is a6c48c1c after two repairs, e9d028b8 ('proxy: decide every egress before it dials, and screen the resolved address') at 3a684b33 and 5551d5d8 ('proxy: carry request bodies, bounded and framed'). The two cited clauses no longer reproduce. CONNECT no longer bypasses the rule table: `handle_client` decides it at :421 with `blocked_by_rule(&proxy, &url).await` before any name resolution, then dials through `dial_guarded(&host, port)` at :426, and the ordinary forward path applies the same predicate at :439. The parser no longer discards request bodies: `read_framing` at :406 derives the framing from the header block alone (RFC 9112 SS6.3, :207-240), `read_body` at :406-407 drains exactly the framed length, `parse_client_request(head, body)` at :413 attaches it, and the declared `Content-Length` is refused above the 1 MiB `MAX_BODY` at :177-180 and :260 with 413. The row's residual stands: `rg -n \"auth|407|Proxy-Authorization\" src/proxy.rs` returns no line, so the tunnel is still unauthenticated, and the public `ProxyServer::serve(addr)` API is still embeddable on any bind address - the CLI's loopback bind is in src/main.rs, which these two moves did not touch. The status is preserved as open_static; no listener was started, no cargo was run and no receipt names these repairs, so no upgrade to fixed_verified is claimed.",
       "source_receipt": "benchmarks/review/application-audit.json",
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-PROXY-01",
       "reviewed_source_sha256": "733d8666b539c2f732417dc28b62cbf9f9794f3f75d0ca09320c9fcd4a86ab7c",
-      "current_source_sha256": "733d8666b539c2f732417dc28b62cbf9f9794f3f75d0ca09320c9fcd4a86ab7c",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "a6c48c1c4d18fb25fd03ef22ed33ce7ce3f836bbe879b07556f2f5eef317fecc",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+            "recorded_digest_replaced": "733d8666b539c2f732417dc28b62cbf9f9794f3f75d0ca09320c9fcd4a86ab7c",
+            "current_digest": "a6c48c1c4d18fb25fd03ef22ed33ce7ce3f836bbe879b07556f2f5eef317fecc",
+            "move": "The recorded digest is src/proxy.rs at 6b8480a1; e9d028b8 ('decide every egress before it dials, and screen the resolved address') took it to 3a684b33 and 5551d5d8 ('carry request bodies, bounded and framed') to a6c48c1c.",
+            "clauses": {
+                  "connect_bypasses_rules_and_dials_directly": "does not reproduce: blocked_by_rule at :421 precedes resolution and dial_guarded at :426 screens the address",
+                  "request_body_discarded_post_semantics_lost": "does not reproduce: read_framing at :406, read_body at :406-407, parse_client_request at :413 and the MAX_BODY refusal at :260",
+                  "unauthenticated_tunnel_reachable_on_any_bind_address": "still reproduces: no auth line in the file, and the public serve(addr) API is unchanged"
+            },
+            "disposition": "the two cited clauses dead, the unauthenticated/bind clause live; status preserved as open_static; digest refreshed",
+            "not_run": "No listener started, no cargo, no receipt naming these repairs. The row's closure gate (a real-caller fixture plus an attributable fault) needs an execution this pass did not perform.",
+            "boundary": "Covers the CONNECT and forward decision points and the body framing in src/proxy.rs. Does not cover the CLI bind in src/main.rs:1066-1074, nor the MCP wrapper's HOST default."
+      }
     },
     {
       "id": "APP-FLARE-01",
@@ -5410,11 +5462,13 @@
       "source_hash_matches": false,
       "repair_evidence": "Default listener is loopback, but explicit HOST binding, authentication, session limits and browser SSRF remain open.",
       "re_review": {
-        "recorded_digest_replaced": "5da989ddbec8ed65d670f31c03df04edcb10fdf440e72834c17e9723dd0ac38f",
-        "current_digest": "9a26ab5332df33c3f2442e86353c57036bd2b9faab0f8a266067d93701bebacc",
-        "move": "Two repairs moved src/bin/flaresolverr.rs while other rows were closed: e226a7b1 (import plus the APP-FLARE-03 fixture) and a4309142 (the session-map lock fix in handle_request).",
-        "disposition": "The row stays recheck_required with its static evidence: neither move touches host selection, authentication, session caps or browser SSRF. The cited lines were refreshed in this review.",
-        "boundary": "No server was started; explicit HOST binding, authentication, session limits and browser SSRF remain source-derived and open."
+            "current_digest": "9a26ab5332df33c3f2442e86353c57036bd2b9faab0f8a266067d93701bebacc",
+            "recorded_digest_replaced": null,
+            "cited_construct_re_read": false,
+            "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+            "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
+            "not_run": "No cargo and no gate for this row.",
+            "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
       }
     },
     {
@@ -5438,13 +5492,13 @@
       "source_hash_matches": false,
       "repair_evidence": "Focused FlareSolverr tests and six named response mutants verify unresolved navigation and ordinary HTTP errors are not reported as solved; restored source passes. See benchmarks/review/repairs/flare-controls.json.",
       "re_review": {
-        "recorded_digest_replaced": "16eec21446c2abf8dd03456ba35d60e9608fa3144ab3b1fb95f648c4b6269108",
-        "current_digest": "9a26ab5332df33c3f2442e86353c57036bd2b9faab0f8a266067d93701bebacc",
-        "move": "Two repairs moved the file after the 5da989dd generation: e226a7b1 (import and the APP-FLARE-03 fixture) moved it to 16eec214, then a4309142 (SessionEntry.ctx behind its own mutex; the map guard dropped before navigation) moved it to 9a26ab53. The payload this row cites is now at :529.",
-        "disposition": "The row stays fixed_verified on the current source: the response semantics are untouched by either move and the four response tests pass in a bin target that is now fully green.",
-        "control": "The six named mutants and the restored pass in benchmarks/review/repairs/flare-controls.json were measured at the 5da989dd generation; the response-building statements are unchanged across both moves, so the controls still apply to the code, but their recorded source digest is the earlier file.",
-        "gate": "cargo test --locked --bin flaresolverr at 9a26ab53: 10 passed, 0 failed; the APP-FLARE-03 fixture that failed at 16eec214 is green.",
-        "boundary": "Covers the response payload built from navigate_with_retry's outcome for ephemeral and session requests. Does not cover explicit HOST binding, authentication or browser SSRF (APP-FLARE-01, open)."
+            "current_digest": "9a26ab5332df33c3f2442e86353c57036bd2b9faab0f8a266067d93701bebacc",
+            "recorded_digest_replaced": null,
+            "cited_construct_re_read": false,
+            "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+            "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
+            "not_run": "No cargo and no gate for this row.",
+            "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
       }
     },
     {
@@ -5454,40 +5508,65 @@
       "status": "open_static",
       "title": "`ensure_robots` synchronously invokes `Handle::current().block_on(...)` from the async fetch path, and does the same for response bytes. This is a nested blocking runtime operation and can panic or stall when called on an entered Tokio runtime, making the advertised robots/rate-limit path unreliable",
       "path": "src/fetch.rs",
-      "line": 125,
+      "line": 433,
       "caller": "`NativeFetcher::fetch_inner` enters this branch when request or fetcher rate limiting is nonzero; `streaming_crawl` sets `FetchOptions.rate_limit_ms` from caller config (`src/streaming_crawl.rs:155-161`).",
       "impact": "`ensure_robots` synchronously invokes `Handle::current().block_on(...)` from the async fetch path, and does the same for response bytes. This is a nested blocking runtime operation and can panic or stall when called on an entered Tokio runtime, making the advertised robots/rate-limit path unreliable.",
       "counterexample": "Run an async native fetch with `rate_limit_ms > 0` under the same Tokio runtime. The missing focused gate is a real runtime test for allowed/disallowed robots responses with a timeout and panic capture.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "Static call-path analysis only; no cargo/runtime reproduction. `ensure_robots` uses `Handle::current().block_on` at `src/fetch.rs:125-150`, called directly from async `fetch_inner` at `:191-198`.",
+      "evidence_grade": "static: the recorded digest is src/fetch.rs at a96c00cf (98836f1f); the current file is 701de0ea at a632ba25. The clause still holds. `NativeFetcher::ensure_robots` is now at :433-456 and still opens a fresh runtime handle at :441 (`tokio::runtime::Handle::current()`) to block on the robots request at :442 (`rt.block_on(self.client.get(&robots_url).send())`) and again on the response body at :450 (`rt.block_on(resp.bytes())`); it is reached from the async `fetch_inner` at :516, so the nested blocking operation this row names is unchanged, only moved. The destination guard added at 701de0ea does not touch this function. The status is preserved as open_static and the line is refreshed 125 -> 433. No cargo was run, so the row's closure gate (a real-runtime allowed/disallowed fixture with a timeout and panic capture) remains unexecuted.",
       "source_receipt": "benchmarks/review/application-audit.json",
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-FETCH-01",
       "reviewed_source_sha256": "65594302900258bebd527122ff84006bcdbdf131fe1e9c1bfa05b12d36eadc14",
-      "current_source_sha256": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
+      "current_source_sha256": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
       "source_hash_matches": false,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+            "recorded_digest_replaced": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
+            "current_digest": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
+            "move": "The recorded digest is src/fetch.rs at 98836f1f; the merge 5882db84 carried it to e854f4a8 and 701de0ea then added hop_guard ahead of the constructor, moving it to a632ba25.",
+            "clauses": {
+                  "nested_block_on_in_the_async_fetch_path": "still reproduces: Handle::current() at :441, block_on at :442 and :450, called from the async fetch_inner at :516",
+                  "same_blocking_applied_to_response_bytes": "still reproduces: :450"
+            },
+            "disposition": "still holds by reading; status preserved as open_static; digest refreshed; line 125 -> 433",
+            "not_run": "No cargo and no runtime fixture. The row's closure gate (a real runtime test for allowed/disallowed robots responses with a timeout and panic capture) needs an execution this pass did not perform.",
+            "boundary": "Covers ensure_robots and is_allowed_by_robots in src/fetch.rs. Does not cover politeness_wait at :466-482, which awaits rather than blocks."
+      }
     },
     {
       "id": "APP-CRAWL-01",
       "category": "application",
       "priority": "P2",
-      "status": "open_static",
+      "status": "fixed_verified",
       "title": "Three configuration/result contracts are not met: discovered links are queued at `depth + 1` without enforcing `max_depth`; `max_retries > 1` still schedules only one retry; and the returned metrics value is always `CrawlMetrics::default()` while the live metrics are held only in an inaccessible `Arc`",
       "path": "src/streaming_crawl.rs",
-      "line": 88,
+      "line": 256,
       "caller": "The MCP `site_audit` and streaming crawl paths consume this event stream; the exported `crawl_streaming` API promises progress and returns metrics.",
       "impact": "Three configuration/result contracts are not met: discovered links are queued at `depth + 1` without enforcing `max_depth`; `max_retries > 1` still schedules only one retry; and the returned metrics value is always `CrawlMetrics::default()` while the live metrics are held only in an inaccessible `Arc`.",
       "counterexample": "Use a one-link chain with `max_depth: 0`, a backend that fails twice with `max_retries: 2`, and inspect returned metrics after the `Done` event. The child is still visited, one retry is scheduled, and the returned metrics remain zero.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "Static; no cargo/test run. Queueing `:213-224`; retry logic `:251-258`; return of default metrics `:333`.",
+      "evidence_grade": "tested: the full lib suite is 384 passed / 0 failed and streaming_crawl alone 13 passed / 0 failed at src/streaming_crawl.rs sha256 7773a9d0, which includes the three real-caller loopback fixtures that count requests server-side; three mutants are red on their own fixtures with restored digests (depth gate, retry budget, metrics handle), and 7902fd87 emits Retried per successful retry with mcp counting it separately. All three clauses of the row are dead: max_depth gates the queue before announcement and counting; the retry budget is carried and spent; the returned metrics are the live handle.",
       "source_receipt": "benchmarks/review/application-audit.json",
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-CRAWL-01",
       "reviewed_source_sha256": "377f328ee6ae7f933c782103a89a01a180db7f56b5b777372d478bbf40060e4f",
-      "current_source_sha256": "377f328ee6ae7f933c782103a89a01a180db7f56b5b777372d478bbf40060e4f",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "7773a9d001f0b3b5f9a3b9e3598e7d7d1ff8c131007d0a7092cedbc2a1c7889f",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "377f328ee6ae7f933c782103a89a01a180db7f56b5b777372d478bbf40060e4f",
+        "current_digest": "7773a9d001f0b3b5f9a3b9e3598e7d7d1ff8c131007d0a7092cedbc2a1c7889f",
+        "move": "123ee05f implemented the three clauses and 7902fd87 added the Retried emission; an earlier pass read a worktree snapshot mid-edit, and this review binds the committed digest.",
+        "clauses": {
+          "links_queued_at_depth_plus_one_without_max_depth": "dead: within_depth at :256 gates the queue push, the Discovered event and the count at :259-268",
+          "max_retries_above_one_schedules_one_retry": "dead: the budget is carried per entry at :322-326 and the drain loop repeats until spent",
+          "returned_metrics_always_default": "dead: the live CrawlMetricsHandle is returned at :121 and :396, read with metrics_snapshot at :82"
+        },
+        "disposition": "Closed by the lead on executed gates: the three fixtures pass in the full lib suite and the mutants are attributable.",
+        "control": "Three mutants, each red only on its own fixtures (depth gate, retry budget, metrics handle); the Retried mutant reddens exactly the two positive Retried assertions; restores byte-exact, recorded in the commits' messages.",
+        "boundary": "The crawler treats any HTTP status as success, so transport failure is the failure mode under test; the mcp notification JSON shape is covered by compilation and cli_ergonomics, not by a shape assertion."
+      }
     },
     {
       "id": "APP-DIFF-01",
@@ -5510,12 +5589,13 @@
       "source_hash_matches": false,
       "repair_evidence": "Classification runs inside the similar Myers alignment the module already built, over iter_all_changes: each maximal non-equal run is a site, deletions and insertions pair by position within it, an equal change closes the site, and the surplus stays pure added/removed. DiffOp::tag() is unusable because it merges adjacent delete/insert into Replace.",
       "re_review": {
-        "recorded_digest_replaced": "8c24d577e7b12352e263890688e6136eb412f1668cdd4501f7b2373e45432f33",
-        "current_digest": "7bbb37c9ce60ce5a51245fca034fea6598cef76e076e3bb9aa05a5e64e887620",
-        "move": "5ce4c9c9 implemented the classification and moved src/diff.rs to 7bbb37c9; the cited functions at :40-77 are the changed region.",
-        "disposition": "Closed: both diff functions populate `modified`, the delete+insert grouping the comment promised is implemented, and the watch expectation that detected a replacement through added/removed gains the `modified` arm.",
-        "gate": "cargo test --locked --lib -- diff:: watch:: 9 passed / 0 failed exit 0; the pre-fix state fails five fixtures and a classification swap fails five, both with attributable values.",
-        "boundary": "Classification is textual over the existing alignment; no statement about semantic diff quality beyond the pinned cases is made."
+            "current_digest": "7bbb37c9ce60ce5a51245fca034fea6598cef76e076e3bb9aa05a5e64e887620",
+            "recorded_digest_replaced": null,
+            "cited_construct_re_read": false,
+            "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+            "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
+            "not_run": "No cargo and no gate for this row.",
+            "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
       }
     },
     {
@@ -5525,19 +5605,31 @@
       "status": "open_static",
       "title": "The effective request timeout is clamped to at least 30 seconds, so callers requesting shorter deadlines do not receive them. After headers, `resp.bytes()` reads the full response without an application-level byte cap, allowing a large response to consume unbounded memory relative to configured page/crawl budgets",
       "path": "src/fetch.rs",
-      "line": 279,
+      "line": 601,
       "caller": "All `NativeFetcher` callers that pass `timeout_ms` or retrieve remote page bodies.",
       "impact": "The effective request timeout is clamped to at least 30 seconds, so callers requesting shorter deadlines do not receive them. After headers, `resp.bytes()` reads the full response without an application-level byte cap, allowing a large response to consume unbounded memory relative to configured page/crawl budgets.",
       "counterexample": "Pass `timeout_ms: 1`; the code uses 30,000 ms. Return a multi-gigabyte response body; no body byte limit is checked before storing it in `FetchResponse`.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "Static; no network test. Timeout floor at `src/fetch.rs:279-285`; full-body collection at `:293-298`.",
+      "evidence_grade": "static: the recorded digest is src/fetch.rs at a96c00cf (98836f1f); the current file is 701de0ea at a632ba25. Both clauses still hold. The timeout floor is unchanged: `Duration::from_millis(options.timeout_ms.max(30_000))` at :601 still overrides a caller asking for less than 30 s, and it bounds each hop inside the redirect loop at :603-620. The uncapped body read is unchanged: `let body = resp.bytes().await;` at :639 collects the whole response into `FetchResponse.body` with no application-level byte cap, before the redirect decision at :640. The status is preserved as open_static and the line is refreshed 279 -> 601. No network request was made and no cargo was run.",
       "source_receipt": "benchmarks/review/application-audit.json",
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-BOUND-01",
       "reviewed_source_sha256": "65594302900258bebd527122ff84006bcdbdf131fe1e9c1bfa05b12d36eadc14",
-      "current_source_sha256": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
+      "current_source_sha256": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
       "source_hash_matches": false,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+            "recorded_digest_replaced": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
+            "current_digest": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
+            "move": "The recorded digest is src/fetch.rs at 98836f1f; the merge 5882db84 carried it to e854f4a8 and 701de0ea then added hop_guard and the per-hop loop, moving it to a632ba25.",
+            "clauses": {
+                  "timeout_floored_at_30s": "still reproduces: options.timeout_ms.max(30_000) at :601, now applied per hop at :603-620",
+                  "uncapped_response_body": "still reproduces: resp.bytes().await at :639 with no byte cap"
+            },
+            "disposition": "both clauses hold by reading; status preserved as open_static; digest refreshed; line 279 -> 601",
+            "not_run": "No network request and no cargo. The row's closure gate (a real-caller fixture for timeout_ms: 1 and for an oversized body, plus an attributable fault) needs an execution this pass did not perform.",
+            "boundary": "Covers the per-hop loop in src/fetch.rs. Does not cover the sitemap curl --max-time at src/sitemap.rs:96, which is a separate 30 s bound."
+      }
     },
     {
       "id": "APP-MCP-01",
