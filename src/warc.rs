@@ -762,7 +762,7 @@ impl WarcWriterV2 {
                 push_header(&mut buf, b"Webfold-TLP", tlp.as_bytes());
             }
             if let Some(ret) = rec.meta.retention_days {
-                push_header(&mut buf, b"Webfold-Retention-Days", itoa_buf(ret));
+                push_header(&mut buf, b"Webfold-Retention-Days", &itoa_buf(ret as u64));
             }
             push_header(&mut buf, b"Webfold-Body-SHA256-B64", body_sha256_b64.as_bytes());
             push_header(&mut buf, b"Webfold-Parser-Version", rec.meta.parser_version.as_bytes());
@@ -770,7 +770,7 @@ impl WarcWriterV2 {
                 push_header(&mut buf, b"Webfold-Circuit-Token", tok.as_bytes());
             }
             push_header(&mut buf, b"Webfold-Backend", rec.meta.fetch_backend.as_bytes());
-            push_header(&mut buf, b"Content-Length", itoa_buf(body_len as u64));
+            push_header(&mut buf, b"Content-Length", &itoa_buf(body_len as u64));
             buf.extend_from_slice(b"\r\n");
 
             // ── Body ──
@@ -836,6 +836,14 @@ fn push_header(buf: &mut Vec<u8>, name: &[u8], value: &[u8]) {
 /// fine for the values we emit (retention_days ≤ 36500, body_len ≤
 /// 1 GiB = 10 digits).
 #[inline]
+/// Stable equivalent of `slice::split_once` (unstable on the toolchain in use):
+/// split a byte line at the first occurrence of `sep`, returning both halves
+/// with `sep` removed.
+fn split_once_bytes<'a>(line: &'a [u8], sep: &[u8]) -> Option<(&'a [u8], &'a [u8])> {
+    let pos = line.windows(sep.len()).position(|w| w == sep)?;
+    Some((&line[..pos], &line[pos + sep.len()..]))
+}
+
 fn itoa_buf(mut n: u64) -> [u8; 20] {
     let mut buf = [0u8; 20];
     let mut i = 20;
@@ -1044,7 +1052,13 @@ impl<R: BufRead> WarcReaderV2<R> {
         // The substrate SIMD path (hashtrinity::tregex::mem::find_literal)
         // is faster than std's per-byte read_until on the typical 12-byte
         // header. Falls back to scalar on pre-AVX2 hosts automatically.
-        if !self.find_lf_into(b"\n", &mut self.scratch)? {
+        // Borrow-split: `find_lf_into` needs &mut self for the reader and a
+        // second &mut for the scratch buffer. Take the scratch out, use it,
+        // return it — the buffer is reuse-only scratch, not state.
+        let mut scratch = std::mem::take(&mut self.scratch);
+        let found_lf = self.find_lf_into(b"\n", &mut scratch)?;
+        self.scratch = scratch;
+        if !found_lf {
             return Ok(None);
         }
         self.bytes_read += self.scratch.len() as u64;
@@ -1058,8 +1072,11 @@ impl<R: BufRead> WarcReaderV2<R> {
         let mut content_length: Option<u64> = None;
         loop {
             self.scratch.clear();
+            let mut scratch = std::mem::take(&mut self.scratch);
             // CRLF terminator scan via substrate SIMD.
-            if !self.find_lf_into(b"\n", &mut self.scratch)? {
+            let found_lf = self.find_lf_into(b"\n", &mut scratch)?;
+            self.scratch = scratch;
+            if !found_lf {
                 return Err(WarcReadError::Malformed("unexpected EOF in headers"));
             }
             self.bytes_read += self.scratch.len() as u64;
@@ -1068,7 +1085,7 @@ impl<R: BufRead> WarcReaderV2<R> {
             if line.is_empty() {
                 break;
             }
-            let (k, v) = match line.split_once(b": ") {
+            let (k, v) = match split_once_bytes(line, b": ") {
                 Some((k, v)) => (k.to_vec(), v.to_vec()),
                 None => {
                     return Err(WarcReadError::Malformed(
@@ -1077,9 +1094,9 @@ impl<R: BufRead> WarcReaderV2<R> {
                 }
             };
             if k.eq_ignore_ascii_case(b"content-length") {
-                content_length = v
+                content_length = Some(v
                     .iter()
-                    .fold(0u64, |acc, b| acc.saturating_mul(10).saturating_add((b - b'0') as u64));
+                    .fold(0u64, |acc: u64, b: &u8| acc.saturating_mul(10).saturating_add((b - b'0') as u64)));
             }
             headers.push((
                 String::from_utf8_lossy(&k).into_owned(),
@@ -1094,13 +1111,14 @@ impl<R: BufRead> WarcReaderV2<R> {
             None => Vec::new(),
         };
         let to_read = content_length.unwrap_or(0) as usize;
-        let mut taken = self.inner.take(to_read as u64);
-        taken.read_to_end(&mut body)?;
+        (&mut self.inner).take(to_read as u64).read_to_end(&mut body)?;
         self.bytes_read += body.len() as u64;
         // Consume the trailing CRLF.
         self.scratch.clear();
-        let _ = self.find_lf_into(b"\n", &mut self.scratch)?;
-        self.bytes_read += self.scratch.len() as u64;
+        let mut scratch = std::mem::take(&mut self.scratch);
+        let _ = self.find_lf_into(b"\n", &mut scratch)?;
+        self.bytes_read += scratch.len() as u64;
+        self.scratch = scratch;
 
         let mut warc_type = String::new();
         let mut target_uri = String::new();
@@ -1260,16 +1278,13 @@ mod tests_reader {
 // in song/Song/Market.lean. The SIMD path is the runtime witness;
 // the streaming law is the proof.
 
-use hashtrinity::tregex::mem;
+use hashtrinity::tregex::simd;
 
 /// Substrate SIMD subsequence search (fallback to scalar on pre-AVX2).
 fn find_subsequence_simd(hay: &[u8], needle: &[u8]) -> Option<usize> {
     let mut out = Vec::new();
-    if mem::find_literal(hay, needle, &mut out) > 0 {
-        Some(out[0].start())
-    } else {
-        None
-    }
+    simd::find_literal(hay, needle, &mut out);
+    out.first().map(|m| m.start())
 }
 
 #[cfg(test)]
