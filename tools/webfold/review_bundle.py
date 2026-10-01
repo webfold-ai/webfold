@@ -22,6 +22,8 @@ JSON_LIMIT = 64 * 1024 * 1024
 FILE_LIMIT = 200_000
 DATA_LIMIT = 16 * 1024 ** 3
 MARKER = '_bundle/manifest.sha256'
+TEMP_PREFIX = '.review-'
+TEMP_SUFFIX_LENGTH = 24  # os.urandom(12).hex(), so the whole name is TEMP_PREFIX + 24 hex digits.
 
 
 def require(condition, message):
@@ -307,8 +309,56 @@ def existing_matches(fd, name, row):
     return True
 
 
+def publish(fd, temporary, name, row):
+    """Link the staged bytes into place without replacement; converge on a prior publication.
+
+    A resumed or concurrent run may have linked this exact name between `existing_matches`
+    and the link below. That is success, not failure, provided the name now holds exactly
+    this row's bytes; anything else keeps the overwrite refusal.
+    """
+    try:
+        os.link(temporary, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+        return 'written'
+    except FileExistsError:
+        require(existing_matches(fd, name, row),
+                'destination name appeared with differing bytes; refusing overwrite')
+        return 'reused'
+
+
+def reclaim_temporaries(fd, protected):
+    """Remove the staging names an interrupted run abandoned in this directory.
+
+    Only regular files named TEMP_PREFIX + 24 hex digits, and never a name this bundle
+    publishes, are removed: the sweep reclaims this materializer's own output alone.
+    """
+    reclaimed = 0
+    for entry in os.listdir(fd):
+        if (not entry.startswith(TEMP_PREFIX) or
+                len(entry) != len(TEMP_PREFIX) + TEMP_SUFFIX_LENGTH or entry in protected):
+            continue
+        if not all(c in '0123456789abcdef' for c in entry[len(TEMP_PREFIX):]):
+            continue
+        try:
+            if not stat.S_ISREG(os.lstat(entry, dir_fd=fd).st_mode):
+                continue
+            os.unlink(entry, dir_fd=fd)
+        except FileNotFoundError:
+            continue  # A concurrent run reclaimed it first.
+        reclaimed += 1
+    return reclaimed
+
+
+def sibling_names(manifest):
+    """Map each destination directory to the names this bundle publishes inside it."""
+    result = {}
+    for row in manifest['files']:
+        parent = PurePosixPath(row['path']).parent
+        result.setdefault(parent.as_posix(), set()).add(PurePosixPath(row['path']).name)
+    return result
+
+
 def verify(bundle, expected=None, root=None):
-    written = 0
+    written = 0; reused = 0; reclaimed = 0
     for manifest, cache in validate(bundle, expected):
         if root is not None:
             # Preflight every existing path before creating any missing file.
@@ -318,11 +368,14 @@ def verify(bundle, expected=None, root=None):
                         existing_matches(fd, name, row)
                 except FileNotFoundError:
                     pass
+            siblings = sibling_names(manifest)
             for row in manifest['files']:
                 with destination(root, row['path'], True) as (fd, name):
+                    reclaimed += reclaim_temporaries(fd, siblings[PurePosixPath(row['path']).parent.as_posix()])
                     if existing_matches(fd, name, row):
+                        reused += 1
                         continue
-                    temporary = '.review-' + os.urandom(12).hex()
+                    temporary = TEMP_PREFIX + os.urandom(12).hex()
                     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
                     output_fd = os.open(temporary, flags, 0o644, dir_fd=fd)
                     try:
@@ -331,14 +384,15 @@ def verify(bundle, expected=None, root=None):
                                 stream.write((cache / sha).read_bytes())
                             stream.flush(); os.fsync(stream.fileno())
                         # Atomic no-replacement publication, even after a concurrent writer.
-                        os.link(temporary, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
-                        written += 1
+                        outcome = publish(fd, temporary, name, row)
+                        written += outcome == 'written'; reused += outcome == 'reused'
                     finally:
                         os.unlink(temporary, dir_fd=fd)
             for row in manifest['files']:
                 with destination(root, row['path'], False) as (fd, name):
                     require(existing_matches(fd, name, row), 'materialised file is absent')
         return {'files': len(manifest['files']), 'objects': len(manifest['objects']), 'written': written,
+                'reused': reused, 'reclaimed_temporaries': reclaimed,
                 'index_sha256': file_digest(Path(bundle) / 'index.json')}
     raise ValueError('bundle validation did not complete')
 
@@ -379,6 +433,42 @@ def self_test():
         rejected('ancestor-symlink', lambda: verify(base / 'bundle', root=parent))
         rejected('traversal', lambda: relative('../../outside'))
         rejected('absolute', lambda: relative('/outside'))
+        # Resumption: an interrupted run leaves a partial tree and an abandoned staging
+        # name. A publication landing inside this run's probe/link window is convergence.
+        resumed = base / 'resumed'; verify(base / 'bundle', pin, resumed)
+        raced = PREFIX + '/a'; raced_bytes = (resumed / raced).read_bytes()
+        (resumed / raced).unlink(); (resumed / PREFIX / 'empty').unlink()
+        (resumed / PREFIX / (TEMP_PREFIX + 'cfe717a3f17a1c9ef1bec252')).write_bytes(b'abandoned staging')
+        original = existing_matches; probes = {}
+
+        def colliding(payload):
+            def probe(fd, name, row):
+                probes[row['path']] = probes.get(row['path'], 0) + 1
+                if row['path'] == raced and probes[row['path']] == 2:
+                    # A prior run's atomic publication lands between the probe and the link.
+                    out = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, dir_fd=fd)
+                    os.write(out, payload); os.close(out); return False
+                return original(fd, name, row)
+            return probe
+        for payload, label in [(raced_bytes, None), (b'foreign bytes', 'publication-race-differs')]:
+            probes.clear(); (resumed / raced).unlink(missing_ok=True)
+            globals()['existing_matches'] = colliding(payload)
+            try:
+                resumed_report = verify(base / 'bundle', pin, resumed)
+            except (ValueError, OSError, zipfile.BadZipFile, KeyError) as error:
+                require(label is not None, 'exact resumed publication was refused: ' + str(error))
+                controls.append(label)
+                require((resumed / raced).read_bytes() == payload, 'refused publication was overwritten')
+            else:
+                require(label is None, 'differing publication was accepted')
+                require(resumed_report['reclaimed_temporaries'] == 1, 'abandoned staging name not reclaimed')
+                require(resumed_report['written'] + resumed_report['reused'] == resumed_report['files'],
+                        'resume accounting is incomplete')
+                require((resumed / raced).read_bytes() == raced_bytes, 'converged publication lost bytes')
+            finally:
+                globals()['existing_matches'] = original
+        (resumed / raced).write_bytes(raced_bytes)
+        require(verify(base / 'bundle', pin, resumed)['written'] == 0, 'resumed materialisation rewrote files')
         # Rebind descriptors to an internally changed manifest: path guards must
         # still reject it without relying solely on the external index pin.
         index_path = base / 'bundle/index.json'; manifest_path = base / 'bundle/manifest.json'
