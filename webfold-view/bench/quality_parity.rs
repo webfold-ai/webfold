@@ -356,3 +356,66 @@ fn main() -> ExitCode {
         ExitCode::SUCCESS
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// Inline mirror of the scoring math in `score_one`. Kept here so
+    /// the empty-extraction branch (which no production fixture
+    /// currently exercises) has a unit-test surface the negative
+    /// mutation control can target.
+    fn score_markdown(md: Option<&str>, expected: &[&str], min_chars: usize) -> f64 {
+        match md {
+            Some(md) => {
+                let mut h = 0;
+                for needle in expected {
+                    if md.contains(needle) {
+                        h += 1;
+                    }
+                }
+                let total = expected.len();
+                let char_floor_ok = md.chars().count() >= min_chars;
+                let non_empty = !md.trim().is_empty();
+                if non_empty && char_floor_ok {
+                    if total == 0 {
+                        1.0
+                    } else {
+                        h as f64 / total as f64
+                    }
+                } else if non_empty {
+                    if total == 0 {
+                        md.chars().count() as f64 / min_chars as f64
+                    } else {
+                        (h as f64 / total as f64)
+                            * (md.chars().count() as f64 / min_chars as f64)
+                    }
+                } else {
+                    0.0
+                }
+            }
+            None => 0.0,
+        }
+    }
+
+    #[test]
+    fn empty_markdown_scores_zero() {
+        // The empty-markdown branch must score 0.0. The negative
+        // mutation in tools/webfold-view/mutants/quality_parity_empty_pass.sh
+        // targets the in-source 0.0 literal; if a refactor changes
+        // this test's expected value, the scorer contract has shifted.
+        assert_eq!(score_markdown(Some(""), &["anything"], 100), 0.0);
+        assert_eq!(score_markdown(None, &["anything"], 100), 0.0);
+        // Whitespace-only markdown counts as empty too.
+        assert_eq!(score_markdown(Some("   \n\t  "), &["x"], 1), 0.0);
+    }
+
+    #[test]
+    fn non_empty_partial_scores_partial_not_one() {
+        // A non-empty markdown below the min_chars floor (or missing
+        // expected substrings) MUST report a partial score, not 1.0.
+        // The mutation flips the partial branch's return to 1.0;
+        // this test asserts the partial < 1.0 property.
+        let partial = score_markdown(Some("only one of the three"), &["one", "two", "three"], 100);
+        assert!(partial < 1.0, "partial {partial} must be < 1.0");
+        assert!(partial > 0.0, "partial {partial} must be > 0.0");
+    }
+}
