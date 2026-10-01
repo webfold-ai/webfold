@@ -17,6 +17,11 @@ scan-raw = ["scan", "dep:libc"]
 # Tor transport via `fetch_tor::TorFetcher`. Pulls in `arti-client` and its full tor_proto
 # graph. Off by default; enable on the worker that does onion collection.
 tor = ["dep:arti-client"]
+# Sandbox primitive (Linux 5.13+ only — graceful no-op otherwise). When enabled, the
+# `webfold sandbox` CLI runs commands inside a landlock-restricted filesystem. Use for
+# processing untrusted dark-web content (PDF / Office parsing) so a malicious file can't
+# read host secrets through the parser.
+sandbox = ["dep:landlock"]
 # `dep:tokio-tungstenite` added — `cdp.rs` (the CDP/screenshot server, pub mod cdp with no
 # feature gate of its own) needs it unconditionally whenever `native` is on, but nothing enabled
 # it before this: it sat `optional = true` with no feature ever turning it on, so any build
@@ -131,6 +136,9 @@ serde_yaml = "0.9"
 walkdir = "2"
 sha2 = "0.10"
 flate2 = "1"
+# Optional: Linux kernel Landlock (5.13+) filesystem access-control sandbox.
+# Used by `webfold src/sandbox.rs` (behind the `sandbox` Cargo feature).
+landlock = { version = "0.4", optional = true }
 tar = "0.4"
 # ssl_chain.rs's certificate-chain check. All four already sit in this crate's dependency
 # graph transitively (via `transport`'s TLS client) at these exact versions — pinning them

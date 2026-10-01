@@ -44,6 +44,8 @@ pub mod scan;
 pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid + chrono)
 #[cfg(feature = "tor")]
 pub mod fetch_tor; // TorFetcher — per-job circuit isolation over arti-client (closes CTI-LANE.md §7)
+#[cfg(feature = "sandbox")]
+pub mod sandbox; // Landlock-backed sandbox primitive — closes CTI-LANE.md §7 sandbox gap
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]
