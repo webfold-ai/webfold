@@ -29,6 +29,10 @@ path = "bench/footprint_compare.rs"
 name = "quality_parity"
 path = "bench/quality_parity.rs"
 
+[[bin]]
+name = "provenance_record"
+path = "bench/provenance_record.rs"
+
 [dependencies]
 # Pinned per AGENTS.md §8: resolves from its GitHub URL at a pinned revision.
 # `native` (tokio + rustls + transport, etc.) is webfold's default feature set
