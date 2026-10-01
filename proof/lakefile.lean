@@ -9,4 +9,5 @@ package webfoldProof where
 
 @[default_target]
 lean_lib WebfoldProofs where
-  roots := #[`Constructive, `WebfoldMath, `WebfoldProofs, `WebExtractionFlow]
+  roots := #[`Constructive, `WebfoldMath, `WebfoldProofs, `WebExtractionFlow,
+    `AcquisitionMath, `AcquisitionProofs, `AcquisitionAudit]

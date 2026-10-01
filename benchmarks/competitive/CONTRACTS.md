@@ -1,5 +1,7 @@
 # Webfold parity contracts
 
+Historical 2026-09-15 ledger. Remote project state, external recordings and fixture conformance below have not been revalidated against the current checkout. Original scope and commands are retained; current findings are in [the adversarial review](../../docs/ADVERSARIAL-REVIEW.md).
+
 These contracts are the comparison boundary. A peer adapter can change transport, but it cannot remove a required field or replace a browser interaction with a static page conversion.
 
 ## SERP normalization

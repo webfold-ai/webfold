@@ -9,8 +9,19 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${ROOT_DIR}"
 
+# Restore exact frozen artifacts before any gate consumes their descriptors.
+python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
+
+mkdir -p "${ROOT_DIR}/.bench-out"
+CONTROL_OUT="${WEBFOLD_CONTROL_OUT:-$(mktemp -d "${ROOT_DIR}/.bench-out/controls.XXXXXX")}"
+mkdir -p "${CONTROL_OUT}"
+
 TARGET_FILE="src/html_extract.rs"
 BACKUP_FILE="src/html_extract.rs.control_bak"
+CONTENT_FILE="src/html_extract/content.rs"
+CONTENT_BAK="src/html_extract/content.rs.control_bak"
+URL_FILE="src/html_extract/url.rs"
+URL_BAK="src/html_extract/url.rs.control_bak"
 SUBSTRATE_FILE="src/substrate.rs"
 SUBSTRATE_BAK="src/substrate.rs.control_bak"
 
@@ -23,13 +34,38 @@ cleanup() {
         mv -f "${SUBSTRATE_BAK}" "${SUBSTRATE_FILE}"
         echo "[cleanup] Restored original ${SUBSTRATE_FILE}"
     fi
+    if [[ -f "${CONTENT_BAK}" ]]; then
+        mv -f "${CONTENT_BAK}" "${CONTENT_FILE}"
+        echo "[cleanup] Restored original ${CONTENT_FILE}"
+    fi
+    if [[ -f "${URL_BAK}" ]]; then
+        mv -f "${URL_BAK}" "${URL_FILE}"
+        echo "[cleanup] Restored original ${URL_FILE}"
+    fi
 }
 trap cleanup EXIT INT TERM
+
+
+# A compile error or timeout is not evidence that the invariant was exercised.
+assertion_red() {
+    local control_log control_status=0
+    control_log=$(mktemp)
+    "$@" >"$control_log" 2>&1 || control_status=$?
+    if [[ "$control_status" -ne 101 ]] || ! grep -Eq '^test .* \.\.\. FAILED$' "$control_log" || ! grep -Eq 'assertion|Mismatched close tag leaked nav content' "$control_log"; then
+        cat "$control_log"
+        rm -f "$control_log"
+        echo "FAIL: mutant did not reach a failing test assertion"
+        exit 1
+    fi
+    rm -f "$control_log"
+}
 
 echo "=== Negative Mutation Control Suite ==="
 
 # Ensure clean baseline
 cp "${TARGET_FILE}" "${BACKUP_FILE}"
+cp "${CONTENT_FILE}" "${CONTENT_BAK}"
+cp "${URL_FILE}" "${URL_BAK}"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MUTATION CONTROL 1: DropTag Stack Containment
@@ -41,25 +77,25 @@ cargo test --lib html_extract::tests::mismatched_drop_close_tags_do_not_leak_sub
 
 # Inject mutant: clear the stack on any closing drop tag (simulating mismatched tag leak)
 python3 -c '
-with open("src/html_extract.rs", "r") as f:
+with open("src/html_extract/content.rs", "r") as f:
     content = f.read()
-target = "if let Some(pos) = w.drop_stack.iter().rposition(|&t| t == drop_tag) {\n            w.drop_stack.truncate(pos);\n        }"
-mutated = content.replace(target, "w.drop_stack.clear();")
+target = "let position = self\n            .frames\n            .iter()\n            .rposition(|frame| eqi(frame.tag.as_bytes(), tag))?;"
+replacement = "let Some(position) = self.frames.iter().rposition(|frame| eqi(frame.tag.as_bytes(), tag)) else { *self = Self::default(); return None; };"
+if content.count(target) != 1:
+    raise RuntimeError("Mutation 1 target must be unique")
+mutated = content.replace(target, replacement)
 if mutated == content:
     raise RuntimeError("Mutation 1 pattern match failed")
-with open("src/html_extract.rs", "w") as f:
+with open("src/html_extract/content.rs", "w") as f:
     f.write(mutated)
 '
 
 # The test MUST fail (RED)
-if cargo test --lib html_extract::tests::mismatched_drop_close_tags_do_not_leak_subtrees --quiet >/dev/null 2>&1; then
-    echo "FALSIFIABILITY FAILURE: Mutant 1 was NOT caught by test suite!"
-    exit 1
-fi
+assertion_red cargo test --locked --lib html_extract::tests::mismatched_drop_close_tags_do_not_leak_subtrees
 echo "  [OK] Mutant 1 correctly detected (RED)."
 
 # Restore and verify green
-cp "${BACKUP_FILE}" "${TARGET_FILE}"
+cp "${CONTENT_BAK}" "${CONTENT_FILE}"
 cargo test --lib html_extract::tests::mismatched_drop_close_tags_do_not_leak_subtrees --quiet
 echo "  [OK] Baseline restored (GREEN)."
 
@@ -71,27 +107,26 @@ echo "--> Testing Control 2: Dangerous Scheme Resolution Defense"
 # Verify baseline passes
 cargo test --lib html_extract::tests::resolve_preserves_dangerous_and_non_http_schemes --quiet
 
-# Inject mutant: disable javascript scheme preservation in resolve
+# Inject mutant: disable explicit scheme preservation in resolve
 python3 -c '
-with open("src/html_extract.rs", "r") as f:
+with open("src/html_extract/url.rs", "r") as f:
     content = f.read()
-target = "trimmed.starts_with(\"javascript:\")"
-mutated = content.replace(target, "false")
+target = " || scheme(href).is_some()"
+if content.count(target) != 1:
+    raise RuntimeError("Mutation 2 target must be unique")
+mutated = content.replace(target, " || false")
 if mutated == content:
     raise RuntimeError("Mutation 2 pattern match failed")
-with open("src/html_extract.rs", "w") as f:
+with open("src/html_extract/url.rs", "w") as f:
     f.write(mutated)
 '
 
 # The test MUST fail (RED)
-if cargo test --lib html_extract::tests::resolve_preserves_dangerous_and_non_http_schemes --quiet >/dev/null 2>&1; then
-    echo "FALSIFIABILITY FAILURE: Mutant 2 was NOT caught by test suite!"
-    exit 1
-fi
+assertion_red cargo test --locked --lib html_extract::tests::resolve_preserves_dangerous_and_non_http_schemes
 echo "  [OK] Mutant 2 correctly detected (RED)."
 
 # Restore and verify green
-cp "${BACKUP_FILE}" "${TARGET_FILE}"
+cp "${URL_BAK}" "${URL_FILE}"
 cargo test --lib html_extract::tests::resolve_preserves_dangerous_and_non_http_schemes --quiet
 echo "  [OK] Baseline restored (GREEN)."
 
@@ -116,10 +151,7 @@ with open("src/html_extract.rs", "w") as f:
 '
 
 # The test MUST fail (RED)
-if cargo test --test firecrawl_compat -- template_deduplication --quiet >/dev/null 2>&1; then
-    echo "FALSIFIABILITY FAILURE: Mutant 3 was NOT caught by test suite!"
-    exit 1
-fi
+assertion_red cargo test --locked --test firecrawl_compat -- template_deduplication
 echo "  [OK] Mutant 3 correctly detected (RED)."
 
 # Restore and verify green
@@ -128,6 +160,7 @@ cargo test --test firecrawl_compat -- template_deduplication --quiet
 echo "  [OK] Baseline restored (GREEN)."
 
 rm -f "${BACKUP_FILE}"
+rm -f "${URL_BAK}"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MUTATION CONTROL 4: Combinator Step Termination Budget
@@ -152,12 +185,7 @@ with open("src/substrate.rs", "w") as f:
 '
 
 # The test MUST fail (RED)
-if cargo test --lib substrate::tests::step_budget_prevents_infinite_reduction_loop --quiet >/dev/null 2>&1; then
-    cp "${SUBSTRATE_BAK}" "${SUBSTRATE_FILE}"
-    rm -f "${SUBSTRATE_BAK}"
-    echo "FALSIFIABILITY FAILURE: Mutant 4 was NOT caught by test suite!"
-    exit 1
-fi
+assertion_red cargo test --locked --lib substrate::tests::step_budget_prevents_infinite_reduction_loop
 echo "  [OK] Mutant 4 correctly detected (RED)."
 
 # Restore and verify green
@@ -167,7 +195,7 @@ cargo test --lib substrate::tests::step_budget_prevents_infinite_reduction_loop 
 echo "  [OK] Baseline restored (GREEN)."
 
 # Parser formatting contracts: each mutant must compile and fail its named assertion.
-cp "${TARGET_FILE}" "${BACKUP_FILE}"
+cp "${CONTENT_FILE}" "${CONTENT_BAK}"
 for control in blockquote language empty_attrs; do
     if [[ "$control" == blockquote ]]; then
         test_name=standard_conversions::test_blockquote_nested_blocks
@@ -180,7 +208,7 @@ for control in blockquote language empty_attrs; do
     python3 - "$control" <<'PY'
 import pathlib
 import sys
-path = pathlib.Path("src/html_extract.rs")
+path = pathlib.Path("src/html_extract/content.rs")
 source = path.read_text()
 old, new = {
     "blockquote": ("w.blockquote_depth += 1;", "w.blockquote_depth += 0;"),
@@ -191,13 +219,9 @@ assert source.count(old) == 1, "mutation target must be unique"
 path.write_text(source.replace(old, new))
 PY
     log=$(mktemp)
-    if cargo test --locked --test firecrawl_compat "$test_name" -- --exact >"$log" 2>&1; then
-        cat "$log"
-        rm -f "$log"
-        echo "FALSIFIABILITY FAILURE: $control mutant survived"
-        exit 1
-    fi
-    if ! grep -F "test $test_name ... FAILED" "$log"; then
+    control_status=0
+    cargo test --locked --test firecrawl_compat "$test_name" -- --exact >"$log" 2>&1 || control_status=$?
+    if [[ "$control_status" -ne 101 ]] || ! grep -F "test $test_name ... FAILED" "$log" || ! grep -F 'assertion' "$log"; then
         cat "$log"
         rm -f "$log"
         echo "FAIL: $control mutation did not reach its assertion"
@@ -205,14 +229,46 @@ PY
     fi
     rm -f "$log"
     echo "  [OK] $control mutant detected by assertion (RED)."
-    cp "${BACKUP_FILE}" "${TARGET_FILE}"
+    cp "${CONTENT_BAK}" "${CONTENT_FILE}"
     cargo test --locked --test firecrawl_compat "$test_name" -- --exact
     echo "  [OK] $control baseline restored (GREEN)."
 done
-rm -f "${BACKUP_FILE}"
+rm -f "${CONTENT_BAK}"
 
 echo "========================================="
 echo "Running source/formal mutation controls..."
-timeout 600 python3 proof/controls.py
-echo "ALL NEGATIVE MUTATION CONTROLS PASSED."
+WEBFOLD_PROOF_CONTROL_LOGS="${CONTROL_OUT}/proof-control-logs" timeout 600 python3 proof/controls.py
 echo "========================================="
+
+python3 tools/webfold/review_bundle.py --self-test
+python3 tools/webfold/check_evidence.py --controls
+
+python3 tools/webfold/parser_controls.py --receipt "${CONTROL_OUT}/parser-controls.json"
+python3 tools/webfold/check_dataset.py --controls
+
+python3 tools/webfold/runtime_parser_controls.py
+python3 tools/webfold/cli_controls.py
+python3 tools/webfold/bench_controls.py
+python3 benchmarks/competitive/openserp/scripts/verify_perf_units.py --controls
+python3 tools/corpus_review/capture.py --self-test
+python3 tools/corpus_review/check_review.py --controls
+python3 tools/corpus_review/table_controls.py
+
+python3 tools/webfold/empty_forms_controls.py --receipt "${CONTROL_OUT}/aggregate-forms-controls.json"
+python3 tools/webfold/repaired_controls.py --receipt "${CONTROL_OUT}/aggregate-controls.json"
+python3 tools/webfold/acquisition_controls.py --receipt "${CONTROL_OUT}/acquisition-controls.json"
+python3 tools/webfold/check_repair_ledger.py --controls
+python3 tools/corpus_review/replay_repairs.py --verify benchmarks/review/repairs/recovery-native-trace/cut/live-replay/manifest.json --controls
+python3 tools/corpus_review/check_repair_provenance.py --provenance benchmarks/review/repairs/recovery-native-trace/cut/provenance.json --controls
+python3 tools/corpus_review/check_empty_cases.py --current benchmarks/review/repairs/recovery-native-trace/cut/live-replay/manifest.json --controls
+
+python3 tools/corpus_review/adapter_policy_controls.py --receipt "${CONTROL_OUT}/aggregate-adapter-controls.json"
+
+python3 tools/corpus_review/check_recovery_cases.py --contracts benchmarks/review/repairs/recovery-native-trace/contracts.json --results benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/results.json --controls
+
+# Actual Chromium, direct transport and rendered CLI compiling faults.
+python3 tools/webfold/browser_controls.py --receipt "${CONTROL_OUT}/browser-controls.json"
+python3 tools/webfold/native_response_controls.py --receipt "${CONTROL_OUT}/native-response-controls.json"
+python3 tools/webfold/rendered_cli_controls.py --receipt-dir "${CONTROL_OUT}/rendered-cli"
+WEBFOLD_NATIVE_TRACE_CONTROL_OUT="${CONTROL_OUT}/native-trace" python3 tools/webfold/native_trace_controls.py
+echo "PASS: all implemented negative controls completed and clean sources restored."

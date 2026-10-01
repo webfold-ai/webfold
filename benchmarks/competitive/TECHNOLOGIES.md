@@ -8,6 +8,11 @@ and `UNMEASURED` has no apples-to-apples run. The Webfold rows use the supplied
 dirty Fold binaries where the report says so; they are not a clean standalone
 release build.
 
+This is a historical capability matrix. Current Webfold screenshot support is
+described in `src/cdp.rs`; the old negative probe remains evidence about its
+recorded binary. Corrected historical OpenSERP timing is in
+[openserp/REPORT.md](openserp/REPORT.md).
+
 This matrix keeps unlike products on their actual job boundary. `MEASURED` refers to the saved or local runs in this repository; `UNMEASURED` means no apples-to-apples number has been run.
 
 | Technology | Raw HTTP/content | JavaScript workflow | SERP normalization | Structured extraction | Crawl/recrawl | Archive/replay | Render output | Evidence status |

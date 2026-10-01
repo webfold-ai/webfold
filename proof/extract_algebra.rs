@@ -28,6 +28,17 @@ pub fn keep_content(freq: u32, min_pages: u32) -> bool {
     freq < min_pages
 }
 
+/// Extraction visibility policy: explicit hidden states always suppress; ARIA
+/// suppression is caller-selectable and does not model computed CSS visibility.
+#[inline]
+pub fn aria_hidden_suppressed(
+    explicit_hidden: bool,
+    aria_hidden_true: bool,
+    include_aria_hidden: bool,
+) -> bool {
+    explicit_hidden || (aria_hidden_true && !include_aria_hidden)
+}
+
 /// Subtree classification: 1..=17 are boilerplate subtrees (script, style, nav, footer, etc.).
 #[inline]
 pub fn is_drop_tag(tag_id: u8) -> bool {

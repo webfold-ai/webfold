@@ -1,6 +1,54 @@
 #[path = "../proof/extract_algebra.rs"]
 mod algebra;
 
+#[cfg(feature = "native")]
+mod booking;
+#[cfg(feature = "native")]
+mod cms;
+mod content;
+#[cfg(not(feature = "native"))]
+#[path = "html_extract/next_data_fallback.rs"]
+mod next_data_fallback;
+#[cfg(feature = "native")]
+mod photo;
+mod scan;
+mod script_authority;
+mod table;
+#[cfg(feature = "native")]
+mod video;
+use content::{handle_close, handle_open, is_hidden_element, Containment};
+use scan::{find_ci, has_attr_name, is_void_tag, rawtext_end, tag_end};
+
+/// Controls extraction of ordinary text beneath `aria-hidden="true"` ancestors.
+/// This policy does not evaluate computed CSS or guarantee visual visibility.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AriaHiddenPolicy {
+    /// Preserve the default behavior and omit the marked subtree.
+    #[default]
+    ExcludeSubtree,
+    /// Include text from the marked subtree, subject to every other extraction guard.
+    IncludeSubtree,
+}
+
+/// Controls literal text extraction beneath ordinary form elements.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FormContentPolicy {
+    /// Preserve default form exclusion and the existing ASP.NET form exception.
+    #[default]
+    ExcludeOrdinaryFormText,
+    /// Include ordinary form text while keeping controls and payloads excluded.
+    IncludeNonControlText,
+}
+
+/// Options for HTML-to-Markdown extraction.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ExtractionOptions {
+    /// Handling for content marked `aria-hidden="true"`.
+    pub aria_hidden: AriaHiddenPolicy,
+    /// Handling for literal text within ordinary form elements.
+    pub form_content: FormContentPolicy,
+}
+
 #[derive(Debug, Clone)]
 pub struct Block {
     pub md: String,
@@ -34,7 +82,7 @@ pub fn insert_with<K: hashtrinity::Coord + Eq, V>(
     m.insert_with(k, v, f);
 }
 
-/// Chrome subtrees dropped wholesale — never content.
+/// Subtrees excluded by extraction policy; some can contain useful content.
 /// Uses a tag stack so mismatched closing tags (e.g. `</header>` inside `<nav>`) cannot
 /// prematurely exit drop containment and leak script/nav markup into extracted content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,25 +163,45 @@ struct Walk {
     blocks: Vec<Block>,
     cur: String, // current inline buffer (the only per-block alloc beyond output)
     cur_links: Vec<String>,
-    prefix: String,             // pending block prefix (#, -, > …)
-    drop_stack: Vec<DropTag>,   // containment stack: cannot be fooled by mismatched closing tags
-    hidden_stack: Vec<Vec<u8>>, // tag stack for display:none, visibility:hidden, aria-hidden
-    pre_depth: i32,             // inside <pre> (verbatim)
+    prefix: String, // pending block prefix (#, -, > …)
+    containment: Containment,
+    heading_depth: usize,
+    pre_depth: i32, // inside <pre> (verbatim)
     list_depth: usize,
     blockquote_depth: usize,
     ordered: Vec<bool>,
     emph: Vec<u8>, // emphasis stack: 1 = *, 2 = **
     href_stack: Vec<String>,
+    tables: Vec<table::Table>,
+    adjacent_span: bool,
     sp: bool, // last char was space (inline whitespace collapse)
 }
 
 impl Walk {
     #[inline]
     fn is_dropping(&self) -> bool {
-        !self.drop_stack.is_empty() || !self.hidden_stack.is_empty()
+        self.containment.is_dropping()
+    }
+
+    fn block_boundary(&mut self) {
+        if !self.href_stack.is_empty() || !self.emph.is_empty() {
+            if !self.cur.is_empty()
+                && !self.cur.ends_with(char::is_whitespace)
+                && !self.cur.ends_with('[')
+                && !self.cur.ends_with('*')
+            {
+                self.cur.push(' ');
+            }
+            self.sp = true;
+            return;
+        }
+        self.flush();
     }
 
     fn flush(&mut self) {
+        if self.table_flush() {
+            return;
+        }
         let body = self.cur.trim();
         if !body.is_empty() {
             let md = if self.prefix.is_empty() {
@@ -160,6 +228,12 @@ impl Walk {
     }
     #[inline]
     fn push_text(&mut self, s: &str, verbatim: bool) {
+        if !s.is_empty() {
+            self.adjacent_span = false;
+        }
+        if self.table_text(s, verbatim) {
+            return;
+        }
         if verbatim {
             self.cur.push_str(s);
             return;
@@ -187,6 +261,10 @@ enum HydrationKind {
     RemixContext,
     AngularState,
     JsonLd,
+    #[cfg(feature = "native")]
+    PageContentHtml,
+    #[cfg(feature = "native")]
+    StructuredHtml,
 }
 
 #[derive(Debug, Clone)]
@@ -195,10 +273,51 @@ struct HydrationPayload {
     json: String,
 }
 
+// Admit only the marked page schema. A title validates the shape; it is not
+// emitted as fallback content. HTML is rendered with normal exclusion policy.
 #[cfg(feature = "native")]
-fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk) {
+fn page_content_html(value: &serde_json::Value) -> Option<&str> {
+    let map = value.as_object()?;
+    if !map.keys().all(|key| {
+        matches!(
+            key.as_str(),
+            "title" | "content" | "noTitleDisplay" | "hideBreadcrumbs"
+        )
+    }) || ["noTitleDisplay", "hideBreadcrumbs"]
+        .iter()
+        .any(|key| map.get(*key).is_some_and(|value| !value.is_boolean()))
+    {
+        return None;
+    }
+    if map.get("title")?.as_str()?.trim().is_empty() {
+        return None;
+    }
+    let content = map.get("content")?.as_str()?;
+    content
+        .as_bytes()
+        .windows(2)
+        .any(|pair| pair[0] == b'<' && pair[1].is_ascii_alphabetic())
+        .then_some(content)
+}
+
+#[cfg(feature = "native")]
+fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk, base: &str) {
     for h in hydrations {
         match h.kind {
+            HydrationKind::StructuredHtml => {
+                w.flush();
+                w.prefix.clear();
+                w.blocks.extend(scan_blocks(&h.json, base, false));
+            }
+            HydrationKind::PageContentHtml => {
+                if let Ok(value) = serde_json::from_str::<serde_json::Value>(&h.json) {
+                    if let Some(content) = page_content_html(&value) {
+                        w.flush();
+                        w.prefix.clear();
+                        w.blocks.extend(scan_blocks(content, base, false));
+                    }
+                }
+            }
             HydrationKind::JsonLd => {
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(&h.json) {
                     if let Some(headline) = val
@@ -206,30 +325,21 @@ fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk) {
                         .or_else(|| val.get("name"))
                         .and_then(serde_json::Value::as_str)
                     {
-                        w.flush();
-                        w.prefix = "# ".to_string();
-                        w.push_text(headline, false);
-                        w.flush();
+                        if !has_visible_heading(&w.blocks, headline) {
+                            append_hydrated(w, headline, Some("# "));
+                        }
                     }
                     if let Some(desc) = val.get("description").and_then(serde_json::Value::as_str) {
-                        w.flush();
-                        w.push_text(desc, false);
-                        w.flush();
+                        append_hydrated(w, desc, None);
                     }
                     if let Some(body) = val.get("articleBody").and_then(serde_json::Value::as_str) {
-                        w.flush();
-                        w.push_text(body, false);
-                        w.flush();
+                        append_hydrated(w, body, None);
                     }
                 }
             }
             HydrationKind::NextData => {
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(&h.json) {
-                    let props = val
-                        .get("props")
-                        .and_then(|p| p.get("pageProps"))
-                        .unwrap_or(&val);
-                    extract_json_content_recursively(props, w, 0);
+                    extract_next_data_page(&val, w);
                 }
             }
             HydrationKind::SvelteKit => {
@@ -258,6 +368,7 @@ fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk) {
                                                     w.prefix = "# ".to_string();
                                                     w.push_text(s, false);
                                                     w.flush();
+                                                    w.prefix.clear();
                                                 }
                                             }
                                         }
@@ -294,13 +405,8 @@ fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk) {
                 extract_rsc_stream_content(&h.json, w);
             }
             HydrationKind::RemixContext => {
-                if let Some(pos) = h.json.find('{') {
-                    if let Some(end_pos) = h.json.rfind('}') {
-                        let json_part = &h.json[pos..=end_pos];
-                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_part) {
-                            extract_json_content_recursively(&val, w, 0);
-                        }
-                    }
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&h.json) {
+                    extract_json_content_recursively(&val, w, 0);
                 }
             }
             HydrationKind::AngularState => {
@@ -312,80 +418,102 @@ fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk) {
     }
 }
 
-fn extract_rsc_stream_content(script: &str, w: &mut Walk) {
-    let mut search_from = 0;
-    while let Some(push_idx) = script[search_from..].find("push([") {
-        let abs_push = search_from + push_idx + "push([".len();
-        if let Some(comma_idx) = script[abs_push..].find(',') {
-            let chunk_start = abs_push + comma_idx + 1;
-            if let Some(q_start_rel) = script[chunk_start..].find('"') {
-                let s_start = chunk_start + q_start_rel + 1;
-                let bytes = script.as_bytes();
-                let mut s_end = s_start;
-                let mut escaped = false;
-                while s_end < bytes.len() {
-                    if escaped {
-                        escaped = false;
-                    } else if bytes[s_end] == b'\\' {
-                        escaped = true;
-                    } else if bytes[s_end] == b'"' {
-                        break;
-                    }
-                    s_end += 1;
-                }
-                if s_end < bytes.len() {
-                    let raw_chunk = &script[s_start..s_end];
-                    let unescaped = unescape_json_string(raw_chunk);
-                    let json_payload =
-                        if let Some(bracket_idx) = unescaped.find(|c| c == '[' || c == '{') {
-                            &unescaped[bracket_idx..]
-                        } else {
-                            &unescaped
-                        };
-                    #[cfg(feature = "native")]
-                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_payload) {
-                        extract_json_content_recursively(&val, w, 0);
-                    }
-                    search_from = s_end + 1;
-                    continue;
-                }
-            }
+fn has_visible_heading(blocks: &[Block], text: &str) -> bool {
+    blocks.iter().any(|block| {
+        let line = block.md.trim();
+        line.starts_with('#')
+            && line
+                .trim_start_matches('#')
+                .split_whitespace()
+                .eq(text.split_whitespace())
+    })
+}
+
+fn append_hydrated(w: &mut Walk, text: &str, prefix: Option<&str>) {
+    w.flush();
+    if let Some(prefix) = prefix {
+        w.prefix = prefix.to_string();
+    }
+    w.push_text(text, false);
+    w.flush();
+    w.prefix.clear();
+}
+
+#[cfg(feature = "native")]
+fn extract_next_data_page(value: &serde_json::Value, w: &mut Walk) {
+    let page = value
+        .get("props")
+        .and_then(|props| props.get("pageProps"))
+        .unwrap_or(value);
+    let Some(page) = page.as_object() else {
+        return;
+    };
+    append_next_data_fields(
+        page,
+        &["title", "headline", "name", "heading"],
+        w,
+        Some("# "),
+    );
+    append_next_data_fields(
+        page,
+        &[
+            "content",
+            "articleBody",
+            "body",
+            "markdown",
+            "description",
+            "text",
+        ],
+        w,
+        None,
+    );
+    if let Some(sections) = page.get("sections").and_then(serde_json::Value::as_array) {
+        for section in sections {
+            let Some(section) = section.as_object() else {
+                continue;
+            };
+            append_next_data_fields(section, &["heading"], w, Some("## "));
+            append_next_data_fields(section, &["text"], w, None);
         }
-        search_from = abs_push;
     }
 }
 
-fn unescape_json_string(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            if let Some(next) = chars.next() {
-                match next {
-                    '"' => out.push('"'),
-                    '\\' => out.push('\\'),
-                    'n' => out.push('\n'),
-                    'r' => out.push('\r'),
-                    't' => out.push('\t'),
-                    'u' => {
-                        let hex: String = chars.by_ref().take(4).collect();
-                        if let Ok(code) = u32::from_str_radix(&hex, 16) {
-                            if let Some(ch) = char::from_u32(code) {
-                                out.push(ch);
-                            }
-                        }
-                    }
-                    other => {
-                        out.push('\\');
-                        out.push(other);
-                    }
-                }
+#[cfg(feature = "native")]
+fn append_next_data_fields(
+    value: &serde_json::Map<String, serde_json::Value>,
+    keys: &[&str],
+    w: &mut Walk,
+    prefix: Option<&str>,
+) {
+    let mut seen = Vec::new();
+    for key in keys {
+        if let Some(text) = value
+            .get(*key)
+            .and_then(serde_json::Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+        {
+            if !seen.contains(&text) {
+                seen.push(text);
+                append_hydrated(w, text, prefix);
             }
-        } else {
-            out.push(c);
         }
     }
-    out
+}
+
+fn extract_rsc_stream_content(script: &str, w: &mut Walk) {
+    #[cfg(feature = "native")]
+    if let Some(chunks) = script_authority::rsc_chunks(script) {
+        for chunk in chunks {
+            let Some(payload) = script_authority::rsc_json_record(&chunk) else {
+                continue;
+            };
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(payload) {
+                extract_json_content_recursively(&val, w, 0);
+            }
+        }
+    }
+    #[cfg(not(feature = "native"))]
+    let _ = (script, w);
 }
 
 #[cfg(feature = "native")]
@@ -402,6 +530,7 @@ fn extract_json_content_recursively(val: &serde_json::Value, w: &mut Walk, depth
                         w.prefix = "# ".to_string();
                         w.push_text(s, false);
                         w.flush();
+                        w.prefix.clear();
                     }
                 }
             }
@@ -451,8 +580,34 @@ fn extract_json_content_recursively(val: &serde_json::Value, w: &mut Walk, depth
 }
 
 #[cfg(not(feature = "native"))]
-fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk) {
+fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk, _base: &str) {
     for h in hydrations {
+        if h.kind == HydrationKind::NextData {
+            if let Some(page) = next_data_fallback::flat_page(&h.json) {
+                let mut headings = Vec::new();
+                for key in ["title", "headline", "name", "heading"] {
+                    if let Some(text) = extract_simple_json_field(page, key) {
+                        if !headings.contains(&text) {
+                            headings.push(text.clone());
+                            append_hydrated(w, &text, Some("# "));
+                        }
+                    }
+                }
+                for key in [
+                    "content",
+                    "articleBody",
+                    "body",
+                    "markdown",
+                    "description",
+                    "text",
+                ] {
+                    if let Some(text) = extract_simple_json_field(page, key) {
+                        append_hydrated(w, &text, None);
+                    }
+                }
+            }
+            continue;
+        }
         if let Some(headline) = extract_simple_json_field(&h.json, "headline")
             .or_else(|| extract_simple_json_field(&h.json, "title"))
         {
@@ -460,6 +615,7 @@ fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk) {
             w.prefix = "# ".to_string();
             w.push_text(&headline, false);
             w.flush();
+            w.prefix.clear();
         }
         if let Some(body) = extract_simple_json_field(&h.json, "articleBody")
             .or_else(|| extract_simple_json_field(&h.json, "content"))
@@ -482,8 +638,53 @@ fn extract_simple_json_field(json: &str, field: &str) -> Option<String> {
     Some(rem[start..end].replace("\\n", "\n").replace("\\\"", "\""))
 }
 
-/// **The one pass.** Walk the bytes; tags are byte-slices (no allocation); emit markdown blocks.
+/// Tokenise HTML into Markdown blocks after scanning its declared base URL.
+/// Tag tokens borrow the input; ancestor tracking and output buffers may allocate.
 pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
+    to_blocks_with_options(html, base, &ExtractionOptions::default())
+}
+
+/// Tokenise HTML into Markdown blocks using explicit extraction policy.
+///
+/// `IncludeSubtree` bypasses only the ARIA-hidden text exclusion. `IncludeNonControlText`
+/// admits literal text in ordinary forms while leaving controls, hydration, and all
+/// other hidden-state, structural, and chrome guards active.
+pub fn to_blocks_with_options(html: &str, base: &str, options: &ExtractionOptions) -> Vec<Block> {
+    let effective_base = scan::effective_base(html, base);
+    scan_blocks_for_page(
+        html,
+        &effective_base,
+        base,
+        true,
+        options.aria_hidden,
+        options.form_content,
+    )
+}
+
+// The caller supplies the effective document base. Disabling hydration keeps
+// decoded page fragments on one scanner pass, without recursive script recovery.
+fn scan_blocks(html: &str, base: &str, allow_hydration: bool) -> Vec<Block> {
+    scan_blocks_for_page(
+        html,
+        base,
+        base,
+        allow_hydration,
+        AriaHiddenPolicy::ExcludeSubtree,
+        FormContentPolicy::ExcludeOrdinaryFormText,
+    )
+}
+
+// A declared HTML base resolves links; it cannot authorise another page's state.
+fn scan_blocks_for_page(
+    html: &str,
+    base: &str,
+    original_url: &str,
+    allow_hydration: bool,
+    aria_hidden_policy: AriaHiddenPolicy,
+    form_content_policy: FormContentPolicy,
+) -> Vec<Block> {
+    #[cfg(not(feature = "native"))]
+    let _ = original_url;
     let b = html.as_bytes();
     let n = b.len();
     let mut i = 0;
@@ -493,14 +694,16 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
         cur: String::new(),
         cur_links: Vec::new(),
         prefix: String::new(),
-        drop_stack: Vec::new(),
-        hidden_stack: Vec::new(),
+        containment: Containment::new(aria_hidden_policy, form_content_policy),
+        heading_depth: 0,
         pre_depth: 0,
         list_depth: 0,
         blockquote_depth: 0,
         ordered: Vec::new(),
         emph: Vec::new(),
         href_stack: Vec::new(),
+        tables: Vec::new(),
+        adjacent_span: false,
         sp: true,
     };
 
@@ -517,20 +720,25 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
             }
             let close = i + 1 < n && b[i + 1] == b'/';
             let start = i + if close { 2 } else { 1 };
+            if !b.get(start).is_some_and(u8::is_ascii_alphabetic) {
+                if !w.containment.is_dropping() {
+                    w.push_text("<", w.pre_depth > 0);
+                }
+                i += 1;
+                continue;
+            }
             // tag name
             let mut j = start;
-            while j < n && !matches!(b[j], b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/') {
+            while j < n && !b[j].is_ascii_whitespace() && !matches!(b[j], b'>' | b'/') {
                 j += 1;
             }
             let tag = &b[start..j.min(n)];
-            // find the end of the tag
-            let mut k = j;
-            while k < n && b[k] != b'>' {
-                k += 1;
-            }
-            if k >= n {
-                break;
-            }
+            let normalised = tag
+                .iter()
+                .any(u8::is_ascii_uppercase)
+                .then(|| tag.to_ascii_lowercase());
+            let tag = normalised.as_deref().unwrap_or(tag);
+            let Some(k) = tag_end(b, j) else { break };
             let attr_region = &b[j..k]; // raw attrs (sliced, not parsed unless needed)
             let self_close = k > start && b[k - 1] == b'/';
             i = k + 1;
@@ -539,23 +747,61 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
                 handle_close(&mut w, tag);
             } else {
                 // raw-text: skip script/style content verbatim
-                if (eqi(tag, b"script") || eqi(tag, b"style")) && !self_close {
+                if eqi(tag, b"script") || eqi(tag, b"style") {
                     let end = if eqi(tag, b"script") {
                         b"</script" as &[u8]
                     } else {
                         b"</style"
                     };
-                    let end_pos = find_ci(b, i, end).map_or(n, |e| e);
-                    if eqi(tag, b"script") {
+                    let end_pos = rawtext_end(b, i, end).unwrap_or(n);
+                    if eqi(tag, b"script")
+                        && allow_hydration
+                        && w.containment.allows_hydration()
+                        && !is_hidden_element(attr_region)
+                    {
                         let id = attr_val(attr_region, b"id");
                         let typ = attr_val(attr_region, b"type");
                         let has_svelte = has_attr_name(attr_region, b"data-sveltekit-fetched")
                             || has_attr_name(attr_region, b"data-sveltekit-hydrate");
 
                         let raw_slice = &b[i..end_pos];
-                        let is_rsc = find_ci(raw_slice, 0, b"self.__next_f.push").is_some()
-                            || find_ci(raw_slice, 0, b"__next_f.push").is_some();
-                        let is_remix = find_ci(raw_slice, 0, b"__remixContext").is_some();
+                        let photo_channel = typ.eq_ignore_ascii_case("application/json")
+                            && has_attr_name(attr_region, b"data-sjs");
+                        #[cfg(feature = "native")]
+                        if let Ok(script) = std::str::from_utf8(raw_slice) {
+                            if !has_attr_name(attr_region, b"src")
+                                && (typ.is_empty()
+                                    || ["text/javascript", "application/javascript", "module"]
+                                        .iter()
+                                        .any(|mime| typ.eq_ignore_ascii_case(mime))
+                                    || photo_channel)
+                            {
+                                let decoded = if photo_channel {
+                                    photo::page_html(script, original_url)
+                                } else {
+                                    cms::page_html(script)
+                                        .or_else(|| booking::page_html(script, original_url))
+                                        .or_else(|| video::description_html(script, original_url))
+                                };
+                                if let Some(html) = decoded {
+                                    hydrations.push(HydrationPayload {
+                                        kind: HydrationKind::StructuredHtml,
+                                        json: html,
+                                    });
+                                }
+                            }
+                        }
+                        if photo_channel {
+                            i = end_pos;
+                            continue;
+                        }
+                        let is_rsc = std::str::from_utf8(raw_slice)
+                            .ok()
+                            .is_some_and(script_authority::is_rsc_script);
+                        let remix_json = std::str::from_utf8(raw_slice)
+                            .ok()
+                            .and_then(script_authority::remix_assignment_json);
+                        let is_remix = remix_json.is_some();
                         let is_angular = id.eq_ignore_ascii_case("serverApp-state")
                             || id.eq_ignore_ascii_case("app-state")
                             || id.ends_with("-state");
@@ -575,22 +821,44 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
                         } else if is_angular {
                             Some(HydrationKind::AngularState)
                         } else {
-                            None
+                            #[cfg(feature = "native")]
+                            {
+                                if id == "data" && typ.eq_ignore_ascii_case("application/json") {
+                                    Some(HydrationKind::PageContentHtml)
+                                } else {
+                                    None
+                                }
+                            }
+                            #[cfg(not(feature = "native"))]
+                            {
+                                None
+                            }
                         };
 
                         if let Some(kind) = kind {
                             if let Ok(raw_json) = std::str::from_utf8(raw_slice) {
-                                hydrations.push(HydrationPayload {
-                                    kind,
-                                    json: raw_json.trim().to_string(),
-                                });
+                                let json = if kind == HydrationKind::RemixContext {
+                                    remix_json.map(str::to_owned)
+                                } else {
+                                    Some(raw_json.trim().to_string())
+                                };
+                                if let Some(json) = json {
+                                    hydrations.push(HydrationPayload { kind, json });
+                                }
                             }
                         }
                     }
                     i = end_pos;
                     continue;
                 }
-                handle_open(&mut w, tag, attr_region, base, self_close);
+                handle_open(
+                    &mut w,
+                    tag,
+                    attr_region,
+                    base,
+                    self_close,
+                    aria_hidden_policy,
+                );
             }
         } else {
             let s = i;
@@ -604,6 +872,9 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
             }
         }
     }
+    while !w.tables.is_empty() {
+        w.finish_table();
+    }
     w.flush();
     let word_count: usize = w
         .blocks
@@ -611,346 +882,9 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
         .map(|b| b.md.split_whitespace().count())
         .sum();
     if (w.blocks.is_empty() || word_count < 50) && !hydrations.is_empty() {
-        unpack_hydration_to_blocks(&hydrations, &mut w);
+        unpack_hydration_to_blocks(&hydrations, &mut w, base);
     }
     w.blocks
-}
-
-fn has_attr_name(attrs: &[u8], key: &[u8]) -> bool {
-    let n = attrs.len();
-    let mut i = 0;
-    while i < n {
-        while i < n && attrs[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        let ks = i;
-        while i < n
-            && attrs[i] != b'='
-            && !attrs[i].is_ascii_whitespace()
-            && attrs[i] != b'/'
-            && attrs[i] != b'>'
-        {
-            i += 1;
-        }
-        let k = &attrs[ks..i];
-        if !k.is_empty() && eqi(k, key) {
-            return true;
-        }
-        while i < n && attrs[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i < n && attrs[i] == b'=' {
-            i += 1;
-            while i < n && attrs[i].is_ascii_whitespace() {
-                i += 1;
-            }
-            if i < n && (attrs[i] == b'"' || attrs[i] == b'\'') {
-                let q = attrs[i];
-                i += 1;
-                while i < n && attrs[i] != q {
-                    i += 1;
-                }
-                if i < n {
-                    i += 1;
-                }
-            } else {
-                while i < n && !attrs[i].is_ascii_whitespace() && attrs[i] != b'>' {
-                    i += 1;
-                }
-            }
-        } else if i == ks {
-            i += 1;
-        }
-    }
-    false
-}
-
-fn is_hidden_element(attrs: &[u8]) -> bool {
-    if attrs.is_empty() {
-        return false;
-    }
-    if has_attr_name(attrs, b"hidden") {
-        return true;
-    }
-    let aria_hidden = attr_val(attrs, b"aria-hidden");
-    if aria_hidden.eq_ignore_ascii_case("true") {
-        return true;
-    }
-    let typ = attr_val(attrs, b"type");
-    if typ.eq_ignore_ascii_case("hidden") {
-        return true;
-    }
-    let id = attr_val(attrs, b"id");
-    if id.eq_ignore_ascii_case("wm-ipp-base")
-        || id.eq_ignore_ascii_case("wm-ipp")
-        || id.eq_ignore_ascii_case("donations")
-        || id.eq_ignore_ascii_case("wayback-toolbar")
-        || id.eq_ignore_ascii_case("__VIEWSTATE")
-        || id.eq_ignore_ascii_case("__EVENTVALIDATION")
-    {
-        return true;
-    }
-    let class = attr_val(attrs, b"class");
-    let c = class.to_ascii_lowercase();
-    if c.contains("wm-ipp")
-        || c.contains("wb-autocomplete-suggestions")
-        || c.contains("advert")
-        || c.contains("ad-banner")
-        || c.contains("cookie-banner")
-        || c.contains("cookie-consent")
-    {
-        return true;
-    }
-    let style = attr_val(attrs, b"style");
-    if !style.is_empty() {
-        let clean: String = style
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect::<String>()
-            .to_ascii_lowercase();
-        if clean.contains("display:none")
-            || clean.contains("visibility:hidden")
-            || clean.contains("font-size:0px")
-            || clean.contains("font-size:0pt")
-            || clean.contains("font-size:0;")
-            || clean.ends_with("font-size:0")
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn is_aspnet_form(attrs: &[u8]) -> bool {
-    let id = attr_val(attrs, b"id");
-    if id.eq_ignore_ascii_case("aspnetForm")
-        || id.eq_ignore_ascii_case("form1")
-        || id.eq_ignore_ascii_case("aspnet_form")
-    {
-        return true;
-    }
-    let name = attr_val(attrs, b"name");
-    if name.eq_ignore_ascii_case("aspnetForm")
-        || name.eq_ignore_ascii_case("form1")
-        || name.eq_ignore_ascii_case("aspnet_form")
-    {
-        return true;
-    }
-    if has_attr_name(attrs, b"runat") {
-        return true;
-    }
-    let action = attr_val(attrs, b"action");
-    if action.ends_with(".aspx") || action.contains(".aspx?") {
-        return true;
-    }
-    false
-}
-
-#[inline]
-fn is_void_tag(tag: &[u8]) -> bool {
-    eqi(tag, b"area")
-        || eqi(tag, b"base")
-        || eqi(tag, b"br")
-        || eqi(tag, b"col")
-        || eqi(tag, b"embed")
-        || eqi(tag, b"hr")
-        || eqi(tag, b"img")
-        || eqi(tag, b"input")
-        || eqi(tag, b"link")
-        || eqi(tag, b"meta")
-        || eqi(tag, b"param")
-        || eqi(tag, b"source")
-        || eqi(tag, b"track")
-        || eqi(tag, b"wbr")
-}
-
-fn handle_open(w: &mut Walk, tag: &[u8], attrs: &[u8], base: &str, self_close: bool) {
-    if eqi(tag, b"form") && is_aspnet_form(attrs) {
-        w.flush();
-        w.prefix.clear();
-        return;
-    }
-    if let Some(drop_tag) = DropTag::from_tag(tag) {
-        if !self_close {
-            w.drop_stack.push(drop_tag);
-        }
-        return;
-    }
-    if eqi(tag, b"noframes") {
-        if !self_close {
-            w.hidden_stack.push(tag.to_ascii_lowercase());
-        }
-        return;
-    }
-    if is_hidden_element(attrs) {
-        if !self_close && !is_void_tag(tag) {
-            w.hidden_stack.push(tag.to_ascii_lowercase());
-        }
-        return;
-    }
-    if w.is_dropping() {
-        return;
-    }
-    if let Some(lvl) = heading_level(tag) {
-        w.flush();
-        w.prefix = format!("{} ", "#".repeat(lvl as usize));
-        return;
-    }
-    match tag {
-        b"p" | b"div" | b"section" | b"article" | b"main" | b"dd" | b"dt" | b"figcaption" => {
-            w.flush();
-            w.prefix.clear();
-        }
-        b"blockquote" => {
-            w.flush();
-            w.prefix.clear();
-            w.blockquote_depth += 1;
-        }
-        b"ul" => {
-            w.ordered.push(false);
-            w.list_depth += 1;
-        }
-        b"ol" => {
-            w.ordered.push(true);
-            w.list_depth += 1;
-        }
-        b"li" => {
-            w.flush();
-            let ind = "  ".repeat(w.list_depth.saturating_sub(1));
-            let mark = if *w.ordered.last().unwrap_or(&false) {
-                "1. "
-            } else {
-                "- "
-            };
-            w.prefix = format!("{ind}{mark}");
-        }
-        b"pre" => {
-            w.flush();
-            w.pre_depth += 1;
-            w.cur.push_str("```\n");
-        }
-        b"code" if w.pre_depth == 0 => w.cur.push('`'),
-        b"code" if w.cur.starts_with("```\n") => {
-            let class = attr_val(attrs, b"class");
-            if let Some(lang) = class.split_ascii_whitespace().find_map(|c| {
-                c.strip_prefix("language-")
-                    .or_else(|| c.strip_prefix("lang-"))
-                    .filter(|s| !s.is_empty() && !s.contains('`'))
-            }) {
-                w.cur.insert_str(3, lang);
-            }
-        }
-        b"a" => {
-            let href = attr_val(attrs, b"href");
-            w.cur.push('[');
-            w.href_stack.push(resolve(base, &href));
-            w.sp = false;
-        }
-        b"img" => {
-            let src = attr_val(attrs, b"src");
-            if !src.is_empty() {
-                let alt = attr_val(attrs, b"alt");
-                let is_spacer = alt.is_empty()
-                    && (src.contains("spacer")
-                        || src.contains("pixel")
-                        || src.contains("blank.gif")
-                        || attr_val(attrs, b"width") == "1");
-                if !is_spacer {
-                    w.cur
-                        .push_str(&format!("![{alt}]({})", resolve(base, &src)));
-                    w.sp = false;
-                }
-            }
-        }
-        b"strong" | b"b" => {
-            w.cur.push_str("**");
-            w.emph.push(2);
-            w.sp = false;
-        }
-        b"em" | b"i" => {
-            w.cur.push('*');
-            w.emph.push(1);
-            w.sp = false;
-        }
-        b"br" => {
-            w.cur.push_str("  \n");
-            w.sp = true;
-        }
-        b"hr" => {
-            w.flush();
-            w.cur.push_str("---");
-            w.flush();
-        }
-        b"tr" => {
-            w.flush();
-            w.prefix.clear();
-            w.cur.push_str("| ");
-            w.sp = true;
-        }
-        b"td" | b"th" => {
-            w.cur.push_str(" | ");
-            w.sp = true;
-        }
-        _ => {}
-    }
-}
-
-fn handle_close(w: &mut Walk, tag: &[u8]) {
-    if let Some(drop_tag) = DropTag::from_tag(tag) {
-        if let Some(pos) = w.drop_stack.iter().rposition(|&t| t == drop_tag) {
-            w.drop_stack.truncate(pos);
-        }
-        return;
-    }
-    if let Some(pos) = w.hidden_stack.iter().rposition(|t| eqi(t, tag)) {
-        w.hidden_stack.truncate(pos);
-        return;
-    }
-    if w.is_dropping() {
-        return;
-    }
-    if heading_level(tag).is_some() {
-        w.flush();
-        w.prefix.clear();
-        return;
-    }
-    match tag {
-        b"blockquote" => {
-            w.flush();
-            w.prefix.clear();
-            w.blockquote_depth = w.blockquote_depth.saturating_sub(1);
-        }
-        b"p" | b"div" | b"section" | b"article" | b"main" | b"li" | b"dd" | b"dt"
-        | b"figcaption" | b"tr" | b"form" => {
-            w.flush();
-            w.prefix.clear();
-        }
-        b"ul" | b"ol" => {
-            w.ordered.pop();
-            w.list_depth = w.list_depth.saturating_sub(1);
-        }
-        b"pre" => {
-            w.cur.push_str("\n```");
-            w.pre_depth = (w.pre_depth - 1).max(0);
-            w.flush();
-        }
-        b"code" if w.pre_depth == 0 => w.cur.push('`'),
-        b"a" => {
-            let href = w.href_stack.pop().unwrap_or_default();
-            w.cur.push_str(&format!("]({href})"));
-            if !href.is_empty() {
-                w.cur_links.push(href);
-            }
-            w.sp = false;
-        }
-        b"strong" | b"b" | b"em" | b"i" => {
-            if let Some(m) = w.emph.pop() {
-                w.cur.push_str(if m == 2 { "**" } else { "*" });
-            }
-            w.sp = false;
-        }
-        _ => {}
-    }
 }
 
 // ── byte helpers (no allocation) ──
@@ -969,13 +903,6 @@ fn find(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
         .position(|w| w == pat)
         .map(|p| p + from)
 }
-fn find_ci(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
-    b[from..]
-        .windows(pat.len())
-        .position(|w| w.eq_ignore_ascii_case(pat))
-        .map(|p| p + from)
-}
-
 /// Extract one attribute value from the raw attr region (only for `a`/`img` — lazy, no full parse).
 fn attr_val(attrs: &[u8], key: &[u8]) -> String {
     let n = attrs.len();
@@ -1029,7 +956,7 @@ const PHI: u64 = 0x9E37_79B9_7F4A_7C15;
 const NU: u64 = 0xD6E8_FEB8_6659_FD93;
 
 /// Two words to one, with odd-pair guard (a - b) from Apeiron algebra (`apeiron::fold::mix2`).
-/// Widening 128-bit product folded into 64 bits with no zero-fiber cancellation.
+/// Widening product compressed to 64 bits; collisions remain possible.
 #[inline]
 pub const fn mix2(a: u64, b: u64) -> u64 {
     let w = (a as u128).wrapping_mul(b as u128);
@@ -1056,20 +983,44 @@ fn norm_sig(s: &str) -> u64 {
         }
     }
 
-    for c in s.chars() {
-        if c.is_whitespace() {
-            if !sp {
-                push_byte(b' ', &mut h, &mut word, &mut word_len);
-                sp = true;
-            }
-        } else {
-            let mut buf = [0u8; 4];
-            for lc in c.to_lowercase() {
-                for &b in lc.encode_utf8(&mut buf).as_bytes() {
-                    push_byte(b, &mut h, &mut word, &mut word_len);
+    if s.is_ascii() {
+        for &byte in s.as_bytes() {
+            // Match char::is_whitespace for the complete ASCII range,
+            // including vertical tab as well as HTML whitespace.
+            if byte == b' ' || matches!(byte, b'\t'..=b'\r') {
+                if !sp {
+                    push_byte(b' ', &mut h, &mut word, &mut word_len);
+                    sp = true;
                 }
+            } else {
+                push_byte(byte.to_ascii_lowercase(), &mut h, &mut word, &mut word_len);
+                sp = false;
             }
-            sp = false;
+        }
+    } else {
+        for c in s.chars() {
+            if c.is_whitespace() {
+                if !sp {
+                    push_byte(b' ', &mut h, &mut word, &mut word_len);
+                    sp = true;
+                }
+            } else if c.is_ascii() {
+                push_byte(
+                    c.to_ascii_lowercase() as u8,
+                    &mut h,
+                    &mut word,
+                    &mut word_len,
+                );
+                sp = false;
+            } else {
+                let mut buf = [0u8; 4];
+                for lc in c.to_lowercase() {
+                    for &b in lc.encode_utf8(&mut buf).as_bytes() {
+                        push_byte(b, &mut h, &mut word, &mut word_len);
+                    }
+                }
+                sp = false;
+            }
         }
     }
 
@@ -1138,44 +1089,9 @@ fn decode_entities(s: &str) -> String {
     out
 }
 
-/// Resolve a possibly-relative URL against a base.
+/// Join paths and query references; preserve fragments and explicit URI schemes.
 pub fn resolve(base: &str, href: &str) -> String {
-    let trimmed = href.trim();
-    if trimmed.is_empty() || trimmed.starts_with('#') {
-        return trimmed.to_string();
-    }
-    // Filter non-web and dangerous schemes so they never become relative HTTP paths
-    if trimmed.starts_with("javascript:")
-        || trimmed.starts_with("data:")
-        || trimmed.starts_with("blob:")
-        || trimmed.starts_with("vbscript:")
-        || trimmed.starts_with("file:")
-        || trimmed.starts_with("mailto:")
-        || trimmed.starts_with("tel:")
-    {
-        return trimmed.to_string();
-    }
-    if trimmed.starts_with("http://")
-        || trimmed.starts_with("https://")
-        || trimmed.starts_with("//")
-    {
-        return trimmed.to_string();
-    }
-    let scheme_end = base.find("://").map(|p| p + 3).unwrap_or(0);
-    let host_end = base[scheme_end..]
-        .find('/')
-        .map(|p| scheme_end + p)
-        .unwrap_or(base.len());
-    let origin = &base[..host_end];
-    if let Some(rest) = trimmed.strip_prefix('/') {
-        format!("{origin}/{rest}")
-    } else {
-        let dir_end = base
-            .rfind('/')
-            .filter(|&p| p > host_end)
-            .unwrap_or(base.len());
-        format!("{}/{trimmed}", &base[..dir_end])
-    }
+    scan::resolve_url(base, href)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1217,7 +1133,7 @@ impl Template {
 
 /// Render content blocks to markdown — boilerplate / content separation.
 /// Key-value map lookup and presence filtering drop recurring chrome blocks.
-/// Only unique content blocks pass through to the final output.
+/// Retained blocks preserve order; this function does not deduplicate them.
 pub fn render(
     blocks: &[Block],
     template: Option<&Template>,
@@ -1495,5 +1411,70 @@ mod tests {
         let (md, _, _) = render(&blocks, None, 1);
         assert!(md.contains("# Breaking Tech News"));
         assert!(md.contains("Full story details unpacked from structured metadata."));
+    }
+}
+
+#[cfg(test)]
+mod signature_review {
+    use super::norm_sig;
+
+    // Materialise the previous Unicode normalisation before an independent
+    // chunk fold. This checks exact signatures, not just retained prose.
+    fn reference(text: &str) -> u64 {
+        let mut bytes = Vec::new();
+        let mut space = true;
+        for character in text.chars() {
+            if character.is_whitespace() {
+                if !space {
+                    bytes.push(b' ');
+                    space = true;
+                }
+            } else {
+                bytes.extend(character.to_lowercase().collect::<String>().bytes());
+                space = false;
+            }
+        }
+        fn combine(a: u64, b: u64) -> u64 {
+            let product = u128::from(a) * u128::from(b);
+            (product as u64) ^ ((product >> 64) as u64) ^ a.wrapping_sub(b)
+        }
+        let mut hash: u64 = 0x9E37_79B9_7F4A_7C15;
+        for chunk in bytes.chunks(8) {
+            let mut word = [0u8; 8];
+            word[..chunk.len()].copy_from_slice(chunk);
+            hash = combine(
+                hash.wrapping_add(u64::from_le_bytes(word)),
+                0xD6E8_FEB8_6659_FD93,
+            );
+        }
+        combine(hash, 0x9E37_79B9_7F4A_7C15)
+    }
+
+    #[test]
+    fn all_ascii_signature_bytes_match_previous_reference() {
+        let text: String = (0u8..=127).map(char::from).collect();
+        assert_eq!(norm_sig(&text), reference(&text));
+        for size in 0..=25 {
+            let text = "AbCDefGhIjKLMnOpQrSTuvWXyz"[..size].to_string();
+            assert_eq!(norm_sig(&text), reference(&text), "size {size}");
+        }
+    }
+
+    #[test]
+    fn unicode_and_whitespace_signatures_match_previous_reference() {
+        for text in [
+            "",
+            " \t\n\r",
+            "  A B  ",
+            "A\u{b}B\u{c}C",
+            "ÄΣİẞ",
+            "A\u{a0}B\u{2003}C",
+            "世界 ABC 🌍",
+            "1234567Ä",
+            "12345678İ",
+            "ΣΣ σς",
+        ] {
+            assert_eq!(norm_sig(text), reference(text), "{text:?}");
+        }
     }
 }

@@ -7,6 +7,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${ROOT_DIR}"
 
+# Restore exact frozen artifacts before any gate consumes their descriptors.
+python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
+
 echo "=== [1/5] Formatting Gate (cargo fmt) ==="
 cargo fmt --all -- --check
 echo "PASS: Code formatting conforms to rustfmt."
@@ -17,10 +20,15 @@ echo "PASS: Zero clippy warnings across workspace."
 
 echo "=== [3/5] Test Suite Gate (cargo test) ==="
 cargo test --workspace --locked
+cargo test --manifest-path tools/corpus_review/Cargo.toml --locked --offline
+cargo check --locked --no-default-features
+cargo test --locked --no-default-features --lib
+cargo test --locked --no-default-features --test arithmetic_review --test parser_semantics_review --test empty_forms_review --test empty_hydration_review --test empty_cms_review --test empty_booking_review --test empty_video_review --test hydration_authority_review --test empty_photo_review --test inline_structure_review --test aria_policy_review --test form_content_policy_review --test hydration_scope_review --test tag_storage_review
 echo "PASS: All workspace test suites passed cleanly."
 
 echo "=== [4/5] Formal Verification Gate (Lean 4 proofs) ==="
 timeout 240 ./proof/regen.sh --check
+timeout 180 ./proof/regen_acquisition.sh --check
 timeout 180 python3 proof/audit.py
 echo "PASS: Regeneration matches and all audited model/proof roots have zero axioms."
 
@@ -82,5 +90,16 @@ else:
 EOF
 
 echo "========================================="
-echo "ALL FIVE VERIFICATION PILLARS SATISFIED."
+python3 tools/webfold/check_evidence.py
+python3 tools/webfold/check_dataset.py
+python3 tools/corpus_review/capture.py --verify-source benchmarks/review/repairs/recovery-native-trace/cut/corpus/manifest.json
+python3 tools/corpus_review/check_review.py --capture benchmarks/review/repairs/recovery-native-trace/cut/corpus/manifest.json --contracts benchmarks/review/corpus/contracts-v2.json --require-webfold-pass
+python3 tools/webfold/check_repair_ledger.py
+python3 tools/corpus_review/replay_repairs.py --verify benchmarks/review/repairs/recovery-native-trace/cut/live-replay/manifest.json
+python3 tools/corpus_review/check_repair_provenance.py --provenance benchmarks/review/repairs/recovery-native-trace/cut/provenance.json
+python3 tools/corpus_review/check_empty_cases.py --current benchmarks/review/repairs/recovery-native-trace/cut/live-replay/manifest.json
+python3 -m unittest discover -s tests -p test_recovery_cases.py
+python3 tools/corpus_review/check_recovery_cases.py --contracts benchmarks/review/repairs/recovery-native-trace/contracts.json --results benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/results.json
+python3 benchmarks/competitive/openserp/scripts/verify_perf_units.py
+echo "PASS: implemented verification checks completed; broader DoD obligations remain separately assessed."
 echo "========================================="

@@ -4,6 +4,15 @@ Evidence cut: 2026-09-15 Australia/Hobart. This is the first execution
 scorecard for the reviewed protocol. It separates quality, completion,
 performance and capability coverage; it does not average unlike tasks.
 
+## Reading this historical scorecard
+
+The rows below retain their 2026-09-15 execution scope. Current HTML conversion
+and proof results are in the [README](../../README.md). The OpenSERP report was
+corrected on 2026-09-30 from its retained 19-row timing records; see the
+[corrected report](openserp/REPORT.md). Current `src/cdp.rs` also implements
+Webfold-rendered screenshots, so the old unsupported screenshot probe is not
+a current capability claim.
+
 ## Measured rows
 
 | Track | Peer | Webfold result | Peer result | Status and boundary |
@@ -53,8 +62,8 @@ The target is not met by the current evidence. A strict all-front result would
 need every applicable peer row to pass its independent quality/completion gate
 and beat the predeclared performance interval while also reporting whole-stack
 memory and actual cost. The current Crawl4AI, Firecrawl and Steel rows show
-useful directional speed observations; OpenSERP exposes a real Webfold parser
-gap; and the full Maxun application plus full Firecrawl have not yet produced
+useful directional speed observations; OpenSERP has saved-fixture field parity but lacks the prescribed current timing gate;
+and the full Maxun application plus full Firecrawl have not yet produced
 matched runs. No blanket
 “Webfold beats everything” claim is justified.
 

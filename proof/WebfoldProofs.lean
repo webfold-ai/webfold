@@ -123,4 +123,58 @@ theorem ascii_lowercase_total (b : Std.U8) : ∃ value, to_lowercase_ascii b = o
       apply if_pos
       exact Nat.add_lt_add_right (Nat.lt_of_le_of_lt upper (by decide : 90 < 224)) 32
 
+/-- Every input tuple produces a concrete result in the source-shared ARIA policy kernel. -/
+theorem aria_policy_result_total
+    (explicit_hidden aria_hidden_true include_aria_hidden : Bool) :
+    ∃ suppressed,
+      aria_hidden_suppressed explicit_hidden aria_hidden_true include_aria_hidden = ok suppressed := by
+  refine ⟨explicit_hidden || (aria_hidden_true && !include_aria_hidden), ?_⟩
+  cases explicit_hidden <;> cases aria_hidden_true <;> cases include_aria_hidden <;> rfl
+
+/-- The default policy suppresses exactly explicit-hidden or ARIA-hidden input. -/
+theorem aria_policy_default_matches_explicit_or_aria
+    (explicit_hidden aria_hidden_true : Bool) :
+    aria_hidden_suppressed explicit_hidden aria_hidden_true false =
+      ok (explicit_hidden || aria_hidden_true) := by
+  cases explicit_hidden <;> cases aria_hidden_true <;> rfl
+
+/-- Explicit hidden state remains suppressing for every ARIA flag and policy. -/
+theorem aria_policy_explicit_hidden_always_suppressed
+    (aria_hidden_true include_aria_hidden : Bool) :
+    aria_hidden_suppressed true aria_hidden_true include_aria_hidden = ok true := by
+  cases aria_hidden_true <;> cases include_aria_hidden <;> rfl
+
+/-- Opting into ARIA-hidden text still returns the independent explicit-hidden flag. -/
+theorem aria_policy_include_returns_explicit_hidden
+    (explicit_hidden aria_hidden_true : Bool) :
+    aria_hidden_suppressed explicit_hidden aria_hidden_true true = ok explicit_hidden := by
+  cases explicit_hidden <;> cases aria_hidden_true <;> rfl
+
+/-- Concrete controls show both a recoverable ARIA-only case and a strict explicit-hidden case. -/
+theorem aria_policy_nonvacuous :
+    aria_hidden_suppressed false true false = ok true ∧
+    aria_hidden_suppressed false true true = ok false ∧
+    aria_hidden_suppressed true false true = ok true := by
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- Zero is also a left identity for the extracted wrapping counter kernel. -/
+theorem template_freq_add_zero_left (a : Std.U32) :
+    template_freq_add 0#u32 a = ok a :=
+  (template_freq_add_comm 0#u32 a).trans (template_freq_add_zero a)
+
+/-- Associativity when the natural sum fits u32; no rollover is assumed away silently. -/
+theorem template_freq_add_assoc_no_overflow (a b c : U32) (h : a.toNat + b.toNat + c.toNat < 2^32) :
+    (do let ab ← template_freq_add a b; template_freq_add ab c) =
+    (do let bc ← template_freq_add b c; template_freq_add a bc) := by
+ apply congrArg Result.ok
+ apply BitVec.eq_of_toNat_eq
+ change ((a.toNat + b.toNat) % 2^32 + c.toNat) % 2^32 =
+   (a.toNat + (b.toNat + c.toNat) % 2^32) % 2^32
+ have hab : a.toNat + b.toNat < 2^32 :=
+   Nat.lt_of_le_of_lt (Nat.le_add_right _ _) h
+ have hbc : b.toNat + c.toNat < 2^32 :=
+   Nat.lt_of_le_of_lt (Nat.le_add_left _ _) (by rw [← Nat.add_assoc]; exact h)
+ rw [mod_of_lt hab, mod_of_lt hbc]
+ exact congrArg (fun n => n % 2^32) (Nat.add_assoc _ _ _)
+
 end WebfoldProofs

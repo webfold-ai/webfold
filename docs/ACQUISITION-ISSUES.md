@@ -1,9 +1,17 @@
 # Webfold acquisition issue catalogue
 
-**Status:** open · **Owner:** @ctown · **Raised:** 2026-09-08
+> Historical requirements ledger, 2026-09-08. The original session artifacts
+> and two referenced specification paths are not included in this checkout.
+> Statements below are that session's reports and proposals, not current
+> verified capabilities. Current paths and acceptance gaps are in
+> [EXTRACTION-PIPELINE.md](EXTRACTION-PIPELINE.md) and
+> [ADVERSARIAL-REVIEW.md](ADVERSARIAL-REVIEW.md).
+
+
+**Status:** open · **Raised:** 2026-09-08
 **Evidence base:** WANDR / DRACO benchmark sessions 2026-09-06..08 (see
-`docs/plans/07-session12-parity-faces.md`). Every issue cites a measured failure
-from those runs. No issue is speculative.
+`docs/plans/07-session12-parity-faces.md`). The original author attributed these issues to those runs; the current
+review cannot independently reconstruct every observation from retained artifacts.
 **Conformance:** fixes SHALL conform to `docs/rust-implementation-spec.md`
 (hashtrinity faces, LOOP-EXEMPT discipline, REG-1 three-column gates) and slot
 into the component model in [`ARCHITECTURE.md`](../ARCHITECTURE.md).
@@ -134,7 +142,7 @@ escalations attributable to webfold's own pacing.
 
 ## WA-6 — Content-addressed fetch cache (I3)
 
-**Evidence.** The Eileen Gu Wikipedia page (104 KB) was fetched three times
+**Evidence.** A Wikipedia page (104 KB) was fetched three times
 across runs; every agent rerun re-paid network + rate-limit cost for identical
 URLs.
 
@@ -197,7 +205,7 @@ proxy.
 
 ## WA-10 — Scrape output controls (P4)
 
-**Evidence.** The Eileen Gu page returned 104 KB truncated by the tool layer;
+**Evidence.** The Wikipedia page returned 104 KB truncated by the tool layer;
 drivers hand-capped at 8–9 KB and risked losing deep-page sections (the World
 Cup tables sat far down the page).
 
@@ -220,7 +228,7 @@ truncation is visible to the caller.
 | 5 | WA-7 + WA-8 + WA-9 | bot-walls, geo integrity | rquest feature, proxy profiles |
 | 6 | **WA-4** | **WANDR real-task scoring on free backends** | proxy/egress profiles (residential pool or self-hosted exits) |
 
-WA-4 is the only issue blocking the published-comparable WANDR number; its
+The original plan prioritized WA-4 for the WANDR number; its
 inputs are the other issues (WA-7 fingerprints, WA-9 egress, WA-5 pacing) plus
 proxy profiles. Everything else is hardening that lowers its judge-visible
 failure rate.

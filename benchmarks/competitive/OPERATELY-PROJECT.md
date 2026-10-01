@@ -1,5 +1,7 @@
 # Operately project — created
 
+Historical 2026-09-15 ledger. Remote project state, external recordings and fixture conformance below have not been revalidated against the current checkout. Original scope and commands are retained; current findings are in [the adversarial review](../../docs/ADVERSARIAL-REVIEW.md).
+
 Remote project: `webfold-competitive-and-DYIWjPYAr6HHVKixx6VbSg`.
 Latest checkpoint document: `2026-09-15-E8yMEzGkuV8395eWqFsUPU` (Navigation semantics and bounded load checkpoint 2026-09-15).
 

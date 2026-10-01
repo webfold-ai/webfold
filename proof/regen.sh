@@ -17,7 +17,7 @@ trap 'rm -rf "$TMP"' EXIT
     --start-from crate::keep_content --start-from crate::is_drop_tag \
     --start-from crate::to_lowercase_ascii --start-from crate::is_safe_public_ipv4 \
     --start-from crate::mix2_guard_active --start-from crate::retry_step \
-    --start-from crate::must_escalate \
+    --start-from crate::must_escalate --start-from crate::aria_hidden_suppressed \
     -- --crate-type lib --crate-name webfold_math "$PROOF_DIR/extract_algebra.rs"
 "$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar "$TMP/webfold_math.llbc"
 python3 - "$TMP/WebfoldMath.lean" <<'PY'
@@ -31,7 +31,7 @@ raw = path.read_text()
 assert raw.count('public import Aeneas') == 1
 assert raw.count('open Aeneas Aeneas.Std Result ControlFlow Error') == 1
 body = raw.split('namespace webfold_math\n', 1)[1]
-expected = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate'.split())
+expected = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed'.split())
 assert set(re.findall(r'^def (\w+)', body, re.M)) == expected, 'Kernel surface changed; review required'
 assert not re.search(r'\b(sorry|axiom|opaque|unsafe|partial_fixpoint|noncomputable)\b|Result\.div', body), 'Unsupported extraction'
 adapted = raw.replace('public import Aeneas', 'public import Constructive').replace(

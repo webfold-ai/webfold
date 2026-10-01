@@ -14,6 +14,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Materialize byte-pinned review evidence
+        run: python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
+
+      - name: Checkout pinned comparator for the locked review adapter
+        run: |
+          git clone https://github.com/firecrawl/html-extractor /tmp/webfold-review-html-extractor
+          git -C /tmp/webfold-review-html-extractor checkout --detach 0a2b7432a20e356c2254f17e1b0acb2e79d88917
+          test -x /opt/google/chrome/chrome
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -30,10 +39,23 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
+      - name: Setup Nix
+        uses: cachix/install-nix-action@v31
+
       - name: Setup Lean 4 & Elan
         run: |
-          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.14.0
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.31.0
           echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Build pinned Charon and Aeneas
+        shell: bash
+        run: |
+          set -euo pipefail
+          aeneas_out="$(nix build --no-link --print-out-paths 'github:AeneasVerif/aeneas/557f7a15f3b75e18ddae224fc65db0807b70acdf#aeneas')"
+          echo "WEBFOLD_AENEAS=$aeneas_out/bin/aeneas" >> "$GITHUB_ENV"
+          echo "WEBFOLD_CHARON=$aeneas_out/bin/charon" >> "$GITHUB_ENV"
+          test "$("$aeneas_out/bin/aeneas" -version)" = "aeneas 557f7a15"
+          test "$("$aeneas_out/bin/charon" version)" = "0.1.270 (62585970fc75f61d83c7898ff8dfdd7edaa3c073)"
 
       - name: Pillar 1 & 5 - Format Check
         run: cargo fmt --all -- --check
@@ -42,16 +64,16 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Pillar 1, 2 & 5 - Workspace Tests
-        run: cargo test --workspace --locked
+        run: RUST_TEST_THREADS=1 cargo test --workspace --locked
 
-      - name: Pillar 3 - Formal Proofs (Lean 4)
+      - name: Pillar 3 - Formal Proofs (Lean 4, Charon, Aeneas)
         run: |
-          if command -v lake >/dev/null 2>&1; then
-            cd proof && lake build
-          fi
+          proof/regen.sh --check
+          cd proof && lake build
+          python3 audit.py
 
       - name: Pillar 4 - Negative Mutation Controls (Falsifiability)
-        run: ./tools/webfold/controls.sh
+        run: RUST_TEST_THREADS=1 LEAN_NUM_THREADS=1 ./tools/webfold/controls.sh
 
       - name: Pillar 5 - Structural Perimeter & Perimeter Bounds Audit
-        run: ./tools/webfold/check.sh
+        run: RUST_TEST_THREADS=1 LEAN_NUM_THREADS=1 ./tools/webfold/check.sh

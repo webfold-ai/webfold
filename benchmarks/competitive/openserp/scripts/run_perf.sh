@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Measure parser latency on the same fixtures the field-parity oracle replays.
+# Record CLI latency on the same fixtures the field-parity oracle replays.
 # Per-fixture: time `webfold serp <engine> <fixture> <base>` three times, write
 # JSONL. Per-engine: also run `go test -bench` against the openserp parser units
-# so the comparison is between webfold (Rust) and openserp (Go) on the same
-# fixture bytes.
+# as a separate measurement. CLI timing includes process startup and file I/O;
+# Go benchmark timing is in process. These boundaries do not establish a parser
+# speed ratio.
 set -euo pipefail
 
 root=/home/ctown/projects
@@ -42,25 +43,25 @@ for engine in "${engines[@]}"; do
     [ -f "$f" ] || continue
     name=$(basename "$f")
     bytes=$(stat -c%s "$f")
-    times_ms=""
+    times_secs=""
     for rep in 1 2 3; do
       start_ns=$(date +%s%N)
-      "$binary" serp "$engine" "$f" "$base" >/dev/null 2>&1 || true
+      "$binary" serp "$engine" "$f" "$base" >/dev/null
       end_ns=$(date +%s%N)
-      ms=$(awk -v s="$start_ns" -v e="$end_ns" 'BEGIN { printf "%.6f", (e-s)/1e9 }')
-      times_ms="$times_ms,$ms"
+      secs=$(awk -v s="$start_ns" -v e="$end_ns" 'BEGIN { printf "%.6f", (e-s)/1e9 }')
+      times_secs="$times_secs,$secs"
     done
-    times_ms="${times_ms#,}"
-    min_ms=$(echo "$times_ms" | tr ',' '\n' | sort -g | head -1)
-    bytes_per_sec=$(awk -v b="$bytes" -v t="$min_ms" 'BEGIN { if (t>0) printf "%d", b/(t/1000); else print 0 }')
+    times_secs="${times_secs#,}"
+    min_secs=$(echo "$times_secs" | tr ',' '\n' | sort -g | head -1)
+    bytes_per_sec=$(awk -v b="$bytes" -v t="$min_secs" 'BEGIN { if (t>0) printf "%d", b/t; else print 0 }')
     python3 -c "
 import json, sys
 row = {
     'engine': '$engine',
     'fixture': '$name',
     'bytes': $bytes,
-    'wall_secs': [$times_ms],
-    'min_secs': $min_ms,
+    'wall_secs': [$times_secs],
+    'min_secs': $min_secs,
     'bytes_per_sec_min': $bytes_per_sec,
 }
 sys.stdout.write(json.dumps(row) + '\n')
@@ -77,7 +78,7 @@ bench_log="$bench/raw/perf/upstream-parser-bench.txt"
   cd "$upstream"
   go test -bench='BenchmarkParse.*HTML' -benchtime=3x -run=NONE \
     ./baidu ./bing ./duckduckgo ./ecosia ./google ./yandex
-) > "$bench_log" 2>&1 || true
+) > "$bench_log" 2>&1
 
 # 3. Aggregate webfold timings per engine.
 python3 - <<'PY' > "$bench/raw/perf/summary.json"
@@ -108,7 +109,7 @@ for engine, items in sorted(by_engine.items()):
         },
         'total_bytes': bytes_total,
         'total_wall_secs_if_sequential': round(time_total_min, 6),
-        'aggregate_kib_per_sec': round(bytes_total / 1024.0 / max(time_total_min, 1e-9), 1),
+        'aggregate_kib_per_sec': bytes_total / 1024.0 / max(time_total_min, 1e-9),
     })
 
 print(json.dumps({

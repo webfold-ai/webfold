@@ -1,11 +1,11 @@
-//! webfold — platform-agnostic web extraction.
+//! webfold — HTML/document conversion and web acquisition.
 //!
-//! Core extraction (`to_blocks`/`render`) is pure string ops — works on any
-//! platform: macOS, Linux, Windows, Cloudflare Workers, WASM.
+//! Core extraction (`to_blocks`/`render`) operates on strings without a browser
+//! process. The crate has Rust dependencies and allocates output and parser state.
 //!
-//! Native fetch (tokio + rustls) is feature-gated behind `native` (default on).
-//! Build with `--no-default-features` for WASM/Workers — the `Webfold` struct
-//! accepts any `FetchBackend` implementation.
+//! Native fetch is feature-gated behind `native` (default on). `Webfold` accepts
+//! a `FetchBackend`; non-native target support must be validated separately.
+//! Native task APIs require `native`; string extraction remains available without it.
 
 #![allow(
     dead_code,
@@ -17,6 +17,15 @@
 )]
 
 pub mod a11y;
+pub mod acquisition {
+    #[cfg(feature = "native")]
+    #[path = "browser.rs"]
+    pub mod browser;
+    #[path = "coordinator.rs"]
+    pub mod coordinator;
+    #[path = "core.rs"]
+    pub mod core;
+}
 #[cfg(feature = "native")]
 pub mod cdp;
 pub mod crawl_index;
@@ -42,6 +51,9 @@ pub mod pii;
 #[cfg(feature = "native")]
 pub mod proxy;
 pub mod record;
+#[cfg(feature = "native")]
+#[path = "acquisition/redoc.rs"]
+pub mod redoc;
 pub mod render;
 #[cfg(feature = "native")]
 pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolverr.rs
@@ -62,6 +74,7 @@ pub mod wasm;
 #[cfg(feature = "native")]
 pub mod workflow;
 
+#[cfg(feature = "native")]
 pub mod batch; // parallel multi-URL scrape
 pub mod brand; // brand asset extraction
 pub mod diff; // Record snapshot comparison
@@ -100,6 +113,132 @@ pub struct Webfold<B: FetchBackend> {
     backend: B,
 }
 
+const MAX_NATIVE_TRACE_SOURCE_BYTES: usize = 10 * 1024 * 1024;
+
+/// One exact backend response retained in a native tiered-acquisition trace.
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "native", derive(serde::Serialize))]
+pub struct NativeTraceResponse {
+    pub request_url: String,
+    pub effective_url: Option<String>,
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body_encoding: String,
+    pub body_bytes: usize,
+    pub body_hex: String,
+}
+
+/// Operation identity returned by the OpenAPI operation the renderer selected.
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "native", derive(serde::Serialize))]
+pub struct NativeTraceOperation {
+    pub tag: String,
+    pub operation_id: String,
+    pub method: String,
+    pub path: String,
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "native", derive(serde::Serialize))]
+pub struct NativeTraceOutcome {
+    pub strategy: String,
+    pub markdown: String,
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "native", derive(serde::Serialize))]
+pub struct NativeTraceObservations {
+    pub page: NativeTraceResponse,
+    pub openapi: Option<NativeTraceResponse>,
+    /// Slice B does not observe the headless backend's terminal response or route.
+    pub headless: Option<NativeTraceResponse>,
+}
+
+/// Same-execution native tiered acquisition evidence.
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "native", derive(serde::Serialize))]
+pub struct NativeTieredTrace {
+    pub schema: String,
+    pub requested_url: String,
+    pub initial_request_url: String,
+    pub final_url: Option<String>,
+    pub selector_fragment: Option<String>,
+    pub action_budget: u32,
+    pub actions_remaining: u32,
+    pub outcome: NativeTraceOutcome,
+    pub selected_operation: Option<NativeTraceOperation>,
+    pub observations: NativeTraceObservations,
+}
+
+struct TieredScrapeRun {
+    markdown: String,
+    trace: Option<NativeTieredTrace>,
+}
+
+fn strategy_name(strategy: crate::acquisition::coordinator::Strategy) -> &'static str {
+    use crate::acquisition::coordinator::Strategy;
+    match strategy {
+        Strategy::ReturnMarkdown => "return_markdown",
+        Strategy::DomNavigation => "dom_navigation",
+        Strategy::OpenApiThenDomNavigation => "openapi_then_dom_navigation",
+        Strategy::RefuseBlocked => "refuse_blocked",
+        Strategy::PreserveEmpty => "preserve_empty",
+    }
+}
+
+fn trace_final_url(page_effective_url: Option<&str>, used_headless: bool) -> Option<String> {
+    if used_headless {
+        None
+    } else {
+        page_effective_url.map(str::to_string)
+    }
+}
+
+fn encode_native_trace_response(
+    fetched: &crate::fetch::FetchedResponse,
+    request_url: &str,
+    total_body_bytes: &mut usize,
+) -> Result<NativeTraceResponse, String> {
+    let body = &fetched.response.body;
+    let next_total = total_body_bytes
+        .checked_add(body.len())
+        .ok_or_else(|| "native trace source byte count overflow".to_string())?;
+    if next_total > MAX_NATIVE_TRACE_SOURCE_BYTES {
+        return Err("native trace source byte limit exceeded".to_string());
+    }
+    let hex_capacity = body
+        .len()
+        .checked_mul(2)
+        .ok_or_else(|| "native trace hex length overflow".to_string())?;
+    let mut body_hex = String::with_capacity(hex_capacity);
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    for byte in body {
+        body_hex.push(HEX[(byte >> 4) as usize] as char);
+        body_hex.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    *total_body_bytes = next_total;
+    Ok(NativeTraceResponse {
+        request_url: request_url.to_string(),
+        effective_url: fetched.effective_url.clone(),
+        status: fetched.response.status,
+        headers: fetched.response.headers.clone(),
+        body_encoding: "hex".to_string(),
+        body_bytes: body.len(),
+        body_hex,
+    })
+}
+
+/// One isolated browser navigation and its converted visible documents.
+/// Frames are appended in observed frame-tree order, not interleaved with the parent.
+#[cfg(feature = "native")]
+#[derive(serde::Serialize)]
+pub struct RenderedAcquisition {
+    pub snapshot: acquisition::browser::BrowserSnapshot,
+    pub markdown: String,
+    pub action_budget: u32,
+    pub actions_remaining: u32,
+}
+
 impl<B: FetchBackend + Clone> Webfold<B> {
     pub fn new(backend: B) -> Self {
         Self { backend }
@@ -109,8 +248,79 @@ impl<B: FetchBackend + Clone> Webfold<B> {
         &self.backend
     }
 
+    /// Acquire a rendered document with an explicit browser capability.
+    /// Navigation, each viewport move and each disclosure activation consume one action.
+    /// Browser network bounds are separate; an error stops acquisition without reuse.
+    /// Non-rendered outcomes retain their diagnostic snapshot and yield no Markdown.
+    #[cfg(feature = "native")]
+    pub async fn scrape_rendered_with_budget(
+        &self,
+        url: &str,
+        action_budget: u32,
+        browser_options: &acquisition::browser::BrowserOptions,
+        extraction_options: &html_extract::ExtractionOptions,
+    ) -> Result<RenderedAcquisition, String> {
+        if !acquisition::core::action_eligible(action_budget, true) {
+            return Err("acquisition action budget exhausted".into());
+        }
+        if browser_options.max_disclosures > 16 || browser_options.max_ui_actions > 32 {
+            return Err("invalid browser disclosure bounds".into());
+        }
+        let mut actions_remaining = acquisition::core::reserve_action(action_budget, true);
+        let mut bounded_browser = browser_options.clone();
+        bounded_browser.max_ui_actions = bounded_browser
+            .max_ui_actions
+            .min(actions_remaining as usize);
+        bounded_browser.max_disclosures = bounded_browser
+            .max_disclosures
+            .min(actions_remaining as usize);
+        let snapshot = acquisition::browser::acquire(url, &bounded_browser).await?;
+        let ui_actions = snapshot
+            .disclosures_clicked
+            .checked_add(snapshot.scroll_steps)
+            .ok_or("browser UI action count overflow")?;
+        if ui_actions > actions_remaining as usize {
+            return Err("browser UI action budget exceeded".into());
+        }
+        for _ in 0..ui_actions {
+            actions_remaining = acquisition::core::reserve_action(actions_remaining, true);
+        }
+        let mut markdown = String::new();
+        if snapshot.state == acquisition::browser::BrowserState::Rendered {
+            for (html, base) in std::iter::once((&snapshot.html, &snapshot.final_url))
+                .chain(
+                    snapshot
+                        .frames
+                        .iter()
+                        .map(|frame| (&frame.html, &frame.url)),
+                )
+                .chain(
+                    snapshot
+                        .disclosures
+                        .iter()
+                        .map(|panel| (&panel.html, &panel.url)),
+                )
+            {
+                let blocks = html_extract::to_blocks_with_options(html, base, extraction_options);
+                let (document, _, _) = render(&blocks, None, 1);
+                if !document.trim().is_empty() {
+                    if !markdown.is_empty() {
+                        markdown.push_str("\n\n");
+                    }
+                    markdown.push_str(document.trim());
+                }
+            }
+        }
+        Ok(RenderedAcquisition {
+            snapshot,
+            markdown,
+            action_budget,
+            actions_remaining,
+        })
+    }
+
     /// Fetch a URL and extract clean markdown.
-    /// Equivalent to `webfold scrape <url>`.
+    /// This performs one backend request and converts its response directly.
     pub async fn scrape(&self, url: &str) -> Result<String, String> {
         let opts = FetchOptions {
             follow_redirects: true,
@@ -125,18 +335,70 @@ impl<B: FetchBackend + Clone> Webfold<B> {
         Ok(md)
     }
 
-    /// Scrape a URL using the Three-Tier Dynamic Escalation Ladder (Clay's WA-3):
-    /// 1. Tier 0 (Fast Path): Fetch via direct HTTP backend; extract with single-pass lexer.
-    /// 2. If blocked (Cloudflare Turnstile, IUAM, reCAPTCHA, hCaptcha, WAF) or content is empty:
-    ///    Escalate to Tier 2 stealth headless browser.
+    /// Fetch and extract a URL, optionally acquiring a selected Redoc operation document
+    /// or building a page with the in-process headless runtime for blocked/empty responses.
     pub async fn scrape_tiered(&self, url: &str) -> Result<String, String> {
+        self.scrape_tiered_with_budget(url, 3).await
+    }
+
+    /// Scrape with a finite count of top-level acquisition actions.
+    ///
+    /// The budget counts the initial backend fetch, a selected-operation document
+    /// fetch, and a headless navigation. Redirects, transport retries, and robots
+    /// requests performed inside a backend are outside this caller-level budget.
+    pub async fn scrape_tiered_with_budget(
+        &self,
+        url: &str,
+        action_budget: u32,
+    ) -> Result<String, String> {
+        self.scrape_tiered_inner(url, action_budget, false)
+            .await
+            .map(|run| run.markdown)
+    }
+
+    /// Scrape once and return a bounded trace of backend-observed page and selected-spec
+    /// responses alongside the same Markdown result.
+    #[cfg(feature = "native")]
+    pub async fn scrape_tiered_trace_with_budget(
+        &self,
+        url: &str,
+        action_budget: u32,
+    ) -> Result<NativeTieredTrace, String> {
+        self.scrape_tiered_inner(url, action_budget, true)
+            .await?
+            .trace
+            .ok_or_else(|| "native acquisition trace was not collected".to_string())
+    }
+
+    async fn scrape_tiered_inner(
+        &self,
+        url: &str,
+        action_budget: u32,
+        collect_trace: bool,
+    ) -> Result<TieredScrapeRun, String> {
+        if !crate::acquisition::core::action_eligible(action_budget, true) {
+            return Err("acquisition action budget exhausted".to_string());
+        }
+        let mut remaining = crate::acquisition::core::reserve_action(action_budget, true);
         let opts = FetchOptions {
             follow_redirects: true,
             max_redirects: 10,
             timeout_ms: 30000,
             ..Default::default()
         };
-        let resp = self.backend.fetch(url, &opts).await?;
+        let request_url = url.split('#').next().unwrap_or(url);
+        let page_response = self.backend.fetch_with_metadata(request_url, &opts).await?;
+        let mut trace_source_bytes = 0usize;
+        let page_observation = if collect_trace {
+            Some(encode_native_trace_response(
+                &page_response,
+                request_url,
+                &mut trace_source_bytes,
+            )?)
+        } else {
+            None
+        };
+        let resp = &page_response.response;
         let html = String::from_utf8_lossy(&resp.body).into_owned();
         let blocks = to_blocks(&html, url);
         let (md, _, _) = render(&blocks, None, 1);
@@ -145,12 +407,34 @@ impl<B: FetchBackend + Clone> Webfold<B> {
         // Classify response per WA-2
         let classification = classify_response(resp.status, &html, &resp.headers, word_count);
 
-        match classification {
-            BlockClassification::Clean => Ok(md),
+        let response_kind = match &classification {
+            BlockClassification::Clean => crate::acquisition::coordinator::ResponseKind::Clean,
             BlockClassification::Blocked { .. } => {
+                crate::acquisition::coordinator::ResponseKind::Blocked
+            }
+            BlockClassification::Empty => crate::acquisition::coordinator::ResponseKind::Empty,
+        };
+        #[cfg(feature = "native")]
+        let capability = crate::acquisition::coordinator::RuntimeCapability::DomNavigation;
+        #[cfg(not(feature = "native"))]
+        let capability = crate::acquisition::coordinator::RuntimeCapability::ConversionOnly;
+        let strategy = crate::acquisition::coordinator::select_strategy(response_kind, capability);
+
+        let mut openapi_observation = None;
+        let mut selected_operation = None;
+        let mut used_headless = false;
+
+        let markdown = match strategy {
+            crate::acquisition::coordinator::Strategy::ReturnMarkdown => md,
+            crate::acquisition::coordinator::Strategy::DomNavigation => {
                 // Tier 2 Escalation (Headless Browser with Stealth)
                 #[cfg(feature = "native")]
                 {
+                    used_headless = true;
+                    if !crate::acquisition::core::action_eligible(remaining, true) {
+                        return Err("acquisition action budget exhausted".to_string());
+                    }
+                    remaining = crate::acquisition::core::reserve_action(remaining, true);
                     use crate::headless::Browser;
                     let mut browser = Browser::config().stealth(true).build();
                     let page_id = browser.new_page();
@@ -162,42 +446,104 @@ impl<B: FetchBackend + Clone> Webfold<B> {
                         .map_err(|_e| classification.format_diagnostic(url))?;
                     let page_md = page.markdown.clone();
                     if page_md.trim().is_empty() {
-                        Err(classification.format_diagnostic(url))
+                        return Err(classification.format_diagnostic(url));
                     } else {
-                        Ok(page_md)
+                        page_md
                     }
                 }
                 #[cfg(not(feature = "native"))]
                 {
-                    Err(classification.format_diagnostic(url))
+                    return Err(classification.format_diagnostic(url));
                 }
             }
-            BlockClassification::Empty => {
-                // If empty, escalate to headless browser to allow client JS rendering
+            crate::acquisition::coordinator::Strategy::OpenApiThenDomNavigation => {
+                // A public Redoc shell points to a separate OpenAPI document. Read only the
+                // operation selected by the caller before attempting generic browser rendering.
                 #[cfg(feature = "native")]
                 {
-                    use crate::headless::Browser;
-                    let mut browser = Browser::config().stealth(true).build();
-                    let page_id = browser.new_page();
-                    let page = browser
-                        .page_mut(page_id)
-                        .ok_or_else(|| "Failed to create headless page".to_string())?;
-                    page.goto_async(url)
-                        .await
-                        .map_err(|_e| classification.format_diagnostic(url))?;
-                    let page_md = page.markdown.clone();
-                    if page_md.trim().is_empty() {
-                        Err(classification.format_diagnostic(url))
+                    let recovery = if (200..300).contains(&resp.status) {
+                        crate::redoc::recover_with_budget(&self.backend, url, &html, &mut remaining)
+                            .await?
                     } else {
-                        Ok(page_md)
+                        None
+                    };
+                    if let Some(recovery) = recovery {
+                        if collect_trace {
+                            openapi_observation = Some(encode_native_trace_response(
+                                &recovery.fetched_spec,
+                                &recovery.spec_request_url,
+                                &mut trace_source_bytes,
+                            )?);
+                            selected_operation = Some(NativeTraceOperation {
+                                tag: recovery.selected_operation.tag,
+                                operation_id: recovery.selected_operation.operation_id,
+                                method: recovery.selected_operation.method,
+                                path: recovery.selected_operation.path,
+                            });
+                        }
+                        recovery.markdown
+                    } else {
+                        // Non-Redoc empty pages retain the existing client-rendering fallback.
+                        if !crate::acquisition::core::action_eligible(remaining, true) {
+                            return Err("acquisition action budget exhausted".to_string());
+                        }
+                        remaining = crate::acquisition::core::reserve_action(remaining, true);
+                        used_headless = true;
+                        use crate::headless::Browser;
+                        let mut browser = Browser::config().stealth(true).build();
+                        let page_id = browser.new_page();
+                        let page = browser
+                            .page_mut(page_id)
+                            .ok_or_else(|| "Failed to create headless page".to_string())?;
+                        page.goto_async(url)
+                            .await
+                            .map_err(|_e| classification.format_diagnostic(url))?;
+                        let page_md = page.markdown.clone();
+                        if page_md.trim().is_empty() {
+                            return Err(classification.format_diagnostic(url));
+                        }
+                        page_md
                     }
                 }
                 #[cfg(not(feature = "native"))]
                 {
-                    Ok(md)
+                    md
                 }
             }
-        }
+            crate::acquisition::coordinator::Strategy::RefuseBlocked => {
+                return Err(classification.format_diagnostic(url));
+            }
+            crate::acquisition::coordinator::Strategy::PreserveEmpty => md,
+        };
+
+        let trace = if collect_trace {
+            let page = page_observation
+                .ok_or_else(|| "native page response missing from acquisition trace".to_string())?;
+            Some(NativeTieredTrace {
+                schema: "webfold.native-acquisition-trace.v1".to_string(),
+                requested_url: url.to_string(),
+                initial_request_url: request_url.to_string(),
+                final_url: trace_final_url(page_response.effective_url.as_deref(), used_headless),
+                selector_fragment: url
+                    .split_once('#')
+                    .map(|(_, fragment)| fragment.to_string()),
+                action_budget,
+                actions_remaining: remaining,
+                outcome: NativeTraceOutcome {
+                    strategy: strategy_name(strategy).to_string(),
+                    markdown: markdown.clone(),
+                },
+                selected_operation,
+                observations: NativeTraceObservations {
+                    page,
+                    openapi: openapi_observation,
+                    headless: None,
+                },
+            })
+        } else {
+            None
+        };
+        Ok(TieredScrapeRun { markdown, trace })
     }
 
     /// Scrape a list of URLs in parallel, emitting JSONL results.
@@ -209,6 +555,7 @@ impl<B: FetchBackend + Clone> Webfold<B> {
     /// and error is populated on failure.
     ///
     /// Returns `(pages_scraped, pages_per_second)` on success.
+    #[cfg(feature = "native")]
     pub async fn batch_scrape<C>(&self, urls: C, concurrency: usize) -> Result<(usize, f64), String>
     where
         C: IntoIterator<Item = String>,
@@ -316,14 +663,15 @@ impl<B: FetchBackend + Clone> Webfold<B> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// A single URL entry extracted from a sitemap.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "native", derive(serde::Serialize))]
 pub struct SitemapUrl {
     pub url: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "native", serde(skip_serializing_if = "Option::is_none"))]
     pub lastmod: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "native", serde(skip_serializing_if = "Option::is_none"))]
     pub changefreq: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "native", serde(skip_serializing_if = "Option::is_none"))]
     pub priority: Option<f32>,
 }
 
@@ -483,6 +831,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn native_trace_does_not_claim_prefetch_url_as_headless_final_route() {
+        assert_eq!(
+            trace_final_url(Some("https://example.test/redirected"), false),
+            Some("https://example.test/redirected".to_string())
+        );
+        assert_eq!(trace_final_url(Some("https://example.test/"), true), None);
+        assert_eq!(trace_final_url(None, false), None);
+    }
+
+    #[test]
     fn chunk_markdown_tiles_without_losing_bytes() {
         let md = "# Title\n\nFirst sentence. Second sentence. Third sentence.\n\nTail.";
         let chunks = chunk_markdown(md, 24);
@@ -539,6 +897,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "native")]
     fn sitemap_url_struct_serialization() {
         let u = SitemapUrl {
             url: "https://example.com/".to_string(),
@@ -551,5 +910,21 @@ mod tests {
         assert!(json.contains("\"lastmod\":\"2024-01-01\""));
         assert!(json.contains("\"changefreq\":\"daily\""));
         assert!(json.contains("\"priority\":0.8"));
+    }
+
+    #[test]
+    fn public_string_extraction_and_sitemap_types_need_no_native_runtime() {
+        let html = "<nav>Chrome</nav><main><h1>Portable extraction</h1><p>Body text</p><pre><code>  x\n</code></pre></main>";
+        let blocks = to_blocks(html, "https://example.test/");
+        let (md, kept, dropped) = render(&blocks, None, 1);
+        assert_eq!(md, "# Portable extraction\n\nBody text\n\n```\n  x\n```");
+        assert_eq!((kept, dropped), (3, 0));
+        let entry = SitemapUrl {
+            url: "https://example.test/".to_string(),
+            lastmod: None,
+            changefreq: None,
+            priority: None,
+        };
+        assert_eq!(entry.clone().url, "https://example.test/");
     }
 }

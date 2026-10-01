@@ -358,7 +358,7 @@ mod standard_conversions {
             let html = format!("<pre><code class='{class}'>def hello():\n    print(&quot;hello&quot;)\n</code></pre>");
             assert_eq!(
                 html_to_markdown(&html, ""),
-                "```python\ndef hello():\n    print(\"hello\")\n\n```"
+                "```python\ndef hello():\n    print(\"hello\")\n```"
             );
         }
         for class in ["highlight", "language-", "language-py&#96;thon"] {
@@ -377,6 +377,26 @@ mod standard_conversions {
             ),
             "> ```rust\n> x\n> y\n> ```"
         );
+    }
+
+    #[test]
+    fn test_pre_code_source_whitespace_is_preserved() {
+        for (source, expected) in [
+            ("x", "```\nx\n```"),
+            ("x\n", "```\nx\n```"),
+            ("x\n\n", "```\nx\n\n```"),
+            ("\nx\n", "```\n\nx\n```"),
+            ("    x\n  y\n", "```\n    x\n  y\n```"),
+            ("", "```\n```"),
+            ("  ", "```\n  \n```"),
+        ] {
+            for html in [
+                format!("<pre><code>{source}</code></pre>"),
+                format!("<pre>{source}</pre>"),
+            ] {
+                assert_eq!(html_to_markdown(&html, ""), expected, "source: {source:?}");
+            }
+        }
     }
 
     #[test]
@@ -816,9 +836,9 @@ mod adversarial_and_malformed {
 
     #[test]
     fn test_truncated_tags_and_eof() {
-        // Tag truncated right at '<'
+        // A less-than at EOF has no tag-name start and remains literal text.
         let md_trunc1 = html_to_markdown("<p>Hello<", "https://example.com");
-        assert_eq!(md_trunc1, "Hello");
+        assert_eq!(md_trunc1, "Hello<");
 
         // Tag truncated mid-tag name
         let md_trunc2 = html_to_markdown("<p>Hello<div", "https://example.com");

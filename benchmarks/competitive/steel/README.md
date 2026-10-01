@@ -32,6 +32,7 @@ The measured local run used:
     npm ci --ignore-scripts --no-audit --no-fund
     npm rebuild duckdb
     npm run build -w api
-    DEFAULT_TIMEZONE=Australia/Hobart CHROME_EXECUTABLE_PATH=/usr/bin/chromium +      DISABLE_CHROME_SANDBOX=true PORT=3310 npm run start -w api
+    DEFAULT_TIMEZONE=Australia/Hobart CHROME_EXECUTABLE_PATH=/usr/bin/chromium \
+      DISABLE_CHROME_SANDBOX=true PORT=3310 npm run start -w api
 
 Then run scripts/run_t3.mjs and the three quick-action requests in REPORT.md.

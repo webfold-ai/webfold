@@ -1,0 +1,45 @@
+{
+  "grade": "tested",
+  "accepted": false,
+  "source_set_sha256": "fbb0030c78df1565ffdeb5a8596ff73787beb62f0c4217231f1296ca19ea239a",
+  "check": {
+    "environment": {
+      "RUST_TEST_THREADS": "1",
+      "LEAN_NUM_THREADS": "1"
+    },
+    "command": [
+      "timeout",
+      "2100",
+      "./tools/webfold/check.sh"
+    ],
+    "cwd": "/home/socol/Workspace/webfold",
+    "exit_code": 0,
+    "wall_seconds": 98.0374,
+    "log": {
+      "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/aggregate-check.log",
+      "bytes": 82661,
+      "sha256": "e35cba9068e6dc2ce6ddece9c4c9ac51afa73e3ffc20175ad6b5fc1b16b24dc9"
+    }
+  },
+  "failed_controls": {
+    "environment": {
+      "RUST_TEST_THREADS": "1",
+      "LEAN_NUM_THREADS": "1"
+    },
+    "command": [
+      "timeout",
+      "2100",
+      "./tools/webfold/controls.sh"
+    ],
+    "cwd": "/home/socol/Workspace/webfold",
+    "exit_code": 1,
+    "wall_seconds": 836.4221,
+    "log": {
+      "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/aggregate-control-failed-deadline-anchor.log",
+      "bytes": 18179,
+      "sha256": "614d41aa0222213226ec3b53ea0ac20a22aab68a0e80b4fa459359e1f9b462e9"
+    },
+    "cause": "Exact timeout fault source anchor became nonunique after adding rendered acquisition; suite rejected before that mutation."
+  },
+  "reason": "All required full controls have not passed; retained source/capture archives and fresh14 contracts remain scoped evidence."
+}

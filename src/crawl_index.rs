@@ -164,6 +164,7 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
     /// whose sitemap lives elsewhere falls straight through to the crawl
     /// fallback below, same as a site with no sitemap at all. That's a real,
     /// known gap, not a silently accepted approximation.
+    #[cfg(feature = "native")]
     pub async fn map(&mut self, seed: &str, opts: &MapOptions) -> Vec<sitemap::SitemapEntry> {
         let origin = origin_of(seed);
 
@@ -365,7 +366,7 @@ fn normalize_url(base: &str, url: &str) -> String {
     }
 }
 
-/// Tuning knobs for [`CrawlIndex::map`]'s layered discovery strategy. Mirrors
+/// Tuning knobs for native layered sitemap and crawl discovery. Mirrors
 /// webclaw's `MapOptions` (same defaults) — see `map`'s own doc comment for
 /// what each layer does.
 #[derive(Debug, Clone)]

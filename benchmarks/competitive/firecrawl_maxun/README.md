@@ -21,4 +21,5 @@ stack.
 
 Reproduce the core workflow with the pinned scratch checkout:
 
-    MAXUN_CORE_ROOT=/home/ctown/projects/.agent-work/webfold-competitive/firecrawl-maxun/upstream/maxun/maxun-core +      node scripts/maxun-core-runner.js fixtures/maxun_t3_click_then_extract.json http://127.0.0.1:18490
+    MAXUN_CORE_ROOT=/home/ctown/projects/.agent-work/webfold-competitive/firecrawl-maxun/upstream/maxun/maxun-core \
+      node scripts/maxun-core-runner.js fixtures/maxun_t3_click_then_extract.json http://127.0.0.1:18490

@@ -41,6 +41,11 @@ name = "webfold-mcp"
 path = "src/bin/webfold_mcp.rs"
 required-features = ["native"]
 
+[[bin]]
+name = "bench"
+path = "src/bin/bench.rs"
+required-features = ["native"]
+
 [lib]
 path = "src/lib.rs"
 

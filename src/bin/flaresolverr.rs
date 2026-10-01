@@ -47,6 +47,10 @@ const VERSION: &str = concat!("webfold-flaresolverr/", env!("CARGO_PKG_VERSION")
 const DEFAULT_MAX_TIMEOUT_MS: u64 = 60_000;
 const SESSION_REAP_INTERVAL: Duration = Duration::from_secs(60);
 
+fn listener_host(configured: Option<String>) -> String {
+    configured.unwrap_or_else(|| "127.0.0.1".to_string())
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. SESSION STORE — session id → persistent BrowserContext, with an optional TTL for
 //     sessions implicitly created via `request.get`'s `session_ttl_minutes` (sessions made via
@@ -358,6 +362,11 @@ async fn try_solve_via_js_engine(stealth: &StealthConfig, url: &str) -> Vec<(Str
 /// before backing off and retrying the plain fetch (layer 2: stealth + whatever cookies either
 /// layer has accumulated in the jar so far — a session that already solved a challenge replays
 /// those cookies on later calls via the `Cookie:` header built each iteration below).
+struct NavigationOutcome {
+    page_id: u64,
+    challenge_solved: bool,
+}
+
 async fn navigate_with_retry(
     ctx: &mut BrowserContext,
     url: &str,
@@ -365,7 +374,7 @@ async fn navigate_with_retry(
     request_cookies: &[(String, String)],
     max_timeout_ms: u64,
     metrics: &Metrics,
-) -> Result<u64, String> {
+) -> Result<NavigationOutcome, String> {
     let page_id = ctx.new_page();
     let deadline = Instant::now() + Duration::from_millis(max_timeout_ms.max(1));
     let mut attempt: u32 = 0;
@@ -394,12 +403,14 @@ async fn navigate_with_retry(
             ctx.set_cookie(k, v);
         }
         last_challenge = challenge;
+        if challenge {
+            ever_challenged = true;
+            metrics.challenges_detected_total.inc();
+        }
 
         if !challenge || Instant::now() >= deadline {
             break;
         }
-        ever_challenged = true;
-        metrics.challenges_detected_total.inc();
 
         let js_cookies = try_solve_via_js_engine(&ctx.config.stealth, url).await;
         if !js_cookies.is_empty() {
@@ -418,10 +429,20 @@ async fn navigate_with_retry(
         }
         tokio::time::sleep(backoff).await;
     }
-    if ever_challenged && !last_challenge {
+    if last_challenge {
+        return Err("Challenge remains unresolved within maxTimeout.".to_string());
+    }
+    let page = ctx.page(page_id).ok_or("page vanished after navigation")?;
+    if page.status >= 400 {
+        return Err(format!("Target returned HTTP {}.", page.status));
+    }
+    if ever_challenged {
         metrics.challenges_solved_total.inc();
     }
-    Ok(page_id)
+    Ok(NavigationOutcome {
+        page_id,
+        challenge_solved: ever_challenged,
+    })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -483,9 +504,15 @@ async fn handle_request(state: AppState, req: FlareRequest, start: i64) -> Respo
         (result, Some(ctx))
     };
 
-    let page_id = match page_result {
-        Ok(id) => id,
-        Err(e) => return error_response(format!("Error solving the challenge: {e}"), start),
+    let outcome = match page_result {
+        Ok(outcome) => outcome,
+        Err(e) => return error_response(format!("Navigation failed: {e}"), start),
+    };
+    let page_id = outcome.page_id;
+    let message = if outcome.challenge_solved {
+        "Challenge solved!"
+    } else {
+        "Navigation completed."
     };
 
     let host = host_of(&url);
@@ -513,7 +540,7 @@ async fn handle_request(state: AppState, req: FlareRequest, start: i64) -> Respo
             StatusCode::OK,
             Json::Bu(vec![
                 ("status".into(), str_v("ok")),
-                ("message".into(), str_v("Challenge solved!")),
+                ("message".into(), str_v(message)),
                 (
                     "solution".into(),
                     Json::Bu(vec![
@@ -665,7 +692,7 @@ fn main() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(8191);
-    let host = std::env::var("HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
+    let host = listener_host(std::env::var("HOST").ok());
     let addr = format!("{host}:{port}");
 
     let prometheus_enabled = std::env::var("PROMETHEUS_ENABLED")
@@ -725,6 +752,144 @@ mod tests {
 
     fn test_metrics() -> Metrics {
         Metrics::new(&Registry::new())
+    }
+
+    #[test]
+    fn listener_defaults_to_loopback_and_preserves_explicit_host() {
+        assert_eq!(listener_host(None), "127.0.0.1");
+        assert_eq!(listener_host(Some("0.0.0.0".into())), "0.0.0.0");
+        assert_eq!(listener_host(Some("192.0.2.10".into())), "192.0.2.10");
+    }
+
+    async fn target_server(
+        final_status: Option<u16>,
+        status: u16,
+        body: &'static str,
+    ) -> (String, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let mut requests = 0;
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                requests += 1;
+                let clean = final_status.is_some() && requests > 2;
+                let (status, body) = if clean {
+                    (final_status.unwrap(), "<p>Clean target body</p>")
+                } else {
+                    (status, body)
+                };
+                let mut request = [0u8; 4096];
+                socket.read(&mut request).await.unwrap();
+                let response = format!("HTTP/1.1 {status} Target\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                socket.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+        (format!("http://{addr}/"), server)
+    }
+
+    async fn invoke_request(url: &str, session: bool, timeout: u64) -> (Json, Metrics) {
+        let state = AppState {
+            store: SessionStore::new(),
+            metrics: test_metrics(),
+        };
+        let request = Json::Bu(vec![
+            ("cmd".into(), str_v("request.get")),
+            ("url".into(), str_v(url)),
+            ("maxTimeout".into(), num_v(timeout as i64)),
+            ("session".into(), str_v("fixture-session")),
+            ("session_ttl_minutes".into(), num_v(1)),
+        ]);
+        let mut request = request;
+        if !session {
+            if let Json::Bu(fields) = &mut request {
+                fields.retain(|(key, _)| key != "session");
+            }
+        }
+        let request = Request::new(Method::POST, "/v1".parse().unwrap())
+            .with_body(render_surface(&request, Surface::Json).into_bytes());
+        let response =
+            tokio::time::timeout(Duration::from_secs(10), handle_v1(state.clone(), request))
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = response.bytes().await;
+        let json = parse_surface(Surface::Json, std::str::from_utf8(&bytes).unwrap()).unwrap();
+        (json, state.metrics)
+    }
+
+    #[tokio::test]
+    async fn unresolved_challenge_is_error_for_ephemeral_and_session_requests() {
+        let (url, server) = target_server(None, 503, "<title>Just a moment...</title>").await;
+        for session in [false, true] {
+            let (json, metrics) = invoke_request(&url, session, 20).await;
+            assert_eq!(obj_get(&json, "status").and_then(as_str), Some("error"));
+            assert!(obj_get(&json, "message")
+                .and_then(as_str)
+                .unwrap()
+                .contains("unresolved"));
+            assert!(obj_get(&json, "solution").is_none());
+            assert_eq!(metrics.challenges_solved_total.get(), 0);
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn ordinary_http_errors_are_not_solved_challenges() {
+        for status in [403, 500] {
+            let (url, server) = target_server(None, status, "<p>Ordinary target error</p>").await;
+            let (json, metrics) = invoke_request(&url, false, 20).await;
+            assert_eq!(obj_get(&json, "status").and_then(as_str), Some("error"));
+            assert!(obj_get(&json, "message")
+                .and_then(as_str)
+                .unwrap()
+                .contains(&format!("HTTP {status}")));
+            assert_eq!(metrics.challenges_solved_total.get(), 0);
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn clean_navigation_has_a_truthful_message_and_full_solution() {
+        let (url, server) = target_server(None, 200, "<p>Clean target body</p>").await;
+        let (json, metrics) = invoke_request(&url, false, 20).await;
+        assert_eq!(obj_get(&json, "status").and_then(as_str), Some("ok"));
+        assert_eq!(
+            obj_get(&json, "message").and_then(as_str),
+            Some("Navigation completed.")
+        );
+        let solution = obj_get(&json, "solution").unwrap();
+        assert_eq!(obj_get(solution, "status").and_then(as_u64), Some(200));
+        assert!(obj_get(solution, "response")
+            .and_then(as_str)
+            .unwrap()
+            .contains("Clean target body"));
+        assert_eq!(metrics.challenges_solved_total.get(), 0);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn challenge_then_clean_is_a_solved_transition() {
+        let (url, server) = target_server(Some(200), 503, "<title>Just a moment...</title>").await;
+        let (json, metrics) = invoke_request(&url, false, 3000).await;
+        assert_eq!(obj_get(&json, "status").and_then(as_str), Some("ok"));
+        assert_eq!(
+            obj_get(&json, "message").and_then(as_str),
+            Some("Challenge solved!")
+        );
+        assert_eq!(metrics.challenges_solved_total.get(), 1);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn challenge_then_http_error_does_not_increment_solved_metric() {
+        let (url, server) = target_server(Some(403), 503, "<title>Just a moment...</title>").await;
+        let (json, metrics) = invoke_request(&url, false, 3000).await;
+        assert_eq!(obj_get(&json, "status").and_then(as_str), Some("error"));
+        assert_eq!(metrics.challenges_solved_total.get(), 0);
+        server.abort();
     }
 
     /// Layer 1, proven end to end: a loopback server plays a Cloudflare-IUAM-shaped challenge

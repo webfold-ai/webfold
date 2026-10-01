@@ -84,7 +84,7 @@ structure Cfg where
   arena : List Nat
   dom   : List Nat
   text  : String
-deriving Repr
+
 
 /-- One residual operation = one state flow. The carrier `α` of `Term α`. -/
 abbrev Flow : Type := Cfg → Cfg

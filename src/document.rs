@@ -9,8 +9,11 @@ use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use std::fmt::Write as _;
 use std::io::{BufRead, Cursor, Read, Write};
-use std::sync::Arc;
 use zip::ZipArchive;
+
+mod cache;
+mod table;
+pub use cache::DocumentCache;
 
 const MAX_ENTRY: u64 = 32 * 1024 * 1024;
 const MAX_TOTAL: u64 = 128 * 1024 * 1024;
@@ -91,31 +94,9 @@ fn xml_text(data: &[u8], wanted: &[u8]) -> Result<String, String> {
 }
 
 fn markdown_table(rows: &[Vec<String>]) -> String {
-    if rows.is_empty() {
-        return String::new();
-    }
-    let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-    if width == 0 {
-        return String::new();
-    }
-    let mut out = String::new();
-    for (row_index, row) in rows.iter().enumerate() {
-        out.push('|');
-        for col in 0..width {
-            out.push(' ');
-            out.push_str(&row.get(col).map_or("", String::as_str).replace('|', "\\|"));
-            out.push_str(" |");
-        }
-        out.push('\n');
-        if row_index == 0 {
-            out.push('|');
-            for _ in 0..width {
-                out.push_str(" --- |");
-            }
-            out.push('\n');
-        }
-    }
-    out
+    let mut out = Vec::new();
+    table::write(rows, &mut out).expect("writing a table to Vec cannot fail");
+    String::from_utf8(out).expect("table rendering preserves UTF-8")
 }
 
 fn csv_delimiter(data: &str) -> char {
@@ -130,7 +111,7 @@ fn csv_delimiter(data: &str) -> char {
                 quoted = !quoted;
             }
         } else if !quoted {
-            if ch == '\n' {
+            if matches!(ch, '\r' | '\n') {
                 break;
             }
             match ch {
@@ -190,18 +171,20 @@ fn csv_rows(data: &str, delimiter: char) -> Result<Vec<Vec<String>>, String> {
             }
             '"' => quoted = !quoted,
             ch if ch == delimiter && !quoted => row.push(std::mem::take(&mut cell)),
-            '\n' if !quoted => {
+            '\r' | '\n' if !quoted => {
+                if ch == '\r' && chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
                 row.push(std::mem::take(&mut cell));
                 rows.push(std::mem::take(&mut row));
             }
-            '\r' if !quoted && chars.peek() == Some(&'\n') => {}
             _ => cell.push(ch),
         }
     }
     if quoted {
         return Err("unterminated CSV quote".into());
     }
-    if !row.is_empty() || !cell.is_empty() {
+    if !row.is_empty() || !cell.is_empty() || data.ends_with('"') {
         row.push(cell);
         rows.push(row);
     }
@@ -1021,19 +1004,15 @@ pub fn convert_path(path: &std::path::Path) -> Result<String, String> {
     convert_bytes(extension, &data)
 }
 
-/// Write-through lift: parse the document and emit Markdown chunks directly to `out`
-/// without materialising a `LiftedDoc` Table layer in between. Cold-path only — the
-/// fold's cache uses `convert_bytes` (which still goes through the String return path
-/// for non-streaming formats and through `LiftedDoc` for streaming ones).
+/// Convert a document into a writer without constructing the cached `LiftedDoc`.
+/// CSV, DOCX/DOCM and XLSX/XLSM emit Markdown through their writer paths. Other
+/// formats use `convert_bytes` and write its complete returned string.
 ///
-/// Streaming formats (CSV / DOCX / DOCM / XLSX) write directly to `out` via the
-/// streaming render functions; non-streaming formats fall back to `convert_bytes`
-/// and copy the resulting String into `out` once.
-///
-/// The streaming-law guarantee: the only allocation between input and `out` is the
-/// per-line scratch String for the current cell or paragraph being formatted. No
-/// per-cell Table::put, no per-cell Table::get on the render side, no full
-/// Markdown-String materialisation.
+/// This API streams output, but does not bound conversion memory to one cell:
+/// CSV decoding and row parsing materialise the input; ZIP/XML entries, shared
+/// strings and DOCX tables also allocate. The cache separately retains a lifted
+/// document for CSV/DOCX/XLSX or a rendered string for other formats. Archive
+/// read bounds and table padding budgets do not constitute an RSS guarantee.
 pub fn convert_streaming<W: Write>(
     extension: &str,
     data: &[u8],
@@ -1062,61 +1041,7 @@ pub fn convert_streaming<W: Write>(
 }
 
 fn write_csv_rows<W: Write>(rows: &[Vec<String>], out: &mut W) -> Result<(), String> {
-    if rows.is_empty() {
-        return Ok(());
-    }
-    let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
-    let mut line = String::with_capacity(8 * cols + 16);
-    // Header row (row 0).
-    line.push('|');
-    for c in 0..cols {
-        line.push(' ');
-        let v = rows[0].get(c).map_or("", String::as_str);
-        if v.contains('|') {
-            for ch in v.chars() {
-                if ch == '|' {
-                    line.push('\\');
-                }
-                line.push(ch);
-            }
-        } else {
-            line.push_str(v);
-        }
-        line.push_str(" |");
-    }
-    line.push('\n');
-    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-    // Separator.
-    line.clear();
-    line.push('|');
-    for _ in 0..cols {
-        line.push_str(" --- |");
-    }
-    line.push('\n');
-    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-    // Data rows.
-    for row in rows.iter().skip(1) {
-        line.clear();
-        line.push('|');
-        for c in 0..cols {
-            line.push(' ');
-            let v = row.get(c).map_or("", String::as_str);
-            if v.contains('|') {
-                for ch in v.chars() {
-                    if ch == '|' {
-                        line.push('\\');
-                    }
-                    line.push(ch);
-                }
-            } else {
-                line.push_str(v);
-            }
-            line.push_str(" |");
-        }
-        line.push('\n');
-        out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    table::write(rows, out)
 }
 
 fn write_xlsx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String> {
@@ -1341,30 +1266,9 @@ fn write_docx_streaming<W: Write>(data: &[u8], out: &mut W) -> Result<(), String
     Ok(())
 }
 
-// ─── Streaming fold (Track D) ──────────────────────────────────────────────────────────────
-//
-// The AGENTS.md rule: "Certify the seed once; read each contact at its own coordinate."
-//
-// `convert_bytes` above is the naive shape: it lifts the document into a `String` on every call,
-// which the AGENTS.md anti-loop rule explicitly forbids for the streaming law.
-//
-// `convert_cached` below is the fold:
-//   1. The seed is BLAKE3(content) + format — two distinct inputs cannot collide.
-//   2. The lift runs once per (hash, format) and writes the parsed state into a hashtrinity
-//      Table addressed by (section, row, col). No rendered Markdown is materialized.
-//   3. The render walks the Table in coordinate order and writes Markdown chunks directly to a
-//      `Write` sink — the full Markdown never lives in a `String`.
-//   4. Warm-path reads are O(1) coordinate lookups followed by `Write`; no ZIP, no XML, no parser.
-//   5. Cold-path (lift) cost is identical to `convert_bytes`; warm-path cost is a hash, a probe,
-//      and an iteration over N cells.
-//
-// Streaming discipline applied:
-//   - ZIP entries are read directly from `zip.by_name(...)`; no `Vec::with_capacity(file.size())`
-//     pre-allocation, no `read_to_end`.
-//   - XML events are consumed one at a time from a `quick_xml::Reader` over the streaming entry.
-//   - The output `Write` is never buffered past a single cell/line; `BufWriter` lives outside.
-//   - Peak RSS during a warm hit is the size of the cached Table (one string per cell), not
-//     the size of the rendered Markdown.
+// Cached conversion checks exact input and format before using retained parsed
+// state. The lifters materialise bounded ZIP entries and coordinate storage;
+// warm rendering writes row/paragraph chunks to the caller's sink.
 
 // DocFormat is small + Copy so it fits in a Table key without allocation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1387,8 +1291,8 @@ pub enum DocFormat {
 impl DocFormat {
     fn from_extension(ext: &str) -> Option<Self> {
         match ext.to_ascii_lowercase().as_str() {
-            "xlsx" => Some(Self::Xlsx),
-            "xlsm" | "docm" => Some(Self::Docm),
+            "xlsx" | "xlsm" => Some(Self::Xlsx),
+            "docm" => Some(Self::Docm),
             "xlsb" => Some(Self::Xlsb),
             "xls" => Some(Self::Xls),
             "ods" => Some(Self::Ods),
@@ -1404,8 +1308,8 @@ impl DocFormat {
     }
 
     /// Whether this format goes through the streaming lift path.
-    /// Non-streaming formats still get cached as `Arc<String>` (no parse on warm hit), but they
-    /// don't stream the render.
+    /// Other formats retain rendered strings after parsing. Warm hits check
+    /// source bytes and write that string without another parse.
     fn is_streaming(self) -> bool {
         matches!(self, Self::Xlsx | Self::Docx | Self::Csv)
     }
@@ -1419,7 +1323,7 @@ impl DocFormat {
 //   - PPTX/EPUB/RTF: (block_idx, 0, 0)        → block text
 pub type DocCoord = (u32, u32, u32);
 
-/// Lifted document state. Parsed once, addressed by coordinate, never re-rendered in full.
+/// Parsed coordinate state used by the cached row/paragraph renderer.
 pub struct LiftedDoc {
     pub format: DocFormat,
     /// Section names in render order (sheet names, slide names, …).
@@ -1437,112 +1341,15 @@ pub struct LiftedDoc {
     pub row_widths: hashtrinity::Table<DocCoord, u16>,
 }
 
-/// The fold cache. Two hashtrinity::Tables:
-///   - `lifted`: streaming formats — the parsed state, rendered streaming.
-///   - `rendered`: non-streaming formats — the cached Markdown `String` directly.
-///
-/// Track F.6: the cache key is a caller-supplied `u64` identity, NOT a BLAKE3
-/// computed inside the lib. The lib never hashes anything; the caller is
-/// responsible for collision-resistance on their workload. The right identity
-/// depends on the workload:
-///
-/// - **server hot path**: a non-crypto fingerprint (xxhash, length-mix, FxHash)
-///   is ~50 ns/call and gives 64 bits of fingerprint; collision probability is
-///   negligible for any realistic cache.
-/// - **persistence / cross-process**: a cryptographic hash (BLAKE3, SHA-256)
-///   when the cache might survive a restart and the same identity must mean
-///   the same bytes; the caller still computes the hash, the lib just stores
-///   the resulting u64.
-/// - **upstream identifier**: an ETag, content-addressed storage key, or a
-///   monotonic sequence number from the upstream system.
-///
-/// The `u64` choice keeps the lookup path branch-free and the hashtable probe
-/// single-cycle; the only work in the hot path is `Table::get` + the render.
-pub struct DocumentCache {
-    lifted: hashtrinity::Table<u64, Arc<LiftedDoc>>,
-    rendered: hashtrinity::Table<u64, Arc<String>>,
-    hits: u64,
-    misses: u64,
-}
-
-impl DocumentCache {
-    pub fn new() -> Self {
-        Self {
-            lifted: hashtrinity::Table::new(),
-            rendered: hashtrinity::Table::new(),
-            hits: 0,
-            misses: 0,
-        }
-    }
-
-    /// Number of warm-path lookups served from cache.
-    pub fn hits(&self) -> u64 {
-        self.hits
-    }
-
-    /// Number of cold-path lifts executed.
-    pub fn misses(&self) -> u64 {
-        self.misses
-    }
-
-    /// Streaming convert with caller-supplied identity. The lib never computes
-    /// any hash; the caller picks whatever u64 identity fits their workload
-    /// (see the [`DocumentCache`] docs).
-    ///
-    /// Track F.6: this is the only `convert` API on the cache. There is no
-    /// `convert_by_hash` anymore — the caller is responsible for any hashing.
-    /// For one-shot callers who don't have an identity handy, the simplest
-    /// helper is `webfold::document::fingerprint_bytes(data)` below.
-    pub fn convert<W: Write>(
-        &mut self,
-        identity: u64,
-        extension: &str,
-        data: &[u8],
-        out: &mut W,
-    ) -> Result<(), String> {
-        let format = DocFormat::from_extension(extension)
-            .ok_or_else(|| format!("unsupported document extension: {extension}"))?;
-
-        if format.is_streaming() {
-            if let Some(arc) = self.lifted.get(&identity) {
-                self.hits += 1;
-                render_streaming(arc.as_ref(), out)
-            } else {
-                self.misses += 1;
-                let arc = Arc::new(lift(format, data)?);
-                self.lifted.put(identity, arc.clone());
-                render_streaming(arc.as_ref(), out)
-            }
-        } else if let Some(cached) = self.rendered.get(&identity) {
-            self.hits += 1;
-            out.write_all(cached.as_bytes()).map_err(|e| e.to_string())
-        } else {
-            self.misses += 1;
-            let rendered = Arc::new(convert_bytes(extension, data)?);
-            self.rendered.put(identity, rendered.clone());
-            out.write_all(rendered.as_bytes())
-                .map_err(|e| e.to_string())
-        }
-    }
-}
-
-/// Convenience non-crypto fingerprint for callers that don't already have an
-/// identity. FxHash-style: ~50 ns on 7 KiB inputs, gives 64 bits of
-/// collision-resistance. NOT cryptographic — callers who need verifiable
-/// identity should use BLAKE3 themselves and truncate to `u64`.
+/// FNV-1a-style non-cryptographic fingerprint, linear in the input byte count.
+/// It can collide; cache hits independently compare source bytes and format.
 pub fn fingerprint_bytes(data: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325; // FxHash offset basis
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325; // FNV-1a offset basis
     for &b in data {
         h ^= u64::from(b);
-        h = h.wrapping_mul(0x0100_0000_01b3); // FxHash prime
+        h = h.wrapping_mul(0x0100_0000_01b3); // FNV-1a prime
     }
     h
-}
-
-impl Default for DocumentCache {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 /// Streaming convert with a fresh cache. Convenience wrapper for one-shot use.
@@ -1791,27 +1598,19 @@ fn lift_csv(data: &[u8]) -> Result<LiftedDoc, String> {
     let mut cells: hashtrinity::Table<DocCoord, String> = hashtrinity::Table::new();
     let mut kinds: hashtrinity::Table<DocCoord, u8> = hashtrinity::Table::new();
     let mut order: Vec<DocCoord> = Vec::new();
-    let row_count = row_count(&rows);
-
+    let mut row_widths: hashtrinity::Table<DocCoord, u16> = hashtrinity::Table::new();
     for (row_idx, row) in rows.iter().enumerate() {
+        let row_idx = u32::try_from(row_idx).map_err(|_| "CSV row index exceeds u32")?;
+        let width = u16::try_from(row.len()).map_err(|_| "CSV row width exceeds u16")?;
+        row_widths.put((row_idx, 0, 0), width);
         for (col, value) in row.iter().enumerate() {
-            if value.is_empty() {
-                continue;
-            }
-            let coord = (row_idx as u32, col as u32, 0);
+            let coord = (row_idx, col as u32, 0);
             cells.put(coord, value.clone());
             kinds.put(coord, 1);
             order.push(coord);
         }
     }
 
-    let mut row_widths: hashtrinity::Table<DocCoord, u16> = hashtrinity::Table::new();
-    let max_cols = rows.iter().map(Vec::len).max().unwrap_or(0) as u16;
-    if max_cols > 0 {
-        row_widths.put((0, 0, 0), max_cols);
-    }
-
-    let _ = row_count; // tracked for symmetry with the docx/xlsx lifters; reserved for future bench rows.
     Ok(LiftedDoc {
         format: DocFormat::Csv,
         section_names: vec!["CSV".to_string()],
@@ -1820,10 +1619,6 @@ fn lift_csv(data: &[u8]) -> Result<LiftedDoc, String> {
         order,
         row_widths,
     })
-}
-
-fn row_count(rows: &[Vec<String>]) -> usize {
-    rows.len()
 }
 
 /// Read a ZIP entry as `Vec<u8>` (bounded by MAX_ENTRY). Used by the lift where the XML reader
@@ -1846,15 +1641,9 @@ fn render_streaming<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String
 }
 
 fn render_xlsx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
-    // doc.order is already (sheet, row, col) row-major across sheets. Walk it in a
-    // single pass, tracking which sheet and row we are in, with a per-row scratch
-    // String for the current line. The hashtrinity::Table borrows return Option<&String>
-    // for free — no per-cell clone. hashtrinity::Table::get is O(1) per coord; for
-    // production Tables larger than the 512 KiB cache-resident threshold this path
-    // would benefit from get_each batching (F.1) — but the Track E corpus's Tables are
-    // tiny and fall back to the plain get loop inside get_each, so the chunking is
-    // omitted here for clarity. When the LiftedDoc Tables grow past the cache line the
-    // chunked get_each path becomes the win.
+    // Render stored row-major coordinates with a reusable line buffer. Cell
+    // strings are borrowed from the table; sparse-grid parity is a separate
+    // contract from lookup or allocation performance.
     if doc.order.is_empty() {
         return Ok(());
     }
@@ -1988,65 +1777,17 @@ fn render_docx<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
 }
 
 fn render_csv<W: Write>(doc: &LiftedDoc, out: &mut W) -> Result<(), String> {
-    // doc.order is row-major (row, col, 0). Stream cells to the sink in that order,
-    // tracking current_row and reusing a single line buffer. No BTreeMap, no
-    // per-cell allocation beyond the per-line clear.
-    if doc.order.is_empty() {
-        return Ok(());
-    }
-    let cols = doc.row_widths.get(&(0, 0, 0)).copied().unwrap_or(1) as usize;
-
-    let mut current_row: u32 = u32::MAX;
-    let mut header_emitted = false;
-    let mut line = String::with_capacity(8 * cols + 16);
-
-    for coord in &doc.order {
-        if coord.0 != current_row {
-            // Finish the previous row + separator if it was the header.
-            if current_row != u32::MAX {
-                line.push('\n');
-                out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-                if !header_emitted {
-                    line.clear();
-                    line.push('|');
-                    for _ in 0..cols {
-                        line.push_str(" --- |");
-                    }
-                    line.push('\n');
-                    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-                    header_emitted = true;
-                }
-                line.clear();
-            }
-            current_row = coord.0;
-            line.push('|');
-        }
-        let cell = doc.cells.get(coord).map_or("", String::as_str);
-        line.push(' ');
-        if cell.contains('|') {
-            for ch in cell.chars() {
-                if ch == '|' {
-                    line.push('\\');
-                }
-                line.push(ch);
-            }
-        } else {
-            line.push_str(cell);
-        }
-        line.push_str(" |");
-    }
-    // Flush the last row.
-    line.push('\n');
-    out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-    // If the file has only a header row (no data rows), emit the separator so the
-    // canonical Markdown table shape is preserved.
-    if !header_emitted {
-        line.clear();
-        line.push('|');
-        for _ in 0..cols {
-            line.push_str(" --- |");
-        }
-        out.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+    let rows = || doc.order.chunk_by(|a, b| a.0 == b.0);
+    let plan = table::Plan::new(rows().map(<[DocCoord]>::len));
+    let mut line = String::new();
+    for (index, row) in rows().enumerate() {
+        plan.row(
+            row.iter()
+                .map(|coord| doc.cells.get(coord).map_or("", String::as_str)),
+            index == 0,
+            &mut line,
+            out,
+        )?;
     }
     Ok(())
 }
@@ -2249,15 +1990,10 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&cold), xlsx_md_baseline);
     }
 
-    /// Track D fold keying: same bytes + different extension produce different cache keys.
-    /// Cross-format hash collisions are impossible because the format byte is part of the key.
-    /// CSV is a streaming format; docx is also streaming; same bytes + different format byte
-    /// must produce two cache misses (the LiftedDoc Tables are not interchangeable).
+    /// Distinct CSV/DOCX identities miss; repeating the same DOCX input hits.
     #[test]
-    fn streaming_fold_keys_on_format_discriminator() {
+    fn streaming_fold_reuses_matching_document_identity() {
         let csv = b"a,b\n1,2\n";
-        // Two distinct DOCX packages: the lift succeeds for both, but their format byte is
-        // the same (docx == docx). The cache must hit on the second call (same key).
         let doc_a = package(&[(
             "word/document.xml",
             "<w:document><w:p><w:t>A</w:t></w:p></w:document>",
@@ -2356,15 +2092,9 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&sink), doc_baseline);
     }
 
-    /// Track F.6: the lib never calls BLAKE3 internally on the read path. The
-    /// only `blake3` reference left in the hot path of `convert` is via
-    /// `fingerprint_bytes`, which is the FxHash-style non-crypto mix. Callers
-    /// who want cryptographic identity compute BLAKE3 themselves and truncate
-    /// to `u64` — the lib stays out of it.
+    /// Fingerprint repeatability and two sample inputs; no collision theorem.
     #[test]
-    fn fingerprint_bytes_is_non_crypto_and_collision_free_on_corpus() {
-        // FxHash-style mix: not BLAKE3, not cryptographic. The lib doesn't
-        // claim any of those properties; the caller does.
+    fn fingerprint_bytes_is_repeatable_for_sample_inputs() {
         let csv = b"name,value\na,2\nb,3\n";
         let docx = b"xlsx-equivalent bytes";
         assert_ne!(fingerprint_bytes(csv), fingerprint_bytes(docx));

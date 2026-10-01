@@ -284,13 +284,16 @@ impl System {
                         PrimOp::Add => Ok(Some(Term::Num(a.wrapping_add(b)))),
                         PrimOp::Sub => Ok(Some(Term::Num(a.wrapping_sub(b)))),
                         PrimOp::Mul => Ok(Some(Term::Num(a.wrapping_mul(b)))),
-                        PrimOp::Div => {
-                            if b == 0 {
-                                Err("division by zero".into())
-                            } else {
-                                Ok(Some(Term::Num(a / b)))
-                            }
-                        }
+                        PrimOp::Div => a
+                            .checked_div(b)
+                            .map(|quotient| Some(Term::Num(quotient)))
+                            .ok_or_else(|| {
+                                if b == 0 {
+                                    "division by zero".to_string()
+                                } else {
+                                    "division overflow".to_string()
+                                }
+                            }),
                         PrimOp::Eq => Ok(Some(Term::Num(i64::from(a == b)))),
                         PrimOp::Lt => Ok(Some(Term::Num(i64::from(a < b)))),
                         _ => Err(format!("unimplemented binary prim: {op:?}")),

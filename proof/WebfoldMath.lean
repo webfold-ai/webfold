@@ -31,8 +31,22 @@ def is_chrome (freq : Std.U32) (min_pages : Std.U32) : Result Bool := do
 def keep_content (freq : Std.U32) (min_pages : Std.U32) : Result Bool := do
   ok (freq < min_pages)
 
+/-- [webfold_math::aria_hidden_suppressed]:
+    Source: 'proof/extract_algebra.rs', lines 34:0-40:1
+    Visibility: public -/
+def aria_hidden_suppressed
+  (explicit_hidden : Bool) (aria_hidden_true : Bool)
+  (include_aria_hidden : Bool) :
+  Result Bool
+  := do
+  if explicit_hidden
+  then ok true
+  else if aria_hidden_true
+       then ok (¬ include_aria_hidden)
+       else ok false
+
 /-- [webfold_math::is_drop_tag]:
-    Source: 'proof/extract_algebra.rs', lines 33:0-35:1
+    Source: 'proof/extract_algebra.rs', lines 44:0-46:1
     Visibility: public -/
 def is_drop_tag (tag_id : Std.U8) : Result Bool := do
   if tag_id >= 1#u8
@@ -40,7 +54,7 @@ def is_drop_tag (tag_id : Std.U8) : Result Bool := do
   else ok false
 
 /-- [webfold_math::to_lowercase_ascii]:
-    Source: 'proof/extract_algebra.rs', lines 39:0-45:1
+    Source: 'proof/extract_algebra.rs', lines 50:0-56:1
     Visibility: public -/
 def to_lowercase_ascii (b : Std.U8) : Result Std.U8 := do
   if b >= 65#u8
@@ -50,7 +64,7 @@ def to_lowercase_ascii (b : Std.U8) : Result Std.U8 := do
   else ok b
 
 /-- [webfold_math::is_safe_public_ipv4]:
-    Source: 'proof/extract_algebra.rs', lines 50:0-73:1
+    Source: 'proof/extract_algebra.rs', lines 61:0-84:1
     Visibility: public -/
 def is_safe_public_ipv4 (o0 : Std.U8) (o1 : Std.U8) : Result Bool := do
   if o0 = 127#u8
@@ -184,13 +198,13 @@ def is_safe_public_ipv4 (o0 : Std.U8) (o1 : Std.U8) : Result Bool := do
                  else ok true
 
 /-- [webfold_math::mix2_guard_active]:
-    Source: 'proof/extract_algebra.rs', lines 77:0-79:1
+    Source: 'proof/extract_algebra.rs', lines 88:0-90:1
     Visibility: public -/
 def mix2_guard_active (a : Std.U64) (b : Std.U64) : Result Bool := do
   ok (a != b)
 
 /-- [webfold_math::retry_step]:
-    Source: 'proof/extract_algebra.rs', lines 84:0-90:1
+    Source: 'proof/extract_algebra.rs', lines 95:0-101:1
     Visibility: public -/
 def retry_step (remaining : Std.U32) : Result Std.U32 := do
   if remaining > 0#u32
@@ -198,7 +212,7 @@ def retry_step (remaining : Std.U32) : Result Std.U32 := do
   else ok 0#u32
 
 /-- [webfold_math::must_escalate]:
-    Source: 'proof/extract_algebra.rs', lines 95:0-97:1
+    Source: 'proof/extract_algebra.rs', lines 106:0-108:1
     Visibility: public -/
 def must_escalate
   (is_blocked : Bool) (word_count : Std.U32) (min_words : Std.U32) :

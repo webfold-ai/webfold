@@ -22,7 +22,7 @@ Governed by `AGENTS.md` §4:
   - Admissible domains, total/partial error semantics explicitly declared.
   - Invariants verified: DropTag stack containment, SSRF loopback/cloud metadata rejection, scheme preservation.
 - [ ] **Pillar 3: Rigorous Mathematical Attribution & Formal Proof**
-  - Formal Lean 4 proofs in `proof/` pass `lake build` with 0 axioms and 0 sorries.
+  - `proof/regen.sh --check` and `python3 proof/audit.py` pass; scope and runtime correspondence are stated explicitly.
   - Block signatures use odd-pair coordinate fold (`mix2`).
 - [ ] **Pillar 4: Falsifiable Verification Gates & Negative Mutation Controls**
   - Passing positive test suites covering nominal and boundary paths.
@@ -39,7 +39,10 @@ Governed by `AGENTS.md` §4:
 
 | Command | Exit Code | Result Summary |
 |---|---|---|
-| `./tools/webfold/check.sh` | 0 | Format, Clippy, Tests, Proofs, Perimeter passed |
-| `./tools/webfold/controls.sh` | 0 | 3/3 negative mutation controls passed (RED -> GREEN) |
-| `cd proof && lake build` | 0 | 1707 jobs built, 0 axioms, 0 sorries |
-| `cargo test --workspace --locked` | 0 | 345 passed; 0 failed |
+| `./tools/webfold/check.sh` | <observed> | <source identity and retained log> |
+| `./tools/webfold/controls.sh` | <observed> | <mutants caught and restored> |
+| `python3 proof/audit.py` | <observed> | <audited declarations and dependencies> |
+| Benchmark command, if applicable | <observed> | <corpus, quality, timings and provenance> |
+
+Do not pre-fill a passing result. Record missing tools, timeouts and unclosed
+runtime obligations explicitly; a model proof is not a whole-engine guarantee.

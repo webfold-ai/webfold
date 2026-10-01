@@ -16,6 +16,14 @@ pub struct FetchResponse {
     pub body: Vec<u8>,
 }
 
+/// A response with a transport-observed terminal request URI.
+/// Unknown backends retain `None`; callers must not substitute the requested URL.
+#[derive(Debug, Clone)]
+pub struct FetchedResponse {
+    pub response: FetchResponse,
+    pub effective_url: Option<String>,
+}
+
 /// Options for a fetch request.
 #[derive(Debug, Clone, Default)]
 pub struct FetchOptions {
@@ -38,6 +46,21 @@ pub trait FetchBackend: Send + Sync {
         url: &'a str,
         options: &'a FetchOptions,
     ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>;
+
+    fn fetch_with_metadata<'a>(
+        &'a self,
+        url: &'a str,
+        options: &'a FetchOptions,
+    ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchedResponse, String>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            let response = self.fetch(url, options).await?;
+            Ok(FetchedResponse {
+                response,
+                effective_url: None,
+            })
+        })
+    }
 }
 
 // Convenience: wrap Arc<dyn FetchBackend> so callers pass ownership cheaply.
@@ -48,6 +71,14 @@ impl<T: FetchBackend + ?Sized> FetchBackend for Arc<T> {
         options: &'a FetchOptions,
     ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
         (**self).fetch(url, options)
+    }
+    fn fetch_with_metadata<'a>(
+        &'a self,
+        url: &'a str,
+        options: &'a FetchOptions,
+    ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchedResponse, String>> + Send + 'a>>
+    {
+        (**self).fetch_with_metadata(url, options)
     }
 }
 
@@ -131,10 +162,8 @@ pub mod native {
                 }
             }
             let robots_url = format!("{}/robots.txt", domain);
-            let mut h = transport::http_types::HeaderMap::new();
-            h.insert("User-Agent", "*");
             let rt = tokio::runtime::Handle::current();
-            let resp = match rt.block_on(self.client.get(&robots_url).headers(&h).send()) {
+            let resp = match rt.block_on(self.client.get(&robots_url).send()) {
                 Ok(r) => r,
                 Err(_) => return,
             };
@@ -185,7 +214,24 @@ pub mod native {
             &self,
             url: &str,
             options: &FetchOptions,
-        ) -> Result<FetchResponse, String> {
+        ) -> Result<FetchedResponse, String> {
+            if options.proxy.is_none() {
+                if options.user_agent.is_some() {
+                    return Err(
+                        "custom User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
+                    );
+                }
+                if options.extra_headers.as_ref().is_some_and(|headers| {
+                    headers
+                        .iter()
+                        .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+                }) {
+                    return Err(
+                        "extra User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
+                    );
+                }
+            }
+
             let rate_limit_ms = options.rate_limit_ms.max(self.rate_limit_ms);
 
             // Politeness: check robots.txt and enforce per-domain delay
@@ -206,6 +252,10 @@ pub mod native {
             if let Some(proxy) = &options.proxy {
                 return proxy_fetch(url, &ua, proxy);
             }
+
+            // The pinned transport client writes its own `User-Agent: bedrock/0.1.0`
+            // before serializing this HeaderMap. It has no API to replace or suppress
+            // that field, so the direct path must leave it as the only User-Agent.
 
             // Reuse the pooled `self.client` for the common case (default redirect policy).
             // The transport crate's keepalive connection pool sits behind `Client`, keyed by
@@ -242,7 +292,6 @@ pub mod native {
             };
 
             let mut headers = transport::http_types::HeaderMap::new();
-            headers.insert("User-Agent", ua.as_str());
             headers.insert(
                 "Accept",
                 "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
@@ -284,6 +333,7 @@ pub mod native {
             .map_err(|_| format!("request timeout: {url}"))?
             .map_err(|e| format!("request {url}: {e}"))?;
 
+            let effective_url = Some(resp.url().to_string());
             let status = resp.status().as_u16();
             let resp_headers: Vec<(String, String)> = resp
                 .headers()
@@ -291,10 +341,13 @@ pub mod native {
                 .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
                 .collect();
             let body = resp.bytes().await;
-            Ok(FetchResponse {
-                status,
-                headers: resp_headers,
-                body,
+            Ok(FetchedResponse {
+                response: FetchResponse {
+                    status,
+                    headers: resp_headers,
+                    body,
+                },
+                effective_url,
             })
         }
     }
@@ -305,6 +358,18 @@ pub mod native {
             url: &'a str,
             options: &'a FetchOptions,
         ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
+        {
+            Box::pin(async move {
+                self.fetch_inner(url, options)
+                    .await
+                    .map(|fetched| fetched.response)
+            })
+        }
+        fn fetch_with_metadata<'a>(
+            &'a self,
+            url: &'a str,
+            options: &'a FetchOptions,
+        ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchedResponse, String>> + Send + 'a>>
         {
             Box::pin(self.fetch_inner(url, options))
         }
@@ -385,22 +450,46 @@ pub mod native {
         rules
     }
 
-    fn proxy_fetch(url: &str, ua: &str, proxy: &str) -> Result<FetchResponse, String> {
+    fn proxy_fetch(url: &str, ua: &str, proxy: &str) -> Result<FetchedResponse, String> {
         let output = std::process::Command::new("curl")
-            .args(["-sL", "--max-time", "30", "-x", proxy, "-A", ua, url])
+            .args([
+                "-sL",
+                "--max-time",
+                "30",
+                "-x",
+                proxy,
+                "-A",
+                ua,
+                "--write-out",
+                "%{stderr}\nwebfold-effective-uri:%{url_effective}\n",
+                url,
+            ])
             .output()
             .map_err(|e| format!("curl: {e}"))?;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let (diagnostics, effective_url) = match stderr.rsplit_once("\nwebfold-effective-uri:") {
+            Some((diagnostics, terminal)) => {
+                let terminal = terminal.strip_suffix('\n').unwrap_or(terminal);
+                let observed = (!terminal.is_empty() && !terminal.contains(['\r', '\n']))
+                    .then(|| terminal.to_string());
+                (diagnostics, observed)
+            }
+            None => (stderr.as_ref(), None),
+        };
         if output.status.success() {
-            Ok(FetchResponse {
-                status: 200,
-                headers: vec![],
-                body: output.stdout,
+            Ok(FetchedResponse {
+                response: FetchResponse {
+                    status: 200,
+                    headers: vec![],
+                    body: output.stdout,
+                },
+                effective_url,
             })
         } else {
             Err(format!(
                 "curl exit {}: {}",
                 output.status,
-                String::from_utf8_lossy(&output.stderr).trim()
+                diagnostics.trim()
             ))
         }
     }

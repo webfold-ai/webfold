@@ -1,11 +1,10 @@
 //! webfold CLI — fast content/chrome extraction and crawling operations.
 //!   scrape <url|file> [base]      one page → clean markdown
-//!   crawl  <dir|url> [--min n] [--max n]   a site → per-page content, template certified ONCE
+//!   crawl  <dir|url> [--min n] [--max n]   cross-page signature filtering
 //!   md     <file> [base]          raw HTML → markdown (no fetch)
 //!
-//! The O(1) claim is MEASURED by `crawl`: the chrome (nav/header/footer/template) is identified by
-//! the cross-page signature fold and dropped by an O(1) GET — so per-page extraction collapses to the
-//! content delta, and the chrome is paid ONCE, not N times (the streaming law).
+//! Each page is parsed and its blocks counted. Rendering checks each block against
+//! the accumulated signature table. CLI timings do not establish asymptotic bounds.
 
 #![allow(
     dead_code,
@@ -22,9 +21,11 @@ use std::sync::Arc;
 use std::time::Instant;
 use webfold::{chunk_markdown, links, render, to_blocks, Template};
 
-/// **Stream a WARC corpus** (Common Crawl), O(1) memory — one record buffered at a time, never the
-/// corpus. Each `response` record → its HTML body → `to_blocks` (the extraction). Measures
-/// throughput (pages/s, MB/s) and peak RSS. `.gz` is piped through `gunzip` (the metal, not a dep).
+#[path = "acquisition/cli.rs"]
+mod acquisition_cli;
+
+/// Buffer one WARC record at a time; record size is not capped. Report throughput
+/// and current RSS. The decompressor is excluded from this process RSS reading.
 fn bench_warc(path: &str, limit: usize) {
     // open: a .gz via `gunzip -c` (streamed), a plain file, or `-` for stdin
     let mut child = None;
@@ -135,16 +136,9 @@ fn bench_warc(path: &str, limit: usize) {
         blocks_total as f64 / pages.max(1) as f64
     );
     eprintln!(
-        "  peak RSS: {} MB (streaming — corpus never resident)",
+        "  current process RSS: {} MB (record-buffered; decompressor excluded)",
         rss_mb()
     );
-    if s > 0.0 {
-        eprintln!(
-            "  → at this rate, 1,000,000 pages = {:.1}s · 10,000,000 pages = {:.0}s",
-            1e6 / (pages as f64 / s),
-            1e7 / (pages as f64 / s)
-        );
-    }
 }
 
 /// Dump the first `n` HTML response bodies from a WARC to `outdir` as `.html` files — so the field's
@@ -235,10 +229,8 @@ fn bench_batch(dir: &str) {
     );
 }
 
-/// **Parallel extraction — the web partition (`SanguineOS §16`, the scheduler law).** The raw WARC
-/// is read once, then the cores split it: each thread owns a byte range, aligns to the next record
-/// boundary, and extracts its records with ZERO per-record syscalls (in-memory, zero-copy slices).
-/// Pages are independent → embarrassingly parallel, the 10× lever. Measures scaling vs 1 thread.
+/// Read the complete WARC into memory and partition response records by byte range.
+/// The extraction timer excludes the initial file read; RSS is sampled at completion.
 fn bench_warc_par(path: &str, threads: usize, limit: usize) {
     let t_read = Instant::now();
     let data = std::fs::read(path).expect("read raw warc");
@@ -279,14 +271,13 @@ fn bench_warc_par(path: &str, threads: usize, limit: usize) {
         html as f64 / 1e6 / s
     );
     eprintln!(
-        "  md out {:.0} MB · peak RSS {} MB (corpus in memory: {:.1} GB)",
+        "  md out {:.0} MB · current RSS {} MB (corpus in memory: {:.1} GB)",
         md as f64 / 1e6,
         rss_mb(),
         data.len() as f64 / 1e9
     );
     eprintln!(
-        "  → 1,000,000 pages = {:.1}s · per-thread balance: {:?}",
-        1e6 / (pages as f64 / s),
+        "  per-thread completed records: {:?}",
         results.iter().map(|r| r.0).collect::<Vec<_>>()
     );
 }
@@ -462,6 +453,12 @@ fn read_source_with_timeout(src: &str, timeout: &str) -> std::io::Result<(String
                 src,
             ])
             .output()?;
+        if !out.status.success() {
+            return Err(std::io::Error::other(format!(
+                "curl failed: {}",
+                out.status
+            )));
+        }
         Ok((
             String::from_utf8_lossy(&out.stdout).into_owned(),
             src.to_string(),
@@ -666,7 +663,7 @@ fn main() {
             println!("webfold v{}", env!("CARGO_PKG_VERSION"));
             return;
         }
-        eprintln!("webfold — high-performance web extraction (content/chrome separation).\n  fetch <url> [--dump text|html|links] [--quiet] [--timeout N]\n  scrape <url|file> [base] [--chunk n]\n  convert <document-file>\n  nodesig <html-file-or-url>\n  search <query> [--count n]\n  note <url|file> --vault <dir> [--folder name] [--title text]\n  crawl <dir|url> [--min n] [--max n] [--chunk n]\n  index crawl <seed-url> [--max n] [--depth n] [--out file]\n  index search <seed-url> <query> [--max n] [--depth n] [--top n]\n  md <file> [base] [--chunk n]\n  chunk <html|md|txt|pdf|url> [--size n] [--jsonl]\n  pdf <file.pdf> [--chunk n]\n  serp <engine> <html-file> [base-url]\n  workflow <workflow.json>\n  proxy [port]");
+        eprintln!("webfold — high-performance web extraction (content/chrome separation).\n  fetch <url> [--dump text|html|links] [--quiet] [--timeout N]\n  scrape <url|file> [base] [--chunk n] [--action-budget n] [--timeout n]\n  scrape <url> --recovery-json [--action-budget N] [--timeout N]\n  scrape <url> --render [--recovery-json] [--wait-for text] [--wait-selector css]\n    [--browser path] [--screenshot] [--scroll-document] [--expand-disclosures css]\n    [--document-selector css] [--include-link-labels] [--include-aria-hidden] [--include-form-text]\n  convert <document-file>\n  nodesig <html-file-or-url>\n  search <query> [--count n]\n  note <url|file> --vault <dir> [--folder name] [--title text]\n  crawl <dir|url> [--min n] [--max n] [--chunk n]\n  index crawl <seed-url> [--max n] [--depth n] [--out file]\n  index search <seed-url> <query> [--max n] [--depth n] [--top n]\n  md <file> [base] [--chunk n]\n  chunk <html|md|txt|pdf|url> [--size n] [--jsonl]\n  pdf <file.pdf> [--chunk n]\n  serp <engine> <html-file> [base-url]\n  workflow <workflow.json>\n  proxy [port]");
         std::process::exit(2);
     }
     match args[1].as_str() {
@@ -772,6 +769,14 @@ fn main() {
             });
             let base = args.get(3).filter(|s| !s.starts_with("--")).cloned();
             let chunk_size = arg_usize(&args, "--chunk");
+            if args[1] == "scrape" && (src.starts_with("https://") || src.starts_with("http://")) {
+                let md = acquisition_cli::scrape(src, &args).unwrap_or_else(|error| {
+                    eprintln!("fetch error: {error}");
+                    std::process::exit(1)
+                });
+                emit_markdown_or_chunks(src, &md, chunk_size, wants_jsonl(&args), false);
+                return;
+            }
             let (html, b) = if args[1] == "md" {
                 (
                     std::fs::read_to_string(src).unwrap_or_else(|e| {
@@ -813,7 +818,7 @@ fn main() {
                 eprintln!("no pages (give a dir of .html files or a URL)");
                 std::process::exit(1);
             }
-            // pass 1: parse each page once → blocks; fold the template (the chrome cone, certified ONCE)
+            // Parse each page and accumulate per-page signature counts.
             let t0 = Instant::now();
             let mut all: Vec<(String, Vec<webfold::Block>)> = Vec::new();
             let mut tmpl = Template::new();
@@ -825,7 +830,7 @@ fn main() {
                 all.push((name.clone(), blocks));
             }
             let parse_ms = t0.elapsed().as_secs_f64() * 1000.0;
-            // pass 2: emit content-only per page — the chrome dropped by the O(1) GET against the template
+            // Visit each block and filter by the accumulated frequency threshold.
             let t1 = Instant::now();
             let mut total_kept = 0usize;
             let mut total_dropped = 0usize;
@@ -853,14 +858,14 @@ fn main() {
                 "  blocks: {total_blocks} total · {total_kept} content kept · {total_dropped} chrome dropped"
             );
             eprintln!(
-                "  CHROME FOLD: {chrome_pct:.1}% of blocks are the shared template — read ONCE (certified over {} pages), not {} times",
-                tmpl.pages, pages.len()
+                "  signature filter: {chrome_pct:.1}% of blocks dropped across {} pages",
+                tmpl.pages
             );
             eprintln!(
-                "  → per-page marginal extraction = the content delta ({:.0} content blocks/page avg), the chrome paid O(1)",
+                "  average retained blocks per page: {:.0}",
                 total_kept as f64 / pages.len() as f64
             );
-            eprintln!("  output: {total_md} bytes clean markdown (WEBFOLD_EMIT=1 to print)");
+            eprintln!("  output: {total_md} bytes Markdown (WEBFOLD_EMIT=1 to print)");
             if let Some(size) = chunk_size {
                 eprintln!("  chunks: {total_chunks} at {size} bytes target");
             }

@@ -45,7 +45,9 @@ The canonical failure details are in
 
 ## Robustness and stability backlog
 
-No row below has a retained result in this programme. Each row needs a fixed
+This section preserves the initial backlog. Later bounded load results are
+recorded in [robustness/RESULT-20260915.md](robustness/RESULT-20260915.md);
+those results do not close all rows below. Each row needs a fixed
 fixture, command/binary hash, timeout policy, resource boundary, raw output and
 failure denominator before it can be marked measured.
 
@@ -63,9 +65,10 @@ failure denominator before it can be marked measured.
 | R10 | MCP JSON-RPC/CDP protocol stress | Fragmented, malformed, oversized and concurrent messages return protocol errors while server stays live |
 | R11 | k6 load profile | Script, exact endpoint, VUs/rate/duration, thresholds, raw summary, system resources and binary hash |
 
-The repository currently contains only a vendored k6 v1.7.1 executable and
-checksums under `benchmarks/competitive/robustness/load/vendor/`; there is no
-k6 script or result. No load conclusion is available.
+The repository now contains a k6 bootstrap, workload script and runner under
+`robustness/load/`. The dated report records steady-profile passes and overload
+failures. Raw result directories referenced there are not tracked in this
+checkout, so their absence must be resolved before independent replay/audit.
 
 ## Fair peer extensions
 

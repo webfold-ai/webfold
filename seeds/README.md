@@ -1,4 +1,6 @@
-# Webfold Seeds
+# Webfold seeds
 
-Binary Webfold seeds were migrated to Lorelake. See `data/LORELAKE.md` and
-`data/LORELAKE-MANIFEST.json` for the immutable path-to-chunk mapping.
+The earlier migration note referred to `data/LORELAKE.md` and
+`data/LORELAKE-MANIFEST.json`. Neither artifact is tracked in this checkout.
+The binary seed migration and immutable chunk mapping cannot currently be
+verified from this repository; locate the manifest before relying on it.

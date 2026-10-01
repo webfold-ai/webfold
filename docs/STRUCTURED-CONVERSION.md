@@ -2,7 +2,7 @@
 
 This inventory is tied to the current source tree. A source is an input; a
 record is a structured output. The benchmark protocol and measured numbers are
-in [`webfold-bench/bench/STRUCTURED-CONVERSION.md`](../../webfold-bench/bench/STRUCTURED-CONVERSION.md).
+in [the benchmark protocol](https://github.com/Ptyktos/webfold-bench/blob/main/bench/STRUCTURED-CONVERSION.md).
 
 | Buyer task | Current entry point | Output and boundary |
 |---|---|---|
@@ -16,10 +16,9 @@ in [`webfold-bench/bench/STRUCTURED-CONVERSION.md`](../../webfold-bench/bench/ST
 | Search the public web | `webfold search <query> --count 10`; MCP `web_search`; `src/serp.rs` | DuckDuckGo HTML results normalized to rank, title, URL and snippet. Search blocks/captchas remain explicit. It is not an independent global index. |
 | Make a JSON record | `src/record.rs`, `src/diff.rs`, `src/watch.rs` | Source URL, content, change data and optional PII redaction. |
 | Convert PDF | `webfold pdf <file>` delegates to `pdffold` (`PDFFOLD_BIN` or sibling manifest) | Markdown; external binary/build needed. |
-| Convert Office and ebook documents | `webfold convert <path>`; `src/document.rs` | Native Rust DOCX, PPTX, XLSX, XLSB, ODT, ODS, ODP, EPUB, RTF and CSV paths. Legacy XLS uses the local Apeiron-backed Calamine fork. Binary DOC/PPT remain unsupported. Complex layout, formulas, styles and EPUB spine order are not yet fidelity claims. |
+| Convert Office and ebook documents | `webfold convert <path>`; `src/document.rs` | Native Rust DOCX, PPTX, XLSX, XLSB, ODT, ODS, ODP, EPUB, RTF and CSV paths. Legacy XLS uses the Calamine dependency selected by the resolved Cargo graph. Binary DOC/PPT remain unsupported. Complex layout, formulas, styles and EPUB spine order are not yet fidelity claims. |
 | Identify stable DOM subtrees | `webfold nodesig <html-file-or-url>`; `src/node_signature.rs` | Versioned BLAKE3 digest over tag, stable attributes, text and child digests. Unrelated sibling insertion preserves the node signature. The HTML parser is best effort, not a full HTML5 tree builder. |
 | Export to Obsidian | `webfold note <url> --vault <dir>` | New Markdown note with source, capture time and converter frontmatter; Rust CLI export, not an Obsidian plugin. |
-| Research recent sources | `skills/recent-source-brief/SKILL.md`, `webfold search`, `webfold scrape` | Search and convert sources in Rust; the agent checks publication dates and synthesizes. No engagement aggregation or upstream skill parity claim. |
 
 ## Example
 
@@ -36,25 +35,17 @@ webfold note https://example.com/article --vault ~/Notes
 
 ## `nodesig` decision
 
-Firecrawl's [`nodesig`](https://github.com/firecrawl/nodesig) recursively hashes
-HTML subtrees with configurable class, id and text fields, a six-character text
-threshold and a version prefix (`src/lib.rs`). Webfold already has block content
-signatures and cross-page template frequency through `transcode::Template`
-(`src/lib.rs:387`, `src/main.rs:649-670`), plus a DOM and CSS selectors
-(`src/dom.rs`, `src/css.rs`). That makes `nodesig` redundant for shared-chrome
-elimination. It is **not fully redundant** for stable DOM-subtree identity or
-selector repair across revisions, Webfold now exposes a versioned per-node
-signature API and CLI. It is a separate BLAKE3 contract, not byte-compatible
-with nodesig's SHA-256 scheme. No selector-healing win has been measured.
-`nodesig` is AGPL-3.0; no code was copied into Webfold's FSL-licensed core.
+Webfold's `src/node_signature.rs` provides a BLAKE3 subtree-signature path.
+It is separate from `html_extract::Template` block-frequency filtering and
+from semantic selector repair. No selector-healing improvement is measured in
+the current HTML conversion receipt.
 
 ## Dependency path
 
-The local development graph resolves `Webfold → HashTrinity → Apeiron` through
-`Cargo.toml` patches. Webfold's DOM signatures call
-`hashtrinity::crypto::blake3::blake3`, and HashTrinity's coordinate store uses
-Apeiron. `cargo tree -i apeiron --depth 3` now shows one HashTrinity instance;
-the previous branch-qualified and unqualified Git sources produced two.
+`Cargo.toml` declares Git dependencies including HashTrinity, transcode and
+ruler, plus native networking/document dependencies. Local overrides and changes to the
+tracked lockfile can change the resolved graph. A paper artifact must pin
+that graph explicitly; a dependency name alone does not identify the code run.
 
 ## Evidence limits
 
@@ -67,3 +58,9 @@ separate track status before quoting any cross-product result.
 
 Per-call cost structure and bottlenecks of `document::convert` and the
 streaming fold are in [`PERFORMANCE.md`](PERFORMANCE.md).
+
+The source review reproduced format-specific failures outside the HTML corpus:
+multiline CSV table corruption, namespace-equivalent DOCX text loss, ODS value
+duplication/repetition loss and RTF Unicode/fallback loss. Those remain open in
+[the core receipt](../benchmarks/review/core-audit.json). HTML fixture parity
+cannot supply a document-conversion fidelity score.

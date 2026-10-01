@@ -1,5 +1,7 @@
 # Webfold recording status
 
+Historical 2026-09-15 ledger. Remote project state, external recordings and fixture conformance below have not been revalidated against the current checkout. Original scope and commands are retained; current findings are in [the adversarial review](../../docs/ADVERSARIAL-REVIEW.md).
+
 Evidence cut: 2026-09-15 Australia/Hobart. The latest retained demo run is
 under `/home/ctown/projects/.agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/` with UTC prefix `20260914T140...`.
 
@@ -51,5 +53,6 @@ run with an acceptance result:
 
 The competitive robustness faces also have no recording: malformed inputs,
 timeouts, retry/backoff storms, isolation, cancellation, restart/recovery,
-soak, CPU/memory/disk limits, OOM behavior, protocol stress, and k6 load. A
-vendored k6 binary is present, but no script or result was recorded.
+soak, CPU/memory/disk limits, OOM behavior, protocol stress, and k6 load. Later
+k6 scripts and a bounded results report exist under `robustness/`; this
+recording ledger does not establish that those runs were recorded on video.

@@ -243,7 +243,7 @@ impl Engine {
         use crate::lift::JsExpr;
         let mut params: Vec<String> = Vec::new();
         let mut body: Option<JsExpr> = None;
-        for s in parse_js(src) {
+        for s in parse_js(src).map_err(|e| format!("parse error: {e}"))? {
             if let JsStmt::Expr(JsExpr::ArrowFunction { params: p, body: b }) = s {
                 params = p;
                 body = Some(*b);
@@ -314,7 +314,7 @@ impl Engine {
     fn evaluate_once(&mut self, page_id: u64, js: &str) -> Result<Value, String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
 
-        let stmts = parse_js(js);
+        let stmts = parse_js(js).map_err(|e| format!("parse error: {e}"))?;
         let mut scope = hashtrinity::Table::new();
         let mut next_idx = 0;
 
@@ -1677,7 +1677,7 @@ fn run_inline_event(page: &mut Page, target: &str, event: &str) -> Result<(), St
 }
 
 fn run_event_script(page: &mut Page, js: &str) -> Result<Value, String> {
-    let stmts = parse_js(js);
+    let stmts = parse_js(js).map_err(|e| format!("parse event: {e}"))?;
     let mut scope = hashtrinity::Table::new();
     let mut next_idx = 0;
     let mut out = Value::Null;
@@ -1847,7 +1847,7 @@ fn eval_arrow_value(
 fn apply_closure_src(page: &mut Page, src: &str, args: Vec<Value>) -> Result<Value, String> {
     let mut params: Vec<String> = Vec::new();
     let mut body: Option<JsExpr> = None;
-    for s in parse_js(src) {
+    for s in parse_js(src).map_err(|e| format!("parse closure: {e}"))? {
         if let JsStmt::Expr(JsExpr::ArrowFunction { params: p, body: b }) = s {
             params = p;
             body = Some(*b);

@@ -2,7 +2,9 @@
 
 Date: 2026-09-19 · binary: `webfold-scanner` (release) · packs: `i18n@1` + `datainfra@1`
 Method: 7 public repos fetched via codeload HEAD tarballs, scanned end-to-end
-(`scripts/bench_scanner.sh`). Every number below is from that run, same machine, cold cache.
+(`scripts/bench_scanner.sh`). The figures below are the historical report. This checkout does not retain
+its complete raw output, immutable tarball revisions, machine identity or a
+cache-reset record; the current review has not reproduced these measurements.
 
 ## Classification (quality)
 
@@ -16,8 +18,10 @@ Method: 7 public repos fetched via codeload HEAD tarballs, scanned end-to-end
 | apache/devlake | DEVLAKE (datainfra pack) | **DEVLAKE** + NO_I18N_PROBABLE | 36 | medium | 4,521 | named-tool correct; NO_I18N medium = review-queue candidate, not auto-outreach |
 | sharkdp/bat | NOT_APPLICABLE | **NOT_APPLICABLE** | 18 | medium | 911 | correct after fixture fix (see below) |
 
-6/7 expected-class hits; the 7th (Stirling) is a correct rejection of a stale
-hypothesis with evidence on file — the failure mode the scanner exists to catch.
+The report records 6/7 hits against its original expected classes. Reclassifying
+the seventh after seeing the result is a post-hoc label correction, not a
+seventh success on an independent gold set. The table records the interpretation
+from that run; independent labels and retained outputs are needed for a quality score.
 
 ## Speed
 

@@ -503,6 +503,7 @@ pub enum JsStmt {
 struct Parser<'a> {
     lexer: Lexer<'a>,
     tok: Token,
+    error: Option<String>,
 }
 
 impl<'a> Parser<'a> {
@@ -510,6 +511,7 @@ impl<'a> Parser<'a> {
         let mut p = Self {
             lexer: Lexer::new(src),
             tok: Token::Eof,
+            error: None,
         };
         p.advance();
         p
@@ -524,7 +526,9 @@ impl<'a> Parser<'a> {
             self.advance();
             Ok(())
         } else {
-            Err(format!("expected {:?}, got {:?}", expected, self.tok))
+            let error = format!("expected {:?}, got {:?}", expected, self.tok);
+            self.error.get_or_insert_with(|| error.clone());
+            Err(error)
         }
     }
 
@@ -593,7 +597,7 @@ impl<'a> Parser<'a> {
             while !matches!(self.tok, Token::CloseBrace | Token::Eof) {
                 stmts.push(self.parse_stmt());
             }
-            self.eat(&Token::CloseBrace);
+            self.expect(&Token::CloseBrace).ok();
             JsExpr::Block(stmts)
         } else {
             self.parse_expr()
@@ -625,7 +629,7 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        self.eat(&Token::CloseBrace);
+        self.expect(&Token::CloseBrace).ok();
         format!("{{{}}}", fields.join(","))
     }
 
@@ -1000,7 +1004,7 @@ impl<'a> Parser<'a> {
                             break;
                         }
                     }
-                    self.eat(&Token::CloseParen); // consume `)` before the `=>`
+                    self.expect(&Token::CloseParen).ok(); // consume `)` before the `=>`
                     if self.eat(&Token::FatArrow) {
                         return JsExpr::ArrowFunction {
                             params,
@@ -1066,7 +1070,7 @@ impl<'a> Parser<'a> {
             Token::OpenBracket => {
                 self.advance();
                 let mut elems = Vec::new();
-                while !matches!(self.tok, Token::CloseBracket) {
+                while !matches!(self.tok, Token::CloseBracket | Token::Eof) {
                     elems.push(self.parse_expr());
                     self.eat(&Token::Comma);
                 }
@@ -1114,8 +1118,7 @@ impl<'a> Parser<'a> {
 /// Lift a JS expression into a Term combinator tree.
 /// HashTrinity B Map: scope chain (name → de Bruijn index).
 pub fn lift_js(js: &str) -> Result<Term, String> {
-    let mut parser = Parser::new(js);
-    let stmts = parser.parse_program();
+    let stmts = parse_js(js)?;
     let mut scope: hashtrinity::Table<String, usize> = hashtrinity::Table::new();
     let mut next_idx = 0;
 
@@ -1802,9 +1805,19 @@ pub fn detect_and_lift(input: &[u8]) -> Result<Term, String> {
     }
 }
 
-/// Parse JS source into statements (public for engine use).
-pub fn parse_js(js: &str) -> Vec<JsStmt> {
-    Parser::new(js).parse_program()
+/// Parse the supported JS fragment, rejecting malformed delimiters before evaluation.
+pub fn parse_js(js: &str) -> Result<Vec<JsStmt>, String> {
+    let mut parser = Parser::new(js);
+    let stmts = parser.parse_program();
+    if !matches!(parser.tok, Token::Eof) {
+        parser
+            .error
+            .get_or_insert_with(|| "unexpected closing delimiter".to_string());
+    }
+    match parser.error {
+        Some(error) => Err(error),
+        None => Ok(stmts),
+    }
 }
 
 /// Lift a single statement into a Term, using the given scope and index counter.

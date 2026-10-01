@@ -26,8 +26,8 @@ Before merging any non-trivial change, verify that every row of the **Five-Pilla
 
 The review checklist verifies:
 1. **Primary Artifact Grounding:** Real implementation on active build/run paths; no disconnected code or mocks.
-2. **Non-Vacuous Contracts & Complexity Bounds:** Strict spatial and temporal bounds enforced ($\mathcal{O}(N)$ lexer, $\mathcal{O}(D)$ stack, $\mathcal{O}(1)$ coordinate hash, $\mathcal{O}(1)$ monoid lookup, $\mathcal{O}(1)$ 64KB arena reduction) per `docs/SPEC-ALGEBRAIC-EXTRACTION.md`.
-3. **Formal Verification via Aeneas / Lean 4:** Formal Lean 4 proofs in `proof/` pass `lake build` with 0 axioms and 0 sorries.
+2. **Non-Vacuous Contracts & Complexity Bounds:** Required spatial and temporal bounds to establish ($\mathcal{O}(N)$ lexer, $\mathcal{O}(D)$ stack, $\mathcal{O}(1)$ coordinate hash, $\mathcal{O}(1)$ monoid lookup, $\mathcal{O}(1)$ 64KB arena reduction) per `docs/SPEC-ALGEBRAIC-EXTRACTION.md`.
+3. **Formal Verification via Aeneas / Lean 4:** Run `proof/regen.sh --check` and `python3 proof/audit.py`; a successful `lake build` alone does not establish zero axioms. Preserve the model/runtime boundary in `proof/README.md`.
 4. **Falsifiable Verification Gates & Negative Controls:** Positive tests pass nominal and edge cases; negative mutation controls turn RED on injected faults and restore GREEN.
 5. **Clean System Pass & Perimeter Bounds:** Zero clippy warnings with `-D warnings`, zero format diffs, all workspace tests pass, and structural bounds ($\le 1,500$ lines/file, $\le 12$ files/dir) hold against `exempt.txt`.
 
@@ -45,6 +45,12 @@ cargo build --release
 target/release/webfold warc <corpus.warc> --threads 16
 ```
 
+A green harness establishes its executed checks. It does not close open SSRF,
+complexity or model-to-runtime obligations. The crate currently suppresses
+several lint categories, including `clippy::all`; strict command flags alone
+do not establish that the code is warning-free without those allowances.
+See [the audit](docs/ADVERSARIAL-REVIEW.md) for reproducibility and gate gaps.
+
 ## Release Checklist
 
 1. Confirm `Cargo.toml` version and changelog/release notes are ready.
@@ -52,7 +58,7 @@ target/release/webfold warc <corpus.warc> --threads 16
 3. Confirm zero unacknowledged entries in `exempt.txt`.
 4. Run relevant smoke commands for changed surfaces.
 5. Re-run benchmark commands if README numbers changed; record scope and machine.
-6. Confirm `ARCHITECTURE.md`, `THREATMODEL.md`, `SECURITY.md`, and `AGENTS.md` still match the code.
+6. Confirm `ARCHITECTURE.md`, `SECURITY.md`, and `AGENTS.md` still match the code.
 7. Tag and publish.
 
 ## Maintainer Handoff
