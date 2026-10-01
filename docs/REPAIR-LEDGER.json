@@ -3048,8 +3048,8 @@
     },
     {
       "path": "docs/REPAIR-LEDGER.md",
-      "bytes": 69072,
-      "sha256": "3b5ced6229b1a3dd82d5e9afe42c95ca0129f678f70a3db4ed836ec56c55d071"
+      "bytes": 75660,
+      "sha256": "4b21e9bd0b7f7482d797aaf0623447d039d6e7096e430733fb65026192da54cb"
     },
     {
       "path": "docs/VERIFIED-RECOVERY-ENGINE.md",
@@ -4991,19 +4991,28 @@
       "status": "open_current",
       "title": "Inline handler extraction uses relative offset as absolute",
       "path": "src/engine.rs",
-      "line": 2159,
+      "line": 2158,
       "caller": "Engine::goto_async -> extract_scripts",
       "impact": "find_on_event returns position relative to tag; b[attr_start..j] uses it as HTML offset. Handler content is skipped or read from prior document text. Parsed handlers are eagerly run as scripts irrespective of event.",
       "counterexample": "html prefix plus <button onclick=\"document.title='clicked'\">; navigation must retain initial title until click.",
       "closure_gate": "Navigation/onclick state test asserts event timing and actual handler body; finite offset mutant fails.",
-      "evidence_grade": "static_source",
+      "evidence_grade": "static: the recorded digest is src/engine.rs at 23e460c9 (98836f1f); the current file is merge 5882db84 at b5e21059, and its diff is the three hunks above, none on this path. Reading the current source, find_on_event at :2190-2214 returns `Some(p)` from `tag.find(ev)` at :2209, a position relative to the tag interior `&b[i + 1..j]` formed at :2140, and the caller at :2156-2158 spends it as an absolute document offset in `let rest = &b[attr_start..j];` at :2158 - the `=` search and the quoted-value slice at :2159-2174 therefore read from earlier document text, and the recovered handler is pushed to `scripts` at :2169, which goto_async runs eagerly through `let _ = self.evaluate_once(page_id, script);` at :167-169 with no event dispatch and no registration. Every clause still reproduces by reading, so the status is unchanged. The onclick-timing counterexample was not executed and no cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-15",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
+        "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+        "move": "The recorded digest is the src/engine.rs committed at 98836f1f ('Repair extraction and bind acquisition evidence to actual sources'); the current digest is the same path in merge commit 5882db84 ('Merge remote-tracking branch origin/main into feat/tiered-algebraic-extraction'). `git diff 98836f1f 5882db84 -- src/engine.rs` is three hunks outside every cited construct: the two tokio imports at :21 collapse to `use tokio::{sync::mpsc, time}`, the two sleep call sites become time::sleep(time::Duration::from_millis(..)) at :1591 and :1615, and a test comment grows at :2712. The two-line import collapsing to one line is why every cited line after :21 is one lower in the current file; `git hash-object src/engine.rs` shows the worktree copy is that merge blob.",
+        "cited_construct_unaffected": "extract_scripts, find_on_event and the handler slice at :2156-2175 are byte-identical across the merge; only the line number moved (:2159 -> :2158).",
+        "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
+        "not_run": "No cargo and no navigation/onclick fixture. The row's closure gate (a state test asserting event timing and the actual handler body, plus a finite offset mutant) needs an execution this pass did not perform.",
+        "boundary": "Covers the extract_scripts handler-offset path in src/engine.rs. Does not cover event dispatch itself (src/syscall.rs), the script-body clauses of RT-17, or handlers reachable through the headless/CDP navigation paths."
+      }
     },
     {
       "id": "RT-16",
@@ -5012,19 +5021,28 @@
       "status": "open_current",
       "title": "Unicode lowercasing invalidates script byte offsets",
       "path": "src/engine.rs",
-      "line": 2185,
+      "line": 2184,
       "caller": "Engine::goto_async -> extract_scripts -> find_close_tag",
       "impact": "find_close_tag computes offset in Unicode-lowercased suffix then applies it to original UTF-8; lowercase expansion/contraction can change byte count and cause incorrect slices or panic.",
       "counterexample": "<script>KK</script> changes 3-byte uppercase Kelvin signs to one-byte k before finding close tag.",
       "closure_gate": "Raw script extraction must preserve UTF-8 boundaries and source offsets; finite lowercase-offset mutant fails.",
-      "evidence_grade": "static_source",
+      "evidence_grade": "static: the recorded digest is src/engine.rs at 23e460c9; the current file is merge 5882db84 at b5e21059 and the merge diff is the three hunks above, none at find_close_tag. Reading the current source, find_close_tag at :2184-2188 computes `let lower = html[from..].to_lowercase();` at :2186 - Rust's Unicode-aware lowercase, which changes byte length (U+212A KELVIN SIGN is 3 bytes and lowercases to the 1-byte 'k', so two of them shrink the buffer by 4 bytes) - and then returns `from + p` from `lower.find(&close_tag)` at :2187, an offset computed in the lowercased buffer and applied to the original `html`. The caller slices `&html[i..end].trim()` at :2147-2148, so the row's counterexample (a script body of two U+212A before </script>) yields an `end` four bytes early, which either truncates the script or lands inside a multi-byte character and panics on the byte-boundary slice. The clause stands by reading. The counterexample was not executed and no cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-16",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
+        "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+        "move": "The recorded digest is the src/engine.rs committed at 98836f1f ('Repair extraction and bind acquisition evidence to actual sources'); the current digest is the same path in merge commit 5882db84 ('Merge remote-tracking branch origin/main into feat/tiered-algebraic-extraction'). `git diff 98836f1f 5882db84 -- src/engine.rs` is three hunks outside every cited construct: the two tokio imports at :21 collapse to `use tokio::{sync::mpsc, time}`, the two sleep call sites become time::sleep(time::Duration::from_millis(..)) at :1591 and :1615, and a test comment grows at :2712. The two-line import collapsing to one line is why every cited line after :21 is one lower in the current file; `git hash-object src/engine.rs` shows the worktree copy is that merge blob.",
+        "cited_construct_unaffected": "find_close_tag at :2184-2188 and its call site at :2147 are byte-identical across the merge; only the line number moved (:2185 -> :2184).",
+        "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
+        "not_run": "No cargo and no UTF-8 boundary fixture. The row's closure gate (raw extraction preserving UTF-8 boundaries and source offsets, plus a finite lowercase-offset mutant) needs an execution this pass did not perform.",
+        "boundary": "Covers find_close_tag and the script-body slice in src/engine.rs. Does not cover the tag-name lowercasing at :2144, which is ASCII-only and therefore out of this row's scope."
+      }
     },
     {
       "id": "RT-17",
@@ -5033,19 +5051,28 @@
       "status": "open_current",
       "title": "Script extraction ignores type, src and errors",
       "path": "src/engine.rs",
-      "line": 2146,
+      "line": 2145,
       "caller": "Engine::goto_async script loop",
       "impact": "All script-prefixed tag bodies are treated as JS, including JSON hydration payloads; external src is never fetched; errors are discarded. Navigation may return a partial DOM with no diagnostic.",
       "counterexample": "application/json body containing an unclosed array; or external script whose DOM update is required.",
       "closure_gate": "Type-aware script fixtures, external-script contract and observable failure/partial-state error reporting.",
-      "evidence_grade": "static_source",
+      "evidence_grade": "static: the recorded digest is src/engine.rs at 23e460c9; the current file is merge 5882db84 at b5e21059 and the merge diff is the three hunks above, none on the script loop. Reading the current source, the only gate on a script body is the name test `lower.starts_with(b\"script\") && !lower.starts_with(b\"/script\")` at :2144-2145: the attribute map is never consulted, so a `type=\"application/json\"` or `ld+json` payload is lifted as JavaScript, and a `src=` script has an empty body that `if !content.is_empty()` at :2149 drops, with no fetch anywhere in extract_scripts. The error clause stands at :167-169, where `let _ = self.evaluate_once(page_id, script);` discards every parse or dispatch Result and goto_async returns Ok(markdown) at :184 with no diagnostic. All three clauses still reproduce by reading. The JSON payload and external-script fixtures were not executed and no cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-17",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
+        "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+        "move": "The recorded digest is the src/engine.rs committed at 98836f1f ('Repair extraction and bind acquisition evidence to actual sources'); the current digest is the same path in merge commit 5882db84 ('Merge remote-tracking branch origin/main into feat/tiered-algebraic-extraction'). `git diff 98836f1f 5882db84 -- src/engine.rs` is three hunks outside every cited construct: the two tokio imports at :21 collapse to `use tokio::{sync::mpsc, time}`, the two sleep call sites become time::sleep(time::Duration::from_millis(..)) at :1591 and :1615, and a test comment grows at :2712. The two-line import collapsing to one line is why every cited line after :21 is one lower in the current file; `git hash-object src/engine.rs` shows the worktree copy is that merge blob.",
+        "cited_construct_unaffected": "The script branch at :2143-2154 and the error-discarding loop at :167-169 are byte-identical across the merge; only the line number moved (:2146 -> :2145).",
+        "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
+        "not_run": "No cargo and no type-aware, src-carrying or failing-script fixture. The row's closure gate (type-aware fixtures, an external-script contract and observable failure reporting) needs an execution this pass did not perform.",
+        "boundary": "Covers the navigation script loop in src/engine.rs. Does not cover script loading in the CDP or headless paths, nor lift-time refusal of non-JavaScript payloads (src/lift.rs)."
+      }
     },
     {
       "id": "RT-18",
@@ -5066,7 +5093,16 @@
       "reviewed_source_sha256": "3d89f4240ee177c11fb67e9b7b97e77de390e33f2b088f214f7855aeaa435271",
       "current_source_sha256": "51883cb8b0c50c4bc7ad08c8bb2f8cf3e76d553ebb28a3b2ed38739ab85eb135",
       "source_hash_matches": false,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "current_digest": "51883cb8b0c50c4bc7ad08c8bb2f8cf3e76d553ebb28a3b2ed38739ab85eb135",
+        "recorded_digest_replaced": null,
+        "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+        "cited_construct_re_read": false,
+        "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
+        "not_run": "No cargo and no gate for this row.",
+        "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
+      }
     },
     {
       "id": "RT-19",
@@ -5087,7 +5123,16 @@
       "reviewed_source_sha256": "3d89f4240ee177c11fb67e9b7b97e77de390e33f2b088f214f7855aeaa435271",
       "current_source_sha256": "51883cb8b0c50c4bc7ad08c8bb2f8cf3e76d553ebb28a3b2ed38739ab85eb135",
       "source_hash_matches": false,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "current_digest": "51883cb8b0c50c4bc7ad08c8bb2f8cf3e76d553ebb28a3b2ed38739ab85eb135",
+        "recorded_digest_replaced": null,
+        "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+        "cited_construct_re_read": false,
+        "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
+        "not_run": "No cargo and no gate for this row.",
+        "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
+      }
     },
     {
       "id": "RT-20",
@@ -5101,14 +5146,23 @@
       "impact": "wait_for_selector borrows Engine immutably and sleeps; it never pumps runtime. goto runs scripts with evaluate_once and does not pump. Synchronous evaluate owns a short-lived Tokio runtime, so pending timer tasks are cancelled when it returns.",
       "counterexample": "Navigation script sets 20ms timer creating #ready; workflow wait_for_selector #ready.",
       "closure_gate": "Fixture must create element asynchronously during wait; same test with runtime pumping disabled fails.",
-      "evidence_grade": "static_source",
+      "evidence_grade": "static: the recorded digest is src/workflow.rs at d83367ca (8f53e977, 'Close workflow and full-suite verification gaps'); the current digest 077527b9 is the same path at 391c3e29 ('Pin calamine-apeiron; document where each kind of content lives'). `git diff 8f53e977 391c3e29 -- src/workflow.rs` is one hunk, the test fixture include at :403 changing from benchmarks/competitive/firecrawl_maxun/fixtures/t3_dynamic.html to fixtures/firecrawl_maxun_t3_dynamic.html inside `mod tests`, so the cited line is unmoved. Reading the current source, wait_for_selector at :251-256 takes `engine: &Engine` immutably and its poll loop at :259-270 sleeps with `thread::sleep` at :269; `rg -n \"pump|timer_rotors|set_timeout\" src/workflow.rs` returns no line, so no wait path pumps the runtime. The other two clauses stand in src/engine.rs: goto_async runs scripts through evaluate_once only at :167-169 with no pump, the pumping wrapper is evaluate_async at :223-228, and set_timeout spawns the timer task with `tokio::spawn` at :1589 onto the current runtime, which the short-lived current-thread runtime built by Engine::goto at :100-106 drops on return. The clause stands by reading. The asynchronous-creation fixture was not executed and no cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-20",
       "reviewed_source_sha256": "d83367ca7e13ba30264e6cd138f7554719fea5b0b76462cef2f0c03e5768dcfc",
-      "current_source_sha256": "d83367ca7e13ba30264e6cd138f7554719fea5b0b76462cef2f0c03e5768dcfc",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "077527b99ff35126c78ad81800d222799ae06003cac6eeb6f7a9a3670670a27d",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "d83367ca7e13ba30264e6cd138f7554719fea5b0b76462cef2f0c03e5768dcfc",
+        "current_digest": "077527b99ff35126c78ad81800d222799ae06003cac6eeb6f7a9a3670670a27d",
+        "move": "The recorded digest is the src/workflow.rs committed at 8f53e977; the current digest is the same path at 391c3e29. The diff between them is the single in-test fixture include at :403, so the cited construct is untouched and the line did not move.",
+        "cited_construct_unaffected": "wait_for_selector, selector_matches and the action dispatch are byte-identical across the two commits; the moved line is a test fixture path only.",
+        "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
+        "not_run": "No cargo and no asynchronous-element fixture. The row's closure gate (a fixture that creates the element during the wait, failing with pumping disabled) needs an execution this pass did not perform.",
+        "boundary": "Covers the wait/wait_for_selector paths in src/workflow.rs and the timer spawn they depend on in src/engine.rs. Does not cover CDP session timers, whose clock advances outside this loop."
+      }
     },
     {
       "id": "RT-21",
@@ -5117,19 +5171,28 @@
       "status": "open_current",
       "title": "Navigation bypasses syscall block policy",
       "path": "src/engine.rs",
-      "line": 128,
+      "line": 127,
       "caller": "Engine::goto_async -> fetch_with_stealth_meta_async -> transport/curl",
       "impact": "Engine.block_origin only mutates SyscallTable; navigation fetch does not invoke it. BrowserConfig.blocklist, timeout_secs, storage_dir and tls_profile are not retained/enforced by Page fetch. Existing syscall private-network test merely rejects all remote fetch services.",
       "counterexample": "Block target origin then navigate it; BrowserConfig.block(domain) then Page.goto(domain).",
       "closure_gate": "Zero outbound connections to blocked targets and redirects via a bounded local fixture; finite guard-removal mutant fails.",
-      "evidence_grade": "static_source",
+      "evidence_grade": "static: the recorded digest is src/engine.rs at 23e460c9; the current file is merge 5882db84 at b5e21059 and the merge diff is the three hunks above, none on this path. Reading the current source, goto_async fetches with `fetch_with_stealth_meta_async(url, &ua, None, &stealth, None, None)` at :126-127 - no policy argument - and the helper (src/headless.rs:453-493) takes no syscall table and no blocklist. Engine::block_origin at :476-478 only marks self.syscalls.blocked_origins (src/syscall.rs:193-195), which is consulted solely in SyscallTable::check at src/syscall.rs:155, a path reached only from syscall dispatch and never from navigation; the in-crate test at :2333-2335 asserts only that the table records the origin, which is the row's own point about that test. The config clauses stand by reading: `rg -n \"blocklist\" src/headless.rs` returns exactly the field at :32, the initialiser at :44 and the push at :85, so BrowserConfig.block has no read site, and `rg -n \"storage_dir|tls_profile|timeout_secs\" src/headless.rs` returns seven lines, all declaration, initialiser and builder, while the direct transport hard-codes its own 30 s at src/headless.rs:529 and allows 10 redirects at :502 with no destination check. The destination guard added in 701de0ea lives in src/fetch.rs, a different function that navigation does not call. Every clause still reproduces by reading, so the status is unchanged. The blocked-target fixture was not executed and no cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-21",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
+        "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+        "move": "The recorded digest is the src/engine.rs committed at 98836f1f ('Repair extraction and bind acquisition evidence to actual sources'); the current digest is the same path in merge commit 5882db84 ('Merge remote-tracking branch origin/main into feat/tiered-algebraic-extraction'). `git diff 98836f1f 5882db84 -- src/engine.rs` is three hunks outside every cited construct: the two tokio imports at :21 collapse to `use tokio::{sync::mpsc, time}`, the two sleep call sites become time::sleep(time::Duration::from_millis(..)) at :1591 and :1615, and a test comment grows at :2712. The two-line import collapsing to one line is why every cited line after :21 is one lower in the current file; `git hash-object src/engine.rs` shows the worktree copy is that merge blob.",
+        "cited_construct_unaffected": "goto_async's fetch call and Engine::block_origin are byte-identical across the merge; only the line number moved (:128 -> :127).",
+        "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
+        "not_run": "No cargo, no network capture and no bounded local fixture. The row's closure gate (zero outbound connections to blocked targets and redirects, plus a guard-removal mutant) needs an execution this pass did not perform.",
+        "boundary": "Covers Engine navigation in src/engine.rs and the fetch helper in src/headless.rs. Does not cover the separately guarded src/fetch.rs path used by the MCP and sitemap callers, nor the syscall-dispatch check that does enforce blocked_origins."
+      }
     },
     {
       "id": "RT-22",
@@ -5138,19 +5201,28 @@
       "status": "open_current",
       "title": "innerHTML replacement leaves old arena and indexes",
       "path": "src/engine.rs",
-      "line": 801,
+      "line": 800,
       "caller": "DOM innerHTML setter -> set_inner_html -> clone_fragment_element",
       "impact": "Children are disconnected by clear but old nodes remain in arena/indexes; repeated replacements grow memory and id/tag lookups can find detached prior nodes. Fragment clone does not explicitly register id-map entries.",
       "counterexample": "Replace <p id=old>A</p> with <p id=new>B</p>; query old/new and repeat replacement.",
       "closure_gate": "Assert disconnected old nodes excluded and new IDs resolve, with measured repeated replacement bound; index-update mutant fails.",
-      "evidence_grade": "static_source",
+      "evidence_grade": "static: the recorded digest is src/engine.rs at 23e460c9; the current file is merge 5882db84 at b5e21059 and the merge diff is the three hunks above, none on this path. One of the row's two clauses no longer reproduces. In the current source set_inner_html at :800-815 detaches the children with `target.node.children.clear()` at :803 and `target.inner_html.clear()` at :804 and removes nothing from doc.elements nor from Document.id_map (src/dom.rs:197) - there is no remove_child or arena shrink on this path - so repeated replacement still grows the arena and get_element_by_id (src/dom.rs:341-342) still returns the detached index for a replaced id. But the second clause, that fragment clone does not register id-map entries, does not reproduce: clone_fragment_element calls dst.append_child(parent, new_idx) at :829 and append_child registers el.id into id_map at src/dom.rs:262-267, unchanged since the recorded digest, so the row's counterexample resolves the new id and the old id only as the stale entry. The status is preserved as open_current because the arena and index-retention clause stands; it is not upgraded on a reading. No cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-22",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
+        "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+        "move": "The recorded digest is the src/engine.rs committed at 98836f1f ('Repair extraction and bind acquisition evidence to actual sources'); the current digest is the same path in merge commit 5882db84 ('Merge remote-tracking branch origin/main into feat/tiered-algebraic-extraction'). `git diff 98836f1f 5882db84 -- src/engine.rs` is three hunks outside every cited construct: the two tokio imports at :21 collapse to `use tokio::{sync::mpsc, time}`, the two sleep call sites become time::sleep(time::Duration::from_millis(..)) at :1591 and :1615, and a test comment grows at :2712. The two-line import collapsing to one line is why every cited line after :21 is one lower in the current file; `git hash-object src/engine.rs` shows the worktree copy is that merge blob.",
+        "cited_construct_unaffected": "set_inner_html and clone_fragment_element are byte-identical across the merge; only the line number moved (:801 -> :800). The id-registration clause was already false at the recorded digest, because the register lives in src/dom.rs::append_child and that file did not move.",
+        "disposition": "partially closed: the arena/index-retention clause still holds by reading and the id-map-registration clause does not reproduce; status preserved as open_current; digest refreshed",
+        "not_run": "No cargo, no repeated-replacement bound and no measurement. The row's closure gate (disconnected nodes excluded, new ids resolving, a measured repeated-replacement bound and an index-update mutant) needs an execution this pass did not perform.",
+        "boundary": "Covers set_inner_html and clone_fragment_element in src/engine.rs plus the id index in src/dom.rs. Does not measure the growth the row's gate asks for, and does not cover attributes set outside append_child."
+      }
     },
     {
       "id": "RT-23",
@@ -5171,7 +5243,16 @@
       "reviewed_source_sha256": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
       "current_source_sha256": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "current_digest": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
+        "recorded_digest_replaced": null,
+        "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+        "cited_construct_re_read": false,
+        "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
+        "not_run": "No cargo and no gate for this row.",
+        "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
+      }
     },
     {
       "id": "RT-24",
@@ -5192,7 +5273,16 @@
       "reviewed_source_sha256": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
       "current_source_sha256": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "current_digest": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
+        "recorded_digest_replaced": null,
+        "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+        "cited_construct_re_read": false,
+        "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
+        "not_run": "No cargo and no gate for this row.",
+        "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
+      }
     },
     {
       "id": "RT-25",
