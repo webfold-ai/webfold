@@ -3048,8 +3048,8 @@
     },
     {
       "path": "docs/REPAIR-LEDGER.md",
-      "bytes": 82731,
-      "sha256": "965387d42cc5ea0814c8a39257c9ad09c0dbb966c7ed3ccf4ecd0e25c2e025f8"
+      "bytes": 82846,
+      "sha256": "27e45085279b4469c723689b65df3b85eae0b476476d629fc6047f8a7ace5e56"
     },
     {
       "path": "docs/VERIFIED-RECOVERY-ENGINE.md",
@@ -5638,19 +5638,32 @@
       "status": "open_static",
       "title": "Input lines have no byte limit (`BufRead::lines()` allocates the full line), and subprocess stdout/stderr are collected fully by `wait_with_output`; tool schemas do not impose runtime argument caps. A malformed or oversized local MCP request/output can consume unbounded memory",
       "path": "src/bin/webfold_mcp.rs",
-      "line": 70,
+      "line": 71,
       "caller": "The MCP stdio process reads one JSON-RPC message per line before dispatching tool calls.",
       "impact": "Input lines have no byte limit (`BufRead::lines()` allocates the full line), and subprocess stdout/stderr are collected fully by `wait_with_output`; tool schemas do not impose runtime argument caps. A malformed or oversized local MCP request/output can consume unbounded memory.",
       "counterexample": "Send a single extremely large JSON-RPC line or request a high-volume crawl/WARC output. No per-line or captured-output cap is applied before allocation.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "Static. Input loop `src/bin/webfold_mcp.rs:70-84`; captured child streams `:1873-1901`.",
+      "evidence_grade": "static: the recorded digest ef69500acf8 matches no commit blob of this path under `git log --all`; the current file is git blob 73dc2da2 at HEAD 8e5f07b6, last written by 701de0ea \"fetch: guard the caller's URL and every hop against a destination policy\" (339 insertions, 172 deletions), which rewrote the tool registrations and the dispatch table. All three clauses still hold. The input loop is unchanged: `for line in stdin.lock().lines()` at :71 allocates each whole line before any cap; `MAX_INLINE_BYTES = 256 * 1024` at :31 is applied only to result payloads at :2159 and :2180, never to the request. The child capture is unchanged: `wait_with_output()` at :2045 and :2055 collects the full stdout and stderr, now inside a `try_wait` poll loop that kills on timeout at :2042-2043, which bounds elapsed time but not bytes. The tool schemas still impose no runtime argument cap: `int_schema` at :2505 publishes JSON-Schema bounds and `opt_u64` at :2519 returns the caller's value without applying them, and `:578` takes `limit` as given. The status is preserved as open_static and the line is refreshed 70 -> 71. No MCP session was started and no cargo was run.",
       "source_receipt": "benchmarks/review/application-audit.json",
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-MCP-01",
       "reviewed_source_sha256": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
-      "current_source_sha256": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
+        "current_digest": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
+        "move": "The recorded digest is not the sha256 of any commit blob of src/bin/webfold_mcp.rs: every commit from `git log --format=%H --all -- src/bin/webfold_mcp.rs` was hashed and none yields ef69500acf8b, so the reviewed state is not recoverable from history by digest. The current file is git blob 73dc2da2 at HEAD 8e5f07b6, written by 701de0ea (\"fetch: guard the caller's URL and every hop against a destination policy\", 339 insertions / 172 deletions), which rewrote the tool registrations and the dispatch table. The reviewed input loop at 70-84 is now 69-85; the reviewed child-stream capture at 1873-1901 is now 2034-2071.",
+        "clauses": {
+          "input_lines_have_no_byte_limit": "still reproduces: :71 `for line in stdin.lock().lines()`; the const `MAX_INLINE_BYTES = 256 * 1024` at :31 is used only on outgoing payloads at :2159 and :2180, never on the request line",
+          "subprocess_output_collected_in_full": "still reproduces: :2045 and :2055 `child.wait_with_output()`; the surrounding `try_wait` loop kills the child past `timeout_secs` at :2042-2043, a wall-clock bound, not a byte cap",
+          "tool_schemas_impose_no_runtime_argument_cap": "still reproduces: `int_schema` at :2505 publishes JSON-Schema bounds and `opt_u64` at :2519 reads the caller's value unchecked, so `limit` at :578 and `chunk_chars` at :569 are unbounded in dispatch"
+        },
+        "disposition": "all three clauses hold by reading; status preserved as open_static; digest refreshed; line 70 -> 71",
+        "not_run": "No MCP session, no oversized line sent, no cargo. The row's closure gate (a real-caller fixture sending one very large JSON-RPC line and a high-volume child output, plus an attributable fault) needs an execution this pass did not perform.",
+        "boundary": "Covers the stdio read loop and the captured child streams in src/bin/webfold_mcp.rs. Does not cover the per-tool schema bounds declared by int_schema, nor the crawl/WARC side-effecting arms at :598-604, nor APP-MCP-02/03 on the same file."
+      }
     },
     {
       "id": "APP-WATCH-01",
