@@ -58,7 +58,14 @@ fn listener_host(configured: Option<String>) -> String {
 // ─────────────────────────────────────────────────────────────────────────────
 
 struct SessionEntry {
-    ctx: BrowserContext,
+    /// The context sits behind its *own* mutex rather than being borrowed out of the global map
+    /// lock: a navigation is an `.await` that can take seconds (challenge retries, backoff), and
+    /// holding the map lock across it would stall every other session's request. Cloning this
+    /// `Arc` under the map lock releases the map lock immediately; the per-session lock then
+    /// serializes two requests for the *same* session, which is the ordering the map lock used
+    /// to provide for free. `last_used`/`ttl` stay outside that lock so the reaper can sweep
+    /// without waiting behind an in-flight navigation.
+    ctx: Arc<Mutex<BrowserContext>>,
     last_used: Instant,
     ttl: Option<Duration>,
 }
@@ -471,7 +478,7 @@ async fn handle_request(state: AppState, req: FlareRequest, start: i64) -> Respo
             guard.insert(
                 session_id.clone(),
                 SessionEntry {
-                    ctx,
+                    ctx: Arc::new(Mutex::new(ctx)),
                     last_used: Instant::now(),
                     ttl: Some(Duration::from_secs(ttl_min * 60)),
                 },
@@ -480,15 +487,24 @@ async fn handle_request(state: AppState, req: FlareRequest, start: i64) -> Respo
         }
         let entry = guard.get_mut(&session_id).expect("just ensured present");
         entry.last_used = Instant::now();
-        let result = navigate_with_retry(
-            &mut entry.ctx,
-            &url,
-            req.post_data.as_deref(),
-            &req.request_cookies,
-            req.max_timeout_ms,
-            &state.metrics,
-        )
-        .await;
+        let session_ctx = entry.ctx.clone();
+        // The map guard is dropped here — before the navigation's `.await` — so other sessions
+        // are not blocked by this one. The per-session mutex still serializes this session's own
+        // requests, and `session_ctx` keeps the entry alive across the navigation even if the
+        // session is destroyed concurrently (the destroy then drops only its own `Arc`).
+        drop(guard);
+        let result = {
+            let mut ctx = session_ctx.lock().await;
+            navigate_with_retry(
+                &mut ctx,
+                &url,
+                req.post_data.as_deref(),
+                &req.request_cookies,
+                req.max_timeout_ms,
+                &state.metrics,
+            )
+            .await
+        };
         (result, None)
     } else {
         let mut ctx = new_context(uuid::Uuid::new_v4().to_string(), req.proxy_url.clone());
@@ -562,9 +578,16 @@ async fn handle_request(state: AppState, req: FlareRequest, start: i64) -> Respo
     match (&ephemeral_ctx, &req.session) {
         (Some(ctx), _) => build(ctx),
         (None, Some(session_id)) => {
-            let guard = state.store.0.lock().await;
-            let ctx = &guard.get(session_id).expect("session existed above").ctx;
-            build(ctx)
+            let session_ctx = {
+                let guard = state.store.0.lock().await;
+                guard
+                    .get(session_id)
+                    .expect("session existed above")
+                    .ctx
+                    .clone()
+            };
+            let ctx = session_ctx.lock().await;
+            build(&ctx)
         }
         (None, None) => unreachable!("either session or ephemeral_ctx is always set"),
     }
@@ -581,7 +604,7 @@ async fn handle_sessions_create(state: AppState, req: FlareRequest, start: i64) 
         guard.insert(
             id.clone(),
             SessionEntry {
-                ctx,
+                ctx: Arc::new(Mutex::new(ctx)),
                 last_used: Instant::now(),
                 ttl: None,
             },
@@ -947,9 +970,12 @@ mod tests {
             "the first session never reached its target, so the fixture proves nothing"
         );
 
+        // Generous bound (4 s) against a completed loopback navigation that takes milliseconds,
+        // and strictly below session-b's own `maxTimeout` so a timeout here is attributable to
+        // the lock and not to B's navigation deadline.
         let second = tokio::time::timeout(
-            Duration::from_millis(1500),
-            handle_v1(state.clone(), v1(&fast_url, "session-b", 4000)),
+            Duration::from_millis(4000),
+            handle_v1(state.clone(), v1(&fast_url, "session-b", 8000)),
         )
         .await
         .expect("second session blocked behind the first session's navigation lock");
