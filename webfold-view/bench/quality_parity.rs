@@ -410,12 +410,20 @@ mod tests {
 
     #[test]
     fn non_empty_partial_scores_partial_not_one() {
-        // A non-empty markdown below the min_chars floor (or missing
-        // expected substrings) MUST report a partial score, not 1.0.
-        // The mutation flips the partial branch's return to 1.0;
-        // this test asserts the partial < 1.0 property.
-        let partial = score_markdown(Some("only one of the three"), &["one", "two", "three"], 100);
-        assert!(partial < 1.0, "partial {partial} must be < 1.0");
+        // A non-empty markdown with all expected substrings hit but
+        // below the min_chars floor MUST report a partial score
+        // (substring hits scaled by the char-floor ratio), not 1.0.
+        // The mutation flips the char-floor multiplier to 1.0, which
+        // would make this test fail (the score would jump from a
+        // small partial to 1.0).
+        let partial = score_markdown(
+            Some("only one"),                  // 8 chars
+            &["only one"],                     // 1 expected, 1 hit
+            1000,                              // min_chars = 1000
+        );
+        assert!(partial < 1.0, "partial {partial} must be < 1.0 (char floor not met)");
         assert!(partial > 0.0, "partial {partial} must be > 0.0");
+        // 8/1000 = 0.008 = the partial; the mutation makes this 1.0.
+        assert!(partial < 0.5, "partial {partial} must be far from 1.0 — the mutation makes it 1.0");
     }
 }
