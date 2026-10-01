@@ -132,9 +132,9 @@ Every finding ID from the five source receipts appears below. Exact caller, impa
 | RT-09 | fixed_verified | Division overflow panics | `src/substrate.rs:291` | tested: current scoped gate plus named red/restored control |
 | RT-10 | open_current | Completed if/else retains control frame | `src/wasm.rs:934` | tested_current_source |
 | RT-11 | open_current | Float-to-integer conversions do not trap | `src/wasm.rs:1717` | tested_current_source_truncation |
-| RT-12 | open_current | Supported operators silently change JS semantics | `src/lift.rs:1369` | tested_current_source_selected_operators |
-| RT-13 | open_current | JS strings corrupt UTF-8 and escapes | `src/lift.rs:198` | tested_current_source_UTF8_literal |
-| RT-14 | open_current | Public WASM lifting remains unconditional stub | `src/lift.rs:1782` | tested_current_source |
+| RT-12 | recheck_required | Supported operators silently change JS semantics | `src/lift.rs:1480` | tested: operator mapping refused at src/lift.rs:1487, scoped gate cargo test --locked --lib r12, unbound-Percent mutant red before the fix; the ternary and local-assignment clauses of the impact still reproduce and are not closed |
+| RT-13 | fixed_verified | JS strings corrupt UTF-8 and escapes | `src/lift.rs:185` | tested: cargo test --locked --lib r13 on the current src/lift.rs digest, one-char-per-byte mutant red before the fix; numeric-literal scanning named in the impact is not covered |
+| RT-14 | fixed_verified | Public WASM lifting remains unconditional stub | `src/lift.rs:1925` | tested: cargo test --locked --lib r14 on the current src/lift.rs digest, accept-all mutant red before the fix; refusal only, no wasm-to-Term decoder exists and wasm modules do not lift |
 | RT-15 | open_current | Inline handler extraction uses relative offset as absolute | `src/engine.rs:2159` | static_source |
 | RT-16 | open_current | Unicode lowercasing invalidates script byte offsets | `src/engine.rs:2185` | static_source |
 | RT-17 | open_current | Script extraction ignores type, src and errors | `src/engine.rs:2146` | static_source |
