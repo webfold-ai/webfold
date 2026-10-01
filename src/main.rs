@@ -1344,10 +1344,10 @@ fn capture_cmd(args: &[String]) {
         "native" => Box::new(webfold::fetch::native::NativeFetcher::new()),
         #[cfg(feature = "tor")]
         "tor" => {
-            // TorFetcher is async — drive it via a single-threaded
-            // tokio runtime. The fetcher's `new()` does not block on
-            // a live Tor instance (bootstrap is lazy and the fetch
-            // call itself is what establishes the circuit).
+            // TorFetcher::new() is sync (no Tor I/O yet); bootstrap()
+            // is async and expensive. Drive it via a current-thread
+            // tokio runtime so we don't need a multi-thread scheduler
+            // for a single CLI invocation.
             let rt = match tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -1358,23 +1358,28 @@ fn capture_cmd(args: &[String]) {
                     std::process::exit(1);
                 }
             };
-            let fetcher = rt.block_on(async { webfold::fetch_tor::TorFetcher::new().await });
-            match fetcher {
-                Ok(f) => {
-                    let mut opts = webfold::fetch::FetchOptions::default();
-                    if let Some(t) = &tlp {
-                        opts.extra_headers =
-                            Some(vec![("X-Webfold-TLP".to_string(), t.clone())]);
-                    }
-                    let tok = f.fresh_circuit(stem_of(&url));
-                    webfold::fetch_tor::TorFetchOptions::attach_to(&mut opts, &tok);
-                    return capture_via_tor(opts, tok, url, out, no_gzip, tlp, retention);
-                }
+            // Fetch the URL first (still need a fetcher); bootstrap
+            // happens inside capture_via_tor where the runtime is
+            // already in scope. The trait impl returns Err("not
+            // bootstrapped") until then, so the operator sees the
+            // wiring progress.
+            let mut opts = webfold::fetch::FetchOptions::default();
+            if let Some(t) = &tlp {
+                opts.extra_headers =
+                    Some(vec![("X-Webfold-TLP".to_string(), t.clone())]);
+            }
+            // Mint a circuit token up front so the failure surface
+            // includes it even if bootstrap fails.
+            let fetcher = match webfold::fetch_tor::TorFetcher::new() {
+                Ok(f) => f,
                 Err(e) => {
                     eprintln!("webfold capture: TorFetcher::new failed: {e}");
                     std::process::exit(1);
                 }
-            }
+            };
+            let tok = fetcher.fresh_circuit(stem_of(&url));
+            webfold::fetch_tor::TorFetchOptions::attach_to(&mut opts, &tok);
+            return capture_via_tor(opts, tok, url, out, no_gzip, tlp, retention, rt);
         }
         other => {
             eprintln!(
@@ -1403,38 +1408,43 @@ fn capture_via_tor(
     no_gzip: bool,
     tlp: Option<String>,
     retention: Option<u32>,
+    rt: tokio::runtime::Runtime,
 ) {
     use webfold::fetch::FetchBackend;
     use webfold::warc::{WarcMeta, WarcRecord, WarcWriter};
-    let rt = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(rt) => rt,
-        Err(e) => {
-            eprintln!("webfold capture: tokio runtime init failed: {e}");
-            std::process::exit(1);
-        }
-    };
-    let fetcher = rt.block_on(async { webfold::fetch_tor::TorFetcher::new().await });
-    let fetcher = match fetcher {
+    let fetcher = match webfold::fetch_tor::TorFetcher::new() {
         Ok(f) => f,
         Err(e) => {
             eprintln!("webfold capture: TorFetcher::new failed: {e}");
             std::process::exit(1);
         }
     };
-    let response = rt.block_on(async { fetcher.fetch(&url, &opts).await });
-    let response = match response {
+
+    // Bootstrap the TorClient — expensive first time (~5 min), warm
+    // thereafter. Operators who already have a bootstrapped state at
+    // $WEBFOLD_TOR_STATE see seconds, not minutes.
+    if let Err(e) = rt.block_on(fetcher.bootstrap()) {
+        eprintln!(
+            "webfold capture: bootstrap failed (circuit token `{}`): {e}\n\
+             hint: set WEBFOLD_TOR_STATE to a writable dir, or pre-bootstrap with\
+             `sang tor-bootstrap` if such a subcommand exists in your environment.",
+            tok.0
+        );
+        std::process::exit(1);
+    }
+
+    let response = match rt.block_on(fetcher.fetch(&url, &opts)) {
         Ok(r) => r,
         Err(e) => {
-            // The trait impl currently fails closed until arti-client
-            // is wired up. Surface the failure to the operator with
-            // the circuit-token metadata so they can correlate.
+            // Trait impl error path: URL not .onion v3, bootstrap
+            // missing, TorClient::connect failure, HTTP parse error.
+            // The error string carries the circuit token so the
+            // operator can correlate.
             eprintln!("webfold capture: fetch failed (circuit token `{}`): {e}", tok.0);
             std::process::exit(1);
         }
     };
+    fetcher.release_circuit(&tok);
     write_capture(&out, no_gzip, &url, response, &tok, tlp, retention);
 }
 
