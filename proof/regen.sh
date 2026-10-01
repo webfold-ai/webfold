@@ -2,13 +2,14 @@
 set -eu
 
 PROOF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-CHARON="/home/socol/Workspace/aeneas/charon/bin/charon"
-AENEAS="/home/socol/Workspace/aeneas/bin/aeneas"
+CHARON="${AENEAS_HOME:-/home/ctown/Workspace/aeneas}/charon/bin/charon"
+AENEAS="${AENEAS_HOME:-/home/ctown/Workspace/aeneas}/bin/aeneas"
 
+# ── webfold math kernel ──────────────────────────────────────────────────
 CRATE=webfold_math
 LLBC="$PROOF_DIR/$CRATE.llbc"
 
-echo "== running charon =="
+echo "== running charon (webfold math) =="
 "$CHARON" rustc \
     --sysroot default \
     --preset aeneas \
@@ -24,13 +25,14 @@ echo "== running charon =="
     --crate-name "$CRATE" \
     "$PROOF_DIR/extract_algebra.rs"
 
-echo "== running aeneas =="
+echo "== running aeneas (webfold math) =="
 "$AENEAS" -backend lean -dest "$PROOF_DIR" -warnings-as-errors -no-progress-bar "$LLBC"
 rm -f "$LLBC"
 
-echo "== running charon (scan kernel) =="
+# ── scan kernel ──────────────────────────────────────────────────────────
 SCAN_CRATE=scan_algebra
 SCAN_LLBC="$PROOF_DIR/$SCAN_CRATE.llbc"
+echo "== running charon (scan kernel) =="
 "$CHARON" rustc \
     --sysroot default \
     --preset aeneas \
@@ -67,5 +69,45 @@ SCAN_LLBC="$PROOF_DIR/$SCAN_CRATE.llbc"
 echo "== running aeneas (scan kernel) =="
 "$AENEAS" -backend lean -dest "$PROOF_DIR" -warnings-as-errors -no-progress-bar "$SCAN_LLBC"
 rm -f "$SCAN_LLBC"
+
+# ── caretakers HMAC + replay guard ───────────────────────────────────────
+# caretakers is a webfold-level concern: caretakerd and
+# caretaker-incumbent-watch are the daemons the caretakers plane runs.
+# The full caretakerd code is too heavy for aeneas (axum/tokio/chrono/serde),
+# so we maintain an aeneas-friendly mirror at
+#   $PROJECTS/caretakerd/src/lean/aeneas_target.rs
+# and translate just that. Hand-written theorems on top live in
+# CaretakerProofs.lean (anchored on the aeneas output).
+CARETAKER_TARGET="/home/ctown/projects/caretakerd/src/lean/aeneas_target.rs"
+CARETAKER_LLBC="$PROOF_DIR/caretakers_hmac.llbc"
+
+if [ ! -f "$CARETAKER_TARGET" ]; then
+    echo "regen.sh: caretakers aeneas_target.rs not found at $CARETAKER_TARGET" >&2
+    echo "           skipping caretakers translation (file intentionally absent)" >&2
+else
+    echo "== running charon (caretakers HMAC) =="
+    CARGO_NET_OFFLINE=true "$CHARON" rustc \
+        --precise-drops \
+        --preset aeneas \
+        --format json \
+        --dest-file "$CARETAKER_LLBC" \
+        -- "$CARETAKER_TARGET"
+
+    echo "== running aeneas (caretakers HMAC) =="
+    TMP_DIR=$(mktemp -d)
+    "$AENEAS" -backend lean -dest "$TMP_DIR" -warnings-as-errors -no-progress-bar "$CARETAKER_LLBC"
+    # aeneas names the file based on the Rust crate. The `aeneas_target`
+    # crate produces either `AeneasTarget.lean` or `CaretakersHmac.lean`
+    # depending on aeneas's internal naming heuristics. We accept either
+    # and rename to the canonical `CaretakersHMAC.lean` for the lakefile.
+    for f in "$TMP_DIR"/*.lean; do
+        if [ -f "$f" ]; then
+            cp "$f" "$PROOF_DIR/CaretakersHMAC.lean"
+            break
+        fi
+    done
+    rm -f "$CARETAKER_LLBC"
+    rm -rf "$TMP_DIR"
+fi
 
 echo "extraction complete"
