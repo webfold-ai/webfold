@@ -595,6 +595,7 @@ mod tests {
     /// control 1's target (`tools/webfold/dev_search_bench_mutants.sh`): a mutant that drops the
     /// first page off `fetched` must turn this RED.
     #[test]
+    #[cfg(feature = "native")]
     fn crawls_full_gearhaven_fixture_offline() {
         let manifest = env!("CARGO_MANIFEST_DIR");
         let seed =
@@ -617,6 +618,7 @@ mod tests {
     /// this RED — `boots.html` is the only gearhaven page mentioning "waterproof boots" more
     /// than once, so it must outrank the weaker index-page match.
     #[test]
+    #[cfg(feature = "native")]
     fn search_ranks_best_match_first_on_gearhaven_fixture() {
         let manifest = env!("CARGO_MANIFEST_DIR");
         let seed =
