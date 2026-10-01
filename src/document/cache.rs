@@ -1,54 +1,18 @@
-use super::{convert_bytes, lift, render_streaming, DocFormat, LiftedDoc};
 use std::io::Write;
 
-enum Payload {
-    Lifted(LiftedDoc),
-    Rendered(String),
-}
-
-impl Payload {
-    fn write<W: Write>(&self, out: &mut W) -> Result<(), String> {
-        match self {
-            Self::Lifted(doc) => render_streaming(doc, out),
-            Self::Rendered(text) => out.write_all(text.as_bytes()).map_err(|e| e.to_string()),
-        }
-    }
-
-    fn bytes(&self) -> usize {
-        match self {
-            Self::Rendered(text) => text.capacity(),
-            Self::Lifted(doc) => {
-                let cells = doc
-                    .cells
-                    .iter()
-                    .fold(0usize, |sum, (_, cell)| sum.saturating_add(cell.capacity()));
-                let names = doc
-                    .section_names
-                    .iter()
-                    .fold(0usize, |sum, name| sum.saturating_add(name.capacity()));
-                cells.saturating_add(names).saturating_add(
-                    doc.order
-                        .capacity()
-                        .saturating_mul(std::mem::size_of::<super::DocCoord>()),
-                )
-            }
-        }
-    }
-}
-
 struct Entry {
-    format: DocFormat,
+    format: &'static str,
     source: Vec<u8>,
-    payload: Payload,
+    rendered: String,
     bytes: usize,
 }
 
-/// A numeric identity selects a slot; a hit additionally requires equal bytes
-/// and format. Equality costs O(input bytes), without a collision assumption.
-/// Defaults retain at most 128 entries and 32 MiB of source/string/order payload.
-/// Hash-table allocation and allocator overhead are not included in this byte
-/// account. Oversized documents are converted without retention; filling either
-/// limit clears the cache. Conversion and output buffers have separate bounds.
+/// A numeric identity selects a slot; a hit also requires equal source bytes and format.
+/// Defaults retain at most 128 entries and 32 MiB of source plus rendered-string capacity.
+/// Hash-table allocation and allocator overhead are excluded from this payload account.
+/// Oversized documents are converted without retention; reaching either bound clears the cache.
+/// Cached conversions retain rendered Markdown; direct `convert_streaming` calls remain the
+/// write-through path for delegated formats.
 pub struct DocumentCache {
     entries: hashtrinity::Table<u64, Entry>,
     max_entries: usize,
@@ -56,6 +20,24 @@ pub struct DocumentCache {
     bytes: usize,
     hits: u64,
     misses: u64,
+}
+
+fn format_key(extension: &str) -> Option<&'static str> {
+    match extension.to_ascii_lowercase().as_str() {
+        "xlsx" | "xlsm" => Some("xlsx"),
+        "xlsb" => Some("xlsb"),
+        "xls" => Some("xls"),
+        "ods" => Some("ods"),
+        "docx" => Some("docx"),
+        "docm" => Some("docm"),
+        "pptx" => Some("pptx"),
+        "odt" => Some("odt"),
+        "odp" => Some("odp"),
+        "epub" => Some("epub"),
+        "rtf" => Some("rtf"),
+        "csv" => Some("csv"),
+        _ => None,
+    }
 }
 
 impl DocumentCache {
@@ -103,27 +85,27 @@ impl DocumentCache {
         data: &[u8],
         out: &mut W,
     ) -> Result<(), String> {
-        let format = DocFormat::from_extension(extension)
+        let format = format_key(extension)
             .ok_or_else(|| format!("unsupported document extension: {extension}"))?;
         if let Some(entry) = self.entries.get(&identity) {
             if entry.format == format && entry.source == data {
                 self.hits = self.hits.saturating_add(1);
-                return entry.payload.write(out);
+                return out
+                    .write_all(entry.rendered.as_bytes())
+                    .map_err(|e| e.to_string());
             }
         }
+
         self.misses = self.misses.saturating_add(1);
-        let payload = if format.is_streaming() {
-            Payload::Lifted(lift(format, data)?)
-        } else {
-            Payload::Rendered(convert_bytes(extension, data)?)
-        };
-        payload.write(out)?;
-        let bytes = data.len().saturating_add(payload.bytes());
+        let rendered = super::convert_bytes(extension, data)?;
+        out.write_all(rendered.as_bytes())
+            .map_err(|e| e.to_string())?;
+        let bytes = data.len().saturating_add(rendered.capacity());
         if self.max_entries == 0 || bytes > self.max_bytes {
             return Ok(());
         }
         if let Some(old) = self.entries.remove(&identity) {
-            self.bytes -= old.bytes;
+            self.bytes = self.bytes.saturating_sub(old.bytes);
         }
         if self.entries.len() >= self.max_entries
             || self
@@ -138,11 +120,11 @@ impl DocumentCache {
             Entry {
                 format,
                 source: data.to_vec(),
-                payload,
+                rendered,
                 bytes,
             },
         );
-        self.bytes += bytes;
+        self.bytes = self.bytes.saturating_add(bytes);
         Ok(())
     }
 }

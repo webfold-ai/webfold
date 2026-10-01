@@ -32,7 +32,7 @@ use hashtrinity::codec::syntax::{
     parse_surface, render_surface, Atom, Surface, SyntaxTerm as Json,
 };
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove/retain needed for session lifecycle (mirrors headless::Browser's own `contexts` field)
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
@@ -890,6 +890,83 @@ mod tests {
         assert_eq!(obj_get(&json, "status").and_then(as_str), Some("error"));
         assert_eq!(metrics.challenges_solved_total.get(), 0);
         server.abort();
+    }
+
+    /// APP-FLARE-03: the global session map lock must not be held across a navigation await.
+    /// The first session is parked on a server that never answers; a second, distinct session
+    /// must complete while the first is still in flight.
+    #[tokio::test]
+    async fn a_slow_session_navigation_does_not_block_another_session() {
+        use std::sync::atomic::AtomicUsize;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let hang_addr = listener.local_addr().unwrap();
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let seen = accepted.clone();
+        let hanging = tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((socket, _)) = listener.accept().await {
+                seen.fetch_add(1, Ordering::SeqCst);
+                held.push(socket); // accepted, never answered
+            }
+        });
+        let (fast_url, fast_server) = target_server(None, 200, "<p>Fast target body</p>").await;
+
+        let state = AppState {
+            store: SessionStore::new(),
+            metrics: test_metrics(),
+        };
+        let v1 = |url: &str, session: &str, timeout: u64| {
+            let body = render_surface(
+                &Json::Bu(vec![
+                    ("cmd".into(), str_v("request.get")),
+                    ("url".into(), str_v(url)),
+                    ("maxTimeout".into(), num_v(timeout as i64)),
+                    ("session".into(), str_v(session)),
+                    ("session_ttl_minutes".into(), num_v(1)),
+                ]),
+                Surface::Json,
+            )
+            .into_bytes();
+            Request::new(Method::POST, "/v1".parse().unwrap()).with_body(body)
+        };
+
+        let first = tokio::spawn(handle_v1(
+            state.clone(),
+            v1(&format!("http://{hang_addr}/"), "session-a", 4000),
+        ));
+        // Wait for the first navigation to reach the network: it has passed the store lock.
+        for _ in 0..200 {
+            if accepted.load(Ordering::SeqCst) > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(
+            accepted.load(Ordering::SeqCst) > 0,
+            "the first session never reached its target, so the fixture proves nothing"
+        );
+
+        let second = tokio::time::timeout(
+            Duration::from_millis(1500),
+            handle_v1(state.clone(), v1(&fast_url, "session-b", 4000)),
+        )
+        .await
+        .expect("second session blocked behind the first session's navigation lock");
+        let json = parse_surface(
+            Surface::Json,
+            std::str::from_utf8(&second.bytes().await).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            obj_get(&json, "status").and_then(as_str),
+            Some("ok"),
+            "second session did not complete: {json:?}"
+        );
+
+        first.abort();
+        hanging.abort();
+        fast_server.abort();
     }
 
     /// Layer 1, proven end to end: a loopback server plays a Cloudflare-IUAM-shaped challenge
