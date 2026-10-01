@@ -1445,7 +1445,7 @@ fn capture_via_tor(
         }
     };
     fetcher.release_circuit(&tok);
-    write_capture(&out, no_gzip, &url, response, &tok, tlp, retention);
+    write_capture(&out, no_gzip, &url, response, &tok.0.to_string(), "TorFetcher", tlp, retention);
 }
 
 /// Write the captured `FetchResponse` into the WARC + CDX sidecar.
@@ -1454,7 +1454,8 @@ fn write_capture(
     no_gzip: bool,
     url: &str,
     response: webfold::fetch::FetchResponse,
-    circuit_token: &webfold::fetch_tor::CircuitToken,
+    circuit_token_str: &str,
+    fetch_backend: &str,
     tlp: Option<String>,
     retention: Option<u32>,
 ) {
@@ -1477,15 +1478,15 @@ fn write_capture(
         },
     };
     let mut meta = WarcMeta::new();
-    meta.fetch_backend = if circuit_token.0.is_empty() {
+    meta.fetch_backend = if circuit_token_str.is_empty() {
         "NativeFetcher"
     } else {
         "TorFetcher"
     };
-    meta.circuit_token = if circuit_token.0.is_empty() {
+    meta.circuit_token = if circuit_token_str.is_empty() {
         None
     } else {
-        Some(circuit_token.0.clone())
+        Some(circuit_token_str.to_string())
     };
     meta.tlp = tlp;
     meta.retention_days = retention;
