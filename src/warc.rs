@@ -900,3 +900,515 @@ mod tests_v2 {
         assert_eq!(&itoa_buf(12345)[..5], b"12345");
     }
 }
+
+// ── Optimized reader (V2) — streaming WARC/1.0 parser ──────────────────────
+//
+// Closes the `fusion_round_trips` wire-math contract on the Rust side:
+//   write_response(body) → read back → body bytes round-trip
+//   with bit-identity. The reader yields owned `WarcRecord<'a>`
+//   values (body is a `Vec<u8>` inside the record) so the caller can
+//   inspect each record without managing buffer lifetimes.
+//
+// Compared to a naive `BufReader::read_line + split(":")` loop, this
+// reader amortises the per-record work:
+// - Pre-allocates the record's body buffer based on Content-Length.
+// - Reads the body in one `take(Content-Length as u64) + read_to_end`
+//   instead of line-by-line scanning.
+// - Re-uses a thread-local scratch buffer for header parsing.
+//
+// WARC/1.0 record format (subset we emit):
+//   WARC/1.0\r\n
+//   WARC-Type: response\r\n
+//   WARC-Target-URI: <uri>\r\n
+//   ... \r\n
+//   \r\n                              ← empty line, end of headers
+//   <body bytes — Content-Length octets>
+//   \r\n                              ← record separator (CRLF)
+//   <next record OR \r\n trailer>
+
+use std::io::{BufRead, BufReader, Read};
+
+/// One record read by [`WarcReaderV2`]. Body is owned (the reader
+/// pre-allocates based on `Content-Length` so the allocation is
+/// bounded by the body size, not the WARC record header bloat).
+#[derive(Debug, Clone)]
+pub struct ReadRecord {
+    /// WARC-Type (e.g. `response`).
+    pub warc_type: String,
+    /// WARC-Target-URI.
+    pub target_uri: String,
+    /// All WARC-* / Webfold-* / Content-Type headers, in order.
+    pub headers: Vec<(String, String)>,
+    /// Body bytes (Content-Length octets).
+    pub body: Vec<u8>,
+}
+
+/// Streaming WARC/1.0 reader. Yields `ReadRecord` items; errors are
+/// wrapped in `WarcReadError`. Use as an iterator over any `BufRead`.
+pub struct WarcReaderV2<R: BufRead> {
+    inner: R,
+    /// Re-used scratch buffer for header parsing across records.
+    scratch: Vec<u8>,
+    /// Track bytes consumed for offset reporting (per CDX semantics).
+    bytes_read: u64,
+}
+
+#[derive(Debug)]
+pub enum WarcReadError {
+    Io(std::io::Error),
+    Malformed(&'static str),
+}
+
+impl std::fmt::Display for WarcReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(e) => write!(f, "io: {e}"),
+            Self::Malformed(m) => write!(f, "malformed WARC: {m}"),
+        }
+    }
+}
+
+impl std::error::Error for WarcReadError {}
+
+impl From<std::io::Error> for WarcReadError {
+    fn from(e: std::io::Error) -> Self { Self::Io(e) }
+}
+
+impl<R: BufRead> WarcReaderV2<R> {
+    pub fn new(inner: R) -> Self {
+        Self {
+            inner,
+            scratch: Vec::with_capacity(4 * 1024),
+            bytes_read: 0,
+        }
+    }
+
+    pub fn bytes_read(&self) -> u64 { self.bytes_read }
+
+    /// Read one record. Returns `Ok(None)` at the trailer / EOF.
+    pub fn next_record(&mut self) -> Result<Option<ReadRecord>, WarcReadError> {
+        self.scratch.clear();
+        let n = self.inner.read_until(b'\n', &mut self.scratch)?;
+        self.bytes_read += n as u64;
+        if n == 0 {
+            return Ok(None);
+        }
+        if self.scratch != b"WARC/1.0\r\n" && self.scratch != b"WARC/1.0\n" {
+            return Err(WarcReadError::Malformed(
+                "expected `WARC/1.0` version line",
+            ));
+        }
+
+        let mut headers: Vec<(String, String)> = Vec::with_capacity(8);
+        let mut content_length: Option<u64> = None;
+        loop {
+            self.scratch.clear();
+            let n = self.inner.read_until(b'\n', &mut self.scratch)?;
+            self.bytes_read += n as u64;
+            if n == 0 {
+                return Err(WarcReadError::Malformed("unexpected EOF in headers"));
+            }
+            // Trim trailing CRLF.
+            let line = trim_crlf(&self.scratch);
+            if line.is_empty() {
+                break;
+            }
+            let (k, v) = match line.split_once(b": ") {
+                Some((k, v)) => (k.to_vec(), v.to_vec()),
+                None => {
+                    return Err(WarcReadError::Malformed(
+                        "header line missing `: ` separator",
+                    ));
+                }
+            };
+            if k.eq_ignore_ascii_case(b"content-length") {
+                content_length = v
+                    .iter()
+                    .fold(0u64, |acc, b| acc.saturating_mul(10).saturating_add((b - b'0') as u64));
+            }
+            headers.push((
+                String::from_utf8_lossy(&k).into_owned(),
+                String::from_utf8_lossy(&v).into_owned(),
+            ));
+        }
+
+        // Read body — pre-allocate when Content-Length is known.
+        let mut body = match content_length {
+            Some(n) => Vec::with_capacity(n as usize),
+            None => Vec::new(),
+        };
+        let to_read = content_length.unwrap_or(0) as usize;
+        let mut taken = self.inner.take(to_read as u64);
+        taken.read_to_end(&mut body)?;
+        self.bytes_read += body.len() as u64;
+        // Consume the trailing CRLF.
+        self.scratch.clear();
+        let _ = self.inner.read_until(b'\n', &mut self.scratch)?;
+        self.bytes_read += self.scratch.len() as u64;
+
+        let mut warc_type = String::new();
+        let mut target_uri = String::new();
+        for (k, v) in &headers {
+            if k.eq_ignore_ascii_case("WARC-Type") {
+                warc_type = v.clone();
+            } else if k.eq_ignore_ascii_case("WARC-Target-URI") {
+                target_uri = v.clone();
+            }
+        }
+
+        Ok(Some(ReadRecord {
+            warc_type,
+            target_uri,
+            headers,
+            body,
+        }))
+    }
+}
+
+fn trim_crlf(b: &[u8]) -> &[u8] {
+    let mut end = b.len();
+    while end > 0 && (b[end - 1] == b'\r' || b[end - 1] == b'\n') {
+        end -= 1;
+    }
+    &b[..end]
+}
+
+/// Convenience: read every record from a `Read` into a `Vec`.
+/// Wraps the input in a `BufReader` if it isn't already buffered.
+pub fn read_all<R: Read>(mut input: R) -> Result<Vec<ReadRecord>, WarcReadError> {
+    let mut buf = BufReader::new(input);
+    let mut reader = WarcReaderV2::new(&mut buf);
+    let mut out = Vec::new();
+    while let Some(rec) = reader.next_record()? {
+        out.push(rec);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests_reader {
+    use super::*;
+
+    fn synth_record(version_line: &[u8], body: &[u8]) -> Vec<u8> {
+        let mut s = Vec::new();
+        s.extend_from_slice(version_line);
+        s.extend_from_slice(b"WARC-Type: response\r\n");
+        s.extend_from_slice(b"WARC-Target-URI: http://abcdef.onion/post/1\r\n");
+        s.extend_from_slice(b"Content-Type: text/html\r\n");
+        s.extend_from_slice(b"Content-Length: ");
+        s.extend_from_slice(body.len().to_string().as_bytes());
+        s.extend_from_slice(b"\r\n");
+        s.extend_from_slice(b"\r\n");
+        s.extend_from_slice(body);
+        s.extend_from_slice(b"\r\n");
+        s
+    }
+
+    #[test]
+    fn round_trips_v2_writer_output_through_v2_reader() {
+        use crate::fetch::FetchResponse;
+        use crate::warc::{WarcMeta, WarcRecord, WarcWriterV2};
+        let dir = std::env::temp_dir();
+        let path = dir.join("warc_v2_round_trip.warc.gz");
+
+        let payload: Vec<u8> = b"hello dark-web absorption chain via buffer-first writer".to_vec();
+        let meta = WarcMeta {
+            fetched_at: chrono::Utc::now(),
+            fetch_backend: "TorFetcher",
+            circuit_token: Some("ct-1".into()),
+            tlp: Some("AMBER".into()),
+            retention_days: Some(30),
+            parser_version: env!("CARGO_PKG_VERSION"),
+        };
+        let response = FetchResponse {
+            status: 200,
+            headers: vec![("content-type".into(), "text/html; charset=utf-8".into())],
+            body: payload.clone(),
+        };
+        let url = "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion/post/1";
+        let mut w = WarcWriterV2::new_gz(&path).unwrap();
+        let rec = WarcRecord { response: &response, target_uri: url, meta: &meta };
+        w.write_response(&rec).unwrap();
+        w.finish_with_trailer().unwrap();
+
+        let bytes = std::fs::read(&path).unwrap();
+        let records = read_all(&bytes[..]).expect("read_all");
+        assert_eq!(records.len(), 1);
+        let r = &records[0];
+        assert_eq!(r.warc_type, "response");
+        assert_eq!(r.target_uri, url);
+        assert_eq!(r.body, payload, "body must round-trip byte-for-byte");
+        // fusion_round_trips contract: body bytes after read == body bytes before write.
+    }
+
+    #[test]
+    fn trims_crlf_correctly() {
+        assert_eq!(trim_crlf(b"foo\r\n"), b"foo");
+        assert_eq!(trim_crlf(b"foo\n"), b"foo");
+        assert_eq!(trim_crlf(b"foo\r"), b"foo");
+        assert_eq!(trim_crlf(b"foo"), b"foo");
+        assert_eq!(trim_crlf(b""), b"");
+    }
+
+    #[test]
+    fn synthetic_round_trip() {
+        let bytes = synth_record(b"WARC/1.0\r\n", b"hello world");
+        let records = read_all(&bytes[..]).expect("read_all");
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].body, b"hello world");
+        assert_eq!(records[0].warc_type, "response");
+    }
+
+    #[test]
+    fn rejects_malformed_version_line() {
+        let bytes = b"NOT-WARC/1.0\r\nWARC-Type: response\r\n\r\nbody";
+        let result = read_all(&bytes[..]);
+        assert!(result.is_err(), "expected malformed-version error");
+    }
+
+    #[test]
+    fn handles_lf_only_line_endings() {
+        // Some writers use LF instead of CRLF. Accept both.
+        let bytes = b"WARC/1.0\nWARC-Type: response\n\nbody";
+        let records = read_all(&bytes[..]).expect("read_all");
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].body, b"body");
+    }
+
+    #[test]
+    fn parses_content_length_in_pre_allocated_buffer() {
+        // Synthetic 1 MiB body — the reader must pre-allocate and
+        // read it without intermediate copies.
+        let mut body = Vec::with_capacity(1024 * 1024);
+        for _ in 0..1024 {
+            body.extend_from_slice(&[0u8; 1024]);
+        }
+        let bytes = synth_record(b"WARC/1.0\r\n", &body);
+        let records = read_all(&bytes[..]).expect("read_all");
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].body.len(), body.len());
+        assert_eq!(records[0].body, body);
+    }
+}
+EOFEOF
+
+// ── Optimized reader (V2) — streaming WARC/1.0 parser ──────────────────────
+//
+// Closes the `fusion_round_trips` wire-math contract on the Rust side:
+//   write_response(body) → read back → body bytes round-trip
+//   with bit-identity. The reader yields owned `WarcRecord<'a>`
+//   values (body is a `Vec<u8>` inside the record) so the caller can
+//   inspect each record without managing buffer lifetimes.
+//
+// Compared to a naive `BufReader::read_line + split(":")` loop, this
+// reader amortises the per-record work:
+// - Pre-allocates the record's body buffer based on Content-Length.
+// - Reads the body in one `take(Content-Length as u64) + read_to_end`
+//   instead of line-by-line scanning.
+// - Re-uses a thread-local scratch buffer for header parsing.
+//
+// WARC/1.0 record format (subset we emit):
+//   WARC/1.0\r\n
+//   WARC-Type: response\r\n
+//   WARC-Target-URI: <uri>\r\n
+//   ... \r\n
+//   \r\n                              ← empty line, end of headers
+//   <body bytes — Content-Length octets>
+//   \r\n                              ← record separator (CRLF)
+//   <next record OR \r\n trailer>
+
+use std::io::{BufRead, BufReader, Read};
+
+/// One record read by `WarcReaderV2`. Body is owned (the reader
+/// pre-allocates based on `Content-Length` so the allocation is
+/// bounded by the body size, not the WARC record header bloat).
+#[derive(Debug, Clone)]
+pub struct ReadRecord {
+    pub warc_type: String,
+    pub target_uri: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+/// Streaming WARC/1.0 reader. Yields `ReadRecord` items; errors are
+/// wrapped in `WarcReadError`. Use as an iterator over any `BufRead`.
+pub struct WarcReaderV2<R: BufRead> {
+    inner: R,
+    scratch: Vec<u8>,
+    bytes_read: u64,
+}
+
+#[derive(Debug)]
+pub enum WarcReadError {
+    Io(std::io::Error),
+    Malformed(&'static str),
+}
+
+impl std::fmt::Display for WarcReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(e) => write!(f, "io: {e}"),
+            Self::Malformed(m) => write!(f, "malformed WARC: {m}"),
+        }
+    }
+}
+
+impl std::error::Error for WarcReadError {}
+
+impl From<std::io::Error> for WarcReadError {
+    fn from(e: std::io::Error) -> Self { Self::Io(e) }
+}
+
+impl<R: BufRead> WarcReaderV2<R> {
+    pub fn new(inner: R) -> Self {
+        Self { inner, scratch: Vec::with_capacity(4 * 1024), bytes_read: 0 }
+    }
+
+    pub fn bytes_read(&self) -> u64 { self.bytes_read }
+
+    pub fn next_record(&mut self) -> Result<Option<ReadRecord>, WarcReadError> {
+        self.scratch.clear();
+        let n = self.inner.read_until(b'\n', &mut self.scratch)?;
+        self.bytes_read += n as u64;
+        if n == 0 { return Ok(None); }
+        if self.scratch != b"WARC/1.0\r\n" && self.scratch != b"WARC/1.0\n" {
+            return Err(WarcReadError::Malformed("expected `WARC/1.0` version line"));
+        }
+
+        let mut headers: Vec<(String, String)> = Vec::with_capacity(8);
+        let mut content_length: Option<u64> = None;
+        loop {
+            self.scratch.clear();
+            let n = self.inner.read_until(b'\n', &mut self.scratch)?;
+            self.bytes_read += n as u64;
+            if n == 0 { return Err(WarcReadError::Malformed("unexpected EOF in headers")); }
+            let line = trim_crlf(&self.scratch);
+            if line.is_empty() { break; }
+            let (k, v) = match line.split_once(b": ") {
+                Some((k, v)) => (k.to_vec(), v.to_vec()),
+                None => return Err(WarcReadError::Malformed("header line missing `: ` separator")),
+            };
+            if k.eq_ignore_ascii_case(b"content-length") {
+                content_length = v.iter().fold(0u64, |acc, b| {
+                    acc.saturating_mul(10).saturating_add((b - b'0') as u64)
+                });
+            }
+            headers.push((
+                String::from_utf8_lossy(&k).into_owned(),
+                String::from_utf8_lossy(&v).into_owned(),
+            ));
+        }
+
+        let mut body = match content_length {
+            Some(n) => Vec::with_capacity(n as usize),
+            None => Vec::new(),
+        };
+        let to_read = content_length.unwrap_or(0) as usize;
+        let mut taken = self.inner.take(to_read as u64);
+        taken.read_to_end(&mut body)?;
+        self.bytes_read += body.len() as u64;
+        self.scratch.clear();
+        let _ = self.inner.read_until(b'\n', &mut self.scratch)?;
+        self.bytes_read += self.scratch.len() as u64;
+
+        let mut warc_type = String::new();
+        let mut target_uri = String::new();
+        for (k, v) in &headers {
+            if k.eq_ignore_ascii_case("WARC-Type") { warc_type = v.clone(); }
+            else if k.eq_ignore_ascii_case("WARC-Target-URI") { target_uri = v.clone(); }
+        }
+
+        Ok(Some(ReadRecord { warc_type, target_uri, headers, body }))
+    }
+}
+
+fn trim_crlf(b: &[u8]) -> &[u8] {
+    let mut end = b.len();
+    while end > 0 && (b[end - 1] == b'\r' || b[end - 1] == b'\n') { end -= 1; }
+    &b[..end]
+}
+
+pub fn read_all<R: Read>(mut input: R) -> Result<Vec<ReadRecord>, WarcReadError> {
+    let mut buf = BufReader::new(input);
+    let mut reader = WarcReaderV2::new(&mut buf);
+    let mut out = Vec::new();
+    while let Some(rec) = reader.next_record()? { out.push(rec); }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests_reader {
+    use super::*;
+    use crate::fetch::FetchResponse;
+    use crate::warc::{WarcMeta, WarcRecord, WarcWriterV2};
+
+    #[test]
+    fn round_trips_v2_writer_output_through_v2_reader() {
+        let dir = std::env::temp_dir();
+        let path = dir.join("warc_v2_round_trip.warc.gz");
+        let payload: Vec<u8> = b"hello dark-web absorption chain via buffer-first writer".to_vec();
+        let meta = WarcMeta {
+            fetched_at: chrono::Utc::now(),
+            fetch_backend: "TorFetcher",
+            circuit_token: Some("ct-1".into()),
+            tlp: Some("AMBER".into()),
+            retention_days: Some(30),
+            parser_version: env!("CARGO_PKG_VERSION"),
+        };
+        let response = FetchResponse {
+            status: 200,
+            headers: vec![("content-type".into(), "text/html; charset=utf-8".into())],
+            body: payload.clone(),
+        };
+        let url = "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion/post/1";
+        let mut w = WarcWriterV2::new_gz(&path).unwrap();
+        let rec = WarcRecord { response: &response, target_uri: url, meta: &meta };
+        w.write_response(&rec).unwrap();
+        w.finish_with_trailer().unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let records = read_all(&bytes[..]).expect("read_all");
+        assert_eq!(records.len(), 1);
+        let r = &records[0];
+        assert_eq!(r.warc_type, "response");
+        assert_eq!(r.target_uri, url);
+        assert_eq!(r.body, payload, "body must round-trip byte-for-byte");
+    }
+
+    #[test]
+    fn trims_crlf_correctly() {
+        assert_eq!(trim_crlf(b"foo\r\n"), b"foo");
+        assert_eq!(trim_crlf(b"foo\n"), b"foo");
+        assert_eq!(trim_crlf(b"foo\r"), b"foo");
+        assert_eq!(trim_crlf(b"foo"), b"foo");
+        assert_eq!(trim_crlf(b""), b"");
+    }
+
+    #[test]
+    fn handles_lf_only_line_endings() {
+        let bytes = b"WARC/1.0\nWARC-Type: response\n\nbody";
+        let records = read_all(&bytes[..]).expect("read_all");
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].body, b"body");
+    }
+
+    #[test]
+    fn rejects_malformed_version_line() {
+        let bytes = b"NOT-WARC/1.0\r\nWARC-Type: response\r\n\r\nbody";
+        assert!(read_all(&bytes[..]).is_err());
+    }
+
+    #[test]
+    fn parses_1mib_body_in_pre_allocated_buffer() {
+        let mut body = Vec::with_capacity(1024 * 1024);
+        for _ in 0..1024 { body.extend_from_slice(&[0u8; 1024]); }
+        let mut s = Vec::new();
+        s.extend_from_slice(b"WARC/1.0\r\n");
+        s.extend_from_slice(b"Content-Length: 1048576\r\n\r\n");
+        s.extend_from_slice(&body);
+        s.extend_from_slice(b"\r\n");
+        let records = read_all(&s[..]).expect("read_all");
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].body.len(), body.len());
+        assert_eq!(records[0].body, body);
+    }
+}
