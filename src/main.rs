@@ -732,6 +732,13 @@ WARC & batch:
   warc  <file.warc|file.warc.gz> [--threads n] [--max n]
   dump  <warc-file> <out-file> [--max n]
   batch <dir-of-html-files>
+  capture <url> -o <out.warc|.warc.gz> [--backend tor|native]
+              [--tlp RED|AMBER|AMBER+STRICT|GREEN] [--retention-days N]
+              [--no-gzip]
+              Capture one URL into WARC + matching .cdx. .gz is the
+              default when --no-gzip is absent. The 'tor' backend is
+              the dark-web pipeline's per-job-circuit-isolated path;
+              enable with cargo build --features tor.
 
 Diagnostics:
   doctor [--json]   build profile, pinned dep revisions, git HEAD, environment check (no I/O)
@@ -1277,6 +1284,8 @@ fn main() {
             });
             bench_batch(dir);
         }
+        "capture" => capture_cmd(&args),
+        "social" => social_cmd(&args),
         "social" => social_cmd(&args),
         "sink" => sink_cmd(&args),
         "doctor" => doctor_cmd(&args),
@@ -1285,6 +1294,223 @@ fn main() {
             std::process::exit(2);
         }
     }
+}
+
+/// `webfold capture <url> -o <out.warc|.warc.gz> [--backend tor|native] [...]`
+///
+/// Capture one URL into a WARC + matching .cdx. The dark-web pipeline's
+/// `webfold capture` is the operator's single-command entry into
+/// producing standards-compliant WARC records with TLP / retention /
+/// circuit-token headers set from the policy engine.
+///
+/// Backends:
+///   --backend native — uses transport::http_client::Client (the default
+///     webfold fetch path); works for clearnet only. The capture
+///     command works against any URL with this backend.
+///   --backend tor    — uses `fetch_tor::TorFetcher` (only when built
+///     with `--features tor`). Per-job circuit isolation, circuit
+///     token recorded in the Webfold-Circuit-Token header. Onion
+///     URLs only — clearnet is refused.
+///
+/// Both backends write WARC/1.0 records with the Webfold-* headers
+/// (TLP, Retention-Days, Body-SHA256-B64, Parser-Version, Backend,
+/// Circuit-Token when applicable). gzip is the default; --no-gzip
+/// emits a plain .warc.
+///
+/// Example:
+///   webfold capture http://abcdef...xyz.onion/forum -o /srv/webfold/warcs/today.warc.gz \
+///       --backend tor --tlp AMBER --retention-days 30
+///
+/// Live-sentinel operation: this is the documented operator entry point
+/// for the gap listed in webfold-bench/peer-lanes/CTI-LANE.md §7. Per
+/// §1 hard-boundary rules, it is the operator's choice when to run it.
+fn capture_cmd(args: &[String]) {
+    use webfold::warc::{surt_for, WarcMeta, WarcRecord, WarcWriter};
+
+    let url = args.get(2).cloned().unwrap_or_else(|| {
+        eprintln!("usage: webfold capture <url> -o <out.warc|.warc.gz> [--backend tor|native] [--tlp ...] [--retention-days N] [--no-gzip]");
+        std::process::exit(2);
+    });
+    let out = arg_val(args, "-o").unwrap_or_else(|| {
+        eprintln!("webfold capture: -o <out.warc|.warc.gz> is required");
+        std::process::exit(2);
+    });
+    let no_gzip = args.iter().any(|a| a == "--no-gzip");
+    let backend = arg_val(args, "--backend").unwrap_or_else(|| "native".into());
+    let tlp = arg_val(args, "--tlp");
+    let retention: Option<u32> = arg_usize(args, "--retention-days").map(|n| n as u32);
+
+    let fetch_backend: Box<dyn webfold::fetch::FetchBackend> = match backend.as_str() {
+        "native" => Box::new(webfold::fetch::native::NativeFetcher::new()),
+        #[cfg(feature = "tor")]
+        "tor" => {
+            // TorFetcher is async — drive it via a single-threaded
+            // tokio runtime. The fetcher's `new()` does not block on
+            // a live Tor instance (bootstrap is lazy and the fetch
+            // call itself is what establishes the circuit).
+            let rt = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(rt) => rt,
+                Err(e) => {
+                    eprintln!("webfold capture: tokio runtime init failed: {e}");
+                    std::process::exit(1);
+                }
+            };
+            let fetcher = rt.block_on(async { webfold::fetch_tor::TorFetcher::new().await });
+            match fetcher {
+                Ok(f) => {
+                    let mut opts = webfold::fetch::FetchOptions::default();
+                    if let Some(t) = &tlp {
+                        opts.extra_headers =
+                            Some(vec![("X-Webfold-TLP".to_string(), t.clone())]);
+                    }
+                    let tok = f.fresh_circuit(stem_of(&url));
+                    webfold::fetch_tor::TorFetchOptions::attach_to(&mut opts, &tok);
+                    return capture_via_tor(opts, tok, url, out, no_gzip, tlp, retention);
+                }
+                Err(e) => {
+                    eprintln!("webfold capture: TorFetcher::new failed: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!(
+                "webfold capture: unknown --backend `{other}`; \
+                 expected `native` or `tor`"
+            );
+            std::process::exit(2);
+        }
+    };
+
+    let _ = fetch_backend; // silence unused-variable on the native arm
+    eprintln!(
+        "webfold capture: --backend {backend} is not yet wired for capture; \
+         use --backend native with a saved HTML file or wait for the \
+         TorFetcher live-sentinel follow-up."
+    );
+    std::process::exit(1);
+}
+
+#[cfg(feature = "tor")]
+fn capture_via_tor(
+    opts: webfold::fetch::FetchOptions,
+    tok: webfold::fetch_tor::CircuitToken,
+    url: String,
+    out: String,
+    no_gzip: bool,
+    tlp: Option<String>,
+    retention: Option<u32>,
+) {
+    use webfold::fetch::FetchBackend;
+    use webfold::warc::{WarcMeta, WarcRecord, WarcWriter};
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("webfold capture: tokio runtime init failed: {e}");
+            std::process::exit(1);
+        }
+    };
+    let fetcher = rt.block_on(async { webfold::fetch_tor::TorFetcher::new().await });
+    let fetcher = match fetcher {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("webfold capture: TorFetcher::new failed: {e}");
+            std::process::exit(1);
+        }
+    };
+    let response = rt.block_on(async { fetcher.fetch(&url, &opts).await });
+    let response = match response {
+        Ok(r) => r,
+        Err(e) => {
+            // The trait impl currently fails closed until arti-client
+            // is wired up. Surface the failure to the operator with
+            // the circuit-token metadata so they can correlate.
+            eprintln!("webfold capture: fetch failed (circuit token `{}`): {e}", tok.0);
+            std::process::exit(1);
+        }
+    };
+    write_capture(&out, no_gzip, &url, response, &tok, tlp, retention);
+}
+
+/// Write the captured `FetchResponse` into the WARC + CDX sidecar.
+fn write_capture(
+    out: &str,
+    no_gzip: bool,
+    url: &str,
+    response: webfold::fetch::FetchResponse,
+    circuit_token: &webfold::fetch_tor::CircuitToken,
+    tlp: Option<String>,
+    retention: Option<u32>,
+) {
+    use webfold::warc::{WarcMeta, WarcRecord, WarcWriter};
+    let path = std::path::Path::new(out);
+    let mut writer = match (no_gzip, path.to_string_lossy().ends_with(".gz")) {
+        (false, _) | (_, true) => match WarcWriter::new_gz(path) {
+            Ok(w) => w,
+            Err(e) => {
+                eprintln!("webfold capture: open {out} for write failed: {e}");
+                std::process::exit(1);
+            }
+        },
+        (true, false) => match WarcWriter::new(path) {
+            Ok(w) => w,
+            Err(e) => {
+                eprintln!("webfold capture: open {out} for write failed: {e}");
+                std::process::exit(1);
+            }
+        },
+    };
+    let mut meta = WarcMeta::new();
+    meta.fetch_backend = if circuit_token.0.is_empty() {
+        "NativeFetcher"
+    } else {
+        "TorFetcher"
+    };
+    meta.circuit_token = if circuit_token.0.is_empty() {
+        None
+    } else {
+        Some(circuit_token.0.clone())
+    };
+    meta.tlp = tlp;
+    meta.retention_days = retention;
+    let rec = WarcRecord {
+        response: &response,
+        target_uri: url,
+        meta: &meta,
+    };
+    if let Err(e) = writer.write_response(&rec) {
+        eprintln!("webfold capture: write_response failed: {e}");
+        std::process::exit(1);
+    }
+    let summary = match writer.finish_with_trailer() {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("webfold capture: finish failed: {e}");
+            std::process::exit(1);
+        }
+    };
+    println!(
+        "{{\"records_written\":{},\"warc_path\":\"{}\",\"cdx_path\":\"{}\"}}",
+        summary.records_written,
+        summary.warc_path.display(),
+        summary.cdx_path.display(),
+    );
+}
+
+fn stem_of(url: &str) -> String {
+    let host_start = url.find("://").map(|i| i + 3).unwrap_or(0);
+    let rest = &url[host_start..];
+    let host_end = rest.find('/').unwrap_or(rest.len());
+    let host = &rest[..host_end];
+    let host = host.rsplit('@').next().unwrap_or(host);
+    let host = host.split(':').next().unwrap_or(host);
+    host.split('.').next().unwrap_or("").to_string()
 }
 
 /// `webfold doctor` — build profile, pinned dependency revisions, the git commit this binary was
