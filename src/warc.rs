@@ -236,7 +236,7 @@ impl WarcWriter {
         writeln_warc(
             self.warc.by_ref(),
             "WARC-Date",
-            rec.meta.fetched_at.to_rfc3339_opts(chrono::SecondsFormat::Micros, true),
+            &rec.meta.fetched_at.to_rfc3339_opts(chrono::SecondsFormat::Micros, true),
         )?;
         writeln_warc(self.warc.by_ref(), "WARC-Record-ID", &record_id)?;
         if let Some(ct) = header_value(&rec.response.headers, "content-type") {
