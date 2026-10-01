@@ -3048,8 +3048,8 @@
     },
     {
       "path": "docs/REPAIR-LEDGER.md",
-      "bytes": 86209,
-      "sha256": "bf6cdbc75fa84e89ccf60a1ba511eec652a5a72408d7f188e720a8e9b3f8a4d7"
+      "bytes": 86268,
+      "sha256": "12011baf626f7e94b00553da8596bce3cfb22ec4cb2fe93e8c3a42ed97f96f5e"
     },
     {
       "path": "docs/VERIFIED-RECOVERY-ENGINE.md",
@@ -6384,7 +6384,7 @@
       "status": "open_static",
       "title": "The deployed-binary example ignores child status and treats last-line substring presence as fetch success. It has no request/process deadline and does not prove listing schema or nonempty content",
       "path": "examples/mcp_probe.rs",
-      "line": 33,
+      "line": 35,
       "caller": "",
       "impact": "The deployed-binary example ignores child status and treats last-line substring presence as fetch success. It has no request/process deadline and does not prove listing schema or nonempty content.",
       "counterexample": "Error JSON containing markdown can print MCP fetch OK; a child that holds stdout open can block indefinitely.",
@@ -6394,9 +6394,23 @@
       "source_receipt_sha256": "2279b2297a8bea16ba5c509d70e8855c78308788a06a0c93f93fe4699458462c",
       "source_id": "HARNESS-17",
       "reviewed_source_sha256": "8a9928ebab5175ee47b5583a8388892eefb79e03ce91ea006c5644ff55505dbc",
-      "current_source_sha256": "8a9928ebab5175ee47b5583a8388892eefb79e03ce91ea006c5644ff55505dbc",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "82f8688db08a2266e7b3987e65858255024fe16e186798603e2d497b46105502",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "8a9928ebab5175ee47b5583a8388892eefb79e03ce91ea006c5644ff55505dbc",
+        "current_digest": "82f8688db08a2266e7b3987e65858255024fe16e186798603e2d497b46105502",
+        "move": "The reviewed digest is recoverable: 8a9928eb is this path's blob at a33d87b2 and 82f8688d is its blob at 3affc74e (\"Delegate document and HTML conversion to superdocuments; pin deps to GitHub\"), a six-line change that only re-anchors the binary - the hardcoded /home/ctown/.local/bin/webfold-mcp became std::env::var(\"WEBFOLD_MCP_BIN\") with a \"webfold-mcp\" fallback at :15-21. Every cited construct is byte-identical across that commit, so the clause read is unchanged; the recorded line 33 named `let _ = child.wait();` at a33d87b2 and that line is 35 now.",
+        "clauses": {
+          "ignores_child_status": "still reproduces: :35 is `let _ = child.wait();`, discarding the ExitStatus, and the OK/else decision at :38 is taken on response text alone, so a child that writes a line and then exits non-zero is reported as a successful fetch",
+          "last_line_substring_presence_as_success": "still reproduces: :37 takes out.lines().last() and :38 accepts `resp.contains(\"itemSummaries\") || resp.contains(\"markdown\")`; the example never checks the JSON-RPC error member nor that the line carries id 2, so an error body containing `markdown` prints MCP fetch OK - the row's counterexample, verbatim",
+          "no_request_or_process_deadline": "still reproduces: :29-34 is one read_to_string to EOF with no timeout, and stdin is already closed at :26, so a child that holds stdout open blocks the example indefinitely; there is no wait_timeout, no kill and no per-request bound anywhere in the 51-line file",
+          "does_not_prove_listing_schema_or_nonempty_content": "still reproduces: the only structural probe is `resp.matches(\"ebay.com.au/itm/\").count()` at :43, which is printed for information after the OK branch is taken; zero matches still prints MCP fetch OK, and no field of the tools/call result is validated"
+        },
+        "disposition": "all four clauses hold by reading at the current digest; status preserved as open_static; digest refreshed 8a9928eb -> 82f8688d and source_hash_matches set false; line 33 -> 35",
+        "not_run": "The example was not compiled or executed: no webfold-mcp binary was spawned and no eBay request was made, which needs network. The row's closure gate - a real-caller fixture for the cited counterexample plus an attributable fault - was not built in this pass.",
+        "boundary": "Covers the process handling and success predicate of examples/mcp_probe.rs. Does not cover the deployed binary's own MCP behaviour (src/bin/webfold_mcp.rs, separate rows), and this pass did not check that the WEBFOLD_MCP_BIN fallback at :16 resolves on PATH."
+      }
     },
     {
       "id": "HARNESS-18",
@@ -6417,7 +6431,19 @@
       "reviewed_source_sha256": "51077f46e393392e7d0495abb4a1d17589cf0a96f7ffb895e9b147237b08a277",
       "current_source_sha256": "51077f46e393392e7d0495abb4a1d17589cf0a96f7ffb895e9b147237b08a277",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "move": "No digest move. The recorded current_source_sha256 51077f46e393392e7d0495abb4a1d17589cf0a96f7ffb895e9b147237b08a277 equals this file's sha256 at this pass, so the bytes the audit read are the bytes re-read here; line 273 still names fn test_concurrent_hydration_throughput_scaling().",
+        "clauses": {
+          "concurrent_test_is_a_sequential_loop": "still reproduces: :289-295 is a plain `for (i, page_html) in pages.iter().enumerate()` calling to_blocks then render on the test thread, and rg finds no thread, tokio, spawn or rayon token in the file, so no task is dispatched - the counterexample holds",
+          "no_memory_measurement": "still reproduces: the module header at :8 claims \"Concurrent throughput and memory bounds under high repetition\", but the only memory tokens in the file are that header and fixture prose at :122 and :153; nothing reads RSS, an allocator total or a page count",
+          "comparative_performance_prose_unbacked": "still reproduces: :311 asserts pages_per_sec > 1000.0 against a comment claiming \"Firecrawl's Playwright does ~1-5 pages/sec per core\"; no peer build, version or run appears anywhere in the file",
+          "timing_comments_differ_from_assertions": "still reproduces: :98 comments \"MUST be < 1.0 ms\" against `elapsed.as_millis() < 5` at :100, the same bound repeated at :162, and :260 comments \"under 15ms\" against `start.elapsed().as_millis() < 25` at :262"
+        },
+        "disposition": "all four clauses hold at the digest this row already records; status preserved as open_static; current_source_sha256 re-verified unchanged and source_hash_matches left true; line unchanged at 273",
+        "not_run": "The test was not compiled and not run: no throughput figure, no per-page latency and no memory measurement was produced in this pass, so the row stays source-traced.",
+        "boundary": "Covers the bodies of the tests in tests/dynamic_hydration_bench.rs. Does not cover to_blocks or render, whose per-page cost is the quantity the thresholds would have to bound, nor the other timing tests under tests/."
+      }
     },
     {
       "id": "HARNESS-19",
@@ -6438,16 +6464,28 @@
       "reviewed_source_sha256": "7f860ead93f514d17c9b1602d1369e7fdb8d429e45dd5e73958e73aeb592196e",
       "current_source_sha256": "7f860ead93f514d17c9b1602d1369e7fdb8d429e45dd5e73958e73aeb592196e",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "move": "No digest move. The recorded current_source_sha256 7f860ead93f514d17c9b1602d1369e7fdb8d429e45dd5e73958e73aeb592196e equals this file's sha256 at this pass; line 536 still names the first statement of the stealth-parity test, `let mut cfg = StealthConfig::new();`.",
+        "clauses": {
+          "assertions_check_substrings_not_execution": "still reproduces: :536-538 builds a StealthConfig, calls enable_all() and takes injection_script(); every assertion in the test is `script.contains(...)` over that returned string - :542 _markNative, :547 Function.prototype.toString, :553 function webdriver(), :558 userAgentData, :561 getHighEntropyValues, :567 loadTimes, :570 csi. No script is parsed or run, no toString is invoked and no getter is called",
+          "cannot_establish_browser_stealth": "still reproduces: the test at :532-571 launches no browser and evaluates no injected script, so a green run bounds the generator's output text and not the runtime behaviour the tokens name",
+          "peer_parity_not_established": "still reproduces: the section header at :529 names \"Obscura / Camoufox Parity\" but no peer build, version, or captured output is compared anywhere in the file",
+          "counterexample_reproduces": "still reproduces: an inert body retaining the seven tokens leaves every assertion green, which is the row's own counterexample and is why the substring form cannot separate the two"
+        },
+        "disposition": "all four clauses hold at the digest this row already records; status preserved as open_static; current_source_sha256 re-verified unchanged and source_hash_matches left true; line unchanged at 536",
+        "not_run": "No browser was launched, no injected script was evaluated, no peer was run and cargo was not invoked in this pass.",
+        "boundary": "Covers the assertions of test_red_team_hardened_stealth_prototype_cloaking_and_entropy in tests/red_team_stress.rs. Does not cover the generator in src/stealth.rs or the CDP layer, which are separate rows."
+      }
     },
     {
       "id": "HARNESS-20",
       "category": "harness",
       "priority": "P3",
-      "status": "recheck_required",
+      "status": "open_static",
       "title": "Table tests preserve labels and pipe presence without verifying a valid Markdown table/grid. Named parity tests replay copied fixtures against Webfold only, not a current peer build",
       "path": "tests/firecrawl_compat.rs",
-      "line": 408,
+      "line": 428,
       "caller": "",
       "impact": "Table tests preserve labels and pipe presence without verifying a valid Markdown table/grid. Named parity tests replay copied fixtures against Webfold only, not a current peer build.",
       "counterexample": "Output containing all labels and one pipe but no header separator still passes table assertions. A separate format oracle/peer receipt is required.",
@@ -6459,7 +6497,19 @@
       "reviewed_source_sha256": "f378f98ff5037e5560a32f6eb0fbe57de614ad5ec67686c5957cfce95edb69bf",
       "current_source_sha256": "abed146ec368e1f1499dae68f07c55ce69f1ed63d64aa82f5fcdb086365e0aba",
       "source_hash_matches": false,
-      "repair_evidence": "Test source changed after the original audit; current peer parity and table-grid validity remain unproved."
+      "repair_evidence": "Test source changed after the original audit; current peer parity and table-grid validity remain unproved.",
+      "re_review": {
+        "recorded_digest_replaced": "f378f98ff5037e5560a32f6eb0fbe57de614ad5ec67686c5957cfce95edb69bf",
+        "current_digest": "abed146ec368e1f1499dae68f07c55ce69f1ed63d64aa82f5fcdb086365e0aba",
+        "move": "The reviewed digest is recoverable: f378f98f is this path's blob at 60ac8ce1 and abed146e is its blob at 98836f1f (\"Repair extraction and bind acquisition evidence to actual sources\", 23 insertions / 3 deletions). That commit inserted the adversarial_and_malformed material above the cited test and changed three lines below it; the test_tables body is byte-identical. The recorded line 408 named `assert!(md.contains(\"Low\"));`, which is line 428 now, with the pipe assertion the counterexample defeats at :429.",
+        "clauses": {
+          "labels_and_pipe_only_no_table_validity": "still reproduces: :425-429 asserts six label substrings and one `|`; there is no header-separator check, no column-count equality and no grid validation, so output carrying every label and a single pipe with no |---| separator passes - the counterexample, verbatim",
+          "parity_tests_replay_against_webfold_only": "still reproduces: the firecrawl_parity module at :880-956 runs six tests that all call html_to_markdown and compare against literals transcribed from Firecrawl's Go suite, cited at :883-884 as apps/go-html-to-md-service/handler_test.go; no Firecrawl build, version or output is invoked, so the comparison is against a copied fixture and not a current peer"
+        },
+        "disposition": "both clauses hold by reading at the current digest; status moved recheck_required -> open_static, because the recorded current_source_sha256 already equalled the file digest and what was outstanding was the clause re-read, not the digest; line 408 -> 428; source_hash_matches stays false",
+        "not_run": "No Firecrawl build or peer binary was fetched or run, no independent format oracle was consulted, and cargo was not invoked in this pass.",
+        "boundary": "Covers test_tables and the firecrawl_parity module in tests/firecrawl_compat.rs. Does not cover the sanitization and boilerplate modules in the same file. A separate format oracle or peer receipt is what these assertions would still need."
+      }
     },
     {
       "id": "HARNESS-21",
@@ -6480,7 +6530,20 @@
       "reviewed_source_sha256": "f0df4c739a0d66976b3dc3826427cee0e8eda0140a06a82f3416b9d3f00b37e1",
       "current_source_sha256": "f0df4c739a0d66976b3dc3826427cee0e8eda0140a06a82f3416b9d3f00b37e1",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "move": "No digest move. The recorded current_source_sha256 f0df4c739a0d66976b3dc3826427cee0e8eda0140a06a82f3416b9d3f00b37e1 equals this file's sha256 at this pass; line 841 still names the warm-retry re-measure, `let _ = to_blocks(&html_5mb, \"https://example.com/5mb\");`.",
+        "clauses": {
+          "single_pair_with_optional_warm_retry": "still reproduces: :826-835 take one 1 MB and one 5 MB sample, and :839-843 discard the first 5 MB sample and re-measure whenever it reached 200 ms, so a slow first sample is replaced by a later one",
+          "generous_ratio_threshold": "still reproduces: :854 asserts ratio < 12.0 across a fivefold size increase, which admits up to 2.4x superlinear scaling; it does not falsify linear complexity",
+          "debug_and_release_bounds": "still reproduces: :845 `let threshold_ms = if cfg!(debug_assertions) { 500 } else { 200 };` - the release bound is 200 ms, so the counterexample holds and no <100 ms release acceptance follows from this test",
+          "no_memory_bounds": "still reproduces: neither sample reads RSS or allocation; the two assertions at :829 and :835 are `!blocks_1mb.is_empty()` and `!blocks_5mb.is_empty()`, nonemptiness only",
+          "no_network_crawl": "still reproduces: the URLs at :827 and :833 are base strings handed to to_blocks over an in-memory String; no request is issued and no remote page is parsed"
+        },
+        "disposition": "all five clauses hold at the digest this row already records; status preserved as open_static; current_source_sha256 re-verified unchanged and source_hash_matches left true; line unchanged at 841",
+        "not_run": "The test was not compiled and not run: no timing, ratio or memory figure was produced in this pass.",
+        "boundary": "Covers the scaling test body in tests/real_world_stress.rs. Does not cover to_blocks on fetched pages, cache state, or any peer comparison; the suite's other stress cases are separate."
+      }
     },
     {
       "id": "HARNESS-22",
@@ -6501,7 +6564,19 @@
       "reviewed_source_sha256": "5efdca0b273aa782185bb6792caafde1c9e3c4c7f29cbd3df2190f682aa37592",
       "current_source_sha256": "5efdca0b273aa782185bb6792caafde1c9e3c4c7f29cbd3df2190f682aa37592",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "move": "No digest move. The recorded current_source_sha256 5efdca0b273aa782185bb6792caafde1c9e3c4c7f29cbd3df2190f682aa37592 equals this file's sha256 at this pass; line 37 still names the rounding, `print(f'{$end-$start:.2f}')`.",
+        "clauses": {
+          "one_rounded_sample_per_mutable_repo": "still reproduces: :34-36 take a single date +%s.%N pair around one scan and :37 rounds to two decimals, so a scan under 5 ms prints 0.00 and :45 then emits ? for files_per_sec; a 40 ms scan is reported as 0.03 s, a 25% error - the counterexample, verbatim",
+          "no_revision_or_hash_pin": "still reproduces: :22-28 fetch each repo once and gate on a .done marker; neither the cache path nor the printed row at :46 records a commit SHA, so a refreshed checkout changes the workload with no receipt identity",
+          "no_binary_identity_in_output": "still reproduces: :9 sets BIN=./target/release/webfold-scanner and the header at :30 plus the row at :46 carry repo, classes, priority, confidence, files, secs and files_per_sec only; no version or build id is emitted",
+          "labels_printed_without_gold_oracle": "still reproduces: :42-44 read rec['classes'] and rec['scores']['priority'] out of the scanner's own record.json and print them; nothing compares them to an expected classification, so a scanner labelling everything unknown still prints a clean table"
+        },
+        "disposition": "all four clauses hold at the digest this row already records; status preserved as open_static; current_source_sha256 re-verified unchanged and source_hash_matches left true; line unchanged at 37",
+        "not_run": "The script was not executed: no repository was fetched, no scanner binary was built or run, and neither .bench-cache nor .bench-out was read.",
+        "boundary": "Covers the timing, identity and label handling of scripts/bench_scanner.sh. Does not cover the scanner's classification logic under src/scanner/ nor the pack definitions under packs/."
+      }
     },
     {
       "id": "CLI-01",
@@ -6509,8 +6584,8 @@
       "priority": "P1",
       "status": "fixed_verified",
       "title": "CLI curl failures returned successful empty output",
-      "path": null,
-      "line": null,
+      "path": "src/cli/document.rs",
+      "line": 52,
       "caller": "read_source_with_timeout; fetch/scrape/convert/nodesig",
       "impact": "",
       "counterexample": null,
@@ -6520,9 +6595,19 @@
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-01",
       "reviewed_source_sha256": null,
-      "current_source_sha256": null,
-      "source_hash_matches": null,
-      "repair_evidence": null
+      "current_source_sha256": "cbd62d557665f2d60819fe2642b4d389a35f394179cb548f28ce30cd124148d7",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "path_bound": "The row carried no path and its caller named no file. read_source_with_timeout is defined at src/cli/document.rs:24, not in src/lib.rs; this pass read that file and bound the row to it so the checker's digest rule now covers it. reviewed_source_sha256 stays null: the original audit recorded no digest, so there is nothing to replace and nothing is claimed about the pre-fix bytes.",
+        "current_digest": "cbd62d557665f2d60819fe2642b4d389a35f394179cb548f28ce30cd124148d7",
+        "clauses": {
+          "curl_failure_returned_successful_empty_output": "no longer reproduces: :52-60 tests `if !out.status.success()` and returns std::io::Error::other carrying the exit code (or \"signal\") and the trimmed stderr, where the defect returned Ok((\"\", src)); the comment at :49-51 records that same empty-stdout case. read_source at :6-8 delegates with a 20 s bound and propagates the io::Result"
+        },
+        "disposition": "clause dead at the bound source; status preserved as fixed_verified, not upgraded by this pass - the row already held that status and the gate that established it was not re-run here; path, digest and line added, line 52, the status test",
+        "not_run": "The row's own gate was not re-run: no cargo invocation, no release binary, no unreachable-port baseline and no ignored-status mutant. The verdict above is a source reading at the bound digest.",
+        "boundary": "Covers the curl exit-status test in read_source_with_timeout. Does not cover the file-path branch at :61-70, the src/main.rs call sites, or any other CLI verb that reaches the wire by a different route."
+      }
     },
     {
       "id": "CLI-02",
@@ -6530,8 +6615,8 @@
       "priority": "P1",
       "status": "open_static",
       "title": "Sitemap recursion has no cycle/depth/total-byte budget",
-      "path": null,
-      "line": null,
+      "path": "src/lib.rs",
+      "line": 727,
       "caller": "src/lib.rs sitemap_recursive",
       "impact": "",
       "counterexample": null,
@@ -6541,9 +6626,21 @@
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-02",
       "reviewed_source_sha256": null,
-      "current_source_sha256": null,
-      "source_hash_matches": null,
-      "repair_evidence": null
+      "current_source_sha256": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "path_bound": "The row carried no path; its caller names src/lib.rs sitemap_recursive, which this pass confirmed at src/lib.rs:699 and read there, binding the row to that file.",
+        "current_digest": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+        "clauses": {
+          "no_cycle_budget": "still reproduces: there is no visited set. is_index at :713-719 is recomputed from the fetched body (.contains(\"<sitemapindex\"), .contains(\"<sitemap_index\") and the per-line <sitemap> test), so passing false at :727 does not disarm it: an index that lists itself re-enters :727 `Box::pin(sitemap_recursive(backend, &loc, false))` with is_index true again",
+          "no_depth_budget": "still reproduces: that boolean is the only recursion control between :699 and :745; no depth counter, level parameter or iteration cap exists",
+          "no_total_byte_budget": "still reproduces: results.extend(sub) at :728 accumulates without bound and resp.body is not size-capped before String::from_utf8_lossy at :711; the 30 s timeout at :707 bounds one fetch and not the recursion"
+        },
+        "disposition": "all three clauses hold by reading at the bound source; status preserved as open_static; path, digest and line added, line 727, the recursive call",
+        "not_run": "No sitemap was fetched and no cycle was driven; the xml_matches unit tests at :909-922 were not run and cargo was not invoked. The cycle is established by reading the body-derived is_index, not by execution.",
+        "boundary": "Covers sitemap_recursive in src/lib.rs. Does not cover src/sitemap.rs, whose own surface is a separate path, nor the caller that selects the index mode, which this pass did not locate."
+      }
     },
     {
       "id": "CLI-03",
@@ -6551,8 +6648,8 @@
       "priority": "P1",
       "status": "open_static",
       "title": "Sitemap XML scanner increments byte offsets before UTF8 slicing",
-      "path": null,
-      "line": null,
+      "path": "src/lib.rs",
+      "line": 774,
       "caller": "src/lib.rs xml_matches",
       "impact": "",
       "counterexample": null,
@@ -6562,9 +6659,20 @@
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-03",
       "reviewed_source_sha256": null,
-      "current_source_sha256": null,
-      "source_hash_matches": null,
-      "repair_evidence": null
+      "current_source_sha256": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "path_bound": "The row carried no path; its caller names src/lib.rs xml_matches, which this pass confirmed at src/lib.rs:752 and read there, binding the row to that file.",
+        "current_digest": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+        "clauses": {
+          "byte_offset_incremented_before_utf8_slicing": "still reproduces: :757 bounds the loop on xml.len() in bytes, :774 advances i by one byte, and :758 and :766 slice xml[i..] and xml[after_open..] as &str. After a match, :769 leaves i on a char boundary, so the first non-ASCII byte of the following text makes the next xml[i..] a non-boundary index and the slice panics - trailing non-ASCII placing the next slice inside a code point, the counterexample verbatim",
+          "the_in_file_tests_do_not_reach_it": "still reproduces: :909-922 pass pure-ASCII fixtures, so neither test drives the byte increment across a multi-byte sequence"
+        },
+        "disposition": "both clauses hold by reading at the bound source; status preserved as open_static; path, digest and line added, line 774, the byte increment",
+        "not_run": "No non-ASCII fixture was pushed through xml_matches and cargo was not invoked; the panic path is established by reading the index arithmetic, not by a run.",
+        "boundary": "Covers xml_matches in src/lib.rs. Does not cover xml_text_at and xml_float_at, which consume the locs it returns, nor the String::from_utf8_lossy at :711 that replaces invalid sequences before the scan."
+      }
     },
     {
       "id": "CLI-04",
@@ -6572,8 +6680,8 @@
       "priority": "P1",
       "status": "open_static",
       "title": "Batch concurrency zero never acquires semaphore; task creation/output buffering scale with all URLs",
-      "path": null,
-      "line": null,
+      "path": "src/lib.rs",
+      "line": 583,
       "caller": "src/lib.rs batch_scrape",
       "impact": "",
       "counterexample": null,
@@ -6583,9 +6691,21 @@
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-04",
       "reviewed_source_sha256": null,
-      "current_source_sha256": null,
-      "source_hash_matches": null,
-      "repair_evidence": null
+      "current_source_sha256": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "path_bound": "The row carried no path; its caller names src/lib.rs batch_scrape, which this pass confirmed at src/lib.rs:567 (the native-feature Client method) and read there, binding the row to that file.",
+        "current_digest": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+        "clauses": {
+          "concurrency_zero_never_acquires": "still reproduces: :583 `Semaphore::new(concurrency)` takes the argument unchecked - no max(1), no rejection of 0. At 0 the semaphore holds no permit, so the acquire().await at :591 never resolves and the join_next loop at :609 never yields",
+          "task_creation_scales_with_all_urls": "still reproduces: :587-608 spawns one JoinSet task per URL unconditionally at :593, before any permit is taken, so the semaphore bounds in-flight fetches and not task count",
+          "output_buffering_scales_with_all_urls": "still reproduces: :606 `let mut output = String::new()` and the join_next loop at :609-625 append every rendered markdown, so the whole corpus is buffered whatever concurrency is"
+        },
+        "disposition": "all three clauses hold by reading at the bound source; status preserved as open_static; path, digest and line added, line 583, the semaphore construction",
+        "not_run": "No batch was run: no zero-concurrency call, no URL set of any size, no native-feature build and no cargo invocation. The concurrency-0 clause is established by reading the permit arithmetic.",
+        "boundary": "Covers the native-feature Client::batch_scrape in src/lib.rs. Does not cover `pub async fn batch_scrape` at src/batch.rs:32, a different function the same caller name also matches, which this pass did not read."
+      }
     },
     {
       "id": "CLI-05",
