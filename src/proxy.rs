@@ -9,10 +9,11 @@
 //! The request–response pair is the unit of work.
 
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut on exchange_map
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::SystemTime;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 
@@ -169,7 +170,12 @@ fn accept_loop(
     })
 }
 
-async fn handle_connection(mut stream: TcpStream, proxy: &Arc<Mutex<Proxy>>) -> Result<(), String> {
+/// Generic over the connection so the CONNECT/forward decision points are reachable from an
+/// in-memory pipe as well as a real socket; the accept loop passes the accepted `TcpStream`.
+async fn handle_connection<S>(mut stream: S, proxy: &Arc<Mutex<Proxy>>) -> Result<(), String>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let mut buf = Vec::new();
     let header_end;
     loop {
@@ -200,30 +206,30 @@ async fn handle_connection(mut stream: TcpStream, proxy: &Arc<Mutex<Proxy>>) -> 
 
     // Handle CONNECT (HTTPS tunnel)
     if req.method == "CONNECT" {
+        // A configured block rule is decided here, before any name resolution or dial: the
+        // CONNECT target is the tunnel's destination, so a rule that blocks it must not be
+        // reachable by switching the method to CONNECT.
+        if blocked_by_rule(&proxy, &url).await {
+            refuse(&mut stream, "rule").await;
+            return Ok(());
+        }
         let (host, port) = parse_authority(&req.url)?;
-        let mut upstream = tokio::time::timeout(
-            std::time::Duration::from_secs(15),
-            TcpStream::connect((host.as_str(), port)),
-        )
-        .await
-        .map_err(|_| format!("connect timeout {host}:{port}"))?
-        .map_err(|e| format!("connect {host}:{port}: {e}"))?;
+        let mut upstream = match dial_guarded(&host, port).await {
+            Ok(upstream) => upstream,
+            Err(reason) => {
+                refuse(&mut stream, &reason).await;
+                return Ok(());
+            }
+        };
         let _ = stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await;
         let _ = tokio::io::copy_bidirectional(&mut stream, &mut upstream).await;
         return Ok(());
     }
 
     // Check rules (NB Set)
-    {
-        let proxy = proxy.lock().await;
-        if let Some(rule) = proxy.check_rules(&url) {
-            if rule.block {
-                let blocked =
-                    b"HTTP/1.1 403 Blocked\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-                let _ = stream.write_all(blocked).await;
-                return Ok(());
-            }
-        }
+    if blocked_by_rule(&proxy, &url).await {
+        refuse(&mut stream, "rule").await;
+        return Ok(());
     }
 
     // Forward and capture
@@ -258,6 +264,109 @@ async fn handle_connection(mut stream: TcpStream, proxy: &Arc<Mutex<Proxy>>) -> 
     let _ = stream.write_all(&resp_bytes).await;
 
     Ok(())
+}
+
+/// O(1) time against the rule table (`Vec::find` over `rules`, plus one lock acquisition) and
+/// O(1) space. The guard is held only for the lookup, never across the forward or the dial.
+async fn blocked_by_rule(proxy: &Arc<Mutex<Proxy>>, url: &str) -> bool {
+    let proxy = proxy.lock().await;
+    proxy.check_rules(url).is_some_and(|rule| rule.block)
+}
+
+/// Tell the client the request was refused and close. `reason` names the decision that refused
+/// it. O(1): one bounded write of a fixed-length response.
+async fn refuse<S: AsyncWrite + Unpin>(stream: &mut S, reason: &str) {
+    let body = format!("proxy refused: {reason}\n");
+    let response = format!(
+        "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.write_all(response.as_bytes()).await;
+}
+
+/// Maximum resolved addresses accepted for one destination. O(1) time and space per dial: the
+/// resolver's answer is truncated at `MAX_RESOLVED + 1` entries, so an oversized answer is
+/// refused instead of walked.
+const MAX_RESOLVED: usize = 32;
+
+/// The single egress decision point for this proxy (APP-PROXY-01, group E1): every connection
+/// this module makes — CONNECT tunnels, ordinary forwarding and `replay` — resolves the
+/// destination first and dials only an address that passed the public-address predicate, so no
+/// caller-chosen destination reaches loopback, RFC1918, CGNAT, link-local (including the cloud
+/// metadata address), multicast or documentation ranges. The dialled `SocketAddr` is the vetted
+/// one, so nothing re-resolves between the check and the connect.
+/// O(1) time per dial — at most `MAX_RESOLVED` predicate evaluations, one 3 s resolve deadline
+/// and one 15 s connect deadline — and O(1) space: at most `MAX_RESOLVED` addresses held.
+async fn dial_guarded(host: &str, port: u16) -> Result<TcpStream, String> {
+    let resolved = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        tokio::net::lookup_host((host, port)),
+    )
+    .await
+    .map_err(|_| format!("refused {host}:{port}: resolve deadline"))?
+    .map_err(|e| format!("refused {host}:{port}: resolve: {e}"))?
+    .take(MAX_RESOLVED + 1)
+    .collect::<Vec<SocketAddr>>();
+    if resolved.is_empty() || resolved.len() > MAX_RESOLVED {
+        return Err(format!("refused {host}:{port}: no address within bound"));
+    }
+    if let Some(blocked) = resolved
+        .iter()
+        .find(|addr| !is_public_destination(addr.ip()))
+    {
+        return Err(format!(
+            "refused {host}:{port}: destination {blocked} is not a public address"
+        ));
+    }
+    tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        TcpStream::connect(resolved[0]),
+    )
+    .await
+    .map_err(|_| format!("connect timeout {host}:{port}"))?
+    .map_err(|e| format!("connect {host}:{port}: {e}"))
+}
+
+/// Public unicast addresses only: not unspecified, loopback, RFC1918, CGNAT `100.64/10`,
+/// link-local (which carries `169.254.169.254`), multicast or reserved/documentation ranges,
+/// including IPv4-mapped IPv6. O(1) time and space: fixed octet/segment arithmetic.
+fn is_public_destination(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let [a, b, c, _] = ip.octets();
+            !(ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || a == 0
+                || a == 10
+                || (a == 100 && (64..=127).contains(&b))
+                || (a == 169 && b == 254)
+                || (a == 172 && (16..=31).contains(&b))
+                || (a == 192 && (b == 168 || (b == 0 && (c == 0 || c == 2))))
+                || (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100)))
+                || (a == 203 && b == 0 && c == 113)
+                || a >= 224)
+        }
+        IpAddr::V6(ip) => {
+            if let Some(ip) = ip.to_ipv4_mapped() {
+                return is_public_destination(IpAddr::V4(ip));
+            }
+            if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
+                return false;
+            }
+            let s = ip.segments();
+            // Unicast `2000::/3` only, minus the transitional and Teredo ranges that embed
+            // IPv4 addresses the V4 case already judges.
+            (s[0] & 0xe000) == 0x2000
+                && !(s[0] == 0x2001 && (s[1] == 0 || s[1] == 2 || s[1] == 0xdb8))
+                && s[0] != 0x2002
+                && !is_link_local_v6(&s)
+        }
+    }
+}
+
+fn is_link_local_v6(s: &[u16; 8]) -> bool {
+    s[0] == 0xfe80 && s[1..] == [0, 0, 0, 0, 0, 0]
 }
 
 fn parse_client_request(header_str: &str, _body: &[u8]) -> Result<CapturedRequest, String> {
@@ -312,13 +421,7 @@ async fn forward_request(req: &CapturedRequest) -> Result<CapturedResponse, Stri
         (host, port, req.url.clone())
     };
 
-    let mut stream = tokio::time::timeout(
-        std::time::Duration::from_secs(15),
-        TcpStream::connect((host.as_str(), port)),
-    )
-    .await
-    .map_err(|_| format!("connect timeout {host}:{port}"))?
-    .map_err(|e| format!("connect {host}:{port}: {e}"))?;
+    let mut stream = dial_guarded(&host, port).await?;
 
     // Build the full request
     let mut request = String::new();
@@ -487,5 +590,240 @@ mod tests {
             parse_client_request("GET /path HTTP/1.1\r\nHost: example.com\r\n\r\n", &[]).unwrap();
         assert_eq!(req.method, "GET");
         assert_eq!(req.url, "/path");
+    }
+    // ── APP-PROXY-01 fixtures ────────────────────────────────────────────────────────────
+    //
+    // These drive the real `handle_connection` and the real `dial_guarded`, and assert the
+    // *effect* of each decision: whether the private service was dialled, and whether the
+    // handler returned at all. They deliberately do not read the reply bytes: on this host a
+    // paired socket returns EOF where the peer wrote, so a byte-level assertion would measure
+    // the host, not the proxy.
+
+    use std::sync::atomic::AtomicBool;
+
+    /// A private service that is live: the fixture proves it with its own connect+write before
+    /// every use, so a refusal about it is a decision rather than an unreachable address.
+    async fn private_service() -> (String, Arc<AtomicBool>, tokio::task::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let authority = listener.local_addr().unwrap().to_string();
+        let reached = Arc::new(AtomicBool::new(false));
+        let flag = reached.clone();
+        let server = tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                flag.store(true, Ordering::SeqCst);
+                let _ = socket
+                    .write_all(b"HTTP/1.1 200 OK\r\n\r\nprivate-service")
+                    .await;
+            }
+        });
+        (authority, reached, server)
+    }
+
+    async fn serves_live_requests(authority: &str) -> bool {
+        let Ok(mut stream) = TcpStream::connect(authority).await else {
+            return false;
+        };
+        let request = format!("GET / HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
+        stream.write_all(request.as_bytes()).await.is_ok()
+    }
+
+    /// Drive the real handler over an in-memory pipe and report whether it returned inside the
+    /// bound. `None` means it was still dialling when the bound expired.
+    async fn handle_one(
+        proxy: Proxy,
+        request_line: &str,
+        bound: std::time::Duration,
+    ) -> Option<Result<(), String>> {
+        let (client, server) = tokio::io::duplex(64 * 1024);
+        let proxy = Arc::new(Mutex::new(proxy));
+        let handler = tokio::spawn(async move { handle_connection(server, &proxy).await });
+        tokio::io::AsyncWriteExt::write_all(&mut { client }, request_line.as_bytes())
+            .await
+            .ok()?;
+        match tokio::time::timeout(bound, handler).await {
+            Ok(joined) => Some(
+                joined
+                    .expect("handler task panicked")
+                    .map_err(|e| e.to_string()),
+            ),
+            Err(_) => None,
+        }
+    }
+
+    /// `Some(Ok(()))` is a refusal: the handler decided and answered the client. `Some(Err(_))`
+    /// or `None` means it went to the network first.
+    async fn handle_connect(
+        request_line: &str,
+        bound: std::time::Duration,
+    ) -> Option<Result<(), String>> {
+        handle_one(Proxy::new(), request_line, bound).await
+    }
+
+    #[tokio::test]
+    async fn connect_to_a_private_service_never_opens_a_tunnel() {
+        let (authority, reached, service) = private_service().await;
+        assert!(
+            serves_live_requests(&authority).await,
+            "fixture is void: {authority} does not serve requests"
+        );
+        // The liveness probe above is itself a connection: wait for it to land, then rearm the
+        // flag so that only the proxy's own dial can set it.
+        for _ in 0..200 {
+            if reached.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        reached.store(false, Ordering::SeqCst);
+
+        // The refusal is decided in well under a second; a dial to the live private service is
+        // not, and neither is a connect timeout. `Some` therefore means "decided, not dialled".
+        let outcome = handle_connect(
+            &format!("CONNECT {authority} HTTP/1.1\r\n\r\n"),
+            std::time::Duration::from_secs(1),
+        )
+        .await;
+        assert_eq!(
+            outcome,
+            Some(Ok(())),
+            "a CONNECT to a live private service must be refused before any dial"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        assert!(
+            !reached.load(Ordering::SeqCst),
+            "the private service received a connection: the tunnel was opened"
+        );
+        service.abort();
+    }
+
+    #[tokio::test]
+    async fn connect_to_the_cloud_metadata_address_is_refused_before_any_dial() {
+        let outcome = handle_connect(
+            "CONNECT 169.254.169.254:80 HTTP/1.1\r\n\r\n",
+            std::time::Duration::from_secs(1),
+        )
+        .await;
+        assert_eq!(
+            outcome,
+            Some(Ok(())),
+            "the metadata address must be refused by the guard, not dialled: {outcome:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn connect_matching_a_block_rule_is_refused_before_any_dial() {
+        let mut proxy = Proxy::new();
+        proxy.add_rule(ProxyRule {
+            url_pattern: "1.1.1.1".into(),
+            block: true,
+            intercept_request: false,
+            intercept_response: false,
+        });
+        // 1.1.1.1 is public, so the guard admits it and the connect would run to its 15s
+        // deadline. Returning inside 1s can only be the rule.
+        let outcome = handle_one(
+            proxy,
+            "CONNECT 1.1.1.1:81 HTTP/1.1\r\n\r\n",
+            std::time::Duration::from_secs(1),
+        )
+        .await;
+        assert!(
+            outcome.is_some(),
+            "a configured block rule must be decided before any dial; the handler was still working after 1s"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_absolute_forward_to_a_private_service_is_refused_too() {
+        // CONNECT is not the only egress route: plain forwarding reaches the same address
+        // through `forward_request`, and `ProxyServer::replay` shares that call.
+        let (authority, reached, service) = private_service().await;
+        assert!(
+            serves_live_requests(&authority).await,
+            "fixture is void: {authority} does not serve requests"
+        );
+        let request = CapturedRequest {
+            method: "GET".into(),
+            url: format!("http://{authority}/"),
+            headers: vec![],
+            body: vec![],
+        };
+        let outcome =
+            tokio::time::timeout(std::time::Duration::from_secs(3), forward_request(&request))
+                .await
+                .expect("forward never returned");
+        let error = outcome.expect_err("a private destination was forwarded");
+        assert!(
+            error.contains("refused"),
+            "plain forwarding must refuse a private destination; got {error:?}"
+        );
+        assert!(
+            !reached.load(Ordering::SeqCst),
+            "the private service received a forwarded request"
+        );
+        service.abort();
+    }
+
+    #[tokio::test]
+    async fn the_guard_admits_public_destinations_and_refuses_the_rest() {
+        let (authority, _reached, service) = private_service().await;
+        let (host, port) = parse_authority(&authority).unwrap();
+        let live = dial_guarded(&host, port)
+            .await
+            .expect_err("a live private service must be refused");
+        assert!(
+            live.contains("refused") && live.contains("not a public address"),
+            "expected a destination refusal, got {live:?}"
+        );
+        let metadata = dial_guarded("169.254.169.254", 80)
+            .await
+            .expect_err("the metadata address must be refused");
+        assert!(
+            metadata.contains("refused"),
+            "expected a destination refusal, got {metadata:?}"
+        );
+        service.abort();
+
+        // TEST-NET-3 is documentation space. The admission check uses a public literal: the dial
+        // itself is expected to fail or run long and neither outcome is a refusal.
+        let outcome = tokio::time::timeout(
+            std::time::Duration::from_millis(1500),
+            dial_guarded("1.1.1.1", 81),
+        )
+        .await;
+        let message = match outcome {
+            Ok(Err(e)) => e,
+            Ok(Ok(_)) => "1.1.1.1:81 connected".to_string(),
+            Err(_) => "connect still in flight".to_string(),
+        };
+        assert!(
+            !message.contains("refused"),
+            "a public destination was refused by the guard: {message}"
+        );
+        for public in ["1.1.1.1", "93.184.216.34", "2606:4700:4700::1111"] {
+            assert!(
+                is_public_destination(public.parse().unwrap()),
+                "{public} is public unicast and must be admitted"
+            );
+        }
+        for refused in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.1",
+            "192.168.1.1",
+            "100.64.0.1",
+            "169.254.169.254",
+            "0.0.0.0",
+            "224.0.0.1",
+            "203.0.113.1",
+            "::1",
+            "fe80::1",
+            "::ffff:127.0.0.1",
+        ] {
+            assert!(
+                !is_public_destination(refused.parse().unwrap()),
+                "{refused} must not be a permitted destination"
+            );
+        }
     }
 }
