@@ -63,6 +63,242 @@ pub trait FetchBackend: Send + Sync {
     }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Per-hop destination policy — the only place a destination address is authorised.
+//
+// THREAT MODEL (this is a security boundary; read it before changing the checks).
+// webfold is deployed as a hosted crawler on a rented box serving clients that are
+// NOT trusted and not mutually trusted: any client may submit a URL. So the
+// caller-supplied URL is attacker-controlled and gets the SAME full address guard as
+// a remote-supplied one. There is no "the caller chose it, so it is fine" exemption
+// at hop 0: `src/fetch.rs:451` (the proxy shell-out) and the hop loop below both
+// check the caller's own URL, and that is the requirement, not an over-application.
+//
+// Every egress route checks here, immediately before the socket for that hop is
+// opened: the caller-supplied URL, each redirect target reached from `fetch_inner`,
+// and each sitemap `<loc>` reached from `sitemap::quick_fetch`. Three decisions, in
+// order: the scheme, the shape of the authority, and the addresses the host name
+// resolves to.
+//
+// The one exception is [`DestinationPolicy`], which widens the set of PERMITTED
+// DESTINATION CLASSES and is set only by in-process operator/embedding code (a
+// hosted deployment's `main`, or a test run configuring its own fixture servers).
+// It is not reachable from a request field, a response header, a CLI flag, a config
+// file, or an environment variable: the only writer is the Rust function
+// `set_destination_policy`, and no code in this crate calls it on any request path.
+// The default refuses loopback; `DestinationPolicy { loopback: true }` is the
+// operator authorising an in-process fixture or service on `127.0.0.0/8`/`::1`.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Destination-network policy for one request hop.
+pub mod hop_guard {
+    use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+
+    /// Destination classes an operator has authorised in addition to public
+    /// addresses. `Default` authorises public addresses only, which refuses
+    /// loopback, link-local (including cloud metadata), private and every other
+    /// non-global destination. Set by in-process operator code through
+    /// [`set_destination_policy`]; see the module-level threat-model note above for
+    /// why no request, CLI flag, config file or environment variable participates.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub struct DestinationPolicy {
+        /// Permit `127.0.0.0/8` and `::1` destinations — an in-process fixture or
+        /// service the operator bound on loopback.
+        pub loopback: bool,
+    }
+
+    static POLICY: std::sync::RwLock<DestinationPolicy> =
+        std::sync::RwLock::new(DestinationPolicy { loopback: false });
+
+    /// The operator's destination policy. The only writer in the whole process is
+    /// [`set_destination_policy`]; it is called from an embedding `main` or a test
+    /// run's fixture setup, never from anything a request carries. Complexity:
+    /// O(1) time and O(1) space — one `RwLock` read of a two-field copy.
+    pub fn destination_policy() -> DestinationPolicy {
+        *POLICY
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Replace the process-wide destination policy. Complexity: O(1) time and O(1)
+    /// space — one `RwLock` write of a two-field copy.
+    pub fn set_destination_policy(policy: DestinationPolicy) {
+        *POLICY
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = policy;
+    }
+
+    /// Upper bound on the addresses one host name may answer with. A longer
+    /// answer is refused rather than sampled, so a rebinding name cannot hide a
+    /// private address behind 33 public ones.
+    pub const MAX_ADDRESSES: usize = 32;
+
+    /// Split `url` into `(scheme, host, port)`, permitting only `http`/`https`.
+    /// `file:`, `data:`, `blob:` and `javascript:` never reach a socket from this
+    /// policy. Complexity: O(len(url)) time, O(1) extra space, one linear scan of
+    /// the URL with no allocation beyond the lowered-case scheme and host.
+    pub fn parse_authority(url: &str) -> Result<(String, String, u16), String> {
+        if url.is_empty() || url.len() > 8192 || url.chars().any(|c| c.is_control()) {
+            return Err("destination URL is empty, oversized or carries control characters".into());
+        }
+        let (scheme, rest) = url
+            .split_once("://")
+            .ok_or("destination URL has no scheme")?
+            .to_owned();
+        let scheme = scheme.to_ascii_lowercase();
+        if scheme != "http" && scheme != "https" {
+            return Err(format!(
+                "destination scheme {scheme:?} is not http or https"
+            ));
+        }
+        let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let authority = &rest[..authority_end];
+        if authority.is_empty() || authority.contains('@') {
+            return Err("destination authority is empty or carries userinfo".into());
+        }
+        let default_port = if scheme == "https" { 443 } else { 80 };
+        // A bracketed IPv6 literal holds several colons, so only an unbracketed
+        // `host:digits` suffix counts as an explicit port.
+        let (host, port) = match authority.rsplit_once(':') {
+            Some((h, p))
+                if !h.contains('[') && !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) =>
+            {
+                (
+                    h.to_ascii_lowercase(),
+                    p.parse::<u16>()
+                        .map_err(|_| format!("destination port {p:?} is out of range"))?,
+                )
+            }
+            // A bracketed IPv6 literal: `[::1]` or `[::1]:8080`. The brackets are not
+            // part of the host, and the port (if present) follows the closing bracket.
+            _ if authority.starts_with('[') => {
+                let inner = authority
+                    .split_once(']')
+                    .ok_or_else(|| format!("destination authority {authority:?} is malformed"))?;
+                let host = inner.0.trim_start_matches('[').to_ascii_lowercase();
+                match inner.1.strip_prefix(':') {
+                    Some(p) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => (
+                        host,
+                        p.parse::<u16>()
+                            .map_err(|_| format!("destination port {p:?} is out of range"))?,
+                    ),
+                    None => (host, default_port),
+                    Some(_) => {
+                        return Err(format!("destination authority {authority:?} is malformed"));
+                    }
+                }
+            }
+            _ => (authority.to_ascii_lowercase(), default_port),
+        };
+        if host.is_empty() {
+            return Err("destination host is empty".into());
+        }
+        Ok((scheme, host, port))
+    }
+
+    /// True when `ip` lies outside every destination network a fetch must refuse:
+    /// IPv4 `0/8`, `10/8`, `100.64/10`, `127/8`, `169.254/16` (cloud metadata),
+    /// `172.16/12`, `192.168/16`, `192.0.0/24`, `192.0.2/24`, `198.18/15`,
+    /// `198.51.100/24`, `203.0.113/24`, `224/4` and above; IPv6 `::1`, IPv4-mapped
+    /// and 6to4 wrappers of any of those, `2002::/16`, and every address outside
+    /// global unicast `2000::/3` (which covers `fc00::/7` and `fe80::/10`).
+    /// Complexity: O(1) time and O(1) space — a fixed case analysis over four
+    /// octets or eight segments, no loop over a data-dependent range beyond the
+    /// eight-segment walk.
+    pub fn address_is_public(ip: IpAddr) -> bool {
+        match ip {
+            IpAddr::V4(ip) => {
+                let [a, b, c, _] = ip.octets();
+                !(a == 0
+                    || a == 10
+                    || a == 127
+                    || a >= 224
+                    || (a == 100 && (64..=127).contains(&b))
+                    || (a == 169 && b == 254)
+                    || (a == 172 && (16..=31).contains(&b))
+                    || (a == 192 && (b == 168 || (b == 0 && (c == 0 || c == 2))))
+                    || (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100)))
+                    || (a == 203 && b == 0 && c == 113))
+            }
+            IpAddr::V6(ip) => {
+                if let Some(mapped) = ip.to_ipv4_mapped() {
+                    return address_is_public(IpAddr::V4(mapped));
+                }
+                let s = ip.segments();
+                (s[0] & 0xe000) == 0x2000
+                    && s[0] != 0x2002
+                    && !(s[0] == 0x2001 && (s[1] == 0 || s[1] == 2 || s[1] == 0x0db8))
+            }
+        }
+    }
+
+    /// True when `ip` is a destination the operator's `policy` permits: a public
+    /// address, or loopback when the operator authorised it. Every class refused by
+    /// [`address_is_public`] stays refused — the policy only ADDS the loopback class.
+    /// Complexity: O(1) time and O(1) space — one predicate call plus an `is_loopback`.
+    pub fn address_is_permitted(ip: IpAddr, policy: DestinationPolicy) -> bool {
+        address_is_public(ip) || (policy.loopback && ip.is_loopback())
+    }
+
+    /// Resolve `host:port` and require every answer to be permitted by
+    /// [`destination_policy`]. Fails closed: an empty answer, an answer longer than
+    /// [`MAX_ADDRESSES`], or any single non-permitted address refuses the hop.
+    /// The returned addresses are the ones the caller must DIAL, not merely the ones
+    /// that were inspected.
+    /// Complexity: O(A) time and O(A) space for the A ≤ `MAX_ADDRESSES` answers;
+    /// the bound is a `count` after the resolver returns, not a truncation.
+    pub fn resolve_public(host: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
+        resolve_permitted(host, port, destination_policy())
+    }
+
+    /// [`resolve_public`] against an explicit policy, so a caller can evaluate a
+    /// destination under a stated configuration without mutating the process-wide
+    /// one. Complexity: as [`resolve_public`].
+    pub fn resolve_permitted(
+        host: &str,
+        port: u16,
+        policy: DestinationPolicy,
+    ) -> Result<Vec<SocketAddr>, String> {
+        let addrs: Vec<SocketAddr> = (host, port)
+            .to_socket_addrs()
+            .map_err(|e| format!("destination host {host:?} did not resolve: {e}"))?
+            .collect();
+        if addrs.is_empty() {
+            return Err(format!("destination host {host:?} resolved to no address"));
+        }
+        if addrs.len() > MAX_ADDRESSES {
+            return Err(format!(
+                "destination host {host:?} resolved to {} addresses, bound is {MAX_ADDRESSES}",
+                addrs.len()
+            ));
+        }
+        if let Some(denied) = addrs.iter().find(|a| !address_is_permitted(a.ip(), policy)) {
+            return Err(format!(
+                "destination host {host:?} resolves to non-public address {denied}"
+            ));
+        }
+        Ok(addrs)
+    }
+
+    /// The per-hop check: scheme, authority shape, then the resolved destination.
+    /// Every caller on an egress route runs this immediately before it opens the
+    /// socket for that hop — including the caller's own URL, because in this
+    /// deployment the caller is untrusted. The returned addresses are the ones to
+    /// dial. Complexity: O(A) time, O(A) space, as [`resolve_public`].
+    pub fn check_url(url: &str) -> Result<Vec<SocketAddr>, String> {
+        check_url_permitted(url, destination_policy())
+    }
+
+    /// [`check_url`] against an explicit policy. Complexity: as [`resolve_public`].
+    pub fn check_url_permitted(
+        url: &str,
+        policy: DestinationPolicy,
+    ) -> Result<Vec<SocketAddr>, String> {
+        let (_, host, port) = parse_authority(url)?;
+        resolve_permitted(&host, port, policy)
+    }
+}
+
 // Convenience: wrap Arc<dyn FetchBackend> so callers pass ownership cheaply.
 impl<T: FetchBackend + ?Sized> FetchBackend for Arc<T> {
     fn fetch<'a>(
@@ -290,46 +526,34 @@ pub mod native {
                 .unwrap_or_else(|| concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string());
 
             if let Some(proxy) = &options.proxy {
-                return proxy_fetch(url, &ua, proxy);
+                // The curl shell-out opens its own socket for this hop, so the
+                // destination is checked here, before the process is spawned — and the
+                // caller's own URL is checked too, because the caller is untrusted.
+                let checked =
+                    super::hop_guard::check_url(url).map_err(|e| format!("refused {e}"))?;
+                return proxy_fetch(url, &ua, proxy, &checked);
             }
 
             // The pinned transport client writes its own `User-Agent: bedrock/0.1.0`
             // before serializing this HeaderMap. It has no API to replace or suppress
             // that field, so the direct path must leave it as the only User-Agent.
 
-            // Reuse the pooled `self.client` for the common case (default redirect policy).
-            // The transport crate's keepalive connection pool sits behind `Client`, keyed by
-            // `Arc<ClientInner>` — the same identity the underlying `connect()` consults when
-            // looking for an idle pooled socket, so reusing this Client across calls lets pooled
-            // connections actually persist between them. For non-default redirect policies
-            // (custom `follow_redirects`/`max_redirects`, which are client-level in transport)
-            // we lazily build a dedicated client and cache it process-wide.
-            let redirect_key = (options.follow_redirects, options.max_redirects as usize);
-            let client: transport::http_client::Client = if redirect_key == (true, 10) {
-                self.client.clone()
-            } else {
-                static CLIENT_CACHE: std::sync::OnceLock<
-                    std::sync::Mutex<
-                        std::collections::HashMap<(bool, usize), transport::http_client::Client>,
-                    >,
-                > = std::sync::OnceLock::new();
-                let cache = CLIENT_CACHE
-                    .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-                let mut guard = cache.lock().expect("client cache poisoned");
-                guard
-                    .entry(redirect_key)
-                    .or_insert_with(|| {
-                        let mut builder = transport::http_client::Client::builder();
-                        if !options.follow_redirects {
-                            builder = builder.redirect(false);
-                        }
-                        if options.max_redirects > 0 {
-                            builder = builder.max_redirects(options.max_redirects.max(1) as usize);
-                        }
-                        builder.build()
-                    })
-                    .clone()
-            };
+            // Redirect following is owned by the hop loop below, so the transport never
+            // follows a redirect on its own: every hop passes `hop_guard` before its
+            // socket is opened (repair ledger APP-SSRF-01). The client is built per hop
+            // with `.resolve(host, checked_address)`, so the socket dials the address the
+            // guard just checked while the `Host` header and TLS SNI still carry the
+            // original host name — without that pin the transport would resolve again and
+            // a rebinding answer could differ between the check and the dial.
+            // OPEN TRUST BOUNDARY: the transport's keepalive pool is keyed
+            // `scheme://host:port` and does not include the pinned address
+            // (`transport/src/wire.rs:228`, pinned dep rev f2d67d7), so a pinned hop may
+            // reuse a socket opened earlier for the same host:port. Every socket in that
+            // pool was itself dialled through this guard, so a rebound answer cannot put
+            // a non-permitted address into a pooled connection — but the pin is not
+            // per-socket, and closing that gap needs a pool key that includes the
+            // resolved address, which is in the transport crate, not in this file.
+            let follows = options.follow_redirects;
 
             let mut headers = transport::http_types::HeaderMap::new();
             headers.insert(
@@ -365,30 +589,70 @@ pub mod native {
                 headers.insert("Sec-Fetch-User", "?1");
             }
 
-            let resp = tokio::time::timeout(
-                Duration::from_millis(options.timeout_ms.max(30_000)),
-                client.get(url).headers(&headers).send(),
-            )
-            .await
-            .map_err(|_| format!("request timeout: {url}"))?
-            .map_err(|e| format!("request {url}: {e}"))?;
+            // One hop at a time: the destination for this hop is checked before its
+            // socket is opened, and a redirect target becomes the next hop's input
+            // rather than a connection the transport makes behind this code
+            // (repair ledger APP-SSRF-01: "per-hop address checks").
+            let hop_budget = if follows {
+                options.max_redirects.max(1) as usize
+            } else {
+                0
+            };
+            let deadline = Duration::from_millis(options.timeout_ms.max(30_000));
+            let mut current = url.to_string();
+            for hop in 0..=hop_budget {
+                let (_, host, port) = super::hop_guard::parse_authority(&current)
+                    .map_err(|e| format!("refused {e}"))?;
+                let checked = super::hop_guard::resolve_permitted(
+                    &host,
+                    port,
+                    super::hop_guard::destination_policy(),
+                )
+                .map_err(|e| format!("refused {e}"))?;
+                let client = transport::http_client::Client::builder()
+                    .redirect(false)
+                    .resolve(host, checked[0])
+                    .build();
 
-            let effective_url = Some(resp.url().to_string());
-            let status = resp.status().as_u16();
-            let resp_headers: Vec<(String, String)> = resp
-                .headers()
-                .iter()
-                .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
-                .collect();
-            let body = resp.bytes().await;
-            Ok(FetchedResponse {
-                response: FetchResponse {
-                    status,
-                    headers: resp_headers,
-                    body,
-                },
-                effective_url,
-            })
+                let resp =
+                    tokio::time::timeout(deadline, client.get(&current).headers(&headers).send())
+                        .await
+                        .map_err(|_| format!("request timeout: {current}"))?
+                        .map_err(|e| format!("request {current}: {e}"))?;
+
+                let effective_url = Some(resp.url().to_string());
+                let status = resp.status().as_u16();
+                let resp_headers: Vec<(String, String)> = resp
+                    .headers()
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
+                    .collect();
+                // 303 (and, in practice, 301/302 after POST) continue at the new target.
+                let location = matches!(status, 301 | 302 | 303 | 307 | 308)
+                    .then(|| {
+                        resp.headers()
+                            .get("Location")
+                            .and_then(|v| v.to_str().ok())
+                            .map(str::to_string)
+                    })
+                    .flatten();
+                let body = resp.bytes().await;
+                if let Some(location) = location.filter(|_| hop < hop_budget) {
+                    current = crate::html_extract::resolve(&current, &location);
+                    continue;
+                }
+                return Ok(FetchedResponse {
+                    response: FetchResponse {
+                        status,
+                        headers: resp_headers,
+                        body,
+                    },
+                    effective_url,
+                });
+            }
+            Err(format!(
+                "redirect hop budget of {hop_budget} exhausted for {url}"
+            ))
         }
     }
 
@@ -490,10 +754,26 @@ pub mod native {
         rules
     }
 
-    fn proxy_fetch(url: &str, ua: &str, proxy: &str) -> Result<FetchedResponse, String> {
+    /// `proxy_fetch` dials through an operator proxy, so `--resolve` cannot pin the
+    /// proxy's own socket; the destination address the proxy connects to is the
+    /// proxy's business. The check above still runs on this hop's URL.
+    ///
+    /// `-L` is NOT passed: a redirect would let a remote server select a later
+    /// destination behind the guard, and this path has no hop loop to check it. A
+    /// redirect response is refused explicitly rather than returned as a 200 with the
+    /// redirect document as its body.
+    ///
+    /// Complexity: one `Command::spawn`/`wait_with_output` pair — O(response body)
+    /// time and O(response body) space in the captured stdout.
+    fn proxy_fetch(
+        url: &str,
+        ua: &str,
+        proxy: &str,
+        _checked: &[std::net::SocketAddr],
+    ) -> Result<FetchedResponse, String> {
         let output = std::process::Command::new("curl")
             .args([
-                "-sL",
+                "-s",
                 "--max-time",
                 "30",
                 "-x",
@@ -501,7 +781,7 @@ pub mod native {
                 "-A",
                 ua,
                 "--write-out",
-                "%{stderr}\nwebfold-effective-uri:%{url_effective}\n",
+                "%{http_code}\n%{stderr}\nwebfold-effective-uri:%{url_effective}\n",
                 url,
             ])
             .output()
@@ -516,6 +796,19 @@ pub mod native {
             }
             None => (stderr.as_ref(), None),
         };
+        // `%{stderr}` is emitted between `%{http_code}` and the effective URI, so the
+        // status is the first line of whatever precedes the effective-URI marker.
+        let status = diagnostics
+            .lines()
+            .next()
+            .and_then(|line| line.parse::<u16>().ok());
+        if let Some(code @ 300..=399) = status {
+            return Err(format!(
+                "refused: destination {url} answered {code} and the proxy route cannot \
+                 check a redirect target — fetch it through the hop loop, or pass a \
+                 final destination"
+            ));
+        }
         if output.status.success() {
             Ok(FetchedResponse {
                 response: FetchResponse {

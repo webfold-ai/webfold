@@ -17,7 +17,16 @@ struct Server {
     worker: Option<std::thread::JoinHandle<()>>,
 }
 impl Server {
+    /// Binds a loopback fixture listener and, as the operator of this test run,
+    /// authorises the loopback destination class for the process. This is the
+    /// server-side authorization the untrusted-caller guard requires: it is set
+    /// from test setup, in process, by a Rust call — no request field, CLI flag or
+    /// environment variable reaches it, and `hop_guard`'s default (loopback
+    /// refused) is what production runs with.
     fn start(handler: impl Fn(TcpStream) + Send + Sync + 'static) -> Self {
+        webfold::fetch::hop_guard::set_destination_policy(
+            webfold::fetch::hop_guard::DestinationPolicy { loopback: true },
+        );
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -92,7 +101,10 @@ fn origin() -> (Server, Arc<Mutex<Vec<String>>>) {
         let location = location
             .map(|s| format!("Location: {s}\r\n"))
             .unwrap_or_default();
-        let head = format!("HTTP/1.1 {status} Fixture\r\n{location}Content-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", BODY.len());
+        let head = format!(
+            "HTTP/1.1 {status} Fixture\r\n{location}Content-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            BODY.len()
+        );
         stream.write_all(head.as_bytes()).unwrap();
         stream.write_all(BODY).unwrap();
     });
