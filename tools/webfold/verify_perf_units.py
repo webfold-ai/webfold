@@ -5,6 +5,14 @@ Runs a relocated copy of run_perf.sh with deterministic local CLI, Go and clock
 fixtures, and a relocated copy of the robustness load monitor against synthetic
 /proc-shaped stat fixtures. It does not measure either product or access peer
 sources or services.
+
+The monitor under test is selected by `--monitor-source`, then by
+`$WEBFOLD_MONITOR_SOURCE`, then by DEFAULT_MONITOR_SOURCE relative to this
+repository. The environment variable is inherited by the `check.sh` and
+`controls.sh` gates, so either gate can be pointed at another repository's copy
+without editing the gate script. The default is unchanged: no override present,
+the same file is read as before. Every run prints the resolved path and its
+sha256, so a receipt names the artefact it verified.
 """
 from __future__ import annotations
 
@@ -100,6 +108,8 @@ def verify(source: str) -> None:
 
 
 MONITOR_PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
+MONITOR_SOURCE_ENV = "WEBFOLD_MONITOR_SOURCE"
+DEFAULT_MONITOR_SOURCE = "benchmarks/competitive/robustness/load/monitor_process_tree.py"
 SPACELESS_TREE = ((1, "webfold-monitor", 0, 1108), (2, "webfold-child", 1, 300),
                   (3, "webfold-target", 2, 92))
 SPACED_TREE = ((1, "webfold-monitor", 0, 1108), (2, "webfold-child", 1, 300),
@@ -228,27 +238,47 @@ def controls(source: str, monitor_path: Path) -> list[dict[str, object]]:
     return receipts
 
 
+def resolve_monitor_source(repository: Path, flag: Path | None) -> tuple[Path, str]:
+    """Return the monitor under test and its origin: flag, environment, default.
+
+    Precedence is `--monitor-source` then `$WEBFOLD_MONITOR_SOURCE` then the
+    in-repository default. Nothing here can change the no-override path.
+    """
+    if flag is not None:
+        return flag, "--monitor-source"
+    override = os.environ.get(MONITOR_SOURCE_ENV)
+    if override:
+        return Path(override), f"${MONITOR_SOURCE_ENV}"
+    return repository / DEFAULT_MONITOR_SOURCE, "default"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     repository = Path(__file__).resolve().parents[2]
     historical_source = repository / "benchmarks/competitive/openserp/scripts/run_perf.sh"
-    load_monitor = repository / "benchmarks/competitive/robustness/load/monitor_process_tree.py"
     parser.add_argument("--source", type=Path, default=historical_source)
-    parser.add_argument("--monitor-source", type=Path, default=load_monitor)
+    parser.add_argument("--monitor-source", type=Path, default=None,
+                        help=f"monitor under test; defaults to ${MONITOR_SOURCE_ENV} when set, "
+                             f"else {DEFAULT_MONITOR_SOURCE} in this repository")
     parser.add_argument("--controls", action="store_true", help="Require all six disposable mutants to fail")
     parser.add_argument("--receipt", type=Path, help="Write control receipts; requires --controls")
     args = parser.parse_args()
     if args.receipt and not args.controls:
         parser.error("--receipt requires --controls")
+    monitor_source, origin = resolve_monitor_source(repository, args.monitor_source)
+    if not monitor_source.is_file():
+        parser.error(f"monitor under test is not a file (origin {origin}): {monitor_source}")
     source = args.source.read_text(encoding="utf-8")
     verify(source)
-    monitor_cases(args.monitor_source)
+    monitor_cases(monitor_source)
     if args.controls:
-        receipts = controls(source, args.monitor_source)
+        receipts = controls(source, monitor_source)
         if args.receipt:
             args.receipt.write_text(json.dumps(receipts, indent=2) + "\n", encoding="utf-8")
         print("PASS: six disposable reporting and process-monitor mutants failed "
               "assertions; restored clean gate passed")
+    print(f"monitor under test ({origin}): {monitor_source} "
+          f"sha256={hashlib.sha256(monitor_source.read_bytes()).hexdigest()}")
     print("PASS: reporting units and CLI/Go failure propagation; synthetic unit fixtures only")
     print(f"PASS: rss unit conversion: {TREE_PAGES} resident pages at page_size="
           f"{MONITOR_PAGE_SIZE} reported as {TREE_PAGES * MONITOR_PAGE_SIZE // 1024} KiB "
