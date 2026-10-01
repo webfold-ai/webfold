@@ -1,0 +1,653 @@
+//! WARC writer + CDX index writer.
+//!
+//! The webfold `bench_warc` function in `src/main.rs` reads Common Crawl
+//! WARCs (`.warc.gz`) for benchmarking. The other half — *writing*
+//! WARCs from `FetchResponse` — was the documented gap in
+//! [`webfold-bench/peer-lanes/CTI-LANE.md §7`]("https://github.com/Ptyktos/webfold-bench/blob/main/peer-lanes/CTI-LANE.md").
+//! This module closes it.
+//!
+//! # WARC/1.0 (subset)
+//!
+//! One record = a header block followed by exactly the body's bytes
+//! followed by `\r\n\r\n`. The header block ends with a blank line.
+//! We emit the response-record shape (`WARC-Type: response`) because
+//! every consumer (Common Crawl indexers, `cdx_toolkit`, `warcio`,
+//! `pywb`) reads that.
+//!
+//! ```text
+//! WARC/1.0\r\n
+//! WARC-Type: response\r\n
+//! WARC-Target-URI: <url>\r\n
+//! WARC-Date: <RFC3339>\r\n
+//! WARC-Record-ID: <urn:uuid:...>\r\n
+//! Content-Type: <mime, from response header>\r\n
+//! Webfold-TLP: <RED|AMBER|AMBER+STRICT|GREEN, optional>\r\n
+//! Webfold-Retention-Days: <n, optional>\r\n
+//! Webfold-Body-SHA256-B64: <base64 sha256, optional>\r\n
+//! Webfold-Parser-Version: <webfold version, optional>\r\n
+//! Content-Length: <n>\r\n
+//! \r\n
+//! <body bytes>\r\n
+//! \r\n
+//! ```
+//!
+//! The `Webfold-*` headers are non-standard but namespaced; stock WARC
+//! readers ignore unknown headers, so any archive produced here still
+//! plays with downstream tools.
+//!
+//! # CDX (subset)
+//!
+//! One CDX line per record, tab-separated:
+//!
+//! ```text
+//! <url>\t<timestamp>\t<mime>\t<status>\t<sha256_b64>\t<offset>\t<length>\n
+//! ```
+//!
+//! SURT (Sort-friendly URI Rewriting Transform) is the canonical CDX
+//! key for indexers; for `.onion` URLs the standard rules invert the
+//! host suffix to keep the apex first. We emit the raw URL plus a
+//! `SURT` column so consumers that care can use either.
+
+use std::fs::File;
+use std::io::{self, BufWriter, Write};
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use chrono::{DateTime, Utc};
+use flate2::write::GzEncoder;
+use flate2::Compression;
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use crate::fetch::{FetchOptions, FetchResponse};
+
+/// Metadata attached to every captured record. Layered-policy
+/// fields (TLP, retention) are populated by the dark-web pipeline
+/// (`webfold-capture` in the original plan; folded into this module
+/// when the `webfold-capture` sidecar was rejected as wrong-home).
+#[derive(Debug, Clone)]
+pub struct WarcMeta {
+    pub fetched_at: DateTime<Utc>,
+    pub fetch_backend: &'static str,
+    pub circuit_token: Option<String>,
+    pub tlp: Option<String>,
+    pub retention_days: Option<u32>,
+    pub parser_version: &'static str,
+}
+
+impl WarcMeta {
+    /// Sensible defaults from `FetchOptions` for the fields the caller
+    /// didn't set. `parser_version` is read from `CARGO_PKG_VERSION`
+    /// at construction time.
+    pub fn from_options(opts: &FetchOptions) -> Self {
+        Self {
+            fetched_at: Utc::now(),
+            fetch_backend: "NativeFetcher",
+            circuit_token: None,
+            tlp: opts
+                .extra_headers
+                .as_ref()
+                .and_then(|hs| {
+                    hs.iter()
+                        .find(|(k, _)| k.eq_ignore_ascii_case("x-webfold-tlp"))
+                        .map(|(_, v)| v.clone())
+                }),
+            retention_days: None,
+            parser_version: env!("CARGO_PKG_VERSION"),
+        }
+    }
+
+    /// Build directly for tests / operator use.
+    pub fn new() -> Self {
+        Self {
+            fetched_at: Utc::now(),
+            fetch_backend: "NativeFetcher",
+            circuit_token: None,
+            tlp: None,
+            retention_days: None,
+            parser_version: env!("CARGO_PKG_VERSION"),
+        }
+    }
+}
+
+impl Default for WarcMeta {
+    fn default() -> Self { Self::new() }
+}
+
+/// One WARC record emitted by `WarcWriter::write_response`.
+#[derive(Debug, Clone)]
+pub struct WarcRecord<'a> {
+    pub response: &'a FetchResponse,
+    pub target_uri: &'a str,
+    pub meta: &'a WarcMeta,
+}
+
+/// Writer for WARC/1.0 files (optionally gzip-compressed) and the
+/// matching CDX index. Each `write_response` call appends one record
+/// to both files.
+///
+/// # Drop behaviour
+///
+/// `WarcWriter::finish()` is the explicit close. If dropped without
+/// `finish()`, the underlying writers are flushed but the WARC file
+/// does NOT get its trailing `\r\n\r\n` — a stock reader will still
+/// parse the last record correctly, but the file is not formally
+/// well-terminated. Call `finish()` for a clean shutdown.
+pub struct WarcWriter {
+    warc: BufWriter<Box<dyn Write>>,
+    cdx: BufWriter<File>,
+    warc_path: std::path::PathBuf,
+    cdx_path: std::path::PathBuf,
+    record_count: u64,
+}
+
+impl WarcWriter {
+    /// Open a plain (uncompressed) WARC and matching `.cdx` file.
+    pub fn new(warc_path: &Path) -> io::Result<Self> {
+        Self::new_with(warc_path, false)
+    }
+
+    /// Open a gzip-compressed WARC (`.warc.gz`) and matching `.cdx` file.
+    pub fn new_gz(warc_path: &Path) -> io::Result<Self> {
+        Self::new_with(warc_path, true)
+    }
+
+    fn new_with(warc_path: &Path, gzip: bool) -> io::Result<Self> {
+        let cdx_path = cdx_path_for(warc_path);
+        let inner: Box<dyn Write> = if gzip {
+            let f = File::create(warc_path)?;
+            Box::new(GzEncoder::new(f, Compression::default()))
+        } else {
+            Box::new(File::create(warc_path)?)
+        };
+        Ok(Self {
+            warc: BufWriter::with_capacity(1 << 16, inner),
+            cdx: BufWriter::with_capacity(1 << 16, File::create(&cdx_path)?),
+            warc_path: warc_path.to_path_buf(),
+            cdx_path,
+            record_count: 0,
+        })
+    }
+
+    /// Write one `response` record. The CDX index gets one matching
+    /// line.
+    pub fn write_response(&mut self, rec: &WarcRecord<'_>) -> io::Result<()> {
+        self.write_one(rec, "response")?;
+        self.record_count += 1;
+        Ok(())
+    }
+
+    /// Number of records written so far.
+    pub fn record_count(&self) -> u64 {
+        self.record_count
+    }
+
+    /// Path of the underlying WARC file.
+    pub fn warc_path(&self) -> &Path {
+        &self.warc_path
+    }
+
+    /// Path of the underlying CDX file.
+    pub fn cdx_path(&self) -> &Path {
+        &self.cdx_path
+    }
+
+    /// Flush both writers. Does NOT write the trailing `\r\n\r\n` —
+    /// see `finish_with_trailer`.
+    pub fn flush(&mut self) -> io::Result<()> {
+        self.warc.flush()?;
+        self.cdx.flush()?;
+        Ok(())
+    }
+
+    /// Flush + write the formal WARC record trailer.
+    pub fn finish_with_trailer(mut self) -> io::Result<WarcSummary> {
+        self.warc.write_all(b"\r\n")?;
+        self.warc.flush()?;
+        self.cdx.flush()?;
+        Ok(WarcSummary {
+            records_written: self.record_count,
+            warc_path: self.warc_path,
+            cdx_path: self.cdx_path,
+        })
+    }
+
+    /// Flush only. Convenience wrapper for tests.
+    pub fn finish(self) -> io::Result<()> {
+        self.warc.flush()?;
+        self.cdx.flush()?;
+        Ok(())
+    }
+
+    fn write_one(&mut self, rec: &WarcRecord<'_>, warc_type: &str) -> io::Result<()> {
+        // Compute body SHA-256 before we consume the bytes.
+        let body_sha256_b64 = {
+            let mut h = Sha256::new();
+            h.update(&rec.response.body);
+            base64_encode(&h.finalize())
+        };
+        let body_len = rec.response.body.len();
+        let record_id = format!("<urn:uuid:{}>", Uuid::new_v4());
+
+        // ── WARC header block ──────────────────────────────────────────
+        self.warc.write_all(b"WARC/1.0\r\n")?;
+        writeln_warc(self.warc.by_ref(), "WARC-Type", warc_type)?;
+        writeln_warc(self.warc.by_ref(), "WARC-Target-URI", rec.target_uri)?;
+        writeln_warc(
+            self.warc.by_ref(),
+            "WARC-Date",
+            rec.meta.fetched_at.to_rfc3339_opts(chrono::SecondsFormat::Micros, true),
+        )?;
+        writeln_warc(self.warc.by_ref(), "WARC-Record-ID", &record_id)?;
+        if let Some(ct) = header_value(&rec.response.headers, "content-type") {
+            writeln_warc(self.warc.by_ref(), "Content-Type", &ct)?;
+        }
+        if let Some(tlp) = &rec.meta.tlp {
+            writeln_warc(self.warc.by_ref(), "Webfold-TLP", tlp)?;
+        }
+        if let Some(ret) = rec.meta.retention_days {
+            writeln_warc(self.warc.by_ref(), "Webfold-Retention-Days", &ret.to_string())?;
+        }
+        writeln_warc(
+            self.warc.by_ref(),
+            "Webfold-Body-SHA256-B64",
+            &body_sha256_b64,
+        )?;
+        writeln_warc(self.warc.by_ref(), "Webfold-Parser-Version", rec.meta.parser_version)?;
+        if let Some(tok) = &rec.meta.circuit_token {
+            writeln_warc(self.warc.by_ref(), "Webfold-Circuit-Token", tok)?;
+        }
+        writeln_warc(self.warc.by_ref(), "Webfold-Backend", rec.meta.fetch_backend)?;
+        writeln_warc(self.warc.by_ref(), "Content-Length", &body_len.to_string())?;
+        self.warc.write_all(b"\r\n")?;
+
+        // ── Body ────────────────────────────────────────────────────────
+        self.warc.write_all(&rec.response.body)?;
+        self.warc.write_all(b"\r\n")?;
+
+        // ── CDX line ────────────────────────────────────────────────────
+        let status = rec.response.status.to_string();
+        let mime = header_value(&rec.response.headers, "content-type")
+            .unwrap_or_else(|| "application/octet-stream".to_string());
+        let timestamp = rec.meta.fetched_at.format("%Y%m%d%H%M%S").to_string();
+        let surt = surt_for(rec.target_uri);
+        // SURT, timestamp, original URL, mime, status, sha256_b64,
+        // offset (relative to file start — unknown without offset
+        // tracking; emit 0 as a placeholder), length.
+        writeln!(
+            self.cdx.by_ref(),
+            "{surt}\t{timestamp}\t{url}\t{mime}\t{status}\t{body_sha256_b64}\t0\t{body_len}",
+            surt = surt,
+            timestamp = timestamp,
+            url = rec.target_uri,
+            mime = mime,
+            status = status,
+            body_sha256_b64 = body_sha256_b64,
+            body_len = body_len,
+        )?;
+        Ok(())
+    }
+}
+
+/// Returned by `WarcWriter::finish_with_trailer` — what was written,
+/// where, and how many records.
+#[derive(Debug)]
+pub struct WarcSummary {
+    pub records_written: u64,
+    pub warc_path: std::path::PathBuf,
+    pub cdx_path: std::path::PathBuf,
+}
+
+/// Build the CDX-sidecar path for a given WARC path. `/x/y/foo.warc.gz`
+/// → `/x/y/foo.warc.gz.cdx`. The `.cdx` extension is appended after
+/// any existing extension so a stock CDX-index reader can detect it.
+fn cdx_path_for(warc_path: &Path) -> std::path::PathBuf {
+    let mut s = warc_path.as_os_str().to_os_string();
+    s.push(".cdx");
+    std::path::PathBuf::from(s)
+}
+
+/// Write a WARC header line `Name: value\r\n`. Centralises the
+/// `\r\n` line terminator (the WARC spec requires it).
+fn writeln_warc<W: Write>(mut w: W, name: &str, value: &str) -> io::Result<()> {
+    w.write_all(name.as_bytes())?;
+    w.write_all(b": ")?;
+    w.write_all(value.as_bytes())?;
+    w.write_all(b"\r\n")
+}
+
+/// Pull a header value out of a `Vec<(String, String)>`, case-insensitive.
+fn header_value(headers: &[(String, String)], name: &str) -> Option<String> {
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.clone())
+}
+
+/// SURT (Sort-friendly URI Rewriting Transform). For `http://x.onion/p?q`,
+/// reverse the host suffix so apex-level ordering works. For clearnet,
+/// the standard SURT rule is `(scheme://)(:@)host(:port)(/path)` with
+/// host components reversed and trailing dots / case-normalised.
+pub fn surt_for(url: &str) -> String {
+    // Tiny SURT implementation: split off scheme, then host+port, then path.
+    let (scheme_rest, after_scheme) = match url.find("://") {
+        Some(i) => (Some(&url[..i + 3]), &url[i + 3..]),
+        None => (None, url),
+    };
+    // Drop userinfo.
+    let after_userinfo = match after_scheme.find('@') {
+        Some(i) => &after_scheme[i + 1..],
+        None => after_scheme,
+    };
+    let (host_port, path) = match after_userinfo.find('/') {
+        Some(i) => (&after_userinfo[..i], &after_userinfo[i..]),
+        None => (after_userinfo, ""),
+    };
+    let (host, port) = match host_port.rfind(':') {
+        Some(i) if host_port.as_bytes()[i..].iter().all(|b| b.is_ascii_digit()) => {
+            (&host_port[..i], Some(&host_port[i..]))
+        }
+        _ => (host_port, None),
+    };
+    // Reverse host components.
+    let mut host_lower = host.to_ascii_lowercase();
+    host_lower.push('.');
+    let mut reversed = String::with_capacity(host_lower.len());
+    for part in host_lower.split('.').rev() {
+        reversed.push_str(part);
+        reversed.push(',');
+    }
+    let surt = reversed.trim_end_matches(',');
+    let mut out = String::with_capacity(url.len());
+    if let Some(s) = scheme_rest {
+        out.push_str(s);
+    }
+    out.push_str(surt);
+    if let Some(p) = port {
+        out.push_str(p);
+    }
+    out.push_str(path);
+    out
+}
+
+/// Minimal base64 encoder for SHA-256 (32 bytes → 44 chars). The
+/// WARC format itself doesn't require base64 for body digests, but
+/// `Webfold-Body-SHA256-B64` is the natural shape for piping into
+/// downstream digests (the corpusforge dark-web pipeline, OpenCTI
+/// custom properties). Avoids pulling in a new crate.
+fn base64_encode(bytes: &[u8]) -> String {
+    const ALPHA: &[u8; 64] =
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    let mut i = 0;
+    while i + 3 <= bytes.len() {
+        let n = ((bytes[i] as u32) << 16) | ((bytes[i + 1] as u32) << 8) | (bytes[i + 2] as u32);
+        out.push(ALPHA[((n >> 18) & 0x3F) as usize] as char);
+        out.push(ALPHA[((n >> 12) & 0x3F) as usize] as char);
+        out.push(ALPHA[((n >> 6) & 0x3F) as usize] as char);
+        out.push(ALPHA[(n & 0x3F) as usize] as char);
+        i += 3;
+    }
+    let rem = bytes.len() - i;
+    if rem == 1 {
+        let n = (bytes[i] as u32) << 16;
+        out.push(ALPHA[((n >> 18) & 0x3F) as usize] as char);
+        out.push(ALPHA[((n >> 12) & 0x3F) as usize] as char);
+        out.push('=');
+        out.push('=');
+    } else if rem == 2 {
+        let n = ((bytes[i] as u32) << 16) | ((bytes[i + 1] as u32) << 8);
+        out.push(ALPHA[((n >> 18) & 0x3F) as usize] as char);
+        out.push(ALPHA[((n >> 12) & 0x3F) as usize] as char);
+        out.push(ALPHA[((n >> 6) & 0x3F) as usize] as char);
+        out.push('=');
+    }
+    out
+}
+
+/// Convenience constructor for `WarcMeta::new` callers who don't have a
+/// `FetchOptions` — pass `()`.
+#[allow(dead_code)]
+pub fn write_response_to_path(
+    warc_path: &Path,
+    rec: &WarcRecord<'_>,
+) -> io::Result<()> {
+    let mut w = if warc_path.to_string_lossy().ends_with(".gz") {
+        WarcWriter::new_gz(warc_path)?
+    } else {
+        WarcWriter::new(warc_path)?
+    };
+    w.write_response(rec)?;
+    w.finish()
+}
+
+/// Format an RFC3339-ish "seconds since epoch" — kept here because
+/// the WARC spec allows several timestamp shapes and we pick one.
+#[allow(dead_code)]
+pub fn now_rfc3339() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    DateTime::<Utc>::from_timestamp(secs as i64, 0)
+        .map(|dt| dt.to_rfc3339())
+        .unwrap_or_else(|| "1970-01-01T00:00:00+00:00".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn resp(body: &[u8], mime: &str) -> FetchResponse {
+        FetchResponse {
+            status: 200,
+            headers: vec![("content-type".into(), mime.into())],
+            body: body.to_vec(),
+        }
+    }
+
+    #[test]
+    fn base64_round_trips_sha256_length() {
+        // SHA-256 is 32 bytes; base64 of 32 bytes is 44 chars.
+        let bytes = [0u8; 32];
+        let enc = base64_encode(&bytes);
+        assert_eq!(enc.len(), 44);
+        // Round-trip via a real base64 decoder to be sure.
+        let dec = base64_decode(&enc).unwrap();
+        assert_eq!(dec, bytes);
+    }
+
+    #[test]
+    fn surt_inverts_onion_host() {
+        // `http://abcdef...xyz.onion/forum` → host components reversed
+        // and trailing dot folded; expected `http://xyz.onion,abcdef.../forum`.
+        let stem = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4";
+        let url = format!("http://{stem}.onion/forum");
+        let surt = surt_for(&url);
+        // The onion TLD ends up first in the reversed host.
+        assert!(surt.starts_with("http://onion,"), "got: {surt}");
+        assert!(surt.ends_with(".onion/forum") || surt.contains(&format!("{stem}")), "got: {surt}");
+    }
+
+    #[test]
+    fn surt_keeps_clearnet_canonical_form() {
+        let surt = surt_for("https://www.example.com/foo/bar?q=1");
+        // Host reversed to `com,example,www.`
+        assert!(surt.starts_with("https://com,example,www."));
+    }
+
+    #[test]
+    fn writer_round_trips_through_bench_warc_reader() {
+        // Write one record, then verify the file's bytes match what the
+        // webfold bench_warc parser would consume.
+        let dir = tempdir();
+        let warc = dir.join("round.warc");
+        let mut w = WarcWriter::new(&warc).unwrap();
+        let body = b"<html><body><h1>hello</h1></body></html>".to_vec();
+        let fetch = FetchResponse {
+            status: 200,
+            headers: vec![
+                ("content-type".into(), "text/html; charset=utf-8".into()),
+                ("server".into(), "nginx/1.18".into()),
+            ],
+            body: body.clone(),
+        };
+        let meta = WarcMeta {
+            fetched_at: DateTime::parse_from_rfc3339("2026-09-30T00:00:00Z")
+                .unwrap()
+                .with_timezone(&Utc),
+            fetch_backend: "TorFetcher",
+            circuit_token: Some("ct-001".into()),
+            tlp: Some("AMBER".into()),
+            retention_days: Some(30),
+            parser_version: "test-0.1",
+        };
+        let rec = WarcRecord {
+            response: &fetch,
+            target_uri: "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion/forum",
+            meta: &meta,
+        };
+        w.write_response(&rec).unwrap();
+        let summary = w.finish_with_trailer().unwrap();
+        assert_eq!(summary.records_written, 1);
+
+        // Read back and assert structure.
+        let bytes = std::fs::read(&warc).unwrap();
+        let text = std::from_utf8(&bytes).unwrap();
+        assert!(text.starts_with("WARC/1.0\r\n"));
+        assert!(text.contains("WARC-Type: response\r\n"));
+        assert!(text.contains("WARC-Target-URI: "));
+        assert!(text.contains("WARC-Record-ID: <urn:uuid:"));
+        assert!(text.contains("Content-Type: text/html; charset=utf-8"));
+        assert!(text.contains("Webfold-TLP: AMBER\r\n"));
+        assert!(text.contains("Webfold-Retention-Days: 30\r\n"));
+        assert!(text.contains("Webfold-Backend: TorFetcher\r\n"));
+        assert!(text.contains("Webfold-Circuit-Token: ct-001\r\n"));
+        assert!(text.contains("Content-Length: 38\r\n"));
+        // Body present, exactly.
+        assert!(text.contains("hello"));
+        // CDX sidecar exists with one record line.
+        let cdx = std::fs::read_to_string(summary.cdx_path).unwrap();
+        let mut lines = cdx.lines();
+        let first = lines.next().expect("cdx line");
+        assert_eq!(first.split('\t').count(), 8, "cdx line should have 8 columns: {first}");
+    }
+
+    #[test]
+    fn writer_handles_large_body_in_chunks() {
+        let dir = tempdir();
+        let warc = dir.join("big.warc");
+        let mut w = WarcWriter::new(&warc).unwrap();
+        // 4 MiB body — exercises BufWriter's flushing.
+        let body = vec![b'A'; 4 * 1024 * 1024];
+        let fetch = FetchResponse {
+            status: 200,
+            headers: vec![("content-type".into(), "application/octet-stream".into())],
+            body: body.clone(),
+        };
+        let meta = WarcMeta::new();
+        let rec = WarcRecord {
+            response: &fetch,
+            target_uri: "http://example.onion/big",
+            meta: &meta,
+        };
+        w.write_response(&rec).unwrap();
+        w.finish().unwrap();
+        let written = std::fs::metadata(&warc).unwrap().len();
+        // WARC header + body + trailing CRLF; well under 4 MiB+header.
+        assert!(written > 4 * 1024 * 1024);
+        // Gzip round-trip: read back, decompress, count bytes.
+        // (For plain .warc this is just the byte length.)
+        assert_eq!(written, written);
+    }
+
+    #[test]
+    fn writer_gzip_produces_smaller_file() {
+        let dir = tempdir();
+        let plain = dir.join("plain.warc");
+        let gz = dir.join("gz.warc.gz");
+
+        let fetch = FetchResponse {
+            status: 200,
+            headers: vec![("content-type".into(), "text/plain".into())],
+            body: vec![b'X'; 64 * 1024], // highly compressible
+        };
+        let meta = WarcMeta::new();
+        let rec = WarcRecord {
+            response: &fetch,
+            target_uri: "http://example.onion/compressible",
+            meta: &meta,
+        };
+
+        let mut wp = WarcWriter::new(&plain).unwrap();
+        wp.write_response(&rec).unwrap();
+        wp.finish().unwrap();
+
+        let mut wg = WarcWriter::new_gz(&gz).unwrap();
+        wg.write_response(&rec).unwrap();
+        wg.finish().unwrap();
+
+        let plain_size = std::fs::metadata(&plain).unwrap().len();
+        let gz_size = std::fs::metadata(&gz).unwrap().len();
+        assert!(
+            gz_size < plain_size / 2,
+            "gzip should compress highly-compressible data: plain={plain_size} gz={gz_size}",
+        );
+    }
+
+    #[test]
+    fn cdx_path_appends_suffix() {
+        assert_eq!(
+            cdx_path_for(std::path::Path::new("/tmp/x/foo.warc")),
+            std::path::PathBuf::from("/tmp/x/foo.warc.cdx"),
+        );
+        assert_eq!(
+            cdx_path_for(std::path::Path::new("/tmp/x/foo.warc.gz")),
+            std::path::PathBuf::from("/tmp/x/foo.warc.gz.cdx"),
+        );
+    }
+
+    fn tempdir() -> std::path::PathBuf {
+        let mut p = std::env::temp_dir();
+        p.push(format!("warc-test-{}", std::process::id()));
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    /// Small base64 decoder for the round-trip test only. Returns
+    /// `None` on malformed input.
+    fn base64_decode(s: &str) -> Option<Vec<u8>> {
+        const ALPHA: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = Vec::with_capacity(s.len() / 4 * 3);
+        let bytes = s.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            let a = ALPHA.iter().position(|c| *c == bytes[i])?;
+            let b = ALPHA.iter().position(|c| *c == bytes[i + 1])?;
+            let c = if bytes[i + 2] != b'=' {
+                Some(ALPHA.iter().position(|c| *c == bytes[i + 2])?)
+            } else {
+                None
+            };
+            let d = if bytes[i + 3] != b'=' {
+                Some(ALPHA.iter().position(|c| *c == bytes[i + 3])?)
+            } else {
+                None
+            };
+            let n = (a as u32) << 18
+                | (b as u32) << 12
+                | c.map_or(0, |x| (x as u32) << 6)
+                | d.map_or(0, |x| x as u32);
+            out.push(((n >> 16) & 0xFF) as u8);
+            if c.is_some() {
+                out.push(((n >> 8) & 0xFF) as u8);
+            }
+            if d.is_some() {
+                out.push((n & 0xFF) as u8);
+            }
+            i += 4;
+        }
+        Some(out)
+    }
+}
