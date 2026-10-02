@@ -25,6 +25,8 @@ pub mod acquisition {
     pub mod coordinator;
     #[path = "core.rs"]
     pub mod core;
+    #[path = "readiness.rs"]
+    pub mod readiness;
 }
 #[cfg(feature = "native")]
 pub mod cdp;
@@ -91,6 +93,7 @@ pub mod extract; // LLM → structured JSON + summarize
 pub mod jobs; // one fetch, many pluggable checks (seo/tells/pii/brand), one-shot or recurring
 #[cfg(feature = "native")]
 pub mod mcp; // MCP server + tools
+pub mod net_policy; // network authority: destination class, resolution binding, credential scope
 #[cfg(feature = "native")]
 pub mod scanner; // GitHub product-basis scanner: fingerprint packs -> evidence -> scores
 pub mod scrape_options; // GTM scrape options: formats, selectors, plain_text
