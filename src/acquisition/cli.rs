@@ -63,14 +63,34 @@ pub fn scrape(url: &str, args: &[String]) -> Result<String, String> {
         return Err("--include-link-labels requires --render".into());
     }
     browser_options.screenshot = args.iter().any(|arg| arg == "--screenshot");
-    let mut extraction_options = webfold::html_extract::ExtractionOptions::default();
+    let mut requested_options = webfold::html_extract::ExtractionOptions::default();
     if args.iter().any(|arg| arg == "--include-aria-hidden") {
-        extraction_options.aria_hidden = webfold::html_extract::AriaHiddenPolicy::IncludeSubtree;
+        requested_options.aria_hidden = webfold::html_extract::AriaHiddenPolicy::IncludeSubtree;
     }
     if args.iter().any(|arg| arg == "--include-form-text") {
-        extraction_options.form_content =
+        requested_options.form_content =
             webfold::html_extract::FormContentPolicy::IncludeNonControlText;
     }
+    // Route the explicit extraction policy through the coordinator. The rendered
+    // route converts the captured documents under these options; the tiered route
+    // converts with the built-in defaults, so a non-default request is refused by
+    // name there instead of being silently dropped.
+    let policy_route = if rendered {
+        webfold::acquisition::coordinator::PolicyRoute::Rendered
+    } else {
+        webfold::acquisition::coordinator::PolicyRoute::Tiered
+    };
+    let extraction_options =
+        match webfold::acquisition::coordinator::select_policy(policy_route, &requested_options) {
+            webfold::acquisition::coordinator::PolicyOutcome::Carried { options, .. } => options,
+            webfold::acquisition::coordinator::PolicyOutcome::Refused { refusal, .. } => {
+                return Err(format!(
+                    "explicit extraction policy refused: {}; --include-aria-hidden and \
+                     --include-form-text are carried only by --render",
+                    refusal.name()
+                ));
+            }
+        };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

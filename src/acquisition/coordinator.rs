@@ -3,6 +3,7 @@
 use crate::acquisition::frames::{
     check_frames, FrameAuthority, FrameObservation, FramePlan, FramePolicy, FrameRefusal, FrameTree,
 };
+use crate::html_extract::{AriaHiddenPolicy, ExtractionOptions, FormContentPolicy};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResponseKind {
@@ -165,4 +166,135 @@ pub fn select_frames(
         },
         policy,
     )
+}
+
+/// The conversion route that applies a request's extraction policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PolicyRoute {
+    /// The tiered fetch/classify/recover/navigate path. Its conversion sites run
+    /// the built-in default extraction options.
+    Tiered,
+    /// The rendered acquisition path: browser navigation, then conversion of the
+    /// captured documents under the request's options.
+    Rendered,
+}
+
+impl PolicyRoute {
+    /// The recorded name of one policy route.
+    pub fn name(self) -> &'static str {
+        match self {
+            PolicyRoute::Tiered => "tiered",
+            PolicyRoute::Rendered => "rendered",
+        }
+    }
+}
+
+/// The named reason a request's explicit extraction policy was not carried.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PolicyRefusal {
+    /// The selected route converts with its built-in default options only, so a
+    /// non-default request is refused rather than silently converted under the
+    /// default.
+    RouteDefaultsOnly,
+}
+
+impl PolicyRefusal {
+    /// The recorded name of one refusal.
+    pub fn name(self) -> &'static str {
+        match self {
+            PolicyRefusal::RouteDefaultsOnly => "route_defaults_only",
+        }
+    }
+}
+
+/// The stable name of one pair of extraction options, axis by axis.
+///
+/// Both axes are named so a dropped option changes the recorded outcome instead
+/// of hiding behind the other axis or a default.
+///
+/// O(1) in the two axis enums: two matches and one `format!`.
+fn policy_name(options: &ExtractionOptions) -> String {
+    let aria_hidden = match options.aria_hidden {
+        AriaHiddenPolicy::ExcludeSubtree => "aria_hidden_default",
+        AriaHiddenPolicy::IncludeSubtree => "aria_hidden_include_subtree",
+    };
+    let form_content = match options.form_content {
+        FormContentPolicy::ExcludeOrdinaryFormText => "form_content_default",
+        FormContentPolicy::IncludeNonControlText => "form_content_include_non_control_text",
+    };
+    format!("{aria_hidden}_{form_content}")
+}
+
+/// The recorded result of routing one request's extraction policy to its
+/// conversion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PolicyOutcome {
+    /// The route applies exactly these options.
+    Carried {
+        route: PolicyRoute,
+        options: ExtractionOptions,
+    },
+    /// The route's conversion applies only built-in defaults; the explicit request
+    /// is refused by name.
+    Refused {
+        route: PolicyRoute,
+        refusal: PolicyRefusal,
+    },
+}
+
+impl PolicyOutcome {
+    /// The recorded name of one carried or refused policy request.
+    ///
+    /// O(1): one match, the axis-name match and one `format!`, with no scan.
+    pub fn name(&self) -> String {
+        match self {
+            PolicyOutcome::Carried { route, options } => {
+                format!("policy_carried_{}_{}", route.name(), policy_name(options))
+            }
+            PolicyOutcome::Refused { route, refusal } => {
+                format!("policy_refused_{}_{}", route.name(), refusal.name())
+            }
+        }
+    }
+
+    /// The refusal recorded for this request, if it was refused.
+    pub fn refusal(&self) -> Option<PolicyRefusal> {
+        match self {
+            PolicyOutcome::Carried { .. } => None,
+            PolicyOutcome::Refused { refusal, .. } => Some(*refusal),
+        }
+    }
+
+    /// The options the route applies, if the request was carried.
+    pub fn carried_options(&self) -> Option<ExtractionOptions> {
+        match self {
+            PolicyOutcome::Carried { options, .. } => Some(*options),
+            PolicyOutcome::Refused { .. } => None,
+        }
+    }
+}
+
+/// Route one request's extraction policy to the conversion that applies it.
+///
+/// A default request is carried on every route unchanged. A non-default request
+/// routed to the tiered path is refused as `route_defaults_only`: that path's
+/// conversion sites run the built-in default options, and refusing by name keeps
+/// a dropped `aria_hidden`/`form_content` option observable instead of converting
+/// the response under a policy the caller never asked for. The rendered path
+/// carries the requested pair to its captured-document conversion.
+pub fn select_policy(route: PolicyRoute, options: &ExtractionOptions) -> PolicyOutcome {
+    match route {
+        PolicyRoute::Rendered => PolicyOutcome::Carried {
+            route,
+            options: *options,
+        },
+        PolicyRoute::Tiered if *options == ExtractionOptions::default() => PolicyOutcome::Carried {
+            route,
+            options: *options,
+        },
+        PolicyRoute::Tiered => PolicyOutcome::Refused {
+            route,
+            refusal: PolicyRefusal::RouteDefaultsOnly,
+        },
+    }
 }
