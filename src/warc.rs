@@ -543,7 +543,7 @@ mod tests {
         assert!(text.contains("Webfold-Retention-Days: 30\r\n"));
         assert!(text.contains("Webfold-Backend: TorFetcher\r\n"));
         assert!(text.contains("Webfold-Circuit-Token: ct-001\r\n"));
-        assert!(text.contains("Content-Length: 38\r\n"));
+        assert!(text.contains("Content-Length: 40\r\n"));
         // Body present, exactly.
         assert!(text.contains("hello"));
         // CDX sidecar exists with one record line.
@@ -764,7 +764,7 @@ impl WarcWriterV2 {
                 push_header(&mut buf, b"Webfold-TLP", tlp.as_bytes());
             }
             if let Some(ret) = rec.meta.retention_days {
-                push_header(&mut buf, b"Webfold-Retention-Days", &itoa_buf(ret as u64));
+                push_header_num(&mut buf, b"Webfold-Retention-Days", ret as u64);
             }
             push_header(&mut buf, b"Webfold-Body-SHA256-B64", body_sha256_b64.as_bytes());
             push_header(&mut buf, b"Webfold-Parser-Version", rec.meta.parser_version.as_bytes());
@@ -772,7 +772,7 @@ impl WarcWriterV2 {
                 push_header(&mut buf, b"Webfold-Circuit-Token", tok.as_bytes());
             }
             push_header(&mut buf, b"Webfold-Backend", rec.meta.fetch_backend.as_bytes());
-            push_header(&mut buf, b"Content-Length", &itoa_buf(body_len as u64));
+            push_header_num(&mut buf, b"Content-Length", body_len as u64);
             buf.extend_from_slice(b"\r\n");
 
             // ── Body ──
@@ -831,6 +831,17 @@ fn push_header(buf: &mut Vec<u8>, name: &[u8], value: &[u8]) {
     buf.extend_from_slice(b": ");
     buf.extend_from_slice(value);
     buf.extend_from_slice(b"\r\n");
+}
+
+/// Write one `name: <n>\r\n` header, trimming `itoa_buf`'s fixed-size
+/// output down to its significant digits first — `itoa_buf` right-pads
+/// with `\0`, and writing that padding verbatim would embed NUL bytes
+/// in the header value (the reader's digit parser then panics on them).
+#[inline]
+fn push_header_num(buf: &mut Vec<u8>, name: &[u8], n: u64) {
+    let digits = itoa_buf(n);
+    let len = digits.iter().position(|&b| b == 0).unwrap_or(digits.len());
+    push_header(buf, name, &digits[..len]);
 }
 
 /// Render a `u64` into a thread-local byte buffer (no allocation).
@@ -905,16 +916,36 @@ mod tests_v2 {
         w2.finish_with_trailer().unwrap();
 
         // Body SHA-256 should match (both encode the same body).
-        let bytes1 = std::fs::read(&path1).unwrap();
-        let bytes2 = std::fs::read(&path2).unwrap();
+        let gz_bytes1 = std::fs::read(&path1).unwrap();
+        let gz_bytes2 = std::fs::read(&path2).unwrap();
+        let mut bytes1 = Vec::new();
+        flate2::read::GzDecoder::new(&gz_bytes1[..])
+            .read_to_end(&mut bytes1)
+            .expect("gunzip v1");
+        let mut bytes2 = Vec::new();
+        flate2::read::GzDecoder::new(&gz_bytes2[..])
+            .read_to_end(&mut bytes2)
+            .expect("gunzip v2");
         // Both gzip files are byte-for-byte different (UUID + timestamp
         // embedded); what we check is that the body SHA-256 reported in
         // BOTH records matches. Each writes its own Webfold-Body-SHA256-B64
         // header; both should contain the same hash.
-        let h1 = bytes1.windows(22).find(|w| w.starts_with(b"Webfold-Body-SHA256-B64: "));
-        let h2 = bytes2.windows(22).find(|w| w.starts_with(b"Webfold-Body-SHA256-B64: "));
-        let v1 = std::str::from_utf8(&h1.unwrap()[22..54]).unwrap();
-        let v2 = std::str::from_utf8(&h2.unwrap()[22..54]).unwrap();
+        fn sha256_header<'a>(bytes: &'a [u8], prefix: &[u8]) -> &'a str {
+            let pos = bytes
+                .windows(prefix.len())
+                .position(|w| w == prefix)
+                .expect("Webfold-Body-SHA256-B64 header not found");
+            let start = pos + prefix.len();
+            let end = bytes[start..]
+                .iter()
+                .position(|&b| b == b'\r' || b == b'\n')
+                .map(|o| start + o)
+                .unwrap_or(bytes.len());
+            std::str::from_utf8(&bytes[start..end]).unwrap()
+        }
+        let prefix = b"Webfold-Body-SHA256-B64: ";
+        let v1 = sha256_header(&bytes1, prefix);
+        let v2 = sha256_header(&bytes2, prefix);
         assert_eq!(v1, v2, "v1 and v2 must emit the same body SHA-256");
         assert!(!v1.is_empty(), "body SHA-256 must not be empty");
     }
@@ -1073,6 +1104,7 @@ impl<R: BufRead> WarcReaderV2<R> {
         // Borrow-split: `find_lf_into` needs &mut self for the reader and a
         // second &mut for the scratch buffer. Take the scratch out, use it,
         // return it — the buffer is reuse-only scratch, not state.
+        self.scratch.clear();
         let mut scratch = std::mem::take(&mut self.scratch);
         let found_lf = self.find_lf_into(b"\n", &mut scratch)?;
         self.scratch = scratch;
@@ -1080,6 +1112,10 @@ impl<R: BufRead> WarcReaderV2<R> {
             return Ok(None);
         }
         self.bytes_read += self.scratch.len() as u64;
+        // The trailer is a bare CRLF (no version line) — end of records.
+        if trim_crlf(&self.scratch).is_empty() {
+            return Ok(None);
+        }
         if self.scratch != b"WARC/1.0\r\n" && self.scratch != b"WARC/1.0\n" {
             return Err(WarcReadError::Malformed(
                 "expected `WARC/1.0` version line",
@@ -1245,7 +1281,11 @@ mod tests_reader {
         w.write_response(&rec).unwrap();
         w.finish_with_trailer().unwrap();
 
-        let bytes = std::fs::read(&path).unwrap();
+        let gz_bytes = std::fs::read(&path).unwrap();
+        let mut bytes = Vec::new();
+        flate2::read::GzDecoder::new(&gz_bytes[..])
+            .read_to_end(&mut bytes)
+            .expect("gunzip");
         let records = read_all(&bytes[..]).expect("read_all");
         assert_eq!(records.len(), 1);
         let r = &records[0];
