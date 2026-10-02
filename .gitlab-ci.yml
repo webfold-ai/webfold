@@ -40,6 +40,43 @@ check:
     - cargo check --release --target x86_64-pc-windows-gnu
     - cargo check --release --target x86_64-unknown-linux-musl
 
+# The 54-fixture html-extractor corpus claim, bound to this commit's parser.
+# `benchmarks/review/corpus/final/manifest.json` was converted at revision
+# 23e727347950138aa9fefd36d6fee89689990465 (git_dirty: true) and its 83 recorded
+# source hashes match neither this parser nor 35 of its src files, yet
+# `check_review.py --capture` still exits 0 on it. This job re-earns the webfold
+# arm from the current sources and scores the review with `--recapture`, which is
+# what refuses a drifted, foreign, incomplete or ungraded report before scoring.
+.corpus_review_cache: &corpus_review_cache
+  cache:
+    # The bundle is tracked and content-addressed by its own index.json. The gate
+    # records that digest in target/review-bundle.stamp and re-hashes every
+    # published benchmarks/review/corpus/ file before it trusts a restored cache,
+    # so this key only decides what is downloaded, never what is believed. Bump
+    # the token to force one cold fill; the stamp is the binding.
+    key: review-bundle-v1
+    paths:
+      - benchmarks/review/
+      - target/review-bundle.stamp
+      - .cargo/registry
+      - .cargo/git
+
+corpus-recapture:
+  stage: check
+  image: rust:latest
+  <<: *corpus_review_cache
+  # `cargo fetch` fills the declared cache on a cold runner; the gate's own build line stays
+  # `--offline --locked`, so a missing dependency fails as a cache miss rather than as a silent
+  # re-resolution of the lock.
+  before_script: [*git_auth, "cargo fetch --locked"]
+  script:
+    - ./tools/webfold/review_corpus_gate.sh
+  artifacts:
+    when: always
+    name: "webfold-corpus-recapture-$CI_COMMIT_SHORT_SHA"
+    paths: [target/review-gate/recapture.json]
+    expire_in: 90 days
+
 linux-gnu:
   stage: package
   image: rust:latest
