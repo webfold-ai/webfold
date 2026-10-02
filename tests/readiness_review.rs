@@ -309,3 +309,124 @@ fn readiness_reads_the_real_engine_document_and_refuses_the_empty_client_shell()
         "refused_stable_empty_shell"
     );
 }
+
+// ── D3: readiness dispatched as one coordinator route ──
+
+use webfold::acquisition::coordinator::{select_readiness_route, ReadinessRoute};
+
+/// The coordinator route carries the recorded case snapshots: acceptance keeps the
+/// core's name under the route's, carries the settled text, and its outcome and
+/// plan agree with the readiness core.
+#[test]
+fn readiness_route_accepts_the_recorded_case_snapshots() {
+    assert_eq!(ReadinessRoute::Rendered.name(), "rendered");
+    for (path, policy) in [
+        (
+            "repairs/empty-fresh1/root/155-late/visible-dom.txt",
+            case_155_policy(),
+        ),
+        (
+            "repairs/empty-fresh1/root/late/0622/visible.txt",
+            case_622_policy(),
+        ),
+    ] {
+        let observed = recorded(path);
+        let observations = settled(&observed);
+        let outcome = select_readiness_route(ReadinessRoute::Rendered, &observations, &policy);
+        assert_eq!(
+            outcome.name(),
+            "readiness_rendered_accepted_target_visible",
+            "{path}: the coordinator route did not accept the settled snapshot"
+        );
+        assert_eq!(outcome.refusal(), None);
+        assert_eq!(
+            outcome.accepted_text(),
+            Some(observed.as_str()),
+            "{path}: the route did not carry the settled text"
+        );
+        assert_eq!(outcome.observations_used(), 2);
+        assert_eq!(
+            outcome.outcome(),
+            &check_readiness(&observations, &policy),
+            "{path}: the route recorded a different outcome from the readiness core"
+        );
+        assert_eq!(
+            outcome.plan(),
+            select_readiness(&observations, &policy),
+            "{path}: the route's plan diverged from the readiness core"
+        );
+    }
+}
+
+/// The named control for the coordinator route: readiness is not an acceptance
+/// shortcut. A shell that settles with no retained text keeps the core's
+/// `stable_empty_shell` refusal under the route's name, so a route that bypasses
+/// the check reddens here with the acceptance it wrongly recorded.
+#[test]
+fn readiness_route_refuses_the_stable_empty_shell_through_the_coordinator() {
+    let policy = case_622_policy();
+    for shell in ["", "   \n\t "] {
+        let observations = settled(shell);
+        let outcome = select_readiness_route(ReadinessRoute::Rendered, &observations, &policy);
+        assert_eq!(
+            outcome.name(),
+            "readiness_rendered_refused_stable_empty_shell",
+            "settled shell {shell:?}: the coordinator route did not refuse by the target check"
+        );
+        assert_eq!(
+            outcome.refusal(),
+            Some(ReadinessRefusal::StableEmptyShell),
+            "settled shell {shell:?}"
+        );
+        assert_eq!(
+            outcome.accepted_text(),
+            None,
+            "settled shell {shell:?}: a refusal carried accepted text"
+        );
+        assert_eq!(
+            outcome.plan(),
+            select_readiness(&observations, &policy),
+            "settled shell {shell:?}: the route accepted what the core refused"
+        );
+    }
+}
+
+/// Every core refusal is reachable through the route by its core name: the frozen
+/// shells refuse as `target_absent`, a never-settling page as `shell_unstable`,
+/// and a consumed observation bound as `observation_budget_exhausted`.
+#[test]
+fn readiness_route_keeps_every_core_refusal_name() {
+    for (case, policy) in [(155u32, case_155_policy()), (622, case_622_policy())] {
+        let shell = frozen_shell(case);
+        let outcome = select_readiness_route(ReadinessRoute::Rendered, &settled(&shell), &policy);
+        assert_eq!(
+            outcome.name(),
+            "readiness_rendered_refused_target_absent",
+            "case {case} frozen shell"
+        );
+        assert_eq!(outcome.refusal(), Some(ReadinessRefusal::TargetAbsent));
+    }
+
+    let changing: Vec<Observation> = ["step-1", "step-2", "step-3"]
+        .iter()
+        .map(|step| Observation::new(*step))
+        .collect();
+    assert_eq!(
+        select_readiness_route(ReadinessRoute::Rendered, &changing, &case_622_policy()).name(),
+        "readiness_rendered_refused_shell_unstable"
+    );
+    let budget = ReadinessPolicy::new(["Locust III"].map(String::from), 2, 2);
+    let exhausted = select_readiness_route(ReadinessRoute::Rendered, &changing, &budget);
+    assert_eq!(
+        exhausted.name(),
+        "readiness_rendered_refused_observation_budget_exhausted"
+    );
+    assert_eq!(
+        exhausted.refusal(),
+        Some(ReadinessRefusal::ObservationBudgetExhausted)
+    );
+    assert_eq!(
+        select_readiness_route(ReadinessRoute::Rendered, &[], &case_622_policy()).name(),
+        "readiness_rendered_refused_shell_unstable"
+    );
+}

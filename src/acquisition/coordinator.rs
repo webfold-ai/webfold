@@ -3,6 +3,10 @@
 use crate::acquisition::frames::{
     check_frames, FrameAuthority, FrameObservation, FramePlan, FramePolicy, FrameRefusal, FrameTree,
 };
+use crate::acquisition::readiness::{
+    check_readiness, Observation, ReadinessOutcome, ReadinessPlan, ReadinessPolicy,
+    ReadinessRefusal,
+};
 use crate::html_extract::{AriaHiddenPolicy, ExtractionOptions, FormContentPolicy};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,6 +170,102 @@ pub fn select_frames(
         },
         policy,
     )
+}
+
+/// The acquisition route on which the coordinator dispatches the readiness
+/// predicate for one observed page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadinessRoute {
+    /// The rendered path: the page is observed after execution, and conversion
+    /// waits until the registered predicate accepts a settled snapshot that names
+    /// the requested target.
+    Rendered,
+}
+
+impl ReadinessRoute {
+    /// The recorded name of one readiness route.
+    ///
+    /// O(1): one match.
+    pub fn name(self) -> &'static str {
+        match self {
+            ReadinessRoute::Rendered => "rendered",
+        }
+    }
+}
+
+/// The recorded result of routing one page's observations through readiness.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadinessRouteOutcome {
+    route: ReadinessRoute,
+    outcome: ReadinessOutcome,
+}
+
+impl ReadinessRouteOutcome {
+    /// The recorded name of the route's acceptance or refusal.
+    ///
+    /// O(1) beyond the core outcome's own name: one match and one `format!`.
+    pub fn name(&self) -> String {
+        format!("readiness_{}_{}", self.route.name(), self.outcome.name())
+    }
+
+    /// The refusal recorded for this route, if it refused.
+    pub fn refusal(&self) -> Option<ReadinessRefusal> {
+        self.outcome.refusal()
+    }
+
+    /// The accepted snapshot, if the route accepted one.
+    pub fn accepted_text(&self) -> Option<&str> {
+        self.outcome.accepted_text()
+    }
+
+    /// How many observations the route's decision consumed.
+    pub fn observations_used(&self) -> usize {
+        self.outcome.observations_used()
+    }
+
+    /// The core outcome the route recorded.
+    pub fn outcome(&self) -> &ReadinessOutcome {
+        &self.outcome
+    }
+
+    /// The core plan the route recorded: the same acceptance or refusal without
+    /// the observation count, so the route's plan and outcome cannot tell two
+    /// different stories about one decision.
+    ///
+    /// O(L) temporal and spatial in the accepted text length `L` (one clone); O(1)
+    /// for a refusal.
+    pub fn plan(&self) -> ReadinessPlan {
+        match &self.outcome {
+            ReadinessOutcome::Accepted { text, .. } => ReadinessPlan::Accept { text: text.clone() },
+            ReadinessOutcome::Refused { refusal, .. } => {
+                ReadinessPlan::Refuse { refusal: *refusal }
+            }
+        }
+    }
+}
+
+/// Dispatch one observed page through the coordinator's readiness route.
+///
+/// Readiness is one route on the coordinator's plan/outcome surface, not a second
+/// decision: the route binds the path's name to the core's single pass — the plan
+/// form is [`crate::acquisition::readiness::select_readiness`], the recorded form
+/// is [`crate::acquisition::readiness::check_readiness`] — so a snapshot is
+/// accepted only by the registered predicate. Refusals keep their core names
+/// (`stable_empty_shell`, `target_absent`, `shell_unstable`,
+/// `observation_budget_exhausted`) under the route's name.
+///
+/// Temporal cost is the core's: O(n · m · L) over the read prefix (n observations
+/// bounded by `max_observations`, m required literals, L longest compared text).
+/// Spatial cost is O(1) beyond the accepted text copy.
+pub fn select_readiness_route(
+    route: ReadinessRoute,
+    observations: &[Observation],
+    policy: &ReadinessPolicy,
+) -> ReadinessRouteOutcome {
+    let outcome = match route {
+        ReadinessRoute::Rendered => check_readiness(observations, policy),
+    };
+    ReadinessRouteOutcome { route, outcome }
 }
 
 /// The conversion route that applies a request's extraction policy.
