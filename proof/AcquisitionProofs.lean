@@ -1,7 +1,9 @@
 import AcquisitionMath
+import AcquisitionStateMath
 
 open WebfoldModel WebfoldModel.Std Result
 open webfold_acquisition
+open webfold_extraction_state
 
 namespace AcquisitionProofs
 
@@ -229,4 +231,260 @@ theorem selector_refusal_witness :
       coordinator.select_strategy kind capability = ok coordinator.Strategy.RefuseBlocked := by
   exact ⟨coordinator.ResponseKind.Blocked, coordinator.RuntimeCapability.ConversionOnly, rfl⟩
 
+/-!
+The scalar frame-edge decision.
+
+`frames::decide_edge_bounds` in `src/acquisition/frames.rs` is the whole depth and
+loop decision the frame-edge guard makes. `proof/regen_extraction_state.sh`
+extracts that function into `proof/AcquisitionStateMath.lean`, whose committed
+body is the executing function's own translation, and closes its axiom cone. The
+statements below are the contract of that body: which arm each input selects, that
+the depth bound is read before the loop flags, that one arm is always selected, and
+that every arm is reachable.
+
+Unfolding the body is `rfl`, and its shape is the reading order of the generated
+decision: the depth bound is the outer test and the two loop flags are the inner
+ones. Every statement here unfolds the body with `simp only
+[frames.decide_edge_bounds]` rather than through one shared equation, so a body
+whose tests are reordered or dropped fails each statement by name instead of
+failing a single private helper and leaving the rest to Lean's error recovery.
+-/
+
+/-- `Std.U64` is `BitVec 64` and its `LE`/`LT`/`GT` instances read `toNat`, so the
+comparison the decision performs is the natural order on the represented depths.
+This converts a depth-refused edge into the policy's stated bound. -/
+private theorem depth_le_of_not_exceeded {depth max_depth : Std.U64}
+    (not_exceeded : ¬ (depth > max_depth)) : depth ≤ max_depth := by
+  change depth.toNat ≤ max_depth.toNat
+  apply Nat.le_of_not_gt
+  intro strict
+  apply not_exceeded
+  change max_depth.toNat < depth.toNat
+  exact strict
+
+/-- The converse: an edge at or under the policy's bound is not refused for depth. -/
+private theorem not_exceeded_of_depth_le {depth max_depth : Std.U64}
+    (within : depth ≤ max_depth) : ¬ (depth > max_depth) := by
+  change max_depth.toNat < depth.toNat → False
+  exact Nat.not_lt_of_ge within
+
+/-- The depth bound of the contract, read as the comparison the decision performs. -/
+private theorem exceeded_of_not_depth_le {depth max_depth : Std.U64}
+    (over_bound : ¬ (depth ≤ max_depth)) : depth > max_depth := by
+  change depth.toNat ≤ max_depth.toNat → False at over_bound
+  change max_depth.toNat < depth.toNat
+  exact Nat.lt_of_not_ge over_bound
+
+/-- A refused edge is over the bound, stated as the negation of the contract's
+`depth ≤ max_depth`. -/
+private theorem not_depth_le_of_exceeded {depth max_depth : Std.U64}
+    (exceeded : depth > max_depth) : ¬ (depth ≤ max_depth) := by
+  change max_depth.toNat < depth.toNat at exceeded
+  change depth.toNat ≤ max_depth.toNat → False
+  exact Nat.not_le_of_gt exceeded
+
+/-- **Admissible arm.** An edge is admitted exactly when it is within the policy's
+depth bound and is neither its own parent nor already traversed. The right side is
+the conjunction of the three conditions the extracted body tests, so this
+equivalence is the guard's contract rather than a restatement of one branch. -/
+theorem edge_admissible_iff (depth max_depth : Std.U64)
+    (own_parent repeated : Bool) :
+    frames.decide_edge_bounds depth max_depth own_parent repeated =
+        ok frames.EdgeBound.Admissible ↔
+      depth ≤ max_depth ∧ ¬ own_parent ∧ ¬ repeated := by
+  constructor
+  · intro admissible
+    simp only [frames.decide_edge_bounds] at admissible
+    by_cases exceeded : depth > max_depth
+    · rw [if_pos exceeded] at admissible
+      cases admissible
+    · rw [if_neg exceeded] at admissible
+      by_cases parent : own_parent
+      · rw [if_pos parent] at admissible
+        cases admissible
+      · rw [if_neg parent] at admissible
+        by_cases traversed : repeated
+        · rw [if_pos traversed] at admissible
+          cases admissible
+        · rw [if_neg traversed] at admissible
+          exact ⟨depth_le_of_not_exceeded exceeded, parent, traversed⟩
+  · intro admissible
+    obtain ⟨within, not_parent, not_traversed⟩ := admissible
+    simp only [frames.decide_edge_bounds]
+    rw [if_neg (not_exceeded_of_depth_le within), if_neg not_parent, if_neg not_traversed]
+
+/-- **Depth refusal mapping.** The over-deep arm is selected exactly when the edge
+nests deeper than the policy's bound; neither loop flag enters the selection. -/
+theorem edge_depth_exceeded_iff (depth max_depth : Std.U64)
+    (own_parent repeated : Bool) :
+    frames.decide_edge_bounds depth max_depth own_parent repeated =
+        ok frames.EdgeBound.DepthExceeded ↔
+      ¬ (depth ≤ max_depth) := by
+  constructor
+  · intro exceeded
+    simp only [frames.decide_edge_bounds] at exceeded
+    by_cases deep : depth > max_depth
+    · exact not_depth_le_of_exceeded deep
+    · rw [if_neg deep] at exceeded
+      by_cases parent : own_parent
+      · rw [if_pos parent] at exceeded
+        cases exceeded
+      · rw [if_neg parent] at exceeded
+        by_cases traversed : repeated
+        · rw [if_pos traversed] at exceeded
+          cases exceeded
+        · rw [if_neg traversed] at exceeded
+          cases exceeded
+  · intro over_bound
+    simp only [frames.decide_edge_bounds]
+    rw [if_pos (exceeded_of_not_depth_le over_bound)]
+
+/-- **Loop refusal mapping.** The loop arm is selected exactly when the edge is
+within the depth bound and either forbidden-edge condition holds: its frame id is
+its own parent, or that id was already traversed in this walk. -/
+theorem edge_loop_iff (depth max_depth : Std.U64) (own_parent repeated : Bool) :
+    frames.decide_edge_bounds depth max_depth own_parent repeated =
+        ok frames.EdgeBound.Loop ↔
+      depth ≤ max_depth ∧ (own_parent = true ∨ repeated = true) := by
+  constructor
+  · intro refused
+    simp only [frames.decide_edge_bounds] at refused
+    by_cases exceeded : depth > max_depth
+    · rw [if_pos exceeded] at refused
+      cases refused
+    · rw [if_neg exceeded] at refused
+      by_cases parent : own_parent
+      · rw [if_pos parent] at refused
+        exact ⟨depth_le_of_not_exceeded exceeded, Or.inl parent⟩
+      · rw [if_neg parent] at refused
+        by_cases traversed : repeated
+        · rw [if_pos traversed] at refused
+          exact ⟨depth_le_of_not_exceeded exceeded, Or.inr traversed⟩
+        · rw [if_neg traversed] at refused
+          cases refused
+  · intro refused
+    obtain ⟨within, condition⟩ := refused
+    simp only [frames.decide_edge_bounds]
+    rw [if_neg (not_exceeded_of_depth_le within)]
+    cases condition with
+    | inl parent => rw [if_pos parent]
+    | inr traversed =>
+      by_cases parent : own_parent
+      · rw [if_pos parent]
+      · rw [if_neg parent, if_pos traversed]
+
+/-- Each forbidden-edge condition refuses on its own once the depth bound holds, so
+neither refusal is shadowed by the other; these are the two arms of the mapping
+above, in the direction the guard applies them. `own_parent` alone needs nothing
+else, and `repeated` alone needs nothing else either, although the body reads
+`own_parent` first. -/
+theorem edge_loop_on_own_parent (depth max_depth : Std.U64) (own_parent repeated : Bool)
+    (within : depth ≤ max_depth) (parent : own_parent = true) :
+    frames.decide_edge_bounds depth max_depth own_parent repeated =
+      ok frames.EdgeBound.Loop :=
+  (edge_loop_iff depth max_depth own_parent repeated).2 ⟨within, Or.inl parent⟩
+
+theorem edge_loop_on_repeated (depth max_depth : Std.U64) (own_parent repeated : Bool)
+    (within : depth ≤ max_depth) (traversed : repeated = true) :
+    frames.decide_edge_bounds depth max_depth own_parent repeated =
+      ok frames.EdgeBound.Loop :=
+  (edge_loop_iff depth max_depth own_parent repeated).2 ⟨within, Or.inr traversed⟩
+
+/-- **Comparison order.** The depth bound is read before the loop flags: for every
+pair of flag values an over-deep edge is refused as `DepthExceeded`, which is the
+order `edge_admissible` applies to its `FrameRefusal`. An edge that is both over-deep
+and cyclic therefore never reports a loop. -/
+theorem edge_depth_bound_precedes_loop (depth max_depth : Std.U64)
+    (own_parent repeated : Bool) (deep : depth > max_depth) :
+    frames.decide_edge_bounds depth max_depth own_parent repeated =
+      ok frames.EdgeBound.DepthExceeded := by
+  simp only [frames.decide_edge_bounds]
+  rw [if_pos deep]
+
+/-- The complementary half of the order: a `Loop` report certifies that the depth
+bound was read and held. -/
+theorem edge_loop_reports_within_depth (depth max_depth : Std.U64)
+    (own_parent repeated : Bool)
+    (refused : frames.decide_edge_bounds depth max_depth own_parent repeated =
+      ok frames.EdgeBound.Loop) :
+    depth ≤ max_depth :=
+  (edge_loop_iff depth max_depth own_parent repeated).1 refused |>.1
+
+/-- The bound is inclusive: an edge whose depth equals the policy's bound is never
+refused for depth, whatever its flags say. This is the statement a strict `>=`
+comparison would fail. -/
+theorem edge_depth_exceeded_at_bound_false (max_depth : Std.U64)
+    (own_parent repeated : Bool) :
+    frames.decide_edge_bounds max_depth max_depth own_parent repeated ≠
+      ok frames.EdgeBound.DepthExceeded := by
+  intro exceeded
+  have not_le : ¬ (max_depth ≤ max_depth) :=
+    (edge_depth_exceeded_iff max_depth max_depth own_parent repeated).1 exceeded
+  exact not_le (Nat.le_refl _)
+
+/-- **Totality.** The decision always selects exactly one of the three arms; it never
+fails, and the selection is a named `EdgeBound`. -/
+theorem edge_total (depth max_depth : Std.U64) (own_parent repeated : Bool) :
+    frames.decide_edge_bounds depth max_depth own_parent repeated =
+        ok frames.EdgeBound.Admissible ∨
+      frames.decide_edge_bounds depth max_depth own_parent repeated =
+        ok frames.EdgeBound.DepthExceeded ∨
+      frames.decide_edge_bounds depth max_depth own_parent repeated =
+        ok frames.EdgeBound.Loop := by
+  simp only [frames.decide_edge_bounds]
+  by_cases exceeded : depth > max_depth
+  · rw [if_pos exceeded]
+    exact Or.inr (Or.inl rfl)
+  · rw [if_neg exceeded]
+    by_cases parent : own_parent
+    · rw [if_pos parent]
+      exact Or.inr (Or.inr rfl)
+    · rw [if_neg parent]
+      by_cases traversed : repeated
+      · rw [if_pos traversed]
+        exact Or.inr (Or.inr rfl)
+      · rw [if_neg traversed]
+        exact Or.inl rfl
+
+/-- **Reachable arms.** Every arm is inhabited, so the equivalences above are not
+about unreachable branches: an admitted interior edge, an admitted edge exactly at
+the bound, an over-deep edge, a self-parented edge, an already-traversed edge and an
+edge that is both over-deep and cyclic all exist. -/
+theorem edge_admissible_witness :
+    ∃ depth max_depth own_parent repeated,
+      frames.decide_edge_bounds depth max_depth own_parent repeated =
+        ok frames.EdgeBound.Admissible :=
+  ⟨3#u64, 8#u64, false, false, rfl⟩
+
+theorem edge_admissible_at_bound_witness :
+    ∃ max_depth own_parent repeated,
+      frames.decide_edge_bounds max_depth max_depth own_parent repeated =
+        ok frames.EdgeBound.Admissible :=
+  ⟨8#u64, false, false, rfl⟩
+
+theorem edge_depth_exceeded_witness :
+    ∃ depth max_depth own_parent repeated,
+      frames.decide_edge_bounds depth max_depth own_parent repeated =
+        ok frames.EdgeBound.DepthExceeded :=
+  ⟨9#u64, 8#u64, false, false, rfl⟩
+
+theorem edge_loop_own_parent_witness :
+    ∃ depth max_depth own_parent repeated,
+      frames.decide_edge_bounds depth max_depth own_parent repeated =
+        ok frames.EdgeBound.Loop :=
+  ⟨1#u64, 8#u64, true, false, rfl⟩
+
+theorem edge_loop_repeated_witness :
+    ∃ depth max_depth own_parent repeated,
+      frames.decide_edge_bounds depth max_depth own_parent repeated =
+        ok frames.EdgeBound.Loop :=
+  ⟨1#u64, 8#u64, false, true, rfl⟩
+
+/-- Both forbidden-edge conditions hold on one edge and the arm it selects is the
+depth refusal, so the two bounds are not merely separable. -/
+theorem edge_over_depth_and_loop_witness :
+    ∃ depth max_depth,
+      frames.decide_edge_bounds depth max_depth true true =
+        ok frames.EdgeBound.DepthExceeded :=
+  ⟨9#u64, 8#u64, rfl⟩
 end AcquisitionProofs
