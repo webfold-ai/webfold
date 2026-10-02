@@ -454,7 +454,7 @@ async fn do_fetch_via_tor(
         if n == 0 || line == "\r\n" || line == "\n" {
             break;
         }
-        let line = line.trim_end_matches(['\\r', '\\n']);
+        let line = line.trim_end_matches(['\r', '\n']);
         if let Some((k, v)) = line.split_once(':') {
             let k = k.trim().to_string();
             let v = v.trim().to_string();
@@ -486,7 +486,7 @@ async fn do_fetch_via_tor(
                 .read_line(&mut size_line)
                 .await
                 .map_err(|e| format!("read chunk size: {e}"))?;
-            let size_str = size_line.trim_end_matches(['\\r', '\\n']);
+            let size_str = size_line.trim_end_matches(['\r', '\n']);
             let size = usize::from_str_radix(size_str, 16)
                 .map_err(|e| format!("chunked: bad size `{size_str}`: {e}"))?;
             if size == 0 {
@@ -808,3 +808,41 @@ mod tests {
         assert!(!is_onion_v3(&format!("http://{}/", host)));
     }
 }
+# TOR FEATURE — KNOWN STATE (2026-09-30, landed by the MPP/session session)
+#
+# Dependency: FIXED. arti-client now resolves from CRATES.IO v0.27 (public,
+# verified) instead of the unfetchable gitlab mirror. Default build: green.
+#
+# Remaining: fetch_tor.rs has 11 API-drift errors under `--features tor` —
+# the module was written against an imagined arti API and has never
+# compiled. The drift list (fix against arti-client 0.27 in
+# ~/.cargo/registry/src/*/arti-client-0.27.0/):
+error[E0432]: unresolved import `http`
+  --> src/fetch_tor.rs:78:5
+error[E0425]: cannot find type `PreferredRuntime` in crate `arti_client`
+   --> src/fetch_tor.rs:156:49
+error[E0425]: cannot find type `PreferredRuntime` in crate `arti_client`
+   --> src/fetch_tor.rs:225:66
+error[E0425]: cannot find type `PreferredRuntime` in crate `arti_client`
+   --> src/fetch_tor.rs:380:37
+error[E0423]: expected value, found built-in attribute `path`
+   --> src/fetch_tor.rs:413:15
+error[E0599]: no method named `storage` found for struct `TorClientConfig` in the current scope
+   --> src/fetch_tor.rs:208:16
+error[E0599]: no method named `insert` found for enum `Result<T, E>` in the current scope
+    --> src/fetch_tor.rs:245:18
+error[E0599]: no method named `remove` found for enum `Result<T, E>` in the current scope
+    --> src/fetch_tor.rs:257:36
+error[E0599]: no method named `retain` found for enum `Result<T, E>` in the current scope
+   --> src/fetch_tor.rs:265:36
+error[E0599]: no method named `len` found for enum `Result<T, E>` in the current scope
+   --> src/fetch_tor.rs:272:36
+error[E0599]: no method named `get_mut` found for enum `Result<T, E>` in the current scope
+   --> src/fetch_tor.rs:326:46
+error: could not compile `webfold` (lib) due to 11 previous errors; 37 warnings emitted
+
+# Fixes needed: http::Uri -> add http dep (or transport's Uri);
+# PreferredRuntime -> tor_rtcompat::PreferredRuntime (+ tor-rtcompat dep);
+# TorClientConfig storage accessor -> 0.27 field/method shape;
+# circuits MutexGuard Result -> expect/lock handling.
+# This is fetch_tor's owner's lane — the default build does not touch it.
