@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Compile finite table mutants in a disposable crate and require named assertions."""
+"""Compile finite table mutants in a disposable crate and require named assertions.
+
+Twelve parser faults: nine in `table.rs`, two in the `<pre>` code path of `content.rs`, and
+the byline retention policy at the `content.rs` exclusion site.
+"""
 import argparse
 import hashlib
 import json
@@ -96,6 +100,26 @@ def main():
                 finally:
                     pre_source.write_bytes(pre_clean)
                 run(name + '-restored', 0, pre_assertion)
+            # `byline-retained` is the byline policy, not a repaired defect: the exclusion set
+            # lists `byline` and `RETAINED_CLASS_TOKENS` vetoes it, so retiring the veto makes the
+            # site drop the author line the reference extraction drops. `p.byline` carries no
+            # content.rs-side witness in `corpus_review`, and the three `recorded()` cases of
+            # `visibility_policy_review` read `benchmarks/review/`, which this disposable crate does
+            # not hold, so the byline rows run the one named case that is self-contained. A filter
+            # that matched nothing would print no `ok` line and fail `run`, so the row is not vacuous.
+            command[:] = ['cargo', 'test', '--locked', '--test', 'visibility_policy_review',
+                          'visibility_byline_class_is_retained', '--', '--exact']
+            byline_assertion = 'visibility_byline_class_is_retained'
+            run('byline-clean-before', 0, byline_assertion)
+            anchor = 'const RETAINED_CLASS_TOKENS: [&str; 1] = ["byline"];'
+            if pre_clean.decode().count(anchor) != 1:
+                raise RuntimeError('unique byline policy anchor changed')
+            pre_source.write_text(pre_clean.decode().replace(anchor, anchor.replace('"byline"', '"byline-retired"')))
+            try:
+                run('byline-retained', 101, byline_assertion)
+            finally:
+                pre_source.write_bytes(pre_clean)
+            run('byline-retained-restored', 0, byline_assertion)
             command[:] = ['cargo', 'test', '--locked', '--test', 'corpus_review']
             run('all-sources-restored', 0)
         finally:
@@ -112,7 +136,7 @@ def main():
                 args.receipt.write_text(json.dumps(dict(schema=1, source_sha256=hashlib.sha256(clean).hexdigest(),
                                                        source_files_sha256=expected, restored_sha256=restored,
                                                        rows=rows), indent=2) + '\n')
-    print('PASS: nine table and two code faults rejected and clean source restored')
+    print('PASS: nine table, two code and one byline faults rejected and clean source restored')
 
 
 if __name__ == '__main__':

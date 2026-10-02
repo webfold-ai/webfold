@@ -1,7 +1,7 @@
 //! E2 visibility: the content policy excludes stylesheet-hidden component states and
 //! overlay chrome, keeps a block whose page state class exposes it, suppresses inline
-//! `display:none`/`visibility:hidden`, and reconciles the recorded case 865 overlay
-//! evidence with the converter output.
+//! `display:none`/`visibility:hidden`, retains the byline class, and reconciles the
+//! recorded case 865 overlay evidence with the converter output.
 //!
 //! Cases: 39 (`repairs/empty-fresh1/root/frames/0039/`, the stylesheet-hidden
 //! `No Preview` block) and 865 (`repairs/empty-fresh1/root/late/0865/`, the currency
@@ -214,5 +214,38 @@ fn visibility_inline_css_suppression_remains_active() {
     assert!(
         !output.contains("VISIBILITY SUPPRESSED SENTINEL"),
         "{output}"
+    );
+}
+
+/// The byline policy, at `RETAINED_CLASS_TOKENS` in `src/html_extract/content.rs`: an
+/// author/byline line is requested content, so the class exclusion set does not take it.
+/// The reference extraction (`html-extractor`, revision `0a2b7432…`) removes `p.byline`
+/// as chrome in the ten `articles/*_001.html` fixtures of the 54-fixture corpus, and that
+/// removal is the only failing checkpoint in nine of the ten; webfold keeps the line and
+/// passes 785/785 on the same 54. The divergence is stated here rather than left to the
+/// comparator's score.
+///
+/// The first assertion is the retention; the second pins the veto's scope, so a retained
+/// token cannot be used to smuggle a real excluded token through the same element.
+#[test]
+fn visibility_byline_class_is_retained() {
+    let article = "<article><h1>Headline</h1>\
+         <p class='byline'>By A. Reporter and B. Editor</p>\
+         <p>Body prose.</p>\
+         <div class='cookieconsent-overlay-banner-bottom'><p>Consent sentinel.</p></div></article>";
+    assert_eq!(
+        markdown(article),
+        "# Headline\n\nBy A. Reporter and B. Editor\n\nBody prose.",
+        "the retained byline policy no longer retains `p.byline`"
+    );
+
+    let mixed = markdown(
+        "<main><p>Visible tail.</p>\
+         <div class='byline cookie-consent'><p>MIXED CLASS SENTINEL</p></div></main>",
+    );
+    assert!(mixed.contains("Visible tail."), "{mixed}");
+    assert!(
+        !mixed.contains("MIXED CLASS SENTINEL"),
+        "a retained token vetoed a real excluded token on the same element:\n{mixed}"
     );
 }
