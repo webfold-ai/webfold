@@ -381,6 +381,7 @@ pub fn surt_for(url: &str) -> String {
         out.push_str(s);
     }
     // Canonical form folds the host's trailing dot back on: `com,example,www.`
+    out.push_str(surt);
     out.push('.');
     if let Some(p) = port {
         out.push_str(p);
@@ -1357,7 +1358,7 @@ world", b"
         let mut merged = Vec::new();
         merged.extend_from_slice(hay1);
         merged.extend_from_slice(hay2);
-        assert_eq!(find_subsequence_simd(&merged, b"data"), Some(6));
+        assert_eq!(find_subsequence_simd(&merged, b"data"), Some(7)); // "-" at 6, "d" at 7
     }
     #[test]
     fn find_lf_into_preserves_bytes_after_delimiter() {

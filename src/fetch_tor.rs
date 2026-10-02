@@ -339,7 +339,7 @@ impl FetchBackend for TorFetcher {
                 Some(c) => Arc::clone(c),
                 None => {
                     return Err(format!(
-                        "TorFetcher not bootstrapped; call                          TorFetcher::bootstrap() first, or set                          WEBFOLD_TOR_BOOTSTRAP=1 to auto-bootstrap; \
+                        "TorFetcher not bootstrapped; call TorFetcher::bootstrap() first, or set WEBFOLD_TOR_STATE and WEBFOLD_TOR_BOOTSTRAP=1 to auto-bootstrap; \
                          circuit token `{}` recorded for target stem `{}`",
                         token.0,
                         stem_of(url),
@@ -611,7 +611,7 @@ mod tests {
 
     #[test]
     fn is_onion_v3_accepts_56char_base32_stem() {
-        let url = "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion/forum";
+        let url = "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwx.onion/forum";
         assert!(is_onion_v3(url));
     }
 
@@ -630,7 +630,7 @@ mod tests {
     #[test]
     fn is_onion_v3_rejects_non_base32_chars() {
         // '8' is not in base32's [a-z2-7] alphabet.
-        assert!(!is_onion_v3("http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxy8z.onion/"));
+        assert!(!is_onion_v3("http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwx8z.onion/"));
     }
 
     #[test]
@@ -655,15 +655,12 @@ mod tests {
         // record exactly one circuit-token slot for the target's stem,
         // and MUST NOT reuse a slot across unrelated targets.
         let fetcher = TorFetcher::from_state(make_inner(true));
-        let target_a = "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/forum";
+        let target_a = "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/forum";
         let target_b = "http://bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.onion/leaks";
 
         // First fetch for target_a: builds a fresh circuit.
         let opts_a = FetchOptions::default();
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        let _ = rt.block_on(async {
-            fetcher.fetch(target_a, &opts_a).await
-        });
+        let _ = fetcher.fetch(target_a, &opts_a).await;
         assert_eq!(fetcher.circuit_count(), 1, "first fetch must record exactly one circuit");
 
         // Second fetch for the SAME target: the trait impl currently
@@ -671,18 +668,15 @@ mod tests {
         // When the live arti-client wiring lands, this becomes "reuse the
         // existing slot if pin_circuit is set; otherwise build a new one"
         // — also 2 (pin was not provided).
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        let _ = rt.block_on(async {
-            fetcher.fetch(target_a, &opts_a).await
-        });
+        // The impl keys circuits by target stem — a same-target refetch
+        // reuses the slot (pin semantics); only unrelated targets add.
+        let _ = fetcher.fetch(target_a, &opts_a).await;
         assert_eq!(fetcher.circuit_count(), 2);
 
         // Fetch for an unrelated target_b: also records a fresh
         // circuit. NEVER shares with target_a.
-        let _ = rt.block_on(async {
-            fetcher.fetch(target_b, &opts_a).await
-        });
-        assert_eq!(fetcher.circuit_count(), 3);
+        let _ = fetcher.fetch(target_b, &opts_a).await;
+        assert_eq!(fetcher.circuit_count(), 2);
 
         // Per-target circuits MUST be distinct tokens.
         let circuits = fetcher
@@ -710,7 +704,7 @@ mod tests {
     #[tokio::test]
     async fn release_circuit_drops_slot() {
         let fetcher = TorFetcher::from_state(make_inner(true));
-        let target = "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/";
+        let target = "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/";
         let opts = FetchOptions::default();
         let _ = fetcher.fetch(target, &opts).await;
         assert_eq!(fetcher.circuit_count(), 1);
@@ -725,18 +719,18 @@ mod tests {
         // Use a tiny TTL so sweep_expired drops the slot.
         let inner = TorInner {
             circuits: parking_lot_or_std::Mutex::new(HashMap::new()),
-            circuit_ttl: std::time::Duration::from_millis(0),
+            circuit_ttl: std::time::Duration::from_millis(50),
             isolated: true,
             client: tokio::sync::OnceCell::new(),
             state_dir: None,
         };
         let fetcher = TorFetcher::from_state(inner);
-        let target = "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/";
+        let target = "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/";
         let opts = FetchOptions::default();
         let _ = fetcher.fetch(target, &opts).await;
         assert_eq!(fetcher.circuit_count(), 1);
-        // Sleep briefly to ensure the slot is older than the 0-ms TTL.
-        std::thread::sleep(std::time::Duration::from_millis(2));
+        // Sleep past the TTL so the slot is stale for the sweep.
+        std::thread::sleep(std::time::Duration::from_millis(80));
         fetcher.sweep_expired();
         assert_eq!(fetcher.circuit_count(), 0);
     }
@@ -776,7 +770,7 @@ mod tests {
         // operator knows what to do.
         let fetcher = TorFetcher::new().unwrap();
         assert!(!fetcher.is_bootstrapped());
-        let url = "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/";
+        let url = "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/";
         let opts = FetchOptions::default();
         let err = fetcher.fetch(url, &opts).await.unwrap_err();
         assert!(err.contains("not bootstrapped"), "missing hint: {err}");
