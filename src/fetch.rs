@@ -49,6 +49,15 @@ pub struct HopEvidence {
     pub url: String,
     pub status: u16,
     pub transport_url: String,
+    /// The origin the caller's credential headers belong to, when the caller supplied
+    /// any. `None` when the caller sent no credential header, so there was nothing to
+    /// withhold. This is the origin fixed at hop 0 and carried forward: a hop whose
+    /// origin differs from it does not receive them.
+    pub credential_origin: Option<String>,
+    /// The lowercased credential fields this hop did not disclose because its origin
+    /// differs from `credential_origin` (or the scheme downgraded). Empty on the hop that
+    /// set the origin and on every same-origin hop.
+    pub withheld: Vec<String>,
 }
 
 /// One bounded acquisition and the evidence for how it arrived.
@@ -71,6 +80,10 @@ pub struct AcquisitionEnvelope {
     pub final_url: String,
     /// One record per hop in request order, so the chain is auditable.
     pub hops: Vec<HopEvidence>,
+    /// Credential header fields withheld somewhere in the chain, lowercased and
+    /// deduplicated. Empty when every hop kept the caller's credentials, which is the
+    /// same-origin case; a cross-origin redirect or a `https`→`http` downgrade fills it.
+    pub withheld_credentials: Vec<String>,
     /// Bytes in `response.body`, ≤ `AcquisitionLimits::max_body_bytes`.
     pub body_bytes: usize,
     /// True when the body arrived through the bounded chunk reader.
@@ -89,7 +102,18 @@ pub struct FetchOptions {
     /// The `NativeFetcher` enforces this per-domain via a tokio RwLock rate limiter.
     pub rate_limit_ms: u64,
     /// Extra headers injected on every request (for API keys, custom cookies, etc.).
+    ///
+    /// A header in the credential set — `Authorization`, `Proxy-Authorization`,
+    /// `Cookie`, `Cookie2` — is sent only to the origin of `effective_url` (or, absent
+    /// that, the URL the fetch was given). A redirect to a different origin, or the same
+    /// host under a downgraded scheme, refuses the hop rather than carrying it: see
+    /// [`caller_credential_origin`](Self::caller_credential_origin) on the native
+    /// backend. Non-credential headers are unchanged and go to every hop.
     pub extra_headers: Option<Vec<(String, String)>>,
+    /// The URL whose origin the credential headers above belong to. The native backend
+    /// takes this from the URL the fetch was called with, so a caller that knows its
+    /// credential is origin-scoped does not have to restate the origin here.
+    pub effective_url: Option<String>,
 }
 
 /// The one network operation — platform-agnostic fetch.
@@ -537,12 +561,24 @@ pub mod native {
             last.insert(domain, std::time::Instant::now());
         }
 
-        /// The request head every hop sends: the fixed accept/cache set, the
-        /// caller's extra headers, and the stealth browser set when stealth is on.
-        /// Shared by [`Self::fetch_inner`] and [`Self::acquire`] so one hop of the
-        /// two routes is byte-identical. Complexity: O(H) time and O(H) space for
-        /// the H caller-supplied headers, plus one insert per fixed field.
-        fn request_headers(&self, options: &FetchOptions) -> transport::http_types::HeaderMap {
+        /// The request head one hop sends: the fixed accept/cache set, the stealth
+        /// browser set when stealth is on, and the caller's extra headers FILTERED by
+        /// that hop's credential scope.
+        ///
+        /// `scope` is per hop, so the caller's `Authorization`/`Cookie` reaches the
+        /// origin the caller supplied them for and is withheld from a hop whose origin
+        /// differs — a cross-origin redirect, or the same host under a downgraded
+        /// scheme. Before this took `scope`, the caller's extra headers were merged in
+        /// once for the whole chain and every hop sent them.
+        ///
+        /// Shared by [`Self::fetch_inner`] and [`Self::acquire`] so one hop of the two
+        /// routes is byte-identical. Complexity: O(H) time and O(H) space for the H
+        /// caller-supplied headers, plus one insert per fixed field.
+        fn request_headers(
+            &self,
+            options: &FetchOptions,
+            scope: &crate::net_policy::CredentialScope,
+        ) -> transport::http_types::HeaderMap {
             let mut headers = transport::http_types::HeaderMap::new();
             headers.insert(
                 "Accept",
@@ -553,11 +589,6 @@ pub mod native {
             headers.insert("Cache-Control", "no-cache");
             headers.insert("Pragma", "no-cache");
             headers.insert("Upgrade-Insecure-Requests", "1");
-            if let Some(extra) = &options.extra_headers {
-                for (k, v) in extra {
-                    headers.insert(k.as_str(), v.as_str());
-                }
-            }
             if self.stealth.is_enabled() {
                 let v = self.stealth.chrome_major;
                 headers.insert(
@@ -576,30 +607,84 @@ pub mod native {
                 headers.insert("Sec-Fetch-Site", "none");
                 headers.insert("Sec-Fetch-User", "?1");
             }
+            // The fixed set is a HeaderMap; the adapter's scope operates on pairs, so
+            // the caller's extras go through it and come back as pairs to insert.
+            let fixed: Vec<(String, String)> = headers
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
+                .collect();
+            let scoped = crate::net_policy::hop_head(
+                &fixed,
+                options.extra_headers.as_deref().unwrap_or(&[]),
+                scope,
+            );
+            for (k, v) in scoped.headers {
+                headers.insert(k.as_str(), v.as_str());
+            }
             headers
         }
 
-        /// The one per-hop client: guard the destination, then build a client that
-        /// dials only the address the guard just approved and never follows a
-        /// redirect on its own. Both the legacy route ([`Self::fetch_inner`]) and
-        /// the envelope route ([`Self::acquire`]) go through here, so there is one
-        /// place where a hop's socket can be opened.
+        /// The one per-hop client: obtain this hop's authority, then build a client
+        /// that dials only the pinned address and never follows a redirect on its own.
+        /// Both the legacy route ([`Self::fetch_inner`]) and the envelope route
+        /// ([`Self::acquire`]) go through here, so there is one place where a hop's
+        /// socket can be opened.
+        ///
+        /// `credential_origin` is the origin the caller's credential headers belong to,
+        /// fixed at hop 0 and carried forward. The adapter refuses a hop whose origin
+        /// differs from it rather than withholding silently, because a cross-origin
+        /// redirect under a caller credential is either a misconfiguration or an
+        /// attempt to move the credential off-origin, and a fetch that quietly drops
+        /// the header hides both. The refusal names both origins.
+        ///
         /// Complexity: O(A) time and O(A) space for the A ≤
         /// [`hop_guard::MAX_ADDRESSES`](super::hop_guard::MAX_ADDRESSES) answers
-        /// the resolver returned — one guard call, no other loop.
-        fn hop_client(&self, url: &str) -> Result<transport::http_client::Client, String> {
-            let (_, host, port) =
-                super::hop_guard::parse_authority(url).map_err(|e| format!("refused {e}"))?;
-            let checked = super::hop_guard::resolve_permitted(
-                &host,
-                port,
+        /// the resolver returned — one authority call, no other loop.
+        fn hop_client(
+            &self,
+            url: &str,
+            credential_origin: Option<&crate::net_policy::Origin>,
+        ) -> Result<
+            (
+                transport::http_client::Client,
+                crate::net_policy::AuthorizedHop,
+            ),
+            String,
+        > {
+            let hop = crate::net_policy::authorize_with(
+                url,
+                credential_origin,
                 super::hop_guard::destination_policy(),
-            )
-            .map_err(|e| format!("refused {e}"))?;
-            Ok(transport::http_client::Client::builder()
+                crate::net_policy::resolve_all,
+            )?;
+            let client = transport::http_client::Client::builder()
                 .redirect(false)
-                .resolve(host, checked[0])
-                .build())
+                .resolve(&hop.origin.host, hop.pin)
+                .build();
+            Ok((client, hop))
+        }
+
+        /// The origin the caller's credential headers belong to, or `None` when the
+        /// caller supplied none — the case where there is nothing to withhold and every
+        /// hop may carry the full header set.
+        /// Complexity: O(H) time and O(1) space — one scan of the H caller headers.
+        fn caller_credential_origin(
+            options: &FetchOptions,
+            url: &str,
+        ) -> Option<crate::net_policy::Origin> {
+            let supplies = options.extra_headers.as_ref().is_some_and(|headers| {
+                headers
+                    .iter()
+                    .any(|(name, _)| crate::net_policy::is_credential_header(name))
+            });
+            if !supplies {
+                return None;
+            }
+            // `effective_url` names the origin when the caller states one; otherwise the
+            // credential belongs to the origin of the URL the fetch was given, which is
+            // hop 0 by definition.
+            let owner = options.effective_url.as_deref().unwrap_or(url);
+            crate::net_policy::Origin::of(owner).ok()
         }
     }
 
@@ -673,8 +758,6 @@ pub mod native {
             // resolved address, which is in the transport crate, not in this file.
             let follows = options.follow_redirects;
 
-            let headers = self.request_headers(options);
-
             // One hop at a time: the destination for this hop is checked before its
             // socket is opened, and a redirect target becomes the next hop's input
             // rather than a connection the transport makes behind this code
@@ -685,9 +768,16 @@ pub mod native {
                 0
             };
             let deadline = Duration::from_millis(options.timeout_ms.max(30_000));
+            // The origin the caller's credential headers belong to, fixed at hop 0 and
+            // carried forward. A redirect to another origin refuses rather than carrying
+            // the credential off-origin (see `hop_client`).
+            let credential_origin = Self::caller_credential_origin(options, url);
             let mut current = url.to_string();
             for hop in 0..=hop_budget {
-                let client = self.hop_client(&current)?;
+                let (client, authority) = self.hop_client(&current, credential_origin.as_ref())?;
+                // Built per hop, so the scope above applies to this hop and not to the
+                // chain: the credential set is filtered by this hop's origin.
+                let headers = self.request_headers(options, &authority.scope);
 
                 let resp =
                     tokio::time::timeout(deadline, client.get(&current).headers(&headers).send())
@@ -890,7 +980,6 @@ pub mod native {
                 );
             }
 
-            let headers = self.request_headers(options);
             let hop_budget = if options.follow_redirects {
                 options.max_redirects.max(1) as usize
             } else {
@@ -904,6 +993,11 @@ pub mod native {
             let total = Duration::from_millis(limits.deadline_ms.max(1));
             let started = std::time::Instant::now();
             let mut hops: Vec<HopEvidence> = Vec::with_capacity(hop_budget + 1);
+            // The origin the caller's credential headers belong to, fixed at hop 0 and
+            // carried forward. Recorded per hop in `HopEvidence`, so a withheld
+            // credential is evidence rather than a silent drop.
+            let credential_origin = Self::caller_credential_origin(options, url);
+            let mut withheld: Vec<String> = Vec::new();
             let mut current = url.to_string();
 
             for hop in 0..=hop_budget {
@@ -917,7 +1011,10 @@ pub mod native {
                     ));
                 }
 
-                let client = self.hop_client(&current)?;
+                let (client, authority) = self.hop_client(&current, credential_origin.as_ref())?;
+                // Built per hop, so the scope above applies to this hop and not to the
+                // chain: the credential set is filtered by this hop's origin.
+                let headers = self.request_headers(options, &authority.scope);
                 let remaining = total
                     .checked_sub(started.elapsed())
                     .filter(|left| !left.is_zero())
@@ -1002,10 +1099,26 @@ pub mod native {
                 }
 
                 let location = redirect_target(&resp_headers, status);
+                // This hop's evidence: which origin owns the caller's credentials, and
+                // which of them this hop did not disclose. A hop whose origin differs
+                // from the owner has already been refused by `hop_client`, so a
+                // non-empty `withheld` here means the header was filtered out of the
+                // head by `request_headers` before serialization.
+                let hop_withheld = crate::net_policy::hop_head(
+                    &[],
+                    options.extra_headers.as_deref().unwrap_or(&[]),
+                    &authority.scope,
+                )
+                .withheld;
+                withheld.extend(hop_withheld.iter().cloned());
                 hops.push(HopEvidence {
                     url: current.clone(),
                     status,
                     transport_url,
+                    credential_origin: credential_origin
+                        .as_ref()
+                        .map(|o| format!("{}://{}:{}", o.scheme, o.host, o.port)),
+                    withheld: hop_withheld,
                 });
 
                 let following = location.filter(|_| hop < hop_budget);
@@ -1040,6 +1153,11 @@ pub mod native {
                         hops,
                         body_bytes,
                         streamed: limits.stream_body,
+                        withheld_credentials: {
+                            withheld.sort();
+                            withheld.dedup();
+                            withheld
+                        },
                     });
                 }
                 current =

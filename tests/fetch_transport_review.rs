@@ -363,6 +363,98 @@ async fn deadline_bounds_the_whole_acquisition() {
     );
 }
 
+/// CONTROL: a caller's `Authorization`/`Cookie` are scoped to one origin. A redirect
+/// that lands on a DIFFERENT origin is refused by name rather than carrying the
+/// credential off-origin, while a same-origin hop keeps it.
+///
+/// Two loopback listeners on different ports are two different origins, so
+/// `/other` here is a real cross-origin hop and not a relabelled same-origin one.
+#[tokio::test]
+async fn credentials_do_not_cross_to_another_origin() {
+    let _run = PolicyRun::fixtures();
+    let other = fixture(Box::new(|_| ok_text("other-origin")));
+    let landing = other.clone();
+    let origin = fixture(Box::new(move |path| match path {
+        "/start" => redirect_to(&format!("{landing}/landed")),
+        _ => ok_text("same-origin"),
+    }));
+
+    let credentials = FetchOptions {
+        extra_headers: Some(vec![
+            ("Authorization".to_string(), "Bearer secret".to_string()),
+            ("Cookie".to_string(), "session=secret".to_string()),
+            ("X-Trace".to_string(), "keep-me".to_string()),
+        ]),
+        ..redirects(5)
+    };
+
+    // Same origin: the caller's own origin keeps its credentials.
+    let envelope = webfold::fetch::native::NativeFetcher::new()
+        .acquire(
+            &format!("{origin}/stay"),
+            &credentials,
+            &limits(4096, false),
+        )
+        .await
+        .expect("a same-origin hop must keep the caller's credentials");
+    assert_eq!(
+        envelope.hops[0].credential_origin.as_deref(),
+        Some(format!("http://{}", url_authority(&origin)).as_str()),
+        "the credential origin is the requested URL's own"
+    );
+    assert!(
+        envelope.hops[0].withheld.is_empty(),
+        "a same-origin hop withholds nothing: got {:?}",
+        envelope.hops[0].withheld
+    );
+    assert!(
+        envelope.withheld_credentials.is_empty(),
+        "no credential is withheld on a same-origin fetch: got {:?}",
+        envelope.withheld_credentials
+    );
+
+    // Cross origin: the hop is refused, naming the origin the credential belongs to and
+    // the one the redirect landed on.
+    let refused = webfold::fetch::native::NativeFetcher::new()
+        .acquire(
+            &format!("{origin}/start"),
+            &credentials,
+            &limits(4096, false),
+        )
+        .await
+        .expect_err("a credential must not cross to another origin");
+    assert!(refused.contains("refused"), "got {refused:?}");
+    assert!(
+        refused.contains("credentials belong to"),
+        "the refusal must name the origin the credential belongs to: got {refused:?}"
+    );
+    assert!(
+        refused.contains(url_authority(&other)),
+        "the refusal must name the origin the redirect landed on: got {refused:?}"
+    );
+
+    // Non-vacuity on the other side: the same fetch WITHOUT credentials follows the
+    // cross-origin redirect, so the refusal above is the credential scope and not a
+    // cross-origin redirect refusal in general.
+    let anonymous = redirects(5);
+    let envelope = webfold::fetch::native::NativeFetcher::new()
+        .acquire(&format!("{origin}/start"), &anonymous, &limits(4096, false))
+        .await
+        .expect("a cross-origin redirect is fine when no credential is at stake");
+    assert_eq!(envelope.response.body, b"other-origin");
+    assert_eq!(envelope.hops.len(), 2, "both hops were requested");
+    assert!(
+        envelope.hops[1].credential_origin.is_none(),
+        "with no credential header there is no origin to scope"
+    );
+}
+
+/// The `host:port` of a fixture URL, so a test can name its origin.
+fn url_authority(url: &str) -> &str {
+    url.strip_prefix("http://")
+        .expect("a fixture URL over http")
+}
+
 /// The proxy route cannot check a redirect target per hop, so the envelope
 /// refuses it instead of silently taking a route with no per-hop guard.
 #[tokio::test]

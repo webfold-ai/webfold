@@ -711,6 +711,10 @@ fn fetch_json(args: &Value) -> Result<String, String> {
         timeout_ms: timeout.saturating_mul(1000),
         rate_limit_ms: 0,
         extra_headers: None,
+        // No credential headers are set on this route, so the origin that owns them is
+        // the requested URL's own; `caller_credential_origin` reads it from the fetch
+        // URL when this is `None`.
+        effective_url: None,
     };
     let started = std::time::Instant::now();
     let resp = run_fetch(async {
