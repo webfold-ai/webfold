@@ -263,7 +263,7 @@ def artifact(root, receipt):
     return data
 
 
-def review(capture, contracts):
+def review(capture, contracts, recapture_path=None):
     root = capture.parent
     manifest = json.loads(capture.read_text())
     require(manifest['schema'] == 1 and contracts['schema'] == 1, 'unsupported schema')
@@ -272,6 +272,12 @@ def review(capture, contracts):
     expected = {r['fixture']: r for r in contracts['cases']}
     require(len(expected) == len(cases) == 54, 'source/capture coverage must be 54')
     require({r['fixture'] for r in cases} == set(expected), 'source/capture fixture identity differs')
+    # Bound before scored: a drifted or foreign recapture refuses the run, not the verdict.
+    recapture = None
+    if recapture_path is not None:
+        require(recapture_path.is_file(), f'missing recapture report: {recapture_path}')
+        recapture = recapture_verdict(json.loads(recapture_path.read_text()),
+                                      sha(capture.read_bytes()), len(cases))
     rows = []
     for case in cases:
         contract = expected[case['fixture']]
@@ -299,9 +305,39 @@ def review(capture, contracts):
         outcomes['both_pass' if a and b else 'webfold_only_pass' if a else 'comparator_only_pass' if b else 'both_fail'] += 1
     return dict(schema=1, evidence_grade='tested', basis=contracts['basis'],
                 capture_sha256=sha(capture.read_bytes()), contracts_sha256=sha(json.dumps(contracts, sort_keys=True).encode()),
+                recapture=recapture,
                 scope='declared source checkpoints; not full-output precision, human annotation or service evaluation',
                 exploratory_tokens='source token multiset check added after initial output inspection; not a preregistered metric',
                 summary=summary, checkpoint_outcomes=outcomes, rows=rows)
+
+
+def recapture_verdict(report, capture_sha, cases):
+    """Bind a review verdict to an `audit_recapture.py` report for this capture.
+
+    The archived capture is a witness only for the source set it recorded. `audit_recapture.py`
+    re-earns it for the current tree by re-converting the frozen inputs and comparing the archived
+    output bytes; this refuses a review that is not backed by that comparison, and refuses it by
+    name when the comparison drifted.
+    """
+    require(isinstance(report, dict) and report.get('schema') == 1, 'unsupported recapture report schema')
+    require(report.get('arm') == 'webfold', 'recapture report is not for the webfold arm')
+    drifted = report.get('archived_bytes_drifted')
+    require(isinstance(drifted, list), 'recapture report has no archived_bytes_drifted list')
+    require(report.get('capture_sha256') == capture_sha,
+            f'recapture report binds capture {report.get("capture_sha256")!r}, not this --capture; '
+            're-run tools/corpus_review/audit_recapture.py')
+    require(report.get('cases') == cases, 'recapture report case count differs from the capture')
+    if drifted:
+        raise ValueError('archived_bytes_drifted: ' + ', '.join(
+            row['fixture'] if isinstance(row, dict) else str(row) for row in drifted))
+    require(report.get('archived_bytes_identical') == cases,
+            f'recapture verified {report.get("archived_bytes_identical")} of {cases} cases')
+    require(report.get('evidence_grade') == 'tested', 'recapture report is not grade tested')
+    return dict(capture=report.get('capture'), cases=report['cases'],
+                archived_bytes_identical=report['archived_bytes_identical'],
+                archived_bytes_drifted=drifted, stdout_relation=report.get('stdout_relation', {}).get('observed'),
+                binary_sha256=(report.get('binary') or {}).get('sha256'),
+                bounded_to='the capture, re-earned from the current sources')
 
 
 def controls():
@@ -350,6 +386,23 @@ def controls():
     # These checkpoints deliberately do not claim precision/duplication coverage.
     require(all(r['passed'] for r in evaluate(clean, 'https://fixture.test/', checks, 2)), 'clean restoration failed')
     print('PASS: thirteen structure/prose and three token faults rejected and clean restored')
+    # A review bound to a drifted or foreign recapture report must be refused before it is scored.
+    bound = dict(schema=1, arm='webfold', evidence_grade='tested', capture='corpus/final/manifest.json',
+                 capture_sha256='a' * 64, cases=2, archived_bytes_identical=2, archived_bytes_drifted=[])
+    require(recapture_verdict(bound, 'a' * 64, 2)['archived_bytes_drifted'] == [], 'clean recapture refused')
+    for name, fault in [('archived_bytes_drifted', dict(bound, archived_bytes_identical=1,
+                                                        archived_bytes_drifted=[dict(fixture='articles/x_001')])),
+                        ('foreign-capture', dict(bound, capture_sha256='b' * 64)),
+                        ('incomplete', dict(bound, archived_bytes_identical=1)),
+                        ('ungraded', dict(bound, evidence_grade='model')),
+                        ('wrong-arm', dict(bound, arm='html-extractor')),
+                        ('malformed', dict(bound, schema=2))]:
+        try:
+            recapture_verdict(fault, 'a' * 64, 2)
+        except ValueError as error:
+            print(f'PASS: {name} recapture fault rejected: {error}')
+        else:
+            raise ValueError(f'{name} recapture fault accepted')
 
 
 def main():
@@ -358,6 +411,9 @@ def main():
     parser.add_argument('--contracts', type=Path)
     parser.add_argument('--capture', type=Path)
     parser.add_argument('--report', type=Path)
+    parser.add_argument('--recapture', type=Path,
+                        help='audit_recapture.py report that binds this capture to the current sources; '
+                             'refuses the review when archived_bytes_drifted is non-empty')
     parser.add_argument('--controls', action='store_true')
     parser.add_argument('--require-webfold-pass', action='store_true')
     args = parser.parse_args()
@@ -370,11 +426,14 @@ def main():
             args.contracts.write_text(json.dumps(make_contracts(args.make_contracts), indent=2, ensure_ascii=False) + '\n')
         else:
             require(args.capture is not None and args.contracts is not None, '--capture and --contracts required')
-            report = review(args.capture, json.loads(args.contracts.read_text()))
+            report = review(args.capture, json.loads(args.contracts.read_text()), args.recapture)
             if args.report:
                 args.report.parent.mkdir(parents=True, exist_ok=True)
                 args.report.write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n')
-            print(json.dumps(dict(summary=report['summary'], checkpoint_outcomes=report['checkpoint_outcomes'])))
+            summary = dict(summary=report['summary'], checkpoint_outcomes=report['checkpoint_outcomes'])
+            if report['recapture'] is not None:
+                summary['recapture'] = report['recapture']
+            print(json.dumps(summary))
             if args.require_webfold_pass:
                 require(report['summary']['webfold']['perfect'] == 54, 'Webfold source checkpoints failed')
                 require(report['summary']['webfold']['token_complete'] == 54, 'Webfold exploratory source token check failed')
