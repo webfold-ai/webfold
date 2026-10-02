@@ -15,8 +15,17 @@ cargo fmt --all -- --check
 echo "PASS: Code formatting conforms to rustfmt."
 
 echo "=== [2/5] Linter Gate (cargo clippy -D warnings) ==="
-cargo clippy --workspace --all-targets --locked -- -D warnings
-echo "PASS: Zero clippy warnings across workspace."
+# `--all-features` is load-bearing, not decoration. `src/sandbox.rs` is
+# `#![cfg(feature = "sandbox")]` and `sandbox = ["dep:landlock"]` is not implied
+# by any other feature, so without this flag no gate in this repository ever
+# compiled it: the lane broke silently against landlock 0.4's three-variant
+# `RulesetStatus` while the default-feature gate stayed green. Every cargo lane
+# below is either `--all-features` (compile/lint here), `--no-default-features`
+# (the reduced lane in step 3), or a plain build; this is the only one that
+# reaches feature-gated code, so it carries the compile verdict for it.
+cargo check --workspace --all-targets --all-features --locked
+cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
+echo "PASS: Zero clippy warnings across workspace, all features compiled."
 
 echo "=== [3/5] Test Suite Gate (cargo test) ==="
 cargo test --workspace --locked

@@ -32,7 +32,13 @@ check:
   script:
     - rustup component add clippy rustfmt
     - cargo fmt --all -- --check
-    - cargo clippy --workspace --all-targets --locked -- -D warnings
+    # Mirrors tools/webfold/check.sh step 2, which this job does not call.
+    # `--all-features` is load-bearing: `src/sandbox.rs` is
+    # `#![cfg(feature = "sandbox")]` and nothing else implies `sandbox`, so
+    # without it no CI lane compiles that file at all. Keep these two lines in
+    # step with check.sh when either is edited.
+    - cargo check --workspace --all-targets --all-features --locked
+    - cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
     - cargo test --workspace --locked
     - ./tools/webfold/controls.sh
     # cross-compilation must keep working
