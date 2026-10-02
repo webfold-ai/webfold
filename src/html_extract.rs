@@ -6,6 +6,7 @@ mod booking;
 #[cfg(feature = "native")]
 mod cms;
 mod content;
+pub mod extraction_state;
 #[cfg(not(feature = "native"))]
 #[path = "html_extract/next_data_fallback.rs"]
 mod next_data_fallback;
@@ -689,6 +690,11 @@ fn scan_blocks_for_page(
     let n = b.len();
     let mut i = 0;
     let mut hydrations: Vec<HydrationPayload> = Vec::new();
+    // Bounded extraction state for this source: the explicit open/close stack and the depth
+    // bound. The containment stack in `Walk` still decides emission (a mismatched end tag is
+    // legal HTML); this one bounds nesting and records the refusals.
+    let mut bounds_state =
+        extraction_state::BoundedExtraction::new(extraction_state::ExtractionBounds::for_source(n));
     let mut w = Walk {
         blocks: Vec::new(),
         cur: String::new(),
@@ -744,10 +750,19 @@ fn scan_blocks_for_page(
             i = k + 1;
 
             if close {
+                // A refused close (nothing open, or a different tag innermost) is recorded, not
+                // acted on: `handle_close` keeps the tolerant emission behaviour.
+                let _ = bounds_state.close(tag, start - 1);
                 handle_close(&mut w, tag);
             } else {
                 // raw-text: skip script/style content verbatim
                 if eqi(tag, b"script") || eqi(tag, b"style") {
+                    // The bounded state follows raw-text elements too, so its depth accounting
+                    // matches `extraction_state::extract_traced`. Past the depth bound the scan
+                    // stops rather than continuing to grow output.
+                    if !self_close && bounds_state.open(tag, start - 1).is_err() {
+                        break;
+                    }
                     let end = if eqi(tag, b"script") {
                         b"</script" as &[u8]
                     } else {
@@ -848,8 +863,13 @@ fn scan_blocks_for_page(
                             }
                         }
                     }
+                    let _ = bounds_state.close(tag, end_pos);
                     i = end_pos;
                     continue;
+                }
+                // Nesting is bounded by a source-independent limit; past it the scan stops.
+                if !self_close && !is_void_tag(tag) && bounds_state.open(tag, start - 1).is_err() {
+                    break;
                 }
                 handle_open(
                     &mut w,
