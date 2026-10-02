@@ -20,7 +20,7 @@ def main():
     rows = []
     with tempfile.TemporaryDirectory(prefix='webfold-table-controls-') as directory:
         copy = Path(directory)
-        for name in ('Cargo.toml', 'Cargo.lock'):
+        for name in ('Cargo.toml', 'Cargo.lock', 'build.rs'):
             shutil.copy2(ROOT / name, copy / name)
         for name in ('src', 'proof', 'tests'):
             shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns('.lake', '__pycache__'))
