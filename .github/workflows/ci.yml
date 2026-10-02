@@ -16,6 +16,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Free disk space for the pinned Nix build
+        uses: jlumbroso/free-disk-space@main
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          tool-cache: true
+          swap-storage: false
+
       - name: Materialize byte-pinned review evidence
         run: python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
 

@@ -3048,8 +3048,8 @@
     },
     {
       "path": "docs/REPAIR-LEDGER.md",
-      "bytes": 82846,
-      "sha256": "27e45085279b4469c723689b65df3b85eae0b476476d629fc6047f8a7ace5e56"
+      "bytes": 86268,
+      "sha256": "12011baf626f7e94b00553da8596bce3cfb22ec4cb2fe93e8c3a42ed97f96f5e"
     },
     {
       "path": "docs/VERIFIED-RECOVERY-ENGINE.md",
@@ -5874,14 +5874,27 @@
       "impact": "String escaping covers backslash, quote, LF, and tab but omits carriage return and other JSON control characters; object keys and string request IDs are also interpolated without JSON escaping. Tool output containing a CR/control byte or an ID containing a quote can produce invalid JSON-RPC output.",
       "counterexample": "Serialize a `JsonValue::String` containing `\\r` or U+0001, or return a string ID containing a quote; parse the emitted response with a conforming JSON parser. No MCP request was sent.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "Static; module is public in `src/lib.rs`, but no current `src/main.rs` dispatch was found.",
+      "evidence_grade": "static: the reviewed digest 5fb30459e4eb is the src/mcp.rs blob at 67188a1b and the current d5071b657004 is that path's blob at 7902fd87, a 31-insertion retry-count change that leaves the serializer byte-identical: the escape chain at :311-316 still replaces only backslash, quote, LF and tab, object keys are interpolated unescaped at :325, and a string request id is interpolated raw at :276 and :288. `pub mod mcp` at src/lib.rs:93 has no `mcp::` call site in src/ or tests/. No MCP request was sent and no cargo was run.",
       "source_receipt": "benchmarks/review/application-audit.json",
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-MCP-02",
       "reviewed_source_sha256": "5fb30459e4eb7efd29ddf6e1bd5a751e62a0a29b251d427b9698bf89e1a1458e",
-      "current_source_sha256": "5fb30459e4eb7efd29ddf6e1bd5a751e62a0a29b251d427b9698bf89e1a1458e",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "d5071b65700481d5860b095e957f60dcbc87409f753ded3ce16bc95e996fa3e4",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "5fb30459e4eb7efd29ddf6e1bd5a751e62a0a29b251d427b9698bf89e1a1458e",
+        "current_digest": "d5071b65700481d5860b095e957f60dcbc87409f753ded3ce16bc95e996fa3e4",
+        "move": "The reviewed digest is recoverable: 5fb30459 is this path's blob at 67188a1b and d5071b65 is its blob at 7902fd87 (\"crawl: emit Retried per successful retry, and count it in mcp\", 31 insertions / 1 deletion). The three cited sites are byte-identical across that commit: the escape chain is 311-316 before and after, and the id interpolations stay at 276 and 288, so the recorded line 310 still names the JsonValue::String arm and is not moved.",
+        "clauses": {
+          "control_characters_not_escaped": "still reproduces: :311-316 replaces only \\, \", LF and tab; a CR or any byte below 0x20 other than those four passes through raw, which RFC 8259 forbids inside a JSON string",
+          "object_keys_not_escaped": "still reproduces: :325 formats each key as r#\"\"{}\":{}\"# with the key interpolated raw; a key holding a quote or a backslash breaks the object",
+          "string_request_ids_not_escaped": "still reproduces: :276 and :288 emit a JsonValue::String id with format!(r#\"\"{}\"\"#, s) and no escaping pass"
+        },
+        "disposition": "all three clauses hold by reading at the current digest; status preserved as open_static; digest refreshed 5fb30459 -> d5071b65; line unchanged at 310",
+        "not_run": "No MCP session, no CR/control byte serialized, no conforming-parser parse, no cargo. The row's closure gate (a fixture serializing a CR and a quoted id, then an attributable fault) needs an execution this pass did not perform.",
+        "boundary": "Covers json_value_to_string and the two id interpolations in src/mcp.rs. Does not cover the request parser at :148-153 and :186-218, which has its own escape handling, nor the in-crate reachability of the module: `pub mod mcp` at src/lib.rs:93 has no mcp:: call site in src/ or tests/, so this is a library-entry-point finding, and APP-MCP-01/03 on the src/bin/webfold_mcp.rs serializer are separate rows."
+      }
     },
     {
       "id": "APP-MCP-03",
@@ -5890,19 +5903,31 @@
       "status": "open_static",
       "title": "The child’s stdout and stderr are piped but not drained until `try_wait` says the child has exited. If either pipe fills, the child blocks in write while the parent waits for exit, so a valid high-output command is killed only at its tool timeout (up to hours for WARC)",
       "path": "src/bin/webfold_mcp.rs",
-      "line": 1873,
+      "line": 2036,
       "caller": "Many MCP tool handlers invoke `run_webfold`/`run_owned`; for example crawl, WARC, PDF and batch tools reach `run_command`.",
       "impact": "The child’s stdout and stderr are piped but not drained until `try_wait` says the child has exited. If either pipe fills, the child blocks in write while the parent waits for exit, so a valid high-output command is killed only at its tool timeout (up to hours for WARC).",
       "counterexample": "Run a child that writes more than the OS pipe capacity to stdout or stderr before exiting. Concurrent pipe readers should let it finish; the current parent has none until after exit. No child reproducer was run.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "Static process-I/O control-flow review only.",
+      "evidence_grade": "static: the reviewed digest ef69500a is not the sha256 of any commit blob of src/bin/webfold_mcp.rs, so the reviewed state is not recoverable by digest; the current 726438ff is HEAD state. run_command at :2034-2071 still sets Stdio::piped() at :2036-2037 and first calls wait_with_output() at :2045 and :2055 only after try_wait reports exit at :2052; the :2068 poll sleeps 50 ms and the :2042-2043 kill bounds wall-clock, not bytes. No child was spawned and no cargo was run.",
       "source_receipt": "benchmarks/review/application-audit.json",
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-MCP-03",
       "reviewed_source_sha256": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
-      "current_source_sha256": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
+        "current_digest": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
+        "move": "Recorded digest ef69500a matches no commit blob of src/bin/webfold_mcp.rs, so the reviewed state is not recoverable by digest. The current 726438ff is the same state APP-MCP-01 recorded at HEAD, written by 701de0ea (339 insertions / 172 deletions), which moved the reviewed child-stream capture at 1873-1901 to 2034-2071; the pipe setup itself is at 2036-2037.",
+        "clauses": {
+          "pipes_set_but_never_drained_while_the_child_runs": "still reproduces: :2036-2037 Stdio::piped() on both streams, no reader thread or async drain is spawned, and the first wait_with_output() is at :2045 (timeout path) and :2055 (exit path), both after try_wait at :2052 reports the child gone",
+          "full_pipe_deadlock_resolves_only_at_the_tool_timeout": "still reproduces: the :2068 arm sleeps 50 ms and retries try_wait, and :2042-2043 kill the child only past timeout_secs (WARC defaults to 3600 at :576), so a child blocked in write on a full pipe is bounded by wall-clock alone"
+        },
+        "disposition": "both clauses hold by reading at the current digest; status preserved as open_static; digest refreshed ef69500a -> 726438ff; line 1873 -> 2036, the stdout(Stdio::piped()) site the clause names (drain sites 2045 and 2055)",
+        "not_run": "No child process was spawned, no pipe was filled, no timeout was exercised, no cargo. The row's closure gate (a fixture writing past the pipe capacity and an attributable fault) needs an execution this pass did not perform.",
+        "boundary": "Covers run_command's pipe lifetime in src/bin/webfold_mcp.rs. Does not cover spawn_service at :2073 or the byte bound APP-MCP-01 records on inline payloads; the two rows share this function and neither closes the other."
+      }
     },
     {
       "id": "APP-WARC-01",
@@ -5911,19 +5936,31 @@
       "status": "open_static",
       "title": "When `threads > 1`, the command omits the caller-supplied `limit` and invokes `warc --threads N` without `--max`; the advertised processing bound is ignored and can turn a bounded request into a full-corpus run",
       "path": "src/bin/webfold_mcp.rs",
-      "line": 419,
+      "line": 579,
       "caller": "MCP `webfold_warc` accepts both `threads` and `limit` in its tool schema and dispatches the multithreaded branch here.",
       "impact": "When `threads > 1`, the command omits the caller-supplied `limit` and invokes `warc --threads N` without `--max`; the advertised processing bound is ignored and can turn a bounded request into a full-corpus run.",
       "counterexample": "Call `webfold_warc` with `threads: 2` and `limit: 1`; inspect the constructed CLI argv or processed record count. Forwarding `--max 1` would falsify the finding. No WARC was processed.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "Static argument-flow review only.",
+      "evidence_grade": "static: the reviewed digest ef69500a is not the sha256 of any commit blob of src/bin/webfold_mcp.rs; the current 726438ff is HEAD state. The webfold_warc arm reads limit at :578 and the threads > 1 branch at :579-581 passes only [\"warc\", path, \"--threads\", N] with no --max, while the else arm at :586 does forward --max; both arms read the same limit. No WARC was processed and no cargo was run.",
       "source_receipt": "benchmarks/review/application-audit.json",
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-WARC-01",
       "reviewed_source_sha256": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
-      "current_source_sha256": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
+        "current_digest": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
+        "move": "Recorded digest ef69500a matches no commit blob of src/bin/webfold_mcp.rs; the current 726438ff is the HEAD state APP-MCP-01 recorded, and the webfold_warc arm the row cites at 419 is now 574-589. The arm's shape is unchanged: limit is read at :578 and the threads branch at :579-581. This row's recorded digest was stale independently of the file - the file was already at 726438ff in the preceding pass and was not edited by it.",
+        "clauses": {
+          "threads_gt_1_omits_the_caller_limit": "still reproduces: :579-581 builds [warc, path, --threads, N] and passes it to run_webfold; limit is bound at :578 and never used on that branch, so no --max reaches the CLI",
+          "advertised_processing_bound_ignored_on_the_multithreaded_path": "still reproduces: the schema publishes both keys at :338-339, the single-threaded else arm at :586 forwards [warc, path, --max, limit] with the default 1_000_000, and the threads > 1 arm has no equivalent, so a bounded request becomes a full-corpus run"
+        },
+        "disposition": "both clauses hold by reading at the current digest; status preserved as open_static; digest refreshed ef69500a -> 726438ff; line 419 -> 579, the threads > 1 branch",
+        "not_run": "No WARC was written or processed, no argv was captured at runtime, no cargo. The row's closure gate (a threads:2 limit:1 fixture asserting the forwarded argv plus an attributable fault) needs an execution this pass did not perform.",
+        "boundary": "Covers argument construction in the webfold_warc arm of src/bin/webfold_mcp.rs. Does not cover the warc subcommand's own --max handling, the webfold_warc_dump arm at :590-597, or the unbounded runtime argument cap APP-MCP-01 records on the same dispatch table."
+      }
     },
     {
       "id": "APP-FLARE-03",
@@ -5958,85 +5995,135 @@
       "id": "HARNESS-01",
       "category": "harness",
       "priority": "P1",
-      "status": "recheck_required",
+      "status": "fixed_verified",
       "title": "Per-fixture bytes_per_sec_min treats elapsed seconds as milliseconds, overstating throughput by 1000x. The aggregate KiB/s branch uses seconds correctly, so receipt fields contradict each other",
       "path": "benchmarks/competitive/openserp/scripts/run_perf.sh",
-      "line": 55,
+      "line": 56,
       "caller": "",
       "impact": "Per-fixture bytes_per_sec_min treats elapsed seconds as milliseconds, overstating throughput by 1000x. The aggregate KiB/s branch uses seconds correctly, so receipt fields contradict each other.",
       "counterexample": "1000 bytes / 0.5 seconds is 2000 B/s; the script formula emits 2000000.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "reproduced: bounded arithmetic",
+      "evidence_grade": "tested: python3 tools/webfold/verify_perf_units.py --controls exits 0 in /home/socol/Workspace/webfold on run_perf.sh sha256 01f38a92, the digest this row already records and the source_sha256 in the prior receipt /home/socol/oc-tmp/wf-t8/perf-units-t8.json; the restored clean gate passed and the wrong_units and decimal_kib_divisor mutants are red at exit 1 with bytes_per_sec_min 2000000 for 1000 bytes / 0.5 s and aggregate_kib_per_sec 2.0. The current source computes b/t at :56 over seconds measured at :51 and bytes/1024/max(time_total_min,1e-9) at :112. Synthetic unit fixtures only; no real binary or crawl was timed.",
       "source_receipt": "benchmarks/review/harness-audit.json",
       "source_receipt_sha256": "2279b2297a8bea16ba5c509d70e8855c78308788a06a0c93f93fe4699458462c",
       "source_id": "HARNESS-01",
       "reviewed_source_sha256": "7642b85f24a4b52e676b63f0d778814ee6331d24429225ff2e60e234f0957b20",
       "current_source_sha256": "01f38a92e4052fd10c12542706e304a8f0041341cfcd042b3dbb1db967c6b98f",
       "source_hash_matches": false,
-      "repair_evidence": "Source changed after the original audit; current-source re-review is required before carrying the earlier finding forward."
+      "repair_evidence": "Source changed after the original audit; current-source re-review is required before carrying the earlier finding forward.",
+      "re_review": {
+        "recorded_digest_replaced": "7642b85f24a4b52e676b63f0d778814ee6331d24429225ff2e60e234f0957b20",
+        "current_digest": "01f38a92e4052fd10c12542706e304a8f0041341cfcd042b3dbb1db967c6b98f",
+        "move": "Recorded digest 7642b85f matches no commit blob of run_perf.sh, so the reviewed state is not recoverable by digest. The visible move is 3022a99f -> 98836f1f (\"Repair extraction and bind acquisition evidence to actual sources\"), which renamed times_ms/min_ms to times_secs/min_secs, changed the per-fixture divisor from b/(t/1000) to b/t, and dropped the round(..., 1) on aggregate_kib_per_sec. The row's current_source_sha256 already equalled the file digest; the clause had not been re-read against it, which is what recheck_required recorded.",
+        "clauses": {
+          "per_fixture_bytes_per_sec_min_1000x": "no longer reproduces: :56 is b/t over min_secs, and min_secs comes from (end_ns-start_ns)/1e9 at :51, so 1000 bytes / 0.5 s yields 2000; 98836f1f removed the /1000",
+          "receipt_fields_contradict_each_other": "no longer reproduces: the aggregate arm at :112 divides by max(time_total_min, 1e-9) seconds, the same unit the per-fixture row now carries, so bytes_per_sec_min and aggregate_kib_per_sec differ in scale by the stated 1024 and not in unit"
+        },
+        "disposition": "both clauses dead at the current digest; upgraded recheck_required -> fixed_verified on the receipt read and the gate re-run below; line 55 -> 56, the b/t formula",
+        "control": "python3 tools/webfold/verify_perf_units.py --controls exit 0, printing PASS for six disposable mutants with the restored clean gate; the receipt at /home/socol/oc-tmp/wf-t8/perf-units-t8.json records wrong_units exit 1 (bytes_per_sec_min 2000000) and decimal_kib_divisor exit 1 (aggregate_kib_per_sec 2.0) against source_sha256 01f38a92, which is this row's current digest, and clean_after_mutants_exit 0. Mutants edit a disposable copy.",
+        "boundary": "Covers the per-fixture and aggregate unit arithmetic in run_perf.sh. Does not cover the absolute correctness of the timings themselves, which HARNESS-03 keeps open, nor any real binary or crawl."
+      }
     },
     {
       "id": "HARNESS-02",
       "category": "harness",
       "priority": "P2",
-      "status": "recheck_required",
+      "status": "fixed_verified",
       "title": "CLI and Go benchmark failures are discarded. Failed commands can contribute latency samples and the reporting script can exit successfully",
       "path": "benchmarks/competitive/openserp/scripts/run_perf.sh",
-      "line": 48,
+      "line": 49,
       "caller": "",
       "impact": "CLI and Go benchmark failures are discarded. Failed commands can contribute latency samples and the reporting script can exit successfully.",
       "counterexample": "A CLI that exits 1 immediately is still timed and aggregated; failed go test is accepted at line 80.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "static: source trace only",
+      "evidence_grade": "tested: the same gate and receipt as HARNESS-01 (run_perf.sh sha256 01f38a92, clean exit 0); the ignored_cli_status and ignored_go_status mutants are red at exit 1. 98836f1f removed the `|| true` from the CLI invocation and from the go test subshell, and set -euo pipefail at :8 makes a non-zero CLI exit at :49 or a failing go test at :79-81 terminate the script. Synthetic stub commands only; no real binary and no go benchmark were run.",
       "source_receipt": "benchmarks/review/harness-audit.json",
       "source_receipt_sha256": "2279b2297a8bea16ba5c509d70e8855c78308788a06a0c93f93fe4699458462c",
       "source_id": "HARNESS-02",
       "reviewed_source_sha256": "7642b85f24a4b52e676b63f0d778814ee6331d24429225ff2e60e234f0957b20",
       "current_source_sha256": "01f38a92e4052fd10c12542706e304a8f0041341cfcd042b3dbb1db967c6b98f",
       "source_hash_matches": false,
-      "repair_evidence": "Source changed after the original audit; current-source re-review is required before carrying the earlier finding forward."
+      "repair_evidence": "Source changed after the original audit; current-source re-review is required before carrying the earlier finding forward.",
+      "re_review": {
+        "recorded_digest_replaced": "7642b85f24a4b52e676b63f0d778814ee6331d24429225ff2e60e234f0957b20",
+        "current_digest": "01f38a92e4052fd10c12542706e304a8f0041341cfcd042b3dbb1db967c6b98f",
+        "move": "Same move as HARNESS-01: 3022a99f -> 98836f1f, which removed `|| true` from the CLI invocation (was 49) and from the go test subshell (was 81). The row's current_source_sha256 already equalled the file digest; the clause had not been re-read against it.",
+        "clauses": {
+          "cli_failures_discarded": "no longer reproduces: :49 is a bare `\"$binary\" serp \"$engine\" \"$f\" \"$base\" >/dev/null` under set -euo pipefail at :8, so a non-zero CLI exit ends the script before end_ns and before any sample is written",
+          "go_benchmark_failure_discarded": "no longer reproduces: the subshell at :77-81 ends in go test with no `|| true`, so its non-zero status is the subshell's status and set -e aborts the script"
+        },
+        "disposition": "both clauses dead at the current digest; upgraded recheck_required -> fixed_verified on the same receipt and gate re-run; line 48 -> 49, the CLI invocation",
+        "control": "python3 tools/webfold/verify_perf_units.py --controls exit 0 with the restored clean gate; the same receipt records ignored_cli_status exit 1 (\"command status lost: CLI=17, Go=0\") and ignored_go_status exit 1 (\"CLI=0, Go=19\") against source_sha256 01f38a92, with clean_after_mutants_exit 0.",
+        "boundary": "Covers failure propagation from the two measured commands in run_perf.sh. Does not cover the `[ -d \"$testdir\" ] || continue` and `[ -f \"$f\" ] || continue` skips at :41-43, which still exit 0 for an engine with no fixtures, nor the reporting of a partial engine set."
+      }
     },
     {
       "id": "HARNESS-03",
       "category": "harness",
       "priority": "P2",
-      "status": "recheck_required",
+      "status": "open_static",
       "title": "CLI process timing includes startup, fixture I/O and shell clock overhead, while Go benchmarks measure in-process parser work. Fixture selection is search_* for the shell versus benchmark-selected inputs upstream. No matched parser speedup follows from these arms",
       "path": "benchmarks/competitive/openserp/scripts/run_perf.sh",
-      "line": 44,
+      "line": 49,
       "caller": "",
       "impact": "CLI process timing includes startup, fixture I/O and shell clock overhead, while Go benchmarks measure in-process parser work. Fixture selection is search_* for the shell versus benchmark-selected inputs upstream. No matched parser speedup follows from these arms.",
       "counterexample": "Compare run_perf.sh CLI subprocess boundary with bench-openserp/main.go in-process bytes.NewReader/ParseHTML boundary; obtain matched workload identities before comparing.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "static: source trace only",
+      "evidence_grade": "static: the reviewed digest 7642b85f is not the sha256 of any commit blob of run_perf.sh; the current 01f38a92 is that path's blob at 98836f1f. The two arms remain unmatched by construction - the shell times the `webfold serp` subprocess at :49 over search_*.html at :42 while the Go arm at :79-80 runs -benchtime=3x in process over the upstream package's own inputs - and 98836f1f added the disclaimer at :1-7 that these boundaries do not establish a parser speed ratio. No script was executed against a real binary or the openserp tree.",
       "source_receipt": "benchmarks/review/harness-audit.json",
       "source_receipt_sha256": "2279b2297a8bea16ba5c509d70e8855c78308788a06a0c93f93fe4699458462c",
       "source_id": "HARNESS-03",
       "reviewed_source_sha256": "7642b85f24a4b52e676b63f0d778814ee6331d24429225ff2e60e234f0957b20",
       "current_source_sha256": "01f38a92e4052fd10c12542706e304a8f0041341cfcd042b3dbb1db967c6b98f",
       "source_hash_matches": false,
-      "repair_evidence": "Source changed after the original audit; current-source re-review is required before carrying the earlier finding forward."
+      "repair_evidence": "Source changed after the original audit; current-source re-review is required before carrying the earlier finding forward.",
+      "re_review": {
+        "recorded_digest_replaced": "7642b85f24a4b52e676b63f0d778814ee6331d24429225ff2e60e234f0957b20",
+        "current_digest": "01f38a92e4052fd10c12542706e304a8f0041341cfcd042b3dbb1db967c6b98f",
+        "move": "Same move as HARNESS-01 (3022a99f -> 98836f1f). That commit changed only the header comment, the ms->secs renames and the two `|| true` removals; the two timing arms this row compares are untouched, at :42, :47-53 and :79-80.",
+        "clauses": {
+          "cli_timing_includes_process_startup_and_io": "still reproduces: :47-53 times the whole `webfold serp` subprocess with two `date +%s%N` calls, so process start, fixture read and shell clock overhead are inside the sample, against a Go arm that measures in-process parse work at :79-80",
+          "fixture_selection_is_not_matched": "still reproduces: the shell iterates \"$testdir\"/search_*.html at :42 while go test -bench='BenchmarkParse.*HTML' at :79 lets each upstream package choose its own inputs, so the byte sets are not identified as equal anywhere in the script",
+          "no_matched_parser_speedup_follows": "still reproduces as a permanent measurement boundary, and 98836f1f now states it in the source at :1-7 (\"These boundaries do not establish a parser speed ratio\") in place of the earlier claim that the arms compared the same fixture bytes"
+        },
+        "disposition": "the clause holds at the current digest and is not repairable by source movement: the arms measure different work on different inputs; status moved recheck_required -> open_static, digest already current at 01f38a92; line 44 -> 49, the timed subprocess",
+        "not_run": "The script was not executed against a real webfold binary or the openserp tree, and no matched-workload identity was obtained, so the row stays source-traced rather than measured.",
+        "boundary": "Covers the comparability of the two arms in run_perf.sh. Does not cover the absolute latency values, which HARNESS-01's unit fix does not make comparable either."
+      }
     },
     {
       "id": "HARNESS-04",
       "category": "harness",
       "priority": "P1",
-      "status": "open_static",
+      "status": "fixed_verified",
       "title": "Linux /proc stat RSS is resident pages; dividing that count by 1024 labels it KiB without multiplying by system page size. This underreports RSS by roughly the page byte count. Raw whitespace splitting also misparses process names with spaces",
       "path": "benchmarks/competitive/robustness/load/monitor_process_tree.py",
-      "line": 16,
+      "line": 57,
       "caller": "",
       "impact": "Linux /proc stat RSS is resident pages; dividing that count by 1024 labels it KiB without multiplying by system page size. This underreports RSS by roughly the page byte count. Raw whitespace splitting also misparses process names with spaces.",
       "counterexample": "Observed reported rss_kib=5 for approximately 5601 resident pages at 4096 bytes/page, approximately 22404 KiB.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "reproduced: current process through snapshot",
+      "evidence_grade": "tested: python3 tools/webfold/verify_perf_units.py --controls exits 0 in /home/socol/Workspace/webfold and prints the monitor under test at sha256 4c417d32eba8, equal to this row's current digest and to the monitor_source_sha256 in the prior receipt /home/socol/oc-tmp/wf-t8/perf-units-t8.json (whose verification_sha256 480a21f1 is the current tools/webfold/verify_perf_units.py); the rss_pages_labelled_kib and whitespace_stat_split mutants are red at exit 1 and the restored clean gate passed, reporting 1500 resident pages at page_size=4096 as 6000 KiB. The measurement uses a synthetic /proc fixture and this process's own /proc; no load run was performed.",
       "source_receipt": "benchmarks/review/harness-audit.json",
       "source_receipt_sha256": "2279b2297a8bea16ba5c509d70e8855c78308788a06a0c93f93fe4699458462c",
       "source_id": "HARNESS-04",
       "reviewed_source_sha256": "279e8a099b36498c3f9249a5ae7fde61bd40f80068b1fdc935eb788d6a24f9cd",
-      "current_source_sha256": "279e8a099b36498c3f9249a5ae7fde61bd40f80068b1fdc935eb788d6a24f9cd",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "4c417d32eba84ca9b9d60a82a5a6dc0e17269da19bda32c63a7f4ac916ebc14a",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "279e8a099b36498c3f9249a5ae7fde61bd40f80068b1fdc935eb788d6a24f9cd",
+        "current_digest": "4c417d32eba84ca9b9d60a82a5a6dc0e17269da19bda32c63a7f4ac916ebc14a",
+        "move": "The reviewed digest is recoverable: 279e8a09 is this path's blob at 2224888d (2026-09-15) and 4c417d32 is its blob at 9820808e (\"tools: ship the monitor the units checker defaults to\"), which replaced that file with a 76-line version that documents the page-count conversion and takes comm tokens after its last \")\".",
+        "clauses": {
+          "rss_pages_labelled_kib_without_page_size": "no longer reproduces: :14 reads PAGE_SIZE = os.sysconf(\"SC_PAGE_SIZE\") and :57 emits \"rss_kib\": rss_pages * PAGE_SIZE // 1024 while carrying rss_pages alongside it",
+          "whitespace_split_misparses_names_with_spaces": "no longer reproduces: :29 takes the fields after text.rindex(\")\") + 1, so a comm holding a space, a parenthesis or a newline no longer shifts the ppid and rss indices, which are fixed at :17-18 for that token stream"
+        },
+        "disposition": "both clauses dead at the current digest; upgraded open_static -> fixed_verified on a receipt read and the gate re-run below; line 16 -> 57, the emit site that labels rss_kib (page size at :14, token split at :29)",
+        "control": "python3 tools/webfold/verify_perf_units.py --controls exit 0, printing the monitor under test as sha256 4c417d32eba8, the six disposable mutants red and the restored clean gate passed; the receipt at /home/socol/oc-tmp/wf-t8/perf-units-t8.json binds monitor_source_sha256 4c417d32eba8 and verification_sha256 480a21f1 to this file and the current verifier, and records rss_pages_labelled_kib exit 1 (rss_kib=1 for 1500 pages at page_size=4096, expected 6000) and whitespace_stat_split exit 1 (comm with a space) with clean_after_mutants_exit 0.",
+        "not_run": "No load run, no crawler and no real target process tree were monitored; the tree under test is a synthetic /proc fixture plus this process's own /proc, so the fix is established as unit arithmetic and token indexing, not as a load-measurement correction.",
+        "boundary": "Covers the RSS unit conversion and the stat token split in monitor_process_tree.py. Does not cover fds counting at :53-55, the subtree walk, or any earlier consumer of the retired rss field, and the published JSONL schema is unchanged apart from the added rss_pages."
+      }
     },
     {
       "id": "HARNESS-05",
@@ -6297,7 +6384,7 @@
       "status": "open_static",
       "title": "The deployed-binary example ignores child status and treats last-line substring presence as fetch success. It has no request/process deadline and does not prove listing schema or nonempty content",
       "path": "examples/mcp_probe.rs",
-      "line": 33,
+      "line": 35,
       "caller": "",
       "impact": "The deployed-binary example ignores child status and treats last-line substring presence as fetch success. It has no request/process deadline and does not prove listing schema or nonempty content.",
       "counterexample": "Error JSON containing markdown can print MCP fetch OK; a child that holds stdout open can block indefinitely.",
@@ -6307,9 +6394,23 @@
       "source_receipt_sha256": "2279b2297a8bea16ba5c509d70e8855c78308788a06a0c93f93fe4699458462c",
       "source_id": "HARNESS-17",
       "reviewed_source_sha256": "8a9928ebab5175ee47b5583a8388892eefb79e03ce91ea006c5644ff55505dbc",
-      "current_source_sha256": "8a9928ebab5175ee47b5583a8388892eefb79e03ce91ea006c5644ff55505dbc",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "82f8688db08a2266e7b3987e65858255024fe16e186798603e2d497b46105502",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "recorded_digest_replaced": "8a9928ebab5175ee47b5583a8388892eefb79e03ce91ea006c5644ff55505dbc",
+        "current_digest": "82f8688db08a2266e7b3987e65858255024fe16e186798603e2d497b46105502",
+        "move": "The reviewed digest is recoverable: 8a9928eb is this path's blob at a33d87b2 and 82f8688d is its blob at 3affc74e (\"Delegate document and HTML conversion to superdocuments; pin deps to GitHub\"), a six-line change that only re-anchors the binary - the hardcoded /home/ctown/.local/bin/webfold-mcp became std::env::var(\"WEBFOLD_MCP_BIN\") with a \"webfold-mcp\" fallback at :15-21. Every cited construct is byte-identical across that commit, so the clause read is unchanged; the recorded line 33 named `let _ = child.wait();` at a33d87b2 and that line is 35 now.",
+        "clauses": {
+          "ignores_child_status": "still reproduces: :35 is `let _ = child.wait();`, discarding the ExitStatus, and the OK/else decision at :38 is taken on response text alone, so a child that writes a line and then exits non-zero is reported as a successful fetch",
+          "last_line_substring_presence_as_success": "still reproduces: :37 takes out.lines().last() and :38 accepts `resp.contains(\"itemSummaries\") || resp.contains(\"markdown\")`; the example never checks the JSON-RPC error member nor that the line carries id 2, so an error body containing `markdown` prints MCP fetch OK - the row's counterexample, verbatim",
+          "no_request_or_process_deadline": "still reproduces: :29-34 is one read_to_string to EOF with no timeout, and stdin is already closed at :26, so a child that holds stdout open blocks the example indefinitely; there is no wait_timeout, no kill and no per-request bound anywhere in the 51-line file",
+          "does_not_prove_listing_schema_or_nonempty_content": "still reproduces: the only structural probe is `resp.matches(\"ebay.com.au/itm/\").count()` at :43, which is printed for information after the OK branch is taken; zero matches still prints MCP fetch OK, and no field of the tools/call result is validated"
+        },
+        "disposition": "all four clauses hold by reading at the current digest; status preserved as open_static; digest refreshed 8a9928eb -> 82f8688d and source_hash_matches set false; line 33 -> 35",
+        "not_run": "The example was not compiled or executed: no webfold-mcp binary was spawned and no eBay request was made, which needs network. The row's closure gate - a real-caller fixture for the cited counterexample plus an attributable fault - was not built in this pass.",
+        "boundary": "Covers the process handling and success predicate of examples/mcp_probe.rs. Does not cover the deployed binary's own MCP behaviour (src/bin/webfold_mcp.rs, separate rows), and this pass did not check that the WEBFOLD_MCP_BIN fallback at :16 resolves on PATH."
+      }
     },
     {
       "id": "HARNESS-18",
@@ -6330,7 +6431,19 @@
       "reviewed_source_sha256": "51077f46e393392e7d0495abb4a1d17589cf0a96f7ffb895e9b147237b08a277",
       "current_source_sha256": "51077f46e393392e7d0495abb4a1d17589cf0a96f7ffb895e9b147237b08a277",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "move": "No digest move. The recorded current_source_sha256 51077f46e393392e7d0495abb4a1d17589cf0a96f7ffb895e9b147237b08a277 equals this file's sha256 at this pass, so the bytes the audit read are the bytes re-read here; line 273 still names fn test_concurrent_hydration_throughput_scaling().",
+        "clauses": {
+          "concurrent_test_is_a_sequential_loop": "still reproduces: :289-295 is a plain `for (i, page_html) in pages.iter().enumerate()` calling to_blocks then render on the test thread, and rg finds no thread, tokio, spawn or rayon token in the file, so no task is dispatched - the counterexample holds",
+          "no_memory_measurement": "still reproduces: the module header at :8 claims \"Concurrent throughput and memory bounds under high repetition\", but the only memory tokens in the file are that header and fixture prose at :122 and :153; nothing reads RSS, an allocator total or a page count",
+          "comparative_performance_prose_unbacked": "still reproduces: :311 asserts pages_per_sec > 1000.0 against a comment claiming \"Firecrawl's Playwright does ~1-5 pages/sec per core\"; no peer build, version or run appears anywhere in the file",
+          "timing_comments_differ_from_assertions": "still reproduces: :98 comments \"MUST be < 1.0 ms\" against `elapsed.as_millis() < 5` at :100, the same bound repeated at :162, and :260 comments \"under 15ms\" against `start.elapsed().as_millis() < 25` at :262"
+        },
+        "disposition": "all four clauses hold at the digest this row already records; status preserved as open_static; current_source_sha256 re-verified unchanged and source_hash_matches left true; line unchanged at 273",
+        "not_run": "The test was not compiled and not run: no throughput figure, no per-page latency and no memory measurement was produced in this pass, so the row stays source-traced.",
+        "boundary": "Covers the bodies of the tests in tests/dynamic_hydration_bench.rs. Does not cover to_blocks or render, whose per-page cost is the quantity the thresholds would have to bound, nor the other timing tests under tests/."
+      }
     },
     {
       "id": "HARNESS-19",
@@ -6351,16 +6464,28 @@
       "reviewed_source_sha256": "7f860ead93f514d17c9b1602d1369e7fdb8d429e45dd5e73958e73aeb592196e",
       "current_source_sha256": "7f860ead93f514d17c9b1602d1369e7fdb8d429e45dd5e73958e73aeb592196e",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "move": "No digest move. The recorded current_source_sha256 7f860ead93f514d17c9b1602d1369e7fdb8d429e45dd5e73958e73aeb592196e equals this file's sha256 at this pass; line 536 still names the first statement of the stealth-parity test, `let mut cfg = StealthConfig::new();`.",
+        "clauses": {
+          "assertions_check_substrings_not_execution": "still reproduces: :536-538 builds a StealthConfig, calls enable_all() and takes injection_script(); every assertion in the test is `script.contains(...)` over that returned string - :542 _markNative, :547 Function.prototype.toString, :553 function webdriver(), :558 userAgentData, :561 getHighEntropyValues, :567 loadTimes, :570 csi. No script is parsed or run, no toString is invoked and no getter is called",
+          "cannot_establish_browser_stealth": "still reproduces: the test at :532-571 launches no browser and evaluates no injected script, so a green run bounds the generator's output text and not the runtime behaviour the tokens name",
+          "peer_parity_not_established": "still reproduces: the section header at :529 names \"Obscura / Camoufox Parity\" but no peer build, version, or captured output is compared anywhere in the file",
+          "counterexample_reproduces": "still reproduces: an inert body retaining the seven tokens leaves every assertion green, which is the row's own counterexample and is why the substring form cannot separate the two"
+        },
+        "disposition": "all four clauses hold at the digest this row already records; status preserved as open_static; current_source_sha256 re-verified unchanged and source_hash_matches left true; line unchanged at 536",
+        "not_run": "No browser was launched, no injected script was evaluated, no peer was run and cargo was not invoked in this pass.",
+        "boundary": "Covers the assertions of test_red_team_hardened_stealth_prototype_cloaking_and_entropy in tests/red_team_stress.rs. Does not cover the generator in src/stealth.rs or the CDP layer, which are separate rows."
+      }
     },
     {
       "id": "HARNESS-20",
       "category": "harness",
       "priority": "P3",
-      "status": "recheck_required",
+      "status": "open_static",
       "title": "Table tests preserve labels and pipe presence without verifying a valid Markdown table/grid. Named parity tests replay copied fixtures against Webfold only, not a current peer build",
       "path": "tests/firecrawl_compat.rs",
-      "line": 408,
+      "line": 428,
       "caller": "",
       "impact": "Table tests preserve labels and pipe presence without verifying a valid Markdown table/grid. Named parity tests replay copied fixtures against Webfold only, not a current peer build.",
       "counterexample": "Output containing all labels and one pipe but no header separator still passes table assertions. A separate format oracle/peer receipt is required.",
@@ -6372,7 +6497,19 @@
       "reviewed_source_sha256": "f378f98ff5037e5560a32f6eb0fbe57de614ad5ec67686c5957cfce95edb69bf",
       "current_source_sha256": "abed146ec368e1f1499dae68f07c55ce69f1ed63d64aa82f5fcdb086365e0aba",
       "source_hash_matches": false,
-      "repair_evidence": "Test source changed after the original audit; current peer parity and table-grid validity remain unproved."
+      "repair_evidence": "Test source changed after the original audit; current peer parity and table-grid validity remain unproved.",
+      "re_review": {
+        "recorded_digest_replaced": "f378f98ff5037e5560a32f6eb0fbe57de614ad5ec67686c5957cfce95edb69bf",
+        "current_digest": "abed146ec368e1f1499dae68f07c55ce69f1ed63d64aa82f5fcdb086365e0aba",
+        "move": "The reviewed digest is recoverable: f378f98f is this path's blob at 60ac8ce1 and abed146e is its blob at 98836f1f (\"Repair extraction and bind acquisition evidence to actual sources\", 23 insertions / 3 deletions). That commit inserted the adversarial_and_malformed material above the cited test and changed three lines below it; the test_tables body is byte-identical. The recorded line 408 named `assert!(md.contains(\"Low\"));`, which is line 428 now, with the pipe assertion the counterexample defeats at :429.",
+        "clauses": {
+          "labels_and_pipe_only_no_table_validity": "still reproduces: :425-429 asserts six label substrings and one `|`; there is no header-separator check, no column-count equality and no grid validation, so output carrying every label and a single pipe with no |---| separator passes - the counterexample, verbatim",
+          "parity_tests_replay_against_webfold_only": "still reproduces: the firecrawl_parity module at :880-956 runs six tests that all call html_to_markdown and compare against literals transcribed from Firecrawl's Go suite, cited at :883-884 as apps/go-html-to-md-service/handler_test.go; no Firecrawl build, version or output is invoked, so the comparison is against a copied fixture and not a current peer"
+        },
+        "disposition": "both clauses hold by reading at the current digest; status moved recheck_required -> open_static, because the recorded current_source_sha256 already equalled the file digest and what was outstanding was the clause re-read, not the digest; line 408 -> 428; source_hash_matches stays false",
+        "not_run": "No Firecrawl build or peer binary was fetched or run, no independent format oracle was consulted, and cargo was not invoked in this pass.",
+        "boundary": "Covers test_tables and the firecrawl_parity module in tests/firecrawl_compat.rs. Does not cover the sanitization and boilerplate modules in the same file. A separate format oracle or peer receipt is what these assertions would still need."
+      }
     },
     {
       "id": "HARNESS-21",
@@ -6393,7 +6530,20 @@
       "reviewed_source_sha256": "f0df4c739a0d66976b3dc3826427cee0e8eda0140a06a82f3416b9d3f00b37e1",
       "current_source_sha256": "f0df4c739a0d66976b3dc3826427cee0e8eda0140a06a82f3416b9d3f00b37e1",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "move": "No digest move. The recorded current_source_sha256 f0df4c739a0d66976b3dc3826427cee0e8eda0140a06a82f3416b9d3f00b37e1 equals this file's sha256 at this pass; line 841 still names the warm-retry re-measure, `let _ = to_blocks(&html_5mb, \"https://example.com/5mb\");`.",
+        "clauses": {
+          "single_pair_with_optional_warm_retry": "still reproduces: :826-835 take one 1 MB and one 5 MB sample, and :839-843 discard the first 5 MB sample and re-measure whenever it reached 200 ms, so a slow first sample is replaced by a later one",
+          "generous_ratio_threshold": "still reproduces: :854 asserts ratio < 12.0 across a fivefold size increase, which admits up to 2.4x superlinear scaling; it does not falsify linear complexity",
+          "debug_and_release_bounds": "still reproduces: :845 `let threshold_ms = if cfg!(debug_assertions) { 500 } else { 200 };` - the release bound is 200 ms, so the counterexample holds and no <100 ms release acceptance follows from this test",
+          "no_memory_bounds": "still reproduces: neither sample reads RSS or allocation; the two assertions at :829 and :835 are `!blocks_1mb.is_empty()` and `!blocks_5mb.is_empty()`, nonemptiness only",
+          "no_network_crawl": "still reproduces: the URLs at :827 and :833 are base strings handed to to_blocks over an in-memory String; no request is issued and no remote page is parsed"
+        },
+        "disposition": "all five clauses hold at the digest this row already records; status preserved as open_static; current_source_sha256 re-verified unchanged and source_hash_matches left true; line unchanged at 841",
+        "not_run": "The test was not compiled and not run: no timing, ratio or memory figure was produced in this pass.",
+        "boundary": "Covers the scaling test body in tests/real_world_stress.rs. Does not cover to_blocks on fetched pages, cache state, or any peer comparison; the suite's other stress cases are separate."
+      }
     },
     {
       "id": "HARNESS-22",
@@ -6414,7 +6564,19 @@
       "reviewed_source_sha256": "5efdca0b273aa782185bb6792caafde1c9e3c4c7f29cbd3df2190f682aa37592",
       "current_source_sha256": "5efdca0b273aa782185bb6792caafde1c9e3c4c7f29cbd3df2190f682aa37592",
       "source_hash_matches": true,
-      "repair_evidence": null
+      "repair_evidence": null,
+      "re_review": {
+        "move": "No digest move. The recorded current_source_sha256 5efdca0b273aa782185bb6792caafde1c9e3c4c7f29cbd3df2190f682aa37592 equals this file's sha256 at this pass; line 37 still names the rounding, `print(f'{$end-$start:.2f}')`.",
+        "clauses": {
+          "one_rounded_sample_per_mutable_repo": "still reproduces: :34-36 take a single date +%s.%N pair around one scan and :37 rounds to two decimals, so a scan under 5 ms prints 0.00 and :45 then emits ? for files_per_sec; a 40 ms scan is reported as 0.03 s, a 25% error - the counterexample, verbatim",
+          "no_revision_or_hash_pin": "still reproduces: :22-28 fetch each repo once and gate on a .done marker; neither the cache path nor the printed row at :46 records a commit SHA, so a refreshed checkout changes the workload with no receipt identity",
+          "no_binary_identity_in_output": "still reproduces: :9 sets BIN=./target/release/webfold-scanner and the header at :30 plus the row at :46 carry repo, classes, priority, confidence, files, secs and files_per_sec only; no version or build id is emitted",
+          "labels_printed_without_gold_oracle": "still reproduces: :42-44 read rec['classes'] and rec['scores']['priority'] out of the scanner's own record.json and print them; nothing compares them to an expected classification, so a scanner labelling everything unknown still prints a clean table"
+        },
+        "disposition": "all four clauses hold at the digest this row already records; status preserved as open_static; current_source_sha256 re-verified unchanged and source_hash_matches left true; line unchanged at 37",
+        "not_run": "The script was not executed: no repository was fetched, no scanner binary was built or run, and neither .bench-cache nor .bench-out was read.",
+        "boundary": "Covers the timing, identity and label handling of scripts/bench_scanner.sh. Does not cover the scanner's classification logic under src/scanner/ nor the pack definitions under packs/."
+      }
     },
     {
       "id": "CLI-01",
@@ -6422,8 +6584,8 @@
       "priority": "P1",
       "status": "fixed_verified",
       "title": "CLI curl failures returned successful empty output",
-      "path": null,
-      "line": null,
+      "path": "src/cli/document.rs",
+      "line": 52,
       "caller": "read_source_with_timeout; fetch/scrape/convert/nodesig",
       "impact": "",
       "counterexample": null,
@@ -6433,9 +6595,19 @@
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-01",
       "reviewed_source_sha256": null,
-      "current_source_sha256": null,
-      "source_hash_matches": null,
-      "repair_evidence": null
+      "current_source_sha256": "cbd62d557665f2d60819fe2642b4d389a35f394179cb548f28ce30cd124148d7",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "path_bound": "The row carried no path and its caller named no file. read_source_with_timeout is defined at src/cli/document.rs:24, not in src/lib.rs; this pass read that file and bound the row to it so the checker's digest rule now covers it. reviewed_source_sha256 stays null: the original audit recorded no digest, so there is nothing to replace and nothing is claimed about the pre-fix bytes.",
+        "current_digest": "cbd62d557665f2d60819fe2642b4d389a35f394179cb548f28ce30cd124148d7",
+        "clauses": {
+          "curl_failure_returned_successful_empty_output": "no longer reproduces: :52-60 tests `if !out.status.success()` and returns std::io::Error::other carrying the exit code (or \"signal\") and the trimmed stderr, where the defect returned Ok((\"\", src)); the comment at :49-51 records that same empty-stdout case. read_source at :6-8 delegates with a 20 s bound and propagates the io::Result"
+        },
+        "disposition": "clause dead at the bound source; status preserved as fixed_verified, not upgraded by this pass - the row already held that status and the gate that established it was not re-run here; path, digest and line added, line 52, the status test",
+        "not_run": "The row's own gate was not re-run: no cargo invocation, no release binary, no unreachable-port baseline and no ignored-status mutant. The verdict above is a source reading at the bound digest.",
+        "boundary": "Covers the curl exit-status test in read_source_with_timeout. Does not cover the file-path branch at :61-70, the src/main.rs call sites, or any other CLI verb that reaches the wire by a different route."
+      }
     },
     {
       "id": "CLI-02",
@@ -6443,8 +6615,8 @@
       "priority": "P1",
       "status": "open_static",
       "title": "Sitemap recursion has no cycle/depth/total-byte budget",
-      "path": null,
-      "line": null,
+      "path": "src/lib.rs",
+      "line": 727,
       "caller": "src/lib.rs sitemap_recursive",
       "impact": "",
       "counterexample": null,
@@ -6454,9 +6626,21 @@
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-02",
       "reviewed_source_sha256": null,
-      "current_source_sha256": null,
-      "source_hash_matches": null,
-      "repair_evidence": null
+      "current_source_sha256": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "path_bound": "The row carried no path; its caller names src/lib.rs sitemap_recursive, which this pass confirmed at src/lib.rs:699 and read there, binding the row to that file.",
+        "current_digest": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+        "clauses": {
+          "no_cycle_budget": "still reproduces: there is no visited set. is_index at :713-719 is recomputed from the fetched body (.contains(\"<sitemapindex\"), .contains(\"<sitemap_index\") and the per-line <sitemap> test), so passing false at :727 does not disarm it: an index that lists itself re-enters :727 `Box::pin(sitemap_recursive(backend, &loc, false))` with is_index true again",
+          "no_depth_budget": "still reproduces: that boolean is the only recursion control between :699 and :745; no depth counter, level parameter or iteration cap exists",
+          "no_total_byte_budget": "still reproduces: results.extend(sub) at :728 accumulates without bound and resp.body is not size-capped before String::from_utf8_lossy at :711; the 30 s timeout at :707 bounds one fetch and not the recursion"
+        },
+        "disposition": "all three clauses hold by reading at the bound source; status preserved as open_static; path, digest and line added, line 727, the recursive call",
+        "not_run": "No sitemap was fetched and no cycle was driven; the xml_matches unit tests at :909-922 were not run and cargo was not invoked. The cycle is established by reading the body-derived is_index, not by execution.",
+        "boundary": "Covers sitemap_recursive in src/lib.rs. Does not cover src/sitemap.rs, whose own surface is a separate path, nor the caller that selects the index mode, which this pass did not locate."
+      }
     },
     {
       "id": "CLI-03",
@@ -6464,8 +6648,8 @@
       "priority": "P1",
       "status": "open_static",
       "title": "Sitemap XML scanner increments byte offsets before UTF8 slicing",
-      "path": null,
-      "line": null,
+      "path": "src/lib.rs",
+      "line": 774,
       "caller": "src/lib.rs xml_matches",
       "impact": "",
       "counterexample": null,
@@ -6475,9 +6659,20 @@
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-03",
       "reviewed_source_sha256": null,
-      "current_source_sha256": null,
-      "source_hash_matches": null,
-      "repair_evidence": null
+      "current_source_sha256": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "path_bound": "The row carried no path; its caller names src/lib.rs xml_matches, which this pass confirmed at src/lib.rs:752 and read there, binding the row to that file.",
+        "current_digest": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+        "clauses": {
+          "byte_offset_incremented_before_utf8_slicing": "still reproduces: :757 bounds the loop on xml.len() in bytes, :774 advances i by one byte, and :758 and :766 slice xml[i..] and xml[after_open..] as &str. After a match, :769 leaves i on a char boundary, so the first non-ASCII byte of the following text makes the next xml[i..] a non-boundary index and the slice panics - trailing non-ASCII placing the next slice inside a code point, the counterexample verbatim",
+          "the_in_file_tests_do_not_reach_it": "still reproduces: :909-922 pass pure-ASCII fixtures, so neither test drives the byte increment across a multi-byte sequence"
+        },
+        "disposition": "both clauses hold by reading at the bound source; status preserved as open_static; path, digest and line added, line 774, the byte increment",
+        "not_run": "No non-ASCII fixture was pushed through xml_matches and cargo was not invoked; the panic path is established by reading the index arithmetic, not by a run.",
+        "boundary": "Covers xml_matches in src/lib.rs. Does not cover xml_text_at and xml_float_at, which consume the locs it returns, nor the String::from_utf8_lossy at :711 that replaces invalid sequences before the scan."
+      }
     },
     {
       "id": "CLI-04",
@@ -6485,8 +6680,8 @@
       "priority": "P1",
       "status": "open_static",
       "title": "Batch concurrency zero never acquires semaphore; task creation/output buffering scale with all URLs",
-      "path": null,
-      "line": null,
+      "path": "src/lib.rs",
+      "line": 583,
       "caller": "src/lib.rs batch_scrape",
       "impact": "",
       "counterexample": null,
@@ -6496,9 +6691,21 @@
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-04",
       "reviewed_source_sha256": null,
-      "current_source_sha256": null,
-      "source_hash_matches": null,
-      "repair_evidence": null
+      "current_source_sha256": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+      "source_hash_matches": false,
+      "repair_evidence": null,
+      "re_review": {
+        "path_bound": "The row carried no path; its caller names src/lib.rs batch_scrape, which this pass confirmed at src/lib.rs:567 (the native-feature Client method) and read there, binding the row to that file.",
+        "current_digest": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+        "clauses": {
+          "concurrency_zero_never_acquires": "still reproduces: :583 `Semaphore::new(concurrency)` takes the argument unchecked - no max(1), no rejection of 0. At 0 the semaphore holds no permit, so the acquire().await at :591 never resolves and the join_next loop at :609 never yields",
+          "task_creation_scales_with_all_urls": "still reproduces: :587-608 spawns one JoinSet task per URL unconditionally at :593, before any permit is taken, so the semaphore bounds in-flight fetches and not task count",
+          "output_buffering_scales_with_all_urls": "still reproduces: :606 `let mut output = String::new()` and the join_next loop at :609-625 append every rendered markdown, so the whole corpus is buffered whatever concurrency is"
+        },
+        "disposition": "all three clauses hold by reading at the bound source; status preserved as open_static; path, digest and line added, line 583, the semaphore construction",
+        "not_run": "No batch was run: no zero-concurrency call, no URL set of any size, no native-feature build and no cargo invocation. The concurrency-0 clause is established by reading the permit arithmetic.",
+        "boundary": "Covers the native-feature Client::batch_scrape in src/lib.rs. Does not cover `pub async fn batch_scrape` at src/batch.rs:32, a different function the same caller name also matches, which this pass did not read."
+      }
     },
     {
       "id": "CLI-05",
