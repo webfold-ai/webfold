@@ -1026,13 +1026,74 @@ fn main() {
                     eprintln!("news-crawl failed: {e}");
                     std::process::exit(1)
                 });
+            // JS-gated pages route through webfold's OWN engine —
+            // universalLift(js) → Term → fold → residual on the substrate.
+            // No V8, no wasmtime, no Chromium, no CDP. Runs on the main
+            // thread (the engine refuses to block inside a runtime).
+            let mut engine_rendered = 0usize;
+            if !summary.js_gated.is_empty() && !arg_present(&args, "--no-engine") {
+                use webfold::engine::Engine;
+                let mut eng = Engine::new();
+                let mut jsonl = std::io::BufWriter::new(std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(format!("{}.jsonl", out))
+                    .unwrap_or_else(|e| {
+                        eprintln!("engine fallback: reopen jsonl failed: {e}");
+                        std::process::exit(1)
+                    }));
+                for url in &summary.js_gated {
+                    let page = eng.new_page(url);
+                    if let Err(e) = eng.goto(page, url) {
+                        eprintln!("engine: {url}: {e}");
+                        continue;
+                    }
+                    let text = eng.page_text(page).unwrap_or_default();
+                    if text.trim().is_empty() {
+                        continue;
+                    }
+                    let title = eng.query(page, "title").unwrap_or_default();
+                    // WARC evidence record: the engine-rendered DOM text
+                    let resp = webfold::fetch::FetchResponse {
+                        status: 200,
+                        headers: vec![],
+                        body: text.clone().into_bytes(),
+                    };
+                    let opts = webfold::fetch::FetchOptions::default();
+                    let meta = webfold::warc::WarcMeta::from_options(&opts);
+                    let rec = webfold::warc::WarcRecord {
+                        response: &resp,
+                        target_uri: url,
+                        meta: &meta,
+                    };
+                    let _ = webfold::warc::write_response_to_path(
+                        std::path::Path::new(&out), &rec);
+                    let record = serde_json::json!({
+                        "id": format!("news-eng-{:016x}", summary.fetched + engine_rendered),
+                        "url": url,
+                        "title": title,
+                        "text": text,
+                        "source": "news-crawl-engine",
+                        "timestamp": chrono::Utc::now().to_rfc3339(),
+                        "metadata": [("warc", out.clone())],
+                    });
+                    if let Err(e) = serde_json::to_writer(&mut jsonl, &record) {
+                        eprintln!("engine fallback: jsonl write failed: {e}");
+                    }
+                    if let Err(e) = std::io::Write::write_all(&mut jsonl, b"\n") {
+                        eprintln!("engine fallback: jsonl write failed: {e}");
+                    }
+                    engine_rendered += 1;
+                }
+                let _ = std::io::Write::flush(&mut jsonl);
+            }
             eprintln!(
-                "── news-crawl: {} seed(s) → {} discovered → {} fetched ({} unchanged/304, {} failed) → {} + {}.jsonl (B/U records) → {} warc bytes in {:.2}s ({:.1} pages/s, O(1) extract {:.0}ms) ──",
+                "── news-crawl: {} seed(s) → {} discovered → {} fetched ({} unchanged/304, {} failed, {} engine-rendered) → {} + {}.jsonl (B/U records) → {} warc bytes in {:.2}s ({:.1} pages/s, O(1) extract {:.0}ms) ──",
                 summary.seeds,
                 summary.discovered,
                 summary.fetched,
                 summary.unchanged,
                 summary.failed,
+                engine_rendered,
                 out,
                 out,
                 summary.warc_bytes,

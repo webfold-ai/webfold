@@ -292,6 +292,10 @@ pub struct CrawlSummary {
     /// (chrome dropped against the per-host template folded from the host's
     /// first page), after the fold.
     pub template_extract_ms: f64,
+    /// Article URLs whose static body was JS-gated (near-empty content) —
+    /// the CLI routes these through webfold's OWN engine (lift/fold, no
+    /// Chromium) after the concurrent phase.
+    pub js_gated: Vec<String>,
 }
 
 /// Revalidation state — validators from the previous run (url -> ETag /
@@ -506,6 +510,11 @@ pub async fn crawl(
             .iter()
             .find_map(|b| b.md.strip_prefix("# ").map(str::to_string))
             .unwrap_or_default();
+        if md.len() < 200 {
+            // near-empty static body — the page is JS-gated; the CLI's
+            // engine fallback (webfold's own lift/fold engine) takes it.
+            summary.js_gated.push(url.clone());
+        }
         let record = crate::record::Record {
             id: format!("news-{:016x}", fnv64(&url)),
             url: url.clone(),
