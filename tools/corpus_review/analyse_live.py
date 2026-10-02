@@ -3,6 +3,16 @@
 
 Token overlap and output differences are triage signals only. Historical upstream
 snippets are never used as full-output correctness labels.
+
+`--replay-adapter PATH` adds the adapter-replay mode. It binds `PATH` by digest
+against the capture's own recorded adapter identity, re-hashes every frozen
+artifact the analysis will read, and re-runs the bound adapter over each frozen
+`input.html` to require the frozen `<arm>.md` bytes back. A byte that the recorded
+binary no longer produces from the recorded input is a named refusal, not a
+re-scored difference. Replay covers the static track only: the rendered arm
+retains no frozen converter outputs, so replaying it would convert rather than
+replay. Acquisition is never re-performed, so the receipt binds the retained
+responses and outputs, never the network.
 """
 
 from __future__ import annotations
@@ -13,11 +23,14 @@ import difflib
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from urllib.parse import urlsplit
 
 
@@ -25,8 +38,12 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_STATIC = ROOT / "benchmarks/review/live-pages/static"
 DEFAULT_VISUAL = ROOT / "benchmarks/review/live-pages/visual-v4"
 DEFAULT_ADAPTER = Path("/tmp/webfold-corpus-final-adapter")
+DEFAULT_OUTPUT = ROOT / "benchmarks/review/live-pages/analysis"
+REPLAY_OUTPUT = ROOT / "target/review-gate/live-replay"
+CONVERTER_ARMS = ("webfold", "html-extractor")
 OUTPUT_LIMIT = 64 * 1024 * 1024
 TIMEOUT_SECONDS = 60
+REPLAY_BUDGET_SECONDS = 420
 TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
 
 
@@ -128,6 +145,125 @@ def validate_adapter(path: Path) -> tuple[Path, dict]:
     return resolved, {"path": str(resolved), "bytes": len(data), "sha256": sha256(data)}
 
 
+def require_executable_adapter(path: Path) -> None:
+    """Refuse an adapter that will be executed but cannot be, before a single arm is recorded.
+
+    A retained adapter ships mode 0644 beside its capture. Executing it anyway yields
+    `launch-error` on every arm, which the rendered track records as a converter failure while
+    the run still exits 0. Replay avoids the question: it writes its own executable copy.
+    """
+    if not os.access(path, os.X_OK):
+        raise AnalysisError(f"adapter binary is not executable: {path}; install -m 755 it, or pass "
+                            "--replay-adapter to write an executable copy from the bound bytes")
+
+
+def replay_adapter_copy(adapter: Path, destination: Path) -> Path:
+    """Write the digest-bound adapter to the report's build product with the executable bit set.
+
+    The documented route copies the retained adapter to /tmp with `install -m 755`, which is a
+    step outside the tree that a re-runnable gate must not depend on. The copy is byte-identical
+    by construction and is re-hashed here before anything executes it.
+    """
+    data = adapter.read_bytes()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(data)
+    destination.chmod(0o755)
+    if sha256(destination.read_bytes()) != sha256(data):
+        raise AnalysisError(f"executable adapter copy does not match {adapter}")
+    return destination
+
+
+def first_difference(left: bytes, right: bytes) -> int:
+    for index in range(min(len(left), len(right))):
+        if left[index] != right[index]:
+            return index
+    return min(len(left), len(right))
+
+
+def replay_frozen_digests(static_root: Path, manifest: dict) -> dict:
+    """Re-hash every frozen artifact this capture carries, naming the case id and the file.
+
+    `live_pages.verify` checks the same digests and its refusal carries only the
+    relative path, so a moved byte is reported here as an id first. The structural
+    contract that follows is unchanged and still has to pass.
+    """
+    artifacts = 0
+    total = 0
+    for case in manifest["cases"]:
+        case_id = str(case["id"])
+        targets: list[tuple[str, object]] = []
+        for name in ("body", "http_receipt", "fetch_stderr", "labels", "input", "diff"):
+            if isinstance(case.get(name), dict):
+                targets.append((name, case[name]))
+        arms = case.get("arms")
+        if isinstance(arms, dict):
+            for tool in CONVERTER_ARMS:
+                arm = arms.get(tool)
+                if isinstance(arm, dict):
+                    for name in ("output", "stderr"):
+                        if isinstance(arm.get(name), dict):
+                            targets.append((f"{tool} {name}", arm[name]))
+        for label, descriptor in targets:
+            try:
+                data = read_receipt_artifact(static_root, descriptor, f"frozen {case_id} {label}")
+            except AnalysisError as error:
+                relative = descriptor.get("path")
+                raise AnalysisError(f"frozen artifact changed: id {case_id} {label} {relative}: {error}") from error
+            artifacts += 1
+            total += len(data)
+    if artifacts == 0:
+        raise AnalysisError("replay found no frozen artifacts to bind")
+    return {"frozen_artifacts_rehashed": artifacts, "frozen_artifact_bytes": total}
+
+
+def replay_adapter_arms(static_root: Path, manifest: dict, adapter: Path) -> dict:
+    """Re-run the bound adapter over each frozen input and require the frozen arm bytes back.
+
+    A replayed arm is one the recorded binary still produces from the recorded input, so
+    the paired set is re-earnable offline rather than merely replayed as a number. The
+    budget bounds the whole campaign, not one invocation, so a single pathological page
+    cannot spend the gate's wall clock.
+    """
+    started = time.monotonic()
+    deadline = started + REPLAY_BUDGET_SECONDS
+    executed = 0
+    identical = 0
+    expected = 0
+    with tempfile.TemporaryDirectory(prefix="webfold-live-replay-") as temp:
+        html_path = Path(temp) / "input.html"
+        for case in manifest["cases"]:
+            arms = case.get("arms")
+            if not isinstance(arms, dict):
+                continue
+            case_id = str(case["id"])
+            base = case["http"]["final_url"]
+            html_path.write_bytes(read_receipt_artifact(static_root, case["input"], f"replay {case_id} input"))
+            for tool in CONVERTER_ARMS:
+                frozen = read_receipt_artifact(static_root, arms[tool]["output"], f"replay {case_id} {tool} frozen")
+                expected += 1
+                if time.monotonic() > deadline:
+                    raise AnalysisError(f"adapter replay exceeded its {REPLAY_BUDGET_SECONDS}s budget at id "
+                                        f"{case_id} {tool} after {executed} arms")
+                try:
+                    result = subprocess.run([str(adapter), tool, str(html_path), base],
+                                            capture_output=True, timeout=TIMEOUT_SECONDS, check=False)
+                except (OSError, subprocess.TimeoutExpired) as error:
+                    raise AnalysisError(f"adapter replay could not run id {case_id} {tool}: {error}") from error
+                executed += 1
+                if len(result.stdout) > OUTPUT_LIMIT:
+                    raise AnalysisError(f"adapter replay output exceeds {OUTPUT_LIMIT} bytes at id {case_id} {tool}")
+                if result.stdout != frozen:
+                    raise AnalysisError(
+                        f"adapter replay drifted: id {case_id} {tool} produced {len(result.stdout)} bytes against "
+                        f"frozen {len(frozen)}, first difference at byte {first_difference(frozen, result.stdout)}")
+                identical += 1
+    if executed != expected or executed == 0:
+        raise AnalysisError(f"adapter replay executed {executed} of {expected} paired arms")
+    return {"arms_expected": expected, "arms_executed": executed, "arms_byte_identical": identical,
+            "wall_clock_seconds": round(time.monotonic() - started, 3),
+            "budget_seconds": REPLAY_BUDGET_SECONDS}
+
+
 def invoke_adapter(adapter: Path, tool: str, html: Path, base_url: str, folder: Path, analysis_root: Path) -> dict:
     if tool not in {"webfold", "html-extractor"}:
         raise AnalysisError(f"unsupported analysis tool name: {tool}")
@@ -185,7 +321,16 @@ def source_side_disposition(capture_status: str, complete: bool, artifact_presen
     return "eligible"
 
 
-def read_static_capture(static_root: Path) -> tuple[dict, list[dict], dict]:
+def load_static_manifest(static_root: Path) -> dict:
+    manifest = json.loads((static_root / "manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("selection", {}).get("kind") != "all" or manifest.get("source_rows") != 1000:
+        raise AnalysisError("static analysis requires the complete 1,000-row source selection")
+    if len(manifest.get("cases", [])) != 1000 or len(manifest.get("selected_ids", [])) != 1000:
+        raise AnalysisError("static capture denominator must retain all 1,000 source rows")
+    return manifest
+
+
+def verify_static_capture(static_root: Path) -> dict:
     module_path = ROOT / "tools/corpus_review/live_pages.py"
     spec = importlib.util.spec_from_file_location("webfold_live_pages_verifier", module_path)
     if spec is None or spec.loader is None:
@@ -193,16 +338,9 @@ def read_static_capture(static_root: Path) -> tuple[dict, list[dict], dict]:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     try:
-        verified = module.verify(static_root)
+        return module.verify(static_root)
     except Exception as error:
         raise AnalysisError(f"static capture failed verification: {error}") from error
-    manifest_path = static_root / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest.get("selection", {}).get("kind") != "all" or manifest.get("source_rows") != 1000:
-        raise AnalysisError("static analysis requires the complete 1,000-row source selection")
-    if len(manifest.get("cases", [])) != 1000 or len(manifest.get("selected_ids", [])) != 1000:
-        raise AnalysisError("static capture denominator must retain all 1,000 source rows")
-    return manifest, manifest["cases"], verified
 
 
 def static_records(static_root: Path, output: Path, manifest: dict, cases: list[dict], adapter_identity: dict) -> tuple[list[dict], dict, list[dict]]:
@@ -437,28 +575,68 @@ def visual_records(visual_root: Path, output: Path, adapter: Path, adapter_ident
 
 
 def analyse(args: argparse.Namespace) -> dict:
-    output = args.output.resolve()
+    replay = args.replay_adapter is not None
+    static_arg = args.static
+    visual_arg = args.visual
+    if replay and static_arg is None:
+        raise AnalysisError("adapter replay needs a static capture root; pass --input")
+    if replay and visual_arg is not None:
+        raise AnalysisError("adapter replay covers the static track only: the rendered arm retains no frozen "
+                            "converter outputs, so replaying it would convert rather than replay")
+    if visual_arg is None and not replay:
+        visual_arg = DEFAULT_VISUAL
+    if args.output is not None:
+        output_arg = args.output
+    elif replay:
+        # The gate owns this receipt and `target/` is a build product, so a repeat run replaces it.
+        # The published `analysis/` and `analysis-all/` reports are the evidence being checked.
+        output_arg = REPLAY_OUTPUT
+    else:
+        output_arg = DEFAULT_OUTPUT
+    output = output_arg.resolve()
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
-        raise AnalysisError("output must be absent or an empty directory")
-    adapter, adapter_identity = validate_adapter(args.adapter)
-    roots = [path.resolve() for path in (args.static, args.visual) if path is not None]
+        if args.output is not None or not replay:
+            raise AnalysisError("output must be absent or an empty directory")
+        shutil.rmtree(output)
+    adapter, adapter_identity = validate_adapter(args.replay_adapter if replay else args.adapter)
+    roots = [path.resolve() for path in (static_arg, visual_arg) if path is not None]
     for root in roots:
         if output == root or output in root.parents or root in output.parents:
             raise AnalysisError("output directory must not overlap a source capture")
     output.mkdir(parents=True, exist_ok=True)
+    executed_adapter = replay_adapter_copy(adapter, output / "adapter") if replay else adapter
     static_summary = None
     visual_summary = None
     visual_selection_identity = None
+    replay_identity = None
     all_records = []
     rankings = []
-    if args.static is not None:
-        static_root = args.static.resolve()
-        manifest, cases, verified = read_static_capture(static_root)
-        static_cases, static_summary, static_rank = static_records(static_root, output, manifest, cases, adapter_identity)
+    if static_arg is not None:
+        static_root = static_arg.resolve()
+        manifest = load_static_manifest(static_root)
+        replay_identity = None
+        if replay:
+            # Bind the frozen digests by id before anything structural, then execute only a
+            # capture that has already passed the full structural contract.
+            frozen = replay_frozen_digests(static_root, manifest)
+        verify_static_capture(static_root)
+        if replay:
+            replay_identity = {
+                "mode": "adapter-replay",
+                "bound_to": "the capture's per-artifact digests and the adapter digest; not to the bundle index",
+                "acquisition_reperformed": False,
+                "network_reperformed": False,
+                **frozen,
+                "adapter_sha256": adapter_identity["sha256"],
+                "executed_from": str(executed_adapter),
+                "arms": replay_adapter_arms(static_root, manifest, executed_adapter),
+            }
+        static_cases, static_summary, static_rank = static_records(static_root, output, manifest, manifest["cases"], adapter_identity)
         all_records.extend(static_cases)
         rankings.extend(static_rank)
-    if args.visual is not None:
-        visual_root = args.visual.resolve()
+    if visual_arg is not None:
+        require_executable_adapter(adapter)
+        visual_root = visual_arg.resolve()
         visual_cases, visual_summary, visual_rank, visual_selection_identity = visual_records(
             visual_root, output, adapter, adapter_identity, args.visual_selection)
         all_records.extend(visual_cases)
@@ -472,8 +650,9 @@ def analyse(args: argparse.Namespace) -> dict:
         "schema": 1,
         "purpose": "Offline full-output comparison and triage. No quality or accuracy score is computed.",
         "adapter": adapter_identity,
-        "sources": {"static": str(args.static.resolve()) if args.static else None,
-                    "visual": str(args.visual.resolve()) if args.visual else None,
+        "replay": replay_identity,
+        "sources": {"static": str(static_arg.resolve()) if static_arg else None,
+                    "visual": str(visual_arg.resolve()) if visual_arg else None,
                     "visual_selection": visual_selection_identity},
         "static": static_summary,
         "visual": visual_summary,
@@ -553,21 +732,26 @@ def self_test(adapter_path: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--static", type=Path, help="complete all-1,000 static capture root")
-    parser.add_argument("--visual", type=Path, default=DEFAULT_VISUAL, help="visual receipt root; defaults to visual-v4")
+    parser.add_argument("--static", "--input", dest="static", type=Path, help="complete all-1,000 static capture root")
+    parser.add_argument("--visual", type=Path, help="visual receipt root; defaults to visual-v4 outside replay")
     parser.add_argument("--visual-selection", type=Path, help="explicit visual selection manifest (also accepts top-level ids)")
-    parser.add_argument("--output", type=Path, default=ROOT / "benchmarks/review/live-pages/analysis")
+    parser.add_argument("--output", type=Path, help=f"report root; defaults to {DEFAULT_OUTPUT.relative_to(ROOT)} "
+                                                   f"outside replay and {REPLAY_OUTPUT.relative_to(ROOT)} in replay")
     parser.add_argument("--adapter", type=Path, default=DEFAULT_ADAPTER)
+    parser.add_argument("--replay-adapter", type=Path,
+                        help="bind this adapter by digest and re-earn every paired arm from the frozen inputs; "
+                             "static track only, no acquisition and no network")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     try:
         if args.self_test:
             self_test(args.adapter)
             return 0
-        if args.static is None and args.visual is None:
+        if args.static is None and args.visual is None and args.replay_adapter is None:
             raise AnalysisError("at least one static or visual source is required")
         report = analyse(args)
         print(json.dumps({"static": report["static"], "visual": report["visual"],
+                          "replay": report["replay"],
                           "record_count": report["record_count"],
                           "ranked_divergences": len(report["ranked_divergences"]),
                           "quality_or_accuracy_score": None}, sort_keys=True))

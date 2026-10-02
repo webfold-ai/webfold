@@ -154,6 +154,54 @@ These real-page failures prohibit interpreting zero axioms in those results as
 proof of whole-parser correctness, web-content accuracy or acquisition coverage.
 No performance improvement is claimed in this review.
 
+## Re-running the comparison from the retained bytes
+
+The 646 paired arms are **re-earnable offline**, not only replayable as numbers. The
+immutable adapter is retained in the capture as `static/adapter.bin`, SHA256
+`d71d0977ccd49ca962b9f4a4937a36166b397f5c2c556bc4274aac039af19501`, 4,389,656
+bytes, and `corpus/final/adapter.bin.gz` (SHA256 `2f65cd98…`) decompresses to
+exactly those bytes. Both capture manifests record that digest, and
+`capture.py --verify benchmarks/review/corpus/final/manifest.json` reports
+`adapter_binary: archive-verified`.
+
+```bash
+python3 tools/corpus_review/analyse_live.py \
+  --input benchmarks/review/live-pages/static \
+  --replay-adapter benchmarks/review/live-pages/static/adapter.bin
+```
+
+`--replay-adapter` binds that binary by digest against the capture's own recorded
+adapter identity, re-hashes every artifact the capture carries, and re-runs the
+bound binary over each frozen `input.html` to require the frozen `<arm>.md` bytes
+back. Measured at `d71d0977…`: 7,876 artifacts and 444,028,708 bytes re-hashed,
+**1,292 of 1,292 arms byte-identical**, exit 0 in 13.1 s. The receipt is
+`target/review-gate/live-replay/analysis.json`. The gate writes its own executable
+copy of the bound bytes there, so no `/tmp` install step is required, and a
+repeated run replaces the receipt rather than refusing it.
+
+| the replay establishes | the replay does not establish |
+|---|---|
+| every frozen artifact still hashes to its recorded digest, named by case id | acquisition: the 1,000 HTTP responses are retained bytes and are never re-fetched |
+| the bound binary still produces all 1,292 frozen arm bytes from the frozen inputs | any new page, any live page, or any change in either converter's source |
+| the reported static numbers, measured identical to `analysis-all/analysis.json` on the static track: 1,000 records, 561 ranked rows, the same status counts | rebuilding the comparator: `tools/corpus_review/Cargo.toml` still patches `/tmp/webfold-review-html-extractor`, absent from `~/.cargo/git/checkouts`, so the pinned binary is re-runnable and not rebuildable offline |
+
+Controls, both exit 1 with a named case: one changed frozen `.md` byte is refused
+before any execution, naming the id, the arm and the file; a `.md` change whose
+`manifest.json` output, diff and completed-case digests are repaired to match passes
+both digest passes and is refused by the replay itself, naming the id, the arm and
+the first differing byte.
+
+This section changes `analyse_live.py` and this file, so the digests
+`verification.json` records for them are the ones that produced the archived
+`analysis-all/` report, not this tree's: `analyse_live.py` `f4329eae…`, this
+README `01b1dbe4…`. The archived report is unchanged.
+
+`static/manifest.json` is the root of this chain. The replay binds artifacts to the
+digests that manifest carries; nothing here checks the manifest against
+`benchmarks/review-bundle`. `live_pages.verify` binds each `input.html` to the
+decoded `source.body`, so the root of trust for the response bytes is
+`source.body` plus the recorded acquisition options.
+
 ## Reproduction
 
 ```bash
@@ -167,6 +215,11 @@ python3 tools/corpus_review/live_pages.py capture \
 python3 tools/corpus_review/live_pages.py resume --output /tmp/webfold-fresh-static
 python3 tools/corpus_review/live_pages.py --verify benchmarks/review/live-pages/static
 python3 tools/corpus_review/analyse_live.py --self-test
+# Offline, no acquisition: re-earn all 646 paired arms from the frozen bytes.
+python3 tools/corpus_review/analyse_live.py \
+  --input benchmarks/review/live-pages/static \
+  --replay-adapter benchmarks/review/live-pages/static/adapter.bin
+# The rendered track re-converts, so it needs the executable copy above:
 python3 tools/corpus_review/analyse_live.py \
   --static benchmarks/review/live-pages/static \
   --visual benchmarks/review/live-pages/visual-v4 \
