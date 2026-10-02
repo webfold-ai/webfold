@@ -14,8 +14,28 @@ name = "m0_footprint"
 path = "bench/m0_footprint.rs"
 
 [[bin]]
-name = "m3_compat_matrix"
-path = "bench/m3_compat_matrix.rs"
+name = "cdp_compat_matrix"
+path = "bench/cdp_compat_matrix.rs"
+
+[[bin]]
+name = "fixture_registry"
+path = "bench/fixture_registry.rs"
+
+[[bin]]
+name = "footprint_compare"
+path = "bench/footprint_compare.rs"
+
+[[bin]]
+name = "quality_parity"
+path = "bench/quality_parity.rs"
+
+[[bin]]
+name = "provenance_record"
+path = "bench/provenance_record.rs"
+
+[[bin]]
+name = "dom_parity"
+path = "bench/dom_parity.rs"
 
 [dependencies]
 # Pinned per AGENTS.md §8: resolves from its GitHub URL at a pinned revision.
@@ -36,6 +56,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time",
 # type), and this crate's own superdocuments::graph usage is entirely ours. See
 # src/convert.rs's module doc for the full argument.
 superdocuments = { git = "https://github.com/Ptyktos/superdocuments", rev = "38ff1bedb05e5abc512f3aa63048ddde90b26799" }
+# quality_parity consumes registry.json; serde_json for the array/object
+# walk. Avoids hand-rolling a JSON reader for one bin.
+serde_json = "1"
 # M2.1 L0 primitives (PLAN.md, SPEC.md §3.1): content-addressed storage on
 # `hashtrinity::Table`, raw-byte folding on `apeiron`. AGENTS.md §8 requires hashtrinity and
 # apeiron to resolve to the exact same Cargo SourceId as every other consumer in the graph.

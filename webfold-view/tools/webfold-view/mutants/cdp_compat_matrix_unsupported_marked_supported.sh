@@ -2,7 +2,7 @@
 # Negative mutation control — M3.1 CDP-surface compat matrix.
 #
 # Invariant under test: the curated matrix in
-# `bench/m3_compat_matrix.rs` MUST keep a set of CDP methods
+# `bench/cdp_compat_matrix.rs` MUST keep a set of CDP methods
 # (CHECK_FIXTURE) at their declared status. The mutation this control
 # catches is the simplest one: editing a row marked `unsupported` (e.g.,
 # `Page.captureScreenshot`) to `supported` without the underlying
@@ -15,8 +15,8 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="bench/m3_compat_matrix.rs"
-GATE=(cargo run --release --bin m3_compat_matrix -- --check)
+FILE="bench/cdp_compat_matrix.rs"
+GATE=(cargo run --release --bin cdp_compat_matrix -- --check)
 
 if ! git diff --quiet -- "$FILE" || ! git diff --cached --quiet -- "$FILE"; then
   echo "FAIL: $FILE has uncommitted changes; refusing to mutate a dirty file" >&2
