@@ -119,9 +119,9 @@ latency, baseline) from `TEST-PLAN.md` §PARITY.
 |---|---|---|---|
 | M3.1 CDP-surface compat matrix generator | `bench/cdp_compat_matrix.rs`, `bench/README.md` | `cargo run --release --bin cdp_compat_matrix -- --check` | Mutate the matrix generator to mark an unsupported CDP method as supported; a known-unsupported-method fixture MUST flip the check to RED. |
 | M3.2 Fixture-registry wiring (SHA-256 + provenance) | `bench/fixtures/registry.json`, `bench/fixtures/README.md` | `sha256sum -c bench/fixtures/registry.sha256` | Mutate one fixture byte after pinning; the SHA-256 check MUST go RED. |
-| M3.3 Footprint comparison (cold start, RSS) vs Chromium | `bench/m3_footprint.rs` | `cargo run --release --bin m3_footprint -- --baseline chromium` | Mutate the RSS baseline to read `webfold-view`'s own number as the Chromium baseline (self-comparison bug); a distinct-process-tree check MUST go RED. |
-| M3.4 Quality parity on shared fixtures | `bench/m3_quality.rs` | `cargo run --release --bin m3_quality -- --report` | Mutate the quality scorer to accept an empty extraction as a pass; a known-bad-input control (per `TEST-PLAN.md` §PARITY) MUST go RED. |
-| M3.5 Provenance JSON per fixture run | `bench/m3_provenance.rs` | `cargo run --bin m3_provenance -- --verify` | Remove the git-commit field for one consumed repo from the provenance schema; a required-field check MUST go RED. |
+| M3.3 Footprint comparison (cold start, RSS) vs Chromium | `bench/footprint_compare.rs` | `cargo run --release --bin footprint_compare -- --baseline chromium` | Mutate the RSS baseline to read `webfold-view`'s own number as the Chromium baseline (self-comparison bug); a distinct-process-tree check MUST go RED. |
+| M3.4 Quality parity on shared fixtures | `bench/quality_parity.rs` (breadth — string-presence); `bench/dom_parity.rs` (depth — structural landmark parity vs `webfold::dom::Document`) | `cargo run --release --bin quality_parity -- --check`; `cargo run --release --bin dom_parity -- --check` | quality_parity: mutate the empty-markdown branch's char-floor multiplier to `* 1.0`; the bin's unit test must fail. dom_parity: mutate the per-fixture quality numerator so every fixture reports 1.0 by construction; --check must flip RED. |
+| M3.5 Provenance JSON per fixture run | `bench/provenance_record.rs` | `cargo run --release --bin provenance_record -- --verify` | Remove the git-commit field for one consumed repo from the provenance schema; a required-field check MUST go RED. |
 
 **Arc Block template for this milestone:**
 
