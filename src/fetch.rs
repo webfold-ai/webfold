@@ -122,6 +122,10 @@ pub mod native {
         rate_limit_ms: u64,
         /// Per-domain last-request instants for rate limiting.
         last_request: std::sync::RwLock<std::collections::HashMap<String, std::time::Instant>>,
+        /// Per-domain politeness gates: one request inside the wait window at
+        /// a time, so N concurrent tasks = `rate_limit_ms` between requests,
+        /// not a burst every `rate_limit_ms` (the read-then-sleep race).
+        host_gates: std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>,
         /// Parsed robots.txt cache: domain → rules.
         robots_cache: std::sync::RwLock<std::collections::HashMap<String, RobotsRules>>,
         client: transport::http_client::Client,
@@ -133,6 +137,7 @@ pub mod native {
                 stealth: StealthConfig::new(),
                 rate_limit_ms: 0,
                 last_request: std::sync::RwLock::new(std::collections::HashMap::new()),
+                host_gates: std::sync::Mutex::new(std::collections::HashMap::new()),
                 robots_cache: std::sync::RwLock::new(std::collections::HashMap::new()),
                 client: transport::http_client::Client::builder().build(),
             }
@@ -143,6 +148,7 @@ pub mod native {
                 stealth,
                 rate_limit_ms: 0,
                 last_request: std::sync::RwLock::new(std::collections::HashMap::new()),
+                host_gates: std::sync::Mutex::new(std::collections::HashMap::new()),
                 robots_cache: std::sync::RwLock::new(std::collections::HashMap::new()),
                 client: transport::http_client::Client::builder().build(),
             }
@@ -204,6 +210,17 @@ pub mod native {
                 return;
             }
             let domain = Self::domain_for(url);
+            // Per-domain gate held across wait+stamp: concurrent tasks for
+            // the same host queue up instead of reading the same `last`
+            // instant and bursting together.
+            let gate = std::sync::Arc::clone(
+                self.host_gates
+                    .lock()
+                    .unwrap()
+                    .entry(domain.clone())
+                    .or_default(),
+            );
+            let _g = gate.lock().await;
             let wait_until = {
                 let last = self.last_request.read().unwrap();
                 last.get(&domain)
@@ -231,7 +248,10 @@ pub mod native {
             // Politeness: check robots.txt and enforce per-domain delay
             if rate_limit_ms > 0 {
                 let domain = Self::domain_for(url);
-                self.ensure_robots(&domain);
+                // ensure_robots sync-blocks on the pooled client; from the
+                // async path that needs block_in_place (Runtime::new is
+                // multi-thread) or Handle::current().block_on panics.
+                let _ = tokio::task::block_in_place(|| self.ensure_robots(&domain));
                 if !self.is_allowed_by_robots(url) {
                     return Err(format!("blocked by robots.txt: {url}"));
                 }

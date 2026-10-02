@@ -276,73 +276,148 @@ pub struct CrawlSummary {
     pub warc_bytes: u64,
 }
 
-/// The real driver — takes a `fetch` closure so the CLI can plug its sync
-/// fetch path (tokio block_on or the native client) without this module
-/// depending on a runtime.
-pub fn crawl_to_warc_sync(
-    fetch: &mut dyn FnMut(&str) -> Result<FetchResponse, String>,
+/// Crawl news seeds concurrently on the pooled-fetcher path:
+/// concurrent seed discovery -> bounded-concurrency article fetches
+/// (per-host politeness delegated to the fetcher's built-in
+/// `rate_limit_ms` + robots.txt) -> WARC response records AND
+/// superdocuments `Record`s (the B/U content split locked in at ingest,
+/// not re-derived later). Output: `<out>` WARC + `<out>.jsonl` records.
+pub async fn crawl(
+    backend: std::sync::Arc<dyn FetchBackend>,
     seeds: &[String],
     out_path: &std::path::Path,
     max_pages: usize,
-    min_host_delay: Duration,
+    concurrency: usize,
+    rate_limit_ms: u64,
 ) -> std::io::Result<CrawlSummary> {
     let mut summary = CrawlSummary { seeds: seeds.len(), ..Default::default() };
     let mut frontier = Frontier::new();
     let opts = FetchOptions {
         user_agent: Some(format!("webfold-news-crawl/{}", env!("CARGO_PKG_VERSION"))),
+        rate_limit_ms,
+        follow_redirects: true,
+        max_redirects: 10,
+        timeout_ms: 30_000,
         ..Default::default()
     };
 
-    // Phase 1 — discover: fetch each seed, sniff, queue article links.
+    // Phase 1 — discovery: fetch the seeds concurrently (few URLs, but no
+    // reason to serialize).
+    let mut seed_futs = Vec::new();
     for seed in seeds {
-        match fetch(seed) {
-            Ok(resp) if resp.status == 200 => {
+        let backend = backend.clone();
+        let opts = opts.clone();
+        let seed = seed.clone();
+        seed_futs.push(async move { backend.fetch(&seed, &opts).await.map(|r| (seed, r)) });
+    }
+    let mut seed_results = Vec::with_capacity(seed_futs.len());
+    for f in seed_futs {
+        seed_results.push(f.await);
+    }
+    for res in seed_results {
+        match res {
+            Ok((seed, resp)) if resp.status == 200 => {
                 let body = String::from_utf8_lossy(&resp.body).to_string();
-                for link in discover(&body, seed) {
+                for link in discover(&body, &seed) {
                     if frontier.push(link) {
                         summary.discovered += 1;
                     }
                 }
             }
-            Ok(resp) => {
-                summary.failed += 1;
-                let _ = resp;
-            }
-            Err(_) => summary.failed += 1,
+            _ => summary.failed += 1,
         }
     }
 
-    // Phase 2 — fetch articles to WARC.
-    let mut w = WarcWriter::new(out_path)?;
-    let parser_version = concat!("news-crawl/", env!("CARGO_PKG_VERSION"));
+    // Phase 2 — articles: bounded-concurrency fetches. Per-host politeness
+    // is the fetcher's own per-domain rate limiter + robots.txt, so we take
+    // completion order under the semaphore.
+    let urls: Vec<String> = (0..max_pages)
+        .filter_map(|_| frontier.pop(Duration::ZERO).0.map(|l| l.url))
+        .collect();
+    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency.max(1)));
+    let mut handles = Vec::with_capacity(urls.len());
+    for url in urls {
+        let permit = sem.clone().acquire_owned().await.unwrap();
+        let backend = backend.clone();
+        let opts = opts.clone();
+        handles.push(tokio::spawn(async move {
+            let _permit = permit;
+            (url.clone(), backend.fetch(&url, &opts).await)
+        }));
+    }
 
-    let mut fetched = 0usize;
-    while fetched < max_pages {
-        let (link, wait) = frontier.pop(min_host_delay);
-        if let Some(d) = wait {
-            std::thread::sleep(d.min(Duration::from_millis(250)));
-            continue;
-        }
-        let Some(link) = link else { break };
-        match fetch(&link.url) {
-            Ok(resp) if resp.status == 200 => {
-                let mut meta = WarcMeta::from_options(&opts);
-                meta.parser_version = parser_version;
-                let rec = WarcRecord { response: &resp, target_uri: &link.url, meta: &meta };
-                w.write_response(&rec)?;
-                summary.warc_bytes += resp.body.len() as u64;
-                frontier.mark(&link.url, UrlState::Fetched);
-                summary.fetched += 1;
-            }
-            _ => {
-                frontier.mark(&link.url, UrlState::Failed);
+    let mut w = WarcWriter::new(out_path)?;
+    let parser_version: &'static str = Box::leak(format!("news-crawl/{}", env!("CARGO_PKG_VERSION")).into_boxed_str());
+    use std::io::Write as _;
+    let jsonl_path = out_path.with_extension("jsonl");
+    let mut jsonl = std::io::BufWriter::new(std::fs::File::create(&jsonl_path)?);
+
+    for h in handles {
+        let (url, res) = match h.await {
+            Ok(pair) => pair,
+            Err(_) => {
                 summary.failed += 1;
+                continue;
             }
-        }
-        fetched += 1;
+        };
+        let resp = match res {
+            Ok(r) if r.status == 200 => r,
+            _ => {
+                frontier.mark(&url, UrlState::Failed);
+                summary.failed += 1;
+                continue;
+            }
+        };
+        let mut meta = WarcMeta::from_options(&opts);
+        meta.parser_version = parser_version;
+        let rec = WarcRecord { response: &resp, target_uri: &url, meta: &meta };
+        w.write_response(&rec)?;
+        summary.warc_bytes += resp.body.len() as u64;
+        frontier.mark(&url, UrlState::Fetched);
+        summary.fetched += 1;
+        // B/U locked in at ingest: content/chrome split now, not later.
+        let html = String::from_utf8_lossy(&resp.body);
+        let blocks = crate::to_blocks(&html, &url);
+        let (md, _, _) = crate::html_extract::render(&blocks, None, 1);
+        let title = blocks
+            .iter()
+            .find_map(|b| b.md.strip_prefix("# ").map(str::to_string))
+            .unwrap_or_default();
+        let record = crate::record::Record {
+            id: format!("news-{:016x}", fnv64(&url)),
+            url: url.clone(),
+            title,
+            text: md,
+            source: "news-crawl".to_string(),
+            timestamp: chrono::Utc::now().to_rfc3339(),
+            metadata: vec![("warc".to_string(), out_path.display().to_string())],
+        };
+        serde_json::to_writer(
+            &mut jsonl,
+            &serde_json::json!({
+                "id": record.id,
+                "url": record.url,
+                "title": record.title,
+                "text": record.text,
+                "source": record.source,
+                "timestamp": record.timestamp,
+                "metadata": record.metadata,
+            }),
+        )?;
+        jsonl.write_all(b"\n")?;
     }
     w.finish()?;
+    jsonl.flush()?;
     Ok(summary)
+}
+
+fn fnv64(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
 }
 
 #[cfg(test)]
@@ -424,29 +499,44 @@ mod tests {
     }
 
     #[test]
-    fn end_to_end_offline_warc() {
-        // The full DAG with a canned fetcher: seed feed → 2 articles → WARC.
-        let mut calls: Vec<String> = Vec::new();
-        let mut fetch = |url: &str| -> Result<FetchResponse, String> {
-            calls.push(url.to_string());
-            let body = if url.ends_with("/feed") {
-                RSS.as_bytes().to_vec()
-            } else {
-                format!("<html><body><article>story body for {url}</article></body></html>").into_bytes()
-            };
-            Ok(FetchResponse { status: 200, headers: vec![], body })
-        };
+    fn end_to_end_offline_warc_and_bu_records() {
+        // The full DAG with a canned fetcher: seed feed → 2 articles →
+        // WARC + B/U records (title/text locked in at ingest).
+        struct Canned;
+        impl FetchBackend for Canned {
+            fn fetch<'a>(
+                &'a self,
+                url: &'a str,
+                _options: &'a FetchOptions,
+            ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
+            {
+                Box::pin(async move {
+                    let body = if url.ends_with("/feed") {
+                        RSS.as_bytes().to_vec()
+                    } else {
+                        format!(
+                            "<html><head><title>t</title></head><body><article>story body for {url}</article></body></html>"
+                        )
+                        .into_bytes()
+                    };
+                    Ok(FetchResponse { status: 200, headers: vec![], body })
+                })
+            }
+        }
         let dir = std::env::temp_dir().join(format!("webfold-news-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let out = dir.join("news-test.warc");
-        let summary = crawl_to_warc_sync(
-            &mut fetch,
-            &["https://news.example.com/feed".to_string()],
-            &out,
-            10,
-            Duration::ZERO,
-        )
-        .unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let summary = rt
+            .block_on(crawl(
+                std::sync::Arc::new(Canned),
+                &["https://news.example.com/feed".to_string()],
+                &out,
+                10,
+                4,
+                0,
+            ))
+            .unwrap();
         assert_eq!(summary.discovered, 2);
         assert_eq!(summary.fetched, 2);
         assert!(summary.warc_bytes > 0);
@@ -454,6 +544,13 @@ mod tests {
         let text = String::from_utf8_lossy(&raw);
         assert!(text.contains("WARC/1.0\r\n"), "WARC magic");
         assert!(text.contains("news.example.com/a"), "target URI present");
+        // the B/U records: title + text extracted AT crawl time
+        let jsonl = std::fs::read_to_string(out.with_extension("jsonl")).unwrap();
+        let recs: Vec<serde_json::Value> =
+            jsonl.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        assert_eq!(recs.len(), 2);
+        assert!(recs[0]["text"].as_str().unwrap().contains("story body"));
+        assert_eq!(recs[0]["source"], "news-crawl");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

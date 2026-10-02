@@ -993,7 +993,8 @@ fn main() {
             });
             let out = arg_val(&args, "--out").unwrap_or_else(|| "news.warc".to_string());
             let max_pages = arg_usize(&args, "--max-pages").unwrap_or(50);
-            let delay_ms = arg_usize(&args, "--delay-ms").unwrap_or(1000);
+            let delay_ms = arg_usize(&args, "--delay-ms").unwrap_or(500);
+            let concurrency = arg_usize(&args, "--concurrency").unwrap_or(8);
             let seeds: Vec<String> = std::fs::read_to_string(seeds_path)
                 .unwrap_or_else(|e| {
                     eprintln!("seeds read error for {seeds_path:?}: {e}");
@@ -1007,52 +1008,35 @@ fn main() {
                 eprintln!("no seeds in {seeds_path:?}");
                 std::process::exit(1);
             }
-            let mut fetch = |url: &str| -> Result<webfold::fetch::FetchResponse, String> {
-                let out = std::process::Command::new("curl")
-                    .args([
-                        "-sL",
-                        "--max-time",
-                        "30",
-                        "-A",
-                        concat!("webfold-news-crawl/", env!("CARGO_PKG_VERSION")),
-                        url,
-                    ])
-                    .output()
-                    .map_err(|e| format!("curl spawn failed: {e}"))?;
-                if !out.status.success() {
-                    return Err(format!(
-                        "curl exit {} for {url}: {}",
-                        out.status.code().map_or_else(|| "signal".to_string(), |c| c.to_string()),
-                        String::from_utf8_lossy(&out.stderr).chars().take(160).collect::<String>()
-                    ));
-                }
-                Ok(webfold::fetch::FetchResponse {
-                    status: 200,
-                    headers: vec![],
-                    body: out.stdout,
-                })
-            };
+            // The pooled NativeFetcher path: connection reuse across the whole
+            // crawl, per-domain rate limiting + robots.txt built in, and the
+            // B/U content split extracted AT ingest (Records), not later.
             let t0 = Instant::now();
-            let summary = webfold::news_crawl::crawl_to_warc_sync(
-                &mut fetch,
-                &seeds,
-                std::path::Path::new(&out),
-                max_pages,
-                std::time::Duration::from_millis(delay_ms as u64),
-            )
-            .unwrap_or_else(|e| {
-                eprintln!("news-crawl failed: {e}");
-                std::process::exit(1)
-            });
+            let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+            let summary = rt
+                .block_on(webfold::news_crawl::crawl(
+                    std::sync::Arc::new(webfold::fetch::native::NativeFetcher::new()),
+                    &seeds,
+                    std::path::Path::new(&out),
+                    max_pages,
+                    concurrency,
+                    delay_ms as u64,
+                ))
+                .unwrap_or_else(|e| {
+                    eprintln!("news-crawl failed: {e}");
+                    std::process::exit(1)
+                });
             eprintln!(
-                "── news-crawl: {} seed(s) → {} discovered → {} fetched ({} failed) → {} → {} warc bytes in {:.1}s ──",
+                "── news-crawl: {} seed(s) → {} discovered → {} fetched ({} failed) → {} + {}.jsonl (B/U records) → {} warc bytes in {:.2}s ({:.1} pages/s) ──",
                 summary.seeds,
                 summary.discovered,
                 summary.fetched,
                 summary.failed,
                 out,
+                out,
                 summary.warc_bytes,
-                t0.elapsed().as_secs_f64()
+                t0.elapsed().as_secs_f64(),
+                summary.fetched as f64 / t0.elapsed().as_secs_f64().max(1e-9),
             );
         }
         "crawl" => {
