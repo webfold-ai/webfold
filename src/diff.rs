@@ -179,15 +179,27 @@ mod tests {
         };
 
         let d = old.diff_with(&new);
-        assert_eq!(pairs(&d.modified), vec![("old\n".to_string(), "new\n".to_string())]);
-        assert!(d.added.is_empty(), "paired insertion must not also be listed as added");
-        assert!(d.removed.is_empty(), "paired deletion must not also be listed as removed");
+        assert_eq!(
+            pairs(&d.modified),
+            vec![("old\n".to_string(), "new\n".to_string())]
+        );
+        assert!(
+            d.added.is_empty(),
+            "paired insertion must not also be listed as added"
+        );
+        assert!(
+            d.removed.is_empty(),
+            "paired deletion must not also be listed as removed"
+        );
         assert_eq!((d.old_count, d.new_count), (1, 1));
         assert_eq!(d.added.len() + d.removed.len() + d.modified.len(), 1);
 
         // Same input through the standalone entry point the MCP layer uses.
         let m = diff_markdown("old\n", "new\n");
-        assert_eq!(pairs(&m.modified), vec![("old\n".to_string(), "new\n".to_string())]);
+        assert_eq!(
+            pairs(&m.modified),
+            vec![("old\n".to_string(), "new\n".to_string())]
+        );
         assert!(m.added.is_empty() && m.removed.is_empty());
     }
 
@@ -256,10 +268,7 @@ mod tests {
     /// on the old side keeps the surplus as a pure deletion.
     #[test]
     fn unpaired_surplus_stays_pure_added_and_removed() {
-        let wider = diff_markdown(
-            "head\nold1\nold2\ntail\n",
-            "head\nnew0\nnew1\nnew2\ntail\n",
-        );
+        let wider = diff_markdown("head\nold1\nold2\ntail\n", "head\nnew0\nnew1\nnew2\ntail\n");
         assert_eq!(
             pairs(&wider.modified),
             vec![
@@ -270,10 +279,7 @@ mod tests {
         assert_eq!(wider.added, vec!["new2\n".to_string()]);
         assert!(wider.removed.is_empty());
 
-        let narrower = diff_markdown(
-            "head\nold1\nold2\nold3\ntail\n",
-            "head\nnew0\nnew1\ntail\n",
-        );
+        let narrower = diff_markdown("head\nold1\nold2\nold3\ntail\n", "head\nnew0\nnew1\ntail\n");
         assert_eq!(
             pairs(&narrower.modified),
             vec![

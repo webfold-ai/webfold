@@ -22,6 +22,10 @@ on:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  # Private substrate dependencies (Ptyktos/hashtrinity,
+  # Ptyktos/calamine-apeiron) are fetched with the git CLI so the credential
+  # rewrite below applies.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
 
 permissions:
   contents: read
@@ -52,12 +56,27 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Run cargo-deny (BLOCKING on policy violations)
         uses: EmbarkStudios/cargo-deny-action@v1
+        with:
+          # The action runs in a container; its credentials input writes the
+          # git credential store that the container's cargo fetches use for the
+          # private substrate dependencies.
+          credentials: x-access-token:${{ secrets.CARGO_SUBSTRATE_TOKEN }}
 
   sbom:
     name: SBOM + Provenance
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Authenticate private dependency fetches
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
       - uses: dtolnay/rust-toolchain@stable
       - name: Install cyclonedx-bom
         run: cargo install --locked cargo-cyclonedx

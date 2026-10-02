@@ -234,9 +234,7 @@ mod tests {
         assert_eq!(op, 900.0);
         assert_eq!(np, 780.0);
         let diff = old.diff_with(&new);
-        assert!(
-            !diff.added.is_empty() || !diff.removed.is_empty() || !diff.modified.is_empty()
-        );
+        assert!(!diff.added.is_empty() || !diff.removed.is_empty() || !diff.modified.is_empty());
         let kind = if (op - np).abs() > 0.005 {
             ChangeKind::PriceChange {
                 old_price: op,

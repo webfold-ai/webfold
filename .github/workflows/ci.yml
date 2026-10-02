@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # Ptyktos/hashtrinity and Ptyktos/calamine-apeiron are private; fetch them
+  # with the git CLI so the credential rewrite in the first step applies.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
 jobs:
   verify:
     name: Five-Pillar DoD Verification
@@ -16,13 +21,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Authenticate private dependency fetches
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+
       - name: Free disk space for the pinned Nix build
         uses: jlumbroso/free-disk-space@main
         with:
           android: true
           dotnet: true
           haskell: true
-          large-packages: true
+          # large-packages removes google-chrome-stable, which the locked
+          # review adapter's comparator checkout requires two steps below.
+          large-packages: false
           tool-cache: true
           swap-storage: false
 

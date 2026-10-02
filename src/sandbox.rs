@@ -93,8 +93,8 @@ impl Sandbox {
         // underlying landlock crate returns CompatLevel::Unsupported;
         // we surface that as `enforced = false`.
         use landlock::{
-            path_beneath_rules, Access, AccessFs, ABI, CompatLevel, Compatible,
-            Ruleset, RulesetAttr, RulesetCreatedAttr, ABI as _ABI,
+            path_beneath_rules, Access, AccessFs, CompatLevel, Compatible, Ruleset, RulesetAttr,
+            RulesetCreatedAttr, ABI, ABI as _ABI,
         };
 
         let abi = ABI::V7;
@@ -142,10 +142,7 @@ impl Sandbox {
             ],
             // Binary: input file + parser resources. /etc/ssl is NOT
             // needed (no network). /tmp is RW for the OCR cache write.
-            SandboxProfile::Binary => vec![
-                Path::new("/proc/self/exe"),
-                Path::new("/tmp"),
-            ],
+            SandboxProfile::Binary => vec![Path::new("/proc/self/exe"), Path::new("/tmp")],
         }
     }
 }
