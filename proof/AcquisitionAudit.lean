@@ -4,11 +4,16 @@ open Lean Elab Command
 
 run_cmd do
   let env ← getEnv
-  let modules := #[`AcquisitionMath, `AcquisitionProofs, `AcquisitionAudit]
+  let modules := #[`AcquisitionMath, `AcquisitionStateMath, `AcquisitionProofs, `AcquisitionAudit]
   let required := #[
     `webfold_acquisition.core.action_eligible,
     `webfold_acquisition.core.reserve_action,
     `webfold_acquisition.coordinator.select_strategy,
+    `webfold_extraction_state.frames.EdgeBound,
+    `webfold_extraction_state.frames.EdgeBound.Admissible,
+    `webfold_extraction_state.frames.EdgeBound.DepthExceeded,
+    `webfold_extraction_state.frames.EdgeBound.Loop,
+    `webfold_extraction_state.frames.decide_edge_bounds,
     `AcquisitionProofs.action_eligible_iff,
     `AcquisitionProofs.reserve_unauthorized_identity,
     `AcquisitionProofs.reserve_zero_identity,
@@ -25,7 +30,22 @@ run_cmd do
     `AcquisitionProofs.select_empty_conversion_preserves,
     `AcquisitionProofs.select_conversion_only_blocks_navigation,
     `AcquisitionProofs.selector_recovery_witness,
-    `AcquisitionProofs.selector_refusal_witness
+    `AcquisitionProofs.selector_refusal_witness,
+    `AcquisitionProofs.edge_admissible_iff,
+    `AcquisitionProofs.edge_depth_exceeded_iff,
+    `AcquisitionProofs.edge_loop_iff,
+    `AcquisitionProofs.edge_loop_on_own_parent,
+    `AcquisitionProofs.edge_loop_on_repeated,
+    `AcquisitionProofs.edge_depth_bound_precedes_loop,
+    `AcquisitionProofs.edge_loop_reports_within_depth,
+    `AcquisitionProofs.edge_depth_exceeded_at_bound_false,
+    `AcquisitionProofs.edge_total,
+    `AcquisitionProofs.edge_admissible_witness,
+    `AcquisitionProofs.edge_admissible_at_bound_witness,
+    `AcquisitionProofs.edge_depth_exceeded_witness,
+    `AcquisitionProofs.edge_loop_own_parent_witness,
+    `AcquisitionProofs.edge_loop_repeated_witness,
+    `AcquisitionProofs.edge_over_depth_and_loop_witness
   ]
   let mut names : Array Name := #[]
   for (actual, _) in env.constants.toList do

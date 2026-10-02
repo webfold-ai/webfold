@@ -37,7 +37,8 @@ def main():
     files = ('Constructive.lean', 'WebfoldMath.lean', 'WebfoldProofs.lean',
              'WebExtractionFlow.lean', 'lakefile.lean', 'lake-manifest.json',
              'lean-toolchain', 'audit.py', 'AcquisitionMath.lean',
-             'AcquisitionProofs.lean', 'AcquisitionAudit.lean')
+             'AcquisitionStateMath.lean', 'AcquisitionProofs.lean',
+             'AcquisitionAudit.lean')
     with tempfile.TemporaryDirectory(prefix='webfold-clean-proof-') as tmp:
         for filename in files:
             shutil.copyfile(ROOT / 'proof' / filename, pathlib.Path(tmp) / filename)
