@@ -66,6 +66,8 @@ pub mod redoc;
 pub mod render;
 #[cfg(feature = "native")]
 pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolverr.rs
+#[cfg(feature = "native")]
+pub mod news_crawl; // news crawling: feed/sitemap discovery -> frontier -> fetch -> WARC (the webfold-native news-crawl DAG)
 #[cfg(feature = "sandbox")]
 pub mod sandbox; // Landlock-backed sandbox primitive — closes CTI-LANE.md §7 sandbox gap
 #[cfg(feature = "scan")]
