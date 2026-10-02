@@ -14,7 +14,7 @@ set_option maxRecDepth 2048
 namespace webfold_acquisition
 
 /-- [webfold_acquisition::coordinator::ResponseKind]
-    Source: 'proof/../src/acquisition/coordinator.rs', lines 4:0-8:1
+    Source: 'proof/../src/acquisition/coordinator.rs', lines 13:0-17:1
     Visibility: public -/
 inductive coordinator.ResponseKind where
 | Clean : coordinator.ResponseKind
@@ -22,14 +22,14 @@ inductive coordinator.ResponseKind where
 | Empty : coordinator.ResponseKind
 
 /-- [webfold_acquisition::coordinator::RuntimeCapability]
-    Source: 'proof/../src/acquisition/coordinator.rs', lines 11:0-14:1
+    Source: 'proof/../src/acquisition/coordinator.rs', lines 20:0-23:1
     Visibility: public -/
 inductive coordinator.RuntimeCapability where
 | DomNavigation : coordinator.RuntimeCapability
 | ConversionOnly : coordinator.RuntimeCapability
 
 /-- [webfold_acquisition::coordinator::Strategy]
-    Source: 'proof/../src/acquisition/coordinator.rs', lines 17:0-23:1
+    Source: 'proof/../src/acquisition/coordinator.rs', lines 26:0-32:1
     Visibility: public -/
 inductive coordinator.Strategy where
 | ReturnMarkdown : coordinator.Strategy
@@ -39,7 +39,7 @@ inductive coordinator.Strategy where
 | PreserveEmpty : coordinator.Strategy
 
 /-- [webfold_acquisition::coordinator::select_strategy]:
-    Source: 'proof/../src/acquisition/coordinator.rs', lines 26:0-40:1
+    Source: 'proof/../src/acquisition/coordinator.rs', lines 35:0-49:1
     Visibility: public -/
 def coordinator.select_strategy
   (kind : coordinator.ResponseKind)

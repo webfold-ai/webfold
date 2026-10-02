@@ -11,6 +11,40 @@ if [[ "$MODE" != write && "$MODE" != --check ]]; then
 fi
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
+
+# The harness declares `crate::html_extract` as a stand-in for a production file
+# that cannot be hosted from `proof/` (see the boundary note in
+# `extract_acquisition.rs`). Fail by name when the two copies diverge, so the
+# stand-in cannot drift into an unchecked model.
+python3 - "$PROOF_DIR/../src/html_extract.rs" "$PROOF_DIR/extract_acquisition.rs" <<'PY'
+import pathlib
+import re
+import sys
+
+production = pathlib.Path(sys.argv[1]).read_text()
+harness = pathlib.Path(sys.argv[2]).read_text()
+pattern = re.compile(
+    r'/// Controls extraction of ordinary text.*?^[ \t]*pub struct ExtractionOptions \{.*?^[ \t]*\}\n',
+    re.S | re.M,
+)
+match = pattern.search(production)
+assert match, 'src/html_extract.rs no longer declares the extraction policy types'
+policy = match.group(0)
+assert policy.count('pub enum') == 2 and policy.count('pub struct') == 1, (
+    'Unexpected production extraction-policy surface; review required'
+)
+assert len(pattern.findall(harness)) == 1, (
+    'Harness must carry exactly one extraction-policy stand-in block; review required'
+)
+mirrors = pattern.findall(harness)
+# The stand-in sits inside `mod html_extract`, so its indentation is the
+# harness's; the declarations themselves must be identical item for item.
+flat = lambda text: [line.strip() for line in text.splitlines() if line.strip()]
+assert flat(mirrors[0]) == flat(policy), (
+    'Harness extraction-policy stand-in drifted from src/html_extract.rs; review required'
+)
+PY
+
 "$CHARON" rustc --sysroot default --preset aeneas \
     --dest-file "$TMP/webfold_acquisition.llbc" \
     --start-from crate::core::action_eligible \
