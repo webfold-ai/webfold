@@ -523,7 +523,7 @@ fn frame_plan_from_the_coordinator_binds_the_root_authority() {
     let other = select_frames(
         "https://other.example/v4/",
         ROOT_ID,
-        &[frame.clone()],
+        std::slice::from_ref(&frame),
         &policy,
     )
     .expect("a per-edge refusal is a value in the plan, not a traversal abort");

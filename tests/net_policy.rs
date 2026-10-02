@@ -26,7 +26,9 @@ const PUBLIC_V6: &str = "2606:2800:220:1:248:1893:25c8:1946";
 const PUBLIC_V6_URL: &str = "http://[2606:2800:220:1:248:1893:25c8:1946]/page";
 
 /// A resolver that always answers `addr`, counted so a test can see how many times the
-/// adapter consulted it.
+/// adapter consulted it. The return tuple cannot be named: `impl Trait` in a type alias is
+/// still unstable, so the complexity lint is scoped off here rather than crate-wide.
+#[allow(clippy::type_complexity)]
 fn answering(
     addr: &'static str,
 ) -> (
@@ -392,7 +394,6 @@ fn classify_agrees_with_the_committed_hop_guard() {
         "2606:2800:220:1:248:1893:25c8:1946".into(),
     ]
     .into_iter()
-    .map(|s| s)
     .collect();
     literals.push(PUBLIC_V4.to_string());
     literals.push(PUBLIC_V6.to_string());

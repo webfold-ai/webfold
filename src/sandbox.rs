@@ -117,7 +117,12 @@ impl Sandbox {
             .restrict_self()
             .map_err(|e| format!("landlock restrict_self: {e}"))?;
 
-        let enforced = matches!(status, landlock::RulesetStatus::Enforced);
+        // landlock 0.4 splits enforcement into FullyEnforced /
+        // PartiallyEnforced / NotEnforced. `enforced` is the caller's
+        // fail-closed/fail-open decision, so it is true only when every
+        // requested restriction landed; PartiallyEnforced leaves part of
+        // the ruleset unapplied and reports false.
+        let enforced = matches!(status.ruleset, landlock::RulesetStatus::FullyEnforced);
         Ok(RestrictOutcome { enforced })
     }
 
