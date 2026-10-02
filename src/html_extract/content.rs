@@ -27,7 +27,20 @@ struct Frame {
     article: bool,
     ordinary_form: bool,
     code_line: bool,
+    /// OR of the [`STORYBOOK_STATES`] show bits this element's class attribute carries;
+    /// the parent side of the stylesheet's `:not(.show) > .block` visibility rule.
+    shows: u8,
 }
+
+/// The four Storybook status blocks the page's own stylesheet hides with the child
+/// state-toggle rule `:not(.sb-show-<block>) > .sb-<block> { display: none }`, as in the
+/// case 39 frame capture. Each entry owns one bit: `(bit, block_class, show_class)`.
+const STORYBOOK_STATES: [(u8, &str, &str); 4] = [
+    (0b0001, "sb-nopreview", "sb-show-nopreview"),
+    (0b0010, "sb-preparing-story", "sb-show-preparing-story"),
+    (0b0100, "sb-preparing-docs", "sb-show-preparing-docs"),
+    (0b1000, "sb-errordisplay", "sb-show-errordisplay"),
+];
 
 const INLINE_TAG_BYTES: usize = 16;
 
@@ -110,7 +123,18 @@ impl Containment {
         if self_close || is_void_tag(tag) {
             return;
         }
-        let hidden = tag == b"noframes" || is_non_aria_hidden_element(attrs);
+        let class = if attrs.is_empty() {
+            String::new()
+        } else {
+            attr_val(attrs, b"class")
+        };
+        // The page's own status-state classes decide the stylesheet's
+        // `:not(.sb-show-<block>) > .sb-<block> { display: none }` rule; the tracked
+        // parent is the enclosing frame, so a child combinator can be evaluated.
+        let parent_shows = self.frames.last().map_or(0, |frame| frame.shows);
+        let hidden = tag == b"noframes"
+            || is_non_aria_hidden_element_with_class(attrs, &class)
+            || crate::css::state_toggle_hidden(&class, parent_shows, &STORYBOOK_STATES);
         let aria_hidden = is_aria_hidden_element(attrs);
         let ordinary_form = eqi(tag, b"form") && !is_aspnet_form(attrs);
         let drop = DropTag::from_tag(tag);
@@ -139,9 +163,10 @@ impl Containment {
             article: tag == b"article",
             ordinary_form,
             code_line: pre
-                && attr_val(attrs, b"class")
+                && class
                     .split_ascii_whitespace()
                     .any(|c| c == "code-line-content"),
+            shows: crate::css::state_shows(&class, &STORYBOOK_STATES),
         };
         self.hidden += usize::from(frame.hidden);
         self.aria_hidden += usize::from(frame.aria_hidden);
@@ -210,6 +235,10 @@ fn is_non_aria_hidden_element(attrs: &[u8]) -> bool {
     if attrs.is_empty() {
         return false;
     }
+    is_non_aria_hidden_element_with_class(attrs, &attr_val(attrs, b"class"))
+}
+
+fn is_non_aria_hidden_element_with_class(attrs: &[u8], class: &str) -> bool {
     if has_attr_name(attrs, b"hidden") {
         return true;
     }
@@ -227,25 +256,29 @@ fn is_non_aria_hidden_element(attrs: &[u8]) -> bool {
     {
         return true;
     }
-    let class = attr_val(attrs, b"class");
     if class.split_ascii_whitespace().any(|token| {
-        matches!(
-            token.to_ascii_lowercase().as_str(),
-            "wm-ipp"
-                | "wb-autocomplete-suggestions"
-                | "advert"
-                | "advert-banner"
-                | "advertisement"
-                | "advertisements"
-                | "ad-banner"
-                | "cookie-banner"
-                | "cookie-consent"
-                | "cookie-consent-banner"
-                | "cookie-consent-modal"
-                | "cookie-consent-wrapper"
-                | "avia-cookie-consent"
-                | "avia-cookie-consent-wrap"
-        )
+        let token = token.to_ascii_lowercase();
+        // Consent chrome is a whole class family (`cookieconsent-*`), not one token.
+        token.starts_with("cookieconsent-")
+            || matches!(
+                token.as_str(),
+                "wm-ipp"
+                    | "wb-autocomplete-suggestions"
+                    | "advert"
+                    | "advert-banner"
+                    | "advertisement"
+                    | "advertisements"
+                    | "ad-banner"
+                    | "cookie-banner"
+                    | "cookie-consent"
+                    | "cookie-consent-banner"
+                    | "cookie-consent-modal"
+                    | "cookie-consent-wrapper"
+                    | "avia-cookie-consent"
+                    | "avia-cookie-consent-wrap"
+                    | "currency-modal"
+                    | "modal-backdrop"
+            )
     }) {
         return true;
     }

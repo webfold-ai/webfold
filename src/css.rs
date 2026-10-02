@@ -557,6 +557,53 @@ pub fn select_all(doc: &Document, selector: &str) -> Vec<usize> {
     out
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// §5. STATE-TOGGLE VISIBILITY — the one bounded stylesheet pattern the streaming
+// content policy evaluates without a DOM.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// True when `classes` contains `wanted` as one whole ASCII-whitespace-separated token,
+/// case-insensitively — the same class matching [`selector_matches`] performs.
+pub fn has_class(classes: &str, wanted: &str) -> bool {
+    classes
+        .split_ascii_whitespace()
+        .any(|token| token.eq_ignore_ascii_case(wanted))
+}
+
+/// Evaluate the bounded child state-toggle selector pattern for one element.
+///
+/// The pattern is `:not(.show) > .block { display: none }`: the subject is one element,
+/// its only tracked ancestor constraint is the immediate parent, and the selector is a
+/// child combinator whose left compound is a single `:not()` class. `states` is the
+/// caller's finite vocabulary of `(bit, block_class, show_class)`; `parent_shows` is the
+/// OR of [`state_shows`] over the parent's class attribute. The element is suppressed
+/// when it carries a `block_class` whose paired `show_class` bit the parent lacks.
+///
+/// This is the subset of stylesheet visibility the byte-stream extractor can decide
+/// while scanning. A selector outside this subset is not evaluated by this function;
+/// the DOM path's full cascade stays [`cascade_declarations`].
+pub fn state_toggle_hidden(
+    element_classes: &str,
+    parent_shows: u8,
+    states: &[(u8, &str, &str)],
+) -> bool {
+    states
+        .iter()
+        .any(|(bit, block, _show)| has_class(element_classes, block) && parent_shows & bit == 0)
+}
+
+/// The state bits `classes` carries: bit `i` set when the class list contains the
+/// `i`-th state's `show_class`. Used as the parent side of [`state_toggle_hidden`].
+pub fn state_shows(classes: &str, states: &[(u8, &str, &str)]) -> u8 {
+    states.iter().fold(0, |bits, (bit, _block, show)| {
+        if has_class(classes, show) {
+            bits | bit
+        } else {
+            bits
+        }
+    })
+}
+
 // Tests build DOM via `headless::build_dom_tree` (the real HTML parser), which is
 // native-feature-gated — so these are too, matching `layout.rs`'s tests.
 #[cfg(all(test, feature = "native"))]
