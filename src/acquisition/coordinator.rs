@@ -268,6 +268,75 @@ pub fn select_readiness_route(
     ReadinessRouteOutcome { route, outcome }
 }
 
+/// The rendered browser adapter's typed capability: the coordinator's selection
+/// surface for `coordinator.browser_render_capability` and
+/// `coordinator.rendered_target_acceptance`.
+///
+/// The capability is held exactly when the request registers at least one target
+/// literal. A request that registers no literal holds no capability: there is no
+/// target decision to route, and its existing acceptance stays authoritative
+/// rather than being replaced by a decision the request never asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BrowserRenderCapability {
+    /// The request registers target literals; the rendered readiness route
+    /// decides acceptance.
+    Held,
+    /// The request registers no target literal; the caller's existing decision
+    /// is unchanged.
+    Absent,
+}
+
+impl BrowserRenderCapability {
+    /// The capability of a request whose registered target is `required_target`.
+    ///
+    /// O(1): one emptiness check.
+    pub fn of_target(required_target: &[String]) -> Self {
+        if required_target.is_empty() {
+            BrowserRenderCapability::Absent
+        } else {
+            BrowserRenderCapability::Held
+        }
+    }
+
+    /// The recorded name of one capability state.
+    pub fn name(self) -> &'static str {
+        match self {
+            BrowserRenderCapability::Held => "browser_render",
+            BrowserRenderCapability::Absent => "browser_render_absent",
+        }
+    }
+}
+
+/// Dispatch the rendered browser adapter's target acceptance through the
+/// coordinator's readiness selection.
+///
+/// When the browser-render capability is absent the selection is `None`, and the
+/// caller keeps its existing decision unchanged: no second rule is invented for
+/// a request that registered no target. When held, the selection is the rendered
+/// readiness route ([`select_readiness_route`]) over the supplied observations
+/// and registered policy — the adapter cannot accept a snapshot by any other
+/// rule, and a settled shell that misses the target is refused by the core's
+/// name (`stable_empty_shell`, `target_absent`, `shell_unstable`,
+/// `observation_budget_exhausted`).
+///
+/// Temporal and spatial cost is the route's: O(n · m · L) over the observation
+/// prefix read (n bounded by the policy's `max_observations`; m required
+/// literals; L longest compared text), O(1) beyond the route outcome.
+pub fn select_rendered_readiness(
+    capability: BrowserRenderCapability,
+    observations: &[Observation],
+    policy: &ReadinessPolicy,
+) -> Option<ReadinessRouteOutcome> {
+    match capability {
+        BrowserRenderCapability::Held => Some(select_readiness_route(
+            ReadinessRoute::Rendered,
+            observations,
+            policy,
+        )),
+        BrowserRenderCapability::Absent => None,
+    }
+}
+
 /// The conversion route that applies a request's extraction policy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PolicyRoute {

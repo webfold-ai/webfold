@@ -12,6 +12,12 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::tungstenite::{protocol::WebSocketConfig, Message};
+
+use crate::acquisition::coordinator::{
+    select_rendered_readiness, BrowserRenderCapability, ReadinessRouteOutcome,
+};
+use crate::acquisition::readiness::{Observation, ReadinessPolicy};
+
 const MAX_NETWORK: usize = 64 * 1024 * 1024;
 const MAX_PROTOCOL: usize = 24 * 1024 * 1024;
 static PROFILE_ID: AtomicUsize = AtomicUsize::new(0);
@@ -105,6 +111,12 @@ pub struct BrowserSnapshot {
     pub included_link_labels: bool,
     pub http_status: Option<u16>,
     pub state: BrowserState,
+    /// The coordinator readiness route's recorded outcome when the rendered
+    /// browser-render capability registered target literals:
+    /// `readiness_rendered_accepted_target_visible` or a
+    /// `readiness_rendered_refused_<name>`. `None` when no target was
+    /// registered, where the adapter's existing acceptance is the decision.
+    pub readiness_route: Option<String>,
     pub blockers: Vec<String>,
     /// PNG screenshot as base64, absent unless explicitly requested.
     pub screenshot_png_base64: Option<String>,
@@ -1005,6 +1017,24 @@ async fn acquire_inner(
     let mut disclosures_done = o.disclosure_selector.is_none();
     let mut collection_options = o.clone();
     let budget = o.deadline.saturating_sub(Duration::from_secs(2));
+    // The rendered readiness policy: the registered literals over the adapter's
+    // settled-observation window. `stable >= 3` is four equal observations (the
+    // first sets `previous`, then three equal comparisons), so the window is
+    // four and the policy's read bound is kept above it: an unsettled page
+    // records `shell_unstable`, not a consumed observation budget.
+    const READINESS_WINDOW: usize = 4;
+    let readiness_policy = ReadinessPolicy::new(
+        o.ready_text
+            .iter()
+            .cloned()
+            .chain(o.ready_texts.iter().cloned()),
+        READINESS_WINDOW,
+        2 * READINESS_WINDOW,
+    );
+    let readiness_capability =
+        BrowserRenderCapability::of_target(&readiness_policy.required_target);
+    let mut readiness_observations: Vec<Observation> = Vec::with_capacity(READINESS_WINDOW);
+    let mut readiness_outcome: Option<ReadinessRouteOutcome> = None;
     let (root, frames, ready) = loop {
         let (root, frames) = match collect(&mut cdp, &collection_options).await {
             Err(e)
@@ -1081,6 +1111,23 @@ async fn acquire_inner(
         for panel in &disclosures {
             text.push_str(&panel.text);
         }
+        readiness_observations.push(Observation::new(text.clone()));
+        if readiness_observations.len() > READINESS_WINDOW {
+            readiness_observations.remove(0);
+        }
+        let target_ready = match select_rendered_readiness(
+            readiness_capability,
+            &readiness_observations,
+            &readiness_policy,
+        ) {
+            Some(outcome) => {
+                let accepted = outcome.accepted_text().is_some();
+                readiness_outcome = Some(outcome);
+                accepted
+            }
+            // No registered target: the adapter's existing acceptance stands.
+            None => true,
+        };
         let ready = root["scope_pending"] != true
             && scroll_done
             && disclosures_done
@@ -1089,8 +1136,7 @@ async fn acquire_inner(
                 .is_some_and(|u| u.starts_with("http://") || u.starts_with("https://"))
             && root["ready"] == "complete"
             && root["selector"] == true
-            && o.ready_text.as_ref().is_none_or(|s| text.contains(s))
-            && o.ready_texts.iter().all(|s| text.contains(s));
+            && target_ready;
         if text == previous {
             stable += 1;
         } else {
@@ -1205,6 +1251,7 @@ async fn acquire_inner(
         disclosures,
         http_status,
         state,
+        readiness_route: readiness_outcome.as_ref().map(|outcome| outcome.name()),
         blockers,
         screenshot_png_base64,
     })

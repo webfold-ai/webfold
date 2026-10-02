@@ -75,6 +75,7 @@ impl Fixture {
                                 "/missing"=>(404,"text/html","<main>Ordinary missing-page response</main>".to_string(),""),
                                 "/challenge"=>(200,"text/html","<main>Verify you are human</main>".to_string(),""),
                                 "/login"=>(200,"text/html","<main>Sign in to access this app</main>".to_string(),""),
+                                "/empty-shell"=>(200,"text/html","<!doctype html><main id='app'></main>".to_string(),""),
                                 "/large"=>(200,"text/html",format!("<article>{}</article>","Bounded source text ".repeat(1000)),""),
                                 _=>(200,"text/html","<main>Loading</main>".to_string(),""),
                             };
@@ -239,6 +240,63 @@ async fn readiness_and_snapshot_bounds_are_not_success_filler() {
     assert!(acquire(&format!("{}/large", fixture.url), &options)
         .await
         .is_err());
+}
+
+/// The rendered adapter's target acceptance is the coordinator's readiness
+/// selection: with the browser-render capability held, the snapshot carries the
+/// route's recorded acceptance or refusal. An absent target keeps the adapter's
+/// existing `ReadinessUnmet` state and names `target_absent`; a shell that
+/// retains no text names `stable_empty_shell` instead of counting as content. A
+/// bypass that checks the literals directly records no route outcome and reddens
+/// here.
+#[tokio::test]
+async fn rendered_target_acceptance_routes_through_the_coordinator_readiness_selection() {
+    let fixture = Fixture::start().await;
+
+    let options = BrowserOptions {
+        deadline: Duration::from_secs(6),
+        ready_texts: vec!["Policy ready".into()],
+        ..Fixture::options()
+    };
+    let snapshot = acquire(&format!("{}/policy", fixture.url), &options)
+        .await
+        .expect("the registered target renders");
+    assert_eq!(snapshot.state, BrowserState::Rendered);
+    assert_eq!(
+        snapshot.readiness_route.as_deref(),
+        Some("readiness_rendered_accepted_target_visible"),
+        "the rendered accept must be the coordinator route's recorded acceptance"
+    );
+
+    let options = BrowserOptions {
+        deadline: Duration::from_secs(5),
+        ready_texts: vec!["ACTUAL ABSENT BODY".into()],
+        ..Fixture::options()
+    };
+    let snapshot = acquire(&format!("{}/loading", fixture.url), &options)
+        .await
+        .expect("a settled shell still returns its diagnostic snapshot");
+    assert_eq!(snapshot.state, BrowserState::ReadinessUnmet);
+    assert_eq!(
+        snapshot.readiness_route.as_deref(),
+        Some("readiness_rendered_refused_target_absent"),
+        "a settled shell that misses the target must keep the route's refusal name"
+    );
+
+    let options = BrowserOptions {
+        deadline: Duration::from_secs(5),
+        ready_texts: vec!["REQUESTED BODY".into()],
+        ..Fixture::options()
+    };
+    let snapshot = acquire(&format!("{}/empty-shell", fixture.url), &options)
+        .await
+        .expect("an empty shell still returns its diagnostic snapshot");
+    assert_eq!(snapshot.state, BrowserState::ReadinessUnmet);
+    assert_eq!(
+        snapshot.readiness_route.as_deref(),
+        Some("readiness_rendered_refused_stable_empty_shell"),
+        "a settled shell with no retained text is refused by name, not accepted"
+    );
 }
 
 #[tokio::test]
