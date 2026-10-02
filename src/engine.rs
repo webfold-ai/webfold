@@ -10,6 +10,9 @@
 //!   Append-only accumulator    = the effect log (cross-boundary contacts)
 //!   Contact graph              = inter-page contact graph
 
+use crate::acquisition::coordinator::{
+    select_execution, ExecutionOutcome, ExecutionPlan, ExecutionSupport, RuntimeOperation,
+};
 use crate::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
 use crate::headless::{build_dom_tree, fetch_with_stealth_meta_async};
@@ -86,6 +89,7 @@ impl Engine {
             last_status: 0,
             last_headers: Vec::new(),
             defined_properties: std::collections::HashMap::new(),
+            last_execution: None,
         };
         self.pages.insert(id, page);
         id
@@ -536,9 +540,52 @@ impl Engine {
         Ok(result)
     }
 
+    /// The coordinator outcome of the last page operation, or `None` before the
+    /// page has been asked to execute anything.
+    pub fn last_execution(&self, page_id: u64) -> Option<&ExecutionOutcome> {
+        self.pages.get(&page_id)?.last_execution.as_ref()
+    }
+
+    /// Take the recorded coordinator outcome, leaving `None` until the next request.
+    pub fn take_execution(&mut self, page_id: u64) -> Option<ExecutionOutcome> {
+        self.pages.get_mut(&page_id)?.last_execution.take()
+    }
+
     /// The effect log from the syscall table (append-only log).
     pub fn effect_log(&mut self) -> Vec<crate::syscall::SyscallEffect> {
         self.syscalls.drain_effects()
+    }
+}
+
+/// Execute one requested page operation under the coordinator's plan and record its
+/// outcome on the page. `applied` is `None` when the runtime has no implementation
+/// for the request, which the coordinator turns into a named refusal; the request
+/// itself is never run in that case.
+fn execute_requested(
+    page: &mut Page,
+    operation: RuntimeOperation,
+    applied: Option<Result<Value, String>>,
+) -> Result<Value, String> {
+    let support = match applied {
+        Some(_) => ExecutionSupport::Supported,
+        None => ExecutionSupport::Unsupported,
+    };
+    match select_execution(operation, support) {
+        ExecutionPlan::Execute(_) => {
+            let value = match applied {
+                Some(value) => value?,
+                None => Value::Null,
+            };
+            page.last_execution = Some(ExecutionOutcome::Executed { operation });
+            Ok(value)
+        }
+        ExecutionPlan::Refuse { refusal, .. } => {
+            page.last_execution = Some(ExecutionOutcome::Refused {
+                operation,
+                refusal,
+            });
+            Ok(Value::Null)
+        }
     }
 }
 
@@ -733,24 +780,34 @@ fn resolve_dom_val(page: &mut Page, value: &str) -> String {
     }
 }
 
+/// Route a property assignment through the coordinator: a field the runtime
+/// implements is a named `dom_mutation`, and any other path is a named refusal
+/// instead of a silent null.
 fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
+    let applied = dom_set_field(page, path, value).map(Ok);
+    execute_requested(page, RuntimeOperation::DomMutation, applied)
+}
+
+/// The assignment paths the runtime implements. `None` marks a path with no
+/// implementation, which `dom_set` reports as a refusal.
+fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
     if path == "document.title" {
         let title_val = resolve_dom_val(page, value);
         let url = page.url.clone();
         page.document
             .get_or_insert_with(|| crate::dom::Document::new(&url))
             .title = title_val.clone();
-        return Ok(Value::Str(title_val));
+        return Some(Value::Str(title_val));
     }
 
     match path {
         "document.cookie" => {
             set_cookie_pair(&mut page.cookies, value);
-            return Ok(Value::Str(value.to_string()));
+            return Some(Value::Str(value.to_string()));
         }
         "location.href" | "window.location.href" => {
             navigate_to(page, value, false);
-            return Ok(Value::Str(page.url.clone()));
+            return Some(Value::Str(page.url.clone()));
         }
         _ => {}
     }
@@ -787,10 +844,10 @@ fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
                 }
             }
         }
-        return Ok(Value::Str(value.to_string()));
+        return Some(Value::Str(value.to_string()));
     }
 
-    Ok(Value::Null)
+    None
 }
 
 /// Replace an element's children with a parsed HTML fragment.  The browser
@@ -938,102 +995,37 @@ fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String>
         return Ok(v);
     }
 
-    if let Some((target_path, action)) = NODE_ACTIONS
+    // The runtime's support set decides the plan: a node action mutates the page,
+    // the remaining implemented paths invoke a page function, and a path with no
+    // implementation is recorded as a named refusal instead of a bare null.
+    let node_action = NODE_ACTIONS
         .iter()
-        .find_map(|(suf, act)| path.strip_suffix(suf).map(|p| (p, *act)))
-    {
-        return node_action_dispatch(page, target_path, action, args);
-    }
+        .find_map(|(suf, act)| path.strip_suffix(suf).map(|p| (p, *act)));
+    let operation = if node_action.is_some() {
+        RuntimeOperation::DomMutation
+    } else {
+        RuntimeOperation::DomInvocation
+    };
+    let applied = match node_action {
+        Some((target_path, action)) => Some(node_action_dispatch(page, target_path, action, args)),
+        None => dom_call_tail(page, path, args),
+    };
+    execute_requested(page, operation, applied)
+}
 
+/// The remaining call paths the runtime implements. `None` marks a path with no
+/// implementation, which `dom_call` reports as a refusal.
+fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Value, String>> {
     match path {
-        // `Object.defineProperty(target, prop, descriptor)` — store descriptor on page.
-        "Object.defineProperty" => {
-            let target = args.first().copied().unwrap_or("");
-            let prop = args.get(1).copied().unwrap_or("");
-            let descriptor = args.get(2).copied().unwrap_or("");
-            if !target.is_empty() && !prop.is_empty() {
-                let mut entry = PropertyDescriptor::default();
-                // Parse `key:value, key:value` pairs from the descriptor. The descriptor
-                // from the lift looks like `{get:Null}` or `{get:"Win32"}` — wrap-strip
-                // before splitting because the leading `{` would otherwise bind to the first
-                // `get` key (giving "{get" as key and "..." as value).
-                let body = descriptor.trim();
-                let body = body
-                    .strip_prefix('{')
-                    .unwrap_or(body)
-                    .strip_suffix('}')
-                    .unwrap_or(body);
-                // Walk key:value pairs without splitting commas inside array/object literals.
-                for key in ["get", "set", "value", "writable"] {
-                    let key_prefix = format!("{key}:");
-                    if let Some(start) = body.find(&key_prefix) {
-                        let v_start = start + key_prefix.len();
-                        // The value runs from v_start to the next known key prefix (or end).
-                        let mut v_end = body.len();
-                        for next in &["get:", "set:", "value:", "writable:"] {
-                            if *next == key_prefix {
-                                continue;
-                            }
-                            if let Some(p) = body[v_start..].find(next) {
-                                let abs = v_start + p;
-                                if abs < v_end {
-                                    v_end = abs;
-                                }
-                            }
-                        }
-                        let v = body[v_start..v_end].trim().to_string();
-                        match key {
-                            "get" => entry.get_source = Some(v),
-                            "set" => entry.set_source = Some(v),
-                            "value" => entry.value = Some(v),
-                            "writable" => entry.writable = matches!(v.as_str(), "true" | "1"),
-                            _ => {}
-                        }
-                    }
-                }
-                // For the common stealth pattern `get: () => <literal>` — resolve the
-                // literal eagerly so subsequent `navigator.webdriver` / `navigator.platform`
-                // reads return a real value. The body string from the lift is the JS source
-                // of the arrow's body expression. `js_expr_source` emits:
-                //   - `Null` (the bare keyword for JsExpr::Null — `undefined` in arrow body)
-                //   - `"Win32"` (a JSON-style string with surrounding quotes for Str literals)
-                //   - `[a,b,c]` (array literals) and `{a:1,b:2}` (object literals)
-                // Anything else (function calls, arithmetic) is left as a getter-only entry
-                // whose reads return Null.
-                if entry.get_source.is_some() && entry.value.is_none() {
-                    let body = entry.get_source.as_deref().unwrap_or("");
-                    let stripped = body.trim();
-                    if stripped == "Null" {
-                        entry.value = Some("__null__".to_string());
-                    } else if stripped.starts_with('"')
-                        && stripped.ends_with('"')
-                        && stripped.len() >= 2
-                    {
-                        entry.value = Some(stripped[1..stripped.len() - 1].to_string());
-                    } else if stripped.starts_with('\'')
-                        && stripped.ends_with('\'')
-                        && stripped.len() >= 2
-                    {
-                        entry.value = Some(stripped[1..stripped.len() - 1].to_string());
-                    } else if stripped.starts_with('[') && stripped.ends_with(']') {
-                        entry.value = Some(stripped.to_string());
-                    } else if stripped.starts_with('{') && stripped.ends_with('}') {
-                        entry.value = Some(stripped.to_string());
-                    }
-                }
-                page.defined_properties
-                    .insert((target.to_string(), prop.to_string()), entry);
-            }
-            return Ok(Value::Null);
-        }
+        "Object.defineProperty" => Some(Ok(apply_define_property(page, args))),
         "setTimeout" | "window.setTimeout" => {
             let callback = args.first().copied().unwrap_or("");
             let delay_ms = args.get(1).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-            return set_timeout(page, callback, delay_ms);
+            Some(set_timeout(page, callback, delay_ms))
         }
         "requestAnimationFrame" | "window.requestAnimationFrame" => {
             let callback = args.first().copied().unwrap_or("");
-            return set_timeout(page, callback, 16);
+            Some(set_timeout(page, callback, 16))
         }
         "clearTimeout"
         | "window.clearTimeout"
@@ -1042,12 +1034,82 @@ fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String>
             if let Some(id) = args.first().and_then(|s| resolve_timer_id(page, s)) {
                 page.timer_rotors.remove(&id);
             }
-            return Ok(Value::Null);
+            Some(Ok(Value::Null))
         }
-        _ => {}
+        _ => None,
     }
+}
 
-    Ok(Value::Null)
+/// `Object.defineProperty(target, prop, descriptor)` — store the descriptor on the page.
+fn apply_define_property(page: &mut Page, args: &[&str]) -> Value {
+    let target = args.first().copied().unwrap_or("");
+    let prop = args.get(1).copied().unwrap_or("");
+    let descriptor = args.get(2).copied().unwrap_or("");
+    if !target.is_empty() && !prop.is_empty() {
+        let mut entry = PropertyDescriptor::default();
+        // Parse `key:value, key:value` pairs from the descriptor. The descriptor
+        // from the lift looks like `{get:Null}` or `{get:"Win32"}` — wrap-strip
+        // before splitting because the leading `{` would otherwise bind to the first
+        // `get` key (giving "{get" as key and "..." as value).
+        let body = descriptor.trim();
+        let body = body.strip_prefix('{').unwrap_or(body);
+        let body = body.strip_suffix('}').unwrap_or(body);
+        // Walk key:value pairs without splitting commas inside array/object literals.
+        for key in ["get", "set", "value", "writable"] {
+            let key_prefix = format!("{key}:");
+            if let Some(start) = body.find(&key_prefix) {
+                let v_start = start + key_prefix.len();
+                // The value runs from v_start to the next known key prefix (or end).
+                let mut v_end = body.len();
+                for next in &["get:", "set:", "value:", "writable:"] {
+                    if *next == key_prefix {
+                        continue;
+                    }
+                    if let Some(p) = body[v_start..].find(next) {
+                        let abs = v_start + p;
+                        if abs < v_end {
+                            v_end = abs;
+                        }
+                    }
+                }
+                let v = body[v_start..v_end].trim().to_string();
+                match key {
+                    "get" => entry.get_source = Some(v),
+                    "set" => entry.set_source = Some(v),
+                    "value" => entry.value = Some(v),
+                    "writable" => entry.writable = matches!(v.as_str(), "true" | "1"),
+                    _ => {}
+                }
+            }
+        }
+        // For the common stealth pattern `get: () => <literal>` — resolve the
+        // literal eagerly so subsequent `navigator.webdriver` / `navigator.platform`
+        // reads return a real value. The body string from the lift is the JS source
+        // of the arrow's body expression. `js_expr_source` emits:
+        //   - `Null` (the bare keyword for JsExpr::Null — `undefined` in arrow body)
+        //   - `"Win32"` (a JSON-style string with surrounding quotes for Str literals)
+        //   - `[a,b,c]` (array literals) and `{a:1,b:2}` (object literals)
+        // Anything else (function calls, arithmetic) is left as a getter-only entry
+        // whose reads return Null.
+        if entry.get_source.is_some() && entry.value.is_none() {
+            let body = entry.get_source.as_deref().unwrap_or("");
+            let stripped = body.trim();
+            if stripped == "Null" {
+                entry.value = Some("__null__".to_string());
+            } else if stripped.starts_with('"') && stripped.ends_with('"') && stripped.len() >= 2 {
+                entry.value = Some(stripped[1..stripped.len() - 1].to_string());
+            } else if stripped.starts_with('\'') && stripped.ends_with('\'') && stripped.len() >= 2 {
+                entry.value = Some(stripped[1..stripped.len() - 1].to_string());
+            } else if stripped.starts_with('[') && stripped.ends_with(']') {
+                entry.value = Some(stripped.to_string());
+            } else if stripped.starts_with('{') && stripped.ends_with('}') {
+                entry.value = Some(stripped.to_string());
+            }
+        }
+        page.defined_properties
+            .insert((target.to_string(), prop.to_string()), entry);
+    }
+    Value::Null
 }
 
 fn page_document_mut(page: &mut Page) -> &mut Document {
@@ -2087,6 +2149,8 @@ struct Page {
     /// of these paths, the stored descriptor's `value` is returned (or the
     /// `__null__` marker for getter-only `() => undefined`).
     defined_properties: std::collections::HashMap<(String, String), PropertyDescriptor>,
+    /// The coordinator outcome of the last page operation this runtime was asked for.
+    last_execution: Option<ExecutionOutcome>,
 }
 
 /// A stored descriptor from `Object.defineProperty`. The runtime supports the
