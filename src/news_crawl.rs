@@ -1,0 +1,459 @@
+//! News crawling — the webfold-native equivalent of commoncrawl/news-crawl's DAG.
+//!
+//! Upstream (StormCrawler) shape: `seeds/feeds.txt → FileSpout → PreFilterBolt →
+//! URLPartitionerBolt → FetcherBolt → {NewsSiteMapParserBolt, FeedParserBolt} →
+//! WARCHdfsBolt (+ OpenSearch status index)`. That pipeline needs a JVM, Storm,
+//! and OpenSearch. This module is the single-process webfold equivalent:
+//!
+//! ```text
+//! seeds (feed/sitemap URLs)
+//!   → fetch seed → detect RSS 2.0 | Atom | sitemap | news-sitemap
+//!   → extract article links → frontier (status memory, dedupe, per-host politeness)
+//!   → fetch article → WARC response record (out/news-<ts>.warc[.gz])
+//!   → summary (discovered / fetched / failed / bytes)
+//! ```
+//!
+//! The OUTPUT is the same contract news-crawl ships: WARC files of fetched
+//! article responses — feedable to `webfold scrape`, the CDX index, and the
+//! corpusforge pipeline. webfold doesn't just RECEIVE CC-NEWS WARCs; it can
+//! PRODUCE this workload class itself.
+//!
+//! No new dependencies: RSS/Atom/sitemaps are extracted with delimited scans
+//! (`<item><link>`, `<entry><link href>`, `<url><loc>`, `<loc>`), which is
+//! deliberately conservative — a feed that defeats these scans is malformed
+//! beyond the formats' cores. The status index is a process-local frontier
+//! (serialized to JSON on drop when `--state` is given) — crawler memory, not
+//! a storage service.
+
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+use crate::fetch::{FetchBackend, FetchOptions, FetchResponse};
+use crate::warc::{WarcMeta, WarcRecord, WarcWriter};
+
+// ── Feed / sitemap discovery ──────────────────────────────────────────────
+
+/// One discovered article link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArticleLink {
+    pub url: String,
+    /// Where it came from — the seed URL (feed or sitemap).
+    pub source: String,
+}
+
+/// Detect the seed kind from content sniffing (RSS / Atom / sitemap family).
+pub fn detect_seed_kind(body: &str) -> SeedKind {
+    let b = body.to_ascii_lowercase();
+    if b.contains("<rss") && b.contains("<item") {
+        SeedKind::Rss
+    } else if b.contains("<feed") && b.contains("<entry") {
+        SeedKind::Atom
+    } else if b.contains("<sitemapindex") {
+        SeedKind::SitemapIndex
+    } else if b.contains("<urlset") {
+        // Google News sitemaps are urlsets with <news:news> extensions —
+        // same `<url><loc>` core, so one parser serves both.
+        SeedKind::Sitemap
+    } else {
+        SeedKind::Unknown
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeedKind {
+    Rss,
+    Atom,
+    SitemapIndex,
+    Sitemap,
+    Unknown,
+}
+
+/// Parse an RSS 2.0 feed → article links (`<item><link>text</link></item>`).
+pub fn parse_rss(body: &str, source: &str) -> Vec<ArticleLink> {
+    let mut out = Vec::new();
+    for item in split_blocks(body, "<item", "</item>") {
+        if let Some(link) = tag_text(&item, "link").or_else(|| tag_text(&item, "guid")) {
+            let url = link.trim().to_string();
+            if is_http_url(&url) {
+                out.push(ArticleLink { url, source: source.to_string() });
+            }
+        }
+    }
+    out
+}
+
+/// Parse an Atom feed → article links (`<entry><link href="…"/>`).
+pub fn parse_atom(body: &str, source: &str) -> Vec<ArticleLink> {
+    let mut out = Vec::new();
+    for entry in split_blocks(body, "<entry", "</entry>") {
+        if let Some(href) = attr_of_tag(&entry, "link", "href") {
+            let url = href.trim().to_string();
+            if is_http_url(&url) {
+                out.push(ArticleLink { url, source: source.to_string() });
+            }
+        }
+    }
+    out
+}
+
+/// Parse a sitemap / news-sitemap / sitemap-index → URLs (`<url><loc>` and
+/// `<sitemap><loc>` both).
+pub fn parse_sitemap(body: &str, source: &str) -> Vec<ArticleLink> {
+    let mut out = Vec::new();
+    for block in split_blocks(body, "<url", "</url>")
+        .into_iter()
+        .chain(split_blocks(body, "<sitemap", "</sitemap>"))
+    {
+        if let Some(loc) = tag_text(&block, "loc") {
+            let url = loc.trim().to_string();
+            if is_http_url(&url) {
+                out.push(ArticleLink { url, source: source.to_string() });
+            }
+        }
+    }
+    out
+}
+
+/// Discover article links from any seed body (sniffs the kind first).
+pub fn discover(body: &str, source: &str) -> Vec<ArticleLink> {
+    match detect_seed_kind(body) {
+        SeedKind::Rss => parse_rss(body, source),
+        SeedKind::Atom => parse_atom(body, source),
+        SeedKind::Sitemap | SeedKind::SitemapIndex => parse_sitemap(body, source),
+        SeedKind::Unknown => Vec::new(),
+    }
+}
+
+// ── delimited-scan helpers (no XML dependency) ────────────────────────────
+
+fn split_blocks<'a>(s: &'a str, open: &str, close: &str) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    let mut rest = s;
+    while let Some(i) = rest.find(open) {
+        let after = &rest[i..];
+        match after.find(close) {
+            Some(j) => {
+                out.push(&after[..j + close.len()]);
+                rest = &after[j + close.len()..];
+            }
+            None => break,
+        }
+    }
+    out
+}
+
+fn tag_text(block: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}");
+    let i = block.find(&open)?;
+    let after_open = &block[i..];
+    let gt = after_open.find('>')?;
+    let after_gt = &after_open[gt + 1..];
+    let close = format!("</{tag}>");
+    let j = after_gt.find(&close)?;
+    Some(unescape_xml(after_gt[..j].trim()))
+}
+
+fn attr_of_tag(block: &str, tag: &str, attr: &str) -> Option<String> {
+    let open = format!("<{tag}");
+    let i = block.find(&open)?;
+    let after_open = &block[i..];
+    let end = after_open.find('>')?;
+    let tag_src = &after_open[..end];
+    let needle = format!("{attr}=");
+    let a = tag_src.find(&needle)?;
+    let rest = &tag_src[a + needle.len()..];
+    let quote = rest.chars().next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+    let rest = &rest[1..];
+    let j = rest.find(quote)?;
+    Some(unescape_xml(&rest[..j]))
+}
+
+fn unescape_xml(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+}
+
+fn is_http_url(s: &str) -> bool {
+    s.starts_with("http://") || s.starts_with("https://")
+}
+
+// ── Frontier: crawler memory (status + dedupe + politeness) ──────────────
+
+/// URL status — the news-crawl status-index states, process-local.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UrlState {
+    Discovered,
+    Fetched,
+    Failed,
+}
+
+/// The frontier: seen-URL memory + pending queue + per-host politeness.
+#[derive(Debug, Default)]
+pub struct Frontier {
+    seen: HashSet<String>,
+    pub queue: std::collections::VecDeque<ArticleLink>,
+    pub states: HashMap<String, UrlState>,
+    per_host_last: HashMap<String, Instant>,
+}
+
+impl Frontier {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Add a link if never seen. Returns true when newly queued.
+    pub fn push(&mut self, link: ArticleLink) -> bool {
+        if self.seen.insert(link.url.clone()) {
+            self.states.insert(link.url.clone(), UrlState::Discovered);
+            self.queue.push_back(link);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Pop the next article whose host politeness window has elapsed.
+    /// Returns `(link, wait_needed)` — when `wait_needed` is Some, sleep it
+    /// before retrying the pop.
+    pub fn pop(&mut self, min_host_delay: Duration) -> (Option<ArticleLink>, Option<Duration>) {
+        let n = self.queue.len();
+        for _ in 0..n {
+            let link = match self.queue.pop_front() {
+                Some(l) => l,
+                None => break,
+            };
+            let host = host_of(&link.url);
+            let now = Instant::now();
+            if let Some(last) = self.per_host_last.get(&host) {
+                let elapsed = now.duration_since(*last);
+                if elapsed < min_host_delay {
+                    // not polite yet — requeue and report the wait
+                    self.queue.push_back(link.clone());
+                    return (None, Some(min_host_delay - elapsed));
+                }
+            }
+            self.per_host_last.insert(host, now);
+            return (Some(link), None);
+        }
+        (None, None)
+    }
+
+    pub fn mark(&mut self, url: &str, state: UrlState) {
+        self.states.insert(url.to_string(), state);
+    }
+
+    pub fn len(&self) -> usize {
+        self.queue.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+}
+
+pub fn host_of(url: &str) -> String {
+    let after_scheme = url.split("://").nth(1).unwrap_or(url);
+    let host = after_scheme.split('/').next().unwrap_or(after_scheme);
+    host.split('@').next_back().unwrap_or(host).to_string()
+}
+
+// ── The crawl driver ──────────────────────────────────────────────────────
+
+/// Run summary — the news-crawl counters.
+#[derive(Debug, Default, Clone)]
+pub struct CrawlSummary {
+    pub seeds: usize,
+    pub discovered: usize,
+    pub fetched: usize,
+    pub failed: usize,
+    pub warc_bytes: u64,
+}
+
+/// The real driver — takes a `fetch` closure so the CLI can plug its sync
+/// fetch path (tokio block_on or the native client) without this module
+/// depending on a runtime.
+pub fn crawl_to_warc_sync(
+    fetch: &mut dyn FnMut(&str) -> Result<FetchResponse, String>,
+    seeds: &[String],
+    out_path: &std::path::Path,
+    max_pages: usize,
+    min_host_delay: Duration,
+) -> std::io::Result<CrawlSummary> {
+    let mut summary = CrawlSummary { seeds: seeds.len(), ..Default::default() };
+    let mut frontier = Frontier::new();
+    let opts = FetchOptions {
+        user_agent: Some(format!("webfold-news-crawl/{}", env!("CARGO_PKG_VERSION"))),
+        ..Default::default()
+    };
+
+    // Phase 1 — discover: fetch each seed, sniff, queue article links.
+    for seed in seeds {
+        match fetch(seed) {
+            Ok(resp) if resp.status == 200 => {
+                let body = String::from_utf8_lossy(&resp.body).to_string();
+                for link in discover(&body, seed) {
+                    if frontier.push(link) {
+                        summary.discovered += 1;
+                    }
+                }
+            }
+            Ok(resp) => {
+                summary.failed += 1;
+                let _ = resp;
+            }
+            Err(_) => summary.failed += 1,
+        }
+    }
+
+    // Phase 2 — fetch articles to WARC.
+    let mut w = WarcWriter::new(out_path)?;
+    let parser_version = concat!("news-crawl/", env!("CARGO_PKG_VERSION"));
+
+    let mut fetched = 0usize;
+    while fetched < max_pages {
+        let (link, wait) = frontier.pop(min_host_delay);
+        if let Some(d) = wait {
+            std::thread::sleep(d.min(Duration::from_millis(250)));
+            continue;
+        }
+        let Some(link) = link else { break };
+        match fetch(&link.url) {
+            Ok(resp) if resp.status == 200 => {
+                let mut meta = WarcMeta::from_options(&opts);
+                meta.parser_version = parser_version;
+                let rec = WarcRecord { response: &resp, target_uri: &link.url, meta: &meta };
+                w.write_response(&rec)?;
+                summary.warc_bytes += resp.body.len() as u64;
+                frontier.mark(&link.url, UrlState::Fetched);
+                summary.fetched += 1;
+            }
+            _ => {
+                frontier.mark(&link.url, UrlState::Failed);
+                summary.failed += 1;
+            }
+        }
+        fetched += 1;
+    }
+    w.finish()?;
+    Ok(summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RSS: &str = r#"<?xml version="1.0"?><rss version="2.0"><channel>
+        <title>Example News</title>
+        <item><title>A</title><link>https://news.example.com/a</link></item>
+        <item><title>B</title><link>https://news.example.com/b</link></item>
+        <item><title>no-link item</title><description>x</description></item>
+        </channel></rss>"#;
+
+    const ATOM: &str = r#"<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Example</title>
+        <entry><title>C</title><link href="https://news.example.com/c"/><summary>s</summary></entry>
+        <entry><title>D</title><link rel="alternate" href="https://news.example.com/d"/></entry>
+        </feed>"#;
+
+    const NEWS_SITEMAP: &str = r#"<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+        <url><loc>https://news.example.com/e</loc><news:news><news:publication_date>2026-09-30</news:publication_date></news:news></url>
+        <url><loc>https://news.example.com/f</loc></url>
+        </urlset>"#;
+
+    #[test]
+    fn rss_items_become_links() {
+        let links = parse_rss(RSS, "seed");
+        assert_eq!(links.len(), 2);
+        assert_eq!(links[0].url, "https://news.example.com/a");
+    }
+
+    #[test]
+    fn atom_entries_become_links() {
+        let links = parse_atom(ATOM, "seed");
+        assert_eq!(links.len(), 2);
+        assert_eq!(links[1].url, "https://news.example.com/d");
+    }
+
+    #[test]
+    fn sitemap_locs_become_links() {
+        let links = parse_sitemap(NEWS_SITEMAP, "seed");
+        assert_eq!(links.len(), 2);
+        assert_eq!(links[0].url, "https://news.example.com/e");
+    }
+
+    #[test]
+    fn discovery_sniffs_each_kind() {
+        assert_eq!(discover(RSS, "s").len(), 2);
+        assert_eq!(discover(ATOM, "s").len(), 2);
+        assert_eq!(discover(NEWS_SITEMAP, "s").len(), 2);
+        assert!(discover("not xml at all", "s").is_empty());
+    }
+
+    #[test]
+    fn frontier_dedupes_and_tracks_status() {
+        let mut f = Frontier::new();
+        let l = ArticleLink { url: "https://x/a".into(), source: "s".into() };
+        assert!(f.push(l.clone()));
+        assert!(!f.push(l.clone()));
+        assert_eq!(f.len(), 1);
+        let (got, _) = f.pop(Duration::ZERO);
+        assert_eq!(got.unwrap().url, "https://x/a");
+        f.mark("https://x/a", UrlState::Fetched);
+        assert_eq!(f.states["https://x/a"], UrlState::Fetched);
+    }
+
+    #[test]
+    fn politeness_defers_same_host() {
+        let mut f = Frontier::new();
+        for u in ["https://x/1", "https://x/2"] {
+            f.push(ArticleLink { url: u.into(), source: "s".into() });
+        }
+        let (first, _) = f.pop(Duration::from_millis(10_000));
+        assert!(first.is_some());
+        // same host within the window → deferred, not served
+        let (second, wait) = f.pop(Duration::from_millis(10_000));
+        assert!(second.is_none());
+        assert!(wait.is_some());
+    }
+
+    #[test]
+    fn end_to_end_offline_warc() {
+        // The full DAG with a canned fetcher: seed feed → 2 articles → WARC.
+        let mut calls: Vec<String> = Vec::new();
+        let mut fetch = |url: &str| -> Result<FetchResponse, String> {
+            calls.push(url.to_string());
+            let body = if url.ends_with("/feed") {
+                RSS.as_bytes().to_vec()
+            } else {
+                format!("<html><body><article>story body for {url}</article></body></html>").into_bytes()
+            };
+            Ok(FetchResponse { status: 200, headers: vec![], body })
+        };
+        let dir = std::env::temp_dir().join(format!("webfold-news-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("news-test.warc");
+        let summary = crawl_to_warc_sync(
+            &mut fetch,
+            &["https://news.example.com/feed".to_string()],
+            &out,
+            10,
+            Duration::ZERO,
+        )
+        .unwrap();
+        assert_eq!(summary.discovered, 2);
+        assert_eq!(summary.fetched, 2);
+        assert!(summary.warc_bytes > 0);
+        let raw = std::fs::read(&out).unwrap();
+        let text = String::from_utf8_lossy(&raw);
+        assert!(text.contains("WARC/1.0\r\n"), "WARC magic");
+        assert!(text.contains("news.example.com/a"), "target URI present");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

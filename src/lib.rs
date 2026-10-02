@@ -41,6 +41,8 @@ pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolver
 #[cfg(feature = "scan")]
 pub mod scan;
 #[cfg(feature = "native")]
+pub mod news_crawl; // news crawling: feed/sitemap discovery -> frontier -> fetch -> WARC (the webfold-native news-crawl DAG)
+
 pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid + chrono)
 #[cfg(feature = "tor")]
 pub mod fetch_tor; // TorFetcher — per-job circuit isolation over arti-client (closes CTI-LANE.md §7)
