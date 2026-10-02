@@ -2,8 +2,10 @@
 #
 # Run with: cargo deny check
 #
-# Mirrors the cargo-audit ignore list in .cargo/audit.toml — see comments
-# there for the rationale + upstream-bump tracking. The `supply-chain` job
+# The [advisories] ignore list below is kept identical to the ignore list in
+# .cargo/audit.toml — same advisory ids and the same reason text in both
+# files. An id that no longer matches a live advisory (cargo-deny reports
+# `advisory-not-detected`) is removed from both. The `supply-chain` job
 # in .github/workflows/supply-chain.yml is a BLOCKING gate on every PR
 # touching Rust. cargo-deny and cargo-audit run side-by-side:
 #   - cargo-deny: banned licenses, banned sources, banned deps, yanked
@@ -20,21 +22,10 @@
 version = 2
 yanked = "deny"
 ignore = [
-    # rsa Marvin-attack timing side-channel (sqlx-mysql transitive; no upstream fix).
-    "RUSTSEC-2023-0071",
-    # rustls-webpki reachable-panic in CRL parse (tonic/reqwest tls transitive).
-    "RUSTSEC-2026-0104",
-    # dlopen_derive unmaintained (fastembed transitive).
-    "RUSTSEC-2023-0051",
-    # rustls-pemfile unmaintained (tonic/reqwest transitive).
-    "RUSTSEC-2025-0134",
-    # rand unsound with custom logger in rng() (we don't install one).
-    "RUSTSEC-2026-0097",
     # `paste` is unmaintained — an advisory of project status, not a
-    # vulnerability; there is no patched version to move to. Mirrors the
-    # ignore already recorded in .cargo/audit.toml. Transitive through
-    # `parquet` -> `iceberg`; upstream moves to `pastey`, which is out of
-    # our layer (third-party crate). Re-evaluate when iceberg does.
+    # vulnerability; there is no patched version to move to. Transitive
+    # through `parquet` -> `iceberg`; upstream moves to `pastey`, which is
+    # out of our layer (third-party crate). Re-evaluate when iceberg does.
     "RUSTSEC-2024-0436",
     # RUSTSEC-2026-0187 — lopdf 0.34.0 stack overflow on deeply nested PDF
     # objects (`Document::load*` recurses without bound; ~21 KB crafted file
@@ -175,9 +166,11 @@ allow-git = [
     "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity",
 ]
 
-# Local path-deps are the canonical Ptyktos substrate path; the [patch]
-# section of Cargo.toml maps all git-dep fetches to local paths. The
-# allow-registry list above is the crates-io allowlist.
+# Substrate crates resolve from git at their pinned revs: Cargo.toml has no
+# [patch] section mapping git-dep fetches to local paths. The GitHub sources
+# are covered by [sources.allow-org] below; the self-hosted GitLab source is
+# the explicit entry in allow-git above. The allow-registry list above is the
+# crates-io allowlist.
 
 # caretakers routes Ptyktos's release-management through caretaker
 # (forge-neutral maintenance control plane); the Ptyktos forge
