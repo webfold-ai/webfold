@@ -17,7 +17,6 @@ scan-raw = ["scan", "dep:libc"]
 # Tor transport via `fetch_tor::TorFetcher`. Pulls in `arti-client` and its full tor_proto
 # graph. Off by default; enable on the worker that does onion collection.
 tor = ["dep:arti-client", "dep:http", "dep:tor-rtcompat"]
-origin/main
 # Sandbox primitive (Linux 5.13+ only — graceful no-op otherwise). When enabled, the
 # `webfold sandbox` CLI runs commands inside a landlock-restricted filesystem. Use for
 # processing untrusted dark-web content (PDF / Office parsing) so a malicious file can't
@@ -100,7 +99,6 @@ tor-rtcompat = { version = "0.27", optional = true }
 # pointed at gitlab twn/ptyktos/arti, which is unfetchable (repo missing or
 # @ctown lacks access) — that broken URL failed the entire tree's build for
 # everyone. Same crate, same version, public source.
-origin/main
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
 # header set and the curl proxy shell-out are the only bespoke pieces left. Previously
@@ -191,3 +189,9 @@ zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
 
 # webfold is its own workspace root (a parent projects/ manifest must not claim it).
 [workspace]
+
+# framefold (transitive) requires ruler from the gitlab mirror, which is not
+# fetchable with current creds (same class as the arti mirror). The GitHub
+# mirror is the same crate — patched here so the graph resolves.
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
+ruler = { git = "https://github.com/Ptyktos/ruler", rev = "bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673" }
