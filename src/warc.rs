@@ -371,7 +371,7 @@ pub fn surt_for(url: &str) -> String {
     let mut host_lower = host.to_ascii_lowercase();
     host_lower.push('.');
     let mut reversed = String::with_capacity(host_lower.len());
-    for part in host_lower.split('.').rev() {
+    for part in host_lower.split('.').rev().filter(|p| !p.is_empty()) {
         reversed.push_str(part);
         reversed.push(',');
     }
@@ -380,7 +380,8 @@ pub fn surt_for(url: &str) -> String {
     if let Some(s) = scheme_rest {
         out.push_str(s);
     }
-    out.push_str(surt);
+    // Canonical form folds the host's trailing dot back on: `com,example,www.`
+    out.push('.');
     if let Some(p) = port {
         out.push_str(p);
     }
@@ -531,7 +532,7 @@ mod tests {
 
         // Read back and assert structure.
         let bytes = std::fs::read(&warc).unwrap();
-        let text = std::from_utf8(&bytes).unwrap();
+        let text = std::str::from_utf8(&bytes).unwrap();
         assert!(text.starts_with("WARC/1.0\r\n"));
         assert!(text.contains("WARC-Type: response\r\n"));
         assert!(text.contains("WARC-Target-URI: "));
@@ -977,6 +978,10 @@ pub struct WarcReaderV2<R: BufRead> {
     scratch: Vec<u8>,
     /// Track bytes consumed for offset reporting (per CDX semantics).
     bytes_read: u64,
+    /// Bytes already read past the last delimiter — drained before the next
+    /// read hits the stream. Never dropped: dropping these loses data
+    /// mid-chunk (the WIP's own test catches exactly that).
+    carry: Vec<u8>,
 }
 
 #[derive(Debug)]
@@ -1006,6 +1011,7 @@ impl<R: BufRead> WarcReaderV2<R> {
             inner,
             scratch: Vec::with_capacity(4 * 1024),
             bytes_read: 0,
+            carry: Vec::new(),
         }
     }
 
@@ -1020,29 +1026,40 @@ impl<R: BufRead> WarcReaderV2<R> {
     /// ahead-of-delimiter bytes).
     fn find_lf_into(&mut self, delim: &[u8], out: &mut Vec<u8>) -> std::io::Result<bool> {
         use std::io::Read as _;
-        let mut chunk = [0u8; 4096];
+        // The `carry` is a ROLLING buffer: bytes read past a delimiter belong
+        // to the next line; a delimiter SPLIT across two reads must still be
+        // found (retain the last `delim.len()-1` bytes as a possible partial
+        // match). Dropping either loses data mid-chunk — the exact failure
+        // this reader's own tests pin.
+        let keep = delim.len().saturating_sub(1);
         loop {
+            // 1) Search the carry (fresh bytes + any retained partial).
+            if !self.carry.is_empty() {
+                let pos = match delim.len() {
+                    1 => self.carry.iter().position(|b| *b == delim[0]),
+                    _ => find_subsequence_simd(&self.carry, delim),
+                };
+                match pos {
+                    Some(p) => {
+                        let end = p + delim.len();
+                        out.extend_from_slice(&self.carry[..end]);
+                        self.carry.drain(..end);
+                        return Ok(true);
+                    }
+                    None => {
+                        let drain_to = self.carry.len().saturating_sub(keep);
+                        out.extend_from_slice(&self.carry[..drain_to]);
+                        self.carry.drain(..drain_to);
+                    }
+                }
+            }
+            // 2) Pull a fresh chunk into the carry, then search again.
+            let mut chunk = [0u8; 4096];
             let n = self.inner.read(&mut chunk)?;
             if n == 0 {
                 return Ok(false);
             }
-            let pos = match delim.len() {
-                1 => chunk[..n].iter().position(|b| *b == delim[0]),
-                _ => find_subsequence_simd(&chunk[..n], delim),
-            };
-            match pos {
-                Some(p) => {
-                    let end = p + delim.len();
-                    out.extend_from_slice(&chunk[..end]);
-                    self.bytes_read += end as u64;
-                    return Ok(true);
-                }
-                None => {
-                    out.extend_from_slice(&chunk[..n]);
-                    self.bytes_read += n as u64;
-                    continue;
-                }
-            }
+            self.carry.extend_from_slice(&chunk[..n]);
         }
     }
 
@@ -1110,8 +1127,30 @@ impl<R: BufRead> WarcReaderV2<R> {
             Some(n) => Vec::with_capacity(n as usize),
             None => Vec::new(),
         };
-        let to_read = content_length.unwrap_or(0) as usize;
-        (&mut self.inner).take(to_read as u64).read_to_end(&mut body)?;
+        // The delimiter scan may have over-read past the last header into the
+        // carry — those bytes ARE the start of the body. Drain them first,
+        // then take the remainder from the stream.
+        match content_length {
+            Some(n) => {
+                // The delimiter scan may have over-read past the last header
+                // into the carry — those bytes ARE the start of the body.
+                let from_carry = (n as usize).min(self.carry.len());
+                body.extend_from_slice(&self.carry[..from_carry]);
+                self.carry.drain(..from_carry);
+                let remaining = n as usize - from_carry;
+                if remaining > 0 {
+                    (&mut self.inner)
+                        .take(remaining as u64)
+                        .read_to_end(&mut body)?;
+                }
+            }
+            None => {
+                // No Content-Length: body runs to EOF (carry first).
+                body.extend_from_slice(&self.carry);
+                self.carry.clear();
+                self.inner.read_to_end(&mut body)?;
+            }
+        }
         self.bytes_read += body.len() as u64;
         // Consume the trailing CRLF.
         self.scratch.clear();
@@ -1282,6 +1321,9 @@ use hashtrinity::tregex::simd;
 
 /// Substrate SIMD subsequence search (fallback to scalar on pre-AVX2).
 fn find_subsequence_simd(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() {
+        return Some(0);
+    }
     let mut out = Vec::new();
     simd::find_literal(hay, needle, &mut out);
     out.first().map(|m| m.start())

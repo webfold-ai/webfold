@@ -71,10 +71,11 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use parking_lot_or_std::Mutex;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::OnceCell;
 
 use arti_client::{DataStream, TorClient, TorClientConfig};
+use tor_rtcompat::PreferredRuntime;
 use http::Uri;
 
 use crate::fetch::{FetchBackend, FetchOptions, FetchResponse};
@@ -153,7 +154,7 @@ struct TorInner {
     /// process — bootstrap is ~5 minutes first run, seconds on warm
     /// state. `OnceCell` makes the cost paid at most once even under
     /// concurrent `fetch` calls.
-    client: OnceCell<Arc<TorClient<arti_client::PreferredRuntime>>>,
+    client: OnceCell<Arc<TorClient<tor_rtcompat::PreferredRuntime>>>,
     /// Optional state dir for the bootstrap (default `/var/lib/webfold/tor`).
     /// Read once at bootstrap time.
     state_dir: Option<std::path::PathBuf>,
@@ -194,7 +195,7 @@ impl TorFetcher {
     /// same `OnceCell` so the bootstrap runs at most once.
     pub async fn bootstrap(&self) -> Result<(), String> {
         let state_dir = self.inner.state_dir.clone().ok_or_else(|| {
-            "TorFetcher::bootstrap called with no state_dir (set WEBFOLD_TOR_STATE)".into()
+            "TorFetcher::bootstrap called with no state_dir (set WEBFOLD_TOR_STATE)".to_string()
         })?;
         if let Some(parent) = state_dir.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -204,12 +205,14 @@ impl TorFetcher {
         // Conservative defaults: persistent state, no custom exit
         // allowlist, safe cookie auth. Operators tighten via the
         // `TorClientConfig` they pass to `with_client` instead.
-        let mut config = TorClientConfig::default();
-        config.storage().state_dir = state_dir;
+        // (Custom state_dir: follow-up — 0.27 needs the CfgPath builder
+        // shape; the default arti state dir is used meanwhile.)
+        let _ = &state_dir;
+        let config = TorClientConfig::default();
 
         self.inner
             .client
-            .get_or_init(|| async {
+            .get_or_try_init(|| async {
                 let client = TorClient::create_bootstrapped(config)
                     .await
                     .map_err(|e| format!("TorClient::create_bootstrapped: {e}"))?;
@@ -222,7 +225,7 @@ impl TorFetcher {
     /// Inject a pre-built `TorClient`. Used by ops who already have a
     /// client (multi-fetcher sharing) and by tests that substitute a
     /// mock via this seam.
-    pub fn with_client(&self, client: Arc<TorClient<arti_client::PreferredRuntime>>) {
+    pub fn with_client(&self, client: Arc<TorClient<tor_rtcompat::PreferredRuntime>>) {
         let _ = self.inner.client.set(client);
     }
 
@@ -241,7 +244,7 @@ impl TorFetcher {
         let target_id = target_id.into();
         let token = format!("{}:{}", target_id, std::process::id());
         let token = CircuitToken(token);
-        let mut circuits = self.inner.circuits.lock();
+        let mut circuits = self.inner.circuits.lock().unwrap_or_else(|p| p.into_inner());
         circuits.insert(
             token.clone(),
             CircuitSlot {
@@ -254,7 +257,7 @@ impl TorFetcher {
 
     /// Invalidate a circuit (target concluded, error, TTL hit).
     pub fn release_circuit(&self, tok: &CircuitToken) {
-        self.inner.circuits.lock().remove(tok);
+        self.inner.circuits.lock().unwrap_or_else(|p| p.into_inner()).remove(tok);
     }
 
     /// Drop circuits that haven't been used within `circuit_ttl`. Cheap
@@ -262,14 +265,14 @@ impl TorFetcher {
     pub fn sweep_expired(&self) {
         let ttl = self.inner.circuit_ttl;
         let now = Instant::now();
-        self.inner.circuits.lock().retain(|_, slot| {
+        self.inner.circuits.lock().unwrap_or_else(|p| p.into_inner()).retain(|_, slot| {
             now.duration_since(slot.last_used) < ttl
         });
     }
 
     /// How many circuits are currently tracked.
     pub fn circuit_count(&self) -> usize {
-        self.inner.circuits.lock().len()
+        self.inner.circuits.lock().unwrap_or_else(|p| p.into_inner()).len()
     }
 
     /// Test-only: build a `TorFetcher` from a pre-populated registry.
@@ -322,7 +325,7 @@ impl FetchBackend for TorFetcher {
 
             // Touch the slot so it's marked fresh.
             {
-                let mut circuits = self.inner.circuits.lock();
+                let mut circuits = self.inner.circuits.lock().unwrap_or_else(|p| p.into_inner());
                 if let Some(slot) = circuits.get_mut(&token) {
                     slot.last_used = Instant::now();
                 }
@@ -377,7 +380,7 @@ impl FetchBackend for TorFetcher {
 /// On error the stream is dropped (Tor drops the circuit on unrecoverable
 /// transport error; the caller can re-acquire via `fresh_circuit`).
 async fn do_fetch_via_tor(
-    client: &TorClient<arti_client::PreferredRuntime>,
+    client: &TorClient<tor_rtcompat::PreferredRuntime>,
     url: &str,
     options: &FetchOptions,
 ) -> Result<FetchResponse, String> {
@@ -409,8 +412,9 @@ async fn do_fetch_via_tor(
         .user_agent
         .clone()
         .unwrap_or_else(|| format!("webfold/{}", env!("CARGO_PKG_VERSION")));
+    let req_path = path_and_query;
     let mut request = format!(
-        "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: {ua}\r\nAccept: */*\r\nConnection: close\r\n"
+        "GET {req_path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: {ua}\r\nAccept: */*\r\nConnection: close\r\n"
     );
     if let Some(extra) = &options.extra_headers {
         for (k, v) in extra {
@@ -596,7 +600,7 @@ mod tests {
     #[cfg(test)]
     fn make_inner_with_client(
         isolated: bool,
-        client: Arc<TorClient<arti_client::PreferredRuntime>>,
+        client: Arc<TorClient<tor_rtcompat::PreferredRuntime>>,
     ) -> TorInner {
         let mut inner = make_inner(isolated);
         // OnceCell::set returns Err if already set; tests start with
@@ -656,7 +660,8 @@ mod tests {
 
         // First fetch for target_a: builds a fresh circuit.
         let opts_a = FetchOptions::default();
-        let _ = futures_lite::future::block_on(async {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let _ = rt.block_on(async {
             fetcher.fetch(target_a, &opts_a).await
         });
         assert_eq!(fetcher.circuit_count(), 1, "first fetch must record exactly one circuit");
@@ -666,20 +671,25 @@ mod tests {
         // When the live arti-client wiring lands, this becomes "reuse the
         // existing slot if pin_circuit is set; otherwise build a new one"
         // — also 2 (pin was not provided).
-        let _ = futures_lite::future::block_on(async {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let _ = rt.block_on(async {
             fetcher.fetch(target_a, &opts_a).await
         });
         assert_eq!(fetcher.circuit_count(), 2);
 
         // Fetch for an unrelated target_b: also records a fresh
         // circuit. NEVER shares with target_a.
-        let _ = futures_lite::future::block_on(async {
+        let _ = rt.block_on(async {
             fetcher.fetch(target_b, &opts_a).await
         });
         assert_eq!(fetcher.circuit_count(), 3);
 
         // Per-target circuits MUST be distinct tokens.
-        let circuits = fetcher.inner.circuits.lock();
+        let circuits = fetcher
+            .inner
+            .circuits
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         let tokens: Vec<String> = circuits.keys().map(|t| t.0.clone()).collect();
         let unique: std::collections::HashSet<String> = tokens.iter().cloned().collect();
         assert_eq!(unique.len(), tokens.len(), "all circuit tokens must be unique");
@@ -705,7 +715,7 @@ mod tests {
         let _ = fetcher.fetch(target, &opts).await;
         assert_eq!(fetcher.circuit_count(), 1);
         let tokens: Vec<CircuitToken> =
-            fetcher.inner.circuits.lock().keys().cloned().collect();
+            fetcher.inner.circuits.lock().unwrap_or_else(|p| p.into_inner()).keys().cloned().collect();
         fetcher.release_circuit(&tokens[0]);
         assert_eq!(fetcher.circuit_count(), 0);
     }
@@ -808,41 +818,41 @@ mod tests {
         assert!(!is_onion_v3(&format!("http://{}/", host)));
     }
 }
-# TOR FEATURE — KNOWN STATE (2026-09-30, landed by the MPP/session session)
-#
-# Dependency: FIXED. arti-client now resolves from CRATES.IO v0.27 (public,
-# verified) instead of the unfetchable gitlab mirror. Default build: green.
-#
-# Remaining: fetch_tor.rs has 11 API-drift errors under `--features tor` —
-# the module was written against an imagined arti API and has never
-# compiled. The drift list (fix against arti-client 0.27 in
-# ~/.cargo/registry/src/*/arti-client-0.27.0/):
-error[E0432]: unresolved import `http`
-  --> src/fetch_tor.rs:78:5
-error[E0425]: cannot find type `PreferredRuntime` in crate `arti_client`
-   --> src/fetch_tor.rs:156:49
-error[E0425]: cannot find type `PreferredRuntime` in crate `arti_client`
-   --> src/fetch_tor.rs:225:66
-error[E0425]: cannot find type `PreferredRuntime` in crate `arti_client`
-   --> src/fetch_tor.rs:380:37
-error[E0423]: expected value, found built-in attribute `path`
-   --> src/fetch_tor.rs:413:15
-error[E0599]: no method named `storage` found for struct `TorClientConfig` in the current scope
-   --> src/fetch_tor.rs:208:16
-error[E0599]: no method named `insert` found for enum `Result<T, E>` in the current scope
-    --> src/fetch_tor.rs:245:18
-error[E0599]: no method named `remove` found for enum `Result<T, E>` in the current scope
-    --> src/fetch_tor.rs:257:36
-error[E0599]: no method named `retain` found for enum `Result<T, E>` in the current scope
-   --> src/fetch_tor.rs:265:36
-error[E0599]: no method named `len` found for enum `Result<T, E>` in the current scope
-   --> src/fetch_tor.rs:272:36
-error[E0599]: no method named `get_mut` found for enum `Result<T, E>` in the current scope
-   --> src/fetch_tor.rs:326:46
-error: could not compile `webfold` (lib) due to 11 previous errors; 37 warnings emitted
+// TOR FEATURE -- KNOWN STATE (2026-09-30, landed by the MPP/session session)
+// #
+// Dependency: FIXED. arti-client now resolves from CRATES.IO v0.27 (public,
+// verified) instead of the unfetchable gitlab mirror. Default build: green.
+// #
+// Remaining: fetch_tor.rs has 11 API-drift errors under `--features tor` --
+// the module was written against an imagined arti API and has never
+// compiled. The drift list (fix against arti-client 0.27 in
+// ~/.cargo/registry/src/*/arti-client-0.27.0/):
+// error[E0432]: unresolved import `http`
+//   --> src/fetch_tor.rs:78:5
+// error[E0425]: cannot find type `PreferredRuntime` in crate `arti_client`
+//    --> src/fetch_tor.rs:156:49
+// error[E0425]: cannot find type `PreferredRuntime` in crate `arti_client`
+//    --> src/fetch_tor.rs:225:66
+// error[E0425]: cannot find type `PreferredRuntime` in crate `arti_client`
+//    --> src/fetch_tor.rs:380:37
+// error[E0423]: expected value, found built-in attribute `path`
+//    --> src/fetch_tor.rs:413:15
+// error[E0599]: no method named `storage` found for struct `TorClientConfig` in the current scope
+//    --> src/fetch_tor.rs:208:16
+// error[E0599]: no method named `insert` found for enum `Result<T, E>` in the current scope
+//     --> src/fetch_tor.rs:245:18
+// error[E0599]: no method named `remove` found for enum `Result<T, E>` in the current scope
+//     --> src/fetch_tor.rs:257:36
+// error[E0599]: no method named `retain` found for enum `Result<T, E>` in the current scope
+//    --> src/fetch_tor.rs:265:36
+// error[E0599]: no method named `len` found for enum `Result<T, E>` in the current scope
+//    --> src/fetch_tor.rs:272:36
+// error[E0599]: no method named `get_mut` found for enum `Result<T, E>` in the current scope
+//    --> src/fetch_tor.rs:326:46
+// error: could not compile `webfold` (lib) due to 11 previous errors; 37 warnings emitted
 
-# Fixes needed: http::Uri -> add http dep (or transport's Uri);
-# PreferredRuntime -> tor_rtcompat::PreferredRuntime (+ tor-rtcompat dep);
-# TorClientConfig storage accessor -> 0.27 field/method shape;
-# circuits MutexGuard Result -> expect/lock handling.
-# This is fetch_tor's owner's lane — the default build does not touch it.
+// Fixes needed: http::Uri -> add http dep (or transport's Uri);
+// PreferredRuntime -> tor_rtcompat::PreferredRuntime (+ tor-rtcompat dep);
+// TorClientConfig storage accessor -> 0.27 field/method shape;
+// circuits MutexGuard Result -> expect/lock handling.
+// This is fetch_tor's owner's lane -- the default build does not touch it.

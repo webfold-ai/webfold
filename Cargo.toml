@@ -16,7 +16,7 @@ scan = []
 scan-raw = ["scan", "dep:libc"]
 # Tor transport via `fetch_tor::TorFetcher`. Pulls in `arti-client` and its full tor_proto
 # graph. Off by default; enable on the worker that does onion collection.
-tor = ["dep:arti-client"]
+tor = ["dep:arti-client", "dep:http", "dep:tor-rtcompat"]
 # Sandbox primitive (Linux 5.13+ only — graceful no-op otherwise). When enabled, the
 # `webfold sandbox` CLI runs commands inside a landlock-restricted filesystem. Use for
 # processing untrusted dark-web content (PDF / Office parsing) so a malicious file can't
@@ -87,6 +87,8 @@ encoding_rs = { version = "0.8", optional = true }
 # `--features tor`. The crate is large and pulls in its own tor_proto / async / tls graph,
 # so it is opt-in rather than baked into the default build.
 arti-client = { version = "0.27", optional = true, features = ["tokio", "rustls"] }
+http = { version = "1", optional = true }
+tor-rtcompat = { version = "0.27", optional = true }
 # arti-client comes from CRATES.IO (the Tor project publishes it; 0.27.0
 # exists — verified via the crates.io API 2026-09-30). The original git dep
 # pointed at gitlab twn/ptyktos/arti, which is unfetchable (repo missing or
