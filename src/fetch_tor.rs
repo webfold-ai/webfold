@@ -242,7 +242,13 @@ impl TorFetcher {
     /// is opaque and not relied on by callers.
     pub fn fresh_circuit(&self, target_id: impl Into<String>) -> CircuitToken {
         let target_id = target_id.into();
-        let token = format!("{}:{}", target_id, std::process::id());
+        // Per-JOB isolation contract: every call mints a DISTINCT token. The
+        // pid alone collides in-process (two fetches for the same target in
+        // one process shared a token → the second overwrote the first slot),
+        // so the per-process call sequence is folded in.
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let token = format!("{}:{}:{}", target_id, std::process::id(), seq);
         let token = CircuitToken(token);
         let mut circuits = self.inner.circuits.lock().unwrap_or_else(|p| p.into_inner());
         circuits.insert(
