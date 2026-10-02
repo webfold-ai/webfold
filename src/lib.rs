@@ -54,7 +54,6 @@ pub mod llm;
 pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/flaresolverr.rs
 pub mod node_signature;
 pub mod pii;
-pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
 #[cfg(feature = "native")]
 pub mod proxy;
 pub mod record;
