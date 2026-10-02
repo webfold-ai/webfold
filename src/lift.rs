@@ -131,6 +131,36 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// Read raw source text up to (not including) any byte in `stop`, consuming nothing.
+    ///
+    /// JSX children are text, not JavaScript: `<p>Hello</p>` has `Hello` where the ordinary
+    /// tokenizer would emit an identifier, and `<p>→</p>` has a byte it cannot encode at all. So
+    /// the JSX child scanner reads bytes and leaves interpretation to the caller. This is the ONE
+    /// place the lift looks at raw bytes instead of tokens, and it is still not a second parser —
+    /// it is the same ingestion, widened to a surface the tokenizer does not model.
+    fn raw_until(&self, stop: &[u8]) -> String {
+        let start = self.pos;
+        let mut end = self.pos;
+        while let Some(c) = self.src.get(end) {
+            if stop.contains(c) {
+                break;
+            }
+            end += 1;
+        }
+        String::from_utf8_lossy(&self.src[start..end]).into_owned()
+    }
+
+    /// Consume up to `stop` and return the text passed over.
+    fn take_until(&mut self, stop: &[u8]) -> String {
+        let text = self.raw_until(stop);
+        self.pos += text.len();
+        text
+    }
+
+    fn at(&self, byte: u8) -> bool {
+        self.peek() == Some(byte)
+    }
+
     fn skip_whitespace(&mut self) {
         while let Some(c) = self.peek() {
             if c == b'/' && self.src.get(self.pos + 1) == Some(&b'/') {
@@ -544,6 +574,21 @@ pub enum JsExpr {
     Group(Box<JsExpr>),
     // a `{ stmt; … }` block body (arrow/function block) — statements, eval'd in order.
     Block(Vec<JsStmt>),
+    // <name attr={expr}>children</name>
+    //
+    // An element is not a call and not a template — it is a DOM write. This variant carries it as
+    // structure so the lift can lower it to the `DomSet` primitive, which already takes "path +
+    // args as data". No target language appears anywhere in this type, and none may: one
+    // encoding, one lift (`PracticalUniversalTranslation.lean`, `automated_lifting_sound`).
+    JsxElement {
+        name: String,
+        attributes: Vec<(String, JsExpr)>,
+        children: Vec<JsExpr>,
+    },
+    // <>children</>
+    JsxFragment { children: Vec<JsExpr> },
+    // Literal text between tags. Carried as text, not tokenized: JSX text is not JavaScript.
+    JsxText(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -849,6 +894,168 @@ impl<'a> Parser<'a> {
         self.parse_assignment()
     }
 
+    /// Parse one JSX element or fragment.
+    ///
+    /// INVARIANT: `self.tok` has already been lexed and `lexer.pos` already sits AFTER the `<`.
+    /// So this function must NOT `advance()` on entry — doing so would skip the tag name. This is
+    /// the one place the parser's one-token lookahead meets raw byte scanning, and the rule that
+    /// keeps them from fighting is: inside JSX, positions move with `lexer.bump`/`sync`, never
+    /// with a bare `advance`.
+    fn parse_jsx(&mut self) -> JsExpr {
+        let element = self.parse_jsx_inner();
+        // Restore the one-token lookahead the enclosing EXPRESSION parser expects.
+        self.sync();
+        element
+    }
+
+    /// Parse an element WITHOUT restoring the lookahead.
+    ///
+    /// Used for a child element, where the enclosing frame is the child scan itself and already
+    /// knows where it is. Syncing here would lex the PARENT's closing `</tag>` and swallow it as
+    /// text — which is exactly what `<ul><li>a</li></ul>` did before this split.
+    fn parse_jsx_inner(&mut self) -> JsExpr {
+        // `<>` — a fragment carries children and no name. `lexer.pos` is already past the `>`.
+        if self.tok == Token::Gt {
+            return JsExpr::JsxFragment {
+                children: self.parse_jsx_children(),
+            };
+        }
+
+        let mut name = match &self.tok {
+            Token::Ident(part) | Token::Keyword(part) => part.clone(),
+            _ => String::new(),
+        };
+        self.sync();
+        // `Foo.Bar` — a dotted component name is one name.
+        while self.tok == Token::Dot {
+            self.sync();
+            if let Token::Ident(part) | Token::Keyword(part) = &self.tok {
+                name.push('.');
+                name.push_str(part);
+                self.sync();
+            }
+        }
+
+        let mut attributes: Vec<(String, JsExpr)> = Vec::new();
+        loop {
+            match self.tok.clone() {
+                // `/>` — self-closing. `/` is lexed as `Slash`; `>` has not been consumed yet.
+                Token::Slash if self.lexer.at(b'>') => {
+                    self.lexer.bump();
+                    return JsExpr::JsxElement {
+                        name,
+                        attributes,
+                        children: Vec::new(),
+                    };
+                }
+                // `>` closes the open tag. `lexer.pos` is already past it — do NOT advance.
+                Token::Gt => break,
+                Token::Eof => break,
+                Token::String(key) => {
+                    self.sync();
+                    attributes.push((key, JsExpr::Str(String::new())));
+                }
+                Token::Ident(key) | Token::Keyword(key) => {
+                    self.sync();
+                    if self.tok == Token::Assign {
+                        self.sync();
+                        let value = match self.tok.clone() {
+                            Token::String(text) => {
+                                self.sync();
+                                JsExpr::Str(text)
+                            }
+                            // `attr={expr}` — the expression goes through the ordinary parser.
+                            Token::OpenBrace => {
+                                self.sync();
+                                let expr = self.parse_expr();
+                                // `self.tok` is already `CloseBrace` and `lexer.pos` is already
+                                // past it, so `advance()` here is correct — it moves on to the
+                                // attribute or `>` that follows.
+                                self.advance();
+                                expr
+                            }
+                            _ => JsExpr::Str(String::new()),
+                        };
+                        attributes.push((key, value));
+                    } else {
+                        // A valueless attribute is `true`, the same shape JSX gives it.
+                        attributes.push((key, JsExpr::Bool(true)));
+                    }
+                }
+                _ => self.sync(),
+            }
+        }
+
+        JsExpr::JsxElement {
+            name,
+            attributes,
+            children: self.parse_jsx_children(),
+        }
+    }
+
+    /// Parse element children up to and including the closing tag.
+    fn parse_jsx_children(&mut self) -> Vec<JsExpr> {
+        let mut children: Vec<JsExpr> = Vec::new();
+        loop {
+            // Text is raw bytes: JSX text is not JavaScript, and `<p>→</p>` has a byte the
+            // tokenizer cannot even encode.
+            let text = self.lexer.take_until(&[b'<', b'{']);
+            // Whitespace between elements is layout, not content: `>\n  <span>` must not render
+            // a run of spaces. A run that is only whitespace is dropped; one with a word in it is
+            // kept with its surrounding layout trimmed.
+            if !text.trim().is_empty() {
+                children.push(JsExpr::JsxText(text.trim().to_string()));
+            }
+
+            if self.lexer.at(b'{') {
+                self.lexer.bump();
+                self.sync();
+                let expr = self.parse_expr();
+                // NOTHING to do here: the lookahead already consumed `}` and `lexer.pos` already
+                // sits past it. Calling `advance()`/`sync()` would lex the `<` of the closing tag
+                // as an operator and swallow `</p>` as text. The loop below re-syncs itself when
+                // it next bumps `<` or `{`.
+                children.push(expr);
+                continue;
+            }
+
+            if !self.lexer.at(b'<') {
+                break;
+            }
+            // `</` closes this element (and anything still open); `</>` closes a fragment.
+            if self.src_at(1) == Some(b'/') {
+                // Skip `</`, the closing name, and `>` as raw bytes — none of it is an expression.
+                self.lexer.bump();
+                self.lexer.bump();
+                let _ = self.lexer.take_until(&[b'>']);
+                self.lexer.bump();
+                // NO sync: `lexer.pos` now sits just past `>`, which is exactly where the
+                // parent's child scan must resume. Syncing would lex the parent's `</tag>` and
+                // swallow it as text.
+                break;
+            }
+            // A child element: consume `<`, re-sync onto the tag name, and recurse WITHOUT
+            // restoring the lookahead — the child scan below is the enclosing frame.
+            self.lexer.bump();
+            self.sync();
+            children.push(self.parse_jsx_inner());
+        }
+        children
+    }
+
+    /// Re-read the token at the current lexer position without moving the position.
+    ///
+    /// `advance()` does the same thing but the name invites the wrong thing: inside JSX the
+    /// position is the source of truth, and `sync` never moves it.
+    fn sync(&mut self) {
+        self.tok = self.lexer.next_token();
+    }
+
+    /// Peek `n` bytes ahead of the lexer without consuming.
+    fn src_at(&self, n: usize) -> Option<u8> {
+        self.lexer.src.get(self.lexer.pos + n).copied()
+    }
+
     fn parse_assignment(&mut self) -> JsExpr {
         let left = self.parse_ternary();
         if self.eat(&Token::Assign) {
@@ -1028,6 +1235,16 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_primary(&mut self) -> JsExpr {
+        // `<` opens a JSX element, not a comparison — except inside an already-parsed operand,
+        // where `parse_binary` has consumed the operator. Reaching here with `Lt` therefore means
+        // an element.
+        if self.tok == Token::Lt {
+            // `parse_jsx` expects to be PAST the `<`. The lookahead already consumed it, so
+            // re-sync onto the tag name rather than advancing (which would skip the name and
+            // parse the element's own name as its first attribute).
+            self.sync();
+            return self.parse_jsx();
+        }
         // `new X(args)` — the constructor IS the application (translation is application). Drop
         // `new`; the following primary + its call postfix is the constructed value.
         if matches!(&self.tok, Token::Ident(s) if s == "new") {
@@ -1615,6 +1832,58 @@ fn lift_expr(
             Ok(body_t)
         }
         JsExpr::Group(e) => lift_expr(e, scope, next),
+        JsExpr::JsxText(text) => Ok(Term::Str(text.clone())),
+        JsExpr::JsxFragment { children } => lift_jsx_children(children, scope, next),
+        JsExpr::JsxElement {
+            name,
+            attributes,
+            children,
+        } => {
+            let mut parts = vec![name.clone()];
+            for (key, value) in attributes {
+                parts.push(key.clone());
+                match lift_expr(value, scope, next) {
+                    // An attribute value that is already a literal carries its own text; anything
+                    // else falls back to its source shape, exactly as `dom_arg_scoped` does for a
+                    // call argument.
+                    Ok(Term::Str(text)) => parts.push(text),
+                    Ok(Term::Num(number)) => parts.push(number.to_string()),
+                    _ => parts.push(dom_arg_scoped(value, scope).unwrap_or_default()),
+                }
+            }
+            for child in children {
+                match child {
+                    // A child element contributes its OWN payload: the name and children are already
+                    // in that child's write, and flattening the Term with `{:?}` would splice a
+                    // Debug rendering of a combinator tree into the data — the payload is data.
+                    JsExpr::JsxElement { .. } => {
+                        let nested = jsx_payload(child, scope, next)?;
+                        parts.push(nested);
+                    }
+                    JsExpr::JsxFragment { children } => {
+                        for inner in children {
+                            match inner {
+                                JsExpr::JsxElement { .. } => parts.push(jsx_payload(&inner, scope, next)?),
+                                other => match lift_expr(&other, scope, next) {
+                                    Ok(Term::Str(text)) => parts.push(text),
+                                    Ok(Term::Num(number)) => parts.push(number.to_string()),
+                                    Ok(_) | Err(_) => {}
+                                },
+                            }
+                        }
+                    }
+                    other => match lift_expr(&other, scope, next) {
+                        Ok(Term::Str(text)) => parts.push(text),
+                        Ok(Term::Num(number)) => parts.push(number.to_string()),
+                        Ok(_) | Err(_) => {}
+                    },
+                }
+            }
+            Ok(Term::App(
+                Box::new(Term::Prim(PrimOp::DomSet)),
+                Box::new(Term::Str(parts.join(DOM_SEP))),
+            ))
+        }
         JsExpr::Block(stmts) => lift_stmts(stmts, scope, next),
         JsExpr::Ternary { .. } => Err(ternary_refusal()),
         JsExpr::Optional { expr } => lift_expr(expr, scope, next),
