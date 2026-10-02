@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Negative mutation controls for the C1 acquisition envelope.
+"""Negative mutation controls for the C1 acquisition envelope and the C3 credential
+scoping in `src/fetch.rs`.
 
 Protocol per AGENTS.md §4 Pillar 4: BASELINE GREEN -> MUTANT RED -> RESTORE GREEN.
 Each mutant edits the real `src/fetch.rs`, and the gate it must turn red is the
 fetch contract test (`tests/fetch_transport_review.rs`) that asserts the
 corresponding refusal. The transport carries none of these checks — the
-redirect-loop refusal, the declared-length refusal and the accumulated-byte
-refusals are webfold's own — so a mutant that leaves the gate green means the
-control does not exercise the invariant, and this script fails.
+redirect-loop refusal, the declared-length refusal, the accumulated-byte refusals
+and the credential scoping are webfold's own — so a mutant that leaves the gate
+green means the control does not exercise the invariant, and this script fails.
+The two `credential-origin-*` mutants seed the envelope route's credential
+scoping: with either site disabled, the cross-origin credential refusal cannot
+fire and `credentials_do_not_cross_to_another_origin` goes red.
 
 Usage:
     python3 tools/webfold/fetch_transport_controls.py            # all mutants
@@ -79,6 +83,35 @@ STREAMED_CAP = """            if self.read + chunk.len() > self.cap {
 STREAMED_CAP_OFF = """            if self.read + chunk.len() > usize::MAX {
 """
 
+# ── C3 credential scoping ─────────────────────────────────────────────────────
+# The envelope route hands `hop_client` the origin the caller's credential belongs
+# to; a cross-origin redirect under that credential is refused there. The anchor
+# carries the `remaining = total` line that only the envelope loop has, so it lands
+# on that loop and not on `fetch_inner`'s identical hop call.
+
+CRED_ORIGIN_AT_HOP = """                let (client, authority) =
+                    self.hop_client(&current, credential_origin.as_ref())?;
+                // Built per hop, so the scope above applies to this hop and not to the
+                // chain: the credential set is filtered by this hop's origin.
+                let headers = self.request_headers(options, &authority.scope);
+                let remaining = total"""
+
+CRED_ORIGIN_AT_HOP_OFF = """                let (client, authority) = self.hop_client(&current, None)?;
+                // Built per hop, so the scope above applies to this hop and not to the
+                // chain: the credential set is filtered by this hop's origin.
+                let headers = self.request_headers(options, &authority.scope);
+                let remaining = total"""
+
+# Where the envelope route fixes that origin at hop 0. Both routes call
+# `caller_credential_origin`, so the anchor carries `withheld`'s declaration, which
+# only the envelope route has.
+
+CRED_ORIGIN_OWNER = """            let credential_origin = Self::caller_credential_origin(options, url);
+            let mut withheld: Vec<String> = Vec::new();"""
+
+CRED_ORIGIN_OWNER_OFF = """            let credential_origin: Option<crate::net_policy::Origin> = None;
+            let mut withheld: Vec<String> = Vec::new();"""
+
 MUTANTS = {
     "loop-guard": {
         "claim": "the redirect-loop refusal, which webfold owns rather than the transport",
@@ -99,7 +132,29 @@ MUTANTS = {
             "oversize_buffered_body_is_refused",
         ],
     },
+    "credential-origin-dropped-at-hop": {
+        "claim": "the credential origin handed to the envelope route's hop call: with "
+        "`None` the hop scope is empty on every hop, so a cross-origin redirect is no "
+        "longer refused and the caller's credential crosses with it",
+        "edits": [(CRED_ORIGIN_AT_HOP, CRED_ORIGIN_AT_HOP_OFF)],
+        "must_fail": ["credentials_do_not_cross_to_another_origin"],
+    },
+    "credential-origin-never-established": {
+        "claim": "where the envelope route fixes the caller's credential origin at hop "
+        "0; with the origin never established, `hop_client` treats every hop as "
+        "credential-free and the cross-origin refusal cannot fire",
+        "edits": [(CRED_ORIGIN_OWNER, CRED_ORIGIN_OWNER_OFF)],
+        "must_fail": ["credentials_do_not_cross_to_another_origin"],
+    },
 }
+
+# Deliberately NOT a control. Disabling the per-hop header filter alone — calling
+# `request_headers` with `CredentialScope::None` in place of `&authority.scope` —
+# leaves every test green, because `hop_client` refuses a cross-origin hop before
+# `request_headers` is reached for it. The filter is unreachable second-barrier
+# defence on this route, not an independently observable refusal; the adapter-level
+# half of the same filter is covered by `net_policy_controls.py`'s `credentials`
+# mutant. Recorded here rather than seeded as a check that cannot fail.
 
 
 def digest(path: str) -> str:
