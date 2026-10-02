@@ -387,6 +387,67 @@ GATE:       focused command, cwd, observed red condition, whole-invocation budge
 GRADE:      tested or source-refined only after red/restored-green evidence
 ```
 
+## 8. Runtime extension decision (E3)
+
+Recipe 457 and the remaining unresolved shells identify the capabilities below.
+The [capability manifest](runtime-capability-manifest.json)
+maps 29 of the 32 unresolved cases in the
+[current native-trace report](../benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json)
+against the [frozen-source census](../benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json).
+The other three unresolved cases are excluded by name in the manifest: 8 carries a
+related-body-only source with no established requested-content contract, 391 is blank
+with an unreviewed contract, and 345 is rejected with only its retained evidence
+permitted.
+
+| Row | Status | Effect on the unresolved cases |
+|---|---|---|
+| `coordinator.browser_render_capability` | missing | `RuntimeCapability` names `DomNavigation` and `ConversionOnly` only; `DomNavigation` is served by the in-process runtime, which does not fetch or execute external script elements. 20 cases need a classified route to the Chromium adapter. |
+| `coordinator.rendered_target_acceptance` | partial | The browser adapter accepts a settled snapshot against ready literals, and `src/acquisition/readiness.rs` implements the bounded target predicate, but no coordinator strategy row binds the two. A settled empty shell stays refusable by name. |
+| `challenge.resolution` | refused | Six challenge-classified cases; challenge and WAF pages stay `BrowserState::Challenge` and are never solved. |
+| `session.authentication` | refused | Two authentication cases plus the case-938 eligibility gate; no credentials, cookies or saved profile are used. |
+
+Case 457 fixes the recipe evidence: the frozen input is 44,171 bytes of a Next.js
+shell with 105 script tags, no `Ingredients:` text and no ingredient literal; the
+saved later browser observation contains all eight ingredient items and six
+preparation steps. The script-execution, dynamic-DOM, guarded-proxy, frame, scroll,
+disclosure, document-scope, link-label, readiness and screenshot capabilities are
+implemented in `src/acquisition/browser.rs` and covered by committed suites. The open
+work is the route and the acceptance binding, not a new browser engine.
+
+### Adapter design
+
+- The coordinator gains one typed capability, `BrowserRender`, valid only when the
+  browser adapter is registered; `ConversionOnly` keeps every current refusal.
+- `BrowserRender` adds one strategy row: a classified `Empty` or `Blocked` response
+  selects browser rendering when the capability is held, and reserves one action for
+  navigation. Scroll moves and disclosure activations consume the shared
+  `max_ui_actions` fuel through the existing action counter.
+- The adapter keeps its executed contract: `acquire(url, &BrowserOptions)` returns a
+  `BrowserSnapshot` with state `Rendered | Empty | Challenge | Authentication |
+  HttpError | ReadinessUnmet`, the observed final URL, bounded root/frame/disclosure
+  fragments and named blockers; conversion runs only for `Rendered`, under the
+  request's `ExtractionOptions`, on the rendered route.
+- Acceptance binds the `ReadinessPolicy` target literals to the snapshot text after
+  the settled-observation window; stable-empty-shell and target-absent stay named
+  refusals. Readiness evidence remains a bounded observation, not a proof that a page
+  cannot mutate again.
+- The trust boundary is unchanged: all browser traffic resolves through the validating
+  proxy, private and metadata addresses refuse before connect, the profile is
+  ephemeral, challenge and sign-in walls are reported and not bypassed, and no remote
+  browser service is used. Chromium semantics, rustc/LLVM codegen and the `unsafe`
+  surface remain outside the evidence.
+
+The focused fixture `tests/capability_manifest_review.rs` reads the real artifact,
+the frozen recipe input, the later observation and the acceptance report; it checks
+every declared capability's evidence resolves, every case requirement resolves,
+blocking rows equal the non-available requirements, and the two missing rows stay
+named. Its mutation control removes one declared capability from a throwaway manifest
+copy and must redden the run (`cargo test --locked --offline --test
+capability_manifest_review`). No external-browser spike is required: the local
+headless Chromium adapter is the executing browser, and the next bounded steps are
+the capability row and the acceptance binding above. This section installs no
+runtime behaviour and establishes no fresh rendering result.
+
 ## Research transfer and paper direction
 
 The referenced chats, **Review Apeiron proof architecture** and **Review Evolver
