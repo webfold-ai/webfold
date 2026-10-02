@@ -179,5 +179,12 @@ arrow-schema = { version = "57", optional = true }
 # line above). A patch would only matter if something still referenced gitlab, and reintroducing it
 # would fork hashtrinity into two SourceIds (github vs github/.git-no-rev) → E0308 duplicate crate.
 
+# Unlike hashtrinity, a transitive dep (framefold, pulled in via superdocuments) still declares
+# `ruler` against the gitlab mirror, which isn't fetchable with current creds (same class as the
+# arti mirror fixed in af8295e). The GitHub mirror above is the same crate — patched here so the
+# graph resolves to one SourceId instead of trying (and failing) to fetch gitlab too.
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
+ruler = { git = "https://github.com/Ptyktos/ruler" }
+
 # webfold is its own workspace root (a parent projects/ manifest must not claim it).
 [workspace]
