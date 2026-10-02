@@ -1,5 +1,9 @@
 //! Finite response-to-runtime strategy selection for tiered acquisition.
 
+use crate::acquisition::frames::{
+    check_frames, FrameAuthority, FrameObservation, FramePlan, FramePolicy, FrameRefusal, FrameTree,
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResponseKind {
     Clean,
@@ -94,10 +98,7 @@ pub enum ExecutionPlan {
 }
 
 /// Select the execution plan for a requested operation under the runtime's support.
-pub fn select_execution(
-    operation: RuntimeOperation,
-    support: ExecutionSupport,
-) -> ExecutionPlan {
+pub fn select_execution(operation: RuntimeOperation, support: ExecutionSupport) -> ExecutionPlan {
     match support {
         ExecutionSupport::Supported => ExecutionPlan::Execute(operation),
         ExecutionSupport::Unsupported => ExecutionPlan::Refuse {
@@ -139,4 +140,29 @@ impl ExecutionOutcome {
             ExecutionOutcome::Refused { refusal, .. } => Some(*refusal),
         }
     }
+}
+
+/// The frame plan for one observed page, under the authority of its own root URL.
+///
+/// The requested root fixes the authority: a request whose root is not `http`/`https`
+/// never reaches the traversal and is refused as `non_http_frame_url`, and the
+/// traversal's own bounds (`FramePolicy`) decide every child edge against that
+/// authority. This is the whole coordinator surface for frames — the bound
+/// classes, their named refusals and the requested-content decision live in
+/// [`crate::acquisition::frames`].
+pub fn select_frames(
+    root_url: &str,
+    root_id: &str,
+    children: &[FrameObservation],
+    policy: &FramePolicy,
+) -> Result<FramePlan, FrameRefusal> {
+    let root = FrameAuthority::of(root_url)?;
+    check_frames(
+        &FrameTree {
+            root_url,
+            root_id,
+            children,
+        },
+        policy,
+    )
 }

@@ -67,7 +67,11 @@ fn private_ipv4_destinations_are_refused() {
     ];
     for (literal, class) in refused {
         let ip: IpAddr = literal.parse().expect("a literal address");
-        assert_eq!(net_policy::classify(ip), *class, "{literal} must classify as {class:?}");
+        assert_eq!(
+            net_policy::classify(ip),
+            *class,
+            "{literal} must classify as {class:?}"
+        );
         assert!(
             !class.is_public(),
             "{literal} is refused, so its class cannot be public"
@@ -76,15 +80,10 @@ fn private_ipv4_destinations_are_refused() {
 
     // The authorisation layer: each class is refused by name, through the committed guard.
     for (literal, class) in refused {
-        let refused = net_policy::authorize(
-            &format!("http://{literal}/x"),
-            DestinationPolicy::default(),
-        )
-        .expect_err("a private IPv4 destination must not be authorised");
-        assert!(
-            refused.contains("refused"),
-            "{literal}: got {refused:?}"
-        );
+        let refused =
+            net_policy::authorize(&format!("http://{literal}/x"), DestinationPolicy::default())
+                .expect_err("a private IPv4 destination must not be authorised");
+        assert!(refused.contains("refused"), "{literal}: got {refused:?}");
         assert!(
             refused.contains(class.name()),
             "{literal}: the refusal must name {} — got {refused:?}",
@@ -98,8 +97,9 @@ fn private_ipv4_destinations_are_refused() {
         .expect("a public IPv4 literal must be authorised");
     assert_eq!(authorised.pin.to_string(), format!("{PUBLIC_V4}:80"));
 
-    let widened = net_policy::authorize("http://127.0.0.1:9/x", DestinationPolicy { loopback: true })
-        .expect("the operator policy, not this module, widens the loopback class");
+    let widened =
+        net_policy::authorize("http://127.0.0.1:9/x", DestinationPolicy { loopback: true })
+            .expect("the operator policy, not this module, widens the loopback class");
     assert_eq!(widened.pin.port(), 9);
 }
 
@@ -122,7 +122,11 @@ fn ipv6_private_destinations_are_refused() {
     ];
     for (literal, class) in refused {
         let ip: IpAddr = literal.parse().expect("a literal address");
-        assert_eq!(net_policy::classify(ip), *class, "{literal} must classify as {class:?}");
+        assert_eq!(
+            net_policy::classify(ip),
+            *class,
+            "{literal} must classify as {class:?}"
+        );
     }
 
     // An IPv4-mapped address is refused for what it carries, not for being IPv6.
@@ -133,7 +137,13 @@ fn ipv6_private_destinations_are_refused() {
     );
     assert!(!net_policy::classify(mapped).is_public());
 
-    for literal in ["::1", "fc00::1", "fd12:3456::1", "fe80::1", "::ffff:169.254.169.254"] {
+    for literal in [
+        "::1",
+        "fc00::1",
+        "fd12:3456::1",
+        "fe80::1",
+        "::ffff:169.254.169.254",
+    ] {
         let url = format!("http://[{literal}]/x");
         let refused = net_policy::authorize(&url, DestinationPolicy::default())
             .expect_err("a private IPv6 destination must not be authorised");
@@ -158,13 +168,9 @@ fn ipv6_private_destinations_are_refused() {
 #[test]
 fn rebinding_resolution_is_refused_and_the_pin_is_dialed() {
     let (calls, resolve) = answering(PUBLIC_V4);
-    let hop = net_policy::authorize_with(
-        PUBLIC_V4_URL,
-        None,
-        DestinationPolicy::default(),
-        resolve,
-    )
-    .expect("a public name must be authorised");
+    let hop =
+        net_policy::authorize_with(PUBLIC_V4_URL, None, DestinationPolicy::default(), resolve)
+            .expect("a public name must be authorised");
     assert_eq!(
         calls.load(Ordering::SeqCst),
         1,
@@ -262,7 +268,8 @@ fn credentials_are_not_forwarded_across_origins() {
         ("Authorization".to_string(), "Bearer secret".to_string()),
         ("Cookie".to_string(), "session=secret".to_string()),
     ];
-    let withheld_scope = net_policy::credential_scope(Some(&origin), &Origin::of(other).expect("origin"));
+    let withheld_scope =
+        net_policy::credential_scope(Some(&origin), &Origin::of(other).expect("origin"));
     let head = net_policy::hop_head(&fixed, &extra, &withheld_scope);
     assert_eq!(
         head.headers,
@@ -272,14 +279,35 @@ fn credentials_are_not_forwarded_across_origins() {
         ],
         "a non-credential field survives; a credential does not"
     );
-    assert_eq!(head.withheld, vec!["authorization".to_string(), "cookie".to_string()]);
+    assert_eq!(
+        head.withheld,
+        vec!["authorization".to_string(), "cookie".to_string()]
+    );
 
     // The credential field names are the ones a caller actually sets, case-insensitively.
-    for name in ["Authorization", "authorization", "Cookie", "cookie", "Proxy-Authorization", "Cookie2"] {
-        assert!(net_policy::is_credential_header(name), "{name} must be a credential field");
+    for name in [
+        "Authorization",
+        "authorization",
+        "Cookie",
+        "cookie",
+        "Proxy-Authorization",
+        "Cookie2",
+    ] {
+        assert!(
+            net_policy::is_credential_header(name),
+            "{name} must be a credential field"
+        );
     }
-    for name in ["Accept", "X-Api-Trace", "Authorization-Info", "Cookie-Policy"] {
-        assert!(!net_policy::is_credential_header(name), "{name} must not be a credential field");
+    for name in [
+        "Accept",
+        "X-Api-Trace",
+        "Authorization-Info",
+        "Cookie-Policy",
+    ] {
+        assert!(
+            !net_policy::is_credential_header(name),
+            "{name} must not be a credential field"
+        );
     }
 }
 
@@ -289,26 +317,83 @@ fn credentials_are_not_forwarded_across_origins() {
 fn classify_agrees_with_the_committed_hop_guard() {
     let mut literals: Vec<String> = vec![
         // Every address named in the refusals above, plus the boundaries around them.
-        "0.0.0.0".into(), "0.255.255.255".into(), "1.0.0.0".into(), "9.255.255.255".into(),
-        "10.0.0.0".into(), "10.255.255.255".into(), "11.0.0.0".into(), "100.63.255.255".into(),
-        "100.64.0.0".into(), "100.127.255.255".into(), "100.128.0.0".into(), "126.255.255.255".into(),
-        "127.0.0.0".into(), "127.255.255.255".into(), "128.0.0.0".into(), "169.253.255.255".into(),
-        "169.254.0.0".into(), "169.254.255.255".into(), "169.255.0.0".into(), "172.15.255.255".into(),
-        "172.16.0.0".into(), "172.31.255.255".into(), "172.32.0.0".into(), "192.0.0.0".into(),
-        "192.0.1.0".into(), "192.0.2.255".into(), "192.0.3.0".into(), "192.168.0.0".into(),
-        "192.168.255.255".into(), "192.169.0.0".into(), "198.17.255.255".into(), "198.18.0.0".into(),
-        "198.19.255.255".into(), "198.20.0.0".into(), "198.51.100.0".into(), "198.51.101.0".into(),
-        "203.0.113.255".into(), "203.0.114.0".into(), "223.255.255.255".into(), "224.0.0.0".into(),
-        "239.255.255.255".into(), "240.0.0.0".into(), "255.255.255.255".into(),
-        "::".into(), "::1".into(), "::2".into(), "::ffff:0.0.0.0".into(), "::ffff:8.8.8.8".into(),
-        "::ffff:10.0.0.1".into(), "::ffff:127.0.0.1".into(), "::ffff:169.254.169.254".into(),
-        "::ffff:192.168.0.1".into(), "64:ff9b::8.8.8.8".into(), "2001::1".into(), "2001:1::1".into(),
-        "2001:2::1".into(), "2001:3::1".into(), "2001:db8::1".into(), "2001:dc0::1".into(),
-        "2002::1".into(), "2002:7f00:1::".into(), "2003::1".into(), "3fff::1".into(),
-        "fc00::".into(), "fdff::1".into(), "fe00::1".into(), "fe7f:ffff::1".into(),
-        "fe80::1".into(), "febf:ffff::1".into(), "fec0::1".into(), "ff00::1".into(),
-        "2001:4860:4860::8888".into(), "2606:2800:220:1:248:1893:25c8:1946".into(),
-    ].into_iter().map(|s| s).collect();
+        "0.0.0.0".into(),
+        "0.255.255.255".into(),
+        "1.0.0.0".into(),
+        "9.255.255.255".into(),
+        "10.0.0.0".into(),
+        "10.255.255.255".into(),
+        "11.0.0.0".into(),
+        "100.63.255.255".into(),
+        "100.64.0.0".into(),
+        "100.127.255.255".into(),
+        "100.128.0.0".into(),
+        "126.255.255.255".into(),
+        "127.0.0.0".into(),
+        "127.255.255.255".into(),
+        "128.0.0.0".into(),
+        "169.253.255.255".into(),
+        "169.254.0.0".into(),
+        "169.254.255.255".into(),
+        "169.255.0.0".into(),
+        "172.15.255.255".into(),
+        "172.16.0.0".into(),
+        "172.31.255.255".into(),
+        "172.32.0.0".into(),
+        "192.0.0.0".into(),
+        "192.0.1.0".into(),
+        "192.0.2.255".into(),
+        "192.0.3.0".into(),
+        "192.168.0.0".into(),
+        "192.168.255.255".into(),
+        "192.169.0.0".into(),
+        "198.17.255.255".into(),
+        "198.18.0.0".into(),
+        "198.19.255.255".into(),
+        "198.20.0.0".into(),
+        "198.51.100.0".into(),
+        "198.51.101.0".into(),
+        "203.0.113.255".into(),
+        "203.0.114.0".into(),
+        "223.255.255.255".into(),
+        "224.0.0.0".into(),
+        "239.255.255.255".into(),
+        "240.0.0.0".into(),
+        "255.255.255.255".into(),
+        "::".into(),
+        "::1".into(),
+        "::2".into(),
+        "::ffff:0.0.0.0".into(),
+        "::ffff:8.8.8.8".into(),
+        "::ffff:10.0.0.1".into(),
+        "::ffff:127.0.0.1".into(),
+        "::ffff:169.254.169.254".into(),
+        "::ffff:192.168.0.1".into(),
+        "64:ff9b::8.8.8.8".into(),
+        "2001::1".into(),
+        "2001:1::1".into(),
+        "2001:2::1".into(),
+        "2001:3::1".into(),
+        "2001:db8::1".into(),
+        "2001:dc0::1".into(),
+        "2002::1".into(),
+        "2002:7f00:1::".into(),
+        "2003::1".into(),
+        "3fff::1".into(),
+        "fc00::".into(),
+        "fdff::1".into(),
+        "fe00::1".into(),
+        "fe7f:ffff::1".into(),
+        "fe80::1".into(),
+        "febf:ffff::1".into(),
+        "fec0::1".into(),
+        "ff00::1".into(),
+        "2001:4860:4860::8888".into(),
+        "2606:2800:220:1:248:1893:25c8:1946".into(),
+    ]
+    .into_iter()
+    .map(|s| s)
+    .collect();
     literals.push(PUBLIC_V4.to_string());
     literals.push(PUBLIC_V6.to_string());
     literals.dedup();
@@ -356,7 +441,11 @@ fn a_scheme_downgrade_withholds_credentials() {
         }
     );
 
-    let refused = net_policy::authorize_from("http://93.184.216.34/x", Some(&https), DestinationPolicy::default())
-        .expect_err("a https credential must not be sent over http");
+    let refused = net_policy::authorize_from(
+        "http://93.184.216.34/x",
+        Some(&https),
+        DestinationPolicy::default(),
+    )
+    .expect_err("a https credential must not be sent over http");
     assert!(refused.contains("refused"), "got {refused:?}");
 }

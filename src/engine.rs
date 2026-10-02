@@ -580,10 +580,7 @@ fn execute_requested(
             Ok(value)
         }
         ExecutionPlan::Refuse { refusal, .. } => {
-            page.last_execution = Some(ExecutionOutcome::Refused {
-                operation,
-                refusal,
-            });
+            page.last_execution = Some(ExecutionOutcome::Refused { operation, refusal });
             Ok(Value::Null)
         }
     }
@@ -1098,7 +1095,8 @@ fn apply_define_property(page: &mut Page, args: &[&str]) -> Value {
                 entry.value = Some("__null__".to_string());
             } else if stripped.starts_with('"') && stripped.ends_with('"') && stripped.len() >= 2 {
                 entry.value = Some(stripped[1..stripped.len() - 1].to_string());
-            } else if stripped.starts_with('\'') && stripped.ends_with('\'') && stripped.len() >= 2 {
+            } else if stripped.starts_with('\'') && stripped.ends_with('\'') && stripped.len() >= 2
+            {
                 entry.value = Some(stripped[1..stripped.len() - 1].to_string());
             } else if stripped.starts_with('[') && stripped.ends_with(']') {
                 entry.value = Some(stripped.to_string());

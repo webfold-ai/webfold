@@ -50,7 +50,8 @@ impl Origin {
     /// Complexity: O(len(url)) time, O(len(url)) space — one linear scan of the URL
     /// performed by [`hop_guard::parse_authority`], plus the three lowered-case copies.
     pub fn of(url: &str) -> Result<Self, String> {
-        let (scheme, host, port) = hop_guard::parse_authority(url).map_err(|e| format!("refused {e}"))?;
+        let (scheme, host, port) =
+            hop_guard::parse_authority(url).map_err(|e| format!("refused {e}"))?;
         Ok(Self { scheme, host, port })
     }
 }
@@ -117,7 +118,9 @@ impl DestinationClass {
             Self::Ipv6UniqueLocal => "IPv6 unique local fc00::/7",
             Self::Ipv6LinkLocal => "IPv6 link-local fe80::/10",
             Self::Ipv6SixToFour => "IPv6 6to4 2002::/16",
-            Self::Ipv6Special => "IPv6 special-purpose (2001:0000::/32, 2001:0002::/48, 2001:0db8::/32)",
+            Self::Ipv6Special => {
+                "IPv6 special-purpose (2001:0000::/32, 2001:0002::/48, 2001:0db8::/32)"
+            }
             Self::Ipv6OutsideGlobalUnicast => "IPv6 outside global unicast 2000::/3",
             Self::Ipv6EmbeddedV4(_) => "IPv6-embedded IPv4 address",
         }
@@ -147,7 +150,10 @@ impl DestinationClass {
         if a == 198 && (b == 18 || b == 19) {
             return Self::Ipv4Benchmark;
         }
-        if (a == 192 && b == 0 && c == 2) || (a == 198 && b == 51 && c == 100) || (a == 203 && b == 0 && c == 113) {
+        if (a == 192 && b == 0 && c == 2)
+            || (a == 198 && b == 51 && c == 100)
+            || (a == 203 && b == 0 && c == 113)
+        {
             return Self::Ipv4Documentation;
         }
         if (224..240).contains(&a) {
@@ -240,7 +246,10 @@ impl CredentialScope {
 ///
 /// Complexity: O(1) time and O(1) space — one comparison of two already-parsed
 /// triples, plus one `Option` clone on the withheld path.
-pub fn credential_scope(credential_origin: Option<&Origin>, hop_origin: &Origin) -> CredentialScope {
+pub fn credential_scope(
+    credential_origin: Option<&Origin>,
+    hop_origin: &Origin,
+) -> CredentialScope {
     let from = credential_origin;
     if from.is_some() && from != Some(hop_origin) {
         return CredentialScope::Withheld {
@@ -378,7 +387,9 @@ where
     }
     // Fail closed on the whole answer, not the first entry: a rebinding name must not
     // hide a refused address behind permitted ones.
-    if let Some(denied) = resolved.iter().find(|a| !hop_guard::address_is_permitted(a.ip(), policy))
+    if let Some(denied) = resolved
+        .iter()
+        .find(|a| !hop_guard::address_is_permitted(a.ip(), policy))
     {
         let class = classify(denied.ip());
         return Err(format!(
@@ -428,7 +439,9 @@ pub fn connect_to(hop: &AuthorizedHop, fresh: &[SocketAddr]) -> Result<SocketAdd
             hop_guard::MAX_ADDRESSES
         ));
     }
-    if let Some(denied) = fresh.iter().find(|a| !hop_guard::address_is_permitted(a.ip(), hop_guard::destination_policy()))
+    if let Some(denied) = fresh
+        .iter()
+        .find(|a| !hop_guard::address_is_permitted(a.ip(), hop_guard::destination_policy()))
     {
         let class = classify(denied.ip());
         return Err(format!(

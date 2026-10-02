@@ -25,6 +25,8 @@ pub mod acquisition {
     pub mod coordinator;
     #[path = "core.rs"]
     pub mod core;
+    #[path = "frames.rs"]
+    pub mod frames;
     #[path = "readiness.rs"]
     pub mod readiness;
 }

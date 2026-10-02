@@ -60,8 +60,7 @@ use webfold::acquisition::coordinator::{
 };
 
 const ADAPTER_URL: &str = "https://fixture.test/app";
-const ADAPTER_HTML: &str =
-    "<html><body><div id=\"panel\">empty</div></body></html>";
+const ADAPTER_HTML: &str = "<html><body><div id=\"panel\">empty</div></body></html>";
 
 /// One page with a mutable target, through the real `Engine`.
 fn adapter_page() -> (webfold::engine::Engine, u64) {
@@ -121,7 +120,10 @@ async fn supported_dom_mutations_dispatch_under_the_selected_execution_plan() {
 
     // A second supported mutation, a class-list call rather than an assignment.
     engine
-        .evaluate_async(page, "document.getElementById('panel').classList.add('visible')")
+        .evaluate_async(
+            page,
+            "document.getElementById('panel').classList.add('visible')",
+        )
         .await
         .expect("the supported node action executes");
     assert_eq!(
@@ -153,7 +155,10 @@ async fn unsupported_page_execution_stays_observable_as_a_named_refusal() {
     let (mut engine, page) = adapter_page();
 
     let value = engine
-        .evaluate_async(page, "document.getElementById('panel').widgets.summarise(1)")
+        .evaluate_async(
+            page,
+            "document.getElementById('panel').widgets.summarise(1)",
+        )
         .await
         .expect("an unsupported call returns the runtime's null, not a failure");
     assert_eq!(value, webfold::substrate::Value::Null);
@@ -168,7 +173,10 @@ async fn unsupported_page_execution_stays_observable_as_a_named_refusal() {
     let outcome = engine
         .take_execution(page)
         .expect("one recorded outcome for the refused request");
-    assert_eq!(outcome.name(), "refused_unsupported_operation_dom_invocation");
+    assert_eq!(
+        outcome.name(),
+        "refused_unsupported_operation_dom_invocation"
+    );
     assert_eq!(outcome.refusal(), Some(Refusal::UnsupportedOperation));
     // The refused request changed nothing.
     assert_eq!(engine.query(page, "#panel").as_deref(), Some("empty"));
