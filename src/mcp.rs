@@ -23,7 +23,7 @@
 //! | Tool | Description |
 //! |---|---|
 //! | `seo_analyze` | Fetch a URL, return structured SEO analysis |
-//! | `scrape_page` | Fetch a URL, return clean markdown |
+//! | `scrape_page` | Acquire a URL through the acquisition coordinator; return markdown and the selected outcome |
 //! | `search_crawl` | Search the crawl index with a term-frequency relevance score |
 //! | `crawl_status` | Get current crawl state (active/idle, pages, failures) |
 //! | `crawl_start` | Start a streaming crawl; returns immediately, events stream via notifications |
@@ -97,6 +97,16 @@ impl JsonValue {
     fn as_f64(&self) -> Option<f64> {
         match self {
             JsonValue::Number(n) => Some(*n),
+            _ => None,
+        }
+    }
+    /// A finite, non-negative, integral number. Fractional, negative and non-number
+    /// values are `None`, so a caller cannot silently accept a truncated budget.
+    fn as_u64(&self) -> Option<u64> {
+        match self {
+            JsonValue::Number(n) if n.is_finite() && n.fract() == 0.0 && *n >= 0.0 => {
+                Some(*n as u64)
+            }
             _ => None,
         }
     }
@@ -347,8 +357,8 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "scrape_page",
-        description: "Fetch a URL and return clean markdown (content/chrome split via webfold's to_blocks renderer).",
-        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to scrape"}},"required":["url"]}"#,
+        description: "Acquire a URL and return clean markdown plus the acquisition outcome the coordinator selected (strategy, action budget, and the OpenAPI operation when a documentation shell supplied one).",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to scrape"},"action_budget":{"type":"number","description":"Finite count of top-level acquisition actions: the initial fetch, one selected-operation specification fetch, and a headless navigation (default 3; 0 refuses before any request)"},"timeout_seconds":{"type":"number","description":"Whole-acquisition deadline in seconds (default 30)"}},"required":["url"]}"#,
     },
     ToolDef {
         name: "extract_reel",
@@ -653,7 +663,7 @@ fn crawl_event_to_notification(
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[cfg(feature = "native")]
-fn handle_tool(
+async fn handle_tool(
     name: &str,
     args: &JsonValue,
     backend: Arc<dyn FetchBackend>,
@@ -690,27 +700,84 @@ fn handle_tool(
                 .get("url")
                 .and_then(|v| v.as_str())
                 .ok_or("missing url")?;
-            let opts = FetchOptions {
-                follow_redirects: true,
-                max_redirects: 10,
-                timeout_ms: 30000,
-                ..Default::default()
+            // Acquisition options are the caller's: the finite action budget bounds the initial
+            // fetch, one selected-operation specification fetch and a headless navigation, and
+            // the deadline bounds the whole acquisition. A zero budget is a refusal, not a
+            // default, and it is checked before the coordinator's first request.
+            let action_budget = match args.get("action_budget") {
+                Some(JsonValue::Null) | None => 3,
+                Some(value) => u32::try_from(
+                    value
+                        .as_u64()
+                        .ok_or("action_budget must be a non-negative integer")?,
+                )
+                .map_err(|_| "action_budget exceeds the supported maximum".to_string())?,
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
-            let html = String::from_utf8_lossy(&resp.body).into_owned();
-
-            let blocks = to_blocks(&html, url);
-            let (md, _, _) = render(&blocks, None, 1);
-
+            let timeout = match args.get("timeout_seconds") {
+                Some(JsonValue::Null) | None => 30,
+                Some(value) => value
+                    .as_u64()
+                    .ok_or("timeout_seconds must be a non-negative integer")?,
+            };
+            if timeout == 0 {
+                return Err("acquisition timeout must be positive".into());
+            }
+            // The coordinator owns the response action. This branch never fetches and renders
+            // on its own, so there is no direct-fetch route that could bypass the selection.
+            let engine = crate::Webfold::new(backend.clone());
+            let trace = tokio::time::timeout(
+                std::time::Duration::from_secs(timeout),
+                engine.scrape_tiered_trace_with_budget(url, action_budget),
+            )
+            .await
+            .map_err(|_| "acquisition deadline exhausted".to_string())??;
+            let selected_operation = trace.selected_operation.as_ref().map(|operation| {
+                JsonValue::Object(vec![
+                    ("tag".to_string(), JsonValue::String(operation.tag.clone())),
+                    (
+                        "operation_id".to_string(),
+                        JsonValue::String(operation.operation_id.clone()),
+                    ),
+                    (
+                        "method".to_string(),
+                        JsonValue::String(operation.method.clone()),
+                    ),
+                    (
+                        "path".to_string(),
+                        JsonValue::String(operation.path.clone()),
+                    ),
+                ])
+            });
             Ok(JsonValue::Object(vec![
-                ("url".to_string(), JsonValue::String(url.to_string())),
-                ("markdown".to_string(), JsonValue::String(md)),
+                (
+                    "url".to_string(),
+                    JsonValue::String(trace.requested_url.clone()),
+                ),
+                (
+                    "markdown".to_string(),
+                    JsonValue::String(trace.outcome.markdown),
+                ),
+                // The backend-observed final URL. A headless terminal route is not observed
+                // here, so that case reports the requested URL rather than a guess.
                 (
                     "resolved_url".to_string(),
-                    JsonValue::String(url.to_string()),
+                    JsonValue::String(trace.final_url.unwrap_or_else(|| url.to_string())),
+                ),
+                (
+                    "strategy".to_string(),
+                    JsonValue::String(trace.outcome.strategy),
+                ),
+                (
+                    "action_budget".to_string(),
+                    JsonValue::Number(f64::from(trace.action_budget)),
+                ),
+                (
+                    "actions_remaining".to_string(),
+                    JsonValue::Number(f64::from(trace.actions_remaining)),
+                ),
+                (
+                    "selected_operation".to_string(),
+                    selected_operation.unwrap_or(JsonValue::Null),
                 ),
             ]))
         }
@@ -1908,14 +1975,17 @@ fn handle_tool(
                 ("url".to_string(), JsonValue::String(url)),
                 ("max_pages".to_string(), JsonValue::Number(max_pages as f64)),
             ]);
-            handle_tool(
+            // The recursive call is boxed: `handle_tool` is an async fn, so its future must not
+            // contain itself. Indirection here is the whole reason for the box.
+            Box::pin(handle_tool(
                 "crawl_start",
                 &resume_args,
                 backend,
                 crawl_state,
                 session_counter,
                 stdout,
-            )
+            ))
+            .await
         }
 
         _ => Err(format!("unknown tool: {}", name)),
@@ -2495,7 +2565,7 @@ fn seo_to_json(a: &seo::SeoAnalysis) -> JsonValue {
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[cfg(feature = "native")]
-fn dispatch(
+async fn dispatch(
     req: JsonRpcRequest,
     backend: Arc<dyn FetchBackend>,
     crawl_state: Arc<Mutex<CrawlState<dyn FetchBackend>>>,
@@ -2544,7 +2614,9 @@ fn dispatch(
                 crawl_state,
                 session_counter,
                 stdout,
-            ) {
+            )
+            .await
+            {
                 Ok(result) => Some(json_result(&result, req.id)),
                 Err(e) => Some(json_error(-32603, &e, req.id)),
             }
@@ -2567,18 +2639,63 @@ fn dispatch(
 // Main loop (stdio)
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// One stdio session's shared tool state.
+///
+/// `serve` owns exactly one session per connection. The crawl index and the session
+/// counter are the only state `handle_tool` carries across requests, so a caller with
+/// no stdio (an in-process client, or a test) drives the same dispatcher through
+/// [`ToolSession::dispatch_line`] rather than reimplementing a tool call.
+#[cfg(feature = "native")]
+pub struct ToolSession {
+    backend: Arc<dyn FetchBackend>,
+    crawl_state: Arc<Mutex<CrawlState<dyn FetchBackend>>>,
+    session_counter: Arc<Mutex<u64>>,
+}
+
+#[cfg(feature = "native")]
+impl ToolSession {
+    pub fn new(backend: Arc<dyn FetchBackend>) -> Self {
+        let crawl_index = CrawlIndex::new(Arc::clone(&backend));
+        Self {
+            backend,
+            crawl_state: Arc::new(Mutex::new(CrawlState {
+                active: None,
+                index: Arc::new(Mutex::new(crawl_index)),
+                _phantom: PhantomData,
+            })),
+            session_counter: Arc::new(Mutex::new(0)),
+        }
+    }
+
+    /// Route one JSON-RPC request line through the tool dispatcher and return the
+    /// response line. `None` means the line was a notification and has no response.
+    ///
+    /// `stdout` receives this session's `crawl/progress` notifications, exactly as it
+    /// does under [`serve`].
+    pub async fn dispatch_line(
+        &self,
+        line: &str,
+        stdout: Arc<Mutex<dyn IoWrite + Send>>,
+    ) -> Option<String> {
+        let Some(req) = parse_request(line) else {
+            return Some(error_result(-32700, "parse error"));
+        };
+        dispatch(
+            req,
+            self.backend.clone(),
+            self.crawl_state.clone(),
+            self.session_counter.clone(),
+            stdout,
+        )
+        .await
+    }
+}
+
 /// Run the MCP server. Reads JSON-RPC requests from stdin, writes responses to stdout.
 /// Requires the `native` feature (network access).
 #[cfg(feature = "native")]
-#[allow(clippy::unused_async)]
 pub async fn serve(backend: Arc<dyn FetchBackend>) {
-    let crawl_index = CrawlIndex::new(Arc::clone(&backend));
-    let crawl_state: Arc<Mutex<CrawlState<dyn FetchBackend>>> = Arc::new(Mutex::new(CrawlState {
-        active: None,
-        index: Arc::new(Mutex::new(crawl_index)),
-        _phantom: PhantomData,
-    }));
-    let session_counter: Arc<Mutex<u64>> = Arc::new(Mutex::new(0));
+    let session = ToolSession::new(backend);
 
     let stdin = io::stdin();
     let stdout = Arc::new(Mutex::new(io::stdout()));
@@ -2591,24 +2708,7 @@ pub async fn serve(backend: Arc<dyn FetchBackend>) {
             continue;
         }
 
-        let Some(req) = parse_request(line) else {
-            let _ = stdout
-                .lock()
-                .unwrap()
-                .write_all(format!("{}\n", error_result(-32700, "parse error")).as_bytes());
-            let _ = stdout.lock().unwrap().flush();
-            continue;
-        };
-
-        let response = dispatch(
-            req,
-            backend.clone(),
-            crawl_state.clone(),
-            session_counter.clone(),
-            stdout.clone(),
-        );
-
-        if let Some(resp) = response {
+        if let Some(resp) = session.dispatch_line(line, stdout.clone()).await {
             let _ = stdout
                 .lock()
                 .unwrap()
