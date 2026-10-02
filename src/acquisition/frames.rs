@@ -20,6 +20,10 @@
 //! pre-order list, so the depth of an edge comes from its parent's recorded depth
 //! and a repeated id is refused by name instead of being followed again.
 //!
+//! The depth and loop bounds are one scalar decision ([`decide_edge_bounds`]) over
+//! numbers and two flags; only the authority bound parses a URL, so the bounds that
+//! need no text are a value the guard receives rather than inline branches.
+//!
 //! Every path returns a `Result`. A refused edge is a value inside a `FramePlan`; a
 //! bound that ends the traversal is the `Err`. Nothing is skipped silently and no
 //! bound is a default that widens when unset: a policy that names a zero bound
@@ -322,12 +326,58 @@ impl FramePlan {
     }
 }
 
+/// The outcome of the frame-edge bounds that need no authority parse.
+///
+/// One named value per bound, so the decision the guard makes over numbers and
+/// flags is a value that can be stated and compared rather than a branch inside a
+/// URL-parsing function.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeBound {
+    /// Every modelled bound admits the edge.
+    Admissible,
+    /// The edge nests deeper than the policy's `max_depth` below the root.
+    DepthExceeded,
+    /// The edge's frame id is its own parent, or was already traversed in this walk.
+    Loop,
+}
+
+/// Decide the depth and loop bounds of one frame edge.
+///
+/// `depth` is the edge's nesting distance below the root document and `max_depth`
+/// the policy's bound on it; `own_parent` says the edge's frame id is its own
+/// parent's id and `repeated` says that id was already traversed in this walk. The
+/// depth bound is read before the loop bound, so an edge that is both over-deep
+/// and cyclic is refused as [`EdgeBound::DepthExceeded`], which is the order
+/// [`edge_admissible`] applies.
+///
+/// Temporal and spatial cost is O(1): two integer comparisons and at most two
+/// Boolean tests on values already in hand, with no scan and no allocation.
+pub fn decide_edge_bounds(
+    depth: u64,
+    max_depth: u64,
+    own_parent: bool,
+    repeated: bool,
+) -> EdgeBound {
+    if depth > max_depth {
+        EdgeBound::DepthExceeded
+    } else if own_parent || repeated {
+        EdgeBound::Loop
+    } else {
+        EdgeBound::Admissible
+    }
+}
+
 /// The frame-edge guard: one observed edge against the root's authority and the
 /// policy's depth and loop bounds.
 ///
 /// This is the whole per-edge decision. A guard that returns `Ok(())` for every
 /// edge admits a cross-origin or over-deep frame and follows a cycle, which is the
 /// negative control for the whole traversal, so it is one named call.
+///
+/// The authority bound is read first because it parses a URL; the depth and loop
+/// bounds are then [`decide_edge_bounds`] over the widened depths, which is the
+/// same comparison on the same values (`usize` is at most 64 bits, so widening is
+/// exact and lossless on every target).
 pub fn edge_admissible(
     edge: &FrameEdge,
     policy: &FramePolicy,
@@ -335,13 +385,16 @@ pub fn edge_admissible(
     traversed: &BTreeSet<String>,
 ) -> Result<(), FrameRefusal> {
     root.permits(&edge.url)?;
-    if edge.depth > policy.max_depth {
-        return Err(FrameRefusal::FrameDepthExceeded);
+    match decide_edge_bounds(
+        edge.depth as u64,
+        policy.max_depth as u64,
+        edge.id == edge.parent,
+        traversed.contains(&edge.id),
+    ) {
+        EdgeBound::Admissible => Ok(()),
+        EdgeBound::DepthExceeded => Err(FrameRefusal::FrameDepthExceeded),
+        EdgeBound::Loop => Err(FrameRefusal::FrameLoop),
     }
-    if edge.id == edge.parent || traversed.contains(&edge.id) {
-        return Err(FrameRefusal::FrameLoop);
-    }
-    Ok(())
 }
 
 /// The named target check for retained frame text: every required literal must

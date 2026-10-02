@@ -96,3 +96,10 @@ mod acquisition {
 
 pub use core::{action_eligible, reserve_action};
 pub use coordinator::{select_strategy, ResponseKind, RuntimeCapability, Strategy};
+// The scalar frame-edge bound decision. Its inputs are two words and two flags
+// and it returns one enum, so it translates into the same scalar carrier as the
+// kernels above with no `String`, `Vec`, map, set, slice or loop in the admitted
+// body. `proof/regen_extraction_state.sh` admits this root and pins its generated
+// body; `regen_acquisition.sh` does not admit it and its admitted surface is
+// unchanged by it.
+pub use frames::{decide_edge_bounds, EdgeBound};
