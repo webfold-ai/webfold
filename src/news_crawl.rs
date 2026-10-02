@@ -272,8 +272,55 @@ pub struct CrawlSummary {
     pub seeds: usize,
     pub discovered: usize,
     pub fetched: usize,
+    pub unchanged: usize,
     pub failed: usize,
     pub warc_bytes: u64,
+    /// O(1) extraction: ms spent on the template-certified content GETs
+    /// (chrome dropped against the per-host template folded from the host's
+    /// first page), after the fold.
+    pub template_extract_ms: f64,
+}
+
+/// Revalidation state — validators from the previous run (url -> ETag /
+/// Last-Modified). Persisted next to the WARC so re-crawls pay only for
+/// CHANGED pages: conditional GETs come back 304 with no body.
+#[derive(Debug, Default)]
+pub struct Validators {
+    pub map: std::collections::HashMap<String, (String, String)>,
+}
+
+impl Validators {
+    pub fn load(path: &std::path::Path) -> Self {
+        let mut map = std::collections::HashMap::new();
+        if let Ok(s) = std::fs::read_to_string(path) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) {
+                if let Some(obj) = v.as_object() {
+                    for (url, e) in obj {
+                        map.insert(
+                            url.clone(),
+                            (
+                                e["etag"].as_str().unwrap_or_default().to_string(),
+                                e["lm"].as_str().unwrap_or_default().to_string(),
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+        Self { map }
+    }
+
+    pub fn save(&self, path: &std::path::Path) -> std::io::Result<()> {
+        let mut obj = serde_json::Map::new();
+        for (url, (etag, lm)) in &self.map {
+            obj.insert(
+                url.clone(),
+                serde_json::json!({ "etag": etag, "lm": lm }),
+            );
+        }
+        std::fs::write(path, serde_json::to_string(&obj)?)?;
+        Ok(())
+    }
 }
 
 /// Crawl news seeds concurrently on the pooled-fetcher path:
@@ -328,9 +375,13 @@ pub async fn crawl(
         }
     }
 
-    // Phase 2 — articles: bounded-concurrency fetches. Per-host politeness
-    // is the fetcher's own per-domain rate limiter + robots.txt, so we take
+    // Phase 2 — articles: bounded-concurrency CONDITIONAL fetches. Each URL
+    // carries its stored validators (If-None-Match / If-Modified-Since) — a
+    // re-crawl pays only for pages that CHANGED (304 = no body, ~free).
+    // Per-host politeness is the fetcher's own per-domain gate, so we take
     // completion order under the semaphore.
+    let state_path = out_path.with_extension("state.json");
+    let mut validators = Validators::load(&state_path);
     let urls: Vec<String> = (0..max_pages)
         .filter_map(|_| frontier.pop(Duration::ZERO).0.map(|l| l.url))
         .collect();
@@ -339,7 +390,19 @@ pub async fn crawl(
     for url in urls {
         let permit = sem.clone().acquire_owned().await.unwrap();
         let backend = backend.clone();
-        let opts = opts.clone();
+        let mut opts = opts.clone();
+        if let Some((etag, lm)) = validators.map.get(&url) {
+            let mut cond = Vec::new();
+            if !etag.is_empty() {
+                cond.push(("If-None-Match".to_string(), etag.clone()));
+            }
+            if !lm.is_empty() {
+                cond.push(("If-Modified-Since".to_string(), lm.clone()));
+            }
+            if !cond.is_empty() {
+                opts.extra_headers = Some(cond);
+            }
+        }
         handles.push(tokio::spawn(async move {
             let _permit = permit;
             (url.clone(), backend.fetch(&url, &opts).await)
@@ -352,6 +415,13 @@ pub async fn crawl(
     let jsonl_path = out_path.with_extension("jsonl");
     let mut jsonl = std::io::BufWriter::new(std::fs::File::create(&jsonl_path)?);
 
+    // Per-host templates: the chrome cone is folded ONCE from the host's
+    // first page; every later page of that host is an O(1) content GET
+    // against the certified template.
+    let mut host_templates: std::collections::HashMap<String, crate::html_extract::Template> =
+        std::collections::HashMap::new();
+    let extract_t0 = std::time::Instant::now();
+
     for h in handles {
         let (url, res) = match h.await {
             Ok(pair) => pair,
@@ -361,6 +431,12 @@ pub async fn crawl(
             }
         };
         let resp = match res {
+            Ok(r) if r.status == 304 => {
+                // unchanged since the last crawl — validator hit, no body
+                frontier.mark(&url, UrlState::Fetched);
+                summary.unchanged += 1;
+                continue;
+            }
             Ok(r) if r.status == 200 => r,
             _ => {
                 frontier.mark(&url, UrlState::Failed);
@@ -368,6 +444,19 @@ pub async fn crawl(
                 continue;
             }
         };
+        // capture validators for the next run
+        let mut etag = String::new();
+        let mut lm = String::new();
+        for (k, v) in &resp.headers {
+            if k.eq_ignore_ascii_case("etag") {
+                etag = v.clone();
+            } else if k.eq_ignore_ascii_case("last-modified") {
+                lm = v.clone();
+            }
+        }
+        if !etag.is_empty() || !lm.is_empty() {
+            validators.map.insert(url.clone(), (etag, lm));
+        }
         let mut meta = WarcMeta::from_options(&opts);
         meta.parser_version = parser_version;
         let rec = WarcRecord { response: &resp, target_uri: &url, meta: &meta };
@@ -375,10 +464,31 @@ pub async fn crawl(
         summary.warc_bytes += resp.body.len() as u64;
         frontier.mark(&url, UrlState::Fetched);
         summary.fetched += 1;
-        // B/U locked in at ingest: content/chrome split now, not later.
+        // B/U locked in at ingest — O(1) per page after the host's first.
+        // Page 1 of a host is the CERTIFICATION SOURCE: it renders
+        // templateless and folds the chrome cone. Every later page of that
+        // host drops the chrome by the O(1) GET against the folded template.
+        // (Folding from page 1 then rendering page 1 against it marks all of
+        // its blocks shared — empty output. Certification ≠ consumption.)
         let html = String::from_utf8_lossy(&resp.body);
         let blocks = crate::to_blocks(&html, &url);
-        let (md, _, _) = crate::html_extract::render(&blocks, None, 1);
+        let host = host_of(&url);
+        let is_certifier = !host_templates.contains_key(&host);
+        let (md, _) = {
+            match host_templates.get_mut(&host) {
+                Some(tmpl) => {
+                    let (md, _, _) = crate::html_extract::render(&blocks, Some(tmpl), 1);
+                    (md, false)
+                }
+                None => {
+                    let (md, _, _) = crate::html_extract::render(&blocks, None, 1);
+                    let mut t = crate::html_extract::Template::new();
+                    t.fold(&blocks);
+                    host_templates.insert(host, t);
+                    (md, true)
+                }
+            }
+        };
         let title = blocks
             .iter()
             .find_map(|b| b.md.strip_prefix("# ").map(str::to_string))
@@ -408,6 +518,8 @@ pub async fn crawl(
     }
     w.finish()?;
     jsonl.flush()?;
+    summary.template_extract_ms = extract_t0.elapsed().as_secs_f64() * 1000.0;
+    validators.save(&state_path)?;
     Ok(summary)
 }
 

@@ -994,7 +994,7 @@ fn main() {
             let out = arg_val(&args, "--out").unwrap_or_else(|| "news.warc".to_string());
             let max_pages = arg_usize(&args, "--max-pages").unwrap_or(50);
             let delay_ms = arg_usize(&args, "--delay-ms").unwrap_or(500);
-            let concurrency = arg_usize(&args, "--concurrency").unwrap_or(8);
+            let concurrency = arg_usize(&args, "--concurrency").unwrap_or(16);
             let seeds: Vec<String> = std::fs::read_to_string(seeds_path)
                 .unwrap_or_else(|e| {
                     eprintln!("seeds read error for {seeds_path:?}: {e}");
@@ -1027,16 +1027,18 @@ fn main() {
                     std::process::exit(1)
                 });
             eprintln!(
-                "── news-crawl: {} seed(s) → {} discovered → {} fetched ({} failed) → {} + {}.jsonl (B/U records) → {} warc bytes in {:.2}s ({:.1} pages/s) ──",
+                "── news-crawl: {} seed(s) → {} discovered → {} fetched ({} unchanged/304, {} failed) → {} + {}.jsonl (B/U records) → {} warc bytes in {:.2}s ({:.1} pages/s, O(1) extract {:.0}ms) ──",
                 summary.seeds,
                 summary.discovered,
                 summary.fetched,
+                summary.unchanged,
                 summary.failed,
                 out,
                 out,
                 summary.warc_bytes,
                 t0.elapsed().as_secs_f64(),
-                summary.fetched as f64 / t0.elapsed().as_secs_f64().max(1e-9),
+                (summary.fetched + summary.unchanged) as f64 / t0.elapsed().as_secs_f64().max(1e-9),
+                summary.template_extract_ms,
             );
         }
         "crawl" => {
