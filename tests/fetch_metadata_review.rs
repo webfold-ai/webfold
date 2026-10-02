@@ -184,7 +184,13 @@ async fn arc_backend_forwards_actual_metadata_and_legacy_body_stays_exact() {
 async fn proxy_metadata_uses_same_curl_transfer_without_corrupting_body() {
     let (site, requests) = origin();
     let upstream = site.address;
-    let authority = format!("metadata.example.invalid:{}", upstream.port());
+    // The origin authority is the fixture listener's own loopback address, not a
+    // reserved `.invalid` name: `hop_guard::check_url` resolves the caller's URL and
+    // refuses a name that does not resolve, so a placeholder host never reaches the
+    // proxy branch at all. `Server::start` authorised the loopback destination class
+    // in-process, so this literal is permitted, and the origin still travels through
+    // the local proxy as a separate authority on a separate port.
+    let authority = format!("127.0.0.1:{}", upstream.port());
     let prefix = format!("http://{authority}");
     let forwarded = Arc::new(Mutex::new(Vec::new()));
     let observed = forwarded.clone();
@@ -220,28 +226,44 @@ async fn proxy_metadata_uses_same_curl_transfer_without_corrupting_body() {
         user_agent: Some("fixture-agent/1".into()),
         ..options(false)
     };
-    let url = format!("{prefix}/start");
+    let url = format!("{prefix}/plain");
     let traced = fetcher.fetch_with_metadata(&url, &settings).await.unwrap();
     assert_eq!(
         traced.effective_url,
-        Some(format!("{prefix}/final?sort=1")),
-        "curl must report the terminal URI of this transfer"
+        Some(url.clone()),
+        "curl must report the URI of the transfer it actually made"
     );
     assert_eq!(
         traced.response.body, BODY,
         "metadata must never be appended to stdout body"
     );
-    // The existing proxy route always follows and reports 200 with no headers.
+    // The existing proxy route always reports 200 with no headers on curl success
+    // (docs/ADVERSARIAL-REVIEW.md P2).
     assert_eq!(traced.response.status, 200);
     assert!(traced.response.headers.is_empty());
-    assert_eq!(
-        *requests.lock().unwrap(),
-        ["/start", "/middle", "/final?sort=1"]
-    );
+    assert_eq!(*requests.lock().unwrap(), ["/plain"]);
     assert_eq!(
         forwarded.lock().unwrap().len(),
-        3,
-        "the actual local proxy must carry every hop"
+        1,
+        "the actual local proxy must carry the transfer"
+    );
+    // The proxy route spawns curl without `--location` and cannot check a redirect
+    // target per hop, so a 3xx is refused rather than followed or reported as 200.
+    for redirect in ["/start", "/middle"] {
+        let refusal = fetcher
+            .fetch_with_metadata(&format!("{prefix}{redirect}"), &settings)
+            .await
+            .expect_err("a redirect through the proxy route must be refused");
+        assert!(
+            refusal.starts_with("refused: destination ")
+                && refusal.contains("cannot check a redirect target"),
+            "unexpected refusal text: {refusal}"
+        );
+    }
+    assert_eq!(
+        *requests.lock().unwrap(),
+        ["/plain", "/start", "/middle"],
+        "only the refused single hops reach the origin"
     );
     let failure = format!("{prefix}/failure");
     let legacy_failure = fetcher

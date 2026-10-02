@@ -1178,7 +1178,12 @@ pub mod native {
                 "-A",
                 ua,
                 "--write-out",
-                "%{http_code}\n%{stderr}\nwebfold-effective-uri:%{url_effective}\n",
+                // `%{stderr}` FIRST: in curl it switches the destination of the rest
+                // of `--write-out` to stderr. Placed after `%{http_code}` (the
+                // previous order) the status line went to stdout and was appended to
+                // the response body, and the status parsed below — which reads
+                // stderr — was always empty, leaving the 3xx refusal unreachable.
+                "%{stderr}%{http_code}\nwebfold-effective-uri:%{url_effective}\n",
                 url,
             ])
             .output()
@@ -1193,8 +1198,9 @@ pub mod native {
             }
             None => (stderr.as_ref(), None),
         };
-        // `%{stderr}` is emitted between `%{http_code}` and the effective URI, so the
-        // status is the first line of whatever precedes the effective-URI marker.
+        // curl writes the whole `--write-out` record to stderr, so the status is the
+        // first line of whatever precedes the effective-URI marker. `output.stdout` is
+        // the response body and nothing else, byte for byte.
         let status = diagnostics
             .lines()
             .next()
