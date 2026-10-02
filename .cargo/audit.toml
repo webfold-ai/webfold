@@ -31,6 +31,8 @@ informational_warnings = ["unmaintained", "notice"]
 # `source` fields made the whole parse fail.
 [database]
 url = "https://github.com/rustsec/advisory-db.git"
+# DatabaseConfig has no serde default on `stale`; omitting it fails the parse.
+stale = false
 
 # Dataflow surface (caretakers bookkeeping, not a cargo-audit field): the
 # crates whose transitive deps include known-vulnerable-but-accepted-risk

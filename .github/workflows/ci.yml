@@ -31,6 +31,10 @@ jobs:
             exit 1
           fi
           git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          # The `transport` crate declares hashtrinity from the private gitlab
+          # mirror, which runners cannot reach; the mirror's commits live on
+          # github under the same org and rev.
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
 
       - name: Free disk space for the pinned Nix build
         uses: jlumbroso/free-disk-space@main
