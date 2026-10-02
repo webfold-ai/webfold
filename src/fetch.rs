@@ -109,6 +109,10 @@ pub struct FetchOptions {
     /// host under a downgraded scheme, refuses the hop rather than carrying it: see
     /// [`caller_credential_origin`](Self::caller_credential_origin) on the native
     /// backend. Non-credential headers are unchanged and go to every hop.
+    ///
+    /// On the proxy route (`proxy` is `Some`) a credential header is refused outright
+    /// rather than dropped: that route is one curl transfer with no hop loop, and its
+    /// curl argv carries no caller header, so no origin scope can be enforced there.
     pub extra_headers: Option<Vec<(String, String)>>,
     /// The URL whose origin the credential headers above belong to. The native backend
     /// takes this from the URL the fetch was called with, so a caller that knows its
@@ -729,6 +733,28 @@ pub mod native {
                 .unwrap_or_else(|| concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string());
 
             if let Some(proxy) = &options.proxy {
+                // `proxy_fetch` builds its curl argv from `-A` and the URL alone: the
+                // route forwards no caller header at all, so a caller credential here
+                // has no hop whose origin could be checked and would be dropped
+                // silently. Refuse it by name instead — the same fail-loud posture
+                // `acquire` takes toward the whole proxy route, rather than a silent
+                // domain reduction that lets a caller believe the credential was sent.
+                // Complexity: O(H) time and O(H) space for the H caller headers, one
+                // pass, collected only to name the fields in the refusal.
+                let credential_fields: Vec<String> = options
+                    .extra_headers
+                    .as_deref()
+                    .unwrap_or(&[])
+                    .iter()
+                    .map(|(name, _)| name.to_ascii_lowercase())
+                    .filter(|name| crate::net_policy::is_credential_header(name))
+                    .collect();
+                if !credential_fields.is_empty() {
+                    return Err(format!(
+                        "refused: the proxy route forwards no caller header, so the credential field(s) {} cannot be scoped to their owning origin and are refused rather than dropped; fetch without the proxy, or without the credential",
+                        credential_fields.join(", ")
+                    ));
+                }
                 // The curl shell-out opens its own socket for this hop, so the
                 // destination is checked here, before the process is spawned — and the
                 // caller's own URL is checked too, because the caller is untrusted.

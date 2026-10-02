@@ -15,12 +15,12 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use webfold::fetch::{
     hop_guard::{set_destination_policy, DestinationPolicy},
-    AcquisitionLimits, FetchOptions,
+    AcquisitionLimits, FetchBackend, FetchOptions,
 };
 
 static POLICY_LOCK: Mutex<()> = Mutex::new(());
@@ -471,4 +471,99 @@ async fn proxy_route_is_refused_by_the_envelope() {
         .expect_err("the proxy route must be refused by the envelope");
 
     assert!(refused.contains("refused"), "got {refused:?}");
+}
+
+/// The proxy route forwards no caller header — `proxy_fetch` builds its curl argv
+/// from `-A` and the URL alone — so a caller-supplied credential has no hop scope to
+/// enforce there and would be dropped silently. `fetch_inner` refuses it by name
+/// before curl is spawned; the identical proxy route without a credential still
+/// reaches the proxy, so the refusal is the credential and not the route.
+#[tokio::test]
+async fn proxy_route_refuses_a_caller_credential_rather_than_dropping_it() {
+    let _run = PolicyRun::fixtures();
+    // A live listener stands in for the proxy and counts the transfers that reach
+    // it, so "curl was never spawned" is an observed fact rather than an inference.
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind fixture proxy");
+    let proxy = format!("http://{}", listener.local_addr().expect("proxy addr"));
+    let arrived = Arc::new(Mutex::new(0usize));
+    let counter = arrived.clone();
+    std::thread::spawn(move || {
+        listener
+            .set_nonblocking(true)
+            .expect("fixture proxy is pollable");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    *counter.lock().unwrap() += 1;
+                    let _ = stream.set_nonblocking(false);
+                    let mut head = Vec::new();
+                    let mut byte = [0u8; 1];
+                    while !head.ends_with(b"\r\n\r\n") && head.len() < 8192 {
+                        match stream.read(&mut byte) {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) => head.push(byte[0]),
+                        }
+                    }
+                    let _ = stream.write_all(ok_text("proxy-answer").as_bytes());
+                    let _ = stream.flush();
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() > deadline {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(_) => return,
+            }
+        }
+    });
+
+    let target = "http://127.0.0.1:9/x";
+    let fetcher = webfold::fetch::native::NativeFetcher::new();
+
+    // Non-vacuity: with no credential, this same proxy route does reach curl.
+    let anonymous = FetchOptions {
+        proxy: Some(proxy.clone()),
+        ..redirects(5)
+    };
+    let fetched = fetcher
+        .fetch_with_metadata(target, &anonymous)
+        .await
+        .expect("the proxy route itself is supported without a caller credential");
+    assert_eq!(fetched.response.body, b"proxy-answer");
+    assert_eq!(*arrived.lock().unwrap(), 1, "curl made the transfer");
+
+    // With a caller credential, the route refuses before curl is spawned.
+    let credentialed = FetchOptions {
+        proxy: Some(proxy.clone()),
+        extra_headers: Some(vec![
+            ("Authorization".to_string(), "Bearer secret".to_string()),
+            ("Cookie".to_string(), "session=secret".to_string()),
+            ("X-Trace".to_string(), "keep-me".to_string()),
+        ]),
+        ..redirects(5)
+    };
+    let refused = match fetcher.fetch_with_metadata(target, &credentialed).await {
+        Err(refused) => refused,
+        Ok(_) => panic!(
+            "the proxy route must refuse a caller credential rather than dropping it silently"
+        ),
+    };
+    assert!(refused.contains("refused"), "got {refused:?}");
+    assert!(
+        refused.contains("authorization"),
+        "the refusal must name the credential field: got {refused:?}"
+    );
+    assert!(
+        refused.contains("cookie"),
+        "the refusal must name every credential field: got {refused:?}"
+    );
+    // No second transfer reached the proxy: curl never ran.
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        *arrived.lock().unwrap(),
+        1,
+        "the credential refusal must fire before curl is spawned"
+    );
 }
