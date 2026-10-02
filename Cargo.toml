@@ -190,8 +190,3 @@ zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
 # webfold is its own workspace root (a parent projects/ manifest must not claim it).
 [workspace]
 
-# framefold (transitive) requires ruler from the gitlab mirror, which is not
-# fetchable with current creds (same class as the arti mirror). The GitHub
-# mirror is the same crate — patched here so the graph resolves.
-[patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
-ruler = { git = "https://github.com/Ptyktos/ruler", rev = "bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673" }

@@ -1041,10 +1041,6 @@ pub struct WarcReaderV2<R: BufRead> {
     scratch: Vec<u8>,
     /// Track bytes consumed for offset reporting (per CDX semantics).
     bytes_read: u64,
-    /// Bytes already read past the last delimiter — drained before the next
-    /// read hits the stream. Never dropped: dropping these loses data
-    /// mid-chunk (the WIP's own test catches exactly that).
-    carry: Vec<u8>,
 }
 
 #[derive(Debug)]
@@ -1077,7 +1073,6 @@ impl<R: BufRead> WarcReaderV2<R> {
             carry: Vec::with_capacity(4 * 1024),
             scratch: Vec::with_capacity(4 * 1024),
             bytes_read: 0,
-            carry: Vec::new(),
         }
     }
 
