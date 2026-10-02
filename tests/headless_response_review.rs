@@ -4,9 +4,43 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
+use webfold::fetch::hop_guard::{set_destination_policy, DestinationPolicy};
+
+static POLICY_LOCK: Mutex<()> = Mutex::new(());
+
+/// Serialises the tests that drive the real request path through the
+/// PROCESS-WIDE destination policy, each leaving the strict default behind.
+/// Complexity: O(1).
+struct PolicyRun(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+impl PolicyRun {
+    /// A test run's operator authorising its own loopback fixture servers. The
+    /// fixture listener binds `127.0.0.1`, and `hop_guard`'s default refuses the
+    /// loopback destination class, so the tiered route reaches `NativeFetcher`
+    /// only under this in-process authorisation. No request field, CLI flag or
+    /// environment variable reaches it; production runs keep the default.
+    fn fixtures() -> Self {
+        let guard = POLICY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_destination_policy(DestinationPolicy { loopback: true });
+        Self(guard)
+    }
+}
+
+impl Drop for PolicyRun {
+    fn drop(&mut self) {
+        set_destination_policy(DestinationPolicy::default());
+    }
+}
+
 async fn fixture(
     responses: Vec<&'static [u8]>,
-) -> (String, Arc<Mutex<Vec<String>>>, tokio::task::JoinHandle<()>) {
+) -> (
+    String,
+    Arc<Mutex<Vec<String>>>,
+    tokio::task::JoinHandle<()>,
+    PolicyRun,
+) {
+    let policy = PolicyRun::fixtures();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/page", listener.local_addr().unwrap());
     let requests = Arc::new(Mutex::new(Vec::new()));
@@ -34,7 +68,7 @@ async fn fixture(
             stream.write_all(body).await.unwrap();
         }
     });
-    (url, requests, task)
+    (url, requests, task, policy)
 }
 
 fn user_agent_lines(request: &str) -> Vec<&str> {
@@ -46,7 +80,7 @@ fn user_agent_lines(request: &str) -> Vec<&str> {
 
 #[tokio::test]
 async fn stealth_navigation_sends_only_transport_user_agent() {
-    let (url, requests, server) = fixture(vec![
+    let (url, requests, server, _policy) = fixture(vec![
         b"<html><body><main>native article text</main></body></html>",
     ])
     .await;
@@ -68,7 +102,7 @@ async fn stealth_navigation_sends_only_transport_user_agent() {
 
 #[tokio::test]
 async fn tiered_empty_response_reaches_headless_fallback_once() {
-    let (url, requests, server) = fixture(vec![
+    let (url, requests, server, _policy) = fixture(vec![
         b"<html><body></body></html>",
         b"<html><body><main>Fallback recovered document content.</main></body></html>",
     ])
