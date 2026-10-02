@@ -25,6 +25,19 @@
 //! (serialized to JSON on drop when `--state` is given) — crawler memory, not
 //! a storage service.
 
+//! IDENTITY: the news-crawl fetch path is WEBFOLD, not a browser. No stealth
+//! profile is enabled (`StealthConfig::new()` = empty presence set → no
+//! `sec-ch-ua`/"Chromium" headers), and the UA is honest:
+//! `webfold-news-crawl/<version>`. When an article page needs JS, the route is
+//! webfold's OWN engine (`crate::engine`: universalLift(js) → Term → fold →
+//! residual on the substrate — no V8, no wasmtime, no Chromium), never CDP or
+//! a driven browser.
+//!
+//! Terminology guard: "chrome" in this module's docs = the B/U split's
+//! shared-template face (nav/header/footer — the U face), the thing the
+//! per-host template folds ONCE so later pages are O(1). It is not the
+//! browser.
+
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
