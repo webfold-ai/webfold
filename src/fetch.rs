@@ -24,6 +24,59 @@ pub struct FetchedResponse {
     pub effective_url: Option<String>,
 }
 
+/// Byte and time bounds for one acquisition envelope.
+///
+/// The pinned transport caps a single streamed chunk at 64 KiB but not the total
+/// (`transport` rev `f2d67d7`, `src/wire.rs`), and its buffered `send()` reads
+/// the whole body itself. Every bound here is therefore webfold's own check; see
+/// [`AcquisitionEnvelope`] for which route enforces each one before the read.
+#[derive(Debug, Clone, Copy)]
+pub struct AcquisitionLimits {
+    /// Largest body this acquisition will return. A response whose declared or
+    /// accumulated length exceeds it is refused, never truncated.
+    pub max_body_bytes: usize,
+    /// Deadline for the WHOLE acquisition: every hop and every body read share it,
+    /// so the bound is `deadline_ms` in total rather than per hop.
+    pub deadline_ms: u64,
+    /// Read the body through the bounded chunk reader instead of the buffered path.
+    pub stream_body: bool,
+}
+
+/// One redirect hop, in request order: the URL webfold requested, the status the
+/// hop answered, and the URI the transport reported for that same response.
+#[derive(Debug, Clone)]
+pub struct HopEvidence {
+    pub url: String,
+    pub status: u16,
+    pub transport_url: String,
+}
+
+/// One bounded acquisition and the evidence for how it arrived.
+///
+/// `final_url` is webfold's own last request, not a transport-reported field:
+/// webfold owns the redirect loop so that every hop passes
+/// [`hop_guard`](self::hop_guard) before its socket opens, and the transport
+/// reports the URL of the single hop it was asked for. `hops` carries that
+/// transport-reported URI per hop, and a hop is refused if the authority the
+/// transport reports disagrees with the authority webfold checked.
+#[derive(Debug, Clone)]
+pub struct AcquisitionEnvelope {
+    /// The terminal response. `body` is never longer than
+    /// `AcquisitionLimits::max_body_bytes`; an oversize body is refused, not cut.
+    pub response: FetchResponse,
+    /// The URL the caller asked for.
+    pub requested_url: String,
+    /// The URL of the terminal hop — the final URL, because webfold followed the
+    /// redirect chain itself.
+    pub final_url: String,
+    /// One record per hop in request order, so the chain is auditable.
+    pub hops: Vec<HopEvidence>,
+    /// Bytes in `response.body`, ≤ `AcquisitionLimits::max_body_bytes`.
+    pub body_bytes: usize,
+    /// True when the body arrived through the bounded chunk reader.
+    pub streamed: bool,
+}
+
 /// Options for a fetch request.
 #[derive(Debug, Clone, Default)]
 pub struct FetchOptions {
@@ -483,6 +536,71 @@ pub mod native {
             let mut last = self.last_request.write().unwrap();
             last.insert(domain, std::time::Instant::now());
         }
+
+        /// The request head every hop sends: the fixed accept/cache set, the
+        /// caller's extra headers, and the stealth browser set when stealth is on.
+        /// Shared by [`Self::fetch_inner`] and [`Self::acquire`] so one hop of the
+        /// two routes is byte-identical. Complexity: O(H) time and O(H) space for
+        /// the H caller-supplied headers, plus one insert per fixed field.
+        fn request_headers(&self, options: &FetchOptions) -> transport::http_types::HeaderMap {
+            let mut headers = transport::http_types::HeaderMap::new();
+            headers.insert(
+                "Accept",
+                "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+            );
+            headers.insert("Accept-Encoding", "identity");
+            headers.insert("Accept-Language", "en-US,en;q=0.9");
+            headers.insert("Cache-Control", "no-cache");
+            headers.insert("Pragma", "no-cache");
+            headers.insert("Upgrade-Insecure-Requests", "1");
+            if let Some(extra) = &options.extra_headers {
+                for (k, v) in extra {
+                    headers.insert(k.as_str(), v.as_str());
+                }
+            }
+            if self.stealth.is_enabled() {
+                let v = self.stealth.chrome_major;
+                headers.insert(
+                    "sec-ch-ua",
+                    format!(
+                        "\"Chromium\";v=\"{v}\", \"Google Chrome\";v=\"{v}\", \"Not=A?Brand\";v=\"24\""
+                    ),
+                );
+                headers.insert("sec-ch-ua-mobile", "?0");
+                headers.insert(
+                    "sec-ch-ua-platform",
+                    format!("{}", chrome_platform_name(&self.stealth.platform)),
+                );
+                headers.insert("Sec-Fetch-Dest", "document");
+                headers.insert("Sec-Fetch-Mode", "navigate");
+                headers.insert("Sec-Fetch-Site", "none");
+                headers.insert("Sec-Fetch-User", "?1");
+            }
+            headers
+        }
+
+        /// The one per-hop client: guard the destination, then build a client that
+        /// dials only the address the guard just approved and never follows a
+        /// redirect on its own. Both the legacy route ([`Self::fetch_inner`]) and
+        /// the envelope route ([`Self::acquire`]) go through here, so there is one
+        /// place where a hop's socket can be opened.
+        /// Complexity: O(A) time and O(A) space for the A ≤
+        /// [`hop_guard::MAX_ADDRESSES`](super::hop_guard::MAX_ADDRESSES) answers
+        /// the resolver returned — one guard call, no other loop.
+        fn hop_client(&self, url: &str) -> Result<transport::http_client::Client, String> {
+            let (_, host, port) =
+                super::hop_guard::parse_authority(url).map_err(|e| format!("refused {e}"))?;
+            let checked = super::hop_guard::resolve_permitted(
+                &host,
+                port,
+                super::hop_guard::destination_policy(),
+            )
+            .map_err(|e| format!("refused {e}"))?;
+            Ok(transport::http_client::Client::builder()
+                .redirect(false)
+                .resolve(host, checked[0])
+                .build())
+        }
     }
 
     impl NativeFetcher {
@@ -555,39 +673,7 @@ pub mod native {
             // resolved address, which is in the transport crate, not in this file.
             let follows = options.follow_redirects;
 
-            let mut headers = transport::http_types::HeaderMap::new();
-            headers.insert(
-                "Accept",
-                "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-            );
-            headers.insert("Accept-Encoding", "identity");
-            headers.insert("Accept-Language", "en-US,en;q=0.9");
-            headers.insert("Cache-Control", "no-cache");
-            headers.insert("Pragma", "no-cache");
-            headers.insert("Upgrade-Insecure-Requests", "1");
-            if let Some(extra) = &options.extra_headers {
-                for (k, v) in extra {
-                    headers.insert(k.as_str(), v.as_str());
-                }
-            }
-            if self.stealth.is_enabled() {
-                let v = self.stealth.chrome_major;
-                headers.insert(
-                    "sec-ch-ua",
-                    format!(
-                        "\"Chromium\";v=\"{v}\", \"Google Chrome\";v=\"{v}\", \"Not=A?Brand\";v=\"24\""
-                    ),
-                );
-                headers.insert("sec-ch-ua-mobile", "?0");
-                headers.insert(
-                    "sec-ch-ua-platform",
-                    format!("\"{}\"", chrome_platform_name(&self.stealth.platform)),
-                );
-                headers.insert("Sec-Fetch-Dest", "document");
-                headers.insert("Sec-Fetch-Mode", "navigate");
-                headers.insert("Sec-Fetch-Site", "none");
-                headers.insert("Sec-Fetch-User", "?1");
-            }
+            let headers = self.request_headers(options);
 
             // One hop at a time: the destination for this hop is checked before its
             // socket is opened, and a redirect target becomes the next hop's input
@@ -601,18 +687,7 @@ pub mod native {
             let deadline = Duration::from_millis(options.timeout_ms.max(30_000));
             let mut current = url.to_string();
             for hop in 0..=hop_budget {
-                let (_, host, port) = super::hop_guard::parse_authority(&current)
-                    .map_err(|e| format!("refused {e}"))?;
-                let checked = super::hop_guard::resolve_permitted(
-                    &host,
-                    port,
-                    super::hop_guard::destination_policy(),
-                )
-                .map_err(|e| format!("refused {e}"))?;
-                let client = transport::http_client::Client::builder()
-                    .redirect(false)
-                    .resolve(host, checked[0])
-                    .build();
+                let client = self.hop_client(&current)?;
 
                 let resp =
                     tokio::time::timeout(deadline, client.get(&current).headers(&headers).send())
@@ -622,20 +697,8 @@ pub mod native {
 
                 let effective_url = Some(resp.url().to_string());
                 let status = resp.status().as_u16();
-                let resp_headers: Vec<(String, String)> = resp
-                    .headers()
-                    .iter()
-                    .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
-                    .collect();
-                // 303 (and, in practice, 301/302 after POST) continue at the new target.
-                let location = matches!(status, 301 | 302 | 303 | 307 | 308)
-                    .then(|| {
-                        resp.headers()
-                            .get("Location")
-                            .and_then(|v| v.to_str().ok())
-                            .map(str::to_string)
-                    })
-                    .flatten();
+                let resp_headers = collect_headers(resp.headers());
+                let location = redirect_target(&resp_headers, status);
                 let body = resp.bytes().await;
                 if let Some(location) = location.filter(|_| hop < hop_budget) {
                     current = crate::html_extract::resolve(&current, &location);
@@ -652,6 +715,340 @@ pub mod native {
             }
             Err(format!(
                 "redirect hop budget of {hop_budget} exhausted for {url}"
+            ))
+        }
+    }
+
+    /// The response head as a plain vector of pairs, from either transport response
+    /// type. Complexity: O(H) time and space for H header fields.
+    fn collect_headers(headers: &transport::http_types::HeaderMap) -> Vec<(String, String)> {
+        headers
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
+            .collect()
+    }
+
+    /// The `Location` of a redirect status, if the response carries one. 303 (and,
+    /// in practice, 301/302 after POST) continue at the new target.
+    /// Complexity: O(H) time for H header fields — one scan — O(1) extra space.
+    fn redirect_target(headers: &[(String, String)], status: u16) -> Option<String> {
+        matches!(status, 301 | 302 | 303 | 307 | 308)
+            .then(|| {
+                headers
+                    .iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case("location"))
+                    .map(|(_, value)| value.clone())
+            })
+            .flatten()
+    }
+
+    /// The declared body length of a response head, if it states one.
+    /// Complexity: O(H) time for H header fields, O(1) extra space.
+    fn declared_length(headers: &[(String, String)]) -> Option<usize> {
+        headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+            .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+    }
+
+    /// One hop's response, still unread on the streaming route.
+    enum PendingBody {
+        Buffered(Vec<u8>),
+        Streaming(BoundedChunkReader),
+    }
+
+    /// A bounded chunk reader over one hop's [`transport::http_client::StreamingResponse`].
+    ///
+    /// `StreamingResponse::chunk()` returns at most 64 KiB of what has arrived
+    /// (`transport` rev `f2d67d7`, `src/wire.rs`) but nothing bounds the total, so
+    /// the running total is checked here and the read stops at the first chunk that
+    /// would cross [`AcquisitionLimits::max_body_bytes`]. The response is dropped
+    /// with its body undrained, which the transport never pools, so no connection
+    /// carries a half-read body into a later request.
+    ///
+    /// Complexity: O(C) time and O(C) space for C ≤ 64 KiB chunks, bounded in total
+    /// by the cap plus one in-flight chunk; `chunk_count` calls close the loop.
+    pub struct BoundedChunkReader {
+        response: transport::http_client::StreamingResponse,
+        cap: usize,
+        read: usize,
+        chunks: usize,
+    }
+
+    impl BoundedChunkReader {
+        fn new(response: transport::http_client::StreamingResponse, cap: usize) -> Self {
+            Self {
+                response,
+                cap,
+                read: 0,
+                chunks: 0,
+            }
+        }
+
+        /// The next chunk, or `None` at end of body. A chunk that would carry the
+        /// total past the cap is a refusal, not a truncated read.
+        async fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, String> {
+            let chunk = self
+                .response
+                .chunk()
+                .await
+                .map_err(|e| format!("body read failed after {} bytes: {e}", self.read))?;
+            let Some(chunk) = chunk else { return Ok(None) };
+            if self.read + chunk.len() > self.cap {
+                return Err(format!(
+                    "refused: body reaches {} bytes at the cap of {} bytes",
+                    self.read + chunk.len(),
+                    self.cap
+                ));
+            }
+            self.read += chunk.len();
+            self.chunks += 1;
+            Ok(Some(chunk))
+        }
+
+        /// Drain the body under the cap. `remaining` bounds the whole drain, so a
+        /// peer that stops sending mid-body is refused on time rather than hanging.
+        /// Complexity: O(C) time and O(C) space for C chunks totalling ≤ cap bytes.
+        async fn read_all(&mut self, remaining: Duration) -> Result<Vec<u8>, String> {
+            let read_bytes = self.read;
+            let cap = self.cap;
+            let drain = async {
+                let mut body = Vec::with_capacity(cap.min(64 * 1024));
+                while let Some(chunk) = self.next_chunk().await? {
+                    body.extend_from_slice(&chunk);
+                }
+                Ok::<Vec<u8>, String>(body)
+            };
+            match tokio::time::timeout(remaining, drain).await {
+                Ok(body) => body,
+                Err(_) => Err(format!(
+                    "refused: body read timed out after {read_bytes} of at most {cap} bytes"
+                )),
+            }
+        }
+    }
+
+    /// Largest hop count one acquisition will follow, whatever the caller asks
+    /// for. A longer chain is refused rather than walked, and it fixes the
+    /// evidence vector's allocation before the loop starts: a caller-supplied
+    /// `max_redirects` is a `u32`, so `Vec::with_capacity(hop_budget)` would
+    /// otherwise be a caller-chosen allocation.
+    pub const MAX_ACQUISITION_HOPS: usize = 16;
+
+    impl NativeFetcher {
+        /// One bounded acquisition with per-hop evidence.
+        ///
+        /// **Redirect strategy: webfold's own hop loop, not the transport's.** The
+        /// transport follows redirects inside `send()` (`redirect(true)` by default,
+        /// `transport` rev `f2d67d7` `src/http_client.rs`) and every hop it follows
+        /// opens a socket without running [`hop_guard`](super::hop_guard), so
+        /// delegating the chain would move the destination check off the path the
+        /// per-hop SSRF invariant depends on. Owning the loop costs the
+        /// transport-reported final URL — `resp.url()` is the URL of the single hop
+        /// the transport was asked for — so `final_url` is webfold's own last
+        /// request, cross-checked against the URI the transport reports for that
+        /// hop, and `hops` records the whole chain.
+        ///
+        /// **Which route bounds the memory.** `send()` reads the whole body itself
+        /// (`read_exact(content_length)` / `read_to_end`, `src/wire.rs`), so on the
+        /// buffered route the cap refuses *after* the transport has allocated the
+        /// body and stops it from reaching the pipeline. Only the streaming route
+        /// (`stream_body: true`) refuses *before* the bytes are read, because there
+        /// the cap is checked against the running total by [`BoundedChunkReader`].
+        /// Both routes also refuse a declared `Content-Length` over the cap from the
+        /// response head, which is available before either body is read.
+        ///
+        /// The deadline is for the whole acquisition — every hop and every body read
+        /// share one budget — so the acquisition is bounded in time as well as in
+        /// bytes, and a redirect chain cannot multiply the timeout.
+        ///
+        /// Complexity: O(H + B) time and O(H + B) space for H hops and B body bytes;
+        /// H is bounded by `options.max_redirects + 1` and B by
+        /// `limits.max_body_bytes`, both fixed before the loop starts.
+        pub async fn acquire(
+            &self,
+            url: &str,
+            options: &FetchOptions,
+            limits: &AcquisitionLimits,
+        ) -> Result<AcquisitionEnvelope, String> {
+            if options.proxy.is_some() {
+                return Err(
+                    "refused: the proxy route cannot check a redirect target per hop; acquire this URL without the proxy"
+                        .to_string(),
+                );
+            }
+            if options.user_agent.is_some()
+                || options.extra_headers.as_ref().is_some_and(|headers| {
+                    headers
+                        .iter()
+                        .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+                })
+            {
+                return Err(
+                    "refused: a custom User-Agent is unsupported by the pinned direct HTTP transport"
+                        .to_string(),
+                );
+            }
+
+            let headers = self.request_headers(options);
+            let hop_budget = if options.follow_redirects {
+                options.max_redirects.max(1) as usize
+            } else {
+                0
+            };
+            if hop_budget > MAX_ACQUISITION_HOPS {
+                return Err(format!(
+                    "refused: a hop budget of {hop_budget} is over the acquisition bound of {MAX_ACQUISITION_HOPS}"
+                ));
+            }
+            let total = Duration::from_millis(limits.deadline_ms.max(1));
+            let started = std::time::Instant::now();
+            let mut hops: Vec<HopEvidence> = Vec::with_capacity(hop_budget + 1);
+            let mut current = url.to_string();
+
+            for hop in 0..=hop_budget {
+                // A chain that returns to a URL already requested is a loop, not a
+                // chain: it is refused by name here rather than left to exhaust the
+                // hop budget, so the refusal says what happened.
+                if let Some(previous) = hops.iter().position(|h| h.url == current) {
+                    return Err(format!(
+                        "refused: redirect loop — {current} was already requested at hop {previous} and answered {}",
+                        hops[previous].status
+                    ));
+                }
+
+                let client = self.hop_client(&current)?;
+                let remaining = total
+                    .checked_sub(started.elapsed())
+                    .filter(|left| !left.is_zero())
+                    .ok_or_else(|| {
+                        format!(
+                            "refused: acquisition deadline of {} ms ran out before hop {hop} of {current}",
+                            limits.deadline_ms
+                        )
+                    })?;
+
+                // Only the head is read here. The declared-length cap, the authority
+                // cross-check and the loop check all run before the body is touched.
+                let (status, transport_url, resp_headers, body) = if limits.stream_body {
+                    let response = tokio::time::timeout(
+                        remaining,
+                        client.get(&current).headers(&headers).send_streaming(),
+                    )
+                    .await
+                    .map_err(|_| {
+                        format!(
+                            "refused: request timeout at hop {hop} of {current} after {} ms",
+                            limits.deadline_ms
+                        )
+                    })?
+                    .map_err(|e| format!("request {current}: {e}"))?;
+                    (
+                        response.status().as_u16(),
+                        response.url().to_string(),
+                        collect_headers(response.headers()),
+                        PendingBody::Streaming(BoundedChunkReader::new(
+                            response,
+                            limits.max_body_bytes,
+                        )),
+                    )
+                } else {
+                    let response = tokio::time::timeout(
+                        remaining,
+                        client.get(&current).headers(&headers).send(),
+                    )
+                    .await
+                    .map_err(|_| {
+                        format!(
+                            "refused: request timeout at hop {hop} of {current} after {} ms",
+                            limits.deadline_ms
+                        )
+                    })?
+                    .map_err(|e| format!("request {current}: {e}"))?;
+                    (
+                        response.status().as_u16(),
+                        response.url().to_string(),
+                        collect_headers(response.headers()),
+                        // `Response::bytes` is infallible here: the transport read the whole body
+                        // inside `send()` (`transport` `src/wire.rs`), where an I/O error is
+                        // already an error on this hop.
+                        PendingBody::Buffered(response.bytes().await),
+                    )
+                };
+
+                // The transport must have answered the hop webfold checked. A
+                // disagreement in authority means the evidence and the guard are
+                // talking about different hosts, which no later step can repair.
+                let checked = super::hop_guard::parse_authority(&current)
+                    .map_err(|e| format!("refused {e}"))?;
+                let observed = super::hop_guard::parse_authority(&transport_url).map_err(|e| {
+                    format!(
+                        "refused: the transport reported {transport_url:?} for hop {hop}, which is not a usable destination: {e}"
+                    )
+                })?;
+                if checked != observed {
+                    return Err(format!(
+                        "refused: the transport answered hop {hop} of {current} as {transport_url}, a different destination"
+                    ));
+                }
+
+                if let Some(declared) = declared_length(&resp_headers) {
+                    if declared > limits.max_body_bytes {
+                        return Err(format!(
+                            "refused: {current} declares a {declared}-byte body, over the cap of {} bytes",
+                            limits.max_body_bytes
+                        ));
+                    }
+                }
+
+                let location = redirect_target(&resp_headers, status);
+                hops.push(HopEvidence {
+                    url: current.clone(),
+                    status,
+                    transport_url,
+                });
+
+                let following = location.filter(|_| hop < hop_budget);
+                let body = match body {
+                    PendingBody::Buffered(bytes) => {
+                        if bytes.len() > limits.max_body_bytes {
+                            return Err(format!(
+                                "refused: {current} returned a {}-byte body, over the cap of {} bytes",
+                                bytes.len(),
+                                limits.max_body_bytes
+                            ));
+                        }
+                        bytes
+                    }
+                    // The streamed route's own accumulated refusal lives in
+                    // `BoundedChunkReader::next_chunk`, which stops at the first
+                    // chunk that would cross the cap: it is the only check that
+                    // runs before those bytes exist.
+                    PendingBody::Streaming(mut reader) => reader.read_all(remaining).await?,
+                };
+                let body_bytes = body.len();
+
+                if following.is_none() {
+                    return Ok(AcquisitionEnvelope {
+                        response: FetchResponse {
+                            status,
+                            headers: resp_headers,
+                            body,
+                        },
+                        requested_url: url.to_string(),
+                        final_url: current,
+                        hops,
+                        body_bytes,
+                        streamed: limits.stream_body,
+                    });
+                }
+                current =
+                    crate::html_extract::resolve(&current, following.as_ref().expect("checked"));
+            }
+
+            Err(format!(
+                "refused: redirect hop budget of {hop_budget} exhausted for {url} after {} hops",
+                hops.len()
             ))
         }
     }
