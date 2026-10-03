@@ -11,7 +11,7 @@ cd "${ROOT_DIR}"
 
 # Restore exact frozen artifacts before any gate consumes their descriptors.
 python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
-python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle-merge-main-20261001 --root .
+python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle-pr6-merge-ready --root .
 
 mkdir -p "${ROOT_DIR}/.bench-out"
 CONTROL_OUT="${WEBFOLD_CONTROL_OUT:-$(mktemp -d "${ROOT_DIR}/.bench-out/controls.XXXXXX")}"
@@ -247,6 +247,9 @@ python3 tools/webfold/check_evidence.py --controls
 python3 tools/webfold/parser_controls.py --receipt "${CONTROL_OUT}/parser-controls.json"
 python3 tools/webfold/check_dataset.py --controls
 
+python3 tools/webfold/net_policy_controls.py
+python3 tools/webfold/fetch_transport_controls.py
+python3 tools/webfold/mcp_controls.py
 python3 tools/webfold/runtime_parser_controls.py
 python3 tools/webfold/cli_controls.py
 python3 tools/webfold/bench_controls.py
@@ -258,10 +261,10 @@ python3 tools/corpus_review/table_controls.py
 python3 tools/webfold/empty_forms_controls.py --receipt "${CONTROL_OUT}/aggregate-forms-controls.json"
 python3 tools/webfold/repaired_controls.py --receipt "${CONTROL_OUT}/aggregate-controls.json"
 python3 tools/webfold/acquisition_controls.py --receipt "${CONTROL_OUT}/acquisition-controls.json"
-python3 tools/webfold/check_repair_ledger.py --ledger benchmarks/review/repairs/merge-main-20261001/repair-ledger.json --controls
-python3 tools/corpus_review/replay_repairs.py --verify benchmarks/review/repairs/merge-main-20261001/replay/manifest.json --controls
-python3 tools/corpus_review/check_repair_provenance.py --provenance benchmarks/review/repairs/merge-main-20261001/provenance.json --controls
-python3 tools/corpus_review/check_empty_cases.py --current benchmarks/review/repairs/merge-main-20261001/replay/manifest.json --controls
+python3 tools/webfold/check_repair_ledger.py --controls
+python3 tools/corpus_review/replay_repairs.py --verify benchmarks/review/repairs/pr6-merge-ready/replay/manifest.json --controls
+python3 tools/corpus_review/check_repair_provenance.py --provenance benchmarks/review/repairs/pr6-merge-ready/provenance.json --controls
+python3 tools/corpus_review/check_empty_cases.py --current benchmarks/review/repairs/pr6-merge-ready/replay/manifest.json --controls
 
 python3 tools/corpus_review/adapter_policy_controls.py --receipt "${CONTROL_OUT}/aggregate-adapter-controls.json"
 

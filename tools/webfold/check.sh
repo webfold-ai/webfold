@@ -9,6 +9,7 @@ cd "${ROOT_DIR}"
 
 # Restore exact frozen artifacts before any gate consumes their descriptors.
 python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
+python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle-pr6-merge-ready --root .
 
 echo "=== [1/5] Formatting Gate (cargo fmt) ==="
 cargo fmt --all -- --check
@@ -39,6 +40,7 @@ echo "=== [4/5] Formal Verification Gate (Lean 4 proofs) ==="
 timeout 240 ./proof/regen.sh --check
 timeout 180 ./proof/regen_acquisition.sh --check
 timeout 180 python3 proof/audit.py
+timeout 240 bash -c 'cd proof && lake build ScannerProofs'
 echo "PASS: Regeneration matches and all audited model/proof roots have zero axioms."
 
 echo "=== [5/5] Structural Perimeter & Boundary Audit ==="
@@ -101,16 +103,16 @@ EOF
 echo "========================================="
 python3 tools/webfold/check_evidence.py
 python3 tools/webfold/check_dataset.py
-python3 tools/corpus_review/capture.py --verify-source benchmarks/review/repairs/recovery-native-trace/cut/corpus/manifest.json
-python3 tools/corpus_review/check_review.py --capture benchmarks/review/repairs/recovery-native-trace/cut/corpus/manifest.json --contracts benchmarks/review/corpus/contracts-v2.json --require-webfold-pass
+python3 tools/corpus_review/capture.py --verify-source benchmarks/review/repairs/pr6-merge-ready/corpus/manifest.json
+python3 tools/corpus_review/check_review.py --capture benchmarks/review/repairs/pr6-merge-ready/corpus/manifest.json --contracts benchmarks/review/corpus/contracts-v2.json --require-webfold-pass
 # The 54-fixture corpus verdict, bound to this tree's parser rather than to the archived revision
 # 23e727347950138aa9fefd36d6fee89689990465 that final/manifest.json records. Materialise, build,
 # recapture, then score with --recapture; see tools/webfold/review_corpus_gate.sh.
 ./tools/webfold/review_corpus_gate.sh
 python3 tools/webfold/check_repair_ledger.py
-python3 tools/corpus_review/replay_repairs.py --verify benchmarks/review/repairs/recovery-native-trace/cut/live-replay/manifest.json
-python3 tools/corpus_review/check_repair_provenance.py --provenance benchmarks/review/repairs/recovery-native-trace/cut/provenance.json
-python3 tools/corpus_review/check_empty_cases.py --current benchmarks/review/repairs/recovery-native-trace/cut/live-replay/manifest.json
+python3 tools/corpus_review/replay_repairs.py --verify benchmarks/review/repairs/pr6-merge-ready/replay/manifest.json
+python3 tools/corpus_review/check_repair_provenance.py --provenance benchmarks/review/repairs/pr6-merge-ready/provenance.json
+python3 tools/corpus_review/check_empty_cases.py --current benchmarks/review/repairs/pr6-merge-ready/replay/manifest.json
 python3 -m unittest discover -s tests -p test_recovery_cases.py
 python3 tools/corpus_review/check_recovery_cases.py --contracts benchmarks/review/repairs/recovery-native-trace/contracts.json --results benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/results.json
 python3 benchmarks/competitive/openserp/scripts/verify_perf_units.py
