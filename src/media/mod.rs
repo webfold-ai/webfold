@@ -124,11 +124,19 @@ impl MediaError {
 
     /// The action a human should take. giil ships this as `error.remediation`,
     /// and it is the difference between a usable error and a dead end.
+    ///
+    /// Every flag named in these strings must exist on the CLI that prints them.
+    /// Two of them did not — `--debug` and `--kind auto` — so the guidance sent a
+    /// caller down a dead end, which is the one thing a remediation string must
+    /// not do. `tests/media_faces.rs::remediation_only_names_flags_that_exist`
+    /// checks each named flag against the CLI's own flag table, so a string
+    /// cannot drift back into advertising a flag nobody implemented.
     pub fn remediation(&self) -> &'static str {
         match self {
             MediaError::CaptureFailure { .. } => {
-                "The page loaded but no image was found. The share may be empty, \
-                 or the layout changed — retry with --debug to save the artifacts."
+                "The page loaded but no image was found. The share may be empty, or the \
+                 layout may have changed — `webfold media platforms` lists which platforms \
+                 have an adapter, and re-running with --json reports what was resolved."
             }
             MediaError::AuthRequired { .. } => {
                 "Login required — the link is not publicly shared. The owner must \
@@ -138,8 +146,10 @@ impl MediaError {
                 "The share could not be found. It may have expired, or the item was deleted."
             }
             MediaError::UnsupportedType { .. } => {
-                "This share is not an image. Use `webfold media formats` for video, \
-                 or `webfold media pull --kind auto` to accept whatever it is."
+                "This share is not an image. For a video use `webfold media formats <url>` \
+                 to list formats and `webfold media fetch <url>` to download one. Nothing \
+                 here accepts an arbitrary type: refusing is the guard that stops a poster \
+                 frame or an error page being saved as if it were the media."
             }
             MediaError::Network { .. } => "Network failure. Check connectivity and retry.",
             MediaError::RateLimited { .. } => {
@@ -283,6 +293,75 @@ pub fn is_image_content_type(content_type: &str) -> bool {
             | "image/heif"
             | "image/avif"
     )
+}
+
+/// The media type of `bytes`, from its leading magic number, or `None`.
+///
+/// A declared content type is a claim by an origin; this is a measurement of the
+/// bytes. They disagree in both directions, and both directions have cost this
+/// face something:
+///
+/// - Google Drive's direct-download endpoint serves every file as
+///   `application/octet-stream`. Measured 2026-10-04 on a public image: the
+///   declared type is generic, so `is_image_content_type` refuses a real WebP and
+///   `media pull` exits 13 with "not an image" for a file that is one.
+/// - Conversely, a link that resolves to an HTML error page can be declared
+///   `image/jpeg`. That is the case `looks_like_html` already catches, and it is
+///   why sniffing must not *replace* the HTML check — it runs after it.
+///
+/// So: sniff, and use the sniffed type when the origin declared nothing
+/// specific. Only the leading bytes are read, and a prefix that matches nothing is
+/// `None` rather than a guess.
+pub fn sniff_media_type(bytes: &[u8]) -> Option<&'static str> {
+    const fn starts(bytes: &[u8], magic: &[u8]) -> bool {
+        if bytes.len() < magic.len() {
+            return false;
+        }
+        let mut i = 0;
+        while i < magic.len() {
+            if bytes[i] != magic[i] {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
+
+    // Images.
+    if starts(bytes, b"\x89PNG\r\n\x1a\n") {
+        return Some("image/png");
+    }
+    if starts(bytes, &[0xFF, 0xD8, 0xFF]) {
+        return Some("image/jpeg");
+    }
+    if starts(bytes, b"GIF87a") || starts(bytes, b"GIF89a") {
+        return Some("image/gif");
+    }
+    if bytes.len() >= 12 && starts(bytes, b"RIFF") && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if bytes.len() >= 12 && starts(bytes, b"RIFF") && &bytes[8..12] == b"AVI " {
+        return Some("video/x-msvideo");
+    }
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        // ISO-BMFF: mp4, mov, and m4a all start here. webfold reports the container;
+        // the codec inside it is not something the first twelve bytes can say.
+        let brand = &bytes[8..12];
+        return Some(if brand == b"M4A " { "audio/mp4" } else { "video/mp4" });
+    }
+    if starts(bytes, b"\x1aE\xdf\xa3") {
+        // EBML: Matroska, WebM, or an .mkv share. `video/webm` is the useful
+        // answer for a share link; the distinction is inside the container.
+        return Some("video/webm");
+    }
+    if starts(bytes, b"%PDF") {
+        return Some("application/pdf");
+    }
+    // Audio.
+    if starts(bytes, b"ID3") || starts(bytes, &[0xFF, 0xFB]) || starts(bytes, &[0xFF, 0xF3]) {
+        return Some("audio/mpeg");
+    }
+    None
 }
 
 /// Whether a content type is a video stream.

@@ -90,6 +90,23 @@ pub struct AcquisitionEnvelope {
     pub streamed: bool,
 }
 
+/// The agent string webfold stands behind, and a record rather than a header.
+///
+/// **webfold does not impersonate a browser.** A share link, a profile page or a
+/// geolocation provider that refuses a non-browser client is telling the operator
+/// something true; a spoofed `Chrome/124` string hides it. Every face that wants
+/// to say so refers to this constant rather than inventing its own.
+///
+/// It is not transmitted on the direct path, and cannot be: the pinned transport
+/// writes its own `User-Agent` before serialising the header map and exposes no
+/// API to replace or suppress that field (see [`NativeFetcher::fetch_inner`]).
+/// Rather than send a wrong agent silently, that path *refuses* a caller-supplied
+/// one — so this constant documents the intent, and [`FetchOptions::user_agent`]
+/// must be left unset on the direct path. Setting it is a hard error, not a
+/// downgrade, which is why `media::share` and `osint` omit the field and say why.
+pub const WEBFOLD_USER_AGENT: &str =
+    "Mozilla/5.0 (compatible; webfold/0.1; +https://github.com/Ptyktos/webfold)";
+
 /// Options for a fetch request.
 #[derive(Debug, Clone, Default)]
 pub struct FetchOptions {

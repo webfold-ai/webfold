@@ -615,10 +615,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
             let blocks = to_blocks(&html, url);
@@ -1058,9 +1055,7 @@ async fn handle_tool(
                 concurrency,
                 timeout_ms: 30_000,
             };
-            let rt = tokio::runtime::Handle::current();
-            let (records, errors) =
-                rt.block_on(crate::batch::batch_scrape(backend.clone(), &urls, &opts));
+            let (records, errors) = crate::batch::batch_scrape(backend.clone(), &urls, &opts).await;
 
             let results: Vec<JsonValue> = records
                 .iter()
@@ -1114,10 +1109,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
             let blocks = to_blocks(&html, url);
@@ -1155,10 +1147,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
             let blocks = to_blocks(&html, url);
@@ -1193,10 +1182,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
             let assets = crate::brand::extract_brand(&html, url);
@@ -1261,9 +1247,8 @@ async fn handle_tool(
                     .collect(),
                 _ => crate::jobs::CheckKind::all().to_vec(),
             };
-            let rt = tokio::runtime::Handle::current();
-            let report = rt
-                .block_on(crate::jobs::run_job(backend.as_ref(), url, &checks))
+            let report = crate::jobs::run_job(backend.as_ref(), url, &checks)
+                .await
                 .map_err(|e| e.to_string())?;
 
             let results: Vec<JsonValue> = report
@@ -1311,10 +1296,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
             let doc = crate::headless::build_dom_tree(&html, url);
             let ops = crate::layout::layout_page(&doc, width, height);
@@ -1492,9 +1474,9 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(&ddg_url, &opts))
+            let resp = backend
+                .fetch(&ddg_url, &opts)
+                .await
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
@@ -1545,10 +1527,7 @@ async fn handle_tool(
                     timeout_ms: 30000,
                     ..Default::default()
                 };
-                let rt = tokio::runtime::Handle::current();
-                let resp = rt
-                    .block_on(backend.fetch(url, &opts))
-                    .map_err(|e| e.to_string())?;
+                let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
                 let blocks = to_blocks(&html, url);
                 let (md, _, _) = render(&blocks, None, 1);
@@ -1574,11 +1553,8 @@ async fn handle_tool(
                 .get("url")
                 .and_then(|v| v.as_str())
                 .ok_or("missing url")?;
-            let rt = tokio::runtime::Handle::current();
             let mut state = crate::watch::WatchState::new(url);
-            let event = rt
-                .block_on(state.check(&backend))
-                .map_err(|e| e.to_string())?;
+            let event = state.check(&backend).await.map_err(|e| e.to_string())?;
             Ok(watch_event_to_json(&event))
         }
 
@@ -1593,10 +1569,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
             let doc = crate::headless::build_dom_tree(&html, url);
             // Field → CSS selector: explicit `selectors` map wins; otherwise each requested field
@@ -1649,10 +1622,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
@@ -1698,7 +1668,6 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
             let host = url_host(start);
             let mut visited: hashtrinity::Table<String, bool> = hashtrinity::Table::new();
             let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
@@ -1712,7 +1681,7 @@ async fn handle_tool(
                     continue;
                 }
                 visited.put(u.clone(), true);
-                let Ok(resp) = rt.block_on(backend.fetch(&u, &opts)) else {
+                let Ok(resp) = backend.fetch(&u, &opts).await else {
                     continue;
                 };
                 let html = String::from_utf8_lossy(&resp.body).into_owned();

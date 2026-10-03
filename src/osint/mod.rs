@@ -5,13 +5,16 @@
 //! metadata, username enumeration — are here as four subcommands with a library
 //! API and four MCP tools.
 //!
-//! ```
+//! ```text
 //! webfold osint sites                       the probe table
 //! webfold osint ip <address> [--json]       geolocate an address
 //! webfold osint self [--json]               this host's address, geolocated
 //! webfold osint phone <number> [--region ID] [--json]
 //! webfold osint username <name> [--json] [--sites a,b] [--concurrency N]
 //! ```
+//!
+//! (`text`, not rust: it is a shell transcript, and rustdoc would otherwise
+//! compile the first line as a program and fail the doctest run.)
 //!
 //! ## The menu is not ported
 //!
@@ -50,6 +53,7 @@
 //!   than a header. Where a platform refuses a non-browser client, the answer is
 //!   [`username::Verdict::Inconclusive`] and a note, never a forged hit.
 
+pub mod calibrate;
 pub mod ip;
 pub mod phone;
 pub mod regions;
@@ -108,6 +112,14 @@ pub enum OsintError {
     Provider { detail: String },
     /// The subject was not found, where that is a definite answer.
     NotFound { detail: String },
+    /// A recorded expectation no longer matches reality. Only
+    /// [`calibrate`](crate::osint::calibrate) raises it.
+    ///
+    /// Its own variant rather than an [`OsintError::Internal`], because it is not a
+    /// failure to do the work: the sweep ran, and its finding *is* the result. Exit
+    /// code 1, so a scheduled run that finds drift is distinguishable from one that
+    /// could not check at all.
+    Drift { detail: String },
     /// Something inside webfold failed. A bug, not an outcome.
     Internal { detail: String },
 }
@@ -120,6 +132,7 @@ impl OsintError {
             Self::Network { .. } => 10,
             Self::Provider { .. } => 12,
             Self::NotFound { .. } => 12,
+            Self::Drift { .. } => 1,
             Self::Internal { .. } => 20,
         }
     }
@@ -131,6 +144,7 @@ impl OsintError {
             Self::Network { .. } => "NETWORK",
             Self::Provider { .. } => "PROVIDER",
             Self::NotFound { .. } => "NOT_FOUND",
+            Self::Drift { .. } => "DRIFT",
             Self::Internal { .. } => "INTERNAL",
         }
     }
@@ -142,6 +156,7 @@ impl OsintError {
             | Self::Network { detail }
             | Self::Provider { detail }
             | Self::NotFound { detail }
+            | Self::Drift { detail }
             | Self::Internal { detail } => detail,
         }
     }

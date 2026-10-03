@@ -14,6 +14,7 @@
 //! names the defect in its comment, so the reason the assertion exists survives
 //! the next edit that would otherwise delete it as redundant.
 
+use webfold::osint::calibrate::{self, Observed, Outcome};
 use webfold::osint::ip::{IpGeo, RawGeo};
 use webfold::osint::phone::{self, NumberType, ParseError, TimezonePrecision};
 use webfold::osint::regions::{self, Coverage};
@@ -582,4 +583,161 @@ fn a_phone_parse_error_is_a_usage_error_and_names_the_problem() {
     let e: OsintError = phone::PhoneNumber::parse("+9991", "ID").unwrap_err().into();
     assert_eq!(e.exit_code(), 2);
     assert!(e.detail().contains("999"), "the message must name what was wrong: {}", e.detail());
+}
+
+// ---------------------------------------------------------------------------
+// Calibration — the sweep that audits the site table.
+//
+// The fixtures below are the measured 2026-10-03 sweep, transcribed. They are the
+// reason this module exists: the `Signal` column was set from them, so a change
+// to the rule that reads them is a change to what the table claims, and these
+// tests fail when that happens. Nothing here touches the network.
+// ---------------------------------------------------------------------------
+
+fn out(status: u16, occurrences: usize) -> Outcome {
+    Outcome { status: Some(status), occurrences, absent_marker: false, error: None }
+}
+
+#[test]
+fn the_recorded_sweep_is_what_the_rule_reads() {
+    // Each row is (site, real status/occurrences, control status/occurrences), as
+    // measured. The verdict must match what `sites.rs` records, or the table is
+    // claiming evidence the measurement does not support.
+    let sweep: &[(&str, Outcome, Outcome)] = &[
+        // Status separates: a real handle resolves, an invented one 404s.
+        ("github", out(200, 133), out(404, 12)),
+        ("twitter", out(200, 102), out(404, 6)),
+        ("soundcloud", out(200, 34), out(404, 0)),
+        // Both answer 200; the body names the handle only when it is real.
+        ("instagram", out(200, 124), out(200, 1)),
+        ("facebook", out(200, 31), out(200, 1)),
+        ("twitch", out(200, 48), out(200, 0)),
+        // The case the rule exists for. 18 against 14: a rule demanding that the
+        // control reach the *real* handle's count would read Telegram as
+        // discriminating, and every username would be reported found on it.
+        ("telegram", out(200, 18), out(200, 14)),
+    ];
+    for (key, real, control) in sweep {
+        let site = site(key);
+        let verdict = calibrate::observed(site, real, control);
+        assert_eq!(
+            calibrate::drift(site, verdict),
+            None,
+            "{key}: recorded {:?}, sweep says {:?} (real {}/{}, control {}/{})",
+            site.signal,
+            verdict,
+            real.status.unwrap(),
+            real.occurrences,
+            control.status.unwrap(),
+            control.occurrences
+        );
+    }
+}
+
+/// A marker the platform prints for real handles as well as absent ones is not a
+/// not-found marker. Telegram and TikTok both shipped with one, and
+/// `webfold osint calibrate` reported the control handle as absent on a 200 that
+/// named the handle fourteen times. This is the test that keeps them honest.
+#[test]
+fn a_marker_that_fires_for_a_real_handle_is_not_a_not_found_marker() {
+    for key in ["telegram", "tiktok"] {
+        assert!(
+            site(key).not_found_markers.is_empty(),
+            "{key} lists {:?} as a not-found marker, but it appears on real profiles too",
+            site(key).not_found_markers
+        );
+    }
+    // Pinterest's marker is real, and is what resolves its 200-for-everything
+    // response: absent is said in words there.
+    assert!(site("pinterest").not_found_markers.iter().any(|m| m.contains("not found")));
+    let mut control = out(200, 6);
+    control.absent_marker = true;
+    assert_eq!(
+        calibrate::observed(site("pinterest"), &out(200, 65), &control),
+        Observed::Status,
+        "a marker must be honoured, or a carefully written row is reported as drift"
+    );
+}
+
+#[test]
+fn only_the_unsafe_direction_of_drift_is_drift_that_fails() {
+    // A site that has become conservative still reports every finding correctly.
+    let twitch = site("twitch");
+    let safe = calibrate::Drift {
+        site: twitch.key,
+        recorded: Signal::NonDiscriminating,
+        measured: Signal::StatusAndIdentity,
+        unsafe_direction: false,
+    };
+    let unsafe_one = calibrate::Drift {
+        site: twitch.key,
+        recorded: Signal::Status,
+        measured: Signal::NonDiscriminating,
+        unsafe_direction: true,
+    };
+    assert!(
+        !safe.unsafe_direction,
+        "relaxing a conservative row must not fail a run"
+    );
+    assert!(
+        unsafe_one.unsafe_direction,
+        "a row claiming evidence the platform no longer gives must fail a run"
+    );
+
+    // And the rule that produces the flag: only a row moving *towards*
+    // NonDiscriminating is unsafe, because that is the direction where the table
+    // claims evidence the platform has stopped giving.
+    //
+    // `soundcloud` is recorded `Status` (its control handle 404s), and `twitch` is
+    // recorded `StatusAndIdentity` (its control handle resolves but is not named).
+    let soundcloud = site("soundcloud");
+    assert!(
+        calibrate::drift(soundcloud, Observed::NonDiscriminating).unwrap().unsafe_direction,
+        "a Status row claiming evidence the platform no longer gives must be unsafe"
+    );
+    assert!(
+        calibrate::drift(twitch, Observed::NonDiscriminating).unwrap().unsafe_direction,
+        "StatusAndIdentity is also a claim of evidence, so it is unsafe in the same direction"
+    );
+    // The safe direction is the opposite one: the table is being conservative.
+    let tiktok = site("tiktok");
+    assert!(
+        !calibrate::drift(tiktok, Observed::StatusAndIdentity).unwrap().unsafe_direction,
+        "a NonDiscriminating row that could be relaxed is a prompt, not a failure"
+    );
+    // A row already recording what was measured is not drift at all.
+    assert_eq!(
+        tiktok.signal,
+        Signal::NonDiscriminating,
+        "tiktok answers 200 for every handle; the table must say so"
+    );
+    assert!(calibrate::drift(tiktok, Observed::NonDiscriminating).is_none());
+    assert!(calibrate::drift(twitch, Observed::StatusAndIdentity).is_none());
+}
+
+#[test]
+fn a_sweep_that_learned_nothing_is_not_drift() {
+    let twitch = site("twitch");
+    // Both refused: a bot wall tells us about the client, not the table.
+    assert_eq!(calibrate::observed(twitch, &out(403, 0), &out(403, 0)), Observed::Refused);
+    // Neither handle exists: a deleted DEFAULT_HANDLE looks exactly like this.
+    assert_eq!(calibrate::observed(twitch, &out(404, 0), &out(404, 0)), Observed::NoEvidence);
+    // The real handle gone while the control survives — same verdict.
+    assert_eq!(calibrate::observed(twitch, &out(404, 0), &out(200, 0)), Observed::NoEvidence);
+    // No transport answer at all.
+    let nothing = Outcome { status: None, occurrences: 0, absent_marker: false, error: Some("refused".into()) };
+    assert_eq!(calibrate::observed(twitch, &nothing, &out(200, 5)), Observed::Refused);
+    // None of these may produce drift.
+    for v in [Observed::Refused, Observed::NoEvidence, Observed::Inconclusive] {
+        assert_eq!(calibrate::drift(twitch, v), None, "{v:?} must not be drift");
+    }
+}
+
+#[test]
+fn a_retired_platform_is_never_probed_or_reported_as_drift() {
+    for key in ["stumbleupon", "periscope"] {
+        let s = site(key);
+        assert_eq!(calibrate::observed(s, &out(200, 20), &out(404, 0)), Observed::Retired);
+        assert_eq!(calibrate::drift(s, Observed::Retired), None);
+    }
 }

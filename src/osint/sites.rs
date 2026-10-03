@@ -54,7 +54,8 @@
 /// site probably behaves. A new site defaults to [`Signal::StatusAndIdentity`],
 /// which fails toward `Inconclusive`: a 200 that does not name the handle is
 /// reported as no answer rather than as a hit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Signal {
     /// A 2xx, with no not-found or challenge marker, is a hit.
     Status,
@@ -67,6 +68,8 @@ pub enum Signal {
     /// the measured case.
     NonDiscriminating,
 }
+
+use serde::Serialize;
 
 /// One probe target.
 pub struct Site {
@@ -196,7 +199,12 @@ pub static SITES: &[Site] = &[
         template: "https://www.tiktok.com/@{}",
         note: None,
         retired: None,
-        not_found_markers: &["Couldn't find this account"],
+        // Empty for the same reason as Telegram's, and measured the same way:
+        // `Couldn't find this account` appears on TikTok's response for a handle
+        // that exists as well as one that does not, so it is not evidence of
+        // absence. TikTok is NonDiscriminating instead, which is the honest
+        // answer for a 200-everything platform.
+        not_found_markers: &[],
         signal: Signal::NonDiscriminating,
     },
     Site {
@@ -261,9 +269,15 @@ pub static SITES: &[Site] = &[
         key: "telegram",
         label: "Telegram",
         template: "https://www.telegram.me/{}",
+        // No not-found marker, and that is measured rather than assumed:
+        // `tgme_page_icon` is on every Telegram contact page, the real handle's as
+        // much as an invented one's, so listing it here made the classifier read
+        // an absence from a page that never distinguishes one. `webfold osint
+        // calibrate` is what caught it — the control handle came back marked
+        // absent on a 200 that names the handle 14 times.
         note: None,
         retired: None,
-        not_found_markers: &["tgme_page_icon"],
+        not_found_markers: &[],
         signal: Signal::NonDiscriminating,
     },
     Site {
