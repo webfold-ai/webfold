@@ -46,7 +46,7 @@ def main():
                                 text=True, timeout=180)
         if result.returncode or 'AXIOM AUDIT PASS:' not in result.stdout:
             raise RuntimeError(f'Fresh proof build failed:\n{result.stdout}{result.stderr}')
-    print('PASS: fresh proof build and audit without cached modules or external packages.', flush=True)
+    print('PASS: fresh proof build and audit without cached Webfold modules; pinned package sources permitted.', flush=True)
     audit = ['python3', 'proof/audit.py']
     regen = ['./proof/regen.sh', '--check']
     runtime = ['cargo', 'test', '--locked', '--lib',
