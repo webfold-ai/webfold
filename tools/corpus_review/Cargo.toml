@@ -22,4 +22,7 @@ html-extractor = { path = "/tmp/webfold-review-html-extractor/crates/html-extrac
 [patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
 hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0" }
 
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
+ruler = { git = "https://github.com/Ptyktos/ruler" }
+
 [workspace]

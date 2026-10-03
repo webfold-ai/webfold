@@ -59,10 +59,10 @@ def source_files(project: Path) -> list[Path]:
         if folder.is_dir():
             found.update(p for p in folder.rglob("*.rs") if p.is_file())
     for path in project.rglob("Cargo.toml"):
-        if "target" not in path.parts and ".git" not in path.parts:
+        if not {"target", ".git", ".lake", "benchmarks"}.intersection(path.relative_to(project).parts):
             found.add(path)
     for path in project.rglob("Cargo.lock"):
-        if "target" not in path.parts and ".git" not in path.parts:
+        if not {"target", ".git", ".lake", "benchmarks"}.intersection(path.relative_to(project).parts):
             found.add(path)
     for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
         if (project / name).is_file():
