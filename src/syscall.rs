@@ -614,6 +614,7 @@ mod tests {
     /// RT-26 through the real caller, not the helper in isolation: `Engine::new_page` keys the
     /// page and its `System` by this origin, and `location.origin` reads it back. Two URLs that
     /// must be distinct origins have to stay distinct through that path.
+    #[cfg(feature = "native")]
     #[test]
     fn engine_page_origin_keeps_non_default_port_distinct() {
         use crate::engine::Engine;
@@ -881,6 +882,7 @@ mod tests {
     /// RT-05 through the real caller: `Engine::wasm_sandbox` mints the handle under the page's
     /// own origin, and the call is a second `invoke` under a different page's origin. The API in
     /// isolation would pass; the engine path is where the handle leaks.
+    #[cfg(feature = "native")]
     #[test]
     fn engine_wasm_handle_does_not_cross_origins() {
         use crate::engine::Engine;
