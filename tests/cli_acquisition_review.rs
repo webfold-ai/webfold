@@ -2,7 +2,7 @@
 use rustls_pki_types::pem::PemObject;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::process::{Command, Output};
+use std::process::Command;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Mutex,
@@ -83,6 +83,29 @@ IAL59GYPt+Mb2NthTiEOwe7D
 -----END PRIVATE KEY-----
 "#;
 
+#[path = "../src/acquisition/cli.rs"]
+mod acquisition_cli;
+
+// The shipped binary always refuses loopback. Only the in-process production
+// adapter tests grant operator authority, serialized and restored by this guard.
+static POLICY_LOCK: Mutex<()> = Mutex::new(());
+struct FixturePolicy(std::sync::MutexGuard<'static, ()>);
+impl FixturePolicy {
+    fn new() -> Self {
+        let guard = POLICY_LOCK.lock().unwrap();
+        webfold::fetch::hop_guard::set_destination_policy(
+            webfold::fetch::hop_guard::DestinationPolicy { loopback: true },
+        );
+        Self(guard)
+    }
+}
+impl Drop for FixturePolicy {
+    fn drop(&mut self) {
+        let _ = &self.0;
+        webfold::fetch::hop_guard::set_destination_policy(Default::default());
+    }
+}
+
 static NEXT: AtomicU64 = AtomicU64::new(0);
 struct Site {
     port: u16,
@@ -105,6 +128,9 @@ impl Site {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         listener.set_nonblocking(true).unwrap();
+        let ipv6 = TcpListener::bind((std::net::Ipv6Addr::LOCALHOST, port)).unwrap();
+        ipv6.set_nonblocking(true).unwrap();
+        let listeners = [listener, ipv6];
         let root = std::env::temp_dir().join(format!(
             "webfold-cli-tls-{}-{}",
             std::process::id(),
@@ -118,13 +144,16 @@ impl Site {
         let stopping = stop.clone();
         let worker = std::thread::spawn(move || {
             while !stopping.load(Ordering::Relaxed) {
-                let socket = match listener.accept() {
-                    Ok((socket, _)) => socket,
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        std::thread::sleep(Duration::from_millis(2));
-                        continue;
-                    }
-                    Err(e) => panic!("listener: {e}"),
+                let Some(socket) = listeners
+                    .iter()
+                    .find_map(|listener| match listener.accept() {
+                        Ok((socket, _)) => Some(socket),
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => None,
+                        Err(e) => panic!("listener: {e}"),
+                    })
+                else {
+                    std::thread::sleep(Duration::from_millis(2));
+                    continue;
                 };
                 socket
                     .set_read_timeout(Some(Duration::from_secs(2)))
@@ -184,24 +213,27 @@ impl Site {
     fn url(&self, path: &str) -> String {
         format!("https://localhost:{}{path}", self.port)
     }
-    fn cli(&self, url: &str, extra: &[&str]) -> Output {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_webfold"));
-        command
-            .args(["scrape", url])
-            .args(extra)
-            .env("SSL_CERT_FILE", self.root.join("ca.pem"))
-            .env("SSL_CERT_DIR", &self.root);
-        for name in [
-            "ALL_PROXY",
-            "HTTP_PROXY",
-            "HTTPS_PROXY",
-            "all_proxy",
-            "http_proxy",
-            "https_proxy",
+    fn acquire(&self, url: &str, extra: &[&str]) -> Result<String, String> {
+        let _policy = FixturePolicy::new();
+        let previous_file = std::env::var_os("SSL_CERT_FILE");
+        let previous_dir = std::env::var_os("SSL_CERT_DIR");
+        std::env::set_var("SSL_CERT_FILE", self.root.join("ca.pem"));
+        std::env::set_var("SSL_CERT_DIR", &self.root);
+        let result = acquisition_cli::scrape(
+            url,
+            &extra.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+        );
+        for (name, old) in [
+            ("SSL_CERT_FILE", previous_file),
+            ("SSL_CERT_DIR", previous_dir),
         ] {
-            command.env_remove(name);
+            if let Some(value) = old {
+                std::env::set_var(name, value);
+            } else {
+                std::env::remove_var(name);
+            }
         }
-        command.output().expect("actual CLI process")
+        result
     }
     fn paths(&self) -> Vec<String> {
         self.requests.lock().unwrap().clone()
@@ -219,31 +251,23 @@ impl Drop for Site {
 fn actual_https_cli_enforces_budget_and_separates_http_target() {
     let site = Site::new();
     let url = site.url("/ordinary#selected-document");
-    let zero = site.cli(&url, &["--action-budget", "0"]);
-    assert_eq!(zero.status.code(), Some(1));
-    assert!(zero.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&zero.stderr).contains("budget exhausted"));
+    let zero = site.acquire(&url, &["--action-budget", "0"]).unwrap_err();
+    assert!(zero.contains("budget exhausted"));
     assert!(
         site.paths().is_empty(),
         "zero budget made a network request"
     );
-    let one = site.cli(&url, &["--action-budget", "1"]);
-    assert!(
-        one.status.success(),
-        "{}",
-        String::from_utf8_lossy(&one.stderr)
-    );
-    assert!(String::from_utf8_lossy(&one.stdout).contains("Ordinary document content"));
+    let one = site.acquire(&url, &["--action-budget", "1"]).unwrap();
+    assert!(one.contains("Ordinary document content"));
     assert_eq!(site.paths(), ["/ordinary"]);
-    // The production ReDoc authority contract rejects local/non-default-port
-    // sources. Keep that guard intact; the real public operation has a live gate.
-    let refused = site.cli(
-        &site.url("/docs#tag/Transports/operation/readTransport"),
-        &["--action-budget", "2"],
-    );
-    assert_eq!(refused.status.code(), Some(1));
-    assert!(refused.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&refused.stderr).contains("default HTTPS port 443"));
+    // ReDoc authority remains strict even for an operator-authorized fixture.
+    let refused = site
+        .acquire(
+            &site.url("/docs#tag/Transports/operation/readTransport"),
+            &["--action-budget", "2"],
+        )
+        .unwrap_err();
+    assert!(refused.contains("default HTTPS port 443"));
     assert_eq!(site.paths(), ["/ordinary", "/docs"]);
 }
 
@@ -251,11 +275,52 @@ fn actual_https_cli_enforces_budget_and_separates_http_target() {
 fn actual_cli_deadline_bounds_slow_https_acquisition() {
     let site = Site::new();
     let start = std::time::Instant::now();
-    let output = site.cli(&site.url("/slow"), &["--timeout", "1"]);
-    assert_eq!(output.status.code(), Some(1));
-    assert!(output.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("deadline exhausted"));
+    let result = site.acquire(&site.url("/slow"), &["--timeout", "1"]);
+    assert!(
+        result.is_err(),
+        "CLI deadline must reject late HTTPS content: {result:?}"
+    );
+    let error = result.unwrap_err();
+    assert!(error.contains("deadline exhausted"));
     assert!(start.elapsed() < Duration::from_secs(3));
+}
+
+#[test]
+fn shipped_cli_refuses_loopback_without_contacting_fixture() {
+    let site = Site::new();
+    for extra in [
+        vec![],
+        vec!["--recovery-json"],
+        vec!["--action-budget", "0"],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_webfold"))
+            .args(["scrape", &site.url("/ordinary")])
+            .args(&extra)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "tiered URL route must refuse loopback before transport"
+        );
+        assert!(
+            output.stdout.is_empty(),
+            "tiered URL route must refuse loopback before transport"
+        );
+        let error = String::from_utf8_lossy(&output.stderr);
+        if extra.contains(&"0") {
+            assert!(error.contains("budget exhausted"), "{error}");
+        } else {
+            assert!(
+                error.contains("not a permitted destination"),
+                "tiered URL route must refuse loopback before transport: {error}"
+            );
+        }
+    }
+    assert!(
+        site.paths().is_empty(),
+        "tiered URL route must refuse loopback before transport: fixture was contacted"
+    );
 }
 
 #[test]
@@ -301,13 +366,10 @@ fn live_case977_cli_acquires_selected_operation() {
 fn native_json_cli_retains_terminal_route_and_exact_source_without_refetch() {
     let site = Site::new();
     let url = site.url("/redirect#selected-document");
-    let output = site.cli(&url, &["--recovery-json", "--action-budget", "1"]);
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let trace: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let output = site
+        .acquire(&url, &["--recovery-json", "--action-budget", "1"])
+        .unwrap();
+    let trace: serde_json::Value = serde_json::from_str(&output).unwrap();
     assert_eq!(trace["schema"], "webfold.native-acquisition-trace.v1");
     assert_eq!(trace["requested_url"], url);
     assert_eq!(trace["initial_request_url"], site.url("/redirect"));
@@ -341,14 +403,11 @@ fn native_json_cli_retains_terminal_route_and_exact_source_without_refetch() {
         "trace refetched source"
     );
     let markdown = trace["outcome"]["markdown"].as_str().unwrap();
-    let plain = site.cli(
-        &site.url("/ordinary?identity=target"),
-        &["--action-budget", "1"],
-    );
-    assert!(plain.status.success());
-    assert_eq!(
-        plain.stdout,
-        format!("{markdown}\n").as_bytes(),
-        "native trace changed default Markdown or CLI newline framing"
-    );
+    let plain = site
+        .acquire(
+            &site.url("/ordinary?identity=target"),
+            &["--action-budget", "1"],
+        )
+        .unwrap();
+    assert_eq!(plain, markdown, "native trace changed default Markdown");
 }

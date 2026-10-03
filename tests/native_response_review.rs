@@ -5,8 +5,25 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use webfold::fetch::{FetchBackend, FetchOptions};
 
+struct FixturePolicy(webfold::fetch::hop_guard::DestinationPolicy);
+impl FixturePolicy {
+    fn new() -> Self {
+        let previous = webfold::fetch::hop_guard::destination_policy();
+        webfold::fetch::hop_guard::set_destination_policy(
+            webfold::fetch::hop_guard::DestinationPolicy { loopback: true },
+        );
+        Self(previous)
+    }
+}
+impl Drop for FixturePolicy {
+    fn drop(&mut self) {
+        webfold::fetch::hop_guard::set_destination_policy(self.0);
+    }
+}
+
 #[tokio::test]
 async fn direct_native_fetch_sends_one_transport_user_agent() {
+    let _policy = FixturePolicy::new();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let seen = Arc::new(Mutex::new(String::new()));

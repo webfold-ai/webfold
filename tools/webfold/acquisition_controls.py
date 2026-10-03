@@ -120,8 +120,8 @@ FAULTS = [
         'if args[1] == "scrape" && (src.starts_with("https://") || src.starts_with("http://")) {',
         'if false {',
         'cli_acquisition_review',
-        'actual_https_cli_enforces_budget_and_separates_http_target',
-        'assertion',
+        'shipped_cli_refuses_loopback_without_contacting_fixture',
+        'tiered URL route must refuse loopback before transport',
     ),
     (
         'cli-deadline-plus-five-seconds',
@@ -130,7 +130,7 @@ FAULTS = [
         'std::time::Duration::from_secs(u64::from(timeout) + 5),\n            engine.scrape_tiered_with_budget(url, budget),',
         'cli_acquisition_review',
         'actual_cli_deadline_bounds_slow_https_acquisition',
-        'assertion',
+        'CLI deadline must reject late HTTPS content',
     ),
 ]
 
