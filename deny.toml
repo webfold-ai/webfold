@@ -1,4 +1,4 @@
-# cargo-deny configuration for ptyktos-coding-agent.
+# cargo-deny configuration for webfold.
 #
 # Run with: cargo deny check
 #
@@ -94,27 +94,10 @@ allow = [
 ]
 confidence-threshold = 0.93
 
-# `transcode` 0.2.0 carries NO license expression and NO license file at the
-# pinned rev, so cargo-deny classifies it `unlicensed` (an error, not a
-# warning). Evidence read at git rev f855e4217105863354f58c1d1c840685fff6e44b:
-#   - `git ls-tree` of that rev lists no LICENSE/COPYING file;
-#   - Cargo.toml at that rev has no `license` or `license-file` key;
-#   - README.md:132 "License / provenance" says only "Sovereign from-scratch
-#     implementation — no third-party codec code. Internal TWN R&D." — a
-#     provenance statement, not a grant.
-# A later rev of the same crate (d8dc8ea) does declare `license = "MIT"`, so
-# the crate is MIT-licensed upstream; the pinned rev simply predates the
-# license field. We cannot assert a license for a rev that does not carry one,
-# so this is a `clarify` that states what the rev actually contains, and the
-# real fix is a pin bump to a rev that declares MIT.
-#
-# LEAD REVIEW REQUIRED: this entry is an assertion about a crate that ships no
-# license text. It is correct only while the pin stays at f855e42.
-[[licenses.clarify]]
-name = "transcode"
-version = "=0.2.0"
-expression = "MIT"
-license-files = []
+# The pinned transcode 0.2.0 revision has neither a licence expression nor
+# licence text. Do not infer a grant from another revision. cargo-deny must
+# reject this dependency until its owner provides licensed source at the pin
+# or the dependency can be moved to a compatible licensed revision.
 
 # `apeiron` is rejected as GPL-3.0-or-later, and that is a TRUE POSITIVE, not a
 # detection artifact — it is not being cleared here. Evidence:

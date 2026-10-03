@@ -91,12 +91,12 @@ jobs:
       - name: Install cyclonedx-bom
         run: cargo install --locked cargo-cyclonedx
       - name: Generate CycloneDX SBOM
-        run: cargo cyclonedx --format json --override-filename ptyktos-coding-agent.sbom.json
+        run: cargo cyclonedx --format json --override-filename webfold.sbom
       - name: Upload SBOM artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ptyktos-coding-agent-sbom
-          path: ptyktos-coding-agent.sbom.json
+          name: webfold-sbom
+          path: webfold.sbom.json
           retention-days: 90
 
   # caretakers-specific bridge — the cross-repo compliance signal that
@@ -118,10 +118,10 @@ jobs:
             echo "{"
             echo "  \"event\": \"ptyktos.supply_chain.audit\","
             echo "  \"ts\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\","
-            echo "  \"repo\": \"Ptyktos/ptyktos-coding-agent\","
+            echo "  \"repo\": \"Ptyktos/webfold\","
             echo "  \"audit\": \"${{ needs.audit.result }}\","
             echo "  \"deny\": \"${{ needs.deny.result }}\","
-            echo "  \"sbom_path\": \"ptyktos-coding-agent.sbom.json\""
+            echo "  \"sbom_path\": \"webfold.sbom.json\""
             echo "}"
           } > evidence/supply-chain.json
       - uses: actions/upload-artifact@v4
