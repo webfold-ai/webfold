@@ -90,22 +90,47 @@ pub struct AcquisitionEnvelope {
     pub streamed: bool,
 }
 
-/// The agent string webfold stands behind, and a record rather than a header.
+/// The agent string webfold identifies itself with.
 ///
 /// **webfold does not impersonate a browser.** A share link, a profile page or a
 /// geolocation provider that refuses a non-browser client is telling the operator
 /// something true; a spoofed `Chrome/124` string hides it. Every face that wants
 /// to say so refers to this constant rather than inventing its own.
 ///
-/// It is not transmitted on the direct path, and cannot be: the pinned transport
-/// writes its own `User-Agent` before serialising the header map and exposes no
-/// API to replace or suppress that field (see [`NativeFetcher::fetch_inner`]).
-/// Rather than send a wrong agent silently, that path *refuses* a caller-supplied
-/// one — so this constant documents the intent, and [`FetchOptions::user_agent`]
-/// must be left unset on the direct path. Setting it is a hard error, not a
-/// downgrade, which is why `media::share` and `osint` omit the field and say why.
+/// It is sent, on the direct path as well as the proxy route. That took a change
+/// to the pinned transport (rev `a9d8e98`): it used to write `User-Agent:
+/// bedrock/0.1.0` unconditionally and then serialize the caller's entry as well, so
+/// a request carried two `User-Agent` lines and this path refused a caller agent
+/// outright rather than send a contradictory one. The consequence was concrete —
+/// every request webfold made identified as a different product, and an origin
+/// gating on the agent string (Google's asset CDN measured 2026-10-04) served a
+/// sign-in page instead of the file.
+///
+/// A caller that names an agent twice — here and as an extra header — is refused,
+/// because there is no defensible answer about which one was meant.
 pub const WEBFOLD_USER_AGENT: &str =
     "Mozilla/5.0 (compatible; webfold/0.1; +https://github.com/Ptyktos/webfold)";
+
+/// Refuse an agent that has been named twice, before any socket.
+///
+/// A caller may name its agent through [`FetchOptions::user_agent`] or as an extra
+/// header, and doing both is ambiguous: there is no defensible answer about which
+/// one was meant, so it is refused by name rather than resolved by precedence.
+/// The proxy route is exempt because it takes the agent through `-A` and forwards
+/// no caller header at all, so there is nothing there to disagree with.
+fn check_agent_notices(options: &FetchOptions) -> Result<(), String> {
+    let extra_agent = options.extra_headers.as_ref().is_some_and(|headers| {
+        headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+    });
+    if options.user_agent.is_some() && extra_agent {
+        return Err(
+            "refused: the agent is named twice, as FetchOptions::user_agent and as an extra \
+             header; set one or the other"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
 
 /// Options for a fetch request.
 #[derive(Debug, Clone, Default)]
@@ -645,6 +670,15 @@ pub mod native {
                 headers.insert("Sec-Fetch-Site", "none");
                 headers.insert("Sec-Fetch-User", "?1");
             }
+            // The caller's agent joins the fixed set before the credential scope
+            // runs, so it is scoped and serialized exactly like every other caller
+            // header — one insertion, one line on the wire.
+            if let Some(agent) = options.user_agent.as_deref() {
+                if !agent.trim().is_empty() {
+                    headers.insert("User-Agent", agent.trim());
+                }
+            }
+
             // The fixed set is a HeaderMap; the adapter's scope operates on pairs, so
             // the caller's extras go through it and come back as pairs to insert.
             let fixed: Vec<(String, String)> = headers
@@ -733,20 +767,13 @@ pub mod native {
             options: &FetchOptions,
         ) -> Result<FetchedResponse, String> {
             if options.proxy.is_none() {
-                if options.user_agent.is_some() {
-                    return Err(
-                        "custom User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
-                    );
-                }
-                if options.extra_headers.as_ref().is_some_and(|headers| {
-                    headers
-                        .iter()
-                        .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
-                }) {
-                    return Err(
-                        "extra User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
-                    );
-                }
+                // A caller `User-Agent` is honoured on the direct path as of
+                // transport rev a9d8e98; before it, `write_request` wrote
+                // `bedrock/0.1.0` and then the caller's entry too, so the request
+                // carried two `User-Agent` lines and refusing was the only
+                // fail-loud option available. That duplicate is gone, so the
+                // refusal goes with it; what remains is the ambiguity check.
+                check_agent_notices(options)?;
             }
 
             let rate_limit_ms = options.rate_limit_ms.max(self.rate_limit_ms);
@@ -800,9 +827,11 @@ pub mod native {
                 return proxy_fetch(url, &ua, proxy, &checked);
             }
 
-            // The pinned transport client writes its own `User-Agent: bedrock/0.1.0`
-            // before serializing this HeaderMap. It has no API to replace or suppress
-            // that field, so the direct path must leave it as the only User-Agent.
+            // The caller's agent goes into the same HeaderMap as every other caller
+            // header, and the transport (rev a9d8e98) serializes it as the single
+            // `User-Agent` line instead of writing its own. With no agent named,
+            // nothing is inserted and the transport's own default stands — which is
+            // what a caller that has not chosen an identity should get.
 
             // Redirect following is owned by the hop loop below, so the transport never
             // follows a redirect on its own: every hop passes `hop_guard` before its
@@ -1418,4 +1447,83 @@ pub mod native {
             _ => "Linux",
         }
     }
+#[cfg(test)]
+pub mod caller_agent_tests {
+    //! `FetchOptions::user_agent` reaches the header the transport serializes.
+    //!
+    //! The second half of the fix, after transport rev `a9d8e98` stopped writing
+    //! `bedrock/0.1.0` unconditionally. That side has its own loopback tests on the
+    //! bytes that reach a socket; these check this side — that the option becomes
+    //! exactly one `user-agent` header on the hop, and that the transport's own
+    //! agent is not also in play.
+    //!
+    //! Loopback is not an option here: the SSRF hop guard refuses it, which is what
+    //! makes a wire-level test impossible in this crate and a header-level one the
+    //! right level.
+
+    use super::*;
+    use crate::net_policy::CredentialScope;
+
+    fn head(options: &FetchOptions) -> transport::http_types::HeaderMap {
+        let fetcher = super::native::NativeFetcher::new();
+        fetcher.request_headers(options, &CredentialScope::None)
+    }
+
+    fn agents(map: &transport::http_types::HeaderMap) -> Vec<String> {
+        map.get_all("user-agent")
+            .iter()
+            .map(|v| v.to_str().unwrap_or_default().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn a_caller_agent_becomes_the_single_agent_header() {
+        let options = FetchOptions {
+            user_agent: Some(WEBFOLD_USER_AGENT.to_string()),
+            ..FetchOptions::default()
+        };
+        let map = head(&options);
+        assert_eq!(agents(&map), vec![WEBFOLD_USER_AGENT.to_string()]);
+    }
+
+    /// No agent named means the transport's own default stands — which is what a
+    /// caller that has not chosen an identity should get, rather than a fabricated
+    /// one.
+    #[test]
+    fn no_agent_leaves_the_transport_to_choose() {
+        let map = head(&FetchOptions::default());
+        assert!(
+            agents(&map).is_empty(),
+            "webfold must not invent an agent: {:?}",
+            agents(&map)
+        );
+    }
+
+    /// An agent of only whitespace is not an identity. Sending `User-Agent: ` is a
+    /// bare header that some servers reject, so it is dropped rather than forwarded.
+    #[test]
+    fn a_blank_agent_is_dropped_rather_than_sent_empty() {
+        for blank in ["", "   "] {
+            let options = FetchOptions { user_agent: Some(blank.to_string()), ..FetchOptions::default() };
+            assert!(agents(&head(&options)).is_empty(), "{blank:?} produced an agent");
+        }
+    }
+
+    /// Naming the agent twice is ambiguous and is refused by name, not resolved by
+    /// precedence — there is no defensible answer about which one was meant.
+    #[test]
+    fn naming_the_agent_twice_is_refused() {
+        let options = FetchOptions {
+            user_agent: Some(WEBFOLD_USER_AGENT.to_string()),
+            extra_headers: Some(vec![("User-Agent".into(), "someone-else/9".into())]),
+            ..FetchOptions::default()
+        };
+        // The decision, directly. Driving the whole fetch to reach it was the
+        // first attempt and it made a worse test twice over: with the check
+        // removed, the fetch ran on into tokio and failed there, so the test went
+        // red for a reason that had nothing to do with what it checks.
+        let err = check_agent_notices(&options).expect_err("the ambiguity must be refused");
+        assert!(err.contains("named twice"), "refused, but not for the right reason: {err}");
+    }
+}
 }

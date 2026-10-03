@@ -320,12 +320,11 @@ pub async fn probe_username(
     // what appears in a profile page, not its percent-encoded version.
     let raw_username = encoded.clone();
     let started = std::time::Instant::now();
-    // No custom User-Agent: `crate::fetch` refuses one on the direct path
-    // (fetch.rs, the pinned transport writes its own), so setting it would make
-    // every probe an error rather than a request. The agent webfold presents is
-    // therefore whatever the transport writes — webfold never spoofs a browser
-    // one, which is the property that matters. See the module doc.
+    // webfold identifies as webfold, and never as a browser. Setter available since
+    // transport rev a9d8e98; before it the direct transport refused a caller agent
+    // because it would have sent two `User-Agent` lines.
     let opts = FetchOptions {
+        user_agent: Some(super::WEBFOLD_UA.to_string()),
         timeout_ms: timeout_secs * 1000,
         follow_redirects: true,
         max_redirects: 5,

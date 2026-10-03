@@ -177,9 +177,13 @@ pub fn absolutize(candidate: &str, base_url: &str) -> Option<String> {
 /// Fetch and render a share page, returning its HTML after webfold's own engine
 /// has run the page's JavaScript.
 async fn render_share(url: &str, timeout_secs: u64) -> Result<(String, String), MediaError> {
-    // No `user_agent`: the direct transport refuses one outright (it writes its
-    // own), and setting it made every `media pull` fail at exit 10 before a socket
-    // opened. `WEBFOLD_UA` is the record of the intent, not a header we can send.
+    // webfold identifies as webfold. This could not be set until transport rev
+    // a9d8e98: before it, the transport wrote `User-Agent: bedrock/0.1.0` and then
+    // the caller's entry as well, so the request carried two `User-Agent` lines and
+    // `fetch.rs` refused one outright — which is why every `media pull` failed at
+    // exit 10 before a socket opened. A caller that says who it is matters here:
+    // Google's asset CDN serves a 943 KB sign-in page to a client it does not
+    // recognise, where the file is 164 KB.
     //
     // `follow_redirects` is load-bearing, not a default to inherit: every share
     // platform redirects before it serves anything (iCloud to photos.apple.com,
@@ -188,6 +192,7 @@ async fn render_share(url: &str, timeout_secs: u64) -> Result<(String, String), 
     // request surfaced the platform's own 301 as `NETWORK_ERROR` instead of
     // resolving the link. Both fetches here therefore set it explicitly.
     let opts = FetchOptions {
+        user_agent: Some(WEBFOLD_UA.to_string()),
         timeout_ms: timeout_secs * 1000,
         follow_redirects: true,
         max_redirects: 5,
@@ -304,6 +309,7 @@ pub async fn download_asset(
     let mut attempt = 0u32;
     loop {
         let opts = FetchOptions {
+            user_agent: Some(WEBFOLD_UA.to_string()),
             timeout_ms: timeout_secs * 1000,
             // Same reason as the page fetch above: a resolved asset URL routinely
             // 302s to its CDN before serving bytes.
