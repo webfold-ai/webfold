@@ -18,6 +18,9 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 # (group, label, source, unique old expression, replacement)
 FAULTS = [
+    ('stress-depth', 'ordinary-depth-partial-output', 'src/html_extract.rs', 'if !self_close && !is_void_tag(tag) && bounds_state.open(tag, start - 1).is_err() {\n                    return Vec::new();', 'if !self_close && !is_void_tag(tag) && bounds_state.open(tag, start - 1).is_err() {\n                    return w.blocks;'),
+    ('stress-depth', 'rawtext-depth-partial-output', 'src/html_extract.rs', 'if !self_close && bounds_state.open(tag, start - 1).is_err() {\n                        return Vec::new();', 'if !self_close && bounds_state.open(tag, start - 1).is_err() {\n                        return w.blocks;'),
+    ('stress-depth', 'configured-depth-bypass', 'src/html_extract/extraction_state.rs', 'pub const DEFAULT_MAX_DEPTH: usize = 256;', 'pub const DEFAULT_MAX_DEPTH: usize = 1024;'),
     ('tag-storage', 'long-tag-exact-name', 'src/html_extract/content.rs', 'Self::Heap(tag.to_vec())', 'Self::Heap(tag[..INLINE_TAG_BYTES].to_vec())'),
     ('hydration-scope', 'next-data-page-field-admission', 'src/html_extract.rs', 'extract_next_data_page(&val, w);', 'extract_json_content_recursively(&val, w, 0);'),
     ('hydration-scope', 'jsonld-visible-heading-dedup', 'src/html_extract.rs', 'if !has_visible_heading(&w.blocks, headline) {', 'if true {'),
@@ -142,9 +145,17 @@ FAULTS = [
     ('semantics', 'hydration-prefix', 'src/html_extract.rs', 'w.push_text(text, false);\n    w.flush();\n    w.prefix.clear();', 'w.push_text(text, false);\n    w.flush();'),
     ('url', 'ignore-declared-base', 'src/html_extract/url.rs', '    let bytes = html.as_bytes();', '    if !html.is_empty() { return page_url.to_owned(); }\n    let bytes = html.as_bytes();'),
     ('url', 'bypass-dot-segments', 'src/html_extract/url.rs', '    let mut segments = Vec::new();', '    if !path.is_empty() { return path.to_owned(); }\n    let mut segments = Vec::new();'),
+    ('file-url', 'disable-relative-file-resolution', 'src/html_extract/url.rs', '.or_else(|| join_file(base, href))', '.or_else(|| None)'),
+    ('routing', 'delegate-public-extraction', 'src/lib.rs', 'html_extract::to_blocks(html, base)', 'superdocuments::html::parse(html, base).blocks.into_iter().map(|block| Block { md: block.markdown, sig: block.signature, links: block.links }).collect()'),
+    ('cli-html', 'delegate-cli-html-conversion', 'src/cli/document.rs', 'let blocks = webfold::to_blocks(&html, base);\n    let (md, _, _) = webfold::render(&blocks, None, 1);', 'let md = superdocuments::html::to_markdown_str(&html, base);'),
+    ('pdf-objstm', 'disable-object-stream-expansion', 'src/cli/document.rs', 'crate::pdf_objstm::expand_object_streams(&bytes)', 'Ok::<_, std::io::Error>(bytes.clone())'),
+    ('pdf-objstm-bounds', 'disable-unfiltered-object-stream-byte-limit', 'src/cli/pdf_objstm.rs', 'if raw.len() > MAX_STREAM_BYTES {', 'if false {'),
+    ('pdf-objstm-bounds', 'remove-flate-overflow-sentinel', 'src/cli/pdf_objstm.rs', 'decoder.take((MAX_STREAM_BYTES + 1) as u64)', 'decoder.take(MAX_STREAM_BYTES as u64)'),
+    ('pdf-objstm-duplicates', 'accept-duplicate-compressed-object-ids', 'src/cli/pdf_objstm.rs', 'if object_id == 0 || !seen_ids.insert(object_id) {', 'if object_id == 0 {'),
+    ('warc', 'discard-read-ahead-before-body', 'src/warc/mod.rs', 'let from_carry = len.min(self.carry.len());', 'let from_carry = 0;'),
     ('document', 'cell-newline', 'src/document/table.rs', 'line.push_str("<br>");', 'line.push(ch);'),
     ('document', 'padding-budget', 'src/document/table.rs', '.is_some_and(|slots| slots <= budget);', '.is_some_and(|slots| slots <= budget || slots > budget);'),
-    ('document', 'cached-empty-cells', 'src/document.rs', 'for (col, value) in row.iter().enumerate() {\n            let coord = (row_idx, col as u32, 0);', 'for (col, value) in row.iter().enumerate() {\n            if value.is_empty() { continue; }\n            let coord = (row_idx, col as u32, 0);'),
+    ('document', 'cached-empty-cells', 'src/document.rs', 'ch if ch == delimiter && !quoted => row.push(std::mem::take(&mut cell)),', 'ch if ch == delimiter && !quoted => { let value = std::mem::take(&mut cell); if !value.is_empty() { row.push(value); } },'),
     ('document', 'lone-cr', 'src/document.rs', "'\\r' | '\\n' if !quoted => {", "'\\n' if !quoted => {"),
     ('cache', 'source-equality', 'src/document/cache.rs', 'entry.source == data', '(entry.source == data || entry.source != data)'),
     ('cache', 'format-equality', 'src/document/cache.rs', 'entry.format == format', '(entry.format == format || entry.format != format)'),
@@ -160,9 +171,18 @@ FAULTS = [
     ('content', 'hydration-containment', 'src/html_extract/content.rs', '.all(|frame| (!frame.hard && !frame.soft) || frame.tag.as_bytes() == b"head")', '.all(|_frame| true)'),
     ('content', 'css-important', 'src/html_extract/content.rs', 'if !target.1 || important {', 'if true {'),
     ('content', 'figure-caption', 'src/html_extract/content.rs', '|| tag == b"figure"', '|| tag == b"figure-disabled"'),
+    ('visibility-policy', 'state-toggle-suppression-disabled', 'src/css.rs', 'has_class(element_classes, block) && parent_shows & bit == 0', '(false && has_class(element_classes, block) && parent_shows & bit == 0)'),
 ]
-TESTS = {'tag-storage': 'tag_storage_review', 'hydration-scope': 'hydration_scope_review', 'next-data-fallback': 'hydration_scope_review', 'redoc-final-bound': 'redoc::tests', 'form-content-policy': 'form_content_policy_review', 'redoc-acquisition': 'redoc_acquisition_review', 'aria-policy': 'aria_policy_review', 'inline-structure': 'inline_structure_review', 'photo': 'empty_photo_review', 'hydration-authority': 'hydration_authority_review', 'booking': 'empty_booking_review', 'video': 'empty_video_review', 'cms-comment': 'empty_cms_review', 'cms': 'empty_cms_review', 'empty-hydration': 'empty_hydration_review', 'signature': 'signature_review', 'base-prefix': 'base_prefix_review', 'arithmetic': 'arithmetic_review', 'flare': 'flaresolverr', 'semantics': 'parser_semantics_review', 'document': 'document_review', 'cache': 'document_cache_review',
-         'content': 'live_content_review', 'url': 'live_url_review'}
+TESTS = {'stress-depth': 'real_world_stress', 'tag-storage': 'tag_storage_review', 'hydration-scope': 'hydration_scope_review', 'next-data-fallback': 'hydration_scope_review', 'redoc-final-bound': 'redoc::tests', 'form-content-policy': 'form_content_policy_review', 'redoc-acquisition': 'redoc_acquisition_review', 'aria-policy': 'aria_policy_review', 'inline-structure': 'inline_structure_review', 'photo': 'empty_photo_review', 'hydration-authority': 'hydration_authority_review', 'booking': 'empty_booking_review', 'video': 'empty_video_review', 'cms-comment': 'empty_cms_review', 'cms': 'empty_cms_review', 'empty-hydration': 'empty_hydration_review', 'signature': 'signature_review', 'base-prefix': 'base_prefix_review', 'arithmetic': 'arithmetic_review', 'flare': 'flaresolverr', 'semantics': 'parser_semantics_review', 'document': 'document_review', 'cache': 'document_cache_review',
+         'content': 'live_content_review', 'url': 'live_url_review',
+         'file-url': 'file_base_resolves_relative_fixture_links_without_http_rewriting',
+         'routing': 'public_html_block_api_uses_repaired_extraction_path',
+         'cli-html': 'cli_ergonomics',
+         'pdf-objstm': 'pdf_extracts_text_from_real_pdf_fixture',
+         'pdf-objstm-bounds': 'pdf_objstm::tests::rejects_unfiltered_and_inflated_object_streams_above_byte_limit',
+         'pdf-objstm-duplicates': 'pdf_objstm::tests::rejects_duplicate_compressed_ids_within_and_across_streams',
+         'warc': 'warc::tests_reader::preserves_read_ahead_through_body_and_next_record',
+         'visibility-policy': 'visibility_policy_review'}
 
 
 def main() -> int:
@@ -179,8 +199,15 @@ def main() -> int:
     rows = []
 
     def gate(group: str, label: str, expected: int):
-        flag = '--bin' if group == 'flare' else '--lib' if group in ('signature', 'base-prefix', 'redoc-final-bound') else '--test'
-        command = ['cargo', 'test', '--locked', flag, TESTS[group]]
+        if group in ('cli-html', 'pdf-objstm'):
+            command = ['cargo', 'test', '--locked', '--test', 'cli_ergonomics',
+                       'html_conversion_uses_public_webfold_extraction' if group == 'cli-html'
+                       else 'pdf_extracts_text_from_real_pdf_fixture']
+        elif group in ('pdf-objstm-bounds', 'pdf-objstm-duplicates'):
+            command = ['cargo', 'test', '--locked', '--bin', 'webfold', TESTS[group]]
+        else:
+            flag = '--bin' if group == 'flare' else '--lib' if group in ('signature', 'base-prefix', 'redoc-final-bound', 'file-url', 'routing', 'warc') else '--test'
+            command = ['cargo', 'test', '--locked', flag, TESTS[group]]
         if group == 'next-data-fallback':
             command.insert(3, '--no-default-features')
         start = time.monotonic()

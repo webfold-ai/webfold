@@ -92,7 +92,7 @@ def execute() -> int:
     source = source_bytes.decode("utf-8")
     with tempfile.TemporaryDirectory(prefix="webfold-bench-controls-") as temp:
         workspace = Path(temp)
-        for name in ("Cargo.toml", "Cargo.lock", "LICENSE"):
+        for name in ("Cargo.toml", "Cargo.lock", "build.rs", "LICENSE"):
             shutil.copy2(ROOT / name, workspace / name)
         ignore_transients = shutil.ignore_patterns(".lake", "__pycache__")
         shutil.copytree(ROOT / "src", workspace / "src", ignore=ignore_transients)

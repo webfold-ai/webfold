@@ -89,8 +89,7 @@ STREAMED_CAP_OFF = """            if self.read + chunk.len() > usize::MAX {
 # carries the `remaining = total` line that only the envelope loop has, so it lands
 # on that loop and not on `fetch_inner`'s identical hop call.
 
-CRED_ORIGIN_AT_HOP = """                let (client, authority) =
-                    self.hop_client(&current, credential_origin.as_ref())?;
+CRED_ORIGIN_AT_HOP = """                let (client, authority) = self.hop_client(&current, credential_origin.as_ref())?;
                 // Built per hop, so the scope above applies to this hop and not to the
                 // chain: the credential set is filtered by this hop's origin.
                 let headers = self.request_headers(options, &authority.scope);
