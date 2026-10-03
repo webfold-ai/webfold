@@ -109,10 +109,10 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Workspace compile check
-        run: cargo check --workspace --all-targets --locked
+        run: cargo check --workspace --all-targets --all-features --locked
 
       - name: Pillar 5 - Clippy Gate (Strict -D warnings)
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
       - name: Pillar 1, 2 & 5 - Workspace Tests
         run: RUST_TEST_THREADS=1 cargo test --workspace --locked
@@ -121,7 +121,6 @@ jobs:
         run: |
           WEBFOLD_SCAN_MODEL_OUT="$GITHUB_WORKSPACE/proof/ScanMath.lean" proof/regen.sh --check
           cd proof
-          trap 'rm -f ScanMath.lean' EXIT
           lake build
           lake build ScannerProofs
           python3 audit.py
