@@ -13,18 +13,22 @@
 use webfold::osint::phone;
 use webfold::osint::sites;
 use webfold::osint::username::{self, Verdict};
-use webfold::osint::{self, OsintError, SCHEMA_VERSION};
+use webfold::osint::{self, calibrate, OsintError, SCHEMA_VERSION};
 
 const USAGE: &str = r#"\
 webfold osint — what can be said about an IP, a phone number, or a username.
 
   osint sites [--json]                      the username probe table
+  osint calibrate [--sites a,b] [--handle H] [--control H] [--json]
+                                             re-measure the site table, report drift
   osint ip <address> [--json] [--timeout N] geolocate an address (ipwho.is)
   osint self [--json] [--timeout N]         this host's public address, geolocated
   osint phone <number> [--region ID] [--json]
                                              parse, validate and format a number
   osint username <name> [--json] [--sites a,b] [--concurrency N] [--timeout N]
                                              probe the site table for one username
+  osint calibrate [--handle H] [--control H]  measure the table against the
+                                             platforms and report any drift
 
 Flags:
   --region <ISO>   ISO 3166-1 alpha-2 region for a number with no +country code.
@@ -43,8 +47,8 @@ Reading the output:
   - Every IP report carries an `accuracy` string: geolocation is where a network
     announces from, not where a device or a person is.
 
-Exit codes: 0 ok · 1 incomplete · 2 usage · 10 network · 12 not found / provider
-            20 internal"#;
+Exit codes: 0 ok · 1 drift or incomplete · 2 usage · 10 network · 12 not found
+            / provider · 20 internal"#;
 
 /// `--flag value` and `--flag=value`, advancing past both when a value is taken.
 fn take_value(args: &[String], flag: &str) -> Option<String> {
@@ -104,6 +108,7 @@ pub async fn run(args: &[String]) -> i32 {
     let as_json = has_flag(args, "--json");
     match sub {
         "sites" => sites_cmd(as_json),
+        "calibrate" => calibrate_cmd(args, as_json).await,
         "capabilities" => capabilities_cmd(as_json),
         "ip" => ip_cmd(args, as_json).await,
         "self" => self_cmd(args, as_json).await,
@@ -130,6 +135,14 @@ fn sites_cmd(as_json: bool) -> i32 {
                     "label": s.label,
                     "template": s.template,
                     "retired": s.retired,
+                    // How much of a response counts as evidence for this site, and
+                    // which platform statements mean absence. Present in the CLI
+                    // for the same reason as in the MCP `osint_sites` tool: the
+                    // re-sweep harness audits this column, and it reads whichever
+                    // surface it is pointed at. A field the CLI hid would make
+                    // the CLI's own table unauditable.
+                    "signal": format!("{:?}", s.signal),
+                    "not_found_markers": s.not_found_markers,
                     "note": s.note,
                 })
             })
@@ -379,4 +392,59 @@ fn print_username(report: &username::UsernameReport) {
         );
     }
     println!();
+}
+
+/// `webfold osint calibrate` — re-measure the site table and report drift.
+///
+/// The sweep is the same probe, the same agent and the same occurrence counter
+/// `osint username` uses, because a calibration that measured anything else would
+/// be auditing a client webfold does not have. Exit 1 on drift, so it can run on a
+/// schedule and fail loudly rather than rotting quietly.
+async fn calibrate_cmd(args: &[String], as_json: bool) -> i32 {
+    let selected = match resolve_sites(args) {
+        Ok(v) => v,
+        Err(e) => return report(&OsintError::from(e), as_json),
+    };
+    let handle = take_value(args, "--handle").unwrap_or_else(|| calibrate::DEFAULT_HANDLE.to_string());
+    let control = take_value(args, "--control").unwrap_or_else(|| calibrate::DEFAULT_CONTROL.to_string());
+    let concurrency = take_value(args, "--concurrency")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(username::DEFAULT_CONCURRENCY);
+    let timeout = timeout_of(args, username::DEFAULT_TIMEOUT_SECS);
+
+    let sweep =
+        match calibrate::calibrate(&handle, &control, &selected, concurrency, timeout).await {
+            Ok(r) => r,
+            Err(e) => return report(&e, as_json),
+        };
+
+    if as_json {
+        println!("{}", serde_json::to_string_pretty(&sweep).unwrap_or_default());
+    } else {
+        print!("{}", calibrate::render(&sweep));
+    }
+
+    // Only the unsafe direction fails. A site that has become conservative is still
+    // reporting every finding correctly; failing on it would train a scheduled run
+    // to be ignored, which is how a rot check stops working.
+    if sweep.has_unsafe_drift() {
+        let keys: Vec<&str> = sweep.unsafe_drift.iter().map(|d| d.site).collect();
+        return report(
+            &OsintError::Drift {
+                detail: format!(
+                    "{} site(s) no longer match their recorded evidence rule: {}",
+                    keys.len(),
+                    keys.join(", ")
+                ),
+            },
+            as_json,
+        );
+    }
+    if sweep.has_drift() {
+        eprintln!(
+            "note: {} site(s) are now conservative rather than wrong (exit 0)",
+            sweep.safe_drift.len()
+        );
+    }
+    0
 }

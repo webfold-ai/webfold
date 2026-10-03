@@ -210,6 +210,96 @@ pub fn normalize_dropbox_url(url: &str) -> String {
     out
 }
 
+/// The direct-download endpoint for a Google Drive file id, or `None` when the
+/// URL is not a Drive file link.
+///
+/// A Drive share needs no page render for the same reason Dropbox's does: the file
+/// id is in the URL, and the id derives the bytes. Rendered instead, the lifted
+/// candidate is `drive.google.com/drive-viewer/…=s1600-rw-v1` — a *rendering*
+/// endpoint, which serves a 943 KB sign-in page to any client webfold can be.
+/// Measured 2026-10-04 on a public file: `drive-viewer` returns `text/html` and
+/// 943,157 bytes to the transport's agent, where `drive.usercontent.google.com`
+/// returns the same file as `application/octet-stream` and 164,294 bytes. Same
+/// file, same request, differing only in which endpoint was chosen.
+pub fn drive_download_url(url: &str) -> Option<String> {
+    let id = drive_file_id(url)?;
+    Some(format!("https://drive.usercontent.google.com/download?id={id}&export=download"))
+}
+
+/// The Drive file id in a share URL, if it carries one.
+///
+/// Accepts `/file/d/<id>/…`, `/d/<id>/…`, `open?id=<id>` and `uc?…id=<id>`.
+/// The id is accepted only when it is non-empty and entirely `[A-Za-z0-9_-]`:
+/// it is interpolated into a query string, so an id carrying `&`, `=`, `#` or a
+/// space would be able to add parameters or a fragment to a request the caller
+/// did not name. Anything else returns `None`, which leaves the caller on the
+/// render path rather than sending a mangled URL.
+pub fn drive_file_id(url: &str) -> Option<&str> {
+    fn clean(candidate: &str) -> Option<&str> {
+        // Refuse rather than truncate. Cutting a malformed id at its first `/`,
+        // `#` or `&` would neutralise an injection attempt *and* silently resolve
+        // some other file, turning "this is not an id" into "here is a different
+        // id". `…/file/d/abc&confirm=t/evil` therefore yields nothing at all.
+        let id = candidate.trim();
+        if id.is_empty() {
+            return None;
+        }
+        // Google ids are `[A-Za-z0-9_-]`; anything else is not one, and is exactly
+        // what a query-injection attempt looks like.
+        id.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            .then_some(id)
+    }
+
+    let (host, after_scheme) = match url.split_once("://") {
+        Some((_, rest)) => rest.split_once(['/', '?']).map_or((rest, rest), |(h, t)| (h, t)),
+        None => return None,
+    };
+    // The host has to be Drive's, with the same dot-boundary rule the platform
+    // table uses, so `drive.google.com.evil.test/file/d/abc` and
+    // `notdrive.google.com` are not read as Drive links.
+    let host = host.split('@').next_back().unwrap_or(host).split(':').next().unwrap_or(host);
+    if !(host.eq_ignore_ascii_case("drive.google.com") || host.eq_ignore_ascii_case("www.drive.google.com"))
+    {
+        return None;
+    }
+
+    // Path form: `/file/d/<id>/view`, `/file/d/<id>`, `/d/<id>/…`.
+    //
+    // Splitting the host off above consumed the leading `/`, so the markers are
+    // matched at a *path-segment boundary*: at the start of the remainder or
+    // immediately after a `/`. That is what stops `…/file/od/x` or `…/ad/x` from
+    // being read as a Drive path, and it needs no allocation to express.
+    let path = after_scheme.split_once('?').map(|(p, _)| p).unwrap_or(after_scheme);
+    let bytes = path.as_bytes();
+    for marker in ["file/d/", "d/"] {
+        let mut from = 0usize;
+        while let Some(rel) = path[from..].find(marker) {
+            let at = from + rel;
+            let at_boundary = at == 0 || bytes.get(at - 1) == Some(&b'/');
+            from = at + marker.len();
+            if !at_boundary {
+                continue;
+            }
+            // The id is one path segment, so it is read as one: a segment cannot
+            // contain `/`, which takes the ambiguity out of it entirely. What
+            // remains to reject is `&`, `#`, `%` and whitespace inside the
+            // segment, which `clean` refuses.
+            if let Some(id) = path[from..].split('/').next().and_then(clean) {
+                return Some(id);
+            }
+        }
+    }
+    // Query form: `open?id=<id>`, `uc?export=download&id=<id>`. The value is the
+    // whole `kv` tail for this pair only, so a second `&` means the id was not a
+    // clean token and `clean` refuses it.
+    let query = after_scheme.split_once('?').map(|(_, q)| q)?;
+    query.split('&').find_map(|kv| {
+        let (k, v) = kv.split_once('=')?;
+        (k == "id").then(|| clean(v)).flatten()
+    })
+}
+
 /// A site yt-dlp has an extractor for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

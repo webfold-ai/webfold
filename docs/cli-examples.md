@@ -249,8 +249,40 @@ exit=1
 client, so that sweep learned nothing. GitLab, for contrast, genuinely resolves
 `someuser` to a real account and is reported as a finding.)
 
-Covered by `tests/osint_faces.rs` (33 hermetic tests: parsing, the tri-state, the
-numbering table's invariants, handle validation, and the classifier).
+### Auditing the table itself
+
+The site table's evidence rules were set from a measurement, so they can go stale —
+a platform changes whether it serves a 200 for a profile that is not there. That
+measurement is the point, so it is re-runnable and reports drift:
+
+```bash
+$ webfold osint calibrate
+handle=torvalds control=zq8w3notarealuser9x7 threshold=4
+
+site         recorded            measured                handle      control
+github       Status              STATUS                  200/133     404/12
+instagram    StatusAndIdentity   STATUS-AND-IDENTITY     200/124     200/1
+telegram     NonDiscriminating   NON-DISCRIMINATING      200/18      200/14
+…
+2 site(s) are now conservative rather than wrong — every finding this face reports
+is still real, but it may be leaving evidence unused:
+  - tiktok: recorded NonDiscriminating, measured StatusAndIdentity
+  - snapchat: recorded StatusAndIdentity, measured Status
+```
+
+Only the *unsafe* direction exits 1: a row claiming more evidence than the platform
+gives, which turns absences into findings. A row that has become conservative still
+reports every finding correctly, so it is reported and exits 0 — failing on it would
+just teach a scheduled run to be ignored.
+
+The sweep reuses the probe, the agent and the occurrence counter from `osint
+username`, rather than re-implementing them: an audit that measures a different
+client than the tool under audit is how an audit starts disagreeing with the thing
+it audits.
+
+Covered by `tests/osint_faces.rs` (38 hermetic tests: parsing, the tri-state, the
+numbering table's invariants, handle validation, the classifier, and the calibration
+rule against the recorded sweep).
 
 ## 10. MCP server mode
 
