@@ -63,11 +63,11 @@ This covers source-located definitions, theorems, private lemmas, instances,
 constructors and projections. It checks **transitive** dependencies with
 `Lean.collectAxioms`, with no axiom allowlist: `propext`, `Quot.sound`,
 `Classical.choice`, custom axioms and `sorryAx` all fail. The original scope covers **111 authored declarations**. The acquisition
-scope now adds **38 source declarations**, including three extracted kernels,
+scope now adds **62 source declarations**, including acquisition and frame-traversal kernels,
 three enums and their constructors, seventeen required public contracts and
 private constructive lemmas. Both audits require empty transitive dependency
-sets. The combined scope checks **149 source declarations, 64 required public
-theorem names and thirteen extracted kernel roots**; deletion cannot silently
+sets. The combined scope checks **173 source declarations; the required public
+theorem and extracted-root inventories are enforced by the audit**; deletion cannot silently
 reduce either contract set.
 
 Compiler-generated declarations without source ranges, such as `injEq`, are not
