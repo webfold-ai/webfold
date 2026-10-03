@@ -2,8 +2,8 @@
 //!
 //! Tests realistic web page structures across various domains (docs, news,
 //! e-commerce, wiki, forum) and pathological edge cases:
-//! - Deeply nested tags (500 levels)
-//! - Massive document throughput (5MB, < 200ms)
+//! - Deep nesting at the configured bound and refusal beyond it
+//! - Complete 5MB documents; release-only timing acceptance
 //! - Pathological entities and malformed HTML
 //! - Sequential crawl simulation with `Template` chrome pruning
 
@@ -737,14 +737,14 @@ pub struct ProducerSlot&lt;T&gt; {
 
 #[test]
 fn test_deeply_nested_tags() {
-    // 500 levels of nested <div> tags with payload at the deepest center
-    let depth = 500;
+    // Leave room for html, body and the payload paragraph at the configured bound.
+    let depth = webfold::html_extract::extraction_state::DEFAULT_MAX_DEPTH - 3;
     let mut html = String::with_capacity(depth * 30 + 100);
     html.push_str("<html><body>");
     for i in 0..depth {
         html.push_str(&format!("<div id=\"nest-{i}\">"));
     }
-    html.push_str("<p>Deeply nested pearl of wisdom at recursion depth 500.</p>");
+    html.push_str("<p>Deeply nested pearl of wisdom within the configured bound.</p>");
     for _ in 0..depth {
         html.push_str("</div>");
     }
@@ -756,7 +756,7 @@ fn test_deeply_nested_tags() {
 
     let (md, _, _) = render(&blocks, None, 1);
     assert!(
-        md.contains("Deeply nested pearl of wisdom at recursion depth 500."),
+        md.contains("Deeply nested pearl of wisdom within the configured bound."),
         "Failed to extract inner text: {md}"
     );
     assert!(
@@ -784,20 +784,43 @@ fn test_deeply_nested_tags() {
     let (md_mixed, _, _) = render(&blocks_mixed, None, 1);
     assert!(md_mixed.contains("Core insight inside heterogeneous tag ladder."));
 
-    // Deeply nested unclosed tags - must not loop endlessly or panic
-    let mut unclosed = String::with_capacity(depth * 10 + 50);
-    for _ in 0..depth {
-        unclosed.push_str("<div><span>");
+    // A 500-level source exceeds the production bound. It must stop before
+    // the deep payload instead of leaking text or exhausting the process stack.
+    for closing in [true, false] {
+        let mut excessive =
+            "<p>Prefix must not become an accepted partial document.</p>".to_string();
+        excessive.push_str(&"<div>".repeat(500));
+        excessive.push_str("Beyond the admitted nesting domain.");
+        if closing {
+            excessive.push_str(&"</div>".repeat(500));
+        }
+        let (markdown, _, _) = render(
+            &to_blocks(&excessive, "https://example.com/excess"),
+            None,
+            1,
+        );
+        assert!(
+            markdown.is_empty(),
+            "depth refusal returned a partial document: {markdown}"
+        );
     }
-    unclosed.push_str("Resilient text amidst unclosed tag storm.");
-    let blocks_unclosed = to_blocks(&unclosed, "https://example.com/unclosed");
-    let (md_unclosed, _, _) = render(&blocks_unclosed, None, 1);
-    assert!(md_unclosed.contains("Resilient text amidst unclosed tag storm."));
+    for tag in ["script", "style"] {
+        let excessive = format!(
+            "<p>Prefix must not be accepted.</p>{}<{tag}>raw text</{tag}>{}",
+            "<div>".repeat(webfold::html_extract::extraction_state::DEFAULT_MAX_DEPTH),
+            "</div>".repeat(webfold::html_extract::extraction_state::DEFAULT_MAX_DEPTH)
+        );
+        assert!(
+            to_blocks(&excessive, "https://example.com/rawtext-depth").is_empty(),
+            "raw-text depth refusal returned a partial document"
+        );
+    }
 }
 
 #[test]
 fn test_massive_document_throughput_and_scaling() {
-    // Generate a 1MB and a 5MB document of repetitive table rows to verify linear throughput and < 200ms completion
+    // Named repetitive-table workload. Debug builds check completeness; only
+    // optimized builds carry the release timing acceptance.
     let row_template = "<tr><td>A1</td><td>B2</td><td>C3</td><td>D4</td></tr>\n";
 
     // 1MB document
@@ -831,35 +854,38 @@ fn test_massive_document_throughput_and_scaling() {
     // Measure 5MB
     let t_5mb = Instant::now();
     let blocks_5mb = to_blocks(&html_5mb, "https://example.com/5mb");
-    let mut d_5mb = t_5mb.elapsed();
+    let d_5mb = t_5mb.elapsed();
     assert!(!blocks_5mb.is_empty());
 
-    // Under concurrent multi-threaded test harness execution, initial CPU cache contention
-    // may introduce transient jitter; re-measure to evaluate steady-state throughput.
-    if d_5mb.as_millis() >= 200 {
-        let t_retry = Instant::now();
-        let _ = to_blocks(&html_5mb, "https://example.com/5mb");
-        d_5mb = t_retry.elapsed();
+    for (html, blocks) in [(&html_1mb, &blocks_1mb), (&html_5mb, &blocks_5mb)] {
+        let expected_rows = html.matches(row_template).count();
+        let (markdown, _, _) = render(blocks, None, 1);
+        assert_eq!(
+            markdown.matches("A1").count(),
+            expected_rows,
+            "table rows were lost"
+        );
+        assert_eq!(
+            markdown.matches("D4").count(),
+            expected_rows,
+            "table cells were lost"
+        );
     }
-
-    // 1. Completion in < 200ms (or < 500ms in unoptimized debug test builds)
-    let threshold_ms = if cfg!(debug_assertions) { 500 } else { 200 };
-    assert!(
-        d_5mb.as_millis() < threshold_ms,
-        "5MB extraction took {:?}, exceeding {}ms limit",
-        d_5mb,
-        threshold_ms
+    eprintln!(
+        "repetitive-table bytes={} 1mb={d_1mb:?} 5mb={d_5mb:?}",
+        html_5mb.len()
     );
-
-    // 2. Falsifiable linear throughput: 5MB should scale in O(N) relative to 1MB
-    let ratio = d_5mb.as_secs_f64() / d_1mb.as_secs_f64().max(0.001);
-    assert!(
-        ratio < 12.0,
-        "Scaling degraded significantly from linear: 1MB={:?}, 5MB={:?}, ratio={:.2}",
-        d_1mb,
-        d_5mb,
-        ratio
-    );
+    if !cfg!(debug_assertions) {
+        assert!(
+            d_5mb.as_millis() < 100,
+            "release 5MB extraction took {d_5mb:?}, exceeding 100ms"
+        );
+        let ratio = d_5mb.as_secs_f64() / d_1mb.as_secs_f64().max(0.001);
+        assert!(
+            ratio < 12.0,
+            "scaling degraded: 1MB={d_1mb:?}, 5MB={d_5mb:?}, ratio={ratio:.2}"
+        );
+    }
 }
 
 #[test]

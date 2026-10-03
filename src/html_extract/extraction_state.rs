@@ -3,7 +3,7 @@
 //!
 //! The production scan (`super::scan_blocks_for_page`) owns one [`BoundedExtraction`] for a whole
 //! source: every non-void open tag enters the stack and every end tag leaves it, so nesting is
-//! bounded by a counter rather than by the input. `extract_traced` walks the same source with the
+//! bounded by a counter rather than by the input; depth overflow discards partial blocks. `extract_traced` walks the same source with the
 //! same byte helpers and emits one [`TracedBlock`] per text run, in source order, with the byte
 //! span of the run and the number of open elements enclosing it.
 //!
@@ -11,7 +11,7 @@
 //!
 //! | bound | enforced by | refusal |
 //! |---|---|---|
-//! | `max_depth` | production `to_blocks` (the scan stops) and `extract_traced` | [`ExtractionRefusal::DepthExceeded`] |
+//! | `max_depth` | production `to_blocks` (no partial blocks) and `extract_traced` | [`ExtractionRefusal::DepthExceeded`] |
 //! | `max_output_bytes`, `max_blocks` | `extract_traced` | [`ExtractionRefusal::OutputExceeded`], [`ExtractionRefusal::BlockLimitExceeded`] |
 //! | malformed end tag | [`BoundedExtraction::close`], which returns it; the production scan records it and keeps its own tolerant emission, because a mismatched end tag is legal HTML | [`ExtractionRefusal::UnexpectedClose`], [`ExtractionRefusal::MismatchedClose`] |
 //! | element still open at end of source | [`BoundedExtraction::finish`], `extract_traced` | [`ExtractionRefusal::UnclosedElements`] |

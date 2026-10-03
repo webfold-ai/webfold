@@ -759,9 +759,9 @@ fn scan_blocks_for_page(
                 if eqi(tag, b"script") || eqi(tag, b"style") {
                     // The bounded state follows raw-text elements too, so its depth accounting
                     // matches `extraction_state::extract_traced`. Past the depth bound the scan
-                    // stops rather than continuing to grow output.
+                    // refuses the entire document rather than returning a partial prefix.
                     if !self_close && bounds_state.open(tag, start - 1).is_err() {
-                        break;
+                        return Vec::new();
                     }
                     let end = if eqi(tag, b"script") {
                         b"</script" as &[u8]
@@ -867,9 +867,9 @@ fn scan_blocks_for_page(
                     i = end_pos;
                     continue;
                 }
-                // Nesting is bounded by a source-independent limit; past it the scan stops.
+                // Exceeding the nesting bound invalidates all partial document output.
                 if !self_close && !is_void_tag(tag) && bounds_state.open(tag, start - 1).is_err() {
-                    break;
+                    return Vec::new();
                 }
                 handle_open(
                     &mut w,
