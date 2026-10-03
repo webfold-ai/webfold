@@ -124,6 +124,15 @@ impl JsonValue {
     }
 }
 
+/// `timeout_seconds` as a whole number, or `default` when absent or unusable.
+fn timeout_arg(args: &JsonValue, default: u64) -> u64 {
+    args.get("timeout_seconds")
+        .and_then(|v| v.as_f64())
+        .filter(|v| *v > 0.0)
+        .map(|v| v as u64)
+        .unwrap_or(default)
+}
+
 fn serde_json_value_to_json_value(v: &serde_json::Value) -> JsonValue {
     match v {
         serde_json::Value::Null => JsonValue::Null,

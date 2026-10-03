@@ -306,6 +306,16 @@ Media & developer scoring:
   gh badge <metrics.json> [--out file.svg]
   gh card  <metrics.json> [--mini] [--out file.svg]
 
+OSINT:
+  osint sites [--json]                    username probe table
+  osint ip <address> [--json]             geolocate an address (ipwho.is)
+  osint self [--json]                     this host's public address, geolocated
+  osint phone <number> [--region ID] [--json]
+                                          parse, validate, format a phone number
+  osint username <name> [--json] [--sites a,b] [--concurrency N] [--timeout N]
+                                          probe the site table for one username
+  osint capabilities [--json]              what this face does and does not answer
+
 WARC & batch:
   warc  <file.warc|file.warc.gz> [--threads n] [--max n]
   dump  <warc-file> <out-file> [--max n]
@@ -1077,7 +1087,17 @@ fn main() {
                     }
                     eprintln!("webfold headless server starting on ws://{addr} ...");
                     eprintln!("connect Puppeteer/Playwright with browserWSEndpoint: ws://{addr}");
-                    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+                    // Stack size matters: `lift_js` recurses per AST node, so deeply nested
+                    // script (jev-ultrafast's snapshot.js is ~107 lines of nested closures over
+                    // querySelectorAll / getBoundingClientRect / TreeWalker) overflows tokio's
+                    // default 2 MiB worker stack and aborts the process with "thread
+                    // 'tokio-rt-worker' has overflowed its stack". 64 MiB gives real-page
+                    // script headroom.
+                    let rt = tokio::runtime::Builder::new_multi_thread()
+                        .enable_all()
+                        .thread_stack_size(64 * 1024 * 1024)
+                        .build()
+                        .expect("tokio runtime");
                     if let Err(e) = rt.block_on(webfold::cdp::serve(engine, &addr)) {
                         eprintln!("cdp server error: {e}");
                         std::process::exit(1);
@@ -1125,6 +1145,16 @@ fn main() {
             std::process::exit(rt.block_on(cli_media::run(&args)));
         }
         "gh" => std::process::exit(cli_gh::run(&args)),
+        "osint" => {
+            let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+                Ok(rt) => rt,
+                Err(e) => {
+                    eprintln!("could not start a runtime for `osint`: {e}");
+                    std::process::exit(20);
+                }
+            };
+            std::process::exit(rt.block_on(cli_osint::run(&args)));
+        }
         "sink" => sink_cmd(&args),
         "verify" => verify_cmd(&args),
         "doctor" => doctor_cmd(&args),

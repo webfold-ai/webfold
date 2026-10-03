@@ -187,7 +187,95 @@ $ file /tmp/out.parquet
 ```
 Covered by `tests/sink_cli.rs` (jsonl) and `tests/cli_ergonomics.rs::sink_parquet_writes_real_parquet_file`.
 
-## 9. MCP server mode
+## 9. OSINT — IP, phone number, username
+
+One face over four identifiers. Not a menu: flags and exit codes, so a script can
+drive it. `INCONCLUSIVE` and a `null` are load-bearing — read the two "reading the
+output" notes before quoting a result.
+
+```bash
+# Where does this host appear to be? (address, then geolocation)
+$ webfold osint self
+  this host's public address:
+
+  IP target         103.205.29.47
+  Country           Australia
+  City              Hobart
+  Coordinates       -42.8793623, 147.3294066
+  ISP               ...
+  note: IP geolocation is the location an address's network announces from, not the
+        location of a device or a person; a VPN, a mobile network and any residential
+        proxy move it
+
+# A specific address. Private and reserved ranges are refused by name:
+$ webfold osint ip 192.168.1.1; echo "exit=$?"
+error [USAGE] 192.168.1.1 is not a public address (Ipv4PrivateRfc1918); it has no public geolocation
+exit=2
+```
+
+```bash
+# A phone number. `--region` is how a number with no +country code is read; the
+# default is ID, matching upstream GhostTrack.
+$ webfold osint phone "+62 812-3456-7890"
+  Number            +6281234567890
+  International     +62 81234567890
+  National          081234567890
+  RFC 3966          tel:+62-81234567890
+  Region            Indonesia (ID)
+  Possible          true
+  Valid             true
+  Type              This is a mobile number
+  Carrier           (not implemented)
+  Location          (not implemented)
+
+$ webfold osint phone "+48123456789" --json | jq .valid
+null
+```
+
+`valid` is three-state. `null` means the numbering plan on file cannot decide — a
+Polish landline, whose fixed-line prefixes are not encoded — and is **not** "invalid".
+Carrier and geocoder are `null` by design: they need HLR-grade prefix records that
+libphonenumber carries and webfold does not. `webfold osint capabilities` states all
+of this as data.
+
+```bash
+# Which platforms have this handle?
+$ webfold osint username torvalds --sites github,gitlab,twitch,telegram
+  username torvalds  ·  4 probed  ·  3 found  ·  0 not found  ·  1 inconclusive  ·  0 retired  ·  1437ms
+
+  [        found] GitHub           200  https://www.github.com/torvalds
+  [        found] GitLab           200  https://gitlab.com/torvalds
+  [        found] Twitch           200  https://www.twitch.tv/torvalds
+  [inconclusive] Telegram         200  https://www.telegram.me/torvalds
+                   this platform answers 200 for any handle, so a plain request cannot say
+                   whether the account exists; upstream's status test reports every
+                   username as found here
+
+  1 of 4 sites did not answer. That is not evidence the account is absent.
+```
+
+Four verdicts, not two. `INCONCLUSIVE` is the platform refusing to answer — blocked,
+throttled, down, or an app shell — and is never evidence the account is absent.
+`--sites all` adds the retired platforms (StumbleUpon, Periscope, and a parked
+Ello), which answer `RETIRED` rather than a finding. `osint sites` prints the table
+with, for each row, how much of a response counts as evidence.
+
+A sweep that learns nothing exits 1, so a script cannot mistake "everything blocked"
+for "no such account":
+
+```bash
+$ webfold osint username someuser --sites linkedin,weheartit >/dev/null; echo "exit=$?"
+exit=1
+```
+
+(LinkedIn answers 999 and We Heart It answers a Cloudflare 403 to a non-browser
+client, so that sweep learned nothing. GitLab, for contrast, genuinely resolves
+`someuser` to a real account and is reported as a finding.)
+
+Covered by `tests/osint_faces.rs` (33 hermetic tests: parsing, the tri-state, the
+numbering table's invariants, handle validation, and the classifier).
+
+## 10. MCP server mode
 
 MCP is a separate binary (`webfold-mcp`, `src/bin/webfold_mcp.rs`), not a subcommand of `webfold` —
 it speaks JSON-RPC 2.0 over stdio.
