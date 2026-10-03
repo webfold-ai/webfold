@@ -26,6 +26,22 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# Accept only the named runtime failure; compile errors and timeouts are not controls.
+assertion_red() {
+    local expected_test="$1" control_log control_status=0
+    shift
+    control_log=$(mktemp)
+    "$@" >"$control_log" 2>&1 || control_status=$?
+    if [[ "$control_status" -ne 101 ]] || ! grep -Fq "test $expected_test ... FAILED" "$control_log" || ! grep -Eq "^thread .* panicked at" "$control_log"; then
+        cat "$control_log"
+        rm -f "$control_log"
+        echo "FAIL: mutant did not reach the named runtime assertion"
+        exit 1
+    fi
+    grep -F "test $expected_test ... FAILED" "$control_log"
+    rm -f "$control_log"
+}
+
 echo "=== dev-search-bench — Negative Mutation Control Suite ==="
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -53,10 +69,7 @@ with open("src/crawl_index.rs", "w") as f:
     f.write(mutated)
 '
 
-if cargo test --lib crawl_index::tests::crawls_full_gearhaven_fixture_offline --quiet >/dev/null 2>&1; then
-    echo "FALSIFIABILITY FAILURE: Mutant 1 was NOT caught by the test suite!"
-    exit 1
-fi
+assertion_red crawl_index::tests::crawls_full_gearhaven_fixture_offline cargo test --locked --lib crawl_index::tests::crawls_full_gearhaven_fixture_offline -- --exact
 echo "  [OK] Mutant 1 correctly detected (RED)."
 
 cp "${TARGET}.control_bak" "${TARGET}"
@@ -89,10 +102,7 @@ with open("src/crawl_index.rs", "w") as f:
     f.write(mutated)
 '
 
-if cargo test --lib crawl_index::tests::search_ranks_best_match_first_on_gearhaven_fixture --quiet >/dev/null 2>&1; then
-    echo "FALSIFIABILITY FAILURE: Mutant 2 was NOT caught by the test suite!"
-    exit 1
-fi
+assertion_red crawl_index::tests::search_ranks_best_match_first_on_gearhaven_fixture cargo test --locked --lib crawl_index::tests::search_ranks_best_match_first_on_gearhaven_fixture -- --exact
 echo "  [OK] Mutant 2 correctly detected (RED)."
 
 cp "${TARGET}.control_bak" "${TARGET}"
@@ -125,10 +135,7 @@ with open("src/bin/dev_search_bench.rs", "w") as f:
     f.write(mutated)
 '
 
-if cargo test --bin dev-search-bench comparator_rejects_a_known_miss --quiet >/dev/null 2>&1; then
-    echo "FALSIFIABILITY FAILURE: Mutant 3 was NOT caught by the test suite!"
-    exit 1
-fi
+assertion_red tests::comparator_rejects_a_known_miss cargo test --locked --bin dev-search-bench tests::comparator_rejects_a_known_miss -- --exact
 echo "  [OK] Mutant 3 correctly detected (RED)."
 
 cp "${TARGET}.control_bak" "${TARGET}"
