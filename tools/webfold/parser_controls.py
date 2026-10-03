@@ -17,7 +17,7 @@ receipt = parser.parse_args().receipt
 rows = []
 with tempfile.TemporaryDirectory(prefix='webfold-parser-controls-') as directory:
     copy = Path(directory)
-    for name in ('Cargo.toml', 'Cargo.lock'):
+    for name in ('Cargo.toml', 'Cargo.lock', 'build.rs'):
         shutil.copy2(root / name, copy / name)
     for name in ('src', 'proof', 'tests'):
         shutil.copytree(root / name, copy / name, ignore=shutil.ignore_patterns('.lake', '__pycache__'))
@@ -63,14 +63,14 @@ with tempfile.TemporaryDirectory(prefix='webfold-parser-controls-') as directory
                         && w.containment.allows_hydration()
                         && !is_hidden_element(attr_region)''', 'if eqi(tag, b"script")',
          'hidden_scripts_do_not_supply_hydration_content'),
-        ('hidden-form', content, 'let hidden = tag == b"noframes" || is_non_aria_hidden_element(attrs);',
-         'let hidden = tag == b"noframes" || (is_non_aria_hidden_element(attrs) && !is_aspnet_form(attrs));',
+        ('hidden-form', content, '|| is_non_aria_hidden_element_with_class(attrs, &class)',
+         '|| (is_non_aria_hidden_element_with_class(attrs, &class) && !is_aspnet_form(attrs))',
          'hidden_subtrees_keep_same_tag_descendants_contained'),
         ('origin-root-join', url, '.rfind(\'/\').map_or("/", |p| &base.path[..=p]);',
          '.rfind(\'/\').map_or("/", |p| if p == 0 { "//" } else { &base.path[..=p] });',
          'relative_references_join_the_base_directory_once'),
-        ('query-reference', url, "let (path, query) = without_fragment\n        .split_once('?')",
-         "let (path, query) = without_fragment\n        .split_once('\\0')",
+        ('query-reference', url, "let (path, query) = without_fragment\n        .split_once('?')\n        .map_or((without_fragment, None), |(p, q)| (p, Some(q)));",
+         "let (path, query) = without_fragment\n        .split_once('\\0')\n        .map_or((without_fragment, None), |(p, q)| (p, Some(q)));",
          'query_fragment_and_explicit_scheme_references_keep_their_contract'),
         ('scheme-preservation', url, ' || scheme(href).is_some()', ' || false',
          'query_fragment_and_explicit_scheme_references_keep_their_contract'),

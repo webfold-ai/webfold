@@ -16,13 +16,13 @@ receipt = parser.parse_args().receipt
 rows = []
 with tempfile.TemporaryDirectory(prefix='webfold-cli-controls-') as directory:
     copy = Path(directory)
-    for name in ('Cargo.toml', 'Cargo.lock'):
+    for name in ('Cargo.toml', 'Cargo.lock', 'build.rs'):
         shutil.copy2(root / name, copy / name)
     for name in ('src', 'proof', 'tests'):
         shutil.copytree(root / name, copy / name, ignore=shutil.ignore_patterns('.lake', '__pycache__'))
     (copy / '.cargo').mkdir()
     shutil.copy2(root / '.cargo/config.toml', copy / '.cargo/config.toml')
-    source = copy / 'src/main.rs'
+    source = copy / 'src/cli/document.rs'
     clean = source.read_text()
     command = ['cargo', 'test', '--locked', '--test', 'cli_review']
     env = dict(os.environ, CARGO_TARGET_DIR=str(root / 'target' / 'review-controls'))

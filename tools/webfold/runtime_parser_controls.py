@@ -79,7 +79,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix="webfold-runtime-parser-controls-") as name:
             directory = Path(name)
-            for path in ("Cargo.toml", "Cargo.lock"):
+            for path in ("Cargo.toml", "Cargo.lock", "build.rs"):
                 shutil.copy2(ROOT / path, directory / path)
             for path in ("src", "proof", "tests"):
                 shutil.copytree(ROOT / path, directory / path,
