@@ -473,7 +473,9 @@ pub mod native {
         /// Per-domain politeness gates: one request inside the wait window at
         /// a time, so N concurrent tasks = `rate_limit_ms` between requests,
         /// not a burst every `rate_limit_ms` (the read-then-sleep race).
-        host_gates: std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+        host_gates: std::sync::Mutex<
+            std::collections::HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>,
+        >,
         /// Parsed robots.txt cache: domain → rules.
         robots_cache: std::sync::RwLock<std::collections::HashMap<String, RobotsRules>>,
         client: transport::http_client::Client,
