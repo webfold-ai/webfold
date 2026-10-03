@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "created": "2026-10-01",
+  "created": "2026-10-03",
   "purpose": "Exhaustive repair ledger from current review receipts. It separates source defects, scoped repairs, model/evaluation obligations, and historical or external boundaries. Prose changes do not close defects.",
   "baseline_commit": "23e727347950138aa9fefd36d6fee89689990465",
-  "current_evidence_cut": "2026-10-01; accepted_native_trace; source98; fixed original58 remains47empty/11nonempty; fresh requested-content recovery separately tracked.",
+  "current_evidence_cut": "benchmarks/review/repairs/pr6-merge-ready",
   "counts": {
     "source_findings": 117,
     "cross_cutting": 67,
     "dataset_collected_pages": 0,
     "dataset_target_pages": 1200,
-    "source_files": 753,
+    "source_files": 754,
     "unavailable_references": 12,
     "existing_obligation_ids": 184
   },
@@ -23,13 +23,13 @@
   "source_files": [
     {
       "path": ".cargo/config.toml",
-      "bytes": 119,
-      "sha256": "69783d76b3b7353ee4bab7511762aafbe8dddb5f05ceedec8ed07db33ca7670a"
+      "bytes": 216,
+      "sha256": "c4e1c2db1bfa9c749b0337e797631dd36db1cf9e055f17c047bb9d5d2669d8ed"
     },
     {
       "path": ".github/workflows/ci.yml",
-      "bytes": 2952,
-      "sha256": "86ddcb884c7186c102f0157a1b0aae0cd8d08f97c636e62480d8e73415757994"
+      "bytes": 5270,
+      "sha256": "18fe90b8d6d656315fd87c2276c272539b6148ce917eb510fdf997090e779fa6"
     },
     {
       "path": ".gitignore",
@@ -38,8 +38,8 @@
     },
     {
       "path": ".gitlab-ci.yml",
-      "bytes": 3675,
-      "sha256": "e51b7e1abcd18ccc210a835da15998de150482a3136549db47198514a0ce63e5"
+      "bytes": 5792,
+      "sha256": "c89d224ffb7e070fb29b33d21c763d8d720f08602997ced2b0451781a5bb033b"
     },
     {
       "path": "AGENTS.md",
@@ -53,18 +53,18 @@
     },
     {
       "path": "Cargo.lock",
-      "bytes": 35995,
-      "sha256": "031479bd11fa9761a79bf86d214c9887a75c860ded327f61f9b0e2a1180397f8"
+      "bytes": 93367,
+      "sha256": "875f870c3e6ba4e3873440cb3e95ab06440ead8f7f928b583adb7bd1b3fab3b2"
     },
     {
       "path": "Cargo.toml",
-      "bytes": 7838,
-      "sha256": "9f02080923f50daf042754e8b1f02fb6123ca13149401d946cd6d0e034bb3b29"
+      "bytes": 11654,
+      "sha256": "050864f65cbbf13626bbfb49f91250eaf6d4966f3890eb57e9cc315399575087"
     },
     {
       "path": "README.md",
-      "bytes": 10559,
-      "sha256": "c2405b23013e187edad3f9a734aac405c18665592e06a065b24364dc552d8294"
+      "bytes": 13155,
+      "sha256": "6060a0cadd1221b3133072b9c04d4a8ce08f982ce9f62fd7ba52ff79eea55c3b"
     },
     {
       "path": "SECURITY.md",
@@ -3048,13 +3048,13 @@
     },
     {
       "path": "docs/REPAIR-LEDGER.md",
-      "bytes": 86268,
-      "sha256": "12011baf626f7e94b00553da8596bce3cfb22ec4cb2fe93e8c3a42ed97f96f5e"
+      "bytes": 86777,
+      "sha256": "74e1e8d3d9b99d64f0d33b23fb39d23d3579cdc65f509780d6052a074f8ffbe4"
     },
     {
       "path": "docs/VERIFIED-RECOVERY-ENGINE.md",
-      "bytes": 31388,
-      "sha256": "e34da0456586883fd8b45868e161336b55329c0016020147c72cadb8a11fa749"
+      "bytes": 40411,
+      "sha256": "a8b51609285319a10486d2af9dc11d0850087499e1913c9be12ac170e9e82de2"
     },
     {
       "path": "exempt.txt",
@@ -3073,23 +3073,23 @@
     },
     {
       "path": "proof/AcquisitionAudit.lean",
-      "bytes": 2138,
-      "sha256": "c25a57d031e1b9b56e91bf1fff9841a740a3c532e26dc50e4aa5f805e1d896e3"
+      "bytes": 3186,
+      "sha256": "f732cafdcb45ad036098b09a5f0dc421560688dad62fe5828673ba3b55f5de1d"
     },
     {
       "path": "proof/AcquisitionMath.lean",
-      "bytes": 3193,
-      "sha256": "ec3d6c96ee801dd88c2d8cede61478c114f02779654ec73607310d9198091799"
+      "bytes": 3195,
+      "sha256": "4d5e8f507df0518c56ff4c9cee2297d6e1e3c9c4c656816662d522714bee9c3d"
     },
     {
       "path": "proof/AcquisitionProofs.lean",
-      "bytes": 10267,
-      "sha256": "289258a663d7044fc95381ac4c3c1e42b4d18b9b28cd3b79de6660c43db657ab"
+      "bytes": 22308,
+      "sha256": "320626fe259d210c7fa8bb912ec96b2feac0097084264d6cb052ae75aed00a80"
     },
     {
       "path": "proof/README.md",
-      "bytes": 11251,
-      "sha256": "4d5b906bb0dda83ee65bf42412203c89279b67b126dcdb3746d49b1957d6fa36"
+      "bytes": 11283,
+      "sha256": "a52c575384e19c23db52d16e6b78870b3ca90178b9f6dfeab790df223c4f19bd"
     },
     {
       "path": "proof/audit.py",
@@ -3098,13 +3098,13 @@
     },
     {
       "path": "proof/controls.py",
-      "bytes": 11351,
-      "sha256": "0b92f37f99076fd0ac4a009249bd4ec46671d03d155c38dbb59c0acb0c3b460d"
+      "bytes": 11414,
+      "sha256": "0a5608c29c9b4255cfa5c4de3da954415e9c283400709675aa46b0154a3b2ca4"
     },
     {
       "path": "proof/extract_acquisition.rs",
-      "bytes": 445,
-      "sha256": "c6e84f0af6aafe035f88ec5049d6f71d15f5a379147d30d4e551fc6689b341b8"
+      "bytes": 5218,
+      "sha256": "85223b493935487924f4302883198559927144dee74c7e7cd7be3055c3c92fc4"
     },
     {
       "path": "proof/extract_algebra.rs",
@@ -3113,13 +3113,13 @@
     },
     {
       "path": "proof/lakefile.lean",
-      "bytes": 359,
-      "sha256": "382d87b2a8b5b9866d8d8447c8dccbf20f2bcdf792ddb36f020401a8f51b3e40"
+      "bytes": 579,
+      "sha256": "1ca2cc0e53ba1bad35b5df1548f23900e4c4fa02195252c95b0c9b8ef3c71196"
     },
     {
       "path": "proof/regen_acquisition.sh",
-      "bytes": 7484,
-      "sha256": "6fc115bfa32bbee0b1c855d6a5b6c5c6e55037cf8bb1b1887493e92df99b5784"
+      "bytes": 8955,
+      "sha256": "f519de59132470ab8e34c7d9927a1525f6560b9f95b421afe71cccddc14a308a"
     },
     {
       "path": "src/a11y.rs",
@@ -3128,18 +3128,18 @@
     },
     {
       "path": "src/acquisition/browser.rs",
-      "bytes": 49079,
-      "sha256": "6fe54ef2347963ac59808d70f55e554fb06b1b3553ac653601ed36cd8521e300"
+      "bytes": 51218,
+      "sha256": "d919bb83e9054e905fd9384d8f65b9d947c8e71171723603a8a0dac08381d734"
     },
     {
       "path": "src/acquisition/cli.rs",
-      "bytes": 5294,
-      "sha256": "58b310dbf02b81e47a608a6720894ae7184b0e233d285430b6d0996c13c84580"
+      "bytes": 6371,
+      "sha256": "feb3588ab8fbbcdee999a2b8f20e00aa03249e1ab015ec87ea3cc70439aa6912"
     },
     {
       "path": "src/acquisition/coordinator.rs",
-      "bytes": 1195,
-      "sha256": "ac5434659421d24c30ff5f5ce750e30575fe4a583d961acb526cb046cc5f50e9"
+      "bytes": 16498,
+      "sha256": "b5d4812f6cb81ee8c3ee0b8816c40300c185e08e730545364a838bf26ea08e8b"
     },
     {
       "path": "src/acquisition/core.rs",
@@ -3163,13 +3163,13 @@
     },
     {
       "path": "src/bin/flaresolverr.rs",
-      "bytes": 41014,
-      "sha256": "5da989ddbec8ed65d670f31c03df04edcb10fdf440e72834c17e9723dd0ac38f"
+      "bytes": 45712,
+      "sha256": "9a26ab5332df33c3f2442e86353c57036bd2b9faab0f8a266067d93701bebacc"
     },
     {
       "path": "src/bin/webfold_mcp.rs",
-      "bytes": 109011,
-      "sha256": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c"
+      "bytes": 96777,
+      "sha256": "647066951cb1a6f7e8fa2bfb1a2e617485d9dbbbb58db5fe831797f9251fcfe8"
     },
     {
       "path": "src/bin/webfold_scanner.rs",
@@ -3177,7 +3177,7 @@
       "sha256": "386f482ca8e76339d2a9beda03083cfbd446c1eb30a499741607fbdf7bec8a0a"
     },
     {
-      "path": "src/brand.rs",
+      "path": "src/brand/mod.rs",
       "bytes": 14631,
       "sha256": "e90d9f3d52a8fd28462295c8b58e57b350ec475384e76e94761af8719f900097"
     },
@@ -3203,18 +3203,18 @@
     },
     {
       "path": "src/crawl_index.rs",
-      "bytes": 20079,
-      "sha256": "b481dad27a77337d6f38adc07c1aade46ad411afc3d431005e583f1889ae3a75"
+      "bytes": 23446,
+      "sha256": "ca6dacc5db78f57b203818fae544057010ef1ef9ec6a53db82718f00fadfd4ed"
     },
     {
       "path": "src/css.rs",
-      "bytes": 27991,
-      "sha256": "e482125c639d551608a1f9daa9d8d03b2505550d5caccd9dc73364c0c1ee4ecf"
+      "bytes": 30426,
+      "sha256": "7022293e1d52aa3fda723992ae19ee416c95aea13f6c76d34703c324dca539a2"
     },
     {
       "path": "src/diff.rs",
-      "bytes": 3042,
-      "sha256": "8c24d577e7b12352e263890688e6136eb412f1668cdd4501f7b2373e45432f33"
+      "bytes": 12914,
+      "sha256": "6d1a27ed6255e28ff303cb34b2b178053a0371bc77beff29900e069643005628"
     },
     {
       "path": "src/dns.rs",
@@ -3223,13 +3223,13 @@
     },
     {
       "path": "src/document.rs",
-      "bytes": 81572,
-      "sha256": "9e6f6e67e71a5d352d4901b5424b43b0892b9f9896934657b6034ec27a982a09"
+      "bytes": 6589,
+      "sha256": "6cd49cdc8483027c9192142966c0e3fa7a68d57cdff56c14d80025e6da3ca9ee"
     },
     {
       "path": "src/document/cache.rs",
-      "bytes": 4487,
-      "sha256": "63fdf4c9d409513bb926a20a8204f8b534abfeb0d2bdd5c2facbaa03f5838c8b"
+      "bytes": 3926,
+      "sha256": "f5dbecbeba0738efffcadd9c6ea15ef39046d1eaede666038d9c8b66e53c71e4"
     },
     {
       "path": "src/document/table.rs",
@@ -3243,8 +3243,8 @@
     },
     {
       "path": "src/engine.rs",
-      "bytes": 104536,
-      "sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe"
+      "bytes": 91118,
+      "sha256": "dff5e388157a263e9065ab629af239411e341cc44607d454a91704df1c531a0b"
     },
     {
       "path": "src/extract.rs",
@@ -3253,8 +3253,8 @@
     },
     {
       "path": "src/fetch.rs",
-      "bytes": 20152,
-      "sha256": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e"
+      "bytes": 66848,
+      "sha256": "864b45037053c5651a46453c27b489d6bdd56b86e70ec421f4dd67d170712a49"
     },
     {
       "path": "src/fold.rs",
@@ -3268,8 +3268,8 @@
     },
     {
       "path": "src/html_extract.rs",
-      "bytes": 51427,
-      "sha256": "7db0f23d25a7b717fadca8ff2b87558dbedf8d356db3f6d9049e371224646ee4"
+      "bytes": 52817,
+      "sha256": "00a2f510a459eda55ffc9c3efb441c7d6fc980284a8987301087dd6d89766c69"
     },
     {
       "path": "src/html_extract/booking.rs",
@@ -3283,8 +3283,8 @@
     },
     {
       "path": "src/html_extract/content.rs",
-      "bytes": 20365,
-      "sha256": "0d149f99bba2074da04691d8427da2d2fa96c9239e97534402de4ec9c33f43e5"
+      "bytes": 23764,
+      "sha256": "6bf9a1737b0f3ee19992d648903bff61b5dc9b73372b200d52001a04dc441a8b"
     },
     {
       "path": "src/html_extract/next_data_fallback.rs",
@@ -3313,8 +3313,8 @@
     },
     {
       "path": "src/html_extract/url.rs",
-      "bytes": 11267,
-      "sha256": "5f0b0a013e6987c89043420c1961f5d788c42817329749fcce35103bb5aec592"
+      "bytes": 13151,
+      "sha256": "bf981dc8fce20329ea7e63c828ecc89460909c0e886e22b4edc8000e7ef3af1b"
     },
     {
       "path": "src/html_extract/video.rs",
@@ -3383,13 +3383,13 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 36706,
-      "sha256": "a5e0a0c9bb782cc7e1ffa58a77d22aba8cfdebd9ff6a6d288f8a2e6f6e54c91f"
+      "bytes": 38460,
+      "sha256": "5a73b3ccf7f1aa7599e076f4336e72eb482e3b102ca39919a6622bbe09b37a82"
     },
     {
       "path": "src/lift.rs",
-      "bytes": 66796,
-      "sha256": "9f16364ce998389130f270e7e7b352133e96dd08cc54ae5b37de6cd7808cda77"
+      "bytes": 69051,
+      "sha256": "825ca3a7bfb4038828ac988900d0d8fd6069f4b037eaca1665fa998fb715446b"
     },
     {
       "path": "src/llm.rs",
@@ -3398,16 +3398,16 @@
     },
     {
       "path": "src/main.rs",
-      "bytes": 61380,
-      "sha256": "819284fed64efc9eaaa5c168965135c5f956e888588c43a11ae21eb3aea6a6d9"
+      "bytes": 65953,
+      "sha256": "8d540959e95c186b993f99b1aa337c673226e62ecbf6e764e7918e51f5e3e6f0"
     },
     {
       "path": "src/mcp.rs",
-      "bytes": 104429,
-      "sha256": "5fb30459e4eb7efd29ddf6e1bd5a751e62a0a29b251d427b9698bf89e1a1458e"
+      "bytes": 105728,
+      "sha256": "783d567d8d907a797a3b630320c6cd0984bfa3b1f85dfe66f33b4444e894c89b"
     },
     {
-      "path": "src/metrics.rs",
+      "path": "src/metrics/mod.rs",
       "bytes": 12843,
       "sha256": "976d4b547e4d35cea1445606416dab3d392fba628a7c4382f56c833c8c3ec3eb"
     },
@@ -3428,8 +3428,8 @@
     },
     {
       "path": "src/proxy.rs",
-      "bytes": 17526,
-      "sha256": "733d8666b539c2f732417dc28b62cbf9f9794f3f75d0ca09320c9fcd4a86ab7c"
+      "bytes": 59708,
+      "sha256": "a6c48c1c4d18fb25fd03ef22ed33ce7ce3f836bbe879b07556f2f5eef317fecc"
     },
     {
       "path": "src/record.rs",
@@ -3498,8 +3498,8 @@
     },
     {
       "path": "src/sitemap.rs",
-      "bytes": 11605,
-      "sha256": "5e8596396c1bb98b93edd2a75655c776dede428eea8bd7e86f271e00b9d119dc"
+      "bytes": 14221,
+      "sha256": "1ef2a8cc97e00514dc20748f1fa9d4fe5d5dbddb0ebfeb5ecb36d80c80fa4824"
     },
     {
       "path": "src/social.rs",
@@ -3518,8 +3518,8 @@
     },
     {
       "path": "src/streaming_crawl.rs",
-      "bytes": 15475,
-      "sha256": "377f328ee6ae7f933c782103a89a01a180db7f56b5b777372d478bbf40060e4f"
+      "bytes": 46291,
+      "sha256": "7773a9d001f0b3b5f9a3b9e3598e7d7d1ff8c131007d0a7092cedbc2a1c7889f"
     },
     {
       "path": "src/substrate.rs",
@@ -3533,8 +3533,8 @@
     },
     {
       "path": "src/syscall.rs",
-      "bytes": 27922,
-      "sha256": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2"
+      "bytes": 36584,
+      "sha256": "c73cf97ad1f60d5a26179e5432c95e3da696c0ad8323649f11c4e110432a3e4f"
     },
     {
       "path": "src/tech_stack.rs",
@@ -3542,7 +3542,7 @@
       "sha256": "35158d54767ace88570821db8c711b9b18137b482aa241d8d138f0e6e798e576"
     },
     {
-      "path": "src/tells.rs",
+      "path": "src/tells/mod.rs",
       "bytes": 20120,
       "sha256": "4df94136a07f36bdba125acf0891a5a00595d57ff9e45eb6a262159af5d9db42"
     },
@@ -3553,13 +3553,13 @@
     },
     {
       "path": "src/wasm.rs",
-      "bytes": 82125,
-      "sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22"
+      "bytes": 74506,
+      "sha256": "eaf17918052c2e9ff6716529aa2d8a854b12210138b5bb6f81a674f857d43513"
     },
     {
       "path": "src/watch.rs",
-      "bytes": 9532,
-      "sha256": "5889f9b41a42c6caabf895c32f5e5dffbfce1fad091075ae50554d18f033a6bb"
+      "bytes": 9561,
+      "sha256": "590c65842458754f8bca8fa5cd50f7bf81d92d57461f17a0c57bb8a2390519c1"
     },
     {
       "path": "src/whois.rs",
@@ -3568,8 +3568,8 @@
     },
     {
       "path": "src/workflow.rs",
-      "bytes": 19583,
-      "sha256": "d83367ca7e13ba30264e6cd138f7554719fea5b0b76462cef2f0c03e5768dcfc"
+      "bytes": 19560,
+      "sha256": "077527b99ff35126c78ad81800d222799ae06003cac6eeb6f7a9a3670670a27d"
     },
     {
       "path": "tests/acquisition_core_review.rs",
@@ -3583,13 +3583,13 @@
     },
     {
       "path": "tests/browser_acquisition_review.rs",
-      "bytes": 47901,
-      "sha256": "991bbcf607963a0cd44abce51f5b5d4af5ad6907a12e22bd56e85350585943c5"
+      "bytes": 50440,
+      "sha256": "d4441616d1e3b227ae4521263b2bf3e0019c6e4a8201b33332ca47dd3f29bef9"
     },
     {
       "path": "tests/cli_acquisition_review.rs",
-      "bytes": 15506,
-      "sha256": "900bb47995b256f013b0ba81d1694822ad97dd891788f32210e94ba235db6c7d"
+      "bytes": 17478,
+      "sha256": "1b68f483a1ade08beef0ec7f5ba4c5c4bbdb6d29c9dd037a86f093670449d330"
     },
     {
       "path": "tests/cli_review.rs",
@@ -3618,8 +3618,8 @@
     },
     {
       "path": "tests/fetch_metadata_review.rs",
-      "bytes": 8945,
-      "sha256": "2ca0784f2751b260847c109c954decb64cfafc03d70fed7ac6a60ffd444f6e8f"
+      "bytes": 10818,
+      "sha256": "59b1f20e690a6f4d88ebecd44da86d91bdb46cc4887fc5532aacfd62ed15471a"
     },
     {
       "path": "tests/form_content_policy_review.rs",
@@ -3628,8 +3628,8 @@
     },
     {
       "path": "tests/headless_response_review.rs",
-      "bytes": 3822,
-      "sha256": "28411aac819288e03459d773e51ba2a1932f4a36206c348ad5ccb071c1987a88"
+      "bytes": 5026,
+      "sha256": "ea7fa77b31cfe43046b7b9da6263dff5e4a3bf320fecb8113632eceecf94a414"
     },
     {
       "path": "tests/hydration_scope_review.rs",
@@ -3643,8 +3643,8 @@
     },
     {
       "path": "tests/native_response_review.rs",
-      "bytes": 2713,
-      "sha256": "9065f0e08f972d5ac63c105f8289be9f74228a8568bbdc88b0cbdb3eeadbc143"
+      "bytes": 3246,
+      "sha256": "29b40f2cf7f55ca90651c1bf9e4f909ba28429432a1a0fc6b688ab92d19326aa"
     },
     {
       "path": "tests/native_trace_review.rs",
@@ -3673,13 +3673,13 @@
     },
     {
       "path": "tools/corpus_review/Cargo.lock",
-      "bytes": 50013,
-      "sha256": "8a899e4d9b59734643934d4ffe5d336ca38061d9300c6df93f455c16f6f046c8"
+      "bytes": 97468,
+      "sha256": "88a89f710e4100a0065cb290ec23500eef60f1bfb6df4872ce9c4f25a83112fd"
     },
     {
       "path": "tools/corpus_review/Cargo.toml",
-      "bytes": 705,
-      "sha256": "99e27b1dc2d90c3cf92241e8b84494f1ff29327f8c233eb79c717237de5a865b"
+      "bytes": 822,
+      "sha256": "821012d8969595818d1f6022741a5ae570ea0133ef120fd410c6d307bfcf2b8e"
     },
     {
       "path": "tools/corpus_review/adapter_policy_controls.py",
@@ -3688,8 +3688,8 @@
     },
     {
       "path": "tools/corpus_review/capture.py",
-      "bytes": 48345,
-      "sha256": "e66e1f3c3df87fa5b9efbede4d31d2e390475a5f777b3502b80580dad469bdc5"
+      "bytes": 48417,
+      "sha256": "e41695f513c4ce9047ea6fdf41ced1122ada95c52d02ce5dbd0e00178c1a1832"
     },
     {
       "path": "tools/corpus_review/check_empty_cases.py",
@@ -3708,8 +3708,8 @@
     },
     {
       "path": "tools/corpus_review/check_review.py",
-      "bytes": 20405,
-      "sha256": "fe9e0337c2bafface17ec4d8ad3c3c12e3af18278712fb4b62a5ac3ed76f6bd9"
+      "bytes": 24468,
+      "sha256": "9daee6adf15d416d5c3145010177ce5617ef3b931a3d483075470ffff833d822"
     },
     {
       "path": "tools/corpus_review/main.rs",
@@ -3718,13 +3718,13 @@
     },
     {
       "path": "tools/corpus_review/replay_repairs.py",
-      "bytes": 11013,
-      "sha256": "88cf2cc4651ce9a7567e17a5f9daea040a6d17d6d88429c53eb6b89cdce29a63"
+      "bytes": 11610,
+      "sha256": "21a78a2d7dfb4051831c1258cd1073fea137a62a63e5b7ae94e8083d134780ec"
     },
     {
       "path": "tools/webfold/acquisition_controls.py",
-      "bytes": 14927,
-      "sha256": "bbe2fe16e598c1c305028b8faf58626d68b32bba8dca2ce2f7d1f25470be023a"
+      "bytes": 15003,
+      "sha256": "810b08f09a2b317e45474b419594bd014690ac3125cea8fb8309590a6152171d"
     },
     {
       "path": "tools/webfold/browser_controls.py",
@@ -3733,8 +3733,8 @@
     },
     {
       "path": "tools/webfold/check.sh",
-      "bytes": 5032,
-      "sha256": "685eaed38aca38933257d87fa7053f5ddae58401ee47dc09cd0aadbec4fe705a"
+      "bytes": 6164,
+      "sha256": "17b98fe4da84d2cd83ef203896212a4d3864ee4e4cdee5b512916e4159937cab"
     },
     {
       "path": "tools/webfold/check_dataset.py",
@@ -3748,8 +3748,8 @@
     },
     {
       "path": "tools/webfold/controls.sh",
-      "bytes": 13323,
-      "sha256": "267dd4f74c91d82720f9a4efc42f6f5b977f965a366b897182b4785a882807ea"
+      "bytes": 13755,
+      "sha256": "27be80a0309d599b78485e596df4fdbbfe1b68090d7f95343570a61c1d8f24a3"
     },
     {
       "path": "tools/webfold/empty_forms_controls.py",
@@ -3768,8 +3768,8 @@
     },
     {
       "path": "tools/webfold/parser_controls.py",
-      "bytes": 5443,
-      "sha256": "eaa0043c605f8a27e7aab1e774349bf8820a39c18ada00e7329ac42cbab22d5e"
+      "bytes": 5561,
+      "sha256": "44853be6f9bcb27fbfb18fe4585480a409dfdcb73fdc3d38c17052b731a322ec"
     },
     {
       "path": "tools/webfold/rendered_cli_controls.py",
@@ -3778,13 +3778,18 @@
     },
     {
       "path": "tools/webfold/repaired_controls.py",
-      "bytes": 26359,
-      "sha256": "e7da1222cc83ade0761927a46a5dac4517d6466323dcc3a0c215dd4b7a39648d"
+      "bytes": 29972,
+      "sha256": "d2035a6ce7dcbde35c46207d16575fdbdabb28c9487ecd5c651f32ff4de353f1"
     },
     {
       "path": "tools/webfold/review_bundle.py",
-      "bytes": 22141,
-      "sha256": "b6529c6073bac57bdc24e6f57289beecd352ba079a7e61fb775eb4b922c1501f"
+      "bytes": 26964,
+      "sha256": "33d2a671386dfa3cb34edfee865f9a5f26d0a51a22e17106237321ac37ed77c9"
+    },
+    {
+      "path": ".github/workflows/supply-chain.yml",
+      "bytes": 4716,
+      "sha256": "83773a8040fc943d09a2e797c09aaeb04eeb65709dfbf9efc12d999f6913f47d"
     }
   ],
   "status_definitions": {
@@ -3803,7 +3808,7 @@
       "id": "CORE-01",
       "category": "core",
       "priority": "P2",
-      "status": "fixed_verified",
+      "status": "recheck_required",
       "title": "Literal less-than text is consumed as a tag, losing visible content",
       "path": "src/html_extract.rs",
       "line": 511,
@@ -3816,15 +3821,16 @@
       "source_receipt_sha256": "be4380ae10c8e39f647b9d4a6ecce800c8ee657f690b529339f63dc9e75cf607",
       "source_id": "CORE-01",
       "reviewed_source_sha256": "409ca04be5620736eea061dc2c31717de55ed8bfdc56adb62f68a71a5e2ee789",
-      "current_source_sha256": "7db0f23d25a7b717fadca8ff2b87558dbedf8d356db3f6d9049e371224646ee4",
+      "current_source_sha256": "00a2f510a459eda55ffc9c3efb441c7d6fc980284a8987301087dd6d89766c69",
       "source_hash_matches": false,
-      "repair_evidence": "Historical wave4 named-behavior controls remain scoped; current wave6 controls passed with exact restoration."
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
+      "previous_status": "fixed_verified"
     },
     {
       "id": "CORE-02",
       "category": "core",
       "priority": "P2",
-      "status": "fixed_verified",
+      "status": "recheck_required",
       "title": "A self-closing slash on non-void script prevents raw-text skipping; script content appears in Markdown",
       "path": "src/html_extract.rs",
       "line": 543,
@@ -3837,15 +3843,16 @@
       "source_receipt_sha256": "be4380ae10c8e39f647b9d4a6ecce800c8ee657f690b529339f63dc9e75cf607",
       "source_id": "CORE-02",
       "reviewed_source_sha256": "409ca04be5620736eea061dc2c31717de55ed8bfdc56adb62f68a71a5e2ee789",
-      "current_source_sha256": "7db0f23d25a7b717fadca8ff2b87558dbedf8d356db3f6d9049e371224646ee4",
+      "current_source_sha256": "00a2f510a459eda55ffc9c3efb441c7d6fc980284a8987301087dd6d89766c69",
       "source_hash_matches": false,
-      "repair_evidence": "Historical wave4 named-behavior controls remain scoped; current wave6 controls passed with exact restoration."
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
+      "previous_status": "fixed_verified"
     },
     {
       "id": "CORE-03",
       "category": "core",
       "priority": "P2",
-      "status": "fixed_verified",
+      "status": "recheck_required",
       "title": "Hydration collected inside dropped navigation can re-enter content when visible output is thin",
       "path": "src/html_extract.rs",
       "line": 551,
@@ -3858,15 +3865,16 @@
       "source_receipt_sha256": "be4380ae10c8e39f647b9d4a6ecce800c8ee657f690b529339f63dc9e75cf607",
       "source_id": "CORE-03",
       "reviewed_source_sha256": "409ca04be5620736eea061dc2c31717de55ed8bfdc56adb62f68a71a5e2ee789",
-      "current_source_sha256": "7db0f23d25a7b717fadca8ff2b87558dbedf8d356db3f6d9049e371224646ee4",
+      "current_source_sha256": "00a2f510a459eda55ffc9c3efb441c7d6fc980284a8987301087dd6d89766c69",
       "source_hash_matches": false,
-      "repair_evidence": "Historical wave4 named-behavior controls remain scoped; current wave6 controls passed with exact restoration."
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
+      "previous_status": "fixed_verified"
     },
     {
       "id": "CORE-04",
       "category": "core",
       "priority": "P2",
-      "status": "fixed_verified",
+      "status": "recheck_required",
       "title": "JSON-LD description and articleBody inherit the headline prefix and become headings",
       "path": "src/html_extract.rs",
       "line": 217,
@@ -3879,15 +3887,16 @@
       "source_receipt_sha256": "be4380ae10c8e39f647b9d4a6ecce800c8ee657f690b529339f63dc9e75cf607",
       "source_id": "CORE-04",
       "reviewed_source_sha256": "409ca04be5620736eea061dc2c31717de55ed8bfdc56adb62f68a71a5e2ee789",
-      "current_source_sha256": "7db0f23d25a7b717fadca8ff2b87558dbedf8d356db3f6d9049e371224646ee4",
+      "current_source_sha256": "00a2f510a459eda55ffc9c3efb441c7d6fc980284a8987301087dd6d89766c69",
       "source_hash_matches": false,
-      "repair_evidence": "Historical wave4 named-behavior controls remain scoped; current wave6 controls passed with exact restoration."
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
+      "previous_status": "fixed_verified"
     },
     {
       "id": "CORE-05",
       "category": "core",
       "priority": "P2",
-      "status": "fixed_verified",
+      "status": "recheck_required",
       "title": "Whole-figure filtering drops semantic captions and figure content. This is current filtering policy, not an untested parser hypothesis",
       "path": "src/html_extract.rs",
       "line": 99,
@@ -3900,9 +3909,10 @@
       "source_receipt_sha256": "be4380ae10c8e39f647b9d4a6ecce800c8ee657f690b529339f63dc9e75cf607",
       "source_id": "CORE-05",
       "reviewed_source_sha256": "409ca04be5620736eea061dc2c31717de55ed8bfdc56adb62f68a71a5e2ee789",
-      "current_source_sha256": "7db0f23d25a7b717fadca8ff2b87558dbedf8d356db3f6d9049e371224646ee4",
+      "current_source_sha256": "00a2f510a459eda55ffc9c3efb441c7d6fc980284a8987301087dd6d89766c69",
       "source_hash_matches": false,
-      "repair_evidence": "Historical wave4 named-behavior controls remain scoped; current wave6 controls passed with exact restoration."
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
+      "previous_status": "fixed_verified"
     },
     {
       "id": "CORE-06",
@@ -3921,9 +3931,10 @@
       "source_receipt_sha256": "be4380ae10c8e39f647b9d4a6ecce800c8ee657f690b529339f63dc9e75cf607",
       "source_id": "CORE-06",
       "reviewed_source_sha256": "409ca04be5620736eea061dc2c31717de55ed8bfdc56adb62f68a71a5e2ee789",
-      "current_source_sha256": "7db0f23d25a7b717fadca8ff2b87558dbedf8d356db3f6d9049e371224646ee4",
+      "current_source_sha256": "00a2f510a459eda55ffc9c3efb441c7d6fc980284a8987301087dd6d89766c69",
       "source_hash_matches": false,
-      "repair_evidence": "The source changed, but the replacement corpus does not independently cover Markdown punctuation escaping. A current literal-preservation contract and negative control are still required."
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
+      "previous_status": "recheck_required"
     },
     {
       "id": "CORE-07",
@@ -4055,7 +4066,7 @@
       "id": "CORE-13",
       "category": "core",
       "priority": "P2",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "Descendant matching selects the nearest matching ancestor without backtracking through later combinators, causing valid selectors to fail",
       "path": "src/css.rs",
       "line": 235,
@@ -4068,15 +4079,16 @@
       "source_receipt_sha256": "be4380ae10c8e39f647b9d4a6ecce800c8ee657f690b529339f63dc9e75cf607",
       "source_id": "CORE-13",
       "reviewed_source_sha256": "e482125c639d551608a1f9daa9d8d03b2505550d5caccd9dc73364c0c1ee4ecf",
-      "current_source_sha256": "e482125c639d551608a1f9daa9d8d03b2505550d5caccd9dc73364c0c1ee4ecf",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "7022293e1d52aa3fda723992ae19ee416c95aea13f6c76d34703c324dca539a2",
+      "source_hash_matches": false,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
+      "previous_status": "open_current"
     },
     {
       "id": "CORE-14",
       "category": "core",
       "priority": "P2",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "Repeated ID selectors overwrite the previous ID requirement instead of requiring both",
       "path": "src/css.rs",
       "line": 196,
@@ -4089,9 +4101,10 @@
       "source_receipt_sha256": "be4380ae10c8e39f647b9d4a6ecce800c8ee657f690b529339f63dc9e75cf607",
       "source_id": "CORE-14",
       "reviewed_source_sha256": "e482125c639d551608a1f9daa9d8d03b2505550d5caccd9dc73364c0c1ee4ecf",
-      "current_source_sha256": "e482125c639d551608a1f9daa9d8d03b2505550d5caccd9dc73364c0c1ee4ecf",
-      "source_hash_matches": true,
-      "repair_evidence": null
+      "current_source_sha256": "7022293e1d52aa3fda723992ae19ee416c95aea13f6c76d34703c324dca539a2",
+      "source_hash_matches": false,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
+      "previous_status": "open_current"
     },
     {
       "id": "CORE-15",
@@ -4463,7 +4476,7 @@
       "line": 473,
       "caller": "No active caller: detached CSS parser",
       "impact": "An unterminated body can slice before the final byte of a multibyte character. Detached colour parsing also slices arbitrary six-byte strings at fixed byte offsets.",
-      "counterexample": "parse_stylesheet(\"p{color:é\") reaches a non-character boundary; inspect parse_color for a six-byte non-ASCII hex-shaped input.",
+      "counterexample": "parse_stylesheet(\"p{color:\u00e9\") reaches a non-character boundary; inspect parse_color for a six-byte non-ASCII hex-shaped input.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
       "evidence_grade": "static: detached code, not executed",
       "source_receipt": "benchmarks/review/core-audit.json",
@@ -4562,7 +4575,7 @@
       "id": "RT-01",
       "category": "runtime",
       "priority": "P1",
-      "status": "fixed_verified",
+      "status": "recheck_required",
       "title": "Unterminated array causes non-progress allocation loop",
       "path": "src/lift.rs",
       "line": 1069,
@@ -4575,22 +4588,23 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-01",
       "reviewed_source_sha256": "9f16364ce998389130f270e7e7b352133e96dd08cc54ae5b37de6cd7808cda77",
-      "current_source_sha256": "483a12e9fab7365e94a653a354275e23f5d22c7628b5b80424c0bf77fad8f5f4",
+      "current_source_sha256": "825ca3a7bfb4038828ac988900d0d8fd6069f4b037eaca1665fa998fb715446b",
       "source_hash_matches": false,
-      "repair_evidence": "4 focused integration tests pass; finite syntax-error-acceptance mutant fails assertion with exit101; restored source returns exit0. Existing lift and engine unit tests remain green.",
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "9f16364ce998389130f270e7e7b352133e96dd08cc54ae5b37de6cd7808cda77",
         "current_digest": "483a12e9fab7365e94a653a354275e23f5d22c7628b5b80424c0bf77fad8f5f4",
         "move": "The file moved twice after the recorded digest: 8d04af82 (operator repair) and 0293f781 (conditional and assignment refusals). The construct this row cites at :1069 is outside both changed regions.",
         "disposition": "The row stays fixed_verified; not re-run in this review.",
         "boundary": "No gate was re-executed for this row; the digest refresh is bookkeeping for the moves."
-      }
+      },
+      "previous_status": "fixed_verified"
     },
     {
       "id": "RT-02",
       "category": "runtime",
       "priority": "P1",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "Origin changes retain prior origin state",
       "path": "src/engine.rs",
       "line": 133,
@@ -4603,9 +4617,9 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-02",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "current_source_sha256": "dff5e388157a263e9065ab629af239411e341cc44607d454a91704df1c531a0b",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
         "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
@@ -4614,13 +4628,14 @@
         "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
         "not_run": "No cargo and no two-origin fixture. The row's closure gate (isolation assertions plus a mutant disabling partition/reset) needs an execution this pass did not perform.",
         "boundary": "Covers the goto_async navigation path in src/engine.rs. Does not cover set_page_html (:514), the history/location dispatch (:1156, :1233), the headless/CDP navigation paths, or the cross-origin contact rules in src/syscall.rs::probe."
-      }
+      },
+      "previous_status": "open_current"
     },
     {
       "id": "RT-03",
       "category": "runtime",
       "priority": "P1",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "WASM execution lacks fuel and recursion limits",
       "path": "src/wasm.rs",
       "line": 905,
@@ -4633,9 +4648,9 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-03",
       "reviewed_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "current_source_sha256": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+      "current_source_sha256": "eaf17918052c2e9ff6716529aa2d8a854b12210138b5bb6f81a674f857d43513",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
         "current_digest": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
@@ -4644,13 +4659,14 @@
         "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
         "not_run": "No cargo run. The row's closure gate (finite fuel/depth checks with an explicit error) is unimplemented, so the recorded `static_source_and_bounded_diagnostic` is restated here as a source read.",
         "boundary": "Covers the interpreter loop and the registry lock in the call path. Does not cover the engine's own wasm_sandbox timeout behaviour or host-import callbacks."
-      }
+      },
+      "previous_status": "open_current"
     },
     {
       "id": "RT-04",
       "category": "runtime",
       "priority": "P1",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "WASM ignores declared memory limits",
       "path": "src/wasm.rs",
       "line": 1093,
@@ -4663,9 +4679,9 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-04",
       "reviewed_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "current_source_sha256": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+      "current_source_sha256": "eaf17918052c2e9ff6716529aa2d8a854b12210138b5bb6f81a674f857d43513",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
         "current_digest": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
@@ -4675,13 +4691,14 @@
         "residual": "Closing the row still needs a host cap on table_min and on the declared local count with a finite mutant that removes it, as the row's own closure gate requires.",
         "not_run": "The five named tests were read, not run. The commit body b24efa1c records `cargo test --locked --lib 346 passed` in a scratch copy with two other files reverted and check.sh dead at step 0; that receipt was read but it does not cover this residual and it is not attributed to this worktree's digests.",
         "boundary": "Covers memory min/max/grow in Instance::instantiate and Exec::run. Does not cover table sizing, declared locals, host imports, or the module parser's own limits."
-      }
+      },
+      "previous_status": "open_current"
     },
     {
       "id": "RT-05",
       "category": "runtime",
       "priority": "P1",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "WASM handles are process-global and origin-unbound",
       "path": "src/syscall.rs",
       "line": 416,
@@ -4694,7 +4711,7 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-05",
       "reviewed_source_sha256": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
-      "current_source_sha256": "a34d4adb6a6fdf60a4f22d91540238069cf841aca2f76416a4dcc76374dd6ad9",
+      "current_source_sha256": "c73cf97ad1f60d5a26179e5432c95e3da696c0ad8323649f11c4e110432a3e4f",
       "source_hash_matches": false,
       "repair_evidence": null,
       "re_review": {
@@ -4777,8 +4794,8 @@
       "path": "src/layout.rs",
       "line": 297,
       "caller": "CDP screenshot -> resolve_style -> parse_color -> parse_hex_color; render_str -> Pixel::from_css",
-      "impact": "Hex parsers choose byte slicing from UTF-8 length and can panic before returning None. #éa takes 3-byte path then slices inside é.",
-      "counterexample": "<div style=\"color:#éa\">x</div>; render_str(...,\"#éa\")",
+      "impact": "Hex parsers choose byte slicing from UTF-8 length and can panic before returning None. #\u00e9a takes 3-byte path then slices inside \u00e9.",
+      "counterexample": "<div style=\"color:#\u00e9a\">x</div>; render_str(...,\"#\u00e9a\")",
       "closure_gate": "Malformed colour handling must return None/error without panic; shared invalid UTF-8-boundary fixture and finite validator mutant fails.",
       "evidence_grade": "tested_current_source_render_branch_static_layout_branch",
       "source_receipt": "benchmarks/review/runtime-audit.json",
@@ -4832,7 +4849,7 @@
       "id": "RT-10",
       "category": "runtime",
       "priority": "P2",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "Completed if/else retains control frame",
       "path": "src/wasm.rs",
       "line": 959,
@@ -4845,9 +4862,9 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-10",
       "reviewed_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "current_source_sha256": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+      "current_source_sha256": "eaf17918052c2e9ff6716529aa2d8a854b12210138b5bb6f81a674f857d43513",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
         "current_digest": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
@@ -4856,13 +4873,14 @@
         "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
         "not_run": "No cargo run; the recorded tests were not re-executed against this digest.",
         "boundary": "Covers the else arm's control-frame handling. Does not cover the loop re-entry truncate at :1171, br_table target selection at :989, or the function-level end at :963."
-      }
+      },
+      "previous_status": "open_current"
     },
     {
       "id": "RT-11",
       "category": "runtime",
       "priority": "P2",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "Float-to-integer conversions do not trap",
       "path": "src/wasm.rs",
       "line": 1761,
@@ -4875,9 +4893,9 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-11",
       "reviewed_source_sha256": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "current_source_sha256": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
+      "current_source_sha256": "eaf17918052c2e9ff6716529aa2d8a854b12210138b5bb6f81a674f857d43513",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
         "current_digest": "ba833cc0938e62fe85125a3d12b166d17642692b2da4768ac2d4c572786332a1",
@@ -4886,13 +4904,14 @@
         "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
         "not_run": "No cargo run; the recorded truncation test was not re-executed against this digest.",
         "boundary": "Covers the trunc conversions and the f32/f64 min/max NaN arms at :1745-1754. Does not cover the other saturating casts (i32.wrap_i64 at :1757) or host-import float handling."
-      }
+      },
+      "previous_status": "open_current"
     },
     {
       "id": "RT-12",
       "category": "runtime",
       "priority": "P2",
-      "status": "fixed_verified",
+      "status": "recheck_required",
       "title": "Supported operators silently change JS semantics",
       "path": "src/lift.rs",
       "line": 1480,
@@ -4905,38 +4924,39 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-12",
       "reviewed_source_sha256": "9f16364ce998389130f270e7e7b352133e96dd08cc54ae5b37de6cd7808cda77",
-      "current_source_sha256": "483a12e9fab7365e94a653a354275e23f5d22c7628b5b80424c0bf77fad8f5f4",
+      "current_source_sha256": "825ca3a7bfb4038828ac988900d0d8fd6069f4b037eaca1665fa998fb715446b",
       "source_hash_matches": false,
-      "repair_evidence": "Commit 8d04af82 (src/lift.rs only) bound Token::Percent in the multiplicative table at src/lift.rs:935 and refused every operator outside Add Sub Mul Div Eq EqStrict Lt Gt at src/lift.rs:1487, with a > b lifting as b < a. Its named control is the unbound-Percent mutant, red on the pre-fix code. The commit ships no durable mutant receipt; the mutant evidence is the commit message.",
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "62d59c413d79eaab8ca1439afce21182c67eefbb8ae666eb9112e091537f5dbb",
         "current_digest": "483a12e9fab7365e94a653a354275e23f5d22c7628b5b80424c0bf77fad8f5f4",
         "move": "0293f781 (src/lift.rs only) refused the JsExpr::Ternary arm at :1628 and both local-assignment arms at :1354 and :1574; the file moved 62d59c41 to 483a12e9. The operator refusal this row closed first is unchanged in the same region.",
         "disposition": "Closed: all three clauses of the impact are refused with diagnostics naming the construct, and the two new clauses are pinned by tests.",
-        "control": "Both mutants are exact reverts of one clause: the conditional mutant reddens only r12_conditional (false ? 1 : 2 lifted as Num(1) before the fix), the assignment mutant only r12_local_assignment (let x = 1; x = 2; lifted to a DomSet string that writes no local — the route the earlier recheck missed), each green on the other clause; the base digest is restored after each.",
+        "control": "Both mutants are exact reverts of one clause: the conditional mutant reddens only r12_conditional (false ? 1 : 2 lifted as Num(1) before the fix), the assignment mutant only r12_local_assignment (let x = 1; x = 2; lifted to a DomSet string that writes no local \u2014 the route the earlier recheck missed), each green on the other clause; the base digest is restored after each.",
         "boundary": "Refusal only: a faithful conditional needs a selector primitive and a faithful rebinding a primitive that writes the locals stack, both in src/substrate.rs. JsStmt::If carries the same approximation and is not a named clause of this row. Not proved."
-      }
+      },
+      "previous_status": "fixed_verified"
     },
     {
       "id": "RT-13",
       "category": "runtime",
       "priority": "P2",
-      "status": "fixed_verified",
+      "status": "recheck_required",
       "title": "JS strings corrupt UTF-8 and escapes",
       "path": "src/lift.rs",
       "line": 185,
       "caller": "Engine::evaluate -> Lexer::scan_string; DOM setters",
-      "impact": "UTF-8 bytes are each cast to char; é becomes Ã©. Unicode escape handling drops characters and numeric scanning may overflow in debug.",
-      "counterexample": "\"é\"",
-      "closure_gate": "Scoped gate cargo test --locked --lib r13 (r13_string_literals_keep_utf8_and_decode_escapes), measured in commit 8d04af82 within cargo test --locked --lib at 350 passed against 346 at HEAD; named control one-char-per-byte string decode, red on the pre-fix code and restored clean. The row's counterexample, the UTF-8 literal \"é\", is the first assertion of that test.",
+      "impact": "UTF-8 bytes are each cast to char; \u00e9 becomes \u00c3\u00a9. Unicode escape handling drops characters and numeric scanning may overflow in debug.",
+      "counterexample": "\"\u00e9\"",
+      "closure_gate": "Scoped gate cargo test --locked --lib r13 (r13_string_literals_keep_utf8_and_decode_escapes), measured in commit 8d04af82 within cargo test --locked --lib at 350 passed against 346 at HEAD; named control one-char-per-byte string decode, red on the pre-fix code and restored clean. The row's counterexample, the UTF-8 literal \"\u00e9\", is the first assertion of that test.",
       "evidence_grade": "tested: cargo test --locked --lib r13 on the current src/lift.rs digest, one-char-per-byte mutant red before the fix; numeric-literal scanning named in the impact is not covered",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-13",
       "reviewed_source_sha256": "9f16364ce998389130f270e7e7b352133e96dd08cc54ae5b37de6cd7808cda77",
-      "current_source_sha256": "483a12e9fab7365e94a653a354275e23f5d22c7628b5b80424c0bf77fad8f5f4",
+      "current_source_sha256": "825ca3a7bfb4038828ac988900d0d8fd6069f4b037eaca1665fa998fb715446b",
       "source_hash_matches": false,
-      "repair_evidence": "Commit 8d04af82 (src/lift.rs only) replaced the one-char-per-source-byte push in Lexer::scan_string with byte accumulation plus String::from_utf8_lossy (src/lift.rs:185-211) and added Lexer::scan_escape (src/lift.rs:215) decoding \\n \\t \\r \\b \\f \\v \\0, quotes, backslash, slash, line continuation, \\xHH, \\uXXXX, \\u{...} and surrogate pairs. Its named control is the one-char-per-byte mutant, red on the pre-fix code. The commit ships no durable mutant receipt; the mutant evidence is the commit message.",
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "9f16364ce998389130f270e7e7b352133e96dd08cc54ae5b37de6cd7808cda77",
         "current_digest": "483a12e9fab7365e94a653a354275e23f5d22c7628b5b80424c0bf77fad8f5f4",
@@ -4944,17 +4964,18 @@
         "move": "The recorded digest is git blob 58ceccc8 at commit 8d04af82^, the pre-fix file. The current digest is git blob 5120ab5e at commit 8d04af82: 248 insertions, 37 deletions, the string scanner among the changed regions. The worktree copy is byte-identical to 8d04af82 (git diff 8d04af82 -- src/lift.rs is empty).",
         "cited_construct_relocated": "The row cited src/lift.rs:198 for Lexer::scan_string. That function is at src/lift.rs:185 on the current source and grew from the pre-fix 164 by the new scan_escape call at 197 and the byte-accumulation comment at 207-209; scan_escape itself is the new function at 215.",
         "disposition": "claim_no_longer_reproduces; repair present on the current source; closed by faithful decoding, not by refusal",
-        "control": "The named control is the one-char-per-byte mutant recorded in commit 8d04af82: with the pre-fix decode, \"café\" lifted as \"cafÃ©\", and the mutant is red on the pre-fix code at 8d04af82^. r13_string_literals_keep_utf8_and_decode_escapes asserts the round-trip for the UTF-8 literal, \\uXXXX, a surrogate pair, \\xHH and the control escapes, a line continuation and an unknown escape. Not re-run for this re-review; see not_run.",
+        "control": "The named control is the one-char-per-byte mutant recorded in commit 8d04af82: with the pre-fix decode, \"caf\u00e9\" lifted as \"caf\u00c3\u00a9\", and the mutant is red on the pre-fix code at 8d04af82^. r13_string_literals_keep_utf8_and_decode_escapes asserts the round-trip for the UTF-8 literal, \\uXXXX, a surrogate pair, \\xHH and the control escapes, a line continuation and an unknown escape. Not re-run for this re-review; see not_run.",
         "external_evidence": "benchmarks/review/runtime-audit.json (sha256 587ba7e6) records RT-13 at grade tested_current_source_UTF8_literal against the receipt's reviewed_initial_sha256, the digest this row carried before the re-review. That receipt predates the fix and does not evidence it.",
         "not_run": "No cargo run was performed for this re-review. The 350-passed result is the gate output recorded in commit 8d04af82, measured in a scratch copy; the working tree carries unrelated in-flight moves under other writers, so a lib run here would not be attributable to this row.",
         "boundary": "Covers string literal decoding in Lexer::scan_string and scan_escape over lift_js, which is the row's counterexample. The DOM setters named in the caller are not covered. An unpaired surrogate escape lands as U+FFFD by the documented lossy conversion (src/lift.rs:207-210) rather than failing the token. The 'numeric scanning may overflow in debug' clause of the impact is not exercised by this test and is neither repaired nor refuted here."
-      }
+      },
+      "previous_status": "fixed_verified"
     },
     {
       "id": "RT-14",
       "category": "runtime",
       "priority": "P2",
-      "status": "fixed_verified",
+      "status": "recheck_required",
       "title": "Public WASM lifting remains unconditional stub",
       "path": "src/lift.rs",
       "line": 1925,
@@ -4967,9 +4988,9 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-14",
       "reviewed_source_sha256": "9f16364ce998389130f270e7e7b352133e96dd08cc54ae5b37de6cd7808cda77",
-      "current_source_sha256": "483a12e9fab7365e94a653a354275e23f5d22c7628b5b80424c0bf77fad8f5f4",
+      "current_source_sha256": "825ca3a7bfb4038828ac988900d0d8fd6069f4b037eaca1665fa998fb715446b",
       "source_hash_matches": false,
-      "repair_evidence": "Commit 8d04af82 (src/lift.rs only) changed lift_wasm from Ok(Term::I) for any input to an unconditional Err('wasm lifting is not implemented: no wasm-to-Term decoder exists') at src/lift.rs:1925-1927, and detect_and_lift propagates that refusal while still lifting JS. Its named control is the accept-all placeholder-term mutant, red on the pre-fix code. The commit ships no durable mutant receipt; the mutant evidence is the commit message.",
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "9f16364ce998389130f270e7e7b352133e96dd08cc54ae5b37de6cd7808cda77",
         "current_digest": "483a12e9fab7365e94a653a354275e23f5d22c7628b5b80424c0bf77fad8f5f4",
@@ -4982,13 +5003,14 @@
         "external_evidence": "benchmarks/review/runtime-audit.json (sha256 587ba7e6) records RT-14 at grade tested_current_source against the receipt's reviewed_initial_sha256, the digest this row carried before the re-review. That receipt predates the fix and does not evidence it.",
         "not_run": "No cargo run was performed for this re-review. The 350-passed result is the gate output recorded in commit 8d04af82, measured in a scratch copy; the working tree carries unrelated in-flight moves under other writers, so a lib run here would not be attributable to this row.",
         "boundary": "Covers the refusal of lift_wasm and its propagation through detect_and_lift. Syscall instance execution in src/wasm.rs is a different path, is unaffected, and is not covered by this row or by this gate."
-      }
+      },
+      "previous_status": "fixed_verified"
     },
     {
       "id": "RT-15",
       "category": "runtime",
       "priority": "P2",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "Inline handler extraction uses relative offset as absolute",
       "path": "src/engine.rs",
       "line": 2158,
@@ -5001,9 +5023,9 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-15",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "current_source_sha256": "dff5e388157a263e9065ab629af239411e341cc44607d454a91704df1c531a0b",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
         "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
@@ -5012,28 +5034,29 @@
         "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
         "not_run": "No cargo and no navigation/onclick fixture. The row's closure gate (a state test asserting event timing and the actual handler body, plus a finite offset mutant) needs an execution this pass did not perform.",
         "boundary": "Covers the extract_scripts handler-offset path in src/engine.rs. Does not cover event dispatch itself (src/syscall.rs), the script-body clauses of RT-17, or handlers reachable through the headless/CDP navigation paths."
-      }
+      },
+      "previous_status": "open_current"
     },
     {
       "id": "RT-16",
       "category": "runtime",
       "priority": "P2",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "Unicode lowercasing invalidates script byte offsets",
       "path": "src/engine.rs",
       "line": 2184,
       "caller": "Engine::goto_async -> extract_scripts -> find_close_tag",
       "impact": "find_close_tag computes offset in Unicode-lowercased suffix then applies it to original UTF-8; lowercase expansion/contraction can change byte count and cause incorrect slices or panic.",
-      "counterexample": "<script>KK</script> changes 3-byte uppercase Kelvin signs to one-byte k before finding close tag.",
+      "counterexample": "<script>\u212a\u212a</script> changes 3-byte uppercase Kelvin signs to one-byte k before finding close tag.",
       "closure_gate": "Raw script extraction must preserve UTF-8 boundaries and source offsets; finite lowercase-offset mutant fails.",
       "evidence_grade": "static: the recorded digest is src/engine.rs at 23e460c9; the current file is merge 5882db84 at b5e21059 and the merge diff is the three hunks above, none at find_close_tag. Reading the current source, find_close_tag at :2184-2188 computes `let lower = html[from..].to_lowercase();` at :2186 - Rust's Unicode-aware lowercase, which changes byte length (U+212A KELVIN SIGN is 3 bytes and lowercases to the 1-byte 'k', so two of them shrink the buffer by 4 bytes) - and then returns `from + p` from `lower.find(&close_tag)` at :2187, an offset computed in the lowercased buffer and applied to the original `html`. The caller slices `&html[i..end].trim()` at :2147-2148, so the row's counterexample (a script body of two U+212A before </script>) yields an `end` four bytes early, which either truncates the script or lands inside a multi-byte character and panics on the byte-boundary slice. The clause stands by reading. The counterexample was not executed and no cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-16",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "current_source_sha256": "dff5e388157a263e9065ab629af239411e341cc44607d454a91704df1c531a0b",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
         "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
@@ -5042,13 +5065,14 @@
         "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
         "not_run": "No cargo and no UTF-8 boundary fixture. The row's closure gate (raw extraction preserving UTF-8 boundaries and source offsets, plus a finite lowercase-offset mutant) needs an execution this pass did not perform.",
         "boundary": "Covers find_close_tag and the script-body slice in src/engine.rs. Does not cover the tag-name lowercasing at :2144, which is ASCII-only and therefore out of this row's scope."
-      }
+      },
+      "previous_status": "open_current"
     },
     {
       "id": "RT-17",
       "category": "runtime",
       "priority": "P2",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "Script extraction ignores type, src and errors",
       "path": "src/engine.rs",
       "line": 2145,
@@ -5061,9 +5085,9 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-17",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "current_source_sha256": "dff5e388157a263e9065ab629af239411e341cc44607d454a91704df1c531a0b",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
         "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
@@ -5072,7 +5096,8 @@
         "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
         "not_run": "No cargo and no type-aware, src-carrying or failing-script fixture. The row's closure gate (type-aware fixtures, an external-script contract and observable failure reporting) needs an execution this pass did not perform.",
         "boundary": "Covers the navigation script loop in src/engine.rs. Does not cover script loading in the CDP or headless paths, nor lift-time refusal of non-JavaScript payloads (src/lift.rs)."
-      }
+      },
+      "previous_status": "open_current"
     },
     {
       "id": "RT-18",
@@ -5168,7 +5193,7 @@
       "id": "RT-21",
       "category": "runtime",
       "priority": "P2",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "Navigation bypasses syscall block policy",
       "path": "src/engine.rs",
       "line": 127,
@@ -5181,9 +5206,9 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-21",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "current_source_sha256": "dff5e388157a263e9065ab629af239411e341cc44607d454a91704df1c531a0b",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
         "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
@@ -5192,13 +5217,14 @@
         "disposition": "still holds by reading; status preserved as open_current; digest refreshed",
         "not_run": "No cargo, no network capture and no bounded local fixture. The row's closure gate (zero outbound connections to blocked targets and redirects, plus a guard-removal mutant) needs an execution this pass did not perform.",
         "boundary": "Covers Engine navigation in src/engine.rs and the fetch helper in src/headless.rs. Does not cover the separately guarded src/fetch.rs path used by the MCP and sitemap callers, nor the syscall-dispatch check that does enforce blocked_origins."
-      }
+      },
+      "previous_status": "open_current"
     },
     {
       "id": "RT-22",
       "category": "runtime",
       "priority": "P2",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "innerHTML replacement leaves old arena and indexes",
       "path": "src/engine.rs",
       "line": 800,
@@ -5211,9 +5237,9 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-22",
       "reviewed_source_sha256": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "current_source_sha256": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
+      "current_source_sha256": "dff5e388157a263e9065ab629af239411e341cc44607d454a91704df1c531a0b",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
         "current_digest": "b5e210597393305d6bbfa384badc32a35e9a53c89708b031ceaa510a0c3f576c",
@@ -5222,7 +5248,8 @@
         "disposition": "partially closed: the arena/index-retention clause still holds by reading and the id-map-registration clause does not reproduce; status preserved as open_current; digest refreshed",
         "not_run": "No cargo, no repeated-replacement bound and no measurement. The row's closure gate (disconnected nodes excluded, new ids resolving, a measured repeated-replacement bound and an index-update mutant) needs an execution this pass did not perform.",
         "boundary": "Covers set_inner_html and clone_fragment_element in src/engine.rs plus the id index in src/dom.rs. Does not measure the growth the row's gate asks for, and does not cover attributes set outside append_child."
-      }
+      },
+      "previous_status": "open_current"
     },
     {
       "id": "RT-23",
@@ -5309,7 +5336,7 @@
       "id": "RT-26",
       "category": "runtime",
       "priority": "P2",
-      "status": "open_current",
+      "status": "recheck_required",
       "title": "Origin parser drops non-default HTTPS port80",
       "path": "src/syscall.rs",
       "line": 435,
@@ -5322,28 +5349,28 @@
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-26",
       "reviewed_source_sha256": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
-      "current_source_sha256": "a34d4adb6a6fdf60a4f22d91540238069cf841aca2f76416a4dcc76374dd6ad9",
+      "current_source_sha256": "c73cf97ad1f60d5a26179e5432c95e3da696c0ad8323649f11c4e110432a3e4f",
       "source_hash_matches": false,
       "repair_evidence": null,
       "re_review": {
-            "recorded_digest_replaced": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
-            "current_digest": "a34d4adb6a6fdf60a4f22d91540238069cf841aca2f76416a4dcc76374dd6ad9",
-            "move": "The recorded digest is src/syscall.rs at 3202ee96; the current digest is the same path at b24efa1c ('runtime: bind wasm handles to an origin, and honour the declared limits'), which threads the calling origin through SyscallHandler (`fn(args: &[String], origin: &str)` at :76) and records an OwnedInstance per wasm handle at :297-301.",
-            "clauses": {
-                  "default_port_scheme_prefix": "does not reproduce: the test is an exact scheme match at :475-476 and the file pins the row's counterexample at :576-579",
-                  "query_fragment_userinfo_ipv6": "does not reproduce: :453-455, :459-461 and :466-471 with the fixture at :596-597",
-                  "case_normalisation": "still reproduces: :449 and :456 use the scheme and host verbatim"
-            },
-            "disposition": "two of three clauses dead, the case clause live; status preserved as open_current; digest refreshed",
-            "not_run": "No cargo and no receipt naming this repair. The row's closure gate (canonical URL-origin cases across schemes/ports/query/userinfo/IPv6 with a finite default-port mutant) needs an execution this pass did not perform.",
-            "boundary": "Covers url_to_origin and its in-file tests in src/syscall.rs. Does not cover the transport keepalive-pool key note at src/fetch.rs:548-555, nor origin handling for the file:// and about:blank special cases."
+        "recorded_digest_replaced": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
+        "current_digest": "a34d4adb6a6fdf60a4f22d91540238069cf841aca2f76416a4dcc76374dd6ad9",
+        "move": "The recorded digest is src/syscall.rs at 3202ee96; the current digest is the same path at b24efa1c ('runtime: bind wasm handles to an origin, and honour the declared limits'), which threads the calling origin through SyscallHandler (`fn(args: &[String], origin: &str)` at :76) and records an OwnedInstance per wasm handle at :297-301.",
+        "clauses": {
+          "default_port_scheme_prefix": "does not reproduce: the test is an exact scheme match at :475-476 and the file pins the row's counterexample at :576-579",
+          "query_fragment_userinfo_ipv6": "does not reproduce: :453-455, :459-461 and :466-471 with the fixture at :596-597",
+          "case_normalisation": "still reproduces: :449 and :456 use the scheme and host verbatim"
+        },
+        "disposition": "two of three clauses dead, the case clause live; status preserved as open_current; digest refreshed",
+        "not_run": "No cargo and no receipt naming this repair. The row's closure gate (canonical URL-origin cases across schemes/ports/query/userinfo/IPv6 with a finite default-port mutant) needs an execution this pass did not perform.",
+        "boundary": "Covers url_to_origin and its in-file tests in src/syscall.rs. Does not cover the transport keepalive-pool key note at src/fetch.rs:548-555, nor origin handling for the file:// and about:blank special cases."
       }
     },
     {
       "id": "APP-SSRF-01",
       "category": "application",
       "priority": "P1",
-      "status": "open_static",
+      "status": "recheck_required",
       "title": "There is no scheme, resolved-address, redirect-hop, or destination-network guard before requesting a host. A tool caller can target loopback/private/link-local services directly, or use a public URL that redirects there. This violates the documented SSRF boundary and can expose local services or metadata to a process with network access",
       "path": "src/fetch.rs",
       "line": 533,
@@ -5356,22 +5383,23 @@
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-SSRF-01",
       "reviewed_source_sha256": "65594302900258bebd527122ff84006bcdbdf131fe1e9c1bfa05b12d36eadc14",
-      "current_source_sha256": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
+      "current_source_sha256": "864b45037053c5651a46453c27b489d6bdd56b86e70ec421f4dd67d170712a49",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
-            "recorded_digest_replaced": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
-            "current_digest": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
-            "move": "The recorded digest is src/fetch.rs at 98836f1f; the merge 5882db84 carried it to e854f4a8 and 701de0ea then added the hop_guard module and the per-hop loop to a632ba25.",
-            "clauses": {
-                  "no_destination_predicate_before_client_get": "does not reproduce: per-hop check at :606-611 with .resolve pinning at :612-615 and redirect(false) at :613",
-                  "untrusted_caller_url_is_checked": "does not reproduce: the proxy branch checks the caller's own URL at :532-534 and the hop loop checks hop 0 at :604-611",
-                  "keepalive_pool_not_keyed_by_pinned_address": "still reproduces, and the source declares it as an open trust boundary at :548-555"
-            },
-            "disposition": "the two cited guard clauses dead, the declared pool-key boundary live; status preserved as open_static; digest refreshed",
-            "not_run": "No request sent, no cargo, no receipt naming this repair. The row's closure gate (a real-caller fixture for the cited counterexample plus an attributable fault) needs an execution this pass did not perform.",
-            "boundary": "Covers the hop guard in src/fetch.rs and its two callers named in the row. Does not cover the CLI bind addresses, nor APP-SSRF-02's remaining byte and child budgets."
-      }
+        "recorded_digest_replaced": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
+        "current_digest": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
+        "move": "The recorded digest is src/fetch.rs at 98836f1f; the merge 5882db84 carried it to e854f4a8 and 701de0ea then added the hop_guard module and the per-hop loop to a632ba25.",
+        "clauses": {
+          "no_destination_predicate_before_client_get": "does not reproduce: per-hop check at :606-611 with .resolve pinning at :612-615 and redirect(false) at :613",
+          "untrusted_caller_url_is_checked": "does not reproduce: the proxy branch checks the caller's own URL at :532-534 and the hop loop checks hop 0 at :604-611",
+          "keepalive_pool_not_keyed_by_pinned_address": "still reproduces, and the source declares it as an open trust boundary at :548-555"
+        },
+        "disposition": "the two cited guard clauses dead, the declared pool-key boundary live; status preserved as open_static; digest refreshed",
+        "not_run": "No request sent, no cargo, no receipt naming this repair. The row's closure gate (a real-caller fixture for the cited counterexample plus an attributable fault) needs an execution this pass did not perform.",
+        "boundary": "Covers the hop guard in src/fetch.rs and its two callers named in the row. Does not cover the CLI bind addresses, nor APP-SSRF-02's remaining byte and child budgets."
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "APP-SSRF-02",
@@ -5394,17 +5422,17 @@
       "source_hash_matches": false,
       "repair_evidence": null,
       "re_review": {
-            "recorded_digest_replaced": "5e8596396c1bb98b93edd2a75655c776dede428eea8bd7e86f271e00b9d119dc",
-            "current_digest": "1ef2a8cc97e00514dc20748f1fa9d4fe5d5dbddb0ebfeb5ecb36d80c80fa4824",
-            "move": "The recorded digest is src/sitemap.rs at 8f53e977; 701de0ea added the per-loc and per-URL guards and curl's --resolve pin, moving it to 1ef2a8cc.",
-            "clauses": {
-                  "no_scheme_or_address_guard": "does not reproduce: check_url at :59 and :91 with resolve_arg at :116-124",
-                  "no_response_size_limit": "still reproduces: the whole stdout is returned at :109",
-                  "no_total_child_or_byte_budget": "still reproduces: the depth limit 4 at :36 dedupes nothing about count and the loop at :55-64 takes every in-limit child"
-            },
-            "disposition": "partially closed: the guard clause dead, the size and child-budget clauses live; status preserved as open_static; digest refreshed",
-            "not_run": "No live crawl, no cargo, no receipt naming this repair. The row's closure gate (a real-caller fixture plus an attributable fault) needs an execution this pass did not perform.",
-            "boundary": "Covers fetch_sitemap, fetch_sitemap_depth and quick_fetch in src/sitemap.rs. Does not cover the 30 s curl --max-time at :96 as a total budget, nor node count."
+        "recorded_digest_replaced": "5e8596396c1bb98b93edd2a75655c776dede428eea8bd7e86f271e00b9d119dc",
+        "current_digest": "1ef2a8cc97e00514dc20748f1fa9d4fe5d5dbddb0ebfeb5ecb36d80c80fa4824",
+        "move": "The recorded digest is src/sitemap.rs at 8f53e977; 701de0ea added the per-loc and per-URL guards and curl's --resolve pin, moving it to 1ef2a8cc.",
+        "clauses": {
+          "no_scheme_or_address_guard": "does not reproduce: check_url at :59 and :91 with resolve_arg at :116-124",
+          "no_response_size_limit": "still reproduces: the whole stdout is returned at :109",
+          "no_total_child_or_byte_budget": "still reproduces: the depth limit 4 at :36 dedupes nothing about count and the loop at :55-64 takes every in-limit child"
+        },
+        "disposition": "partially closed: the guard clause dead, the size and child-budget clauses live; status preserved as open_static; digest refreshed",
+        "not_run": "No live crawl, no cargo, no receipt naming this repair. The row's closure gate (a real-caller fixture plus an attributable fault) needs an execution this pass did not perform.",
+        "boundary": "Covers fetch_sitemap, fetch_sitemap_depth and quick_fetch in src/sitemap.rs. Does not cover the 30 s curl --max-time at :96 as a total budget, nor node count."
       }
     },
     {
@@ -5428,17 +5456,17 @@
       "source_hash_matches": false,
       "repair_evidence": null,
       "re_review": {
-            "recorded_digest_replaced": "733d8666b539c2f732417dc28b62cbf9f9794f3f75d0ca09320c9fcd4a86ab7c",
-            "current_digest": "a6c48c1c4d18fb25fd03ef22ed33ce7ce3f836bbe879b07556f2f5eef317fecc",
-            "move": "The recorded digest is src/proxy.rs at 6b8480a1; e9d028b8 ('decide every egress before it dials, and screen the resolved address') took it to 3a684b33 and 5551d5d8 ('carry request bodies, bounded and framed') to a6c48c1c.",
-            "clauses": {
-                  "connect_bypasses_rules_and_dials_directly": "does not reproduce: blocked_by_rule at :421 precedes resolution and dial_guarded at :426 screens the address",
-                  "request_body_discarded_post_semantics_lost": "does not reproduce: read_framing at :406, read_body at :406-407, parse_client_request at :413 and the MAX_BODY refusal at :260",
-                  "unauthenticated_tunnel_reachable_on_any_bind_address": "still reproduces: no auth line in the file, and the public serve(addr) API is unchanged"
-            },
-            "disposition": "the two cited clauses dead, the unauthenticated/bind clause live; status preserved as open_static; digest refreshed",
-            "not_run": "No listener started, no cargo, no receipt naming these repairs. The row's closure gate (a real-caller fixture plus an attributable fault) needs an execution this pass did not perform.",
-            "boundary": "Covers the CONNECT and forward decision points and the body framing in src/proxy.rs. Does not cover the CLI bind in src/main.rs:1066-1074, nor the MCP wrapper's HOST default."
+        "recorded_digest_replaced": "733d8666b539c2f732417dc28b62cbf9f9794f3f75d0ca09320c9fcd4a86ab7c",
+        "current_digest": "a6c48c1c4d18fb25fd03ef22ed33ce7ce3f836bbe879b07556f2f5eef317fecc",
+        "move": "The recorded digest is src/proxy.rs at 6b8480a1; e9d028b8 ('decide every egress before it dials, and screen the resolved address') took it to 3a684b33 and 5551d5d8 ('carry request bodies, bounded and framed') to a6c48c1c.",
+        "clauses": {
+          "connect_bypasses_rules_and_dials_directly": "does not reproduce: blocked_by_rule at :421 precedes resolution and dial_guarded at :426 screens the address",
+          "request_body_discarded_post_semantics_lost": "does not reproduce: read_framing at :406, read_body at :406-407, parse_client_request at :413 and the MAX_BODY refusal at :260",
+          "unauthenticated_tunnel_reachable_on_any_bind_address": "still reproduces: no auth line in the file, and the public serve(addr) API is unchanged"
+        },
+        "disposition": "the two cited clauses dead, the unauthenticated/bind clause live; status preserved as open_static; digest refreshed",
+        "not_run": "No listener started, no cargo, no receipt naming these repairs. The row's closure gate (a real-caller fixture plus an attributable fault) needs an execution this pass did not perform.",
+        "boundary": "Covers the CONNECT and forward decision points and the body framing in src/proxy.rs. Does not cover the CLI bind in src/main.rs:1066-1074, nor the MCP wrapper's HOST default."
       }
     },
     {
@@ -5462,13 +5490,13 @@
       "source_hash_matches": false,
       "repair_evidence": "Default listener is loopback, but explicit HOST binding, authentication, session limits and browser SSRF remain open.",
       "re_review": {
-            "current_digest": "9a26ab5332df33c3f2442e86353c57036bd2b9faab0f8a266067d93701bebacc",
-            "recorded_digest_replaced": null,
-            "cited_construct_re_read": false,
-            "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
-            "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
-            "not_run": "No cargo and no gate for this row.",
-            "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
+        "current_digest": "9a26ab5332df33c3f2442e86353c57036bd2b9faab0f8a266067d93701bebacc",
+        "recorded_digest_replaced": null,
+        "cited_construct_re_read": false,
+        "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+        "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
+        "not_run": "No cargo and no gate for this row.",
+        "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
       }
     },
     {
@@ -5492,20 +5520,20 @@
       "source_hash_matches": false,
       "repair_evidence": "Focused FlareSolverr tests and six named response mutants verify unresolved navigation and ordinary HTTP errors are not reported as solved; restored source passes. See benchmarks/review/repairs/flare-controls.json.",
       "re_review": {
-            "current_digest": "9a26ab5332df33c3f2442e86353c57036bd2b9faab0f8a266067d93701bebacc",
-            "recorded_digest_replaced": null,
-            "cited_construct_re_read": false,
-            "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
-            "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
-            "not_run": "No cargo and no gate for this row.",
-            "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
+        "current_digest": "9a26ab5332df33c3f2442e86353c57036bd2b9faab0f8a266067d93701bebacc",
+        "recorded_digest_replaced": null,
+        "cited_construct_re_read": false,
+        "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+        "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
+        "not_run": "No cargo and no gate for this row.",
+        "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
       }
     },
     {
       "id": "APP-FETCH-01",
       "category": "application",
       "priority": "P1",
-      "status": "open_static",
+      "status": "recheck_required",
       "title": "`ensure_robots` synchronously invokes `Handle::current().block_on(...)` from the async fetch path, and does the same for response bytes. This is a nested blocking runtime operation and can panic or stall when called on an entered Tokio runtime, making the advertised robots/rate-limit path unreliable",
       "path": "src/fetch.rs",
       "line": 433,
@@ -5518,21 +5546,22 @@
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-FETCH-01",
       "reviewed_source_sha256": "65594302900258bebd527122ff84006bcdbdf131fe1e9c1bfa05b12d36eadc14",
-      "current_source_sha256": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
+      "current_source_sha256": "864b45037053c5651a46453c27b489d6bdd56b86e70ec421f4dd67d170712a49",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
-            "recorded_digest_replaced": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
-            "current_digest": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
-            "move": "The recorded digest is src/fetch.rs at 98836f1f; the merge 5882db84 carried it to e854f4a8 and 701de0ea then added hop_guard ahead of the constructor, moving it to a632ba25.",
-            "clauses": {
-                  "nested_block_on_in_the_async_fetch_path": "still reproduces: Handle::current() at :441, block_on at :442 and :450, called from the async fetch_inner at :516",
-                  "same_blocking_applied_to_response_bytes": "still reproduces: :450"
-            },
-            "disposition": "still holds by reading; status preserved as open_static; digest refreshed; line 125 -> 433",
-            "not_run": "No cargo and no runtime fixture. The row's closure gate (a real runtime test for allowed/disallowed robots responses with a timeout and panic capture) needs an execution this pass did not perform.",
-            "boundary": "Covers ensure_robots and is_allowed_by_robots in src/fetch.rs. Does not cover politeness_wait at :466-482, which awaits rather than blocks."
-      }
+        "recorded_digest_replaced": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
+        "current_digest": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
+        "move": "The recorded digest is src/fetch.rs at 98836f1f; the merge 5882db84 carried it to e854f4a8 and 701de0ea then added hop_guard ahead of the constructor, moving it to a632ba25.",
+        "clauses": {
+          "nested_block_on_in_the_async_fetch_path": "still reproduces: Handle::current() at :441, block_on at :442 and :450, called from the async fetch_inner at :516",
+          "same_blocking_applied_to_response_bytes": "still reproduces: :450"
+        },
+        "disposition": "still holds by reading; status preserved as open_static; digest refreshed; line 125 -> 433",
+        "not_run": "No cargo and no runtime fixture. The row's closure gate (a real runtime test for allowed/disallowed robots responses with a timeout and panic capture) needs an execution this pass did not perform.",
+        "boundary": "Covers ensure_robots and is_allowed_by_robots in src/fetch.rs. Does not cover politeness_wait at :466-482, which awaits rather than blocks."
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "APP-CRAWL-01",
@@ -5572,7 +5601,7 @@
       "id": "APP-DIFF-01",
       "category": "application",
       "priority": "P2",
-      "status": "fixed_verified",
+      "status": "recheck_required",
       "title": "Both diff functions initialize `modified` as an empty vector and never populate it; the adjacent delete+insert grouping described in comments is absent. API consumers and watch classifications cannot distinguish modified lines through the advertised field",
       "path": "src/diff.rs",
       "line": 43,
@@ -5585,24 +5614,25 @@
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-DIFF-01",
       "reviewed_source_sha256": "8c24d577e7b12352e263890688e6136eb412f1668cdd4501f7b2373e45432f33",
-      "current_source_sha256": "7bbb37c9ce60ce5a51245fca034fea6598cef76e076e3bb9aa05a5e64e887620",
+      "current_source_sha256": "6d1a27ed6255e28ff303cb34b2b178053a0371bc77beff29900e069643005628",
       "source_hash_matches": false,
-      "repair_evidence": "Classification runs inside the similar Myers alignment the module already built, over iter_all_changes: each maximal non-equal run is a site, deletions and insertions pair by position within it, an equal change closes the site, and the surplus stays pure added/removed. DiffOp::tag() is unusable because it merges adjacent delete/insert into Replace.",
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
-            "current_digest": "7bbb37c9ce60ce5a51245fca034fea6598cef76e076e3bb9aa05a5e64e887620",
-            "recorded_digest_replaced": null,
-            "cited_construct_re_read": false,
-            "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
-            "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
-            "not_run": "No cargo and no gate for this row.",
-            "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
-      }
+        "current_digest": "7bbb37c9ce60ce5a51245fca034fea6598cef76e076e3bb9aa05a5e64e887620",
+        "recorded_digest_replaced": null,
+        "cited_construct_re_read": false,
+        "move": "The recorded current_source_sha256 equals the worktree file's sha256, so this pass's rule (a matching digest needs no re-review) applies.",
+        "disposition": "static: the recorded current_source_sha256 equals the worktree file's sha256, so no re-review was required for this row and none is claimed; the row's evidence_grade and status are carried forward unchanged and no source region was read in this pass.",
+        "not_run": "No cargo and no gate for this row.",
+        "boundary": "Covers only the digest check; the row's construct was not re-read in this pass."
+      },
+      "previous_status": "fixed_verified"
     },
     {
       "id": "APP-BOUND-01",
       "category": "application",
       "priority": "P2",
-      "status": "open_static",
+      "status": "recheck_required",
       "title": "The effective request timeout is clamped to at least 30 seconds, so callers requesting shorter deadlines do not receive them. After headers, `resp.bytes()` reads the full response without an application-level byte cap, allowing a large response to consume unbounded memory relative to configured page/crawl budgets",
       "path": "src/fetch.rs",
       "line": 601,
@@ -5615,27 +5645,28 @@
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-BOUND-01",
       "reviewed_source_sha256": "65594302900258bebd527122ff84006bcdbdf131fe1e9c1bfa05b12d36eadc14",
-      "current_source_sha256": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
+      "current_source_sha256": "864b45037053c5651a46453c27b489d6bdd56b86e70ec421f4dd67d170712a49",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
-            "recorded_digest_replaced": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
-            "current_digest": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
-            "move": "The recorded digest is src/fetch.rs at 98836f1f; the merge 5882db84 carried it to e854f4a8 and 701de0ea then added hop_guard and the per-hop loop, moving it to a632ba25.",
-            "clauses": {
-                  "timeout_floored_at_30s": "still reproduces: options.timeout_ms.max(30_000) at :601, now applied per hop at :603-620",
-                  "uncapped_response_body": "still reproduces: resp.bytes().await at :639 with no byte cap"
-            },
-            "disposition": "both clauses hold by reading; status preserved as open_static; digest refreshed; line 279 -> 601",
-            "not_run": "No network request and no cargo. The row's closure gate (a real-caller fixture for timeout_ms: 1 and for an oversized body, plus an attributable fault) needs an execution this pass did not perform.",
-            "boundary": "Covers the per-hop loop in src/fetch.rs. Does not cover the sitemap curl --max-time at src/sitemap.rs:96, which is a separate 30 s bound."
-      }
+        "recorded_digest_replaced": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
+        "current_digest": "a632ba25676c771a1489e41a5660b9a169f3ad3236162da427538fb70052c982",
+        "move": "The recorded digest is src/fetch.rs at 98836f1f; the merge 5882db84 carried it to e854f4a8 and 701de0ea then added hop_guard and the per-hop loop, moving it to a632ba25.",
+        "clauses": {
+          "timeout_floored_at_30s": "still reproduces: options.timeout_ms.max(30_000) at :601, now applied per hop at :603-620",
+          "uncapped_response_body": "still reproduces: resp.bytes().await at :639 with no byte cap"
+        },
+        "disposition": "both clauses hold by reading; status preserved as open_static; digest refreshed; line 279 -> 601",
+        "not_run": "No network request and no cargo. The row's closure gate (a real-caller fixture for timeout_ms: 1 and for an oversized body, plus an attributable fault) needs an execution this pass did not perform.",
+        "boundary": "Covers the per-hop loop in src/fetch.rs. Does not cover the sitemap curl --max-time at src/sitemap.rs:96, which is a separate 30 s bound."
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "APP-MCP-01",
       "category": "application",
       "priority": "P2",
-      "status": "open_static",
+      "status": "recheck_required",
       "title": "Input lines have no byte limit (`BufRead::lines()` allocates the full line), and subprocess stdout/stderr are collected fully by `wait_with_output`; tool schemas do not impose runtime argument caps. A malformed or oversized local MCP request/output can consume unbounded memory",
       "path": "src/bin/webfold_mcp.rs",
       "line": 71,
@@ -5648,9 +5679,9 @@
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-MCP-01",
       "reviewed_source_sha256": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
-      "current_source_sha256": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
+      "current_source_sha256": "647066951cb1a6f7e8fa2bfb1a2e617485d9dbbbb58db5fe831797f9251fcfe8",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
         "current_digest": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
@@ -5663,13 +5694,14 @@
         "disposition": "all three clauses hold by reading; status preserved as open_static; digest refreshed; line 70 -> 71",
         "not_run": "No MCP session, no oversized line sent, no cargo. The row's closure gate (a real-caller fixture sending one very large JSON-RPC line and a high-volume child output, plus an attributable fault) needs an execution this pass did not perform.",
         "boundary": "Covers the stdio read loop and the captured child streams in src/bin/webfold_mcp.rs. Does not cover the per-tool schema bounds declared by int_schema, nor the crawl/WARC side-effecting arms at :598-604, nor APP-MCP-02/03 on the same file."
-      }
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "APP-WATCH-01",
       "category": "application",
       "priority": "P2",
-      "status": "open_static",
+      "status": "recheck_required",
       "title": "Every check stamps `now` with the literal date `2026-08-30`, so alerts are stale and repeated runs are indistinguishable by time. The locally built `FetchOptions` at `:119-124` is assigned to `_opts` and never passed to `WebSource::fetch`, so its timeout/redirect policy has no effect",
       "path": "src/watch.rs",
       "line": 134,
@@ -5682,16 +5714,17 @@
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-WATCH-01",
       "reviewed_source_sha256": "5889f9b41a42c6caabf895c32f5e5dffbfce1fad091075ae50554d18f033a6bb",
-      "current_source_sha256": "66126a81ec29fab6c664ddbe5e1a1dedcf029c609067892fbaadaf45a1757415",
+      "current_source_sha256": "590c65842458754f8bca8fa5cd50f7bf81d92d57461f17a0c57bb8a2390519c1",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "5889f9b41a42c6caabf895c32f5e5dffbfce1fad091075ae50554d18f033a6bb",
         "current_digest": "66126a81ec29fab6c664ddbe5e1a1dedcf029c609067892fbaadaf45a1757415",
         "move": "5ce4c9c9 changed only the detects_price_change_and_drop expectation, which now accepts a replacement carried in `modified`; the constructs this row cites at :113-135 (`now` hard-coded to 2026-08-30 and `_opts` never passed to WebSource::fetch) are untouched.",
         "disposition": "The row stays open_static: the test arm is not the finding.",
         "boundary": "No clock or timeout fixture was added; the finding remains source-derived."
-      }
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "APP-CDP-01",
@@ -5804,11 +5837,11 @@
       "category": "application",
       "priority": "P2",
       "status": "open_static",
-      "title": "The reconstructed buffer contains only this record’s RDATA and zero padding before it. A valid compression pointer in MX/NS RDATA back to the echoed question or a previous answer therefore reads zeros rather than the original name and can return an empty or wrong exchange/name-server value",
+      "title": "The reconstructed buffer contains only this record\u2019s RDATA and zero padding before it. A valid compression pointer in MX/NS RDATA back to the echoed question or a previous answer therefore reads zeros rather than the original name and can return an empty or wrong exchange/name-server value",
       "path": "src/dns.rs",
       "line": 323,
       "caller": "The `run_job` DNS check calls `dns::resolve`; MX and NS answer names are decoded through `full_buf_hint`.",
-      "impact": "The reconstructed buffer contains only this record’s RDATA and zero padding before it. A valid compression pointer in MX/NS RDATA back to the echoed question or a previous answer therefore reads zeros rather than the original name and can return an empty or wrong exchange/name-server value.",
+      "impact": "The reconstructed buffer contains only this record\u2019s RDATA and zero padding before it. A valid compression pointer in MX/NS RDATA back to the echoed question or a previous answer therefore reads zeros rather than the original name and can return an empty or wrong exchange/name-server value.",
       "counterexample": "Provide a DNS reply with an MX/NS RDATA compression pointer to the question name. Decoding should yield that name; the helper lacks the bytes at the pointed-to offset. No DNS request was sent.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
       "evidence_grade": "Static parser trace. The limitation is documented in the source; no network query was made.",
@@ -5866,7 +5899,7 @@
       "id": "APP-MCP-02",
       "category": "application",
       "priority": "P2",
-      "status": "open_static",
+      "status": "recheck_required",
       "title": "String escaping covers backslash, quote, LF, and tab but omits carriage return and other JSON control characters; object keys and string request IDs are also interpolated without JSON escaping. Tool output containing a CR/control byte or an ID containing a quote can produce invalid JSON-RPC output",
       "path": "src/mcp.rs",
       "line": 310,
@@ -5879,9 +5912,9 @@
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-MCP-02",
       "reviewed_source_sha256": "5fb30459e4eb7efd29ddf6e1bd5a751e62a0a29b251d427b9698bf89e1a1458e",
-      "current_source_sha256": "d5071b65700481d5860b095e957f60dcbc87409f753ded3ce16bc95e996fa3e4",
+      "current_source_sha256": "783d567d8d907a797a3b630320c6cd0984bfa3b1f85dfe66f33b4444e894c89b",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "5fb30459e4eb7efd29ddf6e1bd5a751e62a0a29b251d427b9698bf89e1a1458e",
         "current_digest": "d5071b65700481d5860b095e957f60dcbc87409f753ded3ce16bc95e996fa3e4",
@@ -5894,18 +5927,19 @@
         "disposition": "all three clauses hold by reading at the current digest; status preserved as open_static; digest refreshed 5fb30459 -> d5071b65; line unchanged at 310",
         "not_run": "No MCP session, no CR/control byte serialized, no conforming-parser parse, no cargo. The row's closure gate (a fixture serializing a CR and a quoted id, then an attributable fault) needs an execution this pass did not perform.",
         "boundary": "Covers json_value_to_string and the two id interpolations in src/mcp.rs. Does not cover the request parser at :148-153 and :186-218, which has its own escape handling, nor the in-crate reachability of the module: `pub mod mcp` at src/lib.rs:93 has no mcp:: call site in src/ or tests/, so this is a library-entry-point finding, and APP-MCP-01/03 on the src/bin/webfold_mcp.rs serializer are separate rows."
-      }
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "APP-MCP-03",
       "category": "application",
       "priority": "P2",
-      "status": "open_static",
-      "title": "The child’s stdout and stderr are piped but not drained until `try_wait` says the child has exited. If either pipe fills, the child blocks in write while the parent waits for exit, so a valid high-output command is killed only at its tool timeout (up to hours for WARC)",
+      "status": "recheck_required",
+      "title": "The child\u2019s stdout and stderr are piped but not drained until `try_wait` says the child has exited. If either pipe fills, the child blocks in write while the parent waits for exit, so a valid high-output command is killed only at its tool timeout (up to hours for WARC)",
       "path": "src/bin/webfold_mcp.rs",
       "line": 2036,
       "caller": "Many MCP tool handlers invoke `run_webfold`/`run_owned`; for example crawl, WARC, PDF and batch tools reach `run_command`.",
-      "impact": "The child’s stdout and stderr are piped but not drained until `try_wait` says the child has exited. If either pipe fills, the child blocks in write while the parent waits for exit, so a valid high-output command is killed only at its tool timeout (up to hours for WARC).",
+      "impact": "The child\u2019s stdout and stderr are piped but not drained until `try_wait` says the child has exited. If either pipe fills, the child blocks in write while the parent waits for exit, so a valid high-output command is killed only at its tool timeout (up to hours for WARC).",
       "counterexample": "Run a child that writes more than the OS pipe capacity to stdout or stderr before exiting. Concurrent pipe readers should let it finish; the current parent has none until after exit. No child reproducer was run.",
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
       "evidence_grade": "static: the reviewed digest ef69500a is not the sha256 of any commit blob of src/bin/webfold_mcp.rs, so the reviewed state is not recoverable by digest; the current 726438ff is HEAD state. run_command at :2034-2071 still sets Stdio::piped() at :2036-2037 and first calls wait_with_output() at :2045 and :2055 only after try_wait reports exit at :2052; the :2068 poll sleeps 50 ms and the :2042-2043 kill bounds wall-clock, not bytes. No child was spawned and no cargo was run.",
@@ -5913,9 +5947,9 @@
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-MCP-03",
       "reviewed_source_sha256": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
-      "current_source_sha256": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
+      "current_source_sha256": "647066951cb1a6f7e8fa2bfb1a2e617485d9dbbbb58db5fe831797f9251fcfe8",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
         "current_digest": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
@@ -5927,13 +5961,14 @@
         "disposition": "both clauses hold by reading at the current digest; status preserved as open_static; digest refreshed ef69500a -> 726438ff; line 1873 -> 2036, the stdout(Stdio::piped()) site the clause names (drain sites 2045 and 2055)",
         "not_run": "No child process was spawned, no pipe was filled, no timeout was exercised, no cargo. The row's closure gate (a fixture writing past the pipe capacity and an attributable fault) needs an execution this pass did not perform.",
         "boundary": "Covers run_command's pipe lifetime in src/bin/webfold_mcp.rs. Does not cover spawn_service at :2073 or the byte bound APP-MCP-01 records on inline payloads; the two rows share this function and neither closes the other."
-      }
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "APP-WARC-01",
       "category": "application",
       "priority": "P2",
-      "status": "open_static",
+      "status": "recheck_required",
       "title": "When `threads > 1`, the command omits the caller-supplied `limit` and invokes `warc --threads N` without `--max`; the advertised processing bound is ignored and can turn a bounded request into a full-corpus run",
       "path": "src/bin/webfold_mcp.rs",
       "line": 579,
@@ -5946,9 +5981,9 @@
       "source_receipt_sha256": "e17c08be98699eb0a1f67d8c5c5a31bea07dfaf8e0b1f26266f6faab967e0307",
       "source_id": "APP-WARC-01",
       "reviewed_source_sha256": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
-      "current_source_sha256": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
+      "current_source_sha256": "647066951cb1a6f7e8fa2bfb1a2e617485d9dbbbb58db5fe831797f9251fcfe8",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "recorded_digest_replaced": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
         "current_digest": "726438ff717423287de3911c12ec92e4d7649ee9707259f649e7680b9c66bff2",
@@ -5960,7 +5995,8 @@
         "disposition": "both clauses hold by reading at the current digest; status preserved as open_static; digest refreshed ef69500a -> 726438ff; line 419 -> 579, the threads > 1 branch",
         "not_run": "No WARC was written or processed, no argv was captured at runtime, no cargo. The row's closure gate (a threads:2 limit:1 fixture asserting the forwarded argv plus an attributable fault) needs an execution this pass did not perform.",
         "boundary": "Covers argument construction in the webfold_warc arm of src/bin/webfold_mcp.rs. Does not cover the warc subcommand's own --max handling, the webfold_warc_dump arm at :590-597, or the unbounded runtime argument cap APP-MCP-01 records on the same dispatch table."
-      }
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "APP-FLARE-03",
@@ -6515,7 +6551,7 @@
       "id": "HARNESS-21",
       "category": "harness",
       "priority": "P3",
-      "status": "open_static",
+      "status": "recheck_required",
       "title": "One 1 MB/5 MB synthetic extraction pair, with an optional warm retry and a generous ratio threshold, does not prove linear complexity, repeatable throughput or memory bounds. The suite does not perform an actual network crawl",
       "path": "tests/real_world_stress.rs",
       "line": 841,
@@ -6528,9 +6564,9 @@
       "source_receipt_sha256": "2279b2297a8bea16ba5c509d70e8855c78308788a06a0c93f93fe4699458462c",
       "source_id": "HARNESS-21",
       "reviewed_source_sha256": "f0df4c739a0d66976b3dc3826427cee0e8eda0140a06a82f3416b9d3f00b37e1",
-      "current_source_sha256": "f0df4c739a0d66976b3dc3826427cee0e8eda0140a06a82f3416b9d3f00b37e1",
-      "source_hash_matches": true,
-      "repair_evidence": null,
+      "current_source_sha256": "693c2cdd9c7ae12efe541c77b26e374ada21995f8175dacad036db5ff932d436",
+      "source_hash_matches": false,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "move": "No digest move. The recorded current_source_sha256 f0df4c739a0d66976b3dc3826427cee0e8eda0140a06a82f3416b9d3f00b37e1 equals this file's sha256 at this pass; line 841 still names the warm-retry re-measure, `let _ = to_blocks(&html_5mb, \"https://example.com/5mb\");`.",
         "clauses": {
@@ -6543,7 +6579,8 @@
         "disposition": "all five clauses hold at the digest this row already records; status preserved as open_static; current_source_sha256 re-verified unchanged and source_hash_matches left true; line unchanged at 841",
         "not_run": "The test was not compiled and not run: no timing, ratio or memory figure was produced in this pass.",
         "boundary": "Covers the scaling test body in tests/real_world_stress.rs. Does not cover to_blocks on fetched pages, cache state, or any peer comparison; the suite's other stress cases are separate."
-      }
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "HARNESS-22",
@@ -6613,7 +6650,7 @@
       "id": "CLI-02",
       "category": "cli-harness",
       "priority": "P1",
-      "status": "open_static",
+      "status": "recheck_required",
       "title": "Sitemap recursion has no cycle/depth/total-byte budget",
       "path": "src/lib.rs",
       "line": 727,
@@ -6626,9 +6663,9 @@
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-02",
       "reviewed_source_sha256": null,
-      "current_source_sha256": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+      "current_source_sha256": "5a73b3ccf7f1aa7599e076f4336e72eb482e3b102ca39919a6622bbe09b37a82",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "path_bound": "The row carried no path; its caller names src/lib.rs sitemap_recursive, which this pass confirmed at src/lib.rs:699 and read there, binding the row to that file.",
         "current_digest": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
@@ -6640,13 +6677,14 @@
         "disposition": "all three clauses hold by reading at the bound source; status preserved as open_static; path, digest and line added, line 727, the recursive call",
         "not_run": "No sitemap was fetched and no cycle was driven; the xml_matches unit tests at :909-922 were not run and cargo was not invoked. The cycle is established by reading the body-derived is_index, not by execution.",
         "boundary": "Covers sitemap_recursive in src/lib.rs. Does not cover src/sitemap.rs, whose own surface is a separate path, nor the caller that selects the index mode, which this pass did not locate."
-      }
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "CLI-03",
       "category": "cli-harness",
       "priority": "P1",
-      "status": "open_static",
+      "status": "recheck_required",
       "title": "Sitemap XML scanner increments byte offsets before UTF8 slicing",
       "path": "src/lib.rs",
       "line": 774,
@@ -6659,9 +6697,9 @@
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-03",
       "reviewed_source_sha256": null,
-      "current_source_sha256": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+      "current_source_sha256": "5a73b3ccf7f1aa7599e076f4336e72eb482e3b102ca39919a6622bbe09b37a82",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "path_bound": "The row carried no path; its caller names src/lib.rs xml_matches, which this pass confirmed at src/lib.rs:752 and read there, binding the row to that file.",
         "current_digest": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
@@ -6672,13 +6710,14 @@
         "disposition": "both clauses hold by reading at the bound source; status preserved as open_static; path, digest and line added, line 774, the byte increment",
         "not_run": "No non-ASCII fixture was pushed through xml_matches and cargo was not invoked; the panic path is established by reading the index arithmetic, not by a run.",
         "boundary": "Covers xml_matches in src/lib.rs. Does not cover xml_text_at and xml_float_at, which consume the locs it returns, nor the String::from_utf8_lossy at :711 that replaces invalid sequences before the scan."
-      }
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "CLI-04",
       "category": "cli-harness",
       "priority": "P1",
-      "status": "open_static",
+      "status": "recheck_required",
       "title": "Batch concurrency zero never acquires semaphore; task creation/output buffering scale with all URLs",
       "path": "src/lib.rs",
       "line": 583,
@@ -6691,9 +6730,9 @@
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-04",
       "reviewed_source_sha256": null,
-      "current_source_sha256": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
+      "current_source_sha256": "5a73b3ccf7f1aa7599e076f4336e72eb482e3b102ca39919a6622bbe09b37a82",
       "source_hash_matches": false,
-      "repair_evidence": null,
+      "repair_evidence": "Source reconciled with current main and pending edits on 2026-10-03. Historical finding retained; aggregate regression/mutation tests do not by themselves close this finding.",
       "re_review": {
         "path_bound": "The row carried no path; its caller names src/lib.rs batch_scrape, which this pass confirmed at src/lib.rs:567 (the native-feature Client method) and read there, binding the row to that file.",
         "current_digest": "900df360da606b37f16ce96986ce56c109d1607fc913c4dfccc561a1298d0519",
@@ -6705,7 +6744,8 @@
         "disposition": "all three clauses hold by reading at the bound source; status preserved as open_static; path, digest and line added, line 583, the semaphore construction",
         "not_run": "No batch was run: no zero-concurrency call, no URL set of any size, no native-feature build and no cargo invocation. The concurrency-0 clause is established by reading the permit arithmetic.",
         "boundary": "Covers the native-feature Client::batch_scrape in src/lib.rs. Does not cover `pub async fn batch_scrape` at src/batch.rs:32, a different function the same caller name also matches, which this pass did not read."
-      }
+      },
+      "previous_status": "open_static"
     },
     {
       "id": "CLI-05",
@@ -8083,329 +8123,19 @@
     }
   ],
   "current_capture_pins": {
-    "historical_coordinator": {
-      "prior_ledger_snapshot": {
-        "path": "benchmarks/review/repairs/recovery-wave1/historical-snapshots/REPAIR-LEDGER.before.json",
-        "bytes": 394655,
-        "sha256": "e7df095e6332c2695c4814d4b582b33e49c75b9d8ec4a5055ff2adaff69315eb"
-      },
-      "verification": {
-        "path": "benchmarks/review/repairs/coordinator-wave1/cut/verification.json",
-        "bytes": 30141,
-        "sha256": "4aa88203aff61975d03b00284cdbcda14c9f59201a6d86e104810b07fe44cfcc"
-      },
-      "scope": "Accepted preceding cut retained without replacing or rewriting its receipts.",
-      "prior_capture_pins": {
-        "historical_acquisition_pilot": {
-          "prior_ledger_snapshot": {
-            "path": "benchmarks/review/repairs/coordinator-wave1/ledger-before-coordinator.json",
-            "bytes": 418684,
-            "sha256": "088781aea60e4762df675d4e1c1bc5b0f619571240090b7ecc7a367fcde89417"
-          },
-          "verification": {
-            "path": "benchmarks/review/repairs/acquisition-pilot/cut/verification.json",
-            "bytes": 18943,
-            "sha256": "88df3369cc72a381f00cab8d1111e1f163a04ddaa86caf51edd43c53bef6fe87"
-          },
-          "counts": {
-            "total_rust_test_executions": 794,
-            "lean_source_declarations": 126,
-            "transitive_axioms": 0,
-            "required_public_theorem_names": 55,
-            "extracted_kernel_roots": 12,
-            "registered_repair_mutants": 138,
-            "acquisition_mutants": 9,
-            "fixture_cases": 54,
-            "original_assertions": 211,
-            "structural_checks_passed": 785,
-            "structural_checks_total": 785,
-            "replay_records": 1048,
-            "replay_html_inputs": 694,
-            "replay_converter_calls": 1388,
-            "empty_tracker_corruption_controls": 6
-          },
-          "source_set_sha256": "cf2e92e2ab63677f09b567f169c395044306a54b72aaf5f771d96d3d82e58313",
-          "scope": "Prior accepted acquisition pilot and preceding histories; fresh-page policy captures were not recollected for this coordinator wave."
-        },
-        "source_cut_status": "verified_typed_coordinator",
-        "source_set_sha256": "358c7934ed36a32713663bd4dd7112c64fd9745c2855df8b2c6a32b818288865",
-        "source_set_pin_from_capture": "358c7934ed36a32713663bd4dd7112c64fd9745c2855df8b2c6a32b818288865",
-        "source_members": 97,
-        "current_source_sha256": {
-          ".cargo/config.toml": "69783d76b3b7353ee4bab7511762aafbe8dddb5f05ceedec8ed07db33ca7670a",
-          "Cargo.lock": "031479bd11fa9761a79bf86d214c9887a75c860ded327f61f9b0e2a1180397f8",
-          "Cargo.toml": "9f02080923f50daf042754e8b1f02fb6123ca13149401d946cd6d0e034bb3b29",
-          "proof/extract_algebra.rs": "4cb6225553fcdabd8f48366de9b1dfdef4adc3fb1661bb6c49949d3fc886a15d",
-          "src/a11y.rs": "a2d8a345dd62cfd1eb2c1c1e4812fbac8dcea5747c066e2f7b290fe09f1ee454",
-          "src/acquisition/cli.rs": "7a9ba87ab50351b1171158f7a8805a80b310ee99a40ef643909ed33eed5a248a",
-          "src/acquisition/coordinator.rs": "ac5434659421d24c30ff5f5ce750e30575fe4a583d961acb526cb046cc5f50e9",
-          "src/acquisition/core.rs": "cbce9e5319d8daee34871eb10a9296e55b80475750559cdd04f91b634513c20f",
-          "src/acquisition/redoc.rs": "6e914168c3110f1963f3dde8b0e1d10789a6d8f0185705a254d546f689363ed3",
-          "src/batch.rs": "a65060c7679cfca3ec8e8e3f60e1b6511ac8fa1270f99f8f06bc960c42c5d717",
-          "src/bin/bench.rs": "e956733bd61aa06e2427e01ba1c95966e94cd706109a50eebe72da24f13b56dd",
-          "src/bin/flaresolverr.rs": "5da989ddbec8ed65d670f31c03df04edcb10fdf440e72834c17e9723dd0ac38f",
-          "src/bin/webfold_mcp.rs": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
-          "src/bin/webfold_scanner.rs": "386f482ca8e76339d2a9beda03083cfbd446c1eb30a499741607fbdf7bec8a0a",
-          "src/brand.rs": "e90d9f3d52a8fd28462295c8b58e57b350ec475384e76e94761af8719f900097",
-          "src/cdp.rs": "0c24ed24a0017bc07aded64e2a0ebd2049d14ddb58703874934b75ffacb02dad",
-          "src/clients/Cargo.toml": "522e0d3a5ab0764c6507256981f0a191b6f3a08367fa9f0c1f29427ef08a1560",
-          "src/clients/mod.rs": "9ffc95c8721e794df87fa4924a0e714fad1d2b03ce823448144f5ea23fc44363",
-          "src/clients/select.rs": "9a2639cbe87b5515c2ec259e2f9727f6f43d2c3469f718e2efc2e2ea2dd58638",
-          "src/crawl_index.rs": "b481dad27a77337d6f38adc07c1aade46ad411afc3d431005e583f1889ae3a75",
-          "src/css.rs": "e482125c639d551608a1f9daa9d8d03b2505550d5caccd9dc73364c0c1ee4ecf",
-          "src/diff.rs": "8c24d577e7b12352e263890688e6136eb412f1668cdd4501f7b2373e45432f33",
-          "src/dns.rs": "dd20370d1b5cf4f5affd06150c6f3da2c5b948446de47997aef4b8066dac6f6a",
-          "src/document.rs": "9e6f6e67e71a5d352d4901b5424b43b0892b9f9896934657b6034ec27a982a09",
-          "src/document/cache.rs": "63fdf4c9d409513bb926a20a8204f8b534abfeb0d2bdd5c2facbaa03f5838c8b",
-          "src/document/table.rs": "17b7f7c4f2e1736d02e27587c9157da7ffcf74730a2432651e9e1bc4670fcdd8",
-          "src/dom.rs": "e4f9be48838f4269681297070c5595e003c7f0cb63c2ce75df280dff4c543344",
-          "src/engine.rs": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-          "src/extract.rs": "3afec8c4b4ef6e30beec05ae493f30f6ede7e319d1c7356243cd9716e2a570de",
-          "src/fetch.rs": "65594302900258bebd527122ff84006bcdbdf131fe1e9c1bfa05b12d36eadc14",
-          "src/fold.rs": "cb34557caf0017e7f33c5b7de7bed2e184c7b0eb3e9bc7dbded643db2f136dc0",
-          "src/headless.rs": "3d89f4240ee177c11fb67e9b7b97e77de390e33f2b088f214f7855aeaa435271",
-          "src/html_extract.rs": "7db0f23d25a7b717fadca8ff2b87558dbedf8d356db3f6d9049e371224646ee4",
-          "src/html_extract/booking.rs": "e73c6f92e3cb58d4cca9163afbe08601044b6a3a63c83ca35e0d819efe7fd19d",
-          "src/html_extract/cms.rs": "366b53c65374c0e7f9c0a238b8ca1d244f60efd6652512fa74080c183e4cc2a6",
-          "src/html_extract/content.rs": "0d149f99bba2074da04691d8427da2d2fa96c9239e97534402de4ec9c33f43e5",
-          "src/html_extract/next_data_fallback.rs": "5656c34683df826cae635a5a97ea615c4a5097d7378799eea5beb5f495191d9f",
-          "src/html_extract/photo.rs": "1eabf6515184eb432128cc40b291665aa78c4a903c0fada7c1e41c0640ffad95",
-          "src/html_extract/scan.rs": "44f8a2c7066304d47d5ee4b9d364e65ce89fd7a7a9269d7da1d51448b20b609e",
-          "src/html_extract/script_authority.rs": "585126a0838ed8d0bcfbd2c8173d09c5ed22e26fa92a23bfa73e1980d5556e1c",
-          "src/html_extract/table.rs": "55159a672ee20c76ba456356ca5d042f867508499db306d2b83f4d43d6e9ea58",
-          "src/html_extract/url.rs": "5f0b0a013e6987c89043420c1961f5d788c42817329749fcce35103bb5aec592",
-          "src/html_extract/video.rs": "30df85ea8f4004310efc9ad4b2fe660264a2b367a2d6aaec6515af5a3b117a02",
-          "src/htmlfold/cascade.rs": "9eef8031745ecb0d63e0273309a0549d9c16d41ec09e2edda0bc49d454f4300c",
-          "src/htmlfold/css.rs": "2f67197e7880011bab11d73946e7f7b8b49c52dafd4c50de850b9575b97886f9",
-          "src/htmlfold/dom.rs": "356c628d05f1e26b45c6a38684035c62f60f411c086b0ab5fc9750c29c2eb491",
-          "src/htmlfold/emit.rs": "e195990abc47dd54be4233b4cf65628ea642df3b84eea8033982a46a8c1f1210",
-          "src/htmlfold/font.rs": "fd0536d4bdab1c6320c9daf86da0e7370b7abbe245e37420cb70fa88fce37ea1",
-          "src/htmlfold/image.rs": "2710f7879fd9e5277875d432c8aa24b2e48221dae93d8bc551a4a8477f64d10b",
-          "src/htmlfold/layout.rs": "c5839784e8d95bb8a5544847b03203139f90cc7381687ad330e3c94ab819c7a1",
-          "src/htmlfold/mod.rs": "d3147640f9a339e021dcf0ba14078455652f1d48ed4d6b5b6d9e3aff1cb7a5ed",
-          "src/htmlfold/pdf.rs": "30738f6229ad3a5c3550e892f47bea3931f5fed2c07b964296a5410e19c3f1c7",
-          "src/htmlfold/subset.rs": "62d574dbf17ada712176350a33dacbe59542697a2125721b7bb3ddcc9c81a982",
-          "src/jobs.rs": "5bdbe74b933a7196a9f1dc4baba9410fe6b1a46a4d57917359dba71fae0ad480",
-          "src/layout.rs": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
-          "src/lib.rs": "d7d0eefb179bb9fb1b9cdfe4c0b94917dface381c959325d6a024443029d84f3",
-          "src/lift.rs": "9f16364ce998389130f270e7e7b352133e96dd08cc54ae5b37de6cd7808cda77",
-          "src/llm.rs": "a249e9043d1cae5cbfeb73ec90d1c3db2a3729bdf21573ba3df9d8bb93316f43",
-          "src/main.rs": "e75b41c5ea106f40e78314c5a45c498fd2ffd15f4d2a0f21149ce4f26fe9caea",
-          "src/mcp.rs": "5fb30459e4eb7efd29ddf6e1bd5a751e62a0a29b251d427b9698bf89e1a1458e",
-          "src/metrics.rs": "976d4b547e4d35cea1445606416dab3d392fba628a7c4382f56c833c8c3ec3eb",
-          "src/node_signature.rs": "82d0cdb8c0fec65ca2acc1857eab93b550d5924c1dbd8d790d09b3849dd1ca81",
-          "src/pdfcn.rs": "8972c22a224f4364f1461aedf1957c2d104a286a7c1de580f04e0b5d7a1a0985",
-          "src/pii.rs": "9737e940e84383c51ac8ef8f327ab3eb82df1c888861bbdcb6cb5dd8fd6a7454",
-          "src/proxy.rs": "733d8666b539c2f732417dc28b62cbf9f9794f3f75d0ca09320c9fcd4a86ab7c",
-          "src/record.rs": "b51e96d03fd76c896596927582536f9c0ec3181d58c98e0951110578fa9de456",
-          "src/render.rs": "8b246d1c954b8c2e8d713850d071176654d8f13e84a7b79ea99e32312945c7f1",
-          "src/router.rs": "d42f74bbcf8443395109ab9fec6118ad1f412829dfb3eed115b7f120c8ae8eb1",
-          "src/scanner/analyze.rs": "aad25ec8a2d26ed61d52f76d20366a0db0ff159f3ed27bf14526e5e0815e2c08",
-          "src/scanner/ghfetch.rs": "d07d44717211156887dc7426d29dff2745706f4acecdc3f9f7e194f120290200",
-          "src/scanner/mod.rs": "4b45f5beb1e4e2fc307c07dd251ecf50dca650efaf2d52ea4a162a13db359627",
-          "src/scanner/registry.rs": "124b26ce289868465051c154b3adde659091d04da9d482363fc1c5d2da7ec5a8",
-          "src/scanner/report.rs": "9a78b6c30a9cd4fb9d0dc79f4890b7eba5c48490d72769cbd63f38cb4739a77d",
-          "src/scanner/scan.rs": "45f747334a07ad058131f60f40beec9640210e76077451d71d8a6d75554d6d02",
-          "src/scrape_options.rs": "cbd1d321e1835bd3aa457224a9d98937ce22a30bf44585a70bce7123d6aa0bec",
-          "src/security_headers.rs": "a9e74ffc6264013a5fd2a2344e63b4195e5a283b508d8df30fcdce44eefd6849",
-          "src/seo.rs": "3488817f3e53b26c080c680e1bf2d1ce49996c2888dbe7163b11fa38d853302e",
-          "src/serp.rs": "fc817f1ec5c3e25ed305513c0554e3d972b000ae9e9650f5ead8bde56edfbbb9",
-          "src/sitemap.rs": "5e8596396c1bb98b93edd2a75655c776dede428eea8bd7e86f271e00b9d119dc",
-          "src/social.rs": "a905388dc5c7356b63e0b2d401bf47496bb6d91c13d685d13f3fa47ece02e694",
-          "src/ssl_chain.rs": "f6714dbf7a725e2951bee7c0a71769ea4da24c5001beb7daa9ee6dac6255bd2c",
-          "src/stealth.rs": "f34c66c9f3e1837643389ad2b87b5fc0f189344cbfbb51b204c334191ec2df7a",
-          "src/streaming_crawl.rs": "377f328ee6ae7f933c782103a89a01a180db7f56b5b777372d478bbf40060e4f",
-          "src/substrate.rs": "2a57a30d48ce95ce85a986cd407939184c86cbf06b5508042883a29a5a98d096",
-          "src/summarize.rs": "aa67196907023011d3c47b2c85c845cb0b688b4fa24c327b78dc476551c331ad",
-          "src/syscall.rs": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
-          "src/tech_stack.rs": "35158d54767ace88570821db8c711b9b18137b482aa241d8d138f0e6e798e576",
-          "src/tells.rs": "4df94136a07f36bdba125acf0891a5a00595d57ff9e45eb6a262159af5d9db42",
-          "src/tools.rs": "63eb4faa9b9d05a666b84d280848b0f26cd3f72d34175e589b0dc49ee8a4c6ec",
-          "src/wasm.rs": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-          "src/watch.rs": "5889f9b41a42c6caabf895c32f5e5dffbfce1fad091075ae50554d18f033a6bb",
-          "src/whois.rs": "ecc4bed6226a750ea008f27c2889a743f5d5effc9ee297006db4cbcac6f9f26c",
-          "src/workflow.rs": "d83367ca7e13ba30264e6cd138f7554719fea5b0b76462cef2f0c03e5768dcfc",
-          "tools/corpus_review/Cargo.lock": "8a899e4d9b59734643934d4ffe5d336ca38061d9300c6df93f455c16f6f046c8",
-          "tools/corpus_review/Cargo.toml": "99e27b1dc2d90c3cf92241e8b84494f1ff29327f8c233eb79c717237de5a865b",
-          "tools/corpus_review/capture.py": "e66e1f3c3df87fa5b9efbede4d31d2e390475a5f777b3502b80580dad469bdc5",
-          "tools/corpus_review/main.rs": "7b6484f5b2a685c1b0aef4f4283f909f88ee6dd7b391a514e2fe0d63f5f46625"
-        },
-        "git_revision_at_capture": "23e727347950138aa9fefd36d6fee89689990465",
-        "git_dirty_at_capture": true,
-        "adapter_sha256": "b9d38105e3cf530b49d9956629abdac623762c7487ceb9304500d385f66fd7ea",
-        "adapter_bytes": 4589392,
-        "corpus_manifest_sha256": "54ed77bc05592b1ed237e391b185060d10609e63b2e6b73eaa8a7898ed52292c",
-        "corpus_cases": 54,
-        "corpus_assertions": 211,
-        "replay_manifest_sha256": "938a90a7edd856c5e79ee85ba938ec2ef0a1f9aa0e86d642825c44c1fce192d9",
-        "replay_records": 1048,
-        "replay_converter_calls": 1388,
-        "original58_tracker_sha256": "67803bb29b9b670fa1a16ad06c612f9a5d07eac50e60f4e42a91f7fa9e2ef207",
-        "original58_cases": 58,
-        "original58_remaining_empty": 47,
-        "original58_recovered_nonempty": 11,
-        "original58_newly_recovered_this_wave_ids": [],
-        "original58_cumulative_recoveries_since_verified53": [
-          "11",
-          "16",
-          "97",
-          "187",
-          "455",
-          "710"
-        ],
-        "original58_newly_empty_ids": [],
-        "original58_zero_target_met": false,
-        "original58_controls": 6,
-        "provenance_sha256": "c6399b9cff976eda84bc50f3c58fecd532b18272142d047ba956aa14002d6a9c",
-        "provenance_validation_sha256": "f6c13bdf32999ad6a6c7febaad0b13bd9a5dd263e3e9de354fb5ca36cc715d38",
-        "provenance_controls_sha256": "0bf52416425cc6ca4510c24b8335f878c405cf4879a2f822d7f8d113ca9776a1",
-        "provenance_validation_exit": 0,
-        "provenance_controls": 11,
-        "archive_authenticity": "not established",
-        "aggregate_gate_status": "passed",
-        "pinned_check_exit": 0,
-        "full_controls_exit": 0,
-        "quality_or_accuracy_score": null,
-        "verification_sha256": "4aa88203aff61975d03b00284cdbcda14c9f59201a6d86e104810b07fe44cfcc",
-        "lean_source_declarations": 149,
-        "lean_transitive_axioms": 0,
-        "extracted_kernel_roots": 13,
-        "required_public_theorem_names": 64
-      }
-    },
-    "source_cut_status": "accepted_native_trace",
-    "source_set_sha256": "594a0b2f4bd3cfd701893014dd9ed8c84a1aec6198156c6761be8341997e51e9",
-    "source_members": 98,
-    "current_source_sha256": {
-      ".cargo/config.toml": "69783d76b3b7353ee4bab7511762aafbe8dddb5f05ceedec8ed07db33ca7670a",
-      "Cargo.lock": "031479bd11fa9761a79bf86d214c9887a75c860ded327f61f9b0e2a1180397f8",
-      "Cargo.toml": "9f02080923f50daf042754e8b1f02fb6123ca13149401d946cd6d0e034bb3b29",
-      "proof/extract_algebra.rs": "4cb6225553fcdabd8f48366de9b1dfdef4adc3fb1661bb6c49949d3fc886a15d",
-      "src/a11y.rs": "a2d8a345dd62cfd1eb2c1c1e4812fbac8dcea5747c066e2f7b290fe09f1ee454",
-      "src/acquisition/browser.rs": "6fe54ef2347963ac59808d70f55e554fb06b1b3553ac653601ed36cd8521e300",
-      "src/acquisition/cli.rs": "58b310dbf02b81e47a608a6720894ae7184b0e233d285430b6d0996c13c84580",
-      "src/acquisition/coordinator.rs": "ac5434659421d24c30ff5f5ce750e30575fe4a583d961acb526cb046cc5f50e9",
-      "src/acquisition/core.rs": "cbce9e5319d8daee34871eb10a9296e55b80475750559cdd04f91b634513c20f",
-      "src/acquisition/redoc.rs": "1c45c2e9d5c4e9f9b8242918fad3b4c9f9159ffbd2b821fbd9b43ef04dc1343d",
-      "src/batch.rs": "a65060c7679cfca3ec8e8e3f60e1b6511ac8fa1270f99f8f06bc960c42c5d717",
-      "src/bin/bench.rs": "e956733bd61aa06e2427e01ba1c95966e94cd706109a50eebe72da24f13b56dd",
-      "src/bin/flaresolverr.rs": "5da989ddbec8ed65d670f31c03df04edcb10fdf440e72834c17e9723dd0ac38f",
-      "src/bin/webfold_mcp.rs": "ef69500acf8bb86ace5d45d2ab3e0ef6be41a012ea66ac586a733c4b0d90015c",
-      "src/bin/webfold_scanner.rs": "386f482ca8e76339d2a9beda03083cfbd446c1eb30a499741607fbdf7bec8a0a",
-      "src/brand.rs": "e90d9f3d52a8fd28462295c8b58e57b350ec475384e76e94761af8719f900097",
-      "src/cdp.rs": "0c24ed24a0017bc07aded64e2a0ebd2049d14ddb58703874934b75ffacb02dad",
-      "src/clients/Cargo.toml": "522e0d3a5ab0764c6507256981f0a191b6f3a08367fa9f0c1f29427ef08a1560",
-      "src/clients/mod.rs": "9ffc95c8721e794df87fa4924a0e714fad1d2b03ce823448144f5ea23fc44363",
-      "src/clients/select.rs": "9a2639cbe87b5515c2ec259e2f9727f6f43d2c3469f718e2efc2e2ea2dd58638",
-      "src/crawl_index.rs": "b481dad27a77337d6f38adc07c1aade46ad411afc3d431005e583f1889ae3a75",
-      "src/css.rs": "e482125c639d551608a1f9daa9d8d03b2505550d5caccd9dc73364c0c1ee4ecf",
-      "src/diff.rs": "8c24d577e7b12352e263890688e6136eb412f1668cdd4501f7b2373e45432f33",
-      "src/dns.rs": "dd20370d1b5cf4f5affd06150c6f3da2c5b948446de47997aef4b8066dac6f6a",
-      "src/document.rs": "9e6f6e67e71a5d352d4901b5424b43b0892b9f9896934657b6034ec27a982a09",
-      "src/document/cache.rs": "63fdf4c9d409513bb926a20a8204f8b534abfeb0d2bdd5c2facbaa03f5838c8b",
-      "src/document/table.rs": "17b7f7c4f2e1736d02e27587c9157da7ffcf74730a2432651e9e1bc4670fcdd8",
-      "src/dom.rs": "e4f9be48838f4269681297070c5595e003c7f0cb63c2ce75df280dff4c543344",
-      "src/engine.rs": "23e460c95ebf3e9e5a2b2a61c476adf80b8fdbc1a7fdcd62d1d333fb088e7bbe",
-      "src/extract.rs": "3afec8c4b4ef6e30beec05ae493f30f6ede7e319d1c7356243cd9716e2a570de",
-      "src/fetch.rs": "a96c00cfe4c65ccffbf053eaa7763bb861e1dc0fb0ef39afcbea57fc832dee5e",
-      "src/fold.rs": "cb34557caf0017e7f33c5b7de7bed2e184c7b0eb3e9bc7dbded643db2f136dc0",
-      "src/headless.rs": "51883cb8b0c50c4bc7ad08c8bb2f8cf3e76d553ebb28a3b2ed38739ab85eb135",
-      "src/html_extract.rs": "7db0f23d25a7b717fadca8ff2b87558dbedf8d356db3f6d9049e371224646ee4",
-      "src/html_extract/booking.rs": "e73c6f92e3cb58d4cca9163afbe08601044b6a3a63c83ca35e0d819efe7fd19d",
-      "src/html_extract/cms.rs": "366b53c65374c0e7f9c0a238b8ca1d244f60efd6652512fa74080c183e4cc2a6",
-      "src/html_extract/content.rs": "0d149f99bba2074da04691d8427da2d2fa96c9239e97534402de4ec9c33f43e5",
-      "src/html_extract/next_data_fallback.rs": "5656c34683df826cae635a5a97ea615c4a5097d7378799eea5beb5f495191d9f",
-      "src/html_extract/photo.rs": "1eabf6515184eb432128cc40b291665aa78c4a903c0fada7c1e41c0640ffad95",
-      "src/html_extract/scan.rs": "44f8a2c7066304d47d5ee4b9d364e65ce89fd7a7a9269d7da1d51448b20b609e",
-      "src/html_extract/script_authority.rs": "585126a0838ed8d0bcfbd2c8173d09c5ed22e26fa92a23bfa73e1980d5556e1c",
-      "src/html_extract/table.rs": "55159a672ee20c76ba456356ca5d042f867508499db306d2b83f4d43d6e9ea58",
-      "src/html_extract/url.rs": "5f0b0a013e6987c89043420c1961f5d788c42817329749fcce35103bb5aec592",
-      "src/html_extract/video.rs": "30df85ea8f4004310efc9ad4b2fe660264a2b367a2d6aaec6515af5a3b117a02",
-      "src/htmlfold/cascade.rs": "9eef8031745ecb0d63e0273309a0549d9c16d41ec09e2edda0bc49d454f4300c",
-      "src/htmlfold/css.rs": "2f67197e7880011bab11d73946e7f7b8b49c52dafd4c50de850b9575b97886f9",
-      "src/htmlfold/dom.rs": "356c628d05f1e26b45c6a38684035c62f60f411c086b0ab5fc9750c29c2eb491",
-      "src/htmlfold/emit.rs": "e195990abc47dd54be4233b4cf65628ea642df3b84eea8033982a46a8c1f1210",
-      "src/htmlfold/font.rs": "fd0536d4bdab1c6320c9daf86da0e7370b7abbe245e37420cb70fa88fce37ea1",
-      "src/htmlfold/image.rs": "2710f7879fd9e5277875d432c8aa24b2e48221dae93d8bc551a4a8477f64d10b",
-      "src/htmlfold/layout.rs": "c5839784e8d95bb8a5544847b03203139f90cc7381687ad330e3c94ab819c7a1",
-      "src/htmlfold/mod.rs": "d3147640f9a339e021dcf0ba14078455652f1d48ed4d6b5b6d9e3aff1cb7a5ed",
-      "src/htmlfold/pdf.rs": "30738f6229ad3a5c3550e892f47bea3931f5fed2c07b964296a5410e19c3f1c7",
-      "src/htmlfold/subset.rs": "62d574dbf17ada712176350a33dacbe59542697a2125721b7bb3ddcc9c81a982",
-      "src/jobs.rs": "5bdbe74b933a7196a9f1dc4baba9410fe6b1a46a4d57917359dba71fae0ad480",
-      "src/layout.rs": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
-      "src/lib.rs": "a5e0a0c9bb782cc7e1ffa58a77d22aba8cfdebd9ff6a6d288f8a2e6f6e54c91f",
-      "src/lift.rs": "9f16364ce998389130f270e7e7b352133e96dd08cc54ae5b37de6cd7808cda77",
-      "src/llm.rs": "a249e9043d1cae5cbfeb73ec90d1c3db2a3729bdf21573ba3df9d8bb93316f43",
-      "src/main.rs": "819284fed64efc9eaaa5c168965135c5f956e888588c43a11ae21eb3aea6a6d9",
-      "src/mcp.rs": "5fb30459e4eb7efd29ddf6e1bd5a751e62a0a29b251d427b9698bf89e1a1458e",
-      "src/metrics.rs": "976d4b547e4d35cea1445606416dab3d392fba628a7c4382f56c833c8c3ec3eb",
-      "src/node_signature.rs": "82d0cdb8c0fec65ca2acc1857eab93b550d5924c1dbd8d790d09b3849dd1ca81",
-      "src/pdfcn.rs": "8972c22a224f4364f1461aedf1957c2d104a286a7c1de580f04e0b5d7a1a0985",
-      "src/pii.rs": "9737e940e84383c51ac8ef8f327ab3eb82df1c888861bbdcb6cb5dd8fd6a7454",
-      "src/proxy.rs": "733d8666b539c2f732417dc28b62cbf9f9794f3f75d0ca09320c9fcd4a86ab7c",
-      "src/record.rs": "b51e96d03fd76c896596927582536f9c0ec3181d58c98e0951110578fa9de456",
-      "src/render.rs": "8b246d1c954b8c2e8d713850d071176654d8f13e84a7b79ea99e32312945c7f1",
-      "src/router.rs": "d42f74bbcf8443395109ab9fec6118ad1f412829dfb3eed115b7f120c8ae8eb1",
-      "src/scanner/analyze.rs": "aad25ec8a2d26ed61d52f76d20366a0db0ff159f3ed27bf14526e5e0815e2c08",
-      "src/scanner/ghfetch.rs": "d07d44717211156887dc7426d29dff2745706f4acecdc3f9f7e194f120290200",
-      "src/scanner/mod.rs": "4b45f5beb1e4e2fc307c07dd251ecf50dca650efaf2d52ea4a162a13db359627",
-      "src/scanner/registry.rs": "124b26ce289868465051c154b3adde659091d04da9d482363fc1c5d2da7ec5a8",
-      "src/scanner/report.rs": "9a78b6c30a9cd4fb9d0dc79f4890b7eba5c48490d72769cbd63f38cb4739a77d",
-      "src/scanner/scan.rs": "45f747334a07ad058131f60f40beec9640210e76077451d71d8a6d75554d6d02",
-      "src/scrape_options.rs": "cbd1d321e1835bd3aa457224a9d98937ce22a30bf44585a70bce7123d6aa0bec",
-      "src/security_headers.rs": "a9e74ffc6264013a5fd2a2344e63b4195e5a283b508d8df30fcdce44eefd6849",
-      "src/seo.rs": "3488817f3e53b26c080c680e1bf2d1ce49996c2888dbe7163b11fa38d853302e",
-      "src/serp.rs": "fc817f1ec5c3e25ed305513c0554e3d972b000ae9e9650f5ead8bde56edfbbb9",
-      "src/sitemap.rs": "5e8596396c1bb98b93edd2a75655c776dede428eea8bd7e86f271e00b9d119dc",
-      "src/social.rs": "a905388dc5c7356b63e0b2d401bf47496bb6d91c13d685d13f3fa47ece02e694",
-      "src/ssl_chain.rs": "f6714dbf7a725e2951bee7c0a71769ea4da24c5001beb7daa9ee6dac6255bd2c",
-      "src/stealth.rs": "f34c66c9f3e1837643389ad2b87b5fc0f189344cbfbb51b204c334191ec2df7a",
-      "src/streaming_crawl.rs": "377f328ee6ae7f933c782103a89a01a180db7f56b5b777372d478bbf40060e4f",
-      "src/substrate.rs": "2a57a30d48ce95ce85a986cd407939184c86cbf06b5508042883a29a5a98d096",
-      "src/summarize.rs": "aa67196907023011d3c47b2c85c845cb0b688b4fa24c327b78dc476551c331ad",
-      "src/syscall.rs": "9c96c4859c007d74da50941aa06d2790925bdf6adcdba9bba85ab9de7bd877a2",
-      "src/tech_stack.rs": "35158d54767ace88570821db8c711b9b18137b482aa241d8d138f0e6e798e576",
-      "src/tells.rs": "4df94136a07f36bdba125acf0891a5a00595d57ff9e45eb6a262159af5d9db42",
-      "src/tools.rs": "63eb4faa9b9d05a666b84d280848b0f26cd3f72d34175e589b0dc49ee8a4c6ec",
-      "src/wasm.rs": "cb4a4ad51f48863c9568be850258432f8e5903b388c25c8f4f2d02ab31ea1f22",
-      "src/watch.rs": "5889f9b41a42c6caabf895c32f5e5dffbfce1fad091075ae50554d18f033a6bb",
-      "src/whois.rs": "ecc4bed6226a750ea008f27c2889a743f5d5effc9ee297006db4cbcac6f9f26c",
-      "src/workflow.rs": "d83367ca7e13ba30264e6cd138f7554719fea5b0b76462cef2f0c03e5768dcfc",
-      "tools/corpus_review/Cargo.lock": "8a899e4d9b59734643934d4ffe5d336ca38061d9300c6df93f455c16f6f046c8",
-      "tools/corpus_review/Cargo.toml": "99e27b1dc2d90c3cf92241e8b84494f1ff29327f8c233eb79c717237de5a865b",
-      "tools/corpus_review/capture.py": "e66e1f3c3df87fa5b9efbede4d31d2e390475a5f777b3502b80580dad469bdc5",
-      "tools/corpus_review/main.rs": "7b6484f5b2a685c1b0aef4f4283f909f88ee6dd7b391a514e2fe0d63f5f46625"
-    },
-    "adapter_sha256": "dc79664c53896aa33c2634b979b0a815820ba7ccf1e4227e7410ea7a46f8df79",
-    "corpus_manifest": {
-      "path": "benchmarks/review/repairs/recovery-native-trace/cut/corpus/manifest.json",
-      "bytes": 162081,
-      "sha256": "e105dcb3f2493ea79f8464b2014a0c8302a13a767af08050ba2ec0a124fc1a14"
-    },
-    "replay_manifest": {
-      "path": "benchmarks/review/repairs/recovery-native-trace/cut/live-replay/manifest.json",
-      "bytes": 1961722,
-      "sha256": "a65c52c375bbde75ca407e2069e653a6fa0cdfaebc96d960ed1a5336ac32d301"
-    },
-    "original58_tracker": {
-      "path": "benchmarks/review/repairs/recovery-native-trace/cut/original58.json",
-      "bytes": 47054,
-      "sha256": "e2bbba1df431824f10a6ade64f6b1e474c7f88297ab15a515ec78d8cf54ea6ac"
-    },
-    "corpus_cases": 54,
-    "corpus_assertions": 211,
-    "replay_records": 1048,
-    "replay_converter_calls": 1388,
-    "original58_remaining_empty": 47,
-    "original58_recovered_nonempty": 11,
-    "original58_newly_recovered_this_wave_ids": [],
-    "original58_zero_target_met": false,
-    "aggregate_gate_status": "passed",
-    "pinned_check_exit": 0,
-    "full_controls_exit": 0,
-    "quality_or_accuracy_score": null
+    "corpus": "benchmarks/review/repairs/pr6-merge-ready/corpus/manifest.json",
+    "live_replay": "benchmarks/review/repairs/pr6-merge-ready/replay/manifest.json",
+    "provenance": "benchmarks/review/repairs/pr6-merge-ready/provenance.json"
   },
-  "aggregate_validation": {
+  "current_source_status_counts": {
+    "recheck_required": 48,
+    "open_current": 13,
+    "fixed_verified": 15,
+    "detached_boundary": 7,
+    "open_static": 34
+  },
+  "inventory_scope": "117 original source findings and 67 cross-cutting obligations retained; changed source findings require re-review, without blanket closure.",
+  "historical_aggregate_validation": {
     "historical_coordinator": {
       "prior_ledger_snapshot": {
         "path": "benchmarks/review/repairs/recovery-wave1/historical-snapshots/REPAIR-LEDGER.before.json",
@@ -8628,20 +8358,14 @@
       "zero_target_met": false
     }
   },
-  "current_source_status_counts": {
-    "core:fixed_verified": 9,
-    "core:recheck_required": 9,
-    "core:open_current": 6,
-    "core:detached_boundary": 7,
-    "runtime:fixed_verified": 2,
-    "runtime:open_current": 24,
-    "application:open_static": 18,
-    "application:recheck_required": 4,
-    "application:fixed_verified": 1,
-    "harness:recheck_required": 4,
-    "harness:open_static": 18,
-    "cli-harness:fixed_verified": 4,
-    "cli-harness:open_static": 11
-  },
-  "inventory_scope": "Current hashes of the retained review inventory, all94 adapter project source members, tests/proofs/tools, stable wave6 documents and scoped receipts. Aggregate artifacts are inventoried after completion; historical receipts are preserved."
+  "aggregate_validation": {
+    "grade": "tested",
+    "source_set_sha256": "8e61e02481e62b350b62d619b008eed96a86f6b767ddd3d92aaa84566fed4748",
+    "check_exit": 0,
+    "controls_exit": 0,
+    "rust_test_executions": 1095,
+    "formal_declarations": 173,
+    "receipt": "benchmarks/review/repairs/pr6-merge-ready/verification.json",
+    "meaning": "Finite regression and source restoration evidence; individual findings retain their statuses. Hosted CI and licence policy remain merge prerequisites."
+  }
 }

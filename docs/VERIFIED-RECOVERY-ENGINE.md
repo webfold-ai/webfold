@@ -1,5 +1,7 @@
 # A verified, polymorphic recovery engine
 
+Current merge-review note (2026-10-03): the native-trace acceptance statements below describe the preserved 2026-10-01 cut. The current source has separate receipts under `benchmarks/review/repairs/pr6-merge-ready`; its Webfold/acquisition audit covers 173 declarations. Historical aggregate pass statements must not be inherited by the current tree.
+
 Engine plan · 2026-10-01. Proposed architecture carries grade **anchor**;
 implemented pilot results carry grade **tested** and link to their receipts.
 
@@ -399,10 +401,14 @@ related-body-only source with no established requested-content contract, 391 is 
 with an unreviewed contract, and 345 is rejected with only its retained evidence
 permitted.
 
+The status column is the manifest's recorded status, pinned by
+`tests/capability_manifest_review.rs`; the effect column names the coordinator and
+adapter surface that exists now.
+
 | Row | Status | Effect on the unresolved cases |
 |---|---|---|
-| `coordinator.browser_render_capability` | missing | `RuntimeCapability` names `DomNavigation` and `ConversionOnly` only; `DomNavigation` is served by the in-process runtime, which does not fetch or execute external script elements. 20 cases need a classified route to the Chromium adapter. |
-| `coordinator.rendered_target_acceptance` | partial | The browser adapter accepts a settled snapshot against ready literals, and `src/acquisition/readiness.rs` implements the bounded target predicate, but no coordinator strategy row binds the two. A settled empty shell stays refusable by name. |
+| `coordinator.browser_render_capability` | missing | `RuntimeCapability` names `DomNavigation` and `ConversionOnly` only and `select_strategy` is the closed six-cell table over them; `DomNavigation` is served by the in-process runtime, which does not fetch or execute external script elements. The coordinator now carries the rendered adapter's typed capability, `BrowserRenderCapability::{Held, Absent}` (`of_target`, `name()`), held exactly when the request registers a target literal; it is a selection surface beside `RuntimeCapability`, not a variant of it, and no strategy row selects it — `src/lib.rs` still dispatches on `DomNavigation`/`ConversionOnly` and keeps its `RefuseBlocked`/`PreserveEmpty` arms. 20 cases still need a classified route to the Chromium adapter. |
+| `coordinator.rendered_target_acceptance` | partial | The adapter's target acceptance is now the coordinator's rendered readiness route: `select_rendered_readiness` is `select_readiness_route(ReadinessRoute::Rendered, ..)` when the capability is held and `None` when it is absent, and `BrowserSnapshot.readiness_route: Option<String>` records the outcome name. `src/acquisition/readiness.rs` still owns the bounded target predicate, and a settled empty shell is refused by name (`stable_empty_shell`) rather than accepted as content. The status stays `partial` because the binding is the adapter's readiness route, not the `Strategy` table row above. |
 | `challenge.resolution` | refused | Six challenge-classified cases; challenge and WAF pages stay `BrowserState::Challenge` and are never solved. |
 | `session.authentication` | refused | Two authentication cases plus the case-938 eligibility gate; no credentials, cookies or saved profile are used. |
 
@@ -411,25 +417,49 @@ shell with 105 script tags, no `Ingredients:` text and no ingredient literal; th
 saved later browser observation contains all eight ingredient items and six
 preparation steps. The script-execution, dynamic-DOM, guarded-proxy, frame, scroll,
 disclosure, document-scope, link-label, readiness and screenshot capabilities are
-implemented in `src/acquisition/browser.rs` and covered by committed suites. The open
-work is the route and the acceptance binding, not a new browser engine.
+implemented in `src/acquisition/browser.rs` and covered by committed suites. The
+acceptance binding landed and is named below; the classified strategy-table route is
+the open work, not a new browser engine.
 
 ### Adapter design
 
-- The coordinator gains one typed capability, `BrowserRender`, valid only when the
-  browser adapter is registered; `ConversionOnly` keeps every current refusal.
-- `BrowserRender` adds one strategy row: a classified `Empty` or `Blocked` response
-  selects browser rendering when the capability is held, and reserves one action for
-  navigation. Scroll moves and disclosure activations consume the shared
-  `max_ui_actions` fuel through the existing action counter.
+- The coordinator carries one typed capability, `BrowserRenderCapability`
+  (`Held`/`Absent`), held exactly when the request registers at least one target
+  literal; `of_target` is one emptiness check and `name()` records `browser_render` /
+  `browser_render_absent`. `ConversionOnly` keeps every current refusal, and the
+  capability is a selection surface beside `RuntimeCapability` rather than a new
+  variant of it.
+- `select_rendered_readiness` is the adapter's only acceptance decision: held, it
+  routes the registered literals through
+  `select_readiness_route(ReadinessRoute::Rendered, ..)` over a four-observation
+  window — `ReadinessPolicy::new(ready_text ++ ready_texts, 4, 8)`, which restates
+  `stable >= 3` as four equal observations and keeps the read bound above the window,
+  so an unsettled page records `shell_unstable` rather than a consumed budget.
+  Absent, it returns `None` and the caller's existing acceptance stands; no second
+  rule is invented for a request that registered no target. The adapter reserves one
+  action for navigation, and scroll moves and disclosure activations consume the
+  shared `max_ui_actions` fuel through the existing action counter.
+- Not landed: a `Strategy` row selecting browser rendering for a classified `Empty` or
+  `Blocked` response. `select_strategy` remains the closed table over
+  `RuntimeCapability::{DomNavigation, ConversionOnly}` — pinned as exactly those six
+  pairs by `tests/redoc_acquisition_review.rs`
+  (`strategy_selection_covers_every_response_and_runtime_capability_pair`) — and
+  `src/lib.rs` keeps its `RefuseBlocked` and `PreserveEmpty` arms. The rendered
+  adapter is reachable only through the separate rendered route; no blocked or empty
+  response reaches the Chromium adapter through the tiered dispatcher.
 - The adapter keeps its executed contract: `acquire(url, &BrowserOptions)` returns a
   `BrowserSnapshot` with state `Rendered | Empty | Challenge | Authentication |
   HttpError | ReadinessUnmet`, the observed final URL, bounded root/frame/disclosure
-  fragments and named blockers; conversion runs only for `Rendered`, under the
-  request's `ExtractionOptions`, on the rendered route.
+  fragments and named blockers, plus `readiness_route: Option<String>` —
+  `readiness_rendered_accepted_target_visible` or
+  `readiness_rendered_refused_<name>`, and `None` when no target was registered;
+  conversion runs only for `Rendered`, under the request's `ExtractionOptions`, on
+  the rendered route.
 - Acceptance binds the `ReadinessPolicy` target literals to the snapshot text after
-  the settled-observation window; stable-empty-shell and target-absent stay named
-  refusals. Readiness evidence remains a bounded observation, not a proof that a page
+  the settled-observation window; `target_absent`, `stable_empty_shell`,
+  `shell_unstable` and `observation_budget_exhausted` stay named refusals, and the
+  `BrowserState` mapping is unchanged, so a settled shell still waits out its
+  deadline. Readiness evidence remains a bounded observation, not a proof that a page
   cannot mutate again.
 - The trust boundary is unchanged: all browser traffic resolves through the validating
   proxy, private and metadata addresses refuse before connect, the profile is
@@ -444,9 +474,29 @@ blocking rows equal the non-available requirements, and the two missing rows sta
 named. Its mutation control removes one declared capability from a throwaway manifest
 copy and must redden the run (`cargo test --locked --offline --test
 capability_manifest_review`). No external-browser spike is required: the local
-headless Chromium adapter is the executing browser, and the next bounded steps are
-the capability row and the acceptance binding above. This section installs no
+headless Chromium adapter is the executing browser. The next bounded steps are the
+`Strategy` row named above, in `src/lib.rs`, and the manifest status refresh that
+moves `coordinator.rendered_target_acceptance` off `partial` and repoints its
+evidence at the coordinator symbols; the refresh edits the manifest and its fixture
+together and is outside this documentation-only slice. This section installs no
 runtime behaviour and establishes no fresh rendering result.
+
+The route binding above is pinned by `tests/readiness_review.rs`
+(`readiness_route_accepts_the_recorded_case_snapshots` over the frozen case 155 and
+622 observations, `readiness_route_refuses_the_stable_empty_shell_through_the_coordinator`,
+`readiness_route_keeps_every_core_refusal_name`) and by
+`tests/browser_acquisition_review.rs`
+(`rendered_target_acceptance_routes_through_the_coordinator_readiness_selection`). On
+the local fixture the target-present path `/policy` records
+`readiness_rendered_accepted_target_visible` with state `Rendered`; the settled
+target-absent path `/loading` records `readiness_rendered_refused_target_absent`; the
+`/empty-shell` path, which retains no text, records
+`readiness_rendered_refused_stable_empty_shell`. Both refusals carry
+`ReadinessUnmet`. Grade `tested` on those fixture paths, which fixes the recorded
+decision and its name, not the behaviour of a blocked or empty production page. The
+wiring bypass control — the adapter checking the literals directly and recording no
+route outcome — is recorded in `/home/socol/oc-tmp/wf-d3wire/receipt.md`; it was not
+re-run in this documentation-only slice.
 
 ## Research transfer and paper direction
 
