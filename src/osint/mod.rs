@@ -200,10 +200,10 @@ impl From<username::UsernameError> for OsintError {
 pub(crate) async fn get_text(url: &str, timeout_secs: u64) -> Result<String, OsintError> {
     use crate::fetch::{FetchBackend, FetchOptions, FetchResponse};
 
-    // No custom User-Agent here either, for the same reason as
-    // `username::probe_username`: the direct transport refuses one. See
-    // [`WEBFOLD_UA`] for what webfold does and does not claim to be.
+    // webfold identifies as webfold — see [`WEBFOLD_UA`]. Settable only since
+    // transport rev a9d8e98; before it the direct transport refused one.
     let opts = FetchOptions {
+        user_agent: Some(WEBFOLD_UA.to_string()),
         timeout_ms: timeout_secs.saturating_mul(1000),
         follow_redirects: true,
         max_redirects: 5,
