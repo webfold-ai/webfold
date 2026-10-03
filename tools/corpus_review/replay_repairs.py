@@ -78,7 +78,15 @@ def verify(path: Path) -> dict:
         raise ValueError('source pin changed')
     pin = json.loads(read_reference(manifest['source_pin']))
     capture.verify(ROOT / manifest['source_pin']['path'])
-    read_reference(manifest['script'])
+    # A frozen run pins the script version it executed. New checkout paths or
+    # later verifier fixes must not require rewriting that historical receipt.
+    try:
+        read_reference(manifest['script'])
+    except capture.CaptureError:
+        script = manifest['script']
+        capture.require_digest(script['sha256'], 'archived replay script')
+        archived = dict(script, path='benchmarks/review/verification-scripts/' + script['sha256'] + '.py')
+        read_reference(archived)
     if manifest['adapter']['sha256'] != pin['identities']['adapter']['sha256']:
         raise ValueError('adapter differs from source-bound checkpoint')
     failed = 0
@@ -94,7 +102,7 @@ def verify(path: Path) -> dict:
         for arm in ('webfold', 'html-extractor'):
             old = read_reference(actual['baseline'][arm])
             outcome = actual['arms'][arm]
-            expected_command = [manifest['adapter']['path'], arm, str(ROOT / actual['input']['path']), actual['base_url']]
+            expected_command = [manifest['adapter']['path'], arm, str(Path(pin['identities']['webfold']['root']) / actual['input']['path']), actual['base_url']]
             if outcome['command'] != expected_command:
                 raise ValueError('replay command differs from input/arm/base identity')
             if outcome['status'] == 'ok' and (outcome['exit_code'] != 0 or outcome['timed_out']):
@@ -131,6 +139,7 @@ def main() -> int:
             changed = copy.deepcopy(data); changed['records'][0]['input']['sha256'] = '0'*64; mutants.append(changed)
             changed = copy.deepcopy(data); changed['adapter']['sha256'] = '0'*64; mutants.append(changed)
             changed = copy.deepcopy(data); changed['quality_or_accuracy_score'] = 1; mutants.append(changed)
+            changed = copy.deepcopy(data); changed['script']['sha256'] = '0'*64; mutants.append(changed)
             changed = copy.deepcopy(data); changed['records'][0]['arms']['webfold']['command'][3] = 'https://wrong.test/'; mutants.append(changed)
             for mutant in mutants:
                 with tempfile.NamedTemporaryFile(mode='w', suffix='.json', dir=args.verify.parent) as file:
