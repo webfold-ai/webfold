@@ -88,7 +88,10 @@ pub fn parse_rss(body: &str, source: &str) -> Vec<ArticleLink> {
         if let Some(link) = tag_text(&item, "link").or_else(|| tag_text(&item, "guid")) {
             let url = link.trim().to_string();
             if is_http_url(&url) {
-                out.push(ArticleLink { url, source: source.to_string() });
+                out.push(ArticleLink {
+                    url,
+                    source: source.to_string(),
+                });
             }
         }
     }
@@ -102,7 +105,10 @@ pub fn parse_atom(body: &str, source: &str) -> Vec<ArticleLink> {
         if let Some(href) = attr_of_tag(&entry, "link", "href") {
             let url = href.trim().to_string();
             if is_http_url(&url) {
-                out.push(ArticleLink { url, source: source.to_string() });
+                out.push(ArticleLink {
+                    url,
+                    source: source.to_string(),
+                });
             }
         }
     }
@@ -120,7 +126,10 @@ pub fn parse_sitemap(body: &str, source: &str) -> Vec<ArticleLink> {
         if let Some(loc) = tag_text(&block, "loc") {
             let url = loc.trim().to_string();
             if is_http_url(&url) {
-                out.push(ArticleLink { url, source: source.to_string() });
+                out.push(ArticleLink {
+                    url,
+                    source: source.to_string(),
+                });
             }
         }
     }
@@ -330,10 +339,7 @@ impl Validators {
     pub fn save(&self, path: &std::path::Path) -> std::io::Result<()> {
         let mut obj = serde_json::Map::new();
         for (url, (etag, lm)) in &self.map {
-            obj.insert(
-                url.clone(),
-                serde_json::json!({ "etag": etag, "lm": lm }),
-            );
+            obj.insert(url.clone(), serde_json::json!({ "etag": etag, "lm": lm }));
         }
         std::fs::write(path, serde_json::to_string(&obj)?)?;
         Ok(())
@@ -354,7 +360,10 @@ pub async fn crawl(
     concurrency: usize,
     rate_limit_ms: u64,
 ) -> std::io::Result<CrawlSummary> {
-    let mut summary = CrawlSummary { seeds: seeds.len(), ..Default::default() };
+    let mut summary = CrawlSummary {
+        seeds: seeds.len(),
+        ..Default::default()
+    };
     let mut frontier = Frontier::new();
     let opts = FetchOptions {
         user_agent: Some(format!("webfold-news-crawl/{}", env!("CARGO_PKG_VERSION"))),
@@ -427,7 +436,8 @@ pub async fn crawl(
     }
 
     let mut w = WarcWriter::new(out_path)?;
-    let parser_version: &'static str = Box::leak(format!("news-crawl/{}", env!("CARGO_PKG_VERSION")).into_boxed_str());
+    let parser_version: &'static str =
+        Box::leak(format!("news-crawl/{}", env!("CARGO_PKG_VERSION")).into_boxed_str());
     use std::io::Write as _;
     let jsonl_path = out_path.with_extension("jsonl");
     let mut jsonl = std::io::BufWriter::new(std::fs::File::create(&jsonl_path)?);
@@ -476,7 +486,11 @@ pub async fn crawl(
         }
         let mut meta = WarcMeta::from_options(&opts);
         meta.parser_version = parser_version;
-        let rec = WarcRecord { response: &resp, target_uri: &url, meta: &meta };
+        let rec = WarcRecord {
+            response: &resp,
+            target_uri: &url,
+            meta: &meta,
+        };
         w.write_response(&rec)?;
         summary.warc_bytes += resp.body.len() as u64;
         frontier.mark(&url, UrlState::Fetched);
@@ -608,7 +622,10 @@ mod tests {
     #[test]
     fn frontier_dedupes_and_tracks_status() {
         let mut f = Frontier::new();
-        let l = ArticleLink { url: "https://x/a".into(), source: "s".into() };
+        let l = ArticleLink {
+            url: "https://x/a".into(),
+            source: "s".into(),
+        };
         assert!(f.push(l.clone()));
         assert!(!f.push(l.clone()));
         assert_eq!(f.len(), 1);
@@ -622,7 +639,10 @@ mod tests {
     fn politeness_defers_same_host() {
         let mut f = Frontier::new();
         for u in ["https://x/1", "https://x/2"] {
-            f.push(ArticleLink { url: u.into(), source: "s".into() });
+            f.push(ArticleLink {
+                url: u.into(),
+                source: "s".into(),
+            });
         }
         let (first, _) = f.pop(Duration::from_millis(10_000));
         assert!(first.is_some());
@@ -642,8 +662,9 @@ mod tests {
                 &'a self,
                 url: &'a str,
                 _options: &'a FetchOptions,
-            ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
-            {
+            ) -> std::pin::Pin<
+                Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>,
+            > {
                 Box::pin(async move {
                     let body = if url.ends_with("/feed") {
                         RSS.as_bytes().to_vec()
@@ -653,7 +674,11 @@ mod tests {
                         )
                         .into_bytes()
                     };
-                    Ok(FetchResponse { status: 200, headers: vec![], body })
+                    Ok(FetchResponse {
+                        status: 200,
+                        headers: vec![],
+                        body,
+                    })
                 })
             }
         }
@@ -680,8 +705,10 @@ mod tests {
         assert!(text.contains("news.example.com/a"), "target URI present");
         // the B/U records: title + text extracted AT crawl time
         let jsonl = std::fs::read_to_string(out.with_extension("jsonl")).unwrap();
-        let recs: Vec<serde_json::Value> =
-            jsonl.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        let recs: Vec<serde_json::Value> = jsonl
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
         assert_eq!(recs.len(), 2);
         assert!(recs[0]["text"].as_str().unwrap().contains("story body"));
         assert_eq!(recs[0]["source"], "news-crawl");

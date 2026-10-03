@@ -385,13 +385,15 @@ fn main() {
             if !summary.js_gated.is_empty() && !arg_present(&args, "--no-engine") {
                 use webfold::engine::Engine;
                 let mut eng = Engine::new();
-                let mut jsonl = std::io::BufWriter::new(std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(format!("{}.jsonl", out))
-                    .unwrap_or_else(|e| {
-                        eprintln!("engine fallback: reopen jsonl failed: {e}");
-                        std::process::exit(1)
-                    }));
+                let mut jsonl = std::io::BufWriter::new(
+                    std::fs::OpenOptions::new()
+                        .append(true)
+                        .open(format!("{}.jsonl", out))
+                        .unwrap_or_else(|e| {
+                            eprintln!("engine fallback: reopen jsonl failed: {e}");
+                            std::process::exit(1)
+                        }),
+                );
                 for url in &summary.js_gated {
                     let page = eng.new_page(url);
                     if let Err(e) = eng.goto(page, url) {
@@ -416,8 +418,7 @@ fn main() {
                         target_uri: url,
                         meta: &meta,
                     };
-                    let _ = webfold::warc::write_response_to_path(
-                        std::path::Path::new(&out), &rec);
+                    let _ = webfold::warc::write_response_to_path(std::path::Path::new(&out), &rec);
                     let record = serde_json::json!({
                         "id": format!("news-eng-{:016x}", summary.fetched + engine_rendered),
                         "url": url,
