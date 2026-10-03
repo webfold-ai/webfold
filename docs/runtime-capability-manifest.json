@@ -206,23 +206,24 @@
       "evidence": {
         "kind": "source",
         "path": "src/acquisition/coordinator.rs",
-        "lines": "16-19"
+        "symbol": "pub enum RuntimeCapability"
       },
-      "blocker": "RuntimeCapability names DomNavigation and ConversionOnly only. DomNavigation is served by the in-process runtime (src/lib.rs scrape_tiered_inner builds headless::Browser), which does not fetch or execute external script elements; the full browser adapter is reachable only through the separate rendered route.",
-      "next": "Design and land one typed browser-render capability in the coordinator with its selection row, budget effect and adapter binding (this record, section 8); keep ConversionOnly refusals unchanged."
+      "note": "The rendered adapter now carries its own typed capability, BrowserRenderCapability::{Held, Absent} (of_target, name()), held exactly when the request registers a target literal. It is a selection surface beside RuntimeCapability, not a variant of it, and nothing selects it yet.",
+      "blocker": "No strategy row selects the typed browser-render capability: src/lib.rs scrape_tiered_inner still dispatches the tiered scrape on RuntimeCapability::{DomNavigation, ConversionOnly}, and the in-process runtime served by DomNavigation does not fetch or execute external script elements; the full browser adapter is reachable only through the separate rendered route. 20 cases still need a classified route to the Chromium adapter.",
+      "next": "Land the Blocked/Empty browser-render row in the tiered strategy table in src/lib.rs with its budget effect, so select_strategy's closed six-cell table stops being the whole coordinator surface; keep ConversionOnly refusals and the in-process DomNavigation arms unchanged."
     },
     {
       "id": "coordinator.rendered_target_acceptance",
       "status": "partial",
       "surface": "acquisition::coordinator",
       "evidence": {
-        "kind": "source",
-        "path": "src/acquisition/browser.rs",
-        "symbol": "ready_texts"
+        "kind": "test",
+        "path": "tests/browser_acquisition_review.rs",
+        "name": "rendered_target_acceptance_routes_through_the_coordinator_readiness_selection"
       },
-      "blocker": "The browser adapter accepts a settled snapshot against ready literals, and src/acquisition/readiness.rs implements the bounded target predicate, but the coordinator strategy table has no rendered-acceptance decision binding them.",
-      "next": "Bind the readiness policy to the browser-render route so a settled empty shell is refused by name rather than accepted as content.",
-      "note": "The browser adapter accepts a settled snapshot against ready literals after the stable-text window; the coordinator strategy table does not yet route that acceptance."
+      "note": "The adapter's target acceptance is the coordinator rendered readiness route's: select_rendered_readiness is select_readiness_route(ReadinessRoute::Rendered, ..) when the capability is held and None when it is absent, and BrowserSnapshot.readiness_route records the route name (readiness_rendered_accepted_target_visible, readiness_rendered_refused_target_absent, readiness_rendered_refused_stable_empty_shell). src/acquisition/readiness.rs still owns the bounded target predicate, and a settled empty shell is refused by name rather than accepted as content.",
+      "blocker": "The rendered acceptance binding and the readiness acceptance decision are landed and routed; what is not landed is the coordinator Strategy-table row that carries the acceptance as a coordinator decision for the tiered dispatcher, so a settled empty shell is refused by name inside the adapter route but not yet by a Strategy row.",
+      "next": "Carry the rendered readiness acceptance into the tiered strategy table in src/lib.rs — the same row the browser-render capability needs — with its budget effect, so the acceptance is a coordinator decision and not only an adapter route."
     },
     {
       "id": "challenge.resolution",

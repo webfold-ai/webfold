@@ -280,6 +280,31 @@ fn md_reads_file_without_network() {
 }
 
 #[test]
+fn html_conversion_uses_public_webfold_extraction() {
+    let dir = scratch_dir("html-extraction");
+    let path = dir.join("source.html");
+    std::fs::write(
+        &path,
+        "<nav>Chrome</nav><main><h1>Title</h1><p>Body</p><pre><code>  x\n</code></pre></main>",
+    )
+    .unwrap();
+    let out = webfold()
+        .args(["convert", path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "# Title\n\nBody\n\n```\n  x\n```\n"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn crawl_directory_runs_against_local_fixture() {
     let out = webfold()
         .args(["crawl", "fixtures/cli-examples/site"])
@@ -296,17 +321,24 @@ fn crawl_directory_runs_against_local_fixture() {
 
 #[test]
 fn pdf_extracts_text_from_real_pdf_fixture() {
-    let out = webfold()
-        .args(["pdf", "fixtures/cli-examples/doc.pdf"])
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("Streaming Law"), "stdout: {stdout}");
+    for command in ["pdf", "convert"] {
+        let out = webfold()
+            .args([command, "fixtures/cli-examples/doc.pdf"])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "webfold {command} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        for fact in ["The Streaming Law", "single O(1)", "hundred pages"] {
+            assert!(
+                stdout.contains(fact),
+                "webfold {command} omitted {fact:?}: {stdout}"
+            );
+        }
+    }
 }
 
 #[test]

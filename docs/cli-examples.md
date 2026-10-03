@@ -120,28 +120,27 @@ $ webfold pdf fixtures/cli-examples/doc.pdf
 ```
 ```
 <!-- page 1 -->
-Home A: About
+Home
+ Â·
+About
 
-The Streaming Law
+# The Streaming Law
 
-Webfold reads a page's chrome a€” its navigation, header, and footer a€” exactly
+Webfold reads a page's chrome â€” its navigation, header, and footer â€” exactly
 once per site, not once per page. That single O(1) read is the streaming law: per-
 page extraction cost collapses to the content delta.
 
 Crawling a hundred pages of the same template pays the chrome cost a single
 time, then a hundred marginal content reads.
 
-A© webfold docs
+Â© webfold docs
 ```
-This is the real, unedited output — worth being honest about rather than showing the clean text
-we'd prefer: `superdocuments::pdf` mis-decodes this PDF's non-ASCII glyphs (the middle dot in "Home
-· About" becomes `A:`, the em dash becomes `a€”`, `©` becomes `A©`). The text layer is extracted
-completely and in order — only the non-ASCII codepoints are wrong, consistent with a font encoding
-table `superdocuments::pdf` isn't reading correctly for this PDF's producer (this fixture was
-rendered by `weasyprint`). This is a real, reproducible limitation in the `superdocuments`
-dependency's PDF text layer, not a `webfold` CLI ergonomics bug, and fixing it is out of scope for
-this pass — showing the real output rather than laundering it into a prettier example is the point.
-Covered by `tests/cli_ergonomics.rs::pdf_extracts_text_from_real_pdf_fixture`.
+This is the real CLI output. Webfold expands the fixture's compressed object stream before calling
+the pinned parser, so the title and body are available. Non-ASCII glyphs are still misdecoded: the
+middle dot appears as `Â·`, the em dash as `â€”`, and the copyright sign as `Â©`. The adapter only
+expands bounded direct `/ObjStm` objects; it does not implement general xref-stream resolution.
+The CLI regression checks both `pdf` and `convert` for the title and body text in
+`tests/cli_ergonomics.rs::pdf_extracts_text_from_real_pdf_fixture`.
 
 ## 8. Sink to JSONL / Parquet
 
