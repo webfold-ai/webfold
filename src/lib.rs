@@ -46,6 +46,8 @@ pub mod dom;
 pub mod engine;
 pub mod fetch;
 pub mod fold;
+pub mod gh; // deterministic developer-account scoring (ghfind scoring core, ported)
+pub mod media; // cloud-share media acquisition: giil (share images) + yoinks (video formats)
 #[cfg(feature = "native")]
 pub mod headless;
 pub mod layout;

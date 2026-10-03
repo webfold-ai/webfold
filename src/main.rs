@@ -13,6 +13,10 @@ use webfold::{chunk_markdown, links, render, to_blocks, Template};
 mod acquisition_cli;
 #[path = "cli/document.rs"]
 mod cli_document;
+#[path = "cli/gh.rs"]
+mod cli_gh;
+#[path = "cli/media.rs"]
+mod cli_media;
 #[path = "cli/warc.rs"]
 mod cli_warc;
 #[path = "cli/pdf_objstm.rs"]
@@ -71,6 +75,16 @@ Social:
   social search <platform> <query> [--jsonl]
   social crawl <url> [--max n] [--jsonl]
   social trajectory <url>...
+
+Media & developer scoring:
+  media platforms                     share + video platform table
+  media pull <url> [--output DIR] [--json|--base64|--print-url] [--timeout N]
+                                      image from an iCloud/Dropbox/Google share link
+  media formats <url> [--json]        video formats via yt-dlp (resolved, not bundled)
+  media fetch <url> [--format N|best|audio|max-h=N] [--output DIR]
+  gh score [metrics.json] [--json] [--lang en|zh]
+  gh badge <metrics.json> [--out file.svg]
+  gh card  <metrics.json> [--mini] [--out file.svg]
 
 WARC & batch:
   warc  <file.warc|file.warc.gz> [--threads n] [--max n]
@@ -758,6 +772,17 @@ fn main() {
         }
         "capture" => capture_cmd(&args),
         "social" => social_cmd(&args),
+        "media" => {
+            let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+                Ok(rt) => rt,
+                Err(e) => {
+                    eprintln!("could not start a runtime for `media`: {e}");
+                    std::process::exit(20);
+                }
+            };
+            std::process::exit(rt.block_on(cli_media::run(&args)));
+        }
+        "gh" => std::process::exit(cli_gh::run(&args)),
         "sink" => sink_cmd(&args),
         "doctor" => doctor_cmd(&args),
         other => {

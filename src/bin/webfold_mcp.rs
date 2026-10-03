@@ -379,6 +379,54 @@ fn tools() -> Value {
             &[]
         ),
         tool(
+            "webfold_media_platforms",
+            "List the cloud share platforms Webfold can acquire images from (iCloud, Dropbox, Google Photos, Google Drive; plus recognised-but-unimplemented OneDrive, Imgur, Flickr) and the video platforms served through yt-dlp.",
+            json!({}),
+            &[]
+        ),
+        tool(
+            "webfold_media_pull",
+            "Resolve a public cloud share link (iCloud Photos, Dropbox, Google Photos, Google Drive) to the underlying image and return its metadata plus base64. Refuses a video rather than returning a poster frame.",
+            json!({
+                "url": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 60)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_media_formats",
+            "Probe a video URL (YouTube, X, Instagram, Threads, TikTok and 1,800 more via yt-dlp) and list selectable formats with resolution, codec and estimated size.",
+            json!({
+                "url": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 60)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_score_user",
+            "Deterministic 0-100 value and trust score for a GitHub account from a metrics document: five-tier verdict, six-dimension breakdown, risk assessment and red flags. No LLM, no auth, no network.",
+            json!({ "metrics": { "type": "object", "description": "A RawMetrics document. Optional fields may be omitted; an omitted metric is zero evidence, never a poison value." } }),
+            &["metrics"]
+        ),
+        tool(
+            "webfold_compare_users",
+            "Head-to-head deterministic comparison of two scored GitHub accounts, returning the winner and the score gap.",
+            json!({
+                "a": { "type": "object", "description": "RawMetrics for the first account" },
+                "b": { "type": "object", "description": "RawMetrics for the second account" }
+            }),
+            &["a", "b"]
+        ),
+        tool(
+            "webfold_user_badge",
+            "Render a score badge, profile card, or mini card as standalone SVG for a GitHub account. Safe to embed in a README: every interpolated value is XML-escaped.",
+            json!({
+                "metrics": { "type": "object", "description": "A RawMetrics document" },
+                "variant": { "type": "string", "enum": ["badge", "card", "mini"], "default": "badge" }
+            }),
+            &["metrics"]
+        ),
+        tool(
             "webfold_social_read",
             "Read posts/content from a URL through Webfold's routed social scraper.",
             json!({
@@ -608,6 +656,120 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             Ok(headless_markdown(url, stealth, proxy)?)
         }
         "webfold_social_platforms" => Ok(social_platforms_json()),
+        "webfold_media_platforms" => Ok(media_platforms_json()),
+        "webfold_media_pull" => {
+            let url = required(args, "url")?;
+            let timeout = opt_u64(args, "timeout_seconds")
+                .unwrap_or(webfold::media::DEFAULT_TIMEOUT_SECS);
+            let platform = webfold::media::detect_platform(url);
+            let rt = tokio::runtime::Handle::current();
+            let resolution = rt
+                .block_on(webfold::media::share::resolve_share(url, timeout))
+                .map_err(|e| e.to_string())?;
+            let got = rt
+                .block_on(webfold::media::share::download_asset(&resolution, timeout))
+                .map_err(|e| e.to_string())?;
+            Ok(json!({
+                "kind": "webfold_media_pull",
+                "platform": platform.key(),
+                "source_url": got.asset.source_url,
+                "method": got.asset.method,
+                "content_type": got.asset.content_type,
+                "size": got.asset.size,
+                "datetime": got.asset.datetime,
+                "base64": webfold::media::base64_encode(&got.bytes),
+            })
+            .to_string())
+        }
+        "webfold_media_formats" => {
+            let url = required(args, "url")?;
+            let timeout = opt_u64(args, "timeout_seconds")
+                .unwrap_or(webfold::media::DEFAULT_TIMEOUT_SECS);
+            let rt = tokio::runtime::Handle::current();
+            let binary = rt
+                .block_on(webfold::media::video::resolve_binary(true))
+                .map_err(|e| e.to_string())?
+                .ok_or("yt-dlp is not installed and could not be fetched automatically")?;
+            let info = rt
+                .block_on(webfold::media::video::probe(binary.path(), url, timeout))
+                .map_err(|e| e.to_string())?;
+            let formats: Vec<Value> = info
+                .formats
+                .iter()
+                .map(|f| {
+                    json!({
+                        "index": f.index,
+                        "id": f.id,
+                        "label": f.label(),
+                        "size_display": f.size_display(),
+                        "has_video": f.has_video,
+                        "has_audio": f.has_audio,
+                    })
+                })
+                .collect();
+            Ok(json!({
+                "kind": "webfold_media_formats",
+                "platform": info.platform.key(),
+                "title": info.title,
+                "duration_display": info.duration_display,
+                "is_live": info.is_live,
+                "formats": formats,
+            })
+            .to_string())
+        }
+        "webfold_score_user" | "webfold_compare_users" | "webfold_user_badge" => {
+            let metrics_from = |name: &str| -> Result<webfold::gh::RawMetrics, String> {
+                let v = args
+                    .get(name)
+                    .ok_or_else(|| format!("missing {name}"))?;
+                serde_json::from_value(v.clone())
+                    .map_err(|e| format!("metrics document did not parse: {e}"))
+            };
+            match name {
+                "webfold_score_user" => {
+                    let m = metrics_from("metrics")?;
+                    let s = webfold::gh::score(&m);
+                    let mut payload = webfold::gh::score_response(&m.username, &s);
+                    if let Some(obj) = payload.as_object_mut() {
+                        obj.insert("kind".into(), json!("webfold_score_user"));
+                    }
+                    Ok(payload.to_string())
+                }
+                "webfold_compare_users" => {
+                    let a = metrics_from("a")?;
+                    let b = metrics_from("b")?;
+                    let sa = webfold::gh::score(&a);
+                    let sb = webfold::gh::score(&b);
+                    let cmp = webfold::gh::compare(&sa, &sb);
+                    Ok(json!({
+                        "kind": "webfold_compare_users",
+                        "a": a.username,
+                        "b": b.username,
+                        "a_score": sa.final_score,
+                        "b_score": sb.final_score,
+                        "winner": cmp.winner.unwrap_or("tie"),
+                        "gap": cmp.gap,
+                    })
+                    .to_string())
+                }
+                _ => {
+                    let m = metrics_from("metrics")?;
+                    let s = webfold::gh::score(&m);
+                    let variant = opt_str(args, "variant").unwrap_or("badge");
+                    let svg = match variant {
+                        "card" => webfold::gh::card(&m.username, &s, &s.sub_scores),
+                        "mini" => webfold::gh::mini_card(&m.username, &s),
+                        _ => webfold::gh::score_badge(&m.username, &s),
+                    };
+                    Ok(json!({
+                        "kind": "webfold_user_badge",
+                        "variant": variant,
+                        "svg": svg,
+                    })
+                    .to_string())
+                }
+            }
+        }
         "webfold_social_read" => {
             let url = required(args, "url")?;
             let mut scraper = webfold::social::Scraper::new();
@@ -1525,6 +1687,31 @@ fn search_text(platform: &str, query: &str, timeout: u64) -> Result<String, Stri
         })
         .collect::<Vec<_>>()
         .join("\n"))
+}
+
+fn media_platforms_json() -> String {
+    let share: Vec<Value> = [
+        ("icloud", "iCloud Photos", true),
+        ("dropbox", "Dropbox", true),
+        ("gphotos", "Google Photos", true),
+        ("gdrive", "Google Drive", true),
+        ("onedrive", "OneDrive", false),
+        ("imgur", "Imgur", false),
+        ("flickr", "Flickr", false),
+    ]
+    .iter()
+    .map(|(k, l, ok)| json!({ "key": k, "label": l, "supported": ok }))
+    .collect();
+    let video: Vec<Value> = webfold::media::platform::video_platforms()
+        .into_iter()
+        .map(|(k, l)| json!({ "key": k, "label": l }))
+        .collect();
+    json!({
+        "kind": "webfold_media_platforms",
+        "share_platforms": share,
+        "video_platforms": video,
+    })
+    .to_string()
 }
 
 fn social_platforms_json() -> String {

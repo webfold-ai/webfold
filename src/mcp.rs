@@ -141,6 +141,31 @@ fn serde_json_value_to_json_value(v: &serde_json::Value) -> JsonValue {
     }
 }
 
+/// The inverse of [`serde_json_value_to_json_value`].
+///
+/// Needed wherever a request argument has to be deserialized into a typed
+/// struct — the metrics document behind `score_user` is the first. Round-tripping
+/// through `serde_json::Value` rather than hand-writing a field-by-field mapper
+/// means a new field on the struct is picked up automatically.
+fn json_value_to_serde(v: &JsonValue) -> serde_json::Value {
+    match v {
+        JsonValue::Null => serde_json::Value::Null,
+        JsonValue::Bool(b) => serde_json::Value::Bool(*b),
+        JsonValue::Number(n) => serde_json::Number::from_f64(*n)
+            .map(serde_json::Value::Number)
+            .unwrap_or(serde_json::Value::Null),
+        JsonValue::String(s) => serde_json::Value::String(s.clone()),
+        JsonValue::Array(a) => {
+            serde_json::Value::Array(a.iter().map(json_value_to_serde).collect())
+        }
+        JsonValue::Object(o) => serde_json::Value::Object(
+            o.iter()
+                .map(|(k, v)| (k.clone(), json_value_to_serde(v)))
+                .collect(),
+        ),
+    }
+}
+
 fn parse_value(s: &str) -> Option<JsonValue> {
     let s = s.trim();
     if s == "null" {
@@ -350,6 +375,36 @@ struct ToolDef {
 }
 
 const TOOLS: &[ToolDef] = &[
+    ToolDef {
+        name: "media_platforms",
+        description: "List the cloud share platforms webfold can acquire images from (iCloud, Dropbox, Google Photos, Google Drive; plus recognised-but-unimplemented OneDrive, Imgur, Flickr) and the video platforms served through yt-dlp.",
+        input_schema: r#"{"type":"object","properties":{}}"#,
+    },
+    ToolDef {
+        name: "media_pull",
+        description: "Resolve a public cloud share link (iCloud Photos, Dropbox, Google Photos, Google Drive) to the underlying image and return its metadata. Refuses a video rather than returning a poster frame. Does not write to disk.",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The share link"},"timeout_seconds":{"type":"number","description":"Page-load deadline in seconds (default 60)"}},"required":["url"]}"#,
+    },
+    ToolDef {
+        name: "media_formats",
+        description: "Probe a video URL (YouTube, X, Instagram, Threads, TikTok, and 1,800 more via yt-dlp) and list selectable formats with resolution, codec and estimated size. Returns base64 for the audio-only option rather than writing a file.",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The video URL"},"timeout_seconds":{"type":"number","description":"Probe deadline in seconds (default 60)"}},"required":["url"]}"#,
+    },
+    ToolDef {
+        name: "score_user",
+        description: "Deterministic 0-100 value and trust score for a GitHub account, with a five-tier verdict, the six-dimension breakdown, risk assessment and red flags. No LLM, no auth, no network: a metrics document goes in and the same score comes out every time.",
+        input_schema: r#"{"type":"object","properties":{"metrics":{"type":"object","description":"A RawMetrics document: username, account_age_years, contribution_years_active, merged_pr_count, followers, and the rest. Optional fields may be omitted; an omitted metric is zero evidence, never a poison value."}},"required":["metrics"]}"#,
+    },
+    ToolDef {
+        name: "compare_users",
+        description: "Head-to-head deterministic comparison of two scored GitHub accounts, returning the winner and the score gap. Symmetric except for the sign of the gap.",
+        input_schema: r#"{"type":"object","properties":{"a":{"type":"object","description":"RawMetrics for the first account"},"b":{"type":"object","description":"RawMetrics for the second account"}},"required":["a","b"]}"#,
+    },
+    ToolDef {
+        name: "user_badge",
+        description: "Render a score badge as standalone SVG for a GitHub account, from a metrics document. Safe to embed in a README: every interpolated value is XML-escaped.",
+        input_schema: r#"{"type":"object","properties":{"metrics":{"type":"object","description":"A RawMetrics document"},"variant":{"type":"string","enum":["badge","card","mini"],"description":"Which SVG to emit (default badge)"}},"required":["metrics"]}"#,
+    },
     ToolDef {
         name: "seo_analyze",
         description: "Fetch a URL and return a full structured SEO analysis: title, meta description, headings, OG tags, Twitter cards, JSON-LD schema, word count, link counts, emails, phone numbers, social handles, and quality signals.",
@@ -672,6 +727,159 @@ async fn handle_tool(
     stdout: Arc<Mutex<dyn IoWrite + Send>>,
 ) -> Result<JsonValue, String> {
     match name {
+        "media_platforms" => Ok(JsonValue::Object(vec![(
+            "share_platforms".to_string(),
+            JsonValue::Array(
+                [
+                    ("icloud", "iCloud Photos", true),
+                    ("dropbox", "Dropbox", true),
+                    ("gphotos", "Google Photos", true),
+                    ("gdrive", "Google Drive", true),
+                    ("onedrive", "OneDrive", false),
+                    ("imgur", "Imgur", false),
+                    ("flickr", "Flickr", false),
+                ]
+                .iter()
+                .map(|(k, l, ok)| {
+                    JsonValue::Object(vec![
+                        ("key".to_string(), JsonValue::String((*k).to_string())),
+                        ("label".to_string(), JsonValue::String((*l).to_string())),
+                        ("supported".to_string(), JsonValue::Bool(*ok)),
+                    ])
+                })
+                .collect(),
+            ),
+        ), (
+            "video_platforms".to_string(),
+            JsonValue::Array(
+                crate::media::platform::video_platforms()
+                    .into_iter()
+                    .map(|(k, l)| {
+                        JsonValue::Object(vec![
+                            ("key".to_string(), JsonValue::String(k.to_string())),
+                            ("label".to_string(), JsonValue::String(l.to_string())),
+                        ])
+                    })
+                    .collect(),
+            ),
+        )])),
+
+        "media_pull" => {
+            let url = args.get("url").and_then(|v| v.as_str()).ok_or("missing url")?;
+            let timeout = args
+                .get("timeout_seconds")
+                .and_then(|v| v.as_f64())
+                .map(|v| v as u64)
+                .unwrap_or(crate::media::DEFAULT_TIMEOUT_SECS);
+            let platform = crate::media::detect_platform(url);
+            let resolution = crate::media::share::resolve_share(url, timeout)
+                .await
+                .map_err(|e| e.to_string())?;
+            let got = crate::media::share::download_asset(&resolution, timeout)
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(JsonValue::Object(vec![
+                ("platform".to_string(), JsonValue::String(platform.key().to_string())),
+                ("source_url".to_string(), JsonValue::String(got.asset.source_url.clone())),
+                ("method".to_string(), JsonValue::String(got.asset.method.clone())),
+                ("content_type".to_string(), JsonValue::String(got.asset.content_type.clone())),
+                ("size".to_string(), JsonValue::Number(got.asset.size as f64)),
+                ("datetime".to_string(), JsonValue::String(got.asset.datetime.clone().unwrap_or_default())),
+                (
+                    "base64".to_string(),
+                    JsonValue::String(crate::media::base64_encode(&got.bytes)),
+                ),
+            ]))
+        }
+
+        "media_formats" => {
+            let url = args.get("url").and_then(|v| v.as_str()).ok_or("missing url")?;
+            let timeout = args
+                .get("timeout_seconds")
+                .and_then(|v| v.as_f64())
+                .map(|v| v as u64)
+                .unwrap_or(crate::media::DEFAULT_TIMEOUT_SECS);
+            let binary = crate::media::video::resolve_binary(true)
+                .await
+                .map_err(|e| e.to_string())?
+                .ok_or("yt-dlp is not installed and could not be fetched automatically")?;
+            let info = crate::media::video::probe(binary.path(), url, timeout)
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(JsonValue::Object(vec![
+                ("platform".to_string(), JsonValue::String(info.platform.key().to_string())),
+                ("title".to_string(), JsonValue::String(info.title.unwrap_or_default())),
+                ("duration_display".to_string(), JsonValue::String(info.duration_display.clone())),
+                (
+                    "formats".to_string(),
+                    JsonValue::Array(
+                        info.formats
+                            .iter()
+                            .map(|f| {
+                                JsonValue::Object(vec![
+                                    ("index".to_string(), JsonValue::Number(f.index as f64)),
+                                    ("id".to_string(), JsonValue::String(f.id.clone())),
+                                    ("label".to_string(), JsonValue::String(f.label())),
+                                    ("size_display".to_string(), JsonValue::String(f.size_display())),
+                                    ("has_video".to_string(), JsonValue::Bool(f.has_video)),
+                                    ("has_audio".to_string(), JsonValue::Bool(f.has_audio)),
+                                ])
+                            })
+                            .collect(),
+                    ),
+                ),
+            ]))
+        }
+
+        "score_user" | "compare_users" | "user_badge" => {
+            let metrics_from = |v: Option<&JsonValue>| -> Result<crate::gh::RawMetrics, String> {
+                let v = v.ok_or("missing metrics")?;
+                let serde_value = json_value_to_serde(v);
+                serde_json::from_value(serde_value)
+                    .map_err(|e| format!("metrics document did not parse: {e}"))
+            };
+            match name {
+                "score_user" => {
+                    let m = metrics_from(args.get("metrics"))?;
+                    let s = crate::gh::score(&m);
+                    let payload = crate::gh::score_response(&m.username, &s);
+                    Ok(serde_json_value_to_json_value(&payload))
+                }
+                "compare_users" => {
+                    let a = metrics_from(args.get("a"))?;
+                    let b = metrics_from(args.get("b"))?;
+                    let sa = crate::gh::score(&a);
+                    let sb = crate::gh::score(&b);
+                    let cmp = crate::gh::compare(&sa, &sb);
+                    Ok(JsonValue::Object(vec![
+                        ("a".to_string(), JsonValue::String(a.username.clone())),
+                        ("b".to_string(), JsonValue::String(b.username.clone())),
+                        ("a_score".to_string(), JsonValue::Number(sa.final_score)),
+                        ("b_score".to_string(), JsonValue::Number(sb.final_score)),
+                        (
+                            "winner".to_string(),
+                            JsonValue::String(cmp.winner.unwrap_or("tie").to_string()),
+                        ),
+                        ("gap".to_string(), JsonValue::Number(cmp.gap)),
+                    ]))
+                }
+                _ => {
+                    let m = metrics_from(args.get("metrics"))?;
+                    let s = crate::gh::score(&m);
+                    let variant = args.get("variant").and_then(|v| v.as_str()).unwrap_or("badge");
+                    let svg = match variant {
+                        "card" => crate::gh::card(&m.username, &s, &s.sub_scores),
+                        "mini" => crate::gh::mini_card(&m.username, &s),
+                        _ => crate::gh::score_badge(&m.username, &s),
+                    };
+                    Ok(JsonValue::Object(vec![
+                        ("variant".to_string(), JsonValue::String(variant.to_string())),
+                        ("svg".to_string(), JsonValue::String(svg)),
+                    ]))
+                }
+            }
+        }
+
         "seo_analyze" => {
             let url = args
                 .get("url")
