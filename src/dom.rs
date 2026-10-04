@@ -188,6 +188,30 @@ impl Element {
 
 /// Lightpanda's Document.zig had ×10 create* functions, ×15 bridge.accessor.
 /// We collapse to three generic operations: create_element, create_text, adopt.
+/// Elements that start a new line in a rendered box. `inner_text` separates their text from
+/// what came before, which is how a page's navigation stops reading as one long token.
+pub fn is_block_level(tag: &str) -> bool {
+    matches!(
+        tag,
+        "address" | "article" | "aside" | "blockquote" | "body" | "caption" | "dd" | "details"
+            | "dialog" | "div" | "dl" | "dt" | "fieldset" | "figcaption" | "figure" | "footer"
+            | "form" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "header" | "hgroup" | "hr"
+            | "html" | "legend" | "li" | "main" | "nav" | "ol" | "p" | "pre" | "section"
+            | "summary" | "table" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr" | "ul"
+    )
+}
+
+/// Elements whose text content is never presented to a reader. `inner_text` skips them;
+/// everything else (selection, `outer_html`, `to_blocks`) still sees them, because they are part
+/// of the document either way. `noscript` is not on this list: this engine runs no scripts, so a
+/// `<noscript>` block is content, not an alternative rendering of it.
+pub fn is_non_rendered(tag: &str) -> bool {
+    matches!(
+        tag,
+        "script" | "style" | "template" | "head" | "title" | "meta" | "link" | "base"
+    )
+}
+
 #[derive(Debug, Clone)]
 pub struct Document {
     pub node: Node,
@@ -395,6 +419,12 @@ impl Document {
     }
 
     /// Inner text — accumulate all text nodes recursively.
+    ///
+    /// Elements whose content is never rendered are skipped, which is what the platform's
+    /// `innerText` does and what `textContent` does not: a reader (or an agent choosing what to
+    /// click) wants the page's words, not its stylesheet and its bundles. `noscript` is
+    /// deliberately **not** skipped — this engine runs no scripts, so a `<noscript>` block is the
+    /// content the page actually offers.
     pub fn inner_text(&self, el_idx: usize) -> String {
         let mut out = String::new();
         if let Some(el) = self.elements.get(el_idx) {
@@ -405,14 +435,35 @@ impl Document {
                             out.push_str(&node.node_value);
                         }
                     }
-                    ChildRef::Element(idx) => out.push_str(&self.inner_text(*idx)),
+                    ChildRef::Element(idx) => {
+                        let child = self.elements.get(*idx);
+                        let rendered = child.map(|c| !is_non_rendered(&c.tag_name)).unwrap_or(false);
+                        if !rendered {
+                            continue;
+                        }
+                        // A block boundary is a word boundary: without this, a page's navigation
+                        // reads "CommentsAskShowJobs" and a table of contents reads as one long
+                        // token. Inline elements are left alone, so `<em>a</em><em>b</em>` still
+                        // reads "ab".
+                        let is_block = child.map(|c| is_block_level(&c.tag_name)).unwrap_or(false);
+                        let text = self.inner_text(*idx);
+                        if is_block
+                            && !text.is_empty()
+                            && !text.starts_with(char::is_whitespace)
+                            && !out.is_empty()
+                            && !out.ends_with(char::is_whitespace)
+                        {
+                            out.push(' ');
+                        }
+                        out.push_str(&text);
+                    }
                 }
             }
         }
         out.trim().to_string()
     }
 
-    /// Escape inner HTML for text output — adapted from Lightpanda's innerHTML setter pattern.
+/// Escape inner HTML for text output — adapted from Lightpanda's innerHTML setter pattern.
     pub fn inner_html(&self, el_idx: usize) -> String {
         self.elements
             .get(el_idx)

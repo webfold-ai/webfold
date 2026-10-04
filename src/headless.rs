@@ -963,19 +963,299 @@ fn is_void_element(tag: &str) -> bool {
     )
 }
 
-/// dup in Node/Element/Document into a generic tag-stack walk.
+/// Elements whose content is **raw text**: the tokenizer reads characters, not markup, until the
+/// matching end tag. Without this, `<script>if (a<b) {}</script>` parses `<b)` as an element and
+/// `<style>p{content:"}"}</style>` closes a tag that does not exist — and each of those quietly
+/// unbalances the element stack for the rest of the document.
+///
+/// `noscript` is deliberately **not** here. This engine runs no JavaScript, so a page's
+/// `<noscript>` fallback is exactly the content a reader (or an agent) should get; parsing it as
+/// raw text would hide the only text the page offers to us.
+fn is_raw_text(tag: &str) -> bool {
+    matches!(
+        tag,
+        "script" | "style" | "textarea" | "title" | "xmp" | "iframe" | "noembed" | "noframes"
+    )
+}
+
+/// Raw text that still has HTML entities decoded (the spec's "escapable raw text"). `<title>` is
+/// in this set: `<title>Search &#8212; docs</title>` must read `Search — docs`, not
+/// `Search &#8212; docs`, and the title is what every observation and every log line shows.
+fn is_escapable_raw_text(tag: &str) -> bool {
+    matches!(tag, "textarea" | "title")
+}
+
+/// Find the end of a raw-text region: the first `</tag` that is followed by a tag-name
+/// terminator. The terminator check matters — `</scriptish>` must not close a `<script>`.
+fn find_raw_text_end(b: &[u8], from: usize, tag: &str) -> Option<usize> {
+    let n = b.len();
+    let needle = format!("</{tag}");
+    let mut at = from;
+    while at < n {
+        let rel = find_byte_range_ci(b, at, needle.as_bytes())?;
+        let after = at_end(b, rel + needle.len());
+        if matches!(after, None | Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r') | Some(b'/') | Some(b'>')) {
+            return Some(rel);
+        }
+        at = rel + 1;
+    }
+    None
+}
+
+fn at_end(b: &[u8], i: usize) -> Option<u8> {
+    b.get(i).copied()
+}
+
+/// Start tags that implicitly close an open `<p>` (HTML: "a start tag whose tag name is one of
+/// … closes a p element"). Real pages rely on this constantly: `<p>one<p>two` is two paragraphs.
+fn closes_open_p(tag: &str) -> bool {
+    matches!(
+        tag,
+        "address" | "article" | "aside" | "blockquote" | "details" | "div" | "dl" | "fieldset"
+            | "figcaption" | "figure" | "footer" | "form" | "h1" | "h2" | "h3" | "h4" | "h5"
+            | "h6" | "header" | "hgroup" | "hr" | "main" | "menu" | "nav" | "ol" | "p" | "pre"
+            | "search" | "section" | "table" | "ul"
+    )
+}
+
+/// Start tags that implicitly close an open element whose end tag the HTML spec makes optional.
+/// This is not a nicety: `<li>a<li>b`, `<tr><td>x<td>y` and `<option>a<option>b` are how real
+/// pages are written, and treating each as a child of the previous one produces a tree whose
+/// depth grows with the length of the list.
+fn implied_end_tag(start: &str, open: &str) -> bool {
+    match open {
+        "li" => start == "li",
+        "dt" | "dd" => start == "dt" || start == "dd",
+        "option" => start == "option" || start == "optgroup",
+        "optgroup" => start == "optgroup",
+        "thead" | "tbody" | "tfoot" => start == "thead" || start == "tbody" || start == "tfoot",
+        "tr" => start == "tr" || start == "thead" || start == "tbody" || start == "tfoot",
+        "td" | "th" => {
+            start == "td" || start == "th" || start == "tr" || start == "thead" || start == "tbody"
+                || start == "tfoot"
+        }
+        "head" => start == "body",
+        _ => false,
+    }
+}
+
+#[inline]
+fn is_tag_name_break(c: u8) -> bool {
+    matches!(c, b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'>')
+}
+
+/// The attribute region of a tag, and the offset of the `>` that ends it. The scan is
+/// **quote-aware**: a `>` inside a quoted value does not end the tag. `title="a > b"`,
+/// `aria-label="x > y"` and `content="1 > 0"` occur on real pages, and a naive scan truncates the
+/// tag there and turns the rest of the attribute list into attributes of whatever came next.
+fn scan_tag(b: &[u8], from: usize) -> Option<(&[u8], usize)> {
+    let n = b.len();
+    let start = from;
+    let mut j = from;
+    let mut quote: Option<u8> = None;
+    while j < n {
+        let c = b[j];
+        match quote {
+            Some(q) => {
+                if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                b'"' | b'\'' => quote = Some(c),
+                b'>' => return Some((&b[start..j], j)),
+                _ => {}
+            },
+        }
+        j += 1;
+    }
+    None
+}
+
+/// Append a text run to the current element, decoding entities and collapsing each run of
+/// whitespace to one space.
+///
+/// Collapsing rather than trimming is the difference between `<strong>bold <em>both</em>` reading
+/// as "bold both" and reading as "boldboth". Indentation between elements still disappears, because
+/// a newline and a tab collapse to the same single space as a real space does.
+fn add_text(doc: &mut Document, stack: &[(usize, String)], raw: &str) {
+    let Some(&(parent, _)) = stack.last() else {
+        return; // text outside any element: nothing to attach it to, as in a browser
+    };
+    let decoded = decode_entities(raw);
+    if decoded.trim().is_empty() {
+        // A run of spaces between two inline elements is a word separator; a run containing a
+        // newline is indentation between tags. Keeping only the first is what makes a space-
+        // separated pair of spans read "a b", while a newline-separated pair reads "ab" instead
+        // of dragging a newline into every heading on the page.
+        if decoded.contains(' ') && !decoded.contains(['\n', '\r', '\t']) {
+            let idx = doc.create_text_node(" ");
+            doc.append_text_child(parent, idx);
+        }
+        return;
+    }
+    let collapsed = collapse_whitespace(&decoded);
+    let idx = doc.create_text_node(&collapsed);
+    doc.append_text_child(parent, idx);
+    if doc.elements.get(parent).map(|e| e.tag_name == "title").unwrap_or(false) {
+        doc.title = collapsed.trim().to_string();
+    }
+}
+
+/// Each run of ASCII whitespace becomes one space. A document is mostly whitespace between tags,
+/// and it is not content — but it is also how two words end up separated.
+fn collapse_whitespace(input: &str) -> String {
+    if !input.chars().any(|c| c.is_whitespace()) {
+        return input.to_string();
+    }
+    let mut out = String::with_capacity(input.len());
+    let mut in_run = false;
+    for c in input.chars() {
+        if c.is_whitespace() {
+            if !in_run {
+                out.push(' ');
+                in_run = true;
+            }
+        } else {
+            out.push(c);
+            in_run = false;
+        }
+    }
+    out
+}
+
+/// A close tag closes the nearest matching **open** element. A close tag that matches nothing
+/// open is a stray and is ignored — which is what an unconditional `pop` cannot do, and why a
+/// single unmatched `</div>` used to drag the whole stack down and leave the document root
+/// pointing at whatever element happened to come last in the file.
+fn close_element(stack: &mut Vec<(usize, String)>, tag: &str) {
+    if let Some(pos) = stack.iter().rposition(|(_, open)| open == tag) {
+        stack.truncate(pos);
+    }
+}
+
+/// The last element with this tag name, so trailing content can go back where a browser puts it.
+fn last_element_with_tag(doc: &Document, tag: &str) -> Option<usize> {
+    doc.elements
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, el)| el.tag_name == tag)
+        .map(|(idx, _)| idx)
+}
+
+/// Tags a browser puts in `<head>` when a document does not say otherwise.
+fn is_head_content(tag: &str) -> bool {
+    matches!(
+        tag,
+        "title" | "meta" | "link" | "base" | "style" | "script"
+    )
+}
+
+/// The `<body>` to adopt top-level content into, creating the implied one if a document did not
+/// declare it. A browser inserts `<html><body>` around a fragment; without that, `<p>one<p>two`
+/// makes the second paragraph a *child* of the first, because the stack empties when the first
+/// one is implicitly closed and the next top-level element has nowhere else to go.
+fn body_for(doc: &mut Document) -> usize {
+    if let Some(body) = last_element_with_tag(doc, "body") {
+        return body;
+    }
+    let root = doc.document_element.expect("a document root");
+    let body = doc.create_element("body");
+    doc.append_child(root, body);
+    body
+}
+
+/// The `<head>` for head-only content, creating the implied one.
+fn head_for(doc: &mut Document) -> usize {
+    if let Some(head) = last_element_with_tag(doc, "head") {
+        return head;
+    }
+    let root = doc.document_element.expect("a document root");
+    let head = doc.create_element("head");
+    // The head must come before the body in document order.
+    if let Some(body) = last_element_with_tag(doc, "body") {
+        if let Some(b) = doc.elements.get_mut(body) {
+            b.node.prev_sibling = Some(head);
+        }
+    }
+    doc.append_child(root, head);
+    head
+}
+
+/// Open one element: apply implied end tags, create it, wire it to its parent, push it unless it
+/// is void or self-closed.
+fn open_element(
+    doc: &mut Document,
+    stack: &mut Vec<(usize, String)>,
+    tag: &str,
+    attr_region: &[u8],
+    self_close: bool,
+) {
+    while let Some(&(_, ref open)) = stack.last() {
+        if implied_end_tag(tag, open) || (open == "p" && closes_open_p(tag)) {
+            stack.pop();
+        } else {
+            break;
+        }
+    }
+
+    let el_idx = doc.create_element(tag);
+    parse_attributes(doc, el_idx, attr_region);
+
+    match stack.last() {
+        Some(&(parent, _)) => doc.append_child(parent, el_idx),
+        None if tag == "html" && doc.document_element.is_none() => {
+            doc.document_element = Some(el_idx);
+        }
+        None => {
+            // A top-level element that is not `<html>`. A browser puts it in the document's body
+            // (or its head, for head-only content), creating those elements if the document never
+            // declared them. The old code instead adopted it into whatever the root happened to
+            // be, which is how `<p>one<p>two` ended up with the second `<p>` inside the first.
+            if doc.document_element.is_none() {
+                let html = doc.create_element("html");
+                doc.document_element = Some(html);
+            }
+            let parent = if is_head_content(tag) {
+                head_for(doc)
+            } else {
+                body_for(doc)
+            };
+            if parent != el_idx {
+                doc.append_child(parent, el_idx);
+            }
+        }
+    }
+
+    if !self_close && !is_void_element(tag) {
+        stack.push((el_idx, tag.to_string()));
+    }
+}
+
+/// Build a DOM tree from raw HTML.
 ///
 /// HashTrinity faces:
 ///   4th Graph = parent/child adjacency via insert_with on children Vec
 ///   B Map    = attributes, id→element
 ///   NB Set   = class list
+///
+/// What this tokenizer implements, because real pages need all of it and the previous version had
+/// none of it — each line below is a defect that was measured on a live site, not a hypothetical:
+///   * quote-aware tag scanning (`>` inside an attribute value does not end the tag);
+///   * an open-element stack matched **by tag name**, so a stray close tag is ignored;
+///   * first-wins document root, with trailing content returned to `<body>`;
+///   * raw-text elements (`script`, `style`, `textarea`, `title`, …) consumed as text;
+///   * entity decoding in text and attribute values (`&#8212;` is an em dash, not eight glyphs);
+///   * implied end tags for `<li>`, `<dt>/<dd>`, `<option>`, `<tr>`, `<td>/<th>`, `<p>`, `head`;
+///   * duplicate attributes: first wins, as in every browser.
 pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
     let mut doc = Document::new(base_uri);
     let b = html.as_bytes();
     let n = b.len();
     let mut i = 0;
-    // Stack of element indices (the 4th Graph parent chain)
-    let mut stack: Vec<usize> = Vec::new();
+    // The open-element stack: element index and tag name.
+    let mut stack: Vec<(usize, String)> = Vec::new();
 
     while i < n {
         if b[i] == b'<' {
@@ -1109,13 +1389,137 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                             }
                         }
                     }
+                    i = rel;
+                }
+                None => {
+                    // Unterminated raw text runs to EOF, as in a browser.
+                    let raw = html[i..].trim();
+                    if !raw.is_empty() {
+                        let idx = doc.create_text_node(raw);
+                        doc.append_text_child(top, idx);
+                    }
+                    i = n;
                 }
             }
         }
     }
 
+    // A document of nothing but text and comments still needs a root to hang queries on.
+    if doc.document_element.is_none() {
+        let html = doc.create_element("html");
+        let body = doc.create_element("body");
+        doc.append_child(html, body);
+        doc.document_element = Some(html);
+    }
+
     doc
 }
+
+/// Decode HTML character references in text and attribute values.
+///
+/// `&#8212;` is an em dash, not eight visible glyphs. This is not cosmetic: `<title>` feeds every
+/// observation, every log line and every report, and a title reading
+/// `Search &#8212; Python 3.14.8 documentation` is a title this parser got wrong.
+///
+/// Unknown names are left exactly as written, which is what a browser does.
+pub fn decode_entities(input: &str) -> String {
+    if !input.contains('&') {
+        return input.to_string();
+    }
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'&' {
+            let start = i;
+            while i < bytes.len() && bytes[i] != b'&' {
+                i += 1;
+            }
+            out.push_str(&input[start..i]);
+            continue;
+        }
+        // A reference is at most a couple of characters past its `&`; anything longer is prose.
+        let limit = (i + 32).min(bytes.len());
+        let Some(rel_end) = input[i..limit].find(';').map(|p| i + p) else {
+            out.push('&');
+            i += 1;
+            continue;
+        };
+        let body = &input[i + 1..rel_end];
+        match resolve_reference(body) {
+            Some(chars) => {
+                out.push_str(&chars);
+                i = rel_end + 1;
+            }
+            None => {
+                out.push('&');
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// One named or numeric character reference.
+fn resolve_reference(body: &str) -> Option<String> {
+    if let Some(rest) = body.strip_prefix('#') {
+        let (radix, digits) = match rest.strip_prefix(['x', 'X']) {
+            Some(hex) => (16, hex),
+            None => (10, rest),
+        };
+        if digits.is_empty() || digits.len() > 8 || !digits.chars().all(|c| c.is_digit(radix)) {
+            return None;
+        }
+        let code = u32::from_str_radix(digits, radix).ok()?;
+        // Text in the C1 range: browsers render these as Windows-1252, because that is what
+        // every real page that emits `&#128;` meant.
+        let code = match code {
+            0x80 => 0x20AC, 0x82 => 0x201A, 0x83 => 0x0192, 0x84 => 0x201E, 0x85 => 0x2026,
+            0x86 => 0x2020, 0x87 => 0x2021, 0x88 => 0x02C6, 0x89 => 0x2030, 0x8A => 0x0160,
+            0x8B => 0x2039, 0x8C => 0x0152, 0x8E => 0x017D, 0x91 => 0x2018, 0x92 => 0x2019,
+            0x93 => 0x201C, 0x94 => 0x201D, 0x95 => 0x2022, 0x96 => 0x2013, 0x97 => 0x2014,
+            0x98 => 0x02DC, 0x99 => 0x2122, 0x9A => 0x0161, 0x9B => 0x203A, 0x9C => 0x0153,
+            0x9E => 0x017E, 0x9F => 0x0178,
+            other => other,
+        };
+        return char::from_u32(code).map(|c| c.to_string());
+    }
+    NAMED_ENTITIES
+        .iter()
+        .find(|(name, _)| *name == body)
+        .map(|(_, value)| (*value).to_string())
+}
+
+/// The named references that actually occur in page text and attribute values. Deliberately not
+/// all 2,231: this is the punctuation, symbols and Latin-1 accents that pages emit, and anything
+/// outside it is left verbatim exactly as a browser leaves it.
+const NAMED_ENTITIES: &[(&str, &str)] = &[
+    ("amp", "&"), ("lt", "<"), ("gt", ">"), ("quot", "\""), ("apos", "'"), ("nbsp", "\u{a0}"),
+    ("ensp", "\u{2002}"), ("emsp", "\u{2003}"), ("thinsp", "\u{2009}"),
+    ("ndash", "\u{2013}"), ("mdash", "\u{2014}"), ("horbar", "\u{2015}"), ("dash", "\u{2010}"),
+    ("lsquo", "\u{2018}"), ("rsquo", "\u{2019}"), ("sbquo", "\u{201a}"), ("ldquo", "\u{201c}"),
+    ("rdquo", "\u{201d}"), ("bdquo", "\u{201e}"), ("dagger", "\u{2020}"), ("Dagger", "\u{2021}"),
+    ("bull", "\u{2022}"), ("hellip", "\u{2026}"), ("permil", "\u{2030}"), ("prime", "\u{2032}"),
+    ("Prime", "\u{2033}"), ("lsaquo", "\u{2039}"), ("rsaquo", "\u{203a}"), ("oline", "\u{203e}"),
+    ("frasl", "\u{2044}"), ("euro", "\u{20ac}"), ("trade", "\u{2122}"), ("copy", "\u{00a9}"),
+    ("reg", "\u{00ae}"), ("deg", "\u{00b0}"), ("plusmn", "\u{00b1}"), ("times", "\u{00d7}"),
+    ("divide", "\u{00f7}"), ("frac12", "\u{00bd}"), ("frac14", "\u{00bc}"), ("frac34", "\u{00be}"),
+    ("sup1", "\u{00b9}"), ("sup2", "\u{00b2}"), ("sup3", "\u{00b3}"), ("micro", "\u{00b5}"),
+    ("para", "\u{00b6}"), ("sect", "\u{00a7}"), ("middot", "\u{00b7}"), ("cent", "\u{00a2}"),
+    ("pound", "\u{00a3}"), ("yen", "\u{00a5}"), ("curren", "\u{00a4}"),
+    ("iexcl", "\u{00a1}"), ("iquest", "\u{00bf}"), ("brvbar", "\u{00a6}"), ("uml", "\u{00a8}"),
+    ("ordf", "\u{00aa}"), ("ordm", "\u{00ba}"), ("not", "\u{00ac}"), ("shy", "\u{00ad}"),
+    ("macr", "\u{00af}"), ("acute", "\u{00b4}"), ("cedil", "\u{00b8}"), ("szlig", "\u{00df}"),
+    ("agrave", "\u{00e0}"), ("aacute", "\u{00e1}"), ("acirc", "\u{00e2}"), ("atilde", "\u{00e3}"),
+    ("auml", "\u{00e4}"), ("aring", "\u{00e5}"), ("aelig", "\u{00e6}"), ("ccedil", "\u{00e7}"),
+    ("egrave", "\u{00e8}"), ("eacute", "\u{00e9}"), ("ecirc", "\u{00ea}"), ("euml", "\u{00eb}"),
+    ("igrave", "\u{00ec}"), ("iacute", "\u{00ed}"), ("icirc", "\u{00ee}"), ("iuml", "\u{00ef}"),
+    ("ntilde", "\u{00f1}"), ("ograve", "\u{00f2}"), ("oacute", "\u{00f3}"), ("ocirc", "\u{00f4}"),
+    ("otilde", "\u{00f5}"), ("ouml", "\u{00f6}"), ("oslash", "\u{00f7}"), ("ugrave", "\u{00f9}"),
+    ("uacute", "\u{00fa}"), ("ucirc", "\u{00fb}"), ("uuml", "\u{00fc}"),
+    ("Aacute", "\u{00c1}"), ("Eacute", "\u{00c9}"), ("Iacute", "\u{00cd}"), ("Oacute", "\u{00d3}"),
+    ("Uacute", "\u{00da}"), ("Ntilde", "\u{00d1}"),
+];
 
 /// Parse raw attribute bytes into B Map (replace merge). Collapses the ×21
 /// `attr_val` / `hasAttribute` / `toggleAttribute` patterns from Lightpanda.
