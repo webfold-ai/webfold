@@ -78,7 +78,7 @@ pub async fn batch_scrape(
 
     for handle in handles {
         match handle.await {
-            Ok((url, elapsed, Ok(recs))) => records.extend(recs),
+            Ok((_url, _elapsed, Ok(recs))) => records.extend(recs),
             Ok((url, elapsed, Err(e))) => {
                 errors.push(BatchError {
                     url,

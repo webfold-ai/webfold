@@ -44,7 +44,11 @@ fn sink_jsonl_reads_ndjson_from_stdin_and_writes_matching_file() {
 
     let written = std::fs::read_to_string(&out_path).unwrap();
     let written_lines: Vec<&str> = written.lines().collect();
-    assert_eq!(written_lines.len(), 10, "line count must match records sent");
+    assert_eq!(
+        written_lines.len(),
+        10,
+        "line count must match records sent"
+    );
 
     for (i, line) in written_lines.iter().enumerate() {
         let v: serde_json::Value = serde_json::from_str(line).unwrap();

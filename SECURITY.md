@@ -1,62 +1,61 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+Report suspected vulnerabilities privately through the project maintainer
+channel or private hosting issue tracker. Include the affected commit, command,
+minimal input, observed result and any external helpers. Do not publish exploit
+details before maintainers can triage them. Release/support status must be
+checked against the actual deployment revision.
 
-`webfold` currently supports the `main` branch. Until tagged releases exist, security fixes land on
-`main` only.
+## Runtime boundaries
 
-| version | supported |
-|---|---|
-| `main` | yes |
-| tags/releases | not yet published |
+- HTML conversion does not execute JavaScript; headless/engine paths execute a
+  supported script fragment and have a different attack surface.
+- Direct native fetching uses the `transport` dependency. Proxy fetching can
+  invoke `curl`; WARC decompression can invoke `gunzip`; PDF commands can invoke
+  `pdffold`. Dependency and helper behavior is part of the trusted perimeter.
+- The Lean IPv4 predicate is a reference model. It does not establish DNS,
+  redirect, IPv6, proxy or socket-level SSRF prevention. Treat URL-taking
+  interfaces as able to reach the networks available to the process.
+- Parser output is untrusted Markdown. It is not HTML sanitization, prompt
+  injection prevention, or a guarantee that hidden/script text cannot leak.
+  Reproduced extraction counterexamples are in the [review](docs/ADVERSARIAL-REVIEW.md).
+- The 64 KiB substrate buffer is not a process-memory cap. DOM, strings,
+  parser stacks, caches and external processes require independent limits.
+- CDP exposes a subset of browser operations and accepts some setup requests
+  as no-ops. A successful protocol response is not evidence of isolation or
+  of the requested security policy taking effect.
 
-## Reporting A Vulnerability
+## Open source-review findings
 
-Report suspected vulnerabilities privately through the project maintainer channel or the private
-Git hosting issue tracker. Do not publish exploit details before maintainers have had a chance to
-triage and patch.
+The current navigation path retains page storage/runtime state across origin
+changes. Origin-block rules do not guard every native navigation call.
+WebAssembly execution has no instruction budget and its global handles are not
+bound to a caller origin. HTTP input, renderer output and several document
+expansion paths lack complete allocation bounds. The FlareSolverr-compatible
+binary defaults to an unauthenticated all-interface listener. These findings
+remain open; the [layer review receipts](docs/ADVERSARIAL-REVIEW.md#coverage)
+identify callers and distinguish static findings from executed probes.
 
-Include:
+Malformed JavaScript delimiters now produce parse errors, and CLI curl failures
+produce nonzero exits. These repairs do not close the remaining boundaries.
 
-- Affected commit or version.
-- Command line used.
-- Input type: HTML, URL, WARC, Markdown, text, or PDF.
-- Minimal reproducer, if it can be shared safely.
-- Expected result and observed result.
-- Whether external helpers were involved: `curl`, `gunzip`, or `pdffold`.
+## Operator controls
 
-## What Counts As A Security Issue
+Run untrusted acquisition with restricted network egress and filesystem access.
+Apply request/job deadlines, process memory limits and output-size limits at the
+deployment boundary. Keep CDP/MCP/proxy services on controlled interfaces.
+Pin dependencies and helper binaries, and sanitize output for its eventual
+renderer. These are deployment requirements, not properties proved by the
+current extraction model.
 
-- Arbitrary code execution or command injection.
-- Unexpected file read/write outside the requested input/output paths.
-- Network access that is not implied by the requested URL/crawl command.
-- Panic or denial of service on realistic hostile input.
-- Unsafe handling of helper process paths or inherited environment.
-- Markdown/JSONL output that claims stronger safety than it actually provides.
+## Triage
 
-Extraction mistakes are usually correctness bugs, not security issues, unless they cross a trust
-boundary or create unsafe output handling downstream.
+Security reports include unintended execution, file access, network access,
+isolation failures, hostile-input denial of service and misleading success
+that crosses a trust boundary. Extraction mistakes are correctness issues
+unless their effect crosses such a boundary.
 
-## Current Security Posture
-
-- The core extractor is Rust and uses no `unsafe`.
-- HTML extraction does not execute JavaScript.
-- URL fetching is delegated to `curl` only when URL input is requested.
-- `.warc.gz` decompression is delegated to `gunzip`.
-- PDF extraction is delegated to `pdffold`; sandbox it for untrusted PDFs.
-- Markdown output is not an HTML sanitizer.
-
-## Disclosure Process
-
-1. Maintainers acknowledge the report.
-2. Maintainers reproduce and classify severity.
-3. A fix is prepared on a private or minimally described branch when needed.
-4. The fix lands on `main`.
-5. The report is disclosed with credit if the reporter wants credit.
-
-## Hardening Checklist For Operators
-
-- Run untrusted URL crawls without access to internal networks.
-- Pin helper binary paths in automated jobs.
-- Apply resource limits around large corpora.
-- Treat output Markdown as untrusted until sanitized by the downstream renderer.
+Maintainers reproduce and classify a report, prepare a fix, run the affected
+real-path gate and negative control, then publish the fix and disclosure with
+credit if requested. A green formal model or unrelated test suite cannot close
+a runtime security report.

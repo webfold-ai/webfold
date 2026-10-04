@@ -376,7 +376,10 @@ mod tests {
         s.write(&SinkRecord::new("src", serde_json::json!({"a": 1})))
             .await
             .unwrap();
-        let err = s.finish().await.expect_err("empty catalog_uri must be rejected");
+        let err = s
+            .finish()
+            .await
+            .expect_err("empty catalog_uri must be rejected");
         assert!(
             format!("{err:#}").contains("empty catalog_uri"),
             "got: {err:#}"

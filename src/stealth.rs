@@ -151,7 +151,25 @@ impl StealthConfig {
     /// Returns the JS to inject via `--eval` or into the HTML head.
     pub fn injection_script(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
-        parts.push("(function(){".to_string());
+        parts.push(
+            r#"(()=>{
+// ── Native Function Cloaking (_markNative) ──
+const _nativeFns = new Set();
+const _origToString = Function.prototype.toString;
+function _markNative(fn) {
+    if (typeof fn === 'function') { _nativeFns.add(fn); }
+    return fn;
+}
+Function.prototype.toString = function toString() {
+    if (_nativeFns.has(this)) {
+        return `function ${this.name || ''}() { [native code] }`;
+    }
+    return _origToString.call(this);
+};
+_markNative(Function.prototype.toString);
+"#
+            .to_string(),
+        );
 
         if self.has(StealthFlag::Navigator) {
             parts.push(self.navigator_spoof());
@@ -200,14 +218,78 @@ impl StealthConfig {
     }
 
     fn navigator_spoof(&self) -> String {
+        let ua_plat = if self.platform.contains("Win") {
+            "Windows"
+        } else {
+            "macOS"
+        };
         format!(
-            r##"Object.defineProperty(navigator,'webdriver',{{get:()=>undefined}});
-Object.defineProperty(navigator,'plugins',{{get:()=>[{{name:'Chrome PDF Plugin',filename:'internal-pdf-viewer'}},{{name:'Chrome PDF Viewer',filename:'mhjfbmdgcfjbbpaeojofohoefgiehjai'}},{{name:'Native Client',filename:'internal-nacl-plugin'}}]}});
-Object.defineProperty(navigator,'languages',{{get:()=>['en-US','en']}});
-Object.defineProperty(navigator,'platform',{{get:()=>'{}'}});
-navigator.k__oldQuery=window.navigator[''''].constructor.prototype.querySelector;
+            r##"try {{
+    const wdGetter = _markNative(function webdriver() {{ return undefined; }});
+    Object.defineProperty(navigator, 'webdriver', {{
+        get: wdGetter,
+        enumerable: true,
+        configurable: true
+    }});
+}} catch(e) {{}}
+
+try {{
+    const pluginsGetter = _markNative(function plugins() {{
+        return [
+            {{ name: 'Chrome PDF Plugin', filename: 'internal-pdf-viewer' }},
+            {{ name: 'Chrome PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai' }},
+            {{ name: 'Native Client', filename: 'internal-nacl-plugin' }}
+        ];
+    }});
+    Object.defineProperty(navigator, 'plugins', {{ get: pluginsGetter, enumerable: true, configurable: true }});
+}} catch(e) {{}}
+
+try {{
+    const langGetter = _markNative(function languages() {{ return ['en-US', 'en']; }});
+    Object.defineProperty(navigator, 'languages', {{ get: langGetter, enumerable: true, configurable: true }});
+}} catch(e) {{}}
+
+try {{
+    const platGetter = _markNative(function platform() {{ return '{platform}'; }});
+    Object.defineProperty(navigator, 'platform', {{ get: platGetter, enumerable: true, configurable: true }});
+}} catch(e) {{}}
+
+try {{
+    const uaData = {{
+        brands: [
+            {{ brand: 'Chromium', version: '{major}' }},
+            {{ brand: 'Google Chrome', version: '{major}' }},
+            {{ brand: 'Not-A.Brand', version: '24' }}
+        ],
+        mobile: false,
+        platform: '{ua_plat}',
+        getHighEntropyValues: _markNative(function getHighEntropyValues(hints) {{
+            return Promise.resolve({{
+                architecture: 'x86',
+                bitness: '64',
+                brands: [
+                    {{ brand: 'Chromium', version: '{major}' }},
+                    {{ brand: 'Google Chrome', version: '{major}' }},
+                    {{ brand: 'Not-A.Brand', version: '24' }}
+                ],
+                mobile: false,
+                model: '',
+                platform: '{ua_plat}',
+                platformVersion: '10.0.0',
+                uaFullVersion: '{major}.0.0.0'
+            }});
+        }})
+    }};
+    Object.defineProperty(navigator, 'userAgentData', {{
+        get: _markNative(function userAgentData() {{ return uaData; }}),
+        enumerable: true,
+        configurable: true
+    }});
+}} catch(e) {{}}
 "##,
-            self.platform
+            platform = self.platform,
+            major = self.chrome_major,
+            ua_plat = ua_plat
         )
     }
 
@@ -316,8 +398,35 @@ performance.now=function(){const t=_orig_now();const drift=0.01*(Math.sin(Date.n
     }
 
     fn chrome_runtime_spoof(&self) -> String {
-        r##"if(!window.chrome){window.chrome={};}
-window.chrome.runtime={id:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'};
+        r##"try {
+    if (!window.chrome) { window.chrome = {}; }
+    window.chrome.runtime = { id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' };
+    window.chrome.loadTimes = _markNative(function loadTimes() {
+        return {
+            requestTime: Date.now() / 1000 - 0.5,
+            startLoadTime: Date.now() / 1000 - 0.4,
+            commitLoadTime: Date.now() / 1000 - 0.2,
+            finishDocumentLoadTime: Date.now() / 1000 - 0.1,
+            finishLoadTime: Date.now() / 1000,
+            firstPaintTime: Date.now() / 1000 - 0.15,
+            firstPaintAfterLoadTime: 0,
+            navigationType: 'Other',
+            wasFetchedViaSpdy: true,
+            wasNpnNegotiated: true,
+            npnNegotiatedProtocol: 'h2',
+            wasAlternateProtocolAvailable: false,
+            connectionInfo: 'h2'
+        };
+    });
+    window.chrome.csi = _markNative(function csi() {
+        return {
+            startE: Date.now() - 500,
+            onloadT: Date.now() - 100,
+            pageT: 400.5,
+            tran: 15
+        };
+    });
+} catch(e) {}
 "##
         .to_string()
     }
@@ -384,3 +493,233 @@ pub fn rotated_profile(time_seed: u64) -> StealthConfig {
     cfg.chrome_patch = patch;
     cfg
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §4. ANTI-BOT & CHALLENGE CLASSIFICATION (Clay's WA-2 & WA-3)
+// ─────────────────────────────────────────────────────────────────────────────
+
+pub mod challenge {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ChallengeType {
+        CloudflareTurnstile,
+        CloudflareIuam,
+        RecaptchaV2,
+        RecaptchaV3,
+        HCaptcha,
+        AwsWaf,
+        DataDome,
+        PerimeterX,
+        RateLimit,
+        GenericBotWall,
+    }
+
+    impl ChallengeType {
+        pub fn as_str(&self) -> &'static str {
+            match self {
+                Self::CloudflareTurnstile => "cloudflare_turnstile",
+                Self::CloudflareIuam => "cloudflare_iuam",
+                Self::RecaptchaV2 => "recaptcha_v2",
+                Self::RecaptchaV3 => "recaptcha_v3",
+                Self::HCaptcha => "hcaptcha",
+                Self::AwsWaf => "aws_waf",
+                Self::DataDome => "datadome",
+                Self::PerimeterX => "perimeterx",
+                Self::RateLimit => "rate_limit",
+                Self::GenericBotWall => "generic_bot_wall",
+            }
+        }
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum BlockClassification {
+        Clean,
+        Empty,
+        Blocked {
+            challenge: ChallengeType,
+            status: u16,
+            detail: String,
+        },
+    }
+
+    impl BlockClassification {
+        pub fn format_diagnostic(&self, url: &str) -> String {
+            match self {
+                Self::Clean => format!("[webfold: clean] Content extracted successfully from {url}"),
+                Self::Empty => format!(
+                    "[webfold: empty_content] No substantive content extracted from {url}\n  Reason: Body text is thin (< 50 words) and no hydration payload was detected.\n  Resolution: Target may require client-side JavaScript execution via headless browser."
+                ),
+                Self::Blocked {
+                    challenge,
+                    status,
+                    detail,
+                } => format!(
+                    "[webfold: blocked] {} challenge detected at {url} (HTTP {status})\n  Detail: {detail}\n  Resolution: Target requires stealth headless browser escalation or residential proxy routing.",
+                    challenge.as_str()
+                ),
+            }
+        }
+    }
+
+    /// Detects if an HTTP response represents an anti-bot challenge interstitial.
+    pub fn detect_challenge(
+        status: u16,
+        html: &str,
+        headers: &[(String, String)],
+    ) -> Option<ChallengeType> {
+        let lower = html.to_ascii_lowercase();
+
+        // 1. Rate limiting (HTTP 429 or explicit rate limit headers/phrases)
+        if status == 429 {
+            return Some(ChallengeType::RateLimit);
+        }
+        for (k, v) in headers {
+            if k.eq_ignore_ascii_case("retry-after") && (status == 429 || status == 503) {
+                return Some(ChallengeType::RateLimit);
+            }
+            if k.eq_ignore_ascii_case("cf-mitigated") && v.eq_ignore_ascii_case("challenge") {
+                return Some(ChallengeType::CloudflareTurnstile);
+            }
+        }
+
+        // Check specific known challenge signatures
+        if lower.contains("challenges.cloudflare.com/turnstile")
+            || lower.contains("cf-turnstile")
+            || lower.contains("challenge-running")
+            || lower.contains("turnstile.render")
+        {
+            return Some(ChallengeType::CloudflareTurnstile);
+        }
+
+        if lower.contains("hcaptcha.com/1/api.js")
+            || lower.contains("assets.hcaptcha.com")
+            || lower.contains("h-captcha")
+            || (lower.contains("data-sitekey") && lower.contains("hcaptcha"))
+        {
+            return Some(ChallengeType::HCaptcha);
+        }
+
+        if lower.contains("recaptcha/api.js?render=") || lower.contains("grecaptcha.execute") {
+            return Some(ChallengeType::RecaptchaV3);
+        }
+
+        if lower.contains("google.com/recaptcha/api.js")
+            || lower.contains("g-recaptcha")
+            || lower.contains("grecaptcha.render")
+        {
+            return Some(ChallengeType::RecaptchaV2);
+        }
+
+        if lower.contains("geo.captcha-delivery.com")
+            || lower.contains("datadome.js")
+            || lower.contains("datadome")
+        {
+            if status == 403 || status == 200 && lower.contains("captcha-delivery") {
+                return Some(ChallengeType::DataDome);
+            }
+        }
+
+        if lower.contains("awswaf") || lower.contains("aws-waf-token") || lower.contains("waf.aws")
+        {
+            return Some(ChallengeType::AwsWaf);
+        }
+
+        if lower.contains("client.perimeterx.net")
+            || lower.contains("px-captcha")
+            || lower.contains("_px3")
+            || lower.contains("perimeterx")
+        {
+            return Some(ChallengeType::PerimeterX);
+        }
+
+        // Cloudflare IUAM & DDOS-Guard
+        if lower.contains("just a moment...")
+            || lower.contains("just a moment")
+            || lower.contains("checking your browser")
+            || lower.contains("cf-browser-verification")
+            || lower.contains("cf_chl_opt")
+            || lower.contains("attention required! | cloudflare")
+            || lower.contains("ddos-guard")
+        {
+            return Some(ChallengeType::CloudflareIuam);
+        }
+
+        // Generic 403/503 bot-wall
+        if status == 403 || status == 503 {
+            if lower.contains("access denied")
+                || lower.contains("bot detection")
+                || lower.contains("security check")
+                || lower.contains("block")
+            {
+                return Some(ChallengeType::GenericBotWall);
+            }
+        }
+
+        None
+    }
+
+    /// Classifies a page's response into `Clean`, `Empty`, or `Blocked`.
+    ///
+    /// Avoids false positives by verifying content density: an article with hundreds
+    /// of words discussing CAPTCHAs is NOT classified as a challenge block, even if
+    /// the text mentions "recaptcha" or "turnstile".
+    pub fn classify_response(
+        status: u16,
+        html: &str,
+        headers: &[(String, String)],
+        extracted_word_count: usize,
+    ) -> BlockClassification {
+        let lower = html.to_ascii_lowercase();
+
+        // Detect challenge marker
+        let detected = detect_challenge(status, html, headers);
+
+        if let Some(challenge) = detected {
+            // If status is 403, 429, or 503, any detected challenge is an unconditional block
+            if status == 403 || status == 429 || status == 503 {
+                return BlockClassification::Blocked {
+                    challenge,
+                    status,
+                    detail: format!("Status {} challenge: {}", status, challenge.as_str()),
+                };
+            }
+
+            // If status is 200, only treat as blocked if it is a genuine interstitial
+            // (i.e. very low legitimate body content < 60 words, or dedicated challenge title)
+            let is_dedicated_title = lower.contains("<title>just a moment")
+                || lower.contains("<title>attention required")
+                || lower.contains("<title>security check")
+                || lower.contains("<title>access denied")
+                || lower.contains("<title>challenge");
+
+            if extracted_word_count < 60 || is_dedicated_title {
+                return BlockClassification::Blocked {
+                    challenge,
+                    status,
+                    detail: format!("HTTP 200 interstitial challenge: {}", challenge.as_str()),
+                };
+            }
+        }
+
+        // Check for empty body
+        if extracted_word_count == 0 {
+            if status == 403 || status == 503 {
+                return BlockClassification::Blocked {
+                    challenge: ChallengeType::GenericBotWall,
+                    status,
+                    detail: format!("HTTP {} empty body denial", status),
+                };
+            }
+            return BlockClassification::Empty;
+        }
+
+        BlockClassification::Clean
+    }
+
+    /// Convenience checker for `looks_like_challenge` used in `flaresolverr.rs` and `webfold_mcp.rs`.
+    pub fn is_challenge_page(status: u16, html: &str) -> bool {
+        (status == 403 || status == 503 || status == 429)
+            && detect_challenge(status, html, &[]).is_some()
+    }
+}
+
+pub use challenge::*;

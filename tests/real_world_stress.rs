@@ -2,8 +2,8 @@
 //!
 //! Tests realistic web page structures across various domains (docs, news,
 //! e-commerce, wiki, forum) and pathological edge cases:
-//! - Deeply nested tags (500 levels)
-//! - Massive document throughput (5MB, < 200ms)
+//! - Deep nesting at the configured bound and refusal beyond it
+//! - Complete 5MB documents; release-only timing acceptance
 //! - Pathological entities and malformed HTML
 //! - Sequential crawl simulation with `Template` chrome pruning
 
@@ -135,28 +135,58 @@ assert_eq!(markdown, "Hello world");</code></pre>
     let (md, kept, dropped) = render(&blocks, None, 1);
 
     // 1. Falsifiable property: core documentation content is preserved
-    assert!(md.contains("# Function webfold::to_blocks"), "Heading missing: {md}");
-    assert!(md.contains("The `to_blocks` function executes the fundamental B/U chrome-content split"));
+    assert!(
+        md.contains("# Function webfold::to_blocks"),
+        "Heading missing: {md}"
+    );
+    assert!(
+        md.contains("The `to_blocks` function executes the fundamental B/U chrome-content split")
+    );
     assert!(md.contains("pub fn to_blocks(html: &str, base: &str) -> Vec<Block>"));
     assert!(md.contains("Parameter"));
     assert!(md.contains("The raw HTML source string to be parsed and filtered."));
     assert!(md.contains("Performance Characteristics"));
 
     // 2. Falsifiable property: boilerplate elements are stripped
-    assert!(!md.contains("Sidebar Guide Module 1"), "Sidebar links should be stripped");
-    assert!(!md.contains("Sidebar Guide Module 50"), "Sidebar links should be stripped");
-    assert!(!md.contains("Search documentation..."), "Search form should be stripped");
-    assert!(!md.contains("Notice: WebFold v2.0 is officially released!"), "Header banner should be stripped");
-    assert!(!md.contains("Edit this page on GitHub"), "Footer edit link should be stripped");
-    assert!(!md.contains("window.analytics"), "Script code should be stripped");
-    assert!(!md.contains("font-family: sans-serif"), "Style content should be stripped");
+    assert!(
+        !md.contains("Sidebar Guide Module 1"),
+        "Sidebar links should be stripped"
+    );
+    assert!(
+        !md.contains("Sidebar Guide Module 50"),
+        "Sidebar links should be stripped"
+    );
+    assert!(
+        !md.contains("Search documentation..."),
+        "Search form should be stripped"
+    );
+    assert!(
+        !md.contains("Notice: WebFold v2.0 is officially released!"),
+        "Header banner should be stripped"
+    );
+    assert!(
+        !md.contains("Edit this page on GitHub"),
+        "Footer edit link should be stripped"
+    );
+    assert!(
+        !md.contains("window.analytics"),
+        "Script code should be stripped"
+    );
+    assert!(
+        !md.contains("font-family: sans-serif"),
+        "Style content should be stripped"
+    );
 
     // 3. Falsifiable property: links inside content blocks are resolved and extractable
     let extracted_links = links(&blocks);
     assert!(kept > 0);
     assert_eq!(dropped, 0); // No template passed, nothing dropped at render level
-    assert!(!extracted_links.contains(&"https://github.com/Ptyktos/webfold/edit/main/docs/api/to_blocks.md".to_string()),
-        "Footer links should have been dropped during HTML tree filtering");
+    assert!(
+        !extracted_links.contains(
+            &"https://github.com/Ptyktos/webfold/edit/main/docs/api/to_blocks.md".to_string()
+        ),
+        "Footer links should have been dropped during HTML tree filtering"
+    );
 }
 
 #[test]
@@ -263,7 +293,10 @@ fn test_news_media_article_extraction() {
 </body>
 </html>"##;
 
-    let blocks = to_blocks(html, "https://dailychronicle.example.com/science/deep-ocean");
+    let blocks = to_blocks(
+        html,
+        "https://dailychronicle.example.com/science/deep-ocean",
+    );
     let (md, kept, dropped) = render(&blocks, None, 1);
 
     // 1. Falsifiable property: article text, headline, pullquote, and author bio are extracted
@@ -272,18 +305,41 @@ fn test_news_media_article_extraction() {
     assert!(md.contains("By **Dr. Elena Rostova**, Senior Oceanographic Correspondent"));
     assert!(md.contains("Deploying deep-sea titanium probes to depths exceeding seven kilometers"));
     assert!(md.contains("Initial spectroscopy confirms novel metalloenzymes"));
-    assert!(md.contains("> \"The metabolic efficiency of these barophilic microbes fundamentally alters our model"));
+    assert!(md.contains(
+        "> \"The metabolic efficiency of these barophilic microbes fundamentally alters our model"
+    ));
     assert!(md.contains("represent an independent biological genesis event."));
 
     // 2. Falsifiable property: boilerplate elements (cookie banner, sticky nav, ads, social buttons, footer) are pruned
-    assert!(!md.contains("We use cookies and telemetry trackers"), "Cookie banner should be stripped");
-    assert!(!md.contains("Accept All Cookies"), "Cookie button should be stripped");
+    assert!(
+        !md.contains("We use cookies and telemetry trackers"),
+        "Cookie banner should be stripped"
+    );
+    assert!(
+        !md.contains("Accept All Cookies"),
+        "Cookie button should be stripped"
+    );
     assert!(!md.contains("World News"), "Nav links should be stripped");
-    assert!(!md.contains("Share to X"), "Social buttons should be stripped");
-    assert!(!md.contains("Luxury Swiss Timepieces"), "Ad block in aside should be stripped");
-    assert!(!md.contains("Ad banner iframe fallback"), "Iframe ad should be stripped");
-    assert!(!md.contains("Recommended for You"), "Recommended reading widget in aside should be stripped");
-    assert!(!md.contains("All rights reserved"), "Footer copyright should be stripped");
+    assert!(
+        !md.contains("Share to X"),
+        "Social buttons should be stripped"
+    );
+    assert!(
+        !md.contains("Luxury Swiss Timepieces"),
+        "Ad block in aside should be stripped"
+    );
+    assert!(
+        !md.contains("Ad banner iframe fallback"),
+        "Iframe ad should be stripped"
+    );
+    assert!(
+        !md.contains("Recommended for You"),
+        "Recommended reading widget in aside should be stripped"
+    );
+    assert!(
+        !md.contains("All rights reserved"),
+        "Footer copyright should be stripped"
+    );
 
     assert!(kept > 0);
     assert_eq!(dropped, 0);
@@ -400,16 +456,29 @@ fn test_wikipedia_style_article_extraction() {
     // 3. Falsifiable property: core body and references are extracted
     assert!(md.contains("chiefly known for her work on Charles Babbage's proposed mechanical general-purpose computer"));
     assert!(md.contains("Note G contains an algorithm for calculating Bernoulli numbers"));
-    assert!(md.contains("The computing language Ada, created on behalf of the United States Department of Defense"));
-    assert!(md.contains("Fuegi, J. and Francis, J. \"Lovelace & Babbage and the creation of the 1843 notes\""));
+    assert!(md.contains(
+        "The computing language Ada, created on behalf of the United States Department of Defense"
+    ));
+    assert!(md.contains(
+        "Fuegi, J. and Francis, J. \"Lovelace & Babbage and the creation of the 1843 notes\""
+    ));
 
     // 4. Falsifiable property: external link target preserved
     assert!(md.contains("[The Lovelace Manuscripts at Oxford Digital Archives](https://example.org/lovelace-papers)"));
 
     // 5. Falsifiable property: TOC and vector search/footer are stripped
-    assert!(!md.contains("Contents\n\n1. Early life"), "TOC nav should be stripped");
-    assert!(!md.contains("Search knowledge base"), "Search bar in header should be stripped");
-    assert!(!md.contains("Creative Commons Attribution-ShareAlike License 4.0"), "Footer should be stripped");
+    assert!(
+        !md.contains("Contents\n\n1. Early life"),
+        "TOC nav should be stripped"
+    );
+    assert!(
+        !md.contains("Search knowledge base"),
+        "Search bar in header should be stripped"
+    );
+    assert!(
+        !md.contains("Creative Commons Attribution-ShareAlike License 4.0"),
+        "Footer should be stripped"
+    );
 }
 
 #[test]
@@ -525,9 +594,18 @@ fn test_ecommerce_catalog_extraction() {
     assert!(md.contains("Wore them through a 12-hour film scoring session"));
 
     // 5. Falsifiable property: mega-menu header and cross-sell carousel in aside are pruned
-    assert!(!md.contains("Studio Monitors"), "Mega-menu nav should be stripped");
-    assert!(!md.contains("Frequently Bought Together"), "Cross-sell in aside should be stripped");
-    assert!(!md.contains("Fast shipping worldwide"), "Footer should be stripped");
+    assert!(
+        !md.contains("Studio Monitors"),
+        "Mega-menu nav should be stripped"
+    );
+    assert!(
+        !md.contains("Frequently Bought Together"),
+        "Cross-sell in aside should be stripped"
+    );
+    assert!(
+        !md.contains("Fast shipping worldwide"),
+        "Footer should be stripped"
+    );
 }
 
 #[test]
@@ -636,13 +714,21 @@ pub struct ProducerSlot&lt;T&gt; {
     assert!(md.contains("> Any thoughts on whether explicit 128-byte alignment"));
     assert!(md.contains("Yes, Apple Silicon utilizes 128-byte L2 cachelines."));
     assert!(md.contains("**Maya_Dev**"));
-    assert!(md.contains("Confirmed. We benchmarked this in a ringbuffer and saw a 3.1x throughput improvement"));
+    assert!(md.contains(
+        "Confirmed. We benchmarked this in a ringbuffer and saw a 3.1x throughput improvement"
+    ));
     assert!(md.contains("`#[repr(align(128))]`"));
 
     // 3. Falsifiable property: pagination and header/footer chrome pruned
     assert!(!md.contains("Next >"), "Pagination should be stripped");
-    assert!(!md.contains("Powered by RustForum Engine"), "Footer should be stripped");
-    assert!(!md.contains("Log In"), "Forum header auth links should be stripped");
+    assert!(
+        !md.contains("Powered by RustForum Engine"),
+        "Footer should be stripped"
+    );
+    assert!(
+        !md.contains("Log In"),
+        "Forum header auth links should be stripped"
+    );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -651,14 +737,14 @@ pub struct ProducerSlot&lt;T&gt; {
 
 #[test]
 fn test_deeply_nested_tags() {
-    // 500 levels of nested <div> tags with payload at the deepest center
-    let depth = 500;
+    // Leave room for html, body and the payload paragraph at the configured bound.
+    let depth = webfold::html_extract::extraction_state::DEFAULT_MAX_DEPTH - 3;
     let mut html = String::with_capacity(depth * 30 + 100);
     html.push_str("<html><body>");
     for i in 0..depth {
         html.push_str(&format!("<div id=\"nest-{i}\">"));
     }
-    html.push_str("<p>Deeply nested pearl of wisdom at recursion depth 500.</p>");
+    html.push_str("<p>Deeply nested pearl of wisdom within the configured bound.</p>");
     for _ in 0..depth {
         html.push_str("</div>");
     }
@@ -670,7 +756,7 @@ fn test_deeply_nested_tags() {
 
     let (md, _, _) = render(&blocks, None, 1);
     assert!(
-        md.contains("Deeply nested pearl of wisdom at recursion depth 500."),
+        md.contains("Deeply nested pearl of wisdom within the configured bound."),
         "Failed to extract inner text: {md}"
     );
     assert!(
@@ -698,20 +784,43 @@ fn test_deeply_nested_tags() {
     let (md_mixed, _, _) = render(&blocks_mixed, None, 1);
     assert!(md_mixed.contains("Core insight inside heterogeneous tag ladder."));
 
-    // Deeply nested unclosed tags - must not loop endlessly or panic
-    let mut unclosed = String::with_capacity(depth * 10 + 50);
-    for _ in 0..depth {
-        unclosed.push_str("<div><span>");
+    // A 500-level source exceeds the production bound. It must stop before
+    // the deep payload instead of leaking text or exhausting the process stack.
+    for closing in [true, false] {
+        let mut excessive =
+            "<p>Prefix must not become an accepted partial document.</p>".to_string();
+        excessive.push_str(&"<div>".repeat(500));
+        excessive.push_str("Beyond the admitted nesting domain.");
+        if closing {
+            excessive.push_str(&"</div>".repeat(500));
+        }
+        let (markdown, _, _) = render(
+            &to_blocks(&excessive, "https://example.com/excess"),
+            None,
+            1,
+        );
+        assert!(
+            markdown.is_empty(),
+            "depth refusal returned a partial document: {markdown}"
+        );
     }
-    unclosed.push_str("Resilient text amidst unclosed tag storm.");
-    let blocks_unclosed = to_blocks(&unclosed, "https://example.com/unclosed");
-    let (md_unclosed, _, _) = render(&blocks_unclosed, None, 1);
-    assert!(md_unclosed.contains("Resilient text amidst unclosed tag storm."));
+    for tag in ["script", "style"] {
+        let excessive = format!(
+            "<p>Prefix must not be accepted.</p>{}<{tag}>raw text</{tag}>{}",
+            "<div>".repeat(webfold::html_extract::extraction_state::DEFAULT_MAX_DEPTH),
+            "</div>".repeat(webfold::html_extract::extraction_state::DEFAULT_MAX_DEPTH)
+        );
+        assert!(
+            to_blocks(&excessive, "https://example.com/rawtext-depth").is_empty(),
+            "raw-text depth refusal returned a partial document"
+        );
+    }
 }
 
 #[test]
 fn test_massive_document_throughput_and_scaling() {
-    // Generate a 1MB and a 5MB document of repetitive table rows to verify linear throughput and < 200ms completion
+    // Named repetitive-table workload. Debug builds check completeness; only
+    // optimized builds carry the release timing acceptance.
     let row_template = "<tr><td>A1</td><td>B2</td><td>C3</td><td>D4</td></tr>\n";
 
     // 1MB document
@@ -730,7 +839,11 @@ fn test_massive_document_throughput_and_scaling() {
         html_5mb.push_str(row_template);
     }
     html_5mb.push_str("</tbody></table>\n");
-    assert!(html_5mb.len() >= 5_000_000, "Must be >= 5MB, actual: {}", html_5mb.len());
+    assert!(
+        html_5mb.len() >= 5_000_000,
+        "Must be >= 5MB, actual: {}",
+        html_5mb.len()
+    );
 
     // Measure 1MB
     let t_1mb = Instant::now();
@@ -741,33 +854,38 @@ fn test_massive_document_throughput_and_scaling() {
     // Measure 5MB
     let t_5mb = Instant::now();
     let blocks_5mb = to_blocks(&html_5mb, "https://example.com/5mb");
-    let mut d_5mb = t_5mb.elapsed();
+    let d_5mb = t_5mb.elapsed();
     assert!(!blocks_5mb.is_empty());
 
-    // Under concurrent multi-threaded test harness execution, initial CPU cache contention
-    // may introduce transient jitter; re-measure to evaluate steady-state throughput.
-    if d_5mb.as_millis() >= 200 {
-        let t_retry = Instant::now();
-        let _ = to_blocks(&html_5mb, "https://example.com/5mb");
-        d_5mb = t_retry.elapsed();
+    for (html, blocks) in [(&html_1mb, &blocks_1mb), (&html_5mb, &blocks_5mb)] {
+        let expected_rows = html.matches(row_template).count();
+        let (markdown, _, _) = render(blocks, None, 1);
+        assert_eq!(
+            markdown.matches("A1").count(),
+            expected_rows,
+            "table rows were lost"
+        );
+        assert_eq!(
+            markdown.matches("D4").count(),
+            expected_rows,
+            "table cells were lost"
+        );
     }
-
-    // 1. Completion in < 200ms
-    assert!(
-        d_5mb.as_millis() < 200,
-        "5MB extraction took {:?}, exceeding 200ms limit",
-        d_5mb
+    eprintln!(
+        "repetitive-table bytes={} 1mb={d_1mb:?} 5mb={d_5mb:?}",
+        html_5mb.len()
     );
-
-    // 2. Falsifiable linear throughput: 5MB should scale in O(N) relative to 1MB
-    let ratio = d_5mb.as_secs_f64() / d_1mb.as_secs_f64().max(0.001);
-    assert!(
-        ratio < 12.0,
-        "Scaling degraded significantly from linear: 1MB={:?}, 5MB={:?}, ratio={:.2}",
-        d_1mb,
-        d_5mb,
-        ratio
-    );
+    if !cfg!(debug_assertions) {
+        assert!(
+            d_5mb.as_millis() < 100,
+            "release 5MB extraction took {d_5mb:?}, exceeding 100ms"
+        );
+        let ratio = d_5mb.as_secs_f64() / d_1mb.as_secs_f64().max(0.001);
+        assert!(
+            ratio < 12.0,
+            "scaling degraded: 1MB={d_1mb:?}, 5MB={d_5mb:?}, ratio={ratio:.2}"
+        );
+    }
 }
 
 #[test]
@@ -785,7 +903,8 @@ fn test_pathological_entities_and_malformed_html() {
     assert_eq!(md2, "", "Content inside unclosed comment should be ignored");
 
     // 3. Weird comment boundaries
-    let tricky_comments = "<!-->one<!--->two<!-- -- -->three<!--<!---->four<!--<!--nested-->five<p>Post comment</p>";
+    let tricky_comments =
+        "<!-->one<!--->two<!-- -- -->three<!--<!---->four<!--<!--nested-->five<p>Post comment</p>";
     let b3 = to_blocks(tricky_comments, "https://example.com");
     let (md3, _, _) = render(&b3, None, 1);
     assert!(md3.contains("Post comment"));
@@ -798,7 +917,8 @@ fn test_pathological_entities_and_malformed_html() {
     assert!(md4.contains("valid"));
 
     // 5. Truncated tags and unclosed attribute quotes
-    let broken_tags = "<div class=\"unclosed<a href=\"http://test.com/path?a=1&b=2<p>Survived text</p>";
+    let broken_tags =
+        "<div class=\"unclosed<a href=\"http://test.com/path?a=1&b=2<p>Survived text</p>";
     let b5 = to_blocks(broken_tags, "https://example.com");
     let (md5, _, _) = render(&b5, None, 1);
     assert!(md5.contains("Survived text"));
@@ -896,13 +1016,19 @@ fn test_rapid_sequential_crawl_simulation() {
             page.url
         );
         assert!(
-            md.contains(&format!("Investigation Dossier #")),
+            md.contains("Investigation Dossier #"),
             "Article title missing on page {}",
             page.url
         );
 
         // Falsifiable property: at least header and footer blocks were dropped
-        assert!(dropped >= 2, "Expected at least 2 chrome blocks dropped, got {dropped}");
-        assert!(kept >= 1, "Expected at least 1 unique content block kept, got {kept}");
+        assert!(
+            dropped >= 2,
+            "Expected at least 2 chrome blocks dropped, got {dropped}"
+        );
+        assert!(
+            kept >= 1,
+            "Expected at least 1 unique content block kept, got {kept}"
+        );
     }
 }

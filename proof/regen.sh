@@ -1,113 +1,91 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 
-PROOF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-CHARON="${AENEAS_HOME:-/home/ctown/Workspace/aeneas}/charon/bin/charon"
-AENEAS="${AENEAS_HOME:-/home/ctown/Workspace/aeneas}/bin/aeneas"
+PROOF_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
+ROOT_DIR="$(cd -- "$PROOF_DIR/.." && pwd)"
+cd "$ROOT_DIR"
 
-# ── webfold math kernel ──────────────────────────────────────────────────
-CRATE=webfold_math
-LLBC="$PROOF_DIR/$CRATE.llbc"
-
-echo "== running charon (webfold math) =="
-"$CHARON" rustc \
-    --sysroot default \
-    --preset aeneas \
-    --dest-file "$LLBC" \
-    --start-from crate::template_freq_add \
-    --start-from crate::is_chrome \
-    --start-from crate::keep_content \
-    --start-from crate::is_drop_tag \
-    --start-from crate::to_lowercase_ascii \
-    --start-from crate::is_safe_public_ipv4 \
-    -- \
-    --crate-type lib \
-    --crate-name "$CRATE" \
-    "$PROOF_DIR/extract_algebra.rs"
-
-echo "== running aeneas (webfold math) =="
-"$AENEAS" -backend lean -dest "$PROOF_DIR" -warnings-as-errors -no-progress-bar "$LLBC"
-rm -f "$LLBC"
-
-# ── scan kernel ──────────────────────────────────────────────────────────
-SCAN_CRATE=scan_algebra
-SCAN_LLBC="$PROOF_DIR/$SCAN_CRATE.llbc"
-echo "== running charon (scan kernel) =="
-"$CHARON" rustc \
-    --sysroot default \
-    --preset aeneas \
-    --dest-file "$SCAN_LLBC" \
-    --start-from crate::odd_mult_is_odd \
-    --start-from crate::addr_step \
-    --start-from crate::blocklist_emit \
-    --start-from crate::rate_ok \
-    --start-from crate::syn_cookie \
-    --start-from crate::syn_verify \
-    --start-from crate::dedup_key \
-    --start-from crate::dedup_ip \
-    --start-from crate::dedup_port \
-    --start-from crate::dedup_proto \
-    --start-from crate::fp_match \
-    --start-from crate::fp_unmatched \
-    --start-from crate::host_count \
-    --start-from crate::cidr_addr \
-    --start-from crate::cidr_host \
-    --start-from crate::shard_of \
-    --start-from crate::shard_owns \
-    --start-from crate::probe_index \
-    --start-from crate::probe_ip \
-    --start-from crate::probe_port \
-    --start-from crate::classify_tcp \
-    --start-from crate::should_retry \
-    --start-from crate::retries_left \
-    --start-from crate::backoff_ms \
-    -- \
-    --crate-type lib \
-    --crate-name "$SCAN_CRATE" \
-    "$PROOF_DIR/scan_algebra.rs"
-
-echo "== running aeneas (scan kernel) =="
-"$AENEAS" -backend lean -dest "$PROOF_DIR" -warnings-as-errors -no-progress-bar "$SCAN_LLBC"
-rm -f "$SCAN_LLBC"
-
-# ── caretakers HMAC + replay guard ───────────────────────────────────────
-# caretakers is a webfold-level concern: caretakerd and
-# caretaker-incumbent-watch are the daemons the caretakers plane runs.
-# The full caretakerd code is too heavy for aeneas (axum/tokio/chrono/serde),
-# so we maintain an aeneas-friendly mirror at
-#   $PROJECTS/caretakerd/src/lean/aeneas_target.rs
-# and translate just that. Hand-written theorems on top live in
-# CaretakerProofs.lean (anchored on the aeneas output).
-CARETAKER_TARGET="/home/ctown/projects/caretakerd/src/lean/aeneas_target.rs"
-CARETAKER_LLBC="$PROOF_DIR/caretakers_hmac.llbc"
-
-if [ ! -f "$CARETAKER_TARGET" ]; then
-    echo "regen.sh: caretakers aeneas_target.rs not found at $CARETAKER_TARGET" >&2
-    echo "           skipping caretakers translation (file intentionally absent)" >&2
-else
-    echo "== running charon (caretakers HMAC) =="
-    CARGO_NET_OFFLINE=true "$CHARON" rustc \
-        --precise-drops \
-        --preset aeneas \
-        --format json \
-        --dest-file "$CARETAKER_LLBC" \
-        -- "$CARETAKER_TARGET"
-
-    echo "== running aeneas (caretakers HMAC) =="
-    TMP_DIR=$(mktemp -d)
-    "$AENEAS" -backend lean -dest "$TMP_DIR" -warnings-as-errors -no-progress-bar "$CARETAKER_LLBC"
-    # aeneas names the file based on the Rust crate. The `aeneas_target`
-    # crate produces either `AeneasTarget.lean` or `CaretakersHmac.lean`
-    # depending on aeneas's internal naming heuristics. We accept either
-    # and rename to the canonical `CaretakersHMAC.lean` for the lakefile.
-    for f in "$TMP_DIR"/*.lean; do
-        if [ -f "$f" ]; then
-            cp "$f" "$PROOF_DIR/CaretakersHMAC.lean"
-            break
-        fi
-    done
-    rm -f "$CARETAKER_LLBC"
-    rm -rf "$TMP_DIR"
+CHARON="${WEBFOLD_CHARON:-/home/socol/Workspace/aeneas/charon/bin/charon}"
+AENEAS="${WEBFOLD_AENEAS:-/home/socol/Workspace/aeneas/bin/aeneas}"
+MODE="${1:-write}"
+if [[ "$MODE" != write && "$MODE" != --check ]]; then
+    echo "usage: proof/regen.sh [--check]" >&2
+    exit 2
 fi
 
-echo "extraction complete"
+TMP="$(mktemp -d)"
+trap 'rm -rf -- "$TMP"' EXIT
+if [[ -n "${WEBFOLD_SCAN_MODEL_OUT:-}" ]]; then
+    SCAN_MODEL_OUT="$WEBFOLD_SCAN_MODEL_OUT"
+elif [[ "$MODE" == write ]]; then
+    SCAN_MODEL_OUT="$PROOF_DIR/ScanMath.lean"
+else
+    # Pure check callers do not leave an untracked generated module behind.
+    SCAN_MODEL_OUT="$TMP/ScanMath.lean"
+fi
+
+echo "== extracting constructive Webfold kernel =="
+"$CHARON" rustc --sysroot default --preset aeneas \
+    --dest-file "$TMP/webfold_math.llbc" \
+    --start-from crate::template_freq_add --start-from crate::is_chrome \
+    --start-from crate::keep_content --start-from crate::is_drop_tag \
+    --start-from crate::to_lowercase_ascii --start-from crate::is_safe_public_ipv4 \
+    --start-from crate::mix2_guard_active --start-from crate::retry_step \
+    --start-from crate::must_escalate --start-from crate::aria_hidden_suppressed \
+    -- --crate-type lib --crate-name webfold_math "$PROOF_DIR/extract_algebra.rs"
+"$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar \
+    "$TMP/webfold_math.llbc"
+
+python3 - "$TMP/WebfoldMath.lean" <<'PY'
+import pathlib
+import re
+import sys
+
+path = pathlib.Path(sys.argv[1])
+raw = path.read_text()
+assert raw.count('public import Aeneas') == 1
+assert raw.count('open Aeneas Aeneas.Std Result ControlFlow Error') == 1
+body = raw.split('namespace webfold_math\n', 1)[1]
+expected = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed'.split())
+assert set(re.findall(r'^def (\w+)', body, re.M)) == expected, 'Kernel surface changed; review required'
+assert not re.search(r'\b(sorry|axiom|opaque|unsafe|partial_fixpoint|noncomputable)\b|Result\.div', body), 'Unsupported extraction'
+adapted = raw.replace('public import Aeneas', 'public import Constructive').replace(
+    'open Aeneas Aeneas.Std Result ControlFlow Error', 'open WebfoldModel WebfoldModel.Std Result Error')
+adapted = '\n'.join(line for line in adapted.split('\n') if not line.startswith('set_option linter.'))
+assert adapted.split('namespace webfold_math\n', 1)[1] == body
+path.write_text(adapted)
+PY
+
+if [[ "$MODE" == --check ]]; then
+    diff -u "$PROOF_DIR/WebfoldMath.lean" "$TMP/WebfoldMath.lean"
+    echo "PASS: fresh Charon/Aeneas extraction matches the constructive model."
+else
+    cp "$TMP/WebfoldMath.lean" "$PROOF_DIR/WebfoldMath.lean"
+fi
+
+# ScanProofs intentionally uses Aeneas's result carrier. Emit the generated
+# model next to ScanProofs.lean so the following Lake build checks it directly.
+echo "== extracting scanner kernel =="
+"$CHARON" rustc --sysroot default --preset aeneas \
+    --dest-file "$TMP/scan_algebra.llbc" \
+    --start-from crate::odd_mult_is_odd --start-from crate::addr_step \
+    --start-from crate::blocklist_emit --start-from crate::rate_ok \
+    --start-from crate::syn_cookie --start-from crate::syn_verify \
+    --start-from crate::dedup_key --start-from crate::dedup_ip \
+    --start-from crate::dedup_port --start-from crate::dedup_proto \
+    --start-from crate::fp_match --start-from crate::fp_unmatched \
+    --start-from crate::host_count --start-from crate::cidr_addr \
+    --start-from crate::cidr_host --start-from crate::shard_of \
+    --start-from crate::shard_owns --start-from crate::probe_index \
+    --start-from crate::probe_ip --start-from crate::probe_port \
+    --start-from crate::classify_tcp --start-from crate::should_retry \
+    --start-from crate::retries_left --start-from crate::backoff_ms \
+    -- --crate-type lib --crate-name scan_algebra "$PROOF_DIR/scan_algebra.rs"
+"$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar \
+    "$TMP/scan_algebra.llbc"
+test -s "$TMP/ScanAlgebra.lean"
+if [[ "$MODE" == --check ]]; then
+    diff -u "$PROOF_DIR/ScanMath.lean" "$TMP/ScanAlgebra.lean"
+fi
+cp "$TMP/ScanAlgebra.lean" "$SCAN_MODEL_OUT"
+echo "PASS: generated ScanMath.lean for the subsequent Lake proof build."

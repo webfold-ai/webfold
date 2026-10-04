@@ -2,9 +2,7 @@
 //! hashtrinity SourceId-count invariant) into `env!()`-readable compile-time constants, so `webfold
 //! doctor` can print them with zero runtime I/O. All of this is real: `git rev-parse HEAD` shells
 //! out once at build time (never at `webfold doctor` runtime), and the dep revisions come from
-//! `Cargo.toml` (for deps pinned with an explicit `rev = "..."`) or `Cargo.lock` (for `transport`/
-//! `calamine`, which float on their default branch — Cargo.toml has no `rev` for those, so the only
-//! honest source of "what commit did this build actually use" is the lockfile Cargo resolved).
+//! `Cargo.toml` (for deps pinned with an explicit `rev = "..."`) or `Cargo.lock` (for `calamine`, which tracks its default branch in Cargo.toml; the lockfile records the resolved commit).
 
 use std::fs;
 use std::process::Command;
@@ -12,7 +10,17 @@ use std::process::Command;
 fn main() {
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed=Cargo.lock");
-    println!("cargo:rerun-if-changed=.git/HEAD");
+    // A worktree has a .git file, while a branch commit changes its ref rather than HEAD.
+    for revision in [
+        Some("HEAD".to_string()),
+        git_output(&["symbolic-ref", "-q", "HEAD"]),
+    ] {
+        if let Some(path) =
+            revision.and_then(|name| git_output(&["rev-parse", "--git-path", &name]))
+        {
+            println!("cargo:rerun-if-changed={path}");
+        }
+    }
 
     let git_sha = Command::new("git")
         .args(["rev-parse", "HEAD"])
@@ -34,11 +42,9 @@ fn main() {
     let superdocuments = toml_pinned_rev(&cargo_toml, "superdocuments")
         .unwrap_or_else(|| "rev not found in Cargo.toml".to_string());
 
-    // transport/calamine float on their default branch (no `rev =` in Cargo.toml by design — see
-    // the dependency comments) — the only honest "what commit is this build on" is what Cargo
-    // actually resolved into the lockfile.
-    let transport = lock_resolved_rev(&cargo_lock, "transport")
-        .map(|r| format!("{r} (unpinned in Cargo.toml — tracks default branch)"))
+    // Prefer the explicit transport pin; calamine is identified by its resolved lock entry.
+    let transport = toml_pinned_rev(&cargo_toml, "transport")
+        .or_else(|| lock_resolved_rev(&cargo_lock, "transport"))
         .unwrap_or_else(|| "unresolved (no Cargo.lock entry)".to_string());
     let calamine = lock_resolved_rev(&cargo_lock, "calamine")
         .map(|r| format!("{r} (unpinned in Cargo.toml — tracks default branch)"))
@@ -100,4 +106,13 @@ fn lock_resolved_rev(cargo_lock: &str, name: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Read a Git fact without interpolating shell code.
+fn git_output(args: &[&str]) -> Option<String> {
+    let output = Command::new("git").args(args).output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }

@@ -68,9 +68,11 @@ pub enum SyscallEffect {
 // §2. THE SYSCALL TABLE — B Map (origin → handler)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// A syscall handler: receives the args from a substrate and returns a result.
-/// The handler signature mirrors `invoke(sc, args) → result`.
-pub type SyscallHandler = fn(args: &[String]) -> Result<String, String>;
+/// A syscall handler: receives the calling origin and the args from a substrate, and returns a
+/// result. The handler signature mirrors `invoke(sc, args) → result`, plus the origin it is
+/// being invoked for — a handler that mints or reuses per-origin state (`wasm.instantiate` /
+/// `wasm.call`) cannot enforce origin ownership without it.
+pub type SyscallHandler = fn(args: &[String], origin: &str) -> Result<String, String>;
 
 /// The syscall dispatch table: service name → handler function.
 pub struct SyscallTable {
@@ -130,7 +132,7 @@ impl SyscallTable {
             .get(&service.to_string())
             .ok_or_else(|| format!("unknown syscall service: {service}"))?;
 
-        let result = handler(args)?;
+        let result = handler(args, origin)?;
 
         // Log the effect
         self.effects.push(SyscallEffect::Fetch {
@@ -232,34 +234,34 @@ pub fn register_defaults(table: &mut SyscallTable) {
     table.register("wasm.call", wasm_call);
 }
 
-fn console_log(args: &[String]) -> Result<String, String> {
+fn console_log(args: &[String], _origin: &str) -> Result<String, String> {
     eprintln!("[webfold:log] {}", args.join(" "));
     Ok("undefined".into())
 }
 
-fn console_warn(args: &[String]) -> Result<String, String> {
+fn console_warn(args: &[String], _origin: &str) -> Result<String, String> {
     eprintln!("[webfold:warn] {}", args.join(" "));
     Ok("undefined".into())
 }
 
-fn console_error(args: &[String]) -> Result<String, String> {
+fn console_error(args: &[String], _origin: &str) -> Result<String, String> {
     eprintln!("[webfold:error] {}", args.join(" "));
     Ok("undefined".into())
 }
 
-fn sys_fetch(args: &[String]) -> Result<String, String> {
+fn sys_fetch(args: &[String], _origin: &str) -> Result<String, String> {
     let url = args.first().ok_or("fetch requires a URL")?;
     // In a full implementation, this would perform an HTTP fetch through curl
     // and return the response body. For now, return a placeholder.
     Ok(format!("<fetch_result:{url}>"))
 }
 
-fn storage_get(args: &[String]) -> Result<String, String> {
+fn storage_get(args: &[String], _origin: &str) -> Result<String, String> {
     let key = args.first().ok_or("storage.get requires a key")?;
     Ok(format!("<storage:{key}>"))
 }
 
-fn storage_set(args: &[String]) -> Result<String, String> {
+fn storage_set(args: &[String], _origin: &str) -> Result<String, String> {
     let _key = args.first().ok_or("storage.set requires a key")?;
     let _value = args.get(1).ok_or("storage.set requires a value")?;
     Ok("null".into())
@@ -292,10 +294,17 @@ fn storage_set(args: &[String]) -> Result<String, String> {
 // This closes the half that was a guaranteed no-op regardless of what fed it.
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn wasm_instances(
-) -> &'static std::sync::Mutex<std::collections::HashMap<String, crate::wasm::Instance>> {
+/// A WASM instance plus the origin that created it. The handle is only a capability for the
+/// origin that minted it: without the owner recorded here, any origin in the process could
+/// call any instance by handle.
+struct OwnedInstance {
+    origin: String,
+    instance: crate::wasm::Instance,
+}
+
+fn wasm_instances() -> &'static std::sync::Mutex<std::collections::HashMap<String, OwnedInstance>> {
     static REGISTRY: std::sync::OnceLock<
-        std::sync::Mutex<std::collections::HashMap<String, crate::wasm::Instance>>,
+        std::sync::Mutex<std::collections::HashMap<String, OwnedInstance>>,
     > = std::sync::OnceLock::new();
     REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
@@ -357,7 +366,7 @@ fn wasm_value_to_string(v: crate::wasm::WasmValue) -> String {
 /// imports resolved yet — a module that declares imports still instantiates, per `Instance::
 /// instantiate`'s own contract, but a CALL into one fails at call time, not here) and returns
 /// an opaque handle for `wasm_call` to address it by.
-fn wasm_instantiate(args: &[String]) -> Result<String, String> {
+fn wasm_instantiate(args: &[String], origin: &str) -> Result<String, String> {
     let hex = args
         .first()
         .ok_or("wasm.instantiate requires module bytes (hex-encoded)")?;
@@ -365,17 +374,22 @@ fn wasm_instantiate(args: &[String]) -> Result<String, String> {
     let module = crate::wasm::Module::parse(&bytes)?;
     let instance = crate::wasm::Instance::instantiate(module, std::collections::HashMap::new())?;
     let handle = next_wasm_handle();
-    wasm_instances()
-        .lock()
-        .unwrap()
-        .insert(handle.clone(), instance);
+    wasm_instances().lock().unwrap().insert(
+        handle.clone(),
+        OwnedInstance {
+            // Normalized, for the same reason as the caller's side: the recorded owner is an
+            // origin, not a URL spelling.
+            origin: url_to_origin(origin),
+            instance,
+        },
+    );
     Ok(handle)
 }
 
 /// `args[0]` = instance handle from `wasm.instantiate`, `args[1]` = exported function name
 /// (default `_start`), `args[2..]` = `"type:value"`-encoded arguments. Returns the call's
 /// results in the same `"type:value"` shape, comma-joined (empty string for a no-return call).
-fn wasm_call(args: &[String]) -> Result<String, String> {
+fn wasm_call(args: &[String], origin: &str) -> Result<String, String> {
     let handle = args
         .first()
         .ok_or("wasm.call requires an instance handle")?;
@@ -386,10 +400,26 @@ fn wasm_call(args: &[String]) -> Result<String, String> {
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut instances = wasm_instances().lock().unwrap();
-    let instance = instances
+    let owned = instances
         .get_mut(handle)
         .ok_or_else(|| format!("unknown wasm instance: {handle}"))?;
-    let results = instance.call(func, &call_args)?;
+    // The handle is a capability scoped to the origin that minted it. Comparing the recorded
+    // owner against the invoking origin is what stops a page at b.test from driving an
+    // instance a.test instantiated; without it the registry is process-global and any origin
+    // that learns a handle name can call it.
+    //
+    // Both sides are normalized first: `invoke`'s origin argument is a page URL at some call
+    // sites and a bare origin at others, so comparing the raw strings would refuse the same
+    // origin written two ways ("https://site.test/" vs "https://site.test"). Ownership is a
+    // property of the origin, not of its spelling.
+    let caller_origin = url_to_origin(origin);
+    if owned.origin != caller_origin {
+        return Err(format!(
+            "wasm instance {handle} belongs to origin {}, not {caller_origin}",
+            owned.origin
+        ));
+    }
+    let results = owned.instance.call(func, &call_args)?;
     Ok(results
         .into_iter()
         .map(wasm_value_to_string)
@@ -409,27 +439,47 @@ pub fn url_to_origin(url: &str) -> String {
     if url.starts_with("file://") {
         return "file://".to_string();
     }
-    // Extract scheme
-    let scheme_end = url.find("://").map(|p| p + 3).unwrap_or(0);
-    if scheme_end == 0 {
+    // Split the scheme from the authority. The scheme is compared WITHOUT its `://` delimiter:
+    // the previous slice kept the delimiter, so the default-port test below compared a
+    // `scheme` that still ended in `://` and never matched.
+    let sep = url.find("://").unwrap_or(0);
+    if sep == 0 {
         return url.to_string();
     }
-    let scheme = &url[..scheme_end];
-    let rest = &url[scheme_end..];
-    let host_end = rest.find('/').unwrap_or(rest.len());
-    let host_part = &rest[..host_end];
-    // Strip port if standard
-    if let Some(colon) = host_part.rfind(':') {
+    let scheme = &url[..sep];
+    let rest = &url[sep + 3..];
+    // Authority ends at the first `/`, `?` or `#` — a query or fragment before any path
+    // (`https://host?x=1`) otherwise leaked into the host and the port test.
+    let host_end = rest
+        .find(|c| c == '/' || c == '?' || c == '#')
+        .unwrap_or(rest.len());
+    let mut host_part = &rest[..host_end];
+    // Userinfo is not part of an origin (RFC 6454 §2.2): `https://u:p@host` and `https://host`
+    // are one origin, and carrying credentials into the origin key splits one origin in two.
+    if let Some(at) = host_part.rfind('@') {
+        host_part = &host_part[at + 1..];
+    }
+    // Strip a default port. Exact scheme match, not `starts_with`: "https".starts_with("http")
+    // is true, so a prefix test folded `https://host:80` into `https://host`, erasing a
+    // non-default port and letting the page's origin alias a different host's origin. The
+    // default is 80 for http and 443 for https, and neither is default for the other scheme.
+    // The colon is searched only outside a bracketed IPv6 literal, whose colons are part of the
+    // host (`[::1]:443` is host `[::1]`, not host `[:` with port `1]:443`).
+    let port_sep = match host_part.rfind(']') {
+        Some(close) => host_part[close + 1..].find(':').map(|i| close + 1 + i),
+        None => host_part.rfind(':'),
+    };
+    if let Some(colon) = port_sep {
         let port = &host_part[colon + 1..];
         let host = &host_part[..colon];
-        let is_standard = (scheme.starts_with("http") && port == "80")
-            || (scheme.starts_with("https") && port == "443");
+        let is_standard =
+            (scheme == "http" && port == "80") || (scheme == "https" && port == "443");
         if is_standard {
-            return format!("{}{}", scheme, host);
+            return format!("{scheme}://{host}");
         }
-        return format!("{}{}", scheme, host_part);
+        return format!("{scheme}://{host_part}");
     }
-    format!("{}{}", scheme, host_part)
+    format!("{scheme}://{host_part}")
 }
 
 #[cfg(test)]
@@ -510,6 +560,74 @@ mod tests {
             "http://example.com:8080"
         );
         assert_eq!(url_to_origin("file:///tmp/test"), "file://");
+    }
+
+    /// RT-26: the default-port test compared a `scheme` slice that still carried its `://`
+    /// delimiter, so it never matched, and the prefix form `"https".starts_with("http")` was
+    /// true — either way a non-default port was erased and the page's origin aliased another
+    /// host's origin. Every scheme/port pair is pinned here, including the two that were wrong.
+    #[test]
+    fn default_port_is_stripped_only_for_its_own_scheme() {
+        // 443 is default for https and must go; 80 is NOT, and must stay.
+        assert_eq!(
+            url_to_origin("https://site.test:443/x"),
+            "https://site.test"
+        );
+        assert_eq!(
+            url_to_origin("https://site.test:80/x"),
+            "https://site.test:80"
+        );
+        // 80 is default for http and must go; 443 is NOT, and must stay.
+        assert_eq!(url_to_origin("http://site.test:80/x"), "http://site.test");
+        assert_eq!(
+            url_to_origin("http://site.test:443/x"),
+            "http://site.test:443"
+        );
+        // A non-default port on either scheme survives.
+        assert_eq!(
+            url_to_origin("https://site.test:8443/x?q=1#f"),
+            "https://site.test:8443"
+        );
+    }
+
+    /// RT-26: the authority ends at the first `/`, `?` or `#`, and userinfo is not part of an
+    /// origin (RFC 6454 §2.2) — `https://u:p@host` and `https://host` are ONE origin, so
+    /// keeping credentials in the key split one origin into two.
+    #[test]
+    fn origin_drops_userinfo_and_query_and_keeps_ipv6_brackets() {
+        assert_eq!(
+            url_to_origin("https://user:pw@site.test:8080/x"),
+            "https://site.test:8080"
+        );
+        assert_eq!(
+            url_to_origin("https://user@site.test:443/x"),
+            "https://site.test"
+        );
+        // No path: a query directly after the host is not part of the authority.
+        assert_eq!(url_to_origin("https://site.test?x=1"), "https://site.test");
+        // IPv6 literal: the colons inside `[...]` are the host's, not a port separator.
+        assert_eq!(url_to_origin("https://[::1]:8080/x"), "https://[::1]:8080");
+        assert_eq!(url_to_origin("https://[::1]:443/x"), "https://[::1]");
+        assert_eq!(url_to_origin("https://[::1]/x"), "https://[::1]");
+    }
+
+    /// RT-26 through the real caller, not the helper in isolation: `Engine::new_page` keys the
+    /// page and its `System` by this origin, and `location.origin` reads it back. Two URLs that
+    /// must be distinct origins have to stay distinct through that path.
+    #[cfg(feature = "native")]
+    #[test]
+    fn engine_page_origin_keeps_non_default_port_distinct() {
+        use crate::engine::Engine;
+        let mut engine = Engine::new();
+        let a = engine.new_page("https://site.test:80/x");
+        let b = engine.new_page("https://site.test/x");
+        let origin_a = format!("{:?}", engine.evaluate(a, "location.origin"));
+        let origin_b = format!("{:?}", engine.evaluate(b, "location.origin"));
+        assert_eq!(
+            origin_a, "Ok(Str(\"https://site.test:80\"))",
+            "got {origin_a}"
+        );
+        assert_eq!(origin_b, "Ok(Str(\"https://site.test\"))", "got {origin_b}");
     }
 
     #[test]
@@ -720,5 +838,68 @@ mod tests {
         register_defaults(&mut table);
         let result = table.invoke("wasm.instantiate", &["not hex".into()], "about:blank");
         assert!(result.is_err());
+    }
+
+    /// RT-05: the handle registry is process-global, and before this fix it recorded no owner,
+    /// so a page at one origin could drive an instance another origin had instantiated. Same
+    /// origin still works — the check is ownership, not a ban on calling.
+    #[test]
+    fn wasm_handle_is_owned_by_its_instantiating_origin() {
+        let mut table = SyscallTable::new();
+        register_defaults(&mut table);
+        let origin = "https://owner.test/";
+        let handle = table
+            .invoke("wasm.instantiate", &[add_module_hex()], origin)
+            .expect("instantiate at owner.test");
+
+        let same_origin = table.invoke(
+            "wasm.call",
+            &[
+                handle.clone(),
+                "add".into(),
+                "i32:17".into(),
+                "i32:25".into(),
+            ],
+            origin,
+        );
+        assert_eq!(
+            same_origin.as_deref(),
+            Ok("i32:42"),
+            "the owning origin must still be able to call its own instance"
+        );
+
+        let other_origin = table.invoke(
+            "wasm.call",
+            &[handle, "add".into(), "i32:1".into(), "i32:1".into()],
+            "https://attacker.test/",
+        );
+        assert!(
+            other_origin.is_err(),
+            "a handle from owner.test must not be callable from attacker.test, got {other_origin:?}"
+        );
+    }
+
+    /// RT-05 through the real caller: `Engine::wasm_sandbox` mints the handle under the page's
+    /// own origin, and the call is a second `invoke` under a different page's origin. The API in
+    /// isolation would pass; the engine path is where the handle leaks.
+    #[cfg(feature = "native")]
+    #[test]
+    fn engine_wasm_handle_does_not_cross_origins() {
+        use crate::engine::Engine;
+        let mut engine = Engine::new();
+        let a = engine.new_page("https://a.test/");
+        let handle = engine
+            .wasm_sandbox(a, &add_module_hex())
+            .expect("instantiate at a.test");
+
+        let crossed = engine.syscalls.invoke(
+            "wasm.call",
+            &[handle, "add".into(), "i32:3".into(), "i32:4".into()],
+            "https://b.test/",
+        );
+        assert!(
+            crossed.is_err(),
+            "an instance created at a.test must not be drivable from b.test, got {crossed:?}"
+        );
     }
 }

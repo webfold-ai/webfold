@@ -57,6 +57,7 @@ struct Session {
 }
 
 impl Session {
+    #[allow(dead_code)]
     fn new(engine: Arc<Mutex<Engine>>, event_tx: mpsc::UnboundedSender<Value>) -> Self {
         Self::with_gate(engine, event_tx, Arc::new(Semaphore::new(8)))
     }
@@ -100,15 +101,17 @@ impl Session {
     }
 
     fn emit_event(&self, method: &str, params: Value) {
-        let mut msg = json!({"method": method, "params": params});
+        let mut msg = serde_json::Map::new();
+        msg.insert("method".to_string(), Value::String(method.to_string()));
+        msg.insert("params".to_string(), params);
         // Flatten mode: page-scoped events must carry the page sessionId so the
         // client routes them to the CRPage. Browser-scoped Target.* events must not.
         if !method.starts_with("Target.") {
             if let Some(tid) = &self.target_id {
-                msg["sessionId"] = json!(session_id_for(tid));
+                msg.insert("sessionId".to_string(), Value::String(session_id_for(tid)));
             }
         }
-        let _ = self.event_tx.send(msg);
+        let _ = self.event_tx.send(Value::Object(msg));
     }
 }
 
@@ -204,8 +207,12 @@ fn message_loop(
                             }
                         }
                     }
-                    Some(Ok(Message::Close(_) | Message::Ping(_) | Message::Pong(_)))
-                    | Some(Ok(Message::Frame(_))) => {}
+                    Some(Ok(
+                        Message::Close(_)
+                        | Message::Ping(_)
+                        | Message::Pong(_)
+                        | Message::Frame(_),
+                    )) => {}
                     Some(Err(e)) => eprintln!("cdp recv: {e}"),
                     None => return,
                 }
@@ -230,7 +237,7 @@ async fn send_json(tx: &mut SplitSink<WsStream, Message>, val: &Value) {
 async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
     let req: CdpRequest = match serde_json::from_str(text) {
         Ok(r) => r,
-        Err(e) => return Some(error_resp(None, -32700, format!("parse: {e}"))),
+        Err(e) => return Some(error_resp(None, -32700, &format!("parse: {e}"))),
     };
     let has_id = req.id.is_some();
     let sid = req.session_id.clone();
@@ -250,7 +257,7 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
             resp
         }
         Err((code, msg)) => {
-            let mut resp = error_resp(req.id, code, msg);
+            let mut resp = error_resp(req.id, code, &msg);
             if let Some(s) = sid {
                 resp["sessionId"] = json!(s);
             }
@@ -259,7 +266,7 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
     })
 }
 
-fn error_resp(id: Option<Value>, code: i64, message: String) -> Value {
+fn error_resp(id: Option<Value>, code: i64, message: &str) -> Value {
     let mut resp = json!({ "error": { "code": code, "message": message } });
     if let Some(id) = id {
         resp["id"] = id;
@@ -287,18 +294,18 @@ async fn dispatch(
             if discover {
                 session.enabled_domains.mark("Target".into());
             }
-            Ok(Value::Object(Default::default()))
+            Ok(Value::Object(serde_json::Map::new()))
         }
         "Target.createTarget" => target_create(session, params).await,
         "Target.closeTarget" => target_close(session, params).await,
-        "Target.attachToTarget" => target_attach(session, params).await,
+        "Target.attachToTarget" => target_attach(session, &params),
         "Target.setAutoAttach" => {
             session.auto_attach = params["autoAttach"].as_bool().unwrap_or(true);
             session.enabled_domains.mark("Target".into());
             if let Some(tid) = session.target_id.clone() {
                 emit_attached(session, &tid);
             }
-            Ok(Value::Object(Default::default()))
+            Ok(Value::Object(serde_json::Map::new()))
         }
         "Target.getTargets" => {
             let infos: Vec<Value> = session
@@ -312,14 +319,13 @@ async fn dispatch(
         "Target.getTargetInfo" => {
             let tid = params["targetId"]
                 .as_str()
-                .map(|s| s.to_string())
+                .map(ToString::to_string)
                 .or_else(|| session.target_id.clone())
                 .unwrap_or_else(|| "1".to_string());
             Ok(json!({ "targetInfo": target_info_for(&tid, "about:blank") }))
         }
         "Target.createBrowserContext" => Ok(json!({ "browserContextId": "default" })),
         "Target.getBrowserContexts" => Ok(json!({ "browserContextIds": [] })),
-        "Target.disposeBrowserContext" => Ok(Value::Object(Default::default())),
 
         // Runtime.enable also announces the main-frame execution context, which
         // Playwright's page init waits on before any evaluate/locator/click.
@@ -329,7 +335,7 @@ async fn dispatch(
                 let ctx_id = session.next_node_id();
                 emit_execution_context(session, &tid, ctx_id, "");
             }
-            Ok(Value::Object(Default::default()))
+            Ok(Value::Object(serde_json::Map::new()))
         }
 
         // Page
@@ -354,93 +360,76 @@ async fn dispatch(
         | "Performance.enable" => {
             let domain = method.split('.').next().unwrap_or(method).to_string();
             session.enabled_domains.mark(domain);
-            Ok(Value::Object(Default::default()))
+            Ok(Value::Object(serde_json::Map::new()))
         }
 
         "Page.navigate" => page_navigate(session, params).await,
-        "Page.createIsolatedWorld" => page_create_isolated_world(session, params),
+        "Page.createIsolatedWorld" => page_create_isolated_world(session, &params),
         "Page.reload" => page_reload(session, params).await,
-        "Page.getFrameTree" => page_frame_tree(session).await,
-        "Page.getResourceTree" => page_frame_tree(session).await,
+        "Page.getFrameTree" | "Page.getResourceTree" => page_frame_tree(session).await,
         "Page.printToPDF" => Err(unsupported("Page.printToPDF")),
         "Page.getLayoutMetrics" => Ok(json!({
             "layoutViewport": {"x":0,"y":0,"width":DEFAULT_VIEWPORT_W,"height":DEFAULT_VIEWPORT_H},
             "contentSize": {"x":0,"y":0,"width":DEFAULT_VIEWPORT_W,"height":DEFAULT_VIEWPORT_H}
         })),
-        "Page.captureScreenshot" => page_capture_screenshot(session, params),
+        "Page.captureScreenshot" => page_capture_screenshot(session, &params),
 
         // Runtime
         "Runtime.evaluate" => runtime_evaluate(session, params).await,
         "Runtime.callFunctionOn" => runtime_call_function_on(session, params).await,
-        "Runtime.runIfWaitingForDebugger" => Ok(Value::Object(Default::default())),
         // Returning an empty list here looks like a real answer; signal unsupported instead.
         "Runtime.getProperties" => Err(unsupported("Runtime.getProperties")),
-        "Runtime.releaseObject" | "Runtime.releaseObjectGroup" => {
-            Ok(Value::Object(Default::default()))
-        }
 
         // DOM
-        "DOM.getDocument" => dom_get_document(session),
-        "DOM.querySelector" => dom_query_selector(session, params),
+        "DOM.getDocument" | "DOM.requestChildNodes" => dom_get_document(session),
+        "DOM.querySelector" => dom_query_selector(session, &params),
         // Empty nodeIds would be indistinguishable from "no matches"; signal unsupported instead.
         "DOM.querySelectorAll" => Err(unsupported("DOM.querySelectorAll")),
-        "DOM.getOuterHTML" => dom_get_outer_html(session, params),
-        "DOM.requestChildNodes" => dom_get_document(session),
+        "DOM.getOuterHTML" => dom_get_outer_html(session, &params),
         "DOM.getNodeForLocation" => Err(unsupported("DOM.getNodeForLocation")),
 
         // Network
-        "Network.setUserAgentOverride" => Ok(Value::Object(Default::default())),
-        "Network.setExtraHTTPHeaders" => Ok(Value::Object(Default::default())),
         "Network.getCookies" => Ok(json!({"cookies": []})),
-        "Network.setCookies" | "Network.deleteCookies" | "Network.clearBrowserCookies" => {
-            Ok(Value::Object(Default::default()))
-        }
 
-        // Fetch
-        "Fetch.continueRequest" | "Fetch.fulfillRequest" | "Fetch.failRequest" => {
-            Ok(Value::Object(Default::default()))
-        }
-
-        // Input
-        "Input.dispatchKeyEvent"
-        | "Input.dispatchMouseEvent"
-        | "Input.dispatchTouchEvent"
-        | "Input.insertText" => Ok(Value::Object(Default::default())),
-
-        // Security
-        "Security.setIgnoreCertificateErrors" => Ok(Value::Object(Default::default())),
-        "Security.setOverrideCertificateErrors" => Ok(Value::Object(Default::default())),
-
-        // Console
-        "Console.clearMessages" => Ok(Value::Object(Default::default())),
-
-        // Overlay
-        "Overlay.setShowFPSCounter" | "Overlay.setShowPaintRects" => {
-            Ok(Value::Object(Default::default()))
-        }
-
-        // IO
-        "IO.read" | "IO.close" => Ok(Value::Object(Default::default())),
-
-        // Debugger
-        "Debugger.setBreakpointByUrl"
-        | "Debugger.removeBreakpoint"
-        | "Debugger.resume"
-        | "Debugger.stepOver"
-        | "Debugger.pause"
-        | "Debugger.setPauseOnExceptions" => Ok(Value::Object(Default::default())),
-
-        // Profiler / Tracing
-        "Profiler.start" | "Profiler.stop" | "Tracing.start" | "Tracing.end" => {
-            Ok(Value::Object(Default::default()))
-        }
-
+        // No-ops: recognized CDP methods that return empty object {}
         // Lenient: setup/no-op methods (Emulation.*, lifecycle,
         // addScriptToEvaluateOnNewDocument, …) are accepted-as-no-op — they return {}
         // for compatibility so a strict client (Playwright) proceeds to the navigate/
         // evaluate/DOM paths that ARE implemented instead of aborting on the first gap.
         // These are acknowledged no-ops, NOT implementations.
-        _ => Ok(Value::Object(Default::default())),
+        "Runtime.runIfWaitingForDebugger"
+        | "Runtime.releaseObject"
+        | "Runtime.releaseObjectGroup"
+        | "Network.setUserAgentOverride"
+        | "Network.setExtraHTTPHeaders"
+        | "Network.setCookies"
+        | "Network.deleteCookies"
+        | "Network.clearBrowserCookies"
+        | "Fetch.continueRequest"
+        | "Fetch.fulfillRequest"
+        | "Fetch.failRequest"
+        | "Input.dispatchKeyEvent"
+        | "Input.dispatchMouseEvent"
+        | "Input.dispatchTouchEvent"
+        | "Input.insertText"
+        | "Security.setIgnoreCertificateErrors"
+        | "Security.setOverrideCertificateErrors"
+        | "Console.clearMessages"
+        | "Overlay.setShowFPSCounter"
+        | "Overlay.setShowPaintRects"
+        | "IO.read"
+        | "IO.close"
+        | "Debugger.setBreakpointByUrl"
+        | "Debugger.removeBreakpoint"
+        | "Debugger.resume"
+        | "Debugger.stepOver"
+        | "Debugger.pause"
+        | "Debugger.setPauseOnExceptions"
+        | "Profiler.start"
+        | "Profiler.stop"
+        | "Tracing.start"
+        | "Tracing.end"
+        | _ => Ok(Value::Object(serde_json::Map::new())),
     }
 }
 
@@ -574,7 +563,7 @@ async fn target_close(session: &mut Session, params: Value) -> Result<Value, (i6
     Ok(json!({ "success": true }))
 }
 
-async fn target_attach(session: &mut Session, params: Value) -> Result<Value, (i64, String)> {
+fn target_attach(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
     let target_id = params["targetId"]
         .as_str()
         .ok_or((-32602, "missing targetId".to_string()))?;
@@ -682,13 +671,14 @@ fn emit_isolated_context(session: &Session, frame_id: &str, world_name: &str, ct
     );
 }
 
+#[allow(clippy::unnecessary_wraps)]
 fn page_create_isolated_world(
     session: &mut Session,
-    params: Value,
+    params: &Value,
 ) -> Result<Value, (i64, String)> {
     let frame_id = params["frameId"]
         .as_str()
-        .map(|s| s.to_string())
+        .map(ToString::to_string)
         .or_else(|| session.target_id.clone())
         .unwrap_or_default();
     let world_name = params["worldName"]
@@ -713,7 +703,7 @@ async fn page_reload(session: &mut Session, _params: Value) -> Result<Value, (i6
             engine.goto_async(id, &url).await.map_err(|e| (-32000, e))?;
         }
     }
-    Ok(Value::Object(Default::default()))
+    Ok(Value::Object(serde_json::Map::new()))
 }
 
 async fn page_frame_tree(session: &mut Session) -> Result<Value, (i64, String)> {
@@ -925,7 +915,7 @@ fn dom_get_document(session: &mut Session) -> Result<Value, (i64, String)> {
     Ok(json!({"root": build_dom_node(&doc, root_idx, Some(node_id), session)}))
 }
 
-fn dom_query_selector(session: &mut Session, params: Value) -> Result<Value, (i64, String)> {
+fn dom_query_selector(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
     let selector = params["selector"]
         .as_str()
         .ok_or((-32602, "missing selector".to_string()))?;
@@ -946,7 +936,7 @@ fn dom_query_selector(session: &mut Session, params: Value) -> Result<Value, (i6
     Ok(json!({"nodeId": node_id}))
 }
 
-fn dom_get_outer_html(session: &mut Session, params: Value) -> Result<Value, (i64, String)> {
+fn dom_get_outer_html(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
     let _node_id = params["nodeId"].as_i64().unwrap_or(0);
     let id = target_id(session)?;
     let doc = {
@@ -974,7 +964,7 @@ const DEFAULT_VIEWPORT_H: i64 = 1080;
 /// limit inherited from [`crate::layout::PaintOp`]: text/boxes/borders with real resolved CSS
 /// colors, no images, no gradients, no border-radius rounding — see that module's doc comment
 /// and `render::png_io::ops_to_screenshot`'s.
-fn page_capture_screenshot(session: &Session, params: Value) -> Result<Value, (i64, String)> {
+fn page_capture_screenshot(session: &Session, params: &Value) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
     let doc = {
         let engine = session
@@ -1048,14 +1038,11 @@ fn build_dom_node(
     node_id: Option<u64>,
     session: &mut Session,
 ) -> Value {
-    let el = match doc.elements.get(idx) {
-        Some(e) => e,
-        None => {
-            return json!({
-                "nodeId": node_id.unwrap_or(0), "nodeType": 1,
-                "nodeName": "HTML", "localName": "html", "childNodeCount": 0
-            });
-        }
+    let Some(el) = doc.elements.get(idx) else {
+        return json!({
+            "nodeId": node_id.unwrap_or(0), "nodeType": 1,
+            "nodeName": "HTML", "localName": "html", "childNodeCount": 0
+        });
     };
     let mut children = Vec::new();
     for &child_ref in &el.node.children {

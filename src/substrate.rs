@@ -55,11 +55,9 @@ pub enum PrimOp {
 
 impl Term {
     /// Normal-form check: irreducible if it's not an App with a combinator head.
+    #[must_use]
     pub fn is_normal(&self) -> bool {
-        match self {
-            Term::App(_, _) => false,
-            _ => true,
-        }
+        !matches!(self, Term::App(_, _))
     }
 }
 
@@ -90,13 +88,13 @@ pub enum Value {
 
 impl Value {
     /// Project a field from a record (member access); `length` reads a list/record size.
+    #[must_use]
     pub fn project(&self, key: &str) -> Value {
         match self {
             Value::Record(fields) => fields
                 .iter()
                 .find(|(k, _)| k == key)
-                .map(|(_, v)| v.clone())
-                .unwrap_or(Value::Null),
+                .map_or(Value::Null, |(_, v)| v.clone()),
             Value::List(items) if key == "length" => Value::Num(items.len() as i64),
             _ => Value::Null,
         }
@@ -221,39 +219,41 @@ impl System {
     }
 
     // ── Helpers for detecting fully-applied primitives and combinators ──
-    fn is_prim_app(f: &Box<Term>) -> bool {
-        match f.as_ref() {
+    fn is_prim_app(f: &Term) -> bool {
+        match f {
             Term::App(op, _) => matches!(op.as_ref(), Term::Prim(_)),
             _ => false,
         }
     }
 
-    fn is_k_app(f: &Box<Term>) -> bool {
-        matches!(f.as_ref(), Term::App(op, _) if *op.as_ref() == Term::K)
+    fn is_k_app(f: &Term) -> bool {
+        matches!(f, Term::App(op, _) if *op.as_ref() == Term::K)
     }
 
-    fn is_s_app(f: &Box<Term>) -> bool {
-        matches!(f.as_ref(), Term::App(op, _) if *op.as_ref() == Term::S)
+    fn is_s_app(f: &Term) -> bool {
+        matches!(f, Term::App(op, _) if *op.as_ref() == Term::S)
+    }
+
+    fn extract_s_args<'a>(f: &'a Term, z: &'a Term) -> Option<(&'a Term, &'a Term, &'a Term)> {
+        if let Term::App(inner_f, y) = f {
+            if let Term::App(s, x) = inner_f.as_ref() {
+                if **s == Term::S {
+                    return Some((x.as_ref(), y.as_ref(), z));
+                }
+            }
+        }
+        None
     }
 
     fn extract_binop(inner: &Term, arg: &Term) -> Option<(PrimOp, i64, i64)> {
-        match inner {
-            Term::App(op, a) => match op.as_ref() {
-                Term::Prim(p) => {
-                    let a_val = match a.as_ref() {
-                        Term::Num(n) => *n,
-                        _ => return None,
-                    };
-                    let b_val = match arg {
-                        Term::Num(n) => *n,
-                        _ => return None,
-                    };
-                    Some((*p, a_val, b_val))
+        if let Term::App(op, a) = inner {
+            if let Term::Prim(p) = op.as_ref() {
+                if let (Term::Num(a_val), Term::Num(b_val)) = (a.as_ref(), arg) {
+                    return Some((*p, *a_val, *b_val));
                 }
-                _ => None,
-            },
-            _ => None,
+            }
         }
+        None
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -270,9 +270,13 @@ impl System {
                 Term::App(_, a) => Ok(Some(*a.clone())),
                 _ => Err("impossible: k_app but not App(K, _)".into()),
             },
-            // S x y z = x z (y z): App(App(App(S, x), y), z) → App(App(x, z), App(y, z))
-            // For now, partial: App(App(S, x), y) stays normal (needs 3 args)
-            // S x y = normal
+            // S x y z = (x z) (y z): App(App(App(S, x), y), z) → App(App(x, z), App(y, z))
+            Term::App(f, z) if Self::extract_s_args(f, z).is_some() => {
+                let (x, y, z) = Self::extract_s_args(f, z).unwrap();
+                let xz = Term::App(Box::new(x.clone()), Box::new(z.clone()));
+                let yz = Term::App(Box::new(y.clone()), Box::new(z.clone()));
+                Ok(Some(Term::App(Box::new(xz), Box::new(yz))))
+            }
             // Check for fully applied primitive: App(App(Prim(op), a), b)
             Term::App(f, x) if Self::is_prim_app(f) => {
                 match Self::extract_binop(f.as_ref(), x.as_ref()) {
@@ -280,16 +284,19 @@ impl System {
                         PrimOp::Add => Ok(Some(Term::Num(a.wrapping_add(b)))),
                         PrimOp::Sub => Ok(Some(Term::Num(a.wrapping_sub(b)))),
                         PrimOp::Mul => Ok(Some(Term::Num(a.wrapping_mul(b)))),
-                        PrimOp::Div => {
-                            if b == 0 {
-                                Err("division by zero".into())
-                            } else {
-                                Ok(Some(Term::Num(a / b)))
-                            }
-                        }
-                        PrimOp::Eq => Ok(Some(Term::Num(if a == b { 1 } else { 0 }))),
-                        PrimOp::Lt => Ok(Some(Term::Num(if a < b { 1 } else { 0 }))),
-                        _ => Err(format!("unimplemented binary prim: {:?}", op)),
+                        PrimOp::Div => a
+                            .checked_div(b)
+                            .map(|quotient| Some(Term::Num(quotient)))
+                            .ok_or_else(|| {
+                                if b == 0 {
+                                    "division by zero".to_string()
+                                } else {
+                                    "division overflow".to_string()
+                                }
+                            }),
+                        PrimOp::Eq => Ok(Some(Term::Num(i64::from(a == b)))),
+                        PrimOp::Lt => Ok(Some(Term::Num(i64::from(a < b)))),
+                        _ => Err(format!("unimplemented binary prim: {op:?}")),
                     },
                     None => {
                         // Args aren't all numbers yet — reduce the inner App first
@@ -299,11 +306,11 @@ impl System {
                                 Some(reduced) => Ok(Some(Term::App(Box::new(reduced), x.clone()))),
                                 None => match self.reduce(x.as_ref())? {
                                     Some(xr) => Ok(Some(Term::App(f.clone(), Box::new(xr)))),
-                                    None => Err(format!("stuck prim app: {:?} {:?}", f, x)),
+                                    None => Err(format!("stuck prim app: {f:?} {x:?}")),
                                 },
                             }
                         } else {
-                            Err(format!("is_prim_app true but not App(Prim,_): {:?}", f))
+                            Err(format!("is_prim_app true but not App(Prim,_): {f:?}"))
                         }
                     }
                 }
@@ -388,19 +395,20 @@ impl System {
                             Some(reduced) => Ok(Some(Term::App(Box::new(reduced), x.clone()))),
                             None => {
                                 // inner is normal — try the outer arg
-                                let x_reduced = self.reduce(x.as_ref())?;
-                                match x_reduced {
-                                    Some(x_reduced) => {
-                                        Ok(Some(Term::App(Box::new(inner), Box::new(x_reduced))))
-                                    }
-                                    None => Err(format!("stuck: {:?} {:?}", inner, x)),
+                                if let Some(x_reduced) = self.reduce(x.as_ref())? {
+                                    Ok(Some(Term::App(Box::new(inner), Box::new(x_reduced))))
+                                } else if Self::is_k_app(&inner) || Self::is_s_app(&inner) {
+                                    // Partially applied K (1 arg) or S (1 or 2 args) is in normal form
+                                    Ok(None)
+                                } else {
+                                    Err(format!("stuck: {:?} {:?}", inner, x))
                                 }
                             }
                         }
                     }
                     Term::Num(_) | Term::Str(_) => {
                         // Num or Str applied to something — stuck state, return the arg
-                        Err(format!("cannot apply function to {:?}", x))
+                        Err(format!("cannot apply function to {x:?}"))
                     }
                 }
             }
@@ -422,14 +430,25 @@ impl System {
         }
     }
 
-    /// Fully reduce a Term to a Value (call-by-value, no internal step visibility).
+    pub const MAX_REDUCTION_STEPS: usize = 256;
+
+    /// Fully reduce a Term to a Value (call-by-value, bounded step budget).
     pub fn eval(&mut self, term: &Term) -> Result<Value, String> {
+        self.eval_bounded(term, Self::MAX_REDUCTION_STEPS)
+    }
+
+    /// Reduce a Term to a Value with an explicit step budget to guarantee termination.
+    pub fn eval_bounded(&mut self, term: &Term, max_steps: usize) -> Result<Value, String> {
         let mut t = term.clone();
-        loop {
-            match self.reduce(&t)? {
-                Some(next) => t = next,
-                None => break,
+        let mut steps = 0;
+        while let Some(next) = self.reduce(&t)? {
+            steps += 1;
+            if steps >= max_steps {
+                return Err(format!(
+                    "reduction step budget exceeded ({max_steps} steps)"
+                ));
             }
+            t = next;
         }
         Ok(self.term_to_value(&t))
     }
@@ -438,27 +457,22 @@ impl System {
         match term {
             Term::Num(n) => Value::Num(*n),
             Term::Str(s) => Value::Str(s.clone()),
-            Term::K | Term::S | Term::I | Term::Iota => Value::Term(term.clone()),
-            Term::Prim(_) => Value::Term(term.clone()),
-            Term::Var(idx) => self.get_local(*idx).cloned().unwrap_or(Value::Null),
-            Term::App(_, _) => {
-                // Try to reduce one more step
-                match self.reduce(term) {
-                    Ok(Some(next)) => self.term_to_value(&next),
-                    _ => Value::Term(term.clone()),
-                }
+            Term::K | Term::S | Term::I | Term::Iota | Term::Prim(_) | Term::App(_, _) => {
+                Value::Term(term.clone())
             }
+            Term::Var(idx) => self.get_local(*idx).cloned().unwrap_or(Value::Null),
         }
     }
 
     /// Evaluate a Term to a number, expecting a Num result.
+    #[allow(dead_code)]
     fn eval_to_num(&mut self, term: &Term) -> Result<i64, String> {
         match self.eval(term)? {
             Value::Num(n) => Ok(n),
             Value::Str(s) => s
                 .parse::<i64>()
                 .map_err(|e| format!("cannot parse num: {e}")),
-            _ => Err(format!("expected number, got {:?}", term)),
+            _ => Err(format!("expected number, got {term:?}")),
         }
     }
 
@@ -467,7 +481,7 @@ impl System {
         match self.eval(term)? {
             Value::Str(s) => Ok(s),
             Value::Num(n) => Ok(n.to_string()),
-            _ => Err(format!("expected string, got {:?}", term)),
+            _ => Err(format!("expected string, got {term:?}")),
         }
     }
 }
@@ -477,12 +491,11 @@ impl Value {
         match self {
             Value::Num(n) => Term::Num(n),
             Value::Str(s) => Term::Str(s),
-            Value::Bool(b) => Term::Num(if b { 1 } else { 0 }),
+            Value::Bool(b) => Term::Num(i64::from(b)),
             Value::Closure { body, .. } => body,
             Value::Term(t) => t,
             // records/lists carry through as opaque terms (re-wrapped on read).
-            Value::Record(_) | Value::List(_) => Term::Num(0),
-            Value::Null => Term::Num(0),
+            Value::Record(_) | Value::List(_) | Value::Null => Term::Num(0),
         }
     }
 }
@@ -514,10 +527,12 @@ impl SubstrateConfig {
     pub fn new() -> Self {
         Self::default()
     }
+    #[must_use]
     pub fn memory(mut self, pages: usize) -> Self {
         self.memory_pages = pages;
         self
     }
+    #[must_use]
     pub fn origin(mut self, origin: impl Into<String>) -> Self {
         self.origin = origin.into();
         self
@@ -627,5 +642,21 @@ mod tests {
         let term = Term::App(Box::new(eq5), Box::new(Term::Num(7)));
         let res = sys.eval(&term).unwrap();
         assert_eq!(res, Value::Num(0));
+    }
+
+    #[test]
+    fn step_budget_prevents_infinite_reduction_loop() {
+        let mut sys = System::new(1024, "https://test/");
+        // W = S I I  (λx. x x)
+        let s_i = Term::App(Box::new(Term::S), Box::new(Term::I));
+        let w = Term::App(Box::new(s_i), Box::new(Term::I));
+        // Omega = W W  ((λx. x x)(λx. x x) -> infinite reduction)
+        let omega = Term::App(Box::new(w.clone()), Box::new(w));
+
+        let res = sys.eval_bounded(&omega, 32);
+        assert!(res.is_err());
+        assert!(res
+            .unwrap_err()
+            .contains("reduction step budget exceeded (32 steps)"));
     }
 }

@@ -415,7 +415,7 @@ fn meta_content(html: &str, name_or_prop: &str, attr: &str) -> Option<String> {
     let rest = &html[pos..];
     let content_start = rest.find("content=\"")? + 9;
     let rest2 = &rest[content_start..];
-    let end = rest2.find('"')? + content_start;
+    let _end = rest2.find('"')? + content_start;
     // correct: end is relative to rest, not rest2... let's redo carefully
     let raw = &html[pos..];
     let cs = raw.find("content=\"")? + 9;

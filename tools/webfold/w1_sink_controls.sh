@@ -18,6 +18,22 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# Accept only the named runtime failure; compile errors and timeouts are not controls.
+assertion_red() {
+    local expected_test="$1" control_log control_status=0
+    shift
+    control_log=$(mktemp)
+    "$@" >"$control_log" 2>&1 || control_status=$?
+    if [[ "$control_status" -ne 101 ]] || ! grep -Fq "test $expected_test ... FAILED" "$control_log" || ! grep -Eq "^thread .* panicked at" "$control_log"; then
+        cat "$control_log"
+        rm -f "$control_log"
+        echo "FAIL: mutant did not reach the named runtime assertion"
+        exit 1
+    fi
+    grep -F "test $expected_test ... FAILED" "$control_log"
+    rm -f "$control_log"
+}
+
 echo "=== W1 Sink Module — Negative Mutation Control Suite ==="
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -41,10 +57,7 @@ with open("src/sink/jsonl.rs", "w") as f:
     f.write(mutated)
 '
 
-if cargo test --lib sink::jsonl::tests::writes_100_records_and_round_trips_content --quiet >/dev/null 2>&1; then
-    echo "FALSIFIABILITY FAILURE: Mutant 1 was NOT caught by the test suite!"
-    exit 1
-fi
+assertion_red sink::jsonl::tests::writes_100_records_and_round_trips_content cargo test --locked --lib sink::jsonl::tests::writes_100_records_and_round_trips_content -- --exact
 echo "  [OK] Mutant 1 correctly detected (RED)."
 
 cp "${TARGET}.control_bak" "${TARGET}"
@@ -73,10 +86,7 @@ with open("src/sink/parquet.rs", "w") as f:
     f.write(mutated)
 '
 
-if cargo test --lib sink::parquet::tests::writes_100_records_and_round_trips_schema_and_content --quiet >/dev/null 2>&1; then
-    echo "FALSIFIABILITY FAILURE: Mutant 2 was NOT caught by the test suite!"
-    exit 1
-fi
+assertion_red sink::parquet::tests::writes_100_records_and_round_trips_schema_and_content cargo test --locked --lib sink::parquet::tests::writes_100_records_and_round_trips_schema_and_content -- --exact
 echo "  [OK] Mutant 2 correctly detected (RED)."
 
 cp "${TARGET}.control_bak" "${TARGET}"
@@ -106,10 +116,7 @@ with open("src/sink/iceberg.rs", "w") as f:
 '
 
 # Bounded: the mutant falls through to a real (fast-failing, no-network) catalog-builder call.
-if timeout 30 cargo test --lib sink::iceberg::tests::flush_rejects_empty_catalog_uri_before_connecting --quiet >/dev/null 2>&1; then
-    echo "FALSIFIABILITY FAILURE: Mutant 3 was NOT caught by the test suite!"
-    exit 1
-fi
+assertion_red sink::iceberg::tests::flush_rejects_empty_catalog_uri_before_connecting timeout 30 cargo test --locked --lib sink::iceberg::tests::flush_rejects_empty_catalog_uri_before_connecting -- --exact
 echo "  [OK] Mutant 3 correctly detected (RED)."
 
 cp "${TARGET}.control_bak" "${TARGET}"

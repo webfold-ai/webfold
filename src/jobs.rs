@@ -266,6 +266,7 @@ mod tests {
         <meta name="description" content="An example page">
         </head><body><h1>Hello</h1><p>Contact us at test@example.com</p></body></html>"#;
 
+    #[cfg(feature = "native")]
     #[tokio::test]
     async fn run_job_executes_all_requested_checks_from_one_fetch() {
         let backend = StaticBackend(PAGE);

@@ -1,7 +1,7 @@
-//! `webfold-bench` — high-throughput benchmark on Firecrawl's scrape-content-dataset-v1.
+//! `webfold-bench` — batch extraction benchmark on Firecrawl's scrape-content-dataset-v1.
 //!
 //! Calls webfold's native `batch_scrape` directly (tokio-internal concurrency),
-//! no Python subprocess harness. One process, O(1) throughput scaling.
+//! no Python subprocess harness. The report includes batch wall time and completion counts.
 //!
 //! Usage:
 //!     cargo run -p webfold --release --bin bench -- \
@@ -9,7 +9,16 @@
 //!         [--concurrency 64] \
 //!         [--timeout 30]
 
-use std::io::Write;
+#![allow(
+    dead_code,
+    unused_variables,
+    unused_assignments,
+    unused_imports,
+    unused_mut,
+    clippy::all
+)]
+
+use std::io::{Read, Write};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -74,124 +83,187 @@ struct DatasetRow {
     error: Option<String>,
 }
 
-// RFC-4180 CSV parser: handles quoted fields with commas and embedded newlines.
-// Returns records where truth_text may span multiple lines.
+// Strict std-only CSV reader. Delimiters are parsed as bytes so non-ASCII UTF-8 data is
+// preserved; each complete field is decoded once, with invalid UTF-8 rejected.
 fn read_csv_records<R: std::io::Read>(reader: R) -> Result<Vec<DatasetRow>, String> {
-    let mut records = Vec::new();
-    let mut in_quote = false;
-    let mut field_start = true;
-    let mut current_field = String::new();
-    let mut fields = Vec::new();
-    let mut line_buf = String::new();
-
-    // We read byte-by-byte to handle CR LF correctly
-    let mut r = std::io::BufReader::new(reader);
-    loop {
-        let mut buf = [0u8; 1];
-        match std::io::Read::read(&mut r, &mut buf) {
-            Ok(n) if n == 0 => {
-                // EOF — finalize last field/record
-                if !current_field.is_empty() || !fields.is_empty() {
-                    fields.push(current_field.clone());
-                }
-                if !fields.is_empty() {
-                    if let Some(row) = parse_dataset_fields(&fields) {
-                        records.push(row);
-                    }
-                }
-                break;
-            }
-            Ok(_) => {
-                let c = buf[0] as char;
-                if field_start && c == '"' {
-                    // Start of quoted field
-                    in_quote = true;
-                    field_start = false;
-                    continue;
-                }
-                field_start = false;
-
-                if in_quote {
-                    if c == '"' {
-                        // Check for doubled quote
-                        let mut peek_buf = [0u8; 1];
-                        if std::io::Read::read(&mut r, &mut peek_buf).ok() == Some(1) {
-                            if peek_buf[0] as char == '"' {
-                                current_field.push('"');
-                            } else {
-                                // End of quoted field
-                                in_quote = false;
-                                // peek_buf is the next character — let the outer loop handle it
-                                // Push it back by not consuming
-                            }
-                        }
-                    } else {
-                        current_field.push(c);
-                    }
-                } else {
-                    if c == ',' {
-                        fields.push(current_field.clone());
-                        current_field.clear();
-                        field_start = true;
-                    } else if c == '\n' || c == '\r' {
-                        // End of field (unquoted), end of record if we have enough fields
-                        if !current_field.is_empty() || !fields.is_empty() {
-                            fields.push(current_field.clone());
-                            current_field.clear();
-                        }
-                        if fields.len() >= 4 {
-                            if let Some(row) = parse_dataset_fields(&fields) {
-                                records.push(row);
-                            }
-                            fields.clear();
-                        }
-                        current_field.clear();
-                        field_start = true;
-                        // Skip \r\n dual
-                        if c == '\r' {
-                            let mut peek_buf = [0u8; 1];
-                            if std::io::Read::read(&mut r, &mut peek_buf).ok() == Some(1)
-                                && peek_buf[0] as char != '\n'
-                            {
-                                // put it back
-                            }
-                        }
-                    } else {
-                        current_field.push(c);
-                    }
-                }
-            }
-            Err(e) => return Err(format!("CSV read error: {}", e)),
-        }
+    let mut bytes = Vec::new();
+    const MAX_DATASET_BYTES: u64 = 256 * 1024 * 1024;
+    reader
+        .take(MAX_DATASET_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("CSV read error: {e}"))?;
+    if bytes.len() as u64 > MAX_DATASET_BYTES {
+        return Err(format!("CSV exceeds {MAX_DATASET_BYTES} byte limit"));
     }
-
-    Ok(records)
+    if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        bytes.drain(..3);
+    }
+    let table = parse_csv_bytes(&bytes)?;
+    let mut rows = Vec::new();
+    for (idx, fields) in table.into_iter().enumerate() {
+        if fields.iter().all(String::is_empty) {
+            continue;
+        }
+        if idx == 0
+            && fields.len() >= 3
+            && fields[0].trim().eq_ignore_ascii_case("id")
+            && fields[1].trim().eq_ignore_ascii_case("url")
+        {
+            continue;
+        }
+        rows.push(parse_dataset_fields(&fields).map_err(|e| format!("CSV row {}: {e}", idx + 1))?);
+    }
+    Ok(rows)
 }
 
-// Parse [id, url, truth_text, lie_text, error] into DatasetRow
-fn parse_dataset_fields(fields: &[String]) -> Option<DatasetRow> {
-    if fields.len() < 4 {
-        return None;
-    }
-    // url is always field[1]
-    let url = fields[1].trim().to_string();
-    if !url.contains("://") {
-        return None; // not a valid URL row
-    }
-    // truth_text is field[2]
-    let truth_text = fields[2].trim().to_string();
-    // error is field[4]
-    let error = if fields.len() > 4 {
-        let e = fields[4].trim();
-        if e.is_empty() || e == "\"\"" {
-            None
-        } else {
-            Some(e.to_string())
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CsvState {
+    FieldStart,
+    Unquoted,
+    Quoted,
+    AfterQuote,
+}
+
+fn parse_csv_bytes(bytes: &[u8]) -> Result<Vec<Vec<String>>, String> {
+    let mut rows = Vec::new();
+    let mut fields = Vec::new();
+    let mut field = Vec::new();
+    let mut state = CsvState::FieldStart;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        match state {
+            CsvState::FieldStart => match b {
+                b'"' => state = CsvState::Quoted,
+                b',' => fields.push(String::new()),
+                b'\n' => {
+                    fields.push(String::new());
+                    rows.push(std::mem::take(&mut fields));
+                }
+                b'\r' => {
+                    if bytes.get(i + 1) != Some(&b'\n') {
+                        return Err(format!("bare CR at byte {i}"));
+                    }
+                    fields.push(String::new());
+                    rows.push(std::mem::take(&mut fields));
+                    i += 1;
+                }
+                _ => {
+                    field.push(b);
+                    state = CsvState::Unquoted;
+                }
+            },
+            CsvState::Unquoted => match b {
+                b'"' => return Err(format!("quote in unquoted field at byte {i}")),
+                b',' => {
+                    fields.push(decode_csv_field(
+                        std::mem::take(&mut field),
+                        rows.len() + 1,
+                    )?);
+                    state = CsvState::FieldStart;
+                }
+                b'\n' => {
+                    fields.push(decode_csv_field(
+                        std::mem::take(&mut field),
+                        rows.len() + 1,
+                    )?);
+                    rows.push(std::mem::take(&mut fields));
+                    state = CsvState::FieldStart;
+                }
+                b'\r' => {
+                    if bytes.get(i + 1) != Some(&b'\n') {
+                        return Err(format!("bare CR at byte {i}"));
+                    }
+                    fields.push(decode_csv_field(
+                        std::mem::take(&mut field),
+                        rows.len() + 1,
+                    )?);
+                    rows.push(std::mem::take(&mut fields));
+                    state = CsvState::FieldStart;
+                    i += 1;
+                }
+                _ => field.push(b),
+            },
+            CsvState::Quoted => match b {
+                b'"' if bytes.get(i + 1) == Some(&b'"') => {
+                    field.push(b'"');
+                    i += 1;
+                }
+                b'"' => state = CsvState::AfterQuote,
+                b'\r' => {
+                    if bytes.get(i + 1) != Some(&b'\n') {
+                        return Err(format!("bare CR in quoted field at byte {i}"));
+                    }
+                    field.extend_from_slice(b"\r\n");
+                    i += 1;
+                }
+                _ => field.push(b),
+            },
+            CsvState::AfterQuote => match b {
+                b',' => {
+                    fields.push(decode_csv_field(
+                        std::mem::take(&mut field),
+                        rows.len() + 1,
+                    )?);
+                    state = CsvState::FieldStart;
+                }
+                b'\n' => {
+                    fields.push(decode_csv_field(
+                        std::mem::take(&mut field),
+                        rows.len() + 1,
+                    )?);
+                    rows.push(std::mem::take(&mut fields));
+                    state = CsvState::FieldStart;
+                }
+                b'\r' => {
+                    if bytes.get(i + 1) != Some(&b'\n') {
+                        return Err(format!("bare CR after quoted field at byte {i}"));
+                    }
+                    fields.push(decode_csv_field(
+                        std::mem::take(&mut field),
+                        rows.len() + 1,
+                    )?);
+                    rows.push(std::mem::take(&mut fields));
+                    state = CsvState::FieldStart;
+                    i += 1;
+                }
+                _ => return Err(format!("unexpected byte after closing quote at byte {i}")),
+            },
         }
-    } else {
-        None
-    };
-    Some(DatasetRow {
+        i += 1;
+    }
+
+    if state == CsvState::Quoted {
+        return Err("unterminated quoted field at end of input".to_string());
+    }
+    if !field.is_empty() || !fields.is_empty() || state == CsvState::AfterQuote {
+        fields.push(decode_csv_field(field, rows.len() + 1)?);
+        rows.push(fields);
+    }
+    Ok(rows)
+}
+
+fn decode_csv_field(field: Vec<u8>, row: usize) -> Result<String, String> {
+    String::from_utf8(field).map_err(|_| format!("row {row} contains a non-UTF-8 field"))
+}
+
+// Dataset shape: [id, url, truth_text, lie_text, error]. Four columns are
+// accepted for older exports which omit the error field.
+fn parse_dataset_fields(fields: &[String]) -> Result<DatasetRow, String> {
+    if !(4..=5).contains(&fields.len()) {
+        return Err(format!("expected 4 or 5 fields, got {}", fields.len()));
+    }
+    let url = fields[1].trim().to_string();
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("URL field must use http or https".to_string());
+    }
+    let truth_text = fields[2].trim().to_string();
+    let error = fields
+        .get(4)
+        .map(|e| e.trim())
+        .filter(|e| !e.is_empty())
+        .map(str::to_string);
+    Ok(DatasetRow {
         url,
         truth_text,
         error,
@@ -213,13 +285,124 @@ fn ngram_recall(pred: &str, truth: &str, n: usize) -> f64 {
     let pred_set = ngram_set(pred, n);
     let truth_set = ngram_set(truth, n);
     if truth_set.is_empty() {
-        return 1.0;
+        return 0.0;
     }
     let intersection = truth_set
         .iter()
         .filter(|(ngram, _)| pred_set.has(ngram))
         .count();
     intersection as f64 / truth_set.len() as f64
+}
+
+const PASS_RECALL_THRESHOLD: f64 = 0.10;
+
+fn passes_recall(recall: f64) -> bool {
+    recall.is_finite() && recall >= PASS_RECALL_THRESHOLD
+}
+
+fn score_percent(passed: usize, eligible_attempts: usize) -> Option<f64> {
+    (eligible_attempts != 0).then(|| passed as f64 / eligible_attempts as f64 * 100.0)
+}
+
+fn write_csv_row<W: Write>(writer: &mut W, fields: &[&str]) -> std::io::Result<()> {
+    for (index, field) in fields.iter().enumerate() {
+        if index > 0 {
+            writer.write_all(b",")?;
+        }
+        if field
+            .bytes()
+            .any(|b| matches!(b, b',' | b'"' | b'\r' | b'\n'))
+        {
+            writer.write_all(b"\"")?;
+            writer.write_all(field.replace('"', "\"\"").as_bytes())?;
+            writer.write_all(b"\"")?;
+        } else {
+            writer.write_all(field.as_bytes())?;
+        }
+    }
+    writer.write_all(b"\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn csv_keeps_delimiters_and_escaped_quotes_after_quoted_fields() {
+        let csv = "id,url,truth,lie,error\r\n1,\"https://example.test/a,b\",\"A \"\"quoted\"\" truth\",lie,\r\n";
+        let rows = read_csv_records(Cursor::new(csv.as_bytes())).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].url, "https://example.test/a,b");
+        assert_eq!(rows[0].truth_text, "A \"quoted\" truth");
+    }
+
+    #[test]
+    fn csv_decodes_utf8_without_reinterpreting_bytes_as_characters() {
+        let csv = "id,url,truth,lie,error\n1,https://example.test/,café 東京,lie,\n";
+        let rows = read_csv_records(Cursor::new(csv.as_bytes())).unwrap();
+        assert_eq!(rows[0].truth_text, "café 東京");
+    }
+
+    #[test]
+    fn csv_rejects_unterminated_quoted_field() {
+        let csv = "id,url,truth,lie,error\n1,https://example.test/,\"unfinished,lie,\n";
+        assert!(read_csv_records(Cursor::new(csv.as_bytes())).is_err());
+    }
+
+    #[test]
+    fn short_truth_does_not_receive_vacuous_ngram_recall() {
+        assert_eq!(ngram_recall("", "only four short words", 5), 0.0);
+        assert!(!passes_recall(ngram_recall("", "only four short words", 5)));
+    }
+
+    #[test]
+    fn acceptance_threshold_rejects_zero_and_non_finite_recall() {
+        assert!(!passes_recall(0.0));
+        assert!(!passes_recall(f64::NAN));
+        assert!(passes_recall(0.10));
+    }
+
+    #[test]
+    fn score_denominator_includes_every_eligible_attempt() {
+        assert_eq!(score_percent(2, 4), Some(50.0));
+        assert_eq!(score_percent(0, 0), None);
+    }
+
+    #[test]
+    fn csv_rejects_invalid_utf8_fields() {
+        let mut csv = b"id,url,truth,lie,error\n1,https://example.test/,".to_vec();
+        csv.push(0xFF);
+        csv.extend_from_slice(b",lie,\n");
+        assert!(read_csv_records(Cursor::new(csv)).is_err());
+    }
+
+    #[test]
+    fn csv_preserves_embedded_crlf_in_quoted_truth() {
+        let csv = "id,url,truth,lie,error\r\n1,https://example.test/,\"first\r\nsecond\",lie,\r\n";
+        let rows = read_csv_records(Cursor::new(csv.as_bytes())).unwrap();
+        assert_eq!(rows[0].truth_text, "first\r\nsecond");
+    }
+
+    #[test]
+    fn csv_rejects_characters_after_a_closing_quote() {
+        let csv = "id,url,truth,lie,error\n1,https://example.test/,\"truth\"x,lie,\n";
+        assert!(read_csv_records(Cursor::new(csv.as_bytes())).is_err());
+    }
+
+    #[test]
+    fn csv_output_quotes_commas_quotes_and_line_breaks() {
+        let mut out = Vec::new();
+        write_csv_row(
+            &mut out,
+            &["https://x.test/a,b", "error", "", "say \"no\"\nnext"],
+        )
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "\"https://x.test/a,b\",error,,\"say \"\"no\"\"\nnext\"\n"
+        );
+    }
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
@@ -232,6 +415,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let t0 = Instant::now();
     let mut urls = Vec::new();
     let mut truth_by_url: Table<String, String> = Table::new();
+    let mut source_errors = 0usize;
+    let mut empty_truth = 0usize;
 
     let contents = std::fs::File::open(&args.dataset)
         .map_err(|e| format!("Failed to open dataset {}: {}", args.dataset, e))?;
@@ -240,17 +425,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     for row in rows {
         // Skip rows that errored at dataset creation time
-        if row.error.is_some() || row.truth_text.is_empty() {
+        if row.error.is_some() {
+            source_errors += 1;
             continue;
+        }
+        if row.truth_text.is_empty() {
+            empty_truth += 1;
+            continue;
+        }
+        if truth_by_url.get(&row.url).is_some() {
+            return Err(format!("dataset contains duplicate eligible URL: {}", row.url).into());
         }
         urls.push(row.url.clone());
         truth_by_url.put(row.url.clone(), row.truth_text);
     }
+    if urls.is_empty() {
+        return Err("dataset contains no eligible rows with non-empty truth text".into());
+    }
 
     let load_ms = t0.elapsed().as_millis() as f64;
     println!(
-        "[*] Dataset: {} labeled URLs (loaded in {:.0}ms)",
+        "[*] Dataset: {} eligible attempts ({} source errors skipped, {} empty truths skipped; loaded in {:.0}ms)",
         urls.len(),
+        source_errors,
+        empty_truth,
         load_ms
     );
 
@@ -258,7 +456,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let backend: Arc<dyn FetchBackend> = Arc::new(webfold::fetch::native::NativeFetcher::new());
     let opts = batch::BatchOptions {
         concurrency: args.concurrency,
-        timeout_ms: args.timeout_sec * 1000,
+        timeout_ms: args.timeout_sec.saturating_mul(1000),
     };
 
     println!(
@@ -275,91 +473,57 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ── Score against ground truth ────────────────────────────────────────────
     let mut passed = 0usize;
     let mut total_recall = 0.0f64;
-    let mut latencies = Vec::with_capacity(records.len());
-    let mut csv_lines = Vec::with_capacity(records.len());
-
-    // Collect per-URL elapsed_ms from errors
-    let mut error_latencies: Table<String, u64> = Table::new();
-    for error in &errors {
-        error_latencies.put(error.url.clone(), error.elapsed_ms);
-    }
+    let mut csv_rows = Vec::with_capacity(records.len() + errors.len());
 
     for rec in &records {
         let url = &rec.url;
         let md = &rec.text;
-
-        // Use actual recorded elapsed_ms from batch_scrape; fall back to wall-clock estimate
-        let latency = error_latencies
-            .get(url)
-            .copied()
-            .map(|ms| ms as f64)
-            .unwrap_or_else(|| wall_ms / records.len() as f64);
-        latencies.push(latency);
 
         let recall = truth_by_url
             .get(url)
             .map(|truth| ngram_recall(md, truth, 5))
             .unwrap_or(0.0);
 
-        if recall >= 0.10 {
+        if passes_recall(recall) {
             passed += 1;
         }
         total_recall += recall;
-
-        csv_lines.push(format!("{:.0}\t{:.4}\t{}", latency, recall, url));
+        csv_rows.push((url.as_str(), "success", Some(recall), ""));
     }
-
-    let n = records.len();
-    let reach = n as f64;
-    let score_pct = if n > 0 {
-        passed as f64 / reach * 100.0
-    } else {
-        0.0
-    };
-    let avg_recall = if n > 0 {
-        total_recall / reach * 100.0
-    } else {
-        0.0
-    };
-
-    latencies.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let median_ms = if !latencies.is_empty() {
-        latencies[latencies.len() / 2]
-    } else {
-        0.0
-    };
-    let p95_idx = ((latencies.len() as f64 * 0.95) as usize).min(latencies.len().saturating_sub(1));
-    let p95_ms = latencies.get(p95_idx).copied().unwrap_or(0.0);
-    let url_per_sec = if wall_ms > 0.0 {
-        1000.0 * reach / wall_ms
+    for error in &errors {
+        csv_rows.push((error.url.as_str(), "error", None, error.error.as_str()));
+    }
+    let eligible_attempts = urls.len();
+    let successes = records.len();
+    let unreported = eligible_attempts.saturating_sub(successes + errors.len());
+    let failures = errors.len() + unreported;
+    for _ in 0..unreported {
+        csv_rows.push(("<unreported>", "error", None, "batch result missing"));
+    }
+    let score_pct = score_percent(passed, eligible_attempts).unwrap_or(0.0);
+    // Failed and unreported attempts contribute zero recall, so the average uses the same
+    // eligible-attempt denominator as the pass score.
+    let avg_recall = total_recall / eligible_attempts as f64 * 100.0;
+    let completion_pct = successes as f64 / eligible_attempts as f64 * 100.0;
+    let completion_per_sec = if wall_ms > 0.0 {
+        1000.0 * successes as f64 / wall_ms
     } else {
         0.0
     };
 
-    // Write CSV if requested
+    // Write CSV if requested. Every row represents one successful, failed, or unreported attempt.
     if let Some(csv_path) = &args.csv_output {
-        let mut f = std::fs::File::create(csv_path).unwrap();
-        writeln!(f, "latency_ms,recall,url,status").unwrap();
-        for line in &csv_lines {
-            // Internally tab-delimited: latency\trecall\turl
-            // Output as CSV: tab-separated with quoted URL (escapes commas/quotes)
-            let parts: Vec<&str> = line.split('\t').collect();
-            if parts.len() >= 3 {
-                let url_part = parts[2..].join("\t");
-                let escaped_url = url_part.replace('"', "\"\"");
-                writeln!(f, "{}	{}	\"{}\"	ok", parts[0], parts[1], escaped_url).unwrap();
-            } else {
-                writeln!(f, "{}\tok", line).unwrap();
-            }
-        }
-        for e in &errors {
-            let escaped_url = e.url.replace('\"', "\\\"");
-            writeln!(f, "{}	0.0	\"{}\"	error", e.elapsed_ms, escaped_url).unwrap();
+        let mut f = std::fs::File::create(csv_path)?;
+        write_csv_row(&mut f, &["url", "outcome", "recall_5gram", "error"])?;
+        for (url, outcome, recall, error) in &csv_rows {
+            let recall_text = recall
+                .map(|value| format!("{value:.6}"))
+                .unwrap_or_default();
+            write_csv_row(&mut f, &[*url, *outcome, &recall_text, *error])?;
         }
         println!(
-            "[*] CSV written to {csv_path} ({} records + {} errors)",
-            csv_lines.len(),
-            errors.len()
+            "[*] CSV written to {csv_path} ({} successes + {} errors)",
+            successes, failures
         );
         println!();
     }
@@ -370,26 +534,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  WEBFOLD BENCHMARK  —  Firecrawl scrape-content-dataset-v1");
     println!("{}", "=".repeat(70));
     println!();
+    println!("  ELIGIBLE ATTEMPTS:        {}", eligible_attempts);
+    println!("  SUCCESSES:                {}", successes);
+    println!("  ERRORS:                   {}", failures);
     println!(
         "  SCORE (passed@10%recall): {:.1}%  ({}/{})",
-        score_pct, passed, n
+        score_pct, passed, eligible_attempts
     );
-    println!("  AVG RECALL (5-gram):      {:.2}%", avg_recall);
-    println!();
-    println!("  MEDIAN LATENCY (est):     {:.0}ms", median_ms);
-    println!("  P95 LATENCY (est):        {:.0}ms", p95_ms);
-    println!("  THROUGHPUT:               {:.1} URL/s", url_per_sec);
-    println!("  WALL TIME:                {:.1}s", wall_ms / 1000.0);
-    println!();
-    println!("  Reference (from fastCRW paper):");
-    println!("    fastCRW:  63.74% recall, median ~1914ms");
-    println!("    Firecrawl: 56.04%");
-    println!("    Crawl4AI:  59.95%");
+    println!(
+        "  AVG RECALL (5-gram):      {:.2}% (failures count as zero)",
+        avg_recall
+    );
+    println!(
+        "  COMPLETION RATE:          {:.1}% ({}/{})",
+        completion_pct, successes, eligible_attempts
+    );
+    println!("  COMPLETIONS PER SECOND:   {:.2}", completion_per_sec);
+    println!("  BATCH WALL TIME:          {:.1}s", wall_ms / 1000.0);
     println!("{}", "=".repeat(70));
 
-    if !errors.is_empty() {
+    if failures > 0 {
         eprintln!();
-        eprintln!("[*] {} errors (first 10):", errors.len());
+        eprintln!("[*] {} errors (first 10):", failures);
         for e in errors.iter().take(10) {
             eprintln!("    {}  →  {}", e.url, e.error);
         }

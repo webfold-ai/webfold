@@ -706,7 +706,7 @@ fn reel_from_html(html: &str, url: &str, shortcode: &str, auth: bool) -> Reel {
         .as_ref()
         .map(|s| parse_ts(s))
         .unwrap_or(0);
-    let site_name = meta_content(html, "og:site_name").unwrap_or_default();
+    let _site_name = meta_content(html, "og:site_name").unwrap_or_default();
 
     Reel {
         url: url.to_string(),
@@ -734,6 +734,7 @@ fn reel_from_html(html: &str, url: &str, shortcode: &str, auth: bool) -> Reel {
 /// Public, no-JS path: fetch a public Instagram reel URL and extract its metadata.
 /// Works without cookies. For auth-gated fields (likes, comments), use extract_reel
 /// with WEBFOLD_SOCIAL_COOKIES set.
+#[cfg(feature = "native")]
 pub fn reel_from_url(url: &str) -> Option<Reel> {
     let shortcode = shortcode_from_url(url)?;
     let html = wire_fetch(url);

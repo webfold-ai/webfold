@@ -1,19 +1,118 @@
 //! Webfold's document face: a compatibility wrapper over `superdocuments::document`.
 //!
-//! The bounded DOCX/DOCM/PPTX/XLSX/XLSM/XLSB/ODF/EPUB/RTF/CSV converter and the streaming
-//! `DocumentCache` live in Superdocuments; this module re-exports them under the path Webfold
-//! has always published. The one format kept here is legacy binary XLS, which Superdocuments
-//! deliberately leaves out: it goes through the calamine-apeiron reader.
+//! Bounded DOCX/DOCM/PPTX/XLSX/XLSM/XLSB/ODF/EPUB/RTF conversion is delegated to
+//! Superdocuments. Webfold keeps the CSV compatibility parser/table renderer, the bounded
+//! rendered-output cache, and legacy binary XLS support in this adapter.
 //!
-//! `DocumentCache` / `convert_cached` are Superdocuments' own and do not cover XLS; call
-//! `convert_bytes` / `convert_path` / `convert_streaming` for `.xls` input.
+//! Cached conversions retain rendered Markdown under Webfold's byte and entry limits. Direct
+//! `convert_streaming` calls continue to use Superdocuments' write-through paths for delegated
+//! formats; `.xls` and CSV use Webfold adapters.
 
 use calamine::Reader as _;
 use std::io::{Cursor, Write};
 
-pub use superdocuments::document::{
-    convert_cached, fingerprint_bytes, DocCoord, DocFormat, DocumentCache, LiftedDoc,
-};
+mod cache;
+mod table;
+pub use cache::DocumentCache;
+pub use superdocuments::document::{fingerprint_bytes, DocCoord, DocFormat, LiftedDoc};
+
+fn markdown_table(rows: &[Vec<String>]) -> String {
+    let mut out = Vec::new();
+    table::write(rows, &mut out).expect("writing a table to Vec cannot fail");
+    String::from_utf8(out).expect("table rendering preserves UTF-8")
+}
+
+fn csv_delimiter(data: &str) -> char {
+    let mut counts = [0usize; 3];
+    let mut quoted = false;
+    let mut chars = data.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '"' {
+            if quoted && chars.peek() == Some(&'"') {
+                chars.next();
+            } else {
+                quoted = !quoted;
+            }
+        } else if !quoted {
+            if matches!(ch, '\r' | '\n') {
+                break;
+            }
+            match ch {
+                ',' => counts[0] += 1,
+                ';' => counts[1] += 1,
+                '\t' => counts[2] += 1,
+                _ => {}
+            }
+        }
+    }
+    [',', ';', '\t'][counts
+        .iter()
+        .enumerate()
+        .max_by_key(|(index, count)| (*count, usize::MAX - index))
+        .map_or(0, |(index, _)| index)]
+}
+
+fn decode_csv(data: &[u8]) -> Result<String, String> {
+    if data.starts_with(&[0xff, 0xfe]) || data.starts_with(&[0xfe, 0xff]) {
+        let little = data[0] == 0xff;
+        let payload = &data[2..];
+        if payload.len() % 2 != 0 {
+            return Err("odd UTF-16 CSV byte length".into());
+        }
+        let units: Vec<u16> = payload
+            .chunks_exact(2)
+            .map(|pair| {
+                if little {
+                    u16::from_le_bytes([pair[0], pair[1]])
+                } else {
+                    u16::from_be_bytes([pair[0], pair[1]])
+                }
+            })
+            .collect();
+        String::from_utf16(&units).map_err(|e| e.to_string())
+    } else {
+        String::from_utf8(
+            data.strip_prefix(&[0xef, 0xbb, 0xbf])
+                .unwrap_or(data)
+                .to_vec(),
+        )
+        .map_err(|e| e.to_string())
+    }
+}
+
+fn csv_rows(data: &str, delimiter: char) -> Result<Vec<Vec<String>>, String> {
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut cell = String::new();
+    let mut quoted = false;
+    let mut chars = data.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                cell.push('"');
+                chars.next();
+            }
+            '"' => quoted = !quoted,
+            ch if ch == delimiter && !quoted => row.push(std::mem::take(&mut cell)),
+            '\r' | '\n' if !quoted => {
+                if ch == '\r' && chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                row.push(std::mem::take(&mut cell));
+                rows.push(std::mem::take(&mut row));
+            }
+            _ => cell.push(ch),
+        }
+    }
+    if quoted {
+        return Err("unterminated CSV quote".into());
+    }
+    if !row.is_empty() || !cell.is_empty() || data.ends_with('"') {
+        row.push(cell);
+        rows.push(row);
+    }
+    Ok(rows)
+}
 
 /// Convert an in-memory document to Markdown. Unsupported extensions return an
 /// error rather than silently interpreting binary Office bytes as text.
@@ -21,7 +120,22 @@ pub fn convert_bytes(extension: &str, data: &[u8]) -> Result<String, String> {
     if extension.eq_ignore_ascii_case("xls") {
         return xls(data);
     }
+    if extension.eq_ignore_ascii_case("csv") {
+        let decoded = decode_csv(data)?;
+        return csv_rows(&decoded, csv_delimiter(&decoded)).map(|rows| markdown_table(&rows));
+    }
     superdocuments::document::convert_bytes(extension, data)
+}
+
+/// Convert with a fresh bounded Webfold cache.
+pub fn convert_cached<W: Write>(
+    identity: u64,
+    extension: &str,
+    data: &[u8],
+    out: &mut W,
+) -> Result<(), String> {
+    let mut cache = DocumentCache::new();
+    cache.convert(identity, extension, data, out)
 }
 
 pub fn convert_path(path: &std::path::Path) -> Result<String, String> {
@@ -33,8 +147,9 @@ pub fn convert_path(path: &std::path::Path) -> Result<String, String> {
     convert_bytes(extension, &data)
 }
 
-/// Write-through conversion: streaming formats write straight to `out` (see
-/// `superdocuments::document::convert_streaming`); XLS is converted, then written once.
+/// Write-through conversion: delegated formats use Superdocuments' writer API. CSV is parsed
+/// into rows for Webfold's compatibility renderer, and XLS is converted locally, before writing.
+/// The writer bounds output buffering; CSV decoding and row parsing still materialize input data.
 pub fn convert_streaming<W: Write>(
     extension: &str,
     data: &[u8],
@@ -43,6 +158,11 @@ pub fn convert_streaming<W: Write>(
     if extension.eq_ignore_ascii_case("xls") {
         let md = xls(data)?;
         return out.write_all(md.as_bytes()).map_err(|e| e.to_string());
+    }
+    if extension.eq_ignore_ascii_case("csv") {
+        let decoded = decode_csv(data)?;
+        let rows = csv_rows(&decoded, csv_delimiter(&decoded))?;
+        return table::write(&rows, out);
     }
     superdocuments::document::convert_streaming(extension, data, out)
 }
@@ -69,29 +189,4 @@ fn xls(data: &[u8]) -> Result<String, String> {
         ));
     }
     Ok(out.trim_end().to_string())
-}
-
-fn markdown_table(rows: &[Vec<String>]) -> String {
-    let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-    if width == 0 {
-        return String::new();
-    }
-    let mut out = String::new();
-    for (row_index, row) in rows.iter().enumerate() {
-        out.push('|');
-        for col in 0..width {
-            out.push(' ');
-            out.push_str(&row.get(col).map_or("", String::as_str).replace('|', "\\|"));
-            out.push_str(" |");
-        }
-        out.push('\n');
-        if row_index == 0 {
-            out.push('|');
-            for _ in 0..width {
-                out.push_str(" --- |");
-            }
-            out.push('\n');
-        }
-    }
-    out
 }
