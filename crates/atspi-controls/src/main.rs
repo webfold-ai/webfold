@@ -75,6 +75,12 @@ struct Mutant {
     name: &'static str,
     /// Path relative to the repository root.
     target: &'static str,
+    /// Which package's test surface falsifies this mutant. `atspi-perception` carries the guard
+    /// chain inside `DesktopSession`; `mcp-server` carries the MCP tool layer in front of it. They
+    /// are separate gates with separate exit codes, and each mutant names the gate that actually
+    /// carries its invariant — so a "survived" can never be excused as "the other suite would have
+    /// caught it".
+    package: &'static str,
     invariant: &'static str,
     original: &'static str,
     replacement: &'static str,
@@ -84,6 +90,7 @@ const MUTANTS: &[Mutant] = &[
     Mutant {
         name: "revision_guard_removed",
         target: "crates/atspi-perception/src/session.rs",
+        package: "atspi-perception",
         invariant: "an act carrying a superseded observation revision must be refused before any side effect",
         original: "\
         if request.revision != self.revision {
@@ -97,6 +104,7 @@ const MUTANTS: &[Mutant] = &[
     Mutant {
         name: "cross_session_guard_removed",
         target: "crates/atspi-perception/src/session.rs",
+        package: "atspi-perception",
         invariant: "a handle presented with another session's id must be refused before any side effect",
         original: "\
         if request.session_id != self.session_id {
@@ -110,6 +118,7 @@ const MUTANTS: &[Mutant] = &[
     Mutant {
         name: "unsupported_offer_guard_removed",
         target: "crates/atspi-perception/src/session.rs",
+        package: "atspi-perception",
         invariant: "an offer this host reported unsupported must be refused, never substituted with another act",
         original: "\
         if !record.supported {
@@ -131,6 +140,7 @@ const MUTANTS: &[Mutant] = &[
     Mutant {
         name: "kind_not_offered_guard_removed",
         target: "crates/atspi-perception/src/session.rs",
+        package: "atspi-perception",
         invariant: "an action kind the handle was never offered for must be refused, not coerced onto the element",
         original: "\
         let record = records.iter().find(|r| r.kind == kind).ok_or_else(|| {
@@ -148,6 +158,7 @@ const MUTANTS: &[Mutant] = &[
     Mutant {
         name: "out_of_scope_guard_removed",
         target: "crates/atspi-perception/src/session.rs",
+        package: "atspi-perception",
         invariant: "a handle resolving outside the session's allowlist must be refused, so the adapter can never drive another application",
         original: "\
         match self.scope.get(&record.bus_name) {
@@ -161,6 +172,7 @@ const MUTANTS: &[Mutant] = &[
     Mutant {
         name: "empty_fill_guard_removed",
         target: "crates/atspi-perception/src/agent.rs",
+        package: "atspi-perception",
         invariant: "a fill with empty text must be refused: it would be a no-op the agent reads as an effect",
         original: "\
                 if text.is_empty() {
@@ -176,6 +188,26 @@ const MUTANTS: &[Mutant] = &[
                         \"fill requires a non-empty text (use expand_element/an empty fill is never a no-op)\",
                     ));
                 }",
+    },
+    Mutant {
+        name: "empty_allowlist_accepted",
+        target: "crates/mcp-server/src/tools.rs",
+        package: "mcp-server",
+        invariant: "an absent or empty application allowlist must be refused: this adapter has no implicit whole-desktop mode",
+        original: "\
+    if allowlist.is_empty() {
+        return Err(anyhow!(
+            \"allowlist is empty: a session with no permitted application observes nothing, so \\
+             there is nothing to act on. Name the applications explicitly.\"
+        ));
+    }",
+        replacement: "\
+    if false {
+        return Err(anyhow!(
+            \"allowlist is empty: a session with no permitted application observes nothing, so \\
+             there is nothing to act on. Name the applications explicitly.\"
+        ));
+    }",
     },
 ];
 
@@ -351,10 +383,18 @@ fn require_single_fixture(root: &Path, scratch: &Path) -> Result<(), String> {
     ))
 }
 
-/// Runs the gate and returns `(exit code, tail of combined output)`.
-fn run_gate(root: &Path) -> (i32, String) {
-    let output = Command::new("cargo")
-        .args([
+/// The gate for one package.
+///
+/// `atspi-perception` is gated live *and* bus-free under one exit code:
+/// `--lib` carries the guard tests that need no bus, `--test live_desktop` carries the ones that
+/// only exist on the real thing. Four of the mutants are falsified by the live half and two by the
+/// lib half, so a mutant that survives either is a failure. `mcp-server`'s gate is its own unit
+/// suite — bus-free, no fixture window involved.
+fn gate_args(package: &str) -> Vec<&'static str> {
+    if package == "mcp-server" {
+        vec!["test", "-p", "mcp-server", "--quiet"]
+    } else {
+        vec![
             "test",
             "-p",
             "atspi-perception",
@@ -363,7 +403,17 @@ fn run_gate(root: &Path) -> (i32, String) {
             "live_desktop",
             "--",
             "--test-threads=1",
-        ])
+        ]
+    }
+}
+
+/// The packages whose clean gates are run before any mutant is installed.
+const PACKAGES: &[&str] = &["atspi-perception", "mcp-server"];
+
+/// Runs one package's gate and returns `(exit code, tail of combined output)`.
+fn run_gate(root: &Path, package: &str) -> (i32, String) {
+    let output = Command::new("cargo")
+        .args(gate_args(package))
         .current_dir(root)
         .env("ATSPI_LIVE_FIXTURE", "1")
         .output();
@@ -463,13 +513,15 @@ fn main() -> std::process::ExitCode {
 
     let mut failures: Vec<String> = Vec::new();
 
-    let (clean_code, clean_out) = run_gate(&root);
-    println!("clean gate: exit={clean_code}");
-    if clean_code != 0 {
-        println!("FAIL: the clean source does not pass the gate; no mutant is meaningful.");
-        println!("{clean_out}");
-        guard.armed = false;
-        return std::process::ExitCode::FAILURE;
+    for package in PACKAGES {
+        let (clean_code, clean_out) = run_gate(&root, package);
+        println!("clean gate [{package}]: exit={clean_code}");
+        if clean_code != 0 {
+            println!("FAIL: the clean source does not pass [{package}]; no mutant is meaningful.");
+            println!("{clean_out}");
+            guard.armed = false;
+            return std::process::ExitCode::FAILURE;
+        }
     }
 
     for mutant in MUTANTS {
@@ -495,7 +547,7 @@ fn main() -> std::process::ExitCode {
             ));
             continue;
         }
-        let (code, out) = run_gate(&root);
+        let (code, out) = run_gate(&root, mutant.package);
         restore_all(&[(target.clone(), backup.clone())]);
 
         if check_interrupted(&backups) {
@@ -509,7 +561,10 @@ fn main() -> std::process::ExitCode {
             ));
             println!("[survived] {}: {}", mutant.name, mutant.invariant);
         } else {
-            println!("[red as required] {}: exit={code}", mutant.name);
+            println!(
+                "[red as required] {}: {} exit={code}",
+                mutant.name, mutant.package
+            );
             if keep_going {
                 println!("{}", tail(&out, 800));
             }
@@ -539,10 +594,14 @@ fn main() -> std::process::ExitCode {
             ));
         }
     }
-    let (restored_code, _) = run_gate(&root);
-    println!("restored gate: exit={restored_code}");
-    if restored_code != 0 {
-        failures.push("restored source does not return the gate to green".to_string());
+    for package in PACKAGES {
+        let (restored_code, _) = run_gate(&root, package);
+        println!("restored gate [{package}]: exit={restored_code}");
+        if restored_code != 0 {
+            failures.push(format!(
+                "restored source does not return the {package} gate to green"
+            ));
+        }
     }
     guard.armed = false;
 
