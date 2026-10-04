@@ -107,7 +107,7 @@ tor-rtcompat = { version = "0.27", optional = true }
 # needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which
 # was pulled in unconditionally just to reach `dom`, this crate only needs an HTTP client under
 # `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight.
-transport = { git = "https://github.com/Ptyktos/transport", default-features = false, features = ["native"], optional = true }
+transport = { git = "https://github.com/Ptyktos/transport", rev = "a9d8e985a1f331b8c7e2463cc099431e74633755", default-features = false, features = ["native"], optional = true }
 # `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the
 # HTTP client (see its own Cargo.toml: "HTTP client/router/proxy today"). `transport` only took
 # over the client half (it's the renamed `bedrock-transport`); the server/router half has no
