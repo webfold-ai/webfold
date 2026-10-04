@@ -651,6 +651,64 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn observing_a_different_application_set_starts_a_new_session() {
+            if !live() {
+                return;
+            }
+            let toolbox = Toolbox::new().await.expect("connect to org.a11y.Bus");
+            let (_, first) = tool(
+                &toolbox,
+                "observe_desktop",
+                json!({ "allowlist": [FIXTURE], "depth": 8 }),
+            )
+            .await;
+            let first_session = first["session_id"]
+                .as_str()
+                .expect("session_id")
+                .to_string();
+            assert!(
+                !first["page"]["applications"]
+                    .as_array()
+                    .expect("apps")
+                    .is_empty(),
+                "the fixture window should be in scope for the first observation"
+            );
+
+            // Asking for a different application set is a different scope, so it must mint a
+            // different session. Reusing the old one would leave the server holding a session whose
+            // allowlist is not the one the caller just asked for — and every handle in it would
+            // still resolve, against an application the caller did not name.
+            let (_, second) = tool(
+                &toolbox,
+                "observe_desktop",
+                json!({ "allowlist": ["no-such-application-xyz"], "depth": 8 }),
+            )
+            .await;
+            let second_session = second["session_id"].as_str().expect("session_id");
+            assert_ne!(
+                second_session, first_session,
+                "a different allowlist must not reuse the previous session"
+            );
+            assert!(
+                second["page"]["applications"]
+                    .as_array()
+                    .expect("apps")
+                    .is_empty(),
+                "an allowlist matching nothing must observe nothing, not keep the old scope"
+            );
+
+            // The superseded session's id is refused, not quietly honoured.
+            let (is_error, body) = tool(
+                &toolbox,
+                "act_on_desktop",
+                json!({ "session_id": first_session, "revision": 1, "handle": "e0", "kind": "click" }),
+            )
+            .await;
+            assert!(is_error, "the superseded session must not act: {body}");
+            assert_eq!(body["error_code"], "cross_session");
+        }
+
+        #[tokio::test]
         async fn observe_desktop_reports_backend_identity_and_stays_inside_the_allowlist() {
             if !live() {
                 return;

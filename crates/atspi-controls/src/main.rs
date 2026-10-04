@@ -233,6 +233,19 @@ const MUTANTS: &[Mutant] = &[
         }
         let session = guard.as_mut().expect(\"MUTANT: no refusal left\");",
     },
+    Mutant {
+        name: "session_scope_replacement_removed",
+        target: "crates/mcp-server/src/tools.rs",
+        package: "mcp-server",
+        invariant: "observing a different application set must mint a new session, never keep the old scope alive",
+        original: "\
+        let replace = match guard.as_ref() {
+            None => true,
+            Some(existing) => fresh || existing.guard().allowlist() != allowlist.as_slice(),
+        };",
+        replacement: "\
+        let replace = guard.is_none() || fresh;",
+    },
 ];
 
 fn repo_root() -> PathBuf {
