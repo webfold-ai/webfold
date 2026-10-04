@@ -234,6 +234,20 @@ const MUTANTS: &[Mutant] = &[
         let session = guard.as_mut().expect(\"MUTANT: no refusal left\");",
     },
     Mutant {
+        name: "disabled_guard_removed",
+        target: "crates/atspi-perception/src/session.rs",
+        package: "atspi-perception",
+        invariant: "an insensitive element must be refused as disabled_element, named as such rather than refused by accident",
+        original: "\
+        if !node.states.is_empty() && !node.states.iter().any(|s| s == \"sensitive\") {
+            return Err(ActError::disabled_element(&request.handle));
+        }",
+        replacement: "\
+        if false {
+            return Err(ActError::disabled_element(&request.handle));
+        }",
+    },
+    Mutant {
         name: "key_substituted_with_a_click",
         target: "crates/atspi-perception/src/actuate.rs",
         package: "atspi-perception",

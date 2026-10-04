@@ -529,6 +529,62 @@ async fn an_action_needing_synthesized_input_is_carried_out_by_the_actuator_and_
 }
 
 #[tokio::test]
+async fn a_disabled_element_is_refused_by_name_rather_than_by_accident() {
+    let Some((mut session, observation)) = world().await else {
+        return;
+    };
+    // "Disabled Me" is insensitive but still implements org.a11y.atspi.Action, so it is *offered*
+    // — visible and actionable-looking. That is the whole point: the guard that stops it is the
+    // one that checks the element's live sensitivity, not one that notices the absence of an
+    // interface.
+    let offer = observation
+        .actions
+        .iter()
+        .find(|a| a.kind == ActionKind::Click && a.label == "Disabled Me")
+        .expect("the disabled button is still offered, since it implements Action");
+    assert!(
+        offer.supported,
+        "an insensitive button still implements Action"
+    );
+    assert!(
+        !offer.states.iter().any(|s| s == "sensitive"),
+        "the fixture's disabled button should not report itself sensitive: {:?}",
+        offer.states
+    );
+    let before = observation.text.clone();
+
+    let err = session
+        .act(
+            &act_request(
+                &observation.session_id,
+                observation.revision,
+                &offer.handle,
+                ActionKind::Click,
+                None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_err();
+
+    // The code has to be *this* one. Every guard in the chain can produce a refusal; the agent's
+    // next move differs for each. A disabled element means "come back later", an unknown handle
+    // means "re-observe", a stale one means "that was a different element" — collapsing them into
+    // an opaque failure is how an agent ends up retrying the same act forever.
+    assert_eq!(
+        err.code,
+        ActErrorCode::DisabledElement,
+        "a disabled element must be named as one: {err}"
+    );
+
+    let after = session.observe().await.expect("observe");
+    assert_eq!(
+        after.text, before,
+        "a refused act still changed the desktop"
+    );
+}
+
+#[tokio::test]
 async fn a_handle_from_another_session_is_refused() {
     let Some((mut session, observation)) = world().await else {
         return;

@@ -10,6 +10,8 @@ Widgets chosen to exercise each actuation path the adapter claims:
   * entry (with text)      -> org.a11y.atspi.Text / EditableText ("set text")
   * combo box              -> org.a11y.atspi.Selection / Action ("select")
   * check button           -> org.a11y.atspi.Action ("toggle")
+  * disabled button        -> present, insensitive, still implements Action; the adapter must
+                              refuse it as `disabled_element` rather than act on it
   * status label           -> text that changes, so an action's *effect* is
                               observable in a fresh observation (not inferred
                               from the model saying DONE)
@@ -97,6 +99,15 @@ class FixtureWindow(Gtk.Window):
         self.check = Gtk.CheckButton(label="Toggle Me")
         self.check.connect("toggled", self._on_check)
         box.pack_start(self.check, False, False, 0)
+
+        # An insensitive control that still implements org.a11y.atspi.Action. It exists so the
+        # adapter's "disabled element" guard has something to refuse: a widget that is visible,
+        # actionable and focusable-looking, and must still not be actuated. The refusal has to be
+        # distinguishable from "this element has no Action interface" and from "the act was
+        # refused downstream", so the control has to be real in every other respect.
+        self.disabled = Gtk.Button(label="Disabled Me")
+        self.disabled.set_sensitive(False)
+        box.pack_start(self.disabled, False, False, 0)
 
         self.status = Gtk.Label(label="status: idle")
         box.pack_start(self.status, False, False, 0)
