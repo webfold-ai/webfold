@@ -643,7 +643,9 @@ async fn fetch_via_transport(
         "Accept",
         "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
     );
-    headers.insert("Accept-Encoding", "identity");
+    // Only advertise what this function can actually undo. A server that compresses anyway is
+    // handled below by `decode_body`; an encoding we cannot decode is reported, never parsed.
+    headers.insert("Accept-Encoding", "gzip, deflate, identity");
     headers.insert("Accept-Language", "en-US,en;q=0.9");
     headers.insert("Cache-Control", "no-cache");
     headers.insert("Pragma", "no-cache");
@@ -705,12 +707,67 @@ async fn fetch_via_transport(
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
         .collect();
+    let content_encoding = resp
+        .headers()
+        .get("content-encoding")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.trim().to_ascii_lowercase())
+        .unwrap_or_default();
     let body = resp.bytes().await;
-    Ok((
-        String::from_utf8_lossy(&body).into_owned(),
-        status,
-        out_headers,
-    ))
+    // Decode what the server actually sent. python.org answers this transport's
+    // `Accept-Encoding: identity` with **gzip anyway**, and the compressed bytes were being handed
+    // straight to the HTML parser — so the page came back as 1644 characters of mojibake with an
+    // empty title, and no error anywhere. Silently parsing a compressed body as markup is worse
+    // than failing: it produces a plausible-looking document that is fiction.
+    let body = decode_body(&body, &content_encoding)
+        .map_err(|e| format!("response body: {e} (content-encoding: {content_encoding:?})"))?;
+    Ok((body, status, out_headers))
+}
+
+/// Undo a response's `Content-Encoding`. Returns an error for an encoding this build cannot undo,
+/// naming it, instead of handing compressed bytes to the parser.
+pub fn decode_body(body: &[u8], content_encoding: &str) -> Result<String, String> {
+    // A response may be encoded more than once: `gzip, br` is gzip over brotli. Apply in reverse.
+    let mut data = body.to_vec();
+    for encoding in content_encoding.split(',').map(str::trim).filter(|e| !e.is_empty()).rev() {
+        data = match encoding {
+            "identity" | "" => data,
+            "gzip" | "x-gzip" => inflate(&data, GzipKind::Gzip)?,
+            "deflate" => inflate(&data, GzipKind::Deflate)?,
+            "br" => {
+                return Err("brotli-encoded response, which this build cannot decode".to_string())
+            }
+            "zstd" => {
+                return Err("zstd-encoded response, which this build cannot decode".to_string())
+            }
+            other => {
+                return Err(format!("unknown content-encoding {other:?}"))
+            }
+        };
+    }
+    Ok(String::from_utf8_lossy(&data).into_owned())
+}
+
+enum GzipKind {
+    Gzip,
+    Deflate,
+}
+
+/// Inflate one buffer, trying both framings for `deflate` — servers send zlib-wrapped and raw
+/// alike, and the framing is not declared anywhere in the response.
+fn inflate(data: &[u8], kind: GzipKind) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let try_decode = |reader: Box<dyn Read>| -> std::io::Result<Vec<u8>> {
+        let mut out = Vec::new();
+        reader.take(64 * 1024 * 1024).read_to_end(&mut out)?;
+        Ok(out)
+    };
+    let attempt = match kind {
+        GzipKind::Gzip => try_decode(Box::new(flate2::read::GzDecoder::new(data))),
+        GzipKind::Deflate => try_decode(Box::new(flate2::read::ZlibDecoder::new(data)))
+            .or_else(|_| try_decode(Box::new(flate2::read::DeflateDecoder::new(data)))),
+    };
+    attempt.map_err(|e| format!("could not decompress: {e}"))
 }
 
 fn block_on_fetch<'a, F>(future: F) -> Result<&'a str, String>
@@ -1136,11 +1193,22 @@ fn close_element(stack: &mut Vec<(usize, String)>, tag: &str) {
 
 /// The last element with this tag name, so trailing content can go back where a browser puts it.
 fn last_element_with_tag(doc: &Document, tag: &str) -> Option<usize> {
+    last_element_with_tag_except(doc, tag, usize::MAX)
+}
+
+/// The last element with this tag name, ignoring `skip`.
+///
+/// `skip` is the element being opened right now: a document whose literal `<body>` tag arrives
+/// after some top-level content was going to *find itself* and skip its own attachment, leaving
+/// the body — and every element after it — orphaned. That is not hypothetical: the World Wide Web
+/// project's own 1992 page is `<HEADER>…</HEADER><BODY>…`, and it parsed to zero characters of
+/// text for exactly this reason.
+fn last_element_with_tag_except(doc: &Document, tag: &str, skip: usize) -> Option<usize> {
     doc.elements
         .iter()
         .enumerate()
         .rev()
-        .find(|(_, el)| el.tag_name == tag)
+        .find(|(idx, el)| *idx != skip && el.tag_name == tag)
         .map(|(idx, _)| idx)
 }
 
@@ -1156,8 +1224,8 @@ fn is_head_content(tag: &str) -> bool {
 /// declare it. A browser inserts `<html><body>` around a fragment; without that, `<p>one<p>two`
 /// makes the second paragraph a *child* of the first, because the stack empties when the first
 /// one is implicitly closed and the next top-level element has nowhere else to go.
-fn body_for(doc: &mut Document) -> usize {
-    if let Some(body) = last_element_with_tag(doc, "body") {
+fn body_for(doc: &mut Document, skip: usize) -> usize {
+    if let Some(body) = last_element_with_tag_except(doc, "body", skip) {
         return body;
     }
     let root = doc.document_element.expect("a document root");
@@ -1167,8 +1235,8 @@ fn body_for(doc: &mut Document) -> usize {
 }
 
 /// The `<head>` for head-only content, creating the implied one.
-fn head_for(doc: &mut Document) -> usize {
-    if let Some(head) = last_element_with_tag(doc, "head") {
+fn head_for(doc: &mut Document, skip: usize) -> usize {
+    if let Some(head) = last_element_with_tag_except(doc, "head", skip) {
         return head;
     }
     let root = doc.document_element.expect("a document root");
@@ -1218,9 +1286,9 @@ fn open_element(
                 doc.document_element = Some(html);
             }
             let parent = if is_head_content(tag) {
-                head_for(doc)
+                head_for(doc, el_idx)
             } else {
-                body_for(doc)
+                body_for(doc, el_idx)
             };
             if parent != el_idx {
                 doc.append_child(parent, el_idx);
@@ -1439,7 +1507,13 @@ pub fn decode_entities(input: &str) -> String {
             continue;
         }
         // A reference is at most a couple of characters past its `&`; anything longer is prose.
-        let limit = (i + 32).min(bytes.len());
+        // The window must land on a character boundary: a real page's 32-byte lookahead can end
+        // inside a multi-byte character, and slicing there panics. That panic killed the whole
+        // agent session on python.org, gitlab.com and reddit.com before this was a boundary.
+        let mut limit = (i + 32).min(bytes.len());
+        while limit > i && !input.is_char_boundary(limit) {
+            limit -= 1;
+        }
         let Some(rel_end) = input[i..limit].find(';').map(|p| i + p) else {
             out.push('&');
             i += 1;

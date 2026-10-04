@@ -472,3 +472,139 @@ fn a_comment_runs_to_its_end_marker_not_to_the_first_greater_than() {
     }
     assert_eq!(doc.elements[doc.document_element.unwrap()].attr("lang"), Some("en"));
 }
+
+// ── transport: content decoding ─────────────────────────────────────────────────
+//
+// Not the parser, but the same class of silent-garbage failure, and it is what made
+// python.org unreadable: the server answers `Accept-Encoding: identity` with gzip anyway, and the
+// compressed bytes were handed straight to the HTML tokenizer. 1644 characters of mojibake, an
+// empty title, and no error anywhere.
+
+#[test]
+fn a_gzip_encoded_body_is_decoded_before_it_reaches_the_parser() {
+    use flate2::write::GzEncoder;
+    use std::io::Write;
+    let html = "<html><body><p>python.org says hello</p></body></html>";
+    let mut encoder = GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(html.as_bytes()).expect("compress");
+    let compressed = encoder.finish().expect("finish");
+
+    let decoded = webfold::headless::decode_body(&compressed, "gzip").expect("gzip body decodes");
+    assert_eq!(decoded, html);
+
+    // …and the decoded bytes must produce a real document, not mojibake.
+    let doc = build_dom_tree(&decoded, "https://www.python.org/");
+    assert_eq!(doc.inner_text(doc.document_element.unwrap()), "python.org says hello");
+}
+
+#[test]
+fn an_undecodable_encoding_is_an_error_rather_than_a_fictional_document() {
+    let brotli = [0x1bu8, 0x2e, 0x00, 0xff];
+    let err = webfold::headless::decode_body(&brotli, "br").expect_err("brotli must be refused");
+    assert!(err.contains("brotli"), "{err}");
+    let err = webfold::headless::decode_body(&brotli, "made-up").expect_err("unknown must be refused");
+    assert!(err.contains("made-up"), "{err}");
+    // `identity` and no header are the two everyday cases and must pass through untouched.
+    assert_eq!(webfold::headless::decode_body(b"<p>x</p>", "identity").unwrap(), "<p>x</p>");
+    assert_eq!(webfold::headless::decode_body(b"<p>x</p>", "").unwrap(), "<p>x</p>");
+}
+
+#[test]
+fn a_literal_body_tag_does_not_orphan_itself() {
+    // The World Wide Web project's own 1992 page is `<HEADER>…</HEADER><BODY>…` with no `<html>`
+    // at all. The implied root is inserted when `<HEADER>` arrives, so the literal `<body>` that
+    // follows is looked up by name — and finds *itself*, which is how the real body and every
+    // element after it ended up outside the document and the page read as empty.
+    let html = "<HEADER><TITLE>W3</TITLE></HEADER>\n<BODY>\n<H1>World Wide Web</H1>\n\
+                The <A NAME=0 HREF=\"WhatIs.html\">hypermedia</A> initiative.\n</BODY>";
+    let doc = build_dom_tree(html, "http://info.cern.ch/hypertext/WWW/TheProject.html");
+    let root = doc.document_element.unwrap();
+    let text = doc.inner_text(root);
+    assert!(text.contains("World Wide Web"), "heading missing: {text:?}");
+    assert!(text.contains("hypermedia"), "link text missing: {text:?}");
+    let bodies = doc.get_elements_by_tag_name("body");
+    assert!(!bodies.is_empty(), "the literal <body> must be in the tree");
+    assert!(
+        doc.elements[bodies[0]].node.parent.is_some(),
+        "the literal <body> must be attached to a document, not orphaned"
+    );
+    assert_eq!(doc.title, "W3");
+}
+
+/// The transport's decode step, tested through the real fetch path over a real socket.
+///
+/// Calling `decode_body` directly proves the function; it does not prove the *response path*
+/// calls it, which is where python.org's 1644 characters of mojibake came from. So this serves one
+/// gzip-encoded document from a loopback socket and drives `AgentBrowser::open` at it.
+#[test]
+fn a_gzip_encoded_response_is_decoded_on_the_way_in() {
+    use flate2::write::GzEncoder;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let html = "<html><head><title>Compressed</title></head><body><h1>Hello gzip</h1>\
+                <p>this sentence survived the round trip</p></body></html>";
+    let mut encoder = GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(html.as_bytes()).expect("compress");
+    let body = encoder.finish().expect("finish");
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    listener.set_nonblocking(true).expect("nonblocking listener");
+    let port = listener.local_addr().expect("addr").port();
+    let served = std::thread::spawn(move || {
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\
+             Content-Encoding: gzip\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        // Serve until the client stops asking. A transport is free to open more than one
+        // connection (a retry, a redirect probe, a pool), and a one-shot server turns that into a
+        // hang — which is a flaky test, and a flaky test is worse than no test.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        // Once a connection has been served, keep the socket open briefly in case the client
+        // opens another, then stop — a test that always burns its full deadline is a slow test.
+        let mut idle_until = deadline;
+        loop {
+            if std::time::Instant::now() >= idle_until {
+                break;
+            }
+            match listener.accept() {
+                Ok((mut socket, _)) => {
+                    let _ = socket.set_nonblocking(false);
+                    let _ = socket.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                    let _ = socket.set_write_timeout(Some(std::time::Duration::from_secs(5)));
+                    let mut head = [0u8; 4096];
+                    let _ = socket.read(&mut head);
+                    if socket.write_all(response.as_bytes()).is_err() {
+                        break;
+                    }
+                    if socket.write_all(&body).is_err() {
+                        break;
+                    }
+                    let _ = socket.flush();
+                    idle_until = std::time::Instant::now() + std::time::Duration::from_millis(300);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let mut browser = webfold::agent::AgentBrowser::new();
+    let observation = browser
+        .open("t", &format!("http://127.0.0.1:{port}/"))
+        .expect("the transport must decode a gzip response, not parse the compressed bytes");
+    let _ = served.join();
+
+    assert_eq!(observation.status, 200);
+    assert_eq!(observation.title, "Compressed");
+    let text = observation.text.clone();
+    assert!(text.contains("Hello gzip"), "gzip body was not decoded: {text:?}");
+    assert!(text.contains("survived the round trip"), "{text:?}");
+    assert!(
+        observation.actions.iter().any(|a| a.kind == webfold::agent::protocol::ActionKind::Scroll),
+        "the document must have a real element tree"
+    );
+}

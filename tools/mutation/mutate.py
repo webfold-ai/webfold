@@ -100,6 +100,16 @@ HEADLESS_MUTANTS = {
                 in_run = true;
             }""",
     ),
+    # A response may be gzip even when the request said `identity`; python.org does exactly that.
+    "no_content_decoding": (
+        "    let body = decode_body(&body, &content_encoding)",
+        "    let _ = &content_encoding;\n    let body = decode_body(&body, \"\")",
+    ),
+    # The literal <body> must not find itself when it is adopted.
+    "body_finds_itself": (
+        "fn last_element_with_tag_except(doc: &Document, tag: &str, skip: usize) -> Option<usize> {\n    doc.elements\n        .iter()\n        .enumerate()\n        .rev()\n        .find(|(idx, el)| *idx != skip && el.tag_name == tag)",
+        "fn last_element_with_tag_except(doc: &Document, tag: &str, _skip: usize) -> Option<usize> {\n    doc.elements\n        .iter()\n        .enumerate()\n        .rev()\n        .find(|(_, el)| el.tag_name == tag)",
+    ),
     # A '<' with no tag name after it is text, not the start of a tag.
     "bare_lt_starts_a_tag": (
         """        if j == name_start {
