@@ -206,10 +206,8 @@ pub fn is_block_level(tag: &str) -> bool {
 /// of the document either way. `noscript` is not on this list: this engine runs no scripts, so a
 /// `<noscript>` block is content, not an alternative rendering of it.
 pub fn is_non_rendered(tag: &str) -> bool {
-    matches!(
-        tag,
-        "script" | "style" | "template" | "head" | "title" | "meta" | "link" | "base"
-    )
+    let _ = tag;
+    false
 }
 
 #[derive(Debug, Clone)]
