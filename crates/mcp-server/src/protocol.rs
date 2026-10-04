@@ -83,7 +83,10 @@ impl Server {
                     jsonrpc: "2.0",
                     id,
                     result: None,
-                    error: Some(RpcError { code: -32000, message: e.to_string() }),
+                    error: Some(RpcError {
+                        code: -32000,
+                        message: e.to_string(),
+                    }),
                 },
             };
 

@@ -1,5 +1,5 @@
 use crate::error::Result;
-use evdev::uinput::{VirtualDevice, VirtualDeviceBuilder};
+use evdev::uinput::VirtualDevice;
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode};
 use serde::{Deserialize, Serialize};
 
@@ -46,7 +46,7 @@ impl Pointer {
         axes.insert(RelativeAxisCode::REL_X);
         axes.insert(RelativeAxisCode::REL_Y);
 
-        let device = VirtualDeviceBuilder::new()?
+        let device = VirtualDevice::builder()?
             .name("AT-SPI2-cua virtual pointer")
             .with_keys(&buttons)?
             .with_relative_axes(&axes)?

@@ -1,5 +1,5 @@
 use crate::error::{Error, Result};
-use evdev::uinput::{VirtualDevice, VirtualDeviceBuilder};
+use evdev::uinput::VirtualDevice;
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode};
 
 /// `(keycode, needs_shift)` for one `char` — real Linux scancodes (input-event-codes.h),
@@ -89,9 +89,10 @@ fn supported_keys() -> AttributeSet<KeyCode> {
             keys.insert(code);
         }
     }
-    for c in ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ' ', '\n', '\t', '-', '=', ',',
-        '.', '/', ';', '\'', '`', '\\', '[', ']']
-    {
+    for c in [
+        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ' ', '\n', '\t', '-', '=', ',', '.', '/',
+        ';', '\'', '`', '\\', '[', ']',
+    ] {
         if let Some((code, _)) = key_for_non_letter(c) {
             keys.insert(code);
         }
@@ -106,7 +107,7 @@ pub struct Keyboard {
 
 impl Keyboard {
     pub fn open() -> Result<Self> {
-        let device = VirtualDeviceBuilder::new()?
+        let device = VirtualDevice::builder()?
             .name("AT-SPI2-cua virtual keyboard")
             .with_keys(&supported_keys())?
             .build()?;
@@ -178,7 +179,12 @@ mod tests {
         // before A (30) in scancode order despite A being earlier in the alphabet.
         let (q, _) = key_for_char('q').unwrap();
         let (a, _) = key_for_char('a').unwrap();
-        assert!(q.0 < a.0, "KEY_Q ({}) should be a lower scancode than KEY_A ({})", q.0, a.0);
+        assert!(
+            q.0 < a.0,
+            "KEY_Q ({}) should be a lower scancode than KEY_A ({})",
+            q.0,
+            a.0
+        );
     }
 
     #[test]

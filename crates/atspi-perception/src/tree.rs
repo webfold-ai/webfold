@@ -2,8 +2,23 @@ use crate::error::{Error, Result};
 use crate::node::{Bounds, IdentityHash, NodeRef, UiNode};
 use crate::registry::RefRegistry;
 use atspi::proxy::accessible::AccessibleProxy;
+use atspi::proxy::action::ActionProxy;
 use atspi::proxy::component::ComponentProxy;
+use atspi::proxy::editable_text::EditableTextProxy;
+use atspi::proxy::selection::SelectionProxy;
+use atspi::proxy::text::TextProxy;
+use atspi::proxy::value::ValueProxy;
 use atspi::CoordType;
+
+/// One registered application on the accessibility bus: its identity, and a handle minted for
+/// its root so a caller can walk only that application's subtree.
+#[derive(Debug, Clone)]
+pub struct ApplicationEntry {
+    pub handle: String,
+    pub node_ref: NodeRef,
+    pub name: String,
+    pub role: String,
+}
 
 /// Default recursion cap for `find_by_name`, which has no caller-supplied depth (unlike
 /// `snapshot`) — deep enough for real desktop UIs, shallow enough to bound a pathological
@@ -34,9 +49,87 @@ pub struct Perception {
 }
 
 impl Perception {
+    /// `org.a11y.atspi.Action` proxy for one element, or `None` when the proxy cannot even be
+    /// built (an unreachable destination). This proves the *address* is reachable, not that the
+    /// object implements the interface — that comes from `Accessible.GetInterfaces` first.
+    pub async fn action_of(&self, node: &NodeRef) -> Option<ActionProxy<'_>> {
+        ActionProxy::builder(self.connection.connection())
+            .destination(node.bus_name.clone())
+            .ok()?
+            .path(node.object_path.clone())
+            .ok()?
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()
+            .await
+            .ok()
+    }
+
+    /// `org.a11y.atspi.Text` proxy for one element, or `None` when the proxy cannot even be
+    /// built (an unreachable destination). This proves the *address* is reachable, not that the
+    /// object implements the interface — that comes from `Accessible.GetInterfaces` first.
+    pub async fn text_of(&self, node: &NodeRef) -> Option<TextProxy<'_>> {
+        TextProxy::builder(self.connection.connection())
+            .destination(node.bus_name.clone())
+            .ok()?
+            .path(node.object_path.clone())
+            .ok()?
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()
+            .await
+            .ok()
+    }
+
+    /// `org.a11y.atspi.EditableText` proxy for one element, or `None` when the proxy cannot even be
+    /// built (an unreachable destination). This proves the *address* is reachable, not that the
+    /// object implements the interface — that comes from `Accessible.GetInterfaces` first.
+    pub async fn editable_text_of(&self, node: &NodeRef) -> Option<EditableTextProxy<'_>> {
+        EditableTextProxy::builder(self.connection.connection())
+            .destination(node.bus_name.clone())
+            .ok()?
+            .path(node.object_path.clone())
+            .ok()?
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()
+            .await
+            .ok()
+    }
+
+    /// `org.a11y.atspi.Selection` proxy for one element, or `None` when the proxy cannot even be
+    /// built (an unreachable destination). This proves the *address* is reachable, not that the
+    /// object implements the interface — that comes from `Accessible.GetInterfaces` first.
+    pub async fn selection_of(&self, node: &NodeRef) -> Option<SelectionProxy<'_>> {
+        SelectionProxy::builder(self.connection.connection())
+            .destination(node.bus_name.clone())
+            .ok()?
+            .path(node.object_path.clone())
+            .ok()?
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()
+            .await
+            .ok()
+    }
+
+    /// `org.a11y.atspi.Value` proxy for one element, or `None` when the proxy cannot even be
+    /// built (an unreachable destination). This proves the *address* is reachable, not that the
+    /// object implements the interface — that comes from `Accessible.GetInterfaces` first.
+    pub async fn value_of(&self, node: &NodeRef) -> Option<ValueProxy<'_>> {
+        ValueProxy::builder(self.connection.connection())
+            .destination(node.bus_name.clone())
+            .ok()?
+            .path(node.object_path.clone())
+            .ok()?
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()
+            .await
+            .ok()
+    }
+
     pub async fn connect() -> Result<Self> {
         let connection = atspi::AccessibilityConnection::new().await?;
-        Ok(Self { connection, refs: RefRegistry::new() })
+        Ok(Self {
+            connection,
+            refs: RefRegistry::new(),
+        })
     }
 
     fn node_ref_of(proxy: &AccessibleProxy<'_>) -> NodeRef {
@@ -46,13 +139,78 @@ impl Perception {
         }
     }
 
-    async fn accessible_at(&self, bus_name: &str, object_path: &str) -> Result<AccessibleProxy<'_>> {
+    async fn accessible_at(
+        &self,
+        bus_name: &str,
+        object_path: &str,
+    ) -> Result<AccessibleProxy<'_>> {
         Ok(AccessibleProxy::builder(self.connection.connection())
             .destination(bus_name.to_string())?
             .path(object_path.to_string())?
             .cache_properties(zbus::proxy::CacheProperties::No)
             .build()
             .await?)
+    }
+
+    /// Builds a proxy for any `NodeRef` this session minted. `None` on failure (a vanished
+    /// object, an unreachable destination) rather than an error, because every caller treats a
+    /// missing element as "absent" rather than as a fault to propagate.
+    pub async fn accessible_of(&self, node: &NodeRef) -> Option<AccessibleProxy<'_>> {
+        self.accessible_at(&node.bus_name, &node.object_path)
+            .await
+            .ok()
+    }
+
+    /// Same "absent, not fault" contract for each optional AT-SPI2 interface this crate drives.
+    ///
+    /// These build proxies; they do not prove the object implements the interface. Presence is
+    /// established first from `Accessible.GetInterfaces` (see [`crate::actuate::probe`]), because
+    /// building a proxy for an absent interface succeeds and only fails on first use — which
+    /// The accessible name of an arbitrary bus object — used to label selection children, which
+    /// this crate never mints handles for (they are reached through their parent's `select_child`
+    /// index, which is the index space the interface itself defines).
+    pub async fn node_name_at(&self, bus_name: &str, object_path: &str) -> Option<String> {
+        let node = NodeRef {
+            bus_name: bus_name.to_string(),
+            object_path: object_path.to_string(),
+        };
+        self.accessible_of(&node).await?.name().await.ok()
+    }
+
+    /// Every application currently registered with `at-spi2-registryd`, each with a freshly
+    /// minted handle so its subtree can be walked with [`Perception::expand`].
+    ///
+    /// This is the desktop's page/application identity: the registry root's children are the
+    /// applications. A session scopes itself by choosing among these, which is what keeps a live
+    /// test from ever being able to act on an unrelated user application.
+    pub async fn applications(&self) -> Result<Vec<ApplicationEntry>> {
+        let root = self.root().await?;
+        let Ok(child_refs) = root.get_children().await else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::with_capacity(child_refs.len());
+        for child in child_refs {
+            let node = NodeRef {
+                bus_name: child.name.to_string(),
+                object_path: child.path.to_string(),
+            };
+            let Some(proxy) = self.accessible_of(&node).await else {
+                continue;
+            };
+            let fields = self.fields_of(&proxy).await?;
+            let app = ApplicationEntry {
+                handle: self.finish_node(fields, Vec::new(), None).handle,
+                node_ref: node,
+                name: proxy.name().await.unwrap_or_default(),
+                role: proxy
+                    .get_role()
+                    .await
+                    .map(|r| r.name().to_string())
+                    .unwrap_or_default(),
+            };
+            out.push(app);
+        }
+        Ok(out)
     }
 
     /// The registry daemon's own `Accessible` interface — its `get_children()` returns every
@@ -77,7 +235,12 @@ impl Perception {
             .await
             .ok()?;
         let (x, y, width, height) = component.get_extents(CoordType::Screen).await.ok()?;
-        Some(Bounds { x, y, width, height })
+        Some(Bounds {
+            x,
+            y,
+            width,
+            height,
+        })
     }
 
     /// Reads one proxy's own fields, with no children and no handle assigned yet — the single
@@ -85,7 +248,11 @@ impl Perception {
     /// or a handle's re-validation.
     async fn fields_of(&self, proxy: &AccessibleProxy<'_>) -> Result<RawFields> {
         let node_ref = Self::node_ref_of(proxy);
-        let role = proxy.get_role().await.map(|r| r.name().to_string()).unwrap_or_default();
+        let role = proxy
+            .get_role()
+            .await
+            .map(|r| r.name().to_string())
+            .unwrap_or_default();
         let name = proxy.name().await.unwrap_or_default();
         let description = proxy.description().await.ok().filter(|d| !d.is_empty());
         let states: Vec<String> = proxy
@@ -95,14 +262,26 @@ impl Perception {
             .unwrap_or_default();
         let bounds = self.bounds_of(&node_ref).await;
 
-        Ok(RawFields { node_ref, role, name, description, bounds, states })
+        Ok(RawFields {
+            node_ref,
+            role,
+            name,
+            description,
+            bounds,
+            states,
+        })
     }
 
     /// Registers this observation and wraps it into the [`UiNode`] a caller actually sees —
     /// the one place a handle gets minted, so every path that hands a node to an MCP caller
     /// (a full walk, a name search, a drill-down) goes through here and is staleness-checkable
     /// afterwards.
-    fn finish_node(&self, fields: RawFields, children: Vec<UiNode>, truncated: Option<bool>) -> UiNode {
+    fn finish_node(
+        &self,
+        fields: RawFields,
+        children: Vec<UiNode>,
+        truncated: Option<bool>,
+    ) -> UiNode {
         let identity = fields.identity();
         let handle = self.refs.register(fields.node_ref.clone(), identity);
         UiNode {
@@ -123,14 +302,21 @@ impl Perception {
     /// `expand_element`) goes through this first and fails closed on any mismatch, rather than
     /// acting against coordinates or state that may no longer be true.
     async fn revalidate(&self, handle: &str) -> Result<RawFields> {
-        let entry = self.refs.resolve(handle).ok_or_else(|| Error::UnknownRef(handle.to_string()))?;
+        let entry = self
+            .refs
+            .resolve(handle)
+            .ok_or_else(|| Error::UnknownRef(handle.to_string()))?;
         let proxy = self
             .accessible_at(&entry.node_ref.bus_name, &entry.node_ref.object_path)
             .await
-            .map_err(|_| Error::StaleRef { handle: handle.to_string() })?;
+            .map_err(|_| Error::StaleRef {
+                handle: handle.to_string(),
+            })?;
         let fields = self.fields_of(&proxy).await?;
         if fields.identity() != entry.identity {
-            return Err(Error::StaleRef { handle: handle.to_string() });
+            return Err(Error::StaleRef {
+                handle: handle.to_string(),
+            });
         }
         Ok(fields)
     }
@@ -146,7 +332,11 @@ impl Perception {
         Box::pin(async move {
             let fields = self.fields_of(&proxy).await?;
             if remaining_depth == 0 {
-                let has_children = proxy.get_children().await.map(|c| !c.is_empty()).unwrap_or(false);
+                let has_children = proxy
+                    .get_children()
+                    .await
+                    .map(|c| !c.is_empty())
+                    .unwrap_or(false);
                 let truncated = if has_children { Some(true) } else { None };
                 return Ok(self.finish_node(fields, Vec::new(), truncated));
             }
@@ -183,9 +373,14 @@ impl Perception {
     /// [`Perception::resolve_for_action`] — expanding a subtree that may no longer be rooted
     /// where the caller thinks it is would silently hand back the wrong part of the tree.
     pub async fn expand(&self, handle: &str, max_depth: usize) -> Result<UiNode> {
-        let entry = self.refs.resolve(handle).ok_or_else(|| Error::UnknownRef(handle.to_string()))?;
+        let entry = self
+            .refs
+            .resolve(handle)
+            .ok_or_else(|| Error::UnknownRef(handle.to_string()))?;
         self.revalidate(handle).await?;
-        let proxy = self.accessible_at(&entry.node_ref.bus_name, &entry.node_ref.object_path).await?;
+        let proxy = self
+            .accessible_at(&entry.node_ref.bus_name, &entry.node_ref.object_path)
+            .await?;
         self.walk_into(proxy, max_depth).await
     }
 
@@ -213,7 +408,8 @@ impl Perception {
     pub async fn find_by_name(&self, name: &str, role: Option<&str>) -> Result<Vec<UiNode>> {
         let root = self.root().await?;
         let mut matches = Vec::new();
-        self.search_into(&root, name, role, FIND_MAX_DEPTH, &mut matches).await;
+        self.search_into(&root, name, role, FIND_MAX_DEPTH, &mut matches)
+            .await;
         Ok(matches)
     }
 
@@ -245,7 +441,8 @@ impl Perception {
                 let Ok(child_proxy) = self.accessible_at(&bus_name, &object_path).await else {
                     continue;
                 };
-                self.search_into(&child_proxy, name, role, remaining_depth - 1, out).await;
+                self.search_into(&child_proxy, name, role, remaining_depth - 1, out)
+                    .await;
             }
         })
     }

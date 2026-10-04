@@ -16,7 +16,7 @@ impl NodeRef {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bounds {
     pub x: i32,
     pub y: i32,
@@ -98,13 +98,23 @@ mod tests {
 
     #[test]
     fn bounds_center_is_top_left_plus_half_extent() {
-        let b = Bounds { x: 100, y: 200, width: 50, height: 30 };
+        let b = Bounds {
+            x: 100,
+            y: 200,
+            width: 50,
+            height: 30,
+        };
         assert_eq!(b.center(), (125, 215));
     }
 
     #[test]
     fn bounds_center_handles_zero_origin() {
-        let b = Bounds { x: 0, y: 0, width: 10, height: 10 };
+        let b = Bounds {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 10,
+        };
         assert_eq!(b.center(), (5, 5));
     }
 
@@ -118,12 +128,20 @@ mod tests {
     }
 
     fn sample_ref() -> NodeRef {
-        NodeRef { bus_name: ":1.0".into(), object_path: "/x".into() }
+        NodeRef {
+            bus_name: ":1.0".into(),
+            object_path: "/x".into(),
+        }
     }
 
     #[test]
     fn identity_hash_is_stable_for_identical_inputs() {
-        let bounds = Bounds { x: 0, y: 0, width: 10, height: 10 };
+        let bounds = Bounds {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 10,
+        };
         let a = IdentityHash::compute(&sample_ref(), "push button", "Open", Some(&bounds));
         let b = IdentityHash::compute(&sample_ref(), "push button", "Open", Some(&bounds));
         assert_eq!(a, b);
@@ -135,13 +153,23 @@ mod tests {
             &sample_ref(),
             "push button",
             "Open",
-            Some(&Bounds { x: 0, y: 0, width: 10, height: 10 }),
+            Some(&Bounds {
+                x: 0,
+                y: 0,
+                width: 10,
+                height: 10,
+            }),
         );
         let b = IdentityHash::compute(
             &sample_ref(),
             "push button",
             "Open",
-            Some(&Bounds { x: 5, y: 0, width: 10, height: 10 }),
+            Some(&Bounds {
+                x: 5,
+                y: 0,
+                width: 10,
+                height: 10,
+            }),
         );
         assert_ne!(a, b);
     }
@@ -159,7 +187,12 @@ mod tests {
             &sample_ref(),
             "push button",
             "Open",
-            Some(&Bounds { x: 0, y: 0, width: 0, height: 0 }),
+            Some(&Bounds {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            }),
         );
         let without = IdentityHash::compute(&sample_ref(), "push button", "Open", None);
         assert_ne!(with, without);
@@ -173,15 +206,26 @@ mod tests {
             role: "push button".into(),
             name: "Open".into(),
             description: None,
-            bounds: Some(Bounds { x: 0, y: 0, width: 10, height: 10 }),
+            bounds: Some(Bounds {
+                x: 0,
+                y: 0,
+                width: 10,
+                height: 10,
+            }),
             states: vec!["enabled".into(), "showing".into()],
             children: vec![],
             truncated: None,
         };
         let json = serde_json::to_value(&n).unwrap();
         assert_eq!(json["handle"], "e0");
-        assert!(json.get("ref").is_none(), "raw NodeRef must not be on the wire");
-        assert!(json.get("truncated").is_none(), "absent truncation must not pad the wire");
+        assert!(
+            json.get("ref").is_none(),
+            "raw NodeRef must not be on the wire"
+        );
+        assert!(
+            json.get("truncated").is_none(),
+            "absent truncation must not pad the wire"
+        );
     }
 
     #[test]

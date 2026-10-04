@@ -32,7 +32,10 @@ impl RefRegistry {
     pub fn register(&self, node_ref: NodeRef, identity: IdentityHash) -> String {
         let n = self.next.fetch_add(1, Ordering::Relaxed);
         let handle = format!("e{n}");
-        self.entries.lock().unwrap().insert(handle.clone(), RefEntry { node_ref, identity });
+        self.entries
+            .lock()
+            .unwrap()
+            .insert(handle.clone(), RefEntry { node_ref, identity });
         handle
     }
 
@@ -47,14 +50,30 @@ mod tests {
     use crate::node::Bounds;
 
     fn identity() -> IdentityHash {
-        let node_ref = NodeRef { bus_name: ":1.0".into(), object_path: "/x".into() };
-        IdentityHash::compute(&node_ref, "push button", "Open", Some(&Bounds { x: 0, y: 0, width: 1, height: 1 }))
+        let node_ref = NodeRef {
+            bus_name: ":1.0".into(),
+            object_path: "/x".into(),
+        };
+        IdentityHash::compute(
+            &node_ref,
+            "push button",
+            "Open",
+            Some(&Bounds {
+                x: 0,
+                y: 0,
+                width: 1,
+                height: 1,
+            }),
+        )
     }
 
     #[test]
     fn register_mints_increasing_handles() {
         let registry = RefRegistry::new();
-        let node_ref = NodeRef { bus_name: ":1.0".into(), object_path: "/x".into() };
+        let node_ref = NodeRef {
+            bus_name: ":1.0".into(),
+            object_path: "/x".into(),
+        };
         let a = registry.register(node_ref.clone(), identity());
         let b = registry.register(node_ref, identity());
         assert_eq!(a, "e0");
@@ -70,9 +89,14 @@ mod tests {
     #[test]
     fn resolve_returns_the_registered_entry() {
         let registry = RefRegistry::new();
-        let node_ref = NodeRef { bus_name: ":1.0".into(), object_path: "/x".into() };
+        let node_ref = NodeRef {
+            bus_name: ":1.0".into(),
+            object_path: "/x".into(),
+        };
         let handle = registry.register(node_ref.clone(), identity());
-        let entry = registry.resolve(&handle).expect("registered handle resolves");
+        let entry = registry
+            .resolve(&handle)
+            .expect("registered handle resolves");
         assert_eq!(entry.node_ref.bus_name, node_ref.bus_name);
         assert_eq!(entry.identity, identity());
     }

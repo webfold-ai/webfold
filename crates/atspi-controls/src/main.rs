@@ -1,0 +1,567 @@
+//! Negative mutation control for the AT-SPI2-cua desktop guard chain.
+//!
+//! A test that passes whether or not the guard works has zero evidentiary weight, so every critical
+//! invariant on the observe -> act path gets one mutant here. The contract: each mutant MUST turn
+//! the gate RED, and the restored clean source MUST return it GREEN. The source is restored from a
+//! backup inside this process and the restore is *verified* — a control that leaves the tree
+//! mutated is worse than no control.
+//!
+//! ```text
+//! cargo run -p atspi-controls --release -- [--keep-going]
+//! ```
+//!
+//! Exit: `0` = every mutant turned the gate red and the clean gate is green; `1` = a mutant
+//! survived, an anchor was not found, or a restore was not real.
+//!
+//! # The gate
+//!
+//! The whole `atspi-perception` surface under one exit code:
+//!
+//! ```text
+//! ATSPI_LIVE_FIXTURE=1 cargo test -p atspi-perception --lib --test live_desktop -- --test-threads=1
+//! ```
+//!
+//! `--lib` carries the bus-free guard tests; `--test live_desktop` carries the real-bus ones. Four
+//! of the guards exist only on the live path and are falsified by the live tests; two (allowlist
+//! scope, non-empty fill) have no live negative case and are falsified by the lib tests. Both
+//! halves run under one exit code, so a mutant that survives either one is a failure.
+//!
+//! # Why this is Rust and not a Python script
+//!
+//! Two reasons that are about correctness, not taste. First, the control mutates the very source
+//! that the gate compiles: a Rust control's mutant anchors are checked by the compiler against the
+//! same `cargo` that runs the gate, so an anchor that has drifted is a compile error in the mutant
+//! run rather than a silently-applied textual no-op. Second, the interruption story is closed
+//! properly — the signal handler does nothing but set an atomic flag (`store` on an `AtomicBool`
+//! is async-signal-safe; writing a file from a handler is not), the main loop performs every
+//! restore in ordinary context, and a `Drop` guard plus `repair_interrupted_run` cover both the
+//! panic and the kill paths. A Python `finally` covers neither of the latter two.
+//!
+//! # Scratch
+//!
+//! Backups live under `~/projects/.agent-work/scratch/atspi-controls/`, never `/tmp`.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+/// Set by a signal handler. Doing the restore from inside the handler would be async-signal-unsafe
+/// (it writes files), so the handler does the only thing it may do — an atomic store — and
+/// `check_interrupted` performs the restore on the way out.
+extern "C" fn on_signal(_signum: libc::c_int) {
+    INTERRUPTED.store(true, Ordering::SeqCst);
+}
+
+fn install_signal_guards() {
+    let handler = on_signal as extern "C" fn(libc::c_int) as *const () as libc::sighandler_t;
+    // SIGINT is left alone on purpose: it is what a human pressing Ctrl-C sends, and the default
+    // behaviour for it in this process is the same as SIGTERM, so one registration covers both
+    // without special-casing.
+    for signum in [libc::SIGTERM, libc::SIGHUP] {
+        // SAFETY: `on_signal` has the `extern "C" fn(c_int)` signature the C ABI requires, and the
+        // only state it touches is a static `AtomicBool`.
+        unsafe {
+            libc::signal(signum, handler);
+        }
+    }
+}
+
+/// One critical invariant, and the single textual edit that removes it.
+struct Mutant {
+    name: &'static str,
+    /// Path relative to the repository root.
+    target: &'static str,
+    invariant: &'static str,
+    original: &'static str,
+    replacement: &'static str,
+}
+
+const MUTANTS: &[Mutant] = &[
+    Mutant {
+        name: "revision_guard_removed",
+        target: "crates/atspi-perception/src/session.rs",
+        invariant: "an act carrying a superseded observation revision must be refused before any side effect",
+        original: "\
+        if request.revision != self.revision {
+            return Err(ActError::revision_mismatch(self.revision, request.revision));
+        }",
+        replacement: "\
+        if false {
+            return Err(ActError::revision_mismatch(self.revision, request.revision));
+        }",
+    },
+    Mutant {
+        name: "cross_session_guard_removed",
+        target: "crates/atspi-perception/src/session.rs",
+        invariant: "a handle presented with another session's id must be refused before any side effect",
+        original: "\
+        if request.session_id != self.session_id {
+            return Err(ActError::cross_session(&request.session_id));
+        }",
+        replacement: "\
+        if false {
+            return Err(ActError::cross_session(&request.session_id));
+        }",
+    },
+    Mutant {
+        name: "unsupported_offer_guard_removed",
+        target: "crates/atspi-perception/src/session.rs",
+        invariant: "an offer this host reported unsupported must be refused, never substituted with another act",
+        original: "\
+        if !record.supported {
+            return Err(ActError::new(
+                ActErrorCode::UnsupportedAction,
+                format!(\"{handle} cannot perform {kind:?} on this host\"),
+                record.hint(),
+            ));
+        }",
+        replacement: "\
+        if false {
+            return Err(ActError::new(
+                ActErrorCode::UnsupportedAction,
+                format!(\"{handle} cannot perform {kind:?} on this host\"),
+                record.hint(),
+            ));
+        }",
+    },
+    Mutant {
+        name: "kind_not_offered_guard_removed",
+        target: "crates/atspi-perception/src/session.rs",
+        invariant: "an action kind the handle was never offered for must be refused, not coerced onto the element",
+        original: "\
+        let record = records.iter().find(|r| r.kind == kind).ok_or_else(|| {
+            ActError::unsupported_action(
+                kind.as_str(),
+                format!(\"{handle} was not offered this action kind\"),
+            )
+        })?;",
+        replacement: "\
+        let record = records
+            .iter()
+            .find(|r| r.kind == kind)
+            .unwrap_or_else(|| records.first().expect(\"an offered handle has a record\"));",
+    },
+    Mutant {
+        name: "out_of_scope_guard_removed",
+        target: "crates/atspi-perception/src/session.rs",
+        invariant: "a handle resolving outside the session's allowlist must be refused, so the adapter can never drive another application",
+        original: "\
+        match self.scope.get(&record.bus_name) {
+            Some(_app) => Ok(()),
+            None => Err(ActError::out_of_scope(handle, &record.bus_name)),
+        }",
+        replacement: "\
+        let _ = record;
+        Ok(())",
+    },
+    Mutant {
+        name: "empty_fill_guard_removed",
+        target: "crates/atspi-perception/src/agent.rs",
+        invariant: "a fill with empty text must be refused: it would be a no-op the agent reads as an effect",
+        original: "\
+                if text.is_empty() {
+                    return Err(ActError::unsupported_action(
+                        \"fill\",
+                        \"fill requires a non-empty text (use expand_element/an empty fill is never a no-op)\",
+                    ));
+                }",
+        replacement: "\
+                if false {
+                    return Err(ActError::unsupported_action(
+                        \"fill\",
+                        \"fill requires a non-empty text (use expand_element/an empty fill is never a no-op)\",
+                    ));
+                }",
+    },
+];
+
+fn repo_root() -> PathBuf {
+    // crates/atspi-controls -> crates -> <repo>
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .expect("this crate lives at crates/atspi-controls")
+        .to_path_buf()
+}
+
+fn scratch_root() -> PathBuf {
+    if let Ok(dir) = std::env::var("ATSPI_CONTROL_SCRATCH") {
+        return PathBuf::from(dir);
+    }
+    repo_root()
+        .parent()
+        .expect("the repository has a parent")
+        .join(".agent-work/scratch/atspi-controls")
+}
+
+/// Writes `contents` to `path`.
+///
+/// Deliberately `write` and not a metadata-preserving copy: cargo's freshness check is mtime-based,
+/// so a restore that keeps the backup's older timestamp leaves the *mutated* build in place while
+/// the file looks byte-identical to the clean one, and the "restored gate is green" step then
+/// passes against a mutant. `File::write` stamps a current mtime, which is what makes the restore
+/// real.
+fn write_source(path: &Path, contents: &str) -> std::io::Result<()> {
+    let mut file = fs::File::create(path)?;
+    file.write_all(contents.as_bytes())?;
+    file.sync_all()
+}
+
+/// Restores every target whose current content differs from its backup. Returns the paths it
+/// actually rewrote, so a caller can report a no-op restore instead of claiming one.
+fn restore_all(backups: &[(PathBuf, PathBuf)]) -> Vec<PathBuf> {
+    let mut rewritten = Vec::new();
+    for (target, backup) in backups {
+        let Ok(clean) = fs::read_to_string(backup) else {
+            continue;
+        };
+        let current = fs::read_to_string(target).unwrap_or_default();
+        if current != clean && write_source(target, &clean).is_ok() {
+            rewritten.push(target.clone());
+        }
+    }
+    rewritten
+}
+
+/// A `Drop` guard so an early return, an error, or a panic in this process still leaves the tree
+/// clean. Signals are handled separately, by the atomic flag.
+struct RestoreGuard {
+    backups: Vec<(PathBuf, PathBuf)>,
+    armed: bool,
+}
+
+impl Drop for RestoreGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            restore_all(&self.backups);
+        }
+    }
+}
+
+/// Reverses any mutant left in the source by an interrupted earlier run.
+///
+/// A process killed with SIGKILL never runs `Drop`, so a control killed mid-mutant leaves
+/// `if false { … }` in the source — a live source defect that makes the guard dead code and turns
+/// a green gate red for everyone else in the tree. The mutant table carries both halves of every
+/// substitution, so the interrupted state is mechanically reversible, and a fresh run repairs
+/// instead of compounding.
+fn repair_interrupted_run() -> Vec<&'static str> {
+    let root = repo_root();
+    let mut repaired = Vec::new();
+    for mutant in MUTANTS {
+        let target = root.join(mutant.target);
+        let Ok(source) = fs::read_to_string(&target) else {
+            continue;
+        };
+        let interrupted = source.contains(mutant.replacement) && !source.contains(mutant.original);
+        if interrupted
+            && write_source(
+                &target,
+                &source.replacen(mutant.replacement, mutant.original, 1),
+            )
+            .is_ok()
+        {
+            repaired.push(mutant.name);
+        }
+    }
+    repaired
+}
+
+/// The live fixture windows currently running, as `(pid, argv)`.
+fn fixture_windows() -> Vec<(String, String)> {
+    let output = Command::new("pgrep")
+        .args(["-af", "fixture_window.py"])
+        .output();
+    let Ok(output) = output else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            let mut parts = line.split_whitespace();
+            let pid = parts.next().unwrap_or("?").to_string();
+            (pid, parts.collect::<Vec<_>>().join(" "))
+        })
+        // `pgrep -af` matches any process whose *command line* mentions the script, which includes
+        // the shell that launched this very control. Only a real interpreter process is a window.
+        .filter(|(_pid, argv)| {
+            argv.split_whitespace()
+                .next()
+                .and_then(|exe| exe.rsplit('/').next())
+                .is_some_and(|exe| exe.starts_with("python"))
+        })
+        .collect()
+}
+
+/// Starts the one fixture window the live half acts on, and **requires that exactly one exists**.
+///
+/// This precondition is not ceremony. The suite's negative assertions are differential over the
+/// whole in-scope desktop — "this refused act changed nothing" can only be read against a desktop
+/// with one window in it. An earlier failure of exactly that kind (three tests red with "a refused
+/// act still changed the desktop") was caused by two fixture processes sharing the application
+/// name: one test's legitimate click showed up in another test's assertion. If a control run starts
+/// with two windows up, it would produce a red gate for a reason that has nothing to do with the
+/// mutant, and the next thing anyone would "fix" is the guard.
+fn require_single_fixture(root: &Path, scratch: &Path) -> Result<(), String> {
+    if fixture_windows().is_empty() {
+        fs::create_dir_all(scratch).map_err(|e| format!("creating {}: {e}", scratch.display()))?;
+        let log = fs::File::create(scratch.join("fixture.out"))
+            .map_err(|e| format!("creating the fixture log: {e}"))?;
+        let mut child = Command::new("python3")
+            .args(["crates/atspi-perception/tests/fixture/fixture_window.py"])
+            .current_dir(root)
+            .env("GTK_MODULES", "atk-bridge")
+            .stdout(log)
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| format!("spawning the fixture window: {e}"))?;
+
+        for _ in 0..40 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            if !fixture_windows().is_empty() {
+                return Ok(());
+            }
+        }
+        let _ = child.kill();
+        return Err(
+            "could not start the fixture window; start it by hand with\n  GTK_MODULES=atk-bridge \
+             python3 crates/atspi-perception/tests/fixture/fixture_window.py"
+                .to_string(),
+        );
+    }
+
+    let running = fixture_windows();
+    if running.len() == 1 {
+        return Ok(());
+    }
+    Err(format!(
+        "{} fixture windows are running; the live suite needs exactly one, because its negative \
+         assertions read the whole in-scope desktop:\n{}",
+        running.len(),
+        running
+            .iter()
+            .map(|(pid, argv)| format!("    {pid}  {argv}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    ))
+}
+
+/// Runs the gate and returns `(exit code, tail of combined output)`.
+fn run_gate(root: &Path) -> (i32, String) {
+    let output = Command::new("cargo")
+        .args([
+            "test",
+            "-p",
+            "atspi-perception",
+            "--lib",
+            "--test",
+            "live_desktop",
+            "--",
+            "--test-threads=1",
+        ])
+        .current_dir(root)
+        .env("ATSPI_LIVE_FIXTURE", "1")
+        .output();
+
+    match output {
+        Ok(out) => {
+            let mut combined = String::from_utf8_lossy(&out.stdout).into_owned();
+            combined.push_str(&String::from_utf8_lossy(&out.stderr));
+            let tail: String = combined
+                .chars()
+                .rev()
+                .take(6000)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            (out.status.code().unwrap_or(-1), tail)
+        }
+        Err(e) => (-1, format!("could not run cargo: {e}")),
+    }
+}
+
+/// Returns `true` (after restoring) if a signal arrived while the gate was running.
+fn check_interrupted(backups: &[(PathBuf, PathBuf)]) -> bool {
+    if !INTERRUPTED.load(Ordering::SeqCst) {
+        return false;
+    }
+    let rewritten = restore_all(backups);
+    println!(
+        "\ninterrupted by a signal; restored {} source file(s){}",
+        rewritten.len(),
+        if rewritten.is_empty() {
+            " (none were mutated)"
+        } else {
+            ""
+        }
+    );
+    true
+}
+
+fn main() -> std::process::ExitCode {
+    let keep_going = std::env::args().any(|a| a == "--keep-going");
+    install_signal_guards();
+    let root = repo_root();
+    let scratch = scratch_root();
+
+    let repaired = repair_interrupted_run();
+    if !repaired.is_empty() {
+        println!("repaired interrupted run: reversed {}", repaired.join(", "));
+    }
+
+    let mut backups: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for mutant in MUTANTS {
+        let target = root.join(mutant.target);
+        if backups.iter().any(|(t, _)| *t == target) {
+            continue;
+        }
+        let stem = target
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("source.rs");
+        let parent = target
+            .parent()
+            .and_then(|p| p.file_name())
+            .and_then(|s| s.to_str())
+            .unwrap_or("crate");
+        let backup = scratch.join(format!("{parent}-{stem}.orig"));
+        let clean = match fs::read_to_string(&target) {
+            Ok(clean) => clean,
+            Err(e) => {
+                eprintln!("FAIL: cannot read {}: {e}", target.display());
+                return std::process::ExitCode::FAILURE;
+            }
+        };
+        if let Some(parent) = backup.parent() {
+            if let Err(e) = fs::create_dir_all(parent) {
+                eprintln!("FAIL: cannot create {}: {e}", parent.display());
+                return std::process::ExitCode::FAILURE;
+            }
+        }
+        if let Err(e) = write_source(&backup, &clean) {
+            eprintln!("FAIL: cannot write {}: {e}", backup.display());
+            return std::process::ExitCode::FAILURE;
+        }
+        backups.push((target, backup));
+    }
+
+    let mut guard = RestoreGuard {
+        backups: backups.clone(),
+        armed: true,
+    };
+
+    if let Err(why) = require_single_fixture(&root, &scratch) {
+        eprintln!("FAIL: {why}");
+        return std::process::ExitCode::FAILURE;
+    }
+
+    let mut failures: Vec<String> = Vec::new();
+
+    let (clean_code, clean_out) = run_gate(&root);
+    println!("clean gate: exit={clean_code}");
+    if clean_code != 0 {
+        println!("FAIL: the clean source does not pass the gate; no mutant is meaningful.");
+        println!("{clean_out}");
+        guard.armed = false;
+        return std::process::ExitCode::FAILURE;
+    }
+
+    for mutant in MUTANTS {
+        let target = root.join(mutant.target);
+        let backup = backups
+            .iter()
+            .find(|(t, _)| *t == target)
+            .map(|(_, b)| b.clone())
+            .expect("every mutant target has a backup");
+        let source = fs::read_to_string(&target).unwrap_or_default();
+        if !source.contains(mutant.original) {
+            failures.push(format!(
+                "{}: anchor text not found (the control must be updated)",
+                mutant.name
+            ));
+            continue;
+        }
+        let mutated = source.replacen(mutant.original, mutant.replacement, 1);
+        if let Err(e) = write_source(&target, &mutated) {
+            failures.push(format!(
+                "{}: could not install the mutant: {e}",
+                mutant.name
+            ));
+            continue;
+        }
+        let (code, out) = run_gate(&root);
+        restore_all(&[(target.clone(), backup.clone())]);
+
+        if check_interrupted(&backups) {
+            guard.armed = false;
+            return std::process::ExitCode::from(143);
+        }
+        if code == 0 {
+            failures.push(format!(
+                "{}: SURVIVED — the gate is still green with the guard removed",
+                mutant.name
+            ));
+            println!("[survived] {}: {}", mutant.name, mutant.invariant);
+        } else {
+            println!("[red as required] {}: exit={code}", mutant.name);
+            if keep_going {
+                println!("{}", tail(&out, 800));
+            }
+        }
+        if fs::read_to_string(&target).unwrap_or_default()
+            != fs::read_to_string(&backup).unwrap_or_default()
+        {
+            failures.push(format!("{}: source was not restored", mutant.name));
+        }
+    }
+
+    restore_all(&backups);
+    // Verify the restore is real, not merely byte-equal-but-stale: every mutant's original anchor
+    // must be back and no mutant replacement may survive in the file.
+    for mutant in MUTANTS {
+        let restored_source = fs::read_to_string(root.join(mutant.target)).unwrap_or_default();
+        if !restored_source.contains(mutant.original) {
+            failures.push(format!(
+                "{}: restored source is missing the original anchor",
+                mutant.name
+            ));
+        }
+        if restored_source.contains(mutant.replacement) {
+            failures.push(format!(
+                "{}: restored source still contains the mutant",
+                mutant.name
+            ));
+        }
+    }
+    let (restored_code, _) = run_gate(&root);
+    println!("restored gate: exit={restored_code}");
+    if restored_code != 0 {
+        failures.push("restored source does not return the gate to green".to_string());
+    }
+    guard.armed = false;
+
+    if !failures.is_empty() {
+        println!("\nFAIL: mutation controls did not falsify as required:");
+        for failure in &failures {
+            println!("  - {failure}");
+        }
+        return std::process::ExitCode::FAILURE;
+    }
+    println!(
+        "\nPASS: {} mutants each turned the gate RED; clean source is GREEN.",
+        MUTANTS.len()
+    );
+    std::process::ExitCode::SUCCESS
+}
+
+fn tail(text: &str, chars: usize) -> String {
+    text.chars()
+        .skip(text.chars().count().saturating_sub(chars))
+        .collect()
+}

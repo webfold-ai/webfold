@@ -1,9 +1,47 @@
 use anyhow::{anyhow, Context, Result};
-use atspi_perception::{Error as PerceptionError, Perception};
+use atspi_perception::agent::{ActRequest, Action, ActionKind};
+use atspi_perception::{DesktopSession, Error as PerceptionError, Perception};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
 use uinput_action::{Button, Keyboard, Pointer};
+
+/// Whether this process can synthesize HID events at all. Asked once, by *opening* the device
+/// for writing — not by stat-ing it: on this host `/dev/uinput` exists and is `crw-------`
+/// root:root, so its presence says nothing and the open is the only honest answer. The result is
+/// reported verbatim in every observation and decides whether `key`/`scroll` offers are supported
+/// or explicitly unsupported-with-a-reason.
+pub fn uinput_available() -> bool {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/uinput")
+        .is_ok()
+}
+
+/// The application-name fragments a desktop session is allowed to drive. An empty list is a
+/// refusal, never "everything": there is no implicit whole-desktop mode in this adapter.
+fn allowlist_from(args: &Value) -> Result<Vec<String>> {
+    let list = args
+        .get("allowlist")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| {
+            anyhow!("missing allowlist: an array of application-name fragments is required")
+        })?;
+    let allowlist: Vec<String> = list
+        .iter()
+        .filter_map(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    if allowlist.is_empty() {
+        return Err(anyhow!(
+            "allowlist is empty: a session with no permitted application observes nothing, so \
+             there is nothing to act on. Name the applications explicitly."
+        ));
+    }
+    Ok(allowlist)
+}
 
 /// A tool's result on the happy path is arbitrary JSON. A recoverable failure — one an agent
 /// can act on by re-observing and retrying, rather than one that means the server itself is
@@ -13,7 +51,11 @@ use uinput_action::{Button, Keyboard, Pointer};
 /// protocol fault.
 enum ToolOutcome {
     Ok(Value),
-    Error { code: &'static str, message: String, hint: &'static str },
+    Error {
+        code: &'static str,
+        message: String,
+        hint: String,
+    },
 }
 
 impl ToolOutcome {
@@ -22,12 +64,13 @@ impl ToolOutcome {
             PerceptionError::StaleRef { handle } => Ok(ToolOutcome::Error {
                 code: "stale_ref",
                 message: format!("{handle} no longer matches the element it was observed on"),
-                hint: "re-observe via get_ui_tree or find_elements, then retry with the new handle",
+                hint: "re-observe via get_ui_tree or find_elements, then retry with the new handle"
+                    .to_string(),
             }),
             PerceptionError::UnknownRef(handle) => Ok(ToolOutcome::Error {
                 code: "unknown_ref",
                 message: format!("{handle} was never returned by an observation, or has expired"),
-                hint: "call get_ui_tree or find_elements to obtain a valid handle",
+                hint: "call get_ui_tree or find_elements to obtain a valid handle".to_string(),
             }),
             other => Err(other.into()),
         }
@@ -36,8 +79,18 @@ impl ToolOutcome {
 
 pub struct Toolbox {
     perception: Perception,
-    pointer: Mutex<Pointer>,
-    keyboard: Mutex<Keyboard>,
+    /// Opened on first use, not at construction. The five legacy tools were the only reason the
+    /// server had to own a pointer, and making their availability a *startup* requirement meant
+    /// that on any host where `/dev/uinput` is not writable to this uid — which is this host —
+    /// the whole server refused to start and the accessibility-only desktop tools, none of which
+    /// need HID synthesis, could not be served at all. An unavailable mechanism is now reported
+    /// per tool, where an agent can act on it, instead of killing the process.
+    pointer: Mutex<Option<Pointer>>,
+    keyboard: Mutex<Option<Keyboard>>,
+    /// The one desktop session the server currently holds. Created by `observe_desktop`, keyed by
+    /// its own `session_id`; every `act_on_desktop` is checked against it before anything is
+    /// touched. `None` means no observation has happened yet, which is itself an explicit refusal.
+    desktop: Mutex<Option<DesktopSession>>,
 }
 
 impl Toolbox {
@@ -45,12 +98,21 @@ impl Toolbox {
         let perception = Perception::connect()
             .await
             .context("connecting to org.a11y.Bus")?;
-        let pointer = Pointer::open().context("opening uinput pointer device")?;
-        let keyboard = Keyboard::open().context("opening uinput keyboard device")?;
+        let uinput_available = uinput_available();
+        tracing::info!(uinput_available, "at-spi toolbox ready");
+        let (pointer, keyboard): (Option<Pointer>, Option<Keyboard>) = if uinput_available {
+            (
+                Some(Pointer::open().context("opening uinput pointer device")?),
+                Some(Keyboard::open().context("opening uinput keyboard device")?),
+            )
+        } else {
+            (None, None)
+        };
         Ok(Self {
             perception,
             pointer: Mutex::new(pointer),
             keyboard: Mutex::new(keyboard),
+            desktop: Mutex::new(None),
         })
     }
 
@@ -73,14 +135,21 @@ impl Toolbox {
             "expand_element" => self.expand_element(arguments).await?,
             "click_element" => self.click_element(arguments).await?,
             "type_text" => self.type_text(arguments).await?,
+            "observe_desktop" => self.observe_desktop(arguments).await?,
+            "act_on_desktop" => self.act_on_desktop(arguments).await?,
             other => return Err(anyhow!("unknown tool: {other}")),
         };
 
         let (text, is_error) = match outcome {
             ToolOutcome::Ok(v) => (v.to_string(), false),
-            ToolOutcome::Error { code, message, hint } => {
-                (json!({ "error_code": code, "message": message, "hint": hint }).to_string(), true)
-            }
+            ToolOutcome::Error {
+                code,
+                message,
+                hint,
+            } => (
+                json!({ "error_code": code, "message": message, "hint": hint }).to_string(),
+                true,
+            ),
         };
 
         Ok(json!({
@@ -96,14 +165,20 @@ impl Toolbox {
     }
 
     async fn find_elements(&self, args: Value) -> Result<ToolOutcome> {
-        let name = args.get("name").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing name"))?;
+        let name = args
+            .get("name")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing name"))?;
         let role = args.get("role").and_then(|v| v.as_str());
         let nodes = self.perception.find_by_name(name, role).await?;
         Ok(ToolOutcome::Ok(serde_json::to_value(nodes)?))
     }
 
     async fn expand_element(&self, args: Value) -> Result<ToolOutcome> {
-        let handle = args.get("handle").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing handle"))?;
+        let handle = args
+            .get("handle")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing handle"))?;
         let max_depth = args.get("max_depth").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
         match self.perception.expand(handle, max_depth).await {
             Ok(node) => Ok(ToolOutcome::Ok(serde_json::to_value(node)?)),
@@ -112,8 +187,15 @@ impl Toolbox {
     }
 
     async fn click_element(&self, args: Value) -> Result<ToolOutcome> {
-        let handle = args.get("handle").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing handle"))?;
-        let button = match args.get("button").and_then(|v| v.as_str()).unwrap_or("left") {
+        let handle = args
+            .get("handle")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing handle"))?;
+        let button = match args
+            .get("button")
+            .and_then(|v| v.as_str())
+            .unwrap_or("left")
+        {
             "right" => Button::Right,
             "middle" => Button::Middle,
             _ => Button::Left,
@@ -127,21 +209,121 @@ impl Toolbox {
             return Ok(ToolOutcome::Error {
                 code: "no_bounds",
                 message: format!("{handle} has no on-screen bounds (not a Component)"),
-                hint: "this element can't be clicked by coordinate — it may need a different interaction",
+                hint: "this element can't be clicked by coordinate — it may need a different interaction".to_string(),
             });
         };
         let (cx, cy) = bounds.center();
 
         let mut pointer = self.pointer.lock().await;
+        let pointer = pointer.as_mut().ok_or_else(|| {
+            anyhow!("uinput_unavailable: /dev/uinput is not writable by this process")
+        })?;
         pointer.click_at(cx, cy, button)?;
-        Ok(ToolOutcome::Ok(json!({ "clicked": handle, "at": [cx, cy] })))
+        Ok(ToolOutcome::Ok(
+            json!({ "clicked": handle, "at": [cx, cy] }),
+        ))
     }
 
     async fn type_text(&self, args: Value) -> Result<ToolOutcome> {
-        let text = args.get("text").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("missing text"))?;
+        let text = args
+            .get("text")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing text"))?;
         let mut kb = self.keyboard.lock().await;
+        let kb = kb.as_mut().ok_or_else(|| {
+            anyhow!("uinput_unavailable: /dev/uinput is not writable by this process")
+        })?;
         kb.type_text(text)?;
-        Ok(ToolOutcome::Ok(json!({ "typed_chars": text.chars().count() })))
+        Ok(ToolOutcome::Ok(
+            json!({ "typed_chars": text.chars().count() }),
+        ))
+    }
+
+    /// Observe the allowlisted applications and mint a session. Every handle in the response is
+    /// session-scoped and revision-pinned: the same handle presented with an older revision is
+    /// refused by `act_on_desktop` before anything on the desktop is touched.
+    ///
+    /// Called again with the same allowlist it refreshes the existing session (advancing its
+    /// revision and invalidating its handles), which is what an agent means by "look again".
+    /// `new_session: true` starts a distinct session; handles from the previous one are then
+    /// refused as cross-session rather than silently accepted.
+    async fn observe_desktop(&self, args: Value) -> Result<ToolOutcome> {
+        let allowlist = allowlist_from(&args)?;
+        let depth = args.get("depth").and_then(|v| v.as_u64()).unwrap_or(8) as usize;
+        let fresh = args
+            .get("new_session")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let uinput = uinput_available();
+
+        let mut guard = self.desktop.lock().await;
+        let replace = match guard.as_ref() {
+            None => true,
+            Some(existing) => fresh || existing.guard().allowlist() != allowlist.as_slice(),
+        };
+        if replace {
+            let session = DesktopSession::connect(allowlist, depth, uinput)
+                .await
+                .context("opening a desktop session on org.a11y.Bus")?;
+            *guard = Some(session);
+        }
+        let session = guard.as_mut().expect("just installed");
+        let observation = session
+            .observe()
+            .await
+            .map_err(|e| anyhow!("observation failed: {e}"))?;
+        Ok(ToolOutcome::Ok(serde_json::to_value(&observation)?))
+    }
+
+    /// Act on exactly one offered handle. The refusal taxonomy is the desktop session's own — a
+    /// stale revision, a handle from another session, an action kind the handle was never offered,
+    /// an out-of-scope application and an unsupported mechanism each arrive as their own
+    /// `error_code` rather than as one opaque failure.
+    async fn act_on_desktop(&self, args: Value) -> Result<ToolOutcome> {
+        let session_id = args
+            .get("session_id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing session_id"))?;
+        let revision = args
+            .get("revision")
+            .and_then(|v| v.as_u64())
+            .ok_or_else(|| anyhow!("missing revision"))?;
+        let handle = args
+            .get("handle")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("missing handle"))?;
+        let kind = ActionKind::parse(
+            args.get("kind")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| anyhow!("missing kind"))?,
+        )?;
+        let request = ActRequest {
+            session_id: session_id.to_string(),
+            revision,
+            handle: handle.to_string(),
+            action: Action {
+                kind,
+                data: args.get("data").cloned(),
+            },
+        };
+
+        let mut guard = self.desktop.lock().await;
+        let Some(session) = guard.as_mut() else {
+            return Ok(ToolOutcome::Error {
+                code: "no_session",
+                message: "no desktop session exists; call observe_desktop first".to_string(),
+                hint: "act is only defined against an observation this server actually made"
+                    .to_string(),
+            });
+        };
+        match session.act(&request, None).await {
+            Ok(response) => Ok(ToolOutcome::Ok(serde_json::to_value(&response)?)),
+            Err(err) => Ok(ToolOutcome::Error {
+                code: err.code.as_str(),
+                message: err.message,
+                hint: err.hint,
+            }),
+        }
     }
 }
 
@@ -201,6 +383,42 @@ pub fn descriptors() -> Value {
                 "required": ["text"],
                 "properties": { "text": { "type": "string" } }
             }
+        },
+        {
+            "name": "observe_desktop",
+            "description": "Observe the allowlisted desktop applications over AT-SPI2 and return the shared-contract Observation: backend identity, session_id, revision, page identity, flattened text, and one typed ActionOffer per observed element (click/fill/select/key/scroll/expand) with an opaque handle, role, label, value/state, real geometry when the object implements Component, and supported/unsupported_reason. An application that is not on the allowlist is never observed. Handles are session-scoped and revision-pinned: re-observing advances the revision and invalidates the previous handles. Called again with the same allowlist it refreshes the session; new_session=true starts a distinct one.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["allowlist"],
+                "properties": {
+                    "allowlist": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "minItems": 1,
+                        "description": "Application-name fragments (case-insensitive substrings). Required and non-empty: an empty allowlist observes nothing, and there is no implicit whole-desktop mode."
+                    },
+                    "depth": { "type": "integer", "minimum": 1, "default": 8 },
+                    "new_session": { "type": "boolean", "default": false }
+                }
+            }
+        },
+        {
+            "name": "act_on_desktop",
+            "description": "Act on exactly one handle offered by observe_desktop, using only accessibility interfaces (Action, EditableText, Selection, Value) — never synthesized HID events, and never a substitute action. Takes the session_id, the revision of the observation the handle came from, the handle, the chosen kind, and that kind's data. Every check happens before the side effect: wrong session (cross_session), superseded revision (revision_mismatch), a kind the handle was not offered or this host cannot perform (unsupported_action), an application outside the allowlist (out_of_scope), a disabled element (disabled_element). A refusal returns isError with that code and nothing on the desktop changed. On success it returns the effect (interface, index and post-action evidence read back from the bus) plus a fresh observation at a new revision.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["session_id", "revision", "handle", "kind"],
+                "properties": {
+                    "session_id": { "type": "string" },
+                    "revision": { "type": "integer", "minimum": 0 },
+                    "handle": { "type": "string" },
+                    "kind": { "type": "string", "enum": ["click", "fill", "select", "key", "scroll", "expand"] },
+                    "data": {
+                        "type": "object",
+                        "description": "fill: {\"text\": string}; select: {\"child_index\": int} or {\"value\": number} (as offered); scroll: {\"delta_y\": int}; click/key/expand: none."
+                    }
+                }
+            }
         }
     ])
 }
@@ -210,25 +428,85 @@ mod tests {
     use super::*;
 
     #[test]
-    fn descriptors_lists_five_tools_with_required_fields() {
+    fn descriptors_lists_seven_tools_with_required_fields() {
         let v = descriptors();
         let arr = v.as_array().expect("descriptors is array");
-        assert_eq!(arr.len(), 5);
+        assert_eq!(arr.len(), 7);
 
         let mut names: Vec<&str> = arr.iter().map(|t| t["name"].as_str().unwrap()).collect();
         names.sort();
-        assert_eq!(names, ["click_element", "expand_element", "find_elements", "get_ui_tree", "type_text"]);
+        assert_eq!(
+            names,
+            [
+                "act_on_desktop",
+                "click_element",
+                "expand_element",
+                "find_elements",
+                "get_ui_tree",
+                "observe_desktop",
+                "type_text"
+            ]
+        );
 
         for tool in arr {
-            assert!(tool["description"].as_str().is_some(), "missing description");
+            assert!(
+                tool["description"].as_str().is_some(),
+                "missing description"
+            );
             assert_eq!(tool["inputSchema"]["type"], "object");
         }
     }
 
     #[test]
+    fn the_desktop_tools_cannot_be_called_without_an_explicit_allowlist() {
+        let v = descriptors();
+        let arr = v.as_array().unwrap();
+
+        let observe = arr.iter().find(|t| t["name"] == "observe_desktop").unwrap();
+        let req = observe["inputSchema"]["required"].as_array().unwrap();
+        assert!(req.iter().any(|r| r == "allowlist"));
+        assert_eq!(
+            observe["inputSchema"]["properties"]["allowlist"]["minItems"], 1,
+            "an empty allowlist must not be expressible in the schema"
+        );
+
+        let act = arr.iter().find(|t| t["name"] == "act_on_desktop").unwrap();
+        let req = act["inputSchema"]["required"].as_array().unwrap();
+        for field in ["session_id", "revision", "handle", "kind"] {
+            assert!(
+                req.iter().any(|r| r == field),
+                "act_on_desktop must require {field}"
+            );
+        }
+        let kinds = act["inputSchema"]["properties"]["kind"]["enum"]
+            .as_array()
+            .unwrap();
+        let spellings: Vec<&str> = kinds.iter().map(|k| k.as_str().unwrap()).collect();
+        assert_eq!(
+            spellings,
+            ["click", "fill", "select", "key", "scroll", "expand"],
+            "the wire spellings must be exactly the ones ActionKind::parse accepts"
+        );
+    }
+
+    #[test]
+    fn an_empty_or_absent_allowlist_is_refused_rather_than_read_as_everything() {
+        assert!(allowlist_from(&json!({})).is_err());
+        assert!(allowlist_from(&json!({ "allowlist": [] })).is_err());
+        assert!(allowlist_from(&json!({ "allowlist": ["", "  "] })).is_err());
+        let ok = allowlist_from(&json!({ "allowlist": ["fixture_window.py", 7] })).unwrap();
+        assert_eq!(ok, vec!["fixture_window.py".to_string()]);
+    }
+
+    #[test]
     fn click_element_schema_requires_handle() {
         let v = descriptors();
-        let click = v.as_array().unwrap().iter().find(|t| t["name"] == "click_element").unwrap();
+        let click = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "click_element")
+            .unwrap();
         let req = click["inputSchema"]["required"].as_array().unwrap();
         assert!(req.iter().any(|r| r == "handle"));
     }
@@ -236,7 +514,12 @@ mod tests {
     #[test]
     fn expand_element_schema_requires_handle() {
         let v = descriptors();
-        let expand = v.as_array().unwrap().iter().find(|t| t["name"] == "expand_element").unwrap();
+        let expand = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "expand_element")
+            .unwrap();
         let req = expand["inputSchema"]["required"].as_array().unwrap();
         assert!(req.iter().any(|r| r == "handle"));
     }
@@ -244,7 +527,12 @@ mod tests {
     #[test]
     fn get_ui_tree_default_depth_is_a_shallow_skeleton() {
         let v = descriptors();
-        let tree = v.as_array().unwrap().iter().find(|t| t["name"] == "get_ui_tree").unwrap();
+        let tree = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "get_ui_tree")
+            .unwrap();
         assert_eq!(tree["inputSchema"]["properties"]["max_depth"]["default"], 3);
     }
 }

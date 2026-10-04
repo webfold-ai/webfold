@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Dedicated disposable AT-SPI test window for AT-SPI2-cua live tests.
+
+This is the ONLY application the live tests act on. It is deliberately not a
+user application: it exists to be observed and clicked, it holds no user data,
+and it is killed by the test harness at the end of the run.
+
+Widgets chosen to exercise each actuation path the adapter claims:
+  * push button            -> org.a11y.atspi.Action ("click")
+  * entry (with text)      -> org.a11y.atspi.Text / EditableText ("set text")
+  * combo box              -> org.a11y.atspi.Selection / Action ("select")
+  * check button           -> org.a11y.atspi.Action ("toggle")
+  * status label           -> text that changes, so an action's *effect* is
+                              observable in a fresh observation (not inferred
+                              from the model saying DONE)
+
+Run standalone:  python3 tests/fixture/fixture_window.py
+It prints "READY <pid>" on stdout once the window is mapped.
+
+Only one instance may exist at a time, and the script enforces it rather than trusting the
+caller: it takes an exclusive `flock` on `$XDG_RUNTIME_DIR/atspi-cua-fixture.lock` and exits
+immediately if another instance holds it. Two windows sharing this application name are
+indistinguishable on the bus, and every negative assertion the live suite makes ("this refused
+act changed nothing") reads the whole in-scope desktop — so a second window silently makes a
+passing guard look broken. Set ATSPI_FIXTURE_ALLOW_MULTI=1 to override deliberately.
+"""
+import fcntl
+import os
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk  # noqa: E402
+
+LOCK_PATH = os.path.join(
+    os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid()),
+    "atspi-cua-fixture.lock",
+)
+
+
+class SingletonRefusal(RuntimeError):
+    """Another fixture window already holds the lock; starting one more would corrupt the suite."""
+
+
+def acquire_singleton_lock():
+    """Return the held lock fd, or None when multi-instance mode is deliberately enabled.
+
+    Raises `SingletonRefusal` (naming the current holder) rather than returning a value, because
+    "no lock held" and "refused" are different outcomes and a single sentinel conflating them made
+    the documented `ATSPI_FIXTURE_ALLOW_MULTI=1` override exit silently instead of starting.
+    """
+    if os.environ.get("ATSPI_FIXTURE_ALLOW_MULTI") == "1":
+        return None
+    fd = os.open(LOCK_PATH, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.lseek(fd, 0, os.SEEK_SET)
+        holder = os.read(fd, 64).decode("utf-8", "replace").strip()
+        os.close(fd)
+        raise SingletonRefusal(
+            "another fixture window is already running (pid %s); not starting a second one.\n"
+            "Two windows share this application name on the bus, which makes the live suite's\n"
+            "negative assertions read another process's state. Override with "
+            "ATSPI_FIXTURE_ALLOW_MULTI=1 if you really mean it." % (holder or "unknown")
+        )
+    os.ftruncate(fd, 0)
+    os.write(fd, ("%d\n" % os.getpid()).encode())
+    os.fsync(fd)
+    return fd  # held for the lifetime of the process; the kernel drops it if we are killed
+
+
+class FixtureWindow(Gtk.Window):
+    def __init__(self) -> None:
+        super().__init__(title="atspi-cua-fixture")
+        self.set_default_size(420, 240)
+        self.set_border_width(8)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.add(box)
+
+        self.button = Gtk.Button(label="Press Me")
+        self.button.connect("clicked", self._on_button)
+        box.pack_start(self.button, False, False, 0)
+
+        self.entry = Gtk.Entry()
+        self.entry.set_placeholder_text("type here")
+        box.pack_start(self.entry, False, False, 0)
+
+        self.combo = Gtk.ComboBoxText()
+        for item in ("alpha", "beta", "gamma"):
+            self.combo.append_text(item)
+        self.combo.set_active(0)
+        box.pack_start(self.combo, False, False, 0)
+
+        self.check = Gtk.CheckButton(label="Toggle Me")
+        self.check.connect("toggled", self._on_check)
+        box.pack_start(self.check, False, False, 0)
+
+        self.status = Gtk.Label(label="status: idle")
+        box.pack_start(self.status, False, False, 0)
+
+    def _on_button(self, _button: Gtk.Button) -> None:
+        self.status.set_text("status: button pressed")
+
+    def _on_check(self, check: Gtk.CheckButton) -> None:
+        self.status.set_text("status: check %s" % ("on" if check.get_active() else "off"))
+
+
+def main() -> int:
+    if not Gtk.init_check(None)[0]:
+        print("no display", file=sys.stderr)
+        return 2
+
+    try:
+        lock_fd = acquire_singleton_lock()
+    except SingletonRefusal as refusal:
+        print(str(refusal), file=sys.stderr)
+        return 3
+
+    win = FixtureWindow()
+    win.connect("destroy", Gtk.main_quit)
+    win.show_all()
+
+    def announce() -> bool:
+        print("READY %d" % os.getpid(), flush=True)
+        return False
+
+    GLib.idle_add(announce)
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
