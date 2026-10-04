@@ -40,6 +40,37 @@ use serde_json::json;
 
 const ALLOWLIST: &str = "fixture_window.py";
 
+/// Serialises the live tests against each other, in-process and for real.
+///
+/// The suite observes one desktop window and every assertion it makes — including the negative
+/// ones — reads that whole window. So the tests are not independent: one test resizing the window
+/// moves every widget's geometry, and another test that observed a moment earlier is suddenly
+/// holding stale handles for elements that never went anywhere.
+///
+/// `--test-threads=1` papers over this, but a flag on a command line is not a property of the
+/// suite: it is one forgotten argument away from three red tests that look like adapter bugs. Two
+/// `flock` handles on separate open file descriptions conflict even within a single process, so
+/// taking one exclusively here serialises the test threads directly — and the failure appears on
+/// the test that caused it, not on whichever unlucky neighbour happened to be running.
+fn desktop_gate() -> std::fs::File {
+    use std::os::unix::io::AsRawFd;
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/1000".to_string());
+    let path = std::path::PathBuf::from(runtime).join("atspi-cua-live-suite.lock");
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .unwrap_or_else(|e| panic!("cannot open the live-suite lock {}: {e}", path.display()));
+    // SAFETY: a plain blocking `flock` on a valid, open fd. The lock is released by the kernel
+    // when the returned File is dropped, including on panic, so a failing test cannot wedge the
+    // suite for the next run.
+    let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
+    assert_eq!(rc, 0, "could not take the live-suite lock");
+    file
+}
+
 fn live_enabled() -> bool {
     std::env::var("ATSPI_LIVE_FIXTURE").is_ok_and(|v| v == "1")
 }
@@ -199,6 +230,7 @@ async fn world_with_uinput() -> Option<(DesktopSession, Observation)> {
 
 #[tokio::test]
 async fn click_is_observed_as_an_offer_and_its_effect_is_read_back() {
+    let _gate = desktop_gate();
     let Some((mut session, observation)) = world().await else {
         return;
     };
@@ -244,6 +276,7 @@ async fn click_is_observed_as_an_offer_and_its_effect_is_read_back() {
 
 #[tokio::test]
 async fn fill_sets_editable_text_through_at_spi() {
+    let _gate = desktop_gate();
     let Some((mut session, observation)) = world().await else {
         return;
     };
@@ -270,6 +303,7 @@ async fn fill_sets_editable_text_through_at_spi() {
 
 #[tokio::test]
 async fn select_changes_the_combo_box_selection() {
+    let _gate = desktop_gate();
     let Some((mut session, observation)) = world().await else {
         return;
     };
@@ -306,6 +340,7 @@ async fn select_changes_the_combo_box_selection() {
 
 #[tokio::test]
 async fn acting_on_a_superseded_observation_is_refused_with_no_effect() {
+    let _gate = desktop_gate();
     let Some((mut session, observation)) = world().await else {
         return;
     };
@@ -337,6 +372,7 @@ async fn acting_on_a_superseded_observation_is_refused_with_no_effect() {
 
 #[tokio::test]
 async fn an_unknown_handle_is_refused_before_anything_is_touched() {
+    let _gate = desktop_gate();
     let Some((mut session, observation)) = world().await else {
         return;
     };
@@ -358,6 +394,7 @@ async fn an_unknown_handle_is_refused_before_anything_is_touched() {
 
 #[tokio::test]
 async fn an_action_kind_the_handle_was_never_offered_is_refused() {
+    let _gate = desktop_gate();
     let Some((mut session, observation)) = world().await else {
         return;
     };
@@ -380,6 +417,7 @@ async fn an_action_kind_the_handle_was_never_offered_is_refused() {
 
 #[tokio::test]
 async fn an_unsupported_action_fails_closed_rather_than_substituting_another_one() {
+    let _gate = desktop_gate();
     let Some((mut session, observation)) = world().await else {
         return;
     };
@@ -476,6 +514,7 @@ impl atspi_perception::UinputActuator for RecordingActuator {
 #[tokio::test]
 async fn an_action_needing_synthesized_input_is_carried_out_by_the_actuator_and_never_substituted()
 {
+    let _gate = desktop_gate();
     let Some((mut session, _)) = world_with_uinput().await else {
         return;
     };
@@ -530,6 +569,7 @@ async fn an_action_needing_synthesized_input_is_carried_out_by_the_actuator_and_
 
 #[tokio::test]
 async fn a_disabled_element_is_refused_by_name_rather_than_by_accident() {
+    let _gate = desktop_gate();
     let Some((mut session, observation)) = world().await else {
         return;
     };
@@ -585,7 +625,85 @@ async fn a_disabled_element_is_refused_by_name_rather_than_by_accident() {
 }
 
 #[tokio::test]
+async fn a_handle_whose_element_drifted_is_refused_rather_than_reused() {
+    let _gate = desktop_gate();
+    let Some((mut session, observation)) = world().await else {
+        return;
+    };
+    // Prefix, not equality: the fixture keeps its rename counter for the life of the process, and
+    // the mutation control reuses a running fixture rather than restarting it. Matching exactly
+    // would make this test pass once and then fail forever — a test whose result depends on how
+    // many times it ran before is not a test.
+    let offer = observation
+        .actions
+        .iter()
+        .find(|a| a.kind == ActionKind::Click && a.label.starts_with("Rename Me"))
+        .expect("the self-renaming button is offered");
+
+    let (handle, revision) = (offer.handle.clone(), observation.revision);
+
+    // Ask the fixture — the only other actor on this allowlist — to change this button's accessible
+    // name, which is one of the three fields (role, name, geometry) its handle recorded. We deliberately do NOT observe afterwards: observing would record the drift
+    // as the new normal, and this is the state the guard exists for, a caller holding a handle and
+    // a revision that were both current a moment ago and no longer describe the element they name.
+    //
+    // The trigger cannot be our own click, by the way: `act` re-observes on its way out, so a
+    // change the adapter itself caused is absorbed into the new observation and the very next act
+    // is consistent again. That is not a subtlety — it is the reason a first attempt at this test
+    // passed with the identity check deleted, and the mutation control is what caught it.
+    std::fs::write(rename_trigger_path(), b"").expect("ask the fixture to rename its button");
+    // The fixture polls the sentinel at 50 ms and renames on the main loop; 750 ms is a wide
+    // margin, and the assertion below is what fails if the rename had not landed.
+    tokio::time::sleep(Duration::from_millis(750)).await;
+
+    let err = session
+        .act(
+            &act_request(
+                &observation.session_id,
+                revision,
+                &handle,
+                ActionKind::Click,
+                None,
+            ),
+            None,
+        )
+        .await
+        .expect_err("a handle whose element changed underneath it must be refused");
+
+    // Stale handle, not stale revision: the revision the caller holds is still the session's
+    // current one, because nothing has been observed since. The element is what moved on. Those
+    // are different facts and the agent's next move differs — re-observe and pick again, rather
+    // than assume its view is simply old.
+    assert_eq!(
+        err.code,
+        ActErrorCode::StaleHandle,
+        "an element that drifted must be reported stale, not acted on: {err}"
+    );
+
+    // And the element itself is fine — re-observe and it is found again. The refusal is about the
+    // handle that named the old state, not about the element having gone anywhere, which is the
+    // difference between "pick again" and "give up on this one".
+    let refreshed = session.observe().await.expect("observe");
+    assert!(
+        refreshed
+            .actions
+            .iter()
+            .any(|a| a.kind == ActionKind::Click && a.label.starts_with("Rename Me")),
+        "the element is still there; only the handle naming the old state is stale"
+    );
+}
+
+/// Where the fixture watches for a request to rename itself. Mirrors the fixture's own
+/// `RENAME_TRIGGER`; written as a literal rather than read from the environment so a test cannot
+/// quietly end up watching a path nobody writes to.
+fn rename_trigger_path() -> std::path::PathBuf {
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/1000".to_string());
+    std::path::PathBuf::from(runtime).join("atspi-cua-fixture-rename.request")
+}
+
+#[tokio::test]
 async fn a_handle_from_another_session_is_refused() {
+    let _gate = desktop_gate();
     let Some((mut session, observation)) = world().await else {
         return;
     };
@@ -610,6 +728,7 @@ async fn a_handle_from_another_session_is_refused() {
 
 #[tokio::test]
 async fn observation_reports_backend_and_page_identity_and_stays_in_scope() {
+    let _gate = desktop_gate();
     let Some((_session, observation)) = world().await else {
         return;
     };

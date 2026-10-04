@@ -234,6 +234,23 @@ const MUTANTS: &[Mutant] = &[
         let session = guard.as_mut().expect(\"MUTANT: no refusal left\");",
     },
     Mutant {
+        name: "live_reidentification_removed",
+        target: "crates/atspi-perception/src/tree.rs",
+        package: "atspi-perception",
+        invariant: "an element whose role/name/geometry drifted since observation must be refused, not reused",
+        original: "\
+        let fields = self.fields_of(&proxy).await?;
+        if fields.identity() != entry.identity {
+            return Err(Error::StaleRef {
+                handle: handle.to_string(),
+            });
+        }
+        Ok(fields)",
+        replacement: "\
+        let fields = self.fields_of(&proxy).await?;
+        Ok(fields)",
+    },
+    Mutant {
         name: "disabled_guard_removed",
         target: "crates/atspi-perception/src/session.rs",
         package: "atspi-perception",

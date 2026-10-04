@@ -12,6 +12,8 @@ Widgets chosen to exercise each actuation path the adapter claims:
   * check button           -> org.a11y.atspi.Action ("toggle")
   * disabled button        -> present, insensitive, still implements Action; the adapter must
                               refuse it as `disabled_element` rather than act on it
+  * self-renaming button   -> renames itself on request from the test, so a handle can be
+                              caught pointing at an element that drifted underneath it
   * status label           -> text that changes, so an action's *effect* is
                               observable in a fresh observation (not inferred
                               from the model saying DONE)
@@ -29,6 +31,8 @@ passing guard look broken. Set ATSPI_FIXTURE_ALLOW_MULTI=1 to override deliberat
 import fcntl
 import os
 import sys
+import threading
+import time
 
 import gi
 
@@ -39,6 +43,8 @@ LOCK_PATH = os.path.join(
     os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid()),
     "atspi-cua-fixture.lock",
 )
+# The test drops this file to make the fixture change its own accessibility tree.
+RENAME_TRIGGER = os.path.join(os.path.dirname(LOCK_PATH), "atspi-cua-fixture-rename.request")
 
 
 class SingletonRefusal(RuntimeError):
@@ -109,6 +115,28 @@ class FixtureWindow(Gtk.Window):
         self.disabled.set_sensitive(False)
         box.pack_start(self.disabled, False, False, 0)
 
+        # A button that renames *itself*, on a timer, one second after it is clicked. The adapter
+        # re-identifies an element by role/name/geometry immediately before acting, so a handle
+        # whose element has drifted underneath it must be refused rather than used. There is no way
+        # to arrange that drift from the test without a timer here: an act re-observes on its way
+        # out, so any change the adapter itself caused is invisible to the next check. The delay is
+        # what puts the change strictly between one observation and the next act.
+        self.renamable = Gtk.Button(label="Rename Me")
+        box.pack_start(self.renamable, False, False, 0)
+        self._rename_count = 0
+
+        # The fixture renames that button when — and only when — the test asks it to, by dropping a
+        # sentinel file that a background thread watches for.
+        #
+        # A click would have been the obvious trigger and it does not work: `act` re-observes on
+        # its way out, so a change the adapter itself caused is absorbed into the new observation
+        # and the very next act is perfectly consistent again. The guard under test — comparing an
+        # element's live role/name/geometry against what the handle recorded — can only be
+        # exercised when something *else* moves the element between one observation and one act.
+        # The sentinel gives the test exactly that, and only the test can set it, so no other test
+        # can be moved out from under itself by it.
+        threading.Thread(target=self._watch_rename_requests, daemon=True).start()
+
         self.status = Gtk.Label(label="status: idle")
         box.pack_start(self.status, False, False, 0)
 
@@ -117,6 +145,23 @@ class FixtureWindow(Gtk.Window):
 
     def _on_check(self, check: Gtk.CheckButton) -> None:
         self.status.set_text("status: check %s" % ("on" if check.get_active() else "off"))
+
+    def _on_rename(self, *_args) -> None:
+        """Change this button's accessible name, which is part of its recorded identity."""
+        self._rename_count += 1
+        self.renamable.set_label("Rename Me (%d)" % self._rename_count)
+        self.status.set_text("status: renamed")
+
+    def _watch_rename_requests(self) -> None:
+        """Rename the self-renaming button whenever the test drops the sentinel file."""
+        while True:
+            if os.path.exists(RENAME_TRIGGER):
+                try:
+                    os.remove(RENAME_TRIGGER)
+                    GLib.idle_add(self._on_rename, None)
+                except OSError:
+                    pass
+            time.sleep(0.05)
 
 
 def main() -> int:
