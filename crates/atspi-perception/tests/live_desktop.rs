@@ -170,6 +170,33 @@ fn act_request(
     }
 }
 
+/// `world()`, for a session that believes an HID actuator is available.
+///
+/// Separate from [`world`] because `uinput_available` is a property the session is *constructed*
+/// with, not something it discovers: it decides whether `key`/`scroll` are offered as supported or
+/// explicitly unsupported, so a test that wants the supported path has to ask for it.
+async fn world_with_uinput() -> Option<(DesktopSession, Observation)> {
+    if !live_enabled() {
+        eprintln!("SKIPPED: set ATSPI_LIVE_FIXTURE=1 to run the live desktop suite");
+        return None;
+    }
+    let mut session = DesktopSession::connect(vec![ALLOWLIST.to_string()], 8, true)
+        .await
+        .expect("connect to org.a11y.Bus");
+    let mut in_scope: Vec<atspi_perception::ApplicationIdentity> = Vec::new();
+    for _ in 0..20 {
+        let observation = session.observe().await.expect("observe");
+        in_scope = observation.page.applications;
+        if in_scope.len() == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    assert_eq!(in_scope.len(), 1, "{}", collision_message(&in_scope));
+    let observation = session.observe().await.expect("observe");
+    Some((session, observation))
+}
+
 #[tokio::test]
 async fn click_is_observed_as_an_offer_and_its_effect_is_read_back() {
     let Some((mut session, observation)) = world().await else {
@@ -397,6 +424,107 @@ async fn an_unsupported_action_fails_closed_rather_than_substituting_another_one
     assert_eq!(
         after.text, before.text,
         "a refused act still changed the desktop"
+    );
+}
+
+/// A stand-in for a real `/dev/uinput` actuator.
+///
+/// `UinputActuator` is a trait precisely so this crate never holds a pointer of its own and can
+/// still be exercised on a host where HID synthesis is impossible. This one records what it was
+/// asked to do and claims a mechanism name that no accessibility interface could produce, so a
+/// test can tell "the actuator did it" apart from "something else did something" without needing
+/// the device.
+struct RecordingActuator {
+    calls: std::sync::Mutex<Vec<(ActionKind, Option<serde_json::Value>)>>,
+}
+
+impl RecordingActuator {
+    fn new() -> Self {
+        Self {
+            calls: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    fn calls(&self) -> Vec<(ActionKind, Option<serde_json::Value>)> {
+        self.calls.lock().expect("actuator lock").clone()
+    }
+}
+
+impl atspi_perception::UinputActuator for RecordingActuator {
+    fn act(
+        &mut self,
+        kind: ActionKind,
+        data: Option<&serde_json::Value>,
+    ) -> Result<String, String> {
+        self.calls
+            .lock()
+            .expect("actuator lock")
+            .push((kind, data.cloned()));
+        Ok("fake-uinput#synthesize".to_string())
+    }
+}
+
+/// The one thing this must never do: answer a `key` or `scroll` with a different act.
+///
+/// There is an accessibility interface for click, fill and select, and none for synthesized
+/// keystrokes or wheel events. So the tempting failure — and the one a "helpful" adapter is most
+/// likely to ship — is to answer an unsatisfiable request by clicking the element's centre. That
+/// is a *different act*: it submits a form the caller never asked to submit, and the agent reads
+/// the resulting state change as its own effect. The refusal path is covered elsewhere; this
+/// covers the branch where an actuator is present, where nothing stops the substitution from
+/// happening.
+#[tokio::test]
+async fn an_action_needing_synthesized_input_is_carried_out_by_the_actuator_and_never_substituted()
+{
+    let Some((mut session, _)) = world_with_uinput().await else {
+        return;
+    };
+    let observation = session.observe().await.expect("observe");
+
+    // With an actuator present, a focusable element's Key offer is genuinely supported.
+    let key_offer = observation
+        .actions
+        .iter()
+        .find(|a| a.kind == ActionKind::Key && a.supported)
+        .expect("a supported Key offer when an actuator is available");
+    let before = observation.text.clone();
+
+    let mut actuator = RecordingActuator::new();
+    let response = session
+        .act(
+            &act_request(
+                &observation.session_id,
+                observation.revision,
+                &key_offer.handle,
+                ActionKind::Key,
+                None,
+            ),
+            Some(&mut actuator),
+        )
+        .await
+        .expect("the actuator is present, so the act must be carried out rather than refused");
+
+    // The mechanism names the actuator. An accessibility interface could not produce this string,
+    // so this single assertion is what distinguishes "the actuator did the requested thing" from
+    // "something else did something else instead".
+    assert_eq!(
+        response.effect.mechanism, "fake-uinput#synthesize",
+        "a key must be carried out by the HID actuator, not by an accessibility interface"
+    );
+    assert_eq!(response.effect.kind, ActionKind::Key);
+    assert_eq!(
+        actuator.calls(),
+        vec![(ActionKind::Key, None)],
+        "the actuator must be asked for exactly the action that was chosen"
+    );
+
+    // And nothing on the desktop moved: a synthesized keystroke at this layer has no observable
+    // widget state to change, which is precisely why substituting a click here would have been so
+    // easy to get away with.
+    let after = session.observe().await.expect("observe");
+    assert_eq!(
+        after.text, before,
+        "the requested action must be the only thing that happened"
     );
 }
 

@@ -234,6 +234,39 @@ const MUTANTS: &[Mutant] = &[
         let session = guard.as_mut().expect(\"MUTANT: no refusal left\");",
     },
     Mutant {
+        name: "key_substituted_with_a_click",
+        target: "crates/atspi-perception/src/actuate.rs",
+        package: "atspi-perception",
+        invariant: "an action needing synthesized HID input must be handed to the actuator, never answered by a different accessibility action",
+        original: "\
+            let _ = uinput_available;
+            let _ = &proxy;
+            Ok(Actuation::NeedsUinput {
+                kind,
+                data: data.cloned(),
+            })",
+        replacement: "\
+            let _ = uinput_available;
+            let _ = &proxy;
+            let action = perception.action_of(node).await.ok_or_else(|| {
+                ActError::actuation_failed(
+                    \"key\",
+                    \"element does not implement org.a11y.atspi.Action\",
+                )
+            })?;
+            let accepted = action.do_action(0).await.map_err(|e| {
+                ActError::actuation_failed(\"key\", format!(\"do_action(0) failed: {e}\"))
+            })?;
+            let _ = accepted;
+            Ok(Actuation::Done(Performed {
+                mechanism:
+                    \"org.a11y.atspi.Action#do_action(0) [MUTANT: a click answered a key]\"
+                        .to_string(),
+                accepted: true,
+                detail: json!({ \"substituted\": true }),
+            }))",
+    },
+    Mutant {
         name: "session_scope_replacement_removed",
         target: "crates/mcp-server/src/tools.rs",
         package: "mcp-server",
