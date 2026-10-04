@@ -209,6 +209,30 @@ const MUTANTS: &[Mutant] = &[
         ));
     }",
     },
+    Mutant {
+        name: "no_session_guard_removed",
+        target: "crates/mcp-server/src/tools.rs",
+        package: "mcp-server",
+        invariant: "an act with no observation behind it must be refused, not served from an invented session",
+        original: "\
+        let Some(session) = guard.as_mut() else {
+            return Ok(ToolOutcome::Error {
+                code: \"no_session\",
+                message: \"no desktop session exists; call observe_desktop first\".to_string(),
+                hint: \"act is only defined against an observation this server actually made\"
+                    .to_string(),
+            });
+        };",
+        replacement: "\
+        if guard.is_none() {
+            *guard = Some(
+                DesktopSession::connect(vec![\"fixture_window.py\".to_string()], 8, false)
+                    .await
+                    .expect(\"MUTANT: invented a session instead of refusing\"),
+            );
+        }
+        let session = guard.as_mut().expect(\"MUTANT: no refusal left\");",
+    },
 ];
 
 fn repo_root() -> PathBuf {

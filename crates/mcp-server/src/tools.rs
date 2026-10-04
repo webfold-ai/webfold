@@ -535,4 +535,152 @@ mod tests {
             .unwrap();
         assert_eq!(tree["inputSchema"]["properties"]["max_depth"]["default"], 3);
     }
+
+    // ---- Live MCP layer --------------------------------------------------------------
+    //
+    // These drive the real `tools/call` entry point against the real accessibility bus, not the
+    // internal methods, because the guard that matters to an MCP client is the one on the path it
+    // actually takes. Without them the `no_session` refusal had no test at all and therefore no
+    // mutation control: `atspi-controls` could remove it and nothing would notice.
+    //
+    // They skip unless ATSPI_LIVE_FIXTURE=1, and they need the one fixture window, exactly like
+    // `atspi-perception`'s live suite.
+    mod live {
+        use super::*;
+
+        /// The one application this module is allowed to observe or act on. Hard-coded rather than
+        /// configurable: an MCP test that could be pointed at another window is an MCP test that
+        /// can be pointed at someone's mail.
+        const FIXTURE: &str = "fixture_window.py";
+
+        fn live() -> bool {
+            std::env::var("ATSPI_LIVE_FIXTURE").is_ok_and(|v| v == "1")
+        }
+
+        /// Calls a tool through the MCP entry point and returns `(isError, parsed content)`.
+        async fn tool(toolbox: &Toolbox, name: &str, arguments: Value) -> (bool, Value) {
+            let response = toolbox
+                .call(json!({ "name": name, "arguments": arguments }))
+                .await
+                .expect("tools/call");
+            let is_error = response["isError"].as_bool().expect("isError is a bool");
+            let text = response["content"][0]["text"]
+                .as_str()
+                .expect("text content");
+            let parsed = serde_json::from_str(text).unwrap_or_else(|_| json!({ "raw": text }));
+            (is_error, parsed)
+        }
+
+        #[tokio::test]
+        async fn an_act_before_any_observation_is_refused_rather_than_guessed_at() {
+            if !live() {
+                eprintln!("SKIPPED: set ATSPI_LIVE_FIXTURE=1 to run the live MCP tests");
+                return;
+            }
+            let toolbox = Toolbox::new().await.expect("connect to org.a11y.Bus");
+            // No observe_desktop has happened: there is no session, no revision and no offer to
+            // act against. Inventing one would be exactly the "act on whatever is focused" mode this
+            // adapter does not have.
+            let (is_error, body) = tool(
+                &toolbox,
+                "act_on_desktop",
+                json!({ "session_id": "whatever", "revision": 0, "handle": "e0", "kind": "click" }),
+            )
+            .await;
+            assert!(is_error, "an act with no session must not succeed: {body}");
+            assert_eq!(body["error_code"], "no_session");
+        }
+
+        #[tokio::test]
+        async fn a_superseded_revision_is_refused_through_the_mcp_layer_with_no_effect() {
+            if !live() {
+                return;
+            }
+            let toolbox = Toolbox::new().await.expect("connect to org.a11y.Bus");
+            let (is_error, observation) = tool(
+                &toolbox,
+                "observe_desktop",
+                json!({ "allowlist": [FIXTURE], "depth": 8 }),
+            )
+            .await;
+            assert!(!is_error, "observe_desktop failed: {observation}");
+            let session_id = observation["session_id"]
+                .as_str()
+                .expect("session_id")
+                .to_string();
+            let revision = observation["revision"].as_u64().expect("revision");
+            let handle = observation["actions"]
+                .as_array()
+                .expect("actions")
+                .iter()
+                .find(|a| a["supported"] == json!(true) && a["kind"] == "click")
+                .and_then(|a| a["handle"].as_str())
+                .expect("a supported click offer")
+                .to_string();
+
+            let request = json!({
+                "session_id": session_id, "revision": revision, "handle": handle, "kind": "click"
+            });
+            let (ok, acted) = tool(&toolbox, "act_on_desktop", request.clone()).await;
+            assert!(!ok, "the legitimate act should succeed: {acted}");
+
+            // Re-observe advances the revision, so the first act's revision is now superseded.
+            let (_, refreshed) = tool(
+                &toolbox,
+                "observe_desktop",
+                json!({ "allowlist": [FIXTURE], "depth": 8 }),
+            )
+            .await;
+            let before = refreshed["text"].as_str().unwrap_or_default().to_string();
+
+            let (is_error, body) = tool(&toolbox, "act_on_desktop", request).await;
+            assert!(is_error, "a superseded act must not succeed: {body}");
+            assert_eq!(body["error_code"], "revision_mismatch");
+
+            let (_, after) = tool(
+                &toolbox,
+                "observe_desktop",
+                json!({ "allowlist": [FIXTURE], "depth": 8 }),
+            )
+            .await;
+            assert_eq!(
+                after["text"].as_str().unwrap_or_default(),
+                before,
+                "a refused act still changed the desktop"
+            );
+        }
+
+        #[tokio::test]
+        async fn observe_desktop_reports_backend_identity_and_stays_inside_the_allowlist() {
+            if !live() {
+                return;
+            }
+            let toolbox = Toolbox::new().await.expect("connect to org.a11y.Bus");
+            let (is_error, observation) = tool(
+                &toolbox,
+                "observe_desktop",
+                json!({ "allowlist": [FIXTURE], "depth": 8 }),
+            )
+            .await;
+            assert!(!is_error, "observe_desktop failed: {observation}");
+            assert_eq!(observation["backend"]["identity"], "atspi2-cua");
+            assert_eq!(observation["backend"]["protocol"], "at-spi2");
+            assert_eq!(observation["page"]["kind"], "desktop-root");
+            assert!(
+                observation["backend"]["uinput_available"].is_boolean(),
+                "uinput availability must be reported, not omitted"
+            );
+            let apps = observation["page"]["applications"]
+                .as_array()
+                .expect("applications");
+            assert!(!apps.is_empty(), "the fixture window should be in scope");
+            for app in apps {
+                let name = app["name"].as_str().unwrap_or_default();
+                assert!(
+                    name.contains(FIXTURE),
+                    "an out-of-allowlist application leaked in: {name}"
+                );
+            }
+        }
+    }
 }
