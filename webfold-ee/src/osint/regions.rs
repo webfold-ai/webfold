@@ -11,7 +11,7 @@
 //! That corpus is not reproducible here and this table does not pretend to be it.
 //! What is in it is a hand-checked subset: [`REGIONS`] below, and nothing else.
 //! [`region_coverage`] reports the size of that subset, and the face reports a
-//! calling code with no entry as [webfold::osint::phone::RegionSupport::Unencoded`]
+//! calling code with no entry as [`webfold::osint::phone::RegionSupport::Unencoded`]
 //! rather than guessing a length range. A wrong "this is a valid German number"
 //! is worse than an honest "no plan on file for +49's sub-range".
 //!
