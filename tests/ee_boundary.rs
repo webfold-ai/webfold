@@ -134,3 +134,72 @@ fn the_capabilities_that_stay_are_still_declared() {
         "cdp/headless left the core. Ordinary browser acquisition is needed by everything."
     );
 }
+
+/// Every capability that needs authority — raw sockets, the Landlock
+/// sandbox, tor — must be reachable ONLY through the feature that names it.
+/// The boundary test above proves the OSINT face stayed out; this proves the
+/// capabilities that stayed in did not quietly become default.
+#[test]
+fn every_privileged_capability_is_reachable_only_through_its_feature() {
+    let lib = lib_rs();
+    for (gate, decl) in [
+        ("#[cfg(feature = \"sandbox\")]", "pub mod sandbox;"),
+        ("#[cfg(feature = \"scan\")]", "pub mod scan;"),
+    ] {
+        let pair = format!("{gate}\n{decl}");
+        assert!(
+            lib.contains(&pair),
+            "`{decl}` is not declared directly behind `{gate}`. An ungated module \
+             declaration makes the capability reachable from a default build."
+        );
+    }
+
+    // The raw socket path is the one that needs CAP_NET_RAW. It must sit
+    // behind `scan-raw`, never behind `scan` alone and never ungated.
+    let scan = std::fs::read_to_string(repo_root().join("src/scan/mod.rs"))
+        .expect("src/scan/mod.rs is readable");
+    assert!(
+        scan.contains("#[cfg(all(feature = \"scan-raw\", unix))]"),
+        "the raw socket path lost its scan-raw gate."
+    );
+    assert!(
+        !scan.contains("#[cfg(feature = \"scan-raw\")]"),
+        "the raw socket path was widened to a bare `cfg(feature = \"scan-raw\")`; it is \
+         unix-only (raw sockets are) and the narrowing is deliberate."
+    );
+
+    // Nothing privileged may ride in on the default feature list.
+    let m = manifest();
+    let default_line = m
+        .lines()
+        .find(|l| l.trim_start().starts_with("default = ["))
+        .expect("Cargo.toml declares a default feature list");
+    for privileged in ["sandbox", "scan", "scan-raw", "tor", "ee"] {
+        assert!(
+            !default_line.contains(&format!("\"{privileged}\"")),
+            "`{privileged}` joined the default feature list. A default build must not \
+             compile a privileged capability in."
+        );
+    }
+}
+
+/// The compile-side half of the same claim: this test binary is built with the
+/// repository's default features, so if any privileged gate were ever added to
+/// them these cfgs would be true and the assertion would fail at compile-of-truth
+/// rather than only by reading a manifest.
+#[test]
+fn a_default_build_compiles_no_privileged_capability() {
+    assert!(
+        !cfg!(feature = "sandbox"),
+        "the sandbox is compiled into this default-feature test binary."
+    );
+    assert!(
+        !cfg!(feature = "scan") && !cfg!(feature = "scan-raw"),
+        "the scanner or its raw socket path is compiled into this default-feature \
+         test binary."
+    );
+    assert!(
+        cfg!(feature = "native"),
+        "default features do not include native"
+    );
+}
