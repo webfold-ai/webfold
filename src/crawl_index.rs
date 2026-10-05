@@ -1,8 +1,10 @@
 //! webfold crawl index — a local web graph built on webfold's own browser.
 //!
 //! The web is a primitive: nodes are pages, edges are links (HashTrinity's 4th face).
-//! The crawl indexes the graph once; search is an O(1) keyword index lookup
-//! over the index, never a cold upstream re-scan.
+//! The crawl indexes the graph once, so a query never re-fetches upstream. Each page's
+//! term frequencies are read with an O(1) `hashtrinity::Table` lookup, but [`CrawlIndex::search`]
+//! itself is a linear sweep over every indexed page, not an inverted index. This is a prototype
+//! per-crawl keyword scan; it is not a query engine and it does not claim to be one.
 
 use crate::fetch::{FetchBackend, FetchOptions};
 use crate::sitemap;
@@ -247,8 +249,10 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
             if matches == 0 {
                 continue;
             }
-            // Relevance score = boundary matches over total terms.
-            // Add a small prior so very short pages don't dominate.
+            // Relevance score = query-term matches over log(1 + total terms). There is no
+            // inverse document frequency, no term saturation and no length normalisation beyond
+            // the log, so a term that appears in every page scores as highly as a rare one. This
+            // is a ranking for one crawl of a few pages, not a scored full-text index.
             let b = matches as f64;
             let u = (page.total_terms as f64).max(1.0);
             let score = b / u.ln_1p();

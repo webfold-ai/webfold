@@ -1,6 +1,6 @@
 # Performance: `document::convert` and the streaming fold
 
-The benchmarks in [`webfold-bench/bench/STRUCTURED-CONVERSION.md`](../../webfold-bench/bench/STRUCTURED-CONVERSION.md)
+The benchmarks in [`webfold-bench/bench/STRUCTURED-CONVERSION.md`](https://github.com/webfold-ai/webfold-bench/blob/main/bench/STRUCTURED-CONVERSION.md)
 record what the numbers are. This document records **why** — the
 per-call cost structure, the dominant compute sinks, the bottlenecks, and
 the unrealised wins available without changing the call surface.
@@ -331,7 +331,7 @@ gdb -batch \
 ```
 
 The Track E bench numbers this analysis is built on are in
-[`webfold-bench/bench/STRUCTURED-CONVERSION.md`](../../webfold-bench/bench/STRUCTURED-CONVERSION.md) Tracks E and F.
+[`webfold-bench/bench/STRUCTURED-CONVERSION.md`](https://github.com/webfold-ai/webfold-bench/blob/main/bench/STRUCTURED-CONVERSION.md) Tracks E and F.
 
 ## Open question: what about Tier 4 (bounded LRU)?
 

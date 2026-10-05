@@ -84,12 +84,12 @@ For formal proofs, see the **[Aeneas / Lean 4 Verification Suite](proof/)**.
 ## Benchmarks
 
 Benchmarks and their raw results live outside this repo: web acquisition and competitive runs in
-[`webfold-bench`](https://github.com/Ptyktos/webfold-bench) (the `benchmarks/competitive/` tree that
+[`webfold-bench`](https://github.com/webfold-ai/webfold-bench) (the `bench/competitive/` tree that
 used to live here moved there), conversion quality in
 [`superdocuments-bench`](https://github.com/Ptyktos/superdocuments-bench). For a current,
 fixture-level comparison of structured HTML conversion and a capability inventory, see
 [Structured conversion](docs/STRUCTURED-CONVERSION.md) and the
-[benchmark write-up](https://github.com/Ptyktos/webfold-bench/blob/main/bench/STRUCTURED-CONVERSION.md):
+[benchmark write-up](https://github.com/webfold-ai/webfold-bench/blob/main/bench/STRUCTURED-CONVERSION.md):
 on Firecrawl's 54 `html-extractor` fixtures, conversion is about 5× faster hot (14.0 µs vs
 70.5 µs median) with a quality deficit (0.955 vs 1.000; the remaining leaks are class-named ad
 banners).
@@ -214,7 +214,7 @@ Webfold is one repo in a small set. Each kind of content has exactly one home.
 
 **Evidence (benchmarks, evals, chaos).** [`ptyktos-evals`](https://github.com/Ptyktos/ptyktos-evals) is the index: its `registry.toml` maps every stack layer to the bench that covers it, the command, the baseline and the pass/fail thresholds. Each bench repo keeps its raw results next to its harness:
 
-- [`webfold-bench`](https://github.com/Ptyktos/webfold-bench) — web acquisition: competitive runs (Firecrawl, Crawl4AI, OpenSERP, Steel, Maxun), SERP, chaos/load, capacity; also the published conversion write-up (`bench/STRUCTURED-CONVERSION.md`, Tracks A–F)
+- [`webfold-bench`](https://github.com/webfold-ai/webfold-bench) — web acquisition: competitive runs (Firecrawl, Crawl4AI, OpenSERP, Steel, Maxun), SERP, chaos/load, capacity; also the published conversion write-up (`bench/STRUCTURED-CONVERSION.md`, Tracks A–F)
 - [`superdocuments-bench`](https://github.com/Ptyktos/superdocuments-bench) — conversion and OCR quality/latency (new conversion benchmarks go here)
 - [`spbench`](https://github.com/Ptyktos/spbench) — the runner behind the conversion tracks (`webfold-structured/run.sh`) and persona-driven CDP task benchmarks
 - [`faultbox`](https://github.com/Ptyktos/faultbox) — fault injection: toxiproxy-compatible TCP chaos proxy plus process/container/VM chaos, used for the failure mode of every layer
