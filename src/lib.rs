@@ -17,6 +17,8 @@
 )]
 
 pub mod a11y;
+#[cfg(feature = "native")]
+pub mod agent;
 pub mod acquisition {
     #[cfg(feature = "native")]
     #[path = "browser.rs"]
