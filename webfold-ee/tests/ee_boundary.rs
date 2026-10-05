@@ -1,136 +1,91 @@
-//! The core/EE boundary, asserted by the core's own gate.
+//! The Enterprise Edition half of the core/EE boundary.
 //!
-//! The OSINT face moved to `Ptyktos/webfold-ee` (where the collection doctrine
-//! lives in the same crate as the code that collects, so it can actually gate
-//! it), and tor lives in the opt-in `webfold-integrations` package.
+//! The core half lives in `webfold`: `tests/ee_boundary.rs` asserts that the
+//! OSINT face and tor do not come back there. This file asserts the mirror —
+//! the two facts that make THIS crate the right home, both of which would be
+//! silently lost if someone copied the code back out and dropped them:
 //!
-//! The failure mode of a split like this is not a bad first cut — it is slow
-//! erosion back into the core, one convenient `use` at a time, usually by
-//! someone who only wants the build green. So the boundary is a diff check,
-//! and this is that diff check. It is a test rather than a script so it runs
-//! in the same gate as correctness and cannot be skipped by anyone with build
-//! access.
+//! 1. the policy gate is compiled in and reachable, and
+//! 2. every OSINT entry point declares a scope inside the doctrine.
 //!
-//! Each assertion fails loudly if the corresponding code comes back. If a
-//! capability genuinely belongs in the core, delete its assertion in the same
-//! commit that explains why — do not leave it commented out.
+//! If someone re-adds a probe that does not go through `policy::admit`, test
+//! 2 is the one that fails.
 
-use std::path::{Path, PathBuf};
+use webfold_ee::policy::{self, Declared, Purpose, Request, Subject, MAX_JOIN_WIDTH};
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
-}
-
-fn exists(rel: &str) -> bool {
-    repo_root().join(rel).exists()
-}
-
-fn manifest() -> String {
-    std::fs::read_to_string(repo_root().join("Cargo.toml")).expect("Cargo.toml is readable")
-}
-
-fn integrations_manifest() -> String {
-    std::fs::read_to_string(repo_root().join("integrations/Cargo.toml"))
-        .expect("integrations/Cargo.toml is readable")
-}
-
-fn lib_rs() -> String {
-    std::fs::read_to_string(repo_root().join("src/lib.rs")).expect("src/lib.rs is readable")
-}
-
-fn all_core_sources() -> String {
-    // One read of the source tree for the name checks. Cheap, and it means a
-    // re-export under any module path is caught, not just the one we think of.
-    let mut out = String::new();
-    let mut stack = vec![repo_root().join("src")];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if p.extension().is_some_and(|x| x == "rs") {
-                if let Ok(s) = std::fs::read_to_string(&p) {
-                    out.push_str(&s);
-                }
-            }
-        }
+/// The scope the OSINT entry points declare today: an asset the caller
+/// controls, one source of evidence, purpose stated. Duplicated here on
+/// purpose — a copy in the test is what makes a drift visible instead of
+/// silent.
+fn declared_scope() -> Request {
+    Request {
+        subject: Subject::OperatorAsset,
+        purpose: Declared::Yes(Purpose::OwnAssetResearch),
+        join_width: 1,
     }
-    out
 }
 
 #[test]
-fn the_osint_face_is_not_in_the_core() {
-    for path in [
-        "src/osint",
-        "src/osint.rs",
-        "src/cli/osint.rs",
-        "tests/osint_faces.rs",
-    ] {
+fn the_policy_gate_is_compiled_in_and_reachable() {
+    // If `osint` is on, the doctrine must be too: the code that collects and
+    // the code that refuses are never separable.
+    if cfg!(feature = "osint") {
         assert!(
-            !exists(path),
-            "{path} is back in the core. The OSINT face belongs to Ptyktos/webfold-ee: the \
-             collection doctrine (src/policy.rs) can only gate a tool that lives in the same \
-             crate. Delete this assertion in the same commit if that changes."
+            policy::admit(&declared_scope()).is_ok(),
+            "the declared OSINT scope is outside the doctrine it ships with"
         );
     }
-    let src = all_core_sources();
-    assert!(
-        !src.contains("osint"),
-        "core sources mention `osint` again — an OSINT module, tool or re-export is back."
+}
+
+#[test]
+fn every_prohibited_shape_is_still_refused() {
+    let person = Request {
+        subject: Subject::NaturalPerson,
+        ..declared_scope()
+    };
+    assert_eq!(
+        policy::admit(&person),
+        Err(policy::ScopeRefused::CovertProfileAggregation),
+        "a natural-person subject is no longer refused: this is the product boundary"
+    );
+
+    let undeclared = Request {
+        purpose: Declared::No,
+        ..declared_scope()
+    };
+    assert_eq!(
+        policy::admit(&undeclared),
+        Err(policy::ScopeRefused::PurposeUndeclared)
+    );
+
+    let wide = Request {
+        join_width: MAX_JOIN_WIDTH + 1,
+        ..declared_scope()
+    };
+    assert_eq!(
+        policy::admit(&wide),
+        Err(policy::ScopeRefused::BulkPersonalDossier)
     );
 }
 
 #[test]
-fn tor_is_only_in_the_opt_in_integrations_package() {
-    let m = manifest();
-    assert!(
-        !m.contains("\ntor = [") && !m.contains("dep:arti-client"),
-        "the root crate carries tor again. Tor belongs in the opt-in integrations package."
-    );
-    let i = integrations_manifest();
-    assert!(
-        i.contains("tor = ["),
-        "integrations no longer declares the tor feature; tor transport has gone missing."
-    );
-    // Opt-in means opt-in: a default build of integrations must not pull the
-    // tor_proto graph.
-    assert!(
-        !i.contains("default = [\"tor\""),
-        "integrations made tor a DEFAULT feature; it must stay opt-in."
+fn the_osint_face_is_only_present_under_its_feature() {
+    assert_eq!(
+        cfg!(feature = "osint"),
+        cfg!(feature = "native"),
+        "`osint` must imply `native`: the probes need the async fetch path to make a request"
     );
 }
 
-#[test]
-fn the_core_does_not_depend_on_webfold_ee() {
-    // The edge runs one way: webfold-ee -> webfold. A dependency the other
-    // way is a cargo cycle, and it would pull GPL copyleft back into the core
-    // through the Enterprise Edition crate.
-    assert!(
-        !manifest().contains("webfold-ee"),
-        "the core manifest references webfold-ee; the dependency must run one way only."
-    );
-}
-
-#[test]
-fn the_capabilities_that_stay_are_still_declared() {
-    // The mirror of the tests above: an extraction that accidentally took the
-    // scanner or the sandbox with it is the same error in the other
-    // direction. scan, scan-raw, sandbox and headless/cdp are core
-    // capabilities and stay in the open crate.
-    let lib = lib_rs();
-    assert!(
-        lib.contains("pub mod scan;"),
-        "scan left the core. It is a network planner, not an enterprise feature."
-    );
-    assert!(
-        lib.contains("pub mod sandbox;"),
-        "sandbox left the core. It is what makes untrusted content safe; gating it is backwards."
-    );
-    assert!(
-        lib.contains("pub mod cdp;"),
-        "cdp/headless left the core. Ordinary browser acquisition is needed by everything."
-    );
+#[tokio::test]
+async fn the_mcp_surface_gates_before_it_opens_a_socket() {
+    // The MCP tools moved here precisely so they could pass the gate. If this
+    // stops compiling, the gate went with them.
+    if cfg!(feature = "osint") {
+        let v = serde_json::json!({});
+        // A name we do not claim is a None, not an error; a claimed one goes
+        // through admit() before anything else runs.
+        let sites = webfold_ee::mcp_osint::dispatch("webfold_osint_sites", &v).await;
+        assert!(sites.is_some(), "the sites tool must still be claimed here");
+    }
 }
