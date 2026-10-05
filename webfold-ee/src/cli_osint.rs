@@ -172,12 +172,13 @@ fn sites_cmd(as_json: bool) -> i32 {
     0
 }
 
-fn capabilities_cmd(as_json: bool) -> i32 {
-    if as_json {
-        println!("{}", serde_json::to_string_pretty(&osint::capabilities()).unwrap_or_default());
-    } else {
-        println!("{}", serde_json::to_string_pretty(&osint::capabilities()).unwrap_or_default());
-    }
+fn capabilities_cmd(_as_json: bool) -> i32 {
+    // Both branches printed the same payload: the flag chose nothing. Printing
+    // it once is the honest version of what the code already did.
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&osint::capabilities()).unwrap_or_default()
+    );
     0
 }
 

@@ -262,7 +262,10 @@ mod tests {
     #[test]
     fn capabilities_states_the_refusals() {
         let v = capabilities_json();
-        let refuses = v["refuses"].as_array().expect("refuses is an array");
+        let refuses = match v["refuses"].as_array() {
+            Some(a) => a,
+            None => panic!("capabilities_json must carry a refuses array"),
+        };
         assert_eq!(refuses.len(), 3);
         assert!(refuses
             .iter()

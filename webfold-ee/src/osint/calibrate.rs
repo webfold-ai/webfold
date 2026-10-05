@@ -43,7 +43,7 @@
 use serde::Serialize;
 
 use super::sites::{Site, Signal};
-use super::username::{self, Verdict, DEFAULT_RATE_LIMIT_MS};
+use super::username::{self, DEFAULT_RATE_LIMIT_MS};
 
 /// A handle that exists on most of the table.
 ///
@@ -177,7 +177,9 @@ pub fn observed(site: &Site, real: &Outcome, control: &Outcome) -> Observed {
     if real.status.is_none() || control.status.is_none() {
         return Observed::Refused;
     }
-    let (rs, cs) = (real.status.unwrap(), control.status.unwrap());
+    let (Some(rs), Some(cs)) = (real.status, control.status) else {
+        return Observed::Refused;
+    };
     let refused = |s: u16| !(200..300).contains(&s) && s != 404 && s != 410;
     if refused(rs) && refused(cs) {
         return Observed::Refused;
@@ -381,7 +383,6 @@ pub async fn calibrate(
     concurrency: usize,
     timeout_secs: u64,
 ) -> Result<Report, super::OsintError> {
-    use webfold::fetch::FetchBackend;
     use webfold::fetch::FetchOptions;
     use std::sync::Arc;
 
@@ -456,6 +457,8 @@ async fn measure(
     site: &Site,
     handle: &str,
 ) -> Outcome {
+    // NativeFetcher implements the FetchBackend trait rather than an inherent
+    // method, so the trait must be in scope HERE, at the call site.
     use webfold::fetch::FetchBackend;
     let url = username::build_url(site, handle);
     match fetcher.fetch(&url, &opts).await {

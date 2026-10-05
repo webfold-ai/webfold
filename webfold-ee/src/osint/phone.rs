@@ -188,18 +188,24 @@ impl PhoneNumber {
         // prefix of a default-region number and the number lands on +62 twice.
         let trimmed = input.trim_start();
         let plus = trimmed.find('+');
-        let international_prefix = if plus.is_some() {
+        let international_prefix = if let Some(at) = plus {
             // Everything before the `+` is punctuation by construction, since a
             // `+` cannot appear inside a number; take the digits after it.
-            let body: String = trimmed[plus.unwrap() + 1..]
+            let body: String = trimmed[at + 1..]
                 .chars()
                 .filter(|c| c.is_ascii_digit())
                 .collect();
             Some(body)
-        } else if digits.starts_with("00") {
-            Some(digits[2..].to_string())
-        } else if trimmed.starts_with("011") && default_region.eq_ignore_ascii_case("US") {
-            Some(digits[3..].to_string())
+        } else if let Some(rest) = digits.strip_prefix("00") {
+            Some(rest.to_string())
+        } else if let Some(rest) = digits.strip_prefix("011") {
+            // "011" is the US/Canada international prefix; take it only for a
+            // US default region, exactly as the `starts_with` did before.
+            if default_region.eq_ignore_ascii_case("US") {
+                Some(rest.to_string())
+            } else {
+                None
+            }
         } else {
             None
         };
@@ -303,10 +309,8 @@ impl PhoneNumber {
         }
         // A plan that lists neither and has a catch-all is NANP: the number is
         // a subscriber line of a kind libphonenumber cannot separate either.
-        if r.mobile.is_empty() && r.fixed.is_empty() && !r.general.is_empty() {
-            if r.general.iter().any(|p| n.starts_with(p)) {
-                return NumberType::FixedLineOrMobile;
-            }
+        if r.mobile.is_empty() && r.fixed.is_empty() && r.general.iter().any(|p| n.starts_with(p)) {
+            return NumberType::FixedLineOrMobile;
         }
         NumberType::Unknown
     }
