@@ -1,0 +1,41 @@
+[package]
+name = "webfold-ee"
+version = "0.1.0"
+edition = "2021"
+description = "Enterprise Edition for webfold: the OSINT face and enterprise-only capabilities, feature-gated, outside the main crate. GPL-3.0-or-later WITH the apeiron exception, matching webfold."
+license = "GPL-3.0-or-later"
+
+[features]
+default = ["ee"]
+
+# The EE surface as a whole: the single switch a customer buys. It gates
+# the *surface*, not the capabilities — each capability still needs its
+# own feature, so `--no-default-features --features ee` yields a crate
+# that compiles and does nothing privileged.
+ee = []
+
+# The OSINT face (moved out of webfold/src/osint). Implies `ee`: the
+# doctrine that constrains it ships in this crate, so the code that
+# collects and the code that refuses must never be separable.
+osint = ["ee"]
+
+# Privileged capabilities. Each is off by default and each pulls a heavy
+# or privileged dependency only when enabled.
+tor = ["ee", "dep:arti-client"]
+scan-raw = ["ee", "dep:libc"]     # needs CAP_NET_RAW at runtime
+sandbox = ["ee", "dep:landlock"]   # Linux 5.13+, graceful no-op elsewhere
+headless = ["ee", "dep:tokio-tungstenite"]
+
+[dependencies]
+arti-client = { version = "0.4", optional = true }
+libc = { version = "0.2", optional = true }
+landlock = { version = "0.4", optional = true }
+tokio-tungstenite = { version = "0.24", optional = true }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+[workspace]

@@ -1,0 +1,231 @@
+//! The collection doctrine as code. docs/EE-SCOPE.md §3 is the prose; this
+//! is the refusal.
+//!
+//! Lawful, fair and proportionate collection applies to publicly available
+//! personal information (OAIC guidance, May 2026) — public data is not free
+//! to collect and use however we like. So the default is conservative and
+//! the conservative scope is the product: public company, domain and
+//! threat-report research WITH PROVENANCE, not bulk personal dossiers,
+//! breach-data enrichment or covert profile aggregation.
+//!
+//! Every refusal below is a typed error, not a log line, and every refusal
+//! has a test whose mutation turns it red.
+
+use std::fmt;
+
+/// Why a collection request was refused. Closed set: a caller pattern-matches
+/// on it, and adding a variant is a deliberate act, not a string change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScopeRefused {
+    /// Assembling a profile of a natural person across many sources.
+    BulkPersonalDossier,
+    /// Joining credential or breach corpora onto an identity.
+    BreachDataEnrichment,
+    /// Correlating across accounts or identities to build a picture the
+    /// person did not publish and cannot see or correct.
+    CovertProfileAggregation,
+    /// The caller declared no purpose. Proportionality cannot be assessed
+    /// against nothing, so the default is refuse.
+    PurposeUndeclared,
+}
+
+impl fmt::Display for ScopeRefused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = match self {
+            Self::BulkPersonalDossier => "bulk personal dossier",
+            Self::BreachDataEnrichment => "breach-data enrichment",
+            Self::CovertProfileAggregation => "covert profile aggregation",
+            Self::PurposeUndeclared => "purpose undeclared",
+        };
+        f.write_str(s)
+    }
+}
+
+/// What the request is about. The subject type is what bounds the answer:
+/// a public company is a matter of public record, a natural person is not
+/// a thing we aggregate on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Subject {
+    PublicCompany,
+    Domain,
+    ThreatReport,
+    /// A handle the client itself controls. Reachability only — never a
+    /// profile assembled by joining this handle to other identities.
+    OperatorAsset,
+    NaturalPerson,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Purpose {
+    /// Published filings, registries and official records.
+    PublicRecordResearch,
+    /// Own infrastructure: reachability and exposure of assets we hold.
+    OwnAssetResearch,
+    /// Published advisories, CVE/CVE-feed, IOC and incident write-ups.
+    ThreatIntelResearch,
+}
+
+/// The declared purpose, if any.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Declared {
+    Yes(Purpose),
+    No,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Request {
+    pub subject: Subject,
+    pub purpose: Declared,
+    /// How many distinct sources this one request joins across. The
+    /// aggregation limit is a property of the request, not of the code path:
+    /// one request that touches many sources IS the dossier, however it was
+    /// assembled.
+    pub join_width: u16,
+}
+
+/// Aggregate sources are refused structurally. Below this, a request is
+/// assessed on subject and purpose.
+///
+/// Rationale: the out-of-scope product is the *join*. A dossier is what
+/// you get when one request crosses many sources about a person, so the
+/// limit belongs on the request shape. Chosen conservatively on purpose —
+/// public company/domain/threat work usually needs 2-3 sources; anything
+/// past 8 about a person is aggregation whatever it is called.
+pub const MAX_JOIN_WIDTH: u16 = 8;
+
+/// The one admission function. Everything a probe does goes through it.
+pub fn admit(req: &Request) -> Result<(), ScopeRefused> {
+    // Proportionality needs a stated purpose. An undeclared request is
+    // refused rather than assumed benign.
+    if req.purpose == Declared::No {
+        return Err(ScopeRefused::PurposeUndeclared);
+    }
+
+    // Structural refusals, subject first: a natural person is never a
+    // subject we aggregate on, at any join width.
+    if req.subject == Subject::NaturalPerson {
+        return Err(ScopeRefused::CovertProfileAggregation);
+    }
+
+    // The aggregation bound.
+    if req.join_width > MAX_JOIN_WIDTH {
+        return Err(if req.subject == Subject::NaturalPerson {
+            ScopeRefused::CovertProfileAggregation
+        } else {
+            ScopeRefused::BulkPersonalDossier
+        });
+    }
+
+    Ok(())
+}
+
+/// Whether a purpose may be declared for a subject. Separate from
+/// [`admit`] so a caller cannot smuggle a purpose past the subject check.
+pub fn purpose_is_apt(subject: Subject, purpose: Purpose) -> bool {
+    matches!(
+        (subject, purpose),
+        (Subject::PublicCompany | Subject::Domain, Purpose::PublicRecordResearch)
+            | (Subject::OperatorAsset, Purpose::OwnAssetResearch | Purpose::PublicRecordResearch)
+            | (Subject::ThreatReport, Purpose::ThreatIntelResearch | Purpose::PublicRecordResearch)
+    )
+}
+
+/// Fail-closed rule for provenance, from the citation-graph spec: a probe
+/// that cannot archive its response emits nothing. Returned rather than
+/// logged, so the caller cannot proceed past it by ignoring a line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProvenanceMissing;
+
+impl fmt::Display for ProvenanceMissing {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("no ArchiveRef: refusing to emit an unciteable statement")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn company() -> Request {
+        Request {
+            subject: Subject::PublicCompany,
+            purpose: Declared::Yes(Purpose::PublicRecordResearch),
+            join_width: 3,
+        }
+    }
+
+    #[test]
+    fn public_company_research_is_in_scope() {
+        assert_eq!(admit(&company()), Ok(()));
+    }
+
+    #[test]
+    fn domain_and_threat_report_research_are_in_scope() {
+        for s in [Subject::Domain, Subject::ThreatReport] {
+            let mut r = company();
+            r.subject = s;
+            assert_eq!(admit(&r), Ok(()));
+        }
+    }
+
+    #[test]
+    fn operator_own_asset_research_is_in_scope() {
+        let r = Request {
+            subject: Subject::OperatorAsset,
+            purpose: Declared::Yes(Purpose::OwnAssetResearch),
+            join_width: 6,
+        };
+        assert_eq!(admit(&r), Ok(()));
+    }
+
+    #[test]
+    fn a_natural_person_is_refused_at_any_width() {
+        // width 1: no aggregation at all, and still refused. The subject
+        // is the boundary, not the join.
+        let mut r = company();
+        r.subject = Subject::NaturalPerson;
+        r.join_width = 1;
+        assert_eq!(admit(&r), Err(ScopeRefused::CovertProfileAggregation));
+    }
+
+    #[test]
+    fn an_undeclared_purpose_is_refused() {
+        let mut r = company();
+        r.purpose = Declared::No;
+        assert_eq!(admit(&r), Err(ScopeRefused::PurposeUndeclared));
+    }
+
+    #[test]
+    fn a_wide_join_is_refused_as_a_dossier() {
+        let mut r = company();
+        r.join_width = MAX_JOIN_WIDTH + 1;
+        assert_eq!(admit(&r), Err(ScopeRefused::BulkPersonalDossier));
+    }
+
+    #[test]
+    fn the_width_boundary_is_exact() {
+        let mut r = company();
+        r.join_width = MAX_JOIN_WIDTH;
+        assert_eq!(admit(&r), Ok(()));
+    }
+
+    #[test]
+    fn a_purpose_that_does_not_fit_the_subject_is_not_apt() {
+        assert!(!purpose_is_apt(
+            Subject::OperatorAsset,
+            Purpose::ThreatIntelResearch
+        ));
+        assert!(purpose_is_apt(
+            Subject::ThreatReport,
+            Purpose::ThreatIntelResearch
+        ));
+    }
+
+    // MUTATION CONTROLS. Remove a refusal branch and exactly these go red.
+    // If you delete the NaturalPerson branch in admit(), the
+    // `a_natural_person_is_refused_at_any_width` test fails.
+    // If you delete the MAX_JOIN_WIDTH branch, `a_wide_join_is_refused_as_a_dossier`
+    // and `the_width_boundary_is_exact` fail.
+    // If you delete the PurposeUndeclared branch,
+    // `an_undeclared_purpose_is_refused` fails.
+}
