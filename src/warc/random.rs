@@ -29,17 +29,20 @@ use super::{ReadRecord, WarcReadError, WarcReaderV2};
 /// Returns [`WarcReadError::Malformed`] if the range does not decode to
 /// exactly one record — a truncated file, a stale offset, or a corrupted
 /// member all land here rather than silently yielding garbage.
-pub fn read_record_at(
-    path: &Path,
-    offset: u64,
-    length: u64,
-) -> Result<ReadRecord, WarcReadError> {
-    let mut file =
-        File::open(path).map_err(|e| WarcReadError::Io(std::io::Error::new(e.kind(), format!("open {}: {e}", path.display()))))?;
+pub fn read_record_at(path: &Path, offset: u64, length: u64) -> Result<ReadRecord, WarcReadError> {
+    let mut file = File::open(path).map_err(|e| {
+        WarcReadError::Io(std::io::Error::new(
+            e.kind(),
+            format!("open {}: {e}", path.display()),
+        ))
+    })?;
     file.seek(SeekFrom::Start(offset))?;
-    let mut raw = vec![0u8; usize::try_from(length).map_err(|_| {
-        WarcReadError::Malformed("recorded record length exceeds address space")
-    })?];
+    let mut raw = vec![
+        0u8;
+        usize::try_from(length).map_err(|_| {
+            WarcReadError::Malformed("recorded record length exceeds address space")
+        })?
+    ];
     file.read_exact(&mut raw)?;
 
     let decoded: Vec<u8> = if raw.starts_with(&[0x1f, 0x8b]) {
@@ -51,9 +54,9 @@ pub fn read_record_at(
     };
 
     let mut reader = WarcReaderV2::new(&decoded[..]);
-    let record = reader
-        .next_record()?
-        .ok_or(WarcReadError::Malformed("recorded range decoded to no record"))?;
+    let record = reader.next_record()?.ok_or(WarcReadError::Malformed(
+        "recorded range decoded to no record",
+    ))?;
     if reader.next_record()?.is_some() {
         return Err(WarcReadError::Malformed(
             "recorded range decoded to more than one record",
@@ -63,10 +66,7 @@ pub fn read_record_at(
 }
 
 /// Decode the record an [`IndexEntry`] points at.
-pub fn read_index_entry(
-    path: &Path,
-    entry: &IndexEntry,
-) -> Result<ReadRecord, WarcReadError> {
+pub fn read_index_entry(path: &Path, entry: &IndexEntry) -> Result<ReadRecord, WarcReadError> {
     read_record_at(path, entry.offset, entry.length)
 }
 
@@ -159,7 +159,10 @@ mod tests {
         let response = resp(b"payload one");
         let response2 = resp(b"payload two");
         let mut w = WarcWriter::new_gz(&path).unwrap();
-        for (uri, r) in [("http://a.onion/1", &response), ("http://a.onion/2", &response2)] {
+        for (uri, r) in [
+            ("http://a.onion/1", &response),
+            ("http://a.onion/2", &response2),
+        ] {
             w.write_response(&WarcRecord {
                 response: r,
                 target_uri: uri,
@@ -170,7 +173,11 @@ mod tests {
         w.finish_with_trailer().unwrap();
         let index =
             super::super::index::read_index(&super::super::index::index_path_for(&path)).unwrap();
-        let last = index.iter().rev().find(|e| e.warc_type == "response").unwrap();
+        let last = index
+            .iter()
+            .rev()
+            .find(|e| e.warc_type == "response")
+            .unwrap();
         let shifted = IndexEntry {
             offset: last.offset + 1,
             ..last.clone()
@@ -213,7 +220,8 @@ mod tests {
         let mut tampered = clean.clone();
         tampered.body[0] ^= 0x20;
         assert!(
-            super::super::records::verify_payload_digest(&tampered.headers, &tampered.body).is_err(),
+            super::super::records::verify_payload_digest(&tampered.headers, &tampered.body)
+                .is_err(),
             "a single flipped payload bit must fail digest verification"
         );
 

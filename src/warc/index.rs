@@ -236,13 +236,16 @@ mod tests {
         let text = format!(
             "{}\ngarbage\n{}\nbad\toffset\tx\t1\t-\t-\n",
             index_line(&placement(), &[]),
-            index_line(&RecordPlacement {
-                warc_type: "warcinfo".into(),
-                record_id: "<urn:uuid:w1>".into(),
-                offset: 0,
-                length: 90,
-                ..placement()
-            }, &[])
+            index_line(
+                &RecordPlacement {
+                    warc_type: "warcinfo".into(),
+                    record_id: "<urn:uuid:w1>".into(),
+                    offset: 0,
+                    length: 90,
+                    ..placement()
+                },
+                &[]
+            )
         );
         let parsed = parse_index(&text);
         assert_eq!(parsed.len(), 2, "truncated tail must not poison the prefix");

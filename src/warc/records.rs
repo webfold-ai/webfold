@@ -207,10 +207,7 @@ pub(crate) fn digest_parts(headers: &[(String, String)], body: &[u8]) -> DigestP
 
 /// Recompute the block digest of a parsed record. `Ok(())` means the stored
 /// `WARC-Block-Digest` matches the bytes as parsed; `Err` names the mismatch.
-pub(crate) fn verify_block_digest(
-    headers: &[(String, String)],
-    body: &[u8],
-) -> Result<(), String> {
+pub(crate) fn verify_block_digest(headers: &[(String, String)], body: &[u8]) -> Result<(), String> {
     let parts = digest_parts(headers, body);
     let stored = parts
         .block_digest
@@ -270,7 +267,10 @@ pub(crate) fn warcinfo_block(
     extra.push(("software", format!("webfold/{}", meta.parser_version)));
     extra.push(("format", "WARC File Format 1.0".to_string()));
     extra.push(("robots", "ignore".to_string()));
-    extra.push(("conformsTo", "https://iipc.github.io/warc-specifications/".to_string()));
+    extra.push((
+        "conformsTo",
+        "https://iipc.github.io/warc-specifications/".to_string(),
+    ));
     if let Some(run) = is_part_of {
         extra.push(("isPartOf", run.to_string()));
     }
@@ -318,7 +318,11 @@ pub(crate) fn request_block(
 }
 
 /// The synthesised HTTP/1.1 request line + headers.
-fn synth_request(target_uri: &str, user_agent: &str, extra_headers: &[(String, String)]) -> Vec<u8> {
+fn synth_request(
+    target_uri: &str,
+    user_agent: &str,
+    extra_headers: &[(String, String)],
+) -> Vec<u8> {
     let (host, path) = split_authority(target_uri);
     let mut out = Vec::with_capacity(160);
     let _ = write!(out, "GET {path} HTTP/1.1\r\nHost: {host}\r\n");
@@ -338,7 +342,10 @@ fn split_authority(url: &str) -> (String, String) {
     };
     let rest = &url[scheme_end + 3..];
     let path_start = rest.find('/').map_or(rest.len(), |i| i);
-    (rest[..path_start].to_string(), rest[path_start..].to_string())
+    (
+        rest[..path_start].to_string(),
+        rest[path_start..].to_string(),
+    )
 }
 
 /// Build the `metadata` record carrying the fetch facts a citation will point
@@ -414,7 +421,10 @@ mod tests {
         assert!(text.contains("WARC-Record-ID: <urn:uuid:r1>\r\n"));
         assert!(text.contains("Content-Length: 5\r\n"));
         assert!(
-            text.contains(&format!("WARC-Payload-Digest: {}\r\n", payload_digest(b"hello"))),
+            text.contains(&format!(
+                "WARC-Payload-Digest: {}\r\n",
+                payload_digest(b"hello")
+            )),
             "payload digest must be the body's own digest"
         );
         assert!(text.contains("WARC-Block-Digest: sha256:"));
