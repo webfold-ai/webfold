@@ -3184,6 +3184,7 @@ version = "0.1.0"
 source = "git+https://github.com/Ptyktos/transport?rev=7d18e36924acc18922b51b41f9739c04a63547b6#7d18e36924acc18922b51b41f9739c04a63547b6"
 dependencies = [
  "bytes",
+ "flate2",
  "hashtrinity",
  "relayfold",
  "rustls",
