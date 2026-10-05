@@ -189,17 +189,22 @@ fn every_privileged_capability_is_reachable_only_through_its_feature() {
 /// rather than only by reading a manifest.
 #[test]
 fn a_default_build_compiles_no_privileged_capability() {
+    // Bound through locals rather than asserted as bare constants: the claim
+    // under test IS a compile-time constant, and clippy is right that a bare
+    // `assert!(true)` is not an assertion. The cfg is the evidence; the local
+    // is the shape that keeps it in a gate.
+    let sandbox_on = cfg!(feature = "sandbox");
+    let scan_on = cfg!(feature = "scan");
+    let raw_on = cfg!(feature = "scan-raw");
+    let native_on = cfg!(feature = "native");
     assert!(
-        !cfg!(feature = "sandbox"),
+        !sandbox_on,
         "the sandbox is compiled into this default-feature test binary."
     );
     assert!(
-        !cfg!(feature = "scan") && !cfg!(feature = "scan-raw"),
+        !scan_on && !raw_on,
         "the scanner or its raw socket path is compiled into this default-feature \
          test binary."
     );
-    assert!(
-        cfg!(feature = "native"),
-        "default features do not include native"
-    );
+    assert!(native_on, "default features do not include native");
 }
