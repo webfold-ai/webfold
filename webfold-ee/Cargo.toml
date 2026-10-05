@@ -17,20 +17,34 @@ ee = []
 # The OSINT face (moved out of webfold/src/osint). Implies `ee`: the
 # doctrine that constrains it ships in this crate, so the code that
 # collects and the code that refuses must never be separable.
-osint = ["ee"]
+# The moved probes are gated on webfold's own `native` feature name. It is
+# declared here rather than rewritten, so the moved source stays
+# byte-identical to what shipped in webfold: `native` here means "this build
+# has a real async fetch path, so the probes can actually make requests".
+native = []
+
+osint = ["ee", "native"]
 
 # Privileged capabilities. Each is off by default and each pulls a heavy
 # or privileged dependency only when enabled.
-tor = ["ee", "dep:arti-client"]
-scan-raw = ["ee", "dep:libc"]     # needs CAP_NET_RAW at runtime
-sandbox = ["ee", "dep:landlock"]   # Linux 5.13+, graceful no-op elsewhere
-headless = ["ee", "dep:tokio-tungstenite"]
+# Tor transport (moved out of webfold/src/fetch_tor.rs). Heavy: arti-client
+# plus its whole tor_proto graph.
+tor = ["ee", "dep:arti-client", "dep:http", "dep:tor-rtcompat"]
 
 [dependencies]
-arti-client = { version = "0.4", optional = true }
-libc = { version = "0.2", optional = true }
-landlock = { version = "0.4", optional = true }
-tokio-tungstenite = { version = "0.24", optional = true }
+# The dependency runs ONE way: this crate -> webfold. webfold never depends
+# back on it, because a path dep in both directions is a cycle cargo cannot
+# resolve, and because GPL copyleft would then reach the core through us.
+# That is also why webfold's `osint` face is GONE from the core rather than
+# re-exported behind a feature: a re-export needs the edge we must not draw.
+webfold = { path = "../webfold", default-features = false, features = ["native"] }
+tokio = { version = "1", features = ["rt", "macros", "sync", "io-util", "time", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+futures-util = "0.3"
+arti-client = { version = "0.27", optional = true, features = ["tokio", "rustls"] }
+http = { version = "1", optional = true }
+tor-rtcompat = { version = "0.27", optional = true }
 
 [lints.rust]
 unsafe_code = "forbid"

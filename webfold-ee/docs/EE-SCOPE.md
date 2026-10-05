@@ -59,10 +59,7 @@ capability. Under GPL that claim is false and it has been removed.
 | Feature | Default | Pulls | Meaning |
 |---|---|---|---|
 | `osint` | **off** | — | the OSINT face: `ip`, `phone`, `username`, `sites`, `calibrate` |
-| `tor` | off | `arti-client`, `http`, `tor-rtcompat` | onion collection |
-| `scan-raw` | off | `scan`, `libc` (needs `CAP_NET_RAW`) | raw-socket send/recv |
-| `sandbox` | off | `landlock` (Linux 5.13+) | process isolation for untrusted content |
-| `headless` | off | `tokio-tungstenite` | CDP browser acquisition |
+| `tor` | off | `arti-client`, `http`, `tor-rtcompat` | onion collection (moved from webfold) |
 | `ee` | **on** | — | the enterprise surface as a whole; the single switch a customer buys |
 
 `osint` implies `ee`. No default features ship a capability that touches a third party's data or a
@@ -110,17 +107,38 @@ The design consequence that makes this real rather than aspirational:
 
 ## 4. What moves out of `webfold`
 
-| Today in `webfold` | Destination |
+**Moved out of `webfold`** (verified moved, not copied):
+
+| Was in `webfold` | Now |
 |---|---|
 | `src/osint/*` (GhostTrack port: ip, phone, username, sites, calibrate) | `webfold-ee/src/osint/` |
-| `tor` feature + `fetch_tor.rs` | `webfold-ee/src/transport/tor.rs` |
-| `scan-raw` + raw socket path | `webfold-ee/src/scan_raw.rs` |
-| `sandbox` (Landlock) | `webfold-ee/src/sandbox.rs` |
-| `headless` / `cdp` | `webfold-ee/src/headless.rs` |
+| `src/cli/osint.rs` (the CLI face) | `webfold-ee/src/cli_osint.rs` + the `webfold-ee` binary |
+| `tests/osint_faces.rs` (38 tests) | `webfold-ee/tests/osint_faces.rs` |
+| `src/fetch_tor.rs` + the `tor` feature and its three deps | `webfold-ee/src/transport/tor.rs` |
+| the six `osint_*` MCP tools + dispatch in `src/mcp.rs` | `webfold-ee/src/mcp_osint.rs` |
+| the six `webfold_osint_*` MCP tools in `src/bin/webfold_mcp.rs` | `webfold-ee/src/mcp_osint.rs` (one surface, not two) |
 
-The move is a **git subtree/branch extraction**, not a rewrite: `webfold`'s history and blame must
-survive the boundary, and webfold keeps `pub mod osint` as a thin re-export behind `#[cfg(feature =
-"ee")]` so downstream code compiles either way.
+**Staying in `webfold`, deliberately** — these are core capabilities, and gating them would only
+make the open build worse for no gain:
+
+| Stays | Why |
+|---|---|
+| `scan`, `scan-raw`, `syscall` | a network planner and the raw-socket path: no personal data, no privileged *policy*, and it is a signature OSS capability. Moving the scanner into EE would gate the thing people actually come for. |
+| `sandbox` (Landlock) | it makes untrusted content SAFE. Gating a safety feature behind an edition is the wrong direction. |
+| `headless` / `cdp` | ordinary browser acquisition, needed by everything from rendering to acquisition. |
+| `lift`, `fetch`, `warc`, `sink`, `media`, `pii` | the core itself. |
+
+The gate exists where the risk is: **collection of third-party data** (the OSINT face) and the
+heavy **anonymity transport** (tor). Everything that makes the tool better stays free.
+
+**The move is done, and one design point came out of it.** `webfold` does NOT re-export the OSINT
+face behind a feature: a re-export needs a `webfold -> webfold-ee` dependency edge, and (a) that is
+a cycle cargo cannot resolve and (b) it would drag GPL copyleft back into the core through us. The
+dependency runs one way — `webfold-ee -> webfold` — so the face is simply gone from the core and the
+EE binary owns it. Measured after the move: `webfold` compiles clean (`cargo check --lib --bin
+webfold --bin webfold-mcp`), and `webfold-ee` carries 52 green tests (38 moved OSINT faces + 14
+policy/MCP). One incidental benefit: the MCP surface can now apply the doctrine, because the doctrine
+lives in the same crate as the tool.
 
 ## 5. DoD for every change in this crate
 

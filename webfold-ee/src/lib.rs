@@ -18,6 +18,12 @@ pub mod policy;
 #[cfg(feature = "osint")]
 pub mod osint;
 
+#[cfg(feature = "osint")]
+pub mod mcp_osint;
+
+#[cfg(feature = "osint")]
+pub mod cli_osint;
+
 #[cfg(feature = "tor")]
 pub mod transport;
 
@@ -25,11 +31,12 @@ pub mod transport;
 /// capability whose feature is off — the module simply does not exist.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Capability {
+    /// The OSINT face: ip, phone, username, sites, calibrate. Moved here
+    /// from webfold/src/osint so the doctrine that constrains it ships with
+    /// the code that collects.
     Osint,
+    /// Tor transport. Moved here from webfold/src/fetch_tor.rs.
     Tor,
-    ScanRaw,
-    Sandbox,
-    Headless,
 }
 
 impl Capability {
@@ -38,9 +45,6 @@ impl Capability {
         match self {
             Self::Osint => "osint",
             Self::Tor => "tor",
-            Self::ScanRaw => "scan-raw",
-            Self::Sandbox => "sandbox",
-            Self::Headless => "headless",
         }
     }
 
@@ -48,11 +52,8 @@ impl Capability {
     /// independent gate applied at request time by the SaaS image; this
     /// one only says whether the code was compiled at all.
     pub const fn compiled_in(self) -> bool {
-        cfg!(feature = "osint") && matches!(self, Self::Osint)
-            || cfg!(feature = "tor") && matches!(self, Self::Tor)
-            || cfg!(feature = "scan-raw") && matches!(self, Self::ScanRaw)
-            || cfg!(feature = "sandbox") && matches!(self, Self::Sandbox)
-            || cfg!(feature = "headless") && matches!(self, Self::Headless)
+        (cfg!(feature = "osint") && matches!(self, Self::Osint))
+            || (cfg!(feature = "tor") && matches!(self, Self::Tor))
     }
 }
 
@@ -63,19 +64,18 @@ mod tests {
     #[test]
     fn no_capability_is_compiled_in_by_default() {
         // default = ["ee"] only. Every capability is off, so an OSS build
-        // cannot reach any privileged path even by accident.
+        // cannot reach any privileged path even by accident. `scan`,
+        // `scan-raw`, `sandbox`, `headless` and `cdp` are NOT here and
+        // never were: they are core capabilities and stay in webfold.
         if cfg!(all(feature = "ee", not(feature = "osint"))) {
             assert!(!Capability::Osint.compiled_in());
             assert!(!Capability::Tor.compiled_in());
-            assert!(!Capability::ScanRaw.compiled_in());
-            assert!(!Capability::Sandbox.compiled_in());
-            assert!(!Capability::Headless.compiled_in());
         }
     }
 
     #[test]
     fn feature_name_is_the_gate_name() {
-        assert_eq!(Capability::ScanRaw.feature(), "scan-raw");
         assert_eq!(Capability::Osint.feature(), "osint");
+        assert_eq!(Capability::Tor.feature(), "tor");
     }
 }
