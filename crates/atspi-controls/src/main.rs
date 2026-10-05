@@ -512,10 +512,14 @@ fn gate_args(package: &str) -> Vec<&'static str> {
 const PACKAGES: &[&str] = &["atspi-perception", "mcp-server"];
 
 /// Runs one package's gate and returns `(exit code, tail of combined output)`.
-fn run_gate(root: &Path, package: &str) -> (i32, String) {
+///
+/// `target_dir` is this control's own, never the ambient `CARGO_TARGET_DIR` — see
+/// [`control_target_dir`].
+fn run_gate(root: &Path, package: &str, target_dir: &Path) -> (i32, String) {
     let output = Command::new("cargo")
         .args(gate_args(package))
         .current_dir(root)
+        .env("CARGO_TARGET_DIR", target_dir)
         .env("ATSPI_LIVE_FIXTURE", "1")
         .output();
 
@@ -555,11 +559,65 @@ fn check_interrupted(backups: &[(PathBuf, PathBuf)]) -> bool {
     true
 }
 
+/// The target directory every `cargo` this control spawns uses.
+///
+/// It owns one rather than inheriting `CARGO_TARGET_DIR`, because the hazard cannot be *detected*
+/// reliably and only removed. A second checkout of this repo exists
+/// (`worktrees/at-spi2-cua-feature-parity`), and two different sources carrying the same package
+/// name and version in one target directory cross-contaminate each other's artifacts: a build of a
+/// pre-slice tree left an `atspi_perception` without `DesktopSession` in it, and the next build in
+/// the main tree failed with `unresolved import DesktopSession` — which looks exactly like a source
+/// defect and is nothing of the kind.
+///
+/// An earlier version of this tried to refuse to run when another worktree was present. That is
+/// both too strict and not strong enough: it cannot tell whether the *other* worktree is using the
+/// same directory, so it refused even when the directory was demonstrably private. Owning the
+/// directory makes the question disappear.
+///
+/// `ATSPI_CONTROL_TARGET_DIR` overrides it.
+fn control_target_dir(root: &Path) -> PathBuf {
+    if let Ok(dir) = std::env::var("ATSPI_CONTROL_TARGET_DIR") {
+        return PathBuf::from(dir);
+    }
+    root.parent()
+        .expect("the repository has a parent")
+        .join(".agent-work/scratch/atspi-controls-target")
+}
+
+/// Other checked-out worktrees of this repository, reported rather than acted on.
+fn report_other_worktrees(root: &Path) {
+    let output = Command::new("git")
+        .args(["worktree", "list", "--porcelain"])
+        .current_dir(root)
+        .output();
+    let Ok(output) = output else { return };
+    let others: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .map(|path| path.trim().to_string())
+        .filter(|path| Path::new(path) != root)
+        .collect();
+    if others.is_empty() {
+        return;
+    }
+    println!(
+        "note: {} other worktree(s) of this repo exist. Every cargo run below uses its own target \
+         directory, so their artifacts cannot collide with ours:",
+        others.len()
+    );
+    for path in &others {
+        println!("      other worktree: {path}");
+    }
+}
+
 fn main() -> std::process::ExitCode {
     let keep_going = std::env::args().any(|a| a == "--keep-going");
     install_signal_guards();
     let root = repo_root();
     let scratch = scratch_root();
+
+    let target_dir = control_target_dir(&root);
+    report_other_worktrees(&root);
 
     let repaired = repair_interrupted_run();
     if !repaired.is_empty() {
@@ -615,7 +673,7 @@ fn main() -> std::process::ExitCode {
     let mut failures: Vec<String> = Vec::new();
 
     for package in PACKAGES {
-        let (clean_code, clean_out) = run_gate(&root, package);
+        let (clean_code, clean_out) = run_gate(&root, package, &target_dir);
         println!("clean gate [{package}]: exit={clean_code}");
         if clean_code != 0 {
             println!("FAIL: the clean source does not pass [{package}]; no mutant is meaningful.");
@@ -648,7 +706,7 @@ fn main() -> std::process::ExitCode {
             ));
             continue;
         }
-        let (code, out) = run_gate(&root, mutant.package);
+        let (code, out) = run_gate(&root, mutant.package, &target_dir);
         restore_all(&[(target.clone(), backup.clone())]);
 
         if check_interrupted(&backups) {
@@ -696,7 +754,7 @@ fn main() -> std::process::ExitCode {
         }
     }
     for package in PACKAGES {
-        let (restored_code, _) = run_gate(&root, package);
+        let (restored_code, _) = run_gate(&root, package, &target_dir);
         println!("restored gate [{package}]: exit={restored_code}");
         if restored_code != 0 {
             failures.push(format!(
