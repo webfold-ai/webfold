@@ -1,13 +1,18 @@
 //! webfold crawl index — a local web graph built on webfold's own browser.
 //!
 //! The web is a primitive: nodes are pages, edges are links (HashTrinity's 4th face).
-//! The crawl indexes the graph once; search is an O(1) keyword index lookup
-//! over the index, never a cold upstream re-scan.
+//! The crawl indexes the graph once; search runs off an INVERTED INDEX built
+//! at insert time — a postings map from term to the pages containing it — so a
+//! query touches only the pages that mention a query term, never every page in
+//! the corpus. (The old module doc claimed "O(1) keyword index lookup"; that
+//! was false — `search` was a linear sweep over every page. The honest
+//! statement, now true: one hash lookup per query term, plus scoring over only
+//! the union of those terms' postings lists. See [`CrawlIndex::search`].)
 
 use crate::fetch::{FetchBackend, FetchOptions};
 use crate::sitemap;
 use crate::{links, render, resolve, to_blocks};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// One page in the local web graph.
@@ -73,6 +78,40 @@ pub struct CrawlIndex<B: FetchBackend + ?Sized> {
     adj: hashtrinity::Table<String, Vec<String>>,
     /// Seen URLs — the NB face (Set).
     seen: hashtrinity::Table<String, bool>,
+    /// Inverted index: term → [(page slot, term frequency)], in insertion
+    /// order. Built at insert time ([`CrawlIndex::add`] and `crawl`), which is
+    /// what turns `search` from a corpus-wide sweep into one hash lookup per
+    /// query term. A plain `HashMap` rather than a `hashtrinity::Table`
+    /// because the postings value is a growing `Vec`, and `Table`'s merge face
+    /// is for commutative value merges, not ordered append.
+    postings: HashMap<String, Vec<(u32, u32)>>,
+    /// Slot index (parallel to `page_slots`) — the small slice of a page
+    /// `search` needs to score it. Postings carry the slot, not the URL, so
+    /// scoring a hit is an array index: no string hashing and no allocation
+    /// per candidate, which is what makes the postings walk cheaper than a
+    /// sweep that has to touch every page's term table.
+    page_lite: Vec<PageLite>,
+    /// Slot index by URL — lets `add` replace a page in place instead of
+    /// appending a duplicate.
+    slot_of: HashMap<String, u32>,
+    /// Per-slot term list, so re-inserting a page (same URL, new content) can
+    /// retract its old postings in O(terms of that page) instead of
+    /// O(total postings). Without this, `add` called twice for one URL would
+    /// double that page's match counts — a scoring difference from the old
+    /// sweep, which keyed off the page itself and so simply replaced it.
+    slot_terms: Vec<Vec<String>>,
+    /// URL per slot, in insertion order — the output order for equal scores.
+    page_slots: Vec<String>,
+}
+
+/// The per-page fields `search` reads. A copy, not a view: `search` takes
+/// `&self`, and indexing into this by slot is what keeps the postings walk
+/// free of per-hit hashing. The equivalence test against `search_linear` is
+/// what proves the copy never drifts from `pages`.
+#[derive(Clone, Debug)]
+struct PageLite {
+    title: String,
+    total_terms: u64,
 }
 
 impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
@@ -82,6 +121,11 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
             pages: hashtrinity::Table::new(),
             adj: hashtrinity::Table::new(),
             seen: hashtrinity::Table::new(),
+            postings: HashMap::new(),
+            page_lite: Vec::new(),
+            slot_of: HashMap::new(),
+            slot_terms: Vec::new(),
+            page_slots: Vec::new(),
         }
     }
 
@@ -127,7 +171,7 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
             outlinks.dedup();
 
             let page = PageNode::from_html(&url, &html);
-            self.pages.put(url.clone(), page);
+            self.index_page(url.clone(), page);
             self.adj
                 .insert_with(url.clone(), outlinks.clone(), |new, old| {
                     let mut merged = old;
@@ -229,15 +273,91 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
     }
 
     /// Search the local index for `query`, returning the top `n` results by relevance score.
+    ///
+    /// Cost: one hash lookup per query term, then work proportional to the
+    /// number of postings those terms have — NOT to the size of the corpus.
+    /// ([`search_linear`](Self::search_linear) is the previous corpus-wide
+    /// sweep, kept as the reference implementation this is pinned against.)
+    ///
+    /// The score formula is unchanged from the old sweep: boundary matches over
+    /// total terms, `b / u.ln_1p()`. The one deliberate difference is tie
+    /// ordering — the old sweep emitted equal-scoring pages in hash-table
+    /// iteration order, the inverted index emits them in insertion order.
+    /// Scores are identical; only the order of EQUAL scores is now defined
+    /// rather than incidental.
     pub fn search(&self, query: &str, n: usize) -> Vec<SearchResult> {
         let qterms: Vec<String> = tokenize(query).collect();
         if qterms.is_empty() {
             return Vec::new();
         }
 
+        // Accumulate per-page match counts from the postings lists only —
+        // never touching a page the query terms do not mention.
+        let mut matches_by_slot: HashMap<u32, u32> = HashMap::new();
+        // Slot order of first match — the only thing that makes equal scores
+        // come out in a defined (insertion) order.
+        let mut order: Vec<u32> = Vec::new();
+        for qt in &qterms {
+            let Some(postings) = self.postings.get(qt) else {
+                continue;
+            };
+            for (slot, tf) in postings {
+                match matches_by_slot.get_mut(slot) {
+                    Some(hit) => *hit += *tf,
+                    None => {
+                        matches_by_slot.insert(*slot, *tf);
+                        order.push(*slot);
+                    }
+                }
+            }
+        }
+
+        let mut results: Vec<SearchResult> = Vec::with_capacity(order.len());
+        for slot in order {
+            let matches = matches_by_slot.get(&slot).copied().unwrap_or(0);
+            if matches == 0 {
+                continue;
+            }
+            let Some(lite) = self.page_lite.get(slot as usize) else {
+                // A posting without a page slot is a corrupt index; skip
+                // rather than score against nothing.
+                continue;
+            };
+            // Relevance score = boundary matches over total terms.
+            // Add a small prior so very short pages don't dominate.
+            let b = matches as f64;
+            let u = (lite.total_terms as f64).max(1.0);
+            let score = b / u.ln_1p();
+            results.push(SearchResult {
+                url: self.page_slots[slot as usize].clone(),
+                title: lite.title.clone(),
+                score,
+                matches,
+            });
+        }
+
+        results.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        results.truncate(n);
+        results
+    }
+
+    /// The pre-2026-10 implementation: a linear sweep over every page, scoring
+    /// the page's own term-frequency table. Kept as the reference semantics
+    /// `search` must reproduce — NOT as a fallback, and not called from any
+    /// production path. `inverted_search_matches_linear_sweep_on_synthetic_corpus`
+    /// pins the equivalence;
+    /// `inverted_search_beats_linear_sweep_on_synthetic_corpus` measures the
+    /// difference on the same held-out data.
+    pub fn search_linear(&self, query: &str, n: usize) -> Vec<SearchResult> {
+        let qterms: Vec<String> = tokenize(query).collect();
+        if qterms.is_empty() {
+            return Vec::new();
+        }
         let mut results: Vec<SearchResult> = Vec::new();
-        // Iterate over all pages. In the streaming-law form this is a parallel sweep
-        // over the node HMap; the sequential version is the same collapse.
         for (url, page) in self.pages.iter() {
             let mut matches = 0u32;
             for qt in &qterms {
@@ -248,8 +368,6 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
             if matches == 0 {
                 continue;
             }
-            // Relevance score = boundary matches over total terms.
-            // Add a small prior so very short pages don't dominate.
             let b = matches as f64;
             let u = (page.total_terms as f64).max(1.0);
             let score = b / u.ln_1p();
@@ -260,7 +378,6 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
                 matches,
             });
         }
-
         results.sort_by(|a, b| {
             b.score
                 .partial_cmp(&a.score)
@@ -302,9 +419,70 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
         self.adj.get(&key).cloned().unwrap_or_default()
     }
 
-    /// Add a page to the index (B face — Map replace).
+    /// Add a page to the index (B face — Map replace) and index its terms.
     pub fn add(&mut self, url: String, page: PageNode) {
+        self.index_page(url, page);
+    }
+
+    /// Insert one page and fold its terms into the postings map. Single write
+    /// point: both `add` and `crawl` go through here, so a page can never land
+    /// in `pages` without landing in `postings` too.
+    fn index_page(&mut self, url: String, page: PageNode) {
+        let lite = PageLite {
+            title: page.title.clone(),
+            total_terms: page.total_terms,
+        };
+        let slot = match self.slot_of.get(&url) {
+            Some(&slot) => slot,
+            None => {
+                let slot = u32::try_from(self.page_slots.len()).unwrap_or(u32::MAX);
+                self.page_slots.push(url.clone());
+                self.page_lite.push(lite.clone());
+                self.slot_terms.push(Vec::new());
+                self.slot_of.insert(url.clone(), slot);
+                slot
+            }
+        };
+        self.retract_slot(slot);
+        let mut terms: Vec<String> = Vec::with_capacity(page.term_freq.len());
+        for (term, tf) in page.term_freq.iter() {
+            self.postings
+                .entry(term.clone())
+                .or_default()
+                .push((slot, *tf));
+            terms.push(term.clone());
+        }
+        self.slot_terms[slot as usize] = terms;
+        self.page_lite[slot as usize] = lite;
         self.pages.put(url, page);
+    }
+
+    /// Retract a slot's postings so a re-insert replaces rather than adds.
+    fn retract_slot(&mut self, slot: u32) {
+        let Some(terms) = self.slot_terms.get_mut(slot as usize) else {
+            return;
+        };
+        let old = std::mem::take(terms);
+        for term in old {
+            let Some(list) = self.postings.get_mut(&term) else {
+                continue;
+            };
+            list.retain(|(s, _)| *s != slot);
+            if list.is_empty() {
+                self.postings.remove(&term);
+            }
+        }
+    }
+
+    /// Number of distinct terms in the inverted index.
+    pub fn indexed_terms(&self) -> usize {
+        self.postings.len()
+    }
+
+    /// Total postings (term, page) pairs — the work a single-term lookup
+    /// walks.
+    pub fn posting_count(&self) -> usize {
+        self.postings.values().map(Vec::len).sum()
     }
 
     /// Number of pages currently indexed.
@@ -451,6 +629,263 @@ fn append_crawl_discovered(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Size of the SYNTHETIC vocabulary below.
+    const VOCAB: usize = 2_000;
+
+    /// SYNTHETIC corpus builder — a deterministic pseudo-random set of pages
+    /// drawn from a 2,000-word vocabulary with Zipf-ish skew (common words
+    /// common, rare words rare), which is what makes an inverted index worth
+    /// having: a query term then touches a slice of the corpus, not all of
+    /// it. Used by the equivalence test (does the inverted index return
+    /// exactly what the linear sweep returned?) and the timing test (what did
+    /// it cost?). Nothing here is real crawled content; results are labelled
+    /// SYNTHETIC, and the timing print carries the corpus shape so the number
+    /// can be re-derived on the same data.
+    fn synthetic_index(pages: usize) -> CrawlIndex<crate::fetch::FileFetchBackend> {
+        let mut index = CrawlIndex::new(Arc::new(crate::fetch::FileFetchBackend));
+        // A tiny LCG — no `rand` dependency, and identical on every machine.
+        let mut state: u64 = 0x2545_F491_4F6C_DD1D;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 33) as usize
+        };
+        for i in 0..pages {
+            let words = 60 + next() % 140;
+            let mut body = String::from("<html><body><h1>");
+            body.push_str(&vocab_word(next() % VOCAB));
+            body.push_str("</h1>");
+            for _ in 0..words {
+                body.push(' ');
+                body.push_str(&vocab_word(zipf(next())));
+            }
+            body.push_str("</body></html>");
+            let url = format!("https://synthetic.invalid/page/{i}");
+            index.add(url.clone(), PageNode::from_html(&url, &body));
+        }
+        index
+    }
+
+    fn vocab_word(i: usize) -> String {
+        format!("term{i:05}")
+    }
+
+    /// Zipf-ish draw: cube the uniform value, so low ids (common words) get
+    /// most of the hits and high ids (rare words) almost none.
+    fn zipf(n: usize) -> usize {
+        let unit = (n as f64 / u32::MAX as f64).powf(3.0);
+        ((unit * VOCAB as f64) as usize).min(VOCAB - 1)
+    }
+
+    /// EQUIVALENCE (SYNTHETIC corpus): the inverted-index `search` must
+    /// return exactly the set of (url, score, matches) triples the old linear
+    /// sweep returned. Compared as multisets because the old sweep emitted
+    /// equal-scoring pages in hash-iteration order and the index emits them in
+    /// insertion order — a tie-order difference, not a scoring difference. A
+    /// mutant that changes the score formula, drops a postings term, or
+    /// double-counts a re-inserted page turns this RED.
+    #[test]
+    fn inverted_search_matches_linear_sweep_on_synthetic_corpus() {
+        let index = synthetic_index(400);
+        assert_eq!(index.len(), 400);
+        assert!(index.indexed_terms() > 0);
+        let queries = [
+            ("term00000 term00001", true),
+            ("term00007", true),
+            ("term01000 term02000 term03000", false), // rare ids: absent here
+            ("zzzzz-not-in-corpus", false),           // absent by construction
+            ("term00000 term00000 term00000", true),
+        ];
+        for (query, expect_hits) in queries {
+            // Compare UNTRUNCATED result sets: at the `n` boundary two pages
+            // with equal scores can be cut differently (the old sweep ordered
+            // ties by hash iteration, the index by insertion). That is a
+            // tie-order difference, not a scoring difference, so the truncation
+            // boundary is asserted separately below.
+            let inverted = index.search(query, usize::MAX);
+            let linear = index.search_linear(query, usize::MAX);
+            let key = |r: &SearchResult| (r.url.clone(), r.score.to_bits(), r.matches);
+            let mut a: Vec<_> = inverted.iter().map(key).collect();
+            let mut b: Vec<_> = linear.iter().map(key).collect();
+            a.sort_unstable();
+            b.sort_unstable();
+            assert_eq!(
+                a, b,
+                "inverted index diverged from the linear sweep on {query:?}"
+            );
+            assert_eq!(
+                inverted.is_empty(),
+                !expect_hits,
+                "unexpected hit set for {query:?}"
+            );
+        }
+        // The top hit must be the same page under both implementations, not
+        // just the same multiset, and truncating must not rescore anything.
+        for query in ["term00000 term00001", "term00007"] {
+            assert_eq!(
+                index.search(query, 1)[0].url,
+                index.search_linear(query, 1)[0].url
+            );
+            let top = index.search(query, 10);
+            let all = index.search(query, usize::MAX);
+            assert_eq!(
+                top.iter().map(|r| r.score.to_bits()).collect::<Vec<_>>(),
+                all.iter()
+                    .take(10)
+                    .map(|r| r.score.to_bits())
+                    .collect::<Vec<_>>(),
+                "truncation must not reorder or rescore"
+            );
+        }
+    }
+
+    /// Re-inserting a page must REPLACE its postings, not add to them — the
+    /// old sweep keyed off the page itself and simply replaced it.
+    #[test]
+    fn reinserting_a_page_replaces_its_postings() {
+        let mut index = CrawlIndex::new(Arc::new(crate::fetch::FileFetchBackend));
+        let url = "https://synthetic.invalid/dup".to_string();
+        index.add(
+            url.clone(),
+            PageNode::from_html(
+                &url,
+                "<html><body><h1>alpha alpha alpha</h1><p>alpha</p></body></html>",
+            ),
+        );
+        assert_eq!(index.search("alpha", 5)[0].matches, 4);
+        index.add(
+            url.clone(),
+            PageNode::from_html(&url, "<html><body><h1>alpha</h1></body></html>"),
+        );
+        assert_eq!(
+            index.search("alpha", 5)[0].matches,
+            1,
+            "the old postings must be retracted"
+        );
+        assert_eq!(
+            index.search("alpha", 5)[0].matches,
+            index.search_linear("alpha", 5)[0].matches
+        );
+        // A term that only the first version had is gone from the index.
+        assert_eq!(index.search("alpha", 5)[0].url, url);
+        assert_eq!(
+            index.posting_count(),
+            1,
+            "the second version indexes exactly one term"
+        );
+        assert!(index.search("bravo", 5).is_empty());
+    }
+
+    /// TIMING (SYNTHETIC corpus, same held-out data for both arms): the
+    /// inverted index vs. the linear sweep it replaced, on two classes of
+    /// query, because the honest answer depends on how many pages a term
+    /// appears in:
+    ///
+    /// * SELECTIVE — real terms from this corpus with real coverage (2–25% of
+    ///   pages). This is the asymptotic case the inverted index exists for,
+    ///   and the only one asserted on.
+    /// * CORPUS-WIDE — real terms that appear in nearly every page. Both
+    ///   implementations must then materialize a result row per page, so the
+    ///   inverted index can only win by the per-hit constant. Reported, not
+    ///   asserted: where the crossover sits is a property of the corpus, not a
+    ///   contract.
+    ///
+    /// Query terms are picked OUT of that corpus's postings — never invented,
+    /// since an absent term would make the inverted path look fast by doing
+    /// nothing — and their page counts are printed with the timings so both
+    /// arms can be re-derived on the same data.
+    #[test]
+    fn inverted_search_beats_linear_sweep_on_synthetic_corpus() {
+        let index = synthetic_index(4_000);
+        let mut by_postings: Vec<(&String, usize)> = index
+            .postings
+            .iter()
+            .filter(|(_, list)| !list.is_empty())
+            .map(|(term, list)| (term, list.len()))
+            .collect();
+        by_postings.sort_by_key(|(_, count)| *count);
+        assert!(
+            by_postings.len() > 20,
+            "fixture corpus is too small to rank terms"
+        );
+        let pages = index.len();
+        let mut selective: Vec<&str> = Vec::new();
+        for target in [2usize, 4, 8, 16] {
+            let want = (pages * target / 100).max(1);
+            if let Some((term, _)) = by_postings
+                .iter()
+                .min_by_key(|(_, count)| count.abs_diff(want))
+            {
+                if !selective.contains(&term.as_str()) {
+                    selective.push(term.as_str());
+                }
+            }
+        }
+        let corpus_wide: Vec<&str> = by_postings[by_postings.len() - 3..]
+            .iter()
+            .map(|(t, _)| t.as_str())
+            .collect();
+        assert!(!selective.is_empty(), "no mid-frequency terms in fixture");
+        let describe = |terms: &[&str]| {
+            terms
+                .iter()
+                .map(|t| format!("{t} ({} pages)", index.postings[*t].len()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+
+        let bench = |queries: &[&str]| -> (std::time::Duration, std::time::Duration) {
+            for q in queries {
+                let _ = index.search(q, 10);
+                let _ = index.search_linear(q, 10);
+            }
+            const REPS: u32 = 20;
+            let (mut inverted, mut linear) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
+            for _ in 0..REPS {
+                for q in queries {
+                    inverted += time_it(|| {
+                        let _ = index.search(q, 10);
+                    });
+                    linear += time_it(|| {
+                        let _ = index.search_linear(q, 10);
+                    });
+                }
+            }
+            let per = REPS as u32 * queries.len() as u32;
+            (inverted / per, linear / per)
+        };
+
+        println!(
+            "SYNTHETIC timing — corpus: 4000 pages / {} distinct terms / {} postings",
+            index.indexed_terms(),
+            index.posting_count()
+        );
+        let (inv, lin) = bench(&selective);
+        println!(
+            "SYNTHETIC selective per-query [{}]: inverted-index {inv:?} vs linear-sweep (baseline) {lin:?} => {:.2}x",
+            describe(&selective),
+            lin.as_secs_f64() / inv.as_secs_f64().max(1e-9)
+        );
+        assert!(
+            inv <= lin,
+            "selective queries: inverted index ({inv:?}) must not be slower than the linear sweep ({lin:?})"
+        );
+
+        let (inv_wide, lin_wide) = bench(&corpus_wide);
+        println!(
+            "SYNTHETIC corpus-wide per-query [{}]: inverted-index {inv_wide:?} vs linear-sweep (baseline) {lin_wide:?} => {:.2}x (crossover, not asserted)",
+            describe(&corpus_wide),
+            lin_wide.as_secs_f64() / inv_wide.as_secs_f64().max(1e-9)
+        );
+    }
+
+    fn time_it<F: FnMut()>(mut f: F) -> std::time::Duration {
+        let start = std::time::Instant::now();
+        f();
+        start.elapsed()
+    }
 
     #[test]
     fn page_node_extracts_title() {
