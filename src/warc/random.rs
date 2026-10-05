@@ -139,7 +139,7 @@ mod tests {
             "each record gets its own urn:uuid"
         );
 
-        for ((((entry, expected), uri))) in responses.iter().zip(bodies.iter()).zip(uris.iter()) {
+        for ((entry, expected), uri) in responses.iter().zip(bodies.iter()).zip(uris.iter()) {
             let decoded = read_index_entry(&path, entry).expect("decode one member");
             assert_eq!(decoded.warc_type, "response");
             assert_eq!(decoded.body, expected.body, "body must round-trip");
