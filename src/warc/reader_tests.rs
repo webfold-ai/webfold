@@ -64,7 +64,10 @@ mod tests_reader {
         // made it worth keeping — the response body round-trips byte-for-byte.
         let types: Vec<&str> = records.iter().map(|r| r.warc_type.as_str()).collect();
         assert_eq!(types, vec!["warcinfo", "request", "response", "metadata"]);
-        let r = records.iter().find(|r| r.warc_type == "response").expect("response");
+        let r = records
+            .iter()
+            .find(|r| r.warc_type == "response")
+            .expect("response");
         assert_eq!(r.target_uri, url);
         assert_eq!(r.body, payload, "body must round-trip byte-for-byte");
         // fusion_round_trips contract: body bytes after read == body bytes before write.

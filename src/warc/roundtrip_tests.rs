@@ -97,8 +97,14 @@ fn write_then_read_all_returns_the_four_record_set_with_matching_ids() {
     // Id pairing: request <-> response via WARC-Concurrent-To, and the
     // response also points back at this file's warcinfo.
     let request_id = header(request, "WARC-Record-ID").unwrap();
-    assert_eq!(header(response, "WARC-Record-ID"), Some(response_id.as_str()));
-    assert_eq!(header(request, "WARC-Concurrent-To"), Some(response_id.as_str()));
+    assert_eq!(
+        header(response, "WARC-Record-ID"),
+        Some(response_id.as_str())
+    );
+    assert_eq!(
+        header(request, "WARC-Concurrent-To"),
+        Some(response_id.as_str())
+    );
     let response_links: Vec<&str> = response
         .headers
         .iter()
@@ -110,13 +116,19 @@ fn write_then_read_all_returns_the_four_record_set_with_matching_ids() {
         vec![warcinfo_id, request_id],
         "a response points back at its warcinfo and its paired request"
     );
-    assert_eq!(header(metadata, "WARC-Concurrent-To"), Some(response_id.as_str()));
+    assert_eq!(
+        header(metadata, "WARC-Concurrent-To"),
+        Some(response_id.as_str())
+    );
     assert_ne!(request_id, response_id);
     assert_ne!(request_id, warcinfo_id);
 
     // The request record is a real HTTP request message.
     let request_body = String::from_utf8(request.body.clone()).unwrap();
-    assert!(request_body.starts_with("GET /forum HTTP/1.1\r\n"), "{request_body}");
+    assert!(
+        request_body.starts_with("GET /forum HTTP/1.1\r\n"),
+        "{request_body}"
+    );
     assert!(request_body.contains("Host: "));
     assert!(request_body.contains("User-Agent: webfold/0.1.0\r\n"));
     assert_eq!(
@@ -126,18 +138,35 @@ fn write_then_read_all_returns_the_four_record_set_with_matching_ids() {
 
     // The response carries both standard digests and the legacy header.
     let expected_payload = records::payload_digest(&response.body);
-    assert_eq!(header(response, "WARC-Payload-Digest"), Some(expected_payload.as_str()));
-    assert!(header(response, "WARC-Block-Digest").unwrap().starts_with("sha256:"));
+    assert_eq!(
+        header(response, "WARC-Payload-Digest"),
+        Some(expected_payload.as_str())
+    );
+    assert!(header(response, "WARC-Block-Digest")
+        .unwrap()
+        .starts_with("sha256:"));
     assert!(header(response, "Webfold-Body-SHA256-B64").is_some());
-    assert_eq!(response.target_uri, "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion/forum");
-    assert_eq!(response.body, b"<html><body><h1>captured page</h1></body></html>");
+    assert_eq!(
+        response.target_uri,
+        "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion/forum"
+    );
+    assert_eq!(
+        response.body,
+        b"<html><body><h1>captured page</h1></body></html>"
+    );
 
     // The metadata record carries the fetch facts a citation quotes.
     let fields = String::from_utf8(metadata.body.clone()).unwrap();
-    assert!(fields.contains("fetchedAt: 2026-10-04T12:00:00"), "{fields}");
+    assert!(
+        fields.contains("fetchedAt: 2026-10-04T12:00:00"),
+        "{fields}"
+    );
     assert!(fields.contains("finalURL: http://"), "{fields}");
     assert!(fields.contains("status: 200"), "{fields}");
-    assert!(fields.contains("contentType: text/html; charset=utf-8"), "{fields}");
+    assert!(
+        fields.contains("contentType: text/html; charset=utf-8"),
+        "{fields}"
+    );
     assert!(fields.contains("contentSHA256: "), "{fields}");
     assert!(
         fields.contains(&format!("payloadDigest: {expected_payload}")),
@@ -187,7 +216,10 @@ fn corrupted_digest_is_detected() {
     // A tampered header (not the body) also fails the block digest: the block
     // digest covers the header block, not just the content.
     let mut tampered_headers = response.headers.clone();
-    if let Some((_, v)) = tampered_headers.iter_mut().find(|(k, _)| k == "Content-Type") {
+    if let Some((_, v)) = tampered_headers
+        .iter_mut()
+        .find(|(k, _)| k == "Content-Type")
+    {
         *v = "text/plain".into();
     }
     assert!(
@@ -216,8 +248,14 @@ fn cdx_and_index_agree_on_the_true_record_offset() {
     let (path, summary, response_id) = write_one(&dir, true);
     let cdx = index::read_cdx(&summary.cdx_path).expect("read cdx");
     assert_eq!(cdx.len(), 1, "one CDX row per response record");
-    assert_eq!(cdx[0].url, "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion/forum");
-    assert_ne!(cdx[0].offset, 0, "the warcinfo record precedes the response");
+    assert_eq!(
+        cdx[0].url,
+        "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion/forum"
+    );
+    assert_ne!(
+        cdx[0].offset, 0,
+        "the warcinfo record precedes the response"
+    );
 
     let idx = index::read_index(&summary.idx_path).expect("read idx");
     assert_eq!(idx.len(), 4, "every record is indexed");
@@ -282,7 +320,10 @@ fn every_record_offset_is_distinct_and_non_overlapping() {
         let decoded = random::read_record_at(&path, placement.offset, placement.length)
             .expect("random access");
         assert_eq!(decoded.body, format!("payload number {i}").into_bytes());
-        assert_eq!(random::record_id_of(&decoded), Some(placement.record_id.as_str()));
+        assert_eq!(
+            random::record_id_of(&decoded),
+            Some(placement.record_id.as_str())
+        );
     }
 }
 
@@ -305,7 +346,10 @@ fn is_part_of_is_omitted_when_unset() {
     writer.finish_with_trailer().unwrap();
     let text = String::from_utf8(std::fs::read(&path).unwrap()).unwrap();
     let warcinfo = text.split("WARC/1.0\r\n").nth(1).expect("warcinfo record");
-    assert!(!warcinfo.contains("isPartOf"), "unset isPartOf must be absent");
+    assert!(
+        !warcinfo.contains("isPartOf"),
+        "unset isPartOf must be absent"
+    );
     assert!(warcinfo.contains("software: webfold/0.1.0"));
 }
 
@@ -324,8 +368,7 @@ fn plain_warc_files_carry_the_same_record_set_at_raw_offsets() {
     let response_at = text.find("WARC-Type: response").expect("response record");
     let version_at = text[..response_at].rfind("WARC/1.0").expect("version line");
     assert_eq!(
-        cdx[0].offset,
-        version_at as u64,
+        cdx[0].offset, version_at as u64,
         "for a plain .warc the CDX offset is the raw byte offset of the record"
     );
     let decoded = random::read_record_at(&path, cdx[0].offset, cdx[0].length).unwrap();
