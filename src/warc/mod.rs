@@ -254,7 +254,7 @@ impl WarcWriter {
         let idx_path = index::index_path_for(warc_path);
         let file = File::create(warc_path)?;
         let filename = warc_path.to_string_lossy().into_owned();
-        let mut writer = Self {
+        let writer = Self {
             file,
             gzip,
             cdx: BufWriter::with_capacity(1 << 16, File::create(&cdx_path)?),
