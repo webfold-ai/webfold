@@ -3336,5 +3336,4 @@ mod tests {
             "must not report success when flaresolverr's own solution is still a 403: {parsed}"
         );
     }
-
 }
