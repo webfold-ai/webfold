@@ -17,8 +17,6 @@ mod cli_document;
 mod cli_gh;
 #[path = "cli/media.rs"]
 mod cli_media;
-#[path = "cli/osint.rs"]
-mod cli_osint;
 #[path = "cli/warc.rs"]
 mod cli_warc;
 #[path = "cli/pdf_objstm.rs"]
@@ -89,14 +87,9 @@ Media & developer scoring:
   gh card  <metrics.json> [--mini] [--out file.svg]
 
 OSINT:
-  osint sites [--json]                    username probe table
-  osint ip <address> [--json]             geolocate an address (ipwho.is)
-  osint self [--json]                     this host's public address, geolocated
-  osint phone <number> [--region ID] [--json]
-                                          parse, validate, format a phone number
-  osint username <name> [--json] [--sites a,b] [--concurrency N] [--timeout N]
-                                          probe the site table for one username
-  osint capabilities [--json]              what this face does and does not answer
+  moved to the Enterprise Edition crate: `webfold-ee osint …`
+  (Ptyktos/webfold-ee). scan, scan-raw, sandbox, headless/cdp and every
+  other face stay here in the core.
 
 WARC & batch:
   warc  <file.warc|file.warc.gz> [--threads n] [--max n]
@@ -805,16 +798,6 @@ fn main() {
             std::process::exit(rt.block_on(cli_media::run(&args)));
         }
         "gh" => std::process::exit(cli_gh::run(&args)),
-        "osint" => {
-            let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
-                Ok(rt) => rt,
-                Err(e) => {
-                    eprintln!("could not start a runtime for `osint`: {e}");
-                    std::process::exit(20);
-                }
-            };
-            std::process::exit(rt.block_on(cli_osint::run(&args)));
-        }
         "sink" => sink_cmd(&args),
         "doctor" => doctor_cmd(&args),
         other => {

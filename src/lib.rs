@@ -57,8 +57,12 @@ pub mod llm;
 #[cfg(feature = "native")]
 pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/flaresolverr.rs
 pub mod node_signature;
-#[cfg(feature = "native")]
-pub mod osint; // OSINT face: IP geolocation, phone metadata, username enumeration (GhostTrack port)
+// The OSINT face moved to the Enterprise Edition crate (Ptyktos/webfold-ee,
+// src/osint). It left the core because the doctrine that constrains it - the
+// OAIC conservative scope - must ship in the same crate as the code that
+// collects, and because a re-export behind `feature = "ee"` would need a
+// webfold -> webfold-ee dependency edge, which GPL copyleft must not draw.
+// Dependency direction is one way: webfold-ee -> webfold.
 pub mod pii;
 pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
 #[cfg(feature = "native")]

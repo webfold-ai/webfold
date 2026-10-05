@@ -400,36 +400,6 @@ const TOOLS: &[ToolDef] = &[
         input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The video URL"},"timeout_seconds":{"type":"number","description":"Probe deadline in seconds (default 60)"}},"required":["url"]}"#,
     },
     ToolDef {
-        name: "osint_ip_geo",
-        description: "Geolocate a public IP address: country, region, city, coordinates, map link, ASN, ISP and timezone, from ipwho.is. Private and reserved addresses are refused — they have no public geolocation. The answer describes where a network announces from, not where a device or a person is.",
-        input_schema: r#"{"type":"object","properties":{"ip":{"type":"string","description":"The IPv4 or IPv6 address"},"timeout_seconds":{"type":"number","description":"Deadline in seconds (default 20)"}},"required":["ip"]}"#,
-    },
-    ToolDef {
-        name: "osint_self_ip",
-        description: "This host's own public IP address, geolocated. Two requests: the address from ipify, then the geolocation for it.",
-        input_schema: r#"{"type":"object","properties":{"timeout_seconds":{"type":"number","description":"Deadline in seconds (default 20)"}}}"#,
-    },
-    ToolDef {
-        name: "osint_phone",
-        description: "Parse, validate and format a phone number: E.164, international, national and RFC 3966 forms, region, country, validity and line type. `valid` is three-state — true, false, or null when the numbering plan on file cannot decide, and null is not 'invalid'. Carrier and geocoder are null by design: they need HLR-grade prefix data webfold does not ship.",
-        input_schema: r#"{"type":"object","properties":{"number":{"type":"string","description":"The number, with or without a +country code"},"region":{"type":"string","description":"ISO 3166-1 alpha-2 region used to interpret a number with no +country code (default ID, matching upstream GhostTrack)"}},"required":["number"]}"#,
-    },
-    ToolDef {
-        name: "osint_username",
-        description: "Probe a table of social platforms for one username and report a verdict per site: FOUND, NOT_FOUND, INCONCLUSIVE or RETIRED. INCONCLUSIVE means the platform refused to answer — blocked, throttled, down, or an app shell — and is explicitly NOT evidence the account is absent. Three platforms answer 200 for any handle and are always inconclusive; upstream's status-only test reports every username as found on those.",
-        input_schema: r#"{"type":"object","properties":{"username":{"type":"string","description":"The handle to probe"},"sites":{"type":"array","items":{"type":"string"},"description":"Site keys to probe (see osint_sites). Omit for every live site."},"concurrency":{"type":"number","description":"Sites probed at once (default 8)"},"timeout_seconds":{"type":"number","description":"Per-request deadline in seconds (default 15)"}},"required":["username"]}"#,
-    },
-    ToolDef {
-        name: "osint_sites",
-        description: "The username probe table: every site, its URL template, whether it is live or retired, and how much of a response counts as evidence for it.",
-        input_schema: r#"{"type":"object","properties":{}}"#,
-    },
-    ToolDef {
-        name: "osint_capabilities",
-        description: "What the OSINT face can and cannot answer: geolocation caveats, which phone fields are unimplemented and why, numbering-plan coverage against libphonenumber's, and the username verdict set. Read this before quoting any other osint_* result.",
-        input_schema: r#"{"type":"object","properties":{}}"#,
-    },
-    ToolDef {
         name: "score_user",
         description: "Deterministic 0-100 value and trust score for a GitHub account, with a five-tier verdict, the six-dimension breakdown, risk assessment and red flags. No LLM, no auth, no network: a metrics document goes in and the same score comes out every time.",
         input_schema: r#"{"type":"object","properties":{"metrics":{"type":"object","description":"A RawMetrics document: username, account_age_years, contribution_years_active, merged_pr_count, followers, and the rest. Optional fields may be omitted; an omitted metric is zero evidence, never a poison value."}},"required":["metrics"]}"#,
@@ -878,85 +848,6 @@ async fn handle_tool(
                     .map_err(|e| format!("metrics document did not parse: {e}"))
             };
             match name {
-                "osint_ip_geo" => {
-                    let ip = args.get("ip").and_then(|v| v.as_str()).ok_or("missing ip")?;
-                    let timeout = timeout_arg(args, crate::osint::ip::DEFAULT_TIMEOUT_SECS);
-                    let g = crate::osint::ip::lookup(ip, timeout)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    Ok(serde_json_value_to_json_value(&serde_json::to_value(&g).unwrap_or_default()))
-                }
-                "osint_self_ip" => {
-                    let timeout = timeout_arg(args, crate::osint::ip::DEFAULT_TIMEOUT_SECS);
-                    let g = crate::osint::ip::self_report(timeout)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    Ok(serde_json_value_to_json_value(&serde_json::to_value(&g).unwrap_or_default()))
-                }
-                "osint_phone" => {
-                    let number = args.get("number").and_then(|v| v.as_str()).ok_or("missing number")?;
-                    let region = args.get("region").and_then(|v| v.as_str()).unwrap_or("ID");
-                    let info = crate::osint::phone::inspect(number, region).map_err(|e| e.to_string())?;
-                    Ok(serde_json_value_to_json_value(&serde_json::to_value(&info).unwrap_or_default()))
-                }
-                "osint_username" => {
-                    let username = args.get("username").and_then(|v| v.as_str()).ok_or("missing username")?;
-                    let timeout = timeout_arg(args, crate::osint::username::DEFAULT_TIMEOUT_SECS);
-                    let concurrency = args
-                        .get("concurrency")
-                        .and_then(|v| v.as_f64())
-                        .map(|v| v as usize)
-                        .unwrap_or(crate::osint::username::DEFAULT_CONCURRENCY);
-                    // An explicit `sites` list is honoured verbatim, including a
-                    // retired key: the caller asked for that platform by name and
-                    // gets its verdict, which is RETIRED rather than an error.
-                    let selected: Vec<&'static crate::osint::Site> = match args.get("sites") {
-                        Some(JsonValue::Array(keys)) => keys
-                            .iter()
-                            .filter_map(|k| k.as_str())
-                            .map(|k| {
-                                crate::osint::sites::site_by_key(k)
-                                    .ok_or_else(|| format!("no site keyed {k:?}"))
-                            })
-                            .collect::<Result<Vec<_>, String>>()?,
-                        _ => crate::osint::sites::default_sites(),
-                    };
-                    let r = crate::osint::username::probe_username(
-                        username,
-                        &selected,
-                        concurrency,
-                        timeout,
-                        crate::osint::username::DEFAULT_RATE_LIMIT_MS,
-                    )
-                    .await
-                    .map_err(|e| e.to_string())?;
-                    Ok(serde_json_value_to_json_value(&serde_json::to_value(&r).unwrap_or_default()))
-                }
-                "osint_sites" => {
-                    let rows: Vec<serde_json::Value> = crate::osint::sites::SITES
-                        .iter()
-                        .map(|s| {
-                            serde_json::json!({
-                                "key": s.key,
-                                "label": s.label,
-                                "template": s.template,
-                                "retired": s.retired,
-                                "signal": format!("{:?}", s.signal),
-                                "not_found_markers": s.not_found_markers,
-                                "note": s.note,
-                            })
-                        })
-                        .collect();
-                    Ok(serde_json_value_to_json_value(&serde_json::json!({
-                        "schema_version": crate::osint::SCHEMA_VERSION,
-                        "live": crate::osint::sites::default_sites().len(),
-                        "total": crate::osint::sites::SITES.len(),
-                        "sites": rows,
-                    })))
-                }
-                "osint_capabilities" => {
-                    Ok(serde_json_value_to_json_value(&crate::osint::capabilities()))
-                }
                 "score_user" => {
                     let m = metrics_from(args.get("metrics"))?;
                     let s = crate::gh::score(&m);

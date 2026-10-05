@@ -403,53 +403,6 @@ fn tools() -> Value {
             &["url"]
         ),
         tool(
-            "webfold_osint_ip_geo",
-            "Geolocate a public IP address: country, region, city, coordinates, map link, ASN, ISP and timezone, from ipwho.is. Private and reserved addresses are refused — they have no public geolocation. The answer is where a network announces from, not where a device or a person is.",
-            json!({
-                "ip": string_schema(),
-                "timeout_seconds": int_schema(1, 300, 20)
-            }),
-            &["ip"]
-        ),
-        tool(
-            "webfold_osint_self_ip",
-            "This host's own public IP address, geolocated.",
-            json!({ "timeout_seconds": int_schema(1, 300, 20) }),
-            &[]
-        ),
-        tool(
-            "webfold_osint_phone",
-            "Parse, validate and format a phone number: E.164, international, national and RFC 3966 forms, region, country, validity and line type. `valid` is three-state — true, false, or null when the numbering plan on file cannot decide, and null is not 'invalid'. Carrier and geocoder are null by design: they need HLR-grade prefix data Webfold does not ship.",
-            json!({
-                "number": string_schema(),
-                "region": { "type": "string", "description": "ISO 3166-1 alpha-2 region used to interpret a number with no +country code (default ID, matching upstream GhostTrack)" }
-            }),
-            &["number"]
-        ),
-        tool(
-            "webfold_osint_username",
-            "Probe a table of social platforms for one username and report a verdict per site: FOUND, NOT_FOUND, INCONCLUSIVE or RETIRED. INCONCLUSIVE means the platform refused to answer — blocked, throttled, down, or an app shell — and is NOT evidence the account is absent. Three platforms answer 200 for any handle and are always inconclusive.",
-            json!({
-                "username": string_schema(),
-                "sites": { "type": "array", "items": { "type": "string" }, "description": "Site keys to probe (see webfold_osint_sites). Omit for every live site." },
-                "concurrency": int_schema(1, 32, 8),
-                "timeout_seconds": int_schema(1, 300, 15)
-            }),
-            &["username"]
-        ),
-        tool(
-            "webfold_osint_sites",
-            "The username probe table: every site, its URL template, whether it is live or retired, and how much of a response counts as evidence for it.",
-            json!({}),
-            &[]
-        ),
-        tool(
-            "webfold_osint_capabilities",
-            "What the OSINT face can and cannot answer: geolocation caveats, which phone fields are unimplemented and why, numbering-plan coverage against libphonenumber's, and the username verdict set. Read this before quoting any other webfold_osint_* result.",
-            json!({}),
-            &[]
-        ),
-        tool(
             "webfold_score_user",
             "Deterministic 0-100 value and trust score for a GitHub account from a metrics document: five-tier verdict, six-dimension breakdown, risk assessment and red flags. No LLM, no auth, no network.",
             json!({ "metrics": { "type": "object", "description": "A RawMetrics document. Optional fields may be omitted; an omitted metric is zero evidence, never a poison value." } }),
@@ -704,66 +657,6 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
         }
         "webfold_social_platforms" => Ok(social_platforms_json()),
         "webfold_media_platforms" => Ok(media_platforms_json()),
-        "webfold_osint_ip_geo" => {
-            let ip = required(args, "ip")?;
-            let timeout = opt_u64(args, "timeout_seconds")
-                .unwrap_or(webfold::osint::ip::DEFAULT_TIMEOUT_SECS);
-            let geo = run_fetch(webfold::osint::ip::lookup(ip, timeout))
-                .map_err(|e| e.to_string())?;
-            Ok(serde_json::to_string(&geo).map_err(|e| e.to_string())?)
-        }
-        "webfold_osint_self_ip" => {
-            let timeout = opt_u64(args, "timeout_seconds")
-                .unwrap_or(webfold::osint::ip::DEFAULT_TIMEOUT_SECS);
-            let geo = run_fetch(webfold::osint::ip::self_report(timeout))
-                .map_err(|e| e.to_string())?;
-            Ok(serde_json::to_string(&geo).map_err(|e| e.to_string())?)
-        }
-        "webfold_osint_phone" => {
-            let number = required(args, "number")?;
-            let region = opt_str(args, "region").unwrap_or("ID");
-            let info = webfold::osint::phone::inspect(number, region).map_err(|e| e.to_string())?;
-            Ok(serde_json::to_string(&info).map_err(|e| e.to_string())?)
-        }
-        "webfold_osint_username" => {
-            let username = required(args, "username")?;
-            let timeout = opt_u64(args, "timeout_seconds")
-                .unwrap_or(webfold::osint::username::DEFAULT_TIMEOUT_SECS);
-            let concurrency = opt_u64(args, "concurrency")
-                .map(|v| v as usize)
-                .unwrap_or(webfold::osint::username::DEFAULT_CONCURRENCY);
-            // An explicit `sites` list is honoured verbatim, retired keys
-            // included: the caller named that platform, so it gets a RETIRED
-            // verdict rather than an error.
-            let selected: Vec<&'static webfold::osint::Site> = match args.get("sites") {
-                Some(Value::Array(keys)) => keys
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(|k| {
-                        webfold::osint::sites::site_by_key(k)
-                            .ok_or_else(|| format!("no site keyed {k:?}"))
-                    })
-                    .collect::<Result<Vec<_>, String>>()?,
-                _ => webfold::osint::sites::default_sites(),
-            };
-            // `run_fetch`, not `Handle::current().block_on`: a tool call arrives
-            // on the JSON-RPC thread, which is not inside a runtime, and
-            // `Handle::current()` there panics rather than returning an error.
-            let report = run_fetch(webfold::osint::username::probe_username(
-                username,
-                &selected,
-                concurrency,
-                timeout,
-                webfold::osint::username::DEFAULT_RATE_LIMIT_MS,
-            ))
-            .map_err(|e| e.to_string())?;
-            Ok(serde_json::to_string(&report).map_err(|e| e.to_string())?)
-        }
-        "webfold_osint_sites" => Ok(osint_sites_json()),
-        "webfold_osint_capabilities" => {
-            serde_json::to_string(&webfold::osint::capabilities()).map_err(|e| e.to_string())
-        }
-
         "webfold_media_pull" => {
             let url = required(args, "url")?;
             let timeout = opt_u64(args, "timeout_seconds")
@@ -1794,35 +1687,6 @@ fn search_text(platform: &str, query: &str, timeout: u64) -> Result<String, Stri
         })
         .collect::<Vec<_>>()
         .join("\n"))
-}
-
-/// The username probe table, as JSON.
-///
-/// Same content as `webfold osint sites --json`, produced by the same `Site`
-/// values — the two surfaces cannot drift because neither holds a copy.
-fn osint_sites_json() -> String {
-    let rows: Vec<Value> = webfold::osint::sites::SITES
-        .iter()
-        .map(|s| {
-            json!({
-                "key": s.key,
-                "label": s.label,
-                "template": s.template,
-                "retired": s.retired,
-                "signal": format!("{:?}", s.signal),
-                "not_found_markers": s.not_found_markers,
-                "note": s.note,
-            })
-        })
-        .collect();
-    json!({
-        "kind": "webfold_osint_sites",
-        "schema_version": webfold::osint::SCHEMA_VERSION,
-        "live": webfold::osint::sites::default_sites().len(),
-        "total": webfold::osint::sites::SITES.len(),
-        "sites": rows,
-    })
-    .to_string()
 }
 
 fn media_platforms_json() -> String {
