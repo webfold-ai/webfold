@@ -382,6 +382,7 @@ pub async fn calibrate(
     sites: &[&'static Site],
     concurrency: usize,
     timeout_secs: u64,
+    _admitted: crate::policy::Admitted,
 ) -> Result<Report, super::OsintError> {
     use webfold::fetch::FetchOptions;
     use std::sync::Arc;

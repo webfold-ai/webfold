@@ -13,7 +13,7 @@
 use serde_json::{json, Value};
 
 use crate::osint;
-use crate::policy::{self, Declared, Purpose, Request, Subject, MAX_JOIN_WIDTH};
+use crate::policy::{self, Admitted, Declared, Purpose, Request, Subject, MAX_JOIN_WIDTH};
 
 /// One tool as MCP describes it: name, description, JSON Schema.
 pub struct ToolDef {
@@ -128,10 +128,13 @@ pub async fn dispatch(name: &str, args: &Value) -> Option<Result<Value, String>>
 
 async fn run(name: &str, args: &Value) -> Result<Value, String> {
     // The gate. Every OSINT tool call passes through it before a socket is
-    // opened, and the refusal is returned, not logged.
-    if let Err(e) = policy::admit(&scope_for(name)) {
-        return Err(refuse(e));
-    }
+    // opened, and the refusal is returned, not logged. The witness is then
+    // threaded through every probe call below, so a probe that bypassed the
+    // gate would not compile.
+    let admitted = match Admitted::check(&scope_for(name)) {
+        Ok(a) => a,
+        Err(e) => return Err(refuse(e)),
+    };
 
     match name {
         "webfold_osint_ip_geo" => {
@@ -140,12 +143,12 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
                 .and_then(|v| v.as_str())
                 .ok_or("missing ip")?;
             let t = timeout_arg(args, osint::ip::DEFAULT_TIMEOUT_SECS);
-            let g = osint::ip::lookup(ip, t).await.map_err(|e| e.to_string())?;
+            let g = osint::ip::lookup(ip, t, admitted).await.map_err(|e| e.to_string())?;
             Ok(serde_json::to_value(g).map_err(|e| e.to_string())?)
         }
         "webfold_osint_self_ip" => {
             let t = timeout_arg(args, osint::ip::DEFAULT_TIMEOUT_SECS);
-            let g = osint::ip::self_report(t).await.map_err(|e| e.to_string())?;
+            let g = osint::ip::self_report(t, admitted).await.map_err(|e| e.to_string())?;
             Ok(serde_json::to_value(g).map_err(|e| e.to_string())?)
         }
         "webfold_osint_phone" => {
@@ -154,7 +157,7 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
                 .and_then(|v| v.as_str())
                 .ok_or("missing number")?;
             let region = args.get("region").and_then(|v| v.as_str()).unwrap_or("ID");
-            let info = osint::phone::inspect(number, region).map_err(|e| e.to_string())?;
+            let info = osint::phone::inspect(number, region, admitted).map_err(|e| e.to_string())?;
             Ok(serde_json::to_value(info).map_err(|e| e.to_string())?)
         }
         "webfold_osint_username" => {
@@ -172,9 +175,9 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
                 Some(Value::Array(items)) => items
                     .iter()
                     .filter_map(|v| v.as_str())
-                    .filter_map(|k| osint::sites::site_by_key(k))
+                    .filter_map(|k| osint::sites::site_by_key(k, admitted.clone()))
                     .collect(),
-                _ => osint::sites::default_sites(),
+                _ => osint::sites::default_sites(admitted.clone()),
             };
             let report = osint::username::probe_username(
                 handle,
@@ -182,6 +185,7 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
                 c,
                 t,
                 osint::username::DEFAULT_RATE_LIMIT_MS,
+                admitted,
             )
             .await
             .map_err(|e| e.to_string())?;
@@ -208,10 +212,15 @@ fn sites_json() -> Value {
             })
         })
         .collect();
+    // Live count is computed from SITES directly so sites_json() does not
+    // need to mint a witness itself. The caller already admitted the request
+    // before reaching this; the JSON payload is introspection of the table,
+    // not a probe.
+    let live = osint::sites::SITES.iter().filter(|s| s.retired.is_none()).count();
     json!({
         "kind": "webfold_osint_sites",
         "schema_version": osint::SCHEMA_VERSION,
-        "live": osint::sites::default_sites().len(),
+        "live": live,
         "total": osint::sites::SITES.len(),
         "sites": rows,
     })

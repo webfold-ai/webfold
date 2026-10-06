@@ -312,6 +312,7 @@ pub async fn probe_username(
     concurrency: usize,
     timeout_secs: u64,
     rate_limit_ms: u64,
+    _admitted: crate::policy::Admitted,
 ) -> Result<UsernameReport, UsernameError> {
     use webfold::fetch::{FetchBackend, FetchOptions};
 

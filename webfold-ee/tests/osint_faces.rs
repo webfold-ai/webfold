@@ -30,9 +30,21 @@ use webfold_ee::osint::username::{
     self, count_occurrences, Evidence, UsernameError, Verdict, HANDLE_OCCURRENCE_THRESHOLD,
 };
 use webfold_ee::osint::{OsintError, SCHEMA_VERSION};
+use webfold_ee::policy::{Admitted, Declared, Purpose, Request, Subject};
+
+/// A witness the tests can hand to every probe. Built once and shared, so
+/// the tests do not have to mint their own in every body.
+fn admitted() -> Admitted {
+    let req = Request {
+        subject: Subject::OperatorAsset,
+        purpose: Declared::Yes(Purpose::OwnAssetResearch),
+        join_width: 1,
+    };
+    Admitted::check(&req).unwrap_or_else(|e| panic!("scope refused in test fixture: {e}"))
+}
 
 fn site(key: &str) -> &'static sites::Site {
-    sites::site_by_key(key).unwrap_or_else(|| panic!("no site keyed {key}"))
+    sites::site_by_key(key, admitted()).unwrap_or_else(|| panic!("no site keyed {key}"))
 }
 
 fn ev(status: u16, occ: usize) -> Evidence {
@@ -141,7 +153,7 @@ fn validity_is_three_state_and_null_is_not_false() {
 /// enum must have a variant a false answer cannot be coerced into.
 #[test]
 fn the_undecidable_state_is_reachable_from_the_public_api() {
-    let info = phone::inspect("+48123456789", "PL").unwrap();
+    let info = phone::inspect("+48123456789", "PL", admitted()).unwrap();
     assert_eq!(info.valid, None);
     assert!(info.valid != Some(false));
     let json = serde_json::to_string(&info).unwrap();
@@ -215,7 +227,7 @@ fn formats_are_exact_and_ungrouped() {
 
 #[test]
 fn the_report_marks_the_two_fields_it_does_not_fill() {
-    let info = phone::inspect("+6281234567890", "ID").unwrap();
+    let info = phone::inspect("+6281234567890", "ID", admitted()).unwrap();
     assert_eq!(info.carrier, None);
     assert_eq!(info.location, None);
     assert!(!info.unimplemented_reason.is_empty(), "a null needs a stated reason");
@@ -467,11 +479,12 @@ fn site_keys_are_unique_and_live_sites_exclude_the_retired_ones() {
     keys.dedup();
     assert_eq!(keys.len(), before, "a duplicate key would make --sites ambiguous");
 
-    for s in sites::default_sites() {
+    let admitted = admitted();
+    for s in sites::default_sites(admitted.clone()) {
         assert!(s.retired.is_none(), "{} is retired but in the default set", s.key);
     }
     assert!(
-        sites::default_sites().len() < sites::SITES.len(),
+        sites::default_sites(admitted).len() < sites::SITES.len(),
         "the table should record retired platforms as retired"
     );
 }
@@ -493,9 +506,10 @@ fn no_template_puts_the_handle_in_a_query_string() {
 
 #[test]
 fn unknown_site_keys_are_refused_rather_than_probed() {
-    assert!(sites::site_by_key("github").is_some());
-    assert!(sites::site_by_key("GitHub").is_some(), "keys are case-insensitive");
-    assert!(sites::site_by_key("not-a-site").is_none());
+    let admitted = admitted();
+    assert!(sites::site_by_key("github", admitted.clone()).is_some());
+    assert!(sites::site_by_key("GitHub", admitted.clone()).is_some(), "keys are case-insensitive");
+    assert!(sites::site_by_key("not-a-site", admitted).is_none());
 }
 
 // ---------------------------------------------------------------------------

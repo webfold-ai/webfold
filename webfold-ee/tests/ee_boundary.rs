@@ -89,3 +89,81 @@ async fn the_mcp_surface_gates_before_it_opens_a_socket() {
         assert!(sites.is_some(), "the sites tool must still be claimed here");
     }
 }
+
+// ---------------------------------------------------------------------------
+// STEP 2 DoD test — a probe that bypasses admit() must not compile.
+//
+// Source-scan check: every probe function in src/osint/{ip,phone,username,
+// sites,calibrate}.rs must take an `Admitted` parameter. The static check
+// above (private constructor, witness-only by value) is the load-bearing
+// one; this scan is its audit: if someone adds a probe and forgets the
+// witness, the next line goes red, naming the function.
+// ---------------------------------------------------------------------------
+#[test]
+fn every_probe_function_takes_an_admitted_witness() {
+    use std::fs;
+    // (file, function name) — every public probe function this face ships.
+    let probes: &[(&str, &str)] = &[
+        ("src/osint/ip.rs", "lookup"),
+        ("src/osint/ip.rs", "self_report"),
+        ("src/osint/phone.rs", "inspect"),
+        ("src/osint/username.rs", "probe_username"),
+        ("src/osint/sites.rs", "default_sites"),
+        ("src/osint/sites.rs", "site_by_key"),
+        ("src/osint/calibrate.rs", "calibrate"),
+    ];
+    for (path, fn_name) in probes {
+        let text = match fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) => panic!("could not read {path}: {e}"),
+        };
+        // Find the line that declares this probe. The declaration may span
+        // lines (multiline param lists), so accept any line that names the
+        // function and is preceded by `pub`.
+        let decl_line = text
+            .lines()
+            .find(|l| {
+                let l = l.trim_start();
+                l.starts_with("pub fn ") || l.starts_with("pub async fn ")
+            })
+            .and_then(|_| {
+                // Re-scan: look for the function name in the next ~20 lines
+                // after the first `pub fn` / `pub async fn`.
+                let mut lines = text.lines();
+                while let Some(l) = lines.next() {
+                    let trimmed = l.trim_start();
+                    if !(trimmed.starts_with("pub fn ") || trimmed.starts_with("pub async fn ")) {
+                        continue;
+                    }
+                    let mut block = String::from(l);
+                    let mut depth: i32 = l.matches('{').count() as i32 - l.matches('}').count() as i32;
+                    while depth <= 0 {
+                        match lines.next() {
+                            Some(n) => {
+                                block.push('\n');
+                                block.push_str(n);
+                                depth += n.matches('{').count() as i32 - n.matches('}').count() as i32;
+                            }
+                            None => break,
+                        }
+                    }
+                    if block.contains(fn_name) && block.contains('(') {
+                        return Some(block);
+                    }
+                }
+                None
+            });
+        let decl = decl_line.unwrap_or_else(|| panic!("could not find a pub fn named {fn_name} in {path}"));
+        assert!(
+            decl.contains("Admitted"),
+            "probe {fn_name} in {path} does not take an Admitted witness:\n{decl}\n\
+             -> a probe that bypasses policy::admit() must not compile"
+        );
+    }
+}
+
+// MUTATION CONTROL: delete `Admitted` from any of the listed probe
+// signatures and this test fails, naming the function and the file. The
+// load-bearing check is the type system: Admitted has a private field, so
+// fabricating one outside Admitted::check is impossible. This test is the
+// audit that the signatures actually require it.

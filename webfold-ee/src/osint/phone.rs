@@ -429,7 +429,17 @@ pub const HLR_NOT_IMPLEMENTED: &str =
      null rather than guessed";
 
 /// Read a number and produce the full answer.
-pub fn inspect(input: &str, default_region: &str) -> Result<PhoneInfo, ParseError> {
+///
+/// `_admitted` is the gate's witness. Phone parsing is local, but the
+/// caller has still asked webfold to produce a report about an identifier,
+/// and the doctrine is the contract that bounds the report — no bulk
+/// personal dossiers, no breach enrichment, no covert aggregation. The
+/// witness is the static part of that contract.
+pub fn inspect(
+    input: &str,
+    default_region: &str,
+    _admitted: crate::policy::Admitted,
+) -> Result<PhoneInfo, ParseError> {
     let n = PhoneNumber::parse(input, default_region)?;
     let t = n.number_type();
     Ok(PhoneInfo {

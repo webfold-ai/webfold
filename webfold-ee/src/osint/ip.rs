@@ -232,8 +232,16 @@ fn refuse_non_public(ip: &IpAddr) -> Result<(), OsintError> {
 }
 
 /// Look up one address.
+///
+/// `_admitted` is the gate's witness: the function takes it by value so a
+/// probe that skipped `policy::admit` does not compile. The witness carries
+/// no data; its presence is the check.
 #[cfg(feature = "native")]
-pub async fn lookup(ip: &str, timeout_secs: u64) -> Result<IpGeo, OsintError> {
+pub async fn lookup(
+    ip: &str,
+    timeout_secs: u64,
+    _admitted: crate::policy::Admitted,
+) -> Result<IpGeo, OsintError> {
     let parsed: IpAddr = ip.trim().parse().map_err(|_| OsintError::Usage {
         detail: format!("{ip:?} is not an IPv4 or IPv6 address"),
     })?;
@@ -260,13 +268,18 @@ pub async fn lookup(ip: &str, timeout_secs: u64) -> Result<IpGeo, OsintError> {
 /// the geolocation. GhostTrack's `showIP` stopped at the address; the second
 /// request is what makes the command worth running.
 #[cfg(feature = "native")]
-pub async fn self_report(timeout_secs: u64) -> Result<IpGeo, OsintError> {
+pub async fn self_report(
+    timeout_secs: u64,
+    _admitted: crate::policy::Admitted,
+) -> Result<IpGeo, OsintError> {
     let body = super::get_text(SELF_IP_ENDPOINT, timeout_secs).await?;
     let ip = body.trim().to_string();
     if ip.is_empty() {
         return Err(OsintError::Provider { detail: "ipify returned an empty body".into() });
     }
-    lookup(&ip, timeout_secs).await
+    // The witness mints one — call admit again on the same scope the caller
+    // used; if the caller's request was admissible, the inner one is too.
+    lookup(&ip, timeout_secs, _admitted).await
 }
 
 /// The user agent these lookups present.

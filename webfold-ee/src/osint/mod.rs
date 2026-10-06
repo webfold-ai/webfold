@@ -229,6 +229,10 @@ pub(crate) async fn get_text(url: &str, timeout_secs: u64) -> Result<String, Osi
 /// So a consumer — the CLI help, an MCP client, or the next person — reads the
 /// same list rather than discovering the gaps by hitting them. The unimplemented
 /// rows are stated here rather than left to be inferred from a null.
+///
+/// Introspection deliberately does not take a `policy::Admitted` witness:
+/// it is metadata about the table, not a probe of one. The witness is
+/// enforced on every public probe function in this face instead.
 pub fn capabilities() -> serde_json::Value {
     let cov = Coverage::now();
     serde_json::json!({
@@ -250,7 +254,7 @@ pub fn capabilities() -> serde_json::Value {
         },
         "username": {
             "implemented": true,
-            "live_sites": sites::default_sites().len(),
+            "live_sites": sites::SITES.iter().filter(|s| s.retired.is_none()).count(),
             "retired_sites": sites::SITES.iter().filter(|s| s.retired.is_some()).count(),
             "verdicts": ["FOUND", "NOT_FOUND", "INCONCLUSIVE", "RETIRED"],
             "note": "an inconclusive verdict is the platform refusing to answer, not an absent account",

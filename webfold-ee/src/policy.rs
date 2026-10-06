@@ -93,6 +93,34 @@ pub struct Request {
 /// past 8 about a person is aggregation whatever it is called.
 pub const MAX_JOIN_WIDTH: u16 = 8;
 
+/// A witness that [`admit`] ran for the request whose data was taken.
+///
+/// Only [`Admitted::check`] can mint one: the inner field is private so a
+/// probe that skipped the gate cannot fabricate the type, and a probe that
+/// takes the witness by value does not compile without one. The witness
+/// carries no data beyond the fact that admission happened; the request
+/// itself stays with the caller.
+///
+/// `Clone` is implemented because the witness is cheap and callers thread
+/// it through several probes (a username sweep, a `default_sites` lookup
+/// before each batch). Cloning does not weaken the type system: the inner
+/// field stays private. `Debug` and `PartialEq` are derived for assertion
+/// ergonomics in tests; both witnesses compare equal regardless of origin.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Admitted {
+    _priv: (),
+}
+
+impl Admitted {
+    /// Run the admission check and, on `Ok`, hand back the witness only
+    /// `check` can mint. A refusal leaves the request unprobed: callers
+    /// must surface the error rather than skip the gate.
+    pub fn check(req: &Request) -> Result<Self, ScopeRefused> {
+        admit(req)?;
+        Ok(Self { _priv: () })
+    }
+}
+
 /// The one admission function. Everything a probe does goes through it.
 pub fn admit(req: &Request) -> Result<(), ScopeRefused> {
     // Proportionality needs a stated purpose. An undeclared request is
@@ -228,4 +256,48 @@ mod tests {
     // and `the_width_boundary_is_exact` fail.
     // If you delete the PurposeUndeclared branch,
     // `an_undeclared_purpose_is_refused` fails.
+
+    // STEP 2 witness checks. The witness is private-constructable; the only
+    // path to one is Admitted::check, which calls admit() under the hood.
+    #[test]
+    fn check_admits_an_in_scope_request_and_mints_a_witness() {
+        assert!(Admitted::check(&company()).is_ok());
+    }
+
+    #[test]
+    fn check_refuses_a_natural_person_without_a_witness() {
+        let mut r = company();
+        r.subject = Subject::NaturalPerson;
+        assert_eq!(
+            Admitted::check(&r),
+            Err(ScopeRefused::CovertProfileAggregation),
+            "a refused request must not produce a witness"
+        );
+    }
+
+    #[test]
+    fn check_refuses_an_undeclared_purpose_without_a_witness() {
+        let mut r = company();
+        r.purpose = Declared::No;
+        assert_eq!(
+            Admitted::check(&r),
+            Err(ScopeRefused::PurposeUndeclared),
+            "an undeclared-purpose refusal must not produce a witness"
+        );
+    }
+
+    #[test]
+    fn check_refuses_a_wide_join_without_a_witness() {
+        let mut r = company();
+        r.join_width = MAX_JOIN_WIDTH + 1;
+        assert_eq!(
+            Admitted::check(&r),
+            Err(ScopeRefused::BulkPersonalDossier),
+            "an over-wide join must not produce a witness"
+        );
+    }
+
+    // MUTATION CONTROL: delete the `?` on admit() in check() (so it always
+    // mints a witness regardless of the request) and the three
+    // `check_refuses_*` tests above fail.
 }

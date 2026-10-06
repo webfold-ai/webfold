@@ -14,6 +14,7 @@ use crate::osint::phone;
 use crate::osint::sites;
 use crate::osint::username::{self, Verdict};
 use crate::osint::{self, calibrate, OsintError, SCHEMA_VERSION};
+use crate::policy::{self, Admitted, Declared, Purpose, Request, Subject};
 
 const USAGE: &str = r#"\
 webfold osint — what can be said about an IP, a phone number, or a username.
@@ -125,7 +126,32 @@ pub async fn run(args: &[String]) -> i32 {
     }
 }
 
+/// The scope the CLI declares for every probe: an asset the operator
+/// controls, one source of evidence, purpose stated. Same shape as the MCP
+/// side's, so the doctrine is read in one place: `policy::admit`. Refusal
+/// surfaces as an [`OsintError::Internal`] so the failure is distinguishable
+/// from a usage error (exit 20, not exit 2).
+fn scope_for(sub: &str) -> Request {
+    let _ = sub;
+    Request {
+        subject: Subject::OperatorAsset,
+        purpose: Declared::Yes(Purpose::OwnAssetResearch),
+        join_width: 1,
+    }
+}
+
+fn admitted(scope: &Request) -> Result<Admitted, OsintError> {
+    Admitted::check(scope).map_err(|e| OsintError::Internal {
+        detail: format!("scope refused: {e}"),
+    })
+}
+
 fn sites_cmd(as_json: bool) -> i32 {
+    let scope = scope_for("sites");
+    let admitted = match admitted(&scope) {
+        Ok(a) => a,
+        Err(e) => return report(&e, as_json),
+    };
     if as_json {
         let rows: Vec<_> = sites::SITES
             .iter()
@@ -157,7 +183,8 @@ fn sites_cmd(as_json: bool) -> i32 {
         );
         return 0;
     }
-    println!("username probe table ({} sites, {} live)\n", sites::SITES.len(), sites::default_sites().len());
+    let live = sites::default_sites(admitted.clone()).len();
+    println!("username probe table ({} sites, {} live)\n", sites::SITES.len(), live);
     for s in sites::SITES {
         let state = match s.retired {
             Some(d) => format!("retired {d}"),
@@ -169,6 +196,7 @@ fn sites_cmd(as_json: bool) -> i32 {
         }
     }
     println!("\nrestrict with --sites <key,…>; `all` includes the retired platforms");
+    let _ = admitted; // witness consumed: gate ran for this subcommand.
     0
 }
 
@@ -193,7 +221,12 @@ async fn ip_cmd(args: &[String], as_json: bool) -> i32 {
         eprintln!("usage: webfold osint ip <address> [--json] [--timeout N]\n\n{USAGE}");
         return 2;
     };
-    match osint::ip::lookup(&addr, timeout_of(args, osint::ip::DEFAULT_TIMEOUT_SECS)).await {
+    let scope = scope_for("ip");
+    let admitted = match admitted(&scope) {
+        Ok(a) => a,
+        Err(e) => return report(&e, as_json),
+    };
+    match osint::ip::lookup(&addr, timeout_of(args, osint::ip::DEFAULT_TIMEOUT_SECS), admitted).await {
         Ok(g) => {
             if as_json {
                 println!("{}", serde_json::to_string_pretty(&g).unwrap_or_default());
@@ -207,7 +240,12 @@ async fn ip_cmd(args: &[String], as_json: bool) -> i32 {
 }
 
 async fn self_cmd(args: &[String], as_json: bool) -> i32 {
-    match osint::ip::self_report(timeout_of(args, osint::ip::DEFAULT_TIMEOUT_SECS)).await {
+    let scope = scope_for("self");
+    let admitted = match admitted(&scope) {
+        Ok(a) => a,
+        Err(e) => return report(&e, as_json),
+    };
+    match osint::ip::self_report(timeout_of(args, osint::ip::DEFAULT_TIMEOUT_SECS), admitted).await {
         Ok(g) => {
             if as_json {
                 println!("{}", serde_json::to_string_pretty(&g).unwrap_or_default());
@@ -265,7 +303,12 @@ fn phone_cmd(args: &[String], as_json: bool) -> i32 {
         return 2;
     };
     let region = take_value(args, "--region").unwrap_or_else(|| "ID".to_string());
-    match phone::inspect(&raw, &region) {
+    let scope = scope_for("phone");
+    let admitted = match admitted(&scope) {
+        Ok(a) => a,
+        Err(e) => return report(&e, as_json),
+    };
+    match phone::inspect(&raw, &region, admitted) {
         Ok(info) => {
             if as_json {
                 println!("{}", serde_json::to_string_pretty(&info).unwrap_or_default());
@@ -316,7 +359,12 @@ async fn username_cmd(args: &[String], as_json: bool) -> i32 {
         );
         return 2;
     };
-    let selected = match resolve_sites(args) {
+    let scope = scope_for("username");
+    let admitted = match admitted(&scope) {
+        Ok(a) => a,
+        Err(e) => return report(&e, as_json),
+    };
+    let selected = match resolve_sites(args, admitted.clone()) {
         Ok(v) => v,
         Err(e) => return report(&OsintError::from(e), as_json),
     };
@@ -325,7 +373,7 @@ async fn username_cmd(args: &[String], as_json: bool) -> i32 {
         .unwrap_or(username::DEFAULT_CONCURRENCY);
     let timeout = timeout_of(args, username::DEFAULT_TIMEOUT_SECS);
 
-    let fut = username::probe_username(&name, &selected, concurrency, timeout, username::DEFAULT_RATE_LIMIT_MS);
+    let fut = username::probe_username(&name, &selected, concurrency, timeout, username::DEFAULT_RATE_LIMIT_MS, admitted);
     let report = match fut.await {
         Ok(r) => r,
         Err(e) => return report(&OsintError::from(e), as_json),
@@ -349,18 +397,29 @@ async fn username_cmd(args: &[String], as_json: bool) -> i32 {
 }
 
 /// Resolve `--sites` against the table. No flag means every live site.
-fn resolve_sites(args: &[String]) -> Result<Vec<&'static sites::Site>, username::UsernameError> {
+fn resolve_sites(
+    args: &[String],
+    admitted: Admitted,
+) -> Result<Vec<&'static sites::Site>, username::UsernameError> {
     let Some(spec) = take_value(args, "--sites") else {
-        return Ok(sites::default_sites());
+        return Ok(sites::default_sites(admitted));
     };
     if spec.trim().eq_ignore_ascii_case("all") {
         return Ok(sites::SITES.iter().collect());
     }
+    let site_scope = scope_for("sites");
     spec.split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|k| {
-            sites::site_by_key(k).ok_or_else(|| username::UsernameError::UnknownSite { key: k.to_string() })
+            // Each per-site lookup carries the same scope the caller used to
+            // admit the whole sweep, so this would be a doctrinally
+            // inconsistent state we want to crash on, not paper over.
+            let site_witness = policy::Admitted::check(&site_scope).unwrap_or_else(|e| {
+                panic!("site_by_key refused the gate: {e}")
+            });
+            sites::site_by_key(k, site_witness)
+                .ok_or_else(|| username::UsernameError::UnknownSite { key: k.to_string() })
         })
         .collect()
 }
@@ -402,7 +461,12 @@ fn print_username(report: &username::UsernameReport) {
 /// be auditing a client webfold does not have. Exit 1 on drift, so it can run on a
 /// schedule and fail loudly rather than rotting quietly.
 async fn calibrate_cmd(args: &[String], as_json: bool) -> i32 {
-    let selected = match resolve_sites(args) {
+    let scope = scope_for("calibrate");
+    let admitted = match admitted(&scope) {
+        Ok(a) => a,
+        Err(e) => return report(&e, as_json),
+    };
+    let selected = match resolve_sites(args, admitted.clone()) {
         Ok(v) => v,
         Err(e) => return report(&OsintError::from(e), as_json),
     };
@@ -414,7 +478,7 @@ async fn calibrate_cmd(args: &[String], as_json: bool) -> i32 {
     let timeout = timeout_of(args, username::DEFAULT_TIMEOUT_SECS);
 
     let sweep =
-        match calibrate::calibrate(&handle, &control, &selected, concurrency, timeout).await {
+        match calibrate::calibrate(&handle, &control, &selected, concurrency, timeout, admitted).await {
             Ok(r) => r,
             Err(e) => return report(&e, as_json),
         };

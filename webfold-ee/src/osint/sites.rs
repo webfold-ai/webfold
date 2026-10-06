@@ -367,12 +367,21 @@ pub static SITES: &[Site] = &[
 ];
 
 /// Sites that are live: the default probe set.
-pub fn default_sites() -> Vec<&'static Site> {
+///
+/// `_admitted` is the gate's witness. The table itself is constant data;
+/// the witness forces every caller (CLI, MCP, tests) to have crossed the
+/// gate, so the table cannot be reached from a code path that bypassed
+/// `policy::admit`. The witness carries no data.
+pub fn default_sites(_admitted: crate::policy::Admitted) -> Vec<&'static Site> {
     SITES.iter().filter(|s| s.retired.is_none()).collect()
 }
 
 /// One site by key.
-pub fn site_by_key(key: &str) -> Option<&'static Site> {
+///
+/// `_admitted` is the gate's witness; see [`default_sites`] for the
+/// rationale. The lookup itself is local; the witness is the static check
+/// that the caller had a scope.
+pub fn site_by_key(key: &str, _admitted: crate::policy::Admitted) -> Option<&'static Site> {
     let k = key.trim().to_ascii_lowercase();
     SITES.iter().find(|s| s.key == k)
 }
