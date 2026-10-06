@@ -89,7 +89,9 @@ pub(crate) fn gunzip_whole(path: &Path) -> Vec<u8> {
     use std::io::Read as _;
     let bytes = std::fs::read(path).unwrap();
     let mut out = Vec::new();
-    MultiGzDecoder::new(&bytes[..]).read_to_end(&mut out).unwrap();
+    MultiGzDecoder::new(&bytes[..])
+        .read_to_end(&mut out)
+        .unwrap();
     out
 }
 
@@ -322,7 +324,10 @@ impl WarcWriter {
         let mut extra: Vec<(&str, String)> = vec![
             ("WARC-Date", date.clone()),
             ("Webfold-Body-SHA256-B64", body_sha256_b64.clone()),
-            ("Webfold-Parser-Version", rec.meta.parser_version.to_string()),
+            (
+                "Webfold-Parser-Version",
+                rec.meta.parser_version.to_string(),
+            ),
             ("Webfold-Backend", rec.meta.fetch_backend.to_string()),
         ];
         if let Some(tlp) = &rec.meta.tlp {
@@ -370,9 +375,9 @@ impl WarcWriter {
             ("contentSHA256".to_string(), body_sha256_b64.clone()),
             ("payloadDigest".to_string(), payload.clone()),
         ];
-        let metadata_block = records::metadata_block(&metadata_id, uri, &response_id, &date, &fields);
-        let metadata_placement =
-            self.write_block("metadata", &metadata_id, &metadata_block)?;
+        let metadata_block =
+            records::metadata_block(&metadata_id, uri, &response_id, &date, &fields);
+        let metadata_placement = self.write_block("metadata", &metadata_id, &metadata_block)?;
 
         // Sidecars: CDX gets the response row; `.idx` gets every record.
         let concurrent = vec![warcinfo_id.clone(), request_id.clone()];
@@ -513,7 +518,11 @@ impl WarcWriter {
         Ok(placement)
     }
 
-    fn idx_line(&mut self, placement: &RecordPlacement, concurrent_to: &[String]) -> io::Result<()> {
+    fn idx_line(
+        &mut self,
+        placement: &RecordPlacement,
+        concurrent_to: &[String],
+    ) -> io::Result<()> {
         writeln!(
             self.idx.by_ref(),
             "{}",
@@ -978,7 +987,11 @@ mod tests_v2 {
                 .expect("body hash header")
                 .to_string()
         };
-        assert_eq!(hash(&d1), hash(&d2), "v1 and v2 must emit the same body SHA-256");
+        assert_eq!(
+            hash(&d1),
+            hash(&d2),
+            "v1 and v2 must emit the same body SHA-256"
+        );
         let types = |bytes: &[u8]| -> Vec<String> {
             read_all(&bytes[..])
                 .unwrap()
@@ -1261,4 +1274,3 @@ pub fn read_all<R: Read>(input: R) -> Result<Vec<ReadRecord>, WarcReadError> {
     }
     Ok(out)
 }
-
