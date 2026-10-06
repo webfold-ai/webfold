@@ -29,7 +29,7 @@ fn builder() -> StatementBuilder {
         "name",
         PropType::Name,
         "Alice Smith",
-        "webfold.osint.username",
+        "webfold.probe.username",
         URL,
     )
     .seen_between(
@@ -127,7 +127,7 @@ fn a_claim_observed_on_one_entity_is_canonical_to_another() {
         "name",
         PropType::Name,
         "Alice Smith",
-        "webfold.osint.username",
+        "webfold.probe.username",
         URL,
     )
     .canonical_to("Q5")
@@ -158,7 +158,7 @@ fn canonical_id_defaults_to_the_entity_and_may_not_be_empty() {
 #[test]
 fn every_statement_names_its_dataset_and_origin() {
     let s = builder().build().unwrap();
-    assert_eq!(s.dataset(), "webfold.osint.username");
+    assert_eq!(s.dataset(), "webfold.probe.username");
     assert_eq!(s.origin(), URL);
     assert_eq!(
         StatementBuilder::new(
@@ -237,7 +237,7 @@ fn a_country_value_is_normalised_but_the_literal_survives() {
         "country",
         PropType::Country,
         "au",
-        "webfold.osint.username",
+        "webfold.probe.username",
         URL,
     )
     .original_value("au")
@@ -258,7 +258,7 @@ fn a_date_property_cannot_hold_a_name() {
             "birthDate",
             PropType::Date,
             "Alice Smith",
-            "webfold.osint.username",
+            "webfold.probe.username",
             URL,
         )
         .archive(archive())
@@ -339,7 +339,7 @@ fn fail_closed_without_an_archive_pointer() {
         "name",
         PropType::Name,
         "Alice Smith",
-        "webfold.osint.username",
+        "webfold.probe.username",
         URL,
     );
     assert_eq!(
