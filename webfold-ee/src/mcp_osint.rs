@@ -172,12 +172,24 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
                 .map(|v| v as usize)
                 .unwrap_or(osint::username::DEFAULT_CONCURRENCY);
             let selected: Vec<&'static osint::sites::Site> = match args.get("sites") {
-                Some(Value::Array(items)) => items
-                    .iter()
-                    .filter_map(|v| v.as_str())
-                    .filter_map(|k| osint::sites::site_by_key(k, admitted.clone()))
-                    .collect(),
-                _ => osint::sites::default_sites(admitted.clone()),
+                Some(Value::Array(items)) => {
+                    // One fresh witness per per-site lookup: `Admitted` is not
+                    // `Clone`, so the only way to admit several lookups is to
+                    // mint each one. Each is a fresh check against the same
+                    // scope.
+                    let mut out = Vec::with_capacity(items.len());
+                    for v in items.iter().filter_map(|v| v.as_str()) {
+                        let w = Admitted::check(&scope_for(name)).map_err(refuse)?;
+                        if let Some(s) = osint::sites::site_by_key(v, w) {
+                            out.push(s);
+                        }
+                    }
+                    out
+                }
+                _ => {
+                    let w = Admitted::check(&scope_for(name)).map_err(refuse)?;
+                    osint::sites::default_sites(w)
+                }
             };
             let statements = osint::username::probe_username(
                 handle,

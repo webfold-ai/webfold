@@ -183,7 +183,7 @@ fn sites_cmd(as_json: bool) -> i32 {
         );
         return 0;
     }
-    let live = sites::default_sites(admitted.clone()).len();
+    let live = sites::default_sites(admitted).len();
     println!("username probe table ({} sites, {} live)\n", sites::SITES.len(), live);
     for s in sites::SITES {
         let state = match s.retired {
@@ -196,7 +196,6 @@ fn sites_cmd(as_json: bool) -> i32 {
         }
     }
     println!("\nrestrict with --sites <key,…>; `all` includes the retired platforms");
-    let _ = admitted; // witness consumed: gate ran for this subcommand.
     0
 }
 
@@ -350,11 +349,19 @@ async fn username_cmd(args: &[String], as_json: bool) -> i32 {
         return 2;
     };
     let scope = scope_for("username");
-    let admitted = match admitted(&scope) {
+    // Two witnesses: one for `resolve_sites` (each per-site lookup mints its
+    // own witness internally too) and one for the probe itself. The witness
+    // is single-use since `Admitted` is no longer `Clone`; cloning would
+    // let one admission pass through more probes than the gate actually saw.
+    let probe_witness = match admitted(&scope) {
         Ok(a) => a,
         Err(e) => return report(&e, as_json),
     };
-    let selected = match resolve_sites(args, admitted.clone()) {
+    let sites_witness = match admitted(&scope) {
+        Ok(a) => a,
+        Err(e) => return report(&e, as_json),
+    };
+    let selected = match resolve_sites(args, sites_witness) {
         Ok(v) => v,
         Err(e) => return report(&OsintError::from(e), as_json),
     };
@@ -363,7 +370,7 @@ async fn username_cmd(args: &[String], as_json: bool) -> i32 {
         .unwrap_or(username::DEFAULT_CONCURRENCY);
     let timeout = timeout_of(args, username::DEFAULT_TIMEOUT_SECS);
 
-    let fut = username::probe_username(&name, &selected, concurrency, timeout, username::DEFAULT_RATE_LIMIT_MS, admitted);
+    let fut = username::probe_username(&name, &selected, concurrency, timeout, username::DEFAULT_RATE_LIMIT_MS, probe_witness);
     let statements = match fut.await {
         Ok(r) => r,
         Err(e) => return report(&OsintError::from(e), as_json),
@@ -439,11 +446,17 @@ fn print_statements(statements: &[webfold::citation::Statement]) {
 /// schedule and fail loudly rather than rotting quietly.
 async fn calibrate_cmd(args: &[String], as_json: bool) -> i32 {
     let scope = scope_for("calibrate");
-    let admitted = match admitted(&scope) {
+    // Two witnesses: one for `resolve_sites` (which itself mints per-site
+    // witnesses internally) and one for the calibration sweep itself.
+    let probe_witness = match admitted(&scope) {
         Ok(a) => a,
         Err(e) => return report(&e, as_json),
     };
-    let selected = match resolve_sites(args, admitted.clone()) {
+    let sites_witness = match admitted(&scope) {
+        Ok(a) => a,
+        Err(e) => return report(&e, as_json),
+    };
+    let selected = match resolve_sites(args, sites_witness) {
         Ok(v) => v,
         Err(e) => return report(&OsintError::from(e), as_json),
     };
@@ -455,7 +468,7 @@ async fn calibrate_cmd(args: &[String], as_json: bool) -> i32 {
     let timeout = timeout_of(args, username::DEFAULT_TIMEOUT_SECS);
 
     let sweep =
-        match calibrate::calibrate(&handle, &control, &selected, concurrency, timeout, admitted).await {
+        match calibrate::calibrate(&handle, &control, &selected, concurrency, timeout, probe_witness).await {
             Ok(r) => r,
             Err(e) => return report(&e, as_json),
         };

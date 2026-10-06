@@ -507,12 +507,12 @@ fn site_keys_are_unique_and_live_sites_exclude_the_retired_ones() {
     keys.dedup();
     assert_eq!(keys.len(), before, "a duplicate key would make --sites ambiguous");
 
-    let admitted = admitted();
-    for s in sites::default_sites(admitted.clone()) {
+    let witness = admitted();
+    for s in sites::default_sites(witness) {
         assert!(s.retired.is_none(), "{} is retired but in the default set", s.key);
     }
     assert!(
-        sites::default_sites(admitted).len() < sites::SITES.len(),
+        sites::default_sites(admitted()).len() < sites::SITES.len(),
         "the table should record retired platforms as retired"
     );
 }
@@ -534,10 +534,10 @@ fn no_template_puts_the_handle_in_a_query_string() {
 
 #[test]
 fn unknown_site_keys_are_refused_rather_than_probed() {
-    let admitted = admitted();
-    assert!(sites::site_by_key("github", admitted.clone()).is_some());
-    assert!(sites::site_by_key("GitHub", admitted.clone()).is_some(), "keys are case-insensitive");
-    assert!(sites::site_by_key("not-a-site", admitted).is_none());
+    let witness = admitted();
+    assert!(sites::site_by_key("github", admitted()).is_some());
+    assert!(sites::site_by_key("GitHub", admitted()).is_some(), "keys are case-insensitive");
+    assert!(sites::site_by_key("not-a-site", witness).is_none());
 }
 
 // ---------------------------------------------------------------------------

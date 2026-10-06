@@ -107,12 +107,21 @@ pub const MAX_JOIN_WIDTH: u16 = 8;
 /// carries no data beyond the fact that admission happened; the request
 /// itself stays with the caller.
 ///
-/// `Clone` is implemented because the witness is cheap and callers thread
-/// it through several probes (a username sweep, a `default_sites` lookup
-/// before each batch). Cloning does not weaken the type system: the inner
-/// field stays private. `Debug` and `PartialEq` are derived for assertion
-/// ergonomics in tests; both witnesses compare equal regardless of origin.
-#[derive(Clone, Debug, PartialEq)]
+/// **`Clone` is intentionally not implemented.** The witness is single-use:
+/// one admission covers exactly one request. A probe that wants to share a
+/// witness across several sub-operations (a `username` sweep that admits
+/// before each `site_by_key`, an MCP entry that looks up several sites)
+/// must mint a fresh one each time, by calling [`Admitted::check`] again
+/// on the same scope. Cloning would let one admission pass a request shape
+/// through more probes than the gate actually saw, which is exactly the
+/// failure mode the type is written to prevent.
+///
+/// `Debug` is derived for assertion ergonomics in tests. `PartialEq` and
+/// `Eq` are deliberately absent: two witnesses are not equal-or-not, they
+/// are distinct tokens, and the only way to assert "this scope was
+/// admitted" is to admit it again and see the same `ScopeRefused` (or the
+/// lack of one).
+#[derive(Debug)]
 pub struct Admitted {
     _priv: (),
 }
@@ -278,14 +287,26 @@ mod tests {
         assert!(Admitted::check(&company()).is_ok());
     }
 
+    // Test-only helper: compare a `Result<Admitted, ScopeRefused>` against an
+    // expected refusal without requiring `PartialEq` on `Admitted`. The
+    // witness is single-use, not a value to compare.
+    fn assert_refused(result: Result<Admitted, ScopeRefused>, expected: ScopeRefused) {
+        match result {
+            Err(actual) => assert_eq!(actual, expected),
+            Ok(_) => panic!(
+                "expected refusal {:?} but a witness was minted",
+                expected
+            ),
+        }
+    }
+
     #[test]
     fn check_refuses_a_natural_person_without_a_witness() {
         let mut r = company();
         r.subject = Subject::NaturalPerson;
-        assert_eq!(
+        assert_refused(
             Admitted::check(&r),
-            Err(ScopeRefused::CovertProfileAggregation),
-            "a refused request must not produce a witness"
+            ScopeRefused::CovertProfileAggregation,
         );
     }
 
@@ -293,22 +314,14 @@ mod tests {
     fn check_refuses_an_undeclared_purpose_without_a_witness() {
         let mut r = company();
         r.purpose = Declared::No;
-        assert_eq!(
-            Admitted::check(&r),
-            Err(ScopeRefused::PurposeUndeclared),
-            "an undeclared-purpose refusal must not produce a witness"
-        );
+        assert_refused(Admitted::check(&r), ScopeRefused::PurposeUndeclared);
     }
 
     #[test]
     fn check_refuses_a_wide_join_without_a_witness() {
         let mut r = company();
         r.join_width = MAX_JOIN_WIDTH + 1;
-        assert_eq!(
-            Admitted::check(&r),
-            Err(ScopeRefused::BulkPersonalDossier),
-            "an over-wide join must not produce a witness"
-        );
+        assert_refused(Admitted::check(&r), ScopeRefused::BulkPersonalDossier);
     }
 
     // MUTATION CONTROL: delete the `?` on admit() in check() (so it always
@@ -383,4 +396,56 @@ mod tests {
     // `a_natural_person_is_refused_at_any_width`,
     // `an_undeclared_purpose_is_refused`) are kept as the prior generation's
     // mutation controls for the same branches.
+
+    // STEP 5 — `Admitted` is single-use: one admission covers exactly one
+    // request. The witness is intentionally NOT `Clone`, so the only way
+    // to thread one through several sub-operations is to mint a fresh
+    // witness per call. Source-scan test, because the load-bearing check
+    // is the type system: a hand-rolled `impl Clone for Admitted` would
+    // compile if derived, and only this scan can say the derive list does
+    // not name it.
+    //
+    // MUTATION CONTROL: add `Clone` to the derive list and this test
+    // fails, naming the line and the derive.
+    #[test]
+    fn admitted_is_not_clone() {
+        use std::fs;
+        let path = "src/policy.rs";
+        let text = match fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) => panic!("could not read {path}: {e}"),
+        };
+        // Find the `pub struct Admitted` block and the derive line directly
+        // above it. The scan is line-based; the derive line is the line
+        // immediately preceding the struct, and is recognised by leading
+        // `#[derive(`.
+        let struct_idx = match text.find("pub struct Admitted") {
+            Some(i) => i,
+            None => panic!("could not find `pub struct Admitted` in {path}"),
+        };
+        let head = &text[..struct_idx];
+        let derive_line = match head.lines().rev().find(|l| l.trim_start().starts_with("#[derive")) {
+            Some(l) => l.to_string(),
+            None => panic!("no `#[derive(...)]` line precedes `pub struct Admitted` in {path}"),
+        };
+        assert!(
+            !derive_line.contains("Clone"),
+            "Admitted's derive list must not include Clone: {derive_line}\n\
+             -> a cloneable witness lets one admission pass more probes than the gate saw; the \
+                witness is single-use on purpose. Revert this derive and let every call site \
+                mint its own witness."
+        );
+        // PartialEq is also out of scope for the same reason: two witnesses
+        // are not a comparable thing.
+        assert!(
+            !derive_line.contains("PartialEq"),
+            "Admitted's derive list must not include PartialEq: {derive_line}\n\
+             -> two witnesses are distinct tokens, not values to compare."
+        );
+        // And the witness should be Debug so test assertions can name it.
+        assert!(
+            derive_line.contains("Debug"),
+            "Admitted's derive list must include Debug for assertion ergonomics: {derive_line}"
+        );
+    }
 }
