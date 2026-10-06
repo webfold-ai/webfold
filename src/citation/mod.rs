@@ -471,7 +471,7 @@ impl Statement {
     pub fn original_value(&self) -> Option<&str> {
         self.original_value.as_deref()
     }
-    /// Named, versioned source ("webfold.osint.username").
+    /// Named, versioned source ("webfold.probe.username").
     pub fn dataset(&self) -> &str {
         &self.dataset
     }
