@@ -36,6 +36,7 @@ pub mod acquisition {
 }
 #[cfg(feature = "native")]
 pub mod cdp;
+pub mod citation; // content-addressed Statement over the existing WARC/ArchiveRef coordinates
 pub mod crawl_index;
 pub mod css;
 pub mod dns;
