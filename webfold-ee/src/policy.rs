@@ -27,6 +27,10 @@ pub enum ScopeRefused {
     /// The caller declared no purpose. Proportionality cannot be assessed
     /// against nothing, so the default is refuse.
     PurposeUndeclared,
+    /// The declared purpose does not fit the subject — e.g. threat-intel
+    /// research about a natural person, or own-asset research about a
+    /// public company the caller does not operate.
+    PurposeDoesNotFitSubject,
 }
 
 impl fmt::Display for ScopeRefused {
@@ -36,6 +40,7 @@ impl fmt::Display for ScopeRefused {
             Self::BreachDataEnrichment => "breach-data enrichment",
             Self::CovertProfileAggregation => "covert profile aggregation",
             Self::PurposeUndeclared => "purpose undeclared",
+            Self::PurposeDoesNotFitSubject => "purpose does not fit the subject",
         };
         f.write_str(s)
     }
@@ -132,6 +137,16 @@ impl Admitted {
     /// must surface the error rather than skip the gate.
     pub fn check(req: &Request) -> Result<Self, ScopeRefused> {
         admit(req)?;
+        // And the declared purpose must be one the subject allows. `admit`
+        // refuses by shape; this refuses by mismatch: a Domain does not carry
+        // ThreatIntelResearch, and an OperatorAsset does not either. A caller
+        // that names both a subject and a purpose that do not fit each other
+        // is either confused or trying to launder one through the other.
+        if let Declared::Yes(purpose) = req.purpose {
+            if !purpose_is_apt(req.subject, purpose) {
+                return Err(ScopeRefused::PurposeDoesNotFitSubject);
+            }
+        }
         Ok(Self { _priv: () })
     }
 }
@@ -315,6 +330,19 @@ mod tests {
         let mut r = company();
         r.purpose = Declared::No;
         assert_refused(Admitted::check(&r), ScopeRefused::PurposeUndeclared);
+    }
+
+    #[test]
+    fn check_refuses_a_purpose_that_does_not_fit_the_subject() {
+        let r = Request {
+            subject: Subject::OperatorAsset,
+            purpose: Declared::Yes(Purpose::ThreatIntelResearch),
+            join_width: 1,
+        };
+        assert_refused(
+            Admitted::check(&r),
+            ScopeRefused::PurposeDoesNotFitSubject,
+        );
     }
 
     #[test]

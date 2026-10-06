@@ -365,8 +365,20 @@ pub async fn probe_username(
                         &format!("username-{}", site.key),
                         &url_owned,
                         &r.body,
+                        r.status,
+                        &r.headers,
                     ),
-                    Err(_) => None,
+                    // A failed fetch is itself evidence: the record archived is the
+                    // failure (status 0, body = the error text), so the INCONCLUSIVE
+                    // statement below still carries an archive pointer and the
+                    // sweep is not aborted by one site's DNS.
+                    Err(e) => super::archive_payload(
+                        &format!("username-{}-failed", site.key),
+                        &url_owned,
+                        e.as_bytes(),
+                        0,
+                        &[],
+                    ),
                 };
                 let outcome = classify_response(site, &url_owned, &raw_username, resp);
                 (outcome, archive)
@@ -384,12 +396,12 @@ pub async fn probe_username(
     // surfacing an empty Vec (the caller detects and reports).
     let mut statements = Vec::with_capacity(rows.len());
     for (r, archive) in rows {
+        // Fail-closed still holds: even the failure record could not be written,
+        // so this row has no evidence and the probe refuses for that site.
         let Some(archive) = archive else {
-            // Fail closed: a row that cannot be archived is not a citation.
-            // The CLI / MCP layer maps this to OsintError::Internal.
             return Err(UsernameError::Probe {
                 site: r.site.to_string(),
-                detail: "provenance: failed to archive response; refusing per policy::ProvenanceMissing".to_string(),
+                detail: "provenance: could not archive even the failure record; refusing per policy::ProvenanceMissing".to_string(),
             });
         };
         let value_json = serde_json::to_string(&r).map_err(|e| UsernameError::Probe {

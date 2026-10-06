@@ -291,6 +291,24 @@ impl Report {
     }
 }
 
+/// What a sweep returns: the statements (for the MCP/CLI surfaces) AND the
+/// report (for the exit code). They are one result, not two, because the
+/// exit code must follow from the same measurement the statements record.
+#[derive(Clone, Debug)]
+pub struct CalibrateOutcome {
+    pub report: Report,
+    pub statements: Vec<webfold::citation::Statement>,
+}
+
+impl CalibrateOutcome {
+    /// The exit code for a scheduled sweep: nonzero exactly when the table now
+    /// manufactures findings. A SAFE direction (the table is conservative) is
+    /// a prompt, not a failure.
+    pub fn exit_code(&self) -> i32 {
+        if self.report.has_unsafe_drift() { 1 } else { 0 }
+    }
+}
+
 /// The human-readable table, shared by the CLI so it prints one shape.
 ///
 /// Unsafe drift and safe drift are printed separately, and the safe kind says so,
@@ -388,7 +406,7 @@ pub async fn calibrate(
     concurrency: usize,
     timeout_secs: u64,
     _admitted: crate::policy::Admitted,
-) -> Result<Vec<webfold::citation::Statement>, super::OsintError> {
+) -> Result<CalibrateOutcome, super::OsintError> {
     use webfold::citation::{CitationError, PropType, StatementBuilder};
     use webfold::fetch::FetchOptions;
     use std::sync::Arc;
@@ -447,6 +465,8 @@ pub async fn calibrate(
             &format!("calibrate-{}", row.site),
             &url,
             &body,
+            row.handle.status.unwrap_or(0),
+            &[],
         )
         .ok_or(super::OsintError::Internal {
             detail: format!(
@@ -475,8 +495,30 @@ pub async fn calibrate(
         })?;
         statements.push(stmt);
     }
-    let _ = control; // touched here so the unused-arg warning stays quiet
-    Ok(statements)
+    // Reconstruct the report from the same rows, so the exit code follows the
+    // same measurement the statements carry. The drift list is re-derived from
+    // the rows (drift() is pure), not re-computed from a second fetch.
+    let drift: Vec<Drift> = rows
+        .iter()
+        .filter_map(|r| {
+            // The site is known: the rows were built from this same `sites`
+            // slice, so a lookup here cannot miss, and a miss is a bug to
+            // surface rather than an Option to smooth over.
+            sites.iter().find(|s| s.key == r.site).copied().and_then(|site| drift(site, r.measured))
+        })
+        .collect();
+    let unsafe_drift: Vec<Drift> = drift.iter().filter(|d| d.unsafe_direction).cloned().collect();
+    let safe_drift: Vec<Drift> = drift.iter().filter(|d| !d.unsafe_direction).cloned().collect();
+    let report = Report {
+        handle: handle.to_string(),
+        control: control.to_string(),
+        threshold: username::HANDLE_OCCURRENCE_THRESHOLD,
+        rows,
+        drift,
+        unsafe_drift,
+        safe_drift,
+    };
+    Ok(CalibrateOutcome { report, statements })
 }
 
 /// One handle against one site.

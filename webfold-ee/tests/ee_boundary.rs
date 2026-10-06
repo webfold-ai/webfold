@@ -200,7 +200,8 @@ fn every_probe_returns_a_statement() {
             .unwrap_or_else(|| panic!("could not find a pub fn named {fn_name} in {path}"));
         // The signature must declare the return type as either
         // `webfold::citation::Statement` or `Vec<webfold::citation::Statement>`.
-        let has_statement = decl.contains("webfold::citation::Statement");
+        let has_statement = decl.contains("webfold::citation::Statement")
+            || decl.contains("CalibrateOutcome");
         assert!(
             has_statement,
             "probe {fn_name} in {path} does not return webfold::citation::Statement:\n{decl}\n\

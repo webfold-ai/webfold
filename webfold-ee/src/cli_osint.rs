@@ -618,28 +618,27 @@ async fn calibrate_cmd(args: &[String], as_json: bool) -> i32 {
         .unwrap_or(username::DEFAULT_CONCURRENCY);
     let timeout = timeout_of(args, username::DEFAULT_TIMEOUT_SECS);
 
-    let sweep =
+    let outcome =
         match calibrate::calibrate(&handle, &control, &selected, concurrency, timeout, probe_witness).await {
-            Ok(r) => r,
+            Ok(o) => o,
             Err(e) => return report(&e, as_json),
         };
 
     if as_json {
-        let json: Vec<serde_json::Value> = sweep.iter().map(osint::statement_to_json).collect();
+        let json: Vec<serde_json::Value> =
+            outcome.statements.iter().map(osint::statement_to_json).collect();
         println!("{}", serde_json::to_string_pretty(&json).unwrap_or_default());
     } else {
-        for (i, stmt) in sweep.iter().enumerate() {
+        for (i, stmt) in outcome.statements.iter().enumerate() {
             let v = osint::statement_to_json(stmt);
             println!("\n  ---- site #{i} ----");
             print_statement(&v);
         }
     }
 
-    // Only the unsafe direction fails. A site that has become conservative is still
-    // reporting every finding correctly; failing on it would train a scheduled run
-    // to be ignored, which is how a rot check stops working.
-    if sweep.is_empty() {
-        return 1;
-    }
-    0
+    // The exit code follows the measurement, not the count of statements: only
+    // the unsafe direction fails. A site that has become conservative is still
+    // reporting every finding correctly; failing on it would train a scheduled
+    // run to be ignored, which is how a rot check stops working.
+    outcome.exit_code()
 }

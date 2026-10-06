@@ -237,7 +237,7 @@ pub(crate) async fn get_text_with_archive(
         ..FetchOptions::default()
     };
     let fetcher = webfold::fetch::native::NativeFetcher::new();
-    let FetchResponse { status, body, .. } = fetcher
+    let FetchResponse { status, headers, body } = fetcher
         .fetch(url, &opts)
         .await
         .map_err(|e| OsintError::Network { detail: e })?;
@@ -248,7 +248,7 @@ pub(crate) async fn get_text_with_archive(
             OsintError::Provider { detail: format!("{url} answered HTTP {status}") }
         });
     }
-    let archive = archive_response(url, &body)
+    let archive = archive_response(url, &body, status, &headers)
         .ok_or(OsintError::Internal {
             detail: format!(
                 "provenance: failed to archive response from {url}; refusing per policy::ProvenanceMissing"
@@ -272,14 +272,24 @@ pub(crate) fn archive_payload(
     label: &str,
     url: &str,
     body: &[u8],
+    status: u16,
+    headers: &[(String, String)],
 ) -> Option<webfold::citation::ArchiveRef> {
     use std::path::PathBuf;
     use webfold::citation::ArchiveRef;
     use webfold::warc::{WarcMeta, WarcRecord, WarcWriter};
 
-    let mut dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    dir.push("target");
-    dir.push("warc");
+    // Runtime data directory, never the compile-time manifest path: a packaged
+    // or installed binary has no writable CARGO_MANIFEST_DIR. Overridable with
+    // WEBFOLD_EE_ARCHIVE_DIR so an operator can point it at a shared volume.
+    let dir = std::env::var_os("WEBFOLD_EE_ARCHIVE_DIR")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+                .map(|p| p.join("webfold-ee/warc"))
+        })?;
     if let Err(err) = std::fs::create_dir_all(&dir) {
         eprintln!("provenance: could not create {}: {err}", dir.display());
         return None;
@@ -301,13 +311,17 @@ pub(crate) fn archive_payload(
     let path: PathBuf = dir.join(format!("{safe_label}-{stamp}-{n}.warc"));
 
     let meta = WarcMeta::new();
-    let dummy_response = webfold::fetch::FetchResponse {
-        status: 200,
-        headers: Vec::new(),
+    // Archive what was actually answered, not a cleaned-up version of it: the
+    // real status and headers. A status-based site (a 404 that means
+    // NOT_FOUND) keeps its 404 in the archive, because the classification the
+    // statement makes is only as honest as the response it cites.
+    let response = webfold::fetch::FetchResponse {
+        status,
+        headers: headers.to_vec(),
         body: body.to_vec(),
     };
     let record = WarcRecord {
-        response: &dummy_response,
+        response: &response,
         target_uri: url,
         meta: &meta,
     };
@@ -318,17 +332,43 @@ pub(crate) fn archive_payload(
             return None;
         }
     };
+    // The offset is the file's length before this write, and the length is the
+    // record's bytes, measured from the writer's own report of where it wrote —
+    // the CDX coordinates a reader needs to seek straight to the record.
+    let offset = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     if let Err(err) = writer.write_response(&record) {
         eprintln!("provenance: write_response failed for {}: {err}", path.display());
         return None;
     }
-    if let Err(err) = writer.finish() {
-        eprintln!("provenance: finish failed for {}: {err}", path.display());
-        return None;
-    }
-    let record_id = format!("urn:uuid:webfold-ee-{safe_label}-{stamp}-{n}");
-    let offset = 0u64;
-    let length = body.len() as u64;
+    let after = match writer.finish() {
+        Ok(()) => std::fs::metadata(&path).map(|m| m.len()).ok()?,
+        Err(err) => {
+            eprintln!("provenance: finish failed for {}: {err}", path.display());
+            return None;
+        }
+    };
+    let length = after.saturating_sub(offset);
+
+    // The record id must be the one the WARC actually carries, not an invented
+    // one: the writer assigns it, so read it back out of the bytes just written.
+    let bytes = std::fs::read(&path).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    let record_id = text
+        .get(offset as usize..)
+        .and_then(|slice| {
+            slice
+                .lines()
+                .find(|l| l.starts_with("WARC-Record-ID:"))
+                .map(|l| {
+                    l.trim_start_matches("WARC-Record-ID:")
+                        .trim()
+                        .trim_start_matches('<')
+                        .trim_end_matches('>')
+                        .to_string()
+                })
+        })
+        .unwrap_or_else(|| format!("urn:uuid:webfold-ee-{safe_label}-{stamp}-{n}"));
+
     let digest = ArchiveRef::payload_digest(body);
     Some(ArchiveRef::new(&path, record_id, offset, length, digest, url))
 }
@@ -341,8 +381,10 @@ pub(crate) fn archive_payload(
 fn archive_response(
     url: &str,
     body: &[u8],
+    status: u16,
+    headers: &[(String, String)],
 ) -> Option<webfold::citation::ArchiveRef> {
-    archive_payload("net", url, body)
+    archive_payload("net", url, body, status, headers)
 }
 
 /// Serialize a Statement to a JSON value for transport (CLI `--json` and MCP).

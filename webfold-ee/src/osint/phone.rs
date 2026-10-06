@@ -484,7 +484,7 @@ pub fn inspect(
     // makes the local parse byte-exactly retrievable, so the claim carries
     // the same provenance as a network-captured one.
     let url = format!("phone://{}.{}", info.e164, info.region);
-    let archive = super::archive_payload("phone", &url, info_json.as_bytes())
+    let archive = super::archive_payload("phone", &url, info_json.as_bytes(), 0, &[])
         .ok_or(ParseError::Internal {
             detail: "provenance: failed to archive phone parse result; refusing per policy::ProvenanceMissing".to_string(),
         })?;
