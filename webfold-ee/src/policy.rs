@@ -53,6 +53,12 @@ pub enum Subject {
     /// profile assembled by joining this handle to other identities.
     OperatorAsset,
     NaturalPerson,
+    /// A bare credential (email address, phone number, handle) that the
+    /// caller wants to look up against breach corpora. The whole class of
+    /// request is refused: enriching an identifier with breach data is the
+    /// product we do not ship. [`Subject::BreachLookup`] is the canonical
+    /// shape of [`ScopeRefused::BreachDataEnrichment`].
+    BreachLookup,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,7 +135,15 @@ pub fn admit(req: &Request) -> Result<(), ScopeRefused> {
         return Err(ScopeRefused::PurposeUndeclared);
     }
 
-    // Structural refusals, subject first: a natural person is never a
+    // Structural refusals, subject first: a request that names a
+    // credential and asks to enrich it with breach data is the canonical
+    // breach-data enrichment shape. Refused before the join width is even
+    // looked at.
+    if req.subject == Subject::BreachLookup {
+        return Err(ScopeRefused::BreachDataEnrichment);
+    }
+
+    // Structural refusal, subject next: a natural person is never a
     // subject we aggregate on, at any join width.
     if req.subject == Subject::NaturalPerson {
         return Err(ScopeRefused::CovertProfileAggregation);
@@ -310,4 +324,63 @@ mod tests {
         let s = format!("{}", ProvenanceMissing);
         assert!(s.contains("ArchiveRef"), "Display must name the missing field: {s}");
     }
+
+    // STEP 4 — typed refusals, one per out-of-scope class. EE-SCOPE.md §3
+    // enumerates three: bulk personal dossier, breach-data enrichment,
+    // covert profile aggregation. Each has a dedicated test here that
+    // mutates the admission function to red. The three earlier refusal
+    // tests above are kept as mutation controls.
+    #[test]
+    fn a_bulk_personal_dossier_is_refused_at_its_aggregation_boundary() {
+        // Already covered by `a_wide_join_is_refused_as_a_dossier`; this
+        // test pins the EE-SCOPE.md wording ("a dossier is what you get
+        // when one request crosses many sources about a person") as a
+        // separate, named refusal.
+        let mut r = company();
+        r.subject = Subject::PublicCompany;
+        r.join_width = MAX_JOIN_WIDTH + 1;
+        assert_eq!(admit(&r), Err(ScopeRefused::BulkPersonalDossier));
+    }
+
+    #[test]
+    fn a_breach_data_enrichment_request_is_refused() {
+        // Breach-data enrichment: caller asks for a credential lookup
+        // against breach corpora. The subject shape [`Subject::BreachLookup`]
+        // is the canonical trigger; refused even at width 1 and even with
+        // a stated purpose, because the request class itself is the
+        // out-of-scope product.
+        let mut r = company();
+        r.subject = Subject::BreachLookup;
+        r.join_width = 1;
+        assert_eq!(admit(&r), Err(ScopeRefused::BreachDataEnrichment));
+        // Width does not matter: the class is the boundary.
+        r.join_width = 5;
+        assert_eq!(admit(&r), Err(ScopeRefused::BreachDataEnrichment));
+    }
+
+    #[test]
+    fn a_covert_profile_aggregation_is_refused_at_any_join_width() {
+        // Already covered by `a_natural_person_is_refused_at_any_width`;
+        // this test pins the EE-SCOPE.md wording ("correlating across
+        // accounts or identities to build a picture the person did not
+        // publish and cannot see or correct") as a separate, named
+        // refusal.
+        let mut r = company();
+        r.subject = Subject::NaturalPerson;
+        r.join_width = 0;
+        assert_eq!(admit(&r), Err(ScopeRefused::CovertProfileAggregation));
+        r.join_width = 4;
+        assert_eq!(admit(&r), Err(ScopeRefused::CovertProfileAggregation));
+    }
+
+    // MUTATION CONTROLS for STEP 4. Each of the three dedicated tests
+    // above fails when its corresponding branch is removed:
+    //   - drop the `MAX_JOIN_WIDTH` branch and the bulk-dossier test fails.
+    //   - drop the `Subject::BreachLookup` branch and the breach test fails.
+    //   - drop the `Subject::NaturalPerson` branch and the covert-
+    //     aggregation test fails.
+    // The three earlier refusal tests (`a_wide_join_is_refused_as_a_dossier`,
+    // `a_natural_person_is_refused_at_any_width`,
+    // `an_undeclared_purpose_is_refused`) are kept as the prior generation's
+    // mutation controls for the same branches.
 }
