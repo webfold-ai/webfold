@@ -423,6 +423,33 @@ impl DesktopSession {
         offers
     }
 
+    /// Acts on exactly one offered handle, capped at `budget`. The cap is a wall-clock budget on
+    /// the whole act — guards plus revalidation plus the side effect plus evidence read plus the
+    /// post-effect observation. An elapsed budget returns
+    /// [`ActErrorCode::ActuationFailed`] with reason "wallclock budget exceeded" rather than
+    /// letting a slow bus call wedge an AI agent in the middle of a decision.
+    ///
+    /// A budget of `Duration::MAX` is equivalent to [`Self::act`] and is the production default;
+    /// ego-lite passes a finite budget.
+    pub async fn act_with_wallclock(
+        &mut self,
+        request: &ActRequest,
+        uinput: Option<&mut dyn UinputActuator>,
+        budget: std::time::Duration,
+    ) -> ActResult<ActResponse> {
+        match tokio::time::timeout(budget, self.act(request, uinput)).await {
+            Ok(result) => result,
+            Err(_elapsed) => Err(ActError::actuation_failed(
+                "wallclock",
+                format!(
+                    "act exceeded the {budget:?} budget (handle={}, kind={})",
+                    request.handle,
+                    request.action.kind.as_str()
+                ),
+            )),
+        }
+    }
+
     /// Acts on exactly one offered handle.
     ///
     /// Order matters and is deliberate: identity, revision, offer, scope, then the live element's

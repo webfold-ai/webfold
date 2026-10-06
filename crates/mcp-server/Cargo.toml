@@ -10,6 +10,10 @@ rust-version.workspace = true
 name = "atspi-kbm-mcp"
 path = "src/main.rs"
 
+[[bin]]
+name = "atspi-ego-lite"
+path = "src/bin/atspi-ego-lite.rs"
+
 [dependencies]
 atspi-perception.workspace = true
 uinput-action.workspace = true
@@ -19,3 +23,4 @@ serde_json.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+libc = "0.2"

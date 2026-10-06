@@ -1,0 +1,495 @@
+//! `atspi-ego-lite` — a minimal, network-addressable AI-agent endpoint for the AT-SPI2 desktop.
+//!
+//! This is the ego-lite (small shell) the BRIEF §3 + §4 ask for: a loopback Unix-socket service that
+//! speaks line-delimited JSON, holds the allowlist, applies per-call wallclock and rate budgets,
+//! and refuses anything that crosses them. There is no implicit whole-desktop mode, no persistence
+//! between sessions, no escalation, and no replacement of a refused request by an autonomous one.
+//!
+//! ```text
+//! atspi-ego-lite \
+//!     --socket /run/user/1000/atspi-cua-ego.sock \
+//!     --token $(openssl rand -hex 32) \
+//!     --allow gedit \
+//!     --allow xterm \
+//!     --max-acts-per-sec 8 \
+//!     --max-acts 64 \
+//!     --max-wallclock-ms 2500
+//! ```
+//!
+//! One JSON request per line, one JSON response per line:
+//!
+//! ```text
+//! {"auth":"…","id":1,"method":"capabilities"}
+//! {"auth":"…","id":2,"method":"observe"}
+//! {"auth":"…","id":3,"method":"act","request":{...ActRequest...}}
+//! ```
+//!
+//! The auth token must equal the daemon's `--token` exactly; the line is rejected before any bus
+//! round-trip if it doesn't.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result};
+use atspi_perception::agent::ActRequest;
+use atspi_perception::{ActError, DesktopSession};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{UnixListener, UnixStream};
+use tokio::sync::{Mutex, MutexGuard};
+
+#[derive(Debug, Clone)]
+struct Config {
+    socket: PathBuf,
+    token: String,
+    allowlist: Vec<String>,
+    max_acts_per_sec: u32,
+    max_acts: u32,
+    max_wallclock: Duration,
+}
+
+const USAGE: &str = "\
+atspi-ego-lite — the AI-agent endpoint over the AT-SPI2 desktop.
+
+required:
+  --socket <path>           Unix-domain socket to listen on (loopback only)
+  --token <hex>             auth token, must match the daemon's token
+
+optional:
+  --allow <fragment>        application-name fragment, may be repeated
+                            (default: empty = observe nothing, fail closed)
+  --max-acts-per-sec <n>     rate cap per second (default 4)
+  --max-acts <n>            lifetime cap on acts (default 32)
+  --max-wallclock-ms <n>     per-act wallclock cap (default 2500)
+";
+
+impl Config {
+    fn parse() -> Result<Self> {
+        let mut socket: Option<PathBuf> = None;
+        let mut token: Option<String> = None;
+        let mut allowlist = Vec::new();
+        let mut max_acts_per_sec = 4u32;
+        let mut max_acts = 32u32;
+        let mut max_wallclock_ms = 2500u64;
+        let mut args = std::env::args().skip(1);
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--socket" => socket = Some(PathBuf::from(args.next().context("--socket needs a path")?)),
+                "--token" => token = Some(args.next().context("--token needs a value")?.to_string()),
+                "--allow" => allowlist.push(args.next().context("--allow needs an application-name fragment")?.to_string()),
+                "--max-acts-per-sec" => max_acts_per_sec = args.next().context("--max-acts-per-sec needs an integer")?.parse().context("not an integer")?,
+                "--max-acts" => max_acts = args.next().context("--max-acts needs an integer")?.parse().context("not an integer")?,
+                "--max-wallclock-ms" => max_wallclock_ms = args.next().context("--max-wallclock-ms needs an integer")?.parse().context("not an integer")?,
+                "--help" | "-h" => { println!("{USAGE}"); std::process::exit(0); }
+                other => anyhow::bail!("unknown flag: {other}\n\n{USAGE}"),
+            }
+        }
+        Ok(Self {
+            socket: socket.context("--socket is required")?,
+            token: token.context("--token is required")?,
+            // Empty allowlist means "act on nothing" — fail-closed default, not whole-desktop.
+            allowlist,
+            max_acts_per_sec,
+            max_acts,
+            max_wallclock: Duration::from_millis(max_wallclock_ms),
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct Request {
+    auth: String,
+    #[serde(default)]
+    id: Value,
+    method: String,
+    #[serde(default)]
+    request: Option<Value>,
+}
+
+#[derive(Debug)]
+struct Counter {
+    // `_started` is the lifetime origin used by `Instant::now()`-equivalent relative durations,
+    // not a value that has to be inspected after construction. Held for that purpose so the field
+    // is explicit at the type level (a Counter has a beginning).
+    _started: Instant,
+    per_second_window_start: Instant,
+    per_second_count: u32,
+    total: u32,
+}
+
+impl Counter {
+    fn new() -> Self {
+        let now = Instant::now();
+        Self {
+            _started: now,
+            per_second_window_start: now,
+            per_second_count: 0,
+            total: 0,
+        }
+    }
+
+    fn check(&mut self, cfg: &Config) -> Result<(), ActError> {
+        if self.total >= cfg.max_acts {
+            return Err(ActError::actuation_failed(
+                "rate",
+                format!("lifetime budget exhausted ({} used of {})", self.total, cfg.max_acts),
+            ));
+        }
+        let now = Instant::now();
+        if now.duration_since(self.per_second_window_start) >= Duration::from_secs(1) {
+            self.per_second_window_start = now;
+            self.per_second_count = 0;
+        }
+        if self.per_second_count >= cfg.max_acts_per_sec {
+            return Err(ActError::actuation_failed(
+                "rate",
+                format!(
+                    "rate cap exceeded ({} this second of {})",
+                    self.per_second_count, cfg.max_acts_per_sec
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    fn record(&mut self) {
+        self.per_second_count += 1;
+        self.total += 1;
+    }
+}
+
+#[derive(Default)]
+struct ServerState {
+    session: Mutex<Option<DesktopSession>>,
+}
+
+fn probe_uinput_available() -> bool {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/uinput")
+        .is_ok()
+}
+
+fn nix_geteuid() -> u32 {
+    // SAFETY: geteuid() is async-signal-safe and always-successful.
+    unsafe { libc::geteuid() }
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn ok_frame(id: Option<Value>, payload: Value) -> String {
+    match id {
+        Some(id) => serde_json::to_string(&json!({ "id": id, "result": payload })).unwrap_or_default(),
+        None => serde_json::to_string(&json!({ "result": payload })).unwrap_or_default(),
+    }
+}
+
+fn error_frame(id: Option<Value>, code: &str, message: String) -> String {
+    let body = json!({ "code": code, "message": message });
+    match id {
+        Some(id) => serde_json::to_string(&json!({ "id": id, "error": body })).unwrap_or_default(),
+        None => serde_json::to_string(&json!({ "error": body })).unwrap_or_default(),
+    }
+}
+
+fn error_msg(e: &ActError) -> String {
+    format!("{}: {}", e.code.as_str(), e.message)
+}
+
+fn req_id(raw: &str) -> Option<Value> {
+    serde_json::from_str::<Value>(raw)
+        .ok()
+        .and_then(|v| v.get("id").cloned())
+}
+
+fn map_err(e: atspi_perception::Error) -> anyhow::Error {
+    anyhow::anyhow!("observe: {}", e)
+}
+
+async fn ensure_session<'a>(
+    allowlist: &'a [String],
+    slot: &'a mut MutexGuard<'_, Option<DesktopSession>>,
+) -> Result<&'a mut DesktopSession> {
+    if slot.is_none() {
+        if allowlist.is_empty() {
+            anyhow::bail!("the daemon was started without an --allow argument; nothing to observe");
+        }
+        let session = DesktopSession::connect(allowlist.to_vec(), 6, false)
+            .await
+            .context("opening a desktop session on org.a11y.Bus")?;
+        **slot = Some(session);
+    }
+    Ok(slot.as_mut().expect("just inserted"))
+}
+
+async fn handle_request(
+    cfg: &Config,
+    counter: &Mutex<Counter>,
+    state: &Arc<ServerState>,
+    raw: &str,
+) -> Result<String> {
+    let req: Request = match serde_json::from_str(raw) {
+        Ok(r) => r,
+        Err(e) => {
+            let id = req_id(raw);
+            return Ok(error_frame(id, "malformed", format!("could not parse JSON: {e}")));
+        }
+    };
+
+    if !constant_time_eq(req.auth.as_bytes(), cfg.token.as_bytes()) {
+        return Ok(error_frame(
+            Some(req.id.clone()),
+            "auth",
+            "auth token does not match".to_string(),
+        ));
+    }
+
+    match req.method.as_str() {
+        "capabilities" => Ok(ok_frame(
+            Some(req.id.clone()),
+            json!({
+                "backend": {
+                    "identity": "atspi2-cua-ego-lite",
+                    "protocol": "at-spi2",
+                    "uinput_available": probe_uinput_available(),
+                },
+                "allowlist": cfg.allowlist,
+                "budgets": {
+                    "max_acts": cfg.max_acts,
+                    "max_acts_per_sec": cfg.max_acts_per_sec,
+                    "max_wallclock_ms": cfg.max_wallclock.as_millis(),
+                },
+            }),
+        )),
+        "observe" => {
+            let mut guard = state.session.lock().await;
+            let session = ensure_session(&cfg.allowlist, &mut guard).await?;
+            let obs = session.observe().await.map_err(map_err)?;
+            Ok(ok_frame(Some(req.id.clone()), serde_json::to_value(obs)?))
+        }
+        "act" => {
+            let act_request: ActRequest = match req
+                .request
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("act requires a request body"))
+            {
+                Ok(v) => serde_json::from_value(v.clone()).map_err(|e| {
+                    anyhow::anyhow!("act request malformed: {e}")
+                })?,
+                Err(e) => {
+                    return Ok(error_frame(
+                        Some(req.id.clone()),
+                        "bad_request",
+                        format!("act: {e}"),
+                    ));
+                }
+            };
+
+            // Rate cap BEFORE the bus is consulted, so a rate-capped request never holds the lock.
+            {
+                let mut counter_guard = counter.lock().await;
+                if let Err(e) = counter_guard.check(cfg) {
+                    return Ok(error_frame(
+                        Some(req.id.clone()),
+                        "rate",
+                        format!("act: {}", error_msg(&e)),
+                    ));
+                }
+                counter_guard.record();
+            }
+
+            let mut guard = state.session.lock().await;
+            let session = ensure_session(&cfg.allowlist, &mut guard).await?;
+            let result = session
+                .act_with_wallclock(&act_request, None, cfg.max_wallclock)
+                .await;
+            match result {
+                Ok(response) => Ok(ok_frame(
+                    Some(req.id.clone()),
+                    serde_json::to_value(response)?,
+                )),
+                Err(e) => Ok(error_frame(
+                    Some(req.id.clone()),
+                    "act",
+                    format!("act: {}", error_msg(&e)),
+                )),
+            }
+        }
+        other => Ok(error_frame(
+            Some(req.id.clone()),
+            "unknown_method",
+            format!("unknown method: {other}"),
+        )),
+    }
+}
+
+async fn handle_client(
+    cfg: Arc<Config>,
+    counter: Arc<Mutex<Counter>>,
+    state: Arc<ServerState>,
+    stream: UnixStream,
+) -> Result<()> {
+    let (read_half, mut write_half) = stream.into_split();
+    let mut lines = BufReader::new(read_half).lines();
+    while let Some(line) = lines.next_line().await? {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let response = handle_request(cfg.as_ref(), counter.as_ref(), &state, &line).await?;
+        write_half.write_all(response.as_bytes()).await?;
+        write_half.write_all(b"\n").await?;
+    }
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let cfg = Config::parse().context("parsing atspi-ego-lite command line")?;
+
+    // Refuse to use an unsafe socket path. The brief is loopback+SSH-tunnel, never an open bind;
+    // the simplest manifestation is "the socket path must be under XDG_RUNTIME_DIR".
+    let runtime_dir = std::env::var("XDG_RUNTIME_DIR")
+        .unwrap_or_else(|_| format!("/run/user/{}", nix_geteuid()));
+    let canonical_socket_parent = std::path::Path::new(&runtime_dir)
+        .canonicalize()
+        .unwrap_or_else(|_| PathBuf::from(&runtime_dir));
+    if !cfg.socket.starts_with(&canonical_socket_parent) {
+        anyhow::bail!(
+            "refusing to listen on {}: sockets must live under XDG_RUNTIME_DIR={}",
+            cfg.socket.display(),
+            canonical_socket_parent.display()
+        );
+    }
+    let _ = std::fs::remove_file(&cfg.socket);
+    let listener = UnixListener::bind(&cfg.socket)
+        .with_context(|| format!("binding to {}", cfg.socket.display()))?;
+    std::fs::set_permissions(
+        &cfg.socket,
+        std::os::unix::fs::PermissionsExt::from_mode(0o600),
+    )
+    .context("could not chmod the socket to 0o600")?;
+
+    let counter = Arc::new(Mutex::new(Counter::new()));
+    let state = Arc::new(ServerState::default());
+    let cfg = Arc::new(cfg);
+
+    tracing::info!(
+        socket = %cfg.socket.display(),
+        allowlist = ?cfg.allowlist,
+        max_acts = cfg.max_acts,
+        max_acts_per_sec = cfg.max_acts_per_sec,
+        max_wallclock_ms = cfg.max_wallclock.as_millis(),
+        "atspi-ego-lite: ready"
+    );
+
+    loop {
+        let (stream, _) = listener.accept().await?;
+        let cfg = cfg.clone();
+        let counter = counter.clone();
+        let state = state.clone();
+        // `atspi_perception::DesktopSession` is !Send (its bus connection is bound to the
+        // current task), so we cannot `tokio::spawn` a client handler: process every accepted
+        // connection inline on this single task. The Unix-listener accepts one connection at a
+        // time, the handler yields only at bus round-trips, and rate/wallcaps cap per-call cost, so
+        // a slow client is bounded by the per-act wallclock, not by being starved by another.
+        if let Err(e) = handle_client(cfg, counter, state, stream).await {
+            tracing::warn!("client terminated: {e:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn small_cfg(max_acts: u32, max_acts_per_sec: u32) -> Config {
+        Config {
+            socket: PathBuf::from("/tmp/socket"),
+            token: "deadbeef".to_string(),
+            allowlist: vec![],
+            max_acts_per_sec,
+            max_acts,
+            max_wallclock: Duration::from_millis(1000),
+        }
+    }
+
+    #[test]
+    fn rate_cap_refuses_after_max_acts_per_sec() {
+        let cfg = small_cfg(100, 2);
+        let mut c = Counter::new();
+        assert!(c.check(&cfg).is_ok());
+        c.record();
+        assert!(c.check(&cfg).is_ok());
+        c.record();
+        // Third within one second: refused.
+        assert!(c.check(&cfg).is_err());
+        // Lifetime cap not yet hit: 2 used, 100 budget.
+        assert_eq!(c.total, 2);
+    }
+
+    #[test]
+    fn lifetime_cap_refuses_at_max_acts() {
+        let cfg = small_cfg(2, 100);
+        let mut c = Counter::new();
+        c.record();
+        c.record();
+        assert!(c.check(&cfg).is_err());
+    }
+
+    #[test]
+    fn constant_time_eq_rejects_different_lengths_and_different_bytes() {
+        assert!(constant_time_eq(b"abcd", b"abcd"));
+        assert!(!constant_time_eq(b"abcd", b"abcde"));
+        assert!(!constant_time_eq(b"abcd", b"abce"));
+    }
+
+    #[test]
+    fn ok_frame_carries_id_and_payload() {
+        let id = json!(1);
+        let payload = json!({"a": 1});
+        let s = ok_frame(Some(id.clone()), payload.clone());
+        let parsed: Value = serde_json::from_str(&s).unwrap();
+        assert_eq!(parsed["id"], id);
+        assert_eq!(parsed["result"], payload);
+    }
+
+    #[test]
+    fn ok_frame_omits_id_when_absent() {
+        let payload = json!({"a": 1});
+        let s = ok_frame(None, payload.clone());
+        let parsed: Value = serde_json::from_str(&s).unwrap();
+        assert!(parsed.get("id").is_none());
+        assert_eq!(parsed["result"], payload);
+    }
+
+    #[test]
+    fn error_frame_carries_id_code_and_message() {
+        let id = json!(2);
+        let s = error_frame(Some(id.clone()), "act", "act: refused".to_string());
+        let parsed: Value = serde_json::from_str(&s).unwrap();
+        assert_eq!(parsed["id"], id);
+        assert_eq!(parsed["error"]["code"], "act");
+        assert_eq!(parsed["error"]["message"], "act: refused");
+    }
+
+    #[test]
+    fn req_id_extracts_id_field() {
+        let v = req_id("{\"id\":7,\"method\":\"observe\"}");
+        assert_eq!(v, Some(json!(7)));
+        let v = req_id("not json");
+        assert_eq!(v, None);
+        let v = req_id("{\"method\":\"observe\"}");
+        assert_eq!(v, None);
+    }
+}
