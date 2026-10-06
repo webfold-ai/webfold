@@ -27,6 +27,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use webfold::fetch::{FetchBackend, FetchOptions};
 use webfold::social::Channel;
 
+#[path = "webfold_mcp_capture.rs"]
+mod capture;
+
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_INLINE_BYTES: usize = 256 * 1024;
 
@@ -611,7 +614,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             let out = run_webfold(&["dump", path, outdir, "--max", &max], timeout, false)?;
             Ok(pack_json("webfold_warc_dump", &out))
         }
-        "webfold_capture" => capture_tool(args),
+        "webfold_capture" => capture::capture_tool(args),
         "webfold_batch" => {
             let dir = required(args, "dir")?;
             let timeout = opt_u64(args, "timeout_seconds").unwrap_or(3600);
@@ -2568,185 +2571,6 @@ fn work_dir(sub: &str) -> String {
                 .into_owned()
         });
     format!("{root}/{sub}")
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// webfold_capture — write a WARC from MCP, mirroring `webfold capture`.
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Root the capture tool writes into: `$WEBFOLD_ARCHIVE_DIR` if set, else
-/// `<work_dir>/archive`. Every capture lands under this root; a caller-supplied
-/// path is NEVER honoured.
-fn archive_dir() -> std::path::PathBuf {
-    match std::env::var("WEBFOLD_ARCHIVE_DIR") {
-        Ok(dir) if !dir.trim().is_empty() => std::path::PathBuf::from(dir),
-        _ => std::path::PathBuf::from(work_dir("archive")),
-    }
-}
-
-/// The capture tool's entry point: arguments in, citation JSON out.
-fn capture_tool(args: &Value) -> Result<String, String> {
-    let url = required(args, "url")?.to_string();
-    let timeout = opt_u64(args, "timeout_seconds").unwrap_or(60);
-    let tlp = opt_str(args, "tlp").map(str::to_string);
-    let retention = opt_u64(args, "retention_days").map(|n| n as u32);
-    let collection = opt_str(args, "collection").map(str::to_string);
-    let root = archive_dir();
-    let out = capture_to_warc(
-        &root,
-        &url,
-        &CaptureOptions {
-            collection: collection.as_deref(),
-            tlp,
-            retention_days: retention,
-        },
-        fetch_live(timeout),
-    )
-    .map_err(|e| format!("capture failed: {e}"))?;
-    Ok(pack_value("webfold_capture", &out))
-}
-
-/// The production fetcher: a real request through the native backend, bounded
-/// by `timeout_seconds`. Split from [`capture_to_warc`] so the handler logic is
-/// testable with a fixture fetch and zero network.
-fn fetch_live(
-    timeout: u64,
-) -> impl FnOnce(&str, &FetchOptions) -> Result<webfold::fetch::FetchResponse, String> {
-    move |url: &str, opts: &FetchOptions| {
-        let opts = FetchOptions {
-            timeout_ms: opts.timeout_ms.min(timeout.saturating_mul(1000)),
-            ..opts.clone()
-        };
-        run_fetch(async {
-            let fetcher = webfold::fetch::native::NativeFetcher::new();
-            fetcher.fetch(url, &opts).await.map_err(|e: String| e)
-        })
-    }
-}
-
-/// Reject anything that is not a single, safe path segment, then return
-/// `root/<segment>`. This is the whole path-safety story for the tool: the
-/// caller supplies at most ONE segment name, never a path, and a segment that
-/// is absolute, `.`/`..`, or carries a separator or a NUL is refused outright.
-fn archive_segment(root: &std::path::Path, segment: &str) -> Result<std::path::PathBuf, String> {
-    if segment.is_empty()
-        || segment == "."
-        || segment == ".."
-        || segment.contains('/')
-        || segment.contains('\\')
-        || segment.contains('\0')
-        || segment.starts_with('-')
-    {
-        return Err(format!(
-            "collection must be a single path segment (no separators, no `..`); got {segment:?}"
-        ));
-    }
-    Ok(root.join(segment))
-}
-
-/// Filename for one capture: `<UTC timestamp>-<sanitized host+path hash>.warc.gz`
-/// plus the `isPartOf` collection segment. The URL never becomes a path
-/// component verbatim — only a hex digest of it — so a hostile URL cannot steer
-/// the write.
-fn archive_file_path(
-    root: &std::path::Path,
-    collection: Option<&str>,
-    url: &str,
-    fetched_at: chrono::DateTime<chrono::Utc>,
-) -> Result<std::path::PathBuf, String> {
-    let dir = match collection {
-        Some(name) => archive_segment(root, name)?,
-        None => root.to_path_buf(),
-    };
-    let digest = webfold::warc::payload_digest(url.as_bytes());
-    let slug = digest.trim_start_matches("sha256:");
-    let name = format!(
-        "{}-{}.warc.gz",
-        fetched_at.format("%Y%m%dT%H%M%SZ"),
-        &slug[..16.min(slug.len())]
-    );
-    Ok(dir.join(name))
-}
-
-/// Caller-controlled capture settings. `collection` names the archive
-/// subdirectory (`isPartOf` in the warcinfo record); the rest are the same
-/// layered-policy fields the CLI's `--tlp` / `--retention-days` set.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-struct CaptureOptions<'a> {
-    collection: Option<&'a str>,
-    tlp: Option<String>,
-    retention_days: Option<u32>,
-}
-
-/// Fetch one URL through `fetch` and write it as a WARC under `root`.
-///
-/// Returns the citation identity as JSON — `url`, `final_url`, `status`,
-/// `fetched_at`, `warc_file`, `record_id`, `offset`, `length`,
-/// `payload_digest`, `content_sha`. These exact field names are what a
-/// citation later points at (record id + byte range + digests), so they are
-/// part of this tool's contract, not incidental output.
-fn capture_to_warc<F>(
-    root: &std::path::Path,
-    url: &str,
-    options: &CaptureOptions<'_>,
-    fetch: F,
-) -> Result<Value, String>
-where
-    F: FnOnce(&str, &FetchOptions) -> Result<webfold::fetch::FetchResponse, String>,
-{
-    use webfold::warc::{WarcMeta, WarcRecord, WarcWriter};
-    if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err(format!("webfold_capture needs an http(s) URL; got {url:?}"));
-    }
-    let opts = FetchOptions {
-        follow_redirects: true,
-        max_redirects: 10,
-        timeout_ms: 60_000,
-        ..Default::default()
-    };
-    let response = fetch(url, &opts)?;
-    let fetched_at = chrono::Utc::now();
-
-    let path = archive_file_path(root, options.collection, url, fetched_at)?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("create archive dir {}: {e}", parent.display()))?;
-    }
-    let mut meta = WarcMeta::new();
-    meta.fetched_at = fetched_at;
-    meta.fetch_backend = "NativeFetcher";
-    meta.is_part_of = options.collection.map(str::to_string);
-    meta.tlp.clone_from(&options.tlp);
-    meta.retention_days = options.retention_days;
-    let rec = WarcRecord {
-        response: &response,
-        target_uri: url,
-        meta: &meta,
-    };
-    let mut writer =
-        WarcWriter::new_gz(&path).map_err(|e| format!("open {} for write: {e}", path.display()))?;
-    let placement = writer
-        .write_response(&rec)
-        .map_err(|e| format!("write record: {e}"))?;
-    let summary = writer
-        .finish_with_trailer()
-        .map_err(|e| format!("finish WARC: {e}"))?;
-
-    Ok(json!({
-        "url": url,
-        "final_url": url,
-        "status": response.status,
-        "fetched_at": fetched_at.to_rfc3339(),
-        "warc_file": summary.warc_path.display().to_string(),
-        "record_id": placement.record_id,
-        "offset": placement.offset,
-        "length": placement.length,
-        "payload_digest": placement.payload_digest,
-        "content_sha": placement.content_sha,
-        "cdx_file": summary.cdx_path.display().to_string(),
-        "index_file": summary.idx_path.display().to_string(),
-        "records_written": summary.records_written,
-    }))
 }
 
 fn webfold_bin() -> String {
