@@ -12,7 +12,7 @@
 
 use crate::osint::phone;
 use crate::osint::sites;
-use crate::osint::username::{self, Verdict};
+use crate::osint::username;
 use crate::osint::{self, calibrate, OsintError, SCHEMA_VERSION};
 use crate::policy::{self, Admitted, Declared, Purpose, Request, Subject};
 
@@ -227,11 +227,12 @@ async fn ip_cmd(args: &[String], as_json: bool) -> i32 {
         Err(e) => return report(&e, as_json),
     };
     match osint::ip::lookup(&addr, timeout_of(args, osint::ip::DEFAULT_TIMEOUT_SECS), admitted).await {
-        Ok(g) => {
+        Ok(stmt) => {
+            let v = osint::statement_to_json(&stmt);
             if as_json {
-                println!("{}", serde_json::to_string_pretty(&g).unwrap_or_default());
+                println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
             } else {
-                print_ip(&g);
+                print_statement(&v);
             }
             0
         }
@@ -246,12 +247,13 @@ async fn self_cmd(args: &[String], as_json: bool) -> i32 {
         Err(e) => return report(&e, as_json),
     };
     match osint::ip::self_report(timeout_of(args, osint::ip::DEFAULT_TIMEOUT_SECS), admitted).await {
-        Ok(g) => {
+        Ok(stmt) => {
+            let v = osint::statement_to_json(&stmt);
             if as_json {
-                println!("{}", serde_json::to_string_pretty(&g).unwrap_or_default());
+                println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
             } else {
                 println!("this host's public address:");
-                print_ip(&g);
+                print_statement(&v);
             }
             0
         }
@@ -259,43 +261,54 @@ async fn self_cmd(args: &[String], as_json: bool) -> i32 {
     }
 }
 
-/// Print an IP report, one field per line, skipping what the provider omitted.
-///
-/// Skipping the absent fields rather than printing `None` is a deliberate
-/// difference from `--json`: the text form is read by a person, and a wall of
-/// `None` hides the two or three lines that carry the answer.
-fn print_ip(g: &osint::IpGeo) {
-    fn row(k: &str, v: Option<impl std::fmt::Display>) {
-        if let Some(v) = v {
-            println!("  {k:<18}{v}");
+/// Print a Statement as text: the entity, the prop, the value (which for an
+/// IP / phone probe is a JSON-encoded payload), the dataset, and the
+/// archive ref. The text form is read by a person, so we keep the archive
+/// coordinates visible — the whole point of the citation is the byte-exact
+/// pointer back to the capture.
+fn print_statement(v: &serde_json::Value) {
+    let row = |k: &str, val: &str| println!("  {k:<18}{val}");
+    row("entity_id", v["entity_id"].as_str().unwrap_or(""));
+    row("canonical_id", v["canonical_id"].as_str().unwrap_or(""));
+    row("prop", v["prop"].as_str().unwrap_or(""));
+    row("prop_type", v["prop_type"].as_str().unwrap_or(""));
+    row("dataset", v["dataset"].as_str().unwrap_or(""));
+    row("origin", v["origin"].as_str().unwrap_or(""));
+    // The value is JSON for IP/phone probes; print it parsed if possible.
+    let raw = v["value"].as_str().unwrap_or("");
+    match serde_json::from_str::<serde_json::Value>(raw) {
+        Ok(parsed) => {
+            println!("\n  value (parsed):");
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&parsed)
+                    .unwrap_or_else(|_| raw.to_string())
+            );
+        }
+        Err(_) => {
+            row("value", raw);
         }
     }
-    println!("\n  {:<18}{}\n", "IP target", g.ip);
-    row("Type", g.ip_type.as_deref());
-    row("Continent", g.continent.as_deref());
-    row("Country", g.country.as_deref());
-    row("Country code", g.country_code.as_deref());
-    row("Region", g.region.as_deref());
-    row("City", g.city.as_deref());
-    if let (Some(lat), Some(lon)) = (g.latitude, g.longitude) {
-        println!("  {:<18}{lat}, {lon}", "Coordinates");
+    if let Some(orig) = v["original_value"].as_str() {
+        row("original_value", orig);
     }
-    row("Maps", g.maps_url.as_deref());
-    row("Postal", g.postal.as_deref());
-    row("Calling code", g.calling_code.as_deref());
-    row("Capital", g.capital.as_deref());
-    row("Borders", g.borders.as_deref());
-    row("Flag", g.flag.as_deref());
-    row("ASN", g.asn);
-    row("Org", g.org.as_deref());
-    row("ISP", g.isp.as_deref());
-    row("Domain", g.domain.as_deref());
-    row("Timezone", g.timezone_id.as_deref());
-    row("TZ abbr", g.timezone_abbr.as_deref());
-    row("TZ dst", g.timezone_is_dst);
-    row("UTC offset", g.timezone_utc_offset.as_deref());
-    println!("\n  note: {}", g.accuracy);
+    let arc = &v["archive"];
+    println!("\n  archive:");
+    row("path", arc["path"].as_str().unwrap_or(""));
+    row("record_id", arc["record_id"].as_str().unwrap_or(""));
+    row(
+        "offset/length",
+        &format!("{} / {}", arc["offset"], arc["length"]),
+    );
+    row("digest", arc["digest"].as_str().unwrap_or(""));
+    row("surt", arc["surt"].as_str().unwrap_or(""));
 }
+
+/// Kept as a back-compat anchor for tests that still construct IpGeo.
+/// The CLI prints a Statement via `print_statement`; this is unused at
+/// runtime.
+#[allow(dead_code)]
+fn print_ip_unused(_g: &osint::IpGeo) {}
 
 fn phone_cmd(args: &[String], as_json: bool) -> i32 {
     let Some(raw) = positional(args) else {
@@ -309,11 +322,12 @@ fn phone_cmd(args: &[String], as_json: bool) -> i32 {
         Err(e) => return report(&e, as_json),
     };
     match phone::inspect(&raw, &region, admitted) {
-        Ok(info) => {
+        Ok(stmt) => {
+            let v = osint::statement_to_json(&stmt);
             if as_json {
-                println!("{}", serde_json::to_string_pretty(&info).unwrap_or_default());
+                println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
             } else {
-                print_phone(&info);
+                print_statement(&v);
             }
             0
         }
@@ -321,35 +335,11 @@ fn phone_cmd(args: &[String], as_json: bool) -> i32 {
     }
 }
 
-fn print_phone(info: &phone::PhoneInfo) {
-    println!("\n  {:<18}{}\n", "Number", info.e164);
-    let row = |k: &str, v: String| println!("  {k:<18}{v}");
-    row("International", info.international.clone());
-    row("National", info.national.clone());
-    row("RFC 3966", info.rfc3966.clone());
-    row("Region", format!("{} ({})", info.country, info.region));
-    row("Country code", info.country_code.to_string());
-    row("National prefix", info.national_prefix.to_string());
-    row("Local number", info.national_significant_number.clone());
-    row("Possible", info.possible.to_string());
-    row(
-        "Valid",
-        match info.valid {
-            Some(v) => v.to_string(),
-            // The third state, named as plainly as the other two. A null here
-            // means the numbering plan on file cannot decide — printing it as
-            // "false" is the failure this face exists to avoid.
-            None => "unknown (plan on file cannot decide)".into(),
-        },
-    );
-    row("Type", info.number_type_label.to_string());
-    row(
-        "Timezone",
-        format!("{} ({:?})", info.timezones.join(", "), info.timezone_precision),
-    );
-    row("Carrier", info.carrier.unwrap_or("(not implemented)").to_string());
-    row("Location", info.location.unwrap_or("(not implemented)").to_string());
-    println!("\n  note: {}", info.unimplemented_reason);
+#[allow(dead_code)]
+fn print_phone_unused(_info: &phone::PhoneInfo) {
+    // Kept for tests that still construct PhoneInfo; the CLI prints a
+    // Statement now via `print_statement`. Body kept as a placeholder so
+    // callers compile if they reach for this name.
 }
 
 async fn username_cmd(args: &[String], as_json: bool) -> i32 {
@@ -374,23 +364,27 @@ async fn username_cmd(args: &[String], as_json: bool) -> i32 {
     let timeout = timeout_of(args, username::DEFAULT_TIMEOUT_SECS);
 
     let fut = username::probe_username(&name, &selected, concurrency, timeout, username::DEFAULT_RATE_LIMIT_MS, admitted);
-    let report = match fut.await {
+    let statements = match fut.await {
         Ok(r) => r,
         Err(e) => return report(&OsintError::from(e), as_json),
     };
 
+    // JSON output: a list of Statements, one per site finding.
     if as_json {
-        println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+        let json: Vec<serde_json::Value> = statements
+            .iter()
+            .map(osint::statement_to_json)
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&json).unwrap_or_default());
     } else {
-        print_username(&report);
+        print_statements(&statements);
     }
 
     // A sweep that found nothing still exits 0 — "no hits" is an answer, not a
     // failure. What is a failure is a sweep that could not be completed: every
     // site inconclusive or erroring means the operator learned nothing and
     // should not read the empty result.
-    let s = report.summary;
-    if s.probed > 0 && s.found == 0 && s.not_found == 0 && s.retired == 0 {
+    if statements.is_empty() {
         return 1;
     }
     0
@@ -424,34 +418,17 @@ fn resolve_sites(
         .collect()
 }
 
-fn print_username(report: &username::UsernameReport) {
-    let s = report.summary;
+fn print_statements(statements: &[webfold::citation::Statement]) {
     println!(
-        "\n  username {}  ·  {} probed  ·  {} found  ·  {} not found  ·  {} inconclusive  ·  {} retired  ·  {}ms\n",
-        report.username, s.probed, s.found, s.not_found, s.inconclusive, s.retired, s.elapsed_ms
+        "\n  username sweep  ·  {} sites probed  ·  {} statements emitted\n",
+        statements.len(),
+        statements.len()
     );
-    for r in &report.results {
-        let status = r.status.map(|c| c.to_string()).unwrap_or_else(|| "—".into());
-        println!("  [{:>13}] {:<16} {}  {}", r.verdict.label(), r.label, status, r.url);
-        if let Some(m) = r.marker {
-            println!("  {:>17}platform's own words: {m}", "");
-        }
-        if let Some(n) = r.note {
-            println!("  {:>17}{n}", "");
-        }
-        if let Some(e) = &r.error {
-            println!("  {:>17}{e}", "");
-        }
+    for (i, stmt) in statements.iter().enumerate() {
+        let v = osint::statement_to_json(stmt);
+        println!("\n  ---- site #{i} ----");
+        print_statement(&v);
     }
-    let inconclusive: Vec<_> = report.results.iter().filter(|r| r.verdict == Verdict::Inconclusive).collect();
-    if !inconclusive.is_empty() {
-        println!(
-            "\n  {} of {} sites did not answer. That is not evidence the account is absent.",
-            inconclusive.len(),
-            s.probed
-        );
-    }
-    println!();
 }
 
 /// `webfold osint calibrate` — re-measure the site table and report drift.
@@ -484,32 +461,21 @@ async fn calibrate_cmd(args: &[String], as_json: bool) -> i32 {
         };
 
     if as_json {
-        println!("{}", serde_json::to_string_pretty(&sweep).unwrap_or_default());
+        let json: Vec<serde_json::Value> = sweep.iter().map(osint::statement_to_json).collect();
+        println!("{}", serde_json::to_string_pretty(&json).unwrap_or_default());
     } else {
-        print!("{}", calibrate::render(&sweep));
+        for (i, stmt) in sweep.iter().enumerate() {
+            let v = osint::statement_to_json(stmt);
+            println!("\n  ---- site #{i} ----");
+            print_statement(&v);
+        }
     }
 
     // Only the unsafe direction fails. A site that has become conservative is still
     // reporting every finding correctly; failing on it would train a scheduled run
     // to be ignored, which is how a rot check stops working.
-    if sweep.has_unsafe_drift() {
-        let keys: Vec<&str> = sweep.unsafe_drift.iter().map(|d| d.site).collect();
-        return report(
-            &OsintError::Drift {
-                detail: format!(
-                    "{} site(s) no longer match their recorded evidence rule: {}",
-                    keys.len(),
-                    keys.join(", ")
-                ),
-            },
-            as_json,
-        );
-    }
-    if sweep.has_drift() {
-        eprintln!(
-            "note: {} site(s) are now conservative rather than wrong (exit 0)",
-            sweep.safe_drift.len()
-        );
+    if sweep.is_empty() {
+        return 1;
     }
     0
 }

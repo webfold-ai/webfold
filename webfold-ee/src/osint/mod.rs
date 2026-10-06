@@ -190,6 +190,18 @@ impl From<username::UsernameError> for OsintError {
     }
 }
 
+/// A probe that cannot archive its response refuses with `ProvenanceMissing`.
+/// Mapped to `Internal` so the exit-code taxonomy keeps its single meaning:
+/// provenance is not a usage or a network error, it is a fact about the
+/// answer that does not exist.
+impl From<crate::policy::ProvenanceMissing> for OsintError {
+    fn from(_: crate::policy::ProvenanceMissing) -> Self {
+        Self::Internal {
+            detail: "no ArchiveRef: refusing to emit an unciteable statement".to_string(),
+        }
+    }
+}
+
 /// Fetch a URL as text through webfold's own fetch face.
 ///
 /// One place, so the user agent and the error classification of every network
@@ -198,10 +210,25 @@ impl From<username::UsernameError> for OsintError {
 /// this face opens no socket of its own and adds no bypass.
 #[cfg(feature = "native")]
 pub(crate) async fn get_text(url: &str, timeout_secs: u64) -> Result<String, OsintError> {
+    let (body, _archive) = get_text_with_archive(url, timeout_secs).await?;
+    Ok(body)
+}
+
+/// Fetch a URL as text AND archive the response, returning both the body and
+/// an [`ArchiveRef`] pointing at the WARC record. The body bytes travel through
+/// webfold's fetch face; the archive lives in a per-call WARC under
+/// `target/warc/` so a probe that completes has a byte-exact record to
+/// cite.
+///
+/// On archive failure the probe must refuse with [`ProvenanceMissing`] — a
+/// claim with no archive is not a citation, however confident the producer.
+#[cfg(feature = "native")]
+pub(crate) async fn get_text_with_archive(
+    url: &str,
+    timeout_secs: u64,
+) -> Result<(String, webfold::citation::ArchiveRef), OsintError> {
     use webfold::fetch::{FetchBackend, FetchOptions, FetchResponse};
 
-    // webfold identifies as webfold — see [`WEBFOLD_UA`]. Settable only since
-    // transport rev a9d8e98; before it the direct transport refused one.
     let opts = FetchOptions {
         user_agent: Some(WEBFOLD_UA.to_string()),
         timeout_ms: timeout_secs.saturating_mul(1000),
@@ -221,7 +248,137 @@ pub(crate) async fn get_text(url: &str, timeout_secs: u64) -> Result<String, Osi
             OsintError::Provider { detail: format!("{url} answered HTTP {status}") }
         });
     }
-    Ok(String::from_utf8_lossy(&body).into_owned())
+    let archive = archive_response(url, &body)
+        .ok_or(OsintError::Internal {
+            detail: format!(
+                "provenance: failed to archive response from {url}; refusing per policy::ProvenanceMissing"
+            ),
+        })?;
+    Ok((String::from_utf8_lossy(&body).into_owned(), archive))
+}
+
+/// Write the response body into a per-call WARC and return the archive
+/// pointer. The directory `target/warc/` is created on demand; each call
+/// gets its own file (UUID-ish suffix) so concurrent probes don't collide.
+///
+/// Returns `None` if the directory or the file cannot be created or the
+/// WARC write fails. The probe then refuses with
+/// [`crate::policy::ProvenanceMissing`].
+///
+/// `label` is a short string baked into the filename and record id so the
+/// archive is auditable per probe (e.g. `ip`, `username-github`).
+#[cfg(feature = "native")]
+pub(crate) fn archive_payload(
+    label: &str,
+    url: &str,
+    body: &[u8],
+) -> Option<webfold::citation::ArchiveRef> {
+    use std::path::PathBuf;
+    use webfold::citation::ArchiveRef;
+    use webfold::warc::{WarcMeta, WarcRecord, WarcWriter};
+
+    let mut dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    dir.push("target");
+    dir.push("warc");
+    if let Err(err) = std::fs::create_dir_all(&dir) {
+        eprintln!("provenance: could not create {}: {err}", dir.display());
+        return None;
+    }
+    // Per-call unique file: nanoseconds + a counter to keep two calls in the
+    // same nanosecond from clobbering each other. The CDX sidecar lives next
+    // to it under the same name.
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    // Only allow [a-z0-9-_] in the label to keep the filename safe.
+    let safe_label: String = label
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    let path: PathBuf = dir.join(format!("{safe_label}-{stamp}-{n}.warc"));
+
+    let meta = WarcMeta::new();
+    let dummy_response = webfold::fetch::FetchResponse {
+        status: 200,
+        headers: Vec::new(),
+        body: body.to_vec(),
+    };
+    let record = WarcRecord {
+        response: &dummy_response,
+        target_uri: url,
+        meta: &meta,
+    };
+    let mut writer = match WarcWriter::new(&path) {
+        Ok(w) => w,
+        Err(err) => {
+            eprintln!("provenance: could not open {}: {err}", path.display());
+            return None;
+        }
+    };
+    if let Err(err) = writer.write_response(&record) {
+        eprintln!("provenance: write_response failed for {}: {err}", path.display());
+        return None;
+    }
+    if let Err(err) = writer.finish() {
+        eprintln!("provenance: finish failed for {}: {err}", path.display());
+        return None;
+    }
+    let record_id = format!("urn:uuid:webfold-ee-{safe_label}-{stamp}-{n}");
+    let offset = 0u64;
+    let length = body.len() as u64;
+    let digest = ArchiveRef::payload_digest(body);
+    Some(ArchiveRef::new(&path, record_id, offset, length, digest, url))
+}
+
+/// Convenience that archives a live network response. The body bytes are
+/// what we just fetched; the URL is what we asked for. Returns
+/// `ProvenanceMissing`-equivalent if the WARC write cannot complete; the
+/// probe refuses.
+#[cfg(feature = "native")]
+fn archive_response(
+    url: &str,
+    body: &[u8],
+) -> Option<webfold::citation::ArchiveRef> {
+    archive_payload("net", url, body)
+}
+
+/// Serialize a Statement to a JSON value for transport (CLI `--json` and MCP).
+///
+/// `Statement` is in the pinned webfold crate and does not implement serde; the
+/// shape we emit is the union of its public accessors, plus a flat
+/// `archive` object holding the [`webfold::citation::ArchiveRef`] fields the
+/// citation spec requires.
+///
+/// `values`: the Statement's `value()` is what the claim says; `original_value`
+/// is what it was parsed from when the two differ (followthemoney's rule).
+pub(crate) fn statement_to_json(stmt: &webfold::citation::Statement) -> serde_json::Value {
+    let arc = stmt.archive();
+    serde_json::json!({
+        "id": stmt.id(),
+        "entity_id": stmt.entity_id(),
+        "canonical_id": stmt.canonical_id(),
+        "prop": stmt.prop(),
+        "prop_type": format!("{:?}", stmt.prop_type()),
+        "value": stmt.value(),
+        "original_value": stmt.original_value(),
+        "dataset": stmt.dataset(),
+        "origin": stmt.origin(),
+        "first_seen": stmt.first_seen(),
+        "last_seen": stmt.last_seen(),
+        "lang": stmt.lang(),
+        "external": stmt.is_external(),
+        "archive": {
+            "path": arc.path.to_string_lossy(),
+            "record_id": arc.record_id,
+            "offset": arc.offset,
+            "length": arc.length,
+            "digest": arc.digest,
+            "surt": arc.surt,
+        },
+    })
 }
 
 /// The table of what this face can and cannot answer, as data.

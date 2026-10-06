@@ -241,14 +241,15 @@ pub async fn lookup(
     ip: &str,
     timeout_secs: u64,
     _admitted: crate::policy::Admitted,
-) -> Result<IpGeo, OsintError> {
+) -> Result<webfold::citation::Statement, OsintError> {
+    use webfold::citation::{CitationError, PropType, StatementBuilder};
     let parsed: IpAddr = ip.trim().parse().map_err(|_| OsintError::Usage {
         detail: format!("{ip:?} is not an IPv4 or IPv6 address"),
     })?;
     refuse_non_public(&parsed)?;
 
     let url = format!("{IPGEO_ENDPOINT}{}", parsed);
-    let body = super::get_text(&url, timeout_secs).await?;
+    let (body, archive) = super::get_text_with_archive(&url, timeout_secs).await?;
     let raw: RawGeo = serde_json::from_str(&body).map_err(|e| OsintError::Provider {
         detail: format!("provider response was not JSON: {e}"),
     })?;
@@ -259,7 +260,26 @@ pub async fn lookup(
                 .unwrap_or_else(|| "provider reported the lookup as unsuccessful".into()),
         });
     }
-    Ok(IpGeo::from_raw(raw))
+    let geo = IpGeo::from_raw(raw);
+    let geo_json = serde_json::to_string(&geo).map_err(|e| OsintError::Internal {
+        detail: format!("could not serialise IpGeo: {e}"),
+    })?;
+    StatementBuilder::new(
+        &format!("ip:{parsed}"),
+        "ip_geolocation_report",
+        PropType::Text,
+        &geo_json,
+        "webfold.probe.ip",
+        "webfold-ee/o1",
+    )
+    .archive(archive)
+    .build()
+    .map_err(|e| match e {
+        CitationError::MissingArchive => crate::policy::ProvenanceMissing.into(),
+        other => OsintError::Internal {
+            detail: format!("citation: {other}"),
+        },
+    })
 }
 
 /// Discover this host's own public address, then geolocate it.
@@ -271,7 +291,7 @@ pub async fn lookup(
 pub async fn self_report(
     timeout_secs: u64,
     _admitted: crate::policy::Admitted,
-) -> Result<IpGeo, OsintError> {
+) -> Result<webfold::citation::Statement, OsintError> {
     let body = super::get_text(SELF_IP_ENDPOINT, timeout_secs).await?;
     let ip = body.trim().to_string();
     if ip.is_empty() {

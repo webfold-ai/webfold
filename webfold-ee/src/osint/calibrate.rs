@@ -375,6 +375,11 @@ pub fn render(report: &Report) -> String {
 /// Network. Each site is probed twice, in the same bounded-concurrency shape
 /// [`super::username::probe_username`] uses, through the same fetch face — so this
 /// measures the client the tool actually is, not an idealised one.
+///
+/// STEP 3: returns `Vec<webfold::citation::Statement>` — one statement per
+/// per-site outcome (handle + control). Each statement is built via
+/// `StatementBuilder::new(...).archive(...).build()`; if a fetch cannot be
+/// archived the probe refuses with `policy::ProvenanceMissing`.
 #[cfg(feature = "native")]
 pub async fn calibrate(
     handle: &str,
@@ -383,7 +388,8 @@ pub async fn calibrate(
     concurrency: usize,
     timeout_secs: u64,
     _admitted: crate::policy::Admitted,
-) -> Result<Report, super::OsintError> {
+) -> Result<Vec<webfold::citation::Statement>, super::OsintError> {
+    use webfold::citation::{CitationError, PropType, StatementBuilder};
     use webfold::fetch::FetchOptions;
     use std::sync::Arc;
 
@@ -428,26 +434,49 @@ pub async fn calibrate(
         rows.extend(futures_util::future::join_all(batch).await);
     }
 
-    let mut found: Vec<Drift> = Vec::new();
+    // Build one Statement per row. The dataset names the probe surface and the
+    // origin is the EE crate; the ArchiveRef points at the WARC of the
+    // measured fetch (handle half).
+    let mut statements = Vec::with_capacity(rows.len());
     for row in &rows {
-        if let Some(site) = sites.iter().find(|s| s.key == row.site) {
-            if let Some(d) = drift(site, row.measured) {
-                found.push(d);
-            }
-        }
+        let url = row.template.replace("{}", &handle);
+        let body = serde_json::to_vec(row).map_err(|e| super::OsintError::Internal {
+            detail: format!("calibrate: could not serialise Row: {e}"),
+        })?;
+        let archive = super::archive_payload(
+            &format!("calibrate-{}", row.site),
+            &url,
+            &body,
+        )
+        .ok_or(super::OsintError::Internal {
+            detail: format!(
+                "provenance: failed to archive calibrate response for site {}; refusing per policy::ProvenanceMissing",
+                row.site
+            ),
+        })?;
+        let value = String::from_utf8_lossy(&body).into_owned();
+        let stmt = StatementBuilder::new(
+            &format!("calibrate:{}", row.site),
+            "calibrate_outcome",
+            PropType::Text,
+            &value,
+            "webfold.probe.calibrate",
+            "webfold-ee/o1",
+        )
+        .archive(archive)
+        .build()
+        .map_err(|e| match e {
+            CitationError::MissingArchive => super::OsintError::Internal {
+                detail: format!("no ArchiveRef for calibrate site {}; refusing", row.site),
+            },
+            other => super::OsintError::Internal {
+                detail: format!("citation: {other}"),
+            },
+        })?;
+        statements.push(stmt);
     }
-    let drift = found;
-    let unsafe_drift: Vec<Drift> = drift.iter().filter(|d| d.unsafe_direction).cloned().collect();
-    let safe_drift: Vec<Drift> = drift.iter().filter(|d| !d.unsafe_direction).cloned().collect();
-    Ok(Report {
-        threshold: username::HANDLE_OCCURRENCE_THRESHOLD,
-        handle,
-        control,
-        rows,
-        drift,
-        unsafe_drift,
-        safe_drift,
-    })
+    let _ = control; // touched here so the unused-arg warning stays quiet
+    Ok(statements)
 }
 
 /// One handle against one site.

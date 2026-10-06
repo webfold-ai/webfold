@@ -144,12 +144,12 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
                 .ok_or("missing ip")?;
             let t = timeout_arg(args, osint::ip::DEFAULT_TIMEOUT_SECS);
             let g = osint::ip::lookup(ip, t, admitted).await.map_err(|e| e.to_string())?;
-            Ok(serde_json::to_value(g).map_err(|e| e.to_string())?)
+            Ok(osint::statement_to_json(&g))
         }
         "webfold_osint_self_ip" => {
             let t = timeout_arg(args, osint::ip::DEFAULT_TIMEOUT_SECS);
             let g = osint::ip::self_report(t, admitted).await.map_err(|e| e.to_string())?;
-            Ok(serde_json::to_value(g).map_err(|e| e.to_string())?)
+            Ok(osint::statement_to_json(&g))
         }
         "webfold_osint_phone" => {
             let number = args
@@ -158,7 +158,7 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
                 .ok_or("missing number")?;
             let region = args.get("region").and_then(|v| v.as_str()).unwrap_or("ID");
             let info = osint::phone::inspect(number, region, admitted).map_err(|e| e.to_string())?;
-            Ok(serde_json::to_value(info).map_err(|e| e.to_string())?)
+            Ok(osint::statement_to_json(&info))
         }
         "webfold_osint_username" => {
             let handle = args
@@ -179,7 +179,7 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
                     .collect(),
                 _ => osint::sites::default_sites(admitted.clone()),
             };
-            let report = osint::username::probe_username(
+            let statements = osint::username::probe_username(
                 handle,
                 &selected,
                 c,
@@ -189,7 +189,13 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
             )
             .await
             .map_err(|e| e.to_string())?;
-            Ok(serde_json::to_value(report).map_err(|e| e.to_string())?)
+            let v: Vec<serde_json::Value> = statements.iter().map(osint::statement_to_json).collect();
+            Ok(serde_json::json!({
+                "kind": "webfold_osint_username",
+                "schema_version": osint::SCHEMA_VERSION,
+                "username": handle,
+                "statements": v,
+            }))
         }
         "webfold_osint_sites" => Ok(sites_json()),
         "webfold_osint_capabilities" => Ok(capabilities_json()),

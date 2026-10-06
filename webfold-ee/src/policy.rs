@@ -300,4 +300,14 @@ mod tests {
     // MUTATION CONTROL: delete the `?` on admit() in check() (so it always
     // mints a witness regardless of the request) and the three
     // `check_refuses_*` tests above fail.
+
+    // STEP 3 — provenance refusal shape. ProvenanceMissing is the typed
+    // refusal a probe returns when it cannot archive its response. It is
+    // Displayable so the CLI / MCP can surface the reason without a string
+    // literal at every call site.
+    #[test]
+    fn provenance_missing_has_a_human_readable_display() {
+        let s = format!("{}", ProvenanceMissing);
+        assert!(s.contains("ArchiveRef"), "Display must name the missing field: {s}");
+    }
 }

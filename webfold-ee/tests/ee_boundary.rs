@@ -167,3 +167,122 @@ fn every_probe_function_takes_an_admitted_witness() {
 // load-bearing check is the type system: Admitted has a private field, so
 // fabricating one outside Admitted::check is impossible. This test is the
 // audit that the signatures actually require it.
+
+// ---------------------------------------------------------------------------
+// STEP 3 DoD test — a probe that bypasses provenance must not compile.
+//
+// Source-scan check: every probe function in src/osint/{ip,phone,username,
+// calibrate}.rs that returns data must return `webfold::citation::Statement`
+// (or `Vec<Statement>`). The probe builds the Statement via
+// `webfold::citation::StatementBuilder::new(...).archive(...).build()`; if
+// the WARC archive cannot be produced, the probe returns ProvenanceMissing.
+//
+// `self_report` delegates to `lookup` so the body is allowed to forward;
+// only the return type is checked for it.
+// ---------------------------------------------------------------------------
+#[test]
+fn every_probe_returns_a_statement() {
+    use std::fs;
+    // (file, function name, must_build_locally)
+    let probes: &[(&str, &str, bool)] = &[
+        ("src/osint/ip.rs", "lookup", true),
+        ("src/osint/ip.rs", "self_report", false), // delegates to lookup
+        ("src/osint/phone.rs", "inspect", true),
+        ("src/osint/username.rs", "probe_username", true),
+        ("src/osint/calibrate.rs", "calibrate", true),
+    ];
+    for (path, fn_name, must_build) in probes.iter().copied() {
+        let text = match fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) => panic!("could not read {path}: {e}"),
+        };
+        let decl = find_pub_fn_block(&text, fn_name)
+            .unwrap_or_else(|| panic!("could not find a pub fn named {fn_name} in {path}"));
+        // The signature must declare the return type as either
+        // `webfold::citation::Statement` or `Vec<webfold::citation::Statement>`.
+        let has_statement = decl.contains("webfold::citation::Statement");
+        assert!(
+            has_statement,
+            "probe {fn_name} in {path} does not return webfold::citation::Statement:\n{decl}\n\
+             -> a probe must return a Statement built via StatementBuilder with an ArchiveRef"
+        );
+        if must_build {
+            // The body must reach for StatementBuilder, so the Statement is
+            // genuinely built here, not hand-rolled.
+            assert!(
+                decl.contains("StatementBuilder"),
+                "probe {fn_name} in {path} does not build via StatementBuilder:\n{decl}\n\
+                 -> a probe must build its Statement via StatementBuilder, not hand-roll"
+            );
+            // And it must set an ArchiveRef on the builder, otherwise the build
+            // refuses with MissingArchive. Strip comment lines first so a
+            // doc comment mentioning `.archive(` does not satisfy the check.
+            let code = strip_comment_lines(&decl);
+            assert!(
+                code.contains(".archive("),
+                "probe {fn_name} in {path} does not call StatementBuilder::archive in code:\n{code}\n\
+                 -> a Statement with no ArchiveRef is not a citation"
+            );
+        }
+    }
+}
+
+/// Find the multi-line block that declares `pub fn name(...) -> ...` for
+/// `fn_name`. Returns the signature plus the full body, balanced by both
+/// parens and braces so multi-line signatures are kept whole and the
+/// body is included until the function closes.
+fn find_pub_fn_block(text: &str, fn_name: &str) -> Option<String> {
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        let trimmed = line.trim_start();
+        if !(trimmed.starts_with("pub fn ") || trimmed.starts_with("pub async fn ")) {
+            continue;
+        }
+        if !line.contains(fn_name) {
+            continue;
+        }
+        let mut block = String::from(line);
+        // Track both parens (multi-line signatures) and braces (the body).
+        // A signature can span many lines; we keep reading until both
+        // counts return to 0 after the function's first `{`.
+        let mut paren_depth: i32 =
+            line.matches('(').count() as i32 - line.matches(')').count() as i32;
+        let mut brace_depth: i32 =
+            line.matches('{').count() as i32 - line.matches('}').count() as i32;
+        while paren_depth > 0 || brace_depth > 0 {
+            match lines.next() {
+                Some(next) => {
+                    block.push('\n');
+                    block.push_str(next);
+                    paren_depth +=
+                        next.matches('(').count() as i32 - next.matches(')').count() as i32;
+                    brace_depth +=
+                        next.matches('{').count() as i32 - next.matches('}').count() as i32;
+                }
+                None => break,
+            }
+        }
+        return Some(block);
+    }
+    None
+}
+
+/// Strip Rust line comments (`// ...`) from a code block. We do not try to
+/// handle block comments or strings: a probe body that legitimately contains
+/// `.archive(` inside a string would still satisfy the check, which is the
+/// conservative outcome (we'd rather pass spuriously than falsely fail).
+fn strip_comment_lines(code: &str) -> String {
+    code.lines()
+        .map(|l| match l.find("//") {
+            Some(i) => &l[..i],
+            None => l,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+// MUTATION CONTROL: drop the `.archive(...)` on any of the listed probe
+// bodies and this test fails, naming the function and the file. The
+// load-bearing check is the type system: StatementBuilder::build() refuses
+// with CitationError::MissingArchive when no ArchiveRef has been set, and
+// the probe maps that to policy::ProvenanceMissing.
