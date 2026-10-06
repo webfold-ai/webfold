@@ -55,6 +55,25 @@ process). The full sequence: 1.46/1.86/2.05 → 2.04/1.92/2.05 → 2.56/2.05/2.0
 → 2.59/2.07/2.10 — well below the threshold where another bench program is
 starved.
 
+## 1a. Test + clippy counts (named baseline)
+
+Named baseline: `webfold` main (`8ec7e62` is on top of `af8295e` "GitHub-only
+deps + verified scanner kernel and implementation"; lib tests 295 + 0 failed
+pre-existing on main).
+
+| What | Number | Baseline (webfold main) | Delta |
+|---|---|---|---|
+| `cargo test --lib` | 295 passed, 0 failed, 0 ignored | 295 passed, 0 failed, 0 ignored | unchanged |
+| `cargo test --doc` | 0 (no doc tests in this repo) | 0 | unchanged |
+| `cargo clippy --example seedbench` | 0 errors, 15 warnings (all in the new example) | n/a (this example is new) | new |
+| `cargo clippy --lib` | 119 warnings (all pre-existing, untouched by this PR) | 119 warnings | unchanged |
+
+The example itself generates 15 clippy warnings (none are errors). The lib's
+pre-existing 119 warnings are unrelated to this work — no file in `src/` was
+modified by this PR (only one new example under `examples/`, one new
+dev-dep in `Cargo.toml`, one new script under `scripts/`, and one new
+report + logs under `seeds/`).
+
 ## 2. Three-column summary (REG-1)
 
 For the SEED path vs REBUILD path on the SAME 938 MB WARC input:
