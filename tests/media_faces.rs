@@ -10,11 +10,12 @@ use webfold::media::format::{
     format_bytes, format_duration, format_speed, shorten_path, truncate, wrap_text,
 };
 use webfold::media::platform::{detect_platform, detect_video_platform, host_of, SharePlatform, VideoPlatform};
+use webfold::media::platform::{drive_download_url, drive_file_id};
 use webfold::media::share::{absolutize, exif_datetime, lift_candidates};
 use webfold::media::video::{select, BinarySource, Format, FormatSelector};
 use webfold::media::{
-    extension_for, is_image_content_type, is_video_content_type, looks_like_html, Asset,
-    MediaError, MAX_ASSET_BYTES,
+    extension_for, is_image_content_type, is_video_content_type, looks_like_html,
+    sniff_media_type, Asset, MediaError, MAX_ASSET_BYTES,
 };
 
 // ---------------------------------------------------------------------------
@@ -634,4 +635,209 @@ fn base64_is_chunk_length_agnostic() {
         let out = webfold::media::base64_encode(&vec![0xABu8; n]);
         assert_eq!(out.len() % 4, 0, "length {n} produced a partial group");
     }
+}
+
+// ---------------------------------------------------------------------------
+// Google Drive direct download.
+//
+// Every share platform redirects, so the fetch must follow redirects — that was
+// silent, because `FetchOptions::default()` leaves `follow_redirects` off. With
+// it off, a Drive share returned its own 301 and the face reported NETWORK_ERROR
+// for a link that resolves perfectly well.
+//
+// The endpoint is the second half of the fix. Rendering the share page lifts
+// `drive.google.com/drive-viewer/…=s1600-rw-v1`, which is a *rendering* URL:
+// measured on a public file, it answers `text/html` and 943,157 bytes to the
+// transport's agent, where the download endpoint answers with the file itself.
+// So a Drive share is resolved from its id without rendering anything.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_drive_share_id_is_found_in_every_url_form_google_emits() {
+    let id = "1Pfwu0HbsEEBQ-xbbdbPkCig27pXqWqC4";
+    for url in [
+        format!("https://drive.google.com/file/d/{id}/view"),
+        format!("https://drive.google.com/file/d/{id}"),
+        format!("https://drive.google.com/file/d/{id}/view?usp=sharing"),
+        format!("https://drive.google.com/open?id={id}"),
+        format!("https://drive.google.com/uc?export=download&id={id}"),
+        format!("https://drive.google.com/d/{id}/edit"),
+    ] {
+        assert_eq!(drive_file_id(&url), Some(id), "{url}");
+    }
+    assert_eq!(
+        drive_download_url(&format!("https://drive.google.com/file/d/{id}/view")).as_deref(),
+        Some(&*format!("https://drive.usercontent.google.com/download?id={id}&export=download"))
+    );
+}
+
+/// The id is interpolated into a query string, so this is a security test and not
+/// a formatting one: an id carrying `&`, `#`, a space or a percent-escape must not
+/// be able to add a parameter or a fragment to a request the caller did not name.
+#[test]
+fn a_drive_id_cannot_inject_query_parameters_or_a_fragment() {
+    for hostile in [
+        "https://drive.google.com/file/d/abc&confirm=t/evil",
+        "https://drive.google.com/file/d/abc%20def/view",
+        "https://drive.google.com/open?id=abc#frag",
+        "https://drive.google.com/file/d//view",
+        // A lookalike host must not be read as Drive, by the same dot-boundary
+        // rule the platform table uses.
+        "https://drive.google.com.evil.test/file/d/abc/view",
+        "https://notdrive.google.com/open?id=abc",
+    ] {
+        assert_eq!(drive_file_id(hostile), None, "{hostile} yielded an id");
+    }
+    // A legitimate id keeps its characters, including `-` and `_`.
+    assert_eq!(drive_file_id("https://drive.google.com/file/d/a-b_C123/view"), Some("a-b_C123"));
+    // `resourcekey` is a real second parameter on a resource-key-protected Drive
+    // link, not an injection: the id is `abc` and the extra parameter is dropped
+    // rather than concatenated.
+    assert_eq!(drive_file_id("https://drive.google.com/open?id=abc&resourcekey=other"), Some("abc"));
+}
+
+#[test]
+fn a_non_drive_url_has_no_file_id() {
+    for url in [
+        "https://example.com/file/d/abc/view",
+        "https://share.icloud.com/photos/x",
+        "https://www.dropbox.com/scl/fi/abc/x.jpg?rlkey=abc&dl=0",
+        "",
+        // A segment boundary is required: `/file/od/` and `/ad/` merely end in
+        // `d/` and are not Drive paths.
+        "https://drive.google.com/file/od/abc/view",
+        "https://drive.google.com/redirect/od/abc/view",
+    ] {
+        assert_eq!(drive_file_id(url), None, "{url}");
+        assert_eq!(drive_download_url(url), None, "{url}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Content sniffing.
+//
+// A declared content type is an origin's claim; the bytes are a measurement, and
+// they disagree. Google Drive's download endpoint serves every file as
+// `application/octet-stream`, so trusting the claim alone refuses a real image
+// with "share is application/octet-stream, not an image".
+// ---------------------------------------------------------------------------
+
+#[test]
+fn sniffing_identifies_media_the_declared_type_can_get_wrong() {
+    assert_eq!(sniff_media_type(b"\x89PNG\r\n\x1a\n\x00\x00"), Some("image/png"));
+    assert_eq!(sniff_media_type(&[0xFF, 0xD8, 0xFF, 0xE0, 0x00]), Some("image/jpeg"));
+    assert_eq!(sniff_media_type(b"GIF89a....."), Some("image/gif"));
+    assert_eq!(sniff_media_type(b"GIF87a....."), Some("image/gif"));
+    assert_eq!(sniff_media_type(b"RIFF\x00\x00\x00\x00WEBPVP8 "), Some("image/webp"));
+    assert_eq!(sniff_media_type(b"RIFF\x00\x00\x00\x00AVI LIST"), Some("video/x-msvideo"));
+    assert_eq!(sniff_media_type(b"\x1aE\xdf\xa3\x00\x00"), Some("video/webm"));
+    assert_eq!(sniff_media_type(b"%PDF-1.7\n"), Some("application/pdf"));
+    assert_eq!(sniff_media_type(b"ID3\x04\x00"), Some("audio/mpeg"));
+    assert_eq!(sniff_media_type(&[0xFF, 0xFB, 0x90, 0x00]), Some("audio/mpeg"));
+    // ISO-BMFF: the brand distinguishes the audio container.
+    assert_eq!(sniff_media_type(b"\x00\x00\x00\x18ftypmp42"), Some("video/mp4"));
+    assert_eq!(sniff_media_type(b"\x00\x00\x00\x18ftypM4A "), Some("audio/mp4"));
+}
+
+#[test]
+fn sniffing_refuses_rather_than_guesses() {
+    // An HTML error page is the case this must not launder into media: it is
+    // caught by `looks_like_html` before sniffing is consulted, and here, on its
+    // own, the answer is "no".
+    assert_eq!(sniff_media_type(b"<!doctype html><html lang='en'>"), None);
+    assert_eq!(sniff_media_type(b""), None);
+    assert_eq!(sniff_media_type(b"<html>"), None);
+    // A truncated prefix must not match: every check reads a bounded window.
+    assert_eq!(sniff_media_type(b"\x89PN"), None);
+    assert_eq!(sniff_media_type(b"RIFF\x00\x00"), None);
+    // A RIFF container whose four-byte form is neither WEBP nor AVI is not ours
+    // to classify.
+    assert_eq!(sniff_media_type(b"RIFF\x00\x00\x00\x00WAVEfmt "), None);
+}
+
+#[test]
+fn a_generic_declared_type_combines_with_a_sniffed_one() {
+    // The rule the download path implements: a specific declared type is trusted,
+    // a generic one yields to the bytes.
+    assert!(!is_image_content_type("application/octet-stream"));
+    assert_eq!(extension_for("application/octet-stream"), "bin");
+    let sniffed = sniff_media_type(b"\x89PNG\r\n\x1a\n");
+    assert!(is_image_content_type(sniffed.unwrap()));
+    assert_eq!(extension_for(sniffed.unwrap()), "png");
+}
+
+// ---------------------------------------------------------------------------
+// Remediation strings must not send a caller to a flag that does not exist.
+//
+// Two of them did: `--debug` and `--kind auto` are named by `MediaError`'s
+// remediation and neither is accepted by `webfold media pull`. The doc comment on
+// `remediation` calls these strings the difference between a usable error and a
+// dead end, which is only true while every flag they name exists.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn remediation_only_names_flags_that_exist() {
+    // The CLI's own vocabulary, read from its source rather than restated here:
+    // a flag added to the CLI satisfies this without touching the test, and a
+    // hint invented without one fails it.
+    // Both files: a media subcommand's flags live in its own source, while
+    // `--help` is dispatched by the top-level CLI. Checking one and not the other
+    // would either miss a real flag or reject a real one.
+    let cli = &format!(
+        "{}{}",
+        include_str!("../src/cli/media.rs"),
+        include_str!("../src/main.rs")
+    );
+    let errors = [
+        MediaError::CaptureFailure { detail: String::new() },
+        MediaError::AuthRequired { detail: String::new() },
+        MediaError::NotFound { detail: String::new() },
+        MediaError::UnsupportedType { detail: String::new(), resolved_as: String::new() },
+        MediaError::Network { detail: String::new() },
+        MediaError::RateLimited { detail: String::new() },
+        MediaError::Usage { detail: String::new() },
+        MediaError::Internal { detail: String::new() },
+    ];
+    let mut checked = 0;
+    let mut subs = 0;
+    for err in errors {
+        let text = err.remediation();
+        let mut rest = text;
+        while let Some(at) = rest.find("--") {
+            rest = &rest[at + 2..];
+            let flag: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+            if flag.is_empty() {
+                continue;
+            }
+            checked += 1;
+            assert!(
+                cli.contains(&format!("--{flag}")),
+                "remediation for {:?} names `--{flag}`, which webfold media does not accept: {text:?}",
+                err.code()
+            );
+        }
+        // Every remediation must say something: an empty hint is the dead end this
+        // is guarding against in the other direction.
+        assert!(!text.trim().is_empty(), "{:?} has no remediation", err.code());
+
+        // And the subcommands it points at must exist. `webfold media <x>` in a
+        // hint is the same promise as a flag: the reader will type it.
+        let mut rest = text;
+        while let Some(at) = rest.find("webfold media ") {
+            rest = &rest[at + "webfold media ".len()..];
+            let sub: String =
+                rest.chars().take_while(|c| c.is_ascii_lowercase()).collect();
+            if sub.is_empty() {
+                continue;
+            }
+            subs += 1;
+            assert!(
+                cli.contains(&format!("\"{sub}\" =>")),
+                "remediation for {:?} points at `webfold media {sub}`, which is not a subcommand: {text:?}",
+                err.code()
+            );
+        }
+    }
+    assert!(checked >= 2, "the flag scan found nothing to check: {checked}");
+    assert!(subs >= 2, "the subcommand scan found nothing to check: {subs}");
 }

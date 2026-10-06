@@ -120,6 +120,20 @@ fn document(url: &str) -> Result<FetchResponse, String> {
     }
 }
 
+/// One `tools/call` line for a named tool through the real dispatcher.
+async fn call_tool(backend: RecordingBackend, tool: &str, arguments: &str) -> String {
+    let backend: Arc<dyn FetchBackend> = Arc::new(backend);
+    let session = webfold::mcp::ToolSession::new(backend);
+    let sink: Arc<Mutex<dyn std::io::Write + Send>> = Arc::new(Mutex::new(Vec::new()));
+    let line = format!(
+        r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{tool}","arguments":{arguments}}}}}"#
+    );
+    session
+        .dispatch_line(&line, sink)
+        .await
+        .expect("a tools/call request always has a response")
+}
+
 /// One `tools/call` line through the real dispatcher, returning the response line.
 async fn call(backend: RecordingBackend, arguments: &str) -> String {
     let backend: Arc<dyn FetchBackend> = Arc::new(backend);
@@ -264,4 +278,61 @@ async fn actual_mcp_dispatcher_rejects_an_unusable_action_budget() {
             "an unusable acquisition option reached the backend: {arguments}"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// Regression: an arm that called `Handle::current().block_on` panicked on every
+// invocation.
+//
+// `handle_tool` is `async`, so it is already running inside a runtime. Asking the
+// ambient handle to `block_on` a future there is a nested runtime, and tokio
+// panics with "Cannot start a runtime from within a runtime" — verified directly
+// during this work, not assumed. Every one of the thirteen arms written that way
+// therefore panicked when reached, and no test reached them: this file drove
+// `scrape_page`, which goes through the acquisition coordinator rather than a
+// fetch arm.
+//
+// So the test drives a fetch arm by name. A panic inside `dispatch_line` fails
+// the test; a JSON-RPC error response would pass it, which is why the assertion
+// also checks that the response is a *result* and not an error.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_fetch_arm_runs_inside_the_runtime_without_a_nested_block_on() {
+    // The backend answers exactly one URL; anything else is its own refusal, so
+    // the test would pass on an error and prove nothing.
+    let response = call_tool(
+        RecordingBackend::new(),
+        "seo_analyze",
+        &format!(r#"{{"url":"{PAGE_URL}"}}"#),
+    )
+    .await;
+    assert!(
+        !response.contains("\"error\""),
+        "a fetch arm must answer, not error: {response}"
+    );
+    assert!(response.contains("\"result\""), "expected a result: {response}");
+}
+
+/// The panic is a property of the *caller's* context too: entering a runtime and
+/// then calling `block_on` on the ambient handle panics even outside an async
+/// task. This pins that fact so the fix's rationale cannot be quietly reversed on
+/// the theory that it only matters in some contexts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ambient_handle_block_on_panics_on_a_runtime_worker() {
+    // Precisely `handle_tool`'s context: this test body is a task on a runtime
+    // worker, and the ambient handle is that runtime's. Blocking the worker on a
+    // future is what tokio refuses.
+    //
+    // Scoped deliberately. An earlier version of this test asserted the same
+    // panic from a plain `std::thread` that had merely called `enter()`, and it
+    // failed: on a thread the runtime is not actively driving, the ambient
+    // `block_on` is allowed. So the panic is about *which thread* the call lands
+    // on, not merely about being inside a runtime — and the fix above is correct
+    // because `handle_tool` always runs as a task on a worker.
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        tokio::runtime::Handle::current().block_on(async { 1u8 })
+    }));
+    assert!(
+        outcome.is_err(),
+        "if a runtime worker ever accepts an ambient block_on again, the arms may use one"
+    );
 }

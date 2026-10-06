@@ -124,6 +124,15 @@ impl JsonValue {
     }
 }
 
+/// `timeout_seconds` as a whole number, or `default` when absent or unusable.
+fn timeout_arg(args: &JsonValue, default: u64) -> u64 {
+    args.get("timeout_seconds")
+        .and_then(|v| v.as_f64())
+        .filter(|v| *v > 0.0)
+        .map(|v| v as u64)
+        .unwrap_or(default)
+}
+
 fn serde_json_value_to_json_value(v: &serde_json::Value) -> JsonValue {
     match v {
         serde_json::Value::Null => JsonValue::Null,
@@ -389,6 +398,36 @@ const TOOLS: &[ToolDef] = &[
         name: "media_formats",
         description: "Probe a video URL (YouTube, X, Instagram, Threads, TikTok, and 1,800 more via yt-dlp) and list selectable formats with resolution, codec and estimated size. Returns base64 for the audio-only option rather than writing a file.",
         input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The video URL"},"timeout_seconds":{"type":"number","description":"Probe deadline in seconds (default 60)"}},"required":["url"]}"#,
+    },
+    ToolDef {
+        name: "osint_ip_geo",
+        description: "Geolocate a public IP address: country, region, city, coordinates, map link, ASN, ISP and timezone, from ipwho.is. Private and reserved addresses are refused — they have no public geolocation. The answer describes where a network announces from, not where a device or a person is.",
+        input_schema: r#"{"type":"object","properties":{"ip":{"type":"string","description":"The IPv4 or IPv6 address"},"timeout_seconds":{"type":"number","description":"Deadline in seconds (default 20)"}},"required":["ip"]}"#,
+    },
+    ToolDef {
+        name: "osint_self_ip",
+        description: "This host's own public IP address, geolocated. Two requests: the address from ipify, then the geolocation for it.",
+        input_schema: r#"{"type":"object","properties":{"timeout_seconds":{"type":"number","description":"Deadline in seconds (default 20)"}}}"#,
+    },
+    ToolDef {
+        name: "osint_phone",
+        description: "Parse, validate and format a phone number: E.164, international, national and RFC 3966 forms, region, country, validity and line type. `valid` is three-state — true, false, or null when the numbering plan on file cannot decide, and null is not 'invalid'. Carrier and geocoder are null by design: they need HLR-grade prefix data webfold does not ship.",
+        input_schema: r#"{"type":"object","properties":{"number":{"type":"string","description":"The number, with or without a +country code"},"region":{"type":"string","description":"ISO 3166-1 alpha-2 region used to interpret a number with no +country code (default ID, matching upstream GhostTrack)"}},"required":["number"]}"#,
+    },
+    ToolDef {
+        name: "osint_username",
+        description: "Probe a table of social platforms for one username and report a verdict per site: FOUND, NOT_FOUND, INCONCLUSIVE or RETIRED. INCONCLUSIVE means the platform refused to answer — blocked, throttled, down, or an app shell — and is explicitly NOT evidence the account is absent. Three platforms answer 200 for any handle and are always inconclusive; upstream's status-only test reports every username as found on those.",
+        input_schema: r#"{"type":"object","properties":{"username":{"type":"string","description":"The handle to probe"},"sites":{"type":"array","items":{"type":"string"},"description":"Site keys to probe (see osint_sites). Omit for every live site."},"concurrency":{"type":"number","description":"Sites probed at once (default 8)"},"timeout_seconds":{"type":"number","description":"Per-request deadline in seconds (default 15)"}},"required":["username"]}"#,
+    },
+    ToolDef {
+        name: "osint_sites",
+        description: "The username probe table: every site, its URL template, whether it is live or retired, and how much of a response counts as evidence for it.",
+        input_schema: r#"{"type":"object","properties":{}}"#,
+    },
+    ToolDef {
+        name: "osint_capabilities",
+        description: "What the OSINT face can and cannot answer: geolocation caveats, which phone fields are unimplemented and why, numbering-plan coverage against libphonenumber's, and the username verdict set. Read this before quoting any other osint_* result.",
+        input_schema: r#"{"type":"object","properties":{}}"#,
     },
     ToolDef {
         name: "score_user",
@@ -839,6 +878,85 @@ async fn handle_tool(
                     .map_err(|e| format!("metrics document did not parse: {e}"))
             };
             match name {
+                "osint_ip_geo" => {
+                    let ip = args.get("ip").and_then(|v| v.as_str()).ok_or("missing ip")?;
+                    let timeout = timeout_arg(args, crate::osint::ip::DEFAULT_TIMEOUT_SECS);
+                    let g = crate::osint::ip::lookup(ip, timeout)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    Ok(serde_json_value_to_json_value(&serde_json::to_value(&g).unwrap_or_default()))
+                }
+                "osint_self_ip" => {
+                    let timeout = timeout_arg(args, crate::osint::ip::DEFAULT_TIMEOUT_SECS);
+                    let g = crate::osint::ip::self_report(timeout)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    Ok(serde_json_value_to_json_value(&serde_json::to_value(&g).unwrap_or_default()))
+                }
+                "osint_phone" => {
+                    let number = args.get("number").and_then(|v| v.as_str()).ok_or("missing number")?;
+                    let region = args.get("region").and_then(|v| v.as_str()).unwrap_or("ID");
+                    let info = crate::osint::phone::inspect(number, region).map_err(|e| e.to_string())?;
+                    Ok(serde_json_value_to_json_value(&serde_json::to_value(&info).unwrap_or_default()))
+                }
+                "osint_username" => {
+                    let username = args.get("username").and_then(|v| v.as_str()).ok_or("missing username")?;
+                    let timeout = timeout_arg(args, crate::osint::username::DEFAULT_TIMEOUT_SECS);
+                    let concurrency = args
+                        .get("concurrency")
+                        .and_then(|v| v.as_f64())
+                        .map(|v| v as usize)
+                        .unwrap_or(crate::osint::username::DEFAULT_CONCURRENCY);
+                    // An explicit `sites` list is honoured verbatim, including a
+                    // retired key: the caller asked for that platform by name and
+                    // gets its verdict, which is RETIRED rather than an error.
+                    let selected: Vec<&'static crate::osint::Site> = match args.get("sites") {
+                        Some(JsonValue::Array(keys)) => keys
+                            .iter()
+                            .filter_map(|k| k.as_str())
+                            .map(|k| {
+                                crate::osint::sites::site_by_key(k)
+                                    .ok_or_else(|| format!("no site keyed {k:?}"))
+                            })
+                            .collect::<Result<Vec<_>, String>>()?,
+                        _ => crate::osint::sites::default_sites(),
+                    };
+                    let r = crate::osint::username::probe_username(
+                        username,
+                        &selected,
+                        concurrency,
+                        timeout,
+                        crate::osint::username::DEFAULT_RATE_LIMIT_MS,
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?;
+                    Ok(serde_json_value_to_json_value(&serde_json::to_value(&r).unwrap_or_default()))
+                }
+                "osint_sites" => {
+                    let rows: Vec<serde_json::Value> = crate::osint::sites::SITES
+                        .iter()
+                        .map(|s| {
+                            serde_json::json!({
+                                "key": s.key,
+                                "label": s.label,
+                                "template": s.template,
+                                "retired": s.retired,
+                                "signal": format!("{:?}", s.signal),
+                                "not_found_markers": s.not_found_markers,
+                                "note": s.note,
+                            })
+                        })
+                        .collect();
+                    Ok(serde_json_value_to_json_value(&serde_json::json!({
+                        "schema_version": crate::osint::SCHEMA_VERSION,
+                        "live": crate::osint::sites::default_sites().len(),
+                        "total": crate::osint::sites::SITES.len(),
+                        "sites": rows,
+                    })))
+                }
+                "osint_capabilities" => {
+                    Ok(serde_json_value_to_json_value(&crate::osint::capabilities()))
+                }
                 "score_user" => {
                     let m = metrics_from(args.get("metrics"))?;
                     let s = crate::gh::score(&m);
@@ -891,10 +1009,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
             let blocks = to_blocks(&html, url);
@@ -1334,9 +1449,7 @@ async fn handle_tool(
                 concurrency,
                 timeout_ms: 30_000,
             };
-            let rt = tokio::runtime::Handle::current();
-            let (records, errors) =
-                rt.block_on(crate::batch::batch_scrape(backend.clone(), &urls, &opts));
+            let (records, errors) = crate::batch::batch_scrape(backend.clone(), &urls, &opts).await;
 
             let results: Vec<JsonValue> = records
                 .iter()
@@ -1390,10 +1503,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
             let blocks = to_blocks(&html, url);
@@ -1431,10 +1541,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
             let blocks = to_blocks(&html, url);
@@ -1469,10 +1576,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
             let assets = crate::brand::extract_brand(&html, url);
@@ -1537,9 +1641,8 @@ async fn handle_tool(
                     .collect(),
                 _ => crate::jobs::CheckKind::all().to_vec(),
             };
-            let rt = tokio::runtime::Handle::current();
-            let report = rt
-                .block_on(crate::jobs::run_job(backend.as_ref(), url, &checks))
+            let report = crate::jobs::run_job(backend.as_ref(), url, &checks)
+                .await
                 .map_err(|e| e.to_string())?;
 
             let results: Vec<JsonValue> = report
@@ -1587,10 +1690,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
             let doc = crate::headless::build_dom_tree(&html, url);
             let ops = crate::layout::layout_page(&doc, width, height);
@@ -1768,9 +1868,9 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(&ddg_url, &opts))
+            let resp = backend
+                .fetch(&ddg_url, &opts)
+                .await
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
@@ -1821,10 +1921,7 @@ async fn handle_tool(
                     timeout_ms: 30000,
                     ..Default::default()
                 };
-                let rt = tokio::runtime::Handle::current();
-                let resp = rt
-                    .block_on(backend.fetch(url, &opts))
-                    .map_err(|e| e.to_string())?;
+                let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
                 let blocks = to_blocks(&html, url);
                 let (md, _, _) = render(&blocks, None, 1);
@@ -1850,11 +1947,8 @@ async fn handle_tool(
                 .get("url")
                 .and_then(|v| v.as_str())
                 .ok_or("missing url")?;
-            let rt = tokio::runtime::Handle::current();
             let mut state = crate::watch::WatchState::new(url);
-            let event = rt
-                .block_on(state.check(&backend))
-                .map_err(|e| e.to_string())?;
+            let event = state.check(&backend).await.map_err(|e| e.to_string())?;
             Ok(watch_event_to_json(&event))
         }
 
@@ -1869,10 +1963,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
             let doc = crate::headless::build_dom_tree(&html, url);
             // Field → CSS selector: explicit `selectors` map wins; otherwise each requested field
@@ -1925,10 +2016,7 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
@@ -1974,7 +2062,6 @@ async fn handle_tool(
                 timeout_ms: 30000,
                 ..Default::default()
             };
-            let rt = tokio::runtime::Handle::current();
             let host = url_host(start);
             let mut visited: hashtrinity::Table<String, bool> = hashtrinity::Table::new();
             let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
@@ -1988,7 +2075,7 @@ async fn handle_tool(
                     continue;
                 }
                 visited.put(u.clone(), true);
-                let Ok(resp) = rt.block_on(backend.fetch(&u, &opts)) else {
+                let Ok(resp) = backend.fetch(&u, &opts).await else {
                     continue;
                 };
                 let html = String::from_utf8_lossy(&resp.body).into_owned();

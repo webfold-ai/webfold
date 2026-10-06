@@ -26,7 +26,9 @@
 
 use crate::fetch::{FetchBackend, FetchOptions};
 
-use super::platform::{detect_platform, host_of, normalize_dropbox_url, SharePlatform};
+use super::platform::{
+    detect_platform, drive_download_url, host_of, normalize_dropbox_url, SharePlatform,
+};
 use super::{
     extension_for, is_image_content_type, is_video_content_type, looks_like_html, Asset,
     MediaError, ALBUM_DELAY_MS, MAX_ASSET_BYTES, MAX_PAGE_BYTES, MAX_RETRIES,
@@ -44,15 +46,17 @@ pub struct Resolution {
     pub method: String,
 }
 
-/// A user agent that identifies as webfold.
+/// The agent webfold stands behind. Deliberate and load-bearing: webfold presents
+/// itself honestly rather than impersonating Chrome to get past a bot check. A
+/// share link that refuses a non-browser client is information — it tells the
+/// operator the link needs a real browser — and hiding that behind a spoofed UA
+/// loses the signal and buys nothing.
 ///
-/// This is deliberate and load-bearing: webfold must present itself honestly
-/// rather than impersonating Chrome to get past a bot check. A share link that
-/// refuses a non-browser client is information — it tells the operator the link
-/// needs a real browser — and hiding that behind a spoofed UA loses the signal
-/// and buys nothing.
-const WEBFOLD_UA: &str =
-    "Mozilla/5.0 (compatible; webfold/0.1; +https://github.com/Ptyktos/webfold)";
+/// Re-exported from [`crate::fetch`] because it is a fetch-layer fact, not a
+/// media one: see [`crate::fetch::WEBFOLD_USER_AGENT`] for why it is a record
+/// rather than a header, and for why the fetches below leave
+/// [`crate::fetch::FetchOptions::user_agent`] unset.
+use crate::fetch::WEBFOLD_USER_AGENT as WEBFOLD_UA;
 
 /// CDN hosts that serve the actual asset bytes for a supported platform.
 ///
@@ -173,9 +177,25 @@ pub fn absolutize(candidate: &str, base_url: &str) -> Option<String> {
 /// Fetch and render a share page, returning its HTML after webfold's own engine
 /// has run the page's JavaScript.
 async fn render_share(url: &str, timeout_secs: u64) -> Result<(String, String), MediaError> {
+    // webfold identifies as webfold. This could not be set until transport rev
+    // a9d8e98: before it, the transport wrote `User-Agent: bedrock/0.1.0` and then
+    // the caller's entry as well, so the request carried two `User-Agent` lines and
+    // `fetch.rs` refused one outright — which is why every `media pull` failed at
+    // exit 10 before a socket opened. A caller that says who it is matters here:
+    // Google's asset CDN serves a 943 KB sign-in page to a client it does not
+    // recognise, where the file is 164 KB.
+    //
+    // `follow_redirects` is load-bearing, not a default to inherit: every share
+    // platform redirects before it serves anything (iCloud to photos.apple.com,
+    // Dropbox's `/s/` to the interstitial, Google Photos to a redirector), and
+    // `FetchOptions::default()` leaves it off — so with the derived default this
+    // request surfaced the platform's own 301 as `NETWORK_ERROR` instead of
+    // resolving the link. Both fetches here therefore set it explicitly.
     let opts = FetchOptions {
         user_agent: Some(WEBFOLD_UA.to_string()),
         timeout_ms: timeout_secs * 1000,
+        follow_redirects: true,
+        max_redirects: 5,
         ..FetchOptions::default()
     };
     let fetcher = crate::fetch::native::NativeFetcher::new();
@@ -250,6 +270,18 @@ pub async fn resolve_share(url: &str, timeout_secs: u64) -> Result<Resolution, M
         });
     }
 
+    // Google Drive is the same shape: the id in the share URL derives the bytes.
+    // Rendered instead, the lifted candidate is the `drive-viewer` endpoint, which
+    // answers a non-browser client with a sign-in page rather than the file — see
+    // [`crate::media::platform::drive_download_url`] for the measurement. When the
+    // URL carries no usable id the render path below still runs, so an unusual
+    // Drive link degrades to today's behaviour instead of failing.
+    if platform == SharePlatform::GoogleDrive {
+        if let Some(asset_url) = drive_download_url(url) {
+            return Ok(Resolution { platform, asset_url, method: "url-extraction".into() });
+        }
+    }
+
     let (html, _ct) = render_share(url, timeout_secs).await?;
     let candidates = lift_candidates(&html, url, platform);
     let asset_url = candidates.into_iter().next().ok_or_else(|| MediaError::CaptureFailure {
@@ -279,6 +311,10 @@ pub async fn download_asset(
         let opts = FetchOptions {
             user_agent: Some(WEBFOLD_UA.to_string()),
             timeout_ms: timeout_secs * 1000,
+            // Same reason as the page fetch above: a resolved asset URL routinely
+            // 302s to its CDN before serving bytes.
+            follow_redirects: true,
+            max_redirects: 5,
             ..FetchOptions::default()
         };
         let fetcher = crate::fetch::native::NativeFetcher::new();
@@ -315,20 +351,50 @@ pub async fn download_asset(
                         ),
                     });
                 }
-                let content_type = header(&res.headers, "content-type").unwrap_or_default();
+                let declared = header(&res.headers, "content-type").unwrap_or_default();
 
                 // The poster-frame guard. Checked on the declared type AND on the
                 // bytes, because an origin can claim `video/mp4` and then serve
                 // an image, or claim `image/jpeg` and serve HTML.
+                if is_video_content_type(&declared) {
+                    return Err(MediaError::UnsupportedType {
+                        detail: "share resolves to a video, not an image".into(),
+                        resolved_as: declared,
+                    });
+                }
+                if looks_like_html(&declared, &res.body) {
+                    return Err(MediaError::AuthRequired {
+                        detail: "asset request returned an HTML page, not media".into(),
+                    });
+                }
+
+                // The declared type is a claim; the bytes are a measurement. They
+                // disagree when the origin is generic: Google Drive's
+                // direct-download endpoint serves every file as
+                // `application/octet-stream`, so trusting it alone refuses a real
+                // image. The sniffed type is used only when the declared one is
+                // absent or non-specific — a declared `image/png` is never
+                // overridden by a prefix that happens to look like something else,
+                // because a mismatch there is worth refusing rather than papering
+                // over. The HTML check above has already run, so sniffing cannot
+                // wave an error page through.
+                let sniffed = super::sniff_media_type(&res.body);
+                let content_type = match sniffed {
+                    Some(sniffed)
+                        if declared.is_empty()
+                            || declared.starts_with("application/octet-stream")
+                            || declared.starts_with("binary/")
+                            || declared.starts_with("application/binary") =>
+                    {
+                        sniffed.to_string()
+                    }
+                    _ => declared.clone(),
+                };
+
                 if is_video_content_type(&content_type) {
                     return Err(MediaError::UnsupportedType {
                         detail: "share resolves to a video, not an image".into(),
                         resolved_as: content_type,
-                    });
-                }
-                if looks_like_html(&content_type, &res.body) {
-                    return Err(MediaError::AuthRequired {
-                        detail: "asset request returned an HTML page, not media".into(),
                     });
                 }
                 if !is_image_content_type(&content_type) {

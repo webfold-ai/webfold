@@ -112,7 +112,14 @@ tor-rtcompat = { version = "0.27", optional = true }
 # needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which
 # was pulled in unconditionally just to reach `dom`, this crate only needs an HTTP client under
 # `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight.
-transport = { version = "0.1.0",  git = "https://github.com/Ptyktos/transport", default-features = false, features = ["native"], optional = true }
+# rev 30fdaf7 (main, PR #5): `write_request` no longer writes
+# `User-Agent: bedrock/0.1.0` unconditionally. Until that change the pinned transport
+# had no API to set a caller User-Agent -- it wrote its own first and the caller's
+# followed, giving a server two `User-Agent` lines -- which is why `fetch.rs`
+# refused one outright, and why webfold identified as a different product to every
+# origin it touched. With a caller's agent reaching the wire exactly once, the
+# refusal in `fetch.rs` is gone and `FetchOptions::user_agent` is honoured.
+transport = { version = "0.1.0",  git = "https://github.com/Ptyktos/transport", rev = "30fdaf7", default-features = false, features = ["native"], optional = true }
 # `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the
 # HTTP client (see its own Cargo.toml: "HTTP client/router/proxy today"). `transport` only took
 # over the client half (it's the renamed `bedrock-transport`); the server/router half has no
