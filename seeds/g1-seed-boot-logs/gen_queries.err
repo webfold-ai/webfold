@@ -1,0 +1,2 @@
+[seed-open] mmap+open in 0.013 ms (20483 docs, 1628931 terms, 6519778 postings)
+[gen_queries] 126039 candidate terms (df in [5,5000], len>=3) out of 1628931 total

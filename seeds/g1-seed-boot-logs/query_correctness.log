@@ -1,0 +1,3 @@
+[rebuild] parsed 22063 WARC records, indexed 20483 docs in 30.65s
+[seed-open] mmap+open in 0.034 ms (20483 docs, 1628931 terms, 6519778 postings)
+{"phase":"queries","n_queries":200,"mismatches":0}

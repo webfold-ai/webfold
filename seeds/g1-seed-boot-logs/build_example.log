@@ -1,0 +1,496 @@
+    Updating crates.io index
+    Updating git repository `https://github.com/Ptyktos/calamine-apeiron.git`
+    Updating git repository `https://github.com/Ptyktos/hashtrinity`
+    Updating git repository `https://github.com/Ptyktos/ruler`
+    Updating git repository `https://github.com/Ptyktos/superdocuments`
+    Updating git repository `https://github.com/Ptyktos/transcode`
+    Updating git repository `https://github.com/Ptyktos/transport`
+    Updating git repository `https://github.com/Ptyktos/apeiron`
+    Updating git repository `https://github.com/Ptyktos/relayfold`
+     Locking 378 packages to latest compatible versions
+      Adding arrow-array v57.3.1 (available: v60.0.0)
+      Adding arrow-schema v57.3.1 (available: v60.0.0)
+      Adding generic-array v0.14.7 (available: v0.14.9)
+      Adding iceberg v0.9.1 (available: v0.10.1)
+      Adding iceberg-catalog-rest v0.9.1 (available: v0.10.1)
+      Adding parquet v57.3.1 (available: v60.0.0)
+      Adding sha2 v0.10.9 (available: v0.11.0)
+      Adding similar v2.7.0 (available: v3.2.0)
+      Adding tokio-tungstenite v0.24.0 (available: v0.30.0)
+      Adding zip v2.4.2 (available: v8.6.0)
+warning: unused import: `insert_with`
+  --> src/headless.rs:12:27
+   |
+12 | use crate::html_extract::{insert_with, render, Block};
+   |                           ^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::pin::Pin`
+  --> src/record.rs:12:5
+   |
+12 | use std::pin::Pin;
+   |     ^^^^^^^^^^^^^
+
+warning: unused import: `to_blocks`
+  --> src/mcp.rs:52:10
+   |
+52 |     seo, to_blocks,
+   |          ^^^^^^^^^
+
+warning: unused import: `select_first`
+  --> src/scrape_options.rs:14:30
+   |
+14 | use crate::css::{select_all, select_first};
+   |                              ^^^^^^^^^^^^
+
+warning: unused import: `hashtrinity::Table`
+ --> src/html_extract.rs:1:5
+  |
+1 | use hashtrinity::Table;
+  |     ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `calamine::Reader`
+  --> src/document.rs:11:5
+   |
+11 | use calamine::Reader as _;
+   |     ^^^^^^^^^^^^^^^^
+
+warning: unused import: `Source`
+ --> src/batch.rs:7:50
+  |
+7 | use crate::{fetch::FetchBackend, record::Record, Source};
+  |                                                  ^^^^^^
+
+warning: unused import: `std::io::Read`
+ --> src/scanner/ghfetch.rs:8:5
+  |
+8 | use std::io::Read;
+  |     ^^^^^^^^^^^^^
+
+warning: unused import: `std::hash::Hash`
+  --> src/lib.rs:10:5
+   |
+10 | use std::hash::Hash;
+   |     ^^^^^^^^^^^^^^^
+
+warning: value assigned to `pos` is never read
+  --> src/dns.rs:94:13
+   |
+94 |             pos += 1;
+   |             ^^^^^^^^
+   |
+   = help: maybe it is overwritten before being read?
+   = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `site_name`
+   --> src/social.rs:709:9
+    |
+709 |     let site_name = meta_content(html, "og:site_name").unwrap_or_default();
+    |         ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_site_name`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `url`
+  --> src/batch.rs:81:17
+   |
+81 |             Ok((url, elapsed, Ok(recs))) => records.extend(recs),
+   |                 ^^^ help: if this is intentional, prefix it with an underscore: `_url`
+
+warning: unused variable: `elapsed`
+  --> src/batch.rs:81:22
+   |
+81 |             Ok((url, elapsed, Ok(recs))) => records.extend(recs),
+   |                      ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_elapsed`
+
+warning: variable does not need to be mutable
+  --> src/diff.rs:45:13
+   |
+45 |         let mut modified = Vec::new();
+   |             ----^^^^^^^^
+   |             |
+   |             help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> src/diff.rs:77:9
+   |
+77 |     let mut modified = Vec::new();
+   |         ----^^^^^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> src/mcp.rs:847:29
+    |
+847 |                         let mut bytes_downloaded = 0u64;
+    |                             ----^^^^^^^^^^^^^^^^
+    |                             |
+    |                             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> src/mcp.rs:903:45
+    |
+903 | ...                   let mut state = crawl_state_clone.lock().unwrap();
+    |                           ----^^^^^
+    |                           |
+    |                           help: remove this `mut`
+
+warning: unused variable: `crawl_metrics`
+   --> src/mcp.rs:841:38
+    |
+841 |                         let (mut rx, crawl_metrics) =
+    |                                      ^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_crawl_metrics`
+
+warning: unused variable: `md`
+   --> src/mcp.rs:893:46
+    |
+893 | ...                   let (md, _, _) = render(&blocks, None, 1);
+    |                            ^^ help: if this is intentional, prefix it with an underscore: `_md`
+
+warning: unused variable: `title`
+   --> src/mcp.rs:895:45
+    |
+895 | ...                   let title = blocks
+    |                           ^^^^^ help: if this is intentional, prefix it with an underscore: `_title`
+
+warning: unused variable: `url_clone`
+   --> src/mcp.rs:813:17
+    |
+813 |             let url_clone = url.to_string();
+    |                 ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_url_clone`
+
+warning: unused variable: `crawl_state_clone`
+   --> src/mcp.rs:814:17
+    |
+814 |             let crawl_state_clone = crawl_state.clone();
+    |                 ^^^^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_crawl_state_clone`
+
+warning: unused variable: `stdout_clone`
+   --> src/mcp.rs:815:17
+    |
+815 |             let stdout_clone = stdout.clone();
+    |                 ^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_stdout_clone`
+
+warning: unused variable: `md`
+    --> src/mcp.rs:1098:18
+     |
+1098 |             let (md, _, _) = render(&blocks, None, 1);
+     |                  ^^ help: if this is intentional, prefix it with an underscore: `_md`
+
+warning: unused variable: `schema_type`
+    --> src/mcp.rs:1121:17
+     |
+1121 |             let schema_type = args
+     |                 ^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_schema_type`
+
+warning: unused variable: `opts`
+   --> src/watch.rs:101:13
+    |
+101 |         let opts = FetchOptions {
+    |             ^^^^ help: if this is intentional, prefix it with an underscore: `_opts`
+
+warning: unused variable: `retries`
+   --> src/streaming_crawl.rs:118:64
+    |
+118 |                 let (url, depth, is_retry) = if let Some((url, retries)) = retry_queue.pop() {
+    |                                                                ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_retries`
+
+warning: unused variable: `seen_for_task`
+   --> src/streaming_crawl.rs:175:21
+    |
+175 |                 let seen_for_task = seen.clone();
+    |                     ^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_seen_for_task`
+
+warning: unreachable pattern
+   --> src/scanner/scan.rs:739:13
+    |
+502 |             Cat::Manifest => {
+    |             ------------- matches all the relevant values
+...
+739 |             Cat::Manifest
+    |             ^^^^^^^^^^^^^ no value can reach this
+    |
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+   --> src/scanner/scan.rs:740:15
+    |
+556 |             Cat::Workflow => {
+    |             ------------- matches all the relevant values
+...
+740 |             | Cat::Workflow
+    |               ^^^^^^^^^^^^^ no value can reach this
+
+warning: unreachable pattern
+   --> src/scanner/scan.rs:741:15
+    |
+618 |             Cat::Compose | Cat::Dockerfile => {
+    |             ------------ matches all the relevant values
+...
+741 |             | Cat::Compose
+    |               ^^^^^^^^^^^^ no value can reach this
+
+warning: unreachable pattern
+   --> src/scanner/scan.rs:742:15
+    |
+618 |             Cat::Compose | Cat::Dockerfile => {
+    |                            --------------- matches all the relevant values
+...
+742 |             | Cat::Dockerfile
+    |               ^^^^^^^^^^^^^^^ no value can reach this
+
+warning: unreachable pattern
+   --> src/scanner/scan.rs:743:15
+    |
+664 |             Cat::EnvExample => {
+    |             --------------- matches all the relevant values
+...
+743 |             | Cat::EnvExample
+    |               ^^^^^^^^^^^^^^^ no value can reach this
+
+warning: variable does not need to be mutable
+   --> src/scanner/scan.rs:495:13
+    |
+495 |         let mut surface_hit = |s: &str, surfaces: &mut Vec<String>| {
+    |             ----^^^^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: unused variable: `end`
+   --> src/seo.rs:418:9
+    |
+418 |     let end = rest2.find('"')? + content_start;
+    |         ^^^ help: if this is intentional, prefix it with an underscore: `_end`
+
+warning: associated function `new` is never used
+  --> src/cdp.rs:60:8
+   |
+59 | impl Session {
+   | ------------ associated function in this implementation
+60 |     fn new(engine: Arc<Mutex<Engine>>, event_tx: mpsc::UnboundedSender<Value>) -> Self {
+   |        ^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `id` and `js_cache` are never read
+    --> src/engine.rs:2025:5
+     |
+2024 | struct Page {
+     |        ---- fields in this struct
+2025 |     id: u64,
+     |     ^^
+...
+2031 |     js_cache: hashtrinity::Table<u64, Term>,
+     |     ^^^^^^^^
+
+warning: struct `HttpUrl` is never constructed
+   --> src/headless.rs:677:8
+    |
+677 | struct HttpUrl {
+    |        ^^^^^^^
+
+warning: associated items `parse` and `host_header` are never used
+   --> src/headless.rs:684:8
+    |
+683 | impl HttpUrl {
+    | ------------ associated items in this implementation
+684 |     fn parse(url: &str) -> Result<Self, String> {
+    |        ^^^^^
+...
+706 |     fn host_header(&self) -> String {
+    |        ^^^^^^^^^^^
+
+warning: function `parse_authority` is never used
+   --> src/headless.rs:715:4
+    |
+715 | fn parse_authority(authority: &str) -> Result<(String, u16), String> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `resolve_location` is never used
+   --> src/headless.rs:740:4
+    |
+740 | fn resolve_location(base: &str, location: &str) -> Result<String, String> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: field `parent` is never read
+  --> src/htmlfold/dom.rs:11:9
+   |
+10 | pub struct Node {
+   |            ---- field in this struct
+11 |     pub parent: Option<NodeId>,
+   |         ^^^^^^
+
+warning: method `root` is never used
+  --> src/htmlfold/dom.rs:30:12
+   |
+29 | impl Dom {
+   | -------- method in this implementation
+30 |     pub fn root(&self) -> NodeId {
+   |            ^^^^
+
+warning: methods `attr` and `classes` are never used
+  --> src/htmlfold/dom.rs:47:12
+   |
+39 | impl Node {
+   | --------- methods in this implementation
+...
+47 |     pub fn attr(&self, name: &str) -> Option<&str> {
+   |            ^^^^
+...
+57 |     pub fn classes(&self) -> impl Iterator<Item = &str> {
+   |            ^^^^^^^
+
+warning: method `over` is never used
+   --> src/render.rs:181:8
+    |
+151 | impl Pixel {
+    | ---------- method in this implementation
+...
+181 |     fn over(self, src: Pixel) -> Self {
+    |        ^^^^
+
+warning: fields `x`, `y`, `scale`, and `color` are never read
+   --> src/render.rs:197:5
+    |
+196 | struct PixelAt {
+    |        ------- fields in this struct
+197 |     x: i64,
+    |     ^
+198 |     y: i64,
+    |     ^
+199 |     scale: i64,
+    |     ^^^^^
+200 |     color: Pixel,
+    |     ^^^^^
+
+warning: function `pixel_for` is never used
+   --> src/render.rs:204:4
+    |
+204 | fn pixel_for(ch: char, col: u8, row: u8) -> bool {
+    |    ^^^^^^^^^
+
+warning: associated items `is_s_app` and `eval_to_num` are never used
+   --> src/substrate.rs:235:8
+    |
+161 | impl System {
+    | ----------- associated items in this implementation
+...
+235 |     fn is_s_app(f: &Box<Term>) -> bool {
+    |        ^^^^^^^^
+...
+455 |     fn eval_to_num(&mut self, term: &Term) -> Result<i64, String> {
+    |        ^^^^^^^^^^^
+
+warning: method `as_bool` is never used
+   --> src/mcp.rs:102:8
+    |
+ 77 | impl JsonValue {
+    | -------------- method in this implementation
+...
+102 |     fn as_bool(&self) -> Option<bool> {
+    |        ^^^^^^^
+
+warning: function `origin_of` is never used
+    --> src/mcp.rs:1995:4
+     |
+1995 | fn origin_of(url: &str) -> String {
+     |    ^^^^^^^^^
+
+warning: function `same_origin` is never used
+   --> src/streaming_crawl.rs:351:8
+    |
+351 |     fn same_origin(origin: &str, url: &str) -> bool {
+    |        ^^^^^^^^^^^
+
+warning: function `fnv1a_bytes` is never used
+  --> src/html_extract.rs:10:4
+   |
+10 | fn fnv1a_bytes(h0: u64, bytes: &[u8]) -> u64 {
+   |    ^^^^^^^^^^^
+
+warning: `webfold` (lib) generated 52 warnings (run `cargo fix --lib -p webfold` to apply 25 suggestions)
+   Compiling webfold v0.1.0 (/home/ctown-admin/factory/g1-seed-boot)
+warning: unused imports: `Pod`, `Ragged`, and `Wire`
+  --> examples/seedbench.rs:67:25
+   |
+67 |     use super::{DocRec, Pod, Ragged, Wire};
+   |                         ^^^  ^^^^^^  ^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `Read`
+  --> examples/seedbench.rs:69:19
+   |
+69 |     use std::io::{Read, Write};
+   |                   ^^^^
+
+warning: unused import: `std::time::Instant`
+  --> examples/seedbench.rs:70:9
+   |
+70 |     use std::time::Instant;
+   |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `super::DocRec`
+   --> examples/seedbench.rs:671:9
+    |
+671 |     use super::DocRec;
+    |         ^^^^^^^^^^^^^
+
+warning: unused import: `Read`
+  --> examples/seedbench.rs:32:35
+   |
+32 | use std::io::{BufRead, BufReader, Read, Write};
+   |                                   ^^^^
+
+warning: unused variable: `n_docs`
+   --> examples/seedbench.rs:528:13
+    |
+528 |         let n_docs = stream_warc(warc_path, &mut |rec| {
+    |             ^^^^^^ help: if this is intentional, prefix it with an underscore: `_n_docs`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `payload_len` is never read
+   --> examples/seedbench.rs:358:5
+    |
+356 | struct WarcRecord {
+    |        ---------- field in this struct
+357 |     warc_off: u64, // absolute offset in the .warc.gz stream (for cross-reference)
+358 |     payload_len: u32,
+    |     ^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `secs`, `n_terms`, and `total_postings` are never read
+   --> examples/seedbench.rs:688:5
+    |
+685 | struct SeedIndex {
+    |        --------- fields in this struct
+...
+688 |     secs: seed::LeSections<'static>,
+    |     ^^^^
+...
+691 |     n_terms: u64,
+    |     ^^^^^^^
+692 |     total_postings: u64,
+    |     ^^^^^^^^^^^^^^
+
+warning: method `doc_text` is never used
+   --> examples/seedbench.rs:831:8
+    |
+708 | impl SeedIndex {
+    | -------------- method in this implementation
+...
+831 |     fn doc_text(&self, doc_id: u32) -> &[u8] {
+    |        ^^^^^^^^
+
+warning: function `read_u32_le` is never used
+  --> examples/seedbench.rs:95:12
+   |
+95 |     pub fn read_u32_le(b: &[u8]) -> u32 {
+   |            ^^^^^^^^^^^
+
+warning: `webfold` (example "seedbench") generated 10 warnings (run `cargo fix --example "seedbench" -p webfold` to apply 5 suggestions)
+    Finished `release` profile [optimized] target(s) in 16.41s

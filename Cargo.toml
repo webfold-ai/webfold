@@ -147,6 +147,12 @@ iceberg-catalog-rest = { version = "0.9", optional = true }
 arrow-array = { version = "57", optional = true }
 arrow-schema = { version = "57", optional = true }
 
+# examples/seedbench.rs (gate G1 — mmap the Sections seed without reading it first).
+# Added 2026-10-06 for the seedbench prototype only; not a lib dep, not in any public API.
+# ~500 LOC, no transitive tree (no libc, no winapi).
+[dev-dependencies]
+memmap2 = "0.9"
+
 # No `[patch."…gitlab…hashtrinity.git"]`: transport#3 merged, so nothing in the graph reaches the
 # gitlab source any more — every hashtrinity user pins the GitHub rev directly (see the hashtrinity
 # line above). A patch would only matter if something still referenced gitlab, and reintroducing it

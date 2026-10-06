@@ -1,0 +1,2 @@
+[seed-open] mmap+open in 0.026 ms (20483 docs, 1628931 terms, 6519778 postings)
+{"phase":"corrupt","outcome_count_header":"OPEN_FAILED_OK:Wire open postings: BadLength","outcome_payload":"OPEN_SUCCEEDED","rss_mb":828}

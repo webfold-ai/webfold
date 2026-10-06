@@ -8,3 +8,10 @@ scripts/__pycache__/
 .bench-out/
 .chk-out/
 evidence/
+
+# G1 seed-boot artifacts (box-side scratch; seeds/RESULTS.md has the numbers).
+.box/seed.bin
+.box/warc.gz
+.box/queries.txt
+.box/sha256.txt
+.box/record_count.txt

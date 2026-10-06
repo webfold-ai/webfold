@@ -1,0 +1,2 @@
+[rebuild] parsed 22063 WARC records, indexed 20483 docs in 28.48s
+{"phase":"rebuild","seconds":28.555,"rss_mb_before":2,"rss_mb_after":500,"first_query_ms":0.345,"n_docs":22063}
