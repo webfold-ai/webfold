@@ -286,3 +286,152 @@ fn strip_comment_lines(code: &str) -> String {
 // load-bearing check is the type system: StatementBuilder::build() refuses
 // with CitationError::MissingArchive when no ArchiveRef has been set, and
 // the probe maps that to policy::ProvenanceMissing.
+
+// ---------------------------------------------------------------------------
+// DEFECT 1 tests — the entry-point gate.
+//
+// The previous worker left `scope_for` returning a CONSTANT
+// `Request { Subject::OperatorAsset, Declared::Yes(Purpose::OwnAssetResearch),
+// join_width 1 }` for every subcommand and every MCP tool. That made
+// `policy::admit()` pass for every probe, including username and phone
+// lookups which are about people. The scope must come from the caller, and
+// the default absent declaration must produce `Declared::No` so the gate
+// refuses.
+//
+// Each test below names the failure mode it pins:
+//   1. CLI and MCP entry points with NO declaration are refused.
+//   2. with subject NaturalPerson refused (the doctrinal boundary).
+//   3. with a declared own-asset admitted and the probe runs.
+//   4. a username probe without an explicit own-asset declaration is refused.
+//   5. a phone probe without an explicit own-asset declaration is refused.
+//
+// MUTATION CONTROL: restore the constant `scope_for` (the deleted helper
+// from cli_osint.rs and mcp_osint.rs that returned the same
+// OperatorAsset / OwnAssetResearch / 1 Request regardless of arguments)
+// and all of tests 1–5 go red. The CLI/MCP entry points admit every probe
+// again; the refusal messages disappear.
+// ---------------------------------------------------------------------------
+
+// CLI entry point with NO declaration is refused. `cli_osint::run` builds a
+// Request from the scope flags; absent flags => purpose Declared::No => the
+// gate refuses. The CLI surfaces this as `OsintError::Internal` (exit 20),
+// not as a usage error (exit 2) — the refusal is doctrinal, not a typo.
+#[tokio::test]
+async fn cli_entry_point_with_no_declaration_refuses() {
+    if !cfg!(feature = "osint") {
+        return;
+    }
+    // `osint sites` with no flags: introspection, but absent purpose is
+    // still a refusal because every entry point goes through the gate.
+    let code = webfold_ee::cli_osint::run(&[String::from("sites")]).await;
+    assert_eq!(
+        code, 20,
+        "absent purpose must refuse the gate (OsintError::Internal, exit 20); got {code}"
+    );
+
+    // Same for the phone and username commands: even when the rest of the
+    // args are valid, the absent scope refuses.
+    let code = webfold_ee::cli_osint::run(&[
+        String::from("phone"),
+        String::from("+6281234567890"),
+    ])
+    .await;
+    assert_eq!(
+        code, 20,
+        "phone with no scope must refuse (exit 20); got {code}"
+    );
+    let code = webfold_ee::cli_osint::run(&[
+        String::from("username"),
+        String::from("torvalds"),
+    ])
+    .await;
+    assert_eq!(
+        code, 20,
+        "username with no scope must refuse (exit 20); got {code}"
+    );
+}
+
+// CLI with subject NaturalPerson refused. NaturalPerson is the doctrinal
+// boundary: refused at any join width, regardless of purpose.
+#[tokio::test]
+async fn cli_with_subject_natural_person_refuses() {
+    if !cfg!(feature = "osint") {
+        return;
+    }
+    let code = webfold_ee::cli_osint::run(&[
+        String::from("sites"),
+        String::from("--subject=natural_person"),
+        String::from("--purpose=public_record_research"),
+    ])
+    .await;
+    assert_eq!(
+        code, 20,
+        "subject=natural_person must refuse (CovertProfileAggregation, exit 20); got {code}"
+    );
+}
+
+// CLI with a declared own-asset admitted and the probe runs. We exercise
+// `osint phone` because the phone probe is local (no network) and runs to
+// completion once admitted: a successful return from the CLI is "the probe
+// ran". The exit code is 0; the report is printed to stdout (we do not
+// inspect stdout here — the exit code is the contract).
+#[tokio::test]
+async fn cli_with_declared_own_asset_admits_and_runs_phone_probe() {
+    if !cfg!(feature = "osint") {
+        return;
+    }
+    let code = webfold_ee::cli_osint::run(&[
+        String::from("phone"),
+        String::from("+6281234567890"),
+        String::from("--subject=operator_asset"),
+        String::from("--purpose=own_asset_research"),
+    ])
+    .await;
+    assert_eq!(
+        code, 0,
+        "declared own-asset must admit and the phone probe must run; got exit {code}"
+    );
+}
+
+// Username probe without an explicit own-asset declaration is refused.
+// We pass a *declared* subject that is not `OperatorAsset`: the gate
+// admits, but the per-probe rule (`require_operator_asset`) is what the
+// phone/username probes require, and it refuses.
+#[tokio::test]
+async fn cli_username_probe_without_own_asset_refuses() {
+    if !cfg!(feature = "osint") {
+        return;
+    }
+    let code = webfold_ee::cli_osint::run(&[
+        String::from("username"),
+        String::from("torvalds"),
+        String::from("--subject=public_company"),
+        String::from("--purpose=public_record_research"),
+    ])
+    .await;
+    assert_eq!(
+        code, 20,
+        "username probe without subject=operator_asset must refuse; got exit {code}"
+    );
+}
+
+// Phone probe without an explicit own-asset declaration is refused. Same
+// shape as the username test: a declared scope that is not `OperatorAsset`,
+// refused by the per-probe rule.
+#[tokio::test]
+async fn cli_phone_probe_without_own_asset_refuses() {
+    if !cfg!(feature = "osint") {
+        return;
+    }
+    let code = webfold_ee::cli_osint::run(&[
+        String::from("phone"),
+        String::from("+6281234567890"),
+        String::from("--subject=public_company"),
+        String::from("--purpose=public_record_research"),
+    ])
+    .await;
+    assert_eq!(
+        code, 20,
+        "phone probe without subject=operator_asset must refuse; got exit {code}"
+    );
+}

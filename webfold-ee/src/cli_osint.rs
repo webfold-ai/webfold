@@ -14,7 +14,7 @@ use crate::osint::phone;
 use crate::osint::sites;
 use crate::osint::username;
 use crate::osint::{self, calibrate, OsintError, SCHEMA_VERSION};
-use crate::policy::{self, Admitted, Declared, Purpose, Request, Subject};
+use crate::policy::{Admitted, Declared, Purpose, Request, Subject};
 
 const USAGE: &str = r#"\
 webfold osint — what can be said about an IP, a phone number, or a username.
@@ -30,6 +30,20 @@ webfold osint — what can be said about an IP, a phone number, or a username.
                                              probe the site table for one username
   osint calibrate [--handle H] [--control H]  measure the table against the
                                              platforms and report any drift
+
+Scope flags (REQUIRED for the gate to admit; absent scope refuses with
+PurposeUndeclared):
+  --subject <KIND>     one of: public_company, domain, threat_report,
+                       operator_asset, natural_person, breach_lookup
+                       (default: operator_asset when --purpose is given)
+  --purpose <PURPOSE>  one of: public_record_research, own_asset_research,
+                       threat_intel_research
+                       Absent purpose refuses (Declared::No).
+  --join-width <N>     sources joined in this one request (default 1, max 8)
+
+Phone and username probes additionally require --subject operator_asset,
+because the identifier is a handle or a number a person owns; without that
+explicit declaration they are refused even when the gate otherwise admits.
 
 Flags:
   --region <ISO>   ISO 3166-1 alpha-2 region for a number with no +country code.
@@ -76,7 +90,10 @@ fn has_flag(args: &[String], flag: &str) -> bool {
 
 /// The first positional argument after the subcommand, skipping flags.
 fn positional(args: &[String]) -> Option<String> {
-    let mut i = 3;
+    // `run` is called with the args slice after the caller has stripped the
+    // leading "osint" word, so the subcommand is at index 0 and the first
+    // positional (if any) is at index 1.
+    let mut i = 1;
     while i < args.len() {
         let a = &args[i];
         if a.starts_with("--") {
@@ -104,13 +121,17 @@ fn report(err: &OsintError, as_json: bool) -> i32 {
 
 /// Entry point. Returns the exit code rather than exiting, so the taxonomy is
 /// testable — the same contract as [`webfold::media`]'s CLI.
+///
+/// `args` is the argv slice after the caller has stripped the leading
+/// `osint` word, so `args[0]` is the subcommand (`ip`, `phone`, `username`,
+/// …) and `args[1..]` are the subcommand's positional args and flags.
 pub async fn run(args: &[String]) -> i32 {
-    let sub = args.get(2).map(String::as_str).unwrap_or("sites");
+    let sub = args.first().map(String::as_str).unwrap_or("sites");
     let as_json = has_flag(args, "--json");
     match sub {
-        "sites" => sites_cmd(as_json),
+        "sites" => sites_cmd(args, as_json),
         "calibrate" => calibrate_cmd(args, as_json).await,
-        "capabilities" => capabilities_cmd(as_json),
+        "capabilities" => capabilities_cmd(args, as_json),
         "ip" => ip_cmd(args, as_json).await,
         "self" => self_cmd(args, as_json).await,
         "phone" => phone_cmd(args, as_json),
@@ -126,17 +147,91 @@ pub async fn run(args: &[String]) -> i32 {
     }
 }
 
-/// The scope the CLI declares for every probe: an asset the operator
-/// controls, one source of evidence, purpose stated. Same shape as the MCP
-/// side's, so the doctrine is read in one place: `policy::admit`. Refusal
-/// surfaces as an [`OsintError::Internal`] so the failure is distinguishable
-/// from a usage error (exit 20, not exit 2).
-fn scope_for(sub: &str) -> Request {
-    let _ = sub;
-    Request {
-        subject: Subject::OperatorAsset,
-        purpose: Declared::Yes(Purpose::OwnAssetResearch),
-        join_width: 1,
+/// Parse a `--subject=<KIND>` flag value into a [`Subject`].
+pub(crate) fn parse_subject(raw: &str) -> Option<Subject> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "public_company" => Some(Subject::PublicCompany),
+        "domain" => Some(Subject::Domain),
+        "threat_report" => Some(Subject::ThreatReport),
+        "operator_asset" => Some(Subject::OperatorAsset),
+        "natural_person" => Some(Subject::NaturalPerson),
+        "breach_lookup" => Some(Subject::BreachLookup),
+        _ => None,
+    }
+}
+
+/// Parse a `--purpose=<PURPOSE>` flag value into a [`Purpose`].
+pub(crate) fn parse_purpose(raw: &str) -> Option<Purpose> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "public_record_research" => Some(Purpose::PublicRecordResearch),
+        "own_asset_research" => Some(Purpose::OwnAssetResearch),
+        "threat_intel_research" => Some(Purpose::ThreatIntelResearch),
+        _ => None,
+    }
+}
+
+/// Build the scope for this CLI invocation, from the scope flags.
+///
+/// Defaults: subject `OperatorAsset` (the most common admissible case for
+/// the EE face), purpose `Declared::No` (the doctrine's fail-closed
+/// default), join width `1` (one source per request — the only width that
+/// cannot be aggregation).
+///
+/// Absent `--purpose` therefore produces `Declared::No`, and `admit()`
+/// refuses with [`ScopeRefused::PurposeUndeclared`]. Subject and join
+/// width have defaults, so the only flag the doctrine requires is
+/// `--purpose`. `NaturalPerson` is refused by `admit()`; the CLI does
+/// not need a second check.
+fn scope_from_args(args: &[String]) -> Result<Request, OsintError> {
+    let subject = match take_value(args, "--subject") {
+        None => Subject::OperatorAsset,
+        Some(s) => parse_subject(&s).ok_or_else(|| OsintError::Usage {
+            detail: format!(
+                "--subject: unknown value {s:?}; expected one of public_company, domain, \
+                 threat_report, operator_asset, natural_person, breach_lookup"
+            ),
+        })?,
+    };
+    let purpose = match take_value(args, "--purpose") {
+        None => Declared::No,
+        Some(s) => Declared::Yes(parse_purpose(&s).ok_or_else(|| OsintError::Usage {
+            detail: format!(
+                "--purpose: unknown value {s:?}; expected one of public_record_research, \
+                 own_asset_research, threat_intel_research"
+            ),
+        })?),
+    };
+    let join_width: u16 = match take_value(args, "--join-width") {
+        None => 1,
+        Some(s) => s.parse().map_err(|_| OsintError::Usage {
+            detail: format!("--join-width: {s:?} is not a non-negative integer"),
+        })?,
+    };
+    Ok(Request { subject, purpose, join_width })
+}
+
+/// For `phone` and `username`, refuse unless the caller declared the
+/// handle or number as their own asset. The gate's purpose is to bound
+/// the collection (NaturalPerson, undeclared purpose, over-wide join) —
+/// it does not say which subjects are apt for which probes. This check
+/// is the probe-specific rule: a phone or username identifies a person,
+/// so the only admissible subject is one the caller themselves owns.
+///
+/// Returns `Ok(())` when the caller declared subject `OperatorAsset`;
+/// returns an `Internal` error otherwise so the exit code is 20, the
+/// same code the gate uses for refusals.
+fn require_operator_asset(scope: &Request, probe: &str) -> Result<(), OsintError> {
+    if scope.subject == Subject::OperatorAsset {
+        Ok(())
+    } else {
+        Err(OsintError::Internal {
+            detail: format!(
+                "{probe}: subject must be OperatorAsset (declares the handle or number as \
+                 your own asset); got {:?}. EE-SCOPE.md §3 — phone and username identify \
+                 a person, so they are not in scope as research subjects.",
+                scope.subject
+            ),
+        })
     }
 }
 
@@ -146,8 +241,21 @@ fn admitted(scope: &Request) -> Result<Admitted, OsintError> {
     })
 }
 
-fn sites_cmd(as_json: bool) -> i32 {
-    let scope = scope_for("sites");
+/// Same as [`admitted`], but additionally enforces the probe-specific
+/// `subject == OperatorAsset` rule for `phone` and `username`. For other
+/// probes the check is a no-op.
+fn admitted_for_probe(scope: &Request, probe: &str) -> Result<Admitted, OsintError> {
+    if matches!(probe, "phone" | "username") {
+        require_operator_asset(scope, probe)?;
+    }
+    admitted(scope)
+}
+
+fn sites_cmd(args: &[String], as_json: bool) -> i32 {
+    let scope = match scope_from_args(args) {
+        Ok(s) => s,
+        Err(e) => return report(&e, as_json),
+    };
     let admitted = match admitted(&scope) {
         Ok(a) => a,
         Err(e) => return report(&e, as_json),
@@ -199,7 +307,18 @@ fn sites_cmd(as_json: bool) -> i32 {
     0
 }
 
-fn capabilities_cmd(_as_json: bool) -> i32 {
+fn capabilities_cmd(args: &[String], _as_json: bool) -> i32 {
+    // `capabilities` is introspection, but it is still an entry point that
+    // answers questions about the face, so it goes through the gate the same
+    // way `sites` does: absent declaration refuses.
+    let scope = match scope_from_args(args) {
+        Ok(s) => s,
+        Err(e) => return report(&e, _as_json),
+    };
+    match admitted(&scope) {
+        Ok(_) => (),
+        Err(e) => return report(&e, _as_json),
+    }
     // Both branches printed the same payload: the flag chose nothing. Printing
     // it once is the honest version of what the code already did.
     println!(
@@ -220,7 +339,10 @@ async fn ip_cmd(args: &[String], as_json: bool) -> i32 {
         eprintln!("usage: webfold osint ip <address> [--json] [--timeout N]\n\n{USAGE}");
         return 2;
     };
-    let scope = scope_for("ip");
+    let scope = match scope_from_args(args) {
+        Ok(s) => s,
+        Err(e) => return report(&e, as_json),
+    };
     let admitted = match admitted(&scope) {
         Ok(a) => a,
         Err(e) => return report(&e, as_json),
@@ -240,7 +362,10 @@ async fn ip_cmd(args: &[String], as_json: bool) -> i32 {
 }
 
 async fn self_cmd(args: &[String], as_json: bool) -> i32 {
-    let scope = scope_for("self");
+    let scope = match scope_from_args(args) {
+        Ok(s) => s,
+        Err(e) => return report(&e, as_json),
+    };
     let admitted = match admitted(&scope) {
         Ok(a) => a,
         Err(e) => return report(&e, as_json),
@@ -315,8 +440,11 @@ fn phone_cmd(args: &[String], as_json: bool) -> i32 {
         return 2;
     };
     let region = take_value(args, "--region").unwrap_or_else(|| "ID".to_string());
-    let scope = scope_for("phone");
-    let admitted = match admitted(&scope) {
+    let scope = match scope_from_args(args) {
+        Ok(s) => s,
+        Err(e) => return report(&e, as_json),
+    };
+    let admitted = match admitted_for_probe(&scope, "phone") {
         Ok(a) => a,
         Err(e) => return report(&e, as_json),
     };
@@ -348,7 +476,17 @@ async fn username_cmd(args: &[String], as_json: bool) -> i32 {
         );
         return 2;
     };
-    let scope = scope_for("username");
+    let scope = match scope_from_args(args) {
+        Ok(s) => s,
+        Err(e) => return report(&e, as_json),
+    };
+    // The username probe requires subject=OperatorAsset (phone/username
+    // identify a person; per EE-SCOPE.md §3 they are only in scope as the
+    // operator's own asset). We refuse here rather than letting the gate
+    // admit and reach the probe.
+    if let Err(e) = require_operator_asset(&scope, "username") {
+        return report(&e, as_json);
+    }
     // Two witnesses: one for `resolve_sites` (each per-site lookup mints its
     // own witness internally too) and one for the probe itself. The witness
     // is single-use since `Admitted` is no longer `Clone`; cloning would
@@ -357,11 +495,7 @@ async fn username_cmd(args: &[String], as_json: bool) -> i32 {
         Ok(a) => a,
         Err(e) => return report(&e, as_json),
     };
-    let sites_witness = match admitted(&scope) {
-        Ok(a) => a,
-        Err(e) => return report(&e, as_json),
-    };
-    let selected = match resolve_sites(args, sites_witness) {
+    let selected = match resolve_sites(args, &scope) {
         Ok(v) => v,
         Err(e) => return report(&OsintError::from(e), as_json),
     };
@@ -398,28 +532,46 @@ async fn username_cmd(args: &[String], as_json: bool) -> i32 {
 }
 
 /// Resolve `--sites` against the table. No flag means every live site.
+///
+/// `scope` is the request the caller admitted for the whole sweep. Each
+/// `site_by_key` lookup mints its own witness from this same scope: the
+/// witness is single-use, so a per-site check is the only way to admit
+/// several lookups. A refusal here is the caller's refusal (subject or
+/// purpose disallowed), and surfaces as the same `OsintError::Internal`
+/// the gate uses — so the exit code is 20 in both cases.
 fn resolve_sites(
     args: &[String],
-    admitted: Admitted,
+    scope: &Request,
 ) -> Result<Vec<&'static sites::Site>, username::UsernameError> {
     let Some(spec) = take_value(args, "--sites") else {
-        return Ok(sites::default_sites(admitted));
+        let witness = Admitted::check(scope).map_err(|e| {
+            username::UsernameError::Probe {
+                site: "default_sites".to_string(),
+                detail: format!("scope refused: {e}"),
+            }
+        })?;
+        return Ok(sites::default_sites(witness));
     };
     if spec.trim().eq_ignore_ascii_case("all") {
+        // `all` is an introspection that returns the whole table; the
+        // gate's witness is not consumed here. The caller still goes
+        // through `admitted_for_probe` (or the gate) for the sweep itself.
         return Ok(sites::SITES.iter().collect());
     }
-    let site_scope = scope_for("sites");
     spec.split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|k| {
-            // Each per-site lookup carries the same scope the caller used to
-            // admit the whole sweep, so this would be a doctrinally
-            // inconsistent state we want to crash on, not paper over.
-            let site_witness = policy::Admitted::check(&site_scope).unwrap_or_else(|e| {
-                panic!("site_by_key refused the gate: {e}")
-            });
-            sites::site_by_key(k, site_witness)
+            // Fresh witness per per-site lookup, against the caller's scope.
+            // The witness is single-use: cloning would let one admission pass
+            // through more probes than the gate actually saw.
+            let witness = Admitted::check(scope).map_err(|e| {
+                username::UsernameError::Probe {
+                    site: k.to_string(),
+                    detail: format!("scope refused: {e}"),
+                }
+            })?;
+            sites::site_by_key(k, witness)
                 .ok_or_else(|| username::UsernameError::UnknownSite { key: k.to_string() })
         })
         .collect()
@@ -445,18 +597,17 @@ fn print_statements(statements: &[webfold::citation::Statement]) {
 /// be auditing a client webfold does not have. Exit 1 on drift, so it can run on a
 /// schedule and fail loudly rather than rotting quietly.
 async fn calibrate_cmd(args: &[String], as_json: bool) -> i32 {
-    let scope = scope_for("calibrate");
+    let scope = match scope_from_args(args) {
+        Ok(s) => s,
+        Err(e) => return report(&e, as_json),
+    };
     // Two witnesses: one for `resolve_sites` (which itself mints per-site
     // witnesses internally) and one for the calibration sweep itself.
     let probe_witness = match admitted(&scope) {
         Ok(a) => a,
         Err(e) => return report(&e, as_json),
     };
-    let sites_witness = match admitted(&scope) {
-        Ok(a) => a,
-        Err(e) => return report(&e, as_json),
-    };
-    let selected = match resolve_sites(args, sites_witness) {
+    let selected = match resolve_sites(args, &scope) {
         Ok(v) => v,
         Err(e) => return report(&OsintError::from(e), as_json),
     };
