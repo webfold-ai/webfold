@@ -46,6 +46,7 @@ tokio = { version = "1", features = ["rt", "macros", "sync", "io-util", "time", 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 futures-util = "0.3"
+zstd = "0.13"
 arti-client = { version = "0.27", optional = true, features = ["tokio", "rustls"] }
 http = { version = "1", optional = true }
 tor-rtcompat = { version = "0.27", optional = true }

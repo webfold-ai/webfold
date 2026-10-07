@@ -22,6 +22,8 @@
 pub mod source;
 pub mod ask;
 pub mod citation;
+pub mod doctree;
+pub mod postings;
 
 pub use ask::{Answer, AskRequest};
 pub use citation::{Citation, CitationId};
