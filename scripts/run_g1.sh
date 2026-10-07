@@ -95,7 +95,7 @@ step corrupt_control "$BIN" corrupt "$WARC" "$SEED"
 
 # --- step 9b: D3 negative control (per-section byte flip, check REMOVED) ---
 # The "with the check removed" half: every flip must be accepted.
-step corrupt_no_verify SEEDBENCH_NO_VERIFY=1 "$BIN" corrupt "$WARC" "$SEED"
+step corrupt_no_verify env SEEDBENCH_NO_VERIFY=1 "$BIN" corrupt "$WARC" "$SEED"
 
 # --- step 10: D4 real cold open (evict page cache with dd, then 5 cold + 5 warm runs) ---
 # The seedbench `cold_real` mode ALSO does posix_fadvise(DONTNEED) in-process
