@@ -511,13 +511,159 @@ impl Engine {
         self.pages.get(&page_id)?.document.as_ref()
     }
 
+    /// Snapshot the page's same-tab navigation stack: `(entries, current_index)`.
+    /// `entries[0]` is the first navigation; `current_index` is the live entry.
+    /// `Page.getNavigationHistory` reads from here without holding mutable access to `self`.
+    pub fn page_history(&self, page_id: u64) -> Option<(Vec<String>, usize)> {
+        let p = self.pages.get(&page_id)?;
+        Some((p.history.clone(), p.history_index))
+    }
+
+    /// Append a URL onto the same-tab navigation stack and move the cursor to it. Used by
+    /// `Input.dispatchMouseEvent` after a click on an `<a>` so the click appears as a real
+    /// navigation even if the subsequent fetch fails (Chromium commits the navigation
+    /// before the response arrives). Idempotent: a duplicate trailing entry is not added.
+    pub fn push_history_entry(&mut self, page_id: u64, url: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            if p.history.last().map(|u| u.as_str()) != Some(url) {
+                p.history.push(url.to_string());
+            }
+            p.history_index = p.history.len().saturating_sub(1);
+            p.url = url.to_string();
+            p.origin = crate::syscall::url_to_origin(url);
+        }
+    }
+
+    /// Truncate the same-tab navigation stack to `entry_index + 1` and move the cursor
+    /// back to that entry. Used by `Page.navigateToHistoryEntry` before re-navigating so
+    /// the goto pipeline's `page_push_history` does not leave a trailing duplicate. Safe
+    /// to call with any index — out-of-range is a no-op.
+    pub fn truncate_history_at(&mut self, page_id: u64, entry_index: usize) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            if entry_index < p.history.len() {
+                p.history.truncate(entry_index + 1);
+                p.history_index = entry_index;
+            }
+        }
+    }
+
+    /// Replay a same-tab navigation to `entry_index`. Drives `goto_async` (async), so the
+    /// caller must be in an async context (the CDP handler awaits it; tests use
+    /// `#[tokio::test]`).
+    pub async fn goto_history_entry(
+        &mut self,
+        page_id: u64,
+        entry_index: usize,
+    ) -> Result<(), String> {
+        let url = {
+            let p = self.pages.get(&page_id).ok_or("page not found")?;
+            p.history
+                .get(entry_index)
+                .ok_or("entry index out of range")?
+                .clone()
+        };
+        self.goto_async(page_id, &url)
+            .await
+            .map_err(|e| format!("history navigation: {e}"))?;
+        // `goto_async` calls `page_push_history`. If the entry at index `entry_index` had
+        // already been pushed at truncate-time, the call will be a no-op; otherwise the
+        // new URL will be appended. Either way, set `history_index` to `entry_index` so
+        // the live entry is the one requested.
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            if entry_index < p.history.len() {
+                p.history_index = entry_index;
+            }
+        }
+        Ok(())
+    }
+
+    /// Test-only navigation that does NOT fetch. Updates the URL and reuses the existing
+    /// document so `goto_history_entry` can be verified without the network. Mirrors what
+    /// the CDP handler does after a real fetch: history_index is moved to `entry_index`,
+    /// and the page URL is updated.
+    pub fn goto_history_entry_local(
+        &mut self,
+        page_id: u64,
+        entry_index: usize,
+    ) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        let url = page
+            .history
+            .get(entry_index)
+            .ok_or("entry index out of range")?
+            .clone();
+        page.url = url.clone();
+        page.origin = crate::syscall::url_to_origin(&url);
+        page.history_index = entry_index;
+        Ok(())
+    }
+
+    /// Find the `<a>` element (smallest rendered rect containing `(x, y)`) and return its
+    /// `href` if the element or any of its `<a>` ancestors has one. `None` when no element
+    /// covers the point or the element is not an anchor. Used by `Input.dispatchMouseEvent`
+    /// (mousePressed+mouseReleased on `button=0`) to translate the CDP mouse-event stream
+    /// into webfold's native link-navigation path.
+    ///
+    /// Per-click cost: this re-runs the full layout pass on the current document every time
+    /// it is called. `layout_page_with_geometry` is O(N) over the DOM and allocates a fresh
+    /// `Vec<ElementRect>` per call. Mouse events arrive as pairs (pressed + released), so a
+    /// single `page.mouse.click()` costs two full layouts. This is acceptable for the
+    /// ComputeSDK throughput loop (a 10-action sequence is < 10 clicks on a small fixture)
+    /// and intentional — webfold has no incremental layout and the document is a single
+    /// arena; re-laying-out the page is cheaper than tracking dirty subtrees through the
+    /// DOM/syscall hot path. If a higher-volume driver is ever added, swap the call site
+    /// for a cached `(document_id, rects)` pair stored on the page after the first layout.
+    pub fn hit_test_anchor_href(
+        &self,
+        page_id: u64,
+        x: i64,
+        y: i64,
+    ) -> Option<String> {
+        let doc = self.pages.get(&page_id)?.document.as_ref()?;
+        let (_, rects) =
+            crate::layout::layout_page_with_geometry(doc, DEFAULT_VIEWPORT_W, DEFAULT_VIEWPORT_H);
+        // Smallest rect first so a child is preferred over its parent when both cover the point.
+        let mut hits: Vec<&crate::layout::ElementRect> = rects
+            .iter()
+            .filter(|r| {
+                x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+            })
+            .collect();
+        hits.sort_by_key(|r| r.w * r.h);
+        for r in &hits {
+            // The hit-test target: walk from the smallest hit upward through its ancestors.
+            if let Some(h) = walk_to_anchor_href(doc, r.el_idx) {
+                return Some(h);
+            }
+        }
+        // No hit returned an `<a>` href; the click landed on a non-link element.
+        None
+    }
+
     /// Set a page's HTML document in-memory (useful for testing or local extraction).
+    /// Pushes the new URL onto the same-tab navigation stack, matching what
+    /// `goto_async` does — so a CDP `Page.getNavigationHistory` query after a sequence of
+    /// `set_page_html` calls sees the full stack. Forward history past the new entry is
+    /// truncated (matches a real browser's behaviour on a fresh navigation).
     pub fn set_page_html(&mut self, page_id: u64, html: &str, url: &str) -> Result<(), String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         page.url = url.to_string();
         page.origin = crate::syscall::url_to_origin(url);
         let doc = build_dom_tree(html, url);
         page.document = Some(doc);
+        page_push_history(page, url);
+        Ok(())
+    }
+
+    /// Update a page's URL without rebuilding the document or pushing history. Used by
+    /// the CDP `Page.navigate` handler to short-circuit local-only schemes
+    /// (`about:blank`, the empty string) that the transport client rejects with
+    /// "URL: no host". Does NOT touch history — the page is already at that URL
+    /// (Chromium never adds an entry for a same-URL `about:blank` reload either).
+    pub fn set_page_url(&mut self, page_id: u64, url: &str) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        page.url = url.to_string();
+        page.origin = crate::syscall::url_to_origin(url);
         Ok(())
     }
 
@@ -2101,6 +2247,33 @@ fn element_text(doc: &crate::dom::Document, idx: usize) -> String {
     } else {
         text
     }
+}
+
+/// CDP's fixed viewport size — same constant `Page.getLayoutMetrics` and
+/// `Page.captureScreenshot` use. Kept here so a caller that uses hit-testing gets the same
+/// box layout the page already painted, rather than a re-laid-out, viewport-dependent rect.
+const DEFAULT_VIEWPORT_W: i64 = 1920;
+const DEFAULT_VIEWPORT_H: i64 = 1080;
+
+/// Walk up from `el_idx` to find the nearest ancestor `<a>` element's `href`, if any.
+fn walk_to_anchor_href(doc: &crate::dom::Document, el_idx: usize) -> Option<String> {
+    let mut current = Some(el_idx);
+    while let Some(idx) = current {
+        let Some(el) = doc.elements.get(idx) else {
+            return None;
+        };
+        if el.tag_name == "a" {
+            if let Some(href) = el.attr("href") {
+                return Some(href.to_string());
+            }
+        }
+        let parent = el.node.parent?;
+        // ChildRef maps to a Document node; resolve to the enclosing element.
+        current = doc.elements.iter().position(|other| {
+            other.node.children.iter().any(|c| matches!(c, crate::dom::ChildRef::Element(e) if *e == parent))
+        });
+    }
+    None
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

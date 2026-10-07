@@ -167,6 +167,12 @@ arrow-schema = { version = "57", optional = true }
 
 [dev-dependencies]
 zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
+# CDP transcript integration test (the `cdp_recorded_transcript_replays_10_actions_over_websocket`
+# unit test inside `src/cdp.rs`, not a separate `tests/cdp_transcript.rs` integration target)
+# spins up the `serve` task and connects a WebSocket client to it. tokio-tungstenite is already
+# a transitive dep via `native`; pinning the same `0.24` here keeps the build offline.
+tokio-tungstenite = { version = "0.24" }
+futures-util = { version = "0.3" }
 
 # No `[patch."…gitlab…hashtrinity.git"]`: transport#3 merged, so nothing in the graph reaches the
 # gitlab source any more — every hashtrinity user pins the GitHub rev directly (see the hashtrinity
