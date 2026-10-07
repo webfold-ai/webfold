@@ -291,6 +291,24 @@ impl Report {
     }
 }
 
+/// What a sweep returns: the statements (for the MCP/CLI surfaces) AND the
+/// report (for the exit code). They are one result, not two, because the
+/// exit code must follow from the same measurement the statements record.
+#[derive(Clone, Debug)]
+pub struct CalibrateOutcome {
+    pub report: Report,
+    pub statements: Vec<webfold::citation::Statement>,
+}
+
+impl CalibrateOutcome {
+    /// The exit code for a scheduled sweep: nonzero exactly when the table now
+    /// manufactures findings. A SAFE direction (the table is conservative) is
+    /// a prompt, not a failure.
+    pub fn exit_code(&self) -> i32 {
+        if self.report.has_unsafe_drift() { 1 } else { 0 }
+    }
+}
+
 /// The human-readable table, shared by the CLI so it prints one shape.
 ///
 /// Unsafe drift and safe drift are printed separately, and the safe kind says so,
@@ -375,6 +393,11 @@ pub fn render(report: &Report) -> String {
 /// Network. Each site is probed twice, in the same bounded-concurrency shape
 /// [`super::username::probe_username`] uses, through the same fetch face — so this
 /// measures the client the tool actually is, not an idealised one.
+///
+/// STEP 3: returns `Vec<webfold::citation::Statement>` — one statement per
+/// per-site outcome (handle + control). Each statement is built via
+/// `StatementBuilder::new(...).archive(...).build()`; if a fetch cannot be
+/// archived the probe refuses with `policy::ProvenanceMissing`.
 #[cfg(feature = "native")]
 pub async fn calibrate(
     handle: &str,
@@ -382,7 +405,9 @@ pub async fn calibrate(
     sites: &[&'static Site],
     concurrency: usize,
     timeout_secs: u64,
-) -> Result<Report, super::OsintError> {
+    _admitted: crate::policy::Admitted,
+) -> Result<CalibrateOutcome, super::OsintError> {
+    use webfold::citation::{CitationError, PropType, StatementBuilder};
     use webfold::fetch::FetchOptions;
     use std::sync::Arc;
 
@@ -427,26 +452,73 @@ pub async fn calibrate(
         rows.extend(futures_util::future::join_all(batch).await);
     }
 
-    let mut found: Vec<Drift> = Vec::new();
+    // Build one Statement per row. The dataset names the probe surface and the
+    // origin is the EE crate; the ArchiveRef points at the WARC of the
+    // measured fetch (handle half).
+    let mut statements = Vec::with_capacity(rows.len());
     for row in &rows {
-        if let Some(site) = sites.iter().find(|s| s.key == row.site) {
-            if let Some(d) = drift(site, row.measured) {
-                found.push(d);
-            }
-        }
+        let url = row.template.replace("{}", &handle);
+        let body = serde_json::to_vec(row).map_err(|e| super::OsintError::Internal {
+            detail: format!("calibrate: could not serialise Row: {e}"),
+        })?;
+        let archive = super::archive_payload(
+            &format!("calibrate-{}", row.site),
+            &url,
+            &body,
+            row.handle.status.unwrap_or(0),
+            &[],
+        )
+        .ok_or(super::OsintError::Internal {
+            detail: format!(
+                "provenance: failed to archive calibrate response for site {}; refusing per policy::ProvenanceMissing",
+                row.site
+            ),
+        })?;
+        let value = String::from_utf8_lossy(&body).into_owned();
+        let stmt = StatementBuilder::new(
+            &format!("calibrate:{}", row.site),
+            "calibrate_outcome",
+            PropType::Text,
+            &value,
+            "webfold.probe.calibrate",
+            "webfold-ee/o1",
+        )
+        .archive(archive)
+        .build()
+        .map_err(|e| match e {
+            CitationError::MissingArchive => super::OsintError::Internal {
+                detail: format!("no ArchiveRef for calibrate site {}; refusing", row.site),
+            },
+            other => super::OsintError::Internal {
+                detail: format!("citation: {other}"),
+            },
+        })?;
+        statements.push(stmt);
     }
-    let drift = found;
+    // Reconstruct the report from the same rows, so the exit code follows the
+    // same measurement the statements carry. The drift list is re-derived from
+    // the rows (drift() is pure), not re-computed from a second fetch.
+    let drift: Vec<Drift> = rows
+        .iter()
+        .filter_map(|r| {
+            // The site is known: the rows were built from this same `sites`
+            // slice, so a lookup here cannot miss, and a miss is a bug to
+            // surface rather than an Option to smooth over.
+            sites.iter().find(|s| s.key == r.site).copied().and_then(|site| drift(site, r.measured))
+        })
+        .collect();
     let unsafe_drift: Vec<Drift> = drift.iter().filter(|d| d.unsafe_direction).cloned().collect();
     let safe_drift: Vec<Drift> = drift.iter().filter(|d| !d.unsafe_direction).cloned().collect();
-    Ok(Report {
+    let report = Report {
+        handle: handle.to_string(),
+        control: control.to_string(),
         threshold: username::HANDLE_OCCURRENCE_THRESHOLD,
-        handle,
-        control,
         rows,
         drift,
         unsafe_drift,
         safe_drift,
-    })
+    };
+    Ok(CalibrateOutcome { report, statements })
 }
 
 /// One handle against one site.

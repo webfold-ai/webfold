@@ -68,6 +68,10 @@ pub enum ParseError {
     LeadingZero,
     /// Fewer digits than any numbering plan in the file requires.
     TooShort { digits: usize },
+    /// A parse succeeded but its result could not be archived, so the probe
+    /// refused rather than emit an unciteable statement. The detail string
+    /// names the step that failed.
+    Internal { detail: String },
 }
 
 impl std::fmt::Display for ParseError {
@@ -94,6 +98,7 @@ impl std::fmt::Display for ParseError {
                 "national significant number starts with 0; pass the international form"
             ),
             Self::TooShort { digits } => write!(f, "{digits} digits is too short for any plan on file"),
+            Self::Internal { detail } => write!(f, "{detail}"),
         }
     }
 }
@@ -428,11 +433,31 @@ pub const HLR_NOT_IMPLEMENTED: &str =
      thousands of them); webfold ships lengths and leading-digit ranges only, so these are \
      null rather than guessed";
 
-/// Read a number and produce the full answer.
-pub fn inspect(input: &str, default_region: &str) -> Result<PhoneInfo, ParseError> {
+/// Read a number and produce the full answer as a `webfold::citation::Statement`.
+///
+/// `_admitted` is the gate's witness. Phone parsing is local, but the
+/// caller has still asked webfold to produce a report about an identifier,
+/// and the doctrine is the contract that bounds the report — no bulk
+/// personal dossiers, no breach enrichment, no covert aggregation. The
+/// witness is the static part of that contract.
+///
+/// STEP 3: the function now returns a [`webfold::citation::Statement`]
+/// built via [`webfold::citation::StatementBuilder`] with an
+/// [`webfold::citation::ArchiveRef`]. The parse output is archived into a
+/// per-call WARC under `target/warc/`; the statement's `value` carries the
+/// canonical JSON of [`PhoneInfo`]. If the WARC write fails the function
+/// refuses with [`crate::policy::ProvenanceMissing`].
+#[cfg(feature = "native")]
+pub fn inspect(
+    input: &str,
+    default_region: &str,
+    _admitted: crate::policy::Admitted,
+) -> Result<webfold::citation::Statement, ParseError> {
+    use webfold::citation::{CitationError, PropType, StatementBuilder};
+
     let n = PhoneNumber::parse(input, default_region)?;
     let t = n.number_type();
-    Ok(PhoneInfo {
+    let info = PhoneInfo {
         e164: n.e164(),
         international: n.format_international(),
         national: n.format_national(),
@@ -451,5 +476,35 @@ pub fn inspect(input: &str, default_region: &str) -> Result<PhoneInfo, ParseErro
         carrier: None,
         location: None,
         unimplemented_reason: HLR_NOT_IMPLEMENTED,
-    })
+    };
+    let info_json = serde_json::to_string(&info).map_err(|e| ParseError::Internal {
+        detail: format!("could not serialise PhoneInfo: {e}"),
+    })?;
+    // Synthetic URL identifies the parse by E.164 + region. The archive
+    // makes the local parse byte-exactly retrievable, so the claim carries
+    // the same provenance as a network-captured one.
+    let url = format!("phone://{}.{}", info.e164, info.region);
+    let archive = super::archive_payload("phone", &url, info_json.as_bytes(), 0, &[])
+        .ok_or(ParseError::Internal {
+            detail: "provenance: failed to archive phone parse result; refusing per policy::ProvenanceMissing".to_string(),
+        })?;
+    let stmt = StatementBuilder::new(
+        &format!("phone:{}", info.e164),
+        "phone_parse_report",
+        PropType::Text,
+        &info_json,
+        "webfold.probe.phone",
+        "webfold-ee/o1",
+    )
+    .archive(archive)
+    .build()
+    .map_err(|e| match e {
+        CitationError::MissingArchive => ParseError::Internal {
+            detail: "no ArchiveRef: refusing to emit an unciteable statement".to_string(),
+        },
+        other => ParseError::Internal {
+            detail: format!("citation: {other}"),
+        },
+    })?;
+    Ok(stmt)
 }

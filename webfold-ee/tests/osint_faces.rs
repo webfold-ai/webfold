@@ -23,16 +23,28 @@
 
 use webfold_ee::osint::calibrate::{self, Observed, Outcome};
 use webfold_ee::osint::ip::{IpGeo, RawGeo};
-use webfold_ee::osint::phone::{self, NumberType, ParseError, TimezonePrecision};
+use webfold_ee::osint::phone::{self, NumberType, ParseError};
 use webfold_ee::osint::regions::{self, Coverage};
 use webfold_ee::osint::sites::{self, Signal, CHALLENGE_MARKERS};
 use webfold_ee::osint::username::{
     self, count_occurrences, Evidence, UsernameError, Verdict, HANDLE_OCCURRENCE_THRESHOLD,
 };
 use webfold_ee::osint::{OsintError, SCHEMA_VERSION};
+use webfold_ee::policy::{Admitted, Declared, Purpose, Request, Subject};
+
+/// A witness the tests can hand to every probe. Built once and shared, so
+/// the tests do not have to mint their own in every body.
+fn admitted() -> Admitted {
+    let req = Request {
+        subject: Subject::OperatorAsset,
+        purpose: Declared::Yes(Purpose::OwnAssetResearch),
+        join_width: 1,
+    };
+    Admitted::check(&req).unwrap_or_else(|e| panic!("scope refused in test fixture: {e}"))
+}
 
 fn site(key: &str) -> &'static sites::Site {
-    sites::site_by_key(key).unwrap_or_else(|| panic!("no site keyed {key}"))
+    sites::site_by_key(key, admitted()).unwrap_or_else(|| panic!("no site keyed {key}"))
 }
 
 fn ev(status: u16, occ: usize) -> Evidence {
@@ -141,11 +153,19 @@ fn validity_is_three_state_and_null_is_not_false() {
 /// enum must have a variant a false answer cannot be coerced into.
 #[test]
 fn the_undecidable_state_is_reachable_from_the_public_api() {
-    let info = phone::inspect("+48123456789", "PL").unwrap();
-    assert_eq!(info.valid, None);
-    assert!(info.valid != Some(false));
-    let json = serde_json::to_string(&info).unwrap();
-    assert!(json.contains("\"valid\":null"), "null must survive serialisation: {json}");
+    // STEP 3: phone::inspect now returns a webfold::citation::Statement;
+    // the JSON value of the statement is the PhoneInfo report. The null
+    // survives through Statement::value -> JSON, which is the point.
+    let stmt = phone::inspect("+48123456789", "PL", admitted()).unwrap();
+    let value = stmt.value();
+    assert!(
+        value.contains("\"valid\":null"),
+        "null must survive serialisation into Statement::value: {value}"
+    );
+    assert!(
+        stmt.archive().length > 0,
+        "the WARC archive pointer must carry the payload length"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -215,12 +235,32 @@ fn formats_are_exact_and_ungrouped() {
 
 #[test]
 fn the_report_marks_the_two_fields_it_does_not_fill() {
-    let info = phone::inspect("+6281234567890", "ID").unwrap();
-    assert_eq!(info.carrier, None);
-    assert_eq!(info.location, None);
-    assert!(!info.unimplemented_reason.is_empty(), "a null needs a stated reason");
-    assert_eq!(info.timezone_precision, TimezonePrecision::CountryLevel);
-    assert!(info.timezones.contains(&"Asia/Jakarta"));
+    // STEP 3: phone::inspect now returns a webfold::citation::Statement;
+    // the JSON value of the statement is the PhoneInfo report. Carrier
+    // and geocoder stay null in the value, with `unimplemented_reason`
+    // naming the gap.
+    let stmt = phone::inspect("+6281234567890", "ID", admitted()).unwrap();
+    let value = stmt.value();
+    assert!(
+        value.contains("\"carrier\":null"),
+        "carrier must be null: {value}"
+    );
+    assert!(
+        value.contains("\"location\":null"),
+        "location must be null: {value}"
+    );
+    assert!(
+        value.contains("unimplemented_reason"),
+        "a null needs a stated reason in the report"
+    );
+    assert!(
+        value.contains("COUNTRY_LEVEL") || value.contains("CountryLevel"),
+        "timezone_precision must be reported: {value}"
+    );
+    assert!(
+        value.contains("Asia/Jakarta"),
+        "timezone for ID must include Asia/Jakarta: {value}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -467,11 +507,12 @@ fn site_keys_are_unique_and_live_sites_exclude_the_retired_ones() {
     keys.dedup();
     assert_eq!(keys.len(), before, "a duplicate key would make --sites ambiguous");
 
-    for s in sites::default_sites() {
+    let witness = admitted();
+    for s in sites::default_sites(witness) {
         assert!(s.retired.is_none(), "{} is retired but in the default set", s.key);
     }
     assert!(
-        sites::default_sites().len() < sites::SITES.len(),
+        sites::default_sites(admitted()).len() < sites::SITES.len(),
         "the table should record retired platforms as retired"
     );
 }
@@ -493,9 +534,10 @@ fn no_template_puts_the_handle_in_a_query_string() {
 
 #[test]
 fn unknown_site_keys_are_refused_rather_than_probed() {
-    assert!(sites::site_by_key("github").is_some());
-    assert!(sites::site_by_key("GitHub").is_some(), "keys are case-insensitive");
-    assert!(sites::site_by_key("not-a-site").is_none());
+    let witness = admitted();
+    assert!(sites::site_by_key("github", admitted()).is_some());
+    assert!(sites::site_by_key("GitHub", admitted()).is_some(), "keys are case-insensitive");
+    assert!(sites::site_by_key("not-a-site", witness).is_none());
 }
 
 // ---------------------------------------------------------------------------

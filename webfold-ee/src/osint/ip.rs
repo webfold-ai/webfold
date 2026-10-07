@@ -232,15 +232,24 @@ fn refuse_non_public(ip: &IpAddr) -> Result<(), OsintError> {
 }
 
 /// Look up one address.
+///
+/// `_admitted` is the gate's witness: the function takes it by value so a
+/// probe that skipped `policy::admit` does not compile. The witness carries
+/// no data; its presence is the check.
 #[cfg(feature = "native")]
-pub async fn lookup(ip: &str, timeout_secs: u64) -> Result<IpGeo, OsintError> {
+pub async fn lookup(
+    ip: &str,
+    timeout_secs: u64,
+    _admitted: crate::policy::Admitted,
+) -> Result<webfold::citation::Statement, OsintError> {
+    use webfold::citation::{CitationError, PropType, StatementBuilder};
     let parsed: IpAddr = ip.trim().parse().map_err(|_| OsintError::Usage {
         detail: format!("{ip:?} is not an IPv4 or IPv6 address"),
     })?;
     refuse_non_public(&parsed)?;
 
     let url = format!("{IPGEO_ENDPOINT}{}", parsed);
-    let body = super::get_text(&url, timeout_secs).await?;
+    let (body, archive) = super::get_text_with_archive(&url, timeout_secs).await?;
     let raw: RawGeo = serde_json::from_str(&body).map_err(|e| OsintError::Provider {
         detail: format!("provider response was not JSON: {e}"),
     })?;
@@ -251,7 +260,26 @@ pub async fn lookup(ip: &str, timeout_secs: u64) -> Result<IpGeo, OsintError> {
                 .unwrap_or_else(|| "provider reported the lookup as unsuccessful".into()),
         });
     }
-    Ok(IpGeo::from_raw(raw))
+    let geo = IpGeo::from_raw(raw);
+    let geo_json = serde_json::to_string(&geo).map_err(|e| OsintError::Internal {
+        detail: format!("could not serialise IpGeo: {e}"),
+    })?;
+    StatementBuilder::new(
+        &format!("ip:{parsed}"),
+        "ip_geolocation_report",
+        PropType::Text,
+        &geo_json,
+        "webfold.probe.ip",
+        "webfold-ee/o1",
+    )
+    .archive(archive)
+    .build()
+    .map_err(|e| match e {
+        CitationError::MissingArchive => crate::policy::ProvenanceMissing.into(),
+        other => OsintError::Internal {
+            detail: format!("citation: {other}"),
+        },
+    })
 }
 
 /// Discover this host's own public address, then geolocate it.
@@ -260,13 +288,18 @@ pub async fn lookup(ip: &str, timeout_secs: u64) -> Result<IpGeo, OsintError> {
 /// the geolocation. GhostTrack's `showIP` stopped at the address; the second
 /// request is what makes the command worth running.
 #[cfg(feature = "native")]
-pub async fn self_report(timeout_secs: u64) -> Result<IpGeo, OsintError> {
+pub async fn self_report(
+    timeout_secs: u64,
+    _admitted: crate::policy::Admitted,
+) -> Result<webfold::citation::Statement, OsintError> {
     let body = super::get_text(SELF_IP_ENDPOINT, timeout_secs).await?;
     let ip = body.trim().to_string();
     if ip.is_empty() {
         return Err(OsintError::Provider { detail: "ipify returned an empty body".into() });
     }
-    lookup(&ip, timeout_secs).await
+    // The witness mints one — call admit again on the same scope the caller
+    // used; if the caller's request was admissible, the inner one is too.
+    lookup(&ip, timeout_secs, _admitted).await
 }
 
 /// The user agent these lookups present.

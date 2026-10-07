@@ -190,6 +190,18 @@ impl From<username::UsernameError> for OsintError {
     }
 }
 
+/// A probe that cannot archive its response refuses with `ProvenanceMissing`.
+/// Mapped to `Internal` so the exit-code taxonomy keeps its single meaning:
+/// provenance is not a usage or a network error, it is a fact about the
+/// answer that does not exist.
+impl From<crate::policy::ProvenanceMissing> for OsintError {
+    fn from(_: crate::policy::ProvenanceMissing) -> Self {
+        Self::Internal {
+            detail: "no ArchiveRef: refusing to emit an unciteable statement".to_string(),
+        }
+    }
+}
+
 /// Fetch a URL as text through webfold's own fetch face.
 ///
 /// One place, so the user agent and the error classification of every network
@@ -198,10 +210,25 @@ impl From<username::UsernameError> for OsintError {
 /// this face opens no socket of its own and adds no bypass.
 #[cfg(feature = "native")]
 pub(crate) async fn get_text(url: &str, timeout_secs: u64) -> Result<String, OsintError> {
+    let (body, _archive) = get_text_with_archive(url, timeout_secs).await?;
+    Ok(body)
+}
+
+/// Fetch a URL as text AND archive the response, returning both the body and
+/// an [`ArchiveRef`] pointing at the WARC record. The body bytes travel through
+/// webfold's fetch face; the archive lives in a per-call WARC under
+/// `target/warc/` so a probe that completes has a byte-exact record to
+/// cite.
+///
+/// On archive failure the probe must refuse with [`ProvenanceMissing`] — a
+/// claim with no archive is not a citation, however confident the producer.
+#[cfg(feature = "native")]
+pub(crate) async fn get_text_with_archive(
+    url: &str,
+    timeout_secs: u64,
+) -> Result<(String, webfold::citation::ArchiveRef), OsintError> {
     use webfold::fetch::{FetchBackend, FetchOptions, FetchResponse};
 
-    // webfold identifies as webfold — see [`WEBFOLD_UA`]. Settable only since
-    // transport rev a9d8e98; before it the direct transport refused one.
     let opts = FetchOptions {
         user_agent: Some(WEBFOLD_UA.to_string()),
         timeout_ms: timeout_secs.saturating_mul(1000),
@@ -210,7 +237,7 @@ pub(crate) async fn get_text(url: &str, timeout_secs: u64) -> Result<String, Osi
         ..FetchOptions::default()
     };
     let fetcher = webfold::fetch::native::NativeFetcher::new();
-    let FetchResponse { status, body, .. } = fetcher
+    let FetchResponse { status, headers, body } = fetcher
         .fetch(url, &opts)
         .await
         .map_err(|e| OsintError::Network { detail: e })?;
@@ -221,7 +248,179 @@ pub(crate) async fn get_text(url: &str, timeout_secs: u64) -> Result<String, Osi
             OsintError::Provider { detail: format!("{url} answered HTTP {status}") }
         });
     }
-    Ok(String::from_utf8_lossy(&body).into_owned())
+    let archive = archive_response(url, &body, status, &headers)
+        .ok_or(OsintError::Internal {
+            detail: format!(
+                "provenance: failed to archive response from {url}; refusing per policy::ProvenanceMissing"
+            ),
+        })?;
+    Ok((String::from_utf8_lossy(&body).into_owned(), archive))
+}
+
+/// Write the response body into a per-call WARC and return the archive
+/// pointer. The directory `target/warc/` is created on demand; each call
+/// gets its own file (UUID-ish suffix) so concurrent probes don't collide.
+///
+/// Returns `None` if the directory or the file cannot be created or the
+/// WARC write fails. The probe then refuses with
+/// [`crate::policy::ProvenanceMissing`].
+///
+/// `label` is a short string baked into the filename and record id so the
+/// archive is auditable per probe (e.g. `ip`, `username-github`).
+#[cfg(feature = "native")]
+pub(crate) fn archive_payload(
+    label: &str,
+    url: &str,
+    body: &[u8],
+    status: u16,
+    headers: &[(String, String)],
+) -> Option<webfold::citation::ArchiveRef> {
+    use std::path::PathBuf;
+    use webfold::citation::ArchiveRef;
+    use webfold::warc::{WarcMeta, WarcRecord, WarcWriter};
+
+    // Runtime data directory, never the compile-time manifest path: a packaged
+    // or installed binary has no writable CARGO_MANIFEST_DIR. Overridable with
+    // WEBFOLD_EE_ARCHIVE_DIR so an operator can point it at a shared volume.
+    let dir = std::env::var_os("WEBFOLD_EE_ARCHIVE_DIR")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+                .map(|p| p.join("webfold-ee/warc"))
+        })?;
+    if let Err(err) = std::fs::create_dir_all(&dir) {
+        eprintln!("provenance: could not create {}: {err}", dir.display());
+        return None;
+    }
+    // Per-call unique file: nanoseconds + a counter to keep two calls in the
+    // same nanosecond from clobbering each other. The CDX sidecar lives next
+    // to it under the same name.
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    // Only allow [a-z0-9-_] in the label to keep the filename safe.
+    let safe_label: String = label
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    let path: PathBuf = dir.join(format!("{safe_label}-{stamp}-{n}.warc"));
+
+    let meta = WarcMeta::new();
+    // Archive what was actually answered, not a cleaned-up version of it: the
+    // real status and headers. A status-based site (a 404 that means
+    // NOT_FOUND) keeps its 404 in the archive, because the classification the
+    // statement makes is only as honest as the response it cites.
+    let response = webfold::fetch::FetchResponse {
+        status,
+        headers: headers.to_vec(),
+        body: body.to_vec(),
+    };
+    let record = WarcRecord {
+        response: &response,
+        target_uri: url,
+        meta: &meta,
+    };
+    let mut writer = match WarcWriter::new(&path) {
+        Ok(w) => w,
+        Err(err) => {
+            eprintln!("provenance: could not open {}: {err}", path.display());
+            return None;
+        }
+    };
+    // The offset is the file's length before this write, and the length is the
+    // record's bytes, measured from the writer's own report of where it wrote —
+    // the CDX coordinates a reader needs to seek straight to the record.
+    let offset = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    if let Err(err) = writer.write_response(&record) {
+        eprintln!("provenance: write_response failed for {}: {err}", path.display());
+        return None;
+    }
+    let after = match writer.finish() {
+        Ok(()) => std::fs::metadata(&path).map(|m| m.len()).ok()?,
+        Err(err) => {
+            eprintln!("provenance: finish failed for {}: {err}", path.display());
+            return None;
+        }
+    };
+    let length = after.saturating_sub(offset);
+
+    // The record id must be the one the WARC actually carries, not an invented
+    // one: the writer assigns it, so read it back out of the bytes just written.
+    let bytes = std::fs::read(&path).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    let record_id = text
+        .get(offset as usize..)
+        .and_then(|slice| {
+            slice
+                .lines()
+                .find(|l| l.starts_with("WARC-Record-ID:"))
+                .map(|l| {
+                    l.trim_start_matches("WARC-Record-ID:")
+                        .trim()
+                        .trim_start_matches('<')
+                        .trim_end_matches('>')
+                        .to_string()
+                })
+        })
+        .unwrap_or_else(|| format!("urn:uuid:webfold-ee-{safe_label}-{stamp}-{n}"));
+
+    let digest = ArchiveRef::payload_digest(body);
+    Some(ArchiveRef::new(&path, record_id, offset, length, digest, url))
+}
+
+/// Convenience that archives a live network response. The body bytes are
+/// what we just fetched; the URL is what we asked for. Returns
+/// `ProvenanceMissing`-equivalent if the WARC write cannot complete; the
+/// probe refuses.
+#[cfg(feature = "native")]
+fn archive_response(
+    url: &str,
+    body: &[u8],
+    status: u16,
+    headers: &[(String, String)],
+) -> Option<webfold::citation::ArchiveRef> {
+    archive_payload("net", url, body, status, headers)
+}
+
+/// Serialize a Statement to a JSON value for transport (CLI `--json` and MCP).
+///
+/// `Statement` is in the pinned webfold crate and does not implement serde; the
+/// shape we emit is the union of its public accessors, plus a flat
+/// `archive` object holding the [`webfold::citation::ArchiveRef`] fields the
+/// citation spec requires.
+///
+/// `values`: the Statement's `value()` is what the claim says; `original_value`
+/// is what it was parsed from when the two differ (followthemoney's rule).
+pub(crate) fn statement_to_json(stmt: &webfold::citation::Statement) -> serde_json::Value {
+    let arc = stmt.archive();
+    serde_json::json!({
+        "id": stmt.id(),
+        "entity_id": stmt.entity_id(),
+        "canonical_id": stmt.canonical_id(),
+        "prop": stmt.prop(),
+        "prop_type": format!("{:?}", stmt.prop_type()),
+        "value": stmt.value(),
+        "original_value": stmt.original_value(),
+        "dataset": stmt.dataset(),
+        "origin": stmt.origin(),
+        "first_seen": stmt.first_seen(),
+        "last_seen": stmt.last_seen(),
+        "lang": stmt.lang(),
+        "external": stmt.is_external(),
+        "archive": {
+            "path": arc.path.to_string_lossy(),
+            "record_id": arc.record_id,
+            "offset": arc.offset,
+            "length": arc.length,
+            "digest": arc.digest,
+            "surt": arc.surt,
+        },
+    })
 }
 
 /// The table of what this face can and cannot answer, as data.
@@ -229,6 +428,10 @@ pub(crate) async fn get_text(url: &str, timeout_secs: u64) -> Result<String, Osi
 /// So a consumer — the CLI help, an MCP client, or the next person — reads the
 /// same list rather than discovering the gaps by hitting them. The unimplemented
 /// rows are stated here rather than left to be inferred from a null.
+///
+/// Introspection deliberately does not take a `policy::Admitted` witness:
+/// it is metadata about the table, not a probe of one. The witness is
+/// enforced on every public probe function in this face instead.
 pub fn capabilities() -> serde_json::Value {
     let cov = Coverage::now();
     serde_json::json!({
@@ -250,7 +453,7 @@ pub fn capabilities() -> serde_json::Value {
         },
         "username": {
             "implemented": true,
-            "live_sites": sites::default_sites().len(),
+            "live_sites": sites::SITES.iter().filter(|s| s.retired.is_none()).count(),
             "retired_sites": sites::SITES.iter().filter(|s| s.retired.is_some()).count(),
             "verdicts": ["FOUND", "NOT_FOUND", "INCONCLUSIVE", "RETIRED"],
             "note": "an inconclusive verdict is the platform refusing to answer, not an absent account",

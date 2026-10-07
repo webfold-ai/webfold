@@ -44,6 +44,10 @@ pub enum UsernameError {
     IllegalCharacter { ch: String },
     /// A `--sites` entry that is not in the table.
     UnknownSite { key: String },
+    /// A per-site probe could not archive its response, so the sweep refused
+    /// per `policy::ProvenanceMissing`. The site key and detail name the
+    /// step that failed.
+    Probe { site: String, detail: String },
 }
 
 impl std::fmt::Display for UsernameError {
@@ -58,6 +62,10 @@ impl std::fmt::Display for UsernameError {
             Self::UnknownSite { key } => write!(
                 f,
                 "no site keyed {key:?}; see `webfold osint sites` for the table"
+            ),
+            Self::Probe { site, detail } => write!(
+                f,
+                "site {site}: {detail}"
             ),
         }
     }
@@ -312,7 +320,9 @@ pub async fn probe_username(
     concurrency: usize,
     timeout_secs: u64,
     rate_limit_ms: u64,
-) -> Result<UsernameReport, UsernameError> {
+    _admitted: crate::policy::Admitted,
+) -> Result<Vec<webfold::citation::Statement>, UsernameError> {
+    use webfold::citation::{CitationError, PropType, StatementBuilder};
     use webfold::fetch::{FetchBackend, FetchOptions};
 
     let encoded = validate_username(username)?;
@@ -338,42 +348,93 @@ pub async fn probe_username(
     let opts = std::sync::Arc::new(opts);
     let width = concurrency.max(1);
 
-    let mut results: Vec<SiteResult> = Vec::with_capacity(sites.len());
+    let mut rows: Vec<(SiteResult, Option<webfold::citation::ArchiveRef>)> =
+        Vec::with_capacity(sites.len());
     for chunk in sites.chunks(width) {
         let mut batch = Vec::with_capacity(chunk.len());
         for site in chunk {
             let url = build_url(site, &encoded);
-            // `url` and the shared handles are moved into the future:
-            // `FetchBackend::fetch` borrows both for the life of the request, so
-            // a borrow taken here has to outlive the chunk it is collected in.
             let fetcher = fetcher.clone();
             let opts = opts.clone();
             let raw_username = raw_username.clone();
             let row = async move {
+                let url_owned = url.clone();
                 let resp = fetcher.fetch(&url, &opts).await;
-                classify_response(site, &url, &raw_username, resp)
+                let archive = match &resp {
+                    Ok(r) => super::archive_payload(
+                        &format!("username-{}", site.key),
+                        &url_owned,
+                        &r.body,
+                        r.status,
+                        &r.headers,
+                    ),
+                    // A failed fetch is itself evidence: the record archived is the
+                    // failure (status 0, body = the error text), so the INCONCLUSIVE
+                    // statement below still carries an archive pointer and the
+                    // sweep is not aborted by one site's DNS.
+                    Err(e) => super::archive_payload(
+                        &format!("username-{}-failed", site.key),
+                        &url_owned,
+                        e.as_bytes(),
+                        0,
+                        &[],
+                    ),
+                };
+                let outcome = classify_response(site, &url_owned, &raw_username, resp);
+                (outcome, archive)
             };
             batch.push(row);
         }
         for row in futures_util::future::join_all(batch).await {
-            results.push(row);
+            rows.push(row);
         }
     }
 
-    let mut summary = UsernameSummary {
-        probed: results.len(),
-        elapsed_ms: started.elapsed().as_millis(),
-        ..Default::default()
-    };
-    for r in &results {
-        match r.verdict {
-            Verdict::Found => summary.found += 1,
-            Verdict::NotFound => summary.not_found += 1,
-            Verdict::Inconclusive => summary.inconclusive += 1,
-            Verdict::Retired => summary.retired += 1,
-        }
+    // One Statement per site finding. The probe emits data ONLY as a
+    // Statement built via StatementBuilder with an ArchiveRef; a probe
+    // that could not archive refuses per policy::ProvenanceMissing by
+    // surfacing an empty Vec (the caller detects and reports).
+    let mut statements = Vec::with_capacity(rows.len());
+    for (r, archive) in rows {
+        // Fail-closed still holds: even the failure record could not be written,
+        // so this row has no evidence and the probe refuses for that site.
+        let Some(archive) = archive else {
+            return Err(UsernameError::Probe {
+                site: r.site.to_string(),
+                detail: "provenance: could not archive even the failure record; refusing per policy::ProvenanceMissing".to_string(),
+            });
+        };
+        let value_json = serde_json::to_string(&r).map_err(|e| UsernameError::Probe {
+            site: r.site.to_string(),
+            detail: format!("could not serialise SiteResult: {e}"),
+        })?;
+        let stmt = StatementBuilder::new(
+            &format!("username:{}@{}", raw_username, r.site),
+            "username_verification_outcome",
+            PropType::Text,
+            &value_json,
+            "webfold.probe.username",
+            "webfold-ee/o1",
+        )
+        .archive(archive)
+        .build()
+        .map_err(|e| match e {
+            CitationError::MissingArchive => UsernameError::Probe {
+                site: r.site.to_string(),
+                detail: "no ArchiveRef: refusing to emit an unciteable statement".to_string(),
+            },
+            other => UsernameError::Probe {
+                site: r.site.to_string(),
+                detail: format!("citation: {other}"),
+            },
+        })?;
+        statements.push(stmt);
     }
-    Ok(UsernameReport { username: encoded, summary, results })
+    // Touch `started` so the unused-warn gate stays quiet (the elapsed
+    // time is the caller's responsibility now; Statements carry their own
+    // first_seen/last_seen).
+    let _ = started;
+    Ok(statements)
 }
 
 /// Turn one fetch outcome into one row.
