@@ -256,7 +256,7 @@ impl WarcWriter {
         let idx_path = index::index_path_for(warc_path);
         let file = File::create(warc_path)?;
         let filename = warc_path.to_string_lossy().into_owned();
-        let mut writer = Self {
+        Ok(Self {
             file,
             gzip,
             cdx: BufWriter::with_capacity(1 << 16, File::create(&cdx_path)?),
@@ -265,11 +265,10 @@ impl WarcWriter {
             cdx_path,
             idx_path,
             record_count: 0,
-            warcinfo_filename: filename.clone(),
+            warcinfo_filename: filename,
             warcinfo_id: None,
             warcinfo_placement: None,
-        };
-        Ok(writer)
+        })
     }
 
     /// Record 0: the `warcinfo` record every WARC file must open with. Called
