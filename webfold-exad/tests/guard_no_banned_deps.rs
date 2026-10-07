@@ -6,16 +6,23 @@
 //! * `serde_json` — hashtrinity replaces it in the Ptyktos substrate
 //! * `reqwest`   — Ptyktos/transport replaces it as the HTTP client
 //!
-//! This test enforces the ban at two layers:
+//! This test enforces the ban at three layers:
 //!
 //! 1. the crate's own `Cargo.toml` must not declare either crate as a
-//!    (dev-/build-)dependency, and
-//! 2. no source file under `src/` may contain a `use serde_json` or
+//!    (dev-/build-)dependency, under ANY spelling: plain key, renamed
+//!    (`package = "serde_json"`), table form (`[dependencies.serde_json]`) or a
+//!    target-specific table;
+//! 2. the resolved dependency graph (`cargo tree`, normal+build+dev edges) must
+//!    not contain either crate, which also catches a transitive arrival and
+//!    fails closed if Cargo cannot resolve the graph; and
+//! 3. no source file under `src/` may contain a `use serde_json` or
 //!    `use reqwest` declaration.
 //!
-//! Both checks run as plain `#[test]`s, with no external tooling, so the
-//! gate is `cargo test -p webfold-exad`. The negative control in
+//! All checks run as plain `#[test]`s, so the gate is
+//! `cargo test -p webfold-exad`. The negative control in
 //! `AGENTS.md` §3.4 walks through red→green for each layer in turn.
+//! Layer 1 was bypassable (renamed and table-form dependencies passed) until
+//! the coordinator's probe on 2026-10-07 found it; layer 2 closes that class.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -49,6 +56,10 @@ fn src_dir() -> PathBuf {
 fn declared_dependency_names(toml_text: &str) -> Vec<String> {
     const TABLES: &[&str] = &["dependencies", "dev-dependencies", "build-dependencies"];
 
+    // Both the KEY a dependency is declared under and the real PACKAGE it
+    // resolves to are returned: `sj = { package = "serde_json" }` must be
+    // reported as `serde_json`, and the table form `[dependencies.serde_json]`
+    // carries the name in the header, not in a key.
     let mut in_target_table = false;
     let mut names = Vec::new();
     for raw_line in toml_text.lines() {
@@ -58,14 +69,31 @@ fn declared_dependency_names(toml_text: &str) -> Vec<String> {
         }
         if line.starts_with('[') {
             // `[dependencies]`, `[dev-dependencies]`, `[build-dependencies]`,
-            // and any of their inline-table forms (`[dependencies.foo]`).
+            // their target-specific forms (`[target.'cfg(unix)'.dependencies]`)
+            // and every table form (`[dependencies.foo]`,
+            // `[target.x.dev-dependencies.foo]`).
             let header = line.trim_matches('[').trim_matches(']').trim();
-            let top = header.split('.').next().unwrap_or("").trim();
-            in_target_table = TABLES.contains(&top);
+            let segments: Vec<&str> = header.split('.').map(|s| s.trim()).collect();
+            in_target_table = false;
+            if let Some(i) = segments.iter().position(|s| TABLES.contains(s)) {
+                in_target_table = true;
+                if let Some(name) = segments.get(i + 1) {
+                    let name = name.trim_matches(['"', '\'']);
+                    if !name.is_empty() {
+                        names.push(name.to_string());
+                    }
+                }
+            }
             continue;
         }
         if !in_target_table {
             continue;
+        }
+        // A `package = "real-name"` rename can sit on any line of a
+        // dependency (inline table or a table-form body), so look at every
+        // line before the continuation-line skip below.
+        if let Some(real) = package_rename(line) {
+            names.push(real);
         }
         // First whitespace-separated token on a non-continuation line is
         // the dependency name. Lines starting with whitespace are
@@ -84,6 +112,35 @@ fn declared_dependency_names(toml_text: &str) -> Vec<String> {
         }
     }
     names
+}
+
+/// Extract the value of a `package = "name"` key from one TOML line, whether it
+/// stands alone (table form) or sits inside an inline table
+/// (`sj = { version = "1", package = "serde_json" }`). Conservative on purpose:
+/// any `package` key followed by `=` and a quoted string counts.
+fn package_rename(line: &str) -> Option<String> {
+    let mut rest = line;
+    while let Some(pos) = rest.find("package") {
+        let before_ok = rest[..pos]
+            .chars()
+            .next_back()
+            .map_or(true, |c| !(c.is_alphanumeric() || c == '_' || c == '-'));
+        let after = rest[pos + "package".len()..].trim_start();
+        if before_ok {
+            if let Some(after_eq) = after.strip_prefix('=') {
+                let value = after_eq.trim_start();
+                let quote = value.chars().next();
+                if let Some(q) = quote.filter(|c| *c == '"' || *c == '\'') {
+                    let inner = &value[1..];
+                    if let Some(end) = inner.find(q) {
+                        return Some(inner[..end].to_string());
+                    }
+                }
+            }
+        }
+        rest = &rest[pos + "package".len()..];
+    }
+    None
 }
 
 /// Walk `src/` and return the list of `.rs` files (relative to `src/`).
@@ -173,6 +230,49 @@ fn cargo_toml_does_not_depend_on_banned_crates() {
          (declared deps: {names:?})",
         path.display(),
         banned = BANNED_CRATES,
+    );
+}
+
+/// Third layer: ask Cargo itself. The text scan above has to guess every way a
+/// manifest can spell a dependency (renames, table forms, target tables); the
+/// resolved graph has no such ambiguity, and it also catches a banned crate
+/// that arrives transitively through an allowed one. Fails CLOSED: if
+/// `cargo tree` cannot run, the guard fails rather than passing blind.
+#[test]
+fn resolved_dependency_graph_excludes_banned_crates() {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let out = std::process::Command::new(&cargo)
+        .args([
+            "tree",
+            "-p",
+            "webfold-exad",
+            "-e",
+            "normal,build,dev",
+            "--prefix",
+            "none",
+            "--color",
+            "never",
+        ])
+        .current_dir(crate_dir())
+        .output()
+        .unwrap_or_else(|e| panic!("guard could not run {cargo:?} tree: {e}"));
+    assert!(
+        out.status.success(),
+        "guard could not resolve the dependency graph (failing closed): {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8_lossy(&out.stdout);
+    let hits: Vec<&str> = text
+        .lines()
+        .filter(|l| {
+            let name = l.split_whitespace().next().unwrap_or("");
+            BANNED_CRATES.contains(&name)
+        })
+        .collect();
+    assert!(
+        hits.is_empty(),
+        "webfold-exad/AGENTS.md §2 bans {BANNED_CRATES:?}; the resolved dependency \
+         graph contains {hits:?}"
     );
 }
 
