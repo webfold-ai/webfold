@@ -1,23 +1,7 @@
-    Updating crates.io index
-    Updating git repository `https://github.com/Ptyktos/calamine-apeiron.git`
-    Updating git repository `https://github.com/Ptyktos/hashtrinity`
-    Updating git repository `https://github.com/Ptyktos/ruler`
-    Updating git repository `https://github.com/Ptyktos/superdocuments`
-    Updating git repository `https://github.com/Ptyktos/transcode`
-    Updating git repository `https://github.com/Ptyktos/transport`
-    Updating git repository `https://github.com/Ptyktos/apeiron`
-    Updating git repository `https://github.com/Ptyktos/relayfold`
-     Locking 378 packages to latest compatible versions
-      Adding arrow-array v57.3.1 (available: v60.0.0)
-      Adding arrow-schema v57.3.1 (available: v60.0.0)
-      Adding generic-array v0.14.7 (available: v0.14.9)
-      Adding iceberg v0.9.1 (available: v0.10.1)
-      Adding iceberg-catalog-rest v0.9.1 (available: v0.10.1)
-      Adding parquet v57.3.1 (available: v60.0.0)
-      Adding sha2 v0.10.9 (available: v0.11.0)
-      Adding similar v2.7.0 (available: v3.2.0)
-      Adding tokio-tungstenite v0.24.0 (available: v0.30.0)
-      Adding zip v2.4.2 (available: v8.6.0)
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
 warning: unused import: `insert_with`
   --> src/headless.rs:12:27
    |
@@ -411,86 +395,45 @@ warning: function `fnv1a_bytes` is never used
    |    ^^^^^^^^^^^
 
 warning: `webfold` (lib) generated 52 warnings (run `cargo fix --lib -p webfold` to apply 25 suggestions)
-   Compiling webfold v0.1.0 (/home/ctown-admin/factory/g1-seed-boot)
-warning: unused imports: `Pod`, `Ragged`, and `Wire`
-  --> examples/seedbench.rs:67:25
-   |
-67 |     use super::{DocRec, Pod, Ragged, Wire};
-   |                         ^^^  ^^^^^^  ^^^^
-   |
-   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
-
-warning: unused import: `Read`
-  --> examples/seedbench.rs:69:19
-   |
-69 |     use std::io::{Read, Write};
-   |                   ^^^^
-
-warning: unused import: `std::time::Instant`
-  --> examples/seedbench.rs:70:9
-   |
-70 |     use std::time::Instant;
-   |         ^^^^^^^^^^^^^^^^^^
-
 warning: unused import: `super::DocRec`
-   --> examples/seedbench.rs:671:9
+   --> examples/seedbench.rs:888:9
     |
-671 |     use super::DocRec;
+888 |     use super::DocRec;
     |         ^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
 warning: unused import: `Read`
-  --> examples/seedbench.rs:32:35
+  --> examples/seedbench.rs:33:35
    |
-32 | use std::io::{BufRead, BufReader, Read, Write};
+33 | use std::io::{BufRead, BufReader, Read, Write};
    |                                   ^^^^
 
-warning: unused variable: `n_docs`
-   --> examples/seedbench.rs:528:13
-    |
-528 |         let n_docs = stream_warc(warc_path, &mut |rec| {
-    |             ^^^^^^ help: if this is intentional, prefix it with an underscore: `_n_docs`
-    |
-    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
-
 warning: field `payload_len` is never read
-   --> examples/seedbench.rs:358:5
+   --> examples/seedbench.rs:422:5
     |
-356 | struct WarcRecord {
+420 | struct WarcRecord {
     |        ---------- field in this struct
-357 |     warc_off: u64, // absolute offset in the .warc.gz stream (for cross-reference)
-358 |     payload_len: u32,
+421 |     warc_off: u64, // absolute offset in the .warc.gz stream (for cross-reference)
+422 |     payload_len: u32,
     |     ^^^^^^^^^^^
     |
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
-warning: fields `secs`, `n_terms`, and `total_postings` are never read
-   --> examples/seedbench.rs:688:5
-    |
-685 | struct SeedIndex {
-    |        --------- fields in this struct
-...
-688 |     secs: seed::LeSections<'static>,
-    |     ^^^^
-...
-691 |     n_terms: u64,
-    |     ^^^^^^^
-692 |     total_postings: u64,
-    |     ^^^^^^^^^^^^^^
-
 warning: method `doc_text` is never used
-   --> examples/seedbench.rs:831:8
-    |
-708 | impl SeedIndex {
-    | -------------- method in this implementation
+    --> examples/seedbench.rs:1305:8
+     |
+ 934 | impl SeedIndex {
+     | -------------- method in this implementation
 ...
-831 |     fn doc_text(&self, doc_id: u32) -> &[u8] {
-    |        ^^^^^^^^
+1305 |     fn doc_text(&self, doc_id: u32) -> &[u8] {
+     |        ^^^^^^^^
 
 warning: function `read_u32_le` is never used
-  --> examples/seedbench.rs:95:12
-   |
-95 |     pub fn read_u32_le(b: &[u8]) -> u32 {
-   |            ^^^^^^^^^^^
+   --> examples/seedbench.rs:120:12
+    |
+120 |     pub fn read_u32_le(b: &[u8]) -> u32 {
+    |            ^^^^^^^^^^^
 
-warning: `webfold` (example "seedbench") generated 10 warnings (run `cargo fix --example "seedbench" -p webfold` to apply 5 suggestions)
-    Finished `release` profile [optimized] target(s) in 16.41s
+warning: `webfold` (example "seedbench") generated 5 warnings (run `cargo fix --example "seedbench" -p webfold` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 4.46s

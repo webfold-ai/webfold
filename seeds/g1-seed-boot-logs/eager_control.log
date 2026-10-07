@@ -1,2 +1,2 @@
-[seed-open] mmap+open in 0.009 ms (20483 docs, 1628931 terms, 6519778 postings)
-{"phase":"eager","seconds":3.212,"rss_mb":827,"note":"fully materializing the seed into a BTreeMap + pre-baking BM25 scores (the work the zero-copy path defers) shows the 10x criterion can fail when the seed is decoded up front"}
+[seed-open] mmap+open in 0.010 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+{"phase":"eager","seconds":3.100,"rss_mb":827,"note":"fully materializing the seed into a BTreeMap + pre-baking BM25 scores (the work the zero-copy path defers) shows the 10x criterion can fail when the seed is decoded up front"}

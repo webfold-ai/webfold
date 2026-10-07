@@ -1,3 +1,5 @@
-[rebuild] parsed 22063 WARC records, indexed 20483 docs in 28.74s
-[build] seed written: 288.52804 MB in 1.59s (20483 docs, 1628931 terms, 6519778 postings)
-{"phase":"build_seed","seconds":30.939,"rss_mb_before":2,"rss_mb_after":598,"seed_bytes":288528040,"seed_mb":288.53,"n_docs":20483,"n_terms":1628931,"total_postings":6519778,"avgdl":1281.489}
+[rebuild] parsed 22063 WARC records, indexed 20483 docs in 28.59s
+[build] seed written: 288.52812 MB in 1.86s (20483 docs, 1628931 terms, 6519778 postings)
+[seed-open] mmap+open in 0.028 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[build] D1 cross-path OK: seed.n_docs=20483 seed.n_terms=1628931 seed.total_postings=6519778 == rebuild
+{"phase":"build_seed","seconds":31.046,"rss_mb_before":2,"rss_mb_after":598,"seed_bytes":288528120,"seed_mb":288.53,"n_docs":20483,"n_terms":1628931,"total_postings":6519778,"avgdl":1281.489}
