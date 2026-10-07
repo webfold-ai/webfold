@@ -1,7 +1,7 @@
 # webfold W4 — WARC capture + index + MCP surface
 
-Worktree: `w4-webfold-warc-capture`, branch `feat/osint-ghosttrack-port`.
-Commits (this worktree only, nothing pushed):
+Origin: developed in the `w4-webfold-warc-capture` worktree; carved onto current `main` as the commits in this PR.
+The SHAs below are the original development commits, not the carved ones:
 
 | commit | contents |
 |---|---|
