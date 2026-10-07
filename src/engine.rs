@@ -603,6 +603,16 @@ impl Engine {
     /// covers the point or the element is not an anchor. Used by `Input.dispatchMouseEvent`
     /// (mousePressed+mouseReleased on `button=0`) to translate the CDP mouse-event stream
     /// into webfold's native link-navigation path.
+    ///
+    /// Per-click cost: this re-runs the full layout pass on the current document every time
+    /// it is called. `layout_page_with_geometry` is O(N) over the DOM and allocates a fresh
+    /// `Vec<ElementRect>` per call. Mouse events arrive as pairs (pressed + released), so a
+    /// single `page.mouse.click()` costs two full layouts. This is acceptable for the
+    /// ComputeSDK throughput loop (a 10-action sequence is < 10 clicks on a small fixture)
+    /// and intentional — webfold has no incremental layout and the document is a single
+    /// arena; re-laying-out the page is cheaper than tracking dirty subtrees through the
+    /// DOM/syscall hot path. If a higher-volume driver is ever added, swap the call site
+    /// for a cached `(document_id, rects)` pair stored on the page after the first layout.
     pub fn hit_test_anchor_href(
         &self,
         page_id: u64,
@@ -620,19 +630,14 @@ impl Engine {
             })
             .collect();
         hits.sort_by_key(|r| r.w * r.h);
-        let mut first_anchor_href: Option<String> = None;
         for r in &hits {
-            let href = walk_to_anchor_href(doc, r.el_idx);
-            if let Some(h) = href.clone() {
-                if first_anchor_href.is_none() {
-                    first_anchor_href = Some(h.clone());
-                }
-                // The hit-test target: walk from the smallest hit upward through its ancestors.
+            // The hit-test target: walk from the smallest hit upward through its ancestors.
+            if let Some(h) = walk_to_anchor_href(doc, r.el_idx) {
                 return Some(h);
             }
         }
         // No hit returned an `<a>` href; the click landed on a non-link element.
-        first_anchor_href
+        None
     }
 
     /// Set a page's HTML document in-memory (useful for testing or local extraction).
@@ -647,6 +652,18 @@ impl Engine {
         let doc = build_dom_tree(html, url);
         page.document = Some(doc);
         page_push_history(page, url);
+        Ok(())
+    }
+
+    /// Update a page's URL without rebuilding the document or pushing history. Used by
+    /// the CDP `Page.navigate` handler to short-circuit local-only schemes
+    /// (`about:blank`, the empty string) that the transport client rejects with
+    /// "URL: no host". Does NOT touch history — the page is already at that URL
+    /// (Chromium never adds an entry for a same-URL `about:blank` reload either).
+    pub fn set_page_url(&mut self, page_id: u64, url: &str) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        page.url = url.to_string();
+        page.origin = crate::syscall::url_to_origin(url);
         Ok(())
     }
 

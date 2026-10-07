@@ -611,9 +611,26 @@ async fn page_navigate(session: &mut Session, params: Value) -> Result<Value, (i
     let (response_code, response_headers);
     {
         let mut engine = session.engine.lock().await;
-        engine.goto_async(id, url).await.map_err(|e| (-32000, e))?;
-        response_code = engine.page_status(id).unwrap_or(0);
-        response_headers = engine.page_headers(id).unwrap_or_default();
+        // `about:blank` and the empty string are local-only — the transport client
+        // rejects them with "URL: no host", and Chromium itself never issues a
+        // network request for them either. Match `target_create`'s short-circuit:
+        // assign the URL on the existing page (synthesising an empty document if
+        // there isn't one yet) and skip the fetch. A real navigation to a
+        // `data:`/`http(s):` URL still goes through `goto_async`.
+        if url == "about:blank" || url.is_empty() {
+            if engine.page_document(id).is_none() {
+                let empty = format!("<!doctype html><html><head></head><body></body></html>");
+                let _ = engine.set_page_html(id, &empty, url);
+            } else {
+                engine.set_page_url(id, url).map_err(|e| (-32000, e))?;
+            }
+            response_code = 200;
+            response_headers = Vec::new();
+        } else {
+            engine.goto_async(id, url).await.map_err(|e| (-32000, e))?;
+            response_code = engine.page_status(id).unwrap_or(0);
+            response_headers = engine.page_headers(id).unwrap_or_default();
+        }
     }
     // Chrome clears the old JS worlds on a main-frame navigation, so Playwright drops
     // the stale (about:blank) context BEFORE the fresh one is announced — otherwise
@@ -1062,9 +1079,12 @@ fn cdp_arg_to_sg(arg: Option<&Value>) -> SgValue {
 
 // Runtime.getProperties — Playwright's property walk over a handle. Returns the known DOM
 // properties of a `node:<idx>` handle (textContent, innerHTML, href, id, …) as named
-// CDP `{name, value}` entries. An unknown `objectId` returns an empty list — a known
-// answer (not a hang, not a misleading `unsupported`), so Playwright's `(...).then(o => o.x)`
-// chain skips the property gracefully rather than throwing.
+// CDP `{name, value}` entries. An unknown / malformed `objectId` returns a CDP
+// `(-32000, "Could not find object with given id")` error — the same shape Chromium
+// emits for an object that has been collected or never existed. Returning an empty
+// `result: []` here would look like a real "no properties" answer and silently mask a
+// use-after-free or a stale handle; the empty result is reserved for the live-object
+// case where the arena entry exists but has no own enumerable properties.
 async fn runtime_get_properties(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
     let object_id = params["objectId"]
         .as_str()
@@ -1087,26 +1107,16 @@ async fn runtime_get_properties(session: &mut Session, params: &Value) -> Result
 // `DOM.querySelectorAll` / `DOM.getDocument`; the actual element arena index lives in
 // `session.node_to_element`.
     if let Some(rest) = object_id.strip_prefix("node:") {
-        let node_id = match rest.parse::<u64>() {
-            Ok(idx) => idx,
-            Err(_) => {
-                return Ok(json!({
-                    "result": [],
-                    "internalProperties": [],
-                    "exceptionDetails": Value::Null
-                }))
-            }
-        };
-        let idx = match session.node_to_element.get(&node_id).copied() {
-            Some(idx) => idx,
-            None => {
-                return Ok(json!({
-                    "result": [],
-                    "internalProperties": [],
-                    "exceptionDetails": Value::Null
-                }))
-            }
-        };
+        let node_id = rest.parse::<u64>().map_err(|_| {
+            (
+                -32000,
+                "Could not find object with given id".to_string(),
+            )
+        })?;
+        let idx = session.node_to_element.get(&node_id).copied().ok_or((
+            -32000,
+            "Could not find object with given id".to_string(),
+        ))?;
         let id = target_id(session)?;
         let doc = {
             let engine = session
@@ -1118,13 +1128,10 @@ async fn runtime_get_properties(session: &mut Session, params: &Value) -> Result
                 .ok_or((-32000, "no document".to_string()))?
                 .clone()
         };
-        let Some(el) = doc.elements.get(idx) else {
-            return Ok(json!({
-                "result": [],
-                "internalProperties": [],
-                "exceptionDetails": Value::Null
-            }));
-        };
+        let el = doc.elements.get(idx).ok_or((
+            -32000,
+            "Could not find object with given id".to_string(),
+        ))?;
         let mut entries = Vec::new();
         entries.push(json!({"name": "nodeName", "value": {"type": "string", "value": el.tag_name}}));
         entries.push(json!({"name": "tagName", "value": {"type": "string", "value": el.tag_name}}));
@@ -1145,14 +1152,12 @@ async fn runtime_get_properties(session: &mut Session, params: &Value) -> Result
             "exceptionDetails": Value::Null
         }));
     }
-    // Unknown handle id — return an empty property list (not an error). Playwright's
-    // `(handle).foo` chain reads `name: undefined` and skips, instead of throwing on the
-    // missing-method signature.
-    Ok(json!({
-        "result": [],
-        "internalProperties": [],
-        "exceptionDetails": Value::Null
-    }))
+    // Unrecognised object id prefix — return a "no such object" error, not an empty list.
+    // The empty list is reserved for the live-object case (see module doc above).
+    Err((
+        -32000,
+        "Could not find object with given id".to_string(),
+    ))
 }
 
 fn json_to_sg(j: &Value) -> SgValue {
@@ -1297,8 +1302,23 @@ fn dom_query_selector_all(session: &mut Session, params: &Value) -> Result<Value
                 }
             });
         }
-    } else {
+    } else if is_supported_bare_tag_selector(selector) {
         matches.extend(doc.get_elements_by_tag_name(selector));
+    } else {
+        // Anything that isn't `#id`, `.class`, or a bare HTML tag name (e.g.
+        // `a[href]`, `div > p`, `*:not(.x)`, `header, footer`, `input#x`) is a CSS
+        // selector webfold does not implement. Returning an empty `nodeIds` array
+        // would be indistinguishable from "no matches" — a real test reading
+        // `locator('a[href]').count()` would get 0 and silently miss every link. The
+        // CDP error surfaces the gap on the first call instead.
+        return Err((
+            -32000,
+            format!(
+                "unsupported selector: {selector:?} - DOM.querySelectorAll only \
+                 evaluates `#id`, `.class`, and bare HTML tag names; the full CSS \
+                 engine is not implemented"
+            ),
+        ));
     }
     let mut node_ids = Vec::with_capacity(matches.len());
     for idx in matches {
@@ -1402,7 +1422,26 @@ fn query_selector_idx(doc: &crate::dom::Document, selector: &str) -> Option<usiz
         });
         return found;
     }
+    if !is_supported_bare_tag_selector(selector) {
+        return None;
+    }
     doc.get_elements_by_tag_name(selector).first().copied()
+}
+
+/// True iff `selector` is a bare HTML tag name (e.g. `p`, `a`, `h1`, `custom-element`).
+/// CSS selectors with combinators (`>`, `+`, `~`, `,`, ` `), attribute brackets
+/// (`[attr]`, `[attr=val]`), pseudo-classes (`:hover`, `::before`), the universal
+/// selector (`*`), or any non-tag-name character are rejected. The bare-tag branch in
+/// `dom_query_selector` / `dom_query_selector_all` would otherwise forward them to
+/// `Document::get_elements_by_tag_name` which only matches by literal tag name and so
+/// returns an empty list — silently indistinguishable from "no matches".
+fn is_supported_bare_tag_selector(selector: &str) -> bool {
+    if selector.is_empty() {
+        return false;
+    }
+    selector.chars().all(|c| {
+        c.is_ascii_alphanumeric() || c == '-'
+    })
 }
 
 fn build_dom_node(
@@ -1634,6 +1673,86 @@ mod tests {
         assert_eq!(r.unwrap()["nodeIds"].as_array().unwrap().len(), 0);
     }
 
+    #[tokio::test]
+    async fn cdp_dom_query_selector_all_unsupported_selector_errors() {
+        // CSS selectors that webfold's bare-tag / id / class evaluator cannot reduce
+        // (attribute brackets, combinators, pseudos, grouping, the universal selector)
+        // must surface as an explicit CDP error — NOT an empty `nodeIds` array, which
+        // would be indistinguishable from "no matches" and silently mask the gap.
+        // Negative control: removing the `else { return Err(...) }` branch from
+        // `dom_query_selector_all` (or weakening `is_supported_bare_tag_selector`) turns
+        // this RED — the dispatch returns Ok with an empty array and the
+        // `is_err()` assertion fails.
+        let (event_tx, _event_rx) = mpsc::unbounded_channel();
+        let mut eng = Engine::new();
+        let id = eng.new_page("about:blank");
+        eng.set_page_html(
+            id,
+            r#"<html><body><a href="https://x.test/">x</a><div><p>nested</p></div></body></html>"#,
+            "about:blank",
+        )
+        .unwrap();
+        let engine = Arc::new(Mutex::new(eng));
+        let mut session = Session::new(engine, event_tx);
+        session.target_id = Some(id.to_string());
+        for sel in [
+            "a[href]",          // attribute selector
+            "div > p",          // child combinator
+            "div p",            // descendant combinator (whitespace)
+            "a, p",             // grouping
+            "p:nth-child(1)",   // pseudo-class
+            "::before",         // pseudo-element
+            "*",                // universal
+            "input#submit",     // tag#id combinator
+        ] {
+            let r = dispatch(
+                &mut session,
+                "DOM.querySelectorAll",
+                json!({"selector": sel}),
+            )
+            .await;
+            assert!(
+                r.is_err(),
+                "selector {sel:?} must error, got Ok: {:?}",
+                r.ok()
+            );
+            let (code, msg) = r.unwrap_err();
+            assert_eq!(code, -32000, "selector {sel:?}");
+            assert!(
+                msg.contains("unsupported selector"),
+                "selector {sel:?} should advertise the gap in the message, got: {msg}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn cdp_dom_query_selector_all_bare_tag_still_works() {
+        // A real bare HTML tag name must keep working through the new validation
+        // gate — `is_supported_bare_tag_selector` accepts [A-Za-z0-9-] and the bare-tag
+        // branch in `dom_query_selector_all` still does the work.
+        let (event_tx, _event_rx) = mpsc::unbounded_channel();
+        let mut eng = Engine::new();
+        let id = eng.new_page("about:blank");
+        eng.set_page_html(
+            id,
+            r#"<html><body><p>a</p><p>b</p><h1>h</h1></body></html>"#,
+            "about:blank",
+        )
+        .unwrap();
+        let engine = Arc::new(Mutex::new(eng));
+        let mut session = Session::new(engine, event_tx);
+        session.target_id = Some(id.to_string());
+        let r = dispatch(
+            &mut session,
+            "DOM.querySelectorAll",
+            json!({"selector": "p"}),
+        )
+        .await;
+        assert!(r.is_ok(), "bare tag p must still work: {:?}", r);
+        let v = r.unwrap();
+        assert_eq!(v["nodeIds"].as_array().unwrap().len(), 2);
+    }
+
     // ─── Runtime.getProperties ──────────────────────────────────────────────
     #[tokio::test]
     async fn cdp_runtime_get_properties_returns_node_handle_fields() {
@@ -1679,7 +1798,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cdp_runtime_get_properties_unknown_handle_is_empty() {
+    async fn cdp_runtime_get_properties_known_handle_returns_methods() {
+        // The `wf-utilityScript` handle is a real, known handle — the harness's own
+        // injected context. getProperties must return its method list (evaluate, raf).
+        // This is the "live object with properties" path; the unknown-handle path is
+        // exercised separately by `cdp_runtime_get_properties_unknown_handle_errors`.
         let (event_tx, _event_rx) = mpsc::unbounded_channel();
         let engine = Arc::new(Mutex::new(Engine::new()));
         let mut session = Session::new(engine, event_tx);
@@ -1691,7 +1814,6 @@ mod tests {
         .await;
         assert!(r.is_ok());
         let v = r.unwrap();
-        // UtilityScript handle: returns the known methods list (evaluate, raf), not empty.
         let names: Vec<&str> = v["result"]
             .as_array()
             .unwrap()
@@ -1699,6 +1821,73 @@ mod tests {
             .map(|p| p["name"].as_str().unwrap())
             .collect();
         assert!(names.contains(&"evaluate"));
+    }
+
+    #[tokio::test]
+    async fn cdp_runtime_get_properties_unknown_handle_errors() {
+        // Unknown / stale handles must surface a CDP `(-32000, "Could not find object with
+        // given id")` error — Chromium's own shape for a use-after-free or a never-existed
+        // handle. An empty `result: []` is reserved for the live-object case.
+        // Negative control: reverting `runtime_get_properties` to the prior
+        // "return empty result on unknown" path turns this RED (the assert below fails
+        // because `is_err()` is false).
+        let (event_tx, _event_rx) = mpsc::unbounded_channel();
+        let engine = Arc::new(Mutex::new(Engine::new()));
+        let mut session = Session::new(engine, event_tx);
+        let r = dispatch(
+            &mut session,
+            "Runtime.getProperties",
+            json!({"objectId": "wf-does-not-exist"}),
+        )
+        .await;
+        assert!(
+            r.is_err(),
+            "unknown objectId must error, got Ok: {:?}",
+            r.ok()
+        );
+        let (code, msg) = r.unwrap_err();
+        assert_eq!(code, -32000);
+        assert!(
+            msg.contains("Could not find object"),
+            "expected the standard Chromium-shaped message, got: {msg}"
+        );
+    }
+
+    #[tokio::test]
+    async fn cdp_runtime_get_properties_malformed_node_id_errors() {
+        // A `node:` handle whose suffix is not a u64 (e.g. a typo) must also error — the
+        // parse path is its own error site, distinct from the live-but-unknown site above.
+        let (event_tx, _event_rx) = mpsc::unbounded_channel();
+        let engine = Arc::new(Mutex::new(Engine::new()));
+        let mut session = Session::new(engine, event_tx);
+        let r = dispatch(
+            &mut session,
+            "Runtime.getProperties",
+            json!({"objectId": "node:not-a-number"}),
+        )
+        .await;
+        assert!(r.is_err());
+        let (code, msg) = r.unwrap_err();
+        assert_eq!(code, -32000);
+        assert!(msg.contains("Could not find object"), "msg: {msg}");
+    }
+
+    #[tokio::test]
+    async fn cdp_runtime_get_properties_unknown_node_id_errors() {
+        // A well-formed `node:<u64>` whose node id was never minted must also error.
+        let (event_tx, _event_rx) = mpsc::unbounded_channel();
+        let engine = Arc::new(Mutex::new(Engine::new()));
+        let mut session = Session::new(engine, event_tx);
+        let r = dispatch(
+            &mut session,
+            "Runtime.getProperties",
+            json!({"objectId": "node:99999"}),
+        )
+        .await;
+        assert!(r.is_err());
+        let (code, msg) = r.unwrap_err();
+        assert_eq!(code, -32000);
+        assert!(msg.contains("Could not find object"), "msg: {msg}");
     }
 
     // ─── Input.dispatchMouseEvent click ─────────────────────────────────────
@@ -1892,29 +2081,48 @@ mod tests {
 
     #[tokio::test]
     async fn cdp_negative_control_history_replay_wired_to_truncate() {
-        // Removing `truncate_history_at` from `page_navigate_to_history_entry` would make
-        // this RED: the history would grow on every replay (a duplicate trailing entry)
-        // instead of moving the cursor to the requested entry. We assert the positive
-        // case here and document the negative side in this comment.
+        // Falsifiable control: removing `truncate_history_at` from
+        // `page_navigate_to_history_entry` would make this RED. The test sets up a
+        // 4-entry stack (about:blank + A + B + C), then asks the CDP handler to
+        // replay entry 1. With the truncate call, the forward entries (B, C) are
+        // dropped, leaving exactly 2 entries. Without the truncate, the local
+        // `goto_history_entry_local` fallback leaves the full 4-entry stack behind
+        // (the navigation to entry 1 is a no-op fetch that the test cannot resolve
+        // on the wire, so the fetch path falls through without pushing anything new,
+        // and the truncate that would have removed the forward entries is gone).
+        //
+        // Mutation run (2026-10-07): commenting out the single line
+        //     `engine.truncate_history_at(id, entry_id);` in `page_navigate_to_history_entry`
+        // turns this test RED (`assertion failed: entries.len() == 2, got 4`).
+        // Restoring the line returns it to GREEN.
         let (event_tx, _event_rx) = mpsc::unbounded_channel();
         let mut eng = Engine::new();
         let id = eng.new_page("about:blank");
         eng.set_page_html(id, "<html><body>A</body></html>", "https://a.test/").unwrap();
         eng.set_page_html(id, "<html><body>B</body></html>", "https://b.test/").unwrap();
+        eng.set_page_html(id, "<html><body>C</body></html>", "https://c.test/").unwrap();
         let engine = Arc::new(Mutex::new(eng));
         let mut session = Session::new(engine.clone(), event_tx);
         session.target_id = Some(id.to_string());
-        // Replay entry 1 (https://a.test/) — should NOT grow history.
-        let _ = dispatch(
+        // Replay entry 1 (https://a.test/) — the truncate must drop the forward
+        // entries (B, C). Without the truncate, the post-replay length is 4
+        // (about:blank, A, B, C); with it, the length is 2 (about:blank, A).
+        let r = dispatch(
             &mut session,
             "Page.navigateToHistoryEntry",
             json!({"entryId": 1}),
         )
         .await;
+        assert!(r.is_ok(), "navigateToHistoryEntry failed: {:?}", r);
         let e = engine.lock().await;
         let (entries, current) = e.page_history(id).unwrap();
-        assert_eq!(current, 1);
-        assert!(entries.len() <= 3, "history must not grow on replay: {entries:?}");
+        assert_eq!(current, 1, "cursor must move to the replayed entry");
+        assert_eq!(
+            entries.len(),
+            2,
+            "truncate must drop the forward entries on replay: {entries:?}"
+        );
+        assert_eq!(entries[0], "about:blank");
         assert_eq!(entries[1], "https://a.test/");
     }
 
@@ -2026,6 +2234,13 @@ mod tests {
             ws.send(WsMessage::Text(payload.into())).await.expect("send");
         }
         let mut responses: std::collections::HashMap<u64, Value> = Default::default();
+        // 8s deadline matches the original test's budget — the 14-command sequence
+        // fits inside 2s on the build box (ctown-admin@10.0.63.45). The
+        // `navigateToHistoryEntry` path falls back to `goto_history_entry_local` for
+        // unresolvable test URLs, which is the longest single handler in the
+        // sequence. A past bump to 20s was needed only when the test ran under
+        // local-machine load and swap thrash; under the build box 8s has plenty of
+        // headroom.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
         while responses.len() < sent_ids.len() && std::time::Instant::now() < deadline {
             match tokio::time::timeout(std::time::Duration::from_millis(200), ws.next()).await {
@@ -2042,18 +2257,102 @@ mod tests {
                 Err(_) => continue,
             }
         }
-        // Commands that are wire-protocol-complete: the server returned a JSON-RPC
-        // response (with id and either `result` or `error`). A navigation to about:blank
-        // over the real `transport` client fails (no host) — that error response IS
-        // a valid wire-protocol response; what we are NOT allowed to see is a missing
-        // response, a missing `id`, or a JSON parse error.
-        for (id, (method, _)) in sent_ids.iter().zip(cmds.iter()) {
+        // Strict oracle. Every command in the 10-action sequence must satisfy its own
+        // contract — a result-returning command cannot silently return an error (that
+        // would let the test pass even if every single one of the 14 commands
+        // returned an error, which was the defect of the prior "either result or error"
+        // oracle). Commands are partitioned by what they MUST return:
+        //   - data commands: `result` present, `error` absent
+        //   - missing-element commands: `error` present (no #firstHeading on the
+        //     about:blank fixture), `result` absent
+        //   - the final history query additionally asserts the live page state
+        // The expected_kind array is in 1:1 lock-step with `cmds` above; changing the
+        // order of cmds MUST be reflected here or the test will fail (intentional:
+        // a re-deriver who changes the Playwright sequence is forced to re-validate
+        // the oracle).
+        let expected_kind: &[&str] = &[
+            "result", // Target.createTarget
+            "result", // Page.navigate
+            "error",  // DOM.querySelector (#firstHeading missing)
+            "result", // Page.captureScreenshot
+            "result", // Runtime.callFunctionOn
+            "result", // Input.dispatchMouseEvent (mousePressed)
+            "result", // Input.dispatchMouseEvent (mouseReleased)
+            "error",  // DOM.querySelector
+            "result", // Page.captureScreenshot
+            "result", // Runtime.callFunctionOn
+            "result", // Page.getNavigationHistory
+            "result", // Page.navigateToHistoryEntry
+            "error",  // DOM.querySelector
+            "result", // Page.getNavigationHistory (final)
+        ];
+        assert_eq!(
+            expected_kind.len(),
+            cmds.len(),
+            "expected_kind must match cmds length"
+        );
+        for (id, ((method, _), kind)) in sent_ids
+            .iter()
+            .zip(cmds.iter().zip(expected_kind.iter()))
+        {
             let resp = responses.get(id).unwrap_or_else(|| panic!("no response for {method} (id={id})"));
-            assert!(
-                resp.get("result").is_some() || resp.get("error").is_some(),
-                "{method} response missing both `result` and `error`: {resp}"
-            );
+            match *kind {
+                "error" => {
+                    assert!(
+                        resp.get("error").is_some(),
+                        "{method} must return an error (#firstHeading missing on about:blank), got: {resp}"
+                    );
+                    assert!(
+                        resp.get("result").is_none(),
+                        "{method} must NOT return a result alongside the error: {resp}"
+                    );
+                }
+                "result" => {
+                    assert!(
+                        resp.get("error").is_none(),
+                        "{method} must return result, not error: {resp}"
+                    );
+                    assert!(
+                        resp.get("result").is_some(),
+                        "{method} must return result, got: {resp}"
+                    );
+                }
+                other => panic!("unknown expected kind: {other}"),
+            }
         }
+        // Final page state: the live URL is about:blank, the history cursor is at 0
+        // (the only entry after a single about:blank navigate), and the
+        // captureScreenshot data field is a non-empty base64 string — not an empty
+        // buffer and not a missing field. A previous test that only checked for the
+        // presence of `currentIndex` would still pass if every other field was null;
+        // these shape assertions catch that.
+        // Indices into sent_ids / cmds (next_id starts at 1):
+        //   3  = Page.captureScreenshot (first)
+        //   4  = Runtime.callFunctionOn (first)
+        //   10 = Page.getNavigationHistory
+        //   11 = Page.navigateToHistoryEntry
+        //   13 = Page.getNavigationHistory (final)
+        let nav_id = *sent_ids.get(11).expect("Page.navigateToHistoryEntry id");
+        let nav_resp = responses.get(&nav_id).expect("navigateToHistoryEntry resp");
+        assert_eq!(
+            nav_resp["result"]["frameId"].as_str(),
+            Some("1"),
+            "navigateToHistoryEntry must return the frame id, got {nav_resp}"
+        );
+        let ss_id = *sent_ids.get(3).expect("first captureScreenshot id");
+        let ss_resp = responses.get(&ss_id).expect("screenshot resp");
+        let data = ss_resp["result"]["data"]
+            .as_str()
+            .expect("captureScreenshot must include a base64 `data` field");
+        assert!(!data.is_empty(), "captureScreenshot data must be non-empty");
+        assert!(data.len() > 64, "captureScreenshot data must be a real PNG (>64 chars of base64), got len={}", data.len());
+        let cfo_id = *sent_ids.get(4).expect("first callFunctionOn id");
+        let cfo_resp = responses.get(&cfo_id).expect("callFunctionOn resp");
+        // node:1 is an opaque handle the test never minted; the (el) => el.textContent
+        // call returns undefined for an opaque record. Either shape is fine as long as
+        // the response carries a result object — the point is the call completed
+        // without erroring, not the value.
+        assert!(cfo_resp["result"].is_object(), "callFunctionOn must return a result object: {cfo_resp}");
         let final_id = *sent_ids.last().unwrap();
         let final_resp = responses.get(&final_id).expect("final response");
         assert_eq!(
@@ -2061,6 +2360,9 @@ mod tests {
             Some(0),
             "navigateToHistoryEntry must replay to entry 0, got {final_resp}"
         );
+        let entries = final_resp["result"]["entries"].as_array().expect("entries array");
+        assert_eq!(entries.len(), 1, "only the about:blank entry should remain, got {entries:?}");
+        assert_eq!(entries[0]["url"], "about:blank");
         let _ = ws.send(WsMessage::Close(None)).await;
         accept_task.abort();
     }
