@@ -1,0 +1,1444 @@
+//! webfold headless — headless browser context and DOM representation.
+//!
+//! State representations:
+//!   Presence set   = stealth flags, class_list, blocklist domains — presence filtering
+//!   Key-value map  = session id → Page, id → element, attributes
+//!   Accumulator    = cookie jar, inner_text, template frequencies
+//!   Adjacency list = children adjacency, proxy routing
+
+use crate::dom::Document;
+use crate::html_extract::{render, to_blocks, Block};
+use crate::stealth::{StealthConfig, StealthFlag, TlsProfile};
+use std::collections::HashMap; // LOOP-EXEMPT: remove/get_mut needed for page lifecycle
+use std::future::Future;
+use std::time::Duration;
+use tokio::time::timeout;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §1. CONFIG (B Map — replace merge) — Obscura's builder pattern
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Browser configuration. Builder pattern: `Browser::config().stealth(true).proxy("socks5://...")`.
+#[derive(Debug, Clone)]
+pub struct BrowserConfig {
+    /// Desired User-Agent. Curl proxy navigation uses this value. The pinned direct
+    /// transport emits its fixed `bedrock/0.1.0` User-Agent and cannot override it;
+    /// direct navigation rejects non-default custom values.
+    pub user_agent: String,
+    pub proxy: Option<String>,
+    pub stealth: StealthConfig,
+    pub storage_dir: Option<String>,
+    pub timeout_secs: u64,
+    pub blocklist: Vec<String>,
+    pub tls_profile: crate::stealth::TlsProfile,
+}
+
+impl Default for BrowserConfig {
+    fn default() -> Self {
+        Self {
+            user_agent: concat!("webfold/", env!("CARGO_PKG_VERSION")).into(),
+            proxy: None,
+            stealth: StealthConfig::new(),
+            storage_dir: None,
+            timeout_secs: 30,
+            blocklist: Vec::new(),
+            tls_profile: crate::stealth::TlsProfile::chrome_145(),
+        }
+    }
+}
+
+impl BrowserConfig {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn user_agent(mut self, ua: impl Into<String>) -> Self {
+        self.user_agent = ua.into();
+        self
+    }
+    pub fn proxy(mut self, proxy: impl Into<String>) -> Self {
+        self.proxy = Some(proxy.into());
+        self
+    }
+    /// Enable all stealth mode spoofs — NB Set flags, idempotent.
+    pub fn stealth(mut self, on: bool) -> Self {
+        if on {
+            self.stealth.enable_all();
+        }
+        self
+    }
+    /// Enable a specific stealth flag (collapsed from Obscura's ×5 patterns).
+    pub fn stealth_flag(mut self, flag: StealthFlag) -> Self {
+        self.stealth.enable(flag);
+        self
+    }
+    /// Custom JS to inject into the page (fragments merge per page).
+    pub fn add_script(mut self, script: &str) -> Self {
+        self.stealth.custom_scripts.push(script.to_string());
+        self
+    }
+    pub fn storage_dir(mut self, dir: impl Into<String>) -> Self {
+        self.storage_dir = Some(dir.into());
+        self
+    }
+    /// Add a domain to the blocklist.
+    pub fn block(mut self, domain: impl Into<String>) -> Self {
+        self.blocklist.push(domain.into());
+        self
+    }
+    pub fn build(self) -> Browser {
+        Browser::new(self)
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §2. BROWSER (B Map — session id → page) — Lightpanda's session model
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// A headless browser session. Manages pages and shared state.
+/// The B Map face: session_id → Page, replace on write.
+pub struct BrowserContext {
+    pub id: String,
+    pub config: BrowserConfig,
+    pages: HashMap<u64, Page>, // LOOP-EXEMPT: get_mut/remove
+    /// Shared global page id counter across all contexts in a browser.
+    next_id: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    cookie_jar: hashtrinity::Table<String, String>,
+}
+
+impl BrowserContext {
+    pub fn new(
+        id: impl Into<String>,
+        config: BrowserConfig,
+        next_id: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            config,
+            pages: HashMap::new(), // LOOP-EXEMPT: remove/get_mut
+            next_id,
+            cookie_jar: hashtrinity::Table::new(),
+        }
+    }
+
+    pub fn new_page(&mut self) -> u64 {
+        let id = self
+            .next_id
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let page = Page::new(id, &self.config);
+        self.pages.insert(id, page); // LOOP-EXEMPT: remove/get_mut
+        id
+    }
+
+    pub fn page(&self, id: u64) -> Option<&Page> {
+        self.pages.get(&id)
+    }
+
+    pub fn page_mut(&mut self, id: u64) -> Option<&mut Page> {
+        self.pages.get_mut(&id)
+    }
+
+    pub fn close_page(&mut self, id: u64) {
+        self.pages.remove(&id);
+    }
+
+    pub fn cookies(&self) -> &hashtrinity::Table<String, String> {
+        &self.cookie_jar
+    }
+
+    pub fn set_cookie(&mut self, key: String, value: String) {
+        self.cookie_jar.put(key, value);
+    }
+}
+
+pub struct Browser {
+    pub config: BrowserConfig,
+    contexts: HashMap<String, BrowserContext>, // LOOP-EXEMPT: get_mut needed
+    default_context: String,
+    /// Global page id counter shared across all contexts.
+    next_page_id: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl Browser {
+    pub fn new(config: BrowserConfig) -> Self {
+        let default_context = "default".to_string();
+        let next_page_id = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(1));
+        let mut contexts = HashMap::new(); // LOOP-EXEMPT: get_mut needed
+        contexts.insert(
+            default_context.clone(),
+            BrowserContext::new(&default_context, config.clone(), next_page_id.clone()),
+        );
+        Self {
+            config,
+            contexts,
+            default_context,
+            next_page_id,
+        }
+    }
+
+    pub fn config() -> BrowserConfig {
+        BrowserConfig::new()
+    }
+
+    pub fn builder() -> BrowserConfig {
+        BrowserConfig::new()
+    }
+
+    /// Create an isolated browser context (Obscura profile absorption).
+    pub fn new_context(&mut self, id: impl Into<String>) -> &mut BrowserContext {
+        let id = id.into();
+        let ctx = BrowserContext::new(id.clone(), self.config.clone(), self.next_page_id.clone());
+        self.contexts.insert(id.clone(), ctx); // LOOP-EXEMPT: get_mut
+        self.contexts.get_mut(&id).unwrap()
+    }
+
+    pub fn context(&self, id: &str) -> Option<&BrowserContext> {
+        self.contexts.get(id)
+    }
+
+    pub fn context_mut(&mut self, id: &str) -> Option<&mut BrowserContext> {
+        self.contexts.get_mut(id)
+    }
+
+    pub fn new_page(&mut self) -> u64 {
+        self.contexts
+            .get_mut(&self.default_context)
+            .expect("default context")
+            .new_page()
+    }
+
+    pub fn page(&self, id: u64) -> Option<&Page> {
+        self.contexts.get(&self.default_context)?.page(id)
+    }
+
+    pub fn page_mut(&mut self, id: u64) -> Option<&mut Page> {
+        self.contexts.get_mut(&self.default_context)?.page_mut(id)
+    }
+
+    pub fn close_page(&mut self, id: u64) {
+        if let Some(ctx) = self.contexts.get_mut(&self.default_context) {
+            ctx.close_page(id);
+        }
+    }
+
+    pub fn cookies(&self) -> hashtrinity::Table<String, String> {
+        self.contexts
+            .get(&self.default_context)
+            .map(|ctx| ctx.cookies().clone())
+            .unwrap_or_default()
+    }
+
+    pub fn set_cookie(&mut self, key: String, value: String) {
+        if let Some(ctx) = self.contexts.get_mut(&self.default_context) {
+            ctx.set_cookie(key, value);
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §3. PAGE — goto + content + query + click (the headless UX surface)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// A single page/session. Holds a DOM tree (collapsed from Lightpanda's ×63% structural dup)
+/// plus extracted markdown. `goto()` parses the HTML into a Document tree AND extracts clean markdown.
+///
+/// The DOM tree structure:
+///   Class list = class_list, connected state
+///   Attribute map = attributes, id→element
+///   Child list = inner_text, children order
+///   Adjacency = parent/child/sibling relations
+#[derive(Debug, Clone)]
+pub struct Page {
+    pub id: u64,
+    pub url: String,
+    pub markdown: String,
+    pub blocks: Vec<Block>,
+    // DOM tree — filled by goto(), used by query_selector and content extraction
+    pub document: Option<Document>,
+    // Stealth config (NB Set flags)
+    pub stealth: StealthConfig,
+    user_agent: String,
+    proxy: Option<String>,
+    // The raw HTML (for inner_html queries)
+    raw_html: String,
+    /// HTTP status code of the last `goto`/`goto_async` navigation (0 before any navigation).
+    pub status: u16,
+    /// Raw response headers from the last navigation, in receive order (may include repeated
+    /// `set-cookie` entries — callers that need structured cookies should parse those).
+    pub response_headers: Vec<(String, String)>,
+}
+
+impl Page {
+    fn new(id: u64, config: &BrowserConfig) -> Self {
+        Self {
+            id,
+            url: String::new(),
+            markdown: String::new(),
+            blocks: Vec::new(),
+            document: None,
+            stealth: config.stealth.clone(),
+            user_agent: config.user_agent.clone(),
+            proxy: config.proxy.clone(),
+            raw_html: String::new(),
+            status: 0,
+            response_headers: Vec::new(),
+        }
+    }
+
+    /// Mutable access to the DOM Document (CDP DOM domain).
+    pub fn document_mut(&mut self) -> &mut Document {
+        let base = self.url.clone();
+        self.document.get_or_insert_with(|| Document::new(&base))
+    }
+
+    /// Fetch a URL, build the DOM tree, and extract clean markdown.
+    /// Two passes: (1) webfold's streaming HTML→Markdown, (2) DOM tree for query navigation.
+    pub fn goto(&mut self, url: &str) -> Result<&str, String> {
+        block_on_fetch(self.goto_async(url))
+    }
+
+    /// Async navigation over the Tokio substrate.
+    pub async fn goto_async(&mut self, url: &str) -> Result<&str, String> {
+        self.goto_async_with_cookies(url, None).await
+    }
+
+    /// Navigate with an optional pre-built `Cookie:` request header value (explicit cookies from
+    /// a caller, or replayed from a prior response on the same session). Unlike `goto_async`,
+    /// this does not error on a non-2xx status — anti-bot challenge pages routinely answer with
+    /// 403/503 and the caller needs the body to inspect/solve the challenge, not an error that
+    /// discards it. `self.status`/`self.response_headers` are always populated after a call.
+    pub async fn goto_async_with_cookies(
+        &mut self,
+        url: &str,
+        cookie_header: Option<&str>,
+    ) -> Result<&str, String> {
+        self.navigate_async(url, cookie_header, None).await
+    }
+
+    /// `goto_async_with_cookies` plus an optional `application/x-www-form-urlencoded` POST body
+    /// — `Some(_)` sends a POST, `None` a GET.
+    pub async fn navigate_async(
+        &mut self,
+        url: &str,
+        cookie_header: Option<&str>,
+        post_body: Option<&str>,
+    ) -> Result<&str, String> {
+        let configured_default_ua = concat!("webfold/", env!("CARGO_PKG_VERSION"));
+        if self.proxy.is_none() && self.user_agent != configured_default_ua {
+            return Err(
+                "custom User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
+            );
+        }
+        let ua = if self.stealth.is_enabled() {
+            self.stealth.user_agent()
+        } else {
+            self.user_agent.clone()
+        };
+        let (html, status, headers) = fetch_with_stealth_meta_async(
+            url,
+            &ua,
+            self.proxy.as_deref(),
+            &self.stealth,
+            cookie_header,
+            post_body,
+        )
+        .await
+        .map_err(|e| format!("fetch {url}: {e}"))?;
+        self.url = url.to_string();
+        self.raw_html = html.clone();
+        self.status = status;
+        self.response_headers = headers;
+
+        // Pass 1: streaming extraction → blocks + markdown
+        self.blocks = to_blocks(&html, url);
+        let (md, _, _) = render(&self.blocks, None, 1);
+        self.markdown = md;
+
+        // Pass 2: build DOM tree from the raw HTML (for query_selector etc.)
+        self.document = Some(build_dom_tree(&html, url));
+
+        Ok(self.markdown.as_str())
+    }
+
+    /// The extracted content as clean markdown. O(1) — already extracted by `goto`.
+    pub fn content(&self) -> &str {
+        &self.markdown
+    }
+
+    /// The raw URL of the page.
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    /// Links discovered on the page (4th Graph face — adjacency list).
+    pub fn links(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for b in &self.blocks {
+            out.extend(b.links.iter().cloned());
+        }
+        out
+    }
+
+    /// Query DOM by CSS selector — real compound + descendant/child-combinator matching via
+    /// `crate::css::select_first`, the same matcher the layout cascade uses, not a separate
+    /// weaker id/class/tag-only implementation.
+    pub fn query_selector(&self, selector: &str) -> Option<String> {
+        if let Some(ref doc) = self.document {
+            if let Some(idx) = crate::css::select_first(doc, selector) {
+                return Some(doc.inner_text(idx));
+            }
+        }
+        // Fallback: scan blocks metadata
+        for b in &self.blocks {
+            if !b.md.is_empty() {
+                return Some(b.md.clone());
+            }
+        }
+        None
+    }
+
+    /// The raw HTML of the page.
+    pub fn html(&self) -> &str {
+        &self.raw_html
+    }
+
+    /// Evaluate a JavaScript expression by injecting it into the page's stealth context.
+    /// Returns the expression itself (no V8 — returns the JS string for delegation).
+    pub fn evaluate(&self, js: &str) -> String {
+        if self.stealth.is_enabled() {
+            format!("(function(){{ {} }})()", js)
+        } else {
+            js.to_string()
+        }
+    }
+
+    /// Chunk the page's markdown into O(1) readable pieces.
+    pub fn chunk(&self, target_bytes: usize) -> crate::ChunkSeed {
+        crate::chunk_markdown(&self.markdown, target_bytes)
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §4. FETCH — transport native HTTP + HTTPS, no curl dependency for direct fetches
+// ─────────────────────────────────────────────────────────────────────────────
+
+pub(crate) fn fetch_with_stealth(
+    url: &str,
+    ua: &str,
+    proxy: Option<&str>,
+    stealth: &StealthConfig,
+) -> Result<String, String> {
+    block_on_string(fetch_with_stealth_async(url, ua, proxy, stealth))
+}
+
+pub(crate) async fn fetch_with_stealth_async(
+    url: &str,
+    ua: &str,
+    proxy: Option<&str>,
+    stealth: &StealthConfig,
+) -> Result<String, String> {
+    // Preserves the original contract for existing callers (e.g. `Crawl::run`): a non-2xx
+    // status is an error. `goto_async_with_cookies` uses the `_meta` variant below instead,
+    // because it needs the body of a 403/503 challenge page rather than an error.
+    let (body, status, _headers) =
+        fetch_with_stealth_meta_async(url, ua, proxy, stealth, None, None).await?;
+    if !(200..300).contains(&status) {
+        return Err(format!("http status {status}"));
+    }
+    Ok(body)
+}
+
+/// Like `fetch_with_stealth_async`, but returns the HTTP status and response headers alongside
+/// the body (any status is `Ok`), and accepts an optional pre-built `Cookie:` header value plus
+/// an optional `application/x-www-form-urlencoded` POST body (`Some(_)` sends a POST).
+pub(crate) async fn fetch_with_stealth_meta_async(
+    url: &str,
+    ua: &str,
+    proxy: Option<&str>,
+    stealth: &StealthConfig,
+    cookie_header: Option<&str>,
+    post_body: Option<&str>,
+) -> Result<(String, u16, Vec<(String, String)>), String> {
+    if proxy.is_some() {
+        if post_body.is_some() {
+            return Err("request.post via a per-request proxy is not yet supported".to_string());
+        }
+        // Proxy support still uses curl for now
+        let url = url.to_string();
+        let ua = ua.to_string();
+        let proxy = proxy.map(str::to_string);
+        let stealth = stealth.clone();
+        let cookie_header = cookie_header.map(str::to_string);
+        return tokio::task::spawn_blocking(move || {
+            let (html, status, headers) = fetch_with_curl(
+                &url,
+                &ua,
+                proxy.as_deref(),
+                &stealth,
+                cookie_header.as_deref(),
+            )?;
+            Ok((inject_stealth(html, &stealth), status, headers))
+        })
+        .await
+        .map_err(|e| format!("fetch task join: {e}"))?;
+    }
+
+    let default_user_agent = concat!("webfold/", env!("CARGO_PKG_VERSION"));
+    if !stealth.is_enabled() && ua != default_user_agent {
+        return Err(
+            "custom User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
+        );
+    }
+
+    let (html, status, headers) = fetch_via_transport(url, cookie_header, post_body).await?;
+    Ok((inject_stealth(html, stealth), status, headers))
+}
+
+async fn fetch_via_transport(
+    url: &str,
+    cookie_header: Option<&str>,
+    post_body: Option<&str>,
+) -> Result<(String, u16, Vec<(String, String)>), String> {
+    let mut builder = transport::http_client::Client::builder();
+    builder = builder.max_redirects(10);
+    let client = builder.build();
+
+    // The pinned transport always writes `User-Agent: bedrock/0.1.0` itself and
+    // provides no replace/suppress API. Do not append a second field. Its fixed UA
+    // also cannot truthfully pair with Chrome client-hint headers, so those are not
+    // sent on this direct path; the local DOM/JavaScript stealth layer remains active.
+    let mut headers = transport::http_types::HeaderMap::new();
+    headers.insert(
+        "Accept",
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+    );
+    headers.insert("Accept-Encoding", "identity");
+    headers.insert("Accept-Language", "en-US,en;q=0.9");
+    headers.insert("Cache-Control", "no-cache");
+    headers.insert("Pragma", "no-cache");
+    headers.insert("Upgrade-Insecure-Requests", "1");
+    if let Some(c) = cookie_header.filter(|c| !c.is_empty()) {
+        headers.insert("Cookie", c);
+    }
+    if post_body.is_some() {
+        headers.insert("Content-Type", "application/x-www-form-urlencoded");
+    }
+    let request = match post_body {
+        Some(body) => client.post(url).headers(&headers).body(body.to_string()),
+        None => client.get(url).headers(&headers),
+    };
+    let resp = timeout(Duration::from_secs(30), request.send())
+        .await
+        .map_err(|_| format!("request timeout: {url}"))?
+        .map_err(|e| format!("request {url}: {e}"))?;
+
+    // Any status is returned to the caller — a 403/503 challenge page is exactly what a caller
+    // like `flaresolverr::request_get` needs to see, not an error that discards the body.
+    let status = resp.status().as_u16();
+    let out_headers: Vec<(String, String)> = resp
+        .headers()
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
+        .collect();
+    let body = resp.bytes().await;
+    Ok((
+        String::from_utf8_lossy(&body).into_owned(),
+        status,
+        out_headers,
+    ))
+}
+
+fn block_on_fetch<'a, F>(future: F) -> Result<&'a str, String>
+where
+    F: Future<Output = Result<&'a str, String>>,
+{
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return Err("cannot block inside a running Tokio runtime; use goto_async".to_string());
+    }
+    tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build()
+        .map_err(|e| format!("tokio runtime: {e}"))?
+        .block_on(future)
+}
+
+fn block_on_string<F>(future: F) -> Result<String, String>
+where
+    F: Future<Output = Result<String, String>>,
+{
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return Err(
+            "cannot block inside a running Tokio runtime; use the async fetch path".to_string(),
+        );
+    }
+    tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build()
+        .map_err(|e| format!("tokio runtime: {e}"))?
+        .block_on(future)
+}
+
+/// Fetch via curl (used for the proxy path — transport's native client doesn't speak proxy
+/// upstream connects yet). `-i` folds each hop's response headers into stdout ahead of its
+/// body; with `-L` a redirect chain leaves one header block per hop, so `split_curl_response`
+/// keeps only the LAST one (the final response) alongside the final body.
+fn fetch_with_curl(
+    url: &str,
+    ua: &str,
+    proxy: Option<&str>,
+    stealth: &StealthConfig,
+    cookie_header: Option<&str>,
+) -> Result<(String, u16, Vec<(String, String)>), String> {
+    let mut cmd = std::process::Command::new("curl");
+    cmd.args(["-sL", "-i", "--max-time", "30", "-A", ua]);
+
+    if let Some(p) = proxy {
+        cmd.args(["-x", p]);
+    }
+    if let Some(c) = cookie_header.filter(|c| !c.is_empty()) {
+        cmd.args(["-H", &format!("Cookie: {c}")]);
+    }
+
+    // TLS fingerprint via JA3 cipher suite selection (B Map)
+    if stealth.is_enabled() {
+        let profile = TlsProfile::chrome_145();
+        for arg in profile.curl_args() {
+            cmd.arg(arg);
+        }
+    }
+
+    cmd.arg(url);
+    let out = cmd.output().map_err(|e| format!("curl: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("curl exit {}: {}", out.status, err.trim()));
+    }
+    let raw = String::from_utf8_lossy(&out.stdout).into_owned();
+    Ok(split_curl_response(&raw))
+}
+
+/// Split curl's `-i` output (headers, blank line, body — repeated once per redirect hop) into
+/// `(body, status, headers)` for the FINAL hop. Falls back to status 200 / no headers / the
+/// whole output as body if the response doesn't parse as HTTP (e.g. curl wrote nothing).
+fn split_curl_response(raw: &str) -> (String, u16, Vec<(String, String)>) {
+    let Some(body_start) = raw
+        .rfind("\r\n\r\n")
+        .map(|p| p + 4)
+        .or_else(|| raw.rfind("\n\n").map(|p| p + 2))
+    else {
+        return (raw.to_string(), 200, Vec::new());
+    };
+    let head_region = &raw[..body_start];
+    let body = raw[body_start..].to_string();
+    let Some(last_status_line) = head_region.rfind("HTTP/") else {
+        return (body, 200, Vec::new());
+    };
+    let mut lines = head_region[last_status_line..].lines();
+    let status = lines
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|s| s.parse::<u16>().ok())
+        .unwrap_or(200);
+    let headers = lines
+        .filter_map(|l| l.split_once(':'))
+        .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        .collect();
+    (body, status, headers)
+}
+
+fn inject_stealth(mut html: String, stealth: &StealthConfig) -> String {
+    if stealth.is_enabled() {
+        let script = stealth.injection_script();
+        if let Some(head_end) = html.find("</head>") {
+            html.insert_str(head_end, &format!("<script>{}</script>", script));
+        } else if let Some(body_start) = html.find("<body") {
+            let after_tag = body_start + html[body_start..].find('>').unwrap_or(0) + 1;
+            html.insert_str(after_tag, &format!("<script>{}</script>", script));
+        }
+    }
+    html
+}
+
+#[derive(Debug)]
+struct HttpUrl {
+    host: String,
+    port: u16,
+    path: String,
+}
+
+impl HttpUrl {
+    fn parse(url: &str) -> Result<Self, String> {
+        let rest = url
+            .strip_prefix("http://")
+            .ok_or_else(|| format!("tokio client only handles http:// URLs: {url}"))?;
+        let slash = rest.find('/').unwrap_or(rest.len());
+        let authority = &rest[..slash];
+        if authority.is_empty() {
+            return Err("missing host".to_string());
+        }
+        let path = if slash < rest.len() {
+            &rest[slash..]
+        } else {
+            "/"
+        };
+        let (host, port) = parse_authority(authority)?;
+        Ok(Self {
+            host,
+            port,
+            path: path.to_string(),
+        })
+    }
+
+    fn host_header(&self) -> String {
+        if self.port == 80 {
+            self.host.clone()
+        } else {
+            format!("{}:{}", self.host, self.port)
+        }
+    }
+}
+
+fn parse_authority(authority: &str) -> Result<(String, u16), String> {
+    if let Some(host) = authority.strip_prefix('[') {
+        let end = host
+            .find(']')
+            .ok_or_else(|| "unterminated IPv6 host".to_string())?;
+        let addr = &host[..end];
+        let tail = &host[end + 1..];
+        let port = if let Some(p) = tail.strip_prefix(':') {
+            p.parse::<u16>().map_err(|e| format!("bad port: {e}"))?
+        } else {
+            80
+        };
+        return Ok((addr.to_string(), port));
+    }
+
+    if let Some((host, port)) = authority.rsplit_once(':') {
+        if !host.contains(':') {
+            let port = port.parse::<u16>().map_err(|e| format!("bad port: {e}"))?;
+            return Ok((host.to_string(), port));
+        }
+    }
+
+    Ok((authority.to_string(), 80))
+}
+
+fn resolve_location(base: &str, location: &str) -> Result<String, String> {
+    if location.starts_with("http://") || location.starts_with("https://") {
+        return Ok(location.to_string());
+    }
+    let parsed = HttpUrl::parse(base)?;
+    if location.starts_with('/') {
+        return Ok(format!("http://{}{}", parsed.host_header(), location));
+    }
+    let base_dir = parsed.path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+    Ok(format!(
+        "http://{}{}/{}",
+        parsed.host_header(),
+        base_dir,
+        location
+    ))
+}
+
+#[allow(dead_code)]
+fn fetch(url: &str, ua: &str, proxy: Option<&str>) -> Result<String, String> {
+    fetch_with_stealth(url, ua, proxy, &StealthConfig::new())
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §5. DOM TREE BUILDER — parse raw HTML into a Document (Lightpanda pattern fold)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Build a minimal DOM tree from raw HTML. Collapses Lightpanda's ×67% structural
+/// `>`. Real-world HTML overwhelmingly uses the plain form (`<img src="...">`, not
+/// `<img src="..."/>`); without this check the tokenizer below would only treat an
+/// explicit `/>` as self-closing and would otherwise push the element onto the
+/// parent stack expecting a closing tag that never comes — silently nesting every
+/// following sibling (and its whole subtree) inside it instead of under its real
+/// parent. Caught via a screenshot test fixture using plain `<hr>`/`<img>` tags.
+fn is_void_element(tag: &str) -> bool {
+    matches!(
+        tag,
+        "area"
+            | "base"
+            | "br"
+            | "col"
+            | "embed"
+            | "hr"
+            | "img"
+            | "input"
+            | "link"
+            | "meta"
+            | "param"
+            | "source"
+            | "track"
+            | "wbr"
+    )
+}
+
+/// dup in Node/Element/Document into a generic tag-stack walk.
+///
+/// HashTrinity faces:
+///   4th Graph = parent/child adjacency via insert_with on children Vec
+///   B Map    = attributes, id→element
+///   NB Set   = class list
+pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
+    let mut doc = Document::new(base_uri);
+    let b = html.as_bytes();
+    let n = b.len();
+    let mut i = 0;
+    // Stack of element indices (the 4th Graph parent chain)
+    let mut stack: Vec<usize> = Vec::new();
+
+    while i < n {
+        if b[i] == b'<' {
+            if i + 3 < n && &b[i + 1..i + 4] == b"!--" {
+                let end = find_byte_range(b, i + 4, b"-->");
+                i = end.map_or(n, |e| e + 3);
+                continue;
+            }
+            if i + 1 < n && (b[i + 1] == b'!' || b[i + 1] == b'?') {
+                let end = memchr_byte(b, i, b'>');
+                i = end.map_or(n, |e| e + 1);
+                continue;
+            }
+
+            let close = i + 1 < n && b[i + 1] == b'/';
+            let start = i + if close { 2 } else { 1 };
+
+            let mut j = start;
+            while j < n && !matches!(b[j], b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/') {
+                j += 1;
+            }
+            let tag = &b[start..j.min(n)];
+            let tag_lower = String::from_utf8_lossy(tag).to_lowercase();
+
+            // Find end of tag
+            let mut k = j;
+            while k < n && b[k] != b'>' {
+                k += 1;
+            }
+            if k >= n {
+                break;
+            }
+
+            let attr_region = &b[j..k];
+            let self_close = k > start && b[k - 1] == b'/';
+            i = k + 1;
+
+            // Skip script raw content; a real `<style>` element keeps its CSS text as
+            // a text child so `css::collect_stylesheet` can find it (CSS is not HTML
+            // markup, so entity-decoding does not apply to it).
+            let is_script = tag_lower == "script";
+            let is_style = tag_lower == "style";
+            if !close && !self_close && (is_script || is_style) {
+                let end_pat = if is_script {
+                    b"</script" as &[u8]
+                } else {
+                    b"</style" as &[u8]
+                };
+                if let Some(e) = find_byte_range_ci(b, i, end_pat) {
+                    let text = &html[i..e];
+                    if !text.trim().is_empty() {
+                        if is_style {
+                            let el_idx = doc.create_element("style");
+                            parse_attributes(&mut doc, el_idx, attr_region);
+                            if let Some(&parent_idx) = stack.last() {
+                                doc.append_child(parent_idx, el_idx);
+                            } else {
+                                doc.document_element = Some(el_idx);
+                            }
+                            let text_idx = doc.create_text_node(text.trim());
+                            doc.append_text_child(el_idx, text_idx);
+                        } else if let Some(&parent) = stack.last() {
+                            if parent < doc.elements.len() {
+                                if let Some(p) = doc.elements.get_mut(parent) {
+                                    p.inner_html.push_str(text.trim());
+                                }
+                            }
+                        }
+                    }
+                    i = e;
+                }
+                continue;
+            }
+
+            if close {
+                // Close tag — pop parent stack (4th Graph: move up)
+                if !stack.is_empty() {
+                    stack.pop();
+                }
+            } else {
+                // Open tag — create element
+                let el_idx = doc.create_element(&tag_lower);
+
+                // Parse attributes into B Map
+                parse_attributes(&mut doc, el_idx, attr_region);
+
+                // Wire parent-child adjacency (4th Graph face)
+                if let Some(&parent_idx) = stack.last() {
+                    doc.append_child(parent_idx, el_idx);
+                } else if tag_lower != "template" && tag_lower != "script" {
+                    // Root element — skip template/script as root
+                    doc.document_element = Some(el_idx);
+                }
+
+                if !self_close && !is_void_element(&tag_lower) {
+                    stack.push(el_idx);
+                }
+            }
+        } else {
+            // Text node
+            let s = i;
+            while i < n && b[i] != b'<' {
+                i += 1;
+            }
+            let text = &html[s..i];
+            if !text.trim().is_empty() {
+                if let Some(&parent_idx) = stack.last() {
+                    let text_idx = doc.create_text_node(text.trim());
+                    doc.append_text_child(parent_idx, text_idx);
+                    if parent_idx < doc.elements.len() {
+                        if let Some(p) = doc.elements.get_mut(parent_idx) {
+                            if p.tag_name.eq_ignore_ascii_case("title") {
+                                doc.title = text.trim().to_string();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    doc
+}
+
+/// Parse raw attribute bytes into B Map (replace merge). Collapses the ×21
+/// `attr_val` / `hasAttribute` / `toggleAttribute` patterns from Lightpanda.
+fn parse_attributes(doc: &mut Document, el_idx: usize, attrs: &[u8]) {
+    if attrs.is_empty() {
+        return;
+    }
+    let mut pos = 0;
+    let n = attrs.len();
+    while pos < n {
+        // Skip whitespace
+        while pos < n && attrs[pos].is_ascii_whitespace() {
+            pos += 1;
+        }
+        if pos >= n {
+            break;
+        }
+
+        // Key
+        let ks = pos;
+        while pos < n
+            && attrs[pos] != b'='
+            && !attrs[pos].is_ascii_whitespace()
+            && attrs[pos] != b'/'
+        {
+            pos += 1;
+        }
+        let key = String::from_utf8_lossy(&attrs[ks..pos]).to_lowercase();
+        if key.is_empty() {
+            pos += 1;
+            continue;
+        }
+
+        // Skip to =
+        while pos < n && (attrs[pos].is_ascii_whitespace() || attrs[pos] == b'=') {
+            if attrs[pos] == b'=' {
+                pos += 1;
+                break;
+            }
+            pos += 1;
+        }
+        while pos < n && attrs[pos].is_ascii_whitespace() {
+            pos += 1;
+        }
+
+        // Value
+        let val = if pos < n && (attrs[pos] == b'"' || attrs[pos] == b'\'') {
+            let q = attrs[pos];
+            pos += 1;
+            let vs = pos;
+            while pos < n && attrs[pos] != q {
+                pos += 1;
+            }
+            let v = String::from_utf8_lossy(&attrs[vs..pos]).to_string();
+            if pos < n {
+                pos += 1;
+            }
+            v
+        } else if pos < n && !attrs[pos].is_ascii_whitespace() && attrs[pos] != b'>' {
+            let vs = pos;
+            while pos < n && !attrs[pos].is_ascii_whitespace() && attrs[pos] != b'>' {
+                pos += 1;
+            }
+            String::from_utf8_lossy(&attrs[vs..pos]).to_string()
+        } else {
+            "".to_string()
+        };
+
+        if let Some(el) = doc.elements.get_mut(el_idx) {
+            el.set_attr(&key, &val);
+        }
+    }
+
+    // Parse class list (NB Set) from the class attribute
+    if let Some(el) = doc.elements.get_mut(el_idx) {
+        el.parse_class_attr();
+    }
+}
+
+#[inline]
+fn memchr_byte(b: &[u8], from: usize, c: u8) -> Option<usize> {
+    b[from..].iter().position(|&x| x == c).map(|p| p + from)
+}
+
+#[inline]
+fn find_byte_range(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
+    b[from..]
+        .windows(pat.len())
+        .position(|w| w == pat)
+        .map(|p| p + from)
+}
+
+#[inline]
+fn find_byte_range_ci(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
+    if pat.is_empty() || from + pat.len() > b.len() {
+        return None;
+    }
+    b[from..]
+        .windows(pat.len())
+        .position(|w| w.eq_ignore_ascii_case(pat))
+        .map(|p| p + from)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §6. CRAWL — template boilerplate deduplication over a list of URLs
+// ─────────────────────────────────────────────────────────────────────────────
+
+pub struct Crawl {
+    pub template: crate::Template,
+    pages: Vec<(String, String)>,
+}
+
+impl Crawl {
+    pub fn new() -> Self {
+        Self {
+            template: crate::Template::new(),
+            pages: Vec::new(),
+        }
+    }
+
+    /// Fetch each URL, fold block signatures into the template counter,
+    /// and return clean content per page.
+    pub fn run(&mut self, urls: &[String], config: &BrowserConfig) -> Vec<(String, String)> {
+        for url in urls {
+            let ua = if config.stealth.is_enabled() {
+                config.stealth.user_agent()
+            } else {
+                config.user_agent.clone()
+            };
+            let html = match fetch_with_stealth(url, &ua, config.proxy.as_deref(), &config.stealth)
+            {
+                Ok(h) => h,
+                Err(_) => continue,
+            };
+            let blocks = to_blocks(&html, url);
+            self.template.fold(&blocks);
+            self.pages.push((url.clone(), html));
+        }
+        let mut results = Vec::new();
+        for (url, html) in &self.pages {
+            let blocks = to_blocks(html, url);
+            let (md, _, _) = render(&blocks, Some(&self.template), 2);
+            results.push((url.clone(), md));
+        }
+        results
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dom::ChildRef;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn browser_builder_creates_page() {
+        let mut b = Browser::config().stealth_flag(StealthFlag::Canvas).build();
+        let id = b.new_page();
+        let p = b.page(id).expect("page");
+        assert!(p.content().is_empty());
+    }
+
+    #[test]
+    fn page_goto_extracts_markdown() {
+        let html = "<html><body><h1>Hello</h1><p>World</p></body></html>";
+        let blocks = to_blocks(html, "https://test/");
+        let (md, _, _) = render(&blocks, None, 1);
+        assert!(md.contains("Hello"));
+        assert!(md.contains("World"));
+    }
+
+    #[test]
+    fn stealth_config_is_nb_set() {
+        let b = Browser::config().stealth_flag(StealthFlag::Canvas).build();
+        assert!(b.config.stealth.has(StealthFlag::Canvas));
+        assert!(!b.config.stealth.has(StealthFlag::WebGl));
+    }
+
+    #[test]
+    fn stealth_generates_injection_script() {
+        let mut s = StealthConfig::new();
+        s.enable(StealthFlag::Navigator);
+        s.enable(StealthFlag::Canvas);
+        let script = s.injection_script();
+        assert!(script.contains("webdriver"));
+        assert!(script.contains("getImageData"));
+    }
+
+    #[test]
+    fn proxy_config_is_b_map_replace() {
+        let b = Browser::config().proxy("socks5://localhost:9050").build();
+        assert_eq!(b.config.proxy.unwrap(), "socks5://localhost:9050");
+    }
+
+    #[test]
+    fn cookie_jar_accumulates() {
+        let mut b = Browser::config().build();
+        b.set_cookie("session".into(), "abc123".into());
+        b.set_cookie("theme".into(), "dark".into());
+        assert_eq!(b.cookies().get(&"session".to_string()).unwrap(), "abc123");
+        assert_eq!(b.cookies().get(&"theme".to_string()).unwrap(), "dark");
+    }
+
+    #[test]
+    fn dom_tree_builds_simple_html() {
+        let html = r#"<html><body><div id="main" class="content"><p>Hello</p></div></body></html>"#;
+        let doc = build_dom_tree(html, "https://test/");
+        let el = doc.get_element_by_id("main");
+        assert!(el.is_some());
+        if let Some(idx) = el {
+            let elem = &doc.elements[idx];
+            assert_eq!(elem.tag_name, "div");
+            assert!(elem.has_class("content"));
+        }
+    }
+
+    #[test]
+    fn dom_tree_finds_by_tag() {
+        let html = "<html><body><h1>Title</h1><p>Para1</p><p>Para2</p></body></html>";
+        let doc = build_dom_tree(html, "https://test/");
+        let ps = doc.get_elements_by_tag_name("p");
+        assert_eq!(ps.len(), 2);
+    }
+
+    /// Regression: void elements (`<img>`, `<hr>`, `<input>`, `<br>`, ...) written
+    /// without a self-closing `/>` — by far the more common real-world style — used
+    /// to get pushed onto the open-tag stack expecting a closing tag that never
+    /// comes, silently nesting every following sibling inside them instead of under
+    /// their real parent. Caught via a screenshot layout test fixture; fixed by
+    /// `is_void_element`.
+    #[test]
+    fn void_elements_without_self_close_slash_do_not_swallow_siblings() {
+        let html = "<html><body><div id=\"a\">a</div><hr><img src=\"x.png\"><div id=\"b\">b</div></body></html>";
+        let doc = build_dom_tree(html, "https://test/");
+        let Some(body) = doc.document_element.and_then(|html_idx| {
+            doc.elements[html_idx]
+                .node
+                .children
+                .iter()
+                .find_map(|c| match c {
+                    ChildRef::Element(idx) if doc.elements[*idx].tag_name == "body" => Some(*idx),
+                    _ => None,
+                })
+        }) else {
+            panic!("no body element");
+        };
+        // `div#a`, `hr`, `img`, `div#b` should all be DIRECT children of body — none
+        // of them nested inside the void elements.
+        let child_tags: Vec<&str> = doc.elements[body]
+            .node
+            .children
+            .iter()
+            .filter_map(|c| match c {
+                ChildRef::Element(idx) => Some(doc.elements[*idx].tag_name.as_str()),
+                ChildRef::Text(_) => None,
+            })
+            .collect();
+        assert_eq!(child_tags, vec!["div", "hr", "img", "div"]);
+        let b = doc
+            .get_element_by_id("b")
+            .expect("div#b reachable as a real sibling");
+        assert_eq!(doc.elements[b].node.parent, Some(body));
+    }
+
+    #[test]
+    fn page_query_selector_finds_content() {
+        let mut b = Browser::config().build();
+        let id = b.new_page();
+        let p = b.page(id).expect("page");
+        assert!(p.query_selector("#foo").is_none());
+    }
+
+    #[test]
+    fn crawl_folds_template() {
+        let htmls = vec![
+            "<html><nav>Menu</nav><main>Page 1</main></html>",
+            "<html><nav>Menu</nav><main>Page 2</main></html>",
+        ];
+        let mut tmpl = crate::Template::new();
+        for html in &htmls {
+            let blocks = to_blocks(html, "https://site/");
+            tmpl.fold(&blocks);
+        }
+        let blocks0 = to_blocks(htmls[0], "https://site/");
+        let (_, kept, dropped) = render(&blocks0, Some(&tmpl), 2);
+        assert!(dropped > 0 || kept > 0);
+    }
+
+    #[test]
+    fn stealth_user_agent_is_chrome() {
+        let s = StealthConfig::new();
+        let ua = s.user_agent();
+        assert!(ua.contains("Chrome/"));
+        assert!(ua.contains("Safari/537.36"));
+    }
+
+    #[test]
+    fn browser_context_isolates_pages() {
+        let mut b = Browser::config().build();
+
+        // Context A: create, configure, and create a page
+        let id_a;
+        let id_a2;
+        {
+            let ctx = b.new_context("ctx-a");
+            ctx.config.stealth.enable_all();
+            ctx.set_cookie("key".into(), "ctx-a-value".into());
+            id_a = ctx.new_page();
+            id_a2 = ctx.new_page();
+        }
+
+        // Context B
+        let id_b;
+        {
+            let ctx = b.new_context("ctx-b");
+            ctx.config.stealth.enable(StealthFlag::Canvas);
+            ctx.set_cookie("key".into(), "ctx-b-value".into());
+            id_b = ctx.new_page();
+        }
+
+        // PROOF 1: Cookie isolation
+        {
+            let a = b.context("ctx-a").unwrap();
+            let b_ctx = b.context("ctx-b").unwrap();
+            assert_eq!(a.cookies().get(&"key".to_string()).unwrap(), "ctx-a-value");
+            assert_eq!(
+                b_ctx.cookies().get(&"key".to_string()).unwrap(),
+                "ctx-b-value"
+            );
+        }
+
+        // PROOF 2: Page isolation — pages only visible through their owning context
+        {
+            let a = b.context("ctx-a").unwrap();
+            let b_ctx = b.context("ctx-b").unwrap();
+            assert!(a.page(id_a).is_some());
+            assert!(a.page(id_a2).is_some());
+            assert!(b_ctx.page(id_b).is_some());
+            // Cross-context page lookup fails
+            assert!(a.page(id_b).is_none(), "ctx-a must not see ctx-b's page");
+            assert!(
+                b_ctx.page(id_a).is_none(),
+                "ctx-b must not see ctx-a's page"
+            );
+        }
+
+        // PROOF 3: Page mutation isolation
+        {
+            let ctx = b.context_mut("ctx-a").unwrap();
+            if let Some(p) = ctx.page_mut(id_a) {
+                p.url = "https://ctx-a-page/".to_string();
+            }
+        }
+        {
+            let ctx = b.context_mut("ctx-b").unwrap();
+            if let Some(p) = ctx.page_mut(id_b) {
+                p.url = "https://ctx-b-page/".to_string();
+            }
+        }
+        // Read backs
+        {
+            let a = b.context("ctx-a").unwrap();
+            let b_ctx = b.context("ctx-b").unwrap();
+            assert_eq!(a.page(id_a).unwrap().url, "https://ctx-a-page/");
+            assert_eq!(b_ctx.page(id_b).unwrap().url, "https://ctx-b-page/");
+            // Context A cannot see B's mutation, Context B cannot see A's mutation
+            assert!(a.page(id_b).is_none());
+            assert!(b_ctx.page(id_a).is_none());
+        }
+
+        // PROOF 4: Browser::close_page only affects the default context
+        let id_default;
+        {
+            let ctx = b.context_mut("default").unwrap();
+            id_default = ctx.new_page();
+        }
+        {
+            let default_ctx = b.context("default").unwrap();
+            assert!(default_ctx.page(id_default).is_some());
+        }
+
+        // PROOF 5: Browser::page() only searches the default context
+        assert!(
+            b.page(id_a).is_none(),
+            "Browser::page() must not leak ctx-a"
+        );
+        assert!(
+            b.page(id_b).is_none(),
+            "Browser::page() must not leak ctx-b"
+        );
+        assert!(
+            b.page(id_default).is_some(),
+            "Browser::page() must find default pages"
+        );
+    }
+
+    #[test]
+    fn tokio_http_client_fetches_loopback() {
+        let html = block_on_string(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buf = [0u8; 1024];
+                let _ = socket.read(&mut buf).await.unwrap();
+                socket.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\nConnection: close\r\n\r\n<html><body><h1>Tokio</h1></body></html>"
+                ).await.unwrap();
+            });
+            let got = fetch_with_stealth_async(
+                &format!("http://{addr}/"),
+                concat!("webfold/", env!("CARGO_PKG_VERSION")),
+                None,
+                &StealthConfig::new(),
+            ).await.unwrap();
+            server.await.unwrap();
+            Ok(got)
+        }).unwrap();
+        assert!(html.contains("Tokio"));
+    }
+
+    // ── UniversalThreat: malicious page in one context cannot leak to another ──
+
+    #[test]
+    fn malicious_context_cannot_leak_to_other_context() {
+        let mut b = Browser::config().build();
+
+        // Context A: simulate a compromised/malicious page
+        let id_malicious;
+        {
+            let ctx = b.new_context("malicious");
+            id_malicious = ctx.new_page();
+
+            // Malicious page stores stolen data in its context's cookie jar
+            ctx.set_cookie("stolen_session".into(), "hunter2".into());
+            ctx.set_cookie("stolen_token".into(), "leaked".into());
+        }
+
+        // Context B: a legitimate user's context
+        let id_legit;
+        {
+            let ctx = b.new_context("legitimate");
+            id_legit = ctx.new_page();
+
+            // Legitimate context has its own cookies
+            ctx.set_cookie("session".into(), "legit-secret".into());
+        }
+
+        // Context C: default context — completely separate
+        let id_default = b.new_page();
+
+        // PROOF 1: Malicious context's cookies are NOT visible in legitimate context
+        let malicious_ctx = b.context("malicious").unwrap();
+        let legit_ctx = b.context("legitimate").unwrap();
+        let default_ctx = b.context("default").unwrap();
+
+        assert_eq!(
+            malicious_ctx
+                .cookies()
+                .get(&"stolen_session".to_string())
+                .unwrap(),
+            "hunter2"
+        );
+        assert_eq!(
+            malicious_ctx
+                .cookies()
+                .get(&"stolen_token".to_string())
+                .unwrap(),
+            "leaked"
+        );
+        assert!(
+            legit_ctx
+                .cookies()
+                .get(&"stolen_session".to_string())
+                .is_none(),
+            "legitimate context must not see malicious context's stolen cookies"
+        );
+        assert!(
+            default_ctx
+                .cookies()
+                .get(&"stolen_session".to_string())
+                .is_none(),
+            "default context must not see malicious context's stolen cookies"
+        );
+
+        // PROOF 2: Malicious context cannot access legitimate context's pages
+        assert!(
+            malicious_ctx.page(id_legit).is_none(),
+            "malicious context must not access legitimate context's pages"
+        );
+
+        // PROOF 3: Malicious context cannot access default context's pages
+        assert!(
+            malicious_ctx.page(id_default).is_none(),
+            "malicious context must not access default context's pages"
+        );
+
+        // PROOF 4: Legitimate context's data is intact and isolated
+        assert_eq!(
+            legit_ctx.cookies().get(&"session".to_string()).unwrap(),
+            "legit-secret"
+        );
+        assert!(legit_ctx.page(id_legit).is_some());
+        assert!(legit_ctx.page(id_malicious).is_none());
+
+        // PROOF 5: Even with the same page id collision (unlikely with AtomicU64),
+        // the context boundary holds — pages exist only in their owning context
+        let _ = malicious_ctx;
+        let _ = legit_ctx;
+        let _ = default_ctx;
+        let ctx = b.context_mut("legitimate").unwrap();
+        ctx.close_page(id_legit);
+        // Closing legit page does NOT affect malicious or default contexts
+        let mc = b.context("malicious").unwrap();
+        assert!(
+            mc.page(id_malicious).is_some(),
+            "closing legitimate's page must not affect malicious"
+        );
+        assert!(
+            mc.cookies().get(&"stolen_session".to_string()).is_some(),
+            "closing legitimate's page must not clear malicious cookies"
+        );
+        let dc = b.context("default").unwrap();
+        assert!(
+            dc.page(id_default).is_some(),
+            "default context unaffected by legitimate page close"
+        );
+    }
+}

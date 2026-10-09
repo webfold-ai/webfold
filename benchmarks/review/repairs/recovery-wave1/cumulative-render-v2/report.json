@@ -1,0 +1,273 @@
+{
+  "cases": [
+    {
+      "id": "8",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "37",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "39",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "58",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "81",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "107",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "111",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "125",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "155",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "197",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "222",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "224",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "232",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "257",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "295",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "341",
+      "reasons": [
+        "missing required fact: api_integration",
+        "missing required fact: workflow_engine",
+        "missing required fact: governance",
+        "missing required fact: audit_heading",
+        "missing required fact: audit_body"
+      ],
+      "status": "rejected"
+    },
+    {
+      "id": "345",
+      "reasons": [
+        "forbidden content present: related-star-map-card-section",
+        "forbidden content present: unrelated-card-example"
+      ],
+      "status": "rejected"
+    },
+    {
+      "id": "350",
+      "reasons": [
+        "snapshot disclosure inventory does not match the panel contract"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "391",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "457",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "468",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "469",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "475",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "494",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "506",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "515",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "536",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "567",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "583",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "614",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "617",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "622",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "644",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "651",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "698",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "738",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "742",
+      "reasons": [
+        "missing required fact: fy2026_document_action_label"
+      ],
+      "status": "rejected"
+    },
+    {
+      "id": "811",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "830",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "865",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "897",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "916",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "938",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "943",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "953",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "977",
+      "reasons": [
+        "snapshot state is not Rendered",
+        "openapi_json source artifact",
+        "page_html source artifact"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "987",
+      "reasons": [],
+      "status": "unestablished_contract"
+    }
+  ],
+  "original_count": 58,
+  "original_remaining_count": 47,
+  "rejected": 3,
+  "unavailable": 7,
+  "unestablished_contract": 27,
+  "verified_requested_content": 10,
+  "zero_unresolved_target_met": false
+}

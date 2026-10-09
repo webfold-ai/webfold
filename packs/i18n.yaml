@@ -1,0 +1,121 @@
+id: i18n
+version: 1
+classes:
+  - LINGO_DEV
+  - INLANG
+  - TOLGEE
+  - CROWDIN
+  - OTHER_I18N
+  - I18N_HOMEGROWN
+  - NO_I18N_PROBABLE
+  - NOT_APPLICABLE
+  - UNKNOWN
+tools:
+  - id: lingo_dev
+    label: Lingo.dev
+    classification: LINGO_DEV
+    strong_paths:
+      - "**/i18n.json"
+      - "**/i18n.lock"
+    deps:
+      - "lingo.dev"
+      - "lingodotdev"
+    commands:
+      - "npx lingo.dev"
+      - "lingo.dev run"
+    ci_actions:
+      - "lingodotdev/lingo.dev"
+
+  - id: inlang
+    label: Inlang
+    classification: INLANG
+    strong_paths:
+      - "**/project.inlang/settings.json"
+      - "**/project.inlang"
+    deps:
+      - "@inlang/"
+      - "@opral/"
+    commands:
+      - "paraglide compile"
+      - "inlang machine"
+    source_patterns:
+      - "paraglide/messages"
+
+  - id: tolgee
+    label: Tolgee
+    classification: TOLGEE
+    strong_paths:
+      - "**/.tolgeerc"
+      - "**/tolgee.config.js"
+      - "**/tolgee.config.cjs"
+      - "**/tolgee.config.ts"
+    deps:
+      - "@tolgee/"
+    commands:
+      - "tolgee pull"
+      - "tolgee push"
+    env:
+      - "TOLGEE_API_URL"
+      - "TOLGEE_API_KEY"
+    source_patterns:
+      - "TolgeeProvider"
+      - "useTolgee"
+
+  - id: crowdin
+    label: Crowdin
+    classification: CROWDIN
+    strong_paths:
+      - "**/crowdin.yml"
+      - "**/crowdin.yaml"
+    deps:
+      - "@crowdin/"
+    commands:
+      - "crowdin upload"
+      - "crowdin download"
+    ci_actions:
+      - "crowdin/github-action"
+      - "crowdin/cli"
+
+  - id: i18next
+    label: i18next-family
+    classification: OTHER_I18N
+    deps:
+      - "i18next"
+      - "react-i18next"
+      - "next-i18next"
+      - "vue-i18n"
+      - "svelte-i18n"
+      - "@formatjs/"
+      - "react-intl"
+      - "next-intl"
+      - "@lingui/"
+      - "ember-intl"
+      - "@ngx-translate/"
+    source_patterns:
+      - "useTranslation("
+      - "FormattedMessage"
+      - "i18n.t("
+    medium_paths:
+      - "**/locales/**"
+      - "**/messages/**"
+      - "**/translations/**"
+
+  - id: standards
+    label: Standard catalogs
+    classification: OTHER_I18N
+    strong_paths:
+      - "**/*.arb"
+      - "**/*.ftl"
+      - "**/*.po"
+      - "**/*.pot"
+      - "**/*.xlf"
+      - "**/*.xliff"
+      - "**/*.strings"
+      - "**/*.stringsdict"
+      - "**/values-*/strings.xml"
+      - "**/*.lproj/**"
+    medium_paths:
+      - "**/locales/**"
+      - "**/i18n/**"
+      - "**/lang/**"
+      - "**/l10n/**"

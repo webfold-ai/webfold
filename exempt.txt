@@ -1,0 +1,21 @@
+# exempt: gate exemptions and acknowledged structural debt for webfold
+# gates:  file-length, dir-fanout
+#
+# Format: <gate> <target> <ceiling/count> <reason>
+# Any file not listed here MUST satisfy:
+#   - file-length <= 1,500 physical lines
+#   - dir-fanout  <= 12 immediate source files
+# Stale entries or files exceeding their registered ceiling will trigger gate failure.
+
+# Legacy oversized source files inherited from monorepo extraction
+file-length  src/engine.rs          2750  legacy JavaScript AST engine and DOM mutation runtime
+file-length  src/bin/webfold_mcp.rs 2850  legacy standalone MCP JSON-RPC server binary
+file-length  src/mcp.rs             2650  legacy JSON-RPC MCP server tool dispatch surface
+file-length  src/document.rs        2400  legacy multi-format document parser (PDF/DOCX/XLSX)
+file-length  src/wasm.rs            2200  legacy WebAssembly runtime interpreter
+file-length  src/lift.rs            2000  legacy JS AST lifter and expression lowered forms
+file-length  src/layout.rs          1800  legacy CSS layout tree and formatting engine
+file-length  src/main.rs            1600  legacy multi-command CLI surface and argument parser
+
+# Legacy flat directory structure
+dir-fanout   src                    50    legacy flat module layout awaiting domain modularization

@@ -1,0 +1,211 @@
+# webfold
+
+Webfold is a Rust library and CLI for converting HTML and documents to Markdown,
+removing repeated blocks across pages, and running selected crawl and browser
+workflows.
+
+## Measured HTML conversion
+
+On the 54 public fixtures from Firecrawl's **Rust `html-extractor`** at
+`0a2b7432a20e356c2254f17e1b0acb2e79d88917`, both implementations pass all
+211 expected-line/forbidden-phrase assertions across the **52 asserted fixtures**.
+Two fixtures have no quality assertions. These are development/regression
+fixtures; fixes were made against them.
+
+A [complete-output review](benchmarks/review/corpus/README.md) subsequently
+found six malformed tables and one extra code blank line that those assertions
+missed. The [repair-wave capture](benchmarks/review/repairs/README.md) passes all
+785 declared source checkpoints on all 54 fixtures. The comparator passes
+738/785 on 40/54 complete fixtures; both converters pass the original 211
+assertions. These are AI-authored development checks, with policy-dependent
+byline retention.
+
+A broader [live-page review](benchmarks/review/live-pages/README.md) retains all
+1,000 outcomes from Firecrawl's published URL dataset, paired conversion on
+646 current static HTML responses, and 24 browser captures with screenshots.
+The frozen baseline exposes useful content loss, shared highlighted-code
+corruption and excess chrome. A historical first repair replay preserves all 1,000 static
+outcomes and runs both converters on the same 646 saved static HTML inputs and
+48 browser DOM snapshots: 1,388 calls, with no failed invocation. Webfold changes
+215 static outputs and reduces successful empty outputs from 58 to 53, recovering
+nonempty output for IDs 158, 208, 258, 511 and 849 without a newly empty case.
+Nonempty output does not establish correctness. Screenshots are snapshots, not
+golden labels; these exploratory results do not establish overall accuracy,
+hosted-service parity or a timing improvement.
+
+The [original 58-case tracker](benchmarks/review/repairs/empty-wave6/perf-cut/original58.json)
+keeps every originally empty static result. The frozen replay leaves
+**47/58 empty outputs**, with no newly empty case. The eleven nonempty results
+include booking catalogue text (97), a video description (455), and photo-story
+text (710). Login text (11) does not recover the requested press release; 849 is
+a parked-domain response, and 455 does not contain the requested comment.
+The [pre-merge source review](benchmarks/review/repairs/empty-wave6/README.md)
+retains all remaining shells, challenges, redirects and the zero-byte input.
+The explicit zero-empty gate remains red.
+
+The pre-merge [fresh requested-content report](benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json)
+verifies **15 of those 47 original URLs**, leaving **32 unresolved**, through
+actual Webfold acquisition. This is a historical result for the accepted pre-merge
+source cut; the merged source still needs its fresh gates and report. Each accepted case satisfies a finite, source-backed
+content contract and retains its output, source, route and runtime identity.
+Explicit Chromium capture supports same-origin frames, bounded scrolling and
+ordinary disclosure panels. These observations do not replace frozen inputs or
+establish whole-page completeness. Native JSON acquisition retains the observed terminal
+URL, original operation selector and exact page/specification bytes from the same
+execution; case977 passes the selected-operation contract. The fresh
+zero-unresolved gate remains red.
+
+The preceding fresh-page track retains 70 captured observations, including repeat
+captures and a linked frame. All 350 converter calls exit zero. Explicit library
+options retain literal ARIA-hidden text or non-control form text when requested;
+they recover a Terraform article (295) and product price/pickup text (651) from
+later DOM captures. A live native `scrape_tiered` test also acquires the selected
+API operation for case977 from its public OpenAPI specification. These additional
+inputs do not replace the frozen sources or reduce the original47 count.
+Nonempty text and source retention do not establish independent webpage accuracy.
+The wave adds no hosted-service parity or current speed claim.
+
+| Measurement | Webfold | Rust html-extractor |
+|---|---:|---:|
+| Hot conversion, lower median of 54 fixture medians | 4.601 µs | 17.829 µs |
+| Fresh-process conversion, same aggregation | 0.371781 ms | 4.021488 ms |
+| Perfect asserted fixtures | 52/52 | 52/52 |
+
+**Historical measured scope:** five separate runs on `leviathan`, Intel Core i9-14900KF,
+CPU 8 affinity; two warmups, seven samples, 50 conversions per hot sample.
+Hot timing excludes input loading. Fresh-process timing includes startup and
+input reading with a warm OS cache. The table takes the median of five per-run aggregates. Hot aggregate ranges are
+4.580–4.627 µs and 17.772–17.914 µs. Source hashes, commands and raw samples are
+in the [measurement manifest](benchmarks/review/h2h/manifest.json). The earlier
+receipt remains in [`proof/verification.json`](proof/verification.json). These measurements cover
+HTML conversion, not the hosted Firecrawl service, networking or browser rendering.
+Later byte-identical repeats varied with observed heavy host load; both cohorts
+are retained in the manifest. CPU affinity was not exclusive, and no confidence
+interval is claimed. The assertion score is not a measure of complete Markdown fidelity; the
+[adversarial review](docs/ADVERSARIAL-REVIEW.md) records counterexamples.
+All timing results above predate the current repair source. The repair wave has
+not been timed under this protocol. A separate [five-round 5 MB table measurement](benchmarks/review/repairs/README.md#scoped-performance-repair) records the scoped performance repair.
+
+## Use
+
+Build the CLI from this checkout:
+
+```sh
+cargo build --release
+./target/release/webfold md saved-page.html
+./target/release/webfold scrape https://example.com
+./target/release/webfold scrape https://example.com --render --recovery-json --screenshot
+./target/release/webfold convert report.docx
+./target/release/webfold headless serve 9222 --stealth
+```
+
+Native `--render` uses an installed Chromium executable and a fresh isolated
+session. Repeatable `--wait-for` and `--wait-selector` set content readiness.
+`--scroll-document` and `--expand-disclosures` spend the same action budget as
+navigation; `--document-selector` selects observed article regions.
+`--include-link-labels` opts into public HTTP(S) link-button labels outside forms.
+The [pipeline](docs/EXTRACTION-PIPELINE.md#explicit-chromium-acquisition) records
+bounds and policies. Captures retain actual output, status, final URL and viewport
+screenshots; requested-content contracts decide recovery separately.
+
+Library conversion requires no browser process:
+
+```rust
+let blocks = webfold::to_blocks("<h1>Hello</h1><p>World</p>", "https://example.com/");
+let (markdown, kept, dropped) = webfold::render(&blocks, None, 1);
+```
+
+The crate has Rust dependencies, including HashTrinity. Native features add
+networking and document libraries. A reproducible build also needs a resolved
+Cargo lockfile, now included here. The
+[review](docs/ADVERSARIAL-REVIEW.md) records clean-copy validation and the
+unverified hosted CI setup.
+
+## Implemented surfaces
+
+- HTML scanning, Markdown blocks, link resolution and per-page signature counting.
+- Embedded hydration-data extraction on thin pages.
+- Webfold-owned HTML extraction and Markdown rendering; structured document conversion delegates to [superdocuments](https://github.com/Ptyktos/superdocuments), with a local legacy XLS adapter. See [document routes and limits](docs/STRUCTURED-CONVERSION.md).
+- Native fetching, crawl/index operations, SERP normalisation, MCP tools, WARC capture/replay and JSONL/Parquet/Iceberg sinks. Landlock sandboxing is available as an opt-in. The Tor/Arti adapter is isolated in the standalone optional `integrations/` package; it is outside the root workspace and remains unvalidated because its pinned source is inaccessible here.
+- An in-process DOM/JavaScript engine and a **CDP subset**. Some CDP methods are
+  no-ops, and `Page.printToPDF` is unsupported. Screenshots use Webfold's own
+  renderer. Connecting a CDP client does not establish full browser compatibility.
+
+## Formal results and verification
+
+The [Lean suite](proof/README.md) checks finite extracted kernels and bounded
+flow/acquisition models. Its pre-merge result is historical for the current merge;
+repeat the source and proof gates before describing this merge as accepted. The pre-merge audit covers **149 authored declarations
+with zero transitive axiom dependencies**, including zero `sorryAx` dependencies.
+The existing source-linked kernel set covers six production-connected roots,
+including template frequency/threshold and ARIA decisions plus three acquisition
+kernels. Seven other extracted roots remain reference models, not runtime proofs.
+The separate scanner model has 21 public Lean theorems with no custom, native
+evaluation, or sorry axioms; its target-plan runtime linkage and caller premises
+remain open. The existing 149-declaration audit and scanner inventory are separate.
+[pre-merge acceptance cut](benchmarks/review/repairs/recovery-native-trace/cut/verification.json)
+records 842 Rust test executions and all 138 inherited repair plus 12 acquisition fault
+controls, together with browser, native-response and CLI controls. Chromium effects and content admission have separate runtime tests;
+their correspondence to Lean remains outside the current formal scope.
+
+```sh
+./tools/webfold/check.sh
+./tools/webfold/controls.sh
+```
+
+The historical [final wave6 verification](benchmarks/review/repairs/empty-wave6/perf-cut/verification.json)
+records both aggregate gates passing with CPU affinity8 and
+`RUST_TEST_THREADS=1`:562 native tests,5 adapter tests,172 fallback library
+tests and45 fallback focused tests (784 test executions). All138 registered
+repair faults fail by assertion, with exact source restoration; inherited,
+formal and adapter controls also pass. The check took44.396s and
+controls took1416.875s on the recorded host. These are verification
+run durations, not extraction-throughput measurements.
+
+The [wave4 receipts](benchmarks/review/repairs/empty-wave4/verification.json)
+remain historical. Earlier source cuts failed the unchanged debug stress
+limit, and two early final-source control runs failed harness marker/anchor checks; their
+receipts are retained. Common short tag names now use inline stack storage with
+owned long-name fallback. Repeated timings overlap and do not establish a
+stable speedup or latency bound.
+These gates do not establish every architectural requirement in
+`AGENTS.md`. Zero axioms in the
+audited model roots is not a proof of the complete Rust implementation. The
+independent 1,200-page evaluation has collected zero pages under its protocol.
+
+## Project boundaries
+
+Webfold owns HTML extraction and rendering, URL acquisition, crawling,
+browser/CDP workflows, SERP and search interfaces, WARC capture/replay, and the
+CLI/MCP integration. Structured document conversion delegates to the pinned
+[superdocuments](https://github.com/Ptyktos/superdocuments) dependency, except
+legacy XLS which uses Webfold's Calamine adapter. The PDF CLI uses the pinned
+in-process Superdocuments parser and OCR fallback. Before parsing, the CLI
+expands bounded direct `/ObjStm` members using the existing Flate decoder; this
+handles the tracked WeasyPrint fixture, but is not general cross-reference-stream
+resolution. The fixture's text content is extracted while some non-ASCII glyphs
+remain misdecoded. This adapter is used by the CLI PDF routes and is not a PDF
+guarantee of the public `document::convert_path` API. The optional Tor adapter is
+isolated under `integrations/`; it is not part of the root workspace and has not
+been validated because its pinned source is inaccessible in this environment.
+
+Benchmark ownership is separate: web acquisition and competitive runs are in
+[webfold-bench](https://github.com/Ptyktos/webfold-bench), while conversion
+quality/latency belongs in
+[superdocuments-bench](https://github.com/Ptyktos/superdocuments-bench). The
+local competitive directory at benchmarks/competitive/ is a historical-only
+compatibility subset, not the active benchmark suite. Pre-merge receipts and
+metrics remain tied to their original source pins.
+
+## Documentation
+
+- [Architecture](ARCHITECTURE.md) and [extraction path](docs/EXTRACTION-PIPELINE.md)
+- [Technical brief](docs/INVESTOR_TECHNICAL_PRIMER.md)
+- [Performance contracts](docs/PERFORMANCE.md) and [benchmark ownership](https://github.com/Ptyktos/webfold-bench) (the local competitive directory at benchmarks/competitive/ retains historical compatibility inputs only)
+- [Adversarial review](docs/ADVERSARIAL-REVIEW.md) and [paper draft](paper/webfold.md)
+- [Security boundaries](SECURITY.md) and [maintainer gates](MAINTAINERS.md)
+
+## License
+
+[Functional Source License 1.1 with Apache 2.0 Future License](LICENSE).
+The license text governs use and its transition terms.
