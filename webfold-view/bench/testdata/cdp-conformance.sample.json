@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "synthetic": true,
+    "purpose": "Parser/join test fixture for bench/cdp_compat_matrix.rs --against-cdp-conformance. Written to the documented row shape {method, status, notes}. NOT a measurement of any webfold build; do not cite these statuses as results.",
+    "documented_shape": "rows[]: {method: 'Domain.method', status: PASS|FAIL|NO-OP-ACKNOWLEDGED|UNSUPPORTED, notes: string}"
+  },
+  "rows": [
+    { "method": "Browser.getVersion", "status": "PASS", "notes": "wire-only method: no row in the static API matrix" },
+    { "method": "DOM.querySelectorAll", "status": "UNSUPPORTED", "notes": "synthetic: server answered method-not-found" },
+    { "method": "Input.dispatchKeyEvent", "status": "NO-OP-ACKNOWLEDGED", "notes": "synthetic: acknowledged with {}; no effect" },
+    { "method": "Network.getCookies", "status": "NO-OP-ACKNOWLEDGED", "notes": "synthetic: constant empty result" },
+    { "method": "Page.captureScreenshot", "status": "PASS", "notes": "synthetic: returned a result" },
+    { "method": "Page.navigate", "status": "PASS", "notes": "synthetic: returned a result" },
+    { "method": "Page.printToPDF", "status": "UNSUPPORTED", "notes": "synthetic: server answered method-not-found" },
+    { "method": "Page.reload", "status": "PASS", "notes": "synthetic: returned a result" },
+    { "method": "Runtime.callFunctionOn", "status": "FAIL", "notes": "synthetic: all calls errored" }
+  ]
+}

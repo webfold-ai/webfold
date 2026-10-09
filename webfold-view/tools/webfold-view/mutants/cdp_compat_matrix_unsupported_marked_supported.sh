@@ -53,4 +53,4 @@ echo "== RESTORE GREEN =="
 git checkout -- "$FILE"
 "${GATE[@]}"
 
-echo "PASS: M3.1 l2_ut_seam error-propagation mutation control"
+echo "PASS: M3.1 cdp_compat_matrix unsupported-marked-supported mutation control"
