@@ -253,6 +253,15 @@ impl Edge {
 pub struct BoxStyle {
     pub width: Option<i64>,
     pub height: Option<i64>,
+    /// `min-width` / `max-width` / `min-height` / `max-height` in px. They clamp `width`/`height`
+    /// (and, for replaced controls, the intrinsic size) after `box-sizing` is applied.
+    pub min_width: Option<i64>,
+    pub max_width: Option<i64>,
+    pub min_height: Option<i64>,
+    pub max_height: Option<i64>,
+    /// `box-sizing: border-box` — `width`/`height` then include padding and border. Default
+    /// (`false`) is `content-box`, the CSS initial value.
+    pub border_box: bool,
     pub margin: Edge,
     pub padding: Edge,
     pub border: Option<i64>,
@@ -277,6 +286,36 @@ pub struct BoxStyle {
     pub border_color: Option<Color>,
     /// `border-radius` in `px`, single uniform value only. `0` = square corners (the default).
     pub border_radius: i64,
+}
+
+/// Resolve one box axis (width or height) to a content-box size. `declared`/`min`/`max` are the
+/// CSS values as written; with `box-sizing: border-box` they include `extra` (padding + border
+/// on that axis) and are converted to content-box first. `natural` is what the axis is when
+/// nothing is declared (fill for a block, intrinsic size for a replaced control). Per CSS 2.1
+/// §10.4 `min` wins over `max`.
+fn apply_axis(
+    declared: Option<i64>,
+    min: Option<i64>,
+    max: Option<i64>,
+    extra: i64,
+    border_box: bool,
+    natural: i64,
+) -> i64 {
+    let conv = |v: i64| {
+        if border_box {
+            (v - extra).max(0)
+        } else {
+            v.max(0)
+        }
+    };
+    let mut v = declared.map(conv).unwrap_or(natural);
+    if let Some(m) = max {
+        v = v.min(conv(m));
+    }
+    if let Some(m) = min {
+        v = v.max(conv(m));
+    }
+    v
 }
 
 fn parse_px(v: &str) -> Option<i64> {
@@ -405,8 +444,13 @@ fn apply_declaration(s: &mut BoxStyle, prop: &str, val: &str) {
     let prop = prop.trim().to_ascii_lowercase();
     let val = val.trim();
     match prop.as_str() {
-        "width" | "min-width" => s.width = parse_px(val).or(s.width),
-        "height" | "min-height" => s.height = parse_px(val).or(s.height),
+        "width" => s.width = parse_px(val).or(s.width),
+        "height" => s.height = parse_px(val).or(s.height),
+        "min-width" => s.min_width = parse_px(val).or(s.min_width),
+        "max-width" => s.max_width = parse_px(val).or(s.max_width),
+        "min-height" => s.min_height = parse_px(val).or(s.min_height),
+        "max-height" => s.max_height = parse_px(val).or(s.max_height),
+        "box-sizing" => s.border_box = val.eq_ignore_ascii_case("border-box"),
         "margin" => {
             // 1/2/3/4-value shorthand, CSS 2.1 §8.3: 1 = all sides; 2 = (top&bottom)
             // (left&right); 3 = top (left&right) bottom; 4 = top right bottom left.
@@ -823,9 +867,10 @@ fn replaced_atom(
     match tag {
         "input" | "select" | "textarea" => {
             let value = el.attr("value").unwrap_or("").to_string();
+            let (w, h) = control_size(el, &own_style, tag, 140, box_h);
             InlineAtom::Replaced(ReplacedBox {
-                w: 140,
-                h: box_h,
+                w,
+                h,
                 kind: ReplacedKind::Input { value },
                 style: rstyle,
                 el_idx: Some(el_idx),
@@ -833,10 +878,10 @@ fn replaced_atom(
         }
         "button" => {
             let text = own_text(doc, el_idx);
-            let w = text_width(&text, scale) + 8;
+            let (w, h) = control_size(el, &own_style, tag, text_width(&text, scale) + 8, box_h);
             InlineAtom::Replaced(ReplacedBox {
                 w,
-                h: box_h,
+                h,
                 kind: ReplacedKind::Button { text, scale },
                 style: rstyle,
                 el_idx: Some(el_idx),
@@ -878,6 +923,70 @@ fn replaced_atom(
             el_idx: Some(el_idx),
         }),
     }
+}
+
+/// Border-box size of a form control (`button`/`input`/`select`/`textarea`). `intrinsic_*` is the
+/// size the control has when nothing is declared; each axis keeps it exactly unless
+/// `width`/`min-width`/`max-width` (resp. height) is declared, in which case the declared value
+/// is resolved like a block's (`apply_axis`: `box-sizing` aware, padding + border added around a
+/// content-box value). HTML defines `width`/`height` attributes only for `<input type=image>`
+/// (`<img>` has its own arm), so only that case reads them, with CSS taking precedence.
+fn control_size(
+    el: &crate::dom::Element,
+    style: &BoxStyle,
+    tag: &str,
+    intrinsic_w: i64,
+    intrinsic_h: i64,
+) -> (i64, i64) {
+    let (pt, pr, pb, pl) = style.padding.resolve(ua_padding(tag));
+    let bd = style.border.unwrap_or(0);
+    let (extra_w, extra_h) = (pl + pr + 2 * bd, pt + pb + 2 * bd);
+    let attr = |name: &str| -> Option<i64> {
+        if tag == "input"
+            && el
+                .attr("type")
+                .is_some_and(|t| t.eq_ignore_ascii_case("image"))
+        {
+            el.attr(name)
+                .and_then(|v| v.trim().parse::<i64>().ok())
+                .filter(|v| *v > 0)
+        } else {
+            None
+        }
+    };
+    let decl_w = style.width.or_else(|| attr("width"));
+    let decl_h = style.height.or_else(|| attr("height"));
+    let axis =
+        |declared: Option<i64>, min: Option<i64>, max: Option<i64>, extra: i64, intrinsic: i64| {
+            if declared.is_none() && min.is_none() && max.is_none() {
+                return intrinsic;
+            }
+            // An attribute value is a content-box length even under `box-sizing: border-box`.
+            apply_axis(
+                declared,
+                min,
+                max,
+                extra,
+                style.border_box,
+                (intrinsic - extra).max(0),
+            ) + extra
+        };
+    (
+        axis(
+            decl_w,
+            style.min_width,
+            style.max_width,
+            extra_w,
+            intrinsic_w,
+        ),
+        axis(
+            decl_h,
+            style.min_height,
+            style.max_height,
+            extra_h,
+            intrinsic_h,
+        ),
+    )
 }
 
 /// Direct text children only (not recursive) — used for `<button>` labels,
@@ -1035,9 +1144,12 @@ fn push_replaced_ops(r: &ReplacedBox, x: i64, y: i64, ops: &mut Vec<PaintOp>) {
                 ink: border(Ink::ControlBorder),
                 radius,
             });
+            // Centered in the border box; for the intrinsic size (`text_width + 8` x
+            // `7 * scale + 6`) this is exactly the historical (+4, +3) offset.
+            let tw = text_width(label, *scale);
             ops.push(PaintOp::Text {
-                x: x + 4,
-                y: y + 3,
+                x: x + ((r.w - tw) / 2).max(0),
+                y: y + ((r.h - GLYPH_HEIGHT_UNITS * scale) / 2).max(0),
                 s: label.clone(),
                 scale: *scale,
                 ink: text(Ink::Text),
@@ -1136,27 +1248,39 @@ fn layout_block(
     // explicit `width`, since padding/border are now known and needed to work out how much
     // horizontal space is actually left over in the containing block (`avail_w`) once the box's
     // own width/border/padding are accounted for.
-    if let Some(cw) = style.width {
-        if style.margin_left_auto || style.margin_right_auto {
-            let non_margin_w = cw + 2 * border + pl + pr;
-            let leftover = (avail_w - non_margin_w).max(0);
-            match (style.margin_left_auto, style.margin_right_auto) {
-                (true, true) => {
-                    ml = leftover / 2;
-                    mr = leftover - ml;
-                }
-                (true, false) => ml = (leftover - mr).max(0),
-                (false, true) => mr = (leftover - ml).max(0),
-                (false, false) => {}
+    let extra_w = pl + pr + 2 * border;
+    if style.width.is_some() && (style.margin_left_auto || style.margin_right_auto) {
+        let cw = apply_axis(
+            style.width,
+            style.min_width,
+            style.max_width,
+            extra_w,
+            style.border_box,
+            0,
+        );
+        let non_margin_w = cw + extra_w;
+        let leftover = (avail_w - non_margin_w).max(0);
+        match (style.margin_left_auto, style.margin_right_auto) {
+            (true, true) => {
+                ml = leftover / 2;
+                mr = leftover - ml;
             }
+            (true, false) => ml = (leftover - mr).max(0),
+            (false, true) => mr = (leftover - ml).max(0),
+            (false, false) => {}
         }
     }
 
     let content_x = x + ml + border + pl;
     let content_y = y + mt + border + pt;
-    let content_w = style
-        .width
-        .unwrap_or_else(|| (avail_w - ml - mr - 2 * border - pl - pr).max(0));
+    let content_w = apply_axis(
+        style.width,
+        style.min_width,
+        style.max_width,
+        extra_w,
+        style.border_box,
+        (avail_w - ml - mr - extra_w).max(0),
+    );
 
     let ops_start = ops.len();
 
@@ -1184,7 +1308,29 @@ fn layout_block(
             geo,
         )
     };
-    let content_h = style.height.map(|h| h.max(content_h)).unwrap_or(content_h);
+    // `height` keeps its historical "at least this tall" meaning for block boxes; `min-height`
+    // raises and `max-height` caps the result (CSS 2.1 §10.7: min wins over max).
+    let content_h = {
+        let extra_h = pt + pb + 2 * border;
+        let conv = |v: i64| {
+            if style.border_box {
+                (v - extra_h).max(0)
+            } else {
+                v.max(0)
+            }
+        };
+        let mut h = content_h;
+        if let Some(d) = style.height {
+            h = h.max(conv(d));
+        }
+        if let Some(m) = style.max_height {
+            h = h.min(conv(m));
+        }
+        if let Some(m) = style.min_height {
+            h = h.max(conv(m));
+        }
+        h
+    };
 
     // Border-box dimensions — the area a background paints under (border included) and a border
     // strokes around. Computed once regardless of whether a border is actually drawn, since a
@@ -1363,402 +1509,4 @@ fn layout_children(
 // path production screenshots go through), which is native-feature-gated —
 // so these are too, matching this crate's WASM/`--no-default-features` split.
 #[cfg(all(test, feature = "native"))]
-mod tests {
-    use super::*;
-    use crate::headless::build_dom_tree;
-
-    fn ops_for(html: &str, w: i64) -> Vec<PaintOp> {
-        let doc = build_dom_tree(html, "http://test/");
-        layout_page(&doc, w, 2000)
-    }
-
-    fn text_lines(ops: &[PaintOp]) -> Vec<(i64, i64, String)> {
-        ops.iter()
-            .filter_map(|op| match op {
-                PaintOp::Text { x, y, s, .. } => Some((*x, *y, s.clone())),
-                _ => None,
-            })
-            .collect()
-    }
-
-    #[test]
-    fn long_paragraph_wraps_into_multiple_lines() {
-        let html = "<html><body><p>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen</p></body></html>";
-        let ops = ops_for(html, 160); // narrow enough to force several wraps
-        let words = text_lines(&ops);
-        let distinct_y: std::collections::BTreeSet<i64> =
-            words.iter().map(|(_, y, _)| *y).collect();
-        assert!(
-            distinct_y.len() >= 3,
-            "expected several wrapped lines, got y-positions {:?}",
-            distinct_y
-        );
-    }
-
-    #[test]
-    fn narrower_container_wraps_more_than_wider_one() {
-        let html = "<html><body><p>alpha bravo charlie delta echo foxtrot golf hotel india juliet</p></body></html>";
-        let narrow = ops_for(html, 120);
-        let wide = ops_for(html, 1200);
-        let narrow_lines: std::collections::BTreeSet<i64> =
-            text_lines(&narrow).iter().map(|(_, y, _)| *y).collect();
-        let wide_lines: std::collections::BTreeSet<i64> =
-            text_lines(&wide).iter().map(|(_, y, _)| *y).collect();
-        assert!(narrow_lines.len() > wide_lines.len());
-        assert_eq!(
-            wide_lines.len(),
-            1,
-            "wide container should fit it on one line"
-        );
-    }
-
-    #[test]
-    fn block_height_reflects_content_not_a_fixed_row() {
-        let short = ops_for(
-            "<html><body><p>hi</p><div id=\"m\">after</div></body></html>",
-            1200,
-        );
-        let long = ops_for(
-            "<html><body><p>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty</p><div id=\"m\">after</div></body></html>",
-            160,
-        );
-        let y_of_after = |ops: &[PaintOp]| {
-            text_lines(ops)
-                .into_iter()
-                .find(|(_, _, s)| s == "after")
-                .map(|(_, y, _)| y)
-        };
-        let y_short = y_of_after(&short).expect("after present");
-        let y_long = y_of_after(&long).expect("after present");
-        assert!(
-            y_long > y_short,
-            "a taller (wrapped) paragraph above should push later content further down: {y_short} vs {y_long}"
-        );
-    }
-
-    #[test]
-    fn inline_elements_flow_on_the_same_line_as_surrounding_text() {
-        let html = "<html><body><p>click <a href=\"/x\">here</a> now</p></body></html>";
-        let ops = ops_for(html, 1200);
-        let lines = text_lines(&ops);
-        let ys: std::collections::BTreeSet<i64> = lines.iter().map(|(_, y, _)| *y).collect();
-        assert_eq!(
-            ys.len(),
-            1,
-            "text + inline link should share one line: {:?}",
-            lines
-        );
-        let words: Vec<&str> = lines.iter().map(|(_, _, s)| s.as_str()).collect();
-        assert!(words.contains(&"click"));
-        assert!(words.contains(&"here"));
-        assert!(words.contains(&"now"));
-    }
-
-    #[test]
-    fn nested_block_width_is_narrower_inside_padded_container() {
-        let html =
-            "<html><body><ul><li>one two three four five six seven eight nine ten eleven twelve</li></ul></body></html>";
-        let ops = ops_for(html, 220);
-        let li_lines: std::collections::BTreeSet<i64> =
-            text_lines(&ops).iter().map(|(_, y, _)| *y).collect();
-        assert!(
-            li_lines.len() >= 2,
-            "li padding should narrow content enough to wrap: {:?}",
-            li_lines
-        );
-    }
-
-    #[test]
-    fn explicit_style_width_narrows_the_content_box() {
-        let wide = ops_for(
-            "<html><body><div>lorem ipsum dolor sit amet consectetur adipiscing elit sed</div></body></html>",
-            1200,
-        );
-        let narrow = ops_for(
-            "<html><body><div style=\"width:150px\">lorem ipsum dolor sit amet consectetur adipiscing elit sed</div></body></html>",
-            1200,
-        );
-        let wide_lines: std::collections::BTreeSet<i64> =
-            text_lines(&wide).iter().map(|(_, y, _)| *y).collect();
-        let narrow_lines: std::collections::BTreeSet<i64> =
-            text_lines(&narrow).iter().map(|(_, y, _)| *y).collect();
-        assert_eq!(wide_lines.len(), 1);
-        assert!(narrow_lines.len() > 1);
-    }
-
-    #[test]
-    fn head_and_script_subtrees_never_paint() {
-        let html = "<html><head><title>Nope</title><style>.a{color:red}</style></head><body><script>var x = 'hidden';</script><p>visible</p></body></html>";
-        let ops = ops_for(html, 1200);
-        let texts: Vec<String> = text_lines(&ops).into_iter().map(|(_, _, s)| s).collect();
-        assert!(texts.iter().any(|s| s == "visible"));
-        assert!(!texts
-            .iter()
-            .any(|s| s.contains("Nope") || s.contains("hidden") || s.contains("color")));
-    }
-
-    #[test]
-    fn margin_auto_centers_a_fixed_width_block_horizontally() {
-        // viewport 1000 → html content_w=1000 (no UA margin) → body content_w = 1000 - 8*2 = 984
-        // (UA body margin), content_x = 8. div: width 200, border/padding 0, margin: 0 auto →
-        // leftover = 984 - 200 = 784, split evenly → ml = mr = 392 → content_x = 8 + 392 = 400.
-        let html = "<html><body><div style=\"width:200px; margin:0 auto; padding:0px; border:0px;\">hi</div></body></html>";
-        let ops = ops_for(html, 1000);
-        let (x, _, _) = text_lines(&ops)
-            .into_iter()
-            .find(|(_, _, s)| s == "hi")
-            .expect("text present");
-        assert_eq!(x, 400, "expected the centered div's text to start at x=400");
-    }
-
-    #[test]
-    fn margin_left_auto_alone_right_aligns_the_block() {
-        // Only the left margin is auto, so it absorbs all leftover space and the box's right
-        // edge sits flush against the containing block's right edge (mirroring a real browser).
-        let html = "<html><body><div style=\"width:100px; margin-left:auto; padding:0px; border:0px;\">hi</div></body></html>";
-        let ops = ops_for(html, 1000);
-        let (x, _, _) = text_lines(&ops)
-            .into_iter()
-            .find(|(_, _, s)| s == "hi")
-            .expect("text present");
-        // body content area: x=8, width=984. Box width 100 flush right → content_x = 8+984-100=892.
-        assert_eq!(x, 892);
-    }
-
-    #[test]
-    fn margin_auto_without_explicit_width_has_no_effect() {
-        // Per CSS 2.1 §10.3.3: an auto-width box already fills the containing block, so auto
-        // margins compute to 0 there too — nothing left to distribute.
-        let with_auto = ops_for(
-            "<html><body><div style=\"margin:0 auto;\">hi</div></body></html>",
-            1000,
-        );
-        let without_auto = ops_for("<html><body><div>hi</div></body></html>", 1000);
-        let x_of = |ops: &[PaintOp]| {
-            text_lines(ops)
-                .into_iter()
-                .find(|(_, _, s)| s == "hi")
-                .map(|(x, _, _)| x)
-                .expect("text present")
-        };
-        assert_eq!(x_of(&with_auto), x_of(&without_auto));
-    }
-
-    fn scale_of(ops: &[PaintOp], word: &str) -> i64 {
-        ops.iter()
-            .find_map(|op| match op {
-                PaintOp::Text { s, scale, .. } if s == word => Some(*scale),
-                _ => None,
-            })
-            .unwrap_or_else(|| panic!("word {word:?} not found in paint ops"))
-    }
-
-    #[test]
-    fn font_size_overrides_tag_default_scale() {
-        // 28px / 7px-per-scale-unit (GLYPH_HEIGHT_UNITS) = scale 4, vs. the plain-tag default of 2.
-        let html = "<html><body><div style=\"font-size:28px\">hi</div><h1>hey</h1></body></html>";
-        let ops = ops_for(html, 1200);
-        assert_eq!(scale_of(&ops, "hi"), 4);
-        // h1 with no font-size keeps its tag-based default (3x) — unaffected by the sibling's
-        // font-size, and unaffected by adding the feature at all.
-        assert_eq!(scale_of(&ops, "hey"), 3);
-    }
-
-    #[test]
-    fn font_size_on_h1_overrides_its_own_tag_default() {
-        let html = "<html><body><h1 style=\"font-size:49px\">big</h1></body></html>";
-        let ops = ops_for(html, 1200);
-        // 49 / 7 = 7, overriding h1's normal 3x default.
-        assert_eq!(scale_of(&ops, "big"), 7);
-    }
-
-    #[test]
-    fn font_size_flows_to_a_replaced_button_in_the_same_block() {
-        let html =
-            "<html><body><div style=\"font-size:56px\"><button>go</button></div></body></html>";
-        let ops = ops_for(html, 1200);
-        // 56 / 7 = 8 — the button's own label uses the enclosing block's effective scale.
-        assert_eq!(scale_of(&ops, "go"), 8);
-    }
-
-    fn fill_rect_ink(ops: &[PaintOp]) -> Option<(Ink, i64)> {
-        ops.iter().find_map(|op| match op {
-            PaintOp::FillRect { ink, radius, .. } => Some((*ink, *radius)),
-            _ => None,
-        })
-    }
-
-    fn stroke_rect_ink(ops: &[PaintOp]) -> Option<(Ink, i64)> {
-        ops.iter().find_map(|op| match op {
-            PaintOp::StrokeRect { ink, radius, .. } => Some((*ink, *radius)),
-            _ => None,
-        })
-    }
-
-    #[test]
-    fn background_color_hex_paints_a_real_fill_before_children() {
-        let html = "<html><body><div style=\"background-color:#ff0000; width:100px; height:40px;\">hi</div></body></html>";
-        let ops = ops_for(html, 1200);
-        let (ink, _) = fill_rect_ink(&ops).expect("a background FillRect");
-        assert_eq!(ink, Ink::Custom(Color(255, 0, 0)));
-        // The fill must precede the text it sits behind, or the text would be painted first and
-        // then covered over.
-        let fill_idx = ops
-            .iter()
-            .position(|op| matches!(op, PaintOp::FillRect { .. }))
-            .unwrap();
-        let text_idx = ops
-            .iter()
-            .position(|op| matches!(op, PaintOp::Text { .. }))
-            .unwrap();
-        assert!(
-            fill_idx < text_idx,
-            "background must paint before the text it sits behind"
-        );
-    }
-
-    #[test]
-    fn named_color_and_border_color_both_resolve() {
-        let html = "<html><body><div style=\"background:white; border:2px solid blue;\">hi</div></body></html>";
-        let ops = ops_for(html, 1200);
-        assert_eq!(
-            fill_rect_ink(&ops).unwrap().0,
-            Ink::Custom(Color(255, 255, 255))
-        );
-        assert_eq!(
-            stroke_rect_ink(&ops).unwrap().0,
-            Ink::Custom(Color(0, 0, 255))
-        );
-    }
-
-    #[test]
-    fn border_radius_flows_into_the_border_and_background_paint_ops() {
-        let html = "<html><body><div style=\"background:#eee; border:1px; border-radius:8px;\">hi</div></body></html>";
-        let ops = ops_for(html, 1200);
-        assert_eq!(fill_rect_ink(&ops).unwrap().1, 8);
-        assert_eq!(stroke_rect_ink(&ops).unwrap().1, 8);
-    }
-
-    #[test]
-    fn color_overrides_text_ink_but_not_links() {
-        let html = "<html><body><div style=\"color:#00ff00\">plain <a href=\"/x\">link</a></div></body></html>";
-        let ops = ops_for(html, 1200);
-        let ink_of = |word: &str| {
-            ops.iter().find_map(|op| match op {
-                PaintOp::Text { s, ink, .. } if s == word => Some(*ink),
-                _ => None,
-            })
-        };
-        assert_eq!(ink_of("plain"), Some(Ink::Custom(Color(0, 255, 0))));
-        assert_eq!(
-            ink_of("link"),
-            Some(Ink::Link),
-            "an <a> keeps its own ink, not the parent's `color`"
-        );
-    }
-
-    #[test]
-    fn parse_color_understands_hex_rgb_and_named() {
-        assert_eq!(parse_color("#fff"), Some(Color(255, 255, 255)));
-        assert_eq!(parse_color("#336699"), Some(Color(0x33, 0x66, 0x99)));
-        assert_eq!(parse_color("rgb(10, 20, 30)"), Some(Color(10, 20, 30)));
-        assert_eq!(parse_color("red"), Some(Color(255, 0, 0)));
-        assert_eq!(parse_color("not-a-color"), None);
-    }
-
-    // ─── Cascade tests: a <style> block reaching real paint output through the real cascade ───
-
-    fn ink_of(ops: &[PaintOp], word: &str) -> Option<Ink> {
-        ops.iter().find_map(|op| match op {
-            PaintOp::Text { s, ink, .. } if s == word => Some(*ink),
-            _ => None,
-        })
-    }
-
-    #[test]
-    fn style_block_alone_colors_text_with_no_inline_style_at_all() {
-        // The exact bar from the task: a <style> rule, zero inline styles anywhere, must still
-        // reach the paint output.
-        let html = "<html><body><style>h1 { color: blue; }</style><h1>hi</h1></body></html>";
-        let ops = ops_for(html, 1200);
-        assert_eq!(ink_of(&ops, "hi"), Some(Ink::Custom(Color(0, 0, 255))));
-    }
-
-    #[test]
-    fn higher_specificity_wins_the_cascade_even_declared_first() {
-        // `.foo` (a class selector, specificity (0,1,0)) is declared BEFORE `div` (a type
-        // selector, specificity (0,0,1)) in source order. A source-order-only merge would let
-        // `div`'s blue win (it's later); the real cascade must let the higher-specificity `.foo`
-        // win instead, despite coming first.
-        let html = "<html><body><style>.foo { color: red; } div { color: blue; }</style><div class=\"foo\">hi</div></body></html>";
-        let ops = ops_for(html, 1200);
-        assert_eq!(
-            ink_of(&ops, "hi"),
-            Some(Ink::Custom(Color(255, 0, 0))),
-            "class selector must win on specificity, not lose on source order"
-        );
-    }
-
-    #[test]
-    fn child_combinator_style_reaches_the_direct_child_not_a_grandchild() {
-        let html = "<html><body><style>div > p { color: red; }</style><div><p>childtext</p><section><p>grandtext</p></section></div></body></html>";
-        let ops = ops_for(html, 1200);
-        assert_eq!(
-            ink_of(&ops, "childtext"),
-            Some(Ink::Custom(Color(255, 0, 0))),
-            "direct child p must match `div > p`"
-        );
-        assert_eq!(
-            ink_of(&ops, "grandtext"),
-            Some(Ink::Text),
-            "a p nested inside <section> is a grandchild of div, not a direct child — must NOT match `div > p`"
-        );
-    }
-
-    #[test]
-    fn descendant_combinator_style_reaches_a_grandchild_too() {
-        let html = "<html><body><style>div p { color: green; }</style><div><section><p>deeptext</p></section></div></body></html>";
-        let ops = ops_for(html, 1200);
-        assert_eq!(
-            ink_of(&ops, "deeptext"),
-            Some(Ink::Custom(Color(0, 128, 0))),
-            "`div p` (descendant, no >) must reach a p at any depth under div"
-        );
-    }
-
-    #[test]
-    fn inline_style_overrides_a_style_block_rule_regardless_of_its_specificity() {
-        // `#x` (an id selector) is the highest specificity a selector can have in this engine —
-        // deliberately picked so a naive "compare specificity to the inline style" implementation
-        // would be tempted to let it win. Per spec, inline ALWAYS wins over any stylesheet rule,
-        // with no specificity comparison involved at all.
-        let html = "<html><body><style>#x { color: red; }</style><div id=\"x\" style=\"color: green;\">hi</div></body></html>";
-        let ops = ops_for(html, 1200);
-        assert_eq!(
-            ink_of(&ops, "hi"),
-            Some(Ink::Custom(Color(0, 128, 0))),
-            "inline style must win over a <style> rule even though the rule uses an id selector"
-        );
-    }
-
-    #[test]
-    fn style_block_text_content_never_appears_in_paint_output() {
-        let html = "<html><body><style>h1 { color: blue; } .a { background: red; }</style><h1>real heading</h1></body></html>";
-        let ops = ops_for(html, 1200);
-        let texts: Vec<String> = ops
-            .iter()
-            .filter_map(|op| match op {
-                PaintOp::Text { s, .. } => Some(s.clone()),
-                _ => None,
-            })
-            .collect();
-        assert!(texts.iter().any(|s| s == "real"));
-        assert!(
-            !texts.iter().any(|s| s.contains("color")
-                || s.contains("blue")
-                || s.contains("background")
-                || s.contains("red")),
-            "raw CSS source must never leak into painted text: {texts:?}"
-        );
-    }
-}
+mod tests;
