@@ -1,0 +1,1 @@
+2.4.7|focus-visible|AA|serious|advisory|html > body > button|Focused element shows no visible focus indicator	default_outline=none focus_outline=none changed_properties=[] unsupported_focus_selectors=[button:focus::after]

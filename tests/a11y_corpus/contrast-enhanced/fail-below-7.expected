@@ -1,0 +1,2 @@
+1.4.6|contrast-enhanced|AAA|serious|deterministic|html > body > p:nth-of-type(1)|Text contrast 4.54:1 is below the required 7:1	ratio=4.54 required=7 fg=#767676 bg=#ffffff size=16.00px weight=400 large=false opacity=1.00
+1.4.6|contrast-enhanced|AAA|serious|deterministic|html > body > p:nth-of-type(2)|Text contrast 3.03:1 is below the required 4.5:1	ratio=3.03 required=4.5 fg=#949494 bg=#ffffff size=24.00px weight=400 large=true opacity=1.00

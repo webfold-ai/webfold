@@ -892,15 +892,12 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                             }
                         }
                     }
-                    // Consume the matching close tag too. Neither `<script>` nor `<style>` was
-                    // pushed on `stack`, so leaving `</style>` to the generic close-tag branch
-                    // below would pop the *parent* (`<head>`/`<body>`) instead, which made a
-                    // `<head><style>` page lose its stylesheet and re-root the document at
-                    // `<body>`.
-                    i = match memchr_byte(b, e, b'>') {
-                        Some(gt) => gt + 1,
-                        None => b.len(),
-                    };
+                    // Consume the matching close tag too. Falling through to the generic
+                    // close-tag branch popped the *parent* off the stack (the `<script>`/`<style>`
+                    // element itself is never pushed), so a `<style>` in `<head>` ended `<head>`
+                    // early and the following `</head>` ended `<html>`, leaving `<body>` as an
+                    // orphan root.
+                    i = memchr_byte(b, e, b'>').map_or(n, |gt| gt + 1);
                 }
                 continue;
             }

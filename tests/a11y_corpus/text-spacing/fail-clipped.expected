@@ -1,0 +1,1 @@
+1.4.12|text-spacing|AA|moderate|advisory|html > body > div|Text is clipped inside a fixed-height box and may be cut off when spacing increases	height=20px overflow=hidden

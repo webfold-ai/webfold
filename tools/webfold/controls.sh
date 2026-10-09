@@ -253,6 +253,7 @@ python3 tools/webfold/mcp_controls.py
 python3 tools/webfold/runtime_parser_controls.py
 python3 tools/webfold/cli_controls.py
 python3 tools/webfold/bench_controls.py
+python3 tools/webfold/a11y_controls.py
 python3 tools/webfold/verify_perf_units.py --controls
 python3 tools/corpus_review/capture.py --self-test
 python3 tools/corpus_review/check_review.py --controls
