@@ -1,0 +1,148 @@
+//! Capability report: which CDP methods webfold implements, which it merely acknowledges, and
+//! which it refuses. `dispatch.rs` is the authority; `tests.rs` checks every arm of its match
+//! against these tables (and every table entry against the match) so the report cannot drift.
+
+use super::*;
+
+/// Methods with a real implementation (state changes, data from the engine, or events).
+pub(super) const IMPLEMENTED: &[&str] = &[
+    "webfold.getCapabilities",
+    "Browser.getVersion",
+    "Target.setDiscoverTargets",
+    "Target.createTarget",
+    "Target.closeTarget",
+    "Target.attachToTarget",
+    "Target.setAutoAttach",
+    "Target.getTargets",
+    "Target.getTargetInfo",
+    "Runtime.enable",
+    "Runtime.evaluate",
+    "Runtime.callFunctionOn",
+    "Runtime.getProperties",
+    "Page.navigate",
+    "Page.createIsolatedWorld",
+    "Page.reload",
+    "Page.getFrameTree",
+    "Page.getResourceTree",
+    "Page.getNavigationHistory",
+    "Page.navigateToHistoryEntry",
+    "Page.captureScreenshot",
+    "DOM.getDocument",
+    "DOM.requestChildNodes",
+    "DOM.querySelector",
+    "DOM.querySelectorAll",
+    "DOM.getOuterHTML",
+    "Input.dispatchMouseEvent",
+];
+
+/// Acknowledged no-ops: the request is accepted with `{}` (or a constant) and nothing happens.
+/// A client that depends on the effect gets silent non-behaviour, so every entry is reported
+/// as such by `webfold.getCapabilities` and in `docs/CDP-CONFORMANCE.md`.
+pub(super) const NOOP: &[&str] = &[
+    // domain enables that only record the domain as enabled
+    "Page.enable",
+    "DOM.enable",
+    "Console.enable",
+    "Network.enable",
+    "Fetch.enable",
+    "Security.enable",
+    "Overlay.enable",
+    "Log.enable",
+    "IO.enable",
+    "Input.enable",
+    "Debugger.enable",
+    "Profiler.enable",
+    "Tracing.enable",
+    "ServiceWorker.enable",
+    "Storage.enable",
+    "IndexedDB.enable",
+    "CacheStorage.enable",
+    "Database.enable",
+    "Performance.enable",
+    "Audits.enable",
+    "WebMCP.enable",
+    // constants / stubs with a dedicated arm
+    "Target.createBrowserContext",
+    "Target.getBrowserContexts",
+    "Page.getLayoutMetrics",
+    "Network.getCookies",
+    // setup and input methods acknowledged without effect
+    "Browser.getWindowForTarget",
+    "Browser.setDownloadBehavior",
+    "Emulation.setDeviceMetricsOverride",
+    "Emulation.setEmulatedMedia",
+    "Emulation.setFocusEmulationEnabled",
+    "Emulation.setTouchEmulationEnabled",
+    "Emulation.setUserAgentOverride",
+    "Emulation.setScriptExecutionDisabled",
+    "Emulation.setDefaultBackgroundColorOverride",
+    "Emulation.setLocaleOverride",
+    "Emulation.setTimezoneOverride",
+    "Emulation.setGeolocationOverride",
+    "Page.addScriptToEvaluateOnNewDocument",
+    "Page.removeScriptToEvaluateOnNewDocument",
+    "Page.setLifecycleEventsEnabled",
+    "Page.setInterceptFileChooserDialog",
+    "Page.setBypassCSP",
+    "Page.bringToFront",
+    "Page.stopLoading",
+    "Runtime.addBinding",
+    "Runtime.runIfWaitingForDebugger",
+    "Runtime.releaseObject",
+    "Runtime.releaseObjectGroup",
+    "Network.setUserAgentOverride",
+    "Network.setExtraHTTPHeaders",
+    "Network.setCacheDisabled",
+    "Network.setCookies",
+    "Network.deleteCookies",
+    "Network.clearBrowserCookies",
+    "Fetch.continueRequest",
+    "Fetch.fulfillRequest",
+    "Fetch.failRequest",
+    "Fetch.disable",
+    "Input.dispatchKeyEvent",
+    "Input.dispatchTouchEvent",
+    "Input.insertText",
+    "Security.setIgnoreCertificateErrors",
+    "Security.setOverrideCertificateErrors",
+    "Console.clearMessages",
+    "Overlay.setShowFPSCounter",
+    "Overlay.setShowPaintRects",
+    "IO.read",
+    "IO.close",
+    "Debugger.setBreakpointByUrl",
+    "Debugger.removeBreakpoint",
+    "Debugger.resume",
+    "Debugger.stepOver",
+    "Debugger.pause",
+    "Debugger.setPauseOnExceptions",
+    "Profiler.start",
+    "Profiler.stop",
+    "Tracing.start",
+    "Tracing.end",
+];
+
+/// Methods webfold names and refuses with -32601. (Every method that is on none of the three
+/// lists is refused the same way; this list only records the ones that were once asked for.)
+pub(super) const UNSUPPORTED: &[&str] = &["Page.printToPDF", "DOM.getNodeForLocation"];
+
+pub(super) fn is_noop(method: &str) -> bool {
+    NOOP.contains(&method)
+}
+
+/// `webfold.getCapabilities` result: the three tables plus the dispatch rule for the rest.
+pub(super) fn capability_report() -> Value {
+    json!({
+        "implemented": IMPLEMENTED,
+        "noop": NOOP,
+        "unsupported": UNSUPPORTED,
+        "wildcard": false,
+        "unlistedMethods": "answered with JSON-RPC error -32601",
+        "server": concat!("webfold/", env!("CARGO_PKG_VERSION")),
+    })
+}
+
+/// The same report for the `webfold headless capabilities` CLI.
+pub fn capabilities_json() -> String {
+    serde_json::to_string_pretty(&capability_report()).unwrap_or_else(|_| "{}".to_string())
+}

@@ -1,0 +1,122 @@
+//! Per-connection CDP session state.
+
+use super::*;
+
+/// One WebSocket connection's state. Page-scoped commands select their page from the request's
+/// `sessionId` (`WFS-<target id>`); `target_id` is the page the command being handled addresses.
+pub(super) struct Session {
+    pub(super) engine: Arc<Mutex<Engine>>,
+    pub(super) target_id: Option<String>,
+    pub(super) enabled_domains: hashtrinity::Table<String, bool>,
+    pub(super) next_node_id: AtomicU64,
+    pub(super) node_to_element: hashtrinity::Table<u64, usize>,
+    pub(super) event_tx: mpsc::UnboundedSender<Value>,
+    pub(super) auto_attach: bool,
+    pub(super) attached: hashtrinity::Table<String, bool>,
+    pub(super) isolated_worlds: Vec<String>,
+    pub(super) navigation_gate: Arc<Semaphore>,
+    /// Coordinates of the most recent `Input.dispatchMouseEvent` mousePressed — paired
+    /// with the next matching mouseReleased to translate `page.mouse.click(...)` into
+    /// webfold's native link-navigation path. `last_click_button` is `"left"` only on
+    /// a real left-button press so right/middle clicks are still silent no-ops.
+    pub(super) last_click_x: Option<i64>,
+    pub(super) last_click_y: Option<i64>,
+    pub(super) last_click_button: String,
+}
+
+impl Session {
+    #[allow(dead_code)]
+    pub(super) fn new(engine: Arc<Mutex<Engine>>, event_tx: mpsc::UnboundedSender<Value>) -> Self {
+        Self::with_gate(engine, event_tx, Arc::new(Semaphore::new(8)))
+    }
+
+    pub(super) fn with_gate(
+        engine: Arc<Mutex<Engine>>,
+        event_tx: mpsc::UnboundedSender<Value>,
+        navigation_gate: Arc<Semaphore>,
+    ) -> Self {
+        Self {
+            engine,
+            target_id: None,
+            enabled_domains: hashtrinity::Table::new(),
+            next_node_id: AtomicU64::new(1),
+            node_to_element: hashtrinity::Table::new(),
+            event_tx,
+            auto_attach: false,
+            attached: hashtrinity::Table::new(),
+            isolated_worlds: Vec::new(),
+            navigation_gate,
+            last_click_x: None,
+            last_click_y: None,
+            last_click_button: String::new(),
+        }
+    }
+
+    pub(super) async fn acquire_navigation(
+        &self,
+    ) -> Result<tokio::sync::OwnedSemaphorePermit, (i64, String)> {
+        timeout(
+            Duration::from_millis(1_500),
+            self.navigation_gate.clone().acquire_owned(),
+        )
+        .await
+        .map_err(|_| {
+            (
+                -32005,
+                "navigation queue full; retry after backoff".to_string(),
+            )
+        })?
+        .map_err(|_| (-32005, "navigation gate closed".to_string()))
+    }
+
+    pub(super) fn next_node_id(&self) -> u64 {
+        self.next_node_id.fetch_add(1, Ordering::Relaxed)
+    }
+
+    pub(super) fn emit_event(&self, method: &str, params: Value) {
+        let mut msg = serde_json::Map::new();
+        msg.insert("method".to_string(), Value::String(method.to_string()));
+        msg.insert("params".to_string(), params);
+        // Flatten mode: page-scoped events must carry the page sessionId so the
+        // client routes them to the CRPage. Browser-scoped Target.* events must not.
+        if !method.starts_with("Target.") {
+            if let Some(tid) = &self.target_id {
+                msg.insert("sessionId".to_string(), Value::String(session_id_for(tid)));
+            }
+        }
+        let _ = self.event_tx.send(Value::Object(msg));
+    }
+}
+
+/// The page a flatten-mode `sessionId` addresses: `WFS-<id>` or a bare numeric target id.
+pub(super) fn target_of_session_id(session_id: &str) -> Option<String> {
+    let raw = session_id.strip_prefix("WFS-").unwrap_or(session_id);
+    (!raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit())).then(|| raw.to_string())
+}
+
+pub(super) fn session_id_for(target_id: &str) -> String {
+    format!("WFS-{target_id}")
+}
+
+pub(super) fn target_id(session: &Session) -> Result<u64, (i64, String)> {
+    session
+        .target_id
+        .as_deref()
+        .ok_or((-32000, "no target".to_string()))?
+        .parse::<u64>()
+        .map_err(|_| (-32000, "bad targetId".to_string()))
+}
+
+/// JSON-RPC "method not found" (-32601) for a CDP method outside webfold's compatible
+/// subset. Honest signal to the client that the method is unsupported, rather than a
+/// generic server error (-32000) or misleading empty data.
+pub(super) fn unsupported(method: &str) -> (i64, String) {
+    (
+        -32601,
+        format!("{method} is not supported by webfold's CDP subset"),
+    )
+}
+
+pub(super) fn empty() -> Value {
+    Value::Object(serde_json::Map::new())
+}
