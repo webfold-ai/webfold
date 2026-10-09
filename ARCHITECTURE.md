@@ -121,6 +121,22 @@ separate record reading/decompression from conversion; `.warc.gz` uses an
 external `gunzip` process. PDF CLI conversion can delegate to `pdffold`.
 See [structured conversion](docs/STRUCTURED-CONVERSION.md) for entry points.
 
+## CSS cascade and accessibility audit
+
+`src/css/` parses inline `<style>` blocks and evaluates them: `!important`, UA/author/inline
+origin, `@layer`, specificity and source order, `@media` against an explicit `MediaFeatures`
+value, attribute and sibling selectors, and structural/state pseudo-classes. State pseudo-classes
+(`:hover`, `:focus`, `:focus-visible`, ...) match only when a caller forces them through
+`computed_style_with_state`. Unsupported selectors are recorded, not guessed. `layout.rs` still
+consumes `cascade_declarations` and applies inline `style` last.
+
+`src/a11y/` builds on that cascade, the layout geometry and the DOM: accessible name and
+description (accname subset), a Chromium-shaped accessibility tree (`ax_tree`), and 23 WCAG rules
+behind `audit_all`. Each finding is deterministic or advisory; `rule_catalog()` documents the
+split per rule. Everything is static: no script runs, so script-driven keyboard traps or focus
+styles are outside what these rules can see. Evidence is the fixture corpus in
+`tests/a11y_corpus/` plus the mutation controls in `tools/webfold/a11y_controls.py`.
+
 ## Proof and complexity boundaries
 
 The [formal suite](proof/README.md) proves properties of finite word kernels

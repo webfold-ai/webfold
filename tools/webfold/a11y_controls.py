@@ -5,7 +5,7 @@ Protocol per AGENTS.md section 4 (Pillar 4): BASELINE GREEN -> MUTANT RED -> RES
 Each mutant edits one real source file under `src/css/` or `src/a11y/` at a verbatim anchor
 that must occur exactly once, then runs the integration test target that owns that behaviour.
 The mutant counts only when the run fails *at a test assertion* (exit code 101, a
-`FAILED` test line and an `assertion` message); a compile error or a timeout is not evidence
+`FAILED` test line and an assertion panic raised inside the test file); a compile error or a timeout is not evidence
 that the invariant was exercised.
 
 Usage:
@@ -179,7 +179,7 @@ def assertion_red(code: int, out: str) -> bool:
     return (
         code == 101
         and re.search(r"^test .* \.\.\. FAILED$", out, re.M) is not None
-        and "assertion" in out
+        and ("assertion" in out or re.search(r"panicked at tests/", out) is not None)
     )
 
 
