@@ -1,0 +1,146 @@
+[package]
+name = "webfold"
+version = "0.1.0"
+edition = "2021"
+description = "Platform-agnostic web extraction. URL→clean-markdown as the B/U content/chrome split. Native (macOS/Linux/Windows) with tokio+rustls; future Workers with cfg-gated backends."
+# Functional Source License 1.1 with Apache 2.0 Change License (FSL-1.1-ALv2).
+# Free for internal, educational, and research use; prohibits competing commercial services.
+# Automatically converts to Apache-2.0 two years after publication (2028-09-15).
+license-file = "LICENSE"
+
+[features]
+default = ["native"]
+# `dep:tokio-tungstenite` added — `cdp.rs` (the CDP/screenshot server, pub mod cdp with no
+# feature gate of its own) needs it unconditionally whenever `native` is on, but nothing enabled
+# it before this: it sat `optional = true` with no feature ever turning it on, so any build
+# reaching this crate's default features failed on `cdp.rs`'s `use tokio_tungstenite::...`.
+native = [
+    "dep:tokio", "dep:futures-util",
+    "dep:serde", "dep:serde_json", "dep:uuid", "dep:tokio-tungstenite", "dep:transport",
+    "dep:rustls", "dep:tokio-rustls", "dep:rustls-pki-types", "dep:rustls-native-certs",
+    "dep:zip", "dep:quick-xml", "dep:calamine", "dep:encoding_rs",
+]
+
+[[bin]]
+name = "webfold"
+path = "src/main.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "flaresolverr"
+path = "src/bin/flaresolverr.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "webfold-scanner"
+path = "src/bin/webfold_scanner.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "webfold-mcp"
+path = "src/bin/webfold_mcp.rs"
+required-features = ["native"]
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+transcode = { git = "https://github.com/Ptyktos/transcode" }
+ruler = { git = "https://github.com/Ptyktos/ruler" }
+# Must resolve to the exact same Cargo SourceId as every other consumer of hashtrinity in this
+# graph (`transcode`, `transport`) or `hashtrinity::Table<K, V>` built by one is a different type
+# from the one built by another (confirmed: E0308 "there are multiple different versions of
+# crate `hashtrinity`" — `cargo tree -p hashtrinity` showed both a `?branch=main` and a
+# branch-less SourceId for the identical gitlab URL/commit; `transcode`'s own manifest omits
+# `branch`, and it's an external dependency this repo can't edit, so this line and transport's
+# match its shape instead).
+hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git" }
+zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
+quick-xml = { version = "0.42", optional = true }
+calamine = { path = "../calamine-apeiron", optional = true }
+encoding_rs = { version = "0.8", optional = true }
+# The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
+# system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
+# header set and the curl proxy shell-out are the only bespoke pieces left. Previously
+# `bedrock::Client` — moved 2026-09-21: bedrock's own `ops.rs`/`ontology/codebase_memory.rs`
+# don't compile against sangdb's post-extraction API (109 errors, unrelated to anything this
+# crate calls) so depending on it at all was unconditionally fatal. `transport` is the same
+# HTTP-client code under its real name (the crate was renamed from `bedrock-transport`,
+# bedrock's copy is the stale leftover) — `dom.rs` was un-hoisted back to `src/dom.rs` in the
+# same move, since it was zero-dep beyond `hashtrinity` (already a direct dependency here) and
+# only lived in bedrock to dodge a cycle in an unrelated crate (`appfold`), not because it
+# needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which
+# was pulled in unconditionally just to reach `dom`, this crate only needs an HTTP client under
+# `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight.
+transport = { git = "https://github.com/Ptyktos/transport", default-features = false, features = ["native"], optional = true }
+# `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the
+# HTTP client (see its own Cargo.toml: "HTTP client/router/proxy today"). `transport` only took
+# over the client half (it's the renamed `bedrock-transport`); the server/router half has no
+# renamed sibling. `biota-http-server` looked like the obvious successor ("Re-export kernel +
+# helpers extracted from bedrock") but its `lib.rs` opens with `#![cfg(feature =
+# "runtime-tokio")]` and that feature is never declared in its own `Cargo.toml` — the whole crate
+# compiles to an empty shell, and its `[dependencies]` table is empty too (needs tokio/rustls/
+# hashtrinity it never lists). Not this crate's bug to fix blind; `src/router.rs` is a small,
+# hand-scoped Router/serve instead, built directly on `transport::http_types` — see its own
+# module doc for exactly what it does and doesn't support.
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }
+serde = { version = "1.0", features = ["derive"], optional = true }
+serde_json = { version = "1.0", optional = true }
+futures-util = { version = "0.3", features = ["sink"], optional = true }
+uuid = { version = "1", features = ["v4"], optional = true }
+# Restored 2026-08-22 from MR !8 (bb3d9be1) — the reconcile merges dropped this dep line while
+# keeping the module that uses it (`diff.rs` needs similar).
+similar = { version = "2", default-features = false, features = ["text"] }
+# Sole remaining consumer is workflow.rs's `$regex` field — an arbitrary user-supplied pattern,
+# a genuine case that can't be hand-rolled away. brand.rs and scanner/scan.rs used to depend on
+# this too (2026-09-22) but never needed a real regex engine for their fixed-shape patterns —
+# rewritten as plain string scanning, which also surfaced and fixed real bugs the regex
+# patterns had (see `brand.rs`'s module doc comment). default-features=false alone left even
+# `(?i)` case-insensitivity and `\w`/`\s` Unicode classes broken (regex parse errors at
+# runtime) since regex's Unicode support is opt-in per-table, not one bundled flag — still
+# needed for workflow.rs's user-supplied patterns, which could use either.
+regex = { version = "1", default-features = false, features = ["unicode-case", "unicode-perl"] }
+tokio-tungstenite = { version = "0.24", optional = true }
+# product scanner (src/scanner): fingerprint packs -> evidence -> classification -> scores
+anyhow = "1"
+serde_yaml = "0.9"
+walkdir = "2"
+sha2 = "0.10"
+flate2 = "1"
+tar = "0.4"
+# ssl_chain.rs's certificate-chain check. All four already sit in this crate's dependency
+# graph transitively (via `transport`'s TLS client) at these exact versions — pinning them
+# directly adds zero new crates to compile, just exposes APIs already being built. The real
+# security decision (is this cert chain trustworthy) is delegated entirely to
+# rustls-webpki's own verifier via `rustls_native_certs`, never reimplemented — only the
+# read-only metadata extraction (issuer/subject/expiry/SANs) is hand-rolled DER parsing,
+# matching this crate's existing "own the wire format" pattern (dns.rs, whois.rs) for a
+# question where getting it wrong means missing/wrong metadata, not a security hole.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"], optional = true }
+tokio-rustls = { version = "0.26", optional = true }
+rustls-pki-types = { version = "1", optional = true }
+rustls-native-certs = { version = "0.8", optional = true }
+
+# hashtrinity main (5be4ab3) imports apeiron::Words; the gitlab main tip (c450c22)
+# predates it. Patch to the local apeiron dev checkout (3799577) which exports it.
+[patch."https://gitlab.tas.twn.network/lucas/apeiron.git"]
+apeiron = { path = "/home/ctown/orca/apeiron" }
+
+# Local Apeiron → HashTrinity → Webfold development path. This also prevents
+# the branch-qualified and unqualified Git SourceIds in transcode/transport from
+# producing incompatible Table types in one Webfold process.
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
+hashtrinity = { path = "../hashtrinity/hashtrinity" }
+
+[dev-dependencies]
+# examples/verdict_escalation.rs only — the real computer-use decision loop
+# (verdict/VERDICT-QUICKSTART.md). Not a build-time dependency of webfold
+# itself (see [[no-live-dependency-on-biota-bedrock]]-style discipline: keep
+# it dev-only so nothing in webfold's own library code ever needs verdict).
+verdict = { path = "../tim/verdict" }
+# examples/cpu_facts.rs only — real CPU spec extraction to replace tcofold's invented
+# constants (see that file's own doc comment). Same dev-only discipline as verdict above:
+# was referenced but never declared, so `cargo build --examples` has been broken since
+# a33d87b brought this example in (invisible to `cargo check --lib`/`cargo test --lib`,
+# which never touch examples — only found by actually building them).
+tcofold = { path = "/home/ctown/projects/ai-gateway/tcofold" }

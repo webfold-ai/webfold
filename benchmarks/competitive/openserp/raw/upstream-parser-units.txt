@@ -1,0 +1,6 @@
+ok  	github.com/karust/openserp/baidu	0.500s
+ok  	github.com/karust/openserp/bing	0.384s
+ok  	github.com/karust/openserp/duckduckgo	0.599s
+ok  	github.com/karust/openserp/ecosia	0.595s
+ok  	github.com/karust/openserp/google	0.608s
+ok  	github.com/karust/openserp/yandex	0.550s

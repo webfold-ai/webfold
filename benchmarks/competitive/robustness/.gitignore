@@ -1,0 +1,4 @@
+# Generated, bounded run evidence. Source fixtures and runner scripts stay tracked.
+results/
+load/vendor/
+__pycache__/

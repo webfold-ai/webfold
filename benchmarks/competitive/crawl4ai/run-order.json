@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "warmup": [
+    {"block": "block-00", "arm": "crawl4ai"},
+    {"block": "block-00", "arm": "webfold"}
+  ],
+  "measured": [
+    {"block": "block-01", "arm": "crawl4ai"},
+    {"block": "block-01", "arm": "webfold"},
+    {"block": "block-02", "arm": "webfold"},
+    {"block": "block-02", "arm": "crawl4ai"},
+    {"block": "block-03", "arm": "crawl4ai"},
+    {"block": "block-03", "arm": "webfold"},
+    {"block": "block-04", "arm": "webfold"},
+    {"block": "block-04", "arm": "crawl4ai"},
+    {"block": "block-05", "arm": "crawl4ai"},
+    {"block": "block-05", "arm": "webfold"}
+  ],
+  "reason": "Block 00 warms each arm and is excluded. Blocks 01-05 contain distinct deterministic documents and alternate arm order. All items must use separate coordinator timing leases."
+}

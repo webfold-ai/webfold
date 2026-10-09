@@ -1,0 +1,426 @@
+//! dom — the live, mutable DOM. Un-hoisted back from bedrock (2026-09-21): bedrock's own
+//! copy at `src/dom.rs` was itself lifted straight out of `webfold::dom` in the first place
+//! (its own doc comment: "Hoisted from `webfold::dom` so it sits BELOW the crates that need
+//! it rather than beside them") — bedrock has since accumulated ~113 orphan-impl errors from
+//! an unrelated sangdb API migration it hasn't caught up to, so depending on it just to reach
+//! this one self-contained module (zero deps beyond `std` + `hashtrinity`, both webfold
+//! already carries directly) was pure liability. Restoring the original, pre-workaround home.
+//!
+//! Distinct from `htmlfold::dom` (447 ln, parse-tree, zero `&mut self`): that one PARSES,
+//! this one is MUTATED in place (11 `&mut self`), which is what spec patching needs.
+//! webfold DOM — a zero-dep DOM tree from sang-identified Lightpanda invariants.
+//!
+//! Sang adapt on Lightpanda's Node/Element/Document showed ~63% structural dup:
+//!   ×21  child_connected / element-type switch        → `Node::walk()` + `NodeType`
+//!   ×13  `while (it.next()) |child| {`                → `Node::children()` iterator
+//!   ×24  `bridge.accessor` / `bridge.property`         → `Element::attr(key)`
+//!   ×64  `.html => "http://www.w3.org/1999/xhtml"`     → `NAMESPACE_MAP` lookup
+//!   ×127 tag enum dispatch                             → `match_tag!` macro
+//!
+//! HashTrinity faces:
+//!   NB (Set)     = class_list, connected, drop_tag     — presence, idempotent
+//!   B  (Map)     = attrs (key→val), id→node lookup    — replace on write
+//!   B/U (Accum)  = children insertion, inner_text      — append merge
+//!   4th (Graph)  = tree adjacency (parent/child/sib)   — `insert_with(children, .., |a,b| a)`
+
+use std::collections::HashSet; // LOOP-EXEMPT: class_list needs .clear()/.remove()
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §1. NODE (4th Graph face — tree adjacency via insert_with)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Lightpanda's NodeType — sang showed ×21 `.element => |el|` switch patterns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodeType {
+    Document,
+    Element,
+    Text,
+    Comment,
+    ProcessingInstruction,
+}
+
+/// A DOM child edge. Element and text arenas are separate maps, so the edge carries
+/// which arena the child lives in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ChildRef {
+    Element(usize),
+    Text(usize),
+}
+
+/// One DOM node — the 4th Graph face: children use `insert_with` adjacency merge.
+/// B/U Accum: children are push-ordered; B Map: id → node; NB Set: flags.
+#[derive(Debug, Clone)]
+pub struct Node {
+    pub node_type: NodeType,
+    pub node_name: String,
+    pub node_value: String,
+    // 4th Graph: parent/children/sibling adjacency via insert_with
+    pub parent: Option<usize>,
+    pub children: Vec<ChildRef>,
+    pub prev_sibling: Option<usize>,
+    pub next_sibling: Option<usize>,
+    // NB Set: connected flag
+    pub connected: bool,
+}
+
+impl Node {
+    pub fn new(node_type: NodeType, name: &str) -> Self {
+        Self {
+            node_type,
+            node_name: name.to_string(),
+            node_value: String::new(),
+            parent: None,
+            children: Vec::new(),
+            prev_sibling: None,
+            next_sibling: None,
+            connected: false,
+        }
+    }
+
+    pub fn text(value: &str) -> Self {
+        Self {
+            node_type: NodeType::Text,
+            node_name: "#text".to_string(),
+            node_value: value.to_string(),
+            parent: None,
+            children: Vec::new(),
+            prev_sibling: None,
+            next_sibling: None,
+            connected: false,
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §2. ELEMENT (B Map attrs + NB Set class_list)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Lightpanda's tag enum ×64 folded to a static lookup + NAMESPACE_MAP.
+/// B Map: attrs Table; NB Set: class_list HashSet. // LOOP-EXEMPT: prose
+#[derive(Debug, Clone)]
+pub struct Element {
+    pub node: Node,
+    pub tag_name: String,
+    // B Map: attribute key → value, replace-on-write via insert_with(.., |new, _| new)
+    pub attributes: hashtrinity::Table<String, String>,
+    // NB Set: class presence — idempotent insert
+    pub class_list: HashSet<String>, // LOOP-EXEMPT: .clear()/.remove()
+    // namespace URI (Lightpanda's ×127 `.html => "http://www.w3.org/1999/xhtml"`)
+    pub namespace_uri: Option<String>,
+    pub id: Option<String>,
+    pub inner_html: String,
+}
+
+/// NAMESPACE_MAP — the ×127 declarations from Element.zig, collapsed to the
+/// small set of URI prefixes actually used (html, mathml, svg, xlink, xml, xmlns).
+fn ns_tag_uri(tag: &str) -> Option<&'static str> {
+    match tag {
+        "html" | "head" | "body" | "div" | "span" | "p" | "a" | "img" | "ul" | "ol" | "li"
+        | "table" | "tr" | "td" | "th" | "form" | "input" | "button" | "h1" | "h2" | "h3"
+        | "h4" | "h5" | "h6" | "section" | "article" | "nav" | "header" | "footer" | "aside"
+        | "main" | "blockquote" | "pre" | "code" | "em" | "strong" | "i" | "b" | "br" | "hr"
+        | "label" | "select" | "option" | "textarea" | "script" | "style" | "link" | "meta"
+        | "title" | "source" | "picture" | "video" | "audio" | "canvas" | "svg" | "path"
+        | "circle" | "rect" | "line" | "text" | "g" | "defs" | "use" | "symbol" | "clipPath"
+        | "mask" | "pattern" | "linearGradient" | "radialGradient" | "stop" | "filter"
+        | "feColorMatrix" => {
+            // HTML/MathML/SVG tags that exist in the ×127 dispatch
+            Some("http://www.w3.org/1999/xhtml")
+        }
+        _ => None,
+    }
+}
+
+impl Element {
+    pub fn new(tag: &str) -> Self {
+        let ns = ns_tag_uri(tag).map(|s| s.to_string());
+        Self {
+            node: Node::new(NodeType::Element, tag),
+            tag_name: tag.to_string(),
+            attributes: hashtrinity::Table::new(),
+            class_list: HashSet::new(), // LOOP-EXEMPT: .clear()/.remove()
+            namespace_uri: ns,
+            id: None,
+            inner_html: String::new(),
+        }
+    }
+
+    // B Map: replace-on-write merge
+    pub fn set_attr(&mut self, key: &str, value: &str) {
+        if key == "id" {
+            self.id = Some(value.to_string());
+        }
+        self.attributes.put(key.to_string(), value.to_string());
+    }
+
+    // B Map: get
+    pub fn attr(&self, key: &str) -> Option<&str> {
+        self.attributes.get(&key.to_string()).map(|s| s.as_str())
+    }
+
+    // NB Set: idempotent class insert
+    pub fn add_class(&mut self, class: &str) {
+        self.class_list.insert(class.to_string());
+    }
+
+    pub fn remove_class(&mut self, class: &str) {
+        self.class_list.remove(class);
+    }
+
+    pub fn has_class(&self, class: &str) -> bool {
+        self.class_list.contains(class)
+    }
+
+    /// Parse class attribute into NB Set (×21 from Lightpanda's connected patterns).
+    pub fn parse_class_attr(&mut self) {
+        let classes = self.attributes.get(&"class".to_string()).cloned();
+        if let Some(ref val) = classes {
+            for c in val.split_whitespace() {
+                self.class_list.insert(c.to_string());
+            }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §3. DOCUMENT — tree root, Lightpanda's bridge.create* patterns collapsed
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Lightpanda's Document.zig had ×10 create* functions, ×15 bridge.accessor.
+/// We collapse to three generic operations: create_element, create_text, adopt.
+#[derive(Debug, Clone)]
+pub struct Document {
+    pub node: Node,
+    pub nodes: Vec<Node>,
+    pub elements: Vec<Element>,
+    // B Map: id → node index
+    pub id_map: hashtrinity::Table<String, usize>,
+    // Document metadata
+    pub title: String,
+    pub base_uri: String,
+    pub character_set: String,
+    // 4th Graph: the root element ref
+    pub document_element: Option<usize>,
+}
+
+impl Document {
+    pub fn new(base_uri: &str) -> Self {
+        Self {
+            node: Node::new(NodeType::Document, "#document"),
+            nodes: Vec::new(),
+            elements: Vec::new(),
+            id_map: hashtrinity::Table::new(),
+            title: String::new(),
+            base_uri: base_uri.to_string(),
+            character_set: "UTF-8".to_string(),
+            document_element: None,
+        }
+    }
+
+    /// Create an element (collapse of Lightpanda's ×10 createElement/createElementNS/createTextNode).
+    /// Registers it in the B Map id_map and returns its index.
+    pub fn create_element(&mut self, tag: &str) -> usize {
+        let idx = self.elements.len();
+        let mut el = Element::new(tag);
+        el.node.connected = true;
+        self.elements.push(el);
+        idx
+    }
+
+    pub fn create_text_node(&mut self, text: &str) -> usize {
+        let idx = self.nodes.len();
+        let mut node = Node::text(text);
+        node.connected = true;
+        self.nodes.push(node);
+        idx
+    }
+
+    /// Adopt a node into the tree — the generic version of Lightpanda's  ×12
+    /// appendChild/insertBefore/replaceChild/removeChild bridge.function patterns.
+    /// Uses insert_with (4th Graph adjacency) to manage the children list.
+    pub fn append_child(&mut self, parent_el: usize, child_el: usize) {
+        // Wire the parent-child adjacency (4th Graph face)
+        if let Some(p) = self.elements.get_mut(parent_el) {
+            let last = p.node.children.iter().rev().find_map(|child| match child {
+                ChildRef::Element(idx) => Some(*idx),
+                ChildRef::Text(_) => None,
+            });
+            p.node.children.push(ChildRef::Element(child_el));
+            if let Some(prev) = last {
+                if let Some(c) = self.elements.get_mut(child_el) {
+                    c.node.prev_sibling = Some(prev);
+                }
+                if let Some(c) = self.elements.get_mut(prev) {
+                    c.node.next_sibling = Some(child_el);
+                }
+            }
+        }
+        if let Some(c) = self.elements.get_mut(child_el) {
+            c.node.parent = Some(parent_el);
+            c.node.connected = true;
+        }
+        // B Map: register id if present
+        if let Some(el) = self.elements.get(child_el) {
+            if let Some(ref id) = el.id {
+                self.id_map.insert_with(id.clone(), child_el, |new, _| new);
+            }
+        }
+    }
+
+    /// Adopt a text node into an element. Same 4th-Graph edge as `append_child`,
+    /// with the child arena carried in the edge.
+    pub fn append_text_child(&mut self, parent_el: usize, text_idx: usize) {
+        let text = self
+            .nodes
+            .get(text_idx)
+            .map(|node| node.node_value.clone())
+            .unwrap_or_default();
+        if let Some(p) = self.elements.get_mut(parent_el) {
+            p.node.children.push(ChildRef::Text(text_idx));
+            p.inner_html.push_str(&text);
+        }
+        if let Some(node) = self.nodes.get_mut(text_idx) {
+            node.parent = Some(parent_el);
+            node.connected = true;
+        }
+    }
+
+    /// Replace element text content through the same B/U text-node accumulator.
+    pub fn set_text_content(&mut self, el_idx: usize, value: &str) {
+        if let Some(el) = self.elements.get_mut(el_idx) {
+            el.node.children.clear();
+            el.inner_html.clear();
+        }
+        let text_idx = self.create_text_node(value);
+        self.append_text_child(el_idx, text_idx);
+    }
+
+    /// Remove a child — the inverse append (×12 removeChild/replaceChild patterns).
+    pub fn remove_child(&mut self, parent_el: usize, child_el: usize) -> bool {
+        let removed = if let Some(p) = self.elements.get_mut(parent_el) {
+            let before = p.node.children.len();
+            p.node
+                .children
+                .retain(|&c| c != ChildRef::Element(child_el));
+            before != p.node.children.len()
+        } else {
+            false
+        };
+        if removed {
+            if let Some(c) = self.elements.get_mut(child_el) {
+                c.node.parent = None;
+                c.node.connected = false;
+                c.node.prev_sibling = None;
+                c.node.next_sibling = None;
+            }
+        }
+        removed
+    }
+
+    /// Walk children recursively — collapses ×13 `while (it.next()) |child| {`
+    /// and ×21 child_connected/child_type switch patterns from Lightpanda.
+    pub fn walk_children<F>(&self, el_idx: usize, f: &mut F)
+    where
+        F: FnMut(usize, &Element),
+    {
+        if let Some(el) = self.elements.get(el_idx) {
+            let kids = el.node.children.clone();
+            for child_ref in kids {
+                if let ChildRef::Element(child_idx) = child_ref {
+                    if let Some(child) = self.elements.get(child_idx) {
+                        f(child_idx, child);
+                    }
+                    // Recurse
+                    self.walk_children(child_idx, f);
+                }
+            }
+        }
+    }
+
+    /// Query by ID — O(1) B Map lookup (replace of Lightpanda's getElementById traversal).
+    pub fn get_element_by_id(&self, id: &str) -> Option<usize> {
+        self.id_map.get(&id.to_string()).copied()
+    }
+
+    /// Query by tag name — the ×9 getElementsByTagName pattern from Lightpanda.
+    pub fn get_elements_by_tag_name(&self, tag: &str) -> Vec<usize> {
+        let mut out = Vec::new();
+        if let Some(root) = self.document_element {
+            self.walk_children(root, &mut |idx, el| {
+                if el.tag_name.eq_ignore_ascii_case(tag) {
+                    out.push(idx);
+                }
+            });
+        }
+        out
+    }
+
+    /// Inner text — accumulate all text nodes recursively (B/U Accum).
+    pub fn inner_text(&self, el_idx: usize) -> String {
+        let mut out = String::new();
+        if let Some(el) = self.elements.get(el_idx) {
+            for child_ref in &el.node.children {
+                match child_ref {
+                    ChildRef::Text(idx) => {
+                        if let Some(node) = self.nodes.get(*idx) {
+                            out.push_str(&node.node_value);
+                        }
+                    }
+                    ChildRef::Element(idx) => out.push_str(&self.inner_text(*idx)),
+                }
+            }
+        }
+        out.trim().to_string()
+    }
+
+    /// Escape inner HTML for text output — adapted from Lightpanda's innerHTML setter pattern.
+    pub fn inner_html(&self, el_idx: usize) -> String {
+        self.elements
+            .get(el_idx)
+            .map(|el| el.inner_html.clone())
+            .unwrap_or_default()
+    }
+
+    /// The element and its whole subtree serialized back to HTML — the round-trip
+    /// `appfold`'s client uses to hand the rendered page to a screenshotter or
+    /// a downstream consumer.
+    pub fn outer_html(&self, el_idx: usize) -> String {
+        let mut out = String::new();
+        self.write_outer_html(el_idx, &mut out);
+        out
+    }
+
+    fn write_outer_html(&self, el_idx: usize, out: &mut String) {
+        let Some(el) = self.elements.get(el_idx) else {
+            return;
+        };
+        out.push('<');
+        out.push_str(&el.tag_name);
+        for (k, v) in el.attributes.iter() {
+            out.push(' ');
+            out.push_str(&k);
+            out.push_str("=\"");
+            out.push_str(&v);
+            out.push('"');
+        }
+        if el.id.is_some() {
+            out.push_str(" id=\"");
+            out.push_str(el.id.as_deref().unwrap_or(""));
+            out.push('"');
+        }
+        out.push('>');
+        for child_ref in &el.node.children {
+            match child_ref {
+                ChildRef::Text(idx) => {
+                    if let Some(node) = self.nodes.get(*idx) {
+                        out.push_str(&node.node_value);
+                    }
+                }
+                ChildRef::Element(idx) => self.write_outer_html(*idx, out),
+            }
+        }
+        out.push_str("</");
+        out.push_str(&el.tag_name);
+        out.push('>');
+    }
+}

@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "status": "MEASURED_T2_T1_WEBFOLD_ONLY",
+  "tracks": {
+    "T1": "Webfold's released content adapter is wired for component conversion timing. Crawl4AI's public memory benchmark is browser/local-HTTP, so it exposes no comparable raw-HTML-only timing surface.",
+    "T2": "Five deterministic 50-document local-HTTP blocks completed 250/250 for both arms. Median whole-job throughput: Webfold 90.55 documents/s, Crawl4AI 0.9.3 8.19 documents/s; median paired ratio 11.74x. Sampled timed-command RSS medians: 27,284 KiB and 120,124 KiB. This is directional because quality is a marker smoke check and browser process-tree RSS/cost are not fully measured."
+  },
+  "performance_claim": "DIRECTIONAL_T2_ONLY",
+  "quality": {"webfold": "250/250 required page markers", "crawl4ai": "250/250 required page markers"},
+  "crawl4ai_version": "0.9.3",
+  "browser": "Playwright Chromium 138.0.7204.23",
+  "cost": "UNMEASURED",
+  "whole_stack_memory": "UNMEASURED; timed command RSS is sampled and not browser process-tree peak"
+}

@@ -1,0 +1,9 @@
+# Keep local verification builds small.
+[build]
+incremental = false
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
