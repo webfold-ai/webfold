@@ -1,6 +1,11 @@
 // Transparent CDP WebSocket proxy that records, per CDP method, how the server answered.
 // Lets us measure an UNMODIFIED webfold build with UNMODIFIED clients (no server patch).
 import { WebSocketServer, WebSocket } from 'ws';
+import { appendFileSync } from 'node:fs';
+
+// TRACE_FILE=<path> additionally appends every raw frame (both directions) as JSONL for debugging.
+
+const dump = (dir, text) => { if (process.env.TRACE_FILE) appendFileSync(process.env.TRACE_FILE, JSON.stringify({ dir, msg: text }) + '\n'); };
 
 export function startTraceProxy({ listenPort, targetUrl }) {
   const calls = []; // {method, ok, code, message, empty}
@@ -12,12 +17,12 @@ export function startTraceProxy({ listenPort, targetUrl }) {
     const queue = [];
     upstream.on('open', () => { for (const q of queue) upstream.send(q); queue.length = 0; });
     client.on('message', (data) => {
-      const text = data.toString();
+      const text = data.toString(); dump('c2s', text);
       try { const m = JSON.parse(text); if (m.id !== undefined && m.method) pending.set(m.id, { method: m.method, params: m.params }); } catch {}
       if (upstream.readyState === WebSocket.OPEN) upstream.send(text); else queue.push(text);
     });
     upstream.on('message', (data) => {
-      const text = data.toString();
+      const text = data.toString(); dump('s2c', text);
       try {
         const m = JSON.parse(text);
         if (m.id === undefined && m.method) events[m.method] = (events[m.method] || 0) + 1;

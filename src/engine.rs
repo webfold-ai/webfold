@@ -23,6 +23,9 @@ use crate::syscall::{register_defaults, SyscallTable};
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::{sync::mpsc, time};
 
+mod cdp_hooks;
+pub use cdp_hooks::DialogRequest;
+
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. ENGINE — the top-level browser engine
 // ─────────────────────────────────────────────────────────────────────────────
@@ -90,6 +93,7 @@ impl Engine {
             last_headers: Vec::new(),
             defined_properties: std::collections::HashMap::new(),
             last_execution: None,
+            hooks: cdp_hooks::PageHooks::default(),
         };
         self.pages.insert(id, page);
         id
@@ -143,6 +147,7 @@ impl Engine {
             page.timer_rotors.clear();
             while page.event_rx.try_recv().is_ok() {}
             while page.timer_rx.try_recv().is_ok() {}
+            page.hooks.reset_document();
 
             // Build DOM tree.
             let doc = build_dom_tree(&html, url);
@@ -168,8 +173,11 @@ impl Engine {
         // Cloudflare-style challenge script hits — its whole effect IS a DOM/cookie write.
         // Real browser semantics: if one script fails to parse or execute, log the error
         // and continue executing subsequent scripts on the page rather than aborting.
+        self.run_init_scripts(page_id)?;
         for script in &scripts {
-            let _ = self.evaluate_once(page_id, script);
+            if let Err(e) = self.evaluate_once(page_id, script) {
+                self.note_script_error(page_id, e);
+            }
         }
 
         // Serialize mutated DOM only if scripts ran; else reuse original HTML to bypass DOM walk.
@@ -905,6 +913,10 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
         };
     }
 
+    if let Some(v) = cdp_hooks::global_get(page, path) {
+        return Ok(v);
+    }
+
     Ok(Value::Null)
 }
 
@@ -953,6 +965,10 @@ fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
             return Some(Value::Str(page.url.clone()));
         }
         _ => {}
+    }
+
+    if let Some(v) = cdp_hooks::global_set(page, path, value) {
+        return Some(v);
     }
 
     if let Some((idx, field)) = resolve_dom_field(page, path) {
@@ -1170,6 +1186,9 @@ fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Va
             let callback = args.first().copied().unwrap_or("");
             Some(set_timeout(page, callback, 16))
         }
+        "alert" | "window.alert" => Some(Ok(cdp_hooks::record_dialog(page, "alert", args))),
+        "confirm" | "window.confirm" => Some(Ok(cdp_hooks::record_dialog(page, "confirm", args))),
+        "prompt" | "window.prompt" => Some(Ok(cdp_hooks::record_dialog(page, "prompt", args))),
         "clearTimeout"
         | "window.clearTimeout"
         | "cancelAnimationFrame"
@@ -1179,7 +1198,7 @@ fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Va
             }
             Some(Ok(Value::Null))
         }
-        _ => None,
+        other => cdp_hooks::record_binding_call(page, other, args).map(Ok),
     }
 }
 
@@ -2322,6 +2341,8 @@ struct Page {
     defined_properties: std::collections::HashMap<(String, String), PropertyDescriptor>,
     /// The coordinator outcome of the last page operation this runtime was asked for.
     last_execution: Option<ExecutionOutcome>,
+    /// State the CDP server reads and writes (init scripts, dialogs, bindings, script errors).
+    hooks: cdp_hooks::PageHooks,
 }
 
 /// A stored descriptor from `Object.defineProperty`. The runtime supports the

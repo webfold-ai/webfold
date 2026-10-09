@@ -1,0 +1,236 @@
+//! Shared harness for the `cdp_*` integration tests: an in-process webfold CDP server, a small
+//! WebSocket CDP client that records every event, and a loopback HTTP fixture server.
+#![allow(dead_code)]
+
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener as StdListener};
+use std::sync::{Arc, Mutex};
+use tokio_tungstenite::tungstenite::Message;
+
+pub type Ws =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// Start the CDP server on an ephemeral loopback port.
+pub async fn start_server() -> SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(webfold::cdp::serve_listener(
+        webfold::engine::Engine::new(),
+        listener,
+    ));
+    addr
+}
+
+pub struct Cdp {
+    ws: Ws,
+    next_id: u64,
+    /// Every event received so far, in arrival order (sessionId preserved).
+    pub events: Vec<Value>,
+    pub session: Option<String>,
+}
+
+impl Cdp {
+    pub async fn connect(addr: SocketAddr) -> Self {
+        let (ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/"))
+            .await
+            .expect("ws connect");
+        Self {
+            ws,
+            next_id: 1,
+            events: Vec::new(),
+            session: None,
+        }
+    }
+
+    /// Connect, create a blank page and attach to it (flatten mode).
+    pub async fn with_page(addr: SocketAddr) -> Self {
+        let mut c = Self::connect(addr).await;
+        c.call(
+            "Target.setAutoAttach",
+            json!({"autoAttach": true, "flatten": true, "waitForDebuggerOnStart": false}),
+        )
+        .await
+        .expect("autoattach");
+        let t = c
+            .call("Target.createTarget", json!({"url": "about:blank"}))
+            .await
+            .expect("createTarget");
+        c.session = Some(format!("WFS-{}", t["targetId"].as_str().expect("targetId")));
+        c
+    }
+
+    /// Browser-scoped call (no sessionId).
+    pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        self.send(None, method, params).await
+    }
+
+    /// Page-scoped call on the attached session.
+    pub async fn page(&mut self, method: &str, params: Value) -> Result<Value, Value> {
+        let s = self.session.clone().expect("no page session");
+        self.send(Some(&s), method, params).await
+    }
+
+    pub async fn page_on(
+        &mut self,
+        session: &str,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Value> {
+        self.send(Some(session), method, params).await
+    }
+
+    async fn send(
+        &mut self,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Value> {
+        let id = self.next_id;
+        self.next_id += 1;
+        let mut msg = json!({"id": id, "method": method, "params": params});
+        if let Some(s) = session {
+            msg["sessionId"] = json!(s);
+        }
+        self.ws
+            .send(Message::Text(msg.to_string()))
+            .await
+            .expect("send");
+        loop {
+            let frame = tokio::time::timeout(std::time::Duration::from_secs(20), self.ws.next())
+                .await
+                .unwrap_or_else(|_| panic!("timeout waiting for response to {method}"))
+                .expect("stream open")
+                .expect("frame");
+            let Message::Text(t) = frame else { continue };
+            let v: Value = serde_json::from_str(&t).expect("json");
+            if v["id"] == id {
+                return match v.get("error") {
+                    Some(e) => Err(e.clone()),
+                    None => Ok(v["result"].clone()),
+                };
+            }
+            self.events.push(v);
+        }
+    }
+
+    /// Read frames for up to `ms` so late (timer-driven) events are captured.
+    pub async fn settle(&mut self, ms: u64) {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(ms);
+        while let Ok(Some(Ok(Message::Text(t)))) =
+            tokio::time::timeout_at(deadline, self.ws.next()).await
+        {
+            if let Ok(v) = serde_json::from_str::<Value>(&t) {
+                self.events.push(v);
+            }
+        }
+    }
+
+    pub fn clear_events(&mut self) {
+        self.events.clear();
+    }
+
+    /// Events named `method`, in order.
+    pub fn events_named(&self, method: &str) -> Vec<&Value> {
+        self.events
+            .iter()
+            .filter(|e| e["method"] == method)
+            .collect()
+    }
+
+    /// Event method names in arrival order.
+    pub fn event_names(&self) -> Vec<String> {
+        self.events
+            .iter()
+            .map(|e| {
+                let m = e["method"].as_str().unwrap_or("?");
+                if m == "Page.lifecycleEvent" {
+                    format!("lifecycle:{}", e["params"]["name"].as_str().unwrap_or("?"))
+                } else {
+                    m.to_string()
+                }
+            })
+            .collect()
+    }
+
+    /// `Runtime.evaluate` by value on the page, returning the CDP result object.
+    pub async fn eval(&mut self, expression: &str) -> Value {
+        self.page(
+            "Runtime.evaluate",
+            json!({"expression": expression, "returnByValue": true}),
+        )
+        .await
+        .expect("evaluate")
+    }
+
+    pub async fn eval_value(&mut self, expression: &str) -> Value {
+        self.eval(expression).await["result"]["value"].clone()
+    }
+}
+
+/// A loopback HTTP fixture: serves `routes` (path -> (content type, body)) and records every
+/// request's raw head so tests can assert on headers.
+pub struct Fixture {
+    pub base: String,
+    pub requests: Arc<Mutex<Vec<String>>>,
+}
+
+pub fn fixture(routes: Vec<(&'static str, &'static str, String)>) -> Fixture {
+    let listener = StdListener::bind("127.0.0.1:0").expect("fixture bind");
+    let port = listener.local_addr().expect("addr").port();
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let log = requests.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let routes = routes.clone();
+            let log = log.clone();
+            std::thread::spawn(move || {
+                let mut buf = vec![0u8; 16384];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = head
+                    .lines()
+                    .next()
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .unwrap_or("/")
+                    .split('?')
+                    .next()
+                    .unwrap_or("/")
+                    .to_string();
+                log.lock().expect("log").push(head);
+                let (status, ctype, body) = routes
+                    .iter()
+                    .find(|(p, _, _)| *p == path)
+                    .map(|(_, c, b)| ("200 OK", *c, b.clone()))
+                    .unwrap_or(("404 Not Found", "text/plain", "not found".to_string()));
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes());
+                let _ = stream.flush();
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(100)));
+                let mut tail = [0u8; 256];
+                while let Ok(n) = stream.read(&mut tail) {
+                    if n == 0 {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    Fixture {
+        base: format!("http://127.0.0.1:{port}"),
+        requests,
+    }
+}
+
+impl Fixture {
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base)
+    }
+}

@@ -1934,6 +1934,9 @@ fn is_host_path(path: &str) -> bool {
             | "window.clearTimeout"
             | "window.requestAnimationFrame"
             | "window.cancelAnimationFrame"
+            | "alert"
+            | "confirm"
+            | "prompt"
     )
 }
 

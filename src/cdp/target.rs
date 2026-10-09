@@ -53,11 +53,24 @@ pub(super) async fn target_close(
     let id = tid
         .parse::<u64>()
         .map_err(|_| (-32000, "bad targetId".to_string()))?;
-    let mut engine = session.engine.lock().await;
-    engine.close_page(id);
+    // The page's execution contexts die with it.
+    let contexts = session
+        .pages
+        .remove(&id)
+        .map(|st| st.contexts)
+        .unwrap_or_default();
+    for (ctx_id, unique) in contexts {
+        session.emit_event_for(
+            Some(&tid),
+            "Runtime.executionContextDestroyed",
+            json!({"executionContextId": ctx_id, "executionContextUniqueId": unique}),
+        );
+    }
+    session.engine.lock().await.close_page(id);
     if session.target_id.as_deref() == Some(&tid) {
         session.target_id = None;
     }
+    session.attached.remove(&tid);
     session.emit_event("Target.targetDestroyed", json!({"targetId": tid}));
     Ok(json!({ "success": true }))
 }

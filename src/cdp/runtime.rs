@@ -23,12 +23,71 @@ pub(super) async fn runtime_evaluate(
             "exceptionDetails": Value::Null
         }));
     }
-    let mut engine = session.engine.lock().await;
-    let value = engine
-        .evaluate_async(id, expr)
-        .await
-        .map_err(|e| (-32000, e))?;
-    Ok(json!({ "result": sg_to_cdp(value), "exceptionDetails": Value::Null }))
+    let outcome = {
+        let mut engine = session.engine.lock().await;
+        engine.evaluate_async(id, expr).await
+    };
+    flush_page_events(session, id).await;
+    // `awaitPromise` is accepted: the runtime has no pending promises, every value is settled.
+    match outcome {
+        Ok(value) => Ok(json!({ "result": sg_to_cdp(value), "exceptionDetails": Value::Null })),
+        Err(message) => {
+            let ctx = session.page_state(id).main_context.unwrap_or(0);
+            let seq = {
+                let st = session.page_state(id);
+                st.exception_seq += 1;
+                st.exception_seq
+            };
+            let url = session_url(session, id).await;
+            let details = exception_details(seq, &message, ctx, &url);
+            Ok(json!({ "result": details["exception"].clone(), "exceptionDetails": details }))
+        }
+    }
+}
+
+/// Playwright's `frame.setContent` evaluates `document.open(); console.debug(tag);
+/// document.write(html); document.close();` in the utility world and then waits for the tag
+/// on the console stream and a fresh `load`. The runtime has no `document.write`, so this one
+/// known function is recognised by its source and served by `Page.setDocumentContent`'s path.
+fn playwright_set_content_args(expression: &str, arg: Option<&Value>) -> Option<(String, String)> {
+    if !(expression.contains("document.open()")
+        && expression.contains("document.write(")
+        && expression.contains("document.close()"))
+    {
+        return None;
+    }
+    let fields = arg?.get("value")?.get("o")?.as_array()?;
+    let field = |name: &str| {
+        fields
+            .iter()
+            .find(|f| f["k"] == name)
+            .and_then(|f| f["v"].as_str())
+            .map(ToString::to_string)
+    };
+    Some((field("html")?, field("tag").unwrap_or_default()))
+}
+
+async fn serve_set_content(
+    session: &mut Session,
+    id: u64,
+    html: &str,
+    tag: &str,
+) -> Result<Value, (i64, String)> {
+    let ctx = session.page_state(id).main_context.unwrap_or(0);
+    if !tag.is_empty() {
+        session.emit_event(
+            "Runtime.consoleAPICalled",
+            json!({
+                "type": "debug",
+                "args": [{"type": "string", "value": tag}],
+                "executionContextId": ctx,
+                "timestamp": epoch_millis(),
+                "stackTrace": {"callFrames": []}
+            }),
+        );
+    }
+    page_set_document_content(session, &json!({ "html": html })).await?;
+    Ok(json!({ "result": {"type": "undefined"}, "exceptionDetails": Value::Null }))
 }
 
 // Runtime.callFunctionOn — Playwright drives evaluate/title/locator/content/click by
@@ -49,6 +108,11 @@ pub(super) async fn runtime_call_function_on(
     if args.len() >= 4 {
         let is_function = args[1]["value"].as_bool().unwrap_or(false);
         if let Some(expression) = args[3]["value"].as_str() {
+            if is_function {
+                if let Some((html, tag)) = playwright_set_content_args(expression, args.get(5)) {
+                    return serve_set_content(session, id, &html, &tag).await;
+                }
+            }
             let mut engine = session.engine.lock().await;
             let value = if is_function {
                 // a function source (e.g. Playwright's InjectedScript arrow): apply it to its
@@ -66,6 +130,8 @@ pub(super) async fn runtime_call_function_on(
                     .await
                     .unwrap_or(SgValue::Null) // raw expr
             };
+            drop(engine);
+            flush_page_events(session, id).await;
             return Ok(json!({ "result": sg_to_cdp(value), "exceptionDetails": Value::Null }));
         }
     }

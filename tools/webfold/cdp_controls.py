@@ -21,7 +21,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# name -> (file, anchor, replacement, gate filter(s) passed after `cargo test --lib`)
+# name -> (file, anchor, replacement, cargo args of the gate; a bare list of test names means
+# `cargo test --lib -- <names>`; a ('--test', target, names...) tuple runs an integration test)
 MUTANTS = {
     "wildcard": (
         "src/cdp/dispatch.rs",
@@ -41,6 +42,36 @@ MUTANTS = {
         '    "DOM.getDocument",\n',
         ["cdp_capability_tables_match_dispatch_arms"],
     ),
+    "init-scripts": (
+        "src/engine.rs",
+        "        self.run_init_scripts(page_id)?;\n        for script in &scripts {",
+        "        for script in &scripts {",
+        ("--test", "cdp_lifecycle", "init_scripts_run_before_page_scripts"),
+    ),
+    "loader-id": (
+        "src/cdp/lifecycle.rs",
+        "        let st = self.page_state(id);\n        st.loader_seq += 1;\n        st.loader_id = format!(\"wfl-{id}-{}\", st.loader_seq);\n        st.loader_id.clone()\n    }\n\n    pub(super) fn loader_id",
+        "        let st = self.page_state(id);\n        st.loader_id = format!(\"wfl-{id}-{}\", st.loader_seq);\n        st.loader_id.clone()\n    }\n\n    pub(super) fn loader_id",
+        ("--test", "cdp_lifecycle", "navigation_emits_chrome_ordered_lifecycle"),
+    ),
+    "lifecycle-gate": (
+        "src/cdp/lifecycle.rs",
+        "        if !self.page_state(id).lifecycle_enabled {\n            return;\n        }\n",
+        "",
+        ("--test", "cdp_lifecycle", "lifecycle_events_only_when_enabled"),
+    ),
+    "same-document": (
+        "src/cdp/page.rs",
+        "            || without_fragment(current) != without_fragment(url)\n",
+        "            || without_fragment(current) == without_fragment(url)\n",
+        ("--test", "cdp_lifecycle", "fragment_navigation_is_same_document"),
+    ),
+    "binding-registry": (
+        "src/engine/cdp_hooks.rs",
+        "    if !page.hooks.bindings.iter().any(|b| b == bare) {\n        return None;\n    }\n",
+        "",
+        ("--test", "cdp_lifecycle", "bindings_report_calls"),
+    ),
 }
 
 
@@ -49,9 +80,15 @@ def sha(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def cargo(filters):
+def gate_cmd(gate):
+    if gate and gate[0] == "--test":
+        return ["cargo", "test", "--test", gate[1], "--"] + list(gate[2:])
+    return ["cargo", "test", "--lib", "--"] + list(gate)
+
+
+def cargo(gate):
     env = dict(os.environ, CARGO_NET_GIT_FETCH_WITH_CLI="true")
-    cmd = ["cargo", "test", "--lib", "--"] + filters
+    cmd = gate_cmd(gate)
     p = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=1500)
     return p.returncode, p.stdout + p.stderr
 
@@ -93,12 +130,11 @@ def main():
     names = args or list(MUTANTS)
     ok = all([run(n) for n in names])
     if ok:
+        # RESTORE GREEN: every gate again on the pristine tree
         for n in names:
-            pass
-        # RESTORE GREEN
-        rc, _ = cargo([f for n in names for f in MUTANTS[n][3]])
-        print("restore", "GREEN" if rc == 0 else "RED")
-        ok = rc == 0
+            rc, _ = cargo(MUTANTS[n][3])
+            print(f"[{n}] restore", "GREEN" if rc == 0 else "RED")
+            ok = ok and rc == 0
     print("ALL CONTROLS PASS" if ok else "CONTROL FAILURE")
     return 0 if ok else 1
 

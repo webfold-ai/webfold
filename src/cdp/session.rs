@@ -22,6 +22,31 @@ pub(super) struct Session {
     pub(super) last_click_x: Option<i64>,
     pub(super) last_click_y: Option<i64>,
     pub(super) last_click_button: String,
+    /// Per-page protocol state, keyed by engine page id.
+    pub(super) pages: std::collections::HashMap<u64, PageState>,
+    /// The target `Page.bringToFront` / `Target.activateTarget` last selected.
+    pub(super) active_target: Option<String>,
+}
+
+/// Protocol-level state of one page (target): lifecycle bookkeeping, scripts that run before
+/// every document, bindings, open dialog, live execution contexts.
+#[derive(Default)]
+pub(super) struct PageState {
+    pub(super) lifecycle_enabled: bool,
+    pub(super) loader_seq: u64,
+    pub(super) loader_id: String,
+    /// `(identifier, source)` in registration order.
+    pub(super) init_scripts: Vec<(String, String)>,
+    pub(super) next_script_id: u64,
+    pub(super) bindings: Vec<String>,
+    pub(super) intercept_file_chooser: bool,
+    /// How many engine console lines have already been announced as `consoleAPICalled`.
+    pub(super) console_seen: usize,
+    pub(super) open_dialog: Option<crate::engine::DialogRequest>,
+    /// Live execution contexts of this page: `(id, unique id)`.
+    pub(super) contexts: Vec<(u64, String)>,
+    pub(super) main_context: Option<u64>,
+    pub(super) exception_seq: u64,
 }
 
 impl Session {
@@ -49,7 +74,14 @@ impl Session {
             last_click_x: None,
             last_click_y: None,
             last_click_button: String::new(),
+            pages: std::collections::HashMap::new(),
+            active_target: None,
         }
+    }
+
+    /// The protocol state of page `id`, created on first use.
+    pub(super) fn page_state(&mut self, id: u64) -> &mut PageState {
+        self.pages.entry(id).or_default()
     }
 
     pub(super) async fn acquire_navigation(
@@ -74,13 +106,19 @@ impl Session {
     }
 
     pub(super) fn emit_event(&self, method: &str, params: Value) {
+        self.emit_event_for(self.target_id.as_deref(), method, params);
+    }
+
+    /// Emit an event on `target`'s flatten-mode session. Browser-scoped `Target.*` and
+    /// `Browser.*` events carry no `sessionId`.
+    pub(super) fn emit_event_for(&self, target: Option<&str>, method: &str, params: Value) {
         let mut msg = serde_json::Map::new();
         msg.insert("method".to_string(), Value::String(method.to_string()));
         msg.insert("params".to_string(), params);
         // Flatten mode: page-scoped events must carry the page sessionId so the
-        // client routes them to the CRPage. Browser-scoped Target.* events must not.
-        if !method.starts_with("Target.") {
-            if let Some(tid) = &self.target_id {
+        // client routes them to the CRPage.
+        if !method.starts_with("Target.") && !method.starts_with("Browser.") {
+            if let Some(tid) = target {
                 msg.insert("sessionId".to_string(), Value::String(session_id_for(tid)));
             }
         }

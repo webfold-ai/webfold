@@ -56,8 +56,21 @@ pub(super) async fn dispatch(
         "Runtime.enable" => {
             session.enabled_domains.mark("Runtime".into());
             if let Some(tid) = session.target_id.clone() {
-                let ctx_id = session.next_node_id();
-                emit_execution_context(session, &tid, ctx_id, "");
+                let url = match target_id(session) {
+                    Ok(id) => session_url(session, id).await,
+                    Err(_) => String::new(),
+                };
+                let origin = if url.is_empty() || url == "about:blank" {
+                    String::new()
+                } else {
+                    origin_for_url(&url)
+                };
+                if let Ok(id) = target_id(session) {
+                    session.announce_contexts(id, &tid, &origin);
+                } else {
+                    let ctx_id = session.next_node_id();
+                    emit_execution_context(session, &tid, ctx_id, &origin);
+                }
             }
             Ok(empty())
         }
@@ -93,6 +106,15 @@ pub(super) async fn dispatch(
         "Page.getFrameTree" | "Page.getResourceTree" => page_frame_tree(session).await,
         "Page.getNavigationHistory" => page_get_navigation_history(session).await,
         "Page.navigateToHistoryEntry" => page_navigate_to_history_entry(session, &params).await,
+        "Page.setLifecycleEventsEnabled" => page_set_lifecycle_events_enabled(session, &params),
+        "Page.addScriptToEvaluateOnNewDocument" => page_add_script(session, &params).await,
+        "Page.removeScriptToEvaluateOnNewDocument" => page_remove_script(session, &params).await,
+        "Page.setDocumentContent" => page_set_document_content(session, &params).await,
+        "Page.bringToFront" => page_bring_to_front(session),
+        "Page.handleJavaScriptDialog" => page_handle_dialog(session, &params),
+        "Page.setInterceptFileChooserDialog" => page_set_intercept_file_chooser(session, &params),
+        "Runtime.addBinding" => runtime_add_binding(session, &params).await,
+        "Runtime.removeBinding" => runtime_remove_binding(session, &params).await,
         "Page.printToPDF" => Err(unsupported("Page.printToPDF")),
         "Page.getLayoutMetrics" => Ok(json!({
             "layoutViewport": {"x":0,"y":0,"width":DEFAULT_VIEWPORT_W,"height":DEFAULT_VIEWPORT_H},
