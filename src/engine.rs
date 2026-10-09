@@ -15,7 +15,7 @@ use crate::acquisition::coordinator::{
 };
 use crate::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
-use crate::headless::{build_dom_tree, fetch_with_stealth_meta_async};
+use crate::headless::build_dom_tree;
 use crate::lift::{lift_expression, lift_statement, parse_js, JsExpr, JsStmt};
 use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
@@ -133,16 +133,22 @@ impl Engine {
         url: &str,
         post_body: Option<&str>,
     ) -> Result<String, String> {
-        let stealth = self
-            .pages
-            .get(&page_id)
-            .ok_or("page not found")?
-            .stealth
-            .clone();
-        let ua = if stealth.is_enabled() {
-            stealth.user_agent()
-        } else {
-            concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string()
+        let (stealth, ua, extra, cookie) = {
+            let page = self.pages.get(&page_id).ok_or("page not found")?;
+            let stealth = page.stealth.clone();
+            let ua = page.hooks.request_ua().map(str::to_string).unwrap_or_else(|| {
+                if stealth.is_enabled() {
+                    stealth.user_agent()
+                } else {
+                    concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string()
+                }
+            });
+            (
+                stealth,
+                ua,
+                page.hooks.request_headers().to_vec(),
+                page.hooks.request_cookie().map(str::to_string),
+            )
         };
 
         // Fetch HTML via the shared Tokio HTTP substrate. `_meta` (any status is `Ok`) rather
@@ -150,8 +156,43 @@ impl Engine {
         // response — the page loads with that content and a script can still run — and a
         // FlareSolverr-style caller specifically needs to execute a challenge page's script,
         // which by definition only ever arrives on a non-2xx status.
-        let (html, status, headers) =
-            fetch_with_stealth_meta_async(url, &ua, None, &stealth, None, post_body).await?;
+        let (html, status, headers) = crate::headless::fetch_with_options(
+            url,
+            &ua,
+            None,
+            &stealth,
+            cookie.as_deref(),
+            post_body,
+            &extra,
+        )
+        .await?;
+        self.install_document(page_id, url, html, status, headers)
+            .await
+    }
+
+    /// Install an already-obtained response as the page's document: build the DOM, run init
+    /// scripts and the document's scripts, and return the extracted Markdown. Used by
+    /// navigation after the fetch and by request interception (`Fetch.fulfillRequest`).
+    pub async fn commit_document(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        html: &str,
+        status: u16,
+        headers: Vec<(String, String)>,
+    ) -> Result<String, String> {
+        self.install_document(page_id, url, html.to_string(), status, headers)
+            .await
+    }
+
+    async fn install_document(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        html: String,
+        status: u16,
+        headers: Vec<(String, String)>,
+    ) -> Result<String, String> {
         let scripts = {
             let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
             page.url = url.to_string();
@@ -167,6 +208,7 @@ impl Engine {
             while page.event_rx.try_recv().is_ok() {}
             while page.timer_rx.try_recv().is_ok() {}
             page.hooks.reset_document();
+            page.hooks.set_response_body(&html);
 
             // Build DOM tree.
             let doc = build_dom_tree(&html, url);
@@ -2022,6 +2064,9 @@ fn event_key(target: &str, event: &str) -> String {
 }
 
 fn page_user_agent(page: &Page) -> String {
+    if let Some(ua) = page.hooks.ua_override() {
+        return ua.to_string();
+    }
     if page.stealth.is_enabled() {
         page.stealth.user_agent()
     } else {

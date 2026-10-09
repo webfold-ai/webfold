@@ -79,8 +79,6 @@ pub(super) async fn dispatch(
         "Page.enable"
         | "DOM.enable"
         | "Console.enable"
-        | "Network.enable"
-        | "Fetch.enable"
         | "Security.enable"
         | "Overlay.enable"
         | "Log.enable"
@@ -151,8 +149,27 @@ pub(super) async fn dispatch(
         "DOM.getContentQuads" => dom_get_content_quads(session, &params).await,
         "DOM.scrollIntoViewIfNeeded" => dom_scroll_into_view_if_needed(session, &params).await,
 
-        // Network
-        "Network.getCookies" => Ok(json!({"cookies": []})),
+        // Network, Fetch, Storage
+        "Network.enable" => network_enable(session),
+        "Network.disable" => network_disable(session),
+        "Network.setExtraHTTPHeaders" => network_set_extra_http_headers(session, &params),
+        "Network.setUserAgentOverride" => set_user_agent(session, &params).await,
+        "Network.setBlockedURLs" => network_set_blocked_urls(session, &params),
+        "Network.emulateNetworkConditions" => network_emulate_conditions(session, &params),
+        "Network.getResponseBody" => network_get_response_body(session, &params),
+        "Network.getCookies" => network_get_cookies(session, &params).await,
+        "Network.getAllCookies" | "Storage.getCookies" => network_get_all_cookies(session, &params),
+        "Network.setCookie" => network_set_cookie(session, &params),
+        "Network.setCookies" | "Storage.setCookies" => network_set_cookies(session, &params),
+        "Network.deleteCookies" => network_delete_cookies(session, &params),
+        "Network.clearBrowserCookies" | "Storage.clearCookies" => {
+            network_clear_cookies(session, &params)
+        }
+        "Fetch.enable" => fetch_enable(session, &params),
+        "Fetch.disable" => fetch_disable(session),
+        "Fetch.continueRequest" => fetch_continue_request(session, &params).await,
+        "Fetch.fulfillRequest" => fetch_fulfill_request(session, &params).await,
+        "Fetch.failRequest" => fetch_fail_request(session, &params).await,
 
         // `Input.dispatchMouseEvent` — translates Playwright's mouse-event stream into webfold's
         // native link-navigation path (left click on an `<a href>` only).

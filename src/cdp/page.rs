@@ -104,6 +104,24 @@ pub(super) async fn run_navigation(
     session.emit_event("Page.frameStartedLoading", json!({"frameId": frame_id}));
     session.emit_lifecycle(id, &frame_id, &loader_id, "init");
     sync_init_scripts(session, id).await?;
+    if url.starts_with("http://") || url.starts_with("https://") {
+        let started = start_document_request(
+            session,
+            id,
+            url,
+            post.map(ToString::to_string),
+            loader_id,
+            _permit,
+        )
+        .await?;
+        return Ok(match started {
+            Started::Done(v) => v,
+            Started::Deferred => {
+                session.defer_response = true;
+                Value::Null
+            }
+        });
+    }
     match load_document(session, id, url, post).await {
         Ok((code, headers)) => {
             emit_load_events(session, id, url, &loader_id, LoadKind::NewDocument);

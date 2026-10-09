@@ -39,10 +39,12 @@ use tokio::time::{timeout, Duration};
 use tokio_tungstenite::{accept_async, tungstenite::Message, WebSocketStream};
 
 mod caps;
+mod cookies;
 mod dispatch;
 mod dom;
 mod input;
 mod lifecycle;
+mod network;
 mod page;
 mod runtime;
 mod session;
@@ -51,10 +53,12 @@ mod target;
 mod tests;
 
 pub use caps::capabilities_json;
+use cookies::*;
 use dispatch::*;
 use dom::*;
 use input::*;
 use lifecycle::*;
+use network::*;
 use page::*;
 use runtime::*;
 use session::*;
@@ -198,6 +202,17 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
         session.target_id = Some(t);
     }
     let result = dispatch(session, &req.method, req.params).await;
+    if session.defer_response {
+        // The handler paused (request interception): the answer is sent when the client
+        // resolves it. Remember whom to answer.
+        session.defer_response = false;
+        if let Some(key) = session.last_paused.take() {
+            if let Some(p) = session.paused.get_mut(&key) {
+                p.reply = Some((req.id.clone().unwrap_or(Value::Null), sid.clone()));
+            }
+        }
+        return None;
+    }
     if !has_id {
         return None;
     }

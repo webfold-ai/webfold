@@ -179,6 +179,31 @@ pub struct Fixture {
 }
 
 pub fn fixture(routes: Vec<(&'static str, &'static str, String)>) -> Fixture {
+    fixture_with(
+        routes
+            .into_iter()
+            .map(|(p, c, b)| Route {
+                path: p,
+                status: 200,
+                content_type: c,
+                headers: Vec::new(),
+                body: b,
+            })
+            .collect(),
+    )
+}
+
+/// A fixture route with a chosen status and extra response headers (e.g. `Set-Cookie`).
+#[derive(Clone)]
+pub struct Route {
+    pub path: &'static str,
+    pub status: u16,
+    pub content_type: &'static str,
+    pub headers: Vec<(&'static str, String)>,
+    pub body: String,
+}
+
+pub fn fixture_with(routes: Vec<Route>) -> Fixture {
     let listener = StdListener::bind("127.0.0.1:0").expect("fixture bind");
     let port = listener.local_addr().expect("addr").port();
     let requests = Arc::new(Mutex::new(Vec::new()));
@@ -225,14 +250,28 @@ pub fn fixture(routes: Vec<(&'static str, &'static str, String)>) -> Fixture {
                     .unwrap_or("/")
                     .to_string();
                 log.lock().expect("log").push(head);
-                let (status, ctype, body) = routes
+                let route = routes
                     .iter()
-                    .find(|(p, _, _)| *p == path)
-                    .map(|(_, c, b)| ("200 OK", *c, b.clone()))
-                    .unwrap_or(("404 Not Found", "text/plain", "not found".to_string()));
+                    .find(|r| r.path == path)
+                    .cloned()
+                    .unwrap_or(Route {
+                        path: "",
+                        status: 404,
+                        content_type: "text/plain",
+                        headers: Vec::new(),
+                        body: "not found".to_string(),
+                    });
+                let extra: String = route
+                    .headers
+                    .iter()
+                    .map(|(k, v)| format!("{k}: {v}\r\n"))
+                    .collect();
                 let resp = format!(
-                    "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
+                    "HTTP/1.1 {} X\r\nContent-Type: {}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    route.status,
+                    route.content_type,
+                    route.body.len(),
+                    route.body
                 );
                 let _ = stream.write_all(resp.as_bytes());
                 let _ = stream.flush();
@@ -342,5 +381,72 @@ impl Cdp {
                     .to_string()
             })
             .collect()
+    }
+}
+
+impl Cdp {
+    /// Send a page-scoped command without waiting for its response; pair with [`Cdp::finish`].
+    pub async fn start(&mut self, method: &str, params: serde_json::Value) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        let s = self.session.clone().expect("no page session");
+        let msg = serde_json::json!({"id": id, "method": method, "params": params, "sessionId": s});
+        self.ws
+            .send(Message::Text(msg.to_string()))
+            .await
+            .expect("send");
+        id
+    }
+
+    /// Read frames until the response to `id` arrives (events are recorded).
+    pub async fn finish(&mut self, id: u64) -> Result<Value, Value> {
+        if let Some(pos) = self.events.iter().position(|e| e["id"] == id) {
+            let v = self.events.remove(pos);
+            return match v.get("error") {
+                Some(e) => Err(e.clone()),
+                None => Ok(v["result"].clone()),
+            };
+        }
+        loop {
+            let frame = tokio::time::timeout(std::time::Duration::from_secs(20), self.ws.next())
+                .await
+                .expect("response within 20s")
+                .expect("stream open")
+                .expect("frame");
+            let Message::Text(t) = frame else { continue };
+            let v: Value = serde_json::from_str(&t).expect("json");
+            if v["id"] == id {
+                return match v.get("error") {
+                    Some(e) => Err(e.clone()),
+                    None => Ok(v["result"].clone()),
+                };
+            }
+            self.events.push(v);
+        }
+    }
+
+    /// Wait until an event named `method` has been received (searching what is already
+    /// buffered first) and return its params.
+    pub async fn wait_event(&mut self, method: &str) -> Value {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            if let Some(e) = self.events.iter().find(|e| e["method"] == method) {
+                return e["params"].clone();
+            }
+            let frame = tokio::time::timeout_at(deadline, self.ws.next())
+                .await
+                .unwrap_or_else(|_| panic!("timeout waiting for event {method}"))
+                .expect("stream open")
+                .expect("frame");
+            if let Message::Text(t) = frame {
+                self.events.push(serde_json::from_str(&t).expect("json"));
+            }
+        }
+    }
+
+    /// True if a response with this `id` has not been seen (used to prove a command is held).
+    pub async fn no_response_yet(&mut self, id: u64, ms: u64) -> bool {
+        self.settle(ms).await;
+        !self.events.iter().any(|e| e["id"] == id)
     }
 }

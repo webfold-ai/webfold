@@ -29,6 +29,14 @@ pub(super) struct PageHooks {
     focused: Option<usize>,
     /// The event object of the event being dispatched, as `(field, value)` pairs.
     current_event: Option<Vec<(String, Value)>>,
+    /// Headers (and user agent) the next document request carries.
+    request_headers: Vec<(String, String)>,
+    request_cookie: Option<String>,
+    request_ua: Option<String>,
+    /// `navigator.userAgent` override.
+    ua_override: Option<String>,
+    /// Body of the last document response, as received.
+    response_body: String,
 }
 
 impl PageHooks {
@@ -37,6 +45,26 @@ impl PageHooks {
     pub(super) fn reset_document(&mut self) {
         self.globals.clear();
         self.focused = None;
+    }
+
+    pub(super) fn request_headers(&self) -> &[(String, String)] {
+        &self.request_headers
+    }
+
+    pub(super) fn request_cookie(&self) -> Option<&str> {
+        self.request_cookie.as_deref()
+    }
+
+    pub(super) fn request_ua(&self) -> Option<&str> {
+        self.request_ua.as_deref()
+    }
+
+    pub(super) fn ua_override(&self) -> Option<&str> {
+        self.ua_override.as_deref()
+    }
+
+    pub(super) fn set_response_body(&mut self, body: &str) {
+        self.response_body = body.to_string();
     }
 
     pub(super) fn current_event(&self) -> Option<&Vec<(String, Value)>> {
@@ -459,5 +487,48 @@ impl Engine {
     pub fn blur_element(&mut self, page_id: u64, element: usize) -> Result<(), String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         blur_node(page, element)
+    }
+}
+
+impl Engine {
+    /// Headers and user agent for the page's next document request. A `Cookie` header is sent
+    /// as the cookie header; `user_agent` is the request's `User-Agent` (`None` = default).
+    pub fn set_request_extras(
+        &mut self,
+        page_id: u64,
+        headers: Vec<(String, String)>,
+        user_agent: Option<String>,
+    ) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.request_cookie = headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("cookie"))
+                .map(|(_, v)| v.clone());
+            page.hooks.request_headers = headers;
+            page.hooks.request_ua = user_agent;
+        }
+    }
+
+    /// The body of the page's last document response, as received (before scripts ran).
+    pub fn response_body(&self, page_id: u64) -> String {
+        self.pages
+            .get(&page_id)
+            .map(|p| p.hooks.response_body.clone())
+            .unwrap_or_default()
+    }
+
+    /// Replace what `document.cookie` shows with `cookies` (the jar's non-HttpOnly cookies for
+    /// the page URL).
+    pub fn set_page_cookies(&mut self, page_id: u64, cookies: Vec<(String, String)>) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.cookies = cookies.into_iter().collect();
+        }
+    }
+
+    /// Override `navigator.userAgent` (`None` restores the default).
+    pub fn set_user_agent_override(&mut self, page_id: u64, user_agent: Option<String>) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.ua_override = user_agent;
+        }
     }
 }

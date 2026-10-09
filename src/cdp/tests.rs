@@ -1064,7 +1064,8 @@ async fn cdp_capabilities_method_reports_three_classes() {
     assert_eq!(v["wildcard"], false);
     let has = |class: &str, m: &str| v[class].as_array().unwrap().iter().any(|x| x == m);
     assert!(has("implemented", "Page.navigate"));
-    assert!(has("noop", "Network.setUserAgentOverride"));
+    assert!(has("noop", "Network.setCacheDisabled"));
+    assert!(has("implemented", "Network.setUserAgentOverride"));
     assert!(has("unsupported", "Page.printToPDF"));
     assert!(!has("implemented", "Page.printToPDF"));
     assert!(capabilities_json().contains("\"implemented\""));

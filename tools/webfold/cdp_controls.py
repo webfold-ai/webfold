@@ -168,6 +168,54 @@ MUTANTS = {
         "        let has_value = after < n;\n",
         ["boolean_attributes_do_not_swallow"],
     ),
+    "cookie-path-boundary": (
+        "src/cdp/cookies.rs",
+        "                && (self.path.ends_with('/') || request_path[self.path.len()..].starts_with('/')))",
+        "                && true)",
+        ["set_cookie_attributes_and_matching"],
+    ),
+    "cookie-secure": (
+        "src/cdp/cookies.rs",
+        "            && (!self.secure || is_secure_context(&scheme, &host))",
+        "            && true",
+        ["set_cookie_attributes_and_matching"],
+    ),
+    "cookie-domain-scope": (
+        "src/cdp/cookies.rs",
+        "                if d.is_empty() || !(host == d || host.ends_with(&format!(\".{d}\"))) {\n                    return None;\n                }\n",
+        "",
+        ["set_cookie_attributes_and_matching"],
+    ),
+    "extra-headers": (
+        "src/cdp/network.rs",
+        "        h.retain(|(hk, _)| !hk.eq_ignore_ascii_case(&k));\n        h.push((k, v));\n",
+        "        let _ = (k, v);\n",
+        ("--test", "cdp_network", "extra_headers_and_user_agent"),
+    ),
+    "fetch-pausing": (
+        "src/cdp/network.rs",
+        "        let paused = net.fetch_enabled\n",
+        "        let paused = false && net.fetch_enabled\n",
+        ("--test", "cdp_network", "fetch_continue_can_rewrite"),
+    ),
+    "offline-mode": (
+        "src/cdp/network.rs",
+        "    if offline {\n",
+        "    if false && offline {\n",
+        ("--test", "cdp_network", "offline_mode_and_blocked_urls"),
+    ),
+    "deferred-navigate": (
+        "src/cdp/page.rs",
+        "                session.defer_response = true;\n                Value::Null\n",
+        "                session.defer_response = false;\n                Value::Null\n",
+        ("--test", "cdp_network", "fetch_fulfill_serves_the_clients_response"),
+    ),
+    "set-cookie-absorbed": (
+        "src/cdp/network.rs",
+        "            if let Some(c) = cookies::parse_set_cookie(v, url) {\n                context.cookies.set(c);\n            }\n        }\n    }\n    // document.cookie writes",
+        "            let _ = (v, url);\n        }\n    }\n    // document.cookie writes",
+        ("--test", "cdp_network", "the_cookie_jar_stores_matches"),
+    ),
 }
 
 

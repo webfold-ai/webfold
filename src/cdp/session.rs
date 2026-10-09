@@ -28,6 +28,25 @@ pub(super) struct Session {
     pub(super) pages: std::collections::HashMap<u64, PageState>,
     /// The target `Page.bringToFront` / `Target.activateTarget` last selected.
     pub(super) active_target: Option<String>,
+    /// Browser contexts of this connection; `"default"` always exists.
+    pub(super) contexts: std::collections::HashMap<String, BrowserContext>,
+    /// Which context each page belongs to (absent = `"default"`).
+    pub(super) target_context: std::collections::HashMap<u64, String>,
+    /// Navigations held at `Fetch.requestPaused`, by Fetch request id.
+    pub(super) paused: std::collections::HashMap<String, PausedNav>,
+    pub(super) last_paused: Option<String>,
+    /// Set by a handler that will answer later: `handle_message` sends no response now.
+    pub(super) defer_response: bool,
+}
+
+/// State shared by every page of one browser context.
+#[derive(Default)]
+pub(super) struct BrowserContext {
+    pub(super) cookies: CookieJar,
+    /// origin -> granted permission names
+    pub(super) permissions: std::collections::HashMap<String, Vec<String>>,
+    /// `(behavior, downloadPath)` from `Browser.setDownloadBehavior`.
+    pub(super) download: Option<(String, String)>,
 }
 
 /// A DOM node a `nodeId` / `backendNodeId` / `objectId` can name.
@@ -107,6 +126,7 @@ pub(super) struct PageState {
     /// `(element, value before the first edit)`: a `change` event fires on commit if it differs.
     pub(super) change_baseline: Option<(usize, String)>,
     pub(super) touch_start: Option<(f64, f64)>,
+    pub(super) net: NetState,
 }
 
 impl Session {
@@ -137,7 +157,23 @@ impl Session {
             last_click_button: String::new(),
             pages: std::collections::HashMap::new(),
             active_target: None,
+            contexts: std::collections::HashMap::from([(
+                "default".to_string(),
+                BrowserContext::default(),
+            )]),
+            target_context: std::collections::HashMap::new(),
+            paused: std::collections::HashMap::new(),
+            last_paused: None,
+            defer_response: false,
         }
+    }
+
+    /// The browser context page `id` belongs to.
+    pub(super) fn context_of(&self, id: u64) -> String {
+        self.target_context
+            .get(&id)
+            .cloned()
+            .unwrap_or_else(|| "default".to_string())
     }
 
     /// The protocol state of page `id`, created on first use.
