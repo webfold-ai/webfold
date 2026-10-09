@@ -83,10 +83,23 @@ fn scrollbars_are_hidden_by_default_and_reserve_space_when_shown() {
         "track is painted in the right gutter"
     );
     assert_eq!(shown.px(50, 50), [255, 0, 0, 255]);
+    assert_eq!(shown.px(80, 50), [255, 0, 0, 255]);
+    // A right-aligned box ends where the bar starts (x = 85), not under it.
+    let right = "<html><body style=\"margin:0\"><div style=\"width:10px;height:10px;margin-left:auto;background:#00f\"></div><div style=\"height:300px\"></div></body></html>";
+    let hide_off = Stabilize {
+        hide_scrollbars: false,
+        ..Stabilize::default()
+    };
+    let s2 = shot(right, &with(hide_off, 100, 100));
     assert_eq!(
-        shown.px(80, 50),
-        [255, 0, 0, 255],
+        s2.px(80, 5),
+        [0, 0, 255, 255],
         "layout width shrank by the 15px bar"
+    );
+    assert_eq!(
+        shot(right, &opts(100, 100)).px(95, 5),
+        [0, 0, 255, 255],
+        "no bar: box at the far edge"
     );
     // A page that fits has no scrollbar even when they are enabled (negative control).
     let fits = "<html><body style=\"margin:0\"><div style=\"width:100%;height:50px;background:#f00\"></div></body></html>";

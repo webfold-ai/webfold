@@ -848,9 +848,15 @@ fn author_important_beats_a_normal_inline_declaration() {
     // Negative control: without `!important` the inline declaration wins as before.
     assert_eq!(p_ink(&page("p{color:red}", "color:blue")), blue);
     // Inline `!important` beats author `!important`.
-    assert_eq!(p_ink(&page("p{color:red !important}", "color:blue !important")), blue);
+    assert_eq!(
+        p_ink(&page("p{color:red !important}", "color:blue !important")),
+        blue
+    );
     // Importance is per declaration, case-insensitive, and a later normal rule cannot undo it.
-    assert_eq!(p_ink(&page("p{color:red!IMPORTANT} p{color:green}", "color:blue")), red);
+    assert_eq!(
+        p_ink(&page("p{color:red!IMPORTANT} p{color:green}", "color:blue")),
+        red
+    );
     // A different property is unaffected.
     assert_eq!(
         p_ink(&page("p{background:red !important}", "color:blue")),
@@ -864,9 +870,42 @@ fn resolve_style_orders_importance_for_sheets_from_layout_collect_stylesheet() {
     let doc = build_dom_tree(html, "http://t/");
     let p = doc.get_elements_by_tag_name("p")[0];
     let marked = collect_stylesheet(&doc);
-    assert_eq!(resolve_style(&doc, p, &marked).text_color, Some(Color(255, 0, 0)));
+    assert_eq!(
+        resolve_style(&doc, p, &marked).text_color,
+        Some(Color(255, 0, 0))
+    );
     // A sheet from `css::collect_stylesheet` has lost the importance; inline still wins there
     // (documented limitation; the layout itself always uses the marked sheet).
     let plain = crate::css::collect_stylesheet(&doc);
-    assert_eq!(resolve_style(&doc, p, &plain).text_color, Some(Color(0, 0, 255)));
+    assert_eq!(
+        resolve_style(&doc, p, &plain).text_color,
+        Some(Color(0, 0, 255))
+    );
+}
+
+#[test]
+fn style_and_script_close_tags_do_not_pop_their_parent() {
+    // Regression: `</style>` / `</script>` used to pop `<head>` off the builder's stack, which
+    // re-rooted the document at `<body>` and orphaned the stylesheet.
+    for head in [
+        "<style>p{color:red}</style>",
+        "<script>var a=1;</script>",
+        "<style>p{}</style><script>1</script><style>q{}</style>",
+    ] {
+        let html = format!("<html><head>{head}<title>t</title></head><body><p>x</p></body></html>");
+        let doc = build_dom_tree(&html, "http://t/");
+        let root = doc.document_element.expect("root");
+        assert_eq!(doc.elements[root].tag_name, "html", "head = {head}");
+        let body = doc.get_elements_by_tag_name("body")[0];
+        let head_idx = doc.get_elements_by_tag_name("head")[0];
+        assert!(doc.elements[head_idx]
+            .node
+            .children
+            .iter()
+            .any(|c| matches!(c, ChildRef::Element(_))));
+        assert!(doc.elements[root]
+            .node
+            .children
+            .contains(&ChildRef::Element(body)));
+    }
 }
