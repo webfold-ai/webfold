@@ -1,0 +1,207 @@
+{
+  "counts": {
+    "acquisition_mutants": 12,
+    "browser_mutants": 11,
+    "fixture_cases": 54,
+    "ignored_rust_test_executions": 5,
+    "native_header_mutants": 2,
+    "native_trace_mutants": 4,
+    "original_assertions": 211,
+    "registered_repair_mutants": 138,
+    "rendered_cli_mutants": 1,
+    "replay_converter_calls": 1388,
+    "replay_records": 1048,
+    "rust_test_result_blocks": 58,
+    "total_rust_test_executions": 842
+  },
+  "date": "2026-10-01",
+  "formal_audit": {
+    "acquisition_source_declarations": 38,
+    "core_source_declarations": 111,
+    "extracted_kernel_roots": 13,
+    "grade": "tested",
+    "required_public_theorem_names": 64,
+    "scope": "Authored finite kernels and flow/acquisition models; transport observations and browser effects are tested separately.",
+    "source_declarations": 149,
+    "sources": [
+      {
+        "bytes": 3877,
+        "path": "proof/audit.py",
+        "sha256": "4300cac4453b5a6c298a1ca5cbb23d4716faab1f19044f6c2b989dfcfd7e583f"
+      },
+      {
+        "bytes": 2138,
+        "path": "proof/AcquisitionAudit.lean",
+        "sha256": "c25a57d031e1b9b56e91bf1fff9841a740a3c532e26dc50e4aa5f805e1d896e3"
+      },
+      {
+        "bytes": 6382,
+        "path": "proof/WebfoldMath.lean",
+        "sha256": "c8e38946a13d6ec85b8a26b73fb439eadb24fd13452218f99aa23e2bc5d570ab"
+      },
+      {
+        "bytes": 3193,
+        "path": "proof/AcquisitionMath.lean",
+        "sha256": "ec3d6c96ee801dd88c2d8cede61478c114f02779654ec73607310d9198091799"
+      },
+      {
+        "bytes": 8324,
+        "path": "proof/WebfoldProofs.lean",
+        "sha256": "e536de68113e3e5333cef6632c23ccd13fcc629337a03c08af8850669df73c89"
+      },
+      {
+        "bytes": 10267,
+        "path": "proof/AcquisitionProofs.lean",
+        "sha256": "289258a663d7044fc95381ac4c3c1e42b4d18b9b28cd3b79de6660c43db657ab"
+      },
+      {
+        "bytes": 20971,
+        "path": "proof/WebExtractionFlow.lean",
+        "sha256": "8b48d078b31455f4139a243c194f5ba8a035d62ead68075b15121e1106bd876d"
+      }
+    ],
+    "transitive_axioms": 0
+  },
+  "fresh_requested_content": {
+    "contracts": {
+      "bytes": 198919,
+      "path": "benchmarks/review/repairs/recovery-native-trace/contracts.json",
+      "sha256": "6aebcfcfcfef3a504131a1f6b327f4b3bca3e4c55f5883aaa25cfe26f448b3d8"
+    },
+    "report": {
+      "bytes": 7017,
+      "path": "benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json",
+      "sha256": "8c0cc2442f8f7ce2105de37dd85791d27748b8793e0bed10750fdd43273f2bb1"
+    },
+    "results": {
+      "bytes": 149863,
+      "path": "benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/results.json",
+      "sha256": "86d17d6fc5550f961cbd02db9bdfeb46abe898c7b484fd45780d9861977e8bb7"
+    },
+    "unresolved": 32,
+    "verified": 15,
+    "zero_target_met": false
+  },
+  "frozen_original58": {
+    "new_this_wave": [],
+    "recovered_nonempty": 11,
+    "remaining_empty": 47,
+    "report": {
+      "bytes": 47054,
+      "path": "benchmarks/review/repairs/recovery-native-trace/cut/original58.json",
+      "sha256": "e2bbba1df431824f10a6ade64f6b1e474c7f88297ab15a515ec78d8cf54ea6ac"
+    },
+    "zero_target_met": false
+  },
+  "gates": [
+    {
+      "command": [
+        "timeout",
+        "2100",
+        "flock",
+        "/tmp/webfold-repair-cargo.lock",
+        "./tools/webfold/check.sh"
+      ],
+      "cwd": "/home/socol/Workspace/webfold",
+      "environment": {
+        "LEAN_NUM_THREADS": "1",
+        "RUST_TEST_THREADS": "1"
+      },
+      "exit_code": 0,
+      "log": {
+        "bytes": 86298,
+        "path": "benchmarks/review/repairs/recovery-native-trace/cut/aggregate-check-final-pass.log",
+        "sha256": "c2ea5fab38266c02540eae3600a62c14f894809b0568e54a02aa9412cc38f251"
+      },
+      "source_restored_exactly": true,
+      "source_set_sha256_after": "594a0b2f4bd3cfd701893014dd9ed8c84a1aec6198156c6761be8341997e51e9",
+      "source_set_sha256_before": "594a0b2f4bd3cfd701893014dd9ed8c84a1aec6198156c6761be8341997e51e9",
+      "wall_seconds": 108.52
+    },
+    {
+      "command": [
+        "timeout",
+        "2100",
+        "./tools/webfold/controls.sh"
+      ],
+      "cwd": "/home/socol/Workspace/webfold",
+      "environment": {
+        "LEAN_NUM_THREADS": "1",
+        "RUST_TEST_THREADS": "1"
+      },
+      "exit_code": 0,
+      "log": {
+        "bytes": 25924,
+        "path": "benchmarks/review/repairs/recovery-native-trace/cut/aggregate-control-final-pass.log",
+        "sha256": "13ae676ea71a1b25b89013668ab41b4e532de8397f0f444c7dde5befba222f9e"
+      },
+      "source_restored_exactly": true,
+      "source_set_sha256_after": "594a0b2f4bd3cfd701893014dd9ed8c84a1aec6198156c6761be8341997e51e9",
+      "source_set_sha256_before": "594a0b2f4bd3cfd701893014dd9ed8c84a1aec6198156c6761be8341997e51e9",
+      "wall_seconds": 1046.8235
+    }
+  ],
+  "grade": "tested",
+  "historical_preservation": {
+    "bytes": 9045,
+    "path": "benchmarks/review/repairs/recovery-wave1/historical-preservation.json",
+    "sha256": "a5f07ed70aa74e2bd70edca3bddb3340ad0831019b836796672b858cfed94f07"
+  },
+  "meaning": "Actual native same-invocation route, selected fragment and page/spec source trace. Frozen conversion and fresh requested-content results have separate counters. No whole-transport refinement, independent gold accuracy or speed claim.",
+  "native_trace_controls": {
+    "bytes": 8372,
+    "path": "benchmarks/review/repairs/recovery-native-trace/cut/final-control-run/native-trace/controls.json",
+    "sha256": "b671b387e17f58f94c1ad0ec622e8c24bfa59cf9ecec6f962672f3871bfeb5e3"
+  },
+  "no_quality_or_accuracy_score": true,
+  "performance_claim": null,
+  "provenance": {
+    "bytes": 33693,
+    "path": "benchmarks/review/repairs/recovery-native-trace/cut/provenance.json",
+    "sha256": "ff3ef963f2ee3d1175daefd2aba622b789f7c6d0f0af0e009e2de7162b653abf"
+  },
+  "schema": 1,
+  "scoped_output_parity": {
+    "bytes": 1022400,
+    "path": "benchmarks/review/repairs/recovery-native-trace/cut/prior-output-parity.json",
+    "sha256": "8447750e7b41edb1a2a1a8a29cdb91114227a25a608d5108f2fe563a6266dfb0"
+  },
+  "source_members": 98,
+  "source_set_sha256": "594a0b2f4bd3cfd701893014dd9ed8c84a1aec6198156c6761be8341997e51e9",
+  "zero_gates": [
+    {
+      "command": [
+        "python3",
+        "tools/corpus_review/check_recovery_cases.py",
+        "--contracts",
+        "/home/socol/Workspace/webfold/benchmarks/review/repairs/recovery-native-trace/contracts.json",
+        "--results",
+        "/home/socol/Workspace/webfold/benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/results.json",
+        "--require-zero-unresolved"
+      ],
+      "exit_code": 1,
+      "log": {
+        "bytes": 7017,
+        "path": "benchmarks/review/repairs/recovery-native-trace/cut/fresh-zero.log",
+        "sha256": "7d3649e6b66bcd23cc9ff15041777461f896ee186f953cf083fc82dcfcc267fc"
+      },
+      "wall_seconds": 0.5079384090058738
+    },
+    {
+      "command": [
+        "python3",
+        "tools/corpus_review/check_empty_cases.py",
+        "--current",
+        "/home/socol/Workspace/webfold/benchmarks/review/repairs/recovery-native-trace/cut/live-replay/manifest.json",
+        "--require-zero-empty"
+      ],
+      "exit_code": 1,
+      "log": {
+        "bytes": 1884,
+        "path": "benchmarks/review/repairs/recovery-native-trace/cut/frozen-zero.log",
+        "sha256": "667f0b86c5ed99ee1b2670b2d665f7e3e7f1c1b56a963d40296032c3415366cc"
+      },
+      "wall_seconds": 0.050221365003380924
+    }
+  ]
+}

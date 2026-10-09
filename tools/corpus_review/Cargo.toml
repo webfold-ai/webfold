@@ -1,0 +1,28 @@
+[package]
+name = "webfold-corpus-review"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "webfold-corpus-review"
+path = "main.rs"
+
+[dependencies]
+webfold = { path = "../.." }
+html-extractor = { git = "https://github.com/firecrawl/html-extractor", rev = "0a2b7432a20e356c2254f17e1b0acb2e79d88917" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[patch."https://github.com/firecrawl/html-extractor"]
+html-extractor = { path = "/tmp/webfold-review-html-extractor/crates/html-extractor" }
+
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0" }
+
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
+ruler = { git = "https://github.com/Ptyktos/ruler" }
+
+[workspace]

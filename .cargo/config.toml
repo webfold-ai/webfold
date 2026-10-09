@@ -1,0 +1,13 @@
+# Keep local verification builds small.
+[build]
+incremental = false
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
+
+# Apply the same authenticated Git transport locally and in CI.
+[net]
+git-fetch-with-cli = true

@@ -1,0 +1,23 @@
+   Compiling webfold v0.1.0 (/home/ctown-admin/factory/warc-carve)
+    Finished `test` profile [unoptimized] target(s) in 6.85s
+     Running unittests src/bin/webfold_mcp.rs (/home/ctown-admin/factory/.target/warc-carve/debug/deps/webfold_mcp-ba14bd247bea72c7)
+
+running 15 tests
+test capture::tests::capture_refuses_non_http_urls_without_calling_the_fetch ... ok
+test capture::tests::capture_reports_fetch_failures_without_writing_a_warc ... ok
+test capture::tests::webfold_capture_is_advertised_and_dispatched ... ok
+test capture::tests::capture_writes_a_warc_and_returns_a_resolvable_citation ... ok
+test capture::tests::capture_refuses_path_traversal_in_the_collection_name ... ok
+test tests::has_challenge_markers_matches_known_interstitials ... ok
+test capture::tests::capture_records_policy_metadata_and_the_is_part_of_collection ... ok
+test tests::looks_like_challenge_response_requires_both_status_and_marker ... ok
+test tests::challenge_not_solved_does_not_claim_success ... ok
+test tests::challenge_response_triggers_flaresolverr_and_returns_solved_content ... ok
+test tests::flaresolverr_solve_accepts_a_genuine_solution ... ok
+test tests::flaresolverr_solve_errors_when_registered_service_is_unreachable ... ok
+test tests::flaresolverr_solve_rejects_a_200_that_still_carries_challenge_markers ... ok
+test tests::flaresolverr_solve_rejects_when_solution_is_still_a_challenge_403 ... ok
+test tests::ordinary_200_fetch_never_touches_flaresolverr_and_stays_fast ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.66s
+

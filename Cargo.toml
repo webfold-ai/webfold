@@ -1,0 +1,185 @@
+[package]
+name = "webfold"
+version = "0.1.0"
+edition = "2021"
+description = "Platform-agnostic web extraction. URL→clean-markdown as the B/U content/chrome split. Native (macOS/Linux/Windows) with tokio+rustls; future Workers with cfg-gated backends."
+# Functional Source License 1.1 with Apache 2.0 Change License (FSL-1.1-ALv2).
+# Free for internal, educational, and research use; prohibits competing commercial services.
+# Automatically converts to Apache-2.0 two years after publication (2028-09-15).
+license-file = "LICENSE"
+
+[features]
+default = ["native"]
+# Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
+scan = []
+# Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.
+scan-raw = ["scan", "dep:libc"]
+# Sandbox primitive (Linux 5.13+ only — graceful no-op otherwise). When enabled, the
+# `webfold sandbox` CLI runs commands inside a landlock-restricted filesystem. Use for
+# processing untrusted dark-web content (PDF / Office parsing) so a malicious file can't
+# read host secrets through the parser.
+sandbox = ["dep:landlock"]
+# `dep:tokio-tungstenite` added — `cdp.rs` (the CDP/screenshot server, pub mod cdp with no
+# feature gate of its own) needs it unconditionally whenever `native` is on, but nothing enabled
+# it before this: it sat `optional = true` with no feature ever turning it on, so any build
+# reaching this crate's default features failed on `cdp.rs`'s `use tokio_tungstenite::...`.
+native = [
+    "dep:tokio", "dep:futures-util",
+    "dep:serde", "dep:serde_json", "dep:uuid", "dep:tokio-tungstenite", "dep:transport",
+    "dep:rustls", "dep:tokio-rustls", "dep:rustls-pki-types", "dep:rustls-native-certs",
+    "dep:calamine",
+    # src/sink/ — webfold sink jsonl|parquet|iceberg (extract4llm/auspublic-core +
+    # extract4llm/iceberg-sink migration, docs/REFINERY-PARITY-AND-MIGRATION.md wave W1).
+    # iceberg/arrow-*/parquet stay in `native` rather than a further-isolated feature: this CLI
+    # is "the one binary that builds everything anyway" per the archived iceberg-sink's own doc
+    # comment — the heavy-tree isolation that mattered when iceberg-sink was a separate crate
+    # (keeping auspublic-core's harvester deps lean) doesn't apply once both live in one crate.
+    "dep:async-trait", "dep:chrono", "dep:parquet",
+    "dep:iceberg", "dep:iceberg-catalog-rest", "dep:arrow-array", "dep:arrow-schema",
+]
+
+[[bin]]
+name = "webfold"
+path = "src/main.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "flaresolverr"
+path = "src/bin/flaresolverr.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "webfold-scanner"
+path = "src/bin/webfold_scanner.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "webfold-mcp"
+path = "src/bin/webfold_mcp.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "bench"
+path = "src/bin/bench.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "dev-search-bench"
+path = "src/bin/dev_search_bench.rs"
+required-features = ["native"]
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+transcode = { version = "0.2.0",  git = "https://github.com/Ptyktos/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
+ruler = { version = "0.1.0",  git = "https://github.com/Ptyktos/ruler" }
+# Shared document conversion; `document.rs` preserves Webfold's compatibility API.
+superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "38ff1bedb05e5abc512f3aa63048ddde90b26799" }
+# One hashtrinity for the whole graph: the exact SourceId transport and superdocuments pin
+# (GitHub URL, this rev, no `.git`) so `hashtrinity::Table<K, V>` is one type everywhere. A
+# differing URL/rev makes it two crates (E0308 "multiple different versions of crate `hashtrinity`").
+hashtrinity = { version = "0.1.0",  git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", features = ["codec"] }
+zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
+quick-xml = { version = "0.42", optional = true }
+libc = { version = "0.2", optional = true }
+calamine = { version = "0.36.1",  git = "https://github.com/Ptyktos/calamine-apeiron.git", optional = true }
+encoding_rs = { version = "0.8", optional = true }
+# The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
+# system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
+# header set and the curl proxy shell-out are the only bespoke pieces left. Previously
+# `bedrock::Client` — moved 2026-09-21: bedrock's own `ops.rs`/`ontology/codebase_memory.rs`
+# don't compile against sangdb's post-extraction API (109 errors, unrelated to anything this
+# crate calls) so depending on it at all was unconditionally fatal. `transport` is the same
+# HTTP-client code under its real name (the crate was renamed from `bedrock-transport`,
+# bedrock's copy is the stale leftover) — `dom.rs` was un-hoisted back to `src/dom.rs` in the
+# same move, since it was zero-dep beyond `hashtrinity` (already a direct dependency here) and
+# only lived in bedrock to dodge a cycle in an unrelated crate (`appfold`), not because it
+# needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which
+# was pulled in unconditionally just to reach `dom`, this crate only needs an HTTP client under
+# `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight.
+transport = { version = "0.1.0",  git = "https://github.com/Ptyktos/transport", rev = "7d18e36924acc18922b51b41f9739c04a63547b6", default-features = false, features = ["native"], optional = true }
+# `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the
+# HTTP client (see its own Cargo.toml: "HTTP client/router/proxy today"). `transport` only took
+# over the client half (it's the renamed `bedrock-transport`); the server/router half has no
+# renamed sibling. `biota-http-server` looked like the obvious successor ("Re-export kernel +
+# helpers extracted from bedrock") but its `lib.rs` opens with `#![cfg(feature =
+# "runtime-tokio")]` and that feature is never declared in its own `Cargo.toml` — the whole crate
+# compiles to an empty shell, and its `[dependencies]` table is empty too (needs tokio/rustls/
+# hashtrinity it never lists). Not this crate's bug to fix blind; `src/router.rs` is a small,
+# hand-scoped Router/serve instead, built directly on `transport::http_types` — see its own
+# module doc for exactly what it does and doesn't support.
+# "fs" added for src/sink/jsonl.rs's tokio::fs::File (JsonlSink::create).
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }
+serde = { version = "1.0", features = ["derive"], optional = true }
+serde_json = { version = "1.0", optional = true }
+futures-util = { version = "0.3", features = ["sink"], optional = true }
+uuid = { version = "1", features = ["v4"], optional = true }
+# Restored 2026-08-22 from MR !8 (bb3d9be1) — the reconcile merges dropped this dep line while
+# keeping the module that uses it (`diff.rs` needs similar).
+similar = { version = "2", default-features = false, features = ["text"] }
+# Sole remaining consumer is workflow.rs's `$regex` field — an arbitrary user-supplied pattern,
+# a genuine case that can't be hand-rolled away. brand.rs and scanner/scan.rs used to depend on
+# this too (2026-09-22) but never needed a real regex engine for their fixed-shape patterns —
+# rewritten as plain string scanning, which also surfaced and fixed real bugs the regex
+# patterns had (see `brand.rs`'s module doc comment). default-features=false alone left even
+# `(?i)` case-insensitivity and `\w`/`\s` Unicode classes broken (regex parse errors at
+# runtime) since regex's Unicode support is opt-in per-table, not one bundled flag — still
+# needed for workflow.rs's user-supplied patterns, which could use either.
+regex = { version = "1", default-features = false, features = ["unicode-case", "unicode-perl"] }
+tokio-tungstenite = { version = "0.24", optional = true }
+# product scanner (src/scanner): fingerprint packs -> evidence -> classification -> scores
+anyhow = "1"
+serde_yaml = "0.9"
+walkdir = "2"
+sha2 = "0.10"
+flate2 = "1"
+# Optional: Linux kernel Landlock (5.13+) filesystem access-control sandbox.
+# Used by `webfold src/sandbox.rs` (behind the `sandbox` Cargo feature).
+landlock = { version = "0.4", optional = true }
+tar = "0.4"
+# ssl_chain.rs's certificate-chain check. All four already sit in this crate's dependency
+# graph transitively (via `transport`'s TLS client) at these exact versions — pinning them
+# directly adds zero new crates to compile, just exposes APIs already being built. The real
+# security decision (is this cert chain trustworthy) is delegated entirely to
+# rustls-webpki's own verifier via `rustls_native_certs`, never reimplemented — only the
+# read-only metadata extraction (issuer/subject/expiry/SANs) is hand-rolled DER parsing,
+# matching this crate's existing "own the wire format" pattern (dns.rs, whois.rs) for a
+# question where getting it wrong means missing/wrong metadata, not a security hole.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"], optional = true }
+tokio-rustls = { version = "0.26", optional = true }
+rustls-pki-types = { version = "1", optional = true }
+rustls-native-certs = { version = "0.8", optional = true }
+# src/sink/ — moved from extract4llm/auspublic-core + extract4llm/iceberg-sink (both archived).
+async-trait = { version = "0.1", optional = true }
+chrono = { version = "0.4", features = ["serde"], optional = true }
+# Pinned to 57, not auspublic-core's original 53: iceberg 0.9 (below) transitively needs
+# arrow/parquet 57, and one crate can only declare one direct `parquet` dependency — 57 is the
+# version both `sink::parquet` and `sink::iceberg` share, so there's exactly one `parquet`
+# SourceId in this graph (same reasoning as the hashtrinity SourceId match above).
+parquet = { version = "57", default-features = false, features = ["snap"], optional = true }
+# The lakehouse on-ramp (sink::iceberg) — kept as its own dependency group (was its own crate in
+# extract4llm) since it's the heaviest tree in the sink module.
+iceberg = { version = "0.9", optional = true }
+iceberg-catalog-rest = { version = "0.9", optional = true }
+arrow-array = { version = "57", optional = true }
+arrow-schema = { version = "57", optional = true }
+
+[dev-dependencies]
+zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
+
+# No `[patch."…gitlab…hashtrinity.git"]`: transport#3 merged, so nothing in the graph reaches the
+# gitlab source any more — every hashtrinity user pins the GitHub rev directly (see the hashtrinity
+# line above). A patch would only matter if something still referenced gitlab, and reintroducing it
+# would fork hashtrinity into two SourceIds (github vs github/.git-no-rev) → E0308 duplicate crate.
+
+# Unlike hashtrinity, a transitive dep (framefold, pulled in via superdocuments) still declares
+# `ruler` against the gitlab mirror, which isn't fetchable with current creds (same class as the
+# arti mirror fixed in af8295e). The GitHub mirror above is the same crate — patched here so the
+# graph resolves to one SourceId instead of trying (and failing) to fetch gitlab too.
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
+ruler = { git = "https://github.com/Ptyktos/ruler" }
+
+# webfold is its own workspace root (a parent projects/ manifest must not claim it).
+[workspace]
+
