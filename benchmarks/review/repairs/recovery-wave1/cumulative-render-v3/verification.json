@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "command": [
+    "python3",
+    "tools/corpus_review/check_recovery_cases.py",
+    "--contracts",
+    "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3/contracts.json",
+    "--results",
+    "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3/results.json"
+  ],
+  "contract_snapshot": {
+    "path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3/contracts.json",
+    "bytes": 158294,
+    "sha256": "bbd7ed68672dbb08280a9b6634dff66bb540edc80138ad1e409a6f12c321794a"
+  },
+  "results": {
+    "path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3/results.json",
+    "bytes": 146279,
+    "sha256": "042285486a65c2fbd8f9e759397e9c7d69ea8d0c11b422cd2899e1439c6f8670"
+  },
+  "report": {
+    "path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3/report.json",
+    "bytes": 7922,
+    "sha256": "c8b626b0b2480a120e049e19166370d3a4b4cd397f9570adcfd9a2e9c9038106"
+  },
+  "scope": "Historical cumulative-render-v3 verification inputs; pin bindings and semantic counts are recorded in report.json."
+}

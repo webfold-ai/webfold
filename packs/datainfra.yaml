@@ -1,0 +1,44 @@
+id: datainfra
+version: 1
+classes:
+  - DEVLAKE
+  - METABASE
+  - TEMPORAL
+tools:
+  - id: devlake
+    label: Apache DevLake
+    classification: DEVLAKE
+    deps:
+      - "github.com/apache/incubator-devlake"
+      - "github.com/apache/devlake"
+    docker_images:
+      - "apache/devlake"
+      - "apache/incubator-devlake"
+      - "mericodev/devlake"
+    ci_actions:
+      - "apache/devlake"
+    env:
+      - "DEVLAKE_"
+
+  - id: metabase
+    label: Metabase
+    classification: METABASE
+    docker_images:
+      - "metabase/metabase"
+    env:
+      - "MB_DB_"
+
+  - id: temporal
+    label: Temporal
+    classification: TEMPORAL
+    deps:
+      - "go.temporal.io/"
+      - "@temporalio/"
+    docker_images:
+      - "temporalio/auto-setup"
+      - "temporalio/server"
+      - "temporalio/ui"
+    commands:
+      - "temporal server start-dev"
+    ci_actions:
+      - "temporalio/"
