@@ -22,62 +22,65 @@ from this cold path — see `bench/m0_footprint.rs`'s module doc for why.
 
 `cargo run --release --bin cdp_compat_matrix` (PLAN.md M3.1's gate command).
 
-Emits a JSON document enumerating Chromium CDP method coverage by
-`webfold-view` (via its `webfold` dependency). 23 rows covering the
-Page / Runtime / DOM / Target / Network / Input / Emulation domains;
-6 `supported`, 3 `partial`, 14 `unsupported`/`not_in_scope`. The matrix
-is a static curated list — every row's status cites the exact
-`webfold` API path it maps to (`Engine::goto` for `Page.navigate`, etc.)
-and is meant to be edited by hand when the underlying `webfold` API
-moves, not the other way around.
+Emits a JSON document with one row per Chromium CDP method (27 rows over Page / Runtime /
+DOM / Target / Network / Input / Emulation: 4 `supported`, 10 `partial`, 13 `unsupported`).
+Each row answers one question: **can a host call a `webfold::engine::Engine` method that
+does what this CDP method does?** The status is hand-graded from the source of `webfold` at
+the revision pinned in `Cargo.toml` (8b164d6, re-read 2026-10-09; a unit test fails if the
+pin and the graded rev diverge), and every `supported`/`partial` row names its `impl`. A
+free function in a `webfold` module that a host could compose (for example
+`layout::layout_page`, `render::ops_to_screenshot`) is mentioned in `notes` but not credited.
+
+Evidence grade: **`anchor`** (a reading of source), not `measured`. The table is not the
+result of running anything against Chromium, and it must not be quoted as CDP parity. An
+earlier revision of this README called it `measured`; that was wrong.
 
 ### `--out=<path>` flag
 
-Write the JSON to a file in addition to stdout. Useful for `bench/`
-artefacts that other tools consume.
+Write the JSON to a file in addition to stdout.
 
 ### `--check` flag
 
-Asserts a fixed `CHECK_FIXTURE` of 12 `(domain, method, expected_status)`
-rows is preserved. Used by `tools/webfold-view/mutants/cdp_compat_matrix_unsupported_marked_supported.sh`
-(BASELINE GREEN -> MUTANT RED -> RESTORE GREEN). Same protocol as
-`tools/webfold-view/mutants/m0_*` and `m2_*`.
+Asserts a fixed `CHECK_FIXTURE` of 12 `(domain, method, expected_status)` rows keeps its
+status. Used by `tools/webfold-view/mutants/cdp_compat_matrix_unsupported_marked_supported.sh`
+(BASELINE GREEN -> MUTANT RED -> RESTORE GREEN).
+
+### `--against-cdp-conformance <path>` flag
+
+Reads the JSON that `webfold`'s `compat/gen_matrix.mjs` writes next to `docs/CDP-CONFORMANCE`
+(rows of `{method, status, notes}`, with `status` one of `PASS`, `FAIL`,
+`NO-OP-ACKNOWLEDGED`, `UNSUPPORTED`; a top-level array or an object with a `rows` array;
+`note` is accepted for `notes`) and prints each API row beside the wire-protocol result for
+the same `Domain.method`:
+
+```json
+{ "cdp_method": "Page.reload",
+  "api_reachability": { "status": "partial", "impl": "...", "notes": "..." },
+  "wire_protocol":    { "status": "PASS", "notes": "..." },
+  "relation": "both" }
+```
+
+The two columns are never merged. `relation` only names how they relate (`both`,
+`wire_only`, `api_only`, `neither`, `wire_not_exercised`), and wire methods with no API row
+are listed under `wire_only_methods`. At the pinned rev the wire server implements
+`Page.reload` and `Page.captureScreenshot` although `Engine` has no method of those names, so
+these disagree on purpose: the wire column is evidence about webfold's server (`webfold`
+headless serve), not about `webfold-view`, which is not a CDP server. Unknown status
+strings, duplicate methods, an empty row list or invalid JSON are errors (exit 2), never
+silently skipped. With `--check`, the file must also parse.
+
+Tested on `bench/testdata/cdp-conformance.sample.json`, a synthetic file written to the
+documented shape; its statuses are not measurements. As of this pass webfold's real
+conformance JSON had not been published, so none has been ingested. Control:
+`tools/webfold-view/mutants/cdp_conformance_status_parse.sh`.
 
 ### Three-column discipline (`AGENTS.md` §3, `TEST-PLAN.md` §PARITY REG-1)
 
 | Column | Value |
 |---|---|
-| Quality | N/A — M3.1 enumerates surface coverage, not extraction quality. Quality parity is M3.4's job. |
-| Speed / footprint | N/A — generation is a static data emit, sub-millisecond per run. |
-| Baseline | Chromium CDP (the reference surface). The matrix's `supported`/`partial` columns are the delta against that baseline; incumbent-side harness data lives in `webfold-bench/parity-harness/PARITY-MATRIX.md`. |
-
-### Evidence grade
-
-`measured` (`AGENTS.md` §3) — an automated command ran on the named hardware below
-and its output was read, not copied from another project.
-
-### Raw runs
-
-Hardware: 13th Gen Intel(R) Core(TM) i5-1340P, 16 logical CPUs, Linux
-6.12.90+deb13.1-amd64 x86_64, Kali GNU/Linux Rolling, rustc 1.96.1
-(31fca3adb 2026-06-26), `cargo run --release --bin m0_footprint -- --report`,
-2026-09-29. Single-process-per-run numbers (not median-of-N; M0.5's gate is a
-single `--report` invocation, not a PARITY-grade sampled benchmark — see
-`TEST-PLAN.md` §PARITY for the cold/hot 7-sample discipline that applies at M3):
-
-| Run | cold_start_us | rss_before_kb | rss_after_kb | rss_delta_kb |
-|---|---|---|---|---|
-| 1 | 17581 | 2440 | 7360 | 4920 |
-| 2 | 30602 | (not printed by `--report`'s grep filter; delta only) | | 4860 |
-| 3 | 28303 | | | 4860 |
-| 4 | 26759 | | | 4860 |
-
-### Mutation control
-
-`tools/webfold-view/mutants/m0_5_rss_sampled_after_load.sh` demonstrates RED on
-freezing the after-load RSS sample to the before-load value (the named fault:
-"read `/proc/self/status` once at process start instead of after load"), GREEN on
-restore — see `tools/webfold-view/controls.sh`.
+| Quality | N/A: M3.1 enumerates surface coverage, not extraction quality. |
+| Speed / footprint | N/A: a static data emit. |
+| Baseline | None run. The table is a reading of `webfold`'s API; no Chromium was run. Incumbent-side harness data lives in `webfold-bench/parity-harness/PARITY-MATRIX.md`. |
 
 ## fixture_registry
 
@@ -89,6 +92,10 @@ Walks `bench/fixtures/` and emits two artefacts:
   SHA-256, domain, last-verified date, sibling provenance pointer.
 - `bench/fixtures/registry.sha256` — per-fixture SHA-256 manifest
   in `sha256sum -b`'s native format.
+
+The manifest's paths are relative to `bench/fixtures/`, so verify with
+`(cd bench/fixtures && sha256sum -c registry.sha256)`; run from the repository root the
+same command reports 7 missing files.
 
 `cargo run --release --bin fixture_registry -- --check [--strict]`
 verifies every fixture's bytes hash to its pin; `--strict` additionally
@@ -118,19 +125,28 @@ message before any spawn — the negative mutation control
 forces `BASELINE_BINARY = "m0_footprint"` and expects the guard to
 fire.
 
+Status 2026-10-09: not run to completion on the evidence host. It needs a Chromium-class
+binary on `PATH` and `/usr/bin/time`; neither exists there, so both sides report
+`available: false` and the bin exits 2. The `SELF_BINARY` is found on `PATH`, not in the
+cargo target directory.
+
 ## quality_parity
 
 `cargo run --release --bin quality_parity` (PLAN.md M3.4's gate
 command).
 
 Walks `bench/fixtures/registry.json`, runs each fixture through
-`webfold::document::convert_bytes`, scores the result against
+`webfold::document::convert_bytes` (extension passed WITHOUT a dot: with `".html"` every
+fixture silently scored 0.0 before 2026-10-09; there is no fallback to a `webfold` CLI on
+`PATH`), scores the result against
 expected substrings declared in the per-fixture provenance. Per
 fixture: every expected substring must appear in the extracted
 markdown, plus a min_chars floor. `--check` asserts every fixture
 is at quality 1.0.
 
-Two unit tests in the bin cover the branches no production fixture
+Result 2026-10-09: `--check` PASS, 7 of 7 fixtures at 1.0 (`--dump=<fixture id>` prints the
+markdown a fixture is scored on, for authoring `expected` lists). Four unit tests call the
+production scorer `score_markdown`; two cover the branches no production fixture
 exercises:
 - `empty_markdown_scores_zero` — `None` / `""` / whitespace-only
   markdown scores 0.0
@@ -140,8 +156,22 @@ exercises:
 
 The negative mutation control
 `tools/webfold-view/mutants/quality_parity_empty_pass.sh` flips the
-partial-score branch's char-floor multiplier to `* 1.0`, and expects
+partial-score branch's char-floor multiplier in `score_markdown` to `* 1.0`, and expects
 the second test to fail.
+
+## dom_parity
+
+`cargo run --release --bin dom_parity -- --check` (PLAN.md M3.4's depth leg).
+
+For each fixture compares landmark counts (title, h1, h2, p, a, code, img) in the raw HTML
+against those in `webfold::headless::build_dom_tree`'s `Document`. The HTML side is a
+tokenizer-style count that matches exact tag names and ignores comment, `<script>` and
+`<style>` content; it is not a browser parse. Result 2026-10-09: PASS, 7 of 7 at 1.0. The
+bin did not compile before that date (an unused `serde` derive with no `serde` dependency),
+and its first HTML counter matched `<p` against `<pre>` and counted `<h2>` inside a script
+string, which made 3 fixtures read 0.857. Control: `dom_parity_empty_pass.sh` mutates the
+`compare` function and expects the hand-built-mismatch unit test to fail (a corpus
+`--check` cannot see that mutant now that every fixture is at 1.0).
 
 ## provenance_record
 
@@ -155,10 +185,11 @@ For each fixture, emits a JSON record with:
   `timestamp_utc`
 
 `cargo run --release --bin provenance_record -- --verify` asserts
-every run has a non-empty value for each required field. `webfold`'s
-HEAD is resolved by probing `WEBFOLD_DIR` (env var), then
-`/home/ctown/projects/webfold`, then `../webfold` (cwd-walk does not
-work from the orca worktree).
+every run has a non-empty value for each required field. The
+`webfold` commit is the revision in `Cargo.lock` (what was compiled in); earlier it was a
+probed sibling checkout's HEAD or `"unknown"`, which `--verify` accepted. `--verify` now
+rejects `"unknown"`. Known defect, not fixed: `fixture_registry_sha256` is the first
+fixture's hash, not a hash of the registry.
 
 The negative mutation control
 `tools/webfold-view/mutants/provenance_record_missing_field.sh`

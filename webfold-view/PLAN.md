@@ -6,7 +6,27 @@ Hierarchy). Each task names one gate command and one negative mutation
 control. Waves within a milestone follow the single-writer rule: two tasks
 never write the same file in the same wave.
 
-Status: planning only. No task below has started implementation.
+**Status (verified 2026-10-09):** M0, M2 and M3 tasks have been implemented and merged
+(branches `m0-shell`, `m1-lean`, `m2-core`, `m3-quality-and-provenance`, PRs up to #4).
+This pass ran every harness that can run on one host and recorded the result per task in the
+"Task status" tables below. Host for all runs: 4 vCPU Intel Xeon 2.80 GHz VM, Linux
+6.18.44-fc-v80, rustc/cargo 1.97.0, `webfold` pinned at 8b164d6, run on top of main 9378e30
+plus the fixes in the PR that introduced these tables. Evidence words: **done** (gate ran
+green here), **partial** (some legs ran, the rest did not), **not done**, **not runnable
+here** (named missing prerequisite). Nothing below is marked done on the strength of a
+commit message alone.
+
+What could NOT run on this host, and why:
+
+- `lake build` and every Lean-gated control (m1_1-m1_4, the Lean leg of m2_2): the
+  proof lakefile requires Aeneas from the absolute local path
+  `/home/ctown/Workspace/aeneas/backends/lean`, which does not exist here, and Aeneas
+  depends on Mathlib. A scratch attempt to fetch Mathlib's cache filled the sandbox disk
+  and was aborted and deleted. The three Lean files with no Aeneas import
+  (`WebfoldViewArena`, `WebfoldViewLayout`, `WebfoldViewDom`) were elaborated with plain
+  `lean` 4.31.0 (exit 0, no output); the four Aeneas-dependent files were not.
+- `footprint_compare` and its control: needs a Chromium binary and `/usr/bin/time`; the
+  host has neither.
 
 ---
 
@@ -25,6 +45,16 @@ its footprint.
 | M0.3 Conversion wiring (L3 → `superdocuments`) | `src/convert.rs`, `Cargo.toml` | `cargo test -p webfold-view convert::` | Mutate the `DocumentGraph` provenance passthrough to drop source labels; a provenance-preservation test MUST go RED. |
 | M0.4 Structured DOM surface (read/query) | `src/structured_surface.rs` | `cargo test -p webfold-view structured_surface::` | Mutate node-query to ignore the requested selector and return the root; a selector-specificity test MUST go RED. |
 | M0.5 Cold-start + RSS measurement harness | `bench/m0_footprint.rs`, `bench/README.md` | `cargo run --release --bin m0_footprint -- --report` | Mutate the RSS sampler to read `/proc/self/status` once at process start instead of after load; a before/after-load delta test MUST go RED. |
+
+**Task status (2026-10-09):**
+
+| Task | Status | Evidence (command, result) |
+|---|---|---|
+| M0.1 | done | `cargo test --locked --workspace`: 5 `host_api::` tests pass. Control `m0_1_open_validates_handle.sh`: BASELINE GREEN, MUTANT RED, RESTORE GREEN. `open()` takes bytes and only registers a handle (non-empty check); it is not wired to `convert`/`structured_surface`. |
+| M0.2 | done | 6 `acquire::` tests pass, including a real `webfold` fetch against a loopback HTTP server and the pin check against this repo's own `Cargo.lock`. Control `m0_2` PASS. No test reaches the public internet. |
+| M0.3 | done | 3 `convert::` tests pass (HTML fixture to non-empty `DocumentGraph`, unsupported extension rejected, provenance labels survive). Control `m0_3` PASS. |
+| M0.4 | done | 4 `structured_surface::` tests pass. Control `m0_4` PASS. The surface is a `Selector` over `DocumentGraph` regions, not CSS selectors. |
+| M0.5 | done | `m0_footprint --report` (release), 10 separate runs: cold start mean 18.8 ms (median 16.8, sd 4.6, range 14.9-26.5); RSS delta 4847 kB (sd 69). Control `m0_5` PASS. Self-measurement only, no baseline column; see `bench/README.md`. |
 
 **Arc Block template for this milestone:**
 
@@ -59,6 +89,16 @@ components.
 | M1.4 DOM structural-invariant model (tag containment) | `proof/EgoDom.lean` | `cd proof && lake build EgoDom` | Remove the tag-stack containment hypothesis from the containment theorem; a downstream proof consuming it MUST fail to build. |
 | M1.5 Proof-to-spec traceability table | `proof/TRACEABILITY.md` | `grep -c "^|" proof/TRACEABILITY.md` (nonzero) | Delete one row while its theorem still exists; a row-count-vs-theorem-count check script MUST go RED. |
 
+**Task status (2026-10-09):**
+
+| Task | Status | Evidence (command, result) |
+|---|---|---|
+| M1.1 | partial | `proof/lakefile.lean` and `lean-toolchain` (v4.31.0) exist. `lake build` not run (see top of file). Control `m1_1` not runnable here. Defect found: the `require aeneas` line is an absolute local path. |
+| M1.2 | partial | `proof/WebfoldViewArena.lean` (plan says `EgoArena.lean`) elaborates with `lean -DautoImplicit=false -DwarningAsError=true` 4.31.0: exit 0, no output; grep finds 0 `sorry`/`axiom` in `proof/*.lean`. The gate `lake build` was not run. Control `m1_2` not runnable here. |
+| M1.3 | partial | `proof/WebfoldViewLayout.lean`: same evidence as M1.2. Control `m1_3` not runnable here. |
+| M1.4 | partial | `proof/WebfoldViewDom.lean`: same evidence as M1.2. Control `m1_4` not runnable here. |
+| M1.5 | done | `tools/webfold-view/traceability_check.sh`: 26 theorems, 26 rows, PASS. Before this pass it reported 27 vs 16 (a comment line starting "theorems" was counted and the 10 `*Proofs.lean` theorems had no rows); both fixed. Control `m1_5` PASS (its hard-coded 16 to 15 row counts made relative). |
+
 **Arc Block template for this milestone:**
 
 ```text
@@ -90,6 +130,16 @@ starts implementation before its M1 model has 0 axioms and 0 sorries.
 | M2.4 L1 layout fold (Charon+Aeneas-verified) | `src/l1_layout.rs`, `proof/extract_layout.rs` | `cargo test -p webfold-view l1_layout:: && (cd proof && lake build)` | Mutate the fold to be order-dependent; a commutativity test MUST go RED. |
 | M2.5 L2 UT-seam client (contract-only, no UT internals) | `src/l2_ut_seam.rs` | `cargo test -p webfold-view l2_ut_seam::` | Mutate the seam client to swallow UT-seam errors instead of propagating them; an error-propagation test MUST go RED. |
 
+**Task status (2026-10-09):**
+
+| Task | Status | Evidence (command, result) |
+|---|---|---|
+| M2.1 | done | 4 `l0_primitives::` tests pass. Control `m2_1` PASS. |
+| M2.2 | partial | 5 `l1_tokenizer::` tests pass (depth bound 64, including `stack_depth_arithmetic_matches_the_proved_functions`). The Lean leg (`WebfoldViewTokenizerMath/Proofs.lean` from `proof/extract_tokenizer.rs`) was not built. Control `m2_2`: Rust leg green, then `lake: command not found`. |
+| M2.3 | done | 5 `l1_arena::` tests pass. Control `m2_3` PASS. |
+| M2.4 | partial | 5 `l1_layout::` tests pass. The Lean leg (`WebfoldViewLayoutMath/Proofs.lean`) was not built. **No mutation control exists for M2.4** (`tools/webfold-view/mutants/` has m2_1, m2_2, m2_3, m2_5 only), although the task requires one. |
+| M2.5 | done | 7 `l2_ut_seam::` tests pass (3 against a real `webfold::engine::Engine`). Control `m2_5` PASS. The seam reports the evaluated value plus a post-eval DOM read, not a before/after diff (`SPEC.md` 5.5). |
+
 **Arc Block template for this milestone:**
 
 ```text
@@ -118,10 +168,20 @@ latency, baseline) from `TEST-PLAN.md` §PARITY.
 | Task | Files (≤3) | Gate command | Negative mutation control |
 |---|---|---|---|
 | M3.1 CDP-surface compat matrix generator | `bench/cdp_compat_matrix.rs`, `bench/README.md` | `cargo run --release --bin cdp_compat_matrix -- --check` | Mutate the matrix generator to mark an unsupported CDP method as supported; a known-unsupported-method fixture MUST flip the check to RED. |
-| M3.2 Fixture-registry wiring (SHA-256 + provenance) | `bench/fixtures/registry.json`, `bench/fixtures/README.md` | `sha256sum -c bench/fixtures/registry.sha256` | Mutate one fixture byte after pinning; the SHA-256 check MUST go RED. |
+| M3.2 Fixture-registry wiring (SHA-256 + provenance) | `bench/fixtures/registry.json`, `bench/fixtures/README.md` | `(cd bench/fixtures && sha256sum -c registry.sha256)` | Mutate one fixture byte after pinning; the SHA-256 check MUST go RED. |
 | M3.3 Footprint comparison (cold start, RSS) vs Chromium | `bench/footprint_compare.rs` | `cargo run --release --bin footprint_compare -- --baseline chromium` | Mutate the RSS baseline to read `webfold-view`'s own number as the Chromium baseline (self-comparison bug); a distinct-process-tree check MUST go RED. |
 | M3.4 Quality parity on shared fixtures | `bench/quality_parity.rs` (breadth — string-presence); `bench/dom_parity.rs` (depth — structural landmark parity vs `webfold::dom::Document`) | `cargo run --release --bin quality_parity -- --check`; `cargo run --release --bin dom_parity -- --check` | quality_parity: mutate the empty-markdown branch's char-floor multiplier to `* 1.0`; the bin's unit test must fail. dom_parity: mutate the per-fixture quality numerator so every fixture reports 1.0 by construction; --check must flip RED. |
 | M3.5 Provenance JSON per fixture run | `bench/provenance_record.rs` | `cargo run --release --bin provenance_record -- --verify` | Remove the git-commit field for one consumed repo from the provenance schema; a required-field check MUST go RED. |
+
+**Task status (2026-10-09):**
+
+| Task | Status | Evidence (command, result) |
+|---|---|---|
+| M3.1 | done | `cdp_compat_matrix -- --check`: PASS (12 fixture rows). 14 unit tests. Rows re-graded against `webfold` at the pinned rev (not HEAD); `--against-cdp-conformance <path>` added and tested on a synthetic fixture. Controls `cdp_compat_matrix_unsupported_marked_supported.sh` and the new `cdp_conformance_status_parse.sh` PASS. The real `docs/CDP-CONFORMANCE` JSON from webfold was not available and has not been ingested. |
+| M3.2 | done | `fixture_registry -- --check --strict`: PASS, 7 fixtures. `sha256sum -c` succeeds only when run from `bench/fixtures/` (the manifest paths are relative to it); the gate below is corrected accordingly. Control `bench/fixtures/fixture_registry_pin_mismatch.sh` PASS (not part of `controls.sh`). |
+| M3.3 | not done | `footprint_compare` exits 2 here: no Chromium and no `/usr/bin/time`, so neither side is measured. Control `footprint_compare_self_baseline.sh` cannot establish BASELINE GREEN. No Chromium footprint number exists. |
+| M3.4 | done | `quality_parity -- --check`: PASS, 7 of 7 fixtures at 1.0. `dom_parity -- --check`: PASS, 7 of 7 at structural quality 1.0. Both were red or uncompiled before this pass for harness bugs (see the PR description). Controls `quality_parity_empty_pass.sh` and `dom_parity_empty_pass.sh` PASS after being re-pointed at production code. |
+| M3.5 | done | `provenance_record -- --verify`: PASS, 7 runs. The webfold commit is now the rev in `Cargo.lock` and `--verify` rejects `unknown`. Known defect left open: `git_commits.fixture_registry_sha256` is the first fixture's hash, not a hash of the registry. Control `provenance_record_missing_field.sh` PASS. |
 
 **Arc Block template for this milestone:**
 

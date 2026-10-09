@@ -1,7 +1,9 @@
 # SPEC.md — Project webfold-view
 
-Status: spec-before-code. No implementation exists. This document is
-normative for all future implementation work.
+Status (2026-10-09): this document is normative. An implementation of L0-L4 exists in
+`src/` (see `PLAN.md` for per-task status and `CLAIMS.md` for what is evidenced); sections
+below that say "future" or "no implementation" describe the original spec-before-code stage
+and are kept as the requirement text, not as a description of the current tree.
 
 The key words "MUST", "MUST NOT", "SHOULD", "SHOULD NOT", and "MAY" in this
 document are to be interpreted as described in RFC 2119.

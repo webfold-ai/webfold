@@ -6,9 +6,11 @@ standalone browser. Not a Chromium embed.
 
 This file governs engineering workflow, quality standards, definition of
 done, and acceptance criteria for `webfold-view`; source code and automated
-verification gates are the binding record once implementation begins. As of
-this document, `webfold-view` is spec-before-code: `SPEC.md`, `PLAN.md`, `CLAIMS.md`,
-and `TEST-PLAN.md` are the current binding record.
+verification gates are the binding record once implementation begins. Implementation
+began at M0 and `src/`, `proof/`, `bench/` and `tools/` now exist (status as of
+2026-10-09 is in `PLAN.md` and `CLAIMS.md`); `SPEC.md` remains the normative requirement
+text, and where it disagrees with a passing gate the disagreement is a finding to record,
+not a reason to edit the gate.
 
 ---
 
