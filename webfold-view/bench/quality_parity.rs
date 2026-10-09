@@ -28,16 +28,14 @@
 //!
 //! Three-column discipline (AGENTS.md §3, TEST-PLAN.md §PARITY):
 //! - quality  — per-fixture string-presence score (this bin)
-//! - speed    — wall-clock measurement (also this bin, see --time)
+//! - speed    — per-fixture `wall_ms` in the report (single run, not median-of-N)
 //! - baseline — incumbent numbers live in webfold-bench/bench/results/
-//!              (e.g. html-rust-cold-hot-2026-09-24.json); the parity
-//!              report reads no network and uses no incumbent data;
-//!              the comparison is done at the table level by a human
-//!              or by a separate bench-bin aggregation step.
+//!   (e.g. html-rust-cold-hot-2026-09-24.json); the parity report reads no
+//!   network and uses no incumbent data; the comparison is done at the table
+//!   level by a human or by a separate bench-bin aggregation step.
 
 #![allow(clippy::needless_raw_string_hashes)]
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -65,50 +63,25 @@ struct FixtureScore {
     note: &'static str,
 }
 
-fn extract_string_against(bin: &str, args: &[&str], path: &Path) -> Option<String> {
-    let out = std::process::Command::new(bin)
-        .args(args)
-        .arg(path)
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    Some(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-fn run_extractor(fixture_path: &Path, domain: &str) -> Option<String> {
-    // The natural webfold path: `webfold md <path>`. `webfold` is on
-    // PATH (cargo install --root ~/.cargo puts it there). Fall back to
-    // an explicit `webfold-view` extractor if `webfold md` is missing.
+/// Run one fixture through webfold's document converter, in-process, at the pinned rev.
+///
+/// `webfold::document::convert_bytes` takes the extension WITHOUT a leading dot
+/// (`"html"`, `"csv"`; superdocuments matches the bare lowercase name and answers
+/// `unsupported document extension: .html` for a dotted one). An earlier version
+/// passed `".html"`, so every fixture scored 0.0 "extractor returned no output"; that
+/// was a harness bug, not an extraction result. There is deliberately no fallback to a
+/// `webfold` CLI found on `PATH`: a different build answering instead of the pinned
+/// library would make the score unattributable.
+fn run_extractor(fixture_path: &Path) -> Option<String> {
     let bytes = fs::read(fixture_path).ok()?;
     let ext = fixture_path
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("");
-    let ext_with_dot = if ext.starts_with('.') {
-        ext.to_string()
-    } else {
-        format!(".{ext}")
-    };
-    // webfold's document converter takes (extension, bytes).
-    if let Ok(md) = webfold::document::convert_bytes(&ext_with_dot, &bytes) {
-        if !md.is_empty() {
-            return Some(md);
-        }
+    match webfold::document::convert_bytes(ext, &bytes) {
+        Ok(md) if !md.is_empty() => Some(md),
+        _ => None,
     }
-    // Fallback: try webfold as a CLI.
-    let webfold_cli = if domain == "html" {
-        extract_string_against("webfold", &["md"], fixture_path)
-    } else {
-        extract_string_against("webfold", &["convert"], fixture_path)
-    };
-    if let Some(s) = webfold_cli {
-        if !s.is_empty() {
-            return Some(s);
-        }
-    }
-    None
 }
 
 fn load_expected(provenance_path: &Path) -> Option<Expected<'static>> {
@@ -123,7 +96,10 @@ fn load_expected(provenance_path: &Path) -> Option<Expected<'static>> {
         .and_then(|e| e.as_array())
         .map(|arr| {
             arr.iter()
-                .filter_map(|s| s.as_str().map(|s| Box::leak(s.to_string().into_boxed_str()) as &'static str))
+                .filter_map(|s| {
+                    s.as_str()
+                        .map(|s| Box::leak(s.to_string().into_boxed_str()) as &'static str)
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -150,7 +126,7 @@ fn score_one(fixture: &serde_json::Value, root: &Path) -> Option<FixtureScore> {
     });
 
     let started = Instant::now();
-    let markdown = run_extractor(&abs, &domain);
+    let markdown = run_extractor(&abs);
     let wall = started.elapsed().as_millis() as u64;
 
     let (hits, expected_count, quality, note) = match markdown.as_deref() {
@@ -197,7 +173,12 @@ fn score_one(fixture: &serde_json::Value, root: &Path) -> Option<FixtureScore> {
             };
             (h, total, q, n)
         }
-        None => (0, expected.substrings.len(), 0.0, "extractor returned no output"),
+        None => (
+            0,
+            expected.substrings.len(),
+            0.0,
+            "extractor returned no output",
+        ),
     };
 
     let markdown_chars = markdown.as_deref().map(str::len).unwrap_or(0);
@@ -217,8 +198,8 @@ fn score_one(fixture: &serde_json::Value, root: &Path) -> Option<FixtureScore> {
 fn load_registry() -> Result<Vec<serde_json::Value>, String> {
     let raw = fs::read_to_string(REGISTRY_JSON)
         .map_err(|e| format!("cannot read {REGISTRY_JSON}: {e}"))?;
-    let v: serde_json::Value = serde_json::from_str(&raw)
-        .map_err(|e| format!("parse {REGISTRY_JSON}: {e}"))?;
+    let v: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|e| format!("parse {REGISTRY_JSON}: {e}"))?;
     let fixtures = v
         .get("fixtures")
         .and_then(|f| f.as_array())
@@ -257,7 +238,11 @@ fn render_report(scores: &[FixtureScore]) -> String {
         ));
     }
     out.push_str("  ],\n");
-    out.push_str(&format!("  \"summary\": {{\"mean_quality\": {total_quality:.4}, \"fixture_count\": {n}}}\n", total_quality = total_quality, n = scores.len()));
+    out.push_str(&format!(
+        "  \"summary\": {{\"mean_quality\": {total_quality:.4}, \"fixture_count\": {n}}}\n",
+        total_quality = total_quality,
+        n = scores.len()
+    ));
     out.push_str("}\n");
     out
 }
@@ -301,11 +286,14 @@ fn check(scores: &[FixtureScore]) -> Result<(), String> {
 fn main() -> ExitCode {
     let mut check_mode = false;
     let mut out_path: Option<PathBuf> = None;
+    let mut dump_id: Option<String> = None;
     for a in std::env::args().skip(1) {
         if a == "--check" {
             check_mode = true;
         } else if let Some(rest) = a.strip_prefix("--out=") {
             out_path = Some(PathBuf::from(rest));
+        } else if let Some(rest) = a.strip_prefix("--dump=") {
+            dump_id = Some(rest.to_string());
         }
     }
 
@@ -317,12 +305,37 @@ fn main() -> ExitCode {
         }
     };
     let root = Path::new("bench/fixtures");
+    if let Some(id) = dump_id {
+        // Debug aid for authoring `expected` lists: print the markdown the extractor
+        // produces for one fixture id, exactly as it is scored.
+        let Some(f) = fixtures
+            .iter()
+            .find(|f| f.get("id").and_then(|v| v.as_str()) == Some(id.as_str()))
+        else {
+            eprintln!("FAIL: no fixture with id {id}");
+            return ExitCode::from(2);
+        };
+        let rel = f.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        return match run_extractor(&root.join(rel)) {
+            Some(md) => {
+                println!("{md}");
+                ExitCode::SUCCESS
+            }
+            None => {
+                eprintln!("FAIL: extractor returned no output for {id}");
+                ExitCode::from(1)
+            }
+        };
+    }
     let mut scores = Vec::new();
     let mut errors = Vec::new();
     for f in &fixtures {
         match score_one(f, root) {
             Some(s) => scores.push(s),
-            None => errors.push(format!("scoring failed for fixture {}", f.get("id").map(|v| v.to_string()).unwrap_or_default())),
+            None => errors.push(format!(
+                "scoring failed for fixture {}",
+                f.get("id").map(|v| v.to_string()).unwrap_or_default()
+            )),
         }
     }
     if !errors.is_empty() {
@@ -333,10 +346,7 @@ fn main() -> ExitCode {
     if check_mode {
         match check(&scores) {
             Ok(()) => {
-                println!(
-                    "PASS: {} fixture(s) at quality 1.0",
-                    scores.len()
-                );
+                println!("PASS: {} fixture(s) at quality 1.0", scores.len());
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -385,8 +395,7 @@ mod tests {
                     if total == 0 {
                         md.chars().count() as f64 / min_chars as f64
                     } else {
-                        (h as f64 / total as f64)
-                            * (md.chars().count() as f64 / min_chars as f64)
+                        (h as f64 / total as f64) * (md.chars().count() as f64 / min_chars as f64)
                     }
                 } else {
                     0.0
@@ -417,13 +426,19 @@ mod tests {
         // would make this test fail (the score would jump from a
         // small partial to 1.0).
         let partial = score_markdown(
-            Some("only one"),                  // 8 chars
-            &["only one"],                     // 1 expected, 1 hit
-            1000,                              // min_chars = 1000
+            Some("only one"), // 8 chars
+            &["only one"],    // 1 expected, 1 hit
+            1000,             // min_chars = 1000
         );
-        assert!(partial < 1.0, "partial {partial} must be < 1.0 (char floor not met)");
+        assert!(
+            partial < 1.0,
+            "partial {partial} must be < 1.0 (char floor not met)"
+        );
         assert!(partial > 0.0, "partial {partial} must be > 0.0");
         // 8/1000 = 0.008 = the partial; the mutation makes this 1.0.
-        assert!(partial < 0.5, "partial {partial} must be far from 1.0 — the mutation makes it 1.0");
+        assert!(
+            partial < 0.5,
+            "partial {partial} must be far from 1.0 — the mutation makes it 1.0"
+        );
     }
 }

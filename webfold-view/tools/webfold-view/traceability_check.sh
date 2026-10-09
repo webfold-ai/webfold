@@ -24,7 +24,7 @@ if [[ ! -e "${lean_files[0]}" ]]; then
   exit 1
 fi
 
-theorem_count="$(grep -h -c "^theorem" "${lean_files[@]}" | awk '{sum += $1} END {print sum}')"
+theorem_count="$(grep -h -c "^theorem " "${lean_files[@]}" | awk '{sum += $1} END {print sum}')"
 
 # Data rows: lines of the form "| `name` | ..." — excludes the header row
 # ("| Theorem | ...") and the separator row ("|---|...").

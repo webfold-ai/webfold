@@ -40,6 +40,7 @@
 #![allow(clippy::needless_raw_string_hashes)]
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
@@ -103,17 +104,17 @@ fn today_utc() -> String {
     let y = (yoe as i64) + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u64;
-    let m = (if mp < 10 { mp + 3 } else { mp - 9 }) as u64;
-    let y = (if m <= 2 { y + 1 } else { y }) as i64;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
     format!("{:04}-{:02}-{:02}", y, m, d)
 }
 
 fn load_registry() -> Result<Vec<serde_json::Value>, String> {
     let raw = std::fs::read_to_string(REGISTRY_JSON)
         .map_err(|e| format!("cannot read {REGISTRY_JSON}: {e}"))?;
-    let v: serde_json::Value = serde_json::from_str(&raw)
-        .map_err(|e| format!("parse {REGISTRY_JSON}: {e}"))?;
+    let v: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|e| format!("parse {REGISTRY_JSON}: {e}"))?;
     let fixtures = v
         .get("fixtures")
         .and_then(|f| f.as_array())
@@ -136,26 +137,15 @@ fn registry_sha256() -> Option<String> {
 
 fn build_runs() -> Result<Vec<Run<'static>>, String> {
     let fixtures = load_registry()?;
-    // The webfold repo lives at $PROJECTS_ROOT/webfold, where
-    // $PROJECTS_ROOT is the directory containing both webfold and
-    // webfold-view (e.g. /home/ctown/projects). Allow override via
-    // WEBFOLD_DIR env var; otherwise probe a small set of well-known
-    // locations.
-    let webfold_dir = std::env::var_os("WEBFOLD_DIR")
-        .map(std::path::PathBuf::from)
-        .filter(|p| p.join(".git").exists())
-        .or_else(|| {
-            [
-                std::path::PathBuf::from("/home/ctown/projects/webfold"),
-                std::path::PathBuf::from("/home/socol/Workspace/webfold"),
-                std::path::PathBuf::from("../webfold"),
-            ]
-            .into_iter()
-            .find(|p| p.join(".git").exists())
-        });
-    let webfold_commit = webfold_dir
-        .as_deref()
-        .and_then(git_head)
+    // The webfold revision recorded is the one this binary was COMPILED against, read from
+    // `Cargo.lock` (`webfold_view::acquire::locked_webfold_rev`). An earlier version probed
+    // sibling checkouts (`WEBFOLD_DIR`, `/home/ctown/projects/webfold`, `../webfold`) and
+    // recorded that checkout's HEAD, which is whatever a developer happened to have, not
+    // the pinned dependency; when none existed it recorded "unknown" and `--verify` still
+    // passed.
+    let webfold_commit = fs::read_to_string("Cargo.lock")
+        .ok()
+        .and_then(|lock| webfold_view::acquire::locked_webfold_rev(&lock))
         .unwrap_or_else(|| "unknown".to_string());
     let view_commit = git_head(Path::new(".")).unwrap_or_else(|| "unknown".to_string());
     let reg_sha = registry_sha256().unwrap_or_else(|| "unknown".to_string());
@@ -205,7 +195,11 @@ fn build_runs() -> Result<Vec<Run<'static>>, String> {
     }
 
     if !errors.is_empty() {
-        return Err(format!("{} error(s):\n  - {}", errors.len(), errors.join("\n  - ")));
+        return Err(format!(
+            "{} error(s):\n  - {}",
+            errors.len(),
+            errors.join("\n  - ")
+        ));
     }
 
     let wall = started.elapsed().as_millis() as u64;
@@ -224,9 +218,18 @@ fn render_json(runs: &[Run]) -> String {
     for (i, r) in runs.iter().enumerate() {
         let comma = if i + 1 < runs.len() { "," } else { "" };
         out.push_str("    {\n");
-        out.push_str(&format!("      \"fixture_id\": \"{}\",\n", json_escape(r.fixture_id)));
-        out.push_str(&format!("      \"fixture_path\": \"{}\",\n", json_escape(r.fixture_path)));
-        out.push_str(&format!("      \"fixture_sha256\": \"{}\",\n", json_escape(&r.fixture_sha256)));
+        out.push_str(&format!(
+            "      \"fixture_id\": \"{}\",\n",
+            json_escape(r.fixture_id)
+        ));
+        out.push_str(&format!(
+            "      \"fixture_path\": \"{}\",\n",
+            json_escape(r.fixture_path)
+        ));
+        out.push_str(&format!(
+            "      \"fixture_sha256\": \"{}\",\n",
+            json_escape(r.fixture_sha256)
+        ));
         out.push_str("      \"git_commits\": {\n");
         let total = r.git_commits.len();
         for (idx, (k, v)) in r.git_commits.iter().enumerate() {
@@ -239,11 +242,23 @@ fn render_json(runs: &[Run]) -> String {
             ));
         }
         out.push_str("      },\n");
-        out.push_str(&format!("      \"rustc_version\": \"{}\",\n", json_escape(&r.rustc_version)));
-        out.push_str(&format!("      \"binary_path\": \"{}\",\n", json_escape(&r.binary_path)));
-        out.push_str(&format!("      \"command\": \"{}\",\n", json_escape(&r.command)));
+        out.push_str(&format!(
+            "      \"rustc_version\": \"{}\",\n",
+            json_escape(&r.rustc_version)
+        ));
+        out.push_str(&format!(
+            "      \"binary_path\": \"{}\",\n",
+            json_escape(&r.binary_path)
+        ));
+        out.push_str(&format!(
+            "      \"command\": \"{}\",\n",
+            json_escape(&r.command)
+        ));
         out.push_str(&format!("      \"wall_ms\": {},\n", r.wall_ms));
-        out.push_str(&format!("      \"timestamp_utc\": \"{}\"\n", json_escape(&r.timestamp_utc)));
+        out.push_str(&format!(
+            "      \"timestamp_utc\": \"{}\"\n",
+            json_escape(&r.timestamp_utc)
+        ));
         out.push_str(&format!("    }}{comma}\n"));
     }
     out.push_str("  ]\n");
@@ -280,8 +295,11 @@ fn verify(runs: &[Run]) -> Result<(), String> {
         }
         for k in REQUIRED_GIT_KEYS {
             let v = r.git_commits.get(*k).map(|s| s.as_str()).unwrap_or("");
-            if v.is_empty() {
-                errors.push(format!("{}: git_commits.{k} missing or empty", r.fixture_id));
+            if v.is_empty() || v == "unknown" {
+                errors.push(format!(
+                    "{}: git_commits.{k} missing, empty or \"unknown\"",
+                    r.fixture_id
+                ));
             }
         }
         if r.rustc_version.is_empty() {
@@ -348,5 +366,47 @@ fn main() -> std::process::ExitCode {
         }
         println!("{json}");
         std::process::ExitCode::SUCCESS
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_with(webfold: &str) -> Run<'static> {
+        let mut git_commits = BTreeMap::new();
+        git_commits.insert("webfold", webfold.to_string());
+        git_commits.insert("webfold-view", "abc123".to_string());
+        git_commits.insert("fixture_registry_sha256", "def456".to_string());
+        Run {
+            fixture_id: "f",
+            fixture_path: "f.html",
+            fixture_sha256: "00",
+            git_commits,
+            rustc_version: "rustc x".to_string(),
+            binary_path: "/bin/x".to_string(),
+            command: "x".to_string(),
+            wall_ms: 0,
+            timestamp_utc: "2026-10-09".to_string(),
+        }
+    }
+
+    #[test]
+    fn verify_accepts_a_fully_populated_run() {
+        verify(&[run_with("8b164d61ada2642aceac9df5d937fc8c2eb87502")]).unwrap();
+    }
+
+    #[test]
+    fn verify_rejects_unknown_and_empty_commits() {
+        let err = verify(&[run_with("unknown")]).unwrap_err();
+        assert!(err.contains("git_commits.webfold"), "{err}");
+        assert!(verify(&[run_with("")]).is_err());
+    }
+
+    #[test]
+    fn the_checked_in_lockfile_yields_the_pinned_webfold_rev() {
+        let lock = include_str!("../Cargo.lock");
+        let rev = webfold_view::acquire::locked_webfold_rev(lock).expect("webfold in Cargo.lock");
+        assert_eq!(rev.len(), 40, "full commit expected, got {rev}");
     }
 }
