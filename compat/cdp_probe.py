@@ -2,9 +2,11 @@
 # Raw CDP probe — bypass Playwright, watch webfold's exact wire behaviour on
 # the create-target → attach → navigate path, with timestamps. Shows whether
 # Page.navigate returns and whether webfold keeps responding after it.
-import json, time, threading, websocket
+import json, os, time, threading, websocket
 
-WS = "ws://127.0.0.1:9223"
+WS = os.environ.get("WS", "ws://127.0.0.1:9223")
+PAGE_URL = os.environ.get("URL", "http://127.0.0.1:8099/test.html")
+COUNTS = {"results": 0, "errors": 0, "events": 0}
 t0 = time.time()
 def ts(): return f"{time.time()-t0:6.2f}s"
 
@@ -28,8 +30,10 @@ def reader():
         m = json.loads(raw)
         if "id" in m and ("result" in m or "error" in m):
             tag = "result" if "result" in m else "ERROR"
+            COUNTS["results" if tag == "result" else "errors"] += 1
             print(f"{ts()} ← #{m['id']} {tag}: {json.dumps(m.get('result', m.get('error')))[:120]}")
         elif "method" in m:
+            COUNTS["events"] += 1
             print(f"{ts()} ⇐ event {m['method']}  {json.dumps(m.get('params', {}))[:90]}")
 th = threading.Thread(target=reader, daemon=True); th.start()
 
@@ -39,10 +43,11 @@ send("Target.createTarget", {"url": "about:blank"})
 time.sleep(0.4)
 send("Page.enable", sessionId="WFS-1")
 send("Runtime.enable", sessionId="WFS-1")
-send("Page.navigate", {"url": "http://127.0.0.1:8099/test.html"}, sessionId="WFS-1")
+send("Page.navigate", {"url": PAGE_URL}, sessionId="WFS-1")
 time.sleep(1.0)
 # does webfold STILL respond after navigate? probe with a cheap call
 send("Runtime.evaluate", {"expression": "document.title", "returnByValue": True}, sessionId="WFS-1")
 time.sleep(1.0)
 stop = True
 print(f"{ts()} done")
+print("PROBE_SUMMARY " + json.dumps(COUNTS))

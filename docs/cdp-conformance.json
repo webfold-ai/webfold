@@ -1,0 +1,658 @@
+{
+  "meta": {
+    "label": "before",
+    "date": "2026-10-09T01:18:32.020Z",
+    "binary": "/tmp/claude-0/sp/webfold-main-a82bef8",
+    "binary_sha256": "6f8b8b0cf8609c3a71811baaf1ebb92127340079f9b2055d622257000bb7d137",
+    "source_commit": "a82bef8182284bb4c03083aff775154adf6cb479",
+    "clients": {
+      "playwright-core": "1.61.1",
+      "puppeteer-core": "25.13.0",
+      "websocket-client (cdp_probe.py)": "1.9.2",
+      "node": "v22.22.0"
+    },
+    "capabilities_source": "static compat/capabilities-before.json (derived from the dispatch table of the measured source; this build has no capability report)"
+  },
+  "server_runs": [
+    {
+      "client": "playwright",
+      "responses_recorded": 36,
+      "server_exited_before_teardown": true,
+      "exit": {
+        "code": null,
+        "signal": "SIGABRT"
+      },
+      "stderr_tail": "thread 'tokio-rt-worker' (27002) has overflowed its stack | fatal runtime error: stack overflow, aborting"
+    },
+    {
+      "client": "puppeteer",
+      "responses_recorded": 32,
+      "server_exited_before_teardown": true,
+      "exit": {
+        "code": null,
+        "signal": "SIGABRT"
+      },
+      "stderr_tail": "thread 'tokio-rt-worker' (27257) has overflowed its stack | fatal runtime error: stack overflow, aborting"
+    },
+    {
+      "client": "cdp_probe.py",
+      "responses_recorded": 6,
+      "server_exited_before_teardown": false,
+      "exit": null,
+      "stderr_tail": ""
+    },
+    {
+      "client": "capabilities",
+      "responses_recorded": 0,
+      "server_exited_before_teardown": false,
+      "exit": null,
+      "stderr_tail": ""
+    }
+  ],
+  "tally": {
+    "NO-OP-ACKNOWLEDGED": 23,
+    "PASS": 11
+  },
+  "rows": [
+    {
+      "method": "Audits.enable",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    },
+    {
+      "method": "Browser.getVersion",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Browser.getWindowForTarget",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    },
+    {
+      "method": "Browser.setDownloadBehavior",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    },
+    {
+      "method": "Emulation.setDeviceMetricsOverride",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    },
+    {
+      "method": "Emulation.setEmulatedMedia",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    },
+    {
+      "method": "Emulation.setFocusEmulationEnabled",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    },
+    {
+      "method": "Emulation.setTouchEmulationEnabled",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    },
+    {
+      "method": "Fetch.enable",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Log.enable",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Network.deleteCookies",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Network.enable",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Network.getCookies",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Network.setCacheDisabled",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    },
+    {
+      "method": "Network.setCookies",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Page.addScriptToEvaluateOnNewDocument",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 5,
+      "ok": 5,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    },
+    {
+      "method": "Page.createIsolatedWorld",
+      "status": "PASS",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Page.enable",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Page.getFrameTree",
+      "status": "PASS",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Page.navigate",
+      "status": "PASS",
+      "calls": 5,
+      "ok": 5,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Page.setLifecycleEventsEnabled",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    },
+    {
+      "method": "Performance.enable",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Runtime.addBinding",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    },
+    {
+      "method": "Runtime.callFunctionOn",
+      "status": "PASS",
+      "calls": 8,
+      "ok": 8,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Runtime.enable",
+      "status": "PASS",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Runtime.evaluate",
+      "status": "PASS",
+      "calls": 5,
+      "ok": 5,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Runtime.runIfWaitingForDebugger",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Target.createBrowserContext",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Target.createTarget",
+      "status": "PASS",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Target.getBrowserContexts",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Target.getTargetInfo",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Target.setAutoAttach",
+      "status": "PASS",
+      "calls": 5,
+      "ok": 5,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Target.setDiscoverTargets",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "WebMCP.enable",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+    }
+  ],
+  "events": {
+    "Target.targetCreated": 3,
+    "Target.attachedToTarget": 3,
+    "Runtime.executionContextCreated": 14,
+    "Runtime.executionContextsCleared": 5,
+    "Page.frameNavigated": 5,
+    "Page.frameStartedLoading": 5,
+    "Page.lifecycleEvent": 15,
+    "Page.frameStoppedLoading": 5,
+    "Page.loadEventFired": 5
+  },
+  "clients": {
+    "playwright": {
+      "results": [
+        {
+          "n": "connectOverCDP",
+          "s": "PASS",
+          "d": ""
+        },
+        {
+          "n": "newPage",
+          "s": "PASS",
+          "d": ""
+        },
+        {
+          "n": "goto(waitUntil:'load')",
+          "s": "PASS",
+          "d": "null"
+        },
+        {
+          "n": "goto(waitUntil:'domcontentloaded')",
+          "s": "PASS",
+          "d": ""
+        },
+        {
+          "n": "waitForLoadState('load')",
+          "s": "PASS",
+          "d": ""
+        },
+        {
+          "n": "addInitScript runs before page",
+          "s": "FAIL",
+          "d": "got null"
+        },
+        {
+          "n": "exposeFunction (Runtime.addBinding)",
+          "s": "FAIL",
+          "d": "typeof string"
+        },
+        {
+          "n": "page.on(console)",
+          "s": "FAIL",
+          "d": "console events []"
+        },
+        {
+          "n": "setContent",
+          "s": "FAIL",
+          "d": "page.setContent: Timeout 2500ms exceeded."
+        },
+        {
+          "n": "evaluate(1+2)",
+          "s": "FAIL",
+          "d": "page.evaluate: Target page, context or browser has been closed"
+        },
+        {
+          "n": "evaluate(document.title)",
+          "s": "FAIL",
+          "d": "page.evaluate: Target page, context or browser has been closed"
+        },
+        {
+          "n": "title()",
+          "s": "FAIL",
+          "d": "page.title: Target page, context or browser has been closed"
+        },
+        {
+          "n": "evaluate(h1 text)",
+          "s": "FAIL",
+          "d": "page.evaluate: Target page, context or browser has been closed"
+        },
+        {
+          "n": "locator #title textContent",
+          "s": "FAIL",
+          "d": "locator.textContent: Target page, context or browser has been closed"
+        },
+        {
+          "n": "locator a count",
+          "s": "FAIL",
+          "d": "locator.count: Target page, context or browser has been closed"
+        },
+        {
+          "n": "locator .row count",
+          "s": "FAIL",
+          "d": "locator.count: Target page, context or browser has been closed"
+        },
+        {
+          "n": "locator li:nth-child(2) text",
+          "s": "FAIL",
+          "d": "locator.textContent: Target page, context or browser has been closed"
+        },
+        {
+          "n": "locator.boundingBox",
+          "s": "FAIL",
+          "d": "locator.boundingBox: Target page, context or browser has been closed"
+        },
+        {
+          "n": "locator.isVisible (visible)",
+          "s": "FAIL",
+          "d": "locator.isVisible: Target page, context or browser has been closed"
+        },
+        {
+          "n": "locator.isVisible (display:none)",
+          "s": "FAIL",
+          "d": "locator.isVisible: Target page, context or browser has been closed"
+        },
+        {
+          "n": "locator.hover",
+          "s": "FAIL",
+          "d": "locator.hover: Target page, context or browser has been closed"
+        },
+        {
+          "n": "click #btn",
+          "s": "FAIL",
+          "d": "page.click: Target page, context or browser has been closed"
+        },
+        {
+          "n": "out after click",
+          "s": "FAIL",
+          "d": "page.evaluate: Target page, context or browser has been closed"
+        },
+        {
+          "n": "fill #inp",
+          "s": "FAIL",
+          "d": "page.fill: Target page, context or browser has been closed"
+        },
+        {
+          "n": "input event fired by fill",
+          "s": "FAIL",
+          "d": "page.evaluate: Target page, context or browser has been closed"
+        },
+        {
+          "n": "type #inp",
+          "s": "FAIL",
+          "d": "page.fill: Target page, context or browser has been closed"
+        },
+        {
+          "n": "press Backspace",
+          "s": "FAIL",
+          "d": "page.press: Target page, context or browser has been closed"
+        },
+        {
+          "n": "check checkbox",
+          "s": "FAIL",
+          "d": "page.check: Target page, context or browser has been closed"
+        },
+        {
+          "n": "selectOption",
+          "s": "FAIL",
+          "d": "page.selectOption: Target page, context or browser has been closed"
+        },
+        {
+          "n": "Tab moves focus",
+          "s": "FAIL",
+          "d": "page.focus: Target page, context or browser has been closed"
+        },
+        {
+          "n": "context.addCookies + cookies()",
+          "s": "FAIL",
+          "d": "browserContext.addCookies: Target page, context or browser has been closed"
+        },
+        {
+          "n": "setExtraHTTPHeaders",
+          "s": "FAIL",
+          "d": "page.setExtraHTTPHeaders: Target page, context or browser has been closed"
+        },
+        {
+          "n": "page.route fulfill",
+          "s": "FAIL",
+          "d": "page.route: Target page, context or browser has been closed"
+        },
+        {
+          "n": "setViewportSize 800x600",
+          "s": "FAIL",
+          "d": "page.setViewportSize: Target page, context or browser has been closed"
+        },
+        {
+          "n": "emulateMedia dark",
+          "s": "FAIL",
+          "d": "page.emulateMedia: Target page, context or browser has been closed"
+        },
+        {
+          "n": "content() bytes",
+          "s": "FAIL",
+          "d": "page.content: Target page, context or browser has been closed"
+        },
+        {
+          "n": "screenshot bytes",
+          "s": "FAIL",
+          "d": "page.screenshot: Target page, context or browser has been closed"
+        },
+        {
+          "n": "newContext isolates cookies",
+          "s": "FAIL",
+          "d": "browser.newContext: Target page, context or browser has been closed"
+        },
+        {
+          "n": "page.close",
+          "s": "PASS",
+          "d": ""
+        },
+        {
+          "n": "browser.close",
+          "s": "PASS",
+          "d": ""
+        }
+      ],
+      "stderr_tail": "\n=== 7/40 PASS ===\n"
+    },
+    "puppeteer": {
+      "results": [
+        {
+          "n": "puppeteer.connect",
+          "s": "PASS",
+          "d": ""
+        },
+        {
+          "n": "newPage",
+          "s": "PASS",
+          "d": ""
+        },
+        {
+          "n": "goto(waitUntil:'load')",
+          "s": "PASS",
+          "d": "null"
+        },
+        {
+          "n": "evaluate(1+2)",
+          "s": "PASS",
+          "d": "3"
+        },
+        {
+          "n": "title()",
+          "s": "PASS",
+          "d": "<prop:apply>"
+        },
+        {
+          "n": "$eval #title textContent",
+          "s": "FAIL",
+          "d": "document.$eval is not a function"
+        },
+        {
+          "n": "$$ .row count",
+          "s": "FAIL",
+          "d": "document.$$ is not a function"
+        },
+        {
+          "n": "boundingBox #btn",
+          "s": "FAIL",
+          "d": "document.$ is not a function"
+        },
+        {
+          "n": "click #btn",
+          "s": "FAIL",
+          "d": "document.$ is not a function"
+        },
+        {
+          "n": "out after click",
+          "s": "FAIL",
+          "d": "document.$eval is not a function"
+        },
+        {
+          "n": "type #inp",
+          "s": "FAIL",
+          "d": "document.$ is not a function"
+        },
+        {
+          "n": "keyboard.press Backspace",
+          "s": "FAIL",
+          "d": "document.$ is not a function"
+        },
+        {
+          "n": "setViewport 800x600",
+          "s": "FAIL",
+          "d": "innerWidth null"
+        },
+        {
+          "n": "setCookie + cookies()",
+          "s": "FAIL",
+          "d": "cookie missing"
+        },
+        {
+          "n": "setRequestInterception",
+          "s": "FAIL",
+          "d": "Navigating frame was detached"
+        },
+        {
+          "n": "content() bytes",
+          "s": "FAIL",
+          "d": "Attempted to use detached Frame '1'."
+        },
+        {
+          "n": "screenshot bytes",
+          "s": "FAIL",
+          "d": "Protocol error (Page.captureScreenshot): Session closed. Most likely the page has been closed."
+        },
+        {
+          "n": "browser.disconnect",
+          "s": "PASS",
+          "d": ""
+        }
+      ],
+      "stderr_tail": "\n=== 6/18 PASS ===\n"
+    },
+    "cdp_probe_py": {
+      "summary": {
+        "results": 6,
+        "errors": 0,
+        "events": 12
+      },
+      "exit": 0,
+      "stderr_tail": ""
+    }
+  },
+  "capabilities": {
+    "implemented": 26,
+    "noop": 54,
+    "unsupported": 2,
+    "wildcard": true
+  }
+}
