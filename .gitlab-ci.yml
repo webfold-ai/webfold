@@ -1,0 +1,138 @@
+# CI: build the release binaries.
+#  - linux:   native build (gnu) + static musl build
+#  - windows: cross-compile (mingw) -> portable webfold.exe
+# Tag a release (e.g. v0.1.0) to stamp the version into the artifacts.
+#
+# webfold depends on private gitlab.tas.twn.network crates (transcode, ruler,
+# hashtrinity, bedrock). The `insteadOf` rewrite below makes cargo's git
+# fetches authenticate with this job's own CI_JOB_TOKEN instead of failing
+# anonymously. That only works if each of those sibling projects has this
+# project allow-listed under Settings -> CI/CD -> Token Access (or the
+# group-level equivalent) -- if a job fails on "could not fetch" for one of
+# them, that allowlist is the first thing to check, not this file.
+stages: [check, package]
+
+variables:
+  CARGO_HOME: $CI_PROJECT_DIR/.cargo
+  CARGO_TERM_COLOR: always
+
+.cargo_cache: &cargo_cache
+  cache:
+    key: cargo-$CI_JOB_NAME
+    paths: [.cargo/registry, target]
+
+.git_auth: &git_auth
+  - git config --global url."https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.tas.twn.network".insteadOf "https://gitlab.tas.twn.network"
+
+check:
+  stage: check
+  image: rust:latest
+  <<: *cargo_cache
+  before_script: *git_auth
+  script:
+    - rustup component add clippy rustfmt
+    - cargo fmt --all -- --check
+    # Mirrors tools/webfold/check.sh step 2, which this job does not call.
+    # `--all-features` is load-bearing: `src/sandbox.rs` is
+    # `#![cfg(feature = "sandbox")]` and nothing else implies `sandbox`, so
+    # without it no CI lane compiles that file at all. Keep these two lines in
+    # step with check.sh when either is edited.
+    - cargo check --workspace --all-targets --all-features --locked
+    - cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
+    - cargo test --workspace --locked
+    - ./tools/webfold/controls.sh
+    # cross-compilation must keep working
+    - rustup target add x86_64-pc-windows-gnu x86_64-unknown-linux-musl
+    - cargo check --release --target x86_64-pc-windows-gnu
+    - cargo check --release --target x86_64-unknown-linux-musl
+
+# The 54-fixture html-extractor corpus claim, bound to this commit's parser.
+# `benchmarks/review/corpus/final/manifest.json` was converted at revision
+# 23e727347950138aa9fefd36d6fee89689990465 (git_dirty: true) and its 83 recorded
+# source hashes match neither this parser nor 35 of its src files, yet
+# `check_review.py --capture` still exits 0 on it. This job re-earns the webfold
+# arm from the current sources and scores the review with `--recapture`, which is
+# what refuses a drifted, foreign, incomplete or ungraded report before scoring.
+.corpus_review_cache: &corpus_review_cache
+  cache:
+    # The bundle is tracked and content-addressed by its own index.json. The gate
+    # records that digest in target/review-bundle.stamp and re-hashes every
+    # published benchmarks/review/corpus/ file before it trusts a restored cache,
+    # so this key only decides what is downloaded, never what is believed. Bump
+    # the token to force one cold fill; the stamp is the binding.
+    key: review-bundle-v1
+    paths:
+      - benchmarks/review/
+      - target/review-bundle.stamp
+      - .cargo/registry
+      - .cargo/git
+
+corpus-recapture:
+  stage: check
+  image: rust:latest
+  <<: *corpus_review_cache
+  # `cargo fetch` fills the declared cache on a cold runner; the gate's own build line stays
+  # `--offline --locked`, so a missing dependency fails as a cache miss rather than as a silent
+  # re-resolution of the lock.
+  before_script: [*git_auth, "cargo fetch --locked"]
+  script:
+    - ./tools/webfold/review_corpus_gate.sh
+  artifacts:
+    when: always
+    name: "webfold-corpus-recapture-$CI_COMMIT_SHORT_SHA"
+    paths: [target/review-gate/recapture.json]
+    expire_in: 90 days
+
+linux-gnu:
+  stage: package
+  image: rust:latest
+  <<: *cargo_cache
+  before_script: *git_auth
+  script:
+    - cargo build --release --locked
+    - VER="${CI_COMMIT_TAG#v}"; VER="${VER:-0.1.0}"
+    - mkdir -p dist
+    - tar -C target/release -czf "dist/webfold-v${VER}-x86_64-unknown-linux-gnu.tar.gz" webfold webfold-mcp flaresolverr
+  artifacts:
+    name: "webfold-linux-gnu-$CI_COMMIT_SHORT_SHA"
+    paths: [dist/*.tar.gz]
+    expire_in: 90 days
+
+linux-musl:
+  stage: package
+  image: rust:latest
+  <<: *cargo_cache
+  before_script: *git_auth
+  script:
+    - apt-get update && apt-get install -y --no-install-recommends musl-tools
+    - rustup target add x86_64-unknown-linux-musl
+    - RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked --target x86_64-unknown-linux-musl
+    - VER="${CI_COMMIT_TAG#v}"; VER="${VER:-0.1.0}"
+    - mkdir -p dist
+    - tar -C target/x86_64-unknown-linux-musl/release -czf "dist/webfold-v${VER}-x86_64-unknown-linux-musl.tar.gz" webfold webfold-mcp flaresolverr
+  artifacts:
+    name: "webfold-linux-musl-$CI_COMMIT_SHORT_SHA"
+    paths: [dist/*.tar.gz]
+    expire_in: 90 days
+
+windows-exe:
+  stage: package
+  image: rust:latest
+  <<: *cargo_cache
+  before_script: *git_auth
+  script:
+    - apt-get update && apt-get install -y --no-install-recommends mingw-w64
+    - rustup target add x86_64-pc-windows-gnu
+    - cargo build --release --locked --target x86_64-pc-windows-gnu
+    - VER="${CI_COMMIT_TAG#v}"; VER="${VER:-0.1.0}"
+    - mkdir -p dist
+    - cd target/x86_64-pc-windows-gnu/release && zip "../../../dist/webfold-v${VER}-x86_64-pc-windows-gnu.zip" webfold.exe webfold-mcp.exe flaresolverr.exe
+  artifacts:
+    name: "webfold-windows-$CI_COMMIT_SHORT_SHA"
+    paths: [dist/*.zip]
+    expire_in: 90 days
+
+# macOS is not built here: no macOS SDK/toolchain reachable from these
+# runners, and cross-compiling to x86_64-apple-darwin without osxcross
+# hasn't been attempted. Revisit once there's either a macOS runner or a
+# working osxcross image on this network.

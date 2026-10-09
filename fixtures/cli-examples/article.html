@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head><title>The Streaming Law</title></head>
+<body>
+  <nav><a href="/">Home</a> · <a href="/about">About</a></nav>
+  <article>
+    <h1>The Streaming Law</h1>
+    <p>Webfold reads a page's chrome — its navigation, header, and footer — exactly once
+    per site, not once per page. That single O(1) read is the streaming law: per-page
+    extraction cost collapses to the content delta.</p>
+    <p>Crawling a hundred pages of the same template pays the chrome cost a single time,
+    then a hundred marginal content reads.</p>
+  </article>
+  <footer>© webfold docs</footer>
+</body>
+</html>

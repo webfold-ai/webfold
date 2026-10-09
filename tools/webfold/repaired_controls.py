@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Finite fault controls for repaired content, URL and document contracts.
+
+Each mutant must compile, reach a test assertion, and exit 101. A timeout or a
+build failure is inconclusive. Source bytes are restored even when a gate fails.
+Run with exclusive source ownership; the shared cargo lane is locked throughout.
+"""
+from __future__ import annotations
+import argparse
+import fcntl
+import hashlib
+import json
+import re
+from pathlib import Path
+import subprocess
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+# (group, label, source, unique old expression, replacement)
+FAULTS = [
+    ('tag-storage', 'long-tag-exact-name', 'src/html_extract/content.rs', 'Self::Heap(tag.to_vec())', 'Self::Heap(tag[..INLINE_TAG_BYTES].to_vec())'),
+    ('hydration-scope', 'next-data-page-field-admission', 'src/html_extract.rs', 'extract_next_data_page(&val, w);', 'extract_json_content_recursively(&val, w, 0);'),
+    ('hydration-scope', 'jsonld-visible-heading-dedup', 'src/html_extract.rs', 'if !has_visible_heading(&w.blocks, headline) {', 'if true {'),
+    ('next-data-fallback', 'fallback-unrelated-pageprops-ancestry', 'src/html_extract/next_data_fallback.rs', '.unwrap_or(root);', '.or_else(|| member_value(bytes, root, b"theme").and_then(|at| member_value(bytes, at, b"pageProps"))).unwrap_or(root);'),
+    ('next-data-fallback', 'fallback-pageprops-object-type', 'src/html_extract/next_data_fallback.rs', "if bytes.get(props) != Some(&b'{') {", "if false && bytes.get(props) != Some(&b'{') {"),
+    ('next-data-fallback', 'fallback-skipped-container-depth', 'src/html_extract/next_data_fallback.rs', "b'[' => {\n                    if stack.len() >= 64 {\n                        return None;\n                    }\n                    stack.push(b']');", "b'[' => {\n                    stack.push(b']');"),
+    ('redoc-acquisition', 'redoc-nonvoid-trailing-slash-ancestor', 'src/acquisition/redoc.rs', '} else if !is_void_tag(name) {', '} else if !is_void_tag(name) && !bytes[name_end..end].ends_with(b"/") {'),
+    ('redoc-acquisition', 'redoc-missing-summary-fabricated', 'src/acquisition/redoc.rs', '.filter(|summary| !summary.trim().is_empty());', '.filter(|summary| !summary.trim().is_empty()).or(Some(selector.operation_id.as_str()));'),
+    ('redoc-acquisition', 'redoc-inline-composition-omission', 'src/acquisition/redoc.rs', 'if unsupported_inline > 0 {', 'if false && unsupported_inline > 0 {'),
+    ('redoc-acquisition', 'redoc-composition-count-omission', 'src/acquisition/redoc.rs', 'if parts.len() > 8 {', 'if false && parts.len() > 8 {'),
+    ('redoc-final-bound', 'redoc-final-output-limit', 'src/acquisition/redoc.rs', 'if final_bytes > MAX_OUTPUT_BYTES {', 'if false && final_bytes > MAX_OUTPUT_BYTES {'),
+    ('redoc-final-bound', 'redoc-valid-escaped-boundary', 'src/acquisition/redoc.rs', '.checked_mul(3)', '.checked_mul(4)'),
+    ('form-content-policy', 'form-opt-in-disabled', 'src/html_extract/content.rs', 'let included_form =\n            ordinary_form && self.form_content_policy == FormContentPolicy::IncludeNonControlText;', 'let included_form = false;'),
+    ('form-content-policy', 'form-controls-included', 'src/html_extract/content.rs', '&& is_form_control(tag);', '&& false;'),
+    ('form-content-policy', 'form-hydration-provenance', 'src/html_extract/content.rs', '&& self.ordinary_forms == 0', '&& true'),
+    ('redoc-acquisition', 'redoc-valid-document-byte-cap', 'src/acquisition/redoc.rs', 'const MAX_SPEC_BYTES: usize = 8 * 1024 * 1024;', 'const MAX_SPEC_BYTES: usize = usize::MAX;'),
+    ('redoc-acquisition', 'redoc-shell-authority-byte-cap', 'src/acquisition/redoc.rs', 'const MAX_SHELL_BYTES: usize = 2 * 1024 * 1024;', 'const MAX_SHELL_BYTES: usize = usize::MAX;'),
+    ('redoc-acquisition', 'redoc-rendered-document-byte-cap', 'src/acquisition/redoc.rs', 'const MAX_OUTPUT_BYTES: usize = 64 * 1024;', 'const MAX_OUTPUT_BYTES: usize = usize::MAX;'),
+
+    ('redoc-acquisition', 'redoc-json-pointer-fragment', 'src/acquisition/redoc.rs', '.pointer(local_pointer)', '.pointer(reference)'),
+    ('redoc-acquisition', 'redoc-origin-equality', 'src/acquisition/redoc.rs', 'if spec_origin != page_origin {', 'if false && spec_origin != page_origin {'),
+    ('redoc-acquisition', 'redoc-operation-identity-unique', 'src/acquisition/redoc.rs', 'if found.is_some() {', 'if false && found.is_some() {'),
+    ('redoc-acquisition', 'redoc-operation-tag', 'src/acquisition/redoc.rs', 'if !tags.is_some_and(|tags| {', 'if false && !tags.is_some_and(|tags| {'),
+    ('redoc-acquisition', 'redoc-hidden-ancestor', 'src/acquisition/redoc.rs', '!ancestors.iter().any(|(_, hidden)| *hidden)', 'true'),
+    ('redoc-acquisition', 'redoc-raw-text-authority', 'src/acquisition/redoc.rs', 'if !closing && is_raw_text_tag(name) {', 'if false && !closing && is_raw_text_tag(name) {'),
+    ('redoc-acquisition', 'redoc-markdown-raw-html', 'src/acquisition/redoc.rs', 'Ok(markdown.replace(\'<\', "&lt;"))', 'Ok(markdown)'),
+
+    ('aria-policy', 'aria-opt-in-kernel', 'proof/extract_algebra.rs', 'explicit_hidden || (aria_hidden_true && !include_aria_hidden)', 'explicit_hidden || aria_hidden_true'),
+    ('aria-policy', 'aria-structural-hidden-kernel', 'proof/extract_algebra.rs', 'explicit_hidden || (aria_hidden_true && !include_aria_hidden)', 'aria_hidden_true && !include_aria_hidden'),
+    ('aria-policy', 'aria-ancestry-hydration', 'src/html_extract/content.rs', 'self.hidden != 0 || self.aria_hidden != 0', 'self.hidden != 0'),
+
+    ('inline-structure', 'inline-block-boundary', 'src/html_extract.rs', 'if !self.href_stack.is_empty() || !self.emph.is_empty() {', 'if false {'),
+    ('inline-structure', 'inline-button-label', 'src/html_extract/content.rs', '(tag == b"button" && preserve_button_label)', '(false && tag == b"button" && preserve_button_label)'),
+    ('inline-structure', 'inline-span-token-separator', 'src/html_extract/content.rs', 'if tag == b"span" && w.adjacent_span {', 'if false && tag == b"span" && w.adjacent_span {'),
+    ('inline-structure', 'inline-nested-heading-prefix', 'src/html_extract/content.rs', 'w.block_boundary();\n            if w.heading_depth == 0 {\n                w.prefix.clear();\n            }\n        }\n        b"blockquote"', 'w.block_boundary();\n            w.prefix.clear();\n        }\n        b"blockquote"'),
+
+    ('hydration-authority', 'framework-rsc-record-prefix', 'src/html_extract.rs', 'let Some(payload) = script_authority::rsc_json_record(&chunk) else {', "let Some(payload) = chunk.find(['[', '{']).map(|i| &chunk[i..]) else {"),
+    ('photo', 'photo-script-cap', 'src/html_extract/photo.rs', 'script.len() > MAX_SCRIPT', 'false'),
+    ('photo', 'photo-text-cap', 'src/html_extract/photo.rs', 'text.len() > MAX_TEXT', 'false'),
+    ('photo', 'photo-node-cap', 'src/html_extract/photo.rs', 'const MAX_NODES: usize = 50_000;', 'const MAX_NODES: usize = usize::MAX;'),
+    ('photo', 'photo-channel-consumption', 'src/html_extract.rs', 'if photo_channel {\n                            i = end_pos;\n                            continue;', 'if false {\n                            i = end_pos;\n                            continue;'),
+    ('photo', 'photo-original-url', 'src/html_extract.rs', 'photo::page_html(script, original_url)', 'photo::page_html(script, base)'),
+    ('photo', 'photo-json-mime', 'src/html_extract.rs', 'let photo_channel = typ.eq_ignore_ascii_case("application/json")', 'let photo_channel = true'),
+    ('hydration-authority', 'framework-rsc-call-authority', 'src/html_extract/script_authority.rs', '        let prefix = [\n            "self.__next_f.push",\n            "__next_f.push",\n            "(self.__next_f=self.__next_f||[]).push",\n            "(self.__next_f = self.__next_f || []).push",\n        ]\n        .iter()\n        .find(|prefix| rest.starts_with(**prefix))?;\n        rest = script_trivia(&rest[prefix.len()..])?.strip_prefix(\'(\')?;\n', '        let begin = rest.find("__next_f.push")?;\n        rest = script_trivia(&rest[begin + "__next_f.push".len()..])?.strip_prefix(\'(\')?;\n'),
+    ('hydration-authority', 'framework-remix-assignment-authority', 'src/html_extract.rs', 'let remix_json = std::str::from_utf8(raw_slice)\n                            .ok()\n                            .and_then(script_authority::remix_assignment_json);', "let remix_json = std::str::from_utf8(raw_slice).ok().and_then(|text| { let start = text.find('{')?; let end = text.rfind('}')?; Some(&text[start..=end]) });"),
+    ('hydration-authority', 'framework-rsc-script-cap', 'src/html_extract/script_authority.rs', 'script.len() > 4 * 1024 * 1024', 'false'),
+    ('hydration-authority', 'framework-rsc-call-cap', 'src/html_extract/script_authority.rs', 'calls > 4096', 'false'),
+    ('photo', 'photo-recognition', 'src/html_extract/photo.rs', '.starts_with("adp_CometPhotoRootContentQueryRelayPreloader_")', '.starts_with("OtherQuery_")'),
+    ('photo', 'photo-media-identity', 'src/html_extract/photo.rs', 'data.get("id")?.as_str()? != requested', 'false'),
+    ('photo', 'photo-public', 'src/html_extract/photo.rs', '!public_photo(data)', 'false'),
+    ('photo', 'photo-published', 'src/html_extract/photo.rs', 'published["unpublished_content_type"] == "PUBLISHED"', 'published["unpublished_content_type"] != "PUBLISHED"'),
+    ('photo', 'photo-body-join', 'src/html_extract/photo.rs', 'data.pointer("/message_preferred_body/text")?.as_str()? != text', 'false'),
+    ('photo', 'photo-errors', 'src/html_extract/photo.rs', '!safe_errors(result)', 'false'),
+    ('photo', 'photo-duplicate-json-key', 'src/html_extract/photo.rs', 'values.contains_key(&k)', 'false'),
+    ('photo', 'photo-json-depth', 'src/html_extract/photo.rs', 'self.depth > MAX_DEPTH', 'false'),
+    ('photo', 'photo-escaping', 'src/html_extract/photo.rs', '\'<\' => "&lt;",', '\'<\' => "<",'),
+    ('booking', 'booking-recognition', 'src/html_extract/booking.rs', '!script.contains("BUSINESS")', '!script.contains("BUSINESS_DISABLED")'),
+    ('booking', 'booking-admin-state', 'src/html_extract/booking.rs', '|| business.includes_admin_only', '|| false'),
+    ('booking', 'booking-expired-state', 'src/html_extract/booking.rs', '|| business.is_expired', '|| false'),
+    ('booking', 'booking-private-service', 'src/html_extract/booking.rs', 'service.private', 'false'),
+    ('booking', 'booking-admin-service', 'src/html_extract/booking.rs', 'service.admin_only', 'false'),
+    ('booking', 'booking-inactive-service', 'src/html_extract/booking.rs', '!service.active', 'false'),
+    ('booking', 'booking-request-identity', 'src/html_extract/booking.rs', '|| !schedule_matches(&business, page_url)', '|| false'),
+    ('booking', 'booking-owner-key', 'src/html_extract/booking.rs', 'business.owner_key != owner', 'false'),
+    ('booking', 'booking-duplicate-group', 'src/html_extract/booking.rs', '!keys.insert(key.clone())', '{ keys.insert(key.clone()); false }'),
+    ('booking', 'booking-duplicate-service', 'src/html_extract/booking.rs', '!ids.insert(service.id)', '{ ids.insert(service.id); false }'),
+    ('booking', 'booking-text-escaping', 'src/html_extract/booking.rs', '\'<\' => self.push("&lt;")?', '\'<\' => self.push("<")?'),
+    ('booking', 'booking-source-order', 'src/html_extract/booking.rs', 'for (category, services) in &business.appointment_types.0 {', 'for (category, services) in business.appointment_types.0.iter().rev() {'),
+    ('booking', 'booking-script-cap', 'src/html_extract/booking.rs', 'const MAX_SCRIPT: usize = 4 * 1024 * 1024;', 'const MAX_SCRIPT: usize = usize::MAX;'),
+    ('booking', 'booking-html-cap', 'src/html_extract/booking.rs', 'const MAX_HTML: usize = 8 * 1024 * 1024;', 'const MAX_HTML: usize = usize::MAX;'),
+    ('booking', 'booking-group-cap', 'src/html_extract/booking.rs', 'const MAX_GROUPS: usize = 128;', 'const MAX_GROUPS: usize = usize::MAX;'),
+    ('booking', 'booking-service-cap', 'src/html_extract/booking.rs', 'const MAX_SERVICES: usize = 10_000;', 'const MAX_SERVICES: usize = usize::MAX;'),
+    ('booking', 'booking-hide-duration', 'src/html_extract/booking.rs', 'if !business.hide_duration {', 'if true {'),
+    ('booking', 'booking-hide-price', 'src/html_extract/booking.rs', 'if !business.hide_price {', 'if true {'),
+    ('booking', 'booking-business-context', 'src/html_extract/booking.rs', '|| !business.business_context.is_empty()', '|| false'),
+    ('booking', 'booking-html-comments', 'src/html_extract/booking.rs', 'bytes.get(i..i + 4) == Some(b"<!--") || bytes.get(i..i + 3) == Some(b"-->")', 'false'),
+    ('booking', 'booking-original-url', 'src/html_extract.rs', 'booking::page_html(script, original_url)', 'booking::page_html(script, base)'),
+    ('video', 'video-script-cap', 'src/html_extract/video.rs', 'script.len() > MAX_SCRIPT', 'false'),
+    ('video', 'video-playable', 'src/html_extract/video.rs', 'response.playability_status.status != "OK"', 'false'),
+    ('video', 'video-private', 'src/html_extract/video.rs', 'details.is_private', 'false'),
+    ('video', 'video-crawlable', 'src/html_extract/video.rs', '!details.is_crawlable', 'false'),
+    ('video', 'video-request-identity', 'src/html_extract/video.rs', 'details.video_id != requested_id', 'false'),
+    ('video', 'video-description-cap', 'src/html_extract/video.rs', 'details.short_description.len() > MAX_DESCRIPTION', 'false'),
+    ('video', 'video-html-cap', 'src/html_extract/video.rs', 'output.len().checked_add(text.len())? > MAX_HTML', 'false'),
+    ('video', 'video-text-escaping', 'src/html_extract/video.rs', '\'<\' => "&lt;"', '\'<\' => "<"'),
+    ('video', 'video-extra-statement', 'src/html_extract/video.rs', '!trivia(tail)?.is_empty()', 'false'),
+    ('video', 'video-original-url', 'src/html_extract.rs', 'video::description_html(script, original_url)', 'video::description_html(script, base)'),
+    ('cms-comment', 'cms-html-open-comment', 'src/html_extract/cms.rs', 'bytes.get(i..i + 4) == Some(b"<!--")', 'false'),
+    ('cms-comment', 'cms-html-close-comment', 'src/html_extract/cms.rs', 'bytes.get(i..i + 3) == Some(b"-->")', 'false'),
+    ('cms', 'cms-nested-template', 'src/html_extract/cms.rs', '            b\'`\' => return None,\n            b\'\\\'\' | b\'"\' => {', '            b\'\\\'\' | b\'"\' | b\'`\' => {'),
+    ('cms', 'cms-javascript-mime', 'src/html_extract.rs', '&& (typ.is_empty()', '&& (true || typ.is_empty()'),
+    ('cms', 'cms-recognition', 'src/html_extract/cms.rs', 'if script.len() > 4 * 1024 * 1024 ||', 'if true || script.len() > 4 * 1024 * 1024 ||'),
+    ('cms', 'cms-lexical-authority', 'src/html_extract/cms.rs', 'let (mut i, mut depth, mut statement_start) = (0, 0usize, true);', 'let (mut i, mut depth, mut statement_start) = (script.find("window.CMS_PAGE").unwrap_or(0), 0usize, true);'),
+    ('cms', 'cms-text-escaping', 'src/html_extract/cms.rs', '\'<\' => self.push("&lt;")?', '\'<\' => self.push("<")?'),
+    ('cms', 'cms-depth', 'src/html_extract/cms.rs', 'const MAX_DEPTH: usize = 32;', 'const MAX_DEPTH: usize = usize::MAX;'),
+    ('cms', 'cms-nodes', 'src/html_extract/cms.rs', 'const MAX_NODES: usize = 10_000;', 'const MAX_NODES: usize = usize::MAX;'),
+    ('cms', 'cms-output', 'src/html_extract/cms.rs', 'const MAX_HTML: usize = 8 * 1024 * 1024;', 'const MAX_HTML: usize = usize::MAX;'),
+    ('cms', 'cms-script-size', 'src/html_extract/cms.rs', 'if script.len() > 4 * 1024 * 1024 ||', 'if script.len() > usize::MAX ||'),
+    ('cms', 'cms-external-script', 'src/html_extract.rs', '!has_attr_name(attr_region, b"src")', 'true'),
+    ('empty-hydration', 'page-json-marker', 'src/html_extract.rs', 'id == "data" && typ.eq_ignore_ascii_case("application/json")', 'id == "data-disabled" && typ.eq_ignore_ascii_case("application/json")'),
+    ('empty-hydration', 'page-html-render', 'src/html_extract.rs', 'w.blocks.extend(scan_blocks(content, base, false));', 'w.push_text(content, false); w.flush();'),
+    ('empty-hydration', 'page-hidden-containment', 'src/html_extract.rs', '&& w.containment.allows_hydration()', '&& true'),
+    ('empty-hydration', 'page-nested-hydration', 'src/html_extract.rs', 'scan_blocks(content, base, false)', 'scan_blocks(content, base, true)'),
+    ('empty-hydration', 'page-schema', 'src/html_extract.rs', 'if !map.keys().all(|key|', 'if false && !map.keys().all(|key|'),
+    ('signature', 'ascii-byte-case-preserved', 'src/html_extract.rs', 'push_byte(byte.to_ascii_lowercase(),', 'push_byte(byte,'),
+    ('signature', 'ascii-vertical-tab-whitespace', 'src/html_extract.rs', "matches!(byte, b'\\t'..=b'\\r')", 'byte.is_ascii_whitespace()'),
+    ('signature', 'ascii-case-preserved', 'src/html_extract.rs', 'c.to_ascii_lowercase() as u8,', 'c as u8,'),
+    ('base-prefix', 'all-base-case-prefixes', 'src/html_extract/url.rs', '["<ba", "<bA", "<Ba", "<BA"]', '["<ba"]'),
+    ('content', 'advert-banner', 'src/html_extract/content.rs', '| "advert-banner"', '| "advert-banner-disabled"'),
+    ('arithmetic', 'runtime-overflow-accepted', 'src/substrate.rs', '.checked_div(b)\n', '.checked_div(b).or(Some(0))\n'),
+    ('arithmetic', 'fold-invalid-accepted', 'src/fold.rs', 'a.checked_div(b).map_or_else(', 'a.checked_div(b).or(Some(0)).map_or_else('),
+    ('arithmetic', 'residual-erasure', 'src/fold.rs', 'residual_nodes == 0 && !contains_invalid_constant_division(&collapsed)', 'residual_nodes == 0'),
+    ('arithmetic', 'nested-invalid-erasure', 'src/fold.rs', 'contains_invalid_constant_division(&collapsed)', 'contains_invalid_constant_division(term)'),
+    ('flare', 'wildcard-default', 'src/bin/flaresolverr.rs', 'configured.unwrap_or_else(|| "127.0.0.1".to_string())', 'configured.unwrap_or_else(|| "0.0.0.0".to_string())'),
+    ('flare', 'explicit-host', 'src/bin/flaresolverr.rs', 'configured.unwrap_or_else(|| "127.0.0.1".to_string())', '"127.0.0.1".to_string()'),
+    ('flare', 'unresolved-success', 'src/bin/flaresolverr.rs', 'if last_challenge {', 'if false && last_challenge {'),
+    ('flare', 'http-error-success', 'src/bin/flaresolverr.rs', 'if page.status >= 400 {', 'if false && page.status >= 400 {'),
+    ('flare', 'plain-false-solved', 'src/bin/flaresolverr.rs', 'let message = if outcome.challenge_solved {', 'let message = if true {'),
+    ('flare', 'solved-counter', 'src/bin/flaresolverr.rs', 'if ever_challenged {', 'if true {'),
+    ('semantics', 'literal-less-than', 'src/html_extract.rs', '!b.get(start).is_some_and(u8::is_ascii_alphabetic)', 'false'),
+    ('semantics', 'rawtext-self-closing', 'src/html_extract.rs', 'if eqi(tag, b"script") || eqi(tag, b"style") {', 'if (eqi(tag, b"script") || eqi(tag, b"style")) && !self_close {'),
+    ('semantics', 'hydration-prefix', 'src/html_extract.rs', 'w.push_text(text, false);\n    w.flush();\n    w.prefix.clear();', 'w.push_text(text, false);\n    w.flush();'),
+    ('url', 'ignore-declared-base', 'src/html_extract/url.rs', '    let bytes = html.as_bytes();', '    if !html.is_empty() { return page_url.to_owned(); }\n    let bytes = html.as_bytes();'),
+    ('url', 'bypass-dot-segments', 'src/html_extract/url.rs', '    let mut segments = Vec::new();', '    if !path.is_empty() { return path.to_owned(); }\n    let mut segments = Vec::new();'),
+    ('document', 'cell-newline', 'src/document/table.rs', 'line.push_str("<br>");', 'line.push(ch);'),
+    ('document', 'padding-budget', 'src/document/table.rs', '.is_some_and(|slots| slots <= budget);', '.is_some_and(|slots| slots <= budget || slots > budget);'),
+    ('document', 'cached-empty-cells', 'src/document.rs', 'for (col, value) in row.iter().enumerate() {\n            let coord = (row_idx, col as u32, 0);', 'for (col, value) in row.iter().enumerate() {\n            if value.is_empty() { continue; }\n            let coord = (row_idx, col as u32, 0);'),
+    ('document', 'lone-cr', 'src/document.rs', "'\\r' | '\\n' if !quoted => {", "'\\n' if !quoted => {"),
+    ('cache', 'source-equality', 'src/document/cache.rs', 'entry.source == data', '(entry.source == data || entry.source != data)'),
+    ('cache', 'format-equality', 'src/document/cache.rs', 'entry.format == format', '(entry.format == format || entry.format != format)'),
+    ('cache', 'entry-limit', 'src/document/cache.rs', 'self.entries.len() >= self.max_entries', 'self.entries.len() >= usize::MAX'),
+    ('cache', 'payload-limit', 'src/document/cache.rs', 'if self.max_entries == 0 || bytes > self.max_bytes {', 'if self.max_entries == 0 {'),
+    ('content', 'root-cookie-substring', 'src/html_extract/content.rs', '    if class.split_ascii_whitespace().any(|token| {', '    if class.contains("cookie-consent") { return true; }\n    if class.split_ascii_whitespace().any(|token| {'),
+    ('content', 'head-boundary', 'src/html_extract/content.rs', 'if tag == b"body" {', 'if tag == b"body-disabled" {'),
+    ('content', 'ancestor-close', 'src/html_extract/content.rs', 'let position = self\n            .frames\n            .iter()\n            .rposition(|frame| eqi(frame.tag.as_bytes(), tag))?;', 'self.frames.last().filter(|frame| eqi(frame.tag.as_bytes(), tag))?;\n        let position = self.frames.len() - 1;'),
+    ('content', 'soft-main', 'src/html_extract/content.rs', '(self.soft != 0 && self.main == 0)', '(self.soft != 0)'),
+    ('content', 'pre-button', 'src/html_extract/content.rs', '(pre && tag == b"button")', '(false && tag == b"button")'),
+    ('content', 'code-line-lf', 'src/html_extract/content.rs', "if code_line {\n            w.cur.push('\\n');", "if code_line {\n            w.cur.push(' ');"),
+    ('content', 'hard-nav', 'src/html_extract/content.rs', '|| self.hard != 0', '|| false'),
+    ('content', 'hydration-containment', 'src/html_extract/content.rs', '.all(|frame| (!frame.hard && !frame.soft) || frame.tag.as_bytes() == b"head")', '.all(|_frame| true)'),
+    ('content', 'css-important', 'src/html_extract/content.rs', 'if !target.1 || important {', 'if true {'),
+    ('content', 'figure-caption', 'src/html_extract/content.rs', '|| tag == b"figure"', '|| tag == b"figure-disabled"'),
+]
+TESTS = {'tag-storage': 'tag_storage_review', 'hydration-scope': 'hydration_scope_review', 'next-data-fallback': 'hydration_scope_review', 'redoc-final-bound': 'redoc::tests', 'form-content-policy': 'form_content_policy_review', 'redoc-acquisition': 'redoc_acquisition_review', 'aria-policy': 'aria_policy_review', 'inline-structure': 'inline_structure_review', 'photo': 'empty_photo_review', 'hydration-authority': 'hydration_authority_review', 'booking': 'empty_booking_review', 'video': 'empty_video_review', 'cms-comment': 'empty_cms_review', 'cms': 'empty_cms_review', 'empty-hydration': 'empty_hydration_review', 'signature': 'signature_review', 'base-prefix': 'base_prefix_review', 'arithmetic': 'arithmetic_review', 'flare': 'flaresolverr', 'semantics': 'parser_semantics_review', 'document': 'document_review', 'cache': 'document_cache_review',
+         'content': 'live_content_review', 'url': 'live_url_review'}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--group', choices=['all', *TESTS], default='all')
+    parser.add_argument('--receipt', type=Path)
+    args = parser.parse_args()
+    groups = list(TESTS) if args.group == 'all' else [args.group]
+    faults = [row for row in FAULTS if row[0] in groups]
+    if not faults:
+        raise ValueError('no registered faults for requested group')
+    sources = {ROOT / row[2] for row in faults}
+    originals = {path: path.read_bytes() for path in sources}
+    rows = []
+
+    def gate(group: str, label: str, expected: int):
+        flag = '--bin' if group == 'flare' else '--lib' if group in ('signature', 'base-prefix', 'redoc-final-bound') else '--test'
+        command = ['cargo', 'test', '--locked', flag, TESTS[group]]
+        if group == 'next-data-fallback':
+            command.insert(3, '--no-default-features')
+        start = time.monotonic()
+        result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=180)
+        output = result.stdout.decode(errors='replace')
+        assertion = ('test result: FAILED' in output and 'panicked at ' in output
+                     and 'error[E' not in output)
+        green = bool(re.search(r'test result: ok\. [1-9]\d* passed; 0 failed', output))
+        passed = result.returncode == expected and (assertion if expected else green)
+        rows.append({'group': group, 'control': label, 'command': command,
+                     'exit_code': result.returncode, 'expected_exit': expected,
+                     'assertion_failure': assertion, 'passed': passed,
+                     'elapsed_seconds': time.monotonic() - start, 'output': output})
+        print(f'{"PASS" if passed else "FAIL"}: {label}, exit {result.returncode}', flush=True)
+        if not passed:
+            raise RuntimeError(f'{label} did not reach its required gate result\n{output[-4000:]}')
+
+    with open('/tmp/webfold-repair-cargo.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            for group in groups:
+                gate(group, 'clean-before', 0)
+            for group, label, relative, before, after in faults:
+                path = ROOT / relative
+                clean = originals[path].decode()
+                if clean.count(before) != 1:
+                    raise ValueError(f'{label}: unique source anchor changed')
+                path.write_text(clean.replace(before, after))
+                try:
+                    gate(group, label, 101)
+                finally:
+                    path.write_bytes(originals[path])
+            for group in groups:
+                gate(group, 'clean-restored', 0)
+        finally:
+            for path, original in originals.items():
+                path.write_bytes(original)
+            if args.receipt:
+                args.receipt.parent.mkdir(parents=True, exist_ok=True)
+                args.receipt.write_text(json.dumps({
+                    'schema': 1, 'rows': rows, 'mutant_count': len(faults),
+                    'source_sha256': {str(p.relative_to(ROOT)): hashlib.sha256(v).hexdigest()
+                                      for p, v in originals.items()},
+                    'restored_byte_identical': all(p.read_bytes() == v for p, v in originals.items()),
+                }, indent=2) + '\n')
+    print(f'PASS: {len(faults)} finite mutants rejected; clean source restored')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
