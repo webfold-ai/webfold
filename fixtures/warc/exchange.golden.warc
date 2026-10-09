@@ -1,0 +1,41 @@
+WARC/1.1
+WARC-Type: request
+WARC-Target-URI: http://example.com/a?b=1
+WARC-Date: 2026-09-30T00:00:00.000000Z
+WARC-Record-ID: <urn:uuid:00000000-0000-4000-8000-000000000001>
+WARC-Concurrent-To: <urn:uuid:00000000-0000-4000-8000-000000000002>
+Content-Type: application/http; msgtype=request
+WARC-Block-Digest: sha256:AOH7K7Z7SEN7KUP2OGRR6JUI3TRZPV3ARMYL2UQ5H33RRBMOXWBA
+Webfold-Redacted-Headers: Authorization
+Content-Length: 82
+
+GET /a?b=1 HTTP/1.1
+Host: example.com
+Authorization: [REDACTED]
+Accept: */*
+
+
+
+WARC/1.1
+WARC-Type: response
+WARC-Target-URI: http://example.com/a?b=1
+WARC-Date: 2026-09-30T00:00:00.000000Z
+WARC-Record-ID: <urn:uuid:00000000-0000-4000-8000-000000000002>
+Content-Type: application/http; msgtype=response
+WARC-Payload-Digest: sha256:XFGSPOMTJU7ARJJOKLL5U7NL7LCIJ37DPJJYB3UQRD32ZYXPZXUQ
+WARC-Block-Digest: sha256:7YPQ734GJ7OYPFQCR6V4FBIUDJMHDYPEA43CMSVBZIGKK5JGL3NQ
+Webfold-TLP: AMBER
+Webfold-Retention-Days: 30
+Webfold-Body-SHA256-B64: uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek=
+Webfold-Parser-Version: test-0.1
+Webfold-Backend: NativeFetcher
+Webfold-Status-Line: reconstructed
+Content-Length: 121
+
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Set-Cookie: sid=abc; HttpOnly
+Content-Length: 11
+
+hello world
+

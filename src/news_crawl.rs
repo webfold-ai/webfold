@@ -42,7 +42,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use crate::fetch::{FetchBackend, FetchOptions, FetchResponse};
-use crate::warc::{WarcMeta, WarcRecord, WarcWriter};
+use crate::warc::{WarcMeta, WarcRecord, WarcRequest, WarcWriter};
 
 // ── Feed / sitemap discovery ──────────────────────────────────────────────
 
@@ -491,7 +491,8 @@ pub async fn crawl(
             target_uri: &url,
             meta: &meta,
         };
-        w.write_response(&rec)?;
+        let request = WarcRequest::from_options(&url, &opts);
+        w.write_exchange(&rec, Some(&request))?;
         summary.warc_bytes += resp.body.len() as u64;
         frontier.mark(&url, UrlState::Fetched);
         summary.fetched += 1;
@@ -701,7 +702,15 @@ mod tests {
         assert!(summary.warc_bytes > 0);
         let raw = std::fs::read(&out).unwrap();
         let text = String::from_utf8_lossy(&raw);
-        assert!(text.contains("WARC/1.0\r\n"), "WARC magic");
+        assert!(text.contains("WARC/1.1\r\n"), "WARC magic");
+        // full HTTP exchanges: a linked request + response pair per page, status line stored
+        assert_eq!(text.matches("WARC-Type: response\r\n").count(), 2);
+        assert_eq!(text.matches("WARC-Type: request\r\n").count(), 2);
+        assert!(text.contains("Content-Type: application/http; msgtype=response\r\n"));
+        assert!(
+            text.contains("HTTP/1.1 200 OK\r\n"),
+            "status line stored in the WARC"
+        );
         assert!(text.contains("news.example.com/a"), "target URI present");
         // the B/U records: title + text extracted AT crawl time
         let jsonl = std::fs::read_to_string(out.with_extension("jsonl")).unwrap();
