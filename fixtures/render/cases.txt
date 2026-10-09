@@ -1,0 +1,10 @@
+# name          html            viewport_w viewport_h  [full] [dsf=N]
+text            text.html       800 600
+text-full       text.html       800 600  full
+text-narrow     text.html       360 640
+boxes           boxes.html      800 600
+boxes-2x        boxes.html      400 300  dsf=2
+forms           forms.html      500 360
+images          images.html     800 400
+mixed           mixed.html      700 560
+mixed-narrow    mixed.html      360 700  full

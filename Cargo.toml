@@ -9,7 +9,12 @@ description = "Platform-agnostic web extraction. URL→clean-markdown as the B/U
 license-file = "LICENSE"
 
 [features]
-default = ["native"]
+default = ["native", "bundled-fonts"]
+# The twelve subset Liberation Fonts faces (assets/fonts, SIL OFL 1.1, ~210 KB) compiled into the
+# binary. `render::render_page` needs them: the renderer never reads host fonts. Without the
+# feature `render_page` returns `RenderError::FontsUnavailable`; the legacy bitmap-font
+# `ops_to_screenshot` path is unaffected.
+bundled-fonts = []
 # Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
 scan = []
 # Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.

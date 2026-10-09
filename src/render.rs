@@ -21,6 +21,31 @@
 
 use std::collections::HashMap;
 
+pub mod canvas;
+pub mod font;
+pub mod fontbook;
+pub mod images;
+pub mod page;
+pub mod paint;
+pub mod shapes;
+pub mod svg;
+pub mod webp;
+
+pub use canvas::{Canvas, Rgba};
+pub use fontbook::{FaceId, Family, FontBook};
+pub use images::{ImageError, ImageSource, ImageStore, MemoryImages, NoImages};
+pub use page::{
+    layout_metrics, render_page, render_page_with_images, Background, Clip, LayoutMetrics,
+    RenderError, RenderLimits, RenderOptions, Screenshot, Stabilize,
+};
+pub use paint::TextPositioning;
+
+/// The five bitmap rows of `ch` in the built-in 5-wide font (bit 4 = leftmost column), or
+/// `None` for characters the font lacks.
+pub(crate) fn bitmap_glyph(ch: char) -> Option<[u8; 5]> {
+    GLYPH_DATA.iter().find(|(c, _)| *c == ch).map(|&(_, g)| g)
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Glyph data
 // ─────────────────────────────────────────────────────────────────────────────
@@ -358,27 +383,11 @@ pub fn render_string(
 // PNG encoding
 // ─────────────────────────────────────────────────────────────────────────────
 
-#[cfg(feature = "native")]
 pub mod png_io {
-    use super::*;
-    use crate::layout::{Ink, PaintOp};
-
-    fn resolve_ink(ink: &Ink) -> Pixel {
-        match ink {
-            Ink::Text => Pixel(0, 0, 0, 255),
-            Ink::Link => Pixel(0, 0, 255, 255),
-            Ink::Paper => Pixel(255, 255, 255, 255),
-            Ink::ControlFill => Pixel(200, 200, 200, 255),
-            Ink::ControlBorder => Pixel(100, 100, 100, 255),
-            // `Color` is (R,G,B) (see `layout::parse_color`'s own tests); `Pixel` is (B,G,R,A)
-            // (see `Pixel::from_css`'s construction just above `impl Pixel`) — this dropped the
-            // channels in unswapped, so every real CSS `background-color`/`color`/
-            // `border-color` rendered with red and blue swapped. Caught by
-            // `ops_to_screenshot_round_trips_through_transcode_png`, the first test to ever
-            // exercise `Ink::Custom` (this file was dead code until `Page.captureScreenshot`).
-            Ink::Custom(c) => Pixel(c.2, c.1, c.0, 255),
-        }
-    }
+    use super::canvas::{Canvas, Rgba};
+    use super::fontbook::FontBook;
+    use super::paint::{PaintConfig, Painter, TextPositioning};
+    use crate::layout::PaintOp;
 
     /// BGRA (our in-memory pixel order) → RGBA8 (transcode's `Image` layout).
     fn bgra_to_rgba(buf: &[u8]) -> Vec<u8> {
@@ -387,53 +396,24 @@ pub mod png_io {
             .collect()
     }
 
-    /// Paint `ops` onto a fresh BGRA buffer of `width`×`height`, pre-filled with `background`.
-    /// Shared by [`ops_to_png`] (transparent, for a11y focus-ring overlays composited onto
-    /// something else) and [`ops_to_screenshot`] (opaque, for a standalone page capture) —
-    /// the only difference between the two call sites is what's already in the buffer before
-    /// painting starts.
-    fn paint(ops: &[PaintOp], width: usize, height: usize, background: Pixel) -> Vec<u8> {
-        let mut buf = vec![0u8; width * height * 4];
-        let mut core = Core::new(&mut buf, width as u32);
-        core.fill(background);
-        for op in ops {
-            match op {
-                PaintOp::FillRect {
-                    x, y, w, h, ink, ..
-                } => {
-                    let ink = resolve_ink(ink);
-                    for row in 0..*h {
-                        for col in 0..*w {
-                            core.set(*x + col, *y + row, ink);
-                        }
-                    }
-                }
-                PaintOp::StrokeRect {
-                    x, y, w, h, ink, ..
-                } => {
-                    let ink = resolve_ink(ink);
-                    for col in 0..*w {
-                        core.set(*x + col, *y, ink);
-                        core.set(*x + col, *y + h - 1, ink);
-                    }
-                    for row in 0..*h {
-                        core.set(*x, *y + row, ink);
-                        core.set(*x + w - 1, *y + row, ink);
-                    }
-                }
-                PaintOp::Text {
-                    x,
-                    y,
-                    s,
-                    scale: ts,
-                    ink,
-                } => {
-                    core.draw_text(*x, *y, s, *ts, resolve_ink(ink));
-                }
-            }
-        }
-        core.flush();
-        buf
+    /// Paint `ops` onto a fresh `width`×`height` canvas pre-filled with `background`, in op
+    /// order through the deterministic [`Painter`] (an earlier version batched pixel writes by
+    /// colour in a `HashMap` and flushed in hash order, so overlapping fills and text raced and
+    /// the output differed from run to run).
+    fn paint(ops: &[PaintOp], width: usize, height: usize, background: Rgba) -> Vec<u8> {
+        let canvas = Canvas::new(0, 0, width as i32, height as i32, background);
+        let mut painter = Painter::new(
+            PaintConfig {
+                scale: 1.0,
+                origin: (0.0, 0.0),
+                fonts: FontBook::bundled(),
+                images: None,
+                positioning: TextPositioning::default(),
+            },
+            canvas,
+        );
+        painter.paint_all(ops);
+        painter.into_canvas().to_rgba8()
     }
 
     /// Encode a BGRA pixel buffer as a PNG file, via `transcode::png` (no external `png` crate).
@@ -453,14 +433,10 @@ pub mod png_io {
     /// this is the a11y focus-ring path, meant to be composited onto something else, not a
     /// standalone screenshot (see [`ops_to_screenshot`] for that).
     pub fn ops_to_png(ops: &[PaintOp], width: usize, height: usize) -> Vec<u8> {
-        let buf = paint(ops, width, height, Pixel(0, 0, 0, 0));
-        let rgba = bgra_to_rgba(&buf);
-        // The a11y caller has no error path today (its own doc/tests assume this always
-        // succeeds for the small, fixed-size overlays it renders); an encode failure here
-        // would mean transcode rejected dimensions this module itself just allocated for,
-        // which is a bug in this function, not a runtime condition to recover from.
-        transcode::png::encode(width as u32, height as u32, &rgba, true)
-            .expect("transcode::png::encode: buffer size always matches width*height*4 here")
+        let rgba = paint(ops, width, height, Rgba::TRANSPARENT);
+        // `transcode::png::encode` only fails when the buffer is shorter than width*height*4,
+        // which `paint` cannot produce; an empty Vec is the (unreachable) fallback.
+        transcode::png::encode(width as u32, height as u32, &rgba, true).unwrap_or_default()
     }
 
     /// Image format for [`ops_to_screenshot`].
@@ -474,10 +450,8 @@ pub mod png_io {
     /// normal browser screenshot expectations — a real page isn't transparent), optional crop
     /// to a sub-rectangle (CDP's `clip`), PNG or JPEG via `transcode`.
     ///
-    /// Known fidelity limit, inherited from [`crate::layout::PaintOp`] itself: no images, no
-    /// gradients, no `border-radius` rounding beyond a flat fill — see that module's doc
-    /// comment. A webfold screenshot is layout- and color-accurate for text/boxes/borders, not
-    /// pixel-identical to a real browser's render.
+    /// This is the legacy bitmap-font path; for full fidelity (vector fonts, gradients,
+    /// shadows, images, full-page capture) use [`super::render_page`].
     pub fn ops_to_screenshot(
         ops: &[PaintOp],
         width: usize,
@@ -486,8 +460,7 @@ pub mod png_io {
         format: ScreenshotFormat,
         quality: Option<u8>,
     ) -> Result<Vec<u8>, String> {
-        let buf = paint(ops, width, height, Pixel(255, 255, 255, 255));
-        let rgba = bgra_to_rgba(&buf);
+        let rgba = paint(ops, width, height, Rgba::WHITE);
         let (crop_x, crop_y, crop_w, crop_h) = clip.unwrap_or((0, 0, width as u32, height as u32));
         let cropped = crop_rgba(
             &rgba,
@@ -565,7 +538,6 @@ pub mod png_io {
         out
     }
 }
-#[cfg(feature = "native")]
 pub use png_io::{base64_encode, ops_to_png, ops_to_screenshot, ScreenshotFormat};
 
 // ─────────────────────────────────────────────────────────────────────────────
