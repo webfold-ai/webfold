@@ -599,8 +599,9 @@ pub fn resolve_style(doc: &Document, el_idx: usize, sheet: &crate::css::Styleshe
 
 /// Does `sheet` carry importance sentinels (built by `rich_stylesheet`)?
 fn has_marks(sheet: &crate::css::Stylesheet) -> bool {
-    sheet
-        .rules
-        .iter()
-        .any(|r| r.declarations.iter().any(|(_, v)| v.contains(IMPORTANT_MARK)))
+    sheet.rules.iter().any(|r| {
+        r.declarations
+            .iter()
+            .any(|(_, v)| v.contains(IMPORTANT_MARK))
+    })
 }

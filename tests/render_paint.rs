@@ -904,6 +904,12 @@ fn important_in_a_style_block_beats_a_normal_inline_declaration() {
     let html = |sheet: &str| {
         format!("<html><head><style>body{{margin:0}}{sheet}</style></head><body><div style=\"width:10px;height:10px;background:#00f\"></div></body></html>")
     };
-    assert_eq!(shot(&html("div{background:#f00 !important}"), &opts(20, 20)).px(5, 5), RED);
-    assert_eq!(shot(&html("div{background:#f00}"), &opts(20, 20)).px(5, 5), [0, 0, 255, 255]);
+    assert_eq!(
+        shot(&html("div{background:#f00 !important}"), &opts(20, 20)).px(5, 5),
+        RED
+    );
+    assert_eq!(
+        shot(&html("div{background:#f00}"), &opts(20, 20)).px(5, 5),
+        [0, 0, 255, 255]
+    );
 }
