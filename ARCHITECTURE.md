@@ -95,18 +95,32 @@ memory buffer; DOM nodes, strings and boxed terms allocate outside it.
 budget. A step can recurse and clone terms. Neither constant time per step nor
 a 64 KiB bound on total engine memory follows from these interfaces.
 
-`src/cdp.rs` exposes a CDP subset over WebSockets. Navigation, selected DOM and
-runtime calls, and Webfold-rendered screenshots have implementation paths.
-PDF printing and several inspection methods return unsupported errors; some
-setup/input methods acknowledge requests without implementing their effects.
-The module's dispatch table is the capability authority. The current parser rejects
+`src/cdp.rs` (module tree `src/cdp/`) exposes a CDP subset over WebSockets in flatten mode.
+Every method is exactly one of implemented, named no-op, or unsupported (JSON-RPC -32601);
+there is no silent-success fallback. The `match` in `src/cdp/dispatch.rs` is the capability
+authority, `src/cdp/caps.rs` mirrors it (a unit test scans the source to keep the two equal),
+and the class of every method is queryable with `webfold.getCapabilities` and
+`webfold headless capabilities`. Implemented areas: page lifecycle and navigation events,
+Runtime (evaluate/callFunctionOn/bindings/exceptions), DOM with rich-layout geometry
+(box model, quads, hit testing, scrolling), Input with real focus/hover/form semantics,
+Network/Fetch/Storage for document requests (cookie jar per browser context, request pausing),
+Emulation (viewport, device scale factor, media, locale, UA, script switch, geolocation),
+screenshots through `render::render_page`, Targets/BrowserContexts/Browser windows,
+Accessibility, CSS, DOMSnapshot and `webfold.auditAccessibility` on the `a11y`/`css` modules.
+Measured behaviour against Playwright and Puppeteer, and what is still missing, is in
+[docs/CDP-CONFORMANCE.md](docs/CDP-CONFORMANCE.md). Page script runs on the lifted-JS engine,
+not V8, so Playwright/Puppeteer operations that depend on their injected-script bundles
+(locator actions, `$eval`) do not work.
+
+The current parser rejects
 unterminated arrays, calls and objects before evaluation. That repair does not
 bound all parsing, recursive reductions or WebAssembly calls. WebAssembly has
 no instruction fuel, and navigation retains existing page storage and runtime
 state when its reported origin changes. These remain runtime review findings.
 
 Screenshots have two paths. The legacy path (`layout::layout_page` -> `render::ops_to_screenshot`,
-5x7 bitmap font) is what the a11y geometry checks and the current CDP/MCP handlers use. The
+5x7 bitmap font) is what the a11y geometry checks and the MCP handlers use (CDP `Page.captureScreenshot` and
+`Page.getLayoutMetrics` no longer do). The
 deterministic renderer (`render::render_page`, rich layout mode, bundled vector fonts,
 gradients/shadows/images/clipping/stacking, full-page capture) is described in
 [docs/RENDER.md](docs/RENDER.md), including its claim scope (stable webfold-rendered regression,

@@ -23,7 +23,7 @@ await step('newPage', async () => { page = await browser.newPage(); page.setDefa
 if (page) {
   await step("goto(waitUntil:'load')", async () => { const r = await page.goto(URL, { waitUntil: 'load', timeout: 3000 }); return r && r.status(); });
   await step('evaluate(1+2)', async () => await page.evaluate('1+2'));
-  await step('title()', async () => await page.title());
+  await step('title()', async () => { const t = await page.title(); if (typeof t !== 'string' || t !== 'Webfold Parity') throw new Error('title was ' + JSON.stringify(t)); return t; });
   await step('$eval #title textContent', async () => await page.$eval('#title', (e) => e.textContent));
   await step('$$ .row count', async () => (await page.$$('.row')).length);
   await step('boundingBox #btn', async () => { const h = await page.$('#btn'); const b = await h.boundingBox(); if (!b || !(b.width > 0)) throw new Error('no box ' + JSON.stringify(b)); return JSON.stringify(b); });

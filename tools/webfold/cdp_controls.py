@@ -302,6 +302,73 @@ MUTANTS = {
         "pub(super) async fn announce_info_change(session: &mut Session, id: u64) {\n    if true {\n        return;\n    }\n",
         ("--test", "cdp_targets", "discovery_announces_creation_url_changes_and_destruction"),
     ),
+    # ---- Accessibility / CSS / DOMSnapshot / audit ----
+    "ax-scope": (
+        "src/cdp/inspect.rs",
+        "        .filter(|n| scope.contains(&n.id))\n",
+        "        .filter(|_| true)\n",
+        ("--test", "cdp_inspect", "partial_and_queried_trees_are_scoped_to_the_node"),
+    ),
+    "ax-depth": (
+        "src/cdp/inspect.rs",
+        "            max.is_none_or(|d| depth_of.get(n.id.as_str()).copied().unwrap_or(0) as i64 <= d)\n",
+        "            max.is_none_or(|d| depth_of.get(n.id.as_str()).copied().unwrap_or(0) as i64 <= d + 100)\n",
+        ("--test", "cdp_inspect", "accessibility_tree_names_roles_and_hidden_nodes"),
+    ),
+    "css-media": (
+        "src/cdp/inspect.rs",
+        "    let sheet = collect_stylesheet(&doc).with_media(media);\n",
+        "    let _ = media;\n    let sheet = collect_stylesheet(&doc);\n",
+        ("--test", "cdp_inspect", "computed_style_follows_media_forced_and_real_pseudo_state"),
+    ),
+    "box-model-media": (
+        "src/cdp/dom/geometry.rs",
+        "    let sheet = crate::css::collect_stylesheet(doc).with_media(view.media);\n",
+        "    let sheet = crate::css::collect_stylesheet(doc);\n",
+        ("--test", "cdp_inspect", "computed_style_follows_media_forced_and_real_pseudo_state"),
+    ),
+    "css-live-hover": (
+        "src/cdp/inspect.rs",
+        "    if st.hover.is_some_and(|h| chain(doc, h).contains(&idx)) {\n        s.hover = true;\n    }\n",
+        "",
+        ("--test", "cdp_inspect", "computed_style_follows_media_forced_and_real_pseudo_state"),
+    ),
+    "css-forced-pseudo": (
+        "src/cdp/inspect.rs",
+        "        forced.insert(idx, set);\n",
+        "        let _ = (&forced, set);\n",
+        ("--test", "cdp_inspect", "computed_style_follows_media_forced_and_real_pseudo_state"),
+    ),
+    "css-ua-origin": (
+        "src/cdp/inspect.rs",
+        '    for (origin, s) in [("user-agent", ua_stylesheet()), ("regular", sheet)] {\n',
+        '    for (origin, s) in [("regular", sheet)] {\n',
+        ("--test", "cdp_inspect", "matched_rules_list_selectors_declarations_and_origin"),
+    ),
+    "snapshot-layout-guard": (
+        "src/cdp/inspect.rs",
+        "                    if styled_visible(doc, *i) {\n",
+        "                    if true {\n",
+        ("--test", "cdp_inspect", "dom_snapshot_joins_nodes_layout_and_styles"),
+    ),
+    "snapshot-media": (
+        "src/cdp/inspect.rs",
+        "    let styles = crate::css::StyleResolver::new(doc, &snap.sheet);\n",
+        "    let plain = collect_stylesheet(doc);\n    let styles = crate::css::StyleResolver::new(doc, &plain);\n",
+        ("--test", "cdp_inspect", "dom_snapshot_joins_nodes_layout_and_styles"),
+    ),
+    "audit-media": (
+        "src/cdp/inspect.rs",
+        "        None => audit_all(&snap.doc, &snap.sheet, vp),\n",
+        "        None => audit_all(&snap.doc, &collect_stylesheet(&snap.doc), vp),\n",
+        ("--test", "cdp_inspect", "accessibility_audit_reports_findings_and_follows_emulated_media"),
+    ),
+    "audit-unknown-rule": (
+        "src/cdp/inspect.rs",
+        "            if let Some(unknown) = ids.iter().find(|i| !known.contains(i)) {\n",
+        "            if let Some(unknown) = ids.iter().find(|_| false) {\n",
+        ("--test", "cdp_inspect", "accessibility_audit_reports_findings_and_follows_emulated_media"),
+    ),
 }
 
 

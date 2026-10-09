@@ -137,6 +137,8 @@ pub(super) struct PageState {
     pub(super) touch_start: Option<(f64, f64)>,
     pub(super) net: NetState,
     pub(super) emu: EmuState,
+    /// `CSS.forcePseudoState`, by element index (cleared when the document is replaced).
+    pub(super) forced_pseudo: std::collections::HashMap<usize, crate::css::StateSet>,
 }
 
 impl Session {

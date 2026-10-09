@@ -16,6 +16,8 @@ pub(in crate::cdp) struct View {
     pub scroll_y: i64,
     /// True content size in CSS px (never smaller than the viewport).
     pub content: (i64, i64),
+    /// The (possibly emulated) medium `@media` rules are evaluated against.
+    pub media: crate::css::MediaFeatures,
 }
 
 impl View {
@@ -92,6 +94,7 @@ pub(in crate::cdp) async fn view(session: &mut Session, id: u64) -> Result<View,
         scroll_x,
         scroll_y,
         content,
+        media,
     })
 }
 
@@ -208,7 +211,7 @@ pub(in crate::cdp) fn box_model(doc: &Document, view: &View, idx: usize) -> Opti
     if !styled_visible(doc, idx) {
         return None;
     }
-    let sheet = crate::css::collect_stylesheet(doc);
+    let sheet = crate::css::collect_stylesheet(doc).with_media(view.media);
     let cs = crate::css::computed_style(doc, &sheet, idx);
     let border_w = |side: &str| {
         let style = cs.get(&format!("border-{side}-style")).unwrap_or("none");

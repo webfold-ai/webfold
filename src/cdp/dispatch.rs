@@ -11,6 +11,22 @@ pub(super) async fn dispatch(
     match method {
         "webfold.getCapabilities" => Ok(caps::capability_report()),
         "webfold.getEmulation" => emulation_state(session),
+        "webfold.auditAccessibility" => webfold_audit_accessibility(session, &params).await,
+
+        // Accessibility, CSS, DOMSnapshot (inspect.rs)
+        "Accessibility.enable" => accessibility_enable(session, true),
+        "Accessibility.disable" => accessibility_enable(session, false),
+        "Accessibility.getFullAXTree" => ax_get_full_tree(session, &params).await,
+        "Accessibility.getRootAXNode" => ax_get_root(session).await,
+        "Accessibility.getPartialAXTree" => ax_get_partial_tree(session, &params).await,
+        "Accessibility.queryAXTree" => ax_query_tree(session, &params).await,
+        "CSS.enable" => css_enable(session, true),
+        "CSS.disable" => css_enable(session, false),
+        "CSS.getComputedStyleForNode" => css_get_computed_style(session, &params).await,
+        "CSS.getMatchedStylesForNode" => css_get_matched_styles(session, &params).await,
+        "CSS.forcePseudoState" => css_force_pseudo_state(session, &params).await,
+        "CSS.getPlatformFontsForNode" => css_get_platform_fonts(session, &params).await,
+        "DOMSnapshot.captureSnapshot" => dom_snapshot_capture(session, &params).await,
         "Emulation.canEmulate" => Ok(json!({"result": true})),
         "Emulation.setDeviceMetricsOverride" => set_device_metrics_override(session, &params).await,
         "Emulation.clearDeviceMetricsOverride" => clear_device_metrics_override(session).await,
