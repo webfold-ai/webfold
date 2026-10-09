@@ -1,0 +1,10 @@
+   Compiling webfold-exad v0.0.0 (/home/ctown-admin/factory/exad-scaffold/webfold-exad)
+    Finished `test` profile [unoptimized] target(s) in 0.20s
+     Running tests/guard_no_banned_deps.rs (/home/ctown-admin/factory/.target/exad-scaffold/debug/deps/guard_no_banned_deps-c384ad0280c23d65)
+
+running 2 tests
+test cargo_toml_does_not_depend_on_banned_crates ... ok
+test src_does_not_use_banned_crates ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

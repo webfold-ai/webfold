@@ -1,0 +1,38 @@
+   Compiling webfold-exad v0.0.0 (/home/ctown-admin/factory/exad-scaffold/webfold-exad)
+warning: unused import: `serde_json as _serde_json_for_neg_control`
+  --> webfold-exad/src/lib.rs:72:5
+   |
+72 | use serde_json as _serde_json_for_neg_control;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `webfold-exad` (lib) generated 1 warning (run `cargo fix --lib -p webfold-exad` to apply 1 suggestion)
+    Finished `test` profile [unoptimized] target(s) in 0.19s
+     Running tests/guard_no_banned_deps.rs (/home/ctown-admin/factory/.target/exad-scaffold/debug/deps/guard_no_banned_deps-b538371bfd3e8b43)
+
+running 2 tests
+test cargo_toml_does_not_depend_on_banned_crates ... FAILED
+test src_does_not_use_banned_crates ... FAILED
+
+failures:
+
+---- cargo_toml_does_not_depend_on_banned_crates stdout ----
+
+thread 'cargo_toml_does_not_depend_on_banned_crates' (3535443) panicked at webfold-exad/tests/guard_no_banned_deps.rs:169:5:
+webfold-exad/AGENTS.md §2 bans ["serde_json", "reqwest"] from this crate's Cargo.toml dependencies; found violation(s) ["serde_json"] in /home/ctown-admin/factory/exad-scaffold/webfold-exad/Cargo.toml (declared deps: ["serde_json"])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- src_does_not_use_banned_crates stdout ----
+
+thread 'src_does_not_use_banned_crates' (3535444) panicked at webfold-exad/tests/guard_no_banned_deps.rs:204:5:
+webfold-exad/AGENTS.md §2 bans `use serde_json` and `use reqwest` from this crate's src/; found violation(s) [("/home/ctown-admin/factory/exad-scaffold/webfold-exad/src/lib.rs", "serde_json")] (scanned 1 file(s) under /home/ctown-admin/factory/exad-scaffold/webfold-exad/src)
+
+
+failures:
+    cargo_toml_does_not_depend_on_banned_crates
+    src_does_not_use_banned_crates
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p webfold-exad --test guard_no_banned_deps`

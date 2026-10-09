@@ -1,0 +1,23 @@
+   Compiling webfold-exad v0.0.0 (/home/ctown-admin/factory/exad-scaffold/webfold-exad)
+    Finished `test` profile [unoptimized] target(s) in 0.24s
+     Running tests/guard_no_banned_deps.rs (/home/ctown-admin/factory/.target/exad-scaffold/debug/deps/guard_no_banned_deps-c06a1107adc95b21)
+
+running 2 tests
+test cargo_toml_does_not_depend_on_banned_crates ... FAILED
+test src_does_not_use_banned_crates ... ok
+
+failures:
+
+---- cargo_toml_does_not_depend_on_banned_crates stdout ----
+
+thread 'cargo_toml_does_not_depend_on_banned_crates' (3535505) panicked at webfold-exad/tests/guard_no_banned_deps.rs:169:5:
+webfold-exad/AGENTS.md §2 bans ["serde_json", "reqwest"] from this crate's Cargo.toml dependencies; found violation(s) ["reqwest"] in /home/ctown-admin/factory/exad-scaffold/webfold-exad/Cargo.toml (declared deps: ["reqwest"])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    cargo_toml_does_not_depend_on_banned_crates
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p webfold-exad --test guard_no_banned_deps`
