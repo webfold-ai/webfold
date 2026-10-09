@@ -105,6 +105,13 @@ bound all parsing, recursive reductions or WebAssembly calls. WebAssembly has
 no instruction fuel, and navigation retains existing page storage and runtime
 state when its reported origin changes. These remain runtime review findings.
 
+Screenshots have two paths. The legacy path (`layout::layout_page` -> `render::ops_to_screenshot`,
+5x7 bitmap font) is what the a11y geometry checks and the current CDP/MCP handlers use. The
+deterministic renderer (`render::render_page`, rich layout mode, bundled vector fonts,
+gradients/shadows/images/clipping/stacking, full-page capture) is described in
+[docs/RENDER.md](docs/RENDER.md), including its claim scope (stable webfold-rendered regression,
+never "matches Chrome"), known layout gaps and the determinism policy.
+
 `htmlfold` and `pdfcn` are not exported runtime modules. The subtree-signature
 path privately includes `htmlfold/dom.rs`; the remaining renderer/parser files
 are detached source and do not establish capabilities of the built crate.

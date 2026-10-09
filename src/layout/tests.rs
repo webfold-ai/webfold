@@ -542,3 +542,291 @@ fn block_min_width_no_longer_pins_an_exact_width() {
     );
     assert_eq!(wide.w, 100);
 }
+
+// ── rich mode / shared parsers ──────────────────────────────────────────────────────────
+
+#[test]
+fn resolve_url_handles_relative_absolute_and_schemes() {
+    let b = "https://ex.com/a/b/page.html?q=1#f";
+    assert_eq!(resolve_url(b, "img.png"), "https://ex.com/a/b/img.png");
+    assert_eq!(resolve_url(b, "../img.png"), "https://ex.com/a/img.png");
+    assert_eq!(
+        resolve_url(b, "./x/../y.png?v=2"),
+        "https://ex.com/a/b/y.png?v=2"
+    );
+    assert_eq!(resolve_url(b, "/root.png"), "https://ex.com/root.png");
+    assert_eq!(
+        resolve_url(b, "//cdn.ex.com/c.png"),
+        "https://cdn.ex.com/c.png"
+    );
+    assert_eq!(resolve_url(b, "http://o.com/z.png"), "http://o.com/z.png");
+    assert_eq!(
+        resolve_url(b, "data:image/png;base64,AAA"),
+        "data:image/png;base64,AAA"
+    );
+    assert_eq!(
+        resolve_url("https://ex.com", "a.png"),
+        "https://ex.com/a.png"
+    );
+    assert_eq!(resolve_url("not a url", "a.png"), "a.png");
+}
+
+#[test]
+fn colour_parser_covers_modern_syntaxes() {
+    let c = |s: &str| parse_color_rgba(s);
+    assert_eq!(c("#f00"), Some((Color(255, 0, 0), 255)));
+    assert_eq!(c("#ff000080"), Some((Color(255, 0, 0), 128)));
+    assert_eq!(c("#f008"), Some((Color(255, 0, 0), 136)));
+    assert_eq!(c("rgb(1, 2, 3)"), Some((Color(1, 2, 3), 255)));
+    assert_eq!(c("rgb(1 2 3 / 50%)"), Some((Color(1, 2, 3), 128)));
+    assert_eq!(c("rgba(255,0,0,.25)"), Some((Color(255, 0, 0), 64)));
+    assert_eq!(c("rgb(100%, 0%, 50%)"), Some((Color(255, 0, 128), 255)));
+    assert_eq!(c("hsl(0, 100%, 50%)"), Some((Color(255, 0, 0), 255)));
+    assert_eq!(c("hsl(240 100% 50%)"), Some((Color(0, 0, 255), 255)));
+    assert_eq!(c("hsla(120,100%,25%,0.5)"), Some((Color(0, 128, 0), 128)));
+    assert_eq!(c("Tomato"), Some((Color(255, 99, 71), 255)));
+    assert_eq!(c("rebeccapurple"), Some((Color(102, 51, 153), 255)));
+    assert_eq!(c("transparent"), Some((Color(0, 0, 0), 0)));
+    for bad in [
+        "",
+        "#ggg",
+        "#12345",
+        "rgb(1,2)",
+        "notacolor",
+        "var(--x)",
+        "currentcolor",
+    ] {
+        assert_eq!(c(bad), None, "{bad}");
+    }
+    // The legacy RGB-only parser still refuses `transparent` (so old cascades keep their value).
+    assert_eq!(parse_color("transparent"), None);
+    assert_eq!(parse_color("rgba(1,2,3,.5)"), Some(Color(1, 2, 3)));
+}
+
+#[test]
+fn gradient_parser_reads_angles_keywords_and_positions() {
+    let g = rich::parse_gradient("linear-gradient(45deg, red, blue)").unwrap();
+    assert_eq!(
+        g.kind,
+        GradientKind::Linear {
+            angle_deg: 45.0,
+            corner: None
+        }
+    );
+    assert_eq!(g.stops.len(), 2);
+    let g = rich::parse_gradient("linear-gradient(to top right, #000 10%, #fff 20px, rgb(1,2,3))")
+        .unwrap();
+    assert_eq!(
+        g.kind,
+        GradientKind::Linear {
+            angle_deg: 0.0,
+            corner: Some((1, -1))
+        }
+    );
+    assert_eq!(g.stops[0].pos, StopPos::Frac(0.1));
+    assert_eq!(g.stops[1].pos, StopPos::Px(20.0));
+    assert_eq!(
+        g.stops[2].color,
+        Color(1, 2, 3),
+        "commas inside rgb() do not split stops"
+    );
+    let g = rich::parse_gradient("linear-gradient(red 0 10px, blue)").unwrap();
+    assert_eq!(g.stops.len(), 3, "a two-position stop expands to two stops");
+    let g = rich::parse_gradient("radial-gradient(circle closest-side at 25% 75%, #fff, #000)")
+        .unwrap();
+    assert_eq!(
+        g.kind,
+        GradientKind::Radial {
+            circle: true,
+            cx: 0.25,
+            cy: 0.75,
+            extent: RadialExtent::ClosestSide
+        }
+    );
+    assert!(
+        rich::parse_gradient("repeating-linear-gradient(red, blue 5px)")
+            .unwrap()
+            .repeating
+    );
+    assert!(
+        rich::parse_gradient("linear-gradient(red)").is_none(),
+        "one stop is not a gradient"
+    );
+    assert!(rich::parse_gradient("conic-gradient(red, blue)").is_none());
+    assert!(rich::parse_gradient("linear-gradient(to sideways, red, blue)").is_none());
+}
+
+fn rich_layout(html: &str, w: i64) -> Layout {
+    struct M;
+    impl TextMeasure for M {
+        fn resolve_face(&self, _: &str, weight: u16, italic: bool) -> u8 {
+            (weight >= 600) as u8 + 2 * italic as u8
+        }
+        // 8 px per char at 16px, scaling linearly: deterministic and easy to reason about.
+        fn advance(&self, _: u8, px: f32, t: &str) -> f32 {
+            t.chars().count() as f32 * px / 2.0
+        }
+        fn line_metrics(&self, _: u8, px: f32) -> (i64, i64, i64) {
+            ((px * 0.8).round() as i64, (px * 0.2).round() as i64, 0)
+        }
+    }
+    let doc = build_dom_tree(html, "http://t/");
+    let env = RichEnv {
+        text: &M,
+        images: &NoImageSizes,
+        animation: AnimationMode::Settled,
+        scrollbar_w: 0,
+        caret: false,
+    };
+    layout_with(
+        &doc,
+        &LayoutOptions {
+            viewport_w: w,
+            viewport_h: 600,
+            rich: Some(&env),
+            extra_sheet: None,
+        },
+    )
+}
+
+fn rect(l: &Layout, doc_html: &str, tag: &str) -> ElementRect {
+    let doc = build_dom_tree(doc_html, "http://t/");
+    let idx = doc.get_elements_by_tag_name(tag)[0];
+    *l.rects
+        .iter()
+        .find(|r| r.el_idx == idx)
+        .unwrap_or_else(|| panic!("no rect for {tag}"))
+}
+
+#[test]
+fn rich_block_geometry_uses_ua_margins_and_collapses_siblings() {
+    let html = "<html><body style=\"margin:0\"><p>a</p><p>b</p></body></html>";
+    let l = rich_layout(html, 400);
+    let doc = build_dom_tree(html, "http://t/");
+    let ps = doc.get_elements_by_tag_name("p");
+    let r = |i: usize| *l.rects.iter().find(|r| r.el_idx == ps[i]).unwrap();
+    // UA `p {margin: 1em 0}` at 16px: first p starts at 16, line height 16 (13+3), gap 16 (collapsed).
+    assert_eq!(r(0).y, 16);
+    assert_eq!(r(0).h, 16);
+    assert_eq!(r(1).y, 16 + 16 + 16, "margins collapse: 16, not 32");
+    assert_eq!(r(0).w, 400);
+}
+
+#[test]
+fn rich_text_wraps_with_the_measurer_and_reports_content_extent() {
+    // 10 chars * 8px = 80px words; width 100 fits one per line.
+    let html =
+        "<html><body style=\"margin:0\"><div>aaaaaaaaaa bbbbbbbbbb cccccccccc</div></body></html>";
+    let l = rich_layout(html, 100);
+    let runs: Vec<(i64, i64)> = l
+        .ops
+        .iter()
+        .filter_map(|o| match o {
+            PaintOp::Run { x, baseline, .. } => Some((*x, *baseline)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(runs.len(), 3);
+    assert!(runs.iter().all(|(x, _)| *x == 0));
+    assert!(runs[0].1 < runs[1].1 && runs[1].1 < runs[2].1);
+    assert_eq!(
+        l.extent.0, 100,
+        "the block fills the 100px viewport; words are 80px"
+    );
+    // Wide enough for everything on one line.
+    assert_eq!(
+        rich_layout(html, 400)
+            .ops
+            .iter()
+            .filter(|o| matches!(o, PaintOp::Run { .. }))
+            .count(),
+        3
+    );
+}
+
+#[test]
+fn content_size_floors_at_the_viewport_and_counts_trailing_margins() {
+    let l = rich_layout("<html><body style=\"margin:0\"><div style=\"height:700px;margin-bottom:50px\"></div></body></html>", 400);
+    assert_eq!(l.content_size(400, 600), (400, 750));
+    let short = rich_layout("<html><body></body></html>", 400);
+    assert_eq!(short.content_size(400, 600), (400, 600));
+    // Overflow clipped away does not extend the document; unclipped overflow does.
+    let wide = "<div style=\"width:900px;height:10px\"></div>";
+    let open = rich_layout(
+        &format!("<html><body style=\"margin:0\">{wide}</body></html>"),
+        400,
+    );
+    assert_eq!(open.content_size(400, 600).0, 900);
+    let clipped = rich_layout(&format!("<html><body style=\"margin:0\"><div style=\"overflow:hidden;width:400px\">{wide}</div></body></html>"), 400);
+    assert_eq!(clipped.content_size(400, 600).0, 400);
+}
+
+#[test]
+fn rich_mode_emits_the_new_ops_and_legacy_never_does() {
+    let html = "<html><body><div style=\"background:linear-gradient(red,blue);box-shadow:0 1px 2px #000;opacity:.5;overflow:hidden;border:1px solid red\">x</div></body></html>";
+    let l = rich_layout(html, 200);
+    let has = |f: fn(&PaintOp) -> bool| l.ops.iter().any(f);
+    assert!(has(|o| matches!(o, PaintOp::Gradient { .. })));
+    assert!(has(|o| matches!(o, PaintOp::Shadow { .. })));
+    assert!(
+        has(|o| matches!(o, PaintOp::PushOpacity { .. }))
+            && has(|o| matches!(o, PaintOp::PopOpacity))
+    );
+    assert!(
+        has(|o| matches!(o, PaintOp::PushClip { .. })) && has(|o| matches!(o, PaintOp::PopClip))
+    );
+    assert!(has(|o| matches!(o, PaintOp::Border { .. })));
+    // Negative control: the legacy path ignores all of them.
+    let legacy = ops_for(html, 200);
+    assert!(legacy.iter().all(|o| matches!(
+        o,
+        PaintOp::Text { .. } | PaintOp::FillRect { .. } | PaintOp::StrokeRect { .. }
+    )));
+    // Push/Pop groups are balanced.
+    let (mut clip, mut op) = (0i32, 0i32);
+    for o in &l.ops {
+        match o {
+            PaintOp::PushClip { .. } => clip += 1,
+            PaintOp::PopClip => clip -= 1,
+            PaintOp::PushOpacity { .. } => op += 1,
+            PaintOp::PopOpacity => op -= 1,
+            _ => {}
+        }
+        assert!(clip >= 0 && op >= 0);
+    }
+    assert_eq!((clip, op), (0, 0));
+}
+
+#[test]
+fn border_none_means_no_border_in_both_modes() {
+    // `border: none` used to parse as a 1px border (the width token `none` failed to parse and
+    // fell back to 1).
+    let html = "<html><body><div id=\"d\" style=\"border:none;width:50px;height:10px\"></div></body></html>";
+    let doc = build_dom_tree(html, "http://t/");
+    let (_, rects) = layout_page_with_geometry(&doc, 400, 300);
+    let d = doc.get_elements_by_tag_name("div")[0];
+    let r = rects.iter().find(|r| r.el_idx == d).unwrap();
+    assert_eq!((r.w, r.h), (50, 10));
+    let one = html.replace("border:none", "border:1px solid #000");
+    let doc = build_dom_tree(&one, "http://t/");
+    let (_, rects) = layout_page_with_geometry(&doc, 400, 300);
+    let d = doc.get_elements_by_tag_name("div")[0];
+    let r = rects.iter().find(|r| r.el_idx == d).unwrap();
+    assert_eq!(
+        (r.w, r.h),
+        (52, 12),
+        "control: a real border adds 2px each way"
+    );
+}
+
+#[test]
+fn keyframes_scan_picks_first_and_last_frames() {
+    let m = cx::parse_keyframes(
+        "@keyframes a { 0% {opacity:0} 50%{opacity:.3} 100% {opacity:1;color:red} } @keyframes b{to{width:5px}from{width:1px}} .x{color:blue}",
+    );
+    assert_eq!(m["a"].0, vec![("opacity".to_string(), "0".to_string())]);
+    assert_eq!(m["a"].1.len(), 2);
+    assert_eq!(m["b"].0, vec![("width".to_string(), "1px".to_string())]);
+    assert_eq!(m["b"].1, vec![("width".to_string(), "5px".to_string())]);
+    assert!(cx::parse_keyframes("@keyframes broken { from {").is_empty());
+}

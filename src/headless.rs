@@ -859,7 +859,15 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                             }
                         }
                     }
-                    i = e;
+                    // Consume the matching close tag too. Neither `<script>` nor `<style>` was
+                    // pushed on `stack`, so leaving `</style>` to the generic close-tag branch
+                    // below would pop the *parent* (`<head>`/`<body>`) instead, which made a
+                    // `<head><style>` page lose its stylesheet and re-root the document at
+                    // `<body>`.
+                    i = match memchr_byte(b, e, b'>') {
+                        Some(gt) => gt + 1,
+                        None => b.len(),
+                    };
                 }
                 continue;
             }

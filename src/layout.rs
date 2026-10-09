@@ -67,7 +67,16 @@
 //! corner rounding is actually rasterized (this module only carries the
 //! radius as geometry, same "no pixels" split as everything else here).
 //!
-//! Known simplifications (see also `cdp.rs`'s screenshot section):
+//! **Rich mode.** `layout_with(doc, &LayoutOptions { rich: Some(env), .. })` runs the same walk
+//! with a real UA stylesheet (em-based margins, heading sizes), `em`/`rem`/`%` lengths,
+//! inherited text properties, vector-font text measured through [`TextMeasure`], backgrounds
+//! (colour, gradients, images), per-side borders, shadows, `opacity`, `overflow` clips,
+//! `z-index` stacking, `position: relative|absolute|fixed`, inline-blocks and form controls,
+//! and returns the true content extent. It is for `render::render_page`; the legacy mode
+//! described below is untouched and still feeds the a11y geometry checks. See
+//! `docs/RENDER.md` for the covered and uncovered CSS.
+//!
+//! Known simplifications of the **legacy** mode (see also `cdp.rs`'s screenshot section):
 //!   - `position: absolute` falls back to static flow (no out-of-flow
 //!     placement/containing-block resolution); `position: relative` applies
 //!     `top`/`left` as a paint-time offset, which is the one part of the spec
@@ -92,499 +101,176 @@
 
 use crate::dom::{ChildRef, Document};
 use std::collections::HashMap;
+use std::rc::Rc;
+
+mod colors;
+mod controls;
+mod cx;
+mod inline;
+mod ops;
+mod rich;
+mod style;
+mod text;
+
+pub use ops::{
+    extent, BorderStyle, Color, ColorStop, ElementRect, Gradient, GradientKind, Ink, PaintOp,
+    RadialExtent, StopPos,
+};
+pub use rich::{
+    Align, BgImage, BgLayer, BgPos, BgSize, Len, LineHeight, ListStyle, ObjectFit, Overflow,
+    Position, RichStyle, ShadowSpec, TextTransform, WhiteSpace,
+};
+pub use style::{
+    parse_color, parse_color_rgba, parse_style, resolve_style, BoxStyle, Edge, LenCtx,
+};
+pub use text::{AnimationMode, ImageSizer, Inh, NoImageSizes, RichEnv, RunInfo, TextMeasure};
+
+use inline::*;
+use ops::merge_rect;
+use rich::{apply_rich, parse_gradient, resolve_font_px, AnimFill};
+use style::{apply_declaration, apply_style_string, split_declarations};
+use text::{alpha_marker, measure_run, roman_marker, transform_text};
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §1. PAINT OPS — the geometry+content contract handed to the pixel painter.
+// §1. PUBLIC ENTRY POINTS
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// An explicit RGB color parsed from author CSS (`parse_color`). Unlike the fixed `Ink` roles
-/// below, an author's `background-color: #f0f0f0` has no semantic equivalent to map to — it IS
-/// already a concrete color — so this is the one place plain RGB data crosses into this
-/// otherwise pixel-free module. `cdp.rs` still owns the palette for every other `Ink` variant.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Color(pub u8, pub u8, pub u8);
-
-/// Semantic color role, or an explicit author-specified `Color`. `cdp.rs` maps the fixed roles
-/// to its own RGB palette; `Custom` already carries its RGB triple straight through.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ink {
-    Text,
-    Link,
-    Paper,
-    ControlFill,
-    ControlBorder,
-    Custom(Color),
+/// Input to [`layout_with`].
+pub struct LayoutOptions<'a> {
+    pub viewport_w: i64,
+    pub viewport_h: i64,
+    /// `None` = the legacy bitmap-font mode (what `layout_page` has always done). `Some` = the
+    /// rich mode: vector text, real UA stylesheet, backgrounds, borders, shadows, ...
+    pub rich: Option<&'a RichEnv<'a>>,
+    /// An extra author stylesheet (e.g. a fetched `<link rel=stylesheet>`) that sorts *before*
+    /// the document's own `<style>` blocks.
+    pub extra_sheet: Option<&'a crate::css::Stylesheet>,
 }
 
+/// Result of [`layout_with`].
 #[derive(Debug, Clone)]
-pub enum PaintOp {
-    /// One already-wrapped line of text, top-left at (x, y).
-    Text {
-        x: i64,
-        y: i64,
-        s: String,
-        scale: i64,
-        ink: Ink,
-    },
-    FillRect {
-        x: i64,
-        y: i64,
-        w: i64,
-        h: i64,
-        ink: Ink,
-        /// `border-radius` in px, `0` = square corners. See `cdp.rs`'s rounded-rect painter.
-        radius: i64,
-    },
-    StrokeRect {
-        x: i64,
-        y: i64,
-        w: i64,
-        h: i64,
-        ink: Ink,
-        /// `border-radius` in px, `0` = square corners.
-        radius: i64,
-    },
+pub struct Layout {
+    pub ops: Vec<PaintOp>,
+    pub rects: Vec<ElementRect>,
+    /// Bounding extent `(right, bottom)` of everything painted, honouring `overflow` clips,
+    /// in CSS px. See [`extent`].
+    pub extent: (i64, i64),
+    /// Height of the root element's margin box (so trailing body margins count as content).
+    pub root_height: i64,
+    /// Root/body background colour that paints the whole canvas (CSS background propagation).
+    pub canvas_bg: Option<(Color, u8)>,
 }
 
-/// A per-element bounding rectangle computed during [`layout_page_with_geometry`]'s box-model
-/// pass, in the same pixel coordinate space `PaintOp` uses (top-left origin, `x`/`y` growing
-/// right/down). Keyed by `el_idx` — the element's index into `Document::elements`, the same
-/// index every other webfold DOM API (`css::select_first`, `cdp`'s `node_to_element` map, ...)
-/// already uses to name an element.
-///
-/// Serves WCAG 2.1/2.2 SC 2.5.8 Target Size Minimum (is a control's actual rendered hit area
-/// big enough), 2.4.11 Focus Not Obscured (does a sticky/fixed element's rect overlap the
-/// currently-focused element's rect), and 1.4.10 Reflow (does content still fit without 2D
-/// scrolling once `layout_page`/`layout_page_with_geometry` is re-run at a narrow
-/// `viewport_w`).
-///
-/// **Coverage** — not every element gets a rect:
-///   - Every `Display::Block` element (div/p/header/nav/li/table/...) gets a rect from its own
-///     border box (margin excluded, matching what a real `getBoundingClientRect()` reports).
-///   - Every `Display::Replaced` element (`input`/`button`/`select`/`textarea`/`img`) gets a
-///     rect from its painted box, wherever it ends up placed inside an inline run.
-///   - An inline element that directly wraps text or a replaced child (`a`/`span`/`em`/
-///     `strong`/...) gets a rect that is the union of every atom (word or replaced box) placed
-///     directly under it — right for an ordinary single-line link, an honest (if loose) bounding
-///     box for one that word-wraps across lines, since this engine has no real per-fragment
-///     (multi-rect) inline box model.
-///   - **Known gap**: only the *innermost* enclosing inline element owns an atom. `<a><b>text
-///     </b></a>` — text nested two inline levels deep — attributes its rect to `<b>`, not `<a>`;
-///     `<a>` gets no rect at all unless it also has some direct text/replaced child of its own.
-///     Real target-size audits on a plain `<a>text</a>` or `<button>` (`Replaced`, never affected
-///     by this gap) are unaffected; a link that wraps other inline markup around its whole label
-///     is the case this doesn't cover.
-///   - An element that never contributes a painted atom (empty, `display:none` subtree, a bare
-///     wrapper around only other elements with no direct text) never appears in the map at all —
-///     there is nothing to derive a rect from. `<br>` never gets one either.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ElementRect {
-    pub el_idx: usize,
-    pub x: i64,
-    pub y: i64,
-    pub w: i64,
-    pub h: i64,
-}
-
-/// Grow (or create) `el_idx`'s entry in `geo` to also cover the box at `(x, y, w, h)` — a plain
-/// axis-aligned bounding-box union, so an element whose content spans multiple placements (an
-/// inline run wrapped across lines) ends up with one rect covering all of them rather than only
-/// the last.
-fn merge_rect(
-    geo: &mut HashMap<usize, ElementRect>,
-    el_idx: usize,
-    x: i64,
-    y: i64,
-    w: i64,
-    h: i64,
-) {
-    geo.entry(el_idx)
-        .and_modify(|r| {
-            let x0 = r.x.min(x);
-            let y0 = r.y.min(y);
-            let x1 = (r.x + r.w).max(x + w);
-            let y1 = (r.y + r.h).max(y + h);
-            r.x = x0;
-            r.y = y0;
-            r.w = x1 - x0;
-            r.h = y1 - y0;
-        })
-        .or_insert(ElementRect { el_idx, x, y, w, h });
-}
-
-impl PaintOp {
-    fn shift(&mut self, dx: i64, dy: i64) {
-        match self {
-            PaintOp::Text { x, y, .. }
-            | PaintOp::FillRect { x, y, .. }
-            | PaintOp::StrokeRect { x, y, .. } => {
-                *x += dx;
-                *y += dy;
-            }
-        }
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// §2. BOX STYLE — the inline `style="..."` subset this engine understands.
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Four box-model sides, each an override (`None` = "use the UA default").
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Edge {
-    pub top: Option<i64>,
-    pub right: Option<i64>,
-    pub bottom: Option<i64>,
-    pub left: Option<i64>,
-}
-
-impl Edge {
-    fn resolve(self, ua: (i64, i64, i64, i64)) -> (i64, i64, i64, i64) {
+impl Layout {
+    /// True document content size in CSS px: the larger of the painted extent and the root
+    /// margin box, never smaller than the viewport (a short page still scrolls 0px).
+    pub fn content_size(&self, viewport_w: i64, viewport_h: i64) -> (i64, i64) {
         (
-            self.top.unwrap_or(ua.0),
-            self.right.unwrap_or(ua.1),
-            self.bottom.unwrap_or(ua.2),
-            self.left.unwrap_or(ua.3),
+            self.extent.0.max(viewport_w),
+            self.extent.1.max(self.root_height).max(viewport_h),
         )
     }
 }
 
-#[derive(Debug, Clone, Copy, Default)]
-pub struct BoxStyle {
-    pub width: Option<i64>,
-    pub height: Option<i64>,
-    /// `min-width` / `max-width` / `min-height` / `max-height` in px. They clamp `width`/`height`
-    /// (and, for replaced controls, the intrinsic size) after `box-sizing` is applied.
-    pub min_width: Option<i64>,
-    pub max_width: Option<i64>,
-    pub min_height: Option<i64>,
-    pub max_height: Option<i64>,
-    /// `box-sizing: border-box` — `width`/`height` then include padding and border. Default
-    /// (`false`) is `content-box`, the CSS initial value.
-    pub border_box: bool,
-    pub margin: Edge,
-    pub padding: Edge,
-    pub border: Option<i64>,
-    pub relative: bool,
-    pub top: i64,
-    pub left: i64,
-    /// `margin-left: auto` — set by that longhand or by the `margin` shorthand's relevant slot.
-    /// See the module doc comment: only takes effect with an explicit `width`.
-    pub margin_left_auto: bool,
-    /// `margin-right: auto` — same as `margin_left_auto`, mirrored.
-    pub margin_right_auto: bool,
-    /// `font-size` in `px`. `None` means "no override" — the tag-based default in `font_scale`
-    /// applies. See `font_scale_from_px` for the px→integer-scale conversion.
-    pub font_size_px: Option<i64>,
-    /// `background` / `background-color` — a solid fill color. `None` = no background paint.
-    pub background: Option<Color>,
-    /// `color` — the text ink for this element's own text and inline descendants (see the
-    /// module doc comment: same block-level-only scope as `font-size`).
-    pub text_color: Option<Color>,
-    /// `border-color`, or the color token in the `border` shorthand (`"1px solid #333"`).
-    /// `None` keeps the UA default (`Ink::ControlBorder`).
-    pub border_color: Option<Color>,
-    /// `border-radius` in `px`, single uniform value only. `0` = square corners (the default).
-    pub border_radius: i64,
-}
-
-/// Resolve one box axis (width or height) to a content-box size. `declared`/`min`/`max` are the
-/// CSS values as written; with `box-sizing: border-box` they include `extra` (padding + border
-/// on that axis) and are converted to content-box first. `natural` is what the axis is when
-/// nothing is declared (fill for a block, intrinsic size for a replaced control). Per CSS 2.1
-/// §10.4 `min` wins over `max`.
-fn apply_axis(
-    declared: Option<i64>,
-    min: Option<i64>,
-    max: Option<i64>,
-    extra: i64,
-    border_box: bool,
-    natural: i64,
-) -> i64 {
-    let conv = |v: i64| {
-        if border_box {
-            (v - extra).max(0)
-        } else {
-            v.max(0)
-        }
-    };
-    let mut v = declared.map(conv).unwrap_or(natural);
-    if let Some(m) = max {
-        v = v.min(conv(m));
-    }
-    if let Some(m) = min {
-        v = v.max(conv(m));
-    }
-    v
-}
-
-fn parse_px(v: &str) -> Option<i64> {
-    let v = v.trim();
-    let v = v.strip_suffix("px").unwrap_or(v);
-    v.parse::<f64>().ok().map(|f| f.round() as i64)
-}
-
-/// Parse a hex color: `#RGB` (each digit doubled) or `#RRGGBB`. `#RGBA`/`#RRGGBBAA` alpha
-/// suffixes are accepted and ignored (this engine has no alpha compositing — a color either
-/// paints opaque or doesn't paint at all).
-fn parse_hex_color(v: &str) -> Option<Color> {
-    let v = v.trim().strip_prefix('#')?;
-    let hex = |s: &str| u8::from_str_radix(s, 16).ok();
-    match v.len() {
-        3 | 4 => {
-            let r = hex(&v[0..1].repeat(2))?;
-            let g = hex(&v[1..2].repeat(2))?;
-            let b = hex(&v[2..3].repeat(2))?;
-            Some(Color(r, g, b))
-        }
-        6 | 8 => Some(Color(hex(&v[0..2])?, hex(&v[2..4])?, hex(&v[4..6])?)),
-        _ => None,
-    }
-}
-
-/// The common CSS named colors — not the full 148-name spec list, but enough that LLM-generated
-/// or hand-written CSS using ordinary color names ("white", "steelblue", ...) resolves to a real
-/// RGB triple instead of silently doing nothing.
-fn named_color(name: &str) -> Option<Color> {
-    Some(match name.to_ascii_lowercase().as_str() {
-        "white" => Color(255, 255, 255),
-        "black" => Color(0, 0, 0),
-        "red" => Color(255, 0, 0),
-        "green" => Color(0, 128, 0),
-        "blue" => Color(0, 0, 255),
-        "yellow" => Color(255, 255, 0),
-        "orange" => Color(255, 165, 0),
-        "purple" => Color(128, 0, 128),
-        "pink" => Color(255, 192, 203),
-        "gray" | "grey" => Color(128, 128, 128),
-        "lightgray" | "lightgrey" => Color(211, 211, 211),
-        "darkgray" | "darkgrey" => Color(169, 169, 169),
-        "cyan" | "aqua" => Color(0, 255, 255),
-        "magenta" | "fuchsia" => Color(255, 0, 255),
-        "brown" => Color(165, 42, 42),
-        "lime" => Color(0, 255, 0),
-        "navy" => Color(0, 0, 128),
-        "teal" => Color(0, 128, 128),
-        "silver" => Color(192, 192, 192),
-        "maroon" => Color(128, 0, 0),
-        "olive" => Color(128, 128, 0),
-        "indigo" => Color(75, 0, 130),
-        "violet" => Color(238, 130, 238),
-        "gold" => Color(255, 215, 0),
-        "coral" => Color(255, 127, 80),
-        "salmon" => Color(250, 128, 114),
-        "khaki" => Color(240, 230, 140),
-        "beige" => Color(245, 245, 220),
-        "steelblue" => Color(70, 130, 180),
-        "skyblue" => Color(135, 206, 235),
-        "tomato" => Color(255, 99, 71),
-        "crimson" => Color(220, 20, 60),
-        "forestgreen" => Color(34, 139, 34),
-        "seagreen" => Color(46, 139, 87),
-        "slategray" | "slategrey" => Color(112, 128, 144),
-        "transparent" => return None,
-        _ => return None,
-    })
-}
-
-/// Parse any `<color>` value this engine understands: `#hex`, `rgb(r, g, b)` / `rgba(r, g, b, a)`
-/// (alpha parsed and ignored), or a named color. Anything else (`currentColor`, `hsl(...)`, a
-/// CSS variable, ...) returns `None` and the caller leaves the previous/default color in place.
-pub fn parse_color(v: &str) -> Option<Color> {
-    let v = v.trim();
-    if v.starts_with('#') {
-        return parse_hex_color(v);
-    }
-    let inner = v
-        .strip_prefix("rgb(")
-        .or_else(|| v.strip_prefix("rgba("))
-        .and_then(|s| s.strip_suffix(')'));
-    if let Some(inner) = inner {
-        let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
-        if parts.len() >= 3 {
-            let chan = |s: &str| {
-                s.parse::<f64>()
-                    .ok()
-                    .map(|f| f.round().clamp(0.0, 255.0) as u8)
-            };
-            if let (Some(r), Some(g), Some(b)) = (chan(parts[0]), chan(parts[1]), chan(parts[2])) {
-                return Some(Color(r, g, b));
-            }
-        }
-        return None;
-    }
-    named_color(v)
-}
-
-/// Parse one margin-shorthand token. `auto` is a real keyword, not just an unparsed length: for
-/// a vertical (top/bottom) slot it computes to `0` (matching CSS 2.1 — this engine never gives
-/// normal-flow blocks vertical auto-margin centering), for a horizontal (left/right) slot it also
-/// computes to `0` *by default* but the caller records the returned `bool` so `layout_block` can
-/// later replace that `0` with real leftover space once the box's width is known.
-fn parse_margin_token(tok: &str) -> (Option<i64>, bool) {
-    if tok.eq_ignore_ascii_case("auto") {
-        (Some(0), true)
-    } else {
-        (parse_px(tok), false)
-    }
-}
-
-/// Apply one already-split `property: value` declaration onto `s`, overwriting whatever that
-/// property previously held. Unsupported properties (`font-*` other than `font-size`,
-/// `display`, flex, grid, `text-align`, ...) are silently ignored — this is deliberately not a
-/// full CSS engine, just enough to size, place, color, and scale-text boxes.
+/// Lay out the whole page starting at the document's root element, within a
+/// `viewport_w`-wide canvas. Returns paint ops in document order. `viewport_h`
+/// isn't needed for layout itself — the painter clips anything outside the
+/// canvas — but is accepted for symmetry with the caller's clip rect.
 ///
-/// This is the one place a declaration ever turns into a `BoxStyle` field, whether it came from
-/// an inline `style="..."` attribute (`apply_style_string`) or a `<style>` rule that matched via
-/// the cascade (`resolve_style`, `css::cascade_declarations`) — called once per declaration, in
-/// increasing-precedence order, so each call's plain "overwrite if the new value parses, else
-/// keep the old one" behavior *is* the cascade merge: the last (highest-precedence) declaration
-/// for a given property naturally wins with no separate merge step.
-fn apply_declaration(s: &mut BoxStyle, prop: &str, val: &str) {
-    let prop = prop.trim().to_ascii_lowercase();
-    let val = val.trim();
-    match prop.as_str() {
-        "width" => s.width = parse_px(val).or(s.width),
-        "height" => s.height = parse_px(val).or(s.height),
-        "min-width" => s.min_width = parse_px(val).or(s.min_width),
-        "max-width" => s.max_width = parse_px(val).or(s.max_width),
-        "min-height" => s.min_height = parse_px(val).or(s.min_height),
-        "max-height" => s.max_height = parse_px(val).or(s.max_height),
-        "box-sizing" => s.border_box = val.eq_ignore_ascii_case("border-box"),
-        "margin" => {
-            // 1/2/3/4-value shorthand, CSS 2.1 §8.3: 1 = all sides; 2 = (top&bottom)
-            // (left&right); 3 = top (left&right) bottom; 4 = top right bottom left.
-            let toks: Vec<&str> = val.split_whitespace().collect();
-            let (top, right, bottom, left, right_auto, left_auto) = match toks.len() {
-                1 => {
-                    let (v, auto) = parse_margin_token(toks[0]);
-                    (v, v, v, v, auto, auto)
-                }
-                2 => {
-                    let (tb, _) = parse_margin_token(toks[0]);
-                    let (lr, auto) = parse_margin_token(toks[1]);
-                    (tb, lr, tb, lr, auto, auto)
-                }
-                3 => {
-                    let (top, _) = parse_margin_token(toks[0]);
-                    let (lr, auto) = parse_margin_token(toks[1]);
-                    let (bottom, _) = parse_margin_token(toks[2]);
-                    (top, lr, bottom, lr, auto, auto)
-                }
-                4 => {
-                    let (top, _) = parse_margin_token(toks[0]);
-                    let (right, r_auto) = parse_margin_token(toks[1]);
-                    let (bottom, _) = parse_margin_token(toks[2]);
-                    let (left, l_auto) = parse_margin_token(toks[3]);
-                    (top, right, bottom, left, r_auto, l_auto)
-                }
-                _ => return, // malformed — ignore this declaration entirely
-            };
-            s.margin = Edge {
-                top,
-                right,
-                bottom,
-                left,
-            };
-            s.margin_right_auto = right_auto;
-            s.margin_left_auto = left_auto;
-        }
-        "margin-top" => s.margin.top = parse_margin_token(val).0,
-        "margin-right" => {
-            let (v, auto) = parse_margin_token(val);
-            s.margin.right = v;
-            s.margin_right_auto = auto;
-        }
-        "margin-bottom" => s.margin.bottom = parse_margin_token(val).0,
-        "margin-left" => {
-            let (v, auto) = parse_margin_token(val);
-            s.margin.left = v;
-            s.margin_left_auto = auto;
-        }
-        "padding" => {
-            if let Some(p) = parse_px(val) {
-                s.padding = Edge {
-                    top: Some(p),
-                    right: Some(p),
-                    bottom: Some(p),
-                    left: Some(p),
-                };
+/// The CSS cascade (every `<style>` block in `doc`, see `css::collect_stylesheet`) is parsed
+/// exactly once here and threaded down through the whole recursive layout, rather than
+/// re-parsed per element.
+pub fn layout_page(doc: &Document, viewport_w: i64, viewport_h: i64) -> Vec<PaintOp> {
+    layout_page_with_geometry(doc, viewport_w, viewport_h).0
+}
+
+/// Same box-model pass as [`layout_page`], additionally returning every element's rendered
+/// bounding rectangle (see [`ElementRect`] for exactly which elements get one and why). This is
+/// the geometry source for a11y checks that need real rendered position/size — target size,
+/// focus-obscured overlap, reflow — rather than just static markup. Runs the identical layout
+/// algorithm as `layout_page` (same cascade parse, same recursive walk); the two differ only in
+/// whether the caller wants the geometry side-channel, so `layout_page` is a thin wrapper over
+/// this that discards it.
+pub fn layout_page_with_geometry(
+    doc: &Document,
+    viewport_w: i64,
+    viewport_h: i64,
+) -> (Vec<PaintOp>, Vec<ElementRect>) {
+    let l = layout_with(
+        doc,
+        &LayoutOptions {
+            viewport_w,
+            viewport_h,
+            rich: None,
+            extra_sheet: None,
+        },
+    );
+    (l.ops, l.rects)
+}
+
+/// The legacy layout plus the document's true content size `(width, height)` in CSS px
+/// (viewport-floored). This is what `Page.getLayoutMetrics` should report as `contentSize`
+/// for the legacy (bitmap-font) geometry; the rich renderer reports its own through
+/// `render::render_page`.
+pub fn layout_content_size(doc: &Document, viewport_w: i64, viewport_h: i64) -> (i64, i64) {
+    layout_with(
+        doc,
+        &LayoutOptions {
+            viewport_w,
+            viewport_h,
+            rich: None,
+            extra_sheet: None,
+        },
+    )
+    .content_size(viewport_w, viewport_h)
+}
+
+/// The full layout entry point: legacy or rich mode, with geometry, content extent and the
+/// propagated canvas background.
+pub fn layout_with(doc: &Document, opts: &LayoutOptions<'_>) -> Layout {
+    let mut cx = Cx::new(doc, opts);
+    let mut root_height = 0;
+    let mut canvas_bg = None;
+    if let Some(root) = doc.document_element {
+        if cx.rich.is_some() {
+            if let Some((bg, el)) = cx.canvas_background(root) {
+                canvas_bg = Some(bg);
+                cx.propagate_el = Some(el);
             }
         }
-        "padding-top" => s.padding.top = parse_px(val),
-        "padding-right" => s.padding.right = parse_px(val),
-        "padding-bottom" => s.padding.bottom = parse_px(val),
-        "padding-left" => s.padding.left = parse_px(val),
-        "border" => {
-            // Shorthand `1px solid #333` — first token is the width, any token that parses
-            // as a color is the border color (style keywords like `solid` parse as neither
-            // and are ignored, matching this engine's no-border-style stance).
-            let toks: Vec<&str> = val.split_whitespace().collect();
-            let w = toks.first().and_then(|t| parse_px(t));
-            s.border = w.or(Some(1));
-            for t in &toks {
-                if let Some(c) = parse_color(t) {
-                    s.border_color = Some(c);
-                }
-            }
+        cx.frames.push(Frame {
+            deferred: Vec::new(),
+            positioned: true,
+            rect: (0, 0, opts.viewport_w, opts.viewport_h),
+        });
+        cx.z_stack.push(Vec::new());
+        cx.ext_stack.push((0, 0));
+        let inh = Inh::default();
+        root_height = layout_block(&mut cx, root, 0, 0, opts.viewport_w, &inh);
+        // Absolutely positioned descendants of the initial containing block, then the root
+        // stacking context's z-ordered items.
+        if let Some(f) = cx.frames.pop() {
+            cx.layout_deferred(f, &inh);
         }
-        "border-width" => {
-            let w = val.split_whitespace().next().and_then(parse_px);
-            s.border = w.or(Some(1));
-        }
-        "border-color" => s.border_color = parse_color(val).or(s.border_color),
-        "border-radius" => s.border_radius = parse_px(val).unwrap_or(s.border_radius),
-        "background" | "background-color" => s.background = parse_color(val).or(s.background),
-        "color" => s.text_color = parse_color(val).or(s.text_color),
-        "position" => s.relative = val.eq_ignore_ascii_case("relative"),
-        "top" => s.top = parse_px(val).unwrap_or(0),
-        "left" => s.left = parse_px(val).unwrap_or(0),
-        "font-size" => s.font_size_px = parse_px(val).or(s.font_size_px),
-        _ => {}
+        let z = cx.z_stack.pop().unwrap_or_default();
+        cx.splice_z(z, None);
     }
-}
-
-/// Split `style="..."` on `;` into `property: value` declarations and apply each in order.
-fn apply_style_string(s: &mut BoxStyle, style: &str) {
-    for decl in style.split(';') {
-        let Some((prop, val)) = decl.split_once(':') else {
-            continue;
-        };
-        apply_declaration(s, prop, val);
+    let mut rects: Vec<ElementRect> = cx.geo.into_values().collect();
+    rects.sort_by_key(|r| r.el_idx);
+    let (tr, tb) = cx.ext_stack.pop().unwrap_or((0, 0));
+    let (or, ob) = extent(&cx.ops);
+    let ext = (or.max(tr), ob.max(tb));
+    Layout {
+        ops: cx.ops,
+        rects,
+        extent: ext,
+        root_height,
+        canvas_bg,
     }
-}
-
-/// Parse a `style="..."` attribute alone, with no cascade — used for the replaced-element
-/// leaves (`replaced_atom`) and by this module's own tests. Production block-level layout goes
-/// through `resolve_style` instead, which layers this same parsing on top of the `<style>`
-/// cascade.
-pub fn parse_style(style: &str) -> BoxStyle {
-    let mut s = BoxStyle::default();
-    apply_style_string(&mut s, style);
-    s
-}
-
-/// The real entry point: resolve `el_idx`'s final effective style by running the CSS cascade
-/// over every `<style>` rule that matches it (`css::cascade_declarations` — already sorted
-/// lowest-to-highest precedence), applying each matched declaration in that order, and only
-/// *then* layering this element's own inline `style="..."` on top. Inline always wins over any
-/// stylesheet rule regardless of specificity (CSS2 §6.4.1) — putting it last, unconditionally,
-/// is what implements that rule; it's not a specificity comparison at all.
-pub fn resolve_style(doc: &Document, el_idx: usize, sheet: &crate::css::Stylesheet) -> BoxStyle {
-    let mut s = BoxStyle::default();
-    for (prop, val) in crate::css::cascade_declarations(doc, el_idx, sheet) {
-        apply_declaration(&mut s, prop, val);
-    }
-    if let Some(el) = doc.elements.get(el_idx) {
-        if let Some(style) = el.attr("style") {
-            apply_style_string(&mut s, style);
-        }
-    }
-    s
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §3. DISPLAY — tag → CSS default `display`, the only "cascade" this has.
+// §2. DISPLAY — tag → CSS default `display`.
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -609,6 +295,20 @@ pub fn display_for(tag: &str) -> Display {
         | "h5" | "h6" | "hr" | "fieldset" | "figure" | "figcaption" | "address" | "dl" | "dt"
         | "dd" | "details" | "summary" => Display::Block,
         _ => Display::Inline,
+    }
+}
+
+/// Rich mode's default display: the legacy table plus the block-level tags it never knew.
+fn display_rich(tag: &str) -> Display {
+    match tag {
+        "center" | "legend" | "menu" | "dir" | "optgroup" | "caption" | "colgroup" | "col" => {
+            Display::Block
+        }
+        "option" | "datalist" | "area" | "base" | "param" | "track" | "source" | "dialog" => {
+            Display::None
+        }
+        "video" | "audio" | "canvas" | "iframe" | "object" | "embed" | "svg" => Display::Replaced,
+        t => display_for(t),
     }
 }
 
@@ -661,10 +361,6 @@ fn effective_font_scale(tag: &str, font_size_px: Option<i64>) -> i64 {
         .unwrap_or_else(|| font_scale(tag))
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// §4. INLINE FORMATTING CONTEXT — word-wrap + inline-level flow.
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Matches the bitmap font in `cdp.rs`: each glyph is a 5-wide cell plus a
 /// 1-unit gap, scaled by the block's font scale. `cdp.rs`'s `Canvas::text`
 /// reads this same constant for its per-glyph advance, so the two can never
@@ -683,16 +379,229 @@ fn text_width(s: &str, scale: i64) -> i64 {
     s.chars().count() as i64 * glyph_advance(scale)
 }
 
+/// Border-box size of a form control (`button`/`input`/`select`/`textarea`). `intrinsic_*` is the
+/// size the control has when nothing is declared; each axis keeps it exactly unless
+/// `width`/`min-width`/`max-width` (resp. height) is declared, in which case the declared value
+/// is resolved like a block's (`apply_axis`: `box-sizing` aware, padding + border added around a
+/// content-box value). HTML defines `width`/`height` attributes only for `<input type=image>`
+/// (`<img>` has its own arm), so only that case reads them, with CSS taking precedence.
+fn control_size(
+    el: &crate::dom::Element,
+    style: &BoxStyle,
+    tag: &str,
+    intrinsic_w: i64,
+    intrinsic_h: i64,
+) -> (i64, i64) {
+    let (pt, pr, pb, pl) = style.padding.resolve(ua_padding(tag));
+    let bd = style.border.unwrap_or(0);
+    control_size_with(
+        el,
+        style,
+        tag,
+        (pl + pr + 2 * bd, pt + pb + 2 * bd),
+        intrinsic_w,
+        intrinsic_h,
+    )
+}
+
+/// [`control_size`] with the padding + border extras supplied by the caller (rich mode has
+/// per-side borders).
+fn control_size_with(
+    el: &crate::dom::Element,
+    style: &BoxStyle,
+    tag: &str,
+    extras: (i64, i64),
+    intrinsic_w: i64,
+    intrinsic_h: i64,
+) -> (i64, i64) {
+    let (extra_w, extra_h) = extras;
+    let attr = |name: &str| -> Option<i64> {
+        if tag == "input"
+            && el
+                .attr("type")
+                .is_some_and(|t| t.eq_ignore_ascii_case("image"))
+        {
+            el.attr(name)
+                .and_then(|v| v.trim().parse::<i64>().ok())
+                .filter(|v| *v > 0)
+        } else {
+            None
+        }
+    };
+    let decl_w = style.width.or_else(|| attr("width"));
+    let decl_h = style.height.or_else(|| attr("height"));
+    let axis =
+        |declared: Option<i64>, min: Option<i64>, max: Option<i64>, extra: i64, intrinsic: i64| {
+            if declared.is_none() && min.is_none() && max.is_none() {
+                return intrinsic;
+            }
+            apply_axis(
+                declared,
+                min,
+                max,
+                extra,
+                style.border_box,
+                (intrinsic - extra).max(0),
+            ) + extra
+        };
+    (
+        axis(
+            decl_w,
+            style.min_width,
+            style.max_width,
+            extra_w,
+            intrinsic_w,
+        ),
+        axis(
+            decl_h,
+            style.min_height,
+            style.max_height,
+            extra_h,
+            intrinsic_h,
+        ),
+    )
+}
+
+/// Resolve one box axis (width or height) to a content-box size. `declared`/`min`/`max` are the
+/// CSS values as written; with `box-sizing: border-box` they include `extra` (padding + border
+/// on that axis) and are converted to content-box first. `natural` is what the axis is when
+/// nothing is declared (fill for a block, intrinsic size for a replaced control). Per CSS 2.1
+/// §10.4 `min` wins over `max`.
+fn apply_axis(
+    declared: Option<i64>,
+    min: Option<i64>,
+    max: Option<i64>,
+    extra: i64,
+    border_box: bool,
+    natural: i64,
+) -> i64 {
+    let conv = |v: i64| {
+        if border_box {
+            (v - extra).max(0)
+        } else {
+            v.max(0)
+        }
+    };
+    let mut v = declared.map(conv).unwrap_or(natural);
+    if let Some(m) = max {
+        v = v.min(conv(m));
+    }
+    if let Some(m) = min {
+        v = v.max(conv(m));
+    }
+    v
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §3. LAYOUT CONTEXT
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// A fully resolved element style (cascade + inline + UA + animation end state).
+#[derive(Debug)]
+struct Resolved {
+    style: BoxStyle,
+    rich: RichStyle,
+    /// This element's inherited text properties (what its children inherit).
+    own: Inh,
+    display: Display,
+}
+
+/// Where absolutely positioned descendants get laid out once their containing block's size is
+/// known.
+struct Frame {
+    deferred: Vec<Deferred>,
+    /// `false` for placeholder frames (non-positioned elements never push one).
+    positioned: bool,
+    /// Containing block `(x, y, w, h)`; only the root frame has it up front.
+    rect: (i64, i64, i64, i64),
+}
+
+struct Deferred {
+    idx: usize,
+    static_x: i64,
+    static_y: i64,
+    inh: Inh,
+}
+
+type ZItem = (i32, usize, Vec<PaintOp>);
+
+struct Cx<'a> {
+    doc: &'a Document,
+    sheet: crate::css::Stylesheet,
+    viewport: (i64, i64),
+    rich: Option<&'a RichEnv<'a>>,
+    ops: Vec<PaintOp>,
+    geo: HashMap<usize, ElementRect>,
+    cache: HashMap<(usize, i64), Rc<Resolved>>,
+    keyframes: HashMap<String, (Vec<(String, String)>, Vec<(String, String)>)>,
+    frames: Vec<Frame>,
+    z_stack: Vec<Vec<ZItem>>,
+    z_seq: usize,
+    lists: Vec<ListState>,
+    /// The width `%` lengths of inline children resolve against.
+    inline_w: i64,
+    /// The element whose solid background was propagated to the canvas.
+    propagate_el: Option<usize>,
+    /// Widest line placed since the counter was last reset (shrink-to-fit measurement).
+    max_line: i64,
+    /// Baseline of the most recently placed line (absolute y), for inline-block baselines.
+    last_baseline: Option<i64>,
+    /// Suppress the boundary space before the next atom (it follows `<sub>`/`<sup>`).
+    glue: bool,
+    /// Per-block accumulators of the right/bottom extent of descendant boxes (scrollable
+    /// overflow), clamped by `overflow` clips as blocks finish.
+    ext_stack: Vec<(i64, i64)>,
+}
+
+struct ListState {
+    ordered: bool,
+    next: i64,
+    reversed: bool,
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §4. INLINE FORMATTING CONTEXT — word-wrap + inline-level flow.
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone)]
+struct Word {
+    s: String,
+    ink: Ink,
+    /// Legacy bitmap scale (unused in rich mode).
+    scale: i64,
+    /// The innermost enclosing `Display::Inline` element's index, if this word sits inside one
+    /// (`<a>`/`<span>`/...) — `None` for a block element's own direct text. Consumed by
+    /// `layout_inline` to build [`ElementRect`]s for inline elements; see that struct's doc
+    /// comment for exactly which inline elements do/don't end up with a rect.
+    owner: Option<usize>,
+    /// Rich-mode measurements; `None` in legacy mode.
+    rt: Option<RunInfo>,
+}
+
 #[derive(Debug, Clone)]
 enum InlineAtom {
-    /// `owner`: the innermost enclosing `Display::Inline` element's index, if this word sits
-    /// inside one (`<a>`/`<span>`/...) — `None` for a block element's own direct text. Consumed
-    /// by `layout_inline` to build [`ElementRect`]s for inline elements; see that struct's doc
-    /// comment for exactly which inline elements do/don't end up with a rect.
-    Word(String, Ink, i64, Option<usize>),
-    Space(i64),
-    Break,
+    Word(Word),
+    Space {
+        scale: i64,
+        rt: Option<RunInfo>,
+        ink: Ink,
+    },
+    /// A forced line break; the payload is the rich-mode height of a blank line it ends.
+    Break(i64),
     Replaced(ReplacedBox),
+    /// An `inline-block` laid out as one atom (ops relative to its margin-box origin).
+    Box(Box<BoxAtom>),
+}
+
+/// A pre-laid-out `inline-block`: margin-box size, baseline offset, paint ops and geometry
+/// relative to its top-left.
+#[derive(Debug, Clone)]
+struct BoxAtom {
+    w: i64,
+    h: i64,
+    base_off: i64,
+    ops: Vec<PaintOp>,
+    rects: Vec<ElementRect>,
 }
 
 #[derive(Debug, Clone)]
@@ -705,6 +614,8 @@ struct ReplacedBox {
     /// laid out at all); `None` only for the zero-size placeholder built when `doc.elements.get`
     /// already failed upstream. Recorded into the geometry map by `layout_inline`.
     el_idx: Option<usize>,
+    /// Rich mode: how this box paints and where its baseline sits.
+    rich: Option<controls::RichReplaced>,
 }
 
 #[derive(Debug, Clone)]
@@ -739,441 +650,38 @@ impl ReplacedStyle {
     }
 }
 
-fn atom_size(a: &InlineAtom) -> (i64, i64) {
-    match a {
-        InlineAtom::Word(s, _, scale, _) => (text_width(s, *scale), GLYPH_HEIGHT_UNITS * scale),
-        InlineAtom::Space(scale) => (glyph_advance(*scale), GLYPH_HEIGHT_UNITS * scale),
-        InlineAtom::Break => (0, 0),
-        InlineAtom::Replaced(r) => (r.w, r.h),
-    }
-}
-
-/// A tag boundary (element-to-element, text-to-element, element-to-text)
-/// implies a word break in ordinary prose. See the module doc comment for why
-/// this is needed (the DOM builder trims text nodes, discarding genuine
-/// inter-tag whitespace) and its known trade-off.
-fn ensure_boundary_space(atoms: &mut Vec<InlineAtom>) {
-    if let Some(last) = atoms.last() {
-        if !matches!(last, InlineAtom::Space(_) | InlineAtom::Break) {
-            let scale = match last {
-                InlineAtom::Word(_, _, s, _) => *s,
-                _ => 2,
-            };
-            atoms.push(InlineAtom::Space(scale));
-        }
-    }
-}
-
-/// `owner`: see [`InlineAtom::Word`] — the innermost enclosing inline element's index, or `None`
-/// for a block element's own direct text.
-fn push_text(text: &str, ink: Ink, scale: i64, owner: Option<usize>, atoms: &mut Vec<InlineAtom>) {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    if words.is_empty() {
-        return;
-    }
-    ensure_boundary_space(atoms);
-    for (i, w) in words.iter().enumerate() {
-        if i > 0 {
-            atoms.push(InlineAtom::Space(scale));
-        }
-        atoms.push(InlineAtom::Word((*w).to_string(), ink, scale, owner));
-    }
-}
-
-/// Nested inline content of `children`, flattened into atoms, word-wrap
-/// ready. Recurses through inline elements (span/a/b/...), treats `<br>` as a
-/// forced break, and drops anything under a `Display::None` subtree. A
-/// block-level tag nested *inside* inline content (invalid HTML, e.g. a
-/// stray `<div>` inside a `<span>`) is folded in as inline content too,
-/// rather than dropped or crashed on.
-/// `owner`: see [`InlineAtom::Word`]/[`ElementRect`] — the innermost enclosing inline element's
-/// index seen so far in this recursion (updated to `Some(idx)` on every descent into a nested
-/// inline element, so the *innermost* one wins — the documented "known gap" on doubly-nested
-/// inline markup).
-fn collect_inline(
-    doc: &Document,
-    sheet: &crate::css::Stylesheet,
-    children: &[ChildRef],
+/// Text properties for the run being collected: the legacy `(ink, scale)` pair, and (rich
+/// mode) the inherited properties.
+#[derive(Clone)]
+struct TextCtx {
+    inh: Inh,
     ink: Ink,
     scale: i64,
-    owner: Option<usize>,
-    atoms: &mut Vec<InlineAtom>,
-) {
-    for cref in children {
-        match *cref {
-            ChildRef::Text(idx) => {
-                if let Some(node) = doc.nodes.get(idx) {
-                    push_text(&node.node_value, ink, scale, owner, atoms);
-                }
-            }
-            ChildRef::Element(idx) => {
-                let Some(el) = doc.elements.get(idx) else {
-                    continue;
-                };
-                let tag = el.tag_name.to_ascii_lowercase();
-                match display_for(&tag) {
-                    Display::None => {}
-                    Display::Replaced => {
-                        ensure_boundary_space(atoms);
-                        atoms.push(replaced_atom(doc, sheet, idx, &tag, scale));
-                    }
-                    Display::Block | Display::Inline => {
-                        if tag == "br" {
-                            atoms.push(InlineAtom::Break);
-                            continue;
-                        }
-                        let child_ink = if tag == "a" { Ink::Link } else { ink };
-                        ensure_boundary_space(atoms);
-                        collect_inline(
-                            doc,
-                            sheet,
-                            &el.node.children,
-                            child_ink,
-                            scale,
-                            Some(idx),
-                            atoms,
-                        );
-                    }
-                }
-            }
-        }
-    }
 }
 
-fn replaced_atom(
-    doc: &Document,
-    sheet: &crate::css::Stylesheet,
-    el_idx: usize,
-    tag: &str,
-    scale: i64,
-) -> InlineAtom {
-    let Some(el) = doc.elements.get(el_idx) else {
-        return InlineAtom::Replaced(ReplacedBox {
-            w: 0,
-            h: 0,
-            kind: ReplacedKind::Image,
-            style: ReplacedStyle::default(),
-            el_idx: None,
-        });
-    };
-    let box_h = GLYPH_HEIGHT_UNITS * scale + LINE_GAP;
-    // Resolved once (cascade + this element's own inline style — see `resolve_style`), reused
-    // for both geometry (img's width/height) and paint (background/border-color/color/
-    // border-radius on any replaced kind) — see `ReplacedStyle`'s doc comment. This is the same
-    // one-off carve-out `img` already had for its own `style` attribute, extended to the full
-    // cascade so a `<style>button{background:...}</style>` rule reaches a `<button>` too.
-    let own_style = resolve_style(doc, el_idx, sheet);
-    let rstyle = ReplacedStyle::from_box_style(&own_style);
-    match tag {
-        "input" | "select" | "textarea" => {
-            let value = el.attr("value").unwrap_or("").to_string();
-            let (w, h) = control_size(el, &own_style, tag, 140, box_h);
-            InlineAtom::Replaced(ReplacedBox {
-                w,
-                h,
-                kind: ReplacedKind::Input { value },
-                style: rstyle,
-                el_idx: Some(el_idx),
-            })
-        }
-        "button" => {
-            let text = own_text(doc, el_idx);
-            let (w, h) = control_size(el, &own_style, tag, text_width(&text, scale) + 8, box_h);
-            InlineAtom::Replaced(ReplacedBox {
-                w,
-                h,
-                kind: ReplacedKind::Button { text, scale },
-                style: rstyle,
-                el_idx: Some(el_idx),
-            })
-        }
-        "img" => {
-            let w = own_style
-                .width
-                .or_else(|| el.attr("width").and_then(|v| v.parse().ok()));
-            let h = own_style
-                .height
-                .or_else(|| el.attr("height").and_then(|v| v.parse().ok()));
-            match (w, h) {
-                (Some(w), Some(h)) if w > 0 && h > 0 => InlineAtom::Replaced(ReplacedBox {
-                    w,
-                    h,
-                    kind: ReplacedKind::Image,
-                    style: rstyle,
-                    el_idx: Some(el_idx),
-                }),
-                // No declared size — an honest zero-box rather than an invented one. Still
-                // carries `el_idx` (the element existed): a zero-size `ElementRect` is a real,
-                // meaningful geometry answer ("this image has no target-size hit area at all"),
-                // distinct from the element never appearing in the geometry map.
-                _ => InlineAtom::Replaced(ReplacedBox {
-                    w: 0,
-                    h: 0,
-                    kind: ReplacedKind::Image,
-                    style: ReplacedStyle::default(),
-                    el_idx: Some(el_idx),
-                }),
-            }
-        }
-        _ => InlineAtom::Replaced(ReplacedBox {
-            w: 0,
-            h: 0,
-            kind: ReplacedKind::Image,
-            style: ReplacedStyle::default(),
-            el_idx: Some(el_idx),
-        }),
-    }
-}
-
-/// Border-box size of a form control (`button`/`input`/`select`/`textarea`). `intrinsic_*` is the
-/// size the control has when nothing is declared; each axis keeps it exactly unless
-/// `width`/`min-width`/`max-width` (resp. height) is declared, in which case the declared value
-/// is resolved like a block's (`apply_axis`: `box-sizing` aware, padding + border added around a
-/// content-box value). HTML defines `width`/`height` attributes only for `<input type=image>`
-/// (`<img>` has its own arm), so only that case reads them, with CSS taking precedence.
-fn control_size(
-    el: &crate::dom::Element,
-    style: &BoxStyle,
-    tag: &str,
-    intrinsic_w: i64,
-    intrinsic_h: i64,
-) -> (i64, i64) {
-    let (pt, pr, pb, pl) = style.padding.resolve(ua_padding(tag));
-    let bd = style.border.unwrap_or(0);
-    let (extra_w, extra_h) = (pl + pr + 2 * bd, pt + pb + 2 * bd);
-    let attr = |name: &str| -> Option<i64> {
-        if tag == "input"
-            && el
-                .attr("type")
-                .is_some_and(|t| t.eq_ignore_ascii_case("image"))
-        {
-            el.attr(name)
-                .and_then(|v| v.trim().parse::<i64>().ok())
-                .filter(|v| *v > 0)
-        } else {
-            None
-        }
-    };
-    let decl_w = style.width.or_else(|| attr("width"));
-    let decl_h = style.height.or_else(|| attr("height"));
-    let axis =
-        |declared: Option<i64>, min: Option<i64>, max: Option<i64>, extra: i64, intrinsic: i64| {
-            if declared.is_none() && min.is_none() && max.is_none() {
-                return intrinsic;
-            }
-            // An attribute value is a content-box length even under `box-sizing: border-box`.
-            apply_axis(
-                declared,
-                min,
-                max,
-                extra,
-                style.border_box,
-                (intrinsic - extra).max(0),
-            ) + extra
-        };
-    (
-        axis(
-            decl_w,
-            style.min_width,
-            style.max_width,
-            extra_w,
-            intrinsic_w,
-        ),
-        axis(
-            decl_h,
-            style.min_height,
-            style.max_height,
-            extra_h,
-            intrinsic_h,
-        ),
-    )
-}
-
-/// Direct text children only (not recursive) — used for `<button>` labels,
-/// which show their own text without walking into nested markup the way
-/// `collect_inline` does for real inline flow.
-fn own_text(doc: &Document, el_idx: usize) -> String {
-    let mut out = String::new();
-    if let Some(el) = doc.elements.get(el_idx) {
-        for child in &el.node.children {
-            if let ChildRef::Text(idx) = child {
-                if let Some(node) = doc.nodes.get(*idx) {
-                    out.push_str(&node.node_value);
-                    out.push(' ');
-                }
-            }
+impl TextCtx {
+    fn space_atom(&self, cx: &Cx) -> InlineAtom {
+        match cx.rich {
+            Some(env) => InlineAtom::Space {
+                scale: 0,
+                rt: Some(measure_run(env, &self.inh, " ")),
+                ink: self.inh.ink(),
+            },
+            None => InlineAtom::Space {
+                scale: self.scale,
+                rt: None,
+                ink: self.ink,
+            },
         }
     }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 
-/// Greedy line-breaking over `atoms` within `content_w`, emitting `PaintOp`s
-/// starting at `(x, y)`. Returns the total height consumed.
-/// `geo`: accumulates [`ElementRect`]s for inline elements (via `Word`'s/`Replaced`'s owner) as a
-/// side effect of placement — this is the only place word/replaced-box positions are actually
-/// known, so it's also the only place their rects can be recorded.
-#[allow(clippy::too_many_arguments)]
-fn layout_inline(
-    atoms: &[InlineAtom],
-    x: i64,
-    y: i64,
-    content_w: i64,
-    ops: &mut Vec<PaintOp>,
-    geo: &mut HashMap<usize, ElementRect>,
-) -> i64 {
-    let mut lines: Vec<Vec<&InlineAtom>> = vec![Vec::new()];
-    let mut line_w = 0i64;
-    for atom in atoms {
-        if let InlineAtom::Break = atom {
-            lines.push(Vec::new());
-            line_w = 0;
-            continue;
-        }
-        let (aw, _) = atom_size(atom);
-        let is_space = matches!(atom, InlineAtom::Space(_));
-        let cur_empty = lines.last().unwrap().is_empty();
-        if cur_empty && is_space {
-            continue; // no leading space on a fresh line
-        }
-        if line_w + aw > content_w.max(1) && !cur_empty {
-            lines.push(Vec::new());
-            line_w = 0;
-            if is_space {
-                continue; // no leading space on the new line either
+    fn break_atom(&self, cx: &Cx) -> InlineAtom {
+        match cx.rich {
+            Some(env) => {
+                let rt = measure_run(env, &self.inh, " ");
+                InlineAtom::Break(rt.asc + rt.desc)
             }
-        }
-        lines.last_mut().unwrap().push(atom);
-        line_w += aw;
-    }
-
-    let mut cy = y;
-    let mut total = 0i64;
-    for line in &lines {
-        let mut line: Vec<&InlineAtom> = line.clone();
-        while matches!(line.last(), Some(InlineAtom::Space(_))) {
-            line.pop();
-        }
-        if line.is_empty() {
-            continue;
-        }
-        let line_h = line
-            .iter()
-            .map(|a| atom_size(a).1)
-            .max()
-            .unwrap_or(GLYPH_HEIGHT_UNITS * 2);
-        let mut cx = x;
-        for atom in &line {
-            match atom {
-                InlineAtom::Word(s, ink, scale, owner) => {
-                    let w = text_width(s, *scale);
-                    ops.push(PaintOp::Text {
-                        x: cx,
-                        y: cy,
-                        s: s.clone(),
-                        scale: *scale,
-                        ink: *ink,
-                    });
-                    if let Some(owner_idx) = owner {
-                        merge_rect(geo, *owner_idx, cx, cy, w, line_h);
-                    }
-                    cx += w;
-                }
-                InlineAtom::Space(scale) => cx += glyph_advance(*scale),
-                InlineAtom::Replaced(r) => {
-                    push_replaced_ops(r, cx, cy, ops);
-                    if let Some(el_idx) = r.el_idx {
-                        merge_rect(geo, el_idx, cx, cy, r.w, r.h);
-                    }
-                    cx += r.w;
-                }
-                InlineAtom::Break => {}
-            }
-        }
-        let h = line_h + LINE_GAP;
-        cy += h;
-        total += h;
-    }
-    total
-}
-
-fn push_replaced_ops(r: &ReplacedBox, x: i64, y: i64, ops: &mut Vec<PaintOp>) {
-    let bg = |default: Ink| r.style.bg.map(Ink::Custom).unwrap_or(default);
-    let border = |default: Ink| r.style.border_color.map(Ink::Custom).unwrap_or(default);
-    let text = |default: Ink| r.style.text_color.map(Ink::Custom).unwrap_or(default);
-    let radius = r.style.radius;
-    match &r.kind {
-        ReplacedKind::Input { value } => {
-            ops.push(PaintOp::FillRect {
-                x,
-                y,
-                w: r.w,
-                h: r.h,
-                ink: bg(Ink::Paper),
-                radius,
-            });
-            ops.push(PaintOp::StrokeRect {
-                x,
-                y,
-                w: r.w,
-                h: r.h,
-                ink: border(Ink::ControlBorder),
-                radius,
-            });
-            ops.push(PaintOp::Text {
-                x: x + 4,
-                y: y + 3,
-                s: value.clone(),
-                scale: 2,
-                ink: text(Ink::Text),
-            });
-        }
-        ReplacedKind::Button { text: label, scale } => {
-            ops.push(PaintOp::FillRect {
-                x,
-                y,
-                w: r.w,
-                h: r.h,
-                ink: bg(Ink::ControlFill),
-                radius,
-            });
-            ops.push(PaintOp::StrokeRect {
-                x,
-                y,
-                w: r.w,
-                h: r.h,
-                ink: border(Ink::ControlBorder),
-                radius,
-            });
-            // Centered in the border box; for the intrinsic size (`text_width + 8` x
-            // `7 * scale + 6`) this is exactly the historical (+4, +3) offset.
-            let tw = text_width(label, *scale);
-            ops.push(PaintOp::Text {
-                x: x + ((r.w - tw) / 2).max(0),
-                y: y + ((r.h - GLYPH_HEIGHT_UNITS * scale) / 2).max(0),
-                s: label.clone(),
-                scale: *scale,
-                ink: text(Ink::Text),
-            });
-        }
-        ReplacedKind::Image => {
-            if r.w > 0 && r.h > 0 {
-                ops.push(PaintOp::FillRect {
-                    x,
-                    y,
-                    w: r.w,
-                    h: r.h,
-                    ink: bg(Ink::ControlFill),
-                    radius,
-                });
-                ops.push(PaintOp::StrokeRect {
-                    x,
-                    y,
-                    w: r.w,
-                    h: r.h,
-                    ink: border(Ink::ControlBorder),
-                    radius,
-                });
-            }
+            None => InlineAtom::Break(0),
         }
     }
 }
@@ -1183,72 +691,110 @@ fn push_replaced_ops(r: &ReplacedBox, x: i64, y: i64, ops: &mut Vec<PaintOp>) {
 // margin/padding/border, vertical stacking, with inline runs laid out inline.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Lay out the whole page starting at the document's root element, within a
-/// `viewport_w`-wide canvas. Returns paint ops in document order. `viewport_h`
-/// isn't needed for layout itself — the painter clips anything outside the
-/// canvas — but is accepted for symmetry with the caller's clip rect.
-///
-/// The CSS cascade (every `<style>` block in `doc`, see `css::collect_stylesheet`) is parsed
-/// exactly once here and threaded down through the whole recursive layout, rather than
-/// re-parsed per element.
-pub fn layout_page(doc: &Document, viewport_w: i64, viewport_h: i64) -> Vec<PaintOp> {
-    layout_page_with_geometry(doc, viewport_w, viewport_h).0
+/// `Ink::Text` with a `color` override applied — `Link`/`Paper`/etc. pass through untouched. See
+/// the module doc comment: `color` colors an element's own text the same way `font-size` scales
+/// it, so this mirrors `effective_font_scale`'s "override only where the plain-text default would
+/// otherwise apply" shape.
+fn effective_ink(base: Ink, text_color: Option<Color>) -> Ink {
+    match (base, text_color) {
+        (Ink::Text, Some(c)) => Ink::Custom(c),
+        _ => base,
+    }
 }
 
-/// Same box-model pass as [`layout_page`], additionally returning every element's rendered
-/// bounding rectangle (see [`ElementRect`] for exactly which elements get one and why). This is
-/// the geometry source for a11y checks that need real rendered position/size — target size,
-/// focus-obscured overlap, reflow — rather than just static markup. Runs the identical layout
-/// algorithm as `layout_page` (same cascade parse, same recursive walk); the two differ only in
-/// whether the caller wants the geometry side-channel, so `layout_page` is a thin wrapper over
-/// this that discards it.
-pub fn layout_page_with_geometry(
-    doc: &Document,
-    viewport_w: i64,
-    _viewport_h: i64,
-) -> (Vec<PaintOp>, Vec<ElementRect>) {
-    let mut ops = Vec::new();
-    let mut geo = HashMap::new();
-    let sheet = crate::css::collect_stylesheet(doc);
-    if let Some(root) = doc.document_element {
-        layout_block(doc, &sheet, root, 0, 0, viewport_w, &mut ops, &mut geo);
+/// Resolve `src` against `base` (an absolute URL). `data:` URLs and absolute URLs pass
+/// through; no dot-segment edge cases beyond `./` and `../`.
+pub fn resolve_url(base: &str, src: &str) -> String {
+    let src = src.trim();
+    let lower = src.to_ascii_lowercase();
+    if lower.starts_with("data:") || lower.starts_with("blob:") || lower.contains("://") {
+        return src.to_string();
     }
-    let mut rects: Vec<ElementRect> = geo.into_values().collect();
-    rects.sort_by_key(|r| r.el_idx);
-    (ops, rects)
+    let scheme_end = base.find("://").map(|i| i + 3);
+    let origin_end = scheme_end.map(|s| base[s..].find('/').map_or(base.len(), |i| s + i));
+    if let Some(rest) = src.strip_prefix("//") {
+        let scheme = base.split("://").next().unwrap_or("https");
+        return format!("{scheme}://{rest}");
+    }
+    let (Some(_), Some(oe)) = (scheme_end, origin_end) else {
+        return src.to_string();
+    };
+    let origin = &base[..oe];
+    if src.starts_with('/') {
+        return format!("{origin}{src}");
+    }
+    let path_part = &base[oe..];
+    let path_part = path_part.split(['?', '#']).next().unwrap_or("");
+    let dir = match path_part.rfind('/') {
+        Some(i) => &path_part[..=i],
+        None => "/",
+    };
+    let mut segs: Vec<&str> = dir.split('/').filter(|s| !s.is_empty()).collect();
+    let (target, tail) = match src.find(['?', '#']) {
+        Some(i) => (&src[..i], &src[i..]),
+        None => (src, ""),
+    };
+    for s in target.split('/') {
+        match s {
+            "." | "" => {}
+            ".." => {
+                segs.pop();
+            }
+            s => segs.push(s),
+        }
+    }
+    let trailing = if target.ends_with('/') { "/" } else { "" };
+    format!("{origin}/{}{trailing}{tail}", segs.join("/"))
 }
 
 /// Lay out one block-level element at `(x, y)` with `avail_w` available for
 /// its margin box. Returns the total margin-box height so the caller can
 /// stack the next sibling under it.
-#[allow(clippy::too_many_arguments)]
-fn layout_block(
-    doc: &Document,
-    sheet: &crate::css::Stylesheet,
-    el_idx: usize,
-    x: i64,
-    y: i64,
-    avail_w: i64,
-    ops: &mut Vec<PaintOp>,
-    geo: &mut HashMap<usize, ElementRect>,
-) -> i64 {
+fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &Inh) -> i64 {
+    let doc = cx.doc;
     let Some(el) = doc.elements.get(el_idx) else {
         return 0;
     };
     let tag = el.tag_name.to_ascii_lowercase();
-    if display_for(&tag) == Display::None {
+    let rich_on = cx.rich.is_some();
+    if !rich_on && display_for(&tag) == Display::None {
         return 0;
     }
-    let style = resolve_style(doc, el_idx, sheet);
-    let (pt, pr, pb, pl) = style.padding.resolve(ua_padding(&tag));
-    let border = style.border.unwrap_or(0);
-    let (mt, mut mr, mb, mut ml) = style.margin.resolve(ua_margin(&tag));
+    let rs = cx.resolve(el_idx, avail_w, inh);
+    if rich_on && rs.display == Display::None {
+        return 0;
+    }
+    let style = rs.style;
+    let rstyle = &rs.rich;
+    let is_root = doc.document_element == Some(el_idx);
+
+    let (pt, pr, pb, pl);
+    let (bt, br, bb, bl);
+    let (mt, mut mr, mb, mut ml);
+    let borders: [(i64, BorderStyle, Ink); 4];
+    if rich_on {
+        let p = style.padding.resolve((0, 0, 0, 0));
+        (pt, pr, pb, pl) = p;
+        borders = rstyle.resolved_borders(rs.own.ink());
+        (bt, br, bb, bl) = (borders[0].0, borders[1].0, borders[2].0, borders[3].0);
+        let m = style.margin.resolve((0, 0, 0, 0));
+        (mt, mr, mb, ml) = m;
+    } else {
+        let p = style.padding.resolve(ua_padding(&tag));
+        (pt, pr, pb, pl) = p;
+        let border = style.border.unwrap_or(0);
+        (bt, br, bb, bl) = (border, border, border, border);
+        borders = [(border, BorderStyle::Solid, Ink::ControlBorder); 4];
+        let m = style.margin.resolve(ua_margin(&tag));
+        (mt, mr, mb, ml) = m;
+    }
+    let extra_w = pl + pr + bl + br;
+    let extra_h = pt + pb + bt + bb;
 
     // `margin: auto` horizontal centering (see module doc comment): only meaningful with an
     // explicit `width`, since padding/border are now known and needed to work out how much
     // horizontal space is actually left over in the containing block (`avail_w`) once the box's
     // own width/border/padding are accounted for.
-    let extra_w = pl + pr + 2 * border;
     if style.width.is_some() && (style.margin_left_auto || style.margin_right_auto) {
         let cw = apply_axis(
             style.width,
@@ -1271,8 +817,8 @@ fn layout_block(
         }
     }
 
-    let content_x = x + ml + border + pl;
-    let content_y = y + mt + border + pt;
+    let content_x = x + ml + bl + pl;
+    let content_y = y + mt + bt + pt;
     let content_w = apply_axis(
         style.width,
         style.min_width,
@@ -1282,36 +828,136 @@ fn layout_block(
         (avail_w - ml - mr - extra_w).max(0),
     );
 
-    let ops_start = ops.len();
-
-    let content_h = if tag == "hr" {
-        ops.push(PaintOp::FillRect {
-            x: content_x,
-            y: content_y,
-            w: content_w.max(1),
-            h: 1,
-            ink: Ink::ControlBorder,
-            radius: 0,
+    // Rich-only structure: stacking context, containing-block frame, lists, clip, opacity.
+    let position = rstyle.position;
+    let positioned = rich_on && position != Position::Static;
+    let ctx_z = positioned && rstyle.z_index.is_some();
+    let opacity = rstyle
+        .opacity
+        .filter(|o| rich_on && *o < 1.0)
+        .map(|o| (o * 255.0 + 0.5) as u8);
+    let establishes = rich_on && !is_root && (ctx_z || opacity.is_some());
+    let clips = rich_on
+        && (rstyle.overflow_x != Overflow::Visible || rstyle.overflow_y != Overflow::Visible);
+    let sb_w = cx.rich.map_or(0, |e| e.scrollbar_w);
+    let ops_start = cx.ops.len();
+    cx.ext_stack.push((0, 0));
+    if establishes {
+        cx.z_stack.push(Vec::new());
+    }
+    if positioned {
+        cx.frames.push(Frame {
+            deferred: Vec::new(),
+            positioned: true,
+            rect: (0, 0, 0, 0),
         });
-        1
-    } else {
-        layout_children(
-            doc,
-            sheet,
-            el_idx,
-            content_x,
-            content_y,
-            content_w,
-            style.font_size_px,
-            style.text_color,
-            ops,
-            geo,
+    }
+    let is_list = rich_on && (tag == "ul" || tag == "ol" || tag == "menu" || tag == "dir");
+    if is_list {
+        let start = el
+            .attr("start")
+            .and_then(|v| v.trim().parse::<i64>().ok())
+            .unwrap_or(1);
+        let reversed = el.attr("reversed").is_some();
+        let count = if reversed && el.attr("start").is_none() {
+            el.node
+                .children
+                .iter()
+                .filter(|c| {
+                    matches!(c, ChildRef::Element(i)
+                        if doc.elements.get(*i).is_some_and(|e| e.tag_name.eq_ignore_ascii_case("li")))
+                })
+                .count() as i64
+        } else {
+            start
+        };
+        cx.lists.push(ListState {
+            ordered: tag == "ol",
+            next: count,
+            reversed,
+        });
+    }
+    // List marker (computed before children so counters follow document order).
+    let mut marker_ops: Vec<PaintOp> = Vec::new();
+    if rich_on && tag == "li" {
+        let value = el.attr("value").and_then(|v| v.trim().parse::<i64>().ok());
+        let n = match cx.lists.last_mut() {
+            Some(ls) => {
+                let v = value.unwrap_or(ls.next);
+                ls.next = v + if ls.reversed { -1 } else { 1 };
+                Some((ls.ordered, v))
+            }
+            None => None,
+        };
+        marker_ops = list_marker_ops(cx, &rs, content_x, content_y, n);
+    }
+
+    // Children, with an `overflow: auto` retry when a scrollbar turns out to be needed.
+    let mut scroll_bar =
+        rich_on && sb_w > 0 && (rstyle.overflow_y == Overflow::Scroll) && style.height.is_some();
+    let declared_h = |nat: i64| {
+        apply_axis(
+            style.height,
+            style.min_height,
+            style.max_height,
+            extra_h,
+            style.border_box,
+            nat,
         )
     };
+    let auto_sb = rich_on
+        && sb_w > 0
+        && rstyle.overflow_y == Overflow::Auto
+        && (style.height.is_some() || style.max_height.is_some());
+    let geo_snapshot = auto_sb.then(|| cx.geo.clone());
+    let child_w = |sb: bool| {
+        if sb {
+            (content_w - sb_w).max(0)
+        } else {
+            content_w
+        }
+    };
+    let layout_kids = |cx: &mut Cx, sb: bool| -> i64 {
+        if tag == "hr" && !rich_on {
+            cx.ops.push(PaintOp::FillRect {
+                x: content_x,
+                y: content_y,
+                w: content_w.max(1),
+                h: 1,
+                ink: Ink::ControlBorder,
+                radius: 0,
+            });
+            1
+        } else {
+            layout_children(
+                cx,
+                el_idx,
+                content_x,
+                content_y,
+                child_w(sb),
+                &rs.own,
+                style.font_size_px.filter(|_| !rich_on),
+                style.text_color.filter(|_| !rich_on),
+            )
+        }
+    };
+    let mut content_h = layout_kids(cx, scroll_bar);
+    if auto_sb && !scroll_bar && content_h > declared_h(content_h) {
+        // Overflowing `overflow: auto` box: reserve the scrollbar and lay the content out again.
+        cx.ops.truncate(ops_start);
+        if let Some(g) = geo_snapshot {
+            cx.geo = g;
+        }
+        scroll_bar = true;
+        content_h = layout_kids(cx, true);
+    }
+    let natural_h = content_h;
     // `height` keeps its historical "at least this tall" meaning for block boxes; `min-height`
-    // raises and `max-height` caps the result (CSS 2.1 §10.7: min wins over max).
-    let content_h = {
-        let extra_h = pt + pb + 2 * border;
+    // raises and `max-height` caps the result (CSS 2.1 §10.7: min wins over max). A clipping
+    // box (`overflow` not visible) takes a declared height exactly.
+    let content_h = if clips && (style.height.is_some() || style.max_height.is_some()) {
+        declared_h(natural_h)
+    } else {
         let conv = |v: i64| {
             if style.border_box {
                 (v - extra_h).max(0)
@@ -1335,45 +981,151 @@ fn layout_block(
     // Border-box dimensions — the area a background paints under (border included) and a border
     // strokes around. Computed once regardless of whether a border is actually drawn, since a
     // background can exist with `border: 0`.
-    let bw = content_w + pl + pr + 2 * border;
-    let bh = content_h + pt + pb + 2 * border;
+    let bw = content_w + extra_w;
+    let bh = content_h + extra_h;
+    let (box_x, box_y) = (x + ml, y + mt);
 
-    // Background paints BEHIND this element's own children, so it must land before `ops_start`
-    // in paint order (`Canvas` paints ops sequentially, later ops on top) — inserted here rather
-    // than appended, since `content_h`/`bh` (needed for an auto-height box) are only known now,
-    // after `layout_children` already appended its ops from `ops_start` onward.
-    if let Some(bg) = style.background {
-        ops.insert(
-            ops_start,
-            PaintOp::FillRect {
-                x: x + ml,
-                y: y + mt,
+    // Absolutely positioned descendants, now that this box's size is known.
+    if positioned {
+        if let Some(mut f) = cx.frames.pop() {
+            f.rect = (box_x + bl, box_y + bt, bw - bl - br, bh - bt - bb);
+            cx.layout_deferred(f, &rs.own);
+        }
+    }
+
+    // Everything painted so far (from `ops_start`) is this element's children.
+    let mut pre: Vec<PaintOp> = Vec::new();
+    let mut border_ops: Vec<PaintOp> = Vec::new();
+    if rich_on {
+        let visible = !rs.own.hidden;
+        if visible {
+            let radius = box_radius(&style, rstyle, bw, bh);
+            pre = box_background_ops(
+                cx,
+                &rs,
+                el_idx,
+                (box_x, box_y, bw, bh),
+                radius,
+                (pl, pt, pr, pb),
+                (bl, bt, br, bb),
+            );
+            if borders.iter().any(|b| b.0 > 0) {
+                border_ops.push(PaintOp::Border {
+                    x: box_x,
+                    y: box_y,
+                    w: bw,
+                    h: bh,
+                    radius,
+                    widths: [borders[0].0, borders[1].0, borders[2].0, borders[3].0],
+                    colors: [borders[0].2, borders[1].2, borders[2].2, borders[3].2],
+                    styles: [borders[0].1, borders[1].1, borders[2].1, borders[3].1],
+                });
+            }
+        }
+    } else {
+        // Background paints BEHIND this element's own children, so it must land before
+        // `ops_start` in paint order (later ops on top) — inserted here rather than appended,
+        // since `content_h`/`bh` (needed for an auto-height box) are only known now.
+        if let Some(bg) = style.background {
+            pre.push(PaintOp::FillRect {
+                x: box_x,
+                y: box_y,
                 w: bw,
                 h: bh,
                 ink: Ink::Custom(bg),
                 radius: style.border_radius,
-            },
-        );
+            });
+        }
+        if bt > 0 {
+            let border_ink = style
+                .border_color
+                .map(Ink::Custom)
+                .unwrap_or(Ink::ControlBorder);
+            border_ops.push(PaintOp::StrokeRect {
+                x: box_x,
+                y: box_y,
+                w: bw,
+                h: bh,
+                ink: border_ink,
+                radius: style.border_radius,
+            });
+        }
     }
-
-    if border > 0 {
-        let border_ink = style
-            .border_color
-            .map(Ink::Custom)
-            .unwrap_or(Ink::ControlBorder);
-        ops.push(PaintOp::StrokeRect {
-            x: x + ml,
-            y: y + mt,
-            w: bw,
-            h: bh,
-            ink: border_ink,
-            radius: style.border_radius,
+    let n_pre = pre.len();
+    let mut head = pre;
+    head.extend(marker_ops);
+    let n_head = head.len();
+    if clips {
+        let radius = box_radius(&style, rstyle, bw, bh);
+        let inner_r = (radius - bl.max(bt)).max(0);
+        head.push(PaintOp::PushClip {
+            x: box_x + bl,
+            y: box_y + bt,
+            w: (bw - bl - br).max(0),
+            h: (bh - bt - bb).max(0),
+            radius: inner_r,
         });
     }
+    let clip_pushed = clips;
+    let _ = n_pre;
+    cx.ops.splice(ops_start..ops_start, head);
+    if scroll_bar && sb_w > 0 {
+        let (tx, ty) = (box_x + bw - br - sb_w, box_y + bt);
+        let th = (bh - bt - bb).max(0);
+        cx.ops.push(PaintOp::FillRect {
+            x: tx,
+            y: ty,
+            w: sb_w,
+            h: th,
+            ink: Ink::Custom(Color(241, 241, 241)),
+            radius: 0,
+        });
+        let thumb = if natural_h > 0 {
+            ((th * th) / natural_h.max(1)).clamp(20.min(th), th)
+        } else {
+            th
+        };
+        cx.ops.push(PaintOp::FillRect {
+            x: tx + 2,
+            y: ty + 2,
+            w: (sb_w - 4).max(0),
+            h: (thumb - 4).max(0),
+            ink: Ink::Custom(Color(193, 193, 193)),
+            radius: (sb_w - 4).max(0) / 2,
+        });
+    }
+    if clip_pushed {
+        cx.ops.push(PaintOp::PopClip);
+    }
+    cx.ops.extend(border_ops);
+    if is_list {
+        cx.lists.pop();
+    }
 
-    if style.relative && (style.top != 0 || style.left != 0) {
-        for op in &mut ops[ops_start..] {
-            op.shift(style.left, style.top);
+    // Relative positioning shifts the already-painted ops but not the layout footprint.
+    let (dx, dy) = if rich_on {
+        if position == Position::Relative {
+            (
+                rstyle
+                    .off_left
+                    .or(rstyle.off_right.map(|r| -r))
+                    .unwrap_or(0),
+                rstyle
+                    .off_top
+                    .or(rstyle.off_bottom.map(|b| -b))
+                    .unwrap_or(0),
+            )
+        } else {
+            (0, 0)
+        }
+    } else if style.relative {
+        (style.left, style.top)
+    } else {
+        (0, 0)
+    };
+    if dx != 0 || dy != 0 {
+        for op in &mut cx.ops[ops_start..] {
+            op.shift(dx, dy);
         }
     }
 
@@ -1384,24 +1136,271 @@ fn layout_block(
     // actually paints. This engine's `ElementRect` matches the paint position (post-shift), not
     // the pre-shift layout footprint, since a11y geometry checks (target size, focus-obscured
     // overlap) care about where the element visually IS, not where flow would have put it.
-    let (rect_x, rect_y) = if style.relative {
-        (x + ml + style.left, y + mt + style.top)
-    } else {
-        (x + ml, y + mt)
-    };
-    merge_rect(geo, el_idx, rect_x, rect_y, bw, bh);
+    merge_rect(&mut cx.geo, el_idx, box_x + dx, box_y + dy, bw, bh);
+    // Scrollable overflow: descendants' extents (clipped by this box's `overflow`) plus its own
+    // border box. `position: fixed` boxes do not scroll with the page.
+    let (mut cr, mut cb) = cx.ext_stack.pop().unwrap_or((0, 0));
+    if clips {
+        cr = cr.min(box_x + bw - br);
+        cb = cb.min(box_y + bh - bb);
+    }
+    if position != Position::Fixed {
+        cx.ext_add(cr.max(box_x + bw) + dx, cb.max(box_y + bh) + dy);
+    }
 
-    mt + border + pt + content_h + pb + border + mb
+    // Stacking: splice this context's own z-ordered children, wrap in an opacity group, then
+    // hand the whole element to the parent context when it has its own z-index.
+    if establishes {
+        let items = cx.z_stack.pop().unwrap_or_default();
+        cx.splice_z(items, Some(ops_start + n_head + usize::from(clips)));
+    }
+    if let Some(a) = opacity {
+        cx.ops.insert(ops_start, PaintOp::PushOpacity { alpha: a });
+        cx.ops.push(PaintOp::PopOpacity);
+    }
+    if ctx_z && !is_root {
+        let z = rstyle.z_index.unwrap_or(0);
+        let item_ops: Vec<PaintOp> = cx.ops.drain(ops_start..).collect();
+        cx.z_seq += 1;
+        let seq = cx.z_seq;
+        if let Some(top) = cx.z_stack.last_mut() {
+            top.push((z, seq, item_ops));
+        }
+    }
+
+    mt + bt + pt + content_h + pb + bb + mb
 }
 
-/// `Ink::Text` with a `color` override applied — `Link`/`Paper`/etc. pass through untouched. See
-/// the module doc comment: `color` colors an element's own text the same way `font-size` scales
-/// it, so this mirrors `effective_font_scale`'s "override only where the plain-text default would
-/// otherwise apply" shape.
-fn effective_ink(base: Ink, text_color: Option<Color>) -> Ink {
-    match (base, text_color) {
-        (Ink::Text, Some(c)) => Ink::Custom(c),
-        _ => base,
+fn box_radius(style: &BoxStyle, rich: &RichStyle, bw: i64, bh: i64) -> i64 {
+    let r = match rich.radius_pct {
+        Some(p) => ((bw.min(bh)) as f32 * p).round() as i64,
+        None => style.border_radius,
+    };
+    r.clamp(0, bw.min(bh).max(0) / 2)
+}
+
+/// Shadows, background colour and background layers for a box, bottom-most first.
+fn box_background_ops(
+    cx: &Cx,
+    rs: &Resolved,
+    el_idx: usize,
+    (x, y, w, h): (i64, i64, i64, i64),
+    radius: i64,
+    (pl, pt, pr, pb): (i64, i64, i64, i64),
+    (bl, bt, br, bb): (i64, i64, i64, i64),
+) -> Vec<PaintOp> {
+    let mut ops = Vec::new();
+    let rich = &rs.rich;
+    let current = rs.own.color;
+    let shadow_ink = |s: &ShadowSpec| {
+        let (c, a) = s.color.unwrap_or(current);
+        if a == 255 {
+            Ink::Custom(c)
+        } else {
+            Ink::Rgba(c, a)
+        }
+    };
+    for s in rich.shadows.iter().rev().filter(|s| !s.inset) {
+        ops.push(PaintOp::Shadow {
+            x,
+            y,
+            w,
+            h,
+            radius,
+            dx: s.dx,
+            dy: s.dy,
+            blur: s.blur,
+            spread: s.spread,
+            ink: shadow_ink(s),
+            inset: false,
+        });
+    }
+    if let Some(bg) = rs.style.background {
+        if cx.propagate_el != Some(el_idx) {
+            let a = rich.bg_alpha.unwrap_or(255);
+            if a > 0 {
+                ops.push(PaintOp::FillRect {
+                    x,
+                    y,
+                    w,
+                    h,
+                    ink: if a == 255 {
+                        Ink::Custom(bg)
+                    } else {
+                        Ink::Rgba(bg, a)
+                    },
+                    radius,
+                });
+            }
+        }
+    }
+    let origin = (x + bl, y + bt, (w - bl - br).max(0), (h - bt - bb).max(0));
+    let _ = (pl, pt, pr, pb);
+    for layer in rich.bg_layers().into_iter().rev() {
+        match layer.image {
+            BgImage::Gradient(g) => ops.push(PaintOp::Gradient {
+                x,
+                y,
+                w,
+                h,
+                radius,
+                gradient: g,
+            }),
+            BgImage::Url(u) => {
+                let src = resolve_url(&cx.doc.base_uri, &u);
+                let intr = cx
+                    .rich
+                    .and_then(|e| e.images.intrinsic_size(&src))
+                    .map(|(a, b)| (a as f32, b as f32));
+                let (ow, oh) = (origin.2 as f32, origin.3 as f32);
+                let (iw, ih) = intr.unwrap_or((ow, oh));
+                let (tw, th) = bg_tile_size(layer.size, (iw, ih), (ow, oh));
+                let tx = origin.0 as f32 + (ow - tw) * layer.pos.0.frac + layer.pos.0.px;
+                let ty = origin.1 as f32 + (oh - th) * layer.pos.1.frac + layer.pos.1.px;
+                ops.push(PaintOp::Image {
+                    x,
+                    y,
+                    w,
+                    h,
+                    radius,
+                    src,
+                    tile: (
+                        tx.round() as i64,
+                        ty.round() as i64,
+                        (tw.round() as i64).max(1),
+                        (th.round() as i64).max(1),
+                    ),
+                    repeat_x: layer.repeat.0,
+                    repeat_y: layer.repeat.1,
+                    alt: false,
+                });
+            }
+        }
+    }
+    for s in rich.shadows.iter().rev().filter(|s| s.inset) {
+        ops.push(PaintOp::Shadow {
+            x: x + bl,
+            y: y + bt,
+            w: (w - bl - br).max(0),
+            h: (h - bt - bb).max(0),
+            radius: (radius - bl.max(bt)).max(0),
+            dx: s.dx,
+            dy: s.dy,
+            blur: s.blur,
+            spread: s.spread,
+            ink: shadow_ink(s),
+            inset: true,
+        });
+    }
+    ops
+}
+
+/// `(width, height)` of one background tile in px.
+fn bg_tile_size(size: BgSize, (iw, ih): (f32, f32), (ow, oh): (f32, f32)) -> (f32, f32) {
+    let ratio = if ih > 0.0 { iw / ih } else { 1.0 };
+    match size {
+        BgSize::Auto => (iw, ih),
+        BgSize::Cover => {
+            let s = (ow / iw.max(1.0)).max(oh / ih.max(1.0));
+            (iw * s, ih * s)
+        }
+        BgSize::Contain => {
+            let s = (ow / iw.max(1.0)).min(oh / ih.max(1.0));
+            (iw * s, ih * s)
+        }
+        BgSize::Dims(w, h) => {
+            let res = |l: Len, base: f32| match l {
+                Len::Px(p) => p,
+                Len::Pct(p) => base * p / 100.0,
+            };
+            match (w, h) {
+                (Some(w), Some(h)) => (res(w, ow), res(h, oh)),
+                (Some(w), None) => {
+                    let tw = res(w, ow);
+                    (tw, if ratio > 0.0 { tw / ratio } else { ih })
+                }
+                (None, Some(h)) => {
+                    let th = res(h, oh);
+                    (th * ratio, th)
+                }
+                (None, None) => (iw, ih),
+            }
+        }
+    }
+}
+
+/// Marker (bullet / number) paint ops for an `li`.
+fn list_marker_ops(
+    cx: &Cx,
+    rs: &Resolved,
+    content_x: i64,
+    content_y: i64,
+    n: Option<(bool, i64)>,
+) -> Vec<PaintOp> {
+    let Some(env) = cx.rich else {
+        return Vec::new();
+    };
+    if rs.own.hidden {
+        return Vec::new();
+    }
+    let kind = match (n, rs.rich.list_style.unwrap_or(rs.own.list)) {
+        (_, ListStyle::None) => return Vec::new(),
+        (_, k) => k,
+    };
+    let ink = rs.own.ink();
+    let rt = measure_run(env, &rs.own, " ");
+    let px = rt.px;
+    let baseline = content_y + rt.asc;
+    let value = n.map_or(1, |(_, v)| v);
+    let size = ((px as f32 * 0.3).round() as i64).max(4);
+    let cxm = content_x - ((px as f32 * 0.75).round() as i64);
+    let cym = baseline - (px as f32 * 0.33).round() as i64;
+    match kind {
+        ListStyle::Disc => vec![PaintOp::FillRect {
+            x: cxm - size / 2,
+            y: cym - size / 2,
+            w: size,
+            h: size,
+            ink,
+            radius: size / 2,
+        }],
+        ListStyle::Circle => vec![PaintOp::StrokeRect {
+            x: cxm - size / 2,
+            y: cym - size / 2,
+            w: size,
+            h: size,
+            ink,
+            radius: size / 2,
+        }],
+        ListStyle::Square => vec![PaintOp::FillRect {
+            x: cxm - size / 2,
+            y: cym - size / 2,
+            w: size,
+            h: size,
+            ink,
+            radius: 0,
+        }],
+        ListStyle::None => Vec::new(),
+        other => {
+            let label = match other {
+                ListStyle::Decimal => format!("{value}."),
+                ListStyle::LowerAlpha => format!("{}.", alpha_marker(value, false)),
+                ListStyle::UpperAlpha => format!("{}.", alpha_marker(value, true)),
+                ListStyle::LowerRoman => format!("{}.", roman_marker(value, false)),
+                _ => format!("{}.", roman_marker(value, true)),
+            };
+            let run = measure_run(env, &rs.own, &label);
+            vec![PaintOp::Run {
+                x: content_x - run.w - (px as f32 * 0.4).round() as i64,
+                baseline,
+                w: run.w,
+                s: label,
+                px: run.px,
+                face: run.face,
+                ink,
+                letter_spacing: run.ls,
+            }]
+        }
     }
 }
 
@@ -1411,53 +1410,97 @@ fn effective_ink(base: Ink, text_color: Option<Color>) -> Ink {
 /// line the way a real inline formatting context would). Returns the total
 /// content height used. `font_size_px`/`text_color` are `el_idx`'s own
 /// (already-parsed) CSS `font-size`/`color`, if any — they decide the scale
-/// and ink for `el_idx`'s own direct text and inline descendants (see
-/// `effective_font_scale`/`effective_ink`); block children parse their own
-/// style independently via their own `layout_block` call.
-// `sheet`/`text_color` pushed this over clippy's default 7-argument threshold; every parameter
-// here is live recursive layout state (position/width/inherited style/stylesheet), not an
-// ad-hoc grab-bag a struct would meaningfully simplify for this private, two-call-site helper.
+/// and ink for `el_idx`'s own direct text and inline descendants in the legacy mode (see
+/// `effective_font_scale`/`effective_ink`); in rich mode `own` carries the inherited
+/// properties instead.
 #[allow(clippy::too_many_arguments)]
 fn layout_children(
-    doc: &Document,
-    sheet: &crate::css::Stylesheet,
+    cx: &mut Cx,
     el_idx: usize,
     x: i64,
     y: i64,
     content_w: i64,
+    own: &Inh,
     font_size_px: Option<i64>,
     text_color: Option<Color>,
-    ops: &mut Vec<PaintOp>,
-    geo: &mut HashMap<usize, ElementRect>,
 ) -> i64 {
+    let doc = cx.doc;
     let Some(el) = doc.elements.get(el_idx) else {
         return 0;
     };
-    let self_scale = effective_font_scale(&el.tag_name.to_ascii_lowercase(), font_size_px);
+    let rich_on = cx.rich.is_some();
+    let tag = el.tag_name.to_ascii_lowercase();
+    let self_scale = effective_font_scale(&tag, font_size_px);
+    let tc = TextCtx {
+        inh: own.clone(),
+        ink: if rich_on {
+            own.ink()
+        } else {
+            effective_ink(Ink::Text, text_color)
+        },
+        scale: self_scale,
+    };
+    let closed_details = rich_on && tag == "details" && el.attr("open").is_none();
+    let is_row = rich_on && tag == "tr";
+    cx.inline_w = content_w;
     let mut cy = y;
     let mut run: Vec<InlineAtom> = Vec::new();
+    let mut prev_mb: Option<i64> = None;
 
     macro_rules! flush_run {
         () => {
             if !run.is_empty() {
-                let h = layout_inline(&run, x, cy, content_w, ops, geo);
+                let h = if rich_on {
+                    layout_inline_rich(cx, &run, x, cy, content_w, own)
+                } else {
+                    layout_inline_legacy(&run, x, cy, content_w, &mut cx.ops, &mut cx.geo)
+                };
                 cy += h;
                 run.clear();
+                prev_mb = None;
             }
         };
+    }
+
+    // `<tr>`: lay the cells side by side with equal widths (rich mode).
+    if is_row {
+        let cells: Vec<usize> = el
+            .node
+            .children
+            .iter()
+            .filter_map(|c| match c {
+                ChildRef::Element(i) => doc.elements.get(*i).and_then(|e| {
+                    let t = e.tag_name.to_ascii_lowercase();
+                    (t == "td" || t == "th").then_some(*i)
+                }),
+                _ => None,
+            })
+            .collect();
+        if !cells.is_empty() {
+            let n = cells.len() as i64;
+            let each = content_w / n;
+            let mut row_h = 0;
+            for (k, ci) in cells.iter().enumerate() {
+                let w = if k as i64 == n - 1 {
+                    content_w - each * (n - 1)
+                } else {
+                    each
+                };
+                let h = layout_block(cx, *ci, x + each * k as i64, y, w, own);
+                row_h = row_h.max(h);
+            }
+            return row_h;
+        }
     }
 
     for cref in &el.node.children {
         match *cref {
             ChildRef::Text(idx) => {
+                if closed_details {
+                    continue;
+                }
                 if let Some(node) = doc.nodes.get(idx) {
-                    push_text(
-                        &node.node_value,
-                        effective_ink(Ink::Text, text_color),
-                        self_scale,
-                        None,
-                        &mut run,
-                    );
+                    push_text(cx, &node.node_value, &tc, None, &mut run);
                 }
             }
             ChildRef::Element(child_idx) => {
@@ -1465,37 +1508,93 @@ fn layout_children(
                     continue;
                 };
                 let ctag = child.tag_name.to_ascii_lowercase();
-                match display_for(&ctag) {
+                if closed_details && ctag != "summary" {
+                    continue;
+                }
+                let disp = cx.display_of(child_idx, &ctag, content_w, own);
+                if rich_on && disp != Display::None {
+                    let r = cx.resolve(child_idx, content_w, own);
+                    if matches!(r.rich.position, Position::Absolute | Position::Fixed) {
+                        let fi = if r.rich.position == Position::Fixed {
+                            0
+                        } else {
+                            cx.frames.iter().rposition(|f| f.positioned).unwrap_or(0)
+                        };
+                        if let Some(f) = cx.frames.get_mut(fi) {
+                            f.deferred.push(Deferred {
+                                idx: child_idx,
+                                static_x: x,
+                                static_y: cy,
+                                inh: own.clone(),
+                            });
+                        }
+                        continue;
+                    }
+                }
+                match disp {
                     Display::None => {}
                     Display::Block => {
                         flush_run!();
-                        let h = layout_block(doc, sheet, child_idx, x, cy, content_w, ops, geo);
+                        let mut collapse = 0;
+                        let mut child_mb = None;
+                        if rich_on {
+                            let r = cx.resolve(child_idx, content_w, own);
+                            let mt = r.style.margin.top.unwrap_or(0);
+                            child_mb = Some(r.style.margin.bottom.unwrap_or(0));
+                            if let Some(pm) = prev_mb {
+                                if pm > 0 && mt > 0 {
+                                    collapse = pm.min(mt);
+                                }
+                            }
+                        }
+                        cy -= collapse;
+                        let h = layout_block(cx, child_idx, x, cy, content_w, own);
                         cy += h;
+                        prev_mb = child_mb;
                     }
                     Display::Replaced => {
-                        ensure_boundary_space(&mut run);
-                        run.push(replaced_atom(doc, sheet, child_idx, &ctag, self_scale));
+                        ensure_boundary_space(cx, &tc, &mut run);
+                        let a = replaced_atom(cx, child_idx, &ctag, &tc);
+                        run.push(a);
                     }
                     Display::Inline => {
                         if ctag == "br" {
-                            run.push(InlineAtom::Break);
+                            run.push(tc.break_atom(cx));
                             continue;
                         }
-                        let ink = if ctag == "a" {
-                            Ink::Link
+                        if rich_on && cx.resolve(child_idx, content_w, own).rich.inline_block {
+                            ensure_boundary_space(cx, &tc, &mut run);
+                            let a = inline_block_atom(cx, child_idx, &tc);
+                            run.push(a);
+                            continue;
+                        }
+                        let child_tc = if rich_on {
+                            child_text_ctx(cx, child_idx, &ctag, &tc)
                         } else {
-                            effective_ink(Ink::Text, text_color)
+                            TextCtx {
+                                inh: own.clone(),
+                                ink: if ctag == "a" {
+                                    Ink::Link
+                                } else {
+                                    effective_ink(Ink::Text, text_color)
+                                },
+                                scale: self_scale,
+                            }
                         };
-                        ensure_boundary_space(&mut run);
+                        let glued = matches!(ctag.as_str(), "sub" | "sup");
+                        if glued {
+                            cx.glue = false;
+                        } else {
+                            ensure_boundary_space(cx, &tc, &mut run);
+                        }
                         collect_inline(
-                            doc,
-                            sheet,
+                            cx,
                             &child.node.children,
-                            ink,
-                            self_scale,
+                            &child_tc,
                             Some(child_idx),
                             &mut run,
                         );
+                        cx.glue = glued;
                     }
                 }
             }
