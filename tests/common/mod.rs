@@ -189,9 +189,32 @@ pub fn fixture(routes: Vec<(&'static str, &'static str, String)>) -> Fixture {
             let routes = routes.clone();
             let log = log.clone();
             std::thread::spawn(move || {
-                let mut buf = vec![0u8; 16384];
-                let n = stream.read(&mut buf).unwrap_or(0);
-                let head = String::from_utf8_lossy(&buf[..n]).to_string();
+                // read the head, then as much of the body as Content-Length announces
+                let mut data: Vec<u8> = Vec::new();
+                let mut chunk = [0u8; 4096];
+                loop {
+                    let n = stream.read(&mut chunk).unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    data.extend_from_slice(&chunk[..n]);
+                    let text = String::from_utf8_lossy(&data).to_string();
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        let want = text[..end]
+                            .lines()
+                            .find_map(|l| {
+                                let (k, v) = l.split_once(':')?;
+                                k.eq_ignore_ascii_case("content-length")
+                                    .then(|| v.trim().parse::<usize>().ok())
+                                    .flatten()
+                            })
+                            .unwrap_or(0);
+                        if data.len() >= end + 4 + want {
+                            break;
+                        }
+                    }
+                }
+                let head = String::from_utf8_lossy(&data).to_string();
                 let path = head
                     .lines()
                     .next()
@@ -232,5 +255,92 @@ pub fn fixture(routes: Vec<(&'static str, &'static str, String)>) -> Fixture {
 impl Fixture {
     pub fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base)
+    }
+}
+
+impl Cdp {
+    /// DOM node id of the first match of `selector` (0 when there is none).
+    pub async fn node(&mut self, selector: &str) -> u64 {
+        let doc = self
+            .page("DOM.getDocument", serde_json::json!({"depth": 0}))
+            .await
+            .expect("doc");
+        let root = doc["root"]["nodeId"].as_u64().expect("root");
+        self.page(
+            "DOM.querySelector",
+            serde_json::json!({"nodeId": root, "selector": selector}),
+        )
+        .await
+        .expect("querySelector")["nodeId"]
+            .as_u64()
+            .expect("nodeId")
+    }
+
+    /// Viewport coordinates of the centre of the element's first content quad.
+    pub async fn center(&mut self, selector: &str) -> (f64, f64) {
+        let n = self.node(selector).await;
+        assert!(n > 0, "no element for {selector}");
+        let q = self
+            .page("DOM.getContentQuads", serde_json::json!({"nodeId": n}))
+            .await
+            .unwrap_or_else(|e| panic!("quads for {selector}: {e}"));
+        let q: Vec<f64> = q["quads"][0]
+            .as_array()
+            .expect("quad")
+            .iter()
+            .map(|v| v.as_f64().expect("num"))
+            .collect();
+        ((q[0] + q[2]) / 2.0, (q[1] + q[5]) / 2.0)
+    }
+
+    pub async fn mouse(&mut self, kind: &str, x: f64, y: f64, button: &str, click_count: u32) {
+        self.page(
+            "Input.dispatchMouseEvent",
+            serde_json::json!({"type": kind, "x": x, "y": y, "button": button, "clickCount": click_count, "buttons": 0}),
+        )
+        .await
+        .expect("mouse event");
+    }
+
+    /// A full left click at the centre of `selector`.
+    pub async fn click(&mut self, selector: &str) {
+        let (x, y) = self.center(selector).await;
+        self.mouse("mouseMoved", x, y, "none", 0).await;
+        self.mouse("mousePressed", x, y, "left", 1).await;
+        self.mouse("mouseReleased", x, y, "left", 1).await;
+    }
+
+    /// Press and release one key; `text` is what the key types (empty for non-printing keys).
+    pub async fn key(&mut self, key: &str, text: &str, modifiers: u32) {
+        let down = serde_json::json!({"type": if text.is_empty() { "rawKeyDown" } else { "keyDown" }, "key": key, "code": key, "text": text, "modifiers": modifiers});
+        self.page("Input.dispatchKeyEvent", down)
+            .await
+            .expect("keyDown");
+        self.page(
+            "Input.dispatchKeyEvent",
+            serde_json::json!({"type": "keyUp", "key": key, "code": key, "modifiers": modifiers}),
+        )
+        .await
+        .expect("keyUp");
+    }
+
+    pub async fn type_text(&mut self, text: &str) {
+        for ch in text.chars() {
+            let s = ch.to_string();
+            self.key(&s, &s, 0).await;
+        }
+    }
+
+    /// Console lines announced so far, in order.
+    pub fn console_lines(&self) -> Vec<String> {
+        self.events_named("Runtime.consoleAPICalled")
+            .iter()
+            .map(|e| {
+                e["params"]["args"][0]["value"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string()
+            })
+            .collect()
     }
 }

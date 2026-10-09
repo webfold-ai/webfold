@@ -96,6 +96,17 @@ pub(super) struct PageState {
     /// Emulated viewport size (`0` = the default viewport).
     pub(super) viewport_width: i64,
     pub(super) viewport_height: i64,
+    /// Pointer and keyboard state.
+    pub(super) mouse_x: f64,
+    pub(super) mouse_y: f64,
+    pub(super) mouse_buttons: i64,
+    pub(super) hover: Option<usize>,
+    pub(super) press_target: Option<usize>,
+    /// Element whose whole value is selected (Ctrl+A, `selectText`): typing replaces it.
+    pub(super) selected_all: Option<usize>,
+    /// `(element, value before the first edit)`: a `change` event fires on commit if it differs.
+    pub(super) change_baseline: Option<(usize, String)>,
+    pub(super) touch_start: Option<(f64, f64)>,
 }
 
 impl Session {

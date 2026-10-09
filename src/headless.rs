@@ -946,20 +946,25 @@ fn parse_attributes(doc: &mut Document, el_idx: usize, attrs: &[u8]) {
             continue;
         }
 
-        // Skip to =
-        while pos < n && (attrs[pos].is_ascii_whitespace() || attrs[pos] == b'=') {
-            if attrs[pos] == b'=' {
-                pos += 1;
-                break;
-            }
-            pos += 1;
+        // A value follows only when the key is followed (after optional whitespace) by `=`;
+        // otherwise this is a boolean attribute (`<input readonly value="x">`) and the next
+        // token is a separate attribute, not its value.
+        let mut after = pos;
+        while after < n && attrs[after].is_ascii_whitespace() {
+            after += 1;
         }
-        while pos < n && attrs[pos].is_ascii_whitespace() {
-            pos += 1;
+        let has_value = after < n && attrs[after] == b'=';
+        if has_value {
+            pos = after + 1;
+            while pos < n && attrs[pos].is_ascii_whitespace() {
+                pos += 1;
+            }
         }
 
         // Value
-        let val = if pos < n && (attrs[pos] == b'"' || attrs[pos] == b'\'') {
+        let val = if !has_value {
+            "".to_string()
+        } else if pos < n && (attrs[pos] == b'"' || attrs[pos] == b'\'') {
             let q = attrs[pos];
             pos += 1;
             let vs = pos;

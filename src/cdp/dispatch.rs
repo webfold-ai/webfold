@@ -157,6 +157,9 @@ pub(super) async fn dispatch(
         // `Input.dispatchMouseEvent` — translates Playwright's mouse-event stream into webfold's
         // native link-navigation path (left click on an `<a href>` only).
         "Input.dispatchMouseEvent" => input_dispatch_mouse_event(session, &params).await,
+        "Input.dispatchKeyEvent" => input_dispatch_key_event(session, &params).await,
+        "Input.insertText" => input_insert_text(session, &params).await,
+        "Input.dispatchTouchEvent" => input_dispatch_touch_event(session, &params).await,
 
         // Named, acknowledged no-ops (see `caps::NOOP`): the request is accepted and nothing
         // happens. Anything not listed anywhere answers -32601 instead of silently succeeding.

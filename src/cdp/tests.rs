@@ -1119,3 +1119,31 @@ async fn cdp_server_survives_many_sequential_messages_over_one_connection() {
     assert!(v.get("result").is_none());
     task.abort();
 }
+
+#[test]
+fn boolean_attributes_do_not_swallow_the_next_attribute() {
+    // Regression: `<input readonly value="x">` parsed as `readonly="value=\"x\""`, losing the
+    // value (and `<input disabled id=d>` lost its id), which broke focus, typing and forms.
+    let mut eng = Engine::new();
+    let id = eng.new_page("about:blank");
+    eng.set_page_html(
+        id,
+        r#"<html><body><input id="ro" readonly value="fixed"><input disabled id="d" value="x"></body></html>"#,
+        "about:blank",
+    )
+    .unwrap();
+    let (ro, d) = eng
+        .with_document(id, |doc| {
+            (doc.get_element_by_id("ro"), doc.get_element_by_id("d"))
+        })
+        .unwrap();
+    let ro = ro.expect("id after a boolean attribute");
+    let d = d.expect("id after a boolean attribute");
+    eng.with_document(id, |doc| {
+        assert_eq!(doc.elements[ro].attr("value"), Some("fixed"));
+        assert_eq!(doc.elements[ro].attr("readonly"), Some(""));
+        assert_eq!(doc.elements[d].attr("disabled"), Some(""));
+        assert_eq!(doc.elements[d].attr("value"), Some("x"));
+    })
+    .unwrap();
+}

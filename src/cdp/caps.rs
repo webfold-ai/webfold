@@ -56,6 +56,9 @@ pub(super) const IMPLEMENTED: &[&str] = &[
     "DOM.getContentQuads",
     "DOM.scrollIntoViewIfNeeded",
     "Input.dispatchMouseEvent",
+    "Input.dispatchKeyEvent",
+    "Input.insertText",
+    "Input.dispatchTouchEvent",
 ];
 
 /// Acknowledged no-ops: the request is accepted with `{}` (or a constant) and nothing happens.
@@ -117,9 +120,6 @@ pub(super) const NOOP: &[&str] = &[
     "Fetch.fulfillRequest",
     "Fetch.failRequest",
     "Fetch.disable",
-    "Input.dispatchKeyEvent",
-    "Input.dispatchTouchEvent",
-    "Input.insertText",
     "Security.setIgnoreCertificateErrors",
     "Security.setOverrideCertificateErrors",
     "Console.clearMessages",

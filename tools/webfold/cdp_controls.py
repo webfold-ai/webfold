@@ -114,6 +114,60 @@ MUTANTS = {
         "",
         ("--test", "cdp_dom", "resolve_describe_and_attributes_agree"),
     ),
+    "tab-order": (
+        "src/cdp/input/keyboard.rs",
+        "            (Some(p), false) => order[(p + 1) % order.len()],\n",
+        "            (Some(p), false) => order[p],\n",
+        ("--test", "cdp_input", "tab_and_shift_tab_walk"),
+    ),
+    "change-on-blur": (
+        "src/cdp/input/keyboard.rs",
+        "    if now != before {\n        fire(session, id, idx, \"change\"",
+        "    if false && now != before {\n        fire(session, id, idx, \"change\"",
+        ("--test", "cdp_input", "typing_edits_the_focused_value"),
+    ),
+    "label-activation": (
+        "src/cdp/input/forms.rs",
+        "                        if c != target {\n                            return Plan::LabelFor(c);",
+        "                        if c == target {\n                            return Plan::LabelFor(c);",
+        ("--test", "cdp_input", "checkboxes_radios_labels"),
+    ),
+    "hover-transition": (
+        "src/cdp/input/mod.rs",
+        "    if old != target {\n        if let Some(o) = old {",
+        "    if old == target {\n        if let Some(o) = old {",
+        ("--test", "cdp_input", "mouse_moves_drive_hover_events"),
+    ),
+    "click-needs-same-element": (
+        "src/cdp/input/mod.rs",
+        "    if !same {\n        return Ok(());\n    }\n",
+        "",
+        ("--test", "cdp_input", "a_click_runs_listeners_in_browser_order"),
+    ),
+    "form-urlencoding": (
+        "src/cdp/input/forms.rs",
+        "            b' ' => out.push('+'),\n",
+        "            b' ' => out.push('_'),\n",
+        ("--test", "cdp_input", "enter_and_space_activate_buttons"),
+    ),
+    "wheel-clamp": (
+        "src/cdp/input/mod.rs",
+        "    let ny = (v.scroll_y + dy as i64).clamp(0, (ch - v.vh).max(0));\n",
+        "    let ny = (v.scroll_y + dy as i64).max(0);\n",
+        ("--test", "cdp_input", "the_wheel_scrolls_within_the_content"),
+    ),
+    "maxlength": (
+        "src/cdp/input/keyboard.rs",
+        "        inserted = inserted.chars().take(room).collect();\n",
+        "        let _ = room;\n",
+        ("--test", "cdp_input", "typing_edits_the_focused_value"),
+    ),
+    "boolean-attributes": (
+        "src/headless.rs",
+        "        let has_value = after < n && attrs[after] == b'=';\n",
+        "        let has_value = after < n;\n",
+        ["boolean_attributes_do_not_swallow"],
+    ),
 }
 
 

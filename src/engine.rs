@@ -24,7 +24,7 @@ use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::{sync::mpsc, time};
 
 mod cdp_hooks;
-pub use cdp_hooks::{select_options, select_value, DialogRequest};
+pub use cdp_hooks::{can_receive_focus, select_options, select_value, DialogRequest};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. ENGINE — the top-level browser engine
@@ -114,6 +114,25 @@ impl Engine {
 
     /// Async navigation over the Tokio substrate.
     pub async fn goto_async(&mut self, page_id: u64, url: &str) -> Result<String, String> {
+        self.goto_request(page_id, url, None).await
+    }
+
+    /// Navigate with an `application/x-www-form-urlencoded` POST body (form submission).
+    pub async fn goto_post_async(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        body: &str,
+    ) -> Result<String, String> {
+        self.goto_request(page_id, url, Some(body)).await
+    }
+
+    async fn goto_request(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        post_body: Option<&str>,
+    ) -> Result<String, String> {
         let stealth = self
             .pages
             .get(&page_id)
@@ -132,7 +151,7 @@ impl Engine {
         // FlareSolverr-style caller specifically needs to execute a challenge page's script,
         // which by definition only ever arrives on a non-2xx status.
         let (html, status, headers) =
-            fetch_with_stealth_meta_async(url, &ua, None, &stealth, None, None).await?;
+            fetch_with_stealth_meta_async(url, &ua, None, &stealth, None, post_body).await?;
         let scripts = {
             let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
             page.url = url.to_string();
@@ -746,7 +765,27 @@ fn eval_page_term(page: &mut Page, term: &Term) -> Result<Value, String> {
     if let Some(v) = eval_dom_term(page, term)? {
         return Ok(v);
     }
-    page.system.eval(term)
+    let resolved = resolve_nested_dom_gets(page, term)?;
+    page.system.eval(&resolved)
+}
+
+/// Replace every `DomGet` read nested inside a larger term (an operand of `+`, the argument of
+/// `console.log`) with its current value, so the substrate sees literals. Only pure reads are
+/// resolved here; calls and assignments keep their position and order.
+fn resolve_nested_dom_gets(page: &mut Page, term: &Term) -> Result<Term, String> {
+    let Term::App(f, x) = term else {
+        return Ok(term.clone());
+    };
+    if let Some((PrimOp::DomGet, _)) = dom_prim_payload(term) {
+        return Ok(match eval_dom_term(page, term)? {
+            Some(Value::Null) | None => Term::Str(String::new()),
+            Some(v) => v.into_term(),
+        });
+    }
+    Ok(Term::App(
+        Box::new(resolve_nested_dom_gets(page, f)?),
+        Box::new(resolve_nested_dom_gets(page, x)?),
+    ))
 }
 
 fn eval_dom_term(page: &mut Page, term: &Term) -> Result<Option<Value>, String> {

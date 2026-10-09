@@ -46,6 +46,7 @@ async fn load_document(
     session: &mut Session,
     id: u64,
     url: &str,
+    post: Option<&str>,
 ) -> Result<(u16, Vec<(String, String)>), String> {
     let mut engine = session.engine.lock().await;
     // `about:blank` and the empty string are local-only: the transport client rejects them
@@ -60,7 +61,10 @@ async fn load_document(
         engine.run_init_scripts(id)?;
         return Ok((200, Vec::new()));
     }
-    engine.goto_async(id, url).await?;
+    match post {
+        Some(body) => engine.goto_post_async(id, url, body).await?,
+        None => engine.goto_async(id, url).await?,
+    };
     Ok((
         engine.page_status(id).unwrap_or(0),
         engine.page_headers(id).unwrap_or_default(),
@@ -87,7 +91,11 @@ fn navigate_response(
 
 /// Run a full document load of `url` on the current page and emit its events. A fetch failure
 /// is a `Page.navigate` *result* with `errorText` (as in Chrome), not a protocol error.
-async fn run_navigation(session: &mut Session, url: &str) -> Result<Value, (i64, String)> {
+pub(super) async fn run_navigation(
+    session: &mut Session,
+    url: &str,
+    post: Option<&str>,
+) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
     let frame_id = id.to_string();
     let _permit = session.acquire_navigation().await?;
@@ -96,7 +104,7 @@ async fn run_navigation(session: &mut Session, url: &str) -> Result<Value, (i64,
     session.emit_event("Page.frameStartedLoading", json!({"frameId": frame_id}));
     session.emit_lifecycle(id, &frame_id, &loader_id, "init");
     sync_init_scripts(session, id).await?;
-    match load_document(session, id, url).await {
+    match load_document(session, id, url, post).await {
         Ok((code, headers)) => {
             emit_load_events(session, id, url, &loader_id, LoadKind::NewDocument);
             flush_page_events(session, id).await;
@@ -124,7 +132,7 @@ pub(super) async fn page_navigate(
     if let Some(done) = try_same_document_navigation(session, id, url).await? {
         return Ok(done);
     }
-    run_navigation(session, url).await
+    run_navigation(session, url, None).await
 }
 
 // Page.createIsolatedWorld — Playwright runs locators/title/content/click/fill in a
@@ -189,7 +197,7 @@ pub(super) async fn page_reload(
     if url.is_empty() {
         return Err((-32000, "no document to reload".to_string()));
     }
-    run_navigation(session, &url).await?;
+    run_navigation(session, &url, None).await?;
     Ok(empty())
 }
 
