@@ -1,0 +1,11 @@
+[package]
+name = "biota-web-clients"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Browser automation / CDP client (extracted from bedrock)."
+publish = false
+
+[dependencies]
+
+[workspace]

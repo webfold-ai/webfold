@@ -1,0 +1,49 @@
+== env: rustc 1.96.0 | AMD Ryzen 7 5700X 8-Core Processor | 8 cores | Mem:            71Gi       7.4Gi        24Gi       1.2Gi        41Gi        63Gi
+== WARC size: 938695574 (expected 938695574)
+== STEP sha256 start 04:29:48 load=1.22 1.35 1.28
+== STEP sha256 rc=0 end 04:29:50 load=1.22 1.35 1.28
+4b6b55dc25afdb8ef9bb0e48213faa73cf07756f195b0863ba2693638bf784f8  /home/ctown-admin/factory/g1-seed-boot/.box/CC-MAIN-20260904131603-20260904161603-00000.warc.gz
+== STEP record_count start 04:29:50 load=1.22 1.35 1.28
+== STEP record_count rc=0 end 04:30:04 load=1.54 1.41 1.30
+66190
+== STEP build_example start 04:30:04 load=1.54 1.41 1.30
+== STEP build_example rc=0 end 04:30:09 load=1.58 1.42 1.31
+
+warning: `webfold` (example "seedbench") generated 5 warnings (run `cargo fix --example "seedbench" -p webfold` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 4.46s
+== STEP write_seed start 04:30:09 load=1.58 1.42 1.31
+== STEP write_seed rc=0 end 04:30:40 load=1.73 1.48 1.33
+[seed-open] mmap+open in 0.028 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[build] D1 cross-path OK: seed.n_docs=20483 seed.n_terms=1628931 seed.total_postings=6519778 == rebuild
+{"phase":"build_seed","seconds":31.046,"rss_mb_before":2,"rss_mb_after":598,"seed_bytes":288528120,"seed_mb":288.53,"n_docs":20483,"n_terms":1628931,"total_postings":6519778,"avgdl":1281.489}
+== STEP rebuild_only start 04:30:40 load=1.73 1.48 1.33
+== STEP rebuild_only rc=0 end 04:31:09 load=1.85 1.53 1.35
+[rebuild] parsed 22063 WARC records, indexed 20483 docs in 28.66s
+{"phase":"rebuild","seconds":28.733,"rss_mb_before":2,"rss_mb_after":500,"first_query_ms":0.595,"n_docs":20483}
+== STEP seed_open start 04:31:09 load=1.85 1.53 1.35
+== STEP seed_open rc=0 end 04:31:10 load=1.85 1.53 1.35
+[seed-open] mmap+open in 0.005 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.006 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+{"phase":"seed","cold_open_ms":0.070,"cold_first_query_ms":76.340,"rss_mb_cold":80,"warm_open_ms_min":0.035,"warm_open_ms_median":0.038,"warm_first_query_ms_min":74.794,"warm_first_query_ms_median":74
+200 /home/ctown-admin/factory/g1-seed-boot/.box/queries.txt
+200 /home/ctown-admin/factory/g1-seed-boot/.box/multi_queries.txt
+== STEP query_correctness start 04:31:10 load=1.85 1.53 1.35
+== STEP query_correctness rc=0 end 04:31:39 load=1.97 1.59 1.38
+[rebuild] parsed 22063 WARC records, indexed 20483 docs in 28.61s
+[seed-open] mmap+open in 0.024 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+{"phase":"queries","n_queries":200,"mismatches":0}
+== STEP multi_correctness start 04:31:39 load=1.97 1.59 1.38
+== STEP multi_correctness rc=0 end 04:32:09 load=2.21 1.68 1.42
+[rebuild] parsed 22063 WARC records, indexed 20483 docs in 29.23s
+[seed-open] mmap+open in 0.031 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+{"phase":"multi","n_queries":200,"n_or":100,"n_and":100,"n_2term":100,"n_3term":100,"n_empty_both":0,"mismatches_ids":0,"mismatches_scores":0,"score_tol":1.00e-9}
+== STEP corrupt_control start 04:32:09 load=2.21 1.68 1.42
+== STEP corrupt_control rc=0 end 04:32:13 load=2.43 1.74 1.44
+[seed-open] mmap+open in 0.029 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.014 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+{"phase":"corrupt","per_section":[{"section":"header","outcome":"OPEN_FAILED:HEADER FNV-1a mismatch: got fa66c4948276eb03 expected 3005e3b599fea4fc"},{"section":"term_dir","outcome":"OPEN_OK+VERIFY_FA
+== STEP corrupt_no_verify start 04:32:13 load=2.43 1.74 1.44
+== STEP corrupt_no_verify rc=127 end 04:32:14 load=2.43 1.74 1.44
+scripts/run_g1.sh: 35: SEEDBENCH_NO_VERIFY=1: not found
+FAILED at step corrupt_no_verify (rc=127)
+scripts/run_g1.sh: 35: SEEDBENCH_NO_VERIFY=1: not found

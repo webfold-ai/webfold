@@ -1,0 +1,2 @@
+[seed-open] mmap+open in 0.010 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[gen_multi] wrote 200 multi-term queries (target 200, 200 docs scanned)

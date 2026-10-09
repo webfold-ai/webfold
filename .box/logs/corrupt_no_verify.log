@@ -1,0 +1,14 @@
+[seedbench] SEEDBENCH_NO_VERIFY=1 — per-section FNV-1a checks DISABLED
+[seed-open] mmap+open in 0.034 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.010 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.039 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.008 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.036 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.009 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.028 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.010 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.032 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.009 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.039 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.010 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+{"phase":"corrupt","per_section":[{"section":"header","outcome":"OPEN_FAILED:HEADER FNV-1a mismatch: got fa66c4948276eb03 expected 3005e3b599fea4fc"},{"section":"term_dir","outcome":"OPEN_OK+VERIFY_OK"},{"section":"term_offsets","outcome":"OPEN_OK+VERIFY_OK"},{"section":"postings","outcome":"OPEN_OK+VERIFY_OK"},{"section":"posting_tfs","outcome":"OPEN_OK+VERIFY_OK"},{"section":"doc_table","outcome":"OPEN_OK+VERIFY_OK"},{"section":"text_heap","outcome":"OPEN_OK+VERIFY_OK"},{"section":"checksums","outcome":"OPEN_FAILED:CHECKSUMS FNV-1a mismatch: got 4487f0f3e08114b0 expected 46b7258542b71af7"}],"n_refused":2,"n_accepted":6,"rss_mb":278,"check_enabled":false}

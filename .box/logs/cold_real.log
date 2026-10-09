@@ -1,0 +1,21 @@
+[cold-evidence] read 1048576 B at offset 0 in 2.190 ms (478.8 MB/s)
+[seed-open] mmap+open in 0.010 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[cold_real] run 1/5: open=2.672 ms fq=148.284 ms proof_read_1MiB=2.190 ms
+[cold-evidence] read 1048576 B at offset 0 in 1.540 ms (680.9 MB/s)
+[seed-open] mmap+open in 0.015 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[cold_real] run 2/5: open=2.681 ms fq=148.466 ms proof_read_1MiB=1.540 ms
+[cold-evidence] read 1048576 B at offset 0 in 1.270 ms (825.7 MB/s)
+[seed-open] mmap+open in 0.011 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[cold_real] run 3/5: open=2.897 ms fq=147.094 ms proof_read_1MiB=1.270 ms
+[cold-evidence] read 1048576 B at offset 0 in 1.299 ms (807.2 MB/s)
+[seed-open] mmap+open in 0.015 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[cold_real] run 4/5: open=2.629 ms fq=147.864 ms proof_read_1MiB=1.299 ms
+[cold-evidence] read 1048576 B at offset 0 in 1.482 ms (707.7 MB/s)
+[seed-open] mmap+open in 0.016 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[cold_real] run 5/5: open=2.711 ms fq=147.808 ms proof_read_1MiB=1.482 ms
+[seed-open] mmap+open in 0.025 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.021 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.024 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.014 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+[seed-open] mmap+open in 0.016 ms (20483 docs, 1628931 terms, 6519778 postings; CHECKSUMS section 64 B)
+{"phase":"cold_real","cold_open_ms_min":2.629,"cold_open_ms_median":2.681,"cold_open_ms_max":2.897,"cold_first_query_ms_min":147.094,"cold_first_query_ms_median":147.864,"cold_first_query_ms_max":148.466,"cold_proof_read_1MiB_ms_min":1.270,"cold_proof_read_1MiB_ms_median":1.482,"cold_proof_read_1MiB_ms_max":2.190,"warm_open_ms_min":0.054,"warm_open_ms_median":0.063,"warm_first_query_ms_min":74.830,"warm_first_query_ms_median":74.927,"eviction":"posix_fadvise(POSIX_FADV_DONTNEED) via libc","note":"the 1MiB proof read is timed after the eviction; its bandwidth tells us whether the cache really was cold"}
