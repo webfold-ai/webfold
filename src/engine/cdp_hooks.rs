@@ -25,6 +25,10 @@ pub(super) struct PageHooks {
     binding_calls: Vec<(String, String)>,
     /// `window.<name> = value` / `globalThis.<name> = value` assignments.
     globals: std::collections::HashMap<String, Value>, // LOOP-EXEMPT: keyed lookup
+    /// The element holding keyboard focus (`document.activeElement`), if any.
+    focused: Option<usize>,
+    /// The event object of the event being dispatched, as `(field, value)` pairs.
+    current_event: Option<Vec<(String, Value)>>,
 }
 
 impl PageHooks {
@@ -32,6 +36,16 @@ impl PageHooks {
     /// scripts set them again).
     pub(super) fn reset_document(&mut self) {
         self.globals.clear();
+        self.focused = None;
+    }
+
+    pub(super) fn current_event(&self) -> Option<&Vec<(String, Value)>> {
+        self.current_event.as_ref()
+    }
+
+    /// The element that is the page's active element, if one was focused.
+    pub(super) fn active_element(&self) -> Option<usize> {
+        self.focused
     }
 }
 
@@ -208,5 +222,242 @@ impl Engine {
         self.console(page_id)
             .map(|c| c.iter().skip(from).cloned().collect())
             .unwrap_or_default()
+    }
+}
+
+impl Engine {
+    /// Run `f` over the page's document, if it has one.
+    pub fn with_document<R>(&self, page_id: u64, f: impl FnOnce(&Document) -> R) -> Option<R> {
+        self.pages.get(&page_id)?.document.as_ref().map(f)
+    }
+
+    /// Run `f` over the page's document mutably, if it has one.
+    pub fn with_document_mut<R>(
+        &mut self,
+        page_id: u64,
+        f: impl FnOnce(&mut Document) -> R,
+    ) -> Option<R> {
+        self.pages.get_mut(&page_id)?.document.as_mut().map(f)
+    }
+
+    /// The element that holds keyboard focus (`document.activeElement`), if any.
+    pub fn focused_element(&self, page_id: u64) -> Option<usize> {
+        self.pages.get(&page_id)?.hooks.active_element()
+    }
+
+    /// Record `element` as the focused element (`None` clears focus). The caller decides
+    /// whether the element may take focus and dispatches the focus/blur events.
+    pub fn set_focused_element(&mut self, page_id: u64, element: Option<usize>) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.focused = element;
+        }
+    }
+}
+
+/// JS-visible element properties whose value is not the raw attribute string: booleans backed
+/// by presence attributes, `tagName`, and the live `value` of `<select>`/`<textarea>`.
+pub(super) fn element_prop(page: &Page, idx: usize, field: &str) -> Option<Value> {
+    let doc = page.document.as_ref()?;
+    let el = doc.elements.get(idx)?;
+    let present = |name: &str| Value::Bool(el.attr(name).is_some());
+    Some(match field {
+        "checked" => present("checked"),
+        "disabled" => present("disabled"),
+        "selected" => present("selected"),
+        "hidden" => present("hidden"),
+        "readOnly" => present("readonly"),
+        "required" => present("required"),
+        "multiple" => present("multiple"),
+        "isConnected" => Value::Bool(el.node.connected || el.node.parent.is_some()),
+        "tagName" | "nodeName" => Value::Str(el.tag_name.to_ascii_uppercase()),
+        "localName" => Value::Str(el.tag_name.to_ascii_lowercase()),
+        "value" => match el.tag_name.to_ascii_lowercase().as_str() {
+            "select" => Value::Str(select_value(doc, idx)),
+            "textarea" => Value::Str(
+                el.attr("value")
+                    .map(str::to_string)
+                    .unwrap_or_else(|| doc.inner_text(idx)),
+            ),
+            _ => return None,
+        },
+        "selectedIndex" if el.tag_name.eq_ignore_ascii_case("select") => {
+            Value::Num(selected_option_index(doc, idx).map_or(-1, |i| i as i64))
+        }
+        _ => return None,
+    })
+}
+
+/// Direct and `optgroup`-nested `<option>` children of a `<select>`, in document order.
+pub fn select_options(doc: &Document, select: usize) -> Vec<usize> {
+    let mut out = Vec::new();
+    doc.walk_children(select, &mut |i, e| {
+        if e.tag_name.eq_ignore_ascii_case("option") {
+            out.push(i);
+        }
+    });
+    out
+}
+
+fn selected_option_index(doc: &Document, select: usize) -> Option<usize> {
+    let options = select_options(doc, select);
+    options
+        .iter()
+        .position(|&o| {
+            doc.elements
+                .get(o)
+                .is_some_and(|e| e.attr("selected").is_some())
+        })
+        .or(if options.is_empty() { None } else { Some(0) })
+}
+
+/// The `value` of a `<select>`: its selected option's `value` attribute, else that option's text.
+pub fn select_value(doc: &Document, select: usize) -> String {
+    let options = select_options(doc, select);
+    let Some(&opt) = selected_option_index(doc, select).and_then(|i| options.get(i)) else {
+        return String::new();
+    };
+    doc.elements
+        .get(opt)
+        .and_then(|e| e.attr("value").map(str::to_string))
+        .unwrap_or_else(|| doc.inner_text(opt))
+}
+
+/// Split a serialized callback into its declared parameter names and its body (see
+/// `lift::CALLBACK_PARAMS_MARK`).
+pub(super) fn split_callback_params(js: &str) -> (Vec<String>, &str) {
+    let mark = crate::lift::CALLBACK_PARAMS_MARK;
+    if let Some(rest) = js.strip_prefix(mark) {
+        if let Some((params, body)) = rest.split_once(mark) {
+            return (
+                params
+                    .split(',')
+                    .map(|p| p.trim().to_string())
+                    .filter(|p| !p.is_empty())
+                    .collect(),
+                body,
+            );
+        }
+    }
+    (Vec::new(), js)
+}
+
+/// Ancestor chain of element `idx` (itself first) as event-target ids.
+fn event_path(doc: &Document, idx: usize) -> Vec<String> {
+    let mut path = Vec::new();
+    let mut cur = Some(idx);
+    while let Some(i) = cur {
+        path.push(format!("node:{i}"));
+        cur = doc.elements.get(i).and_then(|e| e.node.parent);
+    }
+    path.push("document".to_string());
+    path.push("window".to_string());
+    path
+}
+
+/// Dispatch on `page`; returns the messages of handlers that threw.
+fn dispatch_on_page(
+    page: &mut Page,
+    element: usize,
+    name: &str,
+    bubbles: bool,
+    fields: Vec<(String, Value)>,
+) -> Result<Vec<String>, String> {
+    let doc = page.document.as_ref().ok_or("no document")?;
+    let mut event = fields;
+    event.push(("type".to_string(), Value::Str(name.to_string())));
+    event.push(("target".to_string(), Value::Str(format!("node:{element}"))));
+    event.push(("bubbles".to_string(), Value::Bool(bubbles)));
+    let path = event_path(doc, element);
+    let mut errors = Vec::new();
+    page.hooks.current_event = Some(event);
+    let take = if bubbles { path.len() } else { 1 };
+    for target in path.into_iter().take(take) {
+        let ev = PageEvent {
+            target,
+            event: name.to_string(),
+        };
+        if let Err(e) = run_page_event(page, ev) {
+            errors.push(e);
+        }
+        if let Err(e) = drain_runtime(page) {
+            errors.push(e);
+        }
+    }
+    page.hooks.current_event = None;
+    Ok(errors)
+}
+
+/// May `idx` take keyboard focus? The same rule `a11y.rs` uses for Tab order, widened to any
+/// element with a `tabindex` (a negative one is focusable by script, just not by Tab).
+pub fn can_receive_focus(doc: &Document, idx: usize) -> bool {
+    crate::a11y::is_natively_focusable(doc, idx) || crate::a11y::tab_index(doc, idx).is_some()
+}
+
+/// Move focus to `idx` (page script `el.focus()` and `DOM.focus`): `blur`/`focusout` on the
+/// old element, `focus`/`focusin` on the new one. Returns whether focus is now on `idx`.
+pub(super) fn focus_node(page: &mut Page, idx: usize) -> Result<bool, String> {
+    let ok = page
+        .document
+        .as_ref()
+        .is_some_and(|d| can_receive_focus(d, idx));
+    if !ok {
+        return Ok(false);
+    }
+    if page.hooks.focused == Some(idx) {
+        return Ok(true);
+    }
+    let old = page.hooks.focused.replace(idx);
+    if let Some(old) = old {
+        dispatch_on_page(page, old, "blur", false, Vec::new())?;
+        dispatch_on_page(page, old, "focusout", true, Vec::new())?;
+    }
+    dispatch_on_page(page, idx, "focus", false, Vec::new())?;
+    dispatch_on_page(page, idx, "focusin", true, Vec::new())?;
+    Ok(true)
+}
+
+/// Remove focus from `idx` if it holds it (`el.blur()`).
+pub(super) fn blur_node(page: &mut Page, idx: usize) -> Result<(), String> {
+    if page.hooks.focused == Some(idx) {
+        page.hooks.focused = None;
+        dispatch_on_page(page, idx, "blur", false, Vec::new())?;
+        dispatch_on_page(page, idx, "focusout", true, Vec::new())?;
+    }
+    Ok(())
+}
+
+impl Engine {
+    /// Dispatch DOM event `name` at element `element`: inline `on<name>` handlers and
+    /// `addEventListener` listeners run on the target and, when `bubbles`, on every ancestor,
+    /// then `document` and `window`. `fields` become the event object (`event.key`, ...);
+    /// `type` and `target` are added. A handler that throws is recorded as a script error and
+    /// does not stop the dispatch.
+    pub fn dispatch_dom_event(
+        &mut self,
+        page_id: u64,
+        element: usize,
+        name: &str,
+        bubbles: bool,
+        fields: Vec<(String, Value)>,
+    ) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        let errors = dispatch_on_page(page, element, name, bubbles, fields)?;
+        for e in errors {
+            self.note_script_error(page_id, e);
+        }
+        Ok(())
+    }
+
+    /// Give focus to `element` if it may take it (see [`can_receive_focus`]), firing focus
+    /// events. Returns whether the element is now focused.
+    pub fn focus_element(&mut self, page_id: u64, element: usize) -> Result<bool, String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        focus_node(page, element)
+    }
+
+    /// Remove focus from `element` if it holds it, firing blur events.
+    pub fn blur_element(&mut self, page_id: u64, element: usize) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        blur_node(page, element)
     }
 }

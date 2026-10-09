@@ -105,7 +105,13 @@ pub(super) fn emit_load_events(
     kind: LoadKind,
 ) {
     let frame_id = id.to_string();
+    // The document was replaced: node ids, search results and scroll position are stale.
+    session.nodes.forget_page(id);
     if kind == LoadKind::NewDocument {
+        let st = session.page_state(id);
+        st.scroll_x = 0;
+        st.scroll_y = 0;
+        st.input_files.clear();
         // Chrome clears the old JS worlds on a main-frame navigation, so Playwright drops
         // the stale context BEFORE the fresh one is announced.
         session.emit_event("Runtime.executionContextsCleared", json!({}));

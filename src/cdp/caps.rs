@@ -41,6 +41,20 @@ pub(super) const IMPLEMENTED: &[&str] = &[
     "DOM.querySelector",
     "DOM.querySelectorAll",
     "DOM.getOuterHTML",
+    "DOM.describeNode",
+    "DOM.resolveNode",
+    "DOM.getAttributes",
+    "DOM.focus",
+    "DOM.setFileInputFiles",
+    "DOM.getFrameOwner",
+    "DOM.getNodeForLocation",
+    "DOM.performSearch",
+    "DOM.getSearchResults",
+    "DOM.discardSearchResults",
+    "DOM.getFlattenedDocument",
+    "DOM.getBoxModel",
+    "DOM.getContentQuads",
+    "DOM.scrollIntoViewIfNeeded",
     "Input.dispatchMouseEvent",
 ];
 
@@ -127,7 +141,7 @@ pub(super) const NOOP: &[&str] = &[
 
 /// Methods webfold names and refuses with -32601. (Every method that is on none of the three
 /// lists is refused the same way; this list only records the ones that were once asked for.)
-pub(super) const UNSUPPORTED: &[&str] = &["Page.printToPDF", "DOM.getNodeForLocation"];
+pub(super) const UNSUPPORTED: &[&str] = &["Page.printToPDF"];
 
 pub(super) fn is_noop(method: &str) -> bool {
     NOOP.contains(&method)

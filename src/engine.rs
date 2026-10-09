@@ -24,7 +24,7 @@ use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::{sync::mpsc, time};
 
 mod cdp_hooks;
-pub use cdp_hooks::DialogRequest;
+pub use cdp_hooks::{select_options, select_value, DialogRequest};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. ENGINE — the top-level browser engine
@@ -887,6 +887,9 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
     }
 
     if let Some((idx, field)) = resolve_dom_field(page, path) {
+        if let Some(v) = cdp_hooks::element_prop(page, idx, field) {
+            return Ok(v);
+        }
         let doc = page.document.as_ref().unwrap();
         return match field {
             "" => Ok(Value::Str(format!("node:{idx}"))),
@@ -939,8 +942,30 @@ fn resolve_dom_val(page: &mut Page, value: &str) -> String {
 /// implements is a named `dom_mutation`, and any other path is a named refusal
 /// instead of a silent null.
 fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
+    // A value that names a bound local (`el.textContent = event.key`, `el.title = name`) is the
+    // local's current value, not the text "local:N".
+    let resolved;
+    let value = if value.starts_with("local:") {
+        resolved = local_scalar(page, value).unwrap_or_default();
+        resolved.as_str()
+    } else {
+        value
+    };
     let applied = dom_set_field(page, path, value).map(Ok);
     execute_requested(page, RuntimeOperation::DomMutation, applied)
+}
+
+/// The scalar value of a `local:N[.field]` reference as text.
+fn local_scalar(page: &Page, path: &str) -> Option<String> {
+    let rest = path.strip_prefix("local:")?;
+    let split = rest.find(['.', '[']).unwrap_or(rest.len());
+    let local = page.system.get_local(rest[..split].parse::<usize>().ok()?)?;
+    match resolve_accessor(local, &rest[split..]) {
+        Value::Str(s) => Some(s),
+        Value::Num(n) => Some(n.to_string()),
+        Value::Bool(b) => Some(b.to_string()),
+        _ => None,
+    }
 }
 
 /// The assignment paths the runtime implements. `None` marks a path with no
@@ -1571,6 +1596,8 @@ enum NodeAction {
     AddEventListener,
     DispatchEvent,
     Click,
+    Focus,
+    Blur,
 }
 
 const NODE_ACTIONS: &[(&str, NodeAction)] = &[
@@ -1584,6 +1611,8 @@ const NODE_ACTIONS: &[(&str, NodeAction)] = &[
     (".addEventListener", NodeAction::AddEventListener),
     (".dispatchEvent", NodeAction::DispatchEvent),
     (".click", NodeAction::Click),
+    (".focus", NodeAction::Focus),
+    (".blur", NodeAction::Blur),
 ];
 
 fn node_action_dispatch(
@@ -1668,6 +1697,18 @@ fn node_action_dispatch(
         }
         NodeAction::Click => {
             dispatch_event(page, target_path, "click")?;
+            Ok(Value::Null)
+        }
+        NodeAction::Focus => {
+            if let Some((idx, _)) = resolve_dom_field(page, target_path) {
+                cdp_hooks::focus_node(page, idx)?;
+            }
+            Ok(Value::Null)
+        }
+        NodeAction::Blur => {
+            if let Some((idx, _)) = resolve_dom_field(page, target_path) {
+                cdp_hooks::blur_node(page, idx)?;
+            }
             Ok(Value::Null)
         }
     }
@@ -1901,9 +1942,20 @@ fn run_inline_event(page: &mut Page, target: &str, event: &str) -> Result<(), St
 }
 
 fn run_event_script(page: &mut Page, js: &str) -> Result<Value, String> {
+    let (params, js) = cdp_hooks::split_callback_params(js);
     let stmts = parse_js(js).map_err(|e| format!("parse event: {e}"))?;
     let mut scope = hashtrinity::Table::new();
     let mut next_idx = 0;
+    // While an event is being dispatched, `event` (and the listener's first parameter) is the
+    // event object, a record of its fields.
+    if let Some(fields) = page.hooks.current_event().cloned() {
+        scope.put("event".to_string(), 0);
+        if let Some(first) = params.first() {
+            scope.put(first.clone(), 0);
+        }
+        page.system.bind(0, Value::Record(fields));
+        next_idx = 1;
+    }
     let mut out = Value::Null;
     for stmt in &stmts {
         let term = match stmt {
@@ -1954,7 +2006,12 @@ fn resolve_dom_field<'a>(page: &Page, path: &'a str) -> Option<(usize, &'a str)>
         let (idx, field) = rest.split_once('.').unwrap_or((rest, ""));
         return idx.parse::<usize>().ok().map(|idx| (idx, field));
     }
-    for root in ["document.body", "document.head", "document.documentElement"] {
+    for root in [
+        "document.body",
+        "document.head",
+        "document.documentElement",
+        "document.activeElement",
+    ] {
         if path == root || path.starts_with(&format!("{root}.")) {
             let field = path
                 .strip_prefix(root)
@@ -1963,6 +2020,10 @@ fn resolve_dom_field<'a>(page: &Page, path: &'a str) -> Option<(usize, &'a str)>
             let idx = match root {
                 "document.documentElement" => doc.document_element?,
                 "document.body" => query_selector_idx(doc, "body")?,
+                "document.activeElement" => page
+                    .hooks
+                    .active_element()
+                    .or_else(|| query_selector_idx(doc, "body"))?,
                 "document.head" => query_selector_idx(doc, "head")?,
                 _ => return None,
             };

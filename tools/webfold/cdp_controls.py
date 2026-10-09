@@ -72,6 +72,48 @@ MUTANTS = {
         "",
         ("--test", "cdp_lifecycle", "bindings_report_calls"),
     ),
+    "box-padding": (
+        "src/cdp/dom/geometry.rs",
+        "    let padding = shrink(border, b, b, b, b);\n",
+        "    let padding = shrink(border, 0, 0, 0, 0);\n",
+        ("--test", "cdp_dom", "box_model_and_content_quads_come_from_layout"),
+    ),
+    "hit-test-order": (
+        "src/cdp/dom/geometry.rs",
+        "        .min_by_key(|r| (r.w * r.h, std::cmp::Reverse(r.el_idx)))\n",
+        "        .max_by_key(|r| (r.w * r.h, std::cmp::Reverse(r.el_idx)))\n",
+        ("--test", "cdp_dom", "node_for_location_hits_the_smallest_box"),
+    ),
+    "scroll-state": (
+        "src/cdp/dom.rs",
+        "    st.scroll_x = sx;\n    st.scroll_y = sy;\n",
+        "    let _ = (sx, sy);\n",
+        ("--test", "cdp_dom", "scroll_into_view_moves_the_viewport"),
+    ),
+    "hidden-style": (
+        "src/cdp/dom/geometry.rs",
+        "        if inline_style(doc, i, \"display\").as_deref() == Some(\"none\") {\n            return false;\n        }\n",
+        "",
+        ("--test", "cdp_dom", "hidden_and_unknown_nodes_have_no_box"),
+    ),
+    "nth-range": (
+        "src/cdp/dom/selector.rs",
+        "    diff % a == 0 && diff / a >= 0\n",
+        "    diff % a == 0\n",
+        ["supports_attributes_pseudos_and_combinators"],
+    ),
+    "focus-rule": (
+        "src/engine/cdp_hooks.rs",
+        "    crate::a11y::is_natively_focusable(doc, idx) || crate::a11y::tab_index(doc, idx).is_some()\n",
+        "    crate::a11y::is_natively_focusable(doc, idx)\n",
+        ("--test", "cdp_dom", "dom_focus_follows_the_focus_rules"),
+    ),
+    "node-id-stability": (
+        "src/cdp/session.rs",
+        "        if let Some(id) = self.by_ref.get(&(page, node)) {\n            return *id;\n        }\n",
+        "",
+        ("--test", "cdp_dom", "resolve_describe_and_attributes_agree"),
+    ),
 }
 
 

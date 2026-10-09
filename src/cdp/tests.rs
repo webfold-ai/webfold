@@ -187,14 +187,10 @@ async fn cdp_dom_query_selector_all_empty_for_no_match() {
 
 #[tokio::test]
 async fn cdp_dom_query_selector_all_unsupported_selector_errors() {
-    // CSS selectors that webfold's bare-tag / id / class evaluator cannot reduce
-    // (attribute brackets, combinators, pseudos, grouping, the universal selector)
-    // must surface as an explicit CDP error — NOT an empty `nodeIds` array, which
-    // would be indistinguishable from "no matches" and silently mask the gap.
-    // Negative control: removing the `else { return Err(...) }` branch from
-    // `dom_query_selector_all` (or weakening `is_supported_bare_tag_selector`) turns
-    // this RED — the dispatch returns Ok with an empty array and the
-    // `is_err()` assertion fails.
+    // Selectors outside the supported grammar must surface as an explicit CDP error, NOT an
+    // empty `nodeIds` array, which would be indistinguishable from "no matches".
+    // Negative control: making `selector::parse` accept pseudo-classes it cannot evaluate (or
+    // returning an empty list on a parse error) turns this RED.
     let (event_tx, _event_rx) = mpsc::unbounded_channel();
     let mut eng = Engine::new();
     let id = eng.new_page("about:blank");
@@ -207,20 +203,24 @@ async fn cdp_dom_query_selector_all_unsupported_selector_errors() {
     let engine = Arc::new(Mutex::new(eng));
     let mut session = Session::new(engine, event_tx);
     session.target_id = Some(id.to_string());
+    let root = dispatch(&mut session, "DOM.getDocument", json!({}))
+        .await
+        .unwrap()["root"]["nodeId"]
+        .as_u64()
+        .unwrap();
     for sel in [
-        "a[href]",        // attribute selector
-        "div > p",        // child combinator
-        "div p",          // descendant combinator (whitespace)
-        "a, p",           // grouping
-        "p:nth-child(1)", // pseudo-class
-        "::before",       // pseudo-element
-        "*",              // universal
-        "input#submit",   // tag#id combinator
+        "a:hover",    // dynamic pseudo-class
+        "::before",   // pseudo-element
+        "div:has(p)", // relational pseudo-class
+        "a:is(b)",    // functional pseudo-class
+        "[x",         // unterminated attribute selector
+        "> p",        // leading combinator
+        "",           // empty
     ] {
         let r = dispatch(
             &mut session,
             "DOM.querySelectorAll",
-            json!({"selector": sel}),
+            json!({"nodeId": root, "selector": sel}),
         )
         .await;
         assert!(
@@ -230,9 +230,49 @@ async fn cdp_dom_query_selector_all_unsupported_selector_errors() {
         );
         let (code, msg) = r.unwrap_err();
         assert_eq!(code, -32000, "selector {sel:?}");
-        assert!(
-            msg.contains("unsupported selector"),
-            "selector {sel:?} should advertise the gap in the message, got: {msg}"
+        assert!(msg.contains("DOM.querySelector"), "selector {sel:?}: {msg}");
+    }
+}
+
+#[tokio::test]
+async fn cdp_dom_query_selector_all_supports_attribute_combinator_and_pseudo_selectors() {
+    let (event_tx, _event_rx) = mpsc::unbounded_channel();
+    let mut eng = Engine::new();
+    let id = eng.new_page("about:blank");
+    eng.set_page_html(
+        id,
+        r#"<html><body><a href="https://x.test/">x</a><div><p>nested</p><p>two</p></div></body></html>"#,
+        "about:blank",
+    )
+    .unwrap();
+    let engine = Arc::new(Mutex::new(eng));
+    let mut session = Session::new(engine, event_tx);
+    session.target_id = Some(id.to_string());
+    let root = dispatch(&mut session, "DOM.getDocument", json!({}))
+        .await
+        .unwrap()["root"]["nodeId"]
+        .as_u64()
+        .unwrap();
+    for (sel, want) in [
+        ("a[href]", 1),
+        ("div > p", 2),
+        ("div p", 2),
+        ("a, p", 3),
+        ("p:nth-child(1)", 1),
+        ("p:nth-child(2)", 1),
+        ("input#submit", 0),
+    ] {
+        let r = dispatch(
+            &mut session,
+            "DOM.querySelectorAll",
+            json!({"nodeId": root, "selector": sel}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            r["nodeIds"].as_array().unwrap().len(),
+            want,
+            "selector {sel:?}"
         );
     }
 }
@@ -792,17 +832,17 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
     let expected_kind: &[&str] = &[
         "result", // Target.createTarget
         "result", // Page.navigate
-        "error",  // DOM.querySelector (#firstHeading missing)
+        "result", // DOM.querySelector (#firstHeading missing: nodeId 0, like Chrome)
         "result", // Page.captureScreenshot
         "result", // Runtime.callFunctionOn
         "result", // Input.dispatchMouseEvent (mousePressed)
         "result", // Input.dispatchMouseEvent (mouseReleased)
-        "error",  // DOM.querySelector
+        "result", // DOM.querySelector (no match: nodeId 0)
         "result", // Page.captureScreenshot
         "result", // Runtime.callFunctionOn
         "result", // Page.getNavigationHistory
         "result", // Page.navigateToHistoryEntry
-        "error",  // DOM.querySelector
+        "result", // DOM.querySelector (no match: nodeId 0)
         "result", // Page.getNavigationHistory (final)
     ];
     assert_eq!(

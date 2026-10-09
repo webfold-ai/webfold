@@ -1687,8 +1687,10 @@ fn dom_arg_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> O
         // `js_expr_source` below. Keep literal concatenation in the setter path so `innerHTML =
         // "..." + "..."` is one value, not source text treated as HTML.
         JsExpr::BinOp { op: BinOp::Add, .. } => literal_string_concat(expr),
-        JsExpr::Function { body, .. } => js_stmts_source(body),
-        JsExpr::ArrowFunction { body, .. } => js_expr_source(body),
+        JsExpr::Function { params, body } => js_stmts_source(body).map(|b| with_params(params, b)),
+        JsExpr::ArrowFunction { params, body } => {
+            js_expr_source(body).map(|b| with_params(params, b))
+        }
         // History/storage APIs accept object and array state arguments. Their
         // value is not inspected by the DOM dispatcher, but it must still be a
         // serializable argument so a call such as pushState({}, "", url)
@@ -1699,6 +1701,22 @@ fn dom_arg_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> O
         // so the callee can resolve the bound record (not a debug string of the AST).
         JsExpr::Member { .. } => dom_path_scoped(expr, scope),
         _ => literal_arg(expr),
+    }
+}
+
+/// Marker that prefixes a serialized callback whose function declares parameters:
+/// `\u{2}p1,p2\u{2}<body>`. The page runtime binds the first parameter to the event object
+/// when it runs an event listener, so `function (e) { … e.key … }` can read the event.
+pub const CALLBACK_PARAMS_MARK: char = '\u{2}';
+
+fn with_params(params: &[String], body: String) -> String {
+    if params.is_empty() {
+        body
+    } else {
+        format!(
+            "{CALLBACK_PARAMS_MARK}{}{CALLBACK_PARAMS_MARK}{body}",
+            params.join(",")
+        )
     }
 }
 

@@ -9,7 +9,9 @@ pub(super) struct Session {
     pub(super) target_id: Option<String>,
     pub(super) enabled_domains: hashtrinity::Table<String, bool>,
     pub(super) next_node_id: AtomicU64,
-    pub(super) node_to_element: hashtrinity::Table<u64, usize>,
+    pub(super) nodes: NodeRegistry,
+    /// `DOM.performSearch` results by search id.
+    pub(super) searches: std::collections::HashMap<String, Vec<(u64, NodeRef)>>,
     pub(super) event_tx: mpsc::UnboundedSender<Value>,
     pub(super) auto_attach: bool,
     pub(super) attached: hashtrinity::Table<String, bool>,
@@ -26,6 +28,45 @@ pub(super) struct Session {
     pub(super) pages: std::collections::HashMap<u64, PageState>,
     /// The target `Page.bringToFront` / `Target.activateTarget` last selected.
     pub(super) active_target: Option<String>,
+}
+
+/// A DOM node a `nodeId` / `backendNodeId` / `objectId` can name.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(super) enum NodeRef {
+    Document,
+    Element(usize),
+    Text(usize),
+}
+
+/// Stable ids for DOM nodes: asking twice for the same node of the same page yields the same id,
+/// which is both its `nodeId` and its `backendNodeId`.
+#[derive(Default)]
+pub(super) struct NodeRegistry {
+    next: u64,
+    by_id: std::collections::HashMap<u64, (u64, NodeRef)>,
+    by_ref: std::collections::HashMap<(u64, NodeRef), u64>,
+}
+
+impl NodeRegistry {
+    pub(super) fn id_for(&mut self, page: u64, node: NodeRef) -> u64 {
+        if let Some(id) = self.by_ref.get(&(page, node)) {
+            return *id;
+        }
+        self.next += 1;
+        self.by_id.insert(self.next, (page, node));
+        self.by_ref.insert((page, node), self.next);
+        self.next
+    }
+
+    pub(super) fn resolve(&self, id: u64) -> Option<(u64, NodeRef)> {
+        self.by_id.get(&id).copied()
+    }
+
+    /// Forget every id of `page` (its document was replaced).
+    pub(super) fn forget_page(&mut self, page: u64) {
+        self.by_id.retain(|_, (p, _)| *p != page);
+        self.by_ref.retain(|(p, _), _| *p != page);
+    }
 }
 
 /// Protocol-level state of one page (target): lifecycle bookkeeping, scripts that run before
@@ -47,6 +88,14 @@ pub(super) struct PageState {
     pub(super) contexts: Vec<(u64, String)>,
     pub(super) main_context: Option<u64>,
     pub(super) exception_seq: u64,
+    /// Scroll offset of the viewport in page (CSS pixel) coordinates.
+    pub(super) scroll_x: i64,
+    pub(super) scroll_y: i64,
+    /// Files chosen with `DOM.setFileInputFiles`, by element index.
+    pub(super) input_files: std::collections::HashMap<usize, Vec<String>>,
+    /// Emulated viewport size (`0` = the default viewport).
+    pub(super) viewport_width: i64,
+    pub(super) viewport_height: i64,
 }
 
 impl Session {
@@ -65,7 +114,8 @@ impl Session {
             target_id: None,
             enabled_domains: hashtrinity::Table::new(),
             next_node_id: AtomicU64::new(1),
-            node_to_element: hashtrinity::Table::new(),
+            nodes: NodeRegistry::default(),
+            searches: std::collections::HashMap::new(),
             event_tx,
             auto_attach: false,
             attached: hashtrinity::Table::new(),

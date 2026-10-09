@@ -204,29 +204,20 @@ pub(super) async fn runtime_get_properties(
     // `DOM.querySelectorAll` / `DOM.getDocument`; the actual element arena index lives in
     // `session.node_to_element`.
     if let Some(rest) = object_id.strip_prefix("node:") {
-        let node_id = rest
-            .parse::<u64>()
-            .map_err(|_| (-32000, "Could not find object with given id".to_string()))?;
-        let idx = session
-            .node_to_element
-            .get(&node_id)
-            .copied()
-            .ok_or((-32000, "Could not find object with given id".to_string()))?;
-        let id = target_id(session)?;
+        let gone = || (-32000, "Could not find object with given id".to_string());
+        let node_id = rest.parse::<u64>().map_err(|_| gone())?;
+        let (page, node) = session.nodes.resolve(node_id).ok_or_else(gone)?;
+        let NodeRef::Element(idx) = node else {
+            return Err(gone());
+        };
         let doc = {
-            let engine = session
-                .engine
-                .try_lock()
-                .map_err(|_| (-32000, "locked".to_string()))?;
+            let engine = session.engine.lock().await;
             engine
-                .page_document(id)
+                .page_document(page)
                 .ok_or((-32000, "no document".to_string()))?
                 .clone()
         };
-        let el = doc
-            .elements
-            .get(idx)
-            .ok_or((-32000, "Could not find object with given id".to_string()))?;
+        let el = doc.elements.get(idx).ok_or_else(gone)?;
         let mut entries = Vec::new();
         entries
             .push(json!({"name": "nodeName", "value": {"type": "string", "value": el.tag_name}}));
