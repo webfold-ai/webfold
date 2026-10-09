@@ -347,8 +347,8 @@ MUTANTS = {
     ),
     "snapshot-layout-guard": (
         "src/cdp/inspect.rs",
+        "                    if generates_box(doc, *i) {\n",
         "                    if styled_visible(doc, *i) {\n",
-        "                    if true {\n",
         ("--test", "cdp_inspect", "dom_snapshot_joins_nodes_layout_and_styles"),
     ),
     "snapshot-media": (

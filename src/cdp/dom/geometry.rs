@@ -142,6 +142,23 @@ pub(in crate::cdp) fn styled_visible(doc: &Document, idx: usize) -> bool {
     true
 }
 
+/// Does the element (or an ancestor) generate no box at all (`hidden`, inline `display:none`)?
+/// `visibility:hidden` still generates a box, so it is not covered here.
+pub(in crate::cdp) fn generates_box(doc: &Document, idx: usize) -> bool {
+    let mut cur = Some(idx);
+    while let Some(i) = cur {
+        let Some(el) = doc.elements.get(i) else {
+            return false;
+        };
+        if el.attr("hidden").is_some() || inline_style(doc, i, "display").as_deref() == Some("none")
+        {
+            return false;
+        }
+        cur = el.node.parent;
+    }
+    true
+}
+
 /// Does the element take up space on screen? (Playwright's "visible": a non-empty box and no
 /// hiding style.)
 pub(in crate::cdp) fn is_rendered(doc: &Document, view: &View, idx: usize) -> bool {

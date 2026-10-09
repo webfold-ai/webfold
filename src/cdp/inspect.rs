@@ -736,9 +736,10 @@ pub(super) async fn dom_snapshot_capture(session: &mut Session, params: &Value) 
                 if e.attr("selected").is_some() && tag == "option" {
                     selected.push(n);
                 }
-                // Layout: only elements that own a box (display:none and `hidden` subtrees do not).
+                // Layout: only elements that own a box. `display:none` and `hidden` subtrees do
+                // not; `visibility:hidden` ones do (they occupy space), as in Chrome.
                 if let Some(r) = v.rect(*i) {
-                    if styled_visible(doc, *i) {
+                    if generates_box(doc, *i) {
                         let cs = styles.style(*i);
                         let vals: Vec<usize> = wanted
                             .iter()

@@ -48,6 +48,15 @@ time.sleep(1.0)
 # does webfold STILL respond after navigate? probe with a cheap call
 send("Runtime.evaluate", {"expression": "document.title", "returnByValue": True}, sessionId="WFS-1")
 time.sleep(1.0)
+# inspection / emulation / target methods that need no node id
+send("Emulation.setDeviceMetricsOverride", {"width": 800, "height": 600, "deviceScaleFactor": 1, "mobile": False}, sessionId="WFS-1")
+send("Page.getLayoutMetrics", sessionId="WFS-1")
+send("Accessibility.getFullAXTree", sessionId="WFS-1")
+send("DOMSnapshot.captureSnapshot", {"computedStyles": ["color", "display"]}, sessionId="WFS-1")
+send("webfold.auditAccessibility", sessionId="WFS-1")
+send("Page.captureScreenshot", {"format": "png"}, sessionId="WFS-1")
+send("Target.getTargets")
+time.sleep(1.5)
 stop = True
 print(f"{ts()} done")
 print("PROBE_SUMMARY " + json.dumps(COUNTS))

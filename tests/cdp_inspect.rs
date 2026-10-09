@@ -19,7 +19,9 @@ const BODY: &str = r#"<h1 id=h>Title</h1>
 <img id=pic src="x.png">
 <p id=low class=lowc>Low contrast text here</p>
 <div id=hid style="display:none">gone</div>
-<div id=empty></div>"#;
+<div id=empty></div>
+<div id=vh style="visibility:hidden;height:10px">v</div>
+<div id=hattr hidden>h</div>"#;
 
 async fn load() -> (Cdp, Fixture) {
     let html = format!(
@@ -516,15 +518,28 @@ async fn dom_snapshot_joins_nodes_layout_and_styles() {
         b[2] >= 120.0,
         "width:120px plus the UA button border/padding: {b:?}"
     );
-    // the first DIV in document order is #hid (display:none): it owns no layout box
-    let hid = at("DIV");
+    // find nodes by id attribute through the string table
+    let with_id = |want: &str| -> usize {
+        (0..n)
+            .find(|&k| {
+                let a: Vec<String> = nodes["attributes"][k]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|i| s(strings, i))
+                    .collect();
+                a.chunks(2).any(|p| p[0] == "id" && p[1] == want)
+            })
+            .unwrap_or_else(|| panic!("no #{want}"))
+    };
+    let has_layout = |k: usize| layout["nodeIndex"].as_array().unwrap().contains(&json!(k));
+    assert!(!has_layout(with_id("hid")), "display:none has no layout");
+    assert!(!has_layout(with_id("hattr")), "[hidden] has no layout");
     assert!(
-        !layout["nodeIndex"]
-            .as_array()
-            .unwrap()
-            .contains(&json!(hid)),
-        "display:none has no layout"
+        has_layout(with_id("vh")),
+        "visibility:hidden keeps its box, as in Chrome"
     );
+    assert!(has_layout(with_id("pic")));
     // requested styles come back in request order
     let styles: Vec<String> = layout["styles"][li]
         .as_array()
