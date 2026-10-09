@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "status": "MEASURED_T2",
+  "reason": "Five paired blocks completed on the frozen hermetic local-HTTP derivative; see per-arm JSON and resource files in raw/.",
+  "blocks": ["block-01", "block-02", "block-03", "block-04", "block-05"],
+  "webfold_completed": 250,
+  "crawl4ai_completed": 250,
+  "median_paired_throughput_ratio": 11.74,
+  "quality_gate": "250/250 required page markers for each arm",
+  "cost": "UNMEASURED",
+  "whole_stack_memory": "UNMEASURED"
+}

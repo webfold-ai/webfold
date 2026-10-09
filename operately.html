@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en" style="scrollbar-gutter: stable;" class="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="AH47MUZzdQADWw8TB2paWT07HGcFGDpSC7mDq01s4lAwVZ80sAQJL-ej">
+
+    <title>Operately</title>
+
+    <link phx-track-static rel="stylesheet" href="/assets/app-8c1919f3baef97668f122cb6834e015a.css?vsn=d">
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+
+    <!-- 
+      Disable the React DevTools warning, because they would otherwise
+      show up in the console when the app is running in test mode.
+    -->
+    <script>
+      (function() {
+        var info = console.info
+
+        console.info = function (message) {
+          if (!/Download the React DevTools/.test(message)) info.apply(console, arguments)
+        }
+      })()
+    </script>
+
+    <!-- 
+      Inject the app config into the page. This is used by the app to
+      configure itself at runtime. The config is passed to the app
+      as a global variable, so it can be accessed from anywhere in the
+      app.
+    -->
+    <script>
+      window.appConfig = {"version":"2026-09-01-26a332afc","sentry":{"enabled":false,"dsn":null},"configured":true,"environment":"prod","allowLoginWithEmail":true,"allowLoginWithGoogle":false,"allowSignupWithEmail":true,"allowSignupWithGoogle":false,"baseUrl":"https://projects.tas.twn.network","billingEnabled":false,"bookDemoUrl":"https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ3aS205iUzxYTRPq0sO1fVMbTobKXWGpKxSp26XkALJFnx3LzfB9gcWKQ0kAmj2JoERc0CX70Hg","demoBuilder":false,"discordUrl":"https://discord.com/invite/2ngnragJYV","releaseVersion":"1.9.0","showDevBar":false,"updateBadgeEnabled":true}
+    </script>
+
+    <!-- 
+      Load the app's JavaScript. There are two separate strategies for
+      loading the JavaScript:
+
+      1. Development strategy: Used in development mode or in local test mode (non-CI).
+         JavaScript is loaded from the local Vite server, which allows for hot reloading
+         and other development features.
+
+      2. Production strategy: Used in production or in CI test environments.
+         JavaScript is loaded from the static assets that are built by Vite.
+    -->
+
+
+        <link rel="stylesheet" href="/assets/vendor-Bbj0aRzQ.css">
+
+
+        <script type="module" src="/assets/vendor-Cd30bedS.js"></script>
+
+        <script type="module" src="/assets/app-BFAcCfuH.js"></script>
+
+
+  </head>
+
+  <body class="antialiased overscroll-none" style="">
+    <div id="root">
+      <!-- This is where the app will be mounted -->
+    </div>
+  </body>
+</html>

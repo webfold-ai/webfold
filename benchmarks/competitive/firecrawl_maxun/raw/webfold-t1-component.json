@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "track": "T1 component timing only",
+  "arm": "webfold",
+  "binary": "/home/ctown/projects/.agent-work/cargo-target/release/examples/content_demo_bench",
+  "binary_sha256": "a613f4f643d28e931f4da243b564b7caa9227474e663aad791346b461929ca36",
+  "timing_boundary": "Rust to_blocks + render only; file reads, process orchestration, and JSON serialization are excluded",
+  "results": [
+    {
+      "id": "page_0",
+      "markdown": "# Fixture release notes\n\nThe **orchard** extractor preserves meaningful prose and relative links.\n\n## Changes\n\n- Stable heading output\n\n- Lists retain item order\n\n## Example\n\n```\nlet result = fold(input);\n```\n\n## Support matrix\n\n|  | Feature | State\n\n|  | Links | ready\n\n|  | Tables | ready\n\nRead the [guide](http://127.0.0.1:18080/guide) before deploying.",
+      "ns": [
+        21164,
+        19333,
+        14240,
+        13753,
+        16870,
+        13926,
+        18443,
+        15357,
+        15740,
+        16430,
+        15789,
+        15475,
+        15615,
+        15193,
+        15699,
+        15334,
+        15530,
+        15200,
+        15392,
+        14697,
+        14725,
+        15564,
+        14572,
+        15441,
+        19123
+      ]
+    }
+  ],
+  "stderr": "",
+  "returncode": 0
+}

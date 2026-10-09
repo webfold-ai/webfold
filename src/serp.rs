@@ -1,0 +1,427 @@
+//! SERP normalisation shared by the CLI and MCP surfaces.
+//!
+//! The parser deliberately returns a small, engine-neutral contract.  Engine-specific
+//! selectors stay here; callers compare `classification` and the five row fields instead of
+//! comparing provider-specific structs.  This is the same boundary used by the OpenSERP
+//! conformance fixtures.
+
+use crate::headless::build_dom_tree;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SerpRow {
+    pub rank: usize,
+    pub absolute_rank: usize,
+    pub url: String,
+    pub title: String,
+    pub snippet: String,
+    pub ad: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SerpResponse {
+    pub engine: String,
+    pub classification: String,
+    pub error: Option<String>,
+    pub results: Vec<SerpRow>,
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Baidu,
+    Bing,
+    DuckDuckGo,
+    Ecosia,
+    Google,
+    Yandex,
+}
+
+fn kind(engine: &str) -> Result<Kind, String> {
+    match engine.to_ascii_lowercase().as_str() {
+        "baidu" => Ok(Kind::Baidu),
+        "bing" => Ok(Kind::Bing),
+        "duckduckgo" | "ddg" => Ok(Kind::DuckDuckGo),
+        "ecosia" => Ok(Kind::Ecosia),
+        "google" => Ok(Kind::Google),
+        "yandex" => Ok(Kind::Yandex),
+        other => Err(format!("unsupported SERP engine: {other}")),
+    }
+}
+
+/// Parse one saved or fetched SERP HTML page into the normalized contract.
+pub fn normalize(engine: &str, html: &str, base_url: &str) -> Result<SerpResponse, String> {
+    let k = kind(engine)?;
+    let lower = html.to_ascii_lowercase();
+    let doc = build_dom_tree(html, base_url);
+    let roots = result_roots(k, &doc);
+    // Result text may discuss CAPTCHAs or contain a noscript fallback. Broad
+    // challenge phrases are only evidence when the page has no result cards.
+    let captcha = roots.is_empty() && captcha_marker(k, &lower);
+    if captcha {
+        return Ok(SerpResponse {
+            engine: engine.to_ascii_lowercase(),
+            classification: "captcha".into(),
+            error: Some("captcha detected".into()),
+            results: Vec::new(),
+        });
+    }
+    if roots.is_empty() && blocked_marker(k, &lower) {
+        return Ok(SerpResponse {
+            engine: engine.to_ascii_lowercase(),
+            classification: "blocked".into(),
+            error: Some("blocked".into()),
+            results: Vec::new(),
+        });
+    }
+
+    let mut rows = Vec::new();
+    let mut seen_urls = HashSet::new();
+    let mut absolute_rank = 0usize;
+    let mut organic_rank = 0usize;
+    let mut ad_rank = 0usize;
+    for root in roots {
+        let Some((url, title, snippet)) = row_fields(k, &doc, root) else {
+            continue;
+        };
+        if url.is_empty() || title.is_empty() {
+            continue;
+        }
+        let url = normalize_url(&url);
+        // OpenSERP's contract contains navigable result links.  Search-engine
+        // controls and relative query links are deliberately excluded so every
+        // engine is compared on the same result boundary.
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            continue;
+        }
+        if !seen_urls.insert(url.clone()) {
+            continue;
+        }
+        absolute_rank += 1;
+        let ad = is_ad(k, &doc, root);
+        if ad {
+            ad_rank += 1;
+        } else {
+            organic_rank += 1;
+        }
+        rows.push(SerpRow {
+            rank: if ad { ad_rank } else { organic_rank },
+            absolute_rank,
+            url,
+            title: clean_text(&title),
+            snippet: clean_text(&snippet),
+            ad,
+        });
+    }
+
+    let classification = if rows.is_empty() { "empty" } else { "results" };
+    Ok(SerpResponse {
+        engine: engine.to_ascii_lowercase(),
+        classification: classification.into(),
+        error: None,
+        results: rows,
+    })
+}
+
+fn captcha_marker(k: Kind, html: &str) -> bool {
+    let common = [
+        "captcha",
+        "g-recaptcha",
+        "cf-turnstile",
+        "checkboxcaptcha",
+        "passmod_dialog-wrapper",
+        "human verification",
+    ];
+    if common.iter().any(|m| html.contains(m)) {
+        return true;
+    }
+    match k {
+        Kind::Google => [
+            "detected unusual traffic",
+            "unusual traffic from your computer network",
+            "before you continue",
+            "not a robot",
+            "solve the captcha",
+        ]
+        .iter()
+        .any(|m| html.contains(m)),
+        Kind::DuckDuckGo => [
+            "bots user",
+            "bots use duckduckgo too",
+            "anomaly",
+            "unusual traffic",
+        ]
+        .iter()
+        .any(|m| html.contains(m)),
+        Kind::Bing => [
+            "verify that you are not a robot",
+            "enter the characters you see",
+        ]
+        .iter()
+        .any(|m| html.contains(m)),
+        _ => false,
+    }
+}
+
+fn blocked_marker(k: Kind, html: &str) -> bool {
+    // Google's soft-block fixture is a JS retry iframe with no result cards.  Treat this as a
+    // distinct blocked state so a rate limit cannot be reported as a legitimate empty SERP.
+    matches!(k, Kind::Google)
+        && (html.contains("/httpservice/retry/enablejs")
+            || (html.contains("<noscript") && !html.contains("tf2cxc")))
+}
+
+fn result_roots(k: Kind, doc: &bedrock::dom::Document) -> Vec<usize> {
+    all_elements(doc)
+        .into_iter()
+        .filter(|idx| {
+            let element = &doc.elements[*idx];
+            match k {
+                Kind::Baidu => element.tag_name == "div" && element.has_class("c-container"),
+                Kind::Bing => {
+                    element.tag_name == "li"
+                        && (element.has_class("b_algo") || element.has_class("b_ad"))
+                }
+                Kind::DuckDuckGo => {
+                    (element.tag_name == "article"
+                        && matches!(element.attr("data-testid"), Some("result" | "ad")))
+                        || element.has_class("result")
+                }
+                Kind::Ecosia => {
+                    element.tag_name == "article"
+                        && (element.attr("data-test-id") == Some("organic-result")
+                            || element.has_class("result"))
+                }
+                Kind::Google => element.has_class("tF2Cxc"),
+                Kind::Yandex => {
+                    element.tag_name == "li"
+                        && element.has_class("serp-item")
+                        && subtree(doc, *idx).iter().any(|child| {
+                            let child = &doc.elements[*child];
+                            child.has_class("OrganicTitle-Link")
+                                || child.has_class("OrganicTitle-LinkText")
+                        })
+                }
+            }
+        })
+        .collect()
+}
+
+fn row_fields(
+    k: Kind,
+    doc: &bedrock::dom::Document,
+    root: usize,
+) -> Option<(String, String, String)> {
+    let nodes = subtree(doc, root);
+    let anchor = nodes
+        .iter()
+        .copied()
+        .find(|idx| {
+            doc.elements
+                .get(*idx)
+                .map(|e| {
+                    e.tag_name == "a"
+                        && e.attr("href")
+                            .is_some_and(|h| h.starts_with("http://") || h.starts_with("https://"))
+                })
+                .unwrap_or(false)
+        })
+        .or_else(|| {
+            nodes.iter().copied().find(|idx| {
+                doc.elements
+                    .get(*idx)
+                    .map(|e| e.tag_name == "a" && e.attr("href").is_some_and(|h| !h.is_empty()))
+                    .unwrap_or(false)
+            })
+        })?;
+    let title_classes: &[&str] = match k {
+        Kind::Google => &[],
+        Kind::Ecosia => &["result-title__heading"],
+        Kind::Yandex => &["OrganicTitle-LinkText"],
+        _ => &[],
+    };
+    let title_match = |idx: usize, tag: &str| {
+        let e = &doc.elements[idx];
+        e.tag_name == tag
+            && (title_classes.is_empty() || title_classes.iter().any(|c| e.has_class(c)))
+    };
+    let title_idx = if matches!(k, Kind::Google) {
+        nodes
+            .iter()
+            .copied()
+            .find(|idx| title_match(*idx, "h3"))
+            .or_else(|| nodes.iter().copied().find(|idx| title_match(*idx, "h2")))
+    } else {
+        nodes
+            .iter()
+            .copied()
+            .find(|idx| title_match(*idx, "h2"))
+            .or_else(|| nodes.iter().copied().find(|idx| title_match(*idx, "h3")))
+    };
+    let title_idx = title_idx.or(Some(anchor))?;
+    // Prefer the link belonging to the heading over menu/favicon links before it.
+    let heading_link = nodes
+        .iter()
+        .copied()
+        .find(|idx| {
+            doc.elements[*idx].tag_name == "a"
+                && doc.elements[*idx].attr("href").is_some()
+                && (subtree(doc, *idx).contains(&title_idx)
+                    || subtree(doc, title_idx).contains(idx))
+        })
+        .unwrap_or(anchor);
+    let url = doc.elements[heading_link]
+        .attr("href")
+        .unwrap_or("")
+        .to_string();
+    if url.starts_with("javascript:") || url.starts_with('#') {
+        return None;
+    }
+    let title = doc.inner_text(title_idx);
+    let snippet_classes: &[&str] = match k {
+        Kind::Baidu => &["c-abstract", "text_2NOr6"],
+        Kind::Bing => &["b_caption"],
+        Kind::DuckDuckGo => &["result__snippet", "result__body"],
+        Kind::Ecosia => &["result__description", "web-result__description"],
+        Kind::Google => &["VwiC3b"],
+        Kind::Yandex => &["OrganicTextContentSpan", "OrganicText"],
+    };
+    let snippet_idx = nodes.iter().copied().find(|idx| {
+        let e = &doc.elements[*idx];
+        snippet_classes.iter().any(|c| e.has_class(c))
+            || class_prefix(e, "summary-gap_")
+            || class_prefix(e, "content-right_")
+            || e.attr("data-result") == Some("snippet")
+    });
+    let snippet = snippet_idx
+        .map(|idx| doc.inner_text(idx))
+        .unwrap_or_default();
+    Some((url, title, snippet))
+}
+
+fn is_ad(k: Kind, doc: &bedrock::dom::Document, root: usize) -> bool {
+    let nodes = subtree(doc, root);
+    nodes.iter().any(|idx| {
+        let e = &doc.elements[*idx];
+        match k {
+            Kind::Bing => e.has_class("b_ad"),
+            Kind::DuckDuckGo => e.has_class("ad") || e.attr("data-testid") == Some("ad"),
+            Kind::Ecosia => e.has_class("mainline__result-ad"),
+            Kind::Yandex => {
+                e.has_class("serp-adv-item") || e.attr("data-fast-name") == Some("serp-adv")
+            }
+            Kind::Google => e.has_class("data-text-ad"),
+            Kind::Baidu => e.has_class("ec-tuiguang") || e.attr("data-tuiguang").is_some(),
+        }
+    })
+}
+
+fn subtree(doc: &bedrock::dom::Document, root: usize) -> Vec<usize> {
+    let mut out = vec![root];
+    doc.walk_children(root, &mut |idx, _| out.push(idx));
+    out
+}
+
+fn all_elements(doc: &bedrock::dom::Document) -> Vec<usize> {
+    // The lightweight HTML parser keeps every parsed element in the arena.  A
+    // malformed page can contain multiple top-level fragments (common in saved
+    // SERP captures), so walking only `document_element` would silently lose
+    // result cards after the last unbalanced tag.
+    (0..doc.elements.len()).collect()
+}
+
+fn class_prefix(element: &bedrock::dom::Element, prefix: &str) -> bool {
+    element.attr("class").is_some_and(|classes| {
+        classes
+            .split_whitespace()
+            .any(|class| class.starts_with(prefix))
+    })
+}
+
+fn clean_text(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn normalize_url(value: &str) -> String {
+    let value = value.trim();
+    let value = value.split('#').next().unwrap_or(value);
+    if let Some((scheme, rest)) = value.split_once("://") {
+        let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+        let authority = authority.to_ascii_lowercase();
+        let suffix = if path.is_empty() {
+            String::new()
+        } else {
+            format!("/{path}")
+        };
+        format!("{}://{}{}", scheme.to_ascii_lowercase(), authority, suffix)
+    } else {
+        value.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn result_text_and_noscript_are_not_challenges() {
+        let html = r#"<html><body><noscript>Use JS for more features</noscript>
+        <div class="tF2Cxc"><a href="https://menu.test">Menu</a>
+        <a href="https://article.test"><h3>How CAPTCHA works</h3></a>
+        <div class="VwiC3b">Human verification and unusual traffic explained.</div></div></body></html>"#;
+        let out = normalize("google", html, "https://google.test").unwrap();
+        assert_eq!(out.classification, "results");
+        assert_eq!(out.results[0].url, "https://article.test");
+    }
+
+    #[test]
+    fn ad_and_organic_ranks_are_independent_and_ordered() {
+        let html = r#"<body><article data-testid="ad"><h2><a href="https://ad.test/a">Ad1</a></h2></article>
+        <article data-testid="result"><h2><a href="https://organic.test/a">Organic1</a></h2></article>
+        <article data-testid="ad"><h2><a href="https://ad.test/b">Ad2</a></h2></article>
+        <article data-testid="result"><h2><a href="https://organic.test/b">Organic2</a></h2></article></body>"#;
+        let out = normalize("duckduckgo", html, "https://ddg.test").unwrap();
+        assert_eq!(
+            out.results
+                .iter()
+                .map(|r| (r.rank, r.absolute_rank, r.ad))
+                .collect::<Vec<_>>(),
+            vec![(1, 1, true), (1, 2, false), (2, 3, true), (2, 4, false)]
+        );
+    }
+
+    #[test]
+    fn malformed_empty_and_unknown_inputs_are_explicit() {
+        assert!(normalize("unknown", "", "https://example.test").is_err());
+        assert_eq!(
+            normalize("google", "", "https://example.test")
+                .unwrap()
+                .classification,
+            "empty"
+        );
+        let html = "<div class='result'><h2><a href='javascript:bad'>Bad</a></h2></div>";
+        assert!(normalize("ddg", html, "https://ddg.test")
+            .unwrap()
+            .results
+            .is_empty());
+        let html = "<div class='result'><h2><a href='https://a.test'>Café 東京</a></h2></div>";
+        assert_eq!(
+            normalize("ddg", html, "https://ddg.test").unwrap().results[0].title,
+            "Café 東京"
+        );
+    }
+
+    #[test]
+    fn classifies_google_soft_block() {
+        let out = normalize("google", "<html><body><noscript><iframe src='/httpservice/retry/enablejs'></iframe></noscript></body></html>", "https://google.test").unwrap();
+        assert_eq!(out.classification, "blocked");
+    }
+
+    #[test]
+    fn emits_neutral_row_contract() {
+        let html = r#"<html><body><div class='result'><h2><a href='HTTP://Example.TEST/a#x'>Title</a></h2><div class='result__snippet'>Snippet</div></div></body></html>"#;
+        let out = normalize("duckduckgo", html, "https://ddg.test").unwrap();
+        assert_eq!(out.results[0].url, "http://example.test/a");
+        assert_eq!(out.results[0].rank, 1);
+    }
+}

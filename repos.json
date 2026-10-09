@@ -1,0 +1,616 @@
+{
+  "id": "a1dab9b2-6d45-4f65-ab8e-6ee911185f2b",
+  "ok": true,
+  "result": {
+    "repos": [
+      {
+        "id": "4c756bd2-8d0b-4ecd-9837-992759eb614f",
+        "path": "/home/ctown/projects",
+        "displayName": "projects",
+        "badgeColor": "#737373",
+        "addedAt": 1786853596515,
+        "kind": "folder",
+        "gitUsername": "",
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        }
+      },
+      {
+        "id": "82901f1b-7dbd-450a-9742-61fbedfcdf1a",
+        "path": "/home/ctown/projects/twn-msp",
+        "displayName": "twn-msp",
+        "badgeColor": "#737373",
+        "addedAt": 1788170341870,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/TWN-Systems.png?size=64",
+          "source": "github",
+          "label": "TWN-Systems/twn-msp"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/TWN-Systems/twn-msp",
+          "remoteName": "origin",
+          "remoteUrl": "git@github.com:TWN-Systems/twn-msp.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "28ff0f7e-61a6-48b5-994a-f8791766a203",
+        "path": "/home/ctown/projects/twn-msp/apps/portal",
+        "displayName": "portal",
+        "badgeColor": "#737373",
+        "addedAt": 1788170736849,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/TWN-Systems.png?size=64",
+          "source": "github",
+          "label": "TWN-Systems/msp-portal"
+        },
+        "upstream": {
+          "owner": "open-mercato",
+          "repo": "ready-app-oss-prm",
+          "host": "github.com"
+        },
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/open-mercato/ready-app-oss-prm",
+          "remoteName": "upstream",
+          "remoteUrl": "git@github.com:open-mercato/ready-app-oss-prm.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "725b7790-a084-47ab-9646-8eba811a6de8",
+        "path": "/home/ctown/projects/fold",
+        "displayName": "fold",
+        "badgeColor": "#737373",
+        "addedAt": 1788424209807,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/Ptyktos.png?size=64",
+          "source": "github",
+          "label": "Ptyktos/fold"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/Ptyktos/fold",
+          "remoteName": "origin",
+          "remoteUrl": "git@github.com:Ptyktos/fold.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "a72bfcaa-8eab-4c3c-9cbd-fac2ce37cde7",
+        "path": "/home/ctown/projects/waynote",
+        "displayName": "waynote",
+        "badgeColor": "#737373",
+        "addedAt": 1788789880342,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/mryll.png?size=64",
+          "source": "github",
+          "label": "mryll/waynote"
+        },
+        "upstream": {
+          "owner": "mryll",
+          "repo": "waynote",
+          "host": "github.com"
+        },
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/yokoszn/waynote",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/yokoszn/waynote.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "1a56b6a1-ad4a-4345-8a91-e701789d1763",
+        "path": "/home/ctown/projects/driftwm-minimap-rs",
+        "displayName": "driftwm-minimap-rs",
+        "badgeColor": "#737373",
+        "addedAt": 1788790395082,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "upstream": null,
+        "gitRemoteIdentity": null,
+        "gitUsername": "",
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "3cfafdff-bd5a-4954-8037-4b1aaf774ae4",
+        "path": "/home/ctown/orca/KSL-Website-Builder",
+        "displayName": "KSL-Website-Builder",
+        "badgeColor": "#737373",
+        "addedAt": 1789035591819,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/Carbonat3dMilk.png?size=64",
+          "source": "github",
+          "label": "Carbonat3dMilk/KSL-Website-Builder"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/Carbonat3dMilk/KSL-Website-Builder",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/Carbonat3dMilk/KSL-Website-Builder"
+        },
+        "projectHostSetupMethod": "cloned",
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "ddc642cd-1a2d-4eec-8f3e-93420c169a17",
+        "path": "/home/ctown/projects/.agent-work/reference-screenpipe",
+        "displayName": "reference-screenpipe",
+        "badgeColor": "#737373",
+        "addedAt": 1789208801084,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/screenpipe.png?size=64",
+          "source": "github",
+          "label": "screenpipe/screenpipe"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/screenpipe/screenpipe",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/screenpipe/screenpipe.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "18fe3a2d-669d-47d3-aff5-5e1e5373a237",
+        "path": "/home/ctown/orca/apeiron",
+        "displayName": "apeiron",
+        "badgeColor": "#737373",
+        "addedAt": 1789220977837,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "gitlab.tas.twn.network/lucas/apeiron",
+          "remoteName": "origin",
+          "remoteUrl": "https://gitlab.tas.twn.network/lucas/apeiron"
+        },
+        "projectHostSetupMethod": "cloned",
+        "gitUsername": "",
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "5cc88b49-9c4c-4d37-a393-ae89fee7b422",
+        "path": "/home/ctown/orca/projects/millenium",
+        "displayName": "millenium",
+        "badgeColor": "#737373",
+        "addedAt": 1789221062962,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "upstream": null,
+        "gitRemoteIdentity": null,
+        "projectHostSetupMethod": "imported-existing-folder",
+        "gitUsername": "",
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "317865a4-c4e2-4b27-a96b-d0cf7f86b75a",
+        "path": "/home/ctown/projects/twn-group/syndesi",
+        "displayName": "syndesi",
+        "badgeColor": "#737373",
+        "addedAt": 1789226915180,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/Ptyktos.png?size=64",
+          "source": "github",
+          "label": "Ptyktos/syndesi"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/Ptyktos/syndesi",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/Ptyktos/syndesi.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "46bad70b-c51a-430d-a8df-f03dab9d78c6",
+        "path": "/home/ctown/orca/workspaces/reference-screenpipe/screenpipe-apierion-benchmark",
+        "displayName": "screenpipe-apierion-benchmark",
+        "badgeColor": "#737373",
+        "addedAt": 1789473205448,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/screenpipe.png?size=64",
+          "source": "github",
+          "label": "screenpipe/screenpipe"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/screenpipe/screenpipe",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/screenpipe/screenpipe.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "c55774c7-a715-476a-a177-e28198cf8282",
+        "path": "/home/ctown/orca/workspaces/ptyktos-website/site",
+        "displayName": "site",
+        "badgeColor": "#737373",
+        "addedAt": 1789518409957,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/Ptyktos.png?size=64",
+          "source": "github",
+          "label": "Ptyktos/ptyktos-website"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/Ptyktos/ptyktos-website",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/Ptyktos/ptyktos-website.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "8a92cd35-9c01-44f8-be8d-6a826c95484c",
+        "path": "/home/ctown/orca/workspaces/glossa-website/site",
+        "displayName": "site",
+        "badgeColor": "#737373",
+        "addedAt": 1789520827061,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/Ptyktos.png?size=64",
+          "source": "github",
+          "label": "Ptyktos/glossa-website"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/Ptyktos/glossa-website",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/Ptyktos/glossa-website.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "37fe0f20-56d8-406c-85db-d6ae47746acd",
+        "path": "/home/ctown/orca/workspaces/webfold-website/site",
+        "displayName": "site",
+        "badgeColor": "#737373",
+        "addedAt": 1789521241074,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/Ptyktos.png?size=64",
+          "source": "github",
+          "label": "Ptyktos/webfold-website"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/Ptyktos/webfold-website",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/Ptyktos/webfold-website.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "a44abe5c-1266-456a-a841-783c636f8736",
+        "path": "/home/ctown/projects/webfold-bench",
+        "displayName": "webfold-bench",
+        "badgeColor": "#737373",
+        "addedAt": 1789885879277,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/Ptyktos.png?size=64",
+          "source": "github",
+          "label": "Ptyktos/webfold-bench"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/Ptyktos/webfold-bench",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/Ptyktos/webfold-bench.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "cf6bd98e-3d99-4a0d-882c-000e944937d6",
+        "path": "/home/ctown/projects/webfold",
+        "displayName": "webfold",
+        "badgeColor": "#737373",
+        "addedAt": 1789885884530,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "gitlab.tas.twn.network/twn/ptyktos/webfold",
+          "remoteName": "origin",
+          "remoteUrl": "https://gitlab.tas.twn.network/twn/ptyktos/webfold.git"
+        },
+        "gitUsername": "",
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "39eb9738-fe0e-4749-9407-e119e0c20c06",
+        "path": "/home/ctown/projects/web-agents-marketing",
+        "displayName": "web-agents-marketing",
+        "badgeColor": "#737373",
+        "addedAt": 1789885887745,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/Ptyktos.png?size=64",
+          "source": "github",
+          "label": "Ptyktos/web-agents-marketing"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/Ptyktos/web-agents-marketing",
+          "remoteName": "origin",
+          "remoteUrl": "git@github.com:Ptyktos/web-agents-marketing.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "e8651be8-aaab-4354-99b2-b196e59177c4",
+        "path": "/home/ctown/projects/twn-group/telos",
+        "displayName": "telos",
+        "badgeColor": "#737373",
+        "addedAt": 1789886172185,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/Ptyktos.png?size=64",
+          "source": "github",
+          "label": "Ptyktos/telos"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/Ptyktos/telos",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/Ptyktos/telos.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      },
+      {
+        "id": "ba8d11a1-50f8-4f69-b4b4-c13ec3a1b0e9",
+        "path": "/home/ctown/projects/conduit",
+        "displayName": "conduit",
+        "badgeColor": "#737373",
+        "addedAt": 1789886174992,
+        "kind": "git",
+        "externalWorktreeVisibilityLegacy": false,
+        "gitUsername": "yokoszn",
+        "repoIcon": {
+          "type": "image",
+          "src": "https://github.com/Ptyktos.png?size=64",
+          "source": "github",
+          "label": "Ptyktos/conduit"
+        },
+        "upstream": null,
+        "gitRemoteIdentity": {
+          "canonicalKey": "github.com/Ptyktos/conduit",
+          "remoteName": "origin",
+          "remoteUrl": "https://github.com/Ptyktos/conduit.git"
+        },
+        "hookSettings": {
+          "mode": "auto",
+          "setupRunPolicy": "run-by-default",
+          "setupAgentStartupPolicy": "start-immediately",
+          "scripts": {
+            "setup": "",
+            "archive": ""
+          }
+        },
+        "externalWorktreeVisibility": "hide"
+      }
+    ]
+  },
+  "_meta": {
+    "runtimeId": "c6082291-703f-4fa4-bfcb-59870f3d0957"
+  }
+}
