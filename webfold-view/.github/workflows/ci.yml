@@ -76,7 +76,7 @@ jobs:
           cargo run --locked --bin quality_parity -- --check
           cargo run --locked --bin dom_parity -- --check
           cargo run --locked --bin provenance_record -- --verify
-          sha256sum -c bench/fixtures/registry.sha256
+          (cd bench/fixtures && sha256sum -c registry.sha256)
 
       - name: Lean traceability table (theorem count equals row count)
         run: bash tools/webfold-view/traceability_check.sh
