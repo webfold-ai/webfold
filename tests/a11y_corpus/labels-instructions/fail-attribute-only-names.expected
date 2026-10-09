@@ -1,0 +1,3 @@
+3.3.2|labels-instructions|A|moderate|advisory|html > body > input:nth-of-type(1)|Form control has no visible label; its name comes from an attribute only	name_source=AriaLabel name=Search
+3.3.2|labels-instructions|A|moderate|advisory|html > body > input:nth-of-type(2)|Form control has no visible label; its name comes from an attribute only	name_source=Placeholder name=Email
+3.3.2|labels-instructions|A|moderate|advisory|html > body > input:nth-of-type(3)|Form control has no visible label; its name comes from an attribute only	name_source=Title name=Phone

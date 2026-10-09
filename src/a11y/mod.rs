@@ -1,127 +1,89 @@
-//! webfold accessibility (a11y) — computed-render accessibility primitives for WCAG audits.
+//! webfold accessibility (a11y): computed-render accessibility primitives and a WCAG rule engine.
 //!
-//! `ptyktos-qa` audits accessibility today by regexing raw HTML strings
-//! (`agent::invariant::audit_html`) — enough for "does this `<img>` tag have an `alt=` attribute"
-//! but nothing that needs a real rendered page: computed color (inheritance/cascade resolved,
-//! not just an element's own inline style), real element geometry (post-layout position/size,
-//! not markup order), or keyboard focus order (which needs the DOM's actual tabindex/native-
-//! focusability rules, not a regex over `<input>` tags). webfold already has the cascade
-//! (`crate::css`), the box-model layout engine (`crate::layout`), and the real parsed DOM
-//! (`crate::dom::Document`) those checks need — this module is the missing glue that turns
-//! those into a11y-shaped answers. It is a pure Rust API (no new CDP/WebSocket methods): a
-//! consuming crate is expected to call these functions directly against a `Document` it already
-//! has (e.g. `webfold::headless::Page::document`), not drive them over the wire.
+//! `ptyktos-qa`'s first-generation audit (`agent::invariant::audit_html`) is a regex over markup.
+//! This module answers the same questions from webfold's real pipeline: the parsed DOM
+//! ([`crate::dom::Document`]), the CSS cascade with states and media ([`crate::css`]) and the
+//! layout engine ([`crate::layout`]). It is a pure Rust API; the CDP layer can wrap
+//! [`ax_tree`]/[`ax_node_for`]/[`query_ax_tree`] directly.
 //!
-//! Four pieces, each keyed to the WCAG success criteria it serves:
+//! Layers, each keyed to the WCAG success criteria it serves:
 //!
-//! 1. **Computed contrast colors** ([`effective_colors`], SC 1.4.3/1.4.11) — the actual rendered
-//!    foreground/background for an element, walking up the ancestor chain for whichever of
-//!    `color`/`background` the element didn't set itself (CSS `color` inherits; `background`
-//!    doesn't, but an element with no background paints through to its nearest ancestor's, which
-//!    is what a viewer's eye — and a contrast checker — actually sees). Feed the result into a
-//!    WCAG contrast-ratio function; [`contrast_ratio`] is provided for convenience (it mirrors,
-//!    but does not depend on, `ptyktos-qa`'s existing `agent::invariant::contrast_ratio`).
+//! 1. **Computed colours** ([`effective_colors`], SC 1.4.3/1.4.6/1.4.11): UA + author cascade,
+//!    `!important`, `var()`, `@media`, alpha and `opacity` composited over the ancestor backdrop.
+//! 2. **Geometry** ([`element_rect`], [`rects_overlap`], SC 2.5.8/2.4.11/1.4.10): rectangles from
+//!    `layout::layout_page_with_geometry`.
+//! 3. **Keyboard traversal** ([`focusable_elements`], [`drive_tab_traversal`], SC 2.1.1/2.1.2/
+//!    2.4.3): the static Tab order and a modal-trap heuristic. Static means no script runs: a
+//!    trap enforced by a `keydown` handler is invisible here.
+//! 4. **Roles and names** ([`check_role`], [`effective_role`], [`accessible_name`],
+//!    [`accessible_description`], SC 4.1.2): ARIA role validity, HTML-AAM implicit roles and the
+//!    accname 1.2 computation (see `accname.rs` for covered steps and approximations).
+//! 5. **Accessibility tree** ([`ax_tree`], [`ax_node_for`]): Chromium-shaped nodes with stable
+//!    ids, roles, names, descriptions, states/properties and ignored reasons.
+//! 6. **Rule engine** ([`audit_all`], [`audit_rules`], [`rule_catalog`]): one pure function per
+//!    success criterion producing [`A11yFinding`]s. Every finding says whether it is
+//!    [`Confidence::Deterministic`] (follows from DOM/CSS alone) or [`Confidence::Advisory`]
+//!    (heuristic, or depends on intent a static page cannot show); the catalog documents each
+//!    rule's split. SC 2.4.7 Focus Visible is checked by comparing computed styles under forced
+//!    `:focus`/`:focus-visible` with the default style
+//!    ([`crate::css::computed_style_with_state`]).
 //!
-//! 2. **Element geometry** — re-exported from `crate::layout`: [`layout::ElementRect`] and
-//!    [`layout::layout_page_with_geometry`] (SC 2.5.8/2.4.11/1.4.10). See that struct's doc
-//!    comment for exactly which elements do/don't get a rect (short version: every block-level
-//!    element and every replaced element/`input`/`button`/`select`/`textarea`/`img` always does;
-//!    a plain inline wrapper like `<a>`/`<span>` does if it directly contains text or a replaced
-//!    child). [`element_rect`] and [`rects_overlap`] are small lookup/overlap helpers over the
-//!    `Vec<ElementRect>` that function returns.
-//!
-//! 3. **Keyboard Tab-traversal** ([`focusable_elements`], [`drive_tab_traversal`], SC 2.1.1/
-//!    2.1.2/2.4.3/2.4.7) — computes the DOM's actual Tab order (native-focusable tags +
-//!    `tabindex`, sorted per the HTML spec: positive `tabindex` ascending first, then
-//!    `tabindex="0"`/natively-focusable elements in document order, negative `tabindex` excluded)
-//!    and walks it `steps` times, recording a [`FocusStop`] per stop (element, role, accessible
-//!    name, rect, and a heuristic "still inside the same dialog/modal region" flag). **This is a
-//!    static computation, not a live re-execution of the page**: webfold's CDP layer
-//!    (`crate::cdp`) currently accepts `Input.dispatchKeyEvent` as a documented no-op (it returns
-//!    `{}` for client compatibility but does not move any focus state), and `Page.captureScreenshot`
-//!    currently returns "unsupported" — so a caller wanting real before/after focus-ring
-//!    screenshots per stop needs to pair each [`FocusStop`] with its own render (via
-//!    `layout::layout_page`/`render::png_io::ops_to_png` today, or `Page.captureScreenshot` once
-//!    that's wired up) rather than expecting this module to have already taken one. What this
-//!    module *does* verify without any live execution: whether the DOM's own tab order ever lets
-//!    focus leave a `role="dialog"`/`role="alertdialog"`/`<dialog>` ancestor it started inside —
-//!    a real, common "modal trap" bug class that's fully static (see [`drive_tab_traversal`]'s
-//!    doc comment for what this heuristic can't catch: a trap enforced purely by a `keydown`
-//!    handler re-focusing an element, which needs live JS execution this module doesn't do).
-//!
-//! 4. **ARIA role validity + accessible name** ([`check_role`], [`accessible_name`], SC 4.1.2) —
-//!    genuinely new: nothing in this codebase validated a `role="..."` attribute against the
-//!    WAI-ARIA taxonomy or computed an accessible name before. [`check_role`] validates a
-//!    `role` attribute's first recognized token against [`NON_ABSTRACT_ROLES`]/[`ABSTRACT_ROLES`]
-//!    (WAI-ARIA 1.2's role taxonomy, abstract roles flagged separately since the spec says they
-//!    must never be used directly in markup). [`accessible_name`] implements the W3C accname
-//!    algorithm's priority order — `aria-labelledby` > `aria-label` > native labeling (`<label
-//!    for>`/implicit `<label>` wrapping, `<img alt>`, button/link/`summary` text content, submit/
-//!    reset/image `<input>` value/alt) > `title` — structurally correct but not spec-complete;
-//!    see that function's doc comment for exactly what's covered and what isn't (fieldset/
-//!    legend, table/caption, and the full accname "embedded control" recursion are not).
+//! Not covered (honest limits): anything needing script execution, pixels (text in images,
+//! `::before` content, background images), layout features webfold's engine lacks (flex/grid),
+//! multi-document or cross-origin frame traversal, and success criteria outside the rule list.
 
 use crate::css::Stylesheet;
 use crate::dom::Document;
-use crate::layout::{self, BoxStyle, Color, ElementRect};
+use crate::layout::{self, Color, ElementRect};
 use std::collections::HashMap;
 
 mod accname;
+mod audit;
+mod axtree;
+mod colors;
+mod finding;
 mod roles;
+mod rules_content;
+mod rules_interactive;
+mod rules_visual;
 
 pub use accname::{
     accessible_description, accessible_name, accessible_name_with_sheet, is_labelable, AccName,
     NameComputer, NameSource,
 };
+pub use audit::{audit_all, audit_rules, rule_catalog};
+pub use axtree::{ax_node_for, ax_tree, query_ax_tree, AxNode, AxProperty, AxValue, ROOT_ID};
+pub use finding::{
+    contrast, css_path, relative_luminance, A11yFinding, AuditCx, Confidence, Level, RuleFn,
+    RuleInfo, RuleKind, Severity, ViewportParams,
+};
 pub use roles::{
     check_role, effective_role, is_valid_aria_role, validate_all_roles, RoleCheck, ABSTRACT_ROLES,
     NON_ABSTRACT_ROLES,
 };
+pub use rules_content::{is_valid_autocomplete, is_valid_lang_tag};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. COMPUTED CONTRAST COLORS — SC 1.4.3 Contrast Minimum, 1.4.11 Non-text Contrast
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Walk `el_idx` and its ancestors for the first resolved `BoxStyle` field `extract` returns
-/// `Some` for — the shared "own style, else nearest ancestor's" resolution both `color`
-/// (inherits in real CSS) and `background`/`background-color` (doesn't inherit, but an element
-/// with none paints through to whatever's behind it, which is the ancestor chain) need for an
-/// *effective*, actually-rendered value rather than just this element's own declaration.
-fn ancestor_style_value(
-    doc: &Document,
-    sheet: &Stylesheet,
-    el_idx: usize,
-    extract: impl Fn(&BoxStyle) -> Option<Color>,
-) -> Option<Color> {
-    let mut cursor = Some(el_idx);
-    while let Some(idx) = cursor {
-        let style = layout::resolve_style(doc, idx, sheet);
-        if let Some(c) = extract(&style) {
-            return Some(c);
-        }
-        cursor = doc.elements.get(idx).and_then(|e| e.node.parent);
-    }
-    None
-}
-
-/// The effective (as-rendered) foreground/background `Color` pair for `el_idx` — the real link
-/// between webfold's CSS cascade and a WCAG contrast check. Neither color is read from `el_idx`'s
-/// own resolved style alone: `color` inherits in real CSS, so an element with no `color`
-/// declaration of its own shows its nearest ancestor's; `background` doesn't inherit, but an
-/// element with no `background` of its own paints transparently through to whatever's behind
-/// it — visually, and for contrast purposes, that IS its effective background. Both walk up
-/// [`Document`]'s parent chain (`node.parent`) via [`ancestor_style_value`], re-resolving the
-/// cascade at each ancestor, until a `Some` is found or the root is exhausted.
+/// The effective (as-rendered) foreground/background `Color` pair for `el_idx`, taken from the
+/// computed style (`crate::css::computed_style`): UA stylesheet, author cascade with
+/// `!important`/layers/`@media`, `var()`, inheritance, and alpha compositing of translucent
+/// colours and `opacity`. `color` inherits; `background` does not, but an element with none
+/// paints through to its ancestors', so the backdrop is the composited ancestor stack over the
+/// white canvas.
 ///
-/// Defaults when no ancestor (including the root) declares either: foreground `Color(0, 0, 0)`
-/// (black) and background `Color(255, 255, 255)` (white) — the same defaults `render.rs`'s
-/// `Ink::Text`/`Ink::Paper` palette entries use, so "no CSS at all" reports the same colors this
-/// engine would actually paint.
+/// Defaults when nothing declares either: foreground `Color(0, 0, 0)` (black), background
+/// `Color(255, 255, 255)` (white). A `background-image` is invisible to this function; use
+/// [`AuditCx`]-based rules (which report such cases as advisory) for that distinction.
 pub fn effective_colors(doc: &Document, sheet: &Stylesheet, el_idx: usize) -> (Color, Color) {
-    let fg = ancestor_style_value(doc, sheet, el_idx, |s| s.text_color).unwrap_or(Color(0, 0, 0));
-    let bg =
-        ancestor_style_value(doc, sheet, el_idx, |s| s.background).unwrap_or(Color(255, 255, 255));
-    (fg, bg)
+    let styles = crate::css::StyleResolver::new(doc, sheet);
+    let tc = colors::text_colors(doc, &styles, el_idx);
+    (
+        Color(tc.fg.r, tc.fg.g, tc.fg.b),
+        Color(tc.bg.r, tc.bg.g, tc.bg.b),
+    )
 }
 
 /// WCAG 2.1 relative-luminance contrast ratio between two colors — range `[1.0, 21.0]`, higher is
@@ -329,7 +291,7 @@ pub struct TabTrace {
 
 /// The nearest `role="dialog"`/`role="alertdialog"`/`<dialog>` ancestor of `el_idx` (inclusive of
 /// `el_idx` itself), or `None` if it isn't inside one.
-fn nearest_dialog_ancestor(doc: &Document, el_idx: usize) -> Option<usize> {
+pub(crate) fn nearest_dialog_ancestor(doc: &Document, el_idx: usize) -> Option<usize> {
     let mut cursor = Some(el_idx);
     while let Some(idx) = cursor {
         if let Some(el) = doc.elements.get(idx) {

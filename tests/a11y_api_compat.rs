@@ -52,5 +52,6 @@ fn downstream_usage_patterns_still_behave() {
     assert_eq!(describe_selector(&doc, b), "#b");
     assert_eq!(focusable_elements(&doc), vec![b]);
     let (fg, bg) = effective_colors(&doc, &sheet, b);
-    assert_eq!((fg, bg), (Color(0, 0, 0), Color(255, 255, 255)));
+    // UA stylesheet: buttons paint on ButtonFace (#efefef).
+    assert_eq!((fg, bg), (Color(0, 0, 0), Color(239, 239, 239)));
 }

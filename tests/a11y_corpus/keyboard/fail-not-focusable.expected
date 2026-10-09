@@ -1,0 +1,3 @@
+2.1.1|keyboard|A|serious|deterministic|html > body > div:nth-of-type(1)|Element with role="button" is not keyboard focusable	tag=div role=button tabindex=<absent>
+2.1.1|keyboard|A|serious|advisory|html > body > div:nth-of-type(2)|Mouse-only event handler on an element that cannot receive keyboard focus	tag=div handler=onclick-family tabindex=<absent>
+2.1.1|keyboard|A|serious|deterministic|html > body > span|Element with role="link" is not keyboard focusable	tag=span role=link tabindex=<absent>

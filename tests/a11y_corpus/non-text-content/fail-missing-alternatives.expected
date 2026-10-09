@@ -1,0 +1,6 @@
+1.1.1|non-text-content|A|critical|deterministic|html > body > img:nth-of-type(1)|Image has no alt attribute and no other text alternative	src=a.png
+1.1.1|non-text-content|A|critical|deterministic|html > body > input|Image button has no alt text	input[type=image] without alt/aria-label/title
+1.1.1|non-text-content|A|serious|deterministic|html > body > div|<div> with role=img has no accessible name	role=img without aria-label/aria-labelledby/title
+1.1.1|non-text-content|A|moderate|advisory|html > body > img:nth-of-type(2)|Image alt text looks like a file name or placeholder	alt=IMG_1234.jpg
+1.1.1|non-text-content|A|minor|advisory|html > body > img:nth-of-type(3)|Decorative image (alt="") also carries a name attribute	alt="" with aria-label/aria-labelledby/title
+1.1.1|non-text-content|A|serious|advisory|html > body > canvas|<canvas> has no text alternative or fallback content	no aria-label/title and no fallback text

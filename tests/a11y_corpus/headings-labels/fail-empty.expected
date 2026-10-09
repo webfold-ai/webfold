@@ -1,0 +1,4 @@
+2.4.6|headings-labels|AA|serious|deterministic|html > body > h2|Heading is empty	tag=h2
+2.4.6|headings-labels|AA|serious|deterministic|html > body > h3|Heading is empty	tag=h3
+2.4.6|headings-labels|AA|serious|deterministic|html > body > div|Heading is empty	tag=div
+2.4.6|headings-labels|AA|moderate|deterministic|html > body > label|Label has no text	for=a

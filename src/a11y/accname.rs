@@ -416,6 +416,35 @@ impl<'a> NameComputer<'a> {
         out
     }
 
+    /// Text of one `<label>`: its content with the labelled control itself excluded and any
+    /// other embedded control contributing its value. `None` when empty.
+    pub fn label_text(&self, label: usize) -> Option<String> {
+        let ctrl = first_labelable_descendant(self.doc, label);
+        let t = Trav {
+            root: ctrl.unwrap_or(label),
+            in_reference: false,
+            embedded: true,
+            direct_ref: false,
+        };
+        let mut visited = vec![label];
+        visited.extend(ctrl);
+        non_empty(self.content(label, t, &mut visited))
+    }
+
+    /// Joined text of every visible `<label>` associated with `control`, `None` if there is none.
+    pub fn labels_text(&self, control: usize) -> Option<String> {
+        if !is_labelable(self.doc, control) {
+            return None;
+        }
+        let parts: Vec<String> = self
+            .labels_of(control)
+            .into_iter()
+            .filter(|l| !self.is_hidden(*l))
+            .filter_map(|l| self.label_text(l))
+            .collect();
+        non_empty(join(parts))
+    }
+
     fn labels_name(&self, el: usize, t: Trav, visited: &mut Vec<usize>) -> Option<String> {
         if !is_labelable(self.doc, el) {
             return None;
@@ -581,7 +610,7 @@ impl<'a> NameComputer<'a> {
             }
             "combobox" | "listbox" => {
                 if tag == "select" {
-                    return self.selected_option_text(el);
+                    return self.selected_text(el);
                 }
                 e.attr("aria-valuetext")
                     .or_else(|| e.attr("value"))
@@ -596,7 +625,7 @@ impl<'a> NameComputer<'a> {
         }
     }
 
-    fn selected_option_text(&self, select: usize) -> Option<String> {
+    pub fn selected_text(&self, select: usize) -> Option<String> {
         let mut options = Vec::new();
         let doc = self.doc;
         doc.walk_children(select, &mut |idx, el| {
