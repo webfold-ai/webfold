@@ -401,6 +401,7 @@ async fn mouse_wheel(
         let st = session.page_state(id);
         st.scroll_x = nx;
         st.scroll_y = ny;
+        push_env(session, id).await;
         let root = read_doc(session, id, |d| d.document_element).await?;
         if let Some(r) = root {
             fire(session, id, r, "scroll", false, Vec::new()).await?;

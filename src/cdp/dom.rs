@@ -661,5 +661,6 @@ pub(super) async fn dom_scroll_into_view_if_needed(
     let st = session.page_state(page);
     st.scroll_x = sx;
     st.scroll_y = sy;
+    push_env(session, page).await;
     Ok(empty())
 }

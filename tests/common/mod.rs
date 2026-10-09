@@ -450,3 +450,76 @@ impl Cdp {
         !self.events.iter().any(|e| e["id"] == id)
     }
 }
+
+/// Standard base64 decode (tests carry no base64 crate).
+pub fn b64_decode(s: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    let (mut buf, mut bits) = (0u32, 0);
+    for c in s.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => continue,
+        };
+        buf = (buf << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buf >> bits) as u8);
+            buf &= (1 << bits) - 1;
+        }
+    }
+    out
+}
+
+/// `(width, height)` from a PNG's IHDR.
+pub fn png_size(png: &[u8]) -> (u32, u32) {
+    assert_eq!(&png[1..4], b"PNG", "not a PNG");
+    let be = |i: usize| u32::from_be_bytes([png[i], png[i + 1], png[i + 2], png[i + 3]]);
+    (be(16), be(20))
+}
+
+impl Cdp {
+    /// `Page.captureScreenshot` and return the decoded image bytes.
+    pub async fn shot(&mut self, params: Value) -> Result<Vec<u8>, Value> {
+        let r = self.page("Page.captureScreenshot", params).await?;
+        Ok(b64_decode(r["data"].as_str().expect("data")))
+    }
+}
+
+impl Cdp {
+    /// Create a page in `context` (or the default) and return its target id and session id.
+    pub async fn new_page(&mut self, url: &str, context: Option<&str>) -> (String, String) {
+        let mut p = serde_json::json!({"url": url});
+        if let Some(c) = context {
+            p["browserContextId"] = serde_json::json!(c);
+        }
+        let t = self
+            .call("Target.createTarget", p)
+            .await
+            .expect("createTarget");
+        let id = t["targetId"].as_str().expect("targetId").to_string();
+        let sid = format!("WFS-{id}");
+        (id, sid)
+    }
+
+    /// True once the server has closed the connection (a Close frame or EOF), within `ms`.
+    pub async fn closed_within(&mut self, ms: u64) -> bool {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(ms);
+        loop {
+            match tokio::time::timeout_at(deadline, self.ws.next()).await {
+                Err(_) => return false,
+                Ok(None) | Ok(Some(Err(_))) | Ok(Some(Ok(Message::Close(_)))) => return true,
+                Ok(Some(Ok(Message::Text(t)))) => {
+                    if let Ok(v) = serde_json::from_str::<Value>(&t) {
+                        self.events.push(v);
+                    }
+                }
+                Ok(Some(Ok(_))) => {}
+            }
+        }
+    }
+}

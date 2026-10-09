@@ -466,22 +466,7 @@ async fn cdp_click_on_anchor_navigates_and_pushes_history() {
     session.target_id = Some(id.to_string());
     // Find the link's rendered centre via the engine's hit-test helper directly so
     // the test doesn't depend on the exact layout geometry of a default UA sheet.
-    let (cx, cy) = {
-        let e = engine.lock().await;
-        let doc = e.page_document(id).unwrap();
-        let (_, rects) =
-            crate::layout::layout_page_with_geometry(doc, DEFAULT_VIEWPORT_W, DEFAULT_VIEWPORT_H);
-        let r = rects
-            .iter()
-            .find(|r| {
-                doc.elements
-                    .get(r.el_idx)
-                    .map(|el| el.id.as_deref() == Some("link"))
-                    .unwrap_or(false)
-            })
-            .expect("link should have a rendered rect");
-        (r.x + r.w / 2, r.y + r.h / 2)
-    };
+    let (cx, cy) = center_of(&mut session, "#link").await;
     // mousePressed + mouseReleased — the `page.mouse.click(...)` two-message pair.
     let r = dispatch(
         &mut session,
@@ -522,22 +507,7 @@ async fn cdp_click_on_non_link_is_noop() {
     let mut session = Session::new(engine.clone(), event_tx);
     session.target_id = Some(id.to_string());
     // Click in the middle of the div's box.
-    let (cx, cy) = {
-        let e = engine.lock().await;
-        let doc = e.page_document(id).unwrap();
-        let (_, rects) =
-            crate::layout::layout_page_with_geometry(doc, DEFAULT_VIEWPORT_W, DEFAULT_VIEWPORT_H);
-        let r = rects
-            .iter()
-            .find(|r| {
-                doc.elements
-                    .get(r.el_idx)
-                    .map(|el| el.id.as_deref() == Some("plain"))
-                    .unwrap_or(false)
-            })
-            .expect("div should have a rendered rect");
-        (r.x + r.w / 2, r.y + r.h / 2)
-    };
+    let (cx, cy) = center_of(&mut session, "#plain").await;
     let _ = dispatch(
         &mut session,
         "Input.dispatchMouseEvent",
@@ -571,6 +541,34 @@ async fn cdp_click_on_non_link_is_noop() {
     );
 }
 
+/// Viewport centre of the first element matching `selector`, via the DOM domain.
+async fn center_of(session: &mut Session, selector: &str) -> (f64, f64) {
+    let root = dispatch(session, "DOM.getDocument", json!({"depth": 0}))
+        .await
+        .unwrap()["root"]["nodeId"]
+        .as_u64()
+        .unwrap();
+    let node = dispatch(
+        session,
+        "DOM.querySelector",
+        json!({"nodeId": root, "selector": selector}),
+    )
+    .await
+    .unwrap()["nodeId"]
+        .as_u64()
+        .unwrap();
+    let q = dispatch(session, "DOM.getContentQuads", json!({"nodeId": node}))
+        .await
+        .unwrap();
+    let q: Vec<f64> = q["quads"][0]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap())
+        .collect();
+    ((q[0] + q[2]) / 2.0, (q[1] + q[5]) / 2.0)
+}
+
 // ─── NEGATIVE CONTROLS ─────────────────────────────────────────────────────
 //
 // Each control proves a feature fails when its implementation is removed. The test
@@ -597,22 +595,7 @@ async fn cdp_negative_control_click_history_push_wired_to_engine() {
     let engine = Arc::new(Mutex::new(eng));
     let mut session = Session::new(engine.clone(), event_tx);
     session.target_id = Some(id.to_string());
-    let (cx, cy) = {
-        let e = engine.lock().await;
-        let doc = e.page_document(id).unwrap();
-        let (_, rects) =
-            crate::layout::layout_page_with_geometry(doc, DEFAULT_VIEWPORT_W, DEFAULT_VIEWPORT_H);
-        let r = rects
-            .iter()
-            .find(|r| {
-                doc.elements
-                    .get(r.el_idx)
-                    .map(|el| el.id.as_deref() == Some("link"))
-                    .unwrap_or(false)
-            })
-            .expect("link should have a rendered rect");
-        (r.x + r.w / 2, r.y + r.h / 2)
-    };
+    let (cx, cy) = center_of(&mut session, "#link").await;
     let _ = dispatch(
         &mut session,
         "Input.dispatchMouseEvent",
@@ -992,7 +975,7 @@ async fn cdp_unsupported_list_answers_method_not_found() {
 /// The method names that have an arm in `dispatch.rs`'s `match method`, read from the source
 /// text so the report cannot drift from the dispatcher.
 fn dispatch_arm_methods() -> Vec<String> {
-    let src = include_str!("dispatch.rs");
+    let src = include_str!("../dispatch.rs");
     let start = src.find("match method {").expect("dispatch match");
     let end = src.find("m if caps::is_noop(m)").expect("noop arm");
     let region = &src[start..end];

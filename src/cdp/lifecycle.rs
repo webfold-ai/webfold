@@ -314,6 +314,7 @@ pub(super) fn page_handle_dialog(
 /// Announce what page code did since the last flush: console lines, uncaught exceptions,
 /// binding calls and dialogs. Call after anything that may have run page script.
 pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
+    push_env(session, id).await;
     let (console, errors, bindings, dialogs, url) = {
         let seen = session.page_state(id).console_seen;
         let mut engine = session.engine.lock().await;
@@ -326,6 +327,7 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
             engine.page_url(id).unwrap_or("").to_string(),
         )
     };
+    announce_info_change(session, id).await;
     let ctx = session.page_state(id).main_context.unwrap_or(0);
     session.page_state(id).console_seen += console.len();
     for line in console {

@@ -41,12 +41,32 @@ async fn node(c: &mut Cdp, selector: &str) -> u64 {
     r["nodeId"].as_u64().unwrap()
 }
 
-/// The layout engine's own rect for the element with `id` in `body`.
+/// The layout engine's own (rich-mode, screenshot) rect for the element with `id` in `body`.
 fn layout_rect(body: &str, id: &str) -> webfold::layout::ElementRect {
+    use webfold::layout::{layout_with, LayoutOptions, RichEnv};
+    use webfold::render::{FontBook, ImageStore, NoImages};
     let doc = webfold::headless::build_dom_tree(&page(body), "about:blank");
-    let (_, rects) = webfold::layout::layout_page_with_geometry(&doc, VW, VH);
+    let book = FontBook::bundled().expect("bundled fonts");
+    let images = NoImages;
+    let store = ImageStore::new(&images);
+    let env = RichEnv {
+        text: book,
+        images: &store,
+        animation: Default::default(),
+        scrollbar_w: 0,
+        caret: false,
+    };
+    let l = layout_with(
+        &doc,
+        &LayoutOptions {
+            viewport_w: VW,
+            viewport_h: VH,
+            rich: Some(&env),
+            extra_sheet: None,
+        },
+    );
     let idx = doc.get_element_by_id(id).expect("element");
-    *rects.iter().find(|r| r.el_idx == idx).expect("rect")
+    *l.rects.iter().find(|r| r.el_idx == idx).expect("rect")
 }
 
 fn quad_bounds(q: &Value) -> (f64, f64, f64, f64) {

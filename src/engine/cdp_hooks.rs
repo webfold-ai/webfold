@@ -37,6 +37,143 @@ pub(super) struct PageHooks {
     ua_override: Option<String>,
     /// Body of the last document response, as received.
     response_body: String,
+    /// Emulated environment (viewport, media, locale, geolocation, ...).
+    env: PageEnv,
+}
+
+/// What the page can observe about its environment, set by the CDP `Emulation` / `Browser`
+/// domains. A zero `width`/`height` means the default 1920x1080 viewport.
+#[derive(Clone, Debug, Default)]
+pub struct PageEnv {
+    pub width: i64,
+    pub height: i64,
+    pub device_scale_factor: f64,
+    pub screen_width: i64,
+    pub screen_height: i64,
+    pub scroll_x: i64,
+    pub scroll_y: i64,
+    pub media: crate::css::MediaFeatures,
+    pub locale: Option<String>,
+    pub max_touch_points: i64,
+    pub scripts_disabled: bool,
+    /// `(latitude, longitude, accuracy)` served to `navigator.geolocation`.
+    pub geolocation: Option<(f64, f64, f64)>,
+    /// Whether the `geolocation` permission is granted to this page's origin.
+    pub geolocation_allowed: bool,
+}
+
+impl PageEnv {
+    fn viewport(&self) -> (i64, i64) {
+        if self.width > 0 && self.height > 0 {
+            (self.width, self.height)
+        } else {
+            (1920, 1080)
+        }
+    }
+
+    fn dpr(&self) -> f64 {
+        if self.device_scale_factor > 0.0 {
+            self.device_scale_factor
+        } else {
+            1.0
+        }
+    }
+}
+
+fn num_value(f: f64) -> Value {
+    if f.fract() == 0.0 {
+        Value::Num(f as i64)
+    } else {
+        Value::Str(f.to_string())
+    }
+}
+
+/// Environment reads: `window.innerWidth`, `devicePixelRatio`, `screen.*`, `navigator.language`,
+/// `window.matchMedia("...").matches`, scroll offsets.
+pub(super) fn env_get(page: &Page, path: &str) -> Option<Value> {
+    let env = &page.hooks.env;
+    let (w, h) = env.viewport();
+    let path = path.strip_prefix("window.").unwrap_or(path);
+    Some(match path {
+        "innerWidth" | "outerWidth" => Value::Num(w),
+        "innerHeight" | "outerHeight" => Value::Num(h),
+        "devicePixelRatio" => num_value(env.dpr()),
+        "scrollX" | "pageXOffset" => Value::Num(env.scroll_x),
+        "scrollY" | "pageYOffset" => Value::Num(env.scroll_y),
+        "screen.width" => Value::Num(if env.screen_width > 0 { env.screen_width } else { w }),
+        "screen.height" => Value::Num(if env.screen_height > 0 { env.screen_height } else { h }),
+        "screen.availWidth" => Value::Num(if env.screen_width > 0 { env.screen_width } else { w }),
+        "screen.availHeight" => Value::Num(if env.screen_height > 0 { env.screen_height } else { h }),
+        "navigator.language" => Value::Str(env.locale.clone()?),
+        "navigator.languages" => {
+            let l = env.locale.clone()?;
+            Value::Str(format!("[\"{l}\"]"))
+        }
+        "navigator.maxTouchPoints" => Value::Num(env.max_touch_points),
+        p if p.starts_with("matchMedia(") => {
+            let close = p.rfind(").")?;
+            let query = p["matchMedia(".len()..close]
+                .trim()
+                .trim_matches(|c| c == '"' || c == '\'')
+                .to_string();
+            match &p[close + 2..] {
+                "matches" => {
+                    let mut m = env.media;
+                    m.width = w.max(0) as u32;
+                    m.height = h.max(0) as u32;
+                    Value::Bool(crate::css::MediaQueryList::parse(&query).matches(&m))
+                }
+                "media" => Value::Str(query),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// `navigator.geolocation.getCurrentPosition(success, error)`: serve the emulated position when
+/// the permission is granted, else call `error` with `PERMISSION_DENIED`.
+pub(super) fn geolocation_call(page: &mut Page, args: &[&str]) -> Value {
+    let env = page.hooks.env.clone();
+    let (cb, event) = match (env.geolocation_allowed, env.geolocation) {
+        (true, Some((lat, lon, acc))) => (
+            args.first().copied(),
+            vec![
+                (
+                    "coords".to_string(),
+                    Value::Record(vec![
+                        ("latitude".into(), num_value(lat)),
+                        ("longitude".into(), num_value(lon)),
+                        ("accuracy".into(), num_value(acc)),
+                    ]),
+                ),
+                ("timestamp".to_string(), Value::Num(0)),
+            ],
+        ),
+        (allowed, _) => (
+            args.get(1).copied(),
+            vec![
+                ("code".to_string(), Value::Num(if allowed { 2 } else { 1 })),
+                (
+                    "message".to_string(),
+                    Value::Str(
+                        if allowed {
+                            "Position unavailable"
+                        } else {
+                            "User denied Geolocation"
+                        }
+                        .to_string(),
+                    ),
+                ),
+            ],
+        ),
+    };
+    if let Some(cb) = cb.filter(|c| !c.is_empty()) {
+        page.hooks.current_event = Some(event);
+        let _ = run_event_script(page, cb);
+        page.hooks.current_event = None;
+    }
+    Value::Null
 }
 
 impl PageHooks {
@@ -65,6 +202,10 @@ impl PageHooks {
 
     pub(super) fn set_response_body(&mut self, body: &str) {
         self.response_body = body.to_string();
+    }
+
+    pub(super) fn scripts_disabled(&self) -> bool {
+        self.env.scripts_disabled
     }
 
     pub(super) fn current_event(&self) -> Option<&Vec<(String, Value)>> {
@@ -155,6 +296,13 @@ impl Engine {
     /// Run the page's init scripts now, in order. A failing script is recorded in the script
     /// error list and does not stop the next one.
     pub fn run_init_scripts(&mut self, page_id: u64) -> Result<(), String> {
+        if self
+            .pages
+            .get(&page_id)
+            .is_some_and(|p| p.hooks.scripts_disabled())
+        {
+            return Ok(());
+        }
         let scripts = self
             .pages
             .get(&page_id)
@@ -203,10 +351,16 @@ impl Engine {
             page.document = Some(build_dom_tree(html, &url));
             extract_scripts(html)
         };
-        self.run_init_scripts(page_id)?;
-        for script in &scripts {
-            if let Err(e) = self.evaluate_once(page_id, script) {
-                self.note_script_error(page_id, e);
+        let disabled = self
+            .pages
+            .get(&page_id)
+            .is_some_and(|p| p.hooks.scripts_disabled());
+        if !disabled {
+            self.run_init_scripts(page_id)?;
+            for script in &scripts {
+                if let Err(e) = self.evaluate_once(page_id, script) {
+                    self.note_script_error(page_id, e);
+                }
             }
         }
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
@@ -529,6 +683,16 @@ impl Engine {
     pub fn set_user_agent_override(&mut self, page_id: u64, user_agent: Option<String>) {
         if let Some(page) = self.pages.get_mut(&page_id) {
             page.hooks.ua_override = user_agent;
+        }
+    }
+}
+
+impl Engine {
+    /// Set the emulated environment the page observes (`window.innerWidth`, `matchMedia`,
+    /// `navigator.language`, geolocation, script execution).
+    pub fn set_environment(&mut self, page_id: u64, env: PageEnv) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.env = env;
         }
     }
 }

@@ -24,7 +24,7 @@ use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::{sync::mpsc, time};
 
 mod cdp_hooks;
-pub use cdp_hooks::{can_receive_focus, select_options, select_value, DialogRequest};
+pub use cdp_hooks::{can_receive_focus, select_options, select_value, DialogRequest, PageEnv};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. ENGINE — the top-level browser engine
@@ -234,7 +234,16 @@ impl Engine {
         // Cloudflare-style challenge script hits — its whole effect IS a DOM/cookie write.
         // Real browser semantics: if one script fails to parse or execute, log the error
         // and continue executing subsequent scripts on the page rather than aborting.
-        self.run_init_scripts(page_id)?;
+        let scripts = if self
+            .pages
+            .get(&page_id)
+            .is_some_and(|p| p.hooks.scripts_disabled())
+        {
+            Vec::new()
+        } else {
+            self.run_init_scripts(page_id)?;
+            scripts
+        };
         for script in &scripts {
             if let Err(e) = self.evaluate_once(page_id, script) {
                 self.note_script_error(page_id, e);
@@ -896,6 +905,10 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
         }
     }
 
+    if let Some(v) = cdp_hooks::env_get(page, path) {
+        return Ok(v);
+    }
+
     match path {
         "document.title" => {
             return Ok(Value::Str(
@@ -1291,6 +1304,9 @@ fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Va
         "requestAnimationFrame" | "window.requestAnimationFrame" => {
             let callback = args.first().copied().unwrap_or("");
             Some(set_timeout(page, callback, 16))
+        }
+        "navigator.geolocation.getCurrentPosition" | "navigator.geolocation.watchPosition" => {
+            Some(Ok(cdp_hooks::geolocation_call(page, args)))
         }
         "alert" | "window.alert" => Some(Ok(cdp_hooks::record_dialog(page, "alert", args))),
         "confirm" | "window.confirm" => Some(Ok(cdp_hooks::record_dialog(page, "confirm", args))),
@@ -1982,6 +1998,9 @@ async fn pump_runtime_async(page: &mut Page) -> Result<(), String> {
 }
 
 fn run_page_event(page: &mut Page, ev: PageEvent) -> Result<(), String> {
+    if page.hooks.scripts_disabled() {
+        return Ok(());
+    }
     run_inline_event(page, &ev.target, &ev.event)?;
     if let Some(rotor) = page
         .event_rotors
@@ -1996,6 +2015,9 @@ fn run_page_event(page: &mut Page, ev: PageEvent) -> Result<(), String> {
 }
 
 fn run_timer_event(page: &mut Page, timer: TimerEvent) -> Result<(), String> {
+    if page.hooks.scripts_disabled() {
+        return Ok(());
+    }
     if let Some(callback) = page.timer_rotors.remove(&timer.id) {
         run_event_script(page, &callback)?;
     }

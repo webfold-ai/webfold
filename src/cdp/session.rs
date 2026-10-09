@@ -35,6 +35,15 @@ pub(super) struct Session {
     /// Navigations held at `Fetch.requestPaused`, by Fetch request id.
     pub(super) paused: std::collections::HashMap<String, PausedNav>,
     pub(super) last_paused: Option<String>,
+    /// Page targets of this connection, in creation order.
+    pub(super) targets: std::collections::BTreeMap<u64, TargetMeta>,
+    pub(super) discover: bool,
+    /// Sessions the client detached; commands on them fail.
+    pub(super) detached: std::collections::HashSet<String>,
+    pub(super) windows: std::collections::HashMap<u64, WindowBounds>,
+    pub(super) context_seq: u64,
+    /// `Browser.close` was handled: the connection ends after the response.
+    pub(super) closing: bool,
     /// Set by a handler that will answer later: `handle_message` sends no response now.
     pub(super) defer_response: bool,
 }
@@ -127,6 +136,7 @@ pub(super) struct PageState {
     pub(super) change_baseline: Option<(usize, String)>,
     pub(super) touch_start: Option<(f64, f64)>,
     pub(super) net: NetState,
+    pub(super) emu: EmuState,
 }
 
 impl Session {
@@ -165,6 +175,12 @@ impl Session {
             paused: std::collections::HashMap::new(),
             last_paused: None,
             defer_response: false,
+            targets: std::collections::BTreeMap::new(),
+            discover: false,
+            detached: std::collections::HashSet::new(),
+            windows: std::collections::HashMap::new(),
+            context_seq: 0,
+            closing: false,
         }
     }
 

@@ -10,46 +10,42 @@ pub(super) async fn dispatch(
 ) -> Result<Value, (i64, String)> {
     match method {
         "webfold.getCapabilities" => Ok(caps::capability_report()),
+        "webfold.getEmulation" => emulation_state(session),
+        "Emulation.canEmulate" => Ok(json!({"result": true})),
+        "Emulation.setDeviceMetricsOverride" => set_device_metrics_override(session, &params).await,
+        "Emulation.clearDeviceMetricsOverride" => clear_device_metrics_override(session).await,
+        "Emulation.setVisibleSize" => set_visible_size(session, &params).await,
+        "Emulation.setEmulatedMedia" => set_emulated_media(session, &params).await,
+        "Emulation.setLocaleOverride" => set_locale_override(session, &params).await,
+        "Emulation.setTimezoneOverride" => set_timezone_override(session, &params),
+        "Emulation.setDefaultBackgroundColorOverride" => set_default_background(session, &params),
+        "Emulation.setTouchEmulationEnabled" => set_touch_emulation(session, &params).await,
+        "Emulation.setUserAgentOverride" => set_user_agent(session, &params).await,
+        "Emulation.setScriptExecutionDisabled" => {
+            set_script_execution_disabled(session, &params).await
+        }
+        "Emulation.setGeolocationOverride" => set_geolocation_override(session, &params).await,
         "Browser.getVersion" => Ok(browser_version()),
 
         // Target
-        "Target.setDiscoverTargets" => {
-            let discover = params["discover"].as_bool().unwrap_or(true);
-            if discover {
-                session.enabled_domains.mark("Target".into());
-            }
-            Ok(empty())
-        }
+        "Target.setDiscoverTargets" => set_discover_targets(session, &params).await,
         "Target.createTarget" => target_create(session, params).await,
         "Target.closeTarget" => target_close(session, params).await,
-        "Target.attachToTarget" => target_attach(session, &params),
-        "Target.setAutoAttach" => {
-            session.auto_attach = params["autoAttach"].as_bool().unwrap_or(true);
-            session.enabled_domains.mark("Target".into());
-            if let Some(tid) = session.target_id.clone() {
-                emit_attached(session, &tid);
-            }
-            Ok(empty())
-        }
-        "Target.getTargets" => {
-            let infos: Vec<Value> = session
-                .target_id
-                .clone()
-                .into_iter()
-                .map(|tid| target_info_for(&tid, "about:blank"))
-                .collect();
-            Ok(json!({ "targetInfos": infos }))
-        }
-        "Target.getTargetInfo" => {
-            let tid = params["targetId"]
-                .as_str()
-                .map(ToString::to_string)
-                .or_else(|| session.target_id.clone())
-                .unwrap_or_else(|| "1".to_string());
-            Ok(json!({ "targetInfo": target_info_for(&tid, "about:blank") }))
-        }
-        "Target.createBrowserContext" => Ok(json!({ "browserContextId": "default" })),
-        "Target.getBrowserContexts" => Ok(json!({ "browserContextIds": [] })),
+        "Target.attachToTarget" => target_attach(session, &params).await,
+        "Target.detachFromTarget" => target_detach(session, &params),
+        "Target.activateTarget" => target_activate(session, &params).await,
+        "Target.setAutoAttach" => set_auto_attach(session, &params).await,
+        "Target.getTargets" => target_get_targets(session).await,
+        "Target.getTargetInfo" => target_get_info(session, &params).await,
+        "Target.createBrowserContext" => create_browser_context(session, &params),
+        "Target.getBrowserContexts" => get_browser_contexts(session),
+        "Target.disposeBrowserContext" => dispose_browser_context(session, &params).await,
+        "Browser.close" => browser_close(session).await,
+        "Browser.getWindowForTarget" => get_window_for_target(session, &params),
+        "Browser.getWindowBounds" => get_window_bounds(session, &params),
+        "Browser.setWindowBounds" => set_window_bounds(session, &params).await,
+        "Browser.grantPermissions" => grant_permissions(session, &params).await,
+        "Browser.resetPermissions" => reset_permissions(session, &params).await,
 
         // Runtime.enable also announces the main-frame execution context, which
         // Playwright's page init waits on before any evaluate/locator/click.
@@ -114,11 +110,8 @@ pub(super) async fn dispatch(
         "Runtime.addBinding" => runtime_add_binding(session, &params).await,
         "Runtime.removeBinding" => runtime_remove_binding(session, &params).await,
         "Page.printToPDF" => Err(unsupported("Page.printToPDF")),
-        "Page.getLayoutMetrics" => Ok(json!({
-            "layoutViewport": {"x":0,"y":0,"width":DEFAULT_VIEWPORT_W,"height":DEFAULT_VIEWPORT_H},
-            "contentSize": {"x":0,"y":0,"width":DEFAULT_VIEWPORT_W,"height":DEFAULT_VIEWPORT_H}
-        })),
-        "Page.captureScreenshot" => page_capture_screenshot(session, &params),
+        "Page.getLayoutMetrics" => page_get_layout_metrics(session).await,
+        "Page.captureScreenshot" => page_capture_screenshot(session, &params).await,
 
         // Runtime
         "Runtime.evaluate" => runtime_evaluate(session, params).await,
@@ -183,36 +176,6 @@ pub(super) async fn dispatch(
         m if caps::is_noop(m) => Ok(empty()),
         m => Err(unsupported(m)),
     }
-}
-
-pub(super) fn target_info_for(target_id: &str, url: &str) -> Value {
-    json!({
-        "targetId": target_id,
-        "type": "page",
-        "title": "",
-        "url": url,
-        "attached": true,
-        "canAccessOpener": false,
-        "browserContextId": "default"
-    })
-}
-
-pub(super) fn emit_attached(session: &mut Session, target_id: &str) {
-    // Idempotent: Playwright asserts target uniqueness ("Duplicate target") if
-    // attachedToTarget fires twice for the same id (e.g. createTarget + a later
-    // session-level setAutoAttach). Attach each target at most once.
-    if session.attached.has(&target_id.to_string()) {
-        return;
-    }
-    session.attached.mark(target_id.to_string());
-    session.emit_event(
-        "Target.attachedToTarget",
-        json!({
-            "sessionId": session_id_for(target_id),
-            "targetInfo": target_info_for(target_id, "about:blank"),
-            "waitingForDebugger": false
-        }),
-    );
 }
 
 pub(super) fn browser_version() -> Value {

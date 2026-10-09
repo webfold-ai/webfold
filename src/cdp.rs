@@ -42,6 +42,7 @@ mod caps;
 mod cookies;
 mod dispatch;
 mod dom;
+mod emulation;
 mod input;
 mod lifecycle;
 mod network;
@@ -56,6 +57,7 @@ pub use caps::capabilities_json;
 use cookies::*;
 use dispatch::*;
 use dom::*;
+use emulation::*;
 use input::*;
 use lifecycle::*;
 use network::*;
@@ -164,6 +166,7 @@ async fn message_loop(
                     }
                 };
                 let resp = handle_message(&mut session, &text).await;
+                let closing = session.closing;
                 // Chrome emits events (targetCreated, attachedToTarget) BEFORE the
                 // triggering command's response. Drain them first so a flatten-mode
                 // client (Playwright) registers the page before createTarget resolves.
@@ -172,6 +175,10 @@ async fn message_loop(
                 }
                 if let Some(resp) = resp {
                     send_json(&mut tx, &resp).await;
+                }
+                if closing {
+                    let _ = tx.send(Message::Close(None)).await;
+                    return;
                 }
             }
             event = event_rx.recv() => {
@@ -199,6 +206,13 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
     // Flatten mode: a command carrying a page `sessionId` addresses THAT page, whichever page
     // was addressed last.
     if let Some(t) = sid.as_deref().and_then(target_of_session_id) {
+        if session.detached.contains(&t) && has_id {
+            return Some(error_resp(
+                req.id,
+                -32001,
+                "Session with given id not found.",
+            ));
+        }
         session.target_id = Some(t);
     }
     let result = dispatch(session, &req.method, req.params).await;

@@ -404,6 +404,7 @@ pub(super) async fn execute(
                 nav.headers.clone(),
                 session.page_state(id).net.user_agent.clone(),
             );
+            push_env_for(session, id, &nav.url).await;
             let mut engine = session.engine.lock().await;
             engine.set_page_cookies(id, visible);
             engine.set_request_extras(id, extras.0, extras.1);

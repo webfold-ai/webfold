@@ -216,6 +216,92 @@ MUTANTS = {
         "            let _ = (v, url);\n        }\n    }\n    // document.cookie writes",
         ("--test", "cdp_network", "the_cookie_jar_stores_matches"),
     ),
+    # ---- item 6: Emulation ----
+    "viewport-push": (
+        "src/cdp/emulation.rs",
+        "        width: st.viewport_width,\n        height: st.viewport_height,\n        device_scale_factor: emu.dsf,\n",
+        "        width: 0,\n        height: st.viewport_height,\n        device_scale_factor: emu.dsf,\n",
+        ("--test", "cdp_emulation", "device_metrics_set_the_viewport_script_sees_and_layout_follows"),
+    ),
+    "dsf-passthrough": (
+        "src/cdp/emulation.rs",
+        "        device_scale_factor: if emu.dsf > 0.0 { emu.dsf as f32 } else { 1.0 },\n",
+        "        device_scale_factor: 1.0,\n",
+        ("--test", "cdp_emulation", "screenshots_follow_the_viewport_scale_clip_and_scroll"),
+    ),
+    "full-page-flag": (
+        "src/cdp/emulation.rs",
+        "        opts.full_page = true;\n",
+        "        opts.full_page = false;\n",
+        ("--test", "cdp_emulation", "screenshots_follow_the_viewport_scale_clip_and_scroll"),
+    ),
+    "too-large-error-code": (
+        "src/cdp/emulation.rs",
+        "        E::ContentTooLarge { .. } => (-32000,",
+        "        E::ContentTooLarge { .. } => (-32602,",
+        ("--test", "cdp_emulation", "screenshots_follow_the_viewport_scale_clip_and_scroll"),
+    ),
+    "media-flatten": (
+        "src/cdp/emulation.rs",
+        "    if !uses_media {\n        return Cow::Borrowed(doc);",
+        "    if true || !uses_media {\n        return Cow::Borrowed(doc);",
+        ("--test", "cdp_emulation", "emulated_media_reaches_script_and_the_stylesheet"),
+    ),
+    "scripts-disabled": (
+        "src/cdp/emulation.rs",
+        "        scripts_disabled: emu.scripts_disabled,\n",
+        "        scripts_disabled: false,\n",
+        ("--test", "cdp_emulation", "script_execution_can_be_disabled_for_the_page_but_not_for_the_protocol"),
+    ),
+    "geolocation-permission": (
+        "src/cdp/emulation.rs",
+        "        geolocation_allowed,\n    };",
+        "        geolocation_allowed: true,\n    };",
+        ("--test", "cdp_emulation", "geolocation_requires_both_an_override_and_the_permission"),
+    ),
+    # ---- item 7: targets, contexts, Browser ----
+    "context-isolation": (
+        "src/cdp/session.rs",
+        '        self.target_context\n            .get(&id)\n            .cloned()\n            .unwrap_or_else(|| "default".to_string())\n',
+        '        let _ = id;\n        "default".to_string()\n',
+        ("--test", "cdp_targets", "contexts_are_real_and_isolate_cookies"),
+    ),
+    "context-dispose": (
+        "src/cdp/target.rs",
+        "    for id in ids {\n        retire_target(session, id).await;\n    }\n    session.contexts.remove(&ctx);",
+        "    let _ = ids;\n    session.contexts.remove(&ctx);",
+        ("--test", "cdp_targets", "disposing_a_context_closes_exactly_its_pages"),
+    ),
+    "detached-session": (
+        "src/cdp.rs",
+        "        if session.detached.contains(&t) && has_id {",
+        "        if false && session.detached.contains(&t) && has_id {",
+        ("--test", "cdp_targets", "attach_detach_and_activate_manage_sessions"),
+    ),
+    "permission-validation": (
+        "src/cdp/target.rs",
+        "        if !PERMISSIONS.contains(&p.as_str()) {",
+        "        if false && !PERMISSIONS.contains(&p.as_str()) {",
+        ("--test", "cdp_targets", "permissions_are_per_context_and_validated"),
+    ),
+    "window-viewport": (
+        "src/cdp/target.rs",
+        "    st.viewport_width = next.width;\n    st.viewport_height = next.height;\n    push_env(session, id).await;",
+        "    st.viewport_width = next.width;\n    st.viewport_height = next.height;",
+        ("--test", "cdp_targets", "windows_report_and_resize_the_viewport"),
+    ),
+    "browser-close": (
+        "src/cdp/target.rs",
+        "    session.closing = true;\n    Ok(empty())",
+        "    Ok(empty())",
+        ("--test", "cdp_targets", "browser_close_ends_the_connection_after_closing_every_page"),
+    ),
+    "info-changed-url": (
+        "src/cdp/target.rs",
+        "pub(super) async fn announce_info_change(session: &mut Session, id: u64) {\n",
+        "pub(super) async fn announce_info_change(session: &mut Session, id: u64) {\n    if true {\n        return;\n    }\n",
+        ("--test", "cdp_targets", "discovery_announces_creation_url_changes_and_destruction"),
+    ),
 }
 
 

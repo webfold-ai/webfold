@@ -14,6 +14,8 @@ pub(in crate::cdp) struct View {
     pub vh: i64,
     pub scroll_x: i64,
     pub scroll_y: i64,
+    /// True content size in CSS px (never smaller than the viewport).
+    pub content: (i64, i64),
 }
 
 impl View {
@@ -21,12 +23,50 @@ impl View {
         self.rects.iter().find(|r| r.el_idx == idx).copied()
     }
 
-    /// Full scrollable extent `(width, height)` of the laid-out content, never smaller than
-    /// the viewport.
+    /// Full scrollable extent `(width, height)` of the laid-out content.
     pub(in crate::cdp) fn content_size(&self) -> (i64, i64) {
-        let w = self.rects.iter().map(|r| r.x + r.w).max().unwrap_or(0);
-        let h = self.rects.iter().map(|r| r.y + r.h).max().unwrap_or(0);
-        (w.max(self.vw), h.max(self.vh))
+        self.content
+    }
+}
+
+/// Lay `doc` out with the same rich layout the screenshots use, so DOM geometry and pixels
+/// agree. Falls back to the legacy bitmap-font layout only if no font is available.
+pub(in crate::cdp) fn rich_layout(
+    doc: &Document,
+    vw: i64,
+    vh: i64,
+) -> (Vec<ElementRect>, (i64, i64)) {
+    use crate::layout::{layout_with, LayoutOptions, RichEnv};
+    use crate::render::{FontBook, ImageStore, NoImages};
+    match FontBook::bundled() {
+        Some(book) => {
+            let images = NoImages;
+            let store = ImageStore::new(&images);
+            let env = RichEnv {
+                text: book,
+                images: &store,
+                animation: Default::default(),
+                scrollbar_w: 0,
+                caret: false,
+            };
+            let l = layout_with(
+                doc,
+                &LayoutOptions {
+                    viewport_w: vw,
+                    viewport_h: vh,
+                    rich: Some(&env),
+                    extra_sheet: None,
+                },
+            );
+            let content = l.content_size(vw, vh);
+            (l.rects, content)
+        }
+        None => {
+            let rects = crate::layout::layout_page_with_geometry(doc, vw, vh).1;
+            let w = rects.iter().map(|r| r.x + r.w).max().unwrap_or(0).max(vw);
+            let h = rects.iter().map(|r| r.y + r.h).max().unwrap_or(0).max(vh);
+            (rects, (w, h))
+        }
     }
 }
 
@@ -37,10 +77,12 @@ pub(in crate::cdp) async fn view(session: &mut Session, id: u64) -> Result<View,
         let st = session.page_state(id);
         (st.scroll_x, st.scroll_y)
     };
+    let media = session.page_state(id).emu.media_features(vw, vh);
     let engine = session.engine.lock().await;
-    let rects = engine
+    let (rects, content) = engine
         .with_document(id, |doc| {
-            crate::layout::layout_page_with_geometry(doc, vw, vh).1
+            let doc = emulation::with_media_applied(doc, &media);
+            rich_layout(&doc, vw, vh)
         })
         .ok_or((-32000, "no document".to_string()))?;
     Ok(View {
@@ -49,6 +91,7 @@ pub(in crate::cdp) async fn view(session: &mut Session, id: u64) -> Result<View,
         vh,
         scroll_x,
         scroll_y,
+        content,
     })
 }
 
@@ -123,6 +166,42 @@ fn shrink(
     )
 }
 
+fn px(v: &str) -> Option<i64> {
+    v.trim()
+        .strip_suffix("px")
+        .unwrap_or(v.trim())
+        .parse::<f64>()
+        .ok()
+        .map(|f| f.round() as i64)
+}
+
+/// `(top, right, bottom, left)` of a `padding` / `margin` property in px: longhands win over the
+/// shorthand; non-px values count as 0.
+fn edges(cs: &crate::css::ComputedStyle, prop: &str) -> (i64, i64, i64, i64) {
+    let short: Vec<i64> = cs
+        .get(prop)
+        .map(|v| v.split_whitespace().map(|t| px(t).unwrap_or(0)).collect())
+        .unwrap_or_default();
+    let base = match short.as_slice() {
+        [a] => (*a, *a, *a, *a),
+        [a, b] => (*a, *b, *a, *b),
+        [a, b, c] => (*a, *b, *c, *b),
+        [a, b, c, d] => (*a, *b, *c, *d),
+        _ => (0, 0, 0, 0),
+    };
+    let side = |name: &str, fallback: i64| {
+        cs.get(&format!("{prop}-{name}"))
+            .and_then(px)
+            .unwrap_or(fallback)
+    };
+    (
+        side("top", base.0),
+        side("right", base.1),
+        side("bottom", base.2),
+        side("left", base.3),
+    )
+}
+
 /// `DOM.getBoxModel` model for element `idx`, viewport-relative.
 pub(in crate::cdp) fn box_model(doc: &Document, view: &View, idx: usize) -> Option<Value> {
     let r = view.rect(idx)?;
@@ -130,25 +209,34 @@ pub(in crate::cdp) fn box_model(doc: &Document, view: &View, idx: usize) -> Opti
         return None;
     }
     let sheet = crate::css::collect_stylesheet(doc);
-    let style = crate::layout::resolve_style(doc, idx, &sheet);
-    let b = style.border.unwrap_or(0).max(0);
-    let pad = |side: Option<i64>| side.unwrap_or(0).max(0);
-    let mar = |side: Option<i64>| side.unwrap_or(0).max(0);
+    let cs = crate::css::computed_style(doc, &sheet, idx);
+    let border_w = |side: &str| {
+        let style = cs.get(&format!("border-{side}-style")).unwrap_or("none");
+        if matches!(style.trim(), "none" | "hidden" | "") {
+            0
+        } else {
+            cs.get(&format!("border-{side}-width"))
+                .and_then(px)
+                .unwrap_or(0)
+        }
+    };
+    let (bt, br, bb, bl) = (
+        border_w("top"),
+        border_w("right"),
+        border_w("bottom"),
+        border_w("left"),
+    );
+    let (pt, pr, pb, pl) = edges(&cs, "padding");
+    let (mt, mr, mb, ml) = edges(&cs, "margin");
     let (ox, oy) = (view.scroll_x, view.scroll_y);
     let border = (r.x - ox, r.y - oy, r.w, r.h);
-    let padding = shrink(border, b, b, b, b);
-    let content = shrink(
-        padding,
-        pad(style.padding.top),
-        pad(style.padding.right),
-        pad(style.padding.bottom),
-        pad(style.padding.left),
-    );
+    let padding = shrink(border, bt, br, bb, bl);
+    let content = shrink(padding, pt, pr, pb, pl);
     let margin = (
-        border.0 - mar(style.margin.left),
-        border.1 - mar(style.margin.top),
-        border.2 + mar(style.margin.left) + mar(style.margin.right),
-        border.3 + mar(style.margin.top) + mar(style.margin.bottom),
+        border.0 - ml,
+        border.1 - mt,
+        border.2 + ml + mr,
+        border.3 + mt + mb,
     );
     let q = |t: (i64, i64, i64, i64)| quad(t.0, t.1, t.2, t.3);
     Some(json!({
