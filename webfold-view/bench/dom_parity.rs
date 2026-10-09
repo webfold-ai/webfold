@@ -158,17 +158,20 @@ fn load_registry() -> Result<Vec<serde_json::Value>, String> {
     Ok(fixtures.clone())
 }
 
-fn score_one(fixture: &serde_json::Value, root: &Path) -> Option<FixtureReport> {
-    let id = fixture.get("id")?.as_str()?.to_string();
-    let path = fixture.get("path")?.as_str()?.to_string();
-    let domain = fixture.get("domain")?.as_str()?.to_string();
-    let abs = root.join(&path);
-    let raw = fs::read(&abs).ok()?;
-    let raw_str = String::from_utf8_lossy(&raw).into_owned();
-    let html_land = count_html(&raw_str);
-    let doc = webfold::headless::build_dom_tree(&raw_str, "about:blank");
-    let dom_land = count_dom(&doc);
+struct Comparison {
+    matches: u64,
+    total: u64,
+    quality: f64,
+    landmarks: BTreeMap<&'static str, [u64; 2]>, // [html, dom]
+}
 
+/// Compare the raw-HTML landmark counts with the parsed-DOM landmark counts. This is
+/// the production scorer (`score_one` calls it and the unit tests call it); the
+/// negative mutation control mutates THIS function's quality expression, and the
+/// unit test `compare_scores_a_mismatch_below_one` (a hand-built mismatch) must then
+/// go RED. A corpus-level `--check` cannot detect that mutation once every fixture
+/// really is at 1.0.
+fn compare(html_land: &Landmarks, dom_land: &Landmarks) -> Comparison {
     let mut matches = 0u64;
     let mut total = 0u64;
     let mut landmarks: BTreeMap<&'static str, [u64; 2]> = BTreeMap::new();
@@ -186,6 +189,31 @@ fn score_one(fixture: &serde_json::Value, root: &Path) -> Option<FixtureReport> 
     } else {
         matches as f64 / total as f64
     };
+    Comparison {
+        matches,
+        total,
+        quality,
+        landmarks,
+    }
+}
+
+fn score_one(fixture: &serde_json::Value, root: &Path) -> Option<FixtureReport> {
+    let id = fixture.get("id")?.as_str()?.to_string();
+    let path = fixture.get("path")?.as_str()?.to_string();
+    let domain = fixture.get("domain")?.as_str()?.to_string();
+    let abs = root.join(&path);
+    let raw = fs::read(&abs).ok()?;
+    let raw_str = String::from_utf8_lossy(&raw).into_owned();
+    let html_land = count_html(&raw_str);
+    let doc = webfold::headless::build_dom_tree(&raw_str, "about:blank");
+    let dom_land = count_dom(&doc);
+
+    let Comparison {
+        matches,
+        total,
+        quality,
+        landmarks,
+    } = compare(&html_land, &dom_land);
     Some(FixtureReport {
         id,
         path,
@@ -395,5 +423,22 @@ mod tests {
         let d = count_dom(&doc);
         assert_eq!(h.counts, d.counts);
         assert_eq!(h.counts["p"], 2);
+    }
+
+    #[test]
+    fn compare_scores_a_mismatch_below_one() {
+        let mut html = count_html("<h1>a</h1><p>x</p><p>y</p>");
+        let dom = count_html("<h1>a</h1><p>x</p>"); // one <p> lost in the "DOM"
+        let c = compare(&html, &dom);
+        assert_eq!(c.landmarks["p"], [2, 1]);
+        assert!(
+            c.quality < 1.0,
+            "a lost <p> must score below 1.0, got {}",
+            c.quality
+        );
+        assert_eq!(c.matches, c.total - 1);
+        // and identical counts score exactly 1.0
+        html = count_html("<h1>a</h1><p>x</p>");
+        assert_eq!(compare(&html, &dom).quality, 1.0);
     }
 }

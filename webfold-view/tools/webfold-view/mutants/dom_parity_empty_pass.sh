@@ -2,16 +2,20 @@
 # Negative mutation control — dom_parity empty-extraction pass.
 #
 # Invariant under test: every fixture must report structural quality
-# 1.0 (HTML landmarks == DOM landmarks for each of title/h1/h2/p/a/code/img).
+# 1.0 (HTML landmarks == DOM landmarks for each of title/h1/h2/p/a/code/img), and a
+# fixture whose DOM lost a landmark MUST score below 1.0.
 # PLAN.md M3.4's broader negative-mutation rule: a mutation that
 # silently makes the gate pass MUST be caught.
 #
-# The mutation targets the per-fixture quality line:
+# The mutation targets the quality line of the production `compare` function:
 #     let quality = if total == 0 { 1.0 } else { matches as f64 / total as f64 };
 # Replacing the else-branch's `matches as f64` with `total as f64` makes
 # every fixture report 1.0 (numerator equal to denominator by
 # construction). The test then asserts --check exits non-zero with
-# "structural-parity violation" in its diagnostic.
+# the unit test `compare_scores_a_mismatch_below_one` (a hand-built mismatch) to
+# fail. (An earlier version ran `--check` over the corpus; once the HTML landmark
+# counter was corrected every fixture really is at 1.0, so the always-1.0 mutant
+# is invisible to a corpus-level check and only a known-bad-input test can catch it.)
 #
 # Protocol (TEST-PLAN.md UNIT): BASELINE GREEN -> MUTANT RED ->
 # RESTORE GREEN.
@@ -19,7 +23,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 FILE="bench/dom_parity.rs"
-GATE=(cargo run --release --bin dom_parity -- --check)
+GATE=(cargo test --locked --bin dom_parity)
 
 if ! git ls-files --error-unmatch -- "$FILE" >/dev/null 2>&1; then
   echo "FAIL: $FILE is not tracked; refuse to mutate without a backup path" >&2
@@ -73,8 +77,8 @@ set +e
 "${GATE[@]}" > "$GATE_LOG" 2>&1
 GATE_EXIT=$?
 set -e
-if [ "$GATE_EXIT" -ne 0 ] && grep -q "structural-parity violation" "$GATE_LOG"; then
-  echo "confirmed RED as expected (always-1.0 mutation caught by --check)"
+if [ "$GATE_EXIT" -ne 0 ] && grep -q "compare_scores_a_mismatch_below_one.*FAILED" "$GATE_LOG"; then
+  echo "confirmed RED as expected (always-1.0 mutation caught by the known-bad-input unit test)"
 else
   echo "FAIL: gate did not flag the always-1.0 mutation (exit=$GATE_EXIT)" >&2
   echo "--- gate log ---"
@@ -86,6 +90,6 @@ fi
 
 echo "== RESTORE GREEN =="
 git checkout -- "$FILE"
-"${GATE[@]}" || true
+"${GATE[@]}"
 
 echo "PASS: dom_parity always-1.0 mutation control"
