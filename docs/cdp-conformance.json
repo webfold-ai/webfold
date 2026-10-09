@@ -1,42 +1,36 @@
 {
   "meta": {
-    "label": "before",
-    "date": "2026-10-09T01:18:32.020Z",
-    "binary": "/tmp/claude-0/sp/webfold-main-a82bef8",
-    "binary_sha256": "6f8b8b0cf8609c3a71811baaf1ebb92127340079f9b2055d622257000bb7d137",
-    "source_commit": "a82bef8182284bb4c03083aff775154adf6cb479",
+    "label": "after",
+    "date": "2026-10-09T03:49:50.233Z",
+    "binary": "/home/user/wt/bin/wf-cdp",
+    "binary_sha256": "f83b2168dfa3501a6b9080e6fbc55b13dc9b767845f0a109225292f299c84510",
+    "source_commit": "459f0b31ae4af9ef1aec5852c1bff885c349b0e7",
     "clients": {
       "playwright-core": "1.61.1",
       "puppeteer-core": "25.13.0",
       "websocket-client (cdp_probe.py)": "1.9.2",
       "node": "v22.22.0"
     },
-    "capabilities_source": "static compat/capabilities-before.json (derived from the dispatch table of the measured source; this build has no capability report)"
+    "capabilities_source": "live webfold.getCapabilities"
   },
   "server_runs": [
     {
       "client": "playwright",
-      "responses_recorded": 36,
-      "server_exited_before_teardown": true,
-      "exit": {
-        "code": null,
-        "signal": "SIGABRT"
-      },
-      "stderr_tail": "thread 'tokio-rt-worker' (27002) has overflowed its stack | fatal runtime error: stack overflow, aborting"
+      "responses_recorded": 297,
+      "server_exited_before_teardown": false,
+      "exit": null,
+      "stderr_tail": ""
     },
     {
       "client": "puppeteer",
-      "responses_recorded": 32,
-      "server_exited_before_teardown": true,
-      "exit": {
-        "code": null,
-        "signal": "SIGABRT"
-      },
-      "stderr_tail": "thread 'tokio-rt-worker' (27257) has overflowed its stack | fatal runtime error: stack overflow, aborting"
+      "responses_recorded": 36,
+      "server_exited_before_teardown": false,
+      "exit": null,
+      "stderr_tail": ""
     },
     {
       "client": "cdp_probe.py",
-      "responses_recorded": 6,
+      "responses_recorded": 13,
       "server_exited_before_teardown": false,
       "exit": null,
       "stderr_tail": ""
@@ -50,17 +44,25 @@
     }
   ],
   "tally": {
-    "NO-OP-ACKNOWLEDGED": 23,
-    "PASS": 11
+    "PASS": 39,
+    "NO-OP-ACKNOWLEDGED": 9
   },
   "rows": [
+    {
+      "method": "Accessibility.getFullAXTree",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
     {
       "method": "Audits.enable",
       "status": "NO-OP-ACKNOWLEDGED",
       "calls": 1,
       "ok": 1,
       "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+      "note": "acknowledged with {} / constant; no effect implemented"
     },
     {
       "method": "Browser.getVersion",
@@ -72,118 +74,6 @@
     },
     {
       "method": "Browser.getWindowForTarget",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
-    },
-    {
-      "method": "Browser.setDownloadBehavior",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 2,
-      "ok": 2,
-      "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
-    },
-    {
-      "method": "Emulation.setDeviceMetricsOverride",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 3,
-      "ok": 3,
-      "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
-    },
-    {
-      "method": "Emulation.setEmulatedMedia",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
-    },
-    {
-      "method": "Emulation.setFocusEmulationEnabled",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
-    },
-    {
-      "method": "Emulation.setTouchEmulationEnabled",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 2,
-      "ok": 2,
-      "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
-    },
-    {
-      "method": "Fetch.enable",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
-    },
-    {
-      "method": "Log.enable",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 2,
-      "ok": 2,
-      "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
-    },
-    {
-      "method": "Network.deleteCookies",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 2,
-      "ok": 2,
-      "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
-    },
-    {
-      "method": "Network.enable",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 2,
-      "ok": 2,
-      "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
-    },
-    {
-      "method": "Network.getCookies",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
-    },
-    {
-      "method": "Network.setCacheDisabled",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
-    },
-    {
-      "method": "Network.setCookies",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
-    },
-    {
-      "method": "Page.addScriptToEvaluateOnNewDocument",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 5,
-      "ok": 5,
-      "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
-    },
-    {
-      "method": "Page.createIsolatedWorld",
       "status": "PASS",
       "calls": 2,
       "ok": 2,
@@ -191,7 +81,7 @@
       "note": "returned a result"
     },
     {
-      "method": "Page.enable",
+      "method": "Browser.setDownloadBehavior",
       "status": "NO-OP-ACKNOWLEDGED",
       "calls": 3,
       "ok": 3,
@@ -199,7 +89,183 @@
       "note": "acknowledged with {} / constant; no effect implemented"
     },
     {
+      "method": "Browser.setWindowBounds",
+      "status": "PASS",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "DOMSnapshot.captureSnapshot",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Emulation.setDeviceMetricsOverride",
+      "status": "PASS",
+      "calls": 6,
+      "ok": 6,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Emulation.setEmulatedMedia",
+      "status": "PASS",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Emulation.setFocusEmulationEnabled",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Emulation.setTouchEmulationEnabled",
+      "status": "PASS",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Fetch.continueRequest",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Fetch.disable",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Fetch.enable",
+      "status": "PASS",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Fetch.fulfillRequest",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Log.enable",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Network.deleteCookies",
+      "status": "PASS",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Network.enable",
+      "status": "PASS",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Network.getCookies",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Network.setCacheDisabled",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
+      "method": "Network.setCookies",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Network.setExtraHTTPHeaders",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Page.addScriptToEvaluateOnNewDocument",
+      "status": "PASS",
+      "calls": 6,
+      "ok": 6,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Page.captureScreenshot",
+      "status": "PASS",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Page.createIsolatedWorld",
+      "status": "PASS",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Page.enable",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 4,
+      "ok": 4,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
+    },
+    {
       "method": "Page.getFrameTree",
+      "status": "PASS",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Page.getLayoutMetrics",
       "status": "PASS",
       "calls": 2,
       "ok": 2,
@@ -209,18 +275,18 @@
     {
       "method": "Page.navigate",
       "status": "PASS",
-      "calls": 5,
-      "ok": 5,
+      "calls": 10,
+      "ok": 10,
       "errors": 0,
       "note": "returned a result"
     },
     {
       "method": "Page.setLifecycleEventsEnabled",
-      "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 2,
-      "ok": 2,
+      "status": "PASS",
+      "calls": 3,
+      "ok": 3,
       "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+      "note": "returned a result"
     },
     {
       "method": "Performance.enable",
@@ -232,67 +298,91 @@
     },
     {
       "method": "Runtime.addBinding",
-      "status": "NO-OP-ACKNOWLEDGED",
+      "status": "PASS",
       "calls": 1,
       "ok": 1,
       "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+      "note": "returned a result"
     },
     {
       "method": "Runtime.callFunctionOn",
       "status": "PASS",
-      "calls": 8,
-      "ok": 8,
+      "calls": 223,
+      "ok": 223,
       "errors": 0,
       "note": "returned a result"
     },
     {
       "method": "Runtime.enable",
       "status": "PASS",
-      "calls": 3,
-      "ok": 3,
+      "calls": 4,
+      "ok": 4,
       "errors": 0,
       "note": "returned a result"
     },
     {
       "method": "Runtime.evaluate",
       "status": "PASS",
-      "calls": 5,
-      "ok": 5,
+      "calls": 13,
+      "ok": 13,
       "errors": 0,
       "note": "returned a result"
     },
     {
       "method": "Runtime.runIfWaitingForDebugger",
       "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 2,
-      "ok": 2,
+      "calls": 3,
+      "ok": 3,
       "errors": 0,
       "note": "acknowledged with {} / constant; no effect implemented"
     },
     {
-      "method": "Target.createBrowserContext",
-      "status": "NO-OP-ACKNOWLEDGED",
+      "method": "Storage.getCookies",
+      "status": "PASS",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Storage.setCookies",
+      "status": "PASS",
       "calls": 1,
       "ok": 1,
       "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
+      "note": "returned a result"
+    },
+    {
+      "method": "Target.createBrowserContext",
+      "status": "PASS",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "returned a result"
     },
     {
       "method": "Target.createTarget",
       "status": "PASS",
-      "calls": 3,
-      "ok": 3,
+      "calls": 4,
+      "ok": 4,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Target.disposeBrowserContext",
+      "status": "PASS",
+      "calls": 2,
+      "ok": 2,
       "errors": 0,
       "note": "returned a result"
     },
     {
       "method": "Target.getBrowserContexts",
-      "status": "NO-OP-ACKNOWLEDGED",
+      "status": "PASS",
       "calls": 1,
       "ok": 1,
       "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
+      "note": "returned a result"
     },
     {
       "method": "Target.getTargetInfo",
@@ -303,10 +393,18 @@
       "note": "returned a result"
     },
     {
+      "method": "Target.getTargets",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
       "method": "Target.setAutoAttach",
       "status": "PASS",
-      "calls": 5,
-      "ok": 5,
+      "calls": 6,
+      "ok": 6,
       "errors": 0,
       "note": "returned a result"
     },
@@ -319,24 +417,43 @@
       "note": "returned a result"
     },
     {
+      "method": "webfold.auditAccessibility",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
       "method": "WebMCP.enable",
       "status": "NO-OP-ACKNOWLEDGED",
       "calls": 1,
       "ok": 1,
       "errors": 0,
-      "note": "silent success from the catch-all `_ => Ok({})` arm (method is not in the dispatch table)"
+      "note": "acknowledged with {} / constant; no effect implemented"
     }
   ],
   "events": {
-    "Target.targetCreated": 3,
-    "Target.attachedToTarget": 3,
-    "Runtime.executionContextCreated": 14,
-    "Runtime.executionContextsCleared": 5,
-    "Page.frameNavigated": 5,
-    "Page.frameStartedLoading": 5,
-    "Page.lifecycleEvent": 15,
-    "Page.frameStoppedLoading": 5,
-    "Page.loadEventFired": 5
+    "Target.attachedToTarget": 4,
+    "Runtime.executionContextCreated": 28,
+    "Page.frameStartedLoading": 11,
+    "Page.lifecycleEvent": 49,
+    "Network.requestWillBeSent": 9,
+    "Network.responseReceived": 9,
+    "Network.loadingFinished": 9,
+    "Runtime.executionContextsCleared": 10,
+    "Page.frameNavigated": 10,
+    "Page.domContentEventFired": 11,
+    "Page.loadEventFired": 11,
+    "Page.frameStoppedLoading": 11,
+    "Runtime.consoleAPICalled": 2,
+    "Runtime.exceptionThrown": 8,
+    "Fetch.requestPaused": 2,
+    "Runtime.executionContextDestroyed": 5,
+    "Target.detachedFromTarget": 2,
+    "Target.targetDestroyed": 2,
+    "Target.targetCreated": 1,
+    "Target.targetInfoChanged": 1
   },
   "clients": {
     "playwright": {
@@ -368,8 +485,8 @@
         },
         {
           "n": "addInitScript runs before page",
-          "s": "FAIL",
-          "d": "got null"
+          "s": "PASS",
+          "d": "ran-first"
         },
         {
           "n": "exposeFunction (Runtime.addBinding)",
@@ -378,158 +495,158 @@
         },
         {
           "n": "page.on(console)",
-          "s": "FAIL",
-          "d": "console events []"
+          "s": "PASS",
+          "d": "1"
         },
         {
           "n": "setContent",
           "s": "FAIL",
-          "d": "page.setContent: Timeout 2500ms exceeded."
+          "d": "page.textContent: Timeout 2500ms exceeded."
         },
         {
           "n": "evaluate(1+2)",
-          "s": "FAIL",
-          "d": "page.evaluate: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": "3"
         },
         {
           "n": "evaluate(document.title)",
-          "s": "FAIL",
-          "d": "page.evaluate: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": "Webfold Parity"
         },
         {
           "n": "title()",
-          "s": "FAIL",
-          "d": "page.title: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": "Webfold Parity"
         },
         {
           "n": "evaluate(h1 text)",
-          "s": "FAIL",
-          "d": "page.evaluate: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": "Hello Webflow"
         },
         {
           "n": "locator #title textContent",
           "s": "FAIL",
-          "d": "locator.textContent: Target page, context or browser has been closed"
+          "d": "locator.textContent: Timeout 2500ms exceeded."
         },
         {
           "n": "locator a count",
-          "s": "FAIL",
-          "d": "locator.count: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": "1"
         },
         {
           "n": "locator .row count",
-          "s": "FAIL",
-          "d": "locator.count: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": "3"
         },
         {
           "n": "locator li:nth-child(2) text",
           "s": "FAIL",
-          "d": "locator.textContent: Target page, context or browser has been closed"
+          "d": "locator.textContent: Timeout 2500ms exceeded."
         },
         {
           "n": "locator.boundingBox",
           "s": "FAIL",
-          "d": "locator.boundingBox: Target page, context or browser has been closed"
+          "d": "locator.boundingBox: Timeout 2500ms exceeded."
         },
         {
           "n": "locator.isVisible (visible)",
           "s": "FAIL",
-          "d": "locator.isVisible: Target page, context or browser has been closed"
+          "d": "locator.isVisible: value: expected boolean, got object"
         },
         {
           "n": "locator.isVisible (display:none)",
           "s": "FAIL",
-          "d": "locator.isVisible: Target page, context or browser has been closed"
+          "d": "locator.isVisible: value: expected boolean, got object"
         },
         {
           "n": "locator.hover",
           "s": "FAIL",
-          "d": "locator.hover: Target page, context or browser has been closed"
+          "d": "locator.hover: Timeout 2500ms exceeded."
         },
         {
           "n": "click #btn",
           "s": "FAIL",
-          "d": "page.click: Target page, context or browser has been closed"
+          "d": "page.click: Timeout 2500ms exceeded."
         },
         {
           "n": "out after click",
           "s": "FAIL",
-          "d": "page.evaluate: Target page, context or browser has been closed"
+          "d": "got unclicked"
         },
         {
           "n": "fill #inp",
           "s": "FAIL",
-          "d": "page.fill: Target page, context or browser has been closed"
+          "d": "page.fill: Timeout 2500ms exceeded."
         },
         {
           "n": "input event fired by fill",
           "s": "FAIL",
-          "d": "page.evaluate: Target page, context or browser has been closed"
+          "d": "got no-input-event"
         },
         {
           "n": "type #inp",
           "s": "FAIL",
-          "d": "page.fill: Target page, context or browser has been closed"
+          "d": "page.fill: Timeout 2500ms exceeded."
         },
         {
           "n": "press Backspace",
           "s": "FAIL",
-          "d": "page.press: Target page, context or browser has been closed"
+          "d": "page.press: Timeout 2500ms exceeded."
         },
         {
           "n": "check checkbox",
           "s": "FAIL",
-          "d": "page.check: Target page, context or browser has been closed"
+          "d": "page.check: Timeout 2500ms exceeded."
         },
         {
           "n": "selectOption",
           "s": "FAIL",
-          "d": "page.selectOption: Target page, context or browser has been closed"
+          "d": "page.selectOption: Timeout 2500ms exceeded."
         },
         {
           "n": "Tab moves focus",
           "s": "FAIL",
-          "d": "page.focus: Target page, context or browser has been closed"
+          "d": "page.focus: Timeout 2500ms exceeded."
         },
         {
           "n": "context.addCookies + cookies()",
-          "s": "FAIL",
-          "d": "browserContext.addCookies: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": "1"
         },
         {
           "n": "setExtraHTTPHeaders",
-          "s": "FAIL",
-          "d": "page.setExtraHTTPHeaders: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": ""
         },
         {
           "n": "page.route fulfill",
           "s": "FAIL",
-          "d": "page.route: Target page, context or browser has been closed"
+          "d": "page.textContent: Timeout 2500ms exceeded."
         },
         {
           "n": "setViewportSize 800x600",
-          "s": "FAIL",
-          "d": "page.setViewportSize: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": "800"
         },
         {
           "n": "emulateMedia dark",
-          "s": "FAIL",
-          "d": "page.emulateMedia: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": ""
         },
         {
           "n": "content() bytes",
           "s": "FAIL",
-          "d": "page.content: Target page, context or browser has been closed"
+          "d": "page.content: value: expected string, got object"
         },
         {
           "n": "screenshot bytes",
-          "s": "FAIL",
-          "d": "page.screenshot: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": "21530 bytes"
         },
         {
           "n": "newContext isolates cookies",
-          "s": "FAIL",
-          "d": "browser.newContext: Target page, context or browser has been closed"
+          "s": "PASS",
+          "d": ""
         },
         {
           "n": "page.close",
@@ -542,7 +659,7 @@
           "d": ""
         }
       ],
-      "stderr_tail": "\n=== 7/40 PASS ===\n"
+      "stderr_tail": "\n=== 21/40 PASS ===\n"
     },
     "puppeteer": {
       "results": [
@@ -568,8 +685,8 @@
         },
         {
           "n": "title()",
-          "s": "PASS",
-          "d": "<prop:apply>"
+          "s": "FAIL",
+          "d": "title was \"<prop:apply>\""
         },
         {
           "n": "$eval #title textContent",
@@ -608,28 +725,28 @@
         },
         {
           "n": "setViewport 800x600",
-          "s": "FAIL",
-          "d": "innerWidth null"
+          "s": "PASS",
+          "d": "800"
         },
         {
           "n": "setCookie + cookies()",
-          "s": "FAIL",
-          "d": "cookie missing"
+          "s": "PASS",
+          "d": "1"
         },
         {
           "n": "setRequestInterception",
-          "s": "FAIL",
-          "d": "Navigating frame was detached"
+          "s": "PASS",
+          "d": ""
         },
         {
           "n": "content() bytes",
           "s": "FAIL",
-          "d": "Attempted to use detached Frame '1'."
+          "d": "Cannot read properties of null (reading 'length')"
         },
         {
           "n": "screenshot bytes",
-          "s": "FAIL",
-          "d": "Protocol error (Page.captureScreenshot): Session closed. Most likely the page has been closed."
+          "s": "PASS",
+          "d": "21530 bytes"
         },
         {
           "n": "browser.disconnect",
@@ -637,22 +754,22 @@
           "d": ""
         }
       ],
-      "stderr_tail": "\n=== 6/18 PASS ===\n"
+      "stderr_tail": "\n=== 9/18 PASS ===\n"
     },
     "cdp_probe_py": {
       "summary": {
-        "results": 6,
+        "results": 13,
         "errors": 0,
-        "events": 12
+        "events": 9
       },
       "exit": 0,
       "stderr_tail": ""
     }
   },
   "capabilities": {
-    "implemented": 26,
-    "noop": 54,
-    "unsupported": 2,
-    "wildcard": true
+    "implemented": 113,
+    "noop": 46,
+    "unsupported": 1,
+    "wildcard": false
   }
 }
