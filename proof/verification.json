@@ -1,0 +1,3628 @@
+{
+  "source_commit": "3e6c84b777991af43769dc8d35f95254ef223e1c",
+  "source_sha256": {
+    "proof/Constructive.lean": "a7770c7b5f3a820221a330ae51c8486e11f53265fdc5bf4fbc736d9969962f2c",
+    "proof/WebfoldMath.lean": "3c8c59eaebe98f1d556fe7907060b759d00193e2bf16e2f600dad7f38e01998e",
+    "proof/WebfoldProofs.lean": "80319153c9bab8b78bf16f6bf9ccb8343fbd31a082740b98b0a841e6d9935de4",
+    "proof/WebExtractionFlow.lean": "f45d934864fe6d8416c4406a1c119a3747b6bfd55b45e9ea4b5f42febd7c46c9",
+    "proof/extract_algebra.rs": "693106b4c7ca8a8a27b7262749483bef82507de09e05b98d39b7a5756f0d5416",
+    "proof/audit.py": "b758117ee71f07a8d7e9fbf6ab46e7c3d79fef1fc5a375a942fe01cc90852fdb",
+    "proof/controls.py": "da2fc0ab5e9901080909ba2f4b37fc5338613bdb0e00d23ddedfcef026620090",
+    "proof/regen.sh": "76a5a40b2f2b7e3b31ee5487984512214089455e1d0f4b4ca89e2b22243d52d2",
+    "proof/lakefile.lean": "a4e0f467dbe487a5d20a3836b516e126f4cbefb5c2e406a697614d19ce8d74a4",
+    "src/html_extract.rs": "0f11f3ab23f83149c3eeef639c5ba2e82102725ae14cc9f3bd7c3d75cefee715"
+  },
+  "axiom_audit": {
+    "explicit_roots": 78,
+    "axioms": [],
+    "scope": "Every explicit mathematical declaration in Constructive, WebfoldMath, WebfoldProofs and WebExtractionFlow, including private lemmas; transitive dependencies, no allowlist."
+  },
+  "commands": [
+    {
+      "command": "./tools/webfold/check.sh",
+      "exit_code": 0,
+      "log": "=== [1/5] Formatting Gate (cargo fmt) ===\nPASS: Code formatting conforms to rustfmt.\n=== [2/5] Linter Gate (cargo clippy -D warnings) ===\n    Checking webfold v0.1.0 (/home/socol/Workspace/webfold)\n    Finished `dev` profile [unoptimized] target(s) in 1.64s\nPASS: Zero clippy warnings across workspace.\n=== [3/5] Test Suite Gate (cargo test) ===\n   Compiling webfold v0.1.0 (/home/socol/Workspace/webfold)\n    Finished `test` profile [unoptimized] target(s) in 2.81s\n     Running unittests src/lib.rs (target/debug/deps/webfold-a1a865f8fe369eb6)\n\nrunning 299 tests\ntest a11y::pure_tests::contrast_ratio_black_on_white_is_max ... ok\ntest a11y::dom_tests::accessible_name_empty_when_nothing_resolves ... ok\ntest a11y::dom_tests::check_role_flags_abstract_role_use_distinctly_from_garbage ... ok\ntest a11y::dom_tests::check_role_none_when_no_role_attribute ... ok\ntest a11y::dom_tests::check_role_resolves_first_valid_fallback_token ... ok\ntest a11y::pure_tests::contrast_ratio_is_symmetric ... ok\ntest a11y::dom_tests::accessible_name_prefers_labelledby_over_everything_else ... ok\ntest a11y::dom_tests::drive_tab_traversal_does_not_flag_a_modal_with_a_real_exit ... ok\ntest a11y::dom_tests::effective_colors_walks_ancestors_for_inherited_and_painted_through_values ... ok\ntest a11y::dom_tests::element_rect_and_geometry_integration ... ok\ntest a11y::dom_tests::accessible_name_falls_back_through_the_full_priority_chain ... ok\ntest a11y::dom_tests::focusable_elements_orders_positive_tabindex_before_zero_and_drops_negative ... ok\ntest a11y::dom_tests::effective_colors_default_to_black_on_white_with_no_css_at_all ... ok\ntest a11y::dom_tests::drive_tab_traversal_wraps_around_and_records_stops ... ok\ntest a11y::dom_tests::drive_tab_traversal_flags_a_modal_that_never_lets_focus_out ... ok\ntest a11y::pure_tests::contrast_ratio_same_color_is_one ... ok\ntest a11y::pure_tests::rects_overlap_detects_intersection_and_disjoint ... ok\ntest a11y::pure_tests::valid_aria_roles_accepts_real_roles_rejects_junk ... ok\ntest brand::tests::attr_value_does_not_match_a_prefixed_attribute ... ok\ntest brand::tests::extract_font_families_reads_inline_style_value ... ok\ntest brand::tests::extract_link_hrefs_finds_both_attribute_orders ... ok\ntest brand::tests::font_family_from_url_reads_google_fonts_query_param ... ok\ntest brand::tests::extract_brand_end_to_end_on_a_real_page ... ok\ntest brand::tests::meta_content_extracts_real_unquoted_attribute_name ... ok\ntest brand::tests::meta_property_extracts_og_image ... ok\ntest brand::tests::next_tag_does_not_match_a_longer_tag_name ... ok\ntest crawl_index::tests::append_adds_new_same_origin_urls ... ok\ntest crawl_index::tests::append_dedups_against_sitemap_and_self ... ok\ntest crawl_index::tests::canonical_for_dedup_strips_fragment_and_trailing_slash ... ok\ntest crawl_index::tests::append_filters_off_origin ... ok\ntest crawl_index::tests::map_options_defaults_match_webclaw ... ok\ntest css::tests::at_rules_are_skipped_without_corrupting_surrounding_rules ... ok\ntest crawl_index::tests::crawl_urls_carry_no_metadata ... ok\ntest crawl_index::tests::page_node_extracts_title ... ok\ntest css::tests::comments_are_stripped_before_parsing ... ok\ntest css::tests::child_combinator_rejects_a_grandchild ... ok\ntest css::tests::pseudo_class_and_attribute_selectors_are_rejected ... ok\ntest css::tests::cascade_declarations_orders_by_specificity_then_source ... ok\ntest css::tests::cascade_declarations_breaks_specificity_ties_with_source_order ... ok\ntest css::tests::sibling_combinators_are_rejected_not_mismatched ... ok\ntest css::tests::descendant_combinator_matches_any_ancestor_depth ... ok\ntest css::tests::compound_selector_requires_all_parts_on_the_same_element ... ok\ntest css::tests::specificity_orders_id_over_class_over_type ... ok\ntest dns::tests::encode_qname_produces_length_prefixed_labels ... ok\ntest dns::tests::build_query_has_correct_header_and_question ... ok\ntest dns::tests::read_name_rejects_a_self_referential_pointer_loop ... ok\ntest dns::tests::parse_answers_reads_a_record_from_a_synthetic_response ... ok\ntest dns::tests::read_name_follows_a_compression_pointer ... ok\ntest document::tests::fingerprint_bytes_is_non_crypto_and_collision_free_on_corpus ... ok\ntest cdp::tests::cdp_capture_screenshot_errors_cleanly_with_no_document ... ok\ntest document::tests::csv_quotes_and_tables ... ok\ntest document::tests::binary_format_failure_is_explicit ... ok\ntest cdp::tests::cdp_runtime_evaluates_arithmetic ... ok\ntest cdp::tests::cdp_creates_target_and_emits_event ... ok\ntest engine::tests::blocked_origin_affects_fetch ... ok\ntest document::tests::rtf_text_and_metadata_groups ... ok\ntest document::tests::spreadsheet_cells_preserve_sparse_columns ... ok\ntest engine::tests::engine_creates_pages ... ok\ntest engine::tests::engine_closes_pages ... ok\ntest engine::tests::cone_stats_available ... ok\ntest engine::tests::engine_fetch_and_render_static_html ... ok\ntest engine::tests::evaluate_statement_sequence ... ok\ntest engine::tests::evaluate_arithmetic ... ok\ntest fold::tests::cone_set_contains_combinators ... ok\ntest fold::tests::mixed_cone_and_residual ... ok\ntest engine::tests::dynamic_script_dom_mutation_renders_into_markdown ... ok\ntest engine::tests::evaluate_console_log ... ok\ntest engine::tests::script_extraction ... ok\ntest engine::tests::event_listener_click_mutates_dom ... ok\ntest engine::tests::document_body_append_child_is_resolved_path_data ... ok\ntest engine::tests::arrow_event_listener_click_mutates_dom ... ok\ntest engine::tests::clear_timeout_removes_pending_callback ... ok\ntest engine::tests::evaluate_dom_gets_document_and_navigator ... ok\ntest fold::tests::literal_is_entirely_cone ... ok\ntest fold::tests::cone_fraction_returns_ratio ... ok\ntest fold::tests::fold_arithmetic_collapses ... ok\ntest fold::tests::combinator_is_cone ... ok\ntest document::tests::streaming_fold_keys_on_format_discriminator ... ok\ntest document::tests::convert_with_identity_matches_convert_bytes ... ok\ntest headless::tests::browser_builder_creates_page ... ok\ntest engine::tests::evaluate_simple_expression ... ok\ntest fold::tests::application_of_constants_is_cone ... ok\ntest engine::tests::create_append_and_remove_child_with_local_node_refs ... ok\ntest headless::tests::browser_context_isolates_pages ... ok\ntest headless::tests::cookie_jar_accumulates ... ok\ntest fold::tests::variable_is_residual ... ok\ntest fold::tests::spectral_radius_computation ... ok\ntest engine::tests::inline_onclick_dispatches_through_event_queue ... ok\ntest engine::tests::wasm_sandbox_hook_registers_through_syscall ... ok\ntest headless::tests::dom_tree_finds_by_tag ... ok\ntest headless::tests::dom_tree_builds_simple_html ... ok\ntest headless::tests::page_goto_extracts_markdown ... ok\ntest headless::tests::malicious_context_cannot_leak_to_other_context ... ok\ntest headless::tests::crawl_folds_template ... ok\ntest headless::tests::page_query_selector_finds_content ... ok\ntest headless::tests::proxy_config_is_b_map_replace ... ok\ntest engine::tests::evaluate_dom_call_and_mutation_through_one_bridge ... ok\ntest headless::tests::stealth_config_is_nb_set ... ok\ntest headless::tests::stealth_user_agent_is_chrome ... ok\ntest headless::tests::stealth_generates_injection_script ... ok\ntest html_extract::algebra::tests::byte_and_ipv4_model_boundaries ... ok\ntest html_extract::algebra::tests::template_runtime_uses_modular_kernel ... ok\ntest html_extract::tests::chunk_markdown_keeps_utf8_boundaries ... ok\ntest headless::tests::void_elements_without_self_close_slash_do_not_swallow_siblings ... ok\ntest html_extract::tests::chunk_markdown_tiles_without_losing_bytes ... ok\ntest html_extract::tests::chunk_read_is_table_get ... ok\ntest html_extract::tests::mismatched_drop_close_tags_do_not_leak_subtrees ... ok\ntest html_extract::tests::resolve_preserves_dangerous_and_non_http_schemes ... ok\ntest jobs::tests::check_kind_parse_round_trips_through_label ... ok\ntest jobs::tests::host_from_url_strips_scheme_path_port_and_userinfo ... ok\ntest engine::tests::storage_cookie_and_history_are_page_state ... ok\ntest html_extract::tests::json_ld_hydration_payload_unpacks_when_body_is_empty ... ok\ntest html_extract::tests::next_data_hydration_payload_unpacks_when_body_is_empty ... ok\ntest layout::tests::border_radius_flows_into_the_border_and_background_paint_ops ... ok\ntest layout::tests::color_overrides_text_ink_but_not_links ... ok\ntest layout::tests::background_color_hex_paints_a_real_fill_before_children ... ok\ntest layout::tests::descendant_combinator_style_reaches_a_grandchild_too ... ok\ntest layout::tests::child_combinator_style_reaches_the_direct_child_not_a_grandchild ... ok\ntest layout::tests::font_size_on_h1_overrides_its_own_tag_default ... ok\ntest layout::tests::block_height_reflects_content_not_a_fixed_row ... ok\ntest layout::tests::head_and_script_subtrees_never_paint ... ok\ntest layout::tests::font_size_flows_to_a_replaced_button_in_the_same_block ... ok\ntest layout::tests::font_size_overrides_tag_default_scale ... ok\ntest layout::tests::explicit_style_width_narrows_the_content_box ... ok\ntest layout::tests::inline_style_overrides_a_style_block_rule_regardless_of_its_specificity ... ok\ntest layout::tests::long_paragraph_wraps_into_multiple_lines ... ok\ntest layout::tests::higher_specificity_wins_the_cascade_even_declared_first ... ok\ntest layout::tests::margin_left_auto_alone_right_aligns_the_block ... ok\ntest layout::tests::named_color_and_border_color_both_resolve ... ok\ntest layout::tests::nested_block_width_is_narrower_inside_padded_container ... ok\ntest layout::tests::parse_color_understands_hex_rgb_and_named ... ok\ntest document::tests::streaming_fold_matches_convert_bytes_for_csv_docx_xlsx ... ok\ntest layout::tests::style_block_alone_colors_text_with_no_inline_style_at_all ... ok\ntest layout::tests::margin_auto_without_explicit_width_has_no_effect ... ok\ntest lift::tests::detect_js_input ... ok\ntest layout::tests::inline_elements_flow_on_the_same_line_as_surrounding_text ... ok\ntest layout::tests::style_block_text_content_never_appears_in_paint_output ... ok\ntest lift::tests::lift_addition ... ok\ntest lift::tests::lift_boolean ... ok\ntest layout::tests::narrower_container_wraps_more_than_wider_one ... ok\ntest lift::tests::lift_arrow_function ... ok\ntest lift::tests::lift_binary_expression ... ok\ntest lift::tests::lift_comparison ... ok\ntest document::tests::convert_streaming_matches_convert_bytes_for_csv_docx_xlsx ... ok\ntest lift::tests::lift_conditional ... ok\ntest lift::tests::lift_dom_method ... ok\ntest lift::tests::lift_dom_property_as_path_data ... ok\ntest layout::tests::margin_auto_centers_a_fixed_width_block_horizontally ... ok\ntest lift::tests::lift_number ... ok\ntest lift::tests::lift_string ... ok\ntest lift::tests::lift_null ... ok\ntest lift::tests::lift_function_call ... ok\ntest metrics::tests::histogram_buckets_observations_cumulatively ... ok\ntest lift::tests::lift_string_concat_in_object ... ok\ntest lift::tests::lift_timer_as_host_dom_call ... ok\ntest metrics::tests::render_produces_valid_prometheus_text_format ... ok\ntest metrics::tests::registry_histogram_is_get_or_create_and_renders ... ok\ntest metrics::tests::same_name_returns_the_same_shared_metric ... ok\ntest node_signature::arena::tests::mismatched_close_tag_does_not_corrupt_the_tree ... ok\ntest metrics::tests::counter_and_gauge_track_real_mutations ... ok\ntest node_signature::arena::tests::decodes_common_entities ... ok\ntest node_signature::arena::tests::parses_a_simple_table ... ok\ntest node_signature::arena::tests::style_content_is_raw_text_not_markup ... ok\ntest node_signature::arena::tests::void_elements_have_no_children_and_dont_open_a_scope ... ok\ntest node_signature::tests::empty_subtree_has_no_signature ... ok\ntest pii::tests::checksums_accept_known_valid_and_reject_invalid ... ok\ntest headless::tests::tokio_http_client_fetches_loopback ... ok\ntest pii::tests::invalid_checksum_is_not_pii ... ok\ntest pii::tests::detects_each_entity ... ok\ntest pii::tests::utf8_text_around_pii_is_preserved ... ok\ntest pii::tests::redact_replaces_and_leaves_no_raw_pii ... ok\ntest node_signature::tests::content_and_identity_change_node ... ok\ntest proxy::tests::parse_http_request_line ... ok\ntest node_signature::tests::unrelated_sibling_and_whitespace_do_not_change_node ... ok\ntest proxy::tests::proxy_block_rule_prevents_capture ... ok\ntest proxy::tests::proxy_captures_exchange ... ok\ntest record::tests::record_redacts_text ... ok\ntest record::tests::web_source_lifts_to_a_record ... ok\ntest render::tests::test_pixel_from_css ... ok\ntest render::tests::test_text_size ... ok\ntest scanner::registry::tests::glob_no_cross_slash ... ok\ntest render::tests::test_render_round_trip ... ok\ntest scanner::registry::tests::glob_star_star ... ok\ntest scanner::registry::tests::token_hits ... ok\ntest scanner::registry::tests::glob_wild_segments ... ok\ntest render::tests::ops_to_screenshot_supports_jpeg_format ... ok\ntest scanner::scan::tests::jsx_text_matches_a_capitalized_label_between_tags ... ok\ntest scanner::scan::tests::locale_gate_matches_is_case_insensitive ... ok\ntest scanner::scan::tests::ui_attr_matches_the_five_known_attributes ... ok\ntest scrape_options::tests::test_format_from_str ... ok\ntest scrape_options::tests::test_plain_text_code ... ok\ntest document::tests::office_packages_convert_through_public_api ... ok\ntest scrape_options::tests::test_plain_text_basic ... ok\ntest scrape_options::tests::test_scrape_opts_query_string ... ok\ntest security_headers::tests::empty_headers_reports_all_missing ... ok\ntest security_headers::tests::detects_present_and_missing_headers_case_insensitively ... ok\ntest serp::tests::decodes_live_duckduckgo_redirect ... ok\ntest serp::tests::classifies_google_soft_block ... ok\ntest serp::tests::ad_and_organic_ranks_are_independent_and_ordered ... ok\ntest serp::tests::emits_neutral_row_contract ... ok\ntest sitemap::tests::json_escape_roundtrips ... ok\ntest sitemap::tests::parse_missing_tag_returns_none ... ok\ntest sitemap::tests::parse_url_sitemap_smoke ... ok\ntest sitemap::tests::parse_sitemap_index_smoke ... ok\ntest social::reel_tests::meta_content_article ... ok\ntest serp::tests::result_text_and_noscript_are_not_challenges ... ok\ntest social::reel_tests::meta_content_missing ... ok\ntest serp::tests::malformed_empty_and_unknown_inputs_are_explicit ... ok\ntest scanner::registry::tests::pack_loads ... ok\ntest social::reel_tests::meta_content_og ... ok\ntest render::tests::ops_to_screenshot_clip_crops_before_encoding ... ok\ntest social::reel_tests::reel_from_html_full ... ok\ntest social::reel_tests::reel_from_html_minimal ... ok\ntest social::reel_tests::shortcode_from_url_post ... ok\ntest social::reel_tests::shortcode_from_url_reel ... ok\ntest social::reel_tests::shortcode_trailing_slash ... ok\ntest social::reel_tests::split_caption_parts_basic ... ok\ntest social::reel_tests::split_caption_parts_no_tags ... ok\ntest social::tests::extract_splits_into_posts ... ok\ntest social::tests::registry_collapses_both_projects ... ok\ntest render::tests::ops_to_screenshot_round_trips_through_transcode_png ... ok\ntest social::tests::route_picks_platform_then_falls_back_to_web ... ok\ntest social::tests::search_url_substitutes_alpha ... ok\ntest social::tests::stance_lift_signs ... ok\ntest social::tests::trajectory_has_contract_shape ... ok\ntest ssl_chain::tests::parse_certificate_on_garbage_returns_empty_report_not_a_panic ... ok\ntest scanner::scan::tests::no_i18n_counts_candidates ... ok\ntest ssl_chain::tests::read_tlv_handles_long_form_length ... ok\ntest ssl_chain::tests::parse_certificate_reads_subject_issuer_validity_and_san ... ok\ntest substrate::tests::arithmetic_via_prims ... ok\ntest substrate::tests::console_log_output ... ok\ntest substrate::tests::division_by_zero_errors ... ok\ntest substrate::tests::eq_primitive ... ok\ntest substrate::tests::i_is_identity ... ok\ntest substrate::tests::iota_routes_to_sk ... ok\ntest substrate::tests::k_reduces_to_identity ... ok\ntest scanner::scan::tests::locale_parity_pain ... ok\ntest scanner::scan::tests::detects_crowdin_and_noop ... ok\ntest substrate::tests::locals_bind_and_read ... ok\ntest substrate::tests::memory_grow ... ok\ntest substrate::tests::memory_read_write ... ok\ntest summarize::tests::empty_html_yields_no_content_error ... ok\ntest summarize::tests::extract_content_drops_chrome_and_caps ... ok\ntest substrate::tests::step_budget_prevents_infinite_reduction_loop ... ok\ntest syscall::tests::contact_graph_tracks_pairs ... ok\ntest syscall::tests::blocking_normalizes_the_threat ... ok\ntest syscall::tests::drain_effects_resets ... ok\ntest syscall::tests::effect_log_append ... ok\ntest syscall::tests::fuse_local_console ... ok\ntest syscall::tests::fuse_same_origin ... ok\ntest syscall::tests::malicious_origin_is_friction ... ok\ntest syscall::tests::navigation_to_malicious_url_is_friction ... ok\ntest syscall::tests::origin_normalization ... ok\ntest syscall::tests::private_network_is_zoned_by_default ... ok\ntest syscall::tests::unknown_service_zones ... ok\ntest syscall::tests::wasm_call_on_unknown_handle_is_an_error_not_a_placeholder_string ... ok\ntest syscall::tests::wasm_instantiate_rejects_malformed_hex ... ok\ntest syscall::tests::zone_blocked_origin ... ok\ntest syscall::tests::zone_cross_origin_fetch ... ok\ntest tech_stack::tests::dedupes_multiple_matching_needles_for_the_same_technology ... ok\ntest engine::tests::set_timeout_runs_on_tokio_queue ... ok\ntest tech_stack::tests::detects_cloudflare_from_headers_case_insensitively ... ok\ntest syscall::tests::wasm_instantiate_then_call_executes_real_bytecode ... ok\ntest tech_stack::tests::detects_wordpress_from_html ... ok\ntest tech_stack::tests::header_signal_requires_matching_header_name_not_just_value_substring ... ok\ntest tech_stack::tests::no_matches_on_plain_html ... ok\ntest tells::tests::chatbot_and_filler ... ok\ntest tells::tests::empty_is_zero_density ... ok\ntest tells::tests::report_is_a_fold_output ... ok\ntest tests::chunk_markdown_keeps_utf8_boundaries ... ok\ntest tests::chunk_markdown_tiles_without_losing_bytes ... ok\ntest tells::tests::structural_detectors ... ok\ntest tests::chunk_read_is_table_get ... ok\ntest tests::json_escape_basic ... ok\ntest tests::sitemap_url_struct_serialization ... ok\ntest tests::xml_matches_basic ... ok\ntest tests::xml_matches_sitemap_index ... ok\ntest tells::tests::clean_text_reads_clean ... ok\ntest wasm::tests::adds_two_i32_params ... ok\ntest wasm::tests::host_import_is_callable_from_wasm ... ok\ntest wasm::tests::if_else_selects_branch ... ok\ntest wasm::tests::memory_store_then_load_round_trips ... ok\ntest wasm::tests::rejects_bad_magic ... ok\ntest wasm::tests::loop_with_br_if_sums_down_to_one ... ok\ntest watch::tests::price_drop_direction ... ok\ntest watch::tests::detects_price_change_and_drop ... ok\ntest whois::tests::extract_fields_on_unrecognized_format_still_keeps_raw_text ... ok\ntest whois::tests::extract_fields_pulls_common_gtld_labels ... ok\ntest whois::tests::parse_referral_finds_the_refer_line ... ok\ntest tells::tests::specific_patterns_fire ... ok\ntest whois::tests::tld_of_extracts_the_last_label ... ok\ntest tells::tests::density_drops_after_humanize ... ok\ntest workflow::tests::unmatched_where_is_not_a_successful_skip ... ok\ntest workflow::tests::click_runs_each_braced_arrow_mutation_once ... ok\ntest workflow::tests::extraction_preserves_missing_attributes_order_and_navigation_reset ... ok\ntest scrape_options::tests::preserves_content_and_unicode_without_hanging ... ok\ntest workflow::tests::missing_click_and_wait_are_errors_with_a_real_timeout ... ok\ntest ssl_chain::tests::inspect_performs_a_real_handshake_and_reads_real_metadata ... ok\ntest jobs::tests::run_job_executes_all_requested_checks_from_one_fetch ... ok\n\ntest result: ok. 299 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s\n\n     Running unittests src/bin/bench.rs (target/debug/deps/bench-40f789c1166f4400)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running unittests src/bin/flaresolverr.rs (target/debug/deps/flaresolverr-824e75f4d8699b71)\n\nrunning 3 tests\ntest tests::looks_like_challenge_matches_known_markers ... ok\ntest tests::parse_set_cookies_extracts_name_value_pairs ... ok\ntest tests::js_engine_captures_a_cookie_set_by_a_challenge_script ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.51s\n\n     Running unittests src/main.rs (target/debug/deps/webfold-ba23dd2a19c340e9)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running unittests src/bin/webfold_mcp.rs (target/debug/deps/webfold_mcp-6e59bac84c9c8b2a)\n\nrunning 9 tests\ntest tests::looks_like_challenge_response_requires_both_status_and_marker ... ok\ntest tests::has_challenge_markers_matches_known_interstitials ... ok\ntest tests::challenge_not_solved_does_not_claim_success ... ok\ntest tests::challenge_response_triggers_flaresolverr_and_returns_solved_content ... ok\ntest tests::flaresolverr_solve_errors_when_registered_service_is_unreachable ... ok\ntest tests::flaresolverr_solve_rejects_when_solution_is_still_a_challenge_403 ... ok\ntest tests::flaresolverr_solve_accepts_a_genuine_solution ... ok\ntest tests::flaresolverr_solve_rejects_a_200_that_still_carries_challenge_markers ... ok\ntest tests::ordinary_200_fetch_never_touches_flaresolverr_and_stays_fast ... ok\n\ntest result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.67s\n\n     Running unittests src/bin/webfold_scanner.rs (target/debug/deps/webfold_scanner-3b6057c2924dd11f)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/dynamic_hydration_bench.rs (target/debug/deps/dynamic_hydration_bench-3372e58e0f54c2e0)\n\nrunning 4 tests\ntest test_json_ld_structured_data_quality_and_speed ... ok\ntest test_algebraic_dom_mutation_execution_and_markdown_projection ... ok\ntest test_nextjs_hydration_extraction_quality_and_speed ... ok\ntest test_concurrent_hydration_throughput_scaling ... ok\n\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s\n\n     Running tests/firecrawl_compat.rs (target/debug/deps/firecrawl_compat-053d476cfad0c2eb)\n\nrunning 33 tests\ntest adversarial_and_malformed::test_empty_and_whitespace_inputs ... ok\ntest adversarial_and_malformed::test_deeply_nested_tags ... ok\ntest adversarial_and_malformed::test_raw_text_without_tags ... ok\ntest adversarial_and_malformed::test_truncated_tags_and_eof ... ok\ntest adversarial_and_malformed::test_unclosed_tags ... ok\ntest firecrawl_parity::test_firecrawl_bold_text ... ok\ntest adversarial_and_malformed::test_mismatched_and_overlapping_tags ... ok\ntest firecrawl_parity::test_firecrawl_code_block ... ok\ntest adversarial_and_malformed::test_unquoted_and_malformed_attributes ... ok\ntest firecrawl_parity::test_firecrawl_inline_code ... ok\ntest firecrawl_parity::test_firecrawl_complex_html ... ok\ntest firecrawl_parity::test_firecrawl_link ... ok\ntest firecrawl_parity::test_firecrawl_simple_paragraph ... ok\ntest sanitization_and_boilerplate::test_html_comments_stripped ... ok\ntest sanitization_and_boilerplate::test_nested_drop_subtrees_do_not_leak ... ok\ntest sanitization_and_boilerplate::test_style_tags_completely_stripped ... ok\ntest sanitization_and_boilerplate::test_script_tags_completely_stripped ... ok\ntest standard_conversions::test_blockquotes ... ok\ntest standard_conversions::test_blockquote_nested_blocks ... ok\ntest sanitization_and_boilerplate::test_boilerplate_chrome_subtrees_pruned ... ok\ntest standard_conversions::test_emphasis_bold_and_italics ... ok\ntest standard_conversions::test_fenced_code_blocks ... ok\ntest standard_conversions::test_headings_h1_through_h6 ... ok\ntest standard_conversions::test_inline_code ... ok\ntest standard_conversions::test_html_entity_decoding ... ok\ntest standard_conversions::test_images ... ok\ntest standard_conversions::test_paragraphs_single_and_multiple ... ok\ntest standard_conversions::test_links_and_relative_url_resolution ... ok\ntest template_deduplication::test_template_threshold_tuning ... ok\ntest standard_conversions::test_pre_code_language_classes ... ok\ntest standard_conversions::test_tables ... ok\ntest template_deduplication::test_cross_page_template_chrome_pruning ... ok\ntest standard_conversions::test_unordered_and_ordered_lists ... ok\n\ntest result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running tests/real_world_stress.rs (target/debug/deps/real_world_stress-6d7bb36a99e9c148)\n\nrunning 9 tests\ntest test_ecommerce_catalog_extraction ... ok\ntest test_documentation_site_extraction ... ok\ntest test_pathological_entities_and_malformed_html ... ok\ntest test_forum_thread_extraction ... ok\ntest test_news_media_article_extraction ... ok\ntest test_wikipedia_style_article_extraction ... ok\ntest test_deeply_nested_tags ... ok\ntest test_rapid_sequential_crawl_simulation ... ok\ntest test_massive_document_throughput_and_scaling ... ok\n\ntest result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s\n\n     Running tests/red_team_stress.rs (target/debug/deps/red_team_stress-85ded76288dbd3ab)\n\nrunning 14 tests\ntest test_red_team_graceful_diagnostic_formatting_and_ux ... ok\ntest test_red_team_anti_bot_and_captcha_classification ... ok\ntest test_red_team_aspnet_webforms_with_viewstate_and_spacers ... ok\ntest test_red_team_legacy_frameset_and_noframes_fallback ... ok\ntest test_red_team_hidden_elements_and_honeypots_pruned ... ok\ntest test_red_team_hardened_stealth_prototype_cloaking_and_entropy ... ok\ntest test_red_team_angular_universal_state ... ok\ntest test_red_team_remix_run_hydration_state ... ok\ntest test_red_team_wayback_machine_toolbar_pruned ... ok\ntest test_red_team_script_bomb_with_fake_html_literals ... ok\ntest test_red_team_sveltekit_hydration ... ok\ntest test_red_team_define_and_read_webdriver_in_engine ... ok\ntest test_red_team_nextjs_app_router_rsc_stream ... ok\ntest test_red_team_nuxt3_hydration_state ... ok\n\ntest result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests webfold\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\nPASS: All workspace test suites passed cleanly.\n=== [4/5] Formal Verification Gate (Lean 4 proofs) ===\n[\u001b[92mInfo\u001b[39m ] Imported: /tmp/tmp.wYOUSrZOnR/webfold_math.llbc\n[\u001b[92mInfo\u001b[39m ] Generated: /tmp/tmp.wYOUSrZOnR/WebfoldMath.lean\n[\u001b[92mInfo\u001b[39m ] Total execution time: 0.231404 seconds\nPASS: fresh Charon/Aeneas extraction matches the constructive model.\nBuild completed successfully (6 jobs).\nAXIOM AUDIT PASS: 78 explicit roots; empty transitive axiom sets (including sorryAx).\nPASS: Regeneration matches and all audited model/proof roots have zero axioms.\n=== [5/5] Structural Perimeter & Boundary Audit ===\nPASS: Structural code bounds and directory perimeters satisfied.\n=========================================\nALL FIVE VERIFICATION PILLARS SATISFIED.\n=========================================\n"
+    },
+    {
+      "command": "./tools/webfold/controls.sh",
+      "exit_code": 0,
+      "log": "=== Negative Mutation Control Suite ===\n--> Testing Control 1: DropTag Stack Containment\n\nrunning 1 test\n.\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 298 filtered out; finished in 0.00s\n\n  [OK] Mutant 1 correctly detected (RED).\n\nrunning 1 test\n.\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 298 filtered out; finished in 0.00s\n\n  [OK] Baseline restored (GREEN).\n--> Testing Control 2: Dangerous Scheme Resolution Defense\n\nrunning 1 test\n.\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 298 filtered out; finished in 0.00s\n\n  [OK] Mutant 2 correctly detected (RED).\n\nrunning 1 test\n.\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 298 filtered out; finished in 0.00s\n\n  [OK] Baseline restored (GREEN).\n--> Testing Control 3: mix2 Guarded Coordinate Fold\n   Compiling webfold v0.1.0 (/home/socol/Workspace/webfold)\n    Finished `test` profile [unoptimized] target(s) in 2.84s\n     Running tests/firecrawl_compat.rs (target/debug/deps/firecrawl_compat-053d476cfad0c2eb)\n\nrunning 2 tests\n..\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s\n\n  [OK] Mutant 3 correctly detected (RED).\n   Compiling webfold v0.1.0 (/home/socol/Workspace/webfold)\n    Finished `test` profile [unoptimized] target(s) in 2.84s\n     Running tests/firecrawl_compat.rs (target/debug/deps/firecrawl_compat-053d476cfad0c2eb)\n\nrunning 2 tests\n..\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s\n\n  [OK] Baseline restored (GREEN).\n--> Testing Control 4: Combinator Step Termination Budget\n\nrunning 1 test\n.\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 298 filtered out; finished in 0.00s\n\n  [OK] Mutant 4 correctly detected (RED).\n\nrunning 1 test\n.\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 298 filtered out; finished in 0.00s\n\n  [OK] Baseline restored (GREEN).\n   Compiling webfold v0.1.0 (/home/socol/Workspace/webfold)\n    Finished `test` profile [unoptimized] target(s) in 2.93s\n     Running tests/firecrawl_compat.rs (target/debug/deps/firecrawl_compat-053d476cfad0c2eb)\n\nrunning 1 test\ntest standard_conversions::test_blockquote_nested_blocks ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 32 filtered out; finished in 0.00s\n\ntest standard_conversions::test_blockquote_nested_blocks ... FAILED\n  [OK] blockquote mutant detected by assertion (RED).\n   Compiling webfold v0.1.0 (/home/socol/Workspace/webfold)\n    Finished `test` profile [unoptimized] target(s) in 2.94s\n     Running tests/firecrawl_compat.rs (target/debug/deps/firecrawl_compat-053d476cfad0c2eb)\n\nrunning 1 test\ntest standard_conversions::test_blockquote_nested_blocks ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 32 filtered out; finished in 0.00s\n\n  [OK] blockquote baseline restored (GREEN).\n    Finished `test` profile [unoptimized] target(s) in 0.04s\n     Running tests/firecrawl_compat.rs (target/debug/deps/firecrawl_compat-053d476cfad0c2eb)\n\nrunning 1 test\ntest standard_conversions::test_pre_code_language_classes ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 32 filtered out; finished in 0.00s\n\ntest standard_conversions::test_pre_code_language_classes ... FAILED\n  [OK] language mutant detected by assertion (RED).\n   Compiling webfold v0.1.0 (/home/socol/Workspace/webfold)\n    Finished `test` profile [unoptimized] target(s) in 2.88s\n     Running tests/firecrawl_compat.rs (target/debug/deps/firecrawl_compat-053d476cfad0c2eb)\n\nrunning 1 test\ntest standard_conversions::test_pre_code_language_classes ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 32 filtered out; finished in 0.00s\n\n  [OK] language baseline restored (GREEN).\n    Finished `test` profile [unoptimized] target(s) in 0.04s\n     Running tests/firecrawl_compat.rs (target/debug/deps/firecrawl_compat-053d476cfad0c2eb)\n\nrunning 1 test\ntest standard_conversions::test_paragraphs_single_and_multiple ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 32 filtered out; finished in 0.00s\n\ntest standard_conversions::test_paragraphs_single_and_multiple ... FAILED\n  [OK] empty_attrs mutant detected by assertion (RED).\n   Compiling webfold v0.1.0 (/home/socol/Workspace/webfold)\n    Finished `test` profile [unoptimized] target(s) in 2.91s\n     Running tests/firecrawl_compat.rs (target/debug/deps/firecrawl_compat-053d476cfad0c2eb)\n\nrunning 1 test\ntest standard_conversions::test_paragraphs_single_and_multiple ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 32 filtered out; finished in 0.00s\n\n  [OK] empty_attrs baseline restored (GREEN).\n=========================================\nRunning source/formal mutation controls...\nPASS: fresh proof build and audit without cached modules or external packages.\nPASS: shared Rust mutation makes regeneration RED.\nPASS: same mutation fails the runtime Template assertion.\nPASS: a newly declared axiom-dependent theorem makes the audit RED.\nPASS: deleting a required headline contract makes the audit RED.\nPASS: all formal controls restored GREEN.\nALL NEGATIVE MUTATION CONTROLS PASSED.\n=========================================\n"
+    },
+    {
+      "command": "python3 proof/controls.py",
+      "exit_code": 0,
+      "log": "PASS: fresh proof build and audit without cached modules or external packages.\nPASS: shared Rust mutation makes regeneration RED.\nPASS: same mutation fails the runtime Template assertion.\nPASS: a newly declared axiom-dependent theorem makes the audit RED.\nPASS: deleting a required headline contract makes the audit RED.\nPASS: all formal controls restored GREEN.\n"
+    },
+    {
+      "command": "cargo test --locked --release --lib html_extract::algebra::tests",
+      "exit_code": 0,
+      "log": "   Compiling webfold v0.1.0 (/home/socol/Workspace/webfold)\n    Finished `release` profile [optimized] target(s) in 5.86s\n     Running unittests src/lib.rs (target/release/deps/webfold-707e48fea28724c0)\n\nrunning 2 tests\ntest html_extract::algebra::tests::byte_and_ipv4_model_boundaries ... ok\ntest html_extract::algebra::tests::template_runtime_uses_modular_kernel ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 297 filtered out; finished in 0.00s\n\n\tCommand being timed: \"cargo test --locked --release --lib html_extract::algebra::tests\"\n\tUser time (seconds): 34.09\n\tSystem time (seconds): 0.38\n\tPercent of CPU this job got: 586%\n\tElapsed (wall clock) time (h:mm:ss or m:ss): 0:05.87\n\tAverage shared text size (kbytes): 0\n\tAverage unshared data size (kbytes): 0\n\tAverage stack size (kbytes): 0\n\tAverage total size (kbytes): 0\n\tMaximum resident set size (kbytes): 1250408\n\tAverage resident set size (kbytes): 0\n\tMajor (requiring I/O) page faults: 15\n\tMinor (reclaiming a frame) page faults: 131974\n\tVoluntary context switches: 4672\n\tInvoluntary context switches: 6527\n\tSwaps: 0\n\tFile system inputs: 360\n\tFile system outputs: 36488\n\tSocket messages sent: 0\n\tSocket messages received: 0\n\tSignals delivered: 0\n\tPage size (bytes): 4096\n\tExit status: 0\n"
+    }
+  ],
+  "clean_proof_build_log": "\u2714 [2/6] Built WebExtractionFlow (191ms)\n\u2714 [3/6] Built Constructive (285ms)\n\u2714 [4/6] Built WebfoldMath (247ms)\n\u2714 [5/6] Built WebfoldProofs (385ms)\nBuild completed successfully (6 jobs).\nAXIOM AUDIT PASS: 78 explicit roots; empty transitive axiom sets (including sorryAx).\n",
+  "benchmark": {
+    "host": "leviathan; Intel Core i9-14900KF; logical CPU 8 affinity",
+    "corpus_revision": "0a2b7432a20e356c2254f17e1b0acb2e79d88917",
+    "report": {
+      "cold_contract": "same Rust runner binary freshly launched; input read and one conversion; parent measures spawn-to-exit wall; OS page cache is warm, not dropped",
+      "corpus": "/tmp/opencode/html-extractor/crates/html-extractor/tests/fixtures",
+      "fixtures": 54,
+      "hot_contract": "input loaded; Rust to_blocks+render vs Rust html_extractor::extract; output consumed by black_box; no Python or process start in timer",
+      "hot_iterations_per_sample": 50,
+      "rows": [
+        {
+          "cold_median_ms": 0.41791300000000003,
+          "cold_ms_per_process": [
+            0.44281000000000004,
+            0.424826,
+            0.417211,
+            0.41791300000000003,
+            0.411694,
+            0.40710799999999997,
+            0.41958799999999996
+          ],
+          "fixture": "articles/apnews_001.html",
+          "hot_median_us": 8.68684,
+          "hot_us_per_conversion": [
+            9.32532,
+            8.821980000000002,
+            8.71996,
+            8.68684,
+            8.63486,
+            8.566080000000001,
+            8.65706
+          ],
+          "input_bytes": 2075,
+          "output_bytes": 1098,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.372413000000001,
+          "cold_ms_per_process": [
+            4.531845,
+            4.480160000000001,
+            4.402268,
+            4.372413000000001,
+            4.26587,
+            4.23448,
+            4.262234
+          ],
+          "fixture": "articles/apnews_001.html",
+          "hot_median_us": 27.72448,
+          "hot_us_per_conversion": [
+            29.33522,
+            28.035080000000004,
+            27.966279999999998,
+            27.542019999999997,
+            27.584220000000002,
+            27.72448,
+            27.13812
+          ],
+          "input_bytes": 2075,
+          "output_bytes": 1078,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.284752,
+          "cold_ms_per_process": [
+            4.207515,
+            4.284489,
+            4.342929,
+            4.3761779999999995,
+            4.325157,
+            4.284752,
+            4.275984
+          ],
+          "fixture": "articles/bbc_001.html",
+          "hot_median_us": 27.47474,
+          "hot_us_per_conversion": [
+            27.929380000000002,
+            27.611659999999997,
+            31.55264,
+            27.47474,
+            27.43616,
+            26.30604,
+            26.83266
+          ],
+          "input_bytes": 2071,
+          "output_bytes": 1080,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.40057,
+          "cold_ms_per_process": [
+            0.414537,
+            0.404537,
+            0.40057,
+            0.400937,
+            0.378807,
+            0.392716,
+            0.389002
+          ],
+          "fixture": "articles/bbc_001.html",
+          "hot_median_us": 8.12982,
+          "hot_us_per_conversion": [
+            8.3938,
+            8.07036,
+            8.0689,
+            8.12982,
+            7.9730799999999995,
+            8.207559999999999,
+            8.45906
+          ],
+          "input_bytes": 2071,
+          "output_bytes": 1097,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.380771,
+          "cold_ms_per_process": [
+            0.380771,
+            0.37458800000000003,
+            0.382204,
+            0.382045,
+            0.374242,
+            0.382155,
+            0.37135100000000004
+          ],
+          "fixture": "articles/ft_001.html",
+          "hot_median_us": 5.33766,
+          "hot_us_per_conversion": [
+            5.648,
+            5.41462,
+            5.69768,
+            5.33766,
+            5.246219999999999,
+            5.32606,
+            5.3101400000000005
+          ],
+          "input_bytes": 1236,
+          "output_bytes": 780,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.621377000000001,
+          "cold_ms_per_process": [
+            4.792371,
+            4.621377000000001,
+            4.543609,
+            4.448949,
+            4.435314999999999,
+            4.640718000000001,
+            4.707633
+          ],
+          "fixture": "articles/ft_001.html",
+          "hot_median_us": 14.44922,
+          "hot_us_per_conversion": [
+            14.51138,
+            14.44922,
+            14.388700000000002,
+            14.41046,
+            14.65834,
+            15.303980000000001,
+            14.400540000000001
+          ],
+          "input_bytes": 1236,
+          "output_bytes": 780,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.261088,
+          "cold_ms_per_process": [
+            4.391024000000001,
+            6.070079,
+            4.487441,
+            4.243764,
+            4.261088,
+            4.209694,
+            4.131773
+          ],
+          "fixture": "articles/guardian_001.html",
+          "hot_median_us": 28.13344,
+          "hot_us_per_conversion": [
+            28.89556,
+            27.78366,
+            28.13344,
+            28.753020000000003,
+            27.800459999999998,
+            30.09606,
+            27.79438
+          ],
+          "input_bytes": 2053,
+          "output_bytes": 1078,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.39105900000000005,
+          "cold_ms_per_process": [
+            0.398885,
+            0.391152,
+            0.39105900000000005,
+            0.39107299999999995,
+            0.382164,
+            0.37897099999999995,
+            0.379285
+          ],
+          "fixture": "articles/guardian_001.html",
+          "hot_median_us": 8.14286,
+          "hot_us_per_conversion": [
+            8.58856,
+            8.107000000000001,
+            7.93798,
+            7.90456,
+            8.17282,
+            8.201799999999999,
+            8.14286
+          ],
+          "input_bytes": 2053,
+          "output_bytes": 1092,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.37976699999999997,
+          "cold_ms_per_process": [
+            0.37564400000000003,
+            0.386683,
+            0.38399799999999995,
+            0.37976699999999997,
+            0.388922,
+            0.374448,
+            0.369217
+          ],
+          "fixture": "articles/guardian_002.html",
+          "hot_median_us": 5.28876,
+          "hot_us_per_conversion": [
+            5.553039999999999,
+            5.2244600000000005,
+            5.28876,
+            5.3301,
+            5.270160000000001,
+            5.37352,
+            5.01504
+          ],
+          "input_bytes": 1248,
+          "output_bytes": 781,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.262327,
+          "cold_ms_per_process": [
+            4.268083,
+            4.317042,
+            4.116901,
+            4.071263,
+            4.223582,
+            4.262327,
+            4.415225
+          ],
+          "fixture": "articles/guardian_002.html",
+          "hot_median_us": 14.1055,
+          "hot_us_per_conversion": [
+            14.29608,
+            14.22856,
+            13.917560000000002,
+            13.877699999999999,
+            14.023600000000002,
+            14.1055,
+            14.281780000000001
+          ],
+          "input_bytes": 1248,
+          "output_bytes": 781,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.367485,
+          "cold_ms_per_process": [
+            4.3271619999999995,
+            4.438509,
+            4.211372,
+            4.338095,
+            4.413639,
+            4.367485,
+            4.385909000000001
+          ],
+          "fixture": "articles/hn_blog_001.html",
+          "hot_median_us": 27.20576,
+          "hot_us_per_conversion": [
+            27.99676,
+            27.409940000000002,
+            27.20576,
+            27.23814,
+            26.999920000000003,
+            26.539480000000005,
+            26.45274
+          ],
+          "input_bytes": 2065,
+          "output_bytes": 1076,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.419263,
+          "cold_ms_per_process": [
+            0.415089,
+            0.419263,
+            0.430715,
+            0.42615699999999995,
+            0.427761,
+            0.41069,
+            0.418882
+          ],
+          "fixture": "articles/hn_blog_001.html",
+          "hot_median_us": 8.61052,
+          "hot_us_per_conversion": [
+            9.348419999999999,
+            8.85362,
+            8.80502,
+            8.61052,
+            8.46484,
+            8.50118,
+            8.34252
+          ],
+          "input_bytes": 2065,
+          "output_bytes": 1094,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.40491499999999997,
+          "cold_ms_per_process": [
+            0.411553,
+            0.404868,
+            0.409854,
+            0.395217,
+            0.40491499999999997,
+            0.415032,
+            0.40485
+          ],
+          "fixture": "articles/le_monde_001.html",
+          "hot_median_us": 8.617040000000001,
+          "hot_us_per_conversion": [
+            9.191279999999999,
+            8.42022,
+            8.52,
+            8.617040000000001,
+            8.56908,
+            8.74192,
+            9.209259999999999
+          ],
+          "input_bytes": 2058,
+          "output_bytes": 1103,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.48487,
+          "cold_ms_per_process": [
+            4.48487,
+            4.499637,
+            4.391521,
+            4.570264,
+            4.495863999999999,
+            4.422971,
+            4.257017
+          ],
+          "fixture": "articles/le_monde_001.html",
+          "hot_median_us": 28.2306,
+          "hot_us_per_conversion": [
+            28.266820000000003,
+            28.2306,
+            27.7969,
+            28.666719999999994,
+            28.022799999999997,
+            27.915499999999998,
+            28.2948
+          ],
+          "input_bytes": 2058,
+          "output_bytes": 1080,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.253884,
+          "cold_ms_per_process": [
+            4.287591,
+            4.348544,
+            4.266143,
+            4.196635,
+            4.152719,
+            4.253884,
+            4.23078
+          ],
+          "fixture": "articles/longread_001.html",
+          "hot_median_us": 27.29268,
+          "hot_us_per_conversion": [
+            28.757040000000003,
+            27.34182,
+            27.16188,
+            26.8781,
+            27.304519999999997,
+            27.08376,
+            27.29268
+          ],
+          "input_bytes": 2035,
+          "output_bytes": 1070,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.397572,
+          "cold_ms_per_process": [
+            0.414773,
+            0.40308299999999997,
+            0.398381,
+            0.397572,
+            0.389918,
+            0.395895,
+            0.396862
+          ],
+          "fixture": "articles/longread_001.html",
+          "hot_median_us": 8.1511,
+          "hot_us_per_conversion": [
+            8.670639999999999,
+            8.150120000000001,
+            8.4396,
+            8.15734,
+            8.1511,
+            8.11306,
+            7.94282
+          ],
+          "input_bytes": 2035,
+          "output_bytes": 1086,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.38186699999999996,
+          "cold_ms_per_process": [
+            0.388482,
+            0.380855,
+            0.39965,
+            0.380115,
+            0.38186699999999996,
+            0.37505900000000003,
+            0.38251399999999997
+          ],
+          "fixture": "articles/medium_001.html",
+          "hot_median_us": 8.06344,
+          "hot_us_per_conversion": [
+            8.60952,
+            7.9584,
+            7.7175400000000005,
+            7.89044,
+            8.06344,
+            8.1093,
+            8.15736
+          ],
+          "input_bytes": 2037,
+          "output_bytes": 1076,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.272716,
+          "cold_ms_per_process": [
+            4.243728000000001,
+            4.272716,
+            4.34547,
+            4.31915,
+            4.2685509999999995,
+            4.224415,
+            4.309695
+          ],
+          "fixture": "articles/medium_001.html",
+          "hot_median_us": 26.742580000000004,
+          "hot_us_per_conversion": [
+            27.902220000000003,
+            28.039859999999997,
+            26.542060000000003,
+            26.57206,
+            26.714180000000002,
+            26.742580000000004,
+            26.9569
+          ],
+          "input_bytes": 2037,
+          "output_bytes": 1060,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.194194,
+          "cold_ms_per_process": [
+            4.341286,
+            4.194194,
+            4.173553,
+            4.205027,
+            4.174147,
+            4.148972,
+            4.304206
+          ],
+          "fixture": "articles/medium_002.html",
+          "hot_median_us": 14.392059999999999,
+          "hot_us_per_conversion": [
+            14.346160000000003,
+            14.22352,
+            14.34658,
+            14.534,
+            14.668999999999999,
+            14.392059999999999,
+            15.59962
+          ],
+          "input_bytes": 1203,
+          "output_bytes": 763,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.39555599999999996,
+          "cold_ms_per_process": [
+            0.39555599999999996,
+            0.387579,
+            0.402003,
+            0.400941,
+            0.39061100000000004,
+            0.40406600000000004,
+            0.38491600000000004
+          ],
+          "fixture": "articles/medium_002.html",
+          "hot_median_us": 5.079140000000001,
+          "hot_us_per_conversion": [
+            5.6490800000000005,
+            5.34428,
+            5.302440000000001,
+            5.0788,
+            5.06058,
+            5.079140000000001,
+            5.06252
+          ],
+          "input_bytes": 1203,
+          "output_bytes": 763,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.38177000000000005,
+          "cold_ms_per_process": [
+            0.38093699999999997,
+            0.381572,
+            0.38177000000000005,
+            0.39026700000000003,
+            0.389293,
+            0.378679,
+            0.42679
+          ],
+          "fixture": "articles/nyt_001.html",
+          "hot_median_us": 5.28798,
+          "hot_us_per_conversion": [
+            5.709019999999999,
+            5.3757399999999995,
+            5.28798,
+            5.22834,
+            5.24262,
+            5.288919999999999,
+            5.20552
+          ],
+          "input_bytes": 1233,
+          "output_bytes": 776,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.256946,
+          "cold_ms_per_process": [
+            4.342857,
+            4.256946,
+            4.269148,
+            4.176349999999999,
+            4.1992080000000005,
+            4.259648,
+            4.256673
+          ],
+          "fixture": "articles/nyt_001.html",
+          "hot_median_us": 14.362559999999998,
+          "hot_us_per_conversion": [
+            14.362559999999998,
+            14.225760000000001,
+            14.641179999999999,
+            14.138420000000002,
+            14.38102,
+            14.35056,
+            14.54328
+          ],
+          "input_bytes": 1233,
+          "output_bytes": 776,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.198506999999999,
+          "cold_ms_per_process": [
+            4.198506999999999,
+            4.195259,
+            4.164724,
+            4.168151999999999,
+            4.259511,
+            4.249999,
+            4.216559
+          ],
+          "fixture": "articles/opinion_001.html",
+          "hot_median_us": 27.29962,
+          "hot_us_per_conversion": [
+            28.4398,
+            27.29962,
+            27.1811,
+            27.620119999999996,
+            27.12848,
+            27.04802,
+            27.39998
+          ],
+          "input_bytes": 2061,
+          "output_bytes": 1082,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.394225,
+          "cold_ms_per_process": [
+            0.407943,
+            0.394225,
+            0.392989,
+            0.395861,
+            0.378112,
+            0.38665200000000005,
+            0.395741
+          ],
+          "fixture": "articles/opinion_001.html",
+          "hot_median_us": 8.46998,
+          "hot_us_per_conversion": [
+            8.99156,
+            8.60248,
+            8.46998,
+            8.49548,
+            8.37516,
+            8.457799999999999,
+            8.02988
+          ],
+          "input_bytes": 2061,
+          "output_bytes": 1096,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.38696400000000003,
+          "cold_ms_per_process": [
+            0.392082,
+            0.38381899999999997,
+            0.38105300000000003,
+            0.391591,
+            0.389812,
+            0.381177,
+            0.38696400000000003
+          ],
+          "fixture": "articles/reuters_001.html",
+          "hot_median_us": 8.20406,
+          "hot_us_per_conversion": [
+            8.62902,
+            8.45416,
+            8.20406,
+            8.144,
+            7.95144,
+            8.00948,
+            9.12176
+          ],
+          "input_bytes": 2075,
+          "output_bytes": 1095,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.206842,
+          "cold_ms_per_process": [
+            4.205858,
+            4.206842,
+            4.229343,
+            4.1535,
+            4.220117,
+            4.272157,
+            4.2021619999999995
+          ],
+          "fixture": "articles/reuters_001.html",
+          "hot_median_us": 26.79784,
+          "hot_us_per_conversion": [
+            29.10478,
+            27.131999999999998,
+            26.607839999999996,
+            26.4304,
+            26.65042,
+            26.79784,
+            27.797939999999997
+          ],
+          "input_bytes": 2075,
+          "output_bytes": 1079,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.144585,
+          "cold_ms_per_process": [
+            4.127180999999999,
+            4.113781,
+            4.232627,
+            4.144585,
+            4.337779,
+            4.189526,
+            4.077544
+          ],
+          "fixture": "articles/substack_001.html",
+          "hot_median_us": 14.111300000000002,
+          "hot_us_per_conversion": [
+            14.429060000000002,
+            14.20436,
+            14.7722,
+            14.0956,
+            13.99368,
+            14.111300000000002,
+            13.99806
+          ],
+          "input_bytes": 1209,
+          "output_bytes": 770,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.393671,
+          "cold_ms_per_process": [
+            0.394229,
+            0.393671,
+            0.394424,
+            0.392603,
+            0.390713,
+            0.385748,
+            0.429135
+          ],
+          "fixture": "articles/substack_001.html",
+          "hot_median_us": 5.3388,
+          "hot_us_per_conversion": [
+            5.35136,
+            5.172540000000001,
+            5.28664,
+            5.588919999999999,
+            5.3258600000000005,
+            5.40232,
+            5.3388
+          ],
+          "input_bytes": 1209,
+          "output_bytes": 770,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.393851,
+          "cold_ms_per_process": [
+            0.398138,
+            0.393851,
+            0.395004,
+            0.39728,
+            0.385711,
+            0.385135,
+            0.39260100000000003
+          ],
+          "fixture": "articles/zeit_001.html",
+          "hot_median_us": 8.1126,
+          "hot_us_per_conversion": [
+            8.5683,
+            8.6634,
+            8.20692,
+            8.1126,
+            7.793880000000001,
+            7.88812,
+            8.10822
+          ],
+          "input_bytes": 2044,
+          "output_bytes": 1097,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.19645,
+          "cold_ms_per_process": [
+            4.187162000000001,
+            4.19645,
+            4.1316310000000005,
+            4.133285000000001,
+            4.234198,
+            4.257218999999999,
+            4.219322999999999
+          ],
+          "fixture": "articles/zeit_001.html",
+          "hot_median_us": 27.33466,
+          "hot_us_per_conversion": [
+            27.413400000000003,
+            26.90008,
+            26.69826,
+            27.33466,
+            28.07564,
+            26.96118,
+            29.746859999999998
+          ],
+          "input_bytes": 2044,
+          "output_bytes": 1078,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 3,
+            "forbidden_total": 3,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 5.025164,
+          "cold_ms_per_process": [
+            4.982095,
+            5.111104,
+            5.006484,
+            5.025164,
+            5.129474999999999,
+            5.130664,
+            4.980181
+          ],
+          "fixture": "collections/home_001.html",
+          "hot_median_us": 19.9367,
+          "hot_us_per_conversion": [
+            20.293120000000002,
+            19.809939999999997,
+            20.0408,
+            19.830479999999998,
+            19.9367,
+            20.14784,
+            19.65922
+          ],
+          "input_bytes": 673,
+          "output_bytes": 52,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.37906700000000004,
+          "cold_ms_per_process": [
+            0.382618,
+            0.377891,
+            0.381395,
+            0.377545,
+            0.377008,
+            0.384567,
+            0.37906700000000004
+          ],
+          "fixture": "collections/home_001.html",
+          "hot_median_us": 4.0134,
+          "hot_us_per_conversion": [
+            4.09624,
+            4.06292,
+            3.98578,
+            4.0034600000000005,
+            4.0134,
+            3.99084,
+            4.1905399999999995
+          ],
+          "input_bytes": 673,
+          "output_bytes": 287,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.37523199999999995,
+          "cold_ms_per_process": [
+            0.370676,
+            0.38089500000000004,
+            0.37523199999999995,
+            0.375422,
+            0.370703,
+            0.37896799999999997,
+            0.368438
+          ],
+          "fixture": "collections/home_002.html",
+          "hot_median_us": 3.6874400000000005,
+          "hot_us_per_conversion": [
+            3.72964,
+            3.6993799999999997,
+            3.6874400000000005,
+            3.7006600000000005,
+            3.56538,
+            3.49246,
+            3.5254200000000004
+          ],
+          "input_bytes": 626,
+          "output_bytes": 236,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 5.063848,
+          "cold_ms_per_process": [
+            6.917439,
+            5.063848,
+            4.935119,
+            5.140334,
+            5.1292100000000005,
+            5.005555,
+            4.958692
+          ],
+          "fixture": "collections/home_002.html",
+          "hot_median_us": 18.6862,
+          "hot_us_per_conversion": [
+            18.85494,
+            18.82758,
+            19.05796,
+            18.6862,
+            18.36444,
+            18.56214,
+            18.60404
+          ],
+          "input_bytes": 626,
+          "output_bytes": 48,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 5.05782,
+          "cold_ms_per_process": [
+            5.254309,
+            5.145137999999999,
+            5.129972,
+            5.008513,
+            5.047346999999999,
+            4.982488,
+            5.05782
+          ],
+          "fixture": "collections/home_003.html",
+          "hot_median_us": 18.05348,
+          "hot_us_per_conversion": [
+            17.80396,
+            17.63874,
+            18.22482,
+            18.05348,
+            17.89114,
+            18.36276,
+            18.151020000000003
+          ],
+          "input_bytes": 629,
+          "output_bytes": 61,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.372792,
+          "cold_ms_per_process": [
+            0.382464,
+            0.372792,
+            0.37269,
+            0.37445700000000004,
+            0.365438,
+            0.375531,
+            0.362296
+          ],
+          "fixture": "collections/home_003.html",
+          "hot_median_us": 3.7158599999999997,
+          "hot_us_per_conversion": [
+            3.7542400000000002,
+            3.69476,
+            3.7213399999999996,
+            3.70144,
+            3.7158599999999997,
+            3.6834200000000004,
+            3.72628
+          ],
+          "input_bytes": 629,
+          "output_bytes": 244,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.37150099999999997,
+          "cold_ms_per_process": [
+            0.36855699999999997,
+            0.380728,
+            0.36895,
+            0.378303,
+            0.39001800000000003,
+            0.36172,
+            0.37150099999999997
+          ],
+          "fixture": "collections/home_004.html",
+          "hot_median_us": 3.0472,
+          "hot_us_per_conversion": [
+            3.0999,
+            3.02988,
+            3.0794799999999998,
+            3.04036,
+            3.04692,
+            3.0472,
+            3.09466
+          ],
+          "input_bytes": 588,
+          "output_bytes": 194,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 5.043177,
+          "cold_ms_per_process": [
+            5.3407,
+            5.1313390000000005,
+            5.023384,
+            4.997756,
+            5.025332000000001,
+            5.043177,
+            5.047346
+          ],
+          "fixture": "collections/home_004.html",
+          "hot_median_us": 17.33452,
+          "hot_us_per_conversion": [
+            17.760260000000002,
+            16.811980000000002,
+            17.33452,
+            17.24024,
+            17.277639999999998,
+            17.384159999999998,
+            17.4242
+          ],
+          "input_bytes": 588,
+          "output_bytes": 43,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.162063,
+          "cold_ms_per_process": [
+            4.131562,
+            4.120979,
+            4.149506,
+            4.171824999999999,
+            4.296367,
+            4.162063,
+            4.195773
+          ],
+          "fixture": "docs/django_001.html",
+          "hot_median_us": 14.319780000000002,
+          "hot_us_per_conversion": [
+            14.86828,
+            14.579479999999998,
+            14.319780000000002,
+            14.35304,
+            14.03298,
+            13.7249,
+            14.3005
+          ],
+          "input_bytes": 689,
+          "output_bytes": 281,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.369151,
+          "cold_ms_per_process": [
+            0.389088,
+            0.366768,
+            0.361361,
+            0.37022900000000003,
+            0.367141,
+            0.369151,
+            0.371715
+          ],
+          "fixture": "docs/django_001.html",
+          "hot_median_us": 2.61156,
+          "hot_us_per_conversion": [
+            2.78026,
+            2.61156,
+            2.6068000000000002,
+            2.61748,
+            2.6009200000000003,
+            2.6028,
+            2.63018
+          ],
+          "input_bytes": 689,
+          "output_bytes": 281,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.367621,
+          "cold_ms_per_process": [
+            0.36253799999999997,
+            0.361954,
+            0.367621,
+            0.367118,
+            0.368196,
+            0.368869,
+            0.369978
+          ],
+          "fixture": "docs/graphql_001.html",
+          "hot_median_us": 2.5682,
+          "hot_us_per_conversion": [
+            2.7031,
+            2.5816000000000003,
+            2.5682,
+            2.60762,
+            2.5415000000000005,
+            2.5277999999999996,
+            2.4638
+          ],
+          "input_bytes": 660,
+          "output_bytes": 244,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.0915680000000005,
+          "cold_ms_per_process": [
+            4.225262,
+            4.273077,
+            4.0749699999999995,
+            4.103757000000001,
+            4.0915680000000005,
+            4.055564,
+            4.078404
+          ],
+          "fixture": "docs/graphql_001.html",
+          "hot_median_us": 13.772179999999999,
+          "hot_us_per_conversion": [
+            14.40504,
+            13.594740000000002,
+            13.71414,
+            14.548,
+            13.772179999999999,
+            13.680219999999998,
+            14.043580000000002
+          ],
+          "input_bytes": 660,
+          "output_bytes": 244,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.242857,
+          "cold_ms_per_process": [
+            4.065149,
+            4.156237999999999,
+            4.296234,
+            4.206841,
+            4.364508,
+            4.242857,
+            4.297184
+          ],
+          "fixture": "docs/mdn_001.html",
+          "hot_median_us": 14.23394,
+          "hot_us_per_conversion": [
+            14.96986,
+            13.92888,
+            14.440639999999998,
+            14.53416,
+            14.23394,
+            14.13358,
+            14.050079999999998
+          ],
+          "input_bytes": 734,
+          "output_bytes": 314,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.370179,
+          "cold_ms_per_process": [
+            0.37400999999999995,
+            0.375361,
+            0.367132,
+            0.363325,
+            0.36768,
+            0.370179,
+            0.374054
+          ],
+          "fixture": "docs/mdn_001.html",
+          "hot_median_us": 2.9935600000000004,
+          "hot_us_per_conversion": [
+            3.17872,
+            3.0367,
+            2.9935600000000004,
+            3.42206,
+            2.9892200000000004,
+            2.98598,
+            2.987
+          ],
+          "input_bytes": 734,
+          "output_bytes": 314,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.372335,
+          "cold_ms_per_process": [
+            0.372335,
+            0.374415,
+            0.37194,
+            0.375826,
+            0.364361,
+            0.36496199999999995,
+            0.384344
+          ],
+          "fixture": "docs/python_001.html",
+          "hot_median_us": 2.9423399999999997,
+          "hot_us_per_conversion": [
+            3.42272,
+            2.9421999999999997,
+            2.96904,
+            3.0035400000000005,
+            2.9332,
+            2.94024,
+            2.9423399999999997
+          ],
+          "input_bytes": 744,
+          "output_bytes": 335,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.14429,
+          "cold_ms_per_process": [
+            4.165529,
+            4.2249289999999995,
+            4.166949,
+            4.14429,
+            4.136158,
+            4.1157379999999995,
+            4.040647
+          ],
+          "fixture": "docs/python_001.html",
+          "hot_median_us": 14.99916,
+          "hot_us_per_conversion": [
+            16.951620000000002,
+            14.99916,
+            14.440760000000001,
+            14.27362,
+            15.48696,
+            15.041179999999999,
+            14.69172
+          ],
+          "input_bytes": 744,
+          "output_bytes": 335,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.1226400000000005,
+          "cold_ms_per_process": [
+            4.1226400000000005,
+            4.240851,
+            4.117171,
+            4.169961,
+            4.118207,
+            4.150002,
+            4.063199
+          ],
+          "fixture": "docs/react_001.html",
+          "hot_median_us": 13.55366,
+          "hot_us_per_conversion": [
+            14.36902,
+            13.808819999999999,
+            13.43628,
+            13.389339999999999,
+            13.55366,
+            14.077079999999999,
+            13.51424
+          ],
+          "input_bytes": 703,
+          "output_bytes": 290,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.379716,
+          "cold_ms_per_process": [
+            0.386766,
+            0.379716,
+            0.38379599999999997,
+            0.385988,
+            0.37627299999999997,
+            0.37564800000000004,
+            0.374384
+          ],
+          "fixture": "docs/react_001.html",
+          "hot_median_us": 3.0628800000000003,
+          "hot_us_per_conversion": [
+            3.07964,
+            2.92274,
+            3.18178,
+            3.03024,
+            2.9765999999999995,
+            3.0628800000000003,
+            3.0774600000000003
+          ],
+          "input_bytes": 703,
+          "output_bytes": 290,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.380339,
+          "cold_ms_per_process": [
+            0.377694,
+            0.374846,
+            0.38375699999999996,
+            0.38166300000000003,
+            0.380339,
+            0.39569699999999997,
+            0.368321
+          ],
+          "fixture": "docs/rust_book_001.html",
+          "hot_median_us": 2.70678,
+          "hot_us_per_conversion": [
+            2.88286,
+            2.70678,
+            2.70372,
+            2.70374,
+            2.75656,
+            2.7062,
+            2.73268
+          ],
+          "input_bytes": 685,
+          "output_bytes": 277,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.182524,
+          "cold_ms_per_process": [
+            4.320494,
+            4.182524,
+            4.20962,
+            4.408382,
+            4.167314,
+            4.094371000000001,
+            4.17891
+          ],
+          "fixture": "docs/rust_book_001.html",
+          "hot_median_us": 14.87544,
+          "hot_us_per_conversion": [
+            14.87544,
+            15.0245,
+            14.9754,
+            14.401399999999999,
+            14.22,
+            14.22568,
+            46.74444
+          ],
+          "input_bytes": 685,
+          "output_bytes": 277,
+          "quality": {
+            "expected_found": 3,
+            "expected_total": 3,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 1.6236689999999998,
+          "cold_ms_per_process": [
+            1.6236689999999998,
+            1.626136,
+            1.727538,
+            1.7994160000000001,
+            1.5585930000000001,
+            1.581486,
+            1.584073
+          ],
+          "fixture": "edge_cases/all_table_layout.html",
+          "hot_median_us": 33.16616,
+          "hot_us_per_conversion": [
+            33.76754,
+            32.4744,
+            33.03524,
+            33.17038,
+            33.16616,
+            32.9578,
+            33.746520000000004
+          ],
+          "input_bytes": 936,
+          "output_bytes": 513,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.373922,
+          "cold_ms_per_process": [
+            0.376959,
+            0.380075,
+            0.37106500000000003,
+            0.370989,
+            0.373922,
+            0.378203,
+            0.373145
+          ],
+          "fixture": "edge_cases/all_table_layout.html",
+          "hot_median_us": 3.9997200000000004,
+          "hot_us_per_conversion": [
+            4.2761,
+            4.2054,
+            4.2044999999999995,
+            3.9997200000000004,
+            3.98682,
+            3.9902999999999995,
+            3.9897400000000003
+          ],
+          "input_bytes": 936,
+          "output_bytes": 538,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.35884699999999997,
+          "cold_ms_per_process": [
+            0.35828,
+            0.363429,
+            0.35474500000000003,
+            0.357454,
+            0.360969,
+            0.35884699999999997,
+            0.359397
+          ],
+          "fixture": "edge_cases/blockquote.html",
+          "hot_median_us": 1.6444,
+          "hot_us_per_conversion": [
+            1.73624,
+            1.6444,
+            1.64542,
+            1.64468,
+            1.64296,
+            1.6398599999999999,
+            1.6403
+          ],
+          "input_bytes": 346,
+          "output_bytes": 228,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 1.570773,
+          "cold_ms_per_process": [
+            1.543983,
+            1.570773,
+            1.541305,
+            1.5035910000000001,
+            1.634483,
+            1.5839509999999999,
+            1.7153990000000001
+          ],
+          "fixture": "edge_cases/blockquote.html",
+          "hot_median_us": 5.7278199999999995,
+          "hot_us_per_conversion": [
+            5.877820000000001,
+            5.534599999999999,
+            5.61778,
+            5.7278199999999995,
+            5.71344,
+            5.884100000000001,
+            5.81054
+          ],
+          "input_bytes": 346,
+          "output_bytes": 228,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 1.545358,
+          "cold_ms_per_process": [
+            1.620317,
+            1.5446520000000001,
+            1.545358,
+            1.568713,
+            1.5033500000000002,
+            1.542561,
+            1.560627
+          ],
+          "fixture": "edge_cases/empty_body.html",
+          "hot_median_us": 2.48266,
+          "hot_us_per_conversion": [
+            2.4806999999999997,
+            2.43246,
+            2.4429,
+            2.48432,
+            2.48266,
+            2.51388,
+            2.49482
+          ],
+          "input_bytes": 74,
+          "output_bytes": 0,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": null
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.362856,
+          "cold_ms_per_process": [
+            0.362856,
+            0.355473,
+            0.364676,
+            0.366375,
+            0.354156,
+            0.36288200000000004,
+            0.361578
+          ],
+          "fixture": "edge_cases/empty_body.html",
+          "hot_median_us": 0.08582000000000001,
+          "hot_us_per_conversion": [
+            0.08715999999999999,
+            0.08503999999999999,
+            0.08582000000000001,
+            0.08676,
+            0.10772,
+            0.08518,
+            0.085
+          ],
+          "input_bytes": 74,
+          "output_bytes": 0,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": null
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.36443899999999996,
+          "cold_ms_per_process": [
+            0.364405,
+            0.36443899999999996,
+            0.363287,
+            0.355609,
+            0.364967,
+            0.37123,
+            0.368299
+          ],
+          "fixture": "edge_cases/inline_style_hidden.html",
+          "hot_median_us": 1.67048,
+          "hot_us_per_conversion": [
+            2.75934,
+            1.73142,
+            1.67048,
+            1.6481800000000002,
+            1.64798,
+            1.6546200000000002,
+            1.70692
+          ],
+          "input_bytes": 361,
+          "output_bytes": 234,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 1.658856,
+          "cold_ms_per_process": [
+            1.658856,
+            1.6857090000000001,
+            1.695552,
+            1.756699,
+            1.639575,
+            1.656652,
+            1.6414710000000001
+          ],
+          "fixture": "edge_cases/inline_style_hidden.html",
+          "hot_median_us": 5.07824,
+          "hot_us_per_conversion": [
+            5.186700000000001,
+            5.12172,
+            5.07824,
+            5.08482,
+            5.013739999999999,
+            5.0652,
+            4.9932799999999995
+          ],
+          "input_bytes": 361,
+          "output_bytes": 234,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 1.542739,
+          "cold_ms_per_process": [
+            1.542739,
+            1.548294,
+            1.504476,
+            1.581798,
+            1.533586,
+            1.51716,
+            1.630828
+          ],
+          "fixture": "edge_cases/list_only.html",
+          "hot_median_us": 4.965199999999999,
+          "hot_us_per_conversion": [
+            5.188080000000001,
+            5.08788,
+            4.91012,
+            4.92518,
+            4.920719999999999,
+            4.965199999999999,
+            5.0746199999999995
+          ],
+          "input_bytes": 251,
+          "output_bytes": 164,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.360873,
+          "cold_ms_per_process": [
+            0.360873,
+            0.36656900000000003,
+            0.407691,
+            0.36082600000000004,
+            0.35104500000000005,
+            0.360917,
+            0.36068199999999995
+          ],
+          "fixture": "edge_cases/list_only.html",
+          "hot_median_us": 1.35926,
+          "hot_us_per_conversion": [
+            1.37452,
+            1.3567000000000002,
+            1.35242,
+            1.3520599999999998,
+            1.40008,
+            1.36094,
+            1.35926
+          ],
+          "input_bytes": 251,
+          "output_bytes": 166,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.38296199999999997,
+          "cold_ms_per_process": [
+            0.380186,
+            0.37734,
+            0.38296199999999997,
+            0.407379,
+            0.386264,
+            0.377021,
+            0.384401
+          ],
+          "fixture": "edge_cases/only_links_plus_article.html",
+          "hot_median_us": 6.6642600000000005,
+          "hot_us_per_conversion": [
+            6.805580000000001,
+            6.728580000000001,
+            6.6175999999999995,
+            6.589060000000001,
+            6.814640000000001,
+            6.6642600000000005,
+            6.616179999999999
+          ],
+          "input_bytes": 2284,
+          "output_bytes": 607,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 1.600855,
+          "cold_ms_per_process": [
+            1.616659,
+            1.6094110000000001,
+            1.592319,
+            1.600855,
+            1.5724230000000001,
+            1.60573,
+            1.560182
+          ],
+          "fixture": "edge_cases/only_links_plus_article.html",
+          "hot_median_us": 44.529720000000005,
+          "hot_us_per_conversion": [
+            47.90006,
+            45.38044,
+            44.529720000000005,
+            44.97596000000001,
+            43.11338,
+            44.226459999999996,
+            44.47098
+          ],
+          "input_bytes": 2284,
+          "output_bytes": 607,
+          "quality": {
+            "expected_found": 1,
+            "expected_total": 1,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.108617,
+          "cold_ms_per_process": [
+            4.022953,
+            4.104009,
+            4.084187,
+            4.112677000000001,
+            4.125789,
+            4.108617,
+            4.161518
+          ],
+          "fixture": "edge_cases/pre_code_block.html",
+          "hot_median_us": 5.25432,
+          "hot_us_per_conversion": [
+            5.25432,
+            5.06334,
+            5.10368,
+            5.23354,
+            5.29908,
+            5.343439999999999,
+            5.26116
+          ],
+          "input_bytes": 244,
+          "output_bytes": 145,
+          "quality": {
+            "expected_found": 6,
+            "expected_total": 6,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.375436,
+          "cold_ms_per_process": [
+            0.375436,
+            0.37417100000000003,
+            0.401164,
+            0.38408000000000003,
+            0.380779,
+            0.374425,
+            0.37036
+          ],
+          "fixture": "edge_cases/pre_code_block.html",
+          "hot_median_us": 1.32876,
+          "hot_us_per_conversion": [
+            1.38036,
+            1.32876,
+            1.34728,
+            1.30454,
+            1.6440000000000001,
+            1.2856,
+            1.2860000000000003
+          ],
+          "input_bytes": 244,
+          "output_bytes": 146,
+          "quality": {
+            "expected_found": 6,
+            "expected_total": 6,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.35839,
+          "cold_ms_per_process": [
+            0.359425,
+            0.357196,
+            0.357458,
+            0.366999,
+            0.363972,
+            0.35839,
+            0.351859
+          ],
+          "fixture": "edge_cases/unclosed_tags.html",
+          "hot_median_us": 0.99212,
+          "hot_us_per_conversion": [
+            1.0463,
+            0.99984,
+            0.97426,
+            0.9820200000000001,
+            0.99212,
+            1.0497,
+            0.97528
+          ],
+          "input_bytes": 179,
+          "output_bytes": 150,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": null
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 1.543854,
+          "cold_ms_per_process": [
+            1.538,
+            1.543854,
+            1.553498,
+            1.666126,
+            1.5219280000000002,
+            1.543636,
+            1.6726779999999999
+          ],
+          "fixture": "edge_cases/unclosed_tags.html",
+          "hot_median_us": 3.49622,
+          "hot_us_per_conversion": [
+            3.6883600000000003,
+            3.45476,
+            3.5385000000000004,
+            3.8175,
+            3.49622,
+            3.4844,
+            3.4900399999999996
+          ],
+          "input_bytes": 179,
+          "output_bytes": 150,
+          "quality": {
+            "expected_found": 0,
+            "expected_total": 0,
+            "forbidden_absent": 0,
+            "forbidden_total": 0,
+            "score": null
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.138358,
+          "cold_ms_per_process": [
+            4.218299,
+            4.152328000000001,
+            4.1371269999999996,
+            4.11363,
+            4.135548,
+            4.138358,
+            4.240881
+          ],
+          "fixture": "forums/discourse_001.html",
+          "hot_median_us": 18.35078,
+          "hot_us_per_conversion": [
+            18.6742,
+            18.1737,
+            18.21844,
+            18.35078,
+            17.93308,
+            19.2128,
+            18.78268
+          ],
+          "input_bytes": 1090,
+          "output_bytes": 521,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.381621,
+          "cold_ms_per_process": [
+            0.386565,
+            0.383877,
+            0.381621,
+            0.373779,
+            0.364286,
+            0.359641,
+            0.38492099999999996
+          ],
+          "fixture": "forums/discourse_001.html",
+          "hot_median_us": 4.51232,
+          "hot_us_per_conversion": [
+            4.69156,
+            4.40832,
+            4.428640000000001,
+            4.57036,
+            4.531219999999999,
+            4.50334,
+            4.51232
+          ],
+          "input_bytes": 1090,
+          "output_bytes": 521,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.391044,
+          "cold_ms_per_process": [
+            0.397579,
+            0.38744799999999996,
+            0.385551,
+            0.38967599999999997,
+            0.396218,
+            0.41281500000000004,
+            0.391044
+          ],
+          "fixture": "forums/hn_001.html",
+          "hot_median_us": 4.95958,
+          "hot_us_per_conversion": [
+            5.11304,
+            4.78762,
+            4.86384,
+            4.956300000000001,
+            4.999899999999999,
+            4.95958,
+            5.174599999999999
+          ],
+          "input_bytes": 1102,
+          "output_bytes": 527,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.2305779999999995,
+          "cold_ms_per_process": [
+            4.345454999999999,
+            4.3230509999999995,
+            4.2305779999999995,
+            4.189161,
+            4.19804,
+            4.1564119999999996,
+            4.238487
+          ],
+          "fixture": "forums/hn_001.html",
+          "hot_median_us": 19.18384,
+          "hot_us_per_conversion": [
+            20.09456,
+            19.15572,
+            19.18384,
+            19.38542,
+            21.14682,
+            18.229940000000003,
+            18.554940000000002
+          ],
+          "input_bytes": 1102,
+          "output_bytes": 527,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.187741,
+          "cold_ms_per_process": [
+            4.187741,
+            4.202541,
+            4.179108,
+            4.268087,
+            4.106958,
+            4.201003,
+            4.179063
+          ],
+          "fixture": "forums/ml_list_001.html",
+          "hot_median_us": 18.672179999999997,
+          "hot_us_per_conversion": [
+            19.31014,
+            18.77882,
+            17.742639999999998,
+            17.71688,
+            17.813,
+            18.672179999999997,
+            19.1427
+          ],
+          "input_bytes": 1096,
+          "output_bytes": 524,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.399899,
+          "cold_ms_per_process": [
+            0.403441,
+            0.39691,
+            0.404406,
+            0.399899,
+            1.405666,
+            0.384526,
+            0.376211
+          ],
+          "fixture": "forums/ml_list_001.html",
+          "hot_median_us": 4.88054,
+          "hot_us_per_conversion": [
+            5.051819999999999,
+            4.868040000000001,
+            4.8155399999999995,
+            4.81858,
+            5.18428,
+            4.88054,
+            4.90412
+          ],
+          "input_bytes": 1096,
+          "output_bytes": 524,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.371898,
+          "cold_ms_per_process": [
+            0.372434,
+            0.365639,
+            0.376684,
+            0.370873,
+            0.371898,
+            0.372915,
+            0.37053200000000003
+          ],
+          "fixture": "forums/phpbb_001.html",
+          "hot_median_us": 4.62226,
+          "hot_us_per_conversion": [
+            4.84024,
+            4.57534,
+            4.60052,
+            4.60966,
+            4.66244,
+            4.62226,
+            4.6428
+          ],
+          "input_bytes": 1100,
+          "output_bytes": 526,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.137745,
+          "cold_ms_per_process": [
+            4.125575,
+            4.137745,
+            4.144742,
+            4.09366,
+            4.148466,
+            4.178246,
+            4.0716779999999995
+          ],
+          "fixture": "forums/phpbb_001.html",
+          "hot_median_us": 18.231,
+          "hot_us_per_conversion": [
+            18.56594,
+            18.56334,
+            17.80414,
+            17.75694,
+            18.231,
+            17.9844,
+            18.47786
+          ],
+          "input_bytes": 1100,
+          "output_bytes": 526,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.13018,
+          "cold_ms_per_process": [
+            4.103973000000001,
+            4.082243999999999,
+            4.101904,
+            4.155537,
+            4.13018,
+            4.153598,
+            4.325984
+          ],
+          "fixture": "forums/reddit_001.html",
+          "hot_median_us": 18.12528,
+          "hot_us_per_conversion": [
+            19.78614,
+            17.79088,
+            17.826620000000002,
+            18.12528,
+            18.25586,
+            18.432100000000002,
+            17.70104
+          ],
+          "input_bytes": 1104,
+          "output_bytes": 528,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.380103,
+          "cold_ms_per_process": [
+            0.382363,
+            0.381111,
+            0.380103,
+            0.379708,
+            0.392724,
+            0.379089,
+            0.375668
+          ],
+          "fixture": "forums/reddit_001.html",
+          "hot_median_us": 4.95654,
+          "hot_us_per_conversion": [
+            5.141380000000001,
+            4.814679999999999,
+            4.91348,
+            4.90524,
+            4.95654,
+            5.31788,
+            4.98526
+          ],
+          "input_bytes": 1104,
+          "output_bytes": 528,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.372685,
+          "cold_ms_per_process": [
+            0.367112,
+            0.36745,
+            0.373095,
+            0.372685,
+            0.39448700000000003,
+            0.369386,
+            0.378357
+          ],
+          "fixture": "forums/stackexchange_001.html",
+          "hot_median_us": 4.79496,
+          "hot_us_per_conversion": [
+            5.2676,
+            4.79496,
+            4.76408,
+            4.76724,
+            4.66564,
+            4.82276,
+            4.94814
+          ],
+          "input_bytes": 1116,
+          "output_bytes": 534,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.128417,
+          "cold_ms_per_process": [
+            4.223845000000001,
+            4.105891000000001,
+            4.128417,
+            4.079085,
+            4.186241,
+            4.061878,
+            4.139418
+          ],
+          "fixture": "forums/stackexchange_001.html",
+          "hot_median_us": 18.1072,
+          "hot_us_per_conversion": [
+            18.641199999999998,
+            18.121100000000002,
+            18.06454,
+            18.51924,
+            17.98546,
+            18.1072,
+            17.98086
+          ],
+          "input_bytes": 1116,
+          "output_bytes": 534,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 5.136779,
+          "cold_ms_per_process": [
+            5.136779,
+            5.135664,
+            5.150455,
+            5.513904,
+            5.1310720000000005,
+            5.163499,
+            5.048464
+          ],
+          "fixture": "listings/blog_index.html",
+          "hot_median_us": 72.86612,
+          "hot_us_per_conversion": [
+            74.8562,
+            73.05774000000001,
+            73.08576,
+            72.4993,
+            71.66942,
+            72.6723,
+            72.86612
+          ],
+          "input_bytes": 2342,
+          "output_bytes": 1162,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.404905,
+          "cold_ms_per_process": [
+            0.413024,
+            0.409781,
+            0.405365,
+            0.403462,
+            0.401876,
+            0.404905,
+            0.400795
+          ],
+          "fixture": "listings/blog_index.html",
+          "hot_median_us": 26.23548,
+          "hot_us_per_conversion": [
+            27.07976,
+            27.3412,
+            26.36364,
+            26.222260000000002,
+            26.22942,
+            25.673,
+            26.23548
+          ],
+          "input_bytes": 2342,
+          "output_bytes": 2061,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.403318,
+          "cold_ms_per_process": [
+            0.416944,
+            0.39955999999999997,
+            0.403318,
+            0.39950199999999997,
+            0.39222999999999997,
+            0.405059,
+            0.40667699999999996
+          ],
+          "fixture": "listings/category_pottery.html",
+          "hot_median_us": 29.20138,
+          "hot_us_per_conversion": [
+            29.6035,
+            29.648919999999997,
+            29.20138,
+            29.103520000000003,
+            29.177920000000004,
+            30.27798,
+            28.87926
+          ],
+          "input_bytes": 2422,
+          "output_bytes": 2399,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 5.174188,
+          "cold_ms_per_process": [
+            5.2725100000000005,
+            5.174188,
+            5.285867,
+            5.1093340000000005,
+            5.154323,
+            5.132862,
+            5.2014879999999994
+          ],
+          "fixture": "listings/category_pottery.html",
+          "hot_median_us": 80.35664,
+          "hot_us_per_conversion": [
+            81.29712,
+            81.29156,
+            80.35664,
+            79.45946,
+            82.97265999999999,
+            80.04824,
+            78.8905
+          ],
+          "input_bytes": 2422,
+          "output_bytes": 1150,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 5.210658,
+          "cold_ms_per_process": [
+            5.249154,
+            5.210658,
+            5.391729,
+            5.05107,
+            5.1141820000000004,
+            5.052486999999999,
+            5.285239
+          ],
+          "fixture": "listings/docs_index.html",
+          "hot_median_us": 46.5216,
+          "hot_us_per_conversion": [
+            47.16414,
+            46.5216,
+            46.77042,
+            46.974579999999996,
+            45.559,
+            45.40192,
+            46.384440000000005
+          ],
+          "input_bytes": 1632,
+          "output_bytes": 822,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.399131,
+          "cold_ms_per_process": [
+            0.399242,
+            0.399131,
+            0.394938,
+            0.39109099999999997,
+            0.401829,
+            0.405954,
+            0.39463
+          ],
+          "fixture": "listings/docs_index.html",
+          "hot_median_us": 16.071379999999998,
+          "hot_us_per_conversion": [
+            16.47402,
+            16.36714,
+            16.071379999999998,
+            16.053240000000002,
+            15.70622,
+            16.35436,
+            15.93812
+          ],
+          "input_bytes": 1632,
+          "output_bytes": 1301,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.408062,
+          "cold_ms_per_process": [
+            0.41970799999999997,
+            0.40447999999999995,
+            0.411852,
+            0.40023000000000003,
+            0.408062,
+            0.450894,
+            0.407413
+          ],
+          "fixture": "listings/news_index.html",
+          "hot_median_us": 29.25172,
+          "hot_us_per_conversion": [
+            29.84872,
+            28.93692,
+            29.481219999999997,
+            30.6481,
+            29.1973,
+            29.25172,
+            29.01176
+          ],
+          "input_bytes": 2616,
+          "output_bytes": 2343,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 5.166740000000001,
+          "cold_ms_per_process": [
+            5.293583999999999,
+            5.166740000000001,
+            5.15366,
+            5.110461,
+            5.181968,
+            5.392205,
+            5.127032
+          ],
+          "fixture": "listings/news_index.html",
+          "hot_median_us": 80.48971999999999,
+          "hot_us_per_conversion": [
+            80.43863999999999,
+            81.46618,
+            80.48971999999999,
+            80.8762,
+            78.99786,
+            78.03572,
+            80.62908
+          ],
+          "input_bytes": 2616,
+          "output_bytes": 1344,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.207993,
+          "cold_ms_per_process": [
+            4.35265,
+            4.207993,
+            4.176703000000001,
+            4.2017679999999995,
+            4.301399,
+            4.180441,
+            4.233626
+          ],
+          "fixture": "listings/search_results.html",
+          "hot_median_us": 71.63112,
+          "hot_us_per_conversion": [
+            73.23846,
+            71.63112,
+            69.1957,
+            69.87152,
+            73.15164,
+            75.5896,
+            71.3052
+          ],
+          "input_bytes": 2802,
+          "output_bytes": 1512,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.411153,
+          "cold_ms_per_process": [
+            0.428607,
+            0.411157,
+            0.408486,
+            0.41896799999999995,
+            0.411153,
+            0.410212,
+            0.410671
+          ],
+          "fixture": "listings/search_results.html",
+          "hot_median_us": 32.310680000000005,
+          "hot_us_per_conversion": [
+            33.001839999999994,
+            33.33152,
+            32.310680000000005,
+            32.86316,
+            32.28022,
+            31.83518,
+            31.264760000000003
+          ],
+          "input_bytes": 2802,
+          "output_bytes": 2761,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.371548,
+          "cold_ms_per_process": [
+            0.379214,
+            0.376305,
+            0.370183,
+            0.369595,
+            0.363376,
+            0.371548,
+            0.37289799999999995
+          ],
+          "fixture": "products/amazon_001.html",
+          "hot_median_us": 3.7673999999999994,
+          "hot_us_per_conversion": [
+            3.7763400000000003,
+            3.7673999999999994,
+            3.79572,
+            3.73442,
+            3.73954,
+            3.73788,
+            3.7805
+          ],
+          "input_bytes": 984,
+          "output_bytes": 289,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.201217,
+          "cold_ms_per_process": [
+            4.205897,
+            4.201217,
+            4.144343,
+            4.246263,
+            4.194141,
+            4.210913000000001,
+            4.16813
+          ],
+          "fixture": "products/amazon_001.html",
+          "hot_median_us": 23.640279999999997,
+          "hot_us_per_conversion": [
+            24.66088,
+            24.439919999999997,
+            23.38878,
+            23.640279999999997,
+            23.20934,
+            23.6855,
+            23.43382
+          ],
+          "input_bytes": 984,
+          "output_bytes": 298,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.18722,
+          "cold_ms_per_process": [
+            4.303302,
+            4.157549,
+            4.148774,
+            4.318599,
+            4.267541,
+            4.18722,
+            4.13306
+          ],
+          "fixture": "products/bigcom_001.html",
+          "hot_median_us": 23.9641,
+          "hot_us_per_conversion": [
+            24.750639999999997,
+            23.080679999999997,
+            23.049319999999998,
+            24.055660000000003,
+            23.9641,
+            24.17556,
+            23.377599999999997
+          ],
+          "input_bytes": 981,
+          "output_bytes": 304,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.38320699999999996,
+          "cold_ms_per_process": [
+            0.378726,
+            0.383728,
+            0.378168,
+            0.392747,
+            0.38320699999999996,
+            0.37415499999999996,
+            0.393319
+          ],
+          "fixture": "products/bigcom_001.html",
+          "hot_median_us": 4.148,
+          "hot_us_per_conversion": [
+            4.205139999999999,
+            4.19334,
+            4.13636,
+            4.41504,
+            4.14498,
+            4.148,
+            4.13182
+          ],
+          "input_bytes": 981,
+          "output_bytes": 295,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.376715,
+          "cold_ms_per_process": [
+            0.372528,
+            0.38069,
+            0.372384,
+            0.376715,
+            0.37832099999999996,
+            0.37505999999999995,
+            0.376806
+          ],
+          "fixture": "products/etsy_001.html",
+          "hot_median_us": 3.82012,
+          "hot_us_per_conversion": [
+            3.8707800000000003,
+            3.8075799999999997,
+            3.7689,
+            3.68536,
+            3.85582,
+            3.82984,
+            3.82012
+          ],
+          "input_bytes": 981,
+          "output_bytes": 291,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.153620999999999,
+          "cold_ms_per_process": [
+            4.153620999999999,
+            4.429117,
+            4.087695,
+            4.160190999999999,
+            4.176918,
+            4.152176,
+            4.1200719999999995
+          ],
+          "fixture": "products/etsy_001.html",
+          "hot_median_us": 24.08808,
+          "hot_us_per_conversion": [
+            24.08808,
+            24.0909,
+            23.88796,
+            23.611720000000002,
+            23.97052,
+            57.98476000000001,
+            24.991259999999997
+          ],
+          "input_bytes": 981,
+          "output_bytes": 300,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.222441000000001,
+          "cold_ms_per_process": [
+            4.157970000000001,
+            4.29041,
+            4.220109,
+            4.205203,
+            4.222441000000001,
+            4.247255,
+            4.230007
+          ],
+          "fixture": "products/shopify_001.html",
+          "hot_median_us": 24.084979999999995,
+          "hot_us_per_conversion": [
+            25.285639999999997,
+            24.218680000000003,
+            23.86178,
+            24.021659999999997,
+            23.36964,
+            24.271240000000002,
+            24.084979999999995
+          ],
+          "input_bytes": 987,
+          "output_bytes": 302,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.382186,
+          "cold_ms_per_process": [
+            0.38315499999999997,
+            0.38703400000000004,
+            0.382186,
+            0.379608,
+            0.385552,
+            0.38137099999999996,
+            0.37894300000000003
+          ],
+          "fixture": "products/shopify_001.html",
+          "hot_median_us": 4.0575600000000005,
+          "hot_us_per_conversion": [
+            4.0575600000000005,
+            4.02026,
+            4.02106,
+            4.02716,
+            4.0997,
+            4.12166,
+            4.14434
+          ],
+          "input_bytes": 987,
+          "output_bytes": 293,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.381029,
+          "cold_ms_per_process": [
+            0.380658,
+            0.372014,
+            0.385112,
+            0.381029,
+            0.376258,
+            0.389254,
+            0.386054
+          ],
+          "fixture": "products/woocom_001.html",
+          "hot_median_us": 3.88522,
+          "hot_us_per_conversion": [
+            4.0244800000000005,
+            3.96962,
+            3.8921799999999998,
+            3.88178,
+            3.8687,
+            3.88522,
+            3.80576
+          ],
+          "input_bytes": 945,
+          "output_bytes": 255,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.241974,
+          "cold_ms_per_process": [
+            4.275888999999999,
+            4.241974,
+            4.203304,
+            4.394343999999999,
+            4.161171,
+            4.133847,
+            4.313116
+          ],
+          "fixture": "products/woocom_001.html",
+          "hot_median_us": 24.35762,
+          "hot_us_per_conversion": [
+            28.257379999999998,
+            24.35762,
+            24.31758,
+            24.423959999999997,
+            24.018379999999997,
+            25.708340000000003,
+            24.19362
+          ],
+          "input_bytes": 945,
+          "output_bytes": 264,
+          "quality": {
+            "expected_found": 4,
+            "expected_total": 4,
+            "forbidden_absent": 2,
+            "forbidden_total": 2,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.169549,
+          "cold_ms_per_process": [
+            4.096103,
+            4.169549,
+            4.218089,
+            4.125164,
+            4.246612000000001,
+            4.160293,
+            4.206284999999999
+          ],
+          "fixture": "service/about_001.html",
+          "hot_median_us": 9.98642,
+          "hot_us_per_conversion": [
+            10.30928,
+            9.959560000000002,
+            10.070540000000001,
+            9.850480000000001,
+            9.6846,
+            9.98642,
+            10.086120000000001
+          ],
+          "input_bytes": 593,
+          "output_bytes": 286,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.373685,
+          "cold_ms_per_process": [
+            0.375678,
+            0.373685,
+            0.374288,
+            0.369644,
+            0.361955,
+            0.375093,
+            0.361964
+          ],
+          "fixture": "service/about_001.html",
+          "hot_median_us": 2.39928,
+          "hot_us_per_conversion": [
+            2.5146800000000002,
+            2.40506,
+            2.39928,
+            2.37522,
+            2.41532,
+            2.36138,
+            2.35424
+          ],
+          "input_bytes": 593,
+          "output_bytes": 286,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.369498,
+          "cold_ms_per_process": [
+            0.371353,
+            0.37260899999999997,
+            0.369498,
+            0.364267,
+            0.381351,
+            0.36173,
+            0.357004
+          ],
+          "fixture": "service/contact_001.html",
+          "hot_median_us": 2.0302,
+          "hot_us_per_conversion": [
+            2.10476,
+            2.0467,
+            2.07558,
+            2.0302,
+            2.02042,
+            2.0205399999999996,
+            2.0291200000000003
+          ],
+          "input_bytes": 531,
+          "output_bytes": 227,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.122920000000001,
+          "cold_ms_per_process": [
+            4.209648,
+            4.106464,
+            4.095917,
+            4.054065,
+            4.187018,
+            4.122920000000001,
+            4.133416
+          ],
+          "fixture": "service/contact_001.html",
+          "hot_median_us": 10.212200000000001,
+          "hot_us_per_conversion": [
+            10.521180000000001,
+            9.929680000000001,
+            10.28528,
+            10.22126,
+            10.212200000000001,
+            10.07454,
+            9.8466
+          ],
+          "input_bytes": 531,
+          "output_bytes": 227,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.166996,
+          "cold_ms_per_process": [
+            4.15768,
+            4.175604,
+            4.325074,
+            4.098186999999999,
+            4.136591999999999,
+            4.166996,
+            4.224385
+          ],
+          "fixture": "service/pricing_001.html",
+          "hot_median_us": 13.00112,
+          "hot_us_per_conversion": [
+            13.17496,
+            12.91338,
+            13.00112,
+            13.03114,
+            12.7401,
+            12.8882,
+            13.4573
+          ],
+          "input_bytes": 738,
+          "output_bytes": 409,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.379474,
+          "cold_ms_per_process": [
+            0.381337,
+            0.379474,
+            0.374271,
+            0.372683,
+            0.381214,
+            0.37285999999999997,
+            0.384754
+          ],
+          "fixture": "service/pricing_001.html",
+          "hot_median_us": 3.3339799999999995,
+          "hot_us_per_conversion": [
+            3.47432,
+            3.3339799999999995,
+            3.33552,
+            3.31798,
+            3.35938,
+            3.3038,
+            3.30444
+          ],
+          "input_bytes": 738,
+          "output_bytes": 409,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 0.371692,
+          "cold_ms_per_process": [
+            0.371692,
+            0.37367500000000003,
+            0.366177,
+            0.371199,
+            0.376156,
+            0.36222899999999997,
+            0.37171699999999996
+          ],
+          "fixture": "service/privacy_001.html",
+          "hot_median_us": 2.42784,
+          "hot_us_per_conversion": [
+            3.1102000000000003,
+            2.49934,
+            2.42784,
+            2.42916,
+            2.41512,
+            2.38958,
+            2.38904
+          ],
+          "input_bytes": 625,
+          "output_bytes": 317,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        },
+        {
+          "cold_median_ms": 4.259993,
+          "cold_ms_per_process": [
+            4.333253,
+            4.440598,
+            4.259993,
+            4.323429,
+            4.191923999999999,
+            4.2318549999999995,
+            4.150198
+          ],
+          "fixture": "service/privacy_001.html",
+          "hot_median_us": 10.05762,
+          "hot_us_per_conversion": [
+            10.19056,
+            10.05762,
+            10.05288,
+            9.78608,
+            9.99178,
+            10.062859999999999,
+            10.08428
+          ],
+          "input_bytes": 625,
+          "output_bytes": 317,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 4.157861,
+          "cold_ms_per_process": [
+            4.162386,
+            4.089428,
+            4.137594,
+            4.4338,
+            4.157861,
+            4.053634000000001,
+            4.253348
+          ],
+          "fixture": "service/terms_001.html",
+          "hot_median_us": 10.29506,
+          "hot_us_per_conversion": [
+            10.33858,
+            10.3757,
+            10.32466,
+            10.152259999999998,
+            10.29506,
+            10.27702,
+            10.2874
+          ],
+          "input_bytes": 591,
+          "output_bytes": 281,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "html-extractor"
+        },
+        {
+          "cold_median_ms": 0.370226,
+          "cold_ms_per_process": [
+            0.374355,
+            0.368434,
+            0.36965099999999995,
+            0.37145,
+            0.368062,
+            0.370226,
+            0.377218
+          ],
+          "fixture": "service/terms_001.html",
+          "hot_median_us": 2.46062,
+          "hot_us_per_conversion": [
+            2.62474,
+            2.55692,
+            2.46062,
+            2.4619600000000004,
+            2.41762,
+            2.40264,
+            2.37362
+          ],
+          "input_bytes": 591,
+          "output_bytes": 281,
+          "quality": {
+            "expected_found": 2,
+            "expected_total": 2,
+            "forbidden_absent": 1,
+            "forbidden_total": 1,
+            "score": 1.0
+          },
+          "tool": "webfold"
+        }
+      ],
+      "samples": 7,
+      "schema": 2,
+      "warmup": 2
+    },
+    "log": "webfold: 54 fixtures; hot median-of-fixture-medians 4.1 us; cold 0.38 ms; quality mean 1.000 on 52 asserted\nhtml-extractor: 54 fixtures; hot median-of-fixture-medians 18.2 us; cold 4.20 ms; quality mean 1.000 on 52 asserted\n/tmp/webfold-zero-axioms/h2h.json\n\tCommand being timed: \"taskset -c 8 ./target/release/webfold-structured-h2h --corpus /tmp/opencode/html-extractor/crates/html-extractor/tests/fixtures --out /tmp/webfold-zero-axioms/h2h.json --warmup 2 --samples 7 --iterations 50\"\n\tUser time (seconds): 2.32\n\tSystem time (seconds): 0.38\n\tPercent of CPU this job got: 98%\n\tElapsed (wall clock) time (h:mm:ss or m:ss): 0:02.74\n\tAverage shared text size (kbytes): 0\n\tAverage unshared data size (kbytes): 0\n\tAverage stack size (kbytes): 0\n\tAverage total size (kbytes): 0\n\tMaximum resident set size (kbytes): 7512\n\tAverage resident set size (kbytes): 0\n\tMajor (requiring I/O) page faults: 0\n\tMinor (reclaiming a frame) page faults: 477970\n\tVoluntary context switches: 6390\n\tInvoluntary context switches: 6437\n\tSwaps: 0\n\tFile system inputs: 48\n\tFile system outputs: 0\n\tSocket messages sent: 0\n\tSocket messages received: 0\n\tSignals delivered: 0\n\tPage size (bytes): 4096\n\tExit status: 0\n"
+  },
+  "limitations": [
+    "Finite constructive prelude replaces the upstream Aeneas ITree carrier; this is not an equivalence theorem about that carrier.",
+    "Only frequency/threshold predicates are shared with Template runtime. Other model-to-runtime obligations remain."
+  ]
+}

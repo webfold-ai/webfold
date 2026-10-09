@@ -1,0 +1,27 @@
+feat(mcp): ship the webfold_capture tool in the webfold-mcp binary
+
+Adds webfold_capture (url in, citation JSON out) to the shipped JSON-RPC MCP
+binary, including the archive path authority and its offline tests.
+
+SCOPE: src/bin/webfold_mcp.rs. Completion condition: the tool is advertised and
+dispatched by the binary and its 6 offline tests pass (fixture fetch injected,
+no live network).
+REGISTER: cli (tool surface and contractual citation field names) and security
+(archive path authority: output is confined to $WEBFOLD_ARCHIVE_DIR else
+<work_dir>/archive, the caller supplies at most one segment which is refused
+before any filesystem call when absolute, `.`/`..`, separator- or NUL-bearing,
+and the filename is a URL digest, never the URL). Exclusions: src/mcp.rs is not
+touched and no `mcp::serve` handler is ported or deleted; no new dependencies;
+no change to `webfold capture` CLI semantics beyond the record set it now writes.
+REFERENCE: /home/ctown/projects/webfold/AGENTS.md (read in full, Pillar 2 SSRF and
+Scheme Invariance); ARCHITECTURE.md; MAINTAINERS.md; REPORT-warc-mcp-index.md section 4.
+GATE: cargo-slot test --bin webfold-mcp  (repo root; expected 15 passed, 0 failed,
+5 of them new); budget 600s wall for the focused lane.
+GRADE: tested - 15 tests in the webfold-mcp binary, 0 failed. Negative control
+that turns this gate RED: removing the MCP archive-segment guard (1 of the 7
+mutants in REPORT-warc-mcp-index.md); one attempted mutant (honouring an absolute
+filename in archive_file_path) was observed NOT to turn anything red and is
+reported as dead-by-construction rather than unguarded, so it carries no evidence
+here. The pre-existing clippy::map_unwrap_or lint in this binary is NOT
+introduced by this change.
+

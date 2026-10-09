@@ -1,0 +1,23 @@
+refactor(mcp): move webfold_capture into its own module file
+
+Splits the capture tool out of src/bin/webfold_mcp.rs so the new tool surface
+does not grow the oversized binary further.
+
+SCOPE: src/bin/webfold_mcp.rs (capture handlers removed), src/bin/webfold_mcp_capture.rs
+(new, 495 lines), src/warc/mod.rs (2 lines). Completion condition: the binary
+compiles, the same 15 tests pass, and webfold_mcp.rs shrinks by 463 net lines.
+REGISTER: cli (unchanged tool surface and field names) and security (the archive
+path authority moves verbatim with the handlers). Exclusions: no behaviour
+change, no new dependency, no change to src/mcp.rs.
+REFERENCE: /home/ctown/projects/webfold/AGENTS.md (read in full, Pillar 5
+structural perimeter); exempt.txt; MAINTAINERS.md review checklist item 5.
+GATE: cargo-slot test --bin webfold-mcp (expected 15 passed, 0 failed);
+cargo-slot fmt --all -- --check; budget 600s wall for the focused lane.
+GRADE: tested - 15 tests in the webfold-mcp binary, 0 failed after the move.
+GRADE (structural): anchor - this move reduces src/bin/webfold_mcp.rs from 3803
+(after the capture tool was added) to 3340 physical lines, but the file is still OVER its
+registered 2850-line exempt.txt ceiling, which is PRE-EXISTING debt at 61495c1 (3319 lines) and is
+NOT cleared by this branch; the open item is reported, not exempted away.
+Negative control for the moved guard: removing the archive-segment guard turns
+capture_refuses_path_traversal_in_the_collection_name RED (unchanged by the move).
+

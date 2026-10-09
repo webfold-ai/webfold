@@ -1,0 +1,10 @@
+[cargo-slot 12:53:33] queued for this lane's build slot (mem 6754 MB, swap 8368 MB, disk 10038 MB): cargo metadata --locked --offline --format-version 1
+    Blocking waiting for file lock on package cache
+warning: patch `guardfold v0.1.0 (/home/ctown/projects/guardfold)` was not used in the crate graph
+warning: patch `modelfold v0.1.0 (/home/ctown/projects/modelfold)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+error: cannot update the lock file /home/ctown/orca/workspaces/webfold/w4-webfold-warc-capture/Cargo.lock because --locked was passed to prevent this
+help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.

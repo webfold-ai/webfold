@@ -1,0 +1,23 @@
+feat(warc): WARC record set, standard digests and random access as submodules
+
+Split the WARC writer out of src/warc/mod.rs into three new submodules
+(records, random, index) without changing any byte of the emitted archive.
+
+SCOPE: src/warc/records.rs (new, record emission + digest verification),
+src/warc/random.rs (new, single-member gzip random access),
+src/warc/index.rs (new, byte index + CDX readers). Completion condition:
+new modules exist and are byte-identical to their state in 4668c59; they are
+declared from mod.rs in the following commit.
+REGISTER: parser (WARC/1.0 record layout, CDX sidecar, archive path
+authority); crawl and perf untouched. Exclusions: no new dependencies, no
+change to Cargo.toml, no change to src/mcp.rs.
+REFERENCE: /home/ctown/projects/webfold/AGENTS.md (read in full);
+ARCHITECTURE.md; MAINTAINERS.md; tools/webfold/check.sh; tools/webfold/controls.sh.
+GATE: cargo-slot test --lib warc  (repo root; expected 40 passed, 0 failed);
+cargo-slot clippy --lib --bin webfold-mcp -- -D warnings; budget 600s wall for
+the focused lane, no workspace-wide run claimed.
+GRADE: tested once wired (see the following commit) - 40 `warc` unit tests,
+0 failed, per REPORT-warc-mcp-index.md "Verification"; negative controls 7/7
+RED-then-GREEN recorded in that report's control table; the inverted-index
+speed ratio in section 6 is SYNTHETIC and is not re-claimed here.
+

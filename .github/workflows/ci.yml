@@ -1,0 +1,133 @@
+name: CI - Five-Pillar Verification
+
+on:
+  push:
+    branches: [ main, 'release/**', 'refactor/**', 'feat/**' ]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Ptyktos/hashtrinity and Ptyktos/calamine-apeiron are private; fetch them
+  # with the git CLI so the credential rewrite in the first step applies.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  verify:
+    name: Five-Pillar DoD Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate private dependency fetches
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          # The `transport` crate declares hashtrinity from the private gitlab
+          # mirror, which runners cannot reach; the mirror's commits live on
+          # github under the same org and rev.
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
+
+      - name: Free disk space for the pinned Nix build
+        uses: jlumbroso/free-disk-space@main
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          # large-packages removes google-chrome-stable, which the locked
+          # review adapter's comparator checkout requires two steps below.
+          large-packages: false
+          tool-cache: true
+          swap-storage: false
+
+      - name: Materialize byte-pinned review evidence
+        run: python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
+
+      - name: Checkout pinned comparator for the locked review adapter
+        run: |
+          git clone https://github.com/firecrawl/html-extractor /tmp/webfold-review-html-extractor
+          git -C /tmp/webfold-review-html-extractor checkout --detach 0a2b7432a20e356c2254f17e1b0acb2e79d88917
+          test -x /opt/google/chrome/chrome
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Reclaim unused Android SDK space
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$GITHUB_WORKSPACE"
+          # The pinned Rust/Lean proof and Chrome jobs do not use Android tooling.
+          # Ubuntu hosted images place that SDK at this documented runner-image path.
+          if [ -d /usr/local/lib/android/sdk ]; then
+            sudo rm -rf -- /usr/local/lib/android/sdk
+          fi
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Setup Nix
+        uses: cachix/install-nix-action@v31
+
+      - name: Setup Lean 4 & Elan
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.31.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build pinned Charon and Aeneas
+        shell: bash
+        run: |
+          set -euo pipefail
+          aeneas_out="$(nix build --max-jobs 1 --no-link --print-out-paths 'github:AeneasVerif/aeneas/557f7a15f3b75e18ddae224fc65db0807b70acdf#aeneas')"
+          echo "WEBFOLD_AENEAS=$aeneas_out/bin/aeneas" >> "$GITHUB_ENV"
+          echo "WEBFOLD_CHARON=$aeneas_out/bin/charon" >> "$GITHUB_ENV"
+          test "$("$aeneas_out/bin/aeneas" -version)" = "aeneas 557f7a15"
+          test "$("$aeneas_out/bin/charon" version)" = "0.1.270 (62585970fc75f61d83c7898ff8dfdd7edaa3c073)"
+
+      - name: Cache Cargo registry and index
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Fetch locked corpus-review dependency graph
+        run: cargo fetch --manifest-path tools/corpus_review/Cargo.toml --locked
+
+      - name: Pillar 1 & 5 - Format Check
+        run: cargo fmt --all -- --check
+
+      - name: Workspace compile check
+        run: cargo check --workspace --all-targets --locked
+
+      - name: Pillar 5 - Clippy Gate (Strict -D warnings)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Pillar 1, 2 & 5 - Workspace Tests
+        run: RUST_TEST_THREADS=1 cargo test --workspace --locked
+
+      - name: Pillar 3 - Formal Proofs (Lean 4, Charon, Aeneas)
+        run: |
+          WEBFOLD_SCAN_MODEL_OUT="$GITHUB_WORKSPACE/proof/ScanMath.lean" proof/regen.sh --check
+          cd proof
+          trap 'rm -f ScanMath.lean' EXIT
+          lake build
+          lake build ScannerProofs
+          python3 audit.py
+
+      - name: Pillar 4 - Negative Mutation Controls (Falsifiability)
+        run: RUST_TEST_THREADS=1 LEAN_NUM_THREADS=1 ./tools/webfold/controls.sh
+
+      - name: Pillar 5 - Structural Perimeter & Perimeter Bounds Audit
+        run: RUST_TEST_THREADS=1 LEAN_NUM_THREADS=1 ./tools/webfold/check.sh

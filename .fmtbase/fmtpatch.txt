@@ -1,0 +1,28 @@
+style: restore rustfmt conformance in the two files this branch reformatted
+
+The WARC reorganisation left src/warc/mod.rs unformatted (it was
+rustfmt-clean at 61495c1) and the capture-module split left a stray blank
+line at the end of src/bin/webfold_mcp.rs, so `cargo fmt --all -- --check`
+turned RED on files this branch owns.
+
+SCOPE: src/warc/mod.rs, src/bin/webfold_mcp.rs. Completion condition: every
+file this branch touches is rustfmt-clean; the five remaining hunks in
+webfold_mcp.rs are PRE-EXISTING at 61495c1 (same five hunks, verified by
+diffing the rustfmt hunks of the base blob against HEAD) and are left alone.
+REGISTER: none (formatting only; no parser, crawl, security or perf change,
+no behavioural change). Exclusions: the ~30 other unformatted files in the
+repository are untouched - they are pre-existing debt outside this branch.
+REFERENCE: /home/ctown/projects/webfold/AGENTS.md (read in full, Pillar 5 clean
+system pass); MAINTAINERS.md review checklist item 5.
+GATE: rustfmt --edition 2021 --check on each of the nine files this branch
+touches (expected 0 hunks each); `cargo fmt --all -- --check` in the repo root
+still exits 1 on the 33 pre-existing files and is reported, not masked.
+GRADE: tested - the per-file rustfmt --check output was read (0 hunks for every
+branch-owned file). Negative control for this claim: `git show
+61495c1:src/warc/mod.rs` formatted with the same rustfmt 1.9.0-stable produces 0
+hunks while HEAD's produced 6, which is what identified the branch as the cause.
+
+
+ src/bin/webfold_mcp.rs |  1 -
+ src/warc/mod.rs        | 28 ++++++++++++++++++++--------
+ 2 files changed, 20 insertions(+), 9 deletions(-)

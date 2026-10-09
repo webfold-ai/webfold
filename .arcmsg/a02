@@ -1,0 +1,25 @@
+refactor(warc): declare the records/random/index submodules and their tests
+
+Rewires src/warc/mod.rs to the four submodules and moves the in-file reader
+tests to src/warc/reader_tests.rs and the new round-trip tests to
+src/warc/roundtrip_tests.rs.
+
+SCOPE: src/warc/mod.rs, src/warc/reader_tests.rs (new), src/warc/roundtrip_tests.rs
+(new). Completion condition: crate compiles and the four-record round-trip,
+random-access, corruption-detection and offset-agreement tests are green.
+REGISTER: parser (record layout and digests now live in the submodules);
+no change to any emitted byte layout, to src/mcp.rs, or to CLI semantics.
+Exclusions: two deliberate test edits are reported in
+REPORT-warc-mcp-index.md section 1 (round_trips_v2_writer_output_through_v2_reader
+repointed at the four-record set; tests_v2::itoa_renders_correctly deleted with
+its callerless helper and replaced by v2_is_an_alias_for_v1_not_a_second_layout).
+REFERENCE: /home/ctown/projects/webfold/AGENTS.md (read in full); ARCHITECTURE.md;
+MAINTAINERS.md; tools/webfold/check.sh; tools/webfold/controls.sh.
+GATE: cargo-slot test --lib warc  (repo root; expected 40 passed, 0 failed);
+budget 600s wall for the focused lane.
+GRADE: tested - 40 `warc` unit tests, 0 failed (REPORT-warc-mcp-index.md
+"Verification"). Negative controls that turn this gate RED: dropping the
+request record, short-circuiting WARC-Payload-Digest verification to OK,
+re-hardcoding the CDX offset to 0, and reverting the one-gzip-member-per-record
+framing (4 of the 7 mutants in the report's control table).
+

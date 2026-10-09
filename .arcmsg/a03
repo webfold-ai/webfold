@@ -1,0 +1,24 @@
+chore(deps): reconcile Cargo.lock with the manifest's git dependencies
+
+Lockfile-only: record ruler at the manifest's declared GitHub source, record
+transport at the manifest's pinned rev 30fdaf7 (with the flate2 dependency
+that feature set resolves), and drop the unused sangdb [patch] entry.
+
+SCOPE: Cargo.lock (1 file, +3/-6 lines). Cargo.toml is untouched by this
+branch. Completion condition: the lockfile's source strings agree with the
+dependency declarations in Cargo.toml.
+REGISTER: none (dependency resolution only); no source, parser, crawl,
+security or CLI surface changes. Exclusions: no new dependency is added to the
+manifest; no crate is patched or replaced.
+REFERENCE: /home/ctown/projects/webfold/AGENTS.md (read in full); Cargo.toml
+dependency declarations (ruler git source, transport rev pin, the sangdb patch
+comment block); tools/webfold/check.sh steps 2 and 3, which run cargo with
+--locked.
+GATE: cargo metadata --locked --offline (repo root) resolves without wanting
+to rewrite the lockfile; budget 300s.
+GRADE: anchor - a lockfile is a resolution record, not a behavioural claim.
+Measured on this machine: with this workstation's user-level ~/.cargo config
+adding two path patches, `cargo metadata --locked` fails on ANY revision of
+this repository (verified on 61495c1 and on this tip) with "cannot update the
+lock file ... because --locked was passed"; that failure is environmental and
+is reported, not papered over.

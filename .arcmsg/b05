@@ -1,0 +1,26 @@
+feat(crawl_index): real postings map behind CrawlIndex::search
+
+Replaces the corpus-wide linear sweep in search with a postings map built at
+insert time; the old sweep is retained verbatim as search_linear as the
+reference implementation.
+
+SCOPE: src/crawl_index.rs, src/warc/roundtrip_tests.rs, src/warc/reader_tests.rs.
+Completion condition: search walks only the query terms' postings, re-inserting
+a URL replaces its postings, and the updated WARC tests match the member framing.
+REGISTER: crawl (index freshness under re-insert) and perf (posting walk is
+proportional to the query terms' postings, not to the corpus); parser surfaces
+untouched. Exclusions: `search_linear` is a reference implementation with no
+production caller, and it is NOT a fallback; src/mcp.rs is unchanged; no change
+to documented CLI behaviour beyond the corrected module-doc complexity claim.
+REFERENCE: /home/ctown/projects/webfold/AGENTS.md (read in full, sections 2 and 3
+evidence grades); ARCHITECTURE.md; REPORT-warc-mcp-index.md section 6.
+GATE: cargo-slot test --lib crawl_index  (repo root; expected 12 passed, 0 failed);
+cargo-slot test --lib warc (40 passed). Budget 600s wall for the focused lanes.
+GRADE: tested - 12 `crawl_index` unit tests, 0 failed, including
+inverted_search_matches_linear_sweep_on_synthetic_corpus (equality with
+search_linear) and reinserting_a_page_replaces_its_postings. The speedup table
+in REPORT-warc-mcp-index.md section 6 is SYNTHETIC (4,000 generated pages,
+debug profile) and is graded `anchor`, not `measured`; only its selective-query
+arm is asserted. Negative controls that turn this gate RED: skipping
+`retract_slot` on re-insert, and making `search` delegate to `search_linear`.
+

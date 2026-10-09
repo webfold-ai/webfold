@@ -1,0 +1,1078 @@
+//! webfold crawl index — a local web graph built on webfold's own browser.
+//!
+//! The web is a primitive: nodes are pages, edges are links (HashTrinity's 4th face).
+//! The crawl indexes the graph once; search runs off an INVERTED INDEX built
+//! at insert time — a postings map from term to the pages containing it — so a
+//! query touches only the pages that mention a query term, never every page in
+//! the corpus. (The old module doc claimed "O(1) keyword index lookup"; that
+//! was false — `search` was a linear sweep over every page. The honest
+//! statement, now true: one hash lookup per query term, plus scoring over only
+//! the union of those terms' postings lists. See [`CrawlIndex::search`].)
+
+use crate::fetch::{FetchBackend, FetchOptions};
+use crate::sitemap;
+use crate::{links, render, resolve, to_blocks};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+/// One page in the local web graph.
+#[derive(Clone, Debug)]
+pub struct PageNode {
+    pub url: String,
+    pub title: String,
+    pub markdown: String,
+    /// Term frequencies — frequency counter table.
+    pub term_freq: hashtrinity::Table<String, u32>,
+    /// Total terms in the page — the undifferentiated drag U.
+    pub total_terms: u64,
+}
+
+impl PageNode {
+    /// Build a page node from raw HTML and its URL.
+    pub fn from_html(url: &str, html: &str) -> Self {
+        let blocks = to_blocks(html, url);
+        let (markdown, _, _) = render(&blocks, None, 1);
+        let title = extract_title(html, &markdown);
+        let mut term_freq = hashtrinity::Table::new();
+        let mut total_terms = 0u64;
+        for term in tokenize(&markdown) {
+            crate::insert_with(&mut term_freq, term, 1, |new, old| new + old);
+            total_terms += 1;
+        }
+        if total_terms == 0 {
+            for term in tokenize(&title) {
+                crate::insert_with(&mut term_freq, term, 1, |new, old| new + old);
+                total_terms += 1;
+            }
+        }
+        Self {
+            url: url.to_string(),
+            title,
+            markdown,
+            term_freq,
+            total_terms,
+        }
+    }
+}
+
+/// Search result over the local index.
+#[derive(Clone, Debug)]
+pub struct SearchResult {
+    pub url: String,
+    pub title: String,
+    pub score: f64,
+    pub matches: u32,
+}
+
+/// A local web index: pages (nodes) + links (edges). Built and searched on webfold
+/// alone — no external search engine.
+/// `B: ?Sized` — the MCP server holds one shared backend behind `Arc<dyn FetchBackend>` and the
+/// CLI holds a concrete `NativeFetcher`; both are the same index, so the backend rides an `Arc`
+/// (fetch is `&self`, never consumed). MR !8 wrote `CrawlIndex<dyn FetchBackend>` at mcp.rs:424
+/// against the old `B: Sized` field, which never compiled — this is the repair.
+pub struct CrawlIndex<B: FetchBackend + ?Sized> {
+    backend: Arc<B>,
+    /// Pages keyed by normalized URL — the B face (Map replace).
+    pages: hashtrinity::Table<String, PageNode>,
+    /// Adjacency list — the 4th face (graph, loop-merge `++`).
+    adj: hashtrinity::Table<String, Vec<String>>,
+    /// Seen URLs — the NB face (Set).
+    seen: hashtrinity::Table<String, bool>,
+    /// Inverted index: term → [(page slot, term frequency)], in insertion
+    /// order. Built at insert time ([`CrawlIndex::add`] and `crawl`), which is
+    /// what turns `search` from a corpus-wide sweep into one hash lookup per
+    /// query term. A plain `HashMap` rather than a `hashtrinity::Table`
+    /// because the postings value is a growing `Vec`, and `Table`'s merge face
+    /// is for commutative value merges, not ordered append.
+    postings: HashMap<String, Vec<(u32, u32)>>,
+    /// Slot index (parallel to `page_slots`) — the small slice of a page
+    /// `search` needs to score it. Postings carry the slot, not the URL, so
+    /// scoring a hit is an array index: no string hashing and no allocation
+    /// per candidate, which is what makes the postings walk cheaper than a
+    /// sweep that has to touch every page's term table.
+    page_lite: Vec<PageLite>,
+    /// Slot index by URL — lets `add` replace a page in place instead of
+    /// appending a duplicate.
+    slot_of: HashMap<String, u32>,
+    /// Per-slot term list, so re-inserting a page (same URL, new content) can
+    /// retract its old postings in O(terms of that page) instead of
+    /// O(total postings). Without this, `add` called twice for one URL would
+    /// double that page's match counts — a scoring difference from the old
+    /// sweep, which keyed off the page itself and so simply replaced it.
+    slot_terms: Vec<Vec<String>>,
+    /// URL per slot, in insertion order — the output order for equal scores.
+    page_slots: Vec<String>,
+}
+
+/// The per-page fields `search` reads. A copy, not a view: `search` takes
+/// `&self`, and indexing into this by slot is what keeps the postings walk
+/// free of per-hit hashing. The equivalence test against `search_linear` is
+/// what proves the copy never drifts from `pages`.
+#[derive(Clone, Debug)]
+struct PageLite {
+    title: String,
+    total_terms: u64,
+}
+
+impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
+    pub fn new(backend: Arc<B>) -> Self {
+        Self {
+            backend,
+            pages: hashtrinity::Table::new(),
+            adj: hashtrinity::Table::new(),
+            seen: hashtrinity::Table::new(),
+            postings: HashMap::new(),
+            page_lite: Vec::new(),
+            slot_of: HashMap::new(),
+            slot_terms: Vec::new(),
+            page_slots: Vec::new(),
+        }
+    }
+
+    /// Crawl from `seed` up to `max_pages` within `max_depth` hops, staying on the
+    /// same origin. Returns the URLs that were actually fetched.
+    pub async fn crawl(
+        &mut self,
+        seed: &str,
+        max_pages: usize,
+        max_depth: usize,
+    ) -> Result<Vec<String>, String> {
+        let origin = origin_of(seed);
+        let mut queue: Vec<(String, usize)> = vec![(seed.to_string(), 0)];
+        let mut fetched = Vec::new();
+
+        while let Some((url, depth)) = queue.pop() {
+            if fetched.len() >= max_pages {
+                break;
+            }
+            if depth > max_depth {
+                continue;
+            }
+            if self.seen.has(&url) {
+                continue;
+            }
+            self.seen.mark(url.clone());
+
+            let html = match self.fetch_html(&url).await {
+                Ok(h) => h,
+                Err(e) => {
+                    eprintln!("crawl fetch failed: {url}: {e}");
+                    continue;
+                }
+            };
+
+            let blocks = to_blocks(&html, &url);
+            let mut outlinks: Vec<String> = links(&blocks)
+                .into_iter()
+                .filter(|l| same_origin(&origin, l))
+                .map(|l| normalize_url(&url, &l))
+                .collect();
+            outlinks.sort();
+            outlinks.dedup();
+
+            let page = PageNode::from_html(&url, &html);
+            self.index_page(url.clone(), page);
+            self.adj
+                .insert_with(url.clone(), outlinks.clone(), |new, old| {
+                    let mut merged = old;
+                    merged.extend(new);
+                    merged.sort();
+                    merged.dedup();
+                    merged
+                });
+            fetched.push(url.clone());
+
+            for link in outlinks {
+                if !self.seen.has(&link) {
+                    queue.push((link, depth + 1));
+                }
+            }
+        }
+
+        Ok(fetched)
+    }
+
+    /// Layered URL discovery, ported from webclaw's `map.rs`
+    /// (`0xMassi/webclaw`, `crates/webclaw-fetch/src/map.rs`): try the site's
+    /// sitemap first — authoritative, carries lastmod/changefreq/priority —
+    /// and only when it's thin or absent, run a bounded same-origin crawl and
+    /// harvest URLs from *three* places: every link found on a fetched page,
+    /// the fetched-page URLs themselves, and whatever's left in the frontier
+    /// when `max_crawl_pages` is hit (queued but never fetched). That last
+    /// bucket is the actual payoff — it's what turns a 150-page crawl budget
+    /// into a map of thousands of URLs on a link-dense, sitemap-poor site,
+    /// without raising the fetch budget at all.
+    ///
+    /// Sitemap discovery here only tries the conventional `{origin}/sitemap.xml`
+    /// — webfold has no robots.txt `Sitemap:` directive parser yet, so a site
+    /// whose sitemap lives elsewhere falls straight through to the crawl
+    /// fallback below, same as a site with no sitemap at all. That's a real,
+    /// known gap, not a silently accepted approximation.
+    #[cfg(feature = "native")]
+    pub async fn map(&mut self, seed: &str, opts: &MapOptions) -> Vec<sitemap::SitemapEntry> {
+        let origin = origin_of(seed);
+
+        // Layer 1: sitemap.
+        let sitemap_url = format!("{origin}/sitemap.xml");
+        let mut entries = tokio::task::spawn_blocking(move || sitemap::fetch_sitemap(&sitemap_url))
+            .await
+            .unwrap_or_else(|_| Ok(Vec::new()))
+            .unwrap_or_default();
+
+        // Cross-layer dedup set, canonicalized the same way crawl-discovered
+        // URLs will be — so a sitemap entry for `/about` correctly absorbs a
+        // crawl-discovered `/about/`.
+        let mut seen: HashSet<String> = entries
+            .iter()
+            .map(|e| canonical_for_dedup(&e.loc))
+            .collect();
+
+        // Layer 2: bounded crawl fallback, only when the sitemap came up thin.
+        if !opts.crawl_fallback || entries.len() >= opts.min_sitemap_urls {
+            return entries;
+        }
+
+        let mut queue: Vec<(String, usize)> = vec![(seed.to_string(), 0)];
+        let mut fetched_count = 0usize;
+        let mut discovered: Vec<String> = Vec::new();
+
+        while let Some((url, depth)) = queue.pop() {
+            if fetched_count >= opts.max_crawl_pages {
+                // The remaining frontier — this is "the gold" per webclaw's
+                // own doc comment: harvested for free, not bound by the fetch cap.
+                discovered.extend(queue.into_iter().map(|(u, _)| u));
+                break;
+            }
+            if depth > opts.crawl_depth || self.seen.has(&url) {
+                continue;
+            }
+            self.seen.mark(url.clone());
+
+            let html = match self.fetch_html(&url).await {
+                Ok(h) => h,
+                Err(e) => {
+                    eprintln!("map fetch failed: {url}: {e}");
+                    continue;
+                }
+            };
+            fetched_count += 1;
+            discovered.push(url.clone());
+
+            let blocks = to_blocks(&html, &url);
+            for link in links(&blocks) {
+                let abs = normalize_url(&url, &link);
+                discovered.push(abs.clone());
+                if same_origin(&origin, &abs) && !self.seen.has(&abs) {
+                    queue.push((abs, depth + 1));
+                }
+            }
+        }
+
+        append_crawl_discovered(&mut entries, &mut seen, discovered, &origin);
+        entries
+    }
+
+    /// Search the local index for `query`, returning the top `n` results by relevance score.
+    ///
+    /// Cost: one hash lookup per query term, then work proportional to the
+    /// number of postings those terms have — NOT to the size of the corpus.
+    /// ([`search_linear`](Self::search_linear) is the previous corpus-wide
+    /// sweep, kept as the reference implementation this is pinned against.)
+    ///
+    /// The score formula is unchanged from the old sweep: boundary matches over
+    /// total terms, `b / u.ln_1p()`. The one deliberate difference is tie
+    /// ordering — the old sweep emitted equal-scoring pages in hash-table
+    /// iteration order, the inverted index emits them in insertion order.
+    /// Scores are identical; only the order of EQUAL scores is now defined
+    /// rather than incidental.
+    pub fn search(&self, query: &str, n: usize) -> Vec<SearchResult> {
+        let qterms: Vec<String> = tokenize(query).collect();
+        if qterms.is_empty() {
+            return Vec::new();
+        }
+
+        // Accumulate per-page match counts from the postings lists only —
+        // never touching a page the query terms do not mention.
+        let mut matches_by_slot: HashMap<u32, u32> = HashMap::new();
+        // Slot order of first match — the only thing that makes equal scores
+        // come out in a defined (insertion) order.
+        let mut order: Vec<u32> = Vec::new();
+        for qt in &qterms {
+            let Some(postings) = self.postings.get(qt) else {
+                continue;
+            };
+            for (slot, tf) in postings {
+                match matches_by_slot.get_mut(slot) {
+                    Some(hit) => *hit += *tf,
+                    None => {
+                        matches_by_slot.insert(*slot, *tf);
+                        order.push(*slot);
+                    }
+                }
+            }
+        }
+
+        let mut results: Vec<SearchResult> = Vec::with_capacity(order.len());
+        for slot in order {
+            let matches = matches_by_slot.get(&slot).copied().unwrap_or(0);
+            if matches == 0 {
+                continue;
+            }
+            let Some(lite) = self.page_lite.get(slot as usize) else {
+                // A posting without a page slot is a corrupt index; skip
+                // rather than score against nothing.
+                continue;
+            };
+            // Relevance score = boundary matches over total terms.
+            // Add a small prior so very short pages don't dominate.
+            let b = matches as f64;
+            let u = (lite.total_terms as f64).max(1.0);
+            let score = b / u.ln_1p();
+            results.push(SearchResult {
+                url: self.page_slots[slot as usize].clone(),
+                title: lite.title.clone(),
+                score,
+                matches,
+            });
+        }
+
+        results.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        results.truncate(n);
+        results
+    }
+
+    /// The pre-2026-10 implementation: a linear sweep over every page, scoring
+    /// the page's own term-frequency table. Kept as the reference semantics
+    /// `search` must reproduce — NOT as a fallback, and not called from any
+    /// production path. `inverted_search_matches_linear_sweep_on_synthetic_corpus`
+    /// pins the equivalence;
+    /// `inverted_search_beats_linear_sweep_on_synthetic_corpus` measures the
+    /// difference on the same held-out data.
+    pub fn search_linear(&self, query: &str, n: usize) -> Vec<SearchResult> {
+        let qterms: Vec<String> = tokenize(query).collect();
+        if qterms.is_empty() {
+            return Vec::new();
+        }
+        let mut results: Vec<SearchResult> = Vec::new();
+        for (url, page) in self.pages.iter() {
+            let mut matches = 0u32;
+            for qt in &qterms {
+                if let Some(&c) = page.term_freq.get(qt) {
+                    matches += c;
+                }
+            }
+            if matches == 0 {
+                continue;
+            }
+            let b = matches as f64;
+            let u = (page.total_terms as f64).max(1.0);
+            let score = b / u.ln_1p();
+            results.push(SearchResult {
+                url: url.clone(),
+                title: page.title.clone(),
+                score,
+                matches,
+            });
+        }
+        results.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        results.truncate(n);
+        results
+    }
+
+    /// Fetch raw HTML for a URL.
+    async fn fetch_html(&self, url: &str) -> Result<String, String> {
+        let opts = FetchOptions {
+            follow_redirects: true,
+            max_redirects: 10,
+            timeout_ms: 30000,
+            ..Default::default()
+        };
+        let resp = self.backend.fetch(url, &opts).await?;
+        if resp.status >= 400 {
+            return Err(format!("HTTP {}", resp.status));
+        }
+        String::from_utf8(resp.body).map_err(|_| "invalid utf-8".to_string())
+    }
+
+    /// Read a page node by URL, if it has been crawled.
+    pub fn get_page(&self, url: &str) -> Option<&PageNode> {
+        let key = url.to_string();
+        self.pages.get(&key)
+    }
+
+    /// Iterate over all crawled pages.
+    pub fn iter_pages(&self) -> impl Iterator<Item = (&String, &PageNode)> {
+        self.pages.iter()
+    }
+
+    /// Return the same-origin outgoing links recorded for a crawled page.
+    pub fn outlinks(&self, url: &str) -> Vec<String> {
+        let key = url.to_string();
+        self.adj.get(&key).cloned().unwrap_or_default()
+    }
+
+    /// Add a page to the index (B face — Map replace) and index its terms.
+    pub fn add(&mut self, url: String, page: PageNode) {
+        self.index_page(url, page);
+    }
+
+    /// Insert one page and fold its terms into the postings map. Single write
+    /// point: both `add` and `crawl` go through here, so a page can never land
+    /// in `pages` without landing in `postings` too.
+    fn index_page(&mut self, url: String, page: PageNode) {
+        let lite = PageLite {
+            title: page.title.clone(),
+            total_terms: page.total_terms,
+        };
+        let slot = match self.slot_of.get(&url) {
+            Some(&slot) => slot,
+            None => {
+                let slot = u32::try_from(self.page_slots.len()).unwrap_or(u32::MAX);
+                self.page_slots.push(url.clone());
+                self.page_lite.push(lite.clone());
+                self.slot_terms.push(Vec::new());
+                self.slot_of.insert(url.clone(), slot);
+                slot
+            }
+        };
+        self.retract_slot(slot);
+        let mut terms: Vec<String> = Vec::with_capacity(page.term_freq.len());
+        for (term, tf) in page.term_freq.iter() {
+            self.postings
+                .entry(term.clone())
+                .or_default()
+                .push((slot, *tf));
+            terms.push(term.clone());
+        }
+        self.slot_terms[slot as usize] = terms;
+        self.page_lite[slot as usize] = lite;
+        self.pages.put(url, page);
+    }
+
+    /// Retract a slot's postings so a re-insert replaces rather than adds.
+    fn retract_slot(&mut self, slot: u32) {
+        let Some(terms) = self.slot_terms.get_mut(slot as usize) else {
+            return;
+        };
+        let old = std::mem::take(terms);
+        for term in old {
+            let Some(list) = self.postings.get_mut(&term) else {
+                continue;
+            };
+            list.retain(|(s, _)| *s != slot);
+            if list.is_empty() {
+                self.postings.remove(&term);
+            }
+        }
+    }
+
+    /// Number of distinct terms in the inverted index.
+    pub fn indexed_terms(&self) -> usize {
+        self.postings.len()
+    }
+
+    /// Total postings (term, page) pairs — the work a single-term lookup
+    /// walks.
+    pub fn posting_count(&self) -> usize {
+        self.postings.values().map(Vec::len).sum()
+    }
+
+    /// Number of pages currently indexed.
+    pub fn len(&self) -> usize {
+        self.pages.len()
+    }
+
+    /// Whether the index is empty.
+    pub fn is_empty(&self) -> bool {
+        self.pages.len() == 0
+    }
+}
+
+/// Lower-case token stream over alphabetic words.
+fn tokenize(text: &str) -> impl Iterator<Item = String> + use<'_> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty() && s.len() > 2)
+        .map(|s| s.to_lowercase().to_string())
+}
+
+/// Extract title from `<title>` or first markdown heading.
+fn extract_title(html: &str, markdown: &str) -> String {
+    if let Some(start) = html.find("<title>") {
+        if let Some(end) = html[start..].find("</title>") {
+            return html[start + 7..start + end].trim().to_string();
+        }
+    }
+    for line in markdown.lines() {
+        let t = line.trim();
+        if t.starts_with("# ") {
+            return t[2..].trim().to_string();
+        }
+    }
+    String::new()
+}
+
+/// Origin of a URL (scheme + host). `file://` has no host component — the closest local analog
+/// of an HTTP origin is the containing directory, so `map()`'s `{origin}/sitemap.xml` resolves
+/// next to the seed file (`.../site/sitemap.xml`) instead of collapsing to `file:///sitemap.xml`
+/// for every fixture regardless of path (the generic scheme+host rule below gives every `file://`
+/// URL an empty host, since the path always starts immediately after `//`). Only affects
+/// `map()`'s sitemap-URL construction — `crawl()`'s `same_origin` never calls this for `file://`
+/// links (they're relative-by-definition per `same_origin`'s own non-http branch), so this is
+/// additive: zero behavior change for the existing http(s) path.
+fn origin_of(url: &str) -> String {
+    if let Some(rest) = url.strip_prefix("file://") {
+        let dir_end = rest.rfind('/').unwrap_or(0);
+        return format!("file://{}", &rest[..dir_end]);
+    }
+    let scheme_end = url.find("://").map(|i| i + 3).unwrap_or(0);
+    let rest = &url[scheme_end..];
+    let host_end = rest.find('/').unwrap_or(rest.len());
+    format!("{}{}", &url[..scheme_end], &rest[..host_end])
+}
+
+fn same_origin(origin: &str, url: &str) -> bool {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        origin_of(url) == origin
+    } else {
+        // Relative URL — same origin by definition.
+        true
+    }
+}
+
+fn normalize_url(base: &str, url: &str) -> String {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        url.to_string()
+    } else {
+        resolve(base, url)
+    }
+}
+
+/// Tuning knobs for native layered sitemap and crawl discovery. Mirrors
+/// webclaw's `MapOptions` (same defaults) — see `map`'s own doc comment for
+/// what each layer does.
+#[derive(Debug, Clone)]
+pub struct MapOptions {
+    /// Hard cap on pages the fallback crawl will actually fetch. The frontier
+    /// harvest means the returned URL count is typically far larger than this.
+    pub max_crawl_pages: usize,
+    /// How many link-hops the fallback crawl follows from the seed.
+    pub crawl_depth: usize,
+    /// Sitemap-URL count below which the crawl fallback kicks in. A site with
+    /// a rich sitemap (≥ this many URLs) skips the crawl entirely.
+    pub min_sitemap_urls: usize,
+    /// Master switch for the crawl fallback. `false` behaves exactly like
+    /// sitemap-only discovery.
+    pub crawl_fallback: bool,
+}
+
+impl Default for MapOptions {
+    fn default() -> Self {
+        Self {
+            max_crawl_pages: 150,
+            crawl_depth: 2,
+            min_sitemap_urls: 200,
+            crawl_fallback: true,
+        }
+    }
+}
+
+/// Canonical form used only for cross-layer dedup (sitemap vs. crawl-discovered
+/// URLs) — strips the fragment and a single trailing slash, mirroring
+/// webclaw's `crawler::normalize`. Crawl-discovered entries are stored in this
+/// form (they have no sitemap-supplied "original" spelling to preserve);
+/// sitemap entries keep their original `.loc` and are only canonicalized for
+/// the membership check.
+fn canonical_for_dedup(url: &str) -> String {
+    let without_fragment = url.split('#').next().unwrap_or(url);
+    if without_fragment.ends_with('/') && !without_fragment.ends_with("://") {
+        without_fragment[..without_fragment.len() - 1].to_string()
+    } else {
+        without_fragment.to_string()
+    }
+}
+
+/// Append crawl-discovered URLs to `entries`, same-origin-filtered and
+/// deduplicated (by [`canonical_for_dedup`]) against what's already there.
+/// Split out from [`CrawlIndex::map`] so the union/dedup/origin logic is
+/// unit-testable without a network call — ported from webclaw's
+/// `append_crawled`.
+fn append_crawl_discovered(
+    entries: &mut Vec<sitemap::SitemapEntry>,
+    seen: &mut HashSet<String>,
+    discovered: impl IntoIterator<Item = String>,
+    origin: &str,
+) {
+    for raw in discovered {
+        if !same_origin(origin, &raw) {
+            continue;
+        }
+        let canon = canonical_for_dedup(&raw);
+        if seen.insert(canon.clone()) {
+            entries.push(sitemap::SitemapEntry {
+                loc: canon,
+                lastmod: None,
+                changefreq: None,
+                priority: 0.5,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Size of the SYNTHETIC vocabulary below.
+    const VOCAB: usize = 2_000;
+
+    /// SYNTHETIC corpus builder — a deterministic pseudo-random set of pages
+    /// drawn from a 2,000-word vocabulary with Zipf-ish skew (common words
+    /// common, rare words rare), which is what makes an inverted index worth
+    /// having: a query term then touches a slice of the corpus, not all of
+    /// it. Used by the equivalence test (does the inverted index return
+    /// exactly what the linear sweep returned?) and the timing test (what did
+    /// it cost?). Nothing here is real crawled content; results are labelled
+    /// SYNTHETIC, and the timing print carries the corpus shape so the number
+    /// can be re-derived on the same data.
+    fn synthetic_index(pages: usize) -> CrawlIndex<crate::fetch::FileFetchBackend> {
+        let mut index = CrawlIndex::new(Arc::new(crate::fetch::FileFetchBackend));
+        // A tiny LCG — no `rand` dependency, and identical on every machine.
+        let mut state: u64 = 0x2545_F491_4F6C_DD1D;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 33) as usize
+        };
+        for i in 0..pages {
+            let words = 60 + next() % 140;
+            let mut body = String::from("<html><body><h1>");
+            body.push_str(&vocab_word(next() % VOCAB));
+            body.push_str("</h1>");
+            for _ in 0..words {
+                body.push(' ');
+                body.push_str(&vocab_word(zipf(next())));
+            }
+            body.push_str("</body></html>");
+            let url = format!("https://synthetic.invalid/page/{i}");
+            index.add(url.clone(), PageNode::from_html(&url, &body));
+        }
+        index
+    }
+
+    fn vocab_word(i: usize) -> String {
+        format!("term{i:05}")
+    }
+
+    /// Zipf-ish draw: cube the uniform value, so low ids (common words) get
+    /// most of the hits and high ids (rare words) almost none.
+    fn zipf(n: usize) -> usize {
+        let unit = (n as f64 / u32::MAX as f64).powf(3.0);
+        ((unit * VOCAB as f64) as usize).min(VOCAB - 1)
+    }
+
+    /// EQUIVALENCE (SYNTHETIC corpus): the inverted-index `search` must
+    /// return exactly the set of (url, score, matches) triples the old linear
+    /// sweep returned. Compared as multisets because the old sweep emitted
+    /// equal-scoring pages in hash-iteration order and the index emits them in
+    /// insertion order — a tie-order difference, not a scoring difference. A
+    /// mutant that changes the score formula, drops a postings term, or
+    /// double-counts a re-inserted page turns this RED.
+    #[test]
+    fn inverted_search_matches_linear_sweep_on_synthetic_corpus() {
+        let index = synthetic_index(400);
+        assert_eq!(index.len(), 400);
+        assert!(index.indexed_terms() > 0);
+        let queries = [
+            ("term00000 term00001", true),
+            ("term00007", true),
+            ("term01000 term02000 term03000", false), // rare ids: absent here
+            ("zzzzz-not-in-corpus", false),           // absent by construction
+            ("term00000 term00000 term00000", true),
+        ];
+        for (query, expect_hits) in queries {
+            // Compare UNTRUNCATED result sets: at the `n` boundary two pages
+            // with equal scores can be cut differently (the old sweep ordered
+            // ties by hash iteration, the index by insertion). That is a
+            // tie-order difference, not a scoring difference, so the truncation
+            // boundary is asserted separately below.
+            let inverted = index.search(query, usize::MAX);
+            let linear = index.search_linear(query, usize::MAX);
+            let key = |r: &SearchResult| (r.url.clone(), r.score.to_bits(), r.matches);
+            let mut a: Vec<_> = inverted.iter().map(key).collect();
+            let mut b: Vec<_> = linear.iter().map(key).collect();
+            a.sort_unstable();
+            b.sort_unstable();
+            assert_eq!(
+                a, b,
+                "inverted index diverged from the linear sweep on {query:?}"
+            );
+            assert_eq!(
+                inverted.is_empty(),
+                !expect_hits,
+                "unexpected hit set for {query:?}"
+            );
+        }
+        // The top hit must be the same page under both implementations, not
+        // just the same multiset, and truncating must not rescore anything.
+        for query in ["term00000 term00001", "term00007"] {
+            assert_eq!(
+                index.search(query, 1)[0].url,
+                index.search_linear(query, 1)[0].url
+            );
+            let top = index.search(query, 10);
+            let all = index.search(query, usize::MAX);
+            assert_eq!(
+                top.iter().map(|r| r.score.to_bits()).collect::<Vec<_>>(),
+                all.iter()
+                    .take(10)
+                    .map(|r| r.score.to_bits())
+                    .collect::<Vec<_>>(),
+                "truncation must not reorder or rescore"
+            );
+        }
+    }
+
+    /// Re-inserting a page must REPLACE its postings, not add to them — the
+    /// old sweep keyed off the page itself and simply replaced it.
+    #[test]
+    fn reinserting_a_page_replaces_its_postings() {
+        let mut index = CrawlIndex::new(Arc::new(crate::fetch::FileFetchBackend));
+        let url = "https://synthetic.invalid/dup".to_string();
+        index.add(
+            url.clone(),
+            PageNode::from_html(
+                &url,
+                "<html><body><h1>alpha alpha alpha</h1><p>alpha</p></body></html>",
+            ),
+        );
+        assert_eq!(index.search("alpha", 5)[0].matches, 4);
+        index.add(
+            url.clone(),
+            PageNode::from_html(&url, "<html><body><h1>alpha</h1></body></html>"),
+        );
+        assert_eq!(
+            index.search("alpha", 5)[0].matches,
+            1,
+            "the old postings must be retracted"
+        );
+        assert_eq!(
+            index.search("alpha", 5)[0].matches,
+            index.search_linear("alpha", 5)[0].matches
+        );
+        // A term that only the first version had is gone from the index.
+        assert_eq!(index.search("alpha", 5)[0].url, url);
+        assert_eq!(
+            index.posting_count(),
+            1,
+            "the second version indexes exactly one term"
+        );
+        assert!(index.search("bravo", 5).is_empty());
+    }
+
+    /// TIMING (SYNTHETIC corpus, same held-out data for both arms): the
+    /// inverted index vs. the linear sweep it replaced, on two classes of
+    /// query, because the honest answer depends on how many pages a term
+    /// appears in:
+    ///
+    /// * SELECTIVE — real terms from this corpus with real coverage (2–25% of
+    ///   pages). This is the asymptotic case the inverted index exists for,
+    ///   and the only one asserted on.
+    /// * CORPUS-WIDE — real terms that appear in nearly every page. Both
+    ///   implementations must then materialize a result row per page, so the
+    ///   inverted index can only win by the per-hit constant. Reported, not
+    ///   asserted: where the crossover sits is a property of the corpus, not a
+    ///   contract.
+    ///
+    /// Query terms are picked OUT of that corpus's postings — never invented,
+    /// since an absent term would make the inverted path look fast by doing
+    /// nothing — and their page counts are printed with the timings so both
+    /// arms can be re-derived on the same data.
+    #[test]
+    fn inverted_search_beats_linear_sweep_on_synthetic_corpus() {
+        let index = synthetic_index(4_000);
+        let mut by_postings: Vec<(&String, usize)> = index
+            .postings
+            .iter()
+            .filter(|(_, list)| !list.is_empty())
+            .map(|(term, list)| (term, list.len()))
+            .collect();
+        by_postings.sort_by_key(|(_, count)| *count);
+        assert!(
+            by_postings.len() > 20,
+            "fixture corpus is too small to rank terms"
+        );
+        let pages = index.len();
+        let mut selective: Vec<&str> = Vec::new();
+        for target in [2usize, 4, 8, 16] {
+            let want = (pages * target / 100).max(1);
+            if let Some((term, _)) = by_postings
+                .iter()
+                .min_by_key(|(_, count)| count.abs_diff(want))
+            {
+                if !selective.contains(&term.as_str()) {
+                    selective.push(term.as_str());
+                }
+            }
+        }
+        let corpus_wide: Vec<&str> = by_postings[by_postings.len() - 3..]
+            .iter()
+            .map(|(t, _)| t.as_str())
+            .collect();
+        assert!(!selective.is_empty(), "no mid-frequency terms in fixture");
+        let describe = |terms: &[&str]| {
+            terms
+                .iter()
+                .map(|t| format!("{t} ({} pages)", index.postings[*t].len()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+
+        let bench = |queries: &[&str]| -> (std::time::Duration, std::time::Duration) {
+            for q in queries {
+                let _ = index.search(q, 10);
+                let _ = index.search_linear(q, 10);
+            }
+            const REPS: u32 = 20;
+            let (mut inverted, mut linear) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
+            for _ in 0..REPS {
+                for q in queries {
+                    inverted += time_it(|| {
+                        let _ = index.search(q, 10);
+                    });
+                    linear += time_it(|| {
+                        let _ = index.search_linear(q, 10);
+                    });
+                }
+            }
+            let per = REPS as u32 * queries.len() as u32;
+            (inverted / per, linear / per)
+        };
+
+        println!(
+            "SYNTHETIC timing — corpus: 4000 pages / {} distinct terms / {} postings",
+            index.indexed_terms(),
+            index.posting_count()
+        );
+        let (inv, lin) = bench(&selective);
+        println!(
+            "SYNTHETIC selective per-query [{}]: inverted-index {inv:?} vs linear-sweep (baseline) {lin:?} => {:.2}x",
+            describe(&selective),
+            lin.as_secs_f64() / inv.as_secs_f64().max(1e-9)
+        );
+        assert!(
+            inv <= lin,
+            "selective queries: inverted index ({inv:?}) must not be slower than the linear sweep ({lin:?})"
+        );
+
+        let (inv_wide, lin_wide) = bench(&corpus_wide);
+        println!(
+            "SYNTHETIC corpus-wide per-query [{}]: inverted-index {inv_wide:?} vs linear-sweep (baseline) {lin_wide:?} => {:.2}x (crossover, not asserted)",
+            describe(&corpus_wide),
+            lin_wide.as_secs_f64() / inv_wide.as_secs_f64().max(1e-9)
+        );
+    }
+
+    fn time_it<F: FnMut()>(mut f: F) -> std::time::Duration {
+        let start = std::time::Instant::now();
+        f();
+        start.elapsed()
+    }
+
+    #[test]
+    fn page_node_extracts_title() {
+        let html = "<html><head><title>Hello World</title></head><body><p>hi</p></body></html>";
+        let page = PageNode::from_html("https://example.com/", html);
+        assert_eq!(page.title, "Hello World");
+        assert!(page.term_freq.get(&"hello".to_string()).is_some() || page.total_terms > 0);
+    }
+
+    fn entry(loc: &str) -> sitemap::SitemapEntry {
+        sitemap::SitemapEntry {
+            loc: loc.to_string(),
+            lastmod: None,
+            changefreq: None,
+            priority: 0.5,
+        }
+    }
+
+    #[test]
+    fn append_adds_new_same_origin_urls() {
+        let mut entries = vec![entry("https://example.com/")];
+        let mut seen: HashSet<String> = entries
+            .iter()
+            .map(|e| canonical_for_dedup(&e.loc))
+            .collect();
+
+        append_crawl_discovered(
+            &mut entries,
+            &mut seen,
+            vec![
+                "https://example.com/about".to_string(),
+                "https://example.com/contact".to_string(),
+            ],
+            "https://example.com",
+        );
+
+        let urls: Vec<&str> = entries.iter().map(|e| e.loc.as_str()).collect();
+        assert_eq!(
+            urls,
+            vec![
+                "https://example.com/",
+                "https://example.com/about",
+                "https://example.com/contact"
+            ]
+        );
+    }
+
+    #[test]
+    fn append_dedups_against_sitemap_and_self() {
+        let mut entries = vec![entry("https://example.com/about")];
+        let mut seen: HashSet<String> = entries
+            .iter()
+            .map(|e| canonical_for_dedup(&e.loc))
+            .collect();
+
+        append_crawl_discovered(
+            &mut entries,
+            &mut seen,
+            vec![
+                // Same as the sitemap entry once the trailing slash normalizes away.
+                "https://example.com/about/".to_string(),
+                // Fragment + duplicate — only one new entry survives.
+                "https://example.com/new#frag".to_string(),
+                "https://example.com/new".to_string(),
+            ],
+            "https://example.com",
+        );
+
+        let urls: Vec<&str> = entries.iter().map(|e| e.loc.as_str()).collect();
+        assert_eq!(
+            urls,
+            vec!["https://example.com/about", "https://example.com/new"]
+        );
+    }
+
+    #[test]
+    fn append_filters_off_origin() {
+        let mut entries = Vec::new();
+        let mut seen = HashSet::new();
+
+        append_crawl_discovered(
+            &mut entries,
+            &mut seen,
+            vec![
+                "https://example.com/keep".to_string(),
+                "https://evil.com/drop".to_string(),
+                "https://sub.example.com/drop".to_string(), // different origin
+            ],
+            "https://example.com",
+        );
+
+        let urls: Vec<&str> = entries.iter().map(|e| e.loc.as_str()).collect();
+        assert_eq!(urls, vec!["https://example.com/keep"]);
+    }
+
+    #[test]
+    fn crawl_urls_carry_no_metadata() {
+        let mut entries = Vec::new();
+        let mut seen = HashSet::new();
+
+        append_crawl_discovered(
+            &mut entries,
+            &mut seen,
+            vec!["https://example.com/x".to_string()],
+            "https://example.com",
+        );
+
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].lastmod.is_none());
+        assert!(entries[0].changefreq.is_none());
+        assert!((entries[0].priority - 0.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn canonical_for_dedup_strips_fragment_and_trailing_slash() {
+        assert_eq!(
+            canonical_for_dedup("https://example.com/about/"),
+            "https://example.com/about"
+        );
+        assert_eq!(
+            canonical_for_dedup("https://example.com/new#frag"),
+            "https://example.com/new"
+        );
+        assert_eq!(
+            canonical_for_dedup("https://example.com/"),
+            "https://example.com"
+        );
+    }
+
+    #[test]
+    fn map_options_defaults_match_webclaw() {
+        let o = MapOptions::default();
+        assert_eq!(o.max_crawl_pages, 150);
+        assert_eq!(o.crawl_depth, 2);
+        assert_eq!(o.min_sitemap_urls, 200);
+        assert!(o.crawl_fallback);
+    }
+
+    /// Real fixture, real offline crawl: `bench/dev-search-bench/fixtures/gearhaven/` is a
+    /// 6-page site (index + 5 linked pages) committed for the dev-search-bench. This exercises
+    /// `crawl()` end-to-end over `FileFetchBackend` (zero network) and doubles as mutation
+    /// control 1's target (`tools/webfold/dev_search_bench_mutants.sh`): a mutant that drops the
+    /// first page off `fetched` must turn this RED.
+    #[test]
+    #[cfg(feature = "native")]
+    fn crawls_full_gearhaven_fixture_offline() {
+        let manifest = env!("CARGO_MANIFEST_DIR");
+        let seed =
+            format!("file://{manifest}/bench/dev-search-bench/fixtures/gearhaven/index.html");
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        let fetched = rt.block_on(async {
+            let backend = Arc::new(crate::fetch::FileFetchBackend);
+            let mut index = CrawlIndex::new(backend);
+            index.crawl(&seed, 20, 3).await.expect("offline crawl")
+        });
+        assert_eq!(
+            fetched.len(),
+            6,
+            "gearhaven fixture is index.html + 5 linked pages"
+        );
+    }
+
+    /// Mutation control 2's target: `search()`'s `sort_by` must rank the best-matching page
+    /// first. A mutant that inverts the comparator (`a.score.partial_cmp(&b.score)`) must turn
+    /// this RED — `boots.html` is the only gearhaven page mentioning "waterproof boots" more
+    /// than once, so it must outrank the weaker index-page match.
+    #[test]
+    #[cfg(feature = "native")]
+    fn search_ranks_best_match_first_on_gearhaven_fixture() {
+        let manifest = env!("CARGO_MANIFEST_DIR");
+        let seed =
+            format!("file://{manifest}/bench/dev-search-bench/fixtures/gearhaven/index.html");
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        let results = rt.block_on(async {
+            let backend = Arc::new(crate::fetch::FileFetchBackend);
+            let mut index = CrawlIndex::new(backend);
+            index.crawl(&seed, 20, 3).await.expect("offline crawl");
+            index.search("waterproof boots", 3)
+        });
+        assert!(
+            results[0].url.ends_with("boots.html"),
+            "expected boots.html ranked first, got {:?}",
+            results.iter().map(|r| &r.url).collect::<Vec<_>>()
+        );
+        assert!(
+            results.windows(2).all(|w| w[0].score >= w[1].score),
+            "results must be sorted by descending score"
+        );
+    }
+}

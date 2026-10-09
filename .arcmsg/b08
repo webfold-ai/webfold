@@ -1,0 +1,20 @@
+docs: WARC/capture/index work report with dead-handler table
+
+Records what the branch changed, the two deliberate test edits, the seven
+negative mutation controls, the synthetic benchmark and its honest reading, and
+a mapping table for the uncalled src/mcp.rs handlers.
+
+SCOPE: REPORT-warc-mcp-index.md (documentation only; no source, no Cargo.toml).
+Completion condition: the report matches the tree and names every deliberate
+test edit and every mutant outcome, including the one mutant that did not turn a
+gate red.
+REGISTER: none (no parser, crawl, security or perf surface changes). Exclusions:
+no new claim is introduced here that is not graded in the source commits.
+REFERENCE: /home/ctown/projects/webfold/AGENTS.md (read in full, sections 2-3);
+MAINTAINERS.md; ARCHITECTURE.md.
+GATE: ./tools/webfold/check.sh then ./tools/webfold/controls.sh from the repo
+root (documentation-only change, so both must stay at their baseline exit codes);
+budget 3600s wall each.
+GRADE: anchor - a report is a pointer to evidence, not evidence itself; the
+tested claims it quotes carry their grades in the source commits above.
+
