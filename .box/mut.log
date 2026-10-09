@@ -1,0 +1,33 @@
+### BASELINE
+test cdp::tests::cdp_creates_target_and_emits_event ... ok
+test cdp::tests::cdp_capture_screenshot_errors_cleanly_with_no_document ... ok
+test cdp::tests::cdp_dom_query_selector_all_empty_for_no_match ... ok
+test cdp::tests::cdp_dom_query_selector_all_bare_tag_still_works ... ok
+test cdp::tests::cdp_click_on_non_link_is_noop ... ok
+test cdp::tests::cdp_dom_query_selector_all_unsupported_selector_errors ... ok
+test cdp::tests::cdp_history_snapshot_reflects_push ... ok
+test cdp::tests::cdp_click_on_anchor_navigates_and_pushes_history ... ok
+test cdp::tests::cdp_dom_query_selector_all_returns_matches ... ok
+test cdp::tests::cdp_history_two_navigates_then_query ... ok
+test cdp::tests::cdp_runtime_evaluates_arithmetic ... ok
+test cdp::tests::cdp_runtime_get_properties_malformed_node_id_errors ... ok
+test cdp::tests::cdp_runtime_get_properties_known_handle_returns_methods ... ok
+test cdp::tests::cdp_negative_control_click_history_push_wired_to_engine ... ok
+test cdp::tests::cdp_runtime_get_properties_unknown_handle_errors ... ok
+test cdp::tests::cdp_runtime_get_properties_unknown_node_id_errors ... ok
+test cdp::tests::cdp_runtime_get_properties_returns_node_handle_fields ... ok
+test cdp::tests::cdp_negative_control_history_replay_wired_to_truncate ... ok
+test cdp::tests::cdp_history_navigate_to_entry_loads_first ... ok
+test cdp::tests::cdp_recorded_transcript_replays_10_actions_over_websocket ... ok
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 409 filtered out; finished in 2.04s
+### MUT A: comment out engine.truncate_history_at
+1
+test cdp::tests::cdp_negative_control_history_replay_wired_to_truncate ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 428 filtered out; finished in 0.00s
+### MUT B: is_supported_bare_tag_selector always true
+1
+test cdp::tests::cdp_dom_query_selector_all_unsupported_selector_errors ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 428 filtered out; finished in 0.00s
+### RESTORED
+test cdp::tests::cdp_dom_query_selector_all_unsupported_selector_errors ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 428 filtered out; finished in 0.00s

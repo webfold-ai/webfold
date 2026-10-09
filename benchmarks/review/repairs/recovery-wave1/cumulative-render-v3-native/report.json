@@ -1,0 +1,388 @@
+{
+  "cases": [
+    {
+      "content_assessment": "not_assessed",
+      "id": "8",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "37",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "39",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "58",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "81",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "107",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "111",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "125",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "155",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "197",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "222",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "224",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "232",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "257",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "295",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "341",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "failed",
+      "id": "345",
+      "reasons": [
+        "forbidden content present: related-star-map-card-section",
+        "forbidden content present: unrelated-card-example"
+      ],
+      "status": "rejected"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "350",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "391",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "457",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "468",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "469",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "475",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "494",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "506",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "515",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "536",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "567",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "583",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "614",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "617",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "622",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "644",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "651",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "698",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "738",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "failed",
+      "id": "742",
+      "reasons": [
+        "missing required fact: fy2026_document_action_label"
+      ],
+      "status": "rejected"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "811",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "830",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "865",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "897",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "916",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "938",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "943",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "953",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "content_assessment": "satisfied",
+      "id": "977",
+      "reasons": [
+        "observed final URL missing"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "content_assessment": "not_assessed",
+      "id": "987",
+      "reasons": [],
+      "status": "unestablished_contract"
+    }
+  ],
+  "original_count": 58,
+  "original_remaining_count": 47,
+  "rejected": 2,
+  "unavailable": 6,
+  "unestablished_contract": 26,
+  "verified_requested_content": 13,
+  "zero_unresolved_target_met": false,
+  "scope_notes": {
+    "197": "The exact original Linkfire URL resolves in the pinned rendered acquisition to the exact SoundCloud track URL. The accepted scope is HTML-page metadata only: title, artists, genre, release date, label, and P/C lines. The reviewed capture retains a cookie/tracking overlay and player loading error; no consent or playback interaction occurred and no audio, lyrics, or transcript is claimed.",
+    "977": "The pinned native stdout and independently captured page/OpenAPI bodies satisfy the selected-operation facts and schema chain. The native receipt contains no effective final URL or transport response-body trace; the row remains unavailable for exact final-route verification and is not counted as recovered.",
+    "source_scope": "The independent page/spec snapshots are provenance-bound inputs for checking content facts. They are not represented as response bodies harvested from Webfold transport."
+  },
+  "runtime_pin_audit": {
+    "render-v2": {
+      "case_count": 43,
+      "case_ids": [
+        "8",
+        "37",
+        "39",
+        "58",
+        "81",
+        "107",
+        "111",
+        "125",
+        "155",
+        "222",
+        "224",
+        "232",
+        "257",
+        "295",
+        "345",
+        "391",
+        "457",
+        "468",
+        "469",
+        "475",
+        "494",
+        "506",
+        "515",
+        "536",
+        "567",
+        "583",
+        "614",
+        "617",
+        "622",
+        "644",
+        "651",
+        "698",
+        "738",
+        "742",
+        "811",
+        "830",
+        "865",
+        "897",
+        "916",
+        "938",
+        "943",
+        "953",
+        "987"
+      ],
+      "build_json_sha256": "cf5ab9b8601132203ffc3833a80dfcd6a60594d4fef7913b0cac45d4eb9aeafb",
+      "binary_sha256": "84989d8b4caa2b4ee77e66a944f11f68e2d3f5b62ab7a6bab1f085d8b75b7891",
+      "source_set_sha256": "27c7c759608cfbedd2e927bf790a7b10cfdb0967800ee175706eca01080c91e4",
+      "source_archive_sha256": "eaee79aeb4aca67d93279e23f071cf59192cc0512f223b1262f7a9e52f3b0a2a"
+    },
+    "render-v3": {
+      "case_count": 4,
+      "case_ids": [
+        "197",
+        "341",
+        "350",
+        "977"
+      ],
+      "build_json_sha256": "d294e1bb988a87e2bd1c1e0917ffea6d87324ebd5fd652e08e17b2bc7ac21866",
+      "binary_sha256": "8a992eabde48027d88953fb5917142dbf54e39972a272ed34b9a5e03c3f33adb",
+      "source_set_sha256": "52509f26048371c92dde33be18ed4e7035ede3717ae8bc8a1c403a5d28702125",
+      "source_archive_sha256": "5fc7256c9913658e8b28ff815f900de8eb72c685bf846008f0b08cb7a69cfe4a"
+    }
+  },
+  "historical_cumulative_v3": {
+    "contracts_path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3/contracts.json",
+    "contracts_sha256": "bbd7ed68672dbb08280a9b6634dff66bb540edc80138ad1e409a6f12c321794a",
+    "results_sha256": "042285486a65c2fbd8f9e759397e9c7d69ea8d0c11b422cd2899e1439c6f8670",
+    "report_sha256": "c8b626b0b2480a120e049e19166370d3a4b4cd397f9570adcfd9a2e9c9038106"
+  }
+}

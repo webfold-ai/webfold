@@ -1,0 +1,93 @@
+{
+  "track": "T8",
+  "kind": "WEBFOLD_CAPABILITY_BASELINE",
+  "utc": "20260914T143253Z",
+  "source_label": "existing dirty Fold build; standalone dependency build remains blocked",
+  "binary_sha256": {
+    "/home/ctown/projects/.agent-work/cargo-target/release/webfold": "5b25f139b405cfd797733eddedbaca106179e91d15f926acc9cd3c013425d4b5",
+    "/home/ctown/projects/.agent-work/cargo-target/release/webfold-mcp": "85ea00de4127900ea69241f39947baa3edac077035de404fe5c0d7c85fac0fbd"
+  },
+  "checks": [
+    {
+      "case": "mcp:webfold_fetch_json",
+      "status": "EXPOSED",
+      "boundary": "Tool presence only; correctness and service readiness require separate checks."
+    },
+    {
+      "case": "mcp:webfold_headless",
+      "status": "EXPOSED",
+      "boundary": "Tool presence only; correctness and service readiness require separate checks."
+    },
+    {
+      "case": "mcp:webfold_search_json",
+      "status": "EXPOSED",
+      "boundary": "Tool presence only; correctness and service readiness require separate checks."
+    },
+    {
+      "case": "mcp:webfold_social_search",
+      "status": "EXPOSED",
+      "boundary": "Tool presence only; correctness and service readiness require separate checks."
+    },
+    {
+      "case": "mcp:webfold_pdf",
+      "status": "EXPOSED",
+      "boundary": "Tool presence only; correctness and service readiness require separate checks."
+    },
+    {
+      "case": "mcp:extract_structured",
+      "status": "NOT_EXPOSED",
+      "boundary": "Tool presence only; correctness and service readiness require separate checks."
+    },
+    {
+      "case": "mcp:sitemap_map",
+      "status": "NOT_EXPOSED",
+      "boundary": "Tool presence only; correctness and service readiness require separate checks."
+    },
+    {
+      "case": "mcp:crawl_start",
+      "status": "NOT_EXPOSED",
+      "boundary": "Tool presence only; correctness and service readiness require separate checks."
+    },
+    {
+      "case": "cdp:Browser.getVersion",
+      "status": "RESPONDED",
+      "response": {
+        "id": 1,
+        "result": {
+          "jsVersion": "14.0",
+          "product": "Chrome/145.0.0.0",
+          "protocolVersion": "1.3",
+          "revision": "@webfold",
+          "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+        }
+      },
+      "boundary": "Functional protocol result; no rendering-quality or speed claim."
+    },
+    {
+      "case": "cdp:Page.printToPDF",
+      "status": "UNSUPPORTED",
+      "response": {
+        "error": {
+          "code": -32601,
+          "message": "Page.printToPDF is not supported by webfold's CDP subset"
+        },
+        "id": 2
+      },
+      "boundary": "Functional protocol result; no rendering-quality or speed claim."
+    },
+    {
+      "case": "cdp:Page.captureScreenshot",
+      "status": "UNSUPPORTED",
+      "response": {
+        "error": {
+          "code": -32601,
+          "message": "Page.captureScreenshot is not supported by webfold's CDP subset"
+        },
+        "id": 3
+      },
+      "boundary": "Functional protocol result; no rendering-quality or speed claim."
+    }
+  ],
+  "performance": "UNMEASURED",
+  "monetary_cost": "UNMEASURED"
+}
