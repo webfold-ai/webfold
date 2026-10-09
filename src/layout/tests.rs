@@ -830,3 +830,43 @@ fn keyframes_scan_picks_first_and_last_frames() {
     assert_eq!(m["b"].1, vec![("width".to_string(), "5px".to_string())]);
     assert!(cx::parse_keyframes("@keyframes broken { from {").is_empty());
 }
+
+// ── !important ordering (author !important beats a normal inline declaration) ───────────
+
+fn p_ink(html: &str) -> Option<Ink> {
+    ink_of(&ops_for(html, 400), "x")
+}
+
+#[test]
+fn author_important_beats_a_normal_inline_declaration() {
+    let red = Some(Ink::Custom(Color(255, 0, 0)));
+    let blue = Some(Ink::Custom(Color(0, 0, 255)));
+    let page = |sheet: &str, style: &str| {
+        format!("<html><body><style>{sheet}</style><p style=\"{style}\">x</p></body></html>")
+    };
+    assert_eq!(p_ink(&page("p{color:red !important}", "color:blue")), red);
+    // Negative control: without `!important` the inline declaration wins as before.
+    assert_eq!(p_ink(&page("p{color:red}", "color:blue")), blue);
+    // Inline `!important` beats author `!important`.
+    assert_eq!(p_ink(&page("p{color:red !important}", "color:blue !important")), blue);
+    // Importance is per declaration, case-insensitive, and a later normal rule cannot undo it.
+    assert_eq!(p_ink(&page("p{color:red!IMPORTANT} p{color:green}", "color:blue")), red);
+    // A different property is unaffected.
+    assert_eq!(
+        p_ink(&page("p{background:red !important}", "color:blue")),
+        blue
+    );
+}
+
+#[test]
+fn resolve_style_orders_importance_for_sheets_from_layout_collect_stylesheet() {
+    let html = "<html><body><style>p{color:red !important}</style><p style=\"color:blue\">x</p></body></html>";
+    let doc = build_dom_tree(html, "http://t/");
+    let p = doc.get_elements_by_tag_name("p")[0];
+    let marked = collect_stylesheet(&doc);
+    assert_eq!(resolve_style(&doc, p, &marked).text_color, Some(Color(255, 0, 0)));
+    // A sheet from `css::collect_stylesheet` has lost the importance; inline still wins there
+    // (documented limitation; the layout itself always uses the marked sheet).
+    let plain = crate::css::collect_stylesheet(&doc);
+    assert_eq!(resolve_style(&doc, p, &plain).text_color, Some(Color(0, 0, 255)));
+}

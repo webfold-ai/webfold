@@ -128,7 +128,7 @@ pub use text::{AnimationMode, ImageSizer, Inh, NoImageSizes, RichEnv, RunInfo, T
 use inline::*;
 use ops::merge_rect;
 use rich::{apply_rich, parse_gradient, resolve_font_px, AnimFill};
-use style::{apply_declaration, apply_style_string, split_declarations};
+use style::{apply_declaration, split_declarations};
 use text::{alpha_marker, measure_run, roman_marker, transform_text};
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -177,6 +177,15 @@ impl Layout {
 /// isn't needed for layout itself — the painter clips anything outside the
 /// canvas — but is accepted for symmetry with the caller's clip rect.
 ///
+/// The document's `<style>` blocks as one stylesheet that keeps `!important` and `url(...;...)`
+/// values intact (what [`resolve_style`] and the layout use). Prefer this over
+/// `css::collect_stylesheet` when the result feeds [`resolve_style`]: that function has already
+/// dropped each declaration's `!important`, so an author `!important` rule could not beat an
+/// inline declaration.
+pub fn collect_stylesheet(doc: &Document) -> crate::css::Stylesheet {
+    cx::rich_stylesheet(doc)
+}
+
 /// The CSS cascade (every `<style>` block in `doc`, see `css::collect_stylesheet`) is parsed
 /// exactly once here and threaded down through the whole recursive layout, rather than
 /// re-parsed per element.

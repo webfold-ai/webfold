@@ -480,14 +480,58 @@ pub(super) fn apply_declaration(s: &mut BoxStyle, prop: &str, val: &str, ctx: Op
     }
 }
 
+/// Marker `layout::cx::rich_stylesheet` leaves on a declaration value that was `!important`.
+pub(super) const IMPORTANT_MARK: char = '\u{E003}';
+
 /// Split `style="..."` on `;` (outside parentheses/quotes, so `url(data:...;base64,...)`
-/// survives) into `property: value` declarations.
-pub(super) fn split_declarations(style: &str) -> Vec<(&str, &str)> {
+/// survives) into `(property, value, important)` declarations.
+pub(super) fn split_declarations(style: &str) -> Vec<(&str, &str, bool)> {
     split_top(style, ';')
         .into_iter()
         .filter_map(|d| d.split_once(':'))
-        .map(|(p, v)| (p.trim(), strip_important(v.trim())))
+        .map(|(p, v)| {
+            let v = v.trim();
+            let stripped = strip_important(v);
+            (p.trim(), stripped, stripped.len() != v.len())
+        })
         .collect()
+}
+
+/// An element's declarations in CSS cascade order (lowest precedence first, so "last write
+/// wins" is the cascade): author rules, inline `style=""`, author `!important`, inline
+/// `!important` (CSS Cascade 4 §6.1). Author importance needs a sheet built by
+/// [`super::cx::rich_stylesheet`] (`!important` survives there as [`IMPORTANT_MARK`]); a sheet
+/// from `css::collect_stylesheet` has already lost it and cascades as before.
+pub(super) fn cascade_ordered(
+    doc: &Document,
+    el_idx: usize,
+    sheet: &crate::css::Stylesheet,
+) -> Vec<(String, String)> {
+    let mut normal: Vec<(String, String)> = Vec::new();
+    let mut important: Vec<(String, String)> = Vec::new();
+    for (p, v) in crate::css::cascade_declarations(doc, el_idx, sheet) {
+        let p = p.to_ascii_lowercase();
+        match v.trim_end().strip_suffix(IMPORTANT_MARK) {
+            Some(bare) => important.push((p, bare.trim_end().to_string())),
+            None => normal.push((p, v.to_string())),
+        }
+    }
+    if let Some(st) = doc.elements.get(el_idx).and_then(|e| e.attr("style")) {
+        let mut inline_important = Vec::new();
+        for (p, v, imp) in split_declarations(st) {
+            let item = (p.to_ascii_lowercase(), v.to_string());
+            if imp {
+                inline_important.push(item);
+            } else {
+                normal.push(item);
+            }
+        }
+        normal.extend(important);
+        normal.extend(inline_important);
+        return normal;
+    }
+    normal.extend(important);
+    normal
 }
 
 fn strip_important(v: &str) -> &str {
@@ -525,13 +569,38 @@ pub fn parse_style(style: &str) -> BoxStyle {
 /// is what implements that rule; it's not a specificity comparison at all.
 pub fn resolve_style(doc: &Document, el_idx: usize, sheet: &crate::css::Stylesheet) -> BoxStyle {
     let mut s = BoxStyle::default();
+    if has_marks(sheet) {
+        for (prop, val) in cascade_ordered(doc, el_idx, sheet) {
+            apply_declaration(&mut s, &prop, &val, None);
+        }
+        return s;
+    }
     for (prop, val) in crate::css::cascade_declarations(doc, el_idx, sheet) {
         apply_declaration(&mut s, prop, val, None);
     }
     if let Some(el) = doc.elements.get(el_idx) {
         if let Some(style) = el.attr("style") {
-            apply_style_string(&mut s, style);
+            // Inline `!important` still wins over the (importance-blind) sheet.
+            let mut imp = Vec::new();
+            for (p, v, i) in split_declarations(style) {
+                if i {
+                    imp.push((p, v));
+                } else {
+                    apply_declaration(&mut s, p, v, None);
+                }
+            }
+            for (p, v) in imp {
+                apply_declaration(&mut s, p, v, None);
+            }
         }
     }
     s
+}
+
+/// Does `sheet` carry importance sentinels (built by `rich_stylesheet`)?
+fn has_marks(sheet: &crate::css::Stylesheet) -> bool {
+    sheet
+        .rules
+        .iter()
+        .any(|r| r.declarations.iter().any(|(_, v)| v.contains(IMPORTANT_MARK)))
 }

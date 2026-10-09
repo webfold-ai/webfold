@@ -159,11 +159,7 @@ impl<'a> Cx<'a> {
     }
 
     pub(super) fn new(doc: &'a Document, opts: &'a LayoutOptions<'a>) -> Cx<'a> {
-        let mut sheet = if opts.rich.is_some() {
-            rich_stylesheet(doc)
-        } else {
-            crate::css::collect_stylesheet(doc)
-        };
+        let mut sheet = rich_stylesheet(doc);
         if let Some(extra) = opts.extra_sheet {
             let shift = extra.rules.len();
             for r in &mut sheet.rules {
@@ -244,14 +240,7 @@ impl<'a> Cx<'a> {
             .into_iter()
             .map(|(p, v)| (p.to_string(), v.to_string()))
             .collect();
-        for (p, v) in crate::css::cascade_declarations(self.doc, el_idx, &self.sheet) {
-            decls.push((p.to_ascii_lowercase(), v.to_string()));
-        }
-        if let Some(st) = el.attr("style") {
-            for (p, v) in split_declarations(st) {
-                decls.push((p.to_ascii_lowercase(), v.to_string()));
-            }
-        }
+        decls.extend(style::cascade_ordered(self.doc, el_idx, &self.sheet));
         // `font-size` first: every other relative length resolves against the element's own.
         let mut own_px = parent.px;
         for (p, v) in &decls {
@@ -472,7 +461,7 @@ pub(super) fn parse_keyframes(
             let decls_src = &rest[o + 1..o + c];
             let ds: Vec<(String, String)> = split_declarations(decls_src)
                 .into_iter()
-                .map(|(p, v)| (p.to_ascii_lowercase(), v.to_string()))
+                .map(|(p, v, _)| (p.to_ascii_lowercase(), v.to_string()))
                 .collect();
             for s in sel.split(',') {
                 let s = s.trim().to_ascii_lowercase();
@@ -593,6 +582,9 @@ pub(super) fn rich_stylesheet(doc: &Document) -> crate::css::Stylesheet {
             css.push('\n');
         }
     }
+    // `css::parse_declarations` strips `!important` and forgets it; swap the marker for a
+    // sentinel it leaves alone so `style::cascade_ordered` can still apply the precedence.
+    let css = replace_important(&css);
     let mut protected = String::with_capacity(css.len());
     let (mut depth, mut quote) = (0i32, None::<char>);
     for c in css.chars() {
@@ -623,4 +615,20 @@ pub(super) fn rich_stylesheet(doc: &Document) -> crate::css::Stylesheet {
         }
     }
     sheet
+}
+
+/// Replace every ASCII-case-insensitive `!important` with `style::IMPORTANT_MARK`.
+fn replace_important(css: &str) -> String {
+    let lower = css.to_ascii_lowercase();
+    let mut out = String::with_capacity(css.len());
+    let mut last = 0;
+    while let Some(rel) = lower[last..].find("!important") {
+        let at = last + rel;
+        out.push_str(&css[last..at]);
+        out.push(' ');
+        out.push(style::IMPORTANT_MARK);
+        last = at + "!important".len();
+    }
+    out.push_str(&css[last..]);
+    out
 }
