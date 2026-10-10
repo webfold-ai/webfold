@@ -903,3 +903,31 @@ fn post_request_method_reaches_the_request_block_and_the_metadata_record() {
     let fields = String::from_utf8_lossy(&records[3].body).into_owned();
     assert!(!fields.contains("status: 999"), "{fields}");
 }
+
+#[test]
+fn public_block_digest_verifier_accepts_default_records_and_rejects_tampered_ones() {
+    let records = write_records(WarcOptions::default(), None, true);
+    assert!(records.iter().all(|r| r.version == "1.1"));
+    for r in &records {
+        crate::warc::verify_block_digest(r)
+            .unwrap_or_else(|e| panic!("valid {} record rejected: {e}", r.warc_type));
+    }
+    let response = records[2].clone();
+    let mut bad_payload = response.clone();
+    bad_payload.body[0] ^= 0x01;
+    assert!(crate::warc::verify_block_digest(&bad_payload).is_err());
+    let mut bad_head = response.clone();
+    bad_head.head[9] = b'4'; // 200 -> 400
+    assert!(crate::warc::verify_block_digest(&bad_head).is_err());
+
+    // BodyOnly (1.0) records verify through the same entry point...
+    for r in &write_records(WarcOptions::body_only(), None, true) {
+        crate::warc::verify_block_digest(r).unwrap();
+    }
+    // ...and the 1.0-only function is honest about its scope: it accepts a
+    // 1.0 content block and refuses a valid 1.1 record.
+    let legacy = write_records(WarcOptions::body_only(), None, true);
+    crate::warc::verify_block_digest_warc10(&legacy[2].headers, &legacy[2].body).unwrap();
+    let block = [response.head.as_slice(), response.body.as_slice()].concat();
+    assert!(crate::warc::verify_block_digest_warc10(&response.headers, &block).is_err());
+}

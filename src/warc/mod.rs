@@ -121,10 +121,25 @@ pub fn payload_digest(payload: &[u8]) -> String {
     records::payload_digest(payload)
 }
 
-/// Recompute a parsed record's `WARC-Block-Digest`. `Err` names the mismatch,
-/// which is how a corrupted record is detected rather than trusted.
-pub fn verify_block_digest(headers: &[(String, String)], body: &[u8]) -> Result<(), String> {
-    records::verify_block_digest(headers, body)
+/// Recompute a record's `WARC-Block-Digest` with the scope its WARC version
+/// defines (content block for `WARC/1.1`, webfold's original header-covering
+/// scope for `WARC/1.0`). `Err` names the mismatch, which is how a corrupted
+/// record is detected rather than trusted. Takes the whole [`ReadRecord`]
+/// because the check needs its version and its split-off HTTP head; same as
+/// [`ReadRecord::verify_block_digest`].
+pub fn verify_block_digest(record: &ReadRecord) -> Result<(), String> {
+    record.verify_block_digest()
+}
+
+/// The `WARC/1.0`-only block-digest check on a bare `(headers, block)` pair.
+/// It rejects valid `WARC/1.1` records (their digest has a different scope);
+/// use [`verify_block_digest`] unless you know the record is `WARC/1.0` and
+/// `block` is its whole content block.
+pub fn verify_block_digest_warc10(
+    headers: &[(String, String)],
+    block: &[u8],
+) -> Result<(), String> {
+    records::verify_block_digest(headers, block)
 }
 
 /// Recompute a parsed record's `WARC-Payload-Digest`.
