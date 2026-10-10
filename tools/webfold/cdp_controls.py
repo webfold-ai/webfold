@@ -567,6 +567,30 @@ MUTANTS = {
         'if want.truthy() != vis {',
         ("--test", "cdp_pw", "puppeteer_util_checks_visibility_and_queries_text"),
     ),
+    'html-escape-text': (
+        'src/dom.rs',
+        '            \'<\' => out.push_str("&lt;"),\n            \'>\' => out.push_str("&gt;"),',
+        '            \'<\' => out.push(\'<\'),\n            \'>\' => out.push_str("&gt;"),',
+        ("--test", "cdp_pw", "serialization_escapes_text_and_attributes_like_html"),
+    ),
+    'html-escape-attr': (
+        'src/dom.rs',
+        '            \'"\' => out.push_str("&quot;"),',
+        '            \'"\' => out.push(\'"\'),',
+        ("--test", "cdp_pw", "serialization_escapes_text_and_attributes_like_html"),
+    ),
+    'html-void-elements': (
+        'src/dom.rs',
+        '        if is_void_tag(&el.tag_name) {\n            return;\n        }',
+        '',
+        ("--test", "cdp_pw", "serialization_escapes_text_and_attributes_like_html"),
+    ),
+    'html-decode-text': (
+        'src/headless.rs',
+        'let decoded = crate::dom::decode_html_entities(text.trim());',
+        'let decoded = text.trim().to_string();',
+        ("--test", "cdp_pw", "serialization_escapes_text_and_attributes_like_html"),
+    ),
 }
 
 

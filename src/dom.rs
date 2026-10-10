@@ -404,6 +404,36 @@ impl Document {
         }
     }
 
+    /// The serialized children of an element (`innerHTML`), escaped like [`Document::outer_html`].
+    pub fn children_html(&self, el_idx: usize) -> String {
+        let mut out = String::new();
+        if let Some(el) = self.elements.get(el_idx) {
+            let raw = is_raw_text_tag(&el.tag_name);
+            self.write_children(el, raw, &mut out);
+        }
+        out
+    }
+
+    fn write_children(&self, el: &Element, raw_text: bool, out: &mut String) {
+        for child_ref in &el.node.children {
+            match child_ref {
+                ChildRef::Text(idx) => {
+                    if let Some(node) = self.nodes.get(*idx) {
+                        if raw_text {
+                            out.push_str(&node.node_value);
+                        } else {
+                            escape_html_text(&node.node_value, out);
+                        }
+                    }
+                }
+                ChildRef::Element(idx) => self.write_outer_html(*idx, out),
+            }
+        }
+    }
+
+    /// HTML serialization: text escapes `&` `<` `>`, attribute values escape `&` and `"`, void
+    /// elements have no end tag, and the children of raw-text elements (`style`, `script`, ...)
+    /// are written as they are. Node values hold *decoded* text (the parser decodes entities).
     fn write_outer_html(&self, el_idx: usize, out: &mut String) {
         let Some(el) = self.elements.get(el_idx) else {
             return;
@@ -414,27 +444,142 @@ impl Document {
             out.push(' ');
             out.push_str(&k);
             out.push_str("=\"");
-            out.push_str(&v);
+            escape_html_attr(&v, out);
             out.push('"');
         }
         if el.id.is_some() && el.attr("id").is_none() {
             out.push_str(" id=\"");
-            out.push_str(el.id.as_deref().unwrap_or(""));
+            escape_html_attr(el.id.as_deref().unwrap_or(""), out);
             out.push('"');
         }
         out.push('>');
-        for child_ref in &el.node.children {
-            match child_ref {
-                ChildRef::Text(idx) => {
-                    if let Some(node) = self.nodes.get(*idx) {
-                        out.push_str(&node.node_value);
-                    }
-                }
-                ChildRef::Element(idx) => self.write_outer_html(*idx, out),
-            }
+        if is_void_tag(&el.tag_name) {
+            return;
         }
+        self.write_children(el, is_raw_text_tag(&el.tag_name), out);
         out.push_str("</");
         out.push_str(&el.tag_name);
         out.push('>');
     }
+}
+
+fn is_void_tag(tag: &str) -> bool {
+    matches!(
+        tag.to_ascii_lowercase().as_str(),
+        "area"
+            | "base"
+            | "br"
+            | "col"
+            | "embed"
+            | "hr"
+            | "img"
+            | "input"
+            | "link"
+            | "meta"
+            | "param"
+            | "source"
+            | "track"
+            | "wbr"
+    )
+}
+
+fn is_raw_text_tag(tag: &str) -> bool {
+    matches!(
+        tag.to_ascii_lowercase().as_str(),
+        "style" | "script" | "xmp" | "iframe" | "noembed" | "noframes" | "plaintext"
+    )
+}
+
+/// Named references the decoder knows (everything else named is left as written).
+const KNOWN_ENTITIES: &[&str] = &[
+    "amp", "lt", "gt", "quot", "apos", "nbsp", "mdash", "ndash", "hellip", "rsquo", "lsquo",
+    "ldquo", "rdquo",
+];
+
+/// Does `rest` (which starts with `&`) begin a named reference the decoder does not know, such
+/// as `&copy;`? Those pass through parse and serialize untouched.
+fn starts_unknown_named_entity(rest: &str) -> bool {
+    let Some(semi) = rest.find(';').filter(|&e| (3..=11).contains(&e)) else {
+        return false;
+    };
+    let name = &rest[1..semi];
+    name.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && name.chars().all(|c| c.is_ascii_alphanumeric())
+        && !KNOWN_ENTITIES.contains(&name)
+}
+
+fn escape_html_text(s: &str, out: &mut String) {
+    for (i, c) in s.char_indices() {
+        match c {
+            '&' if !starts_unknown_named_entity(&s[i..]) => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            _ => out.push(c),
+        }
+    }
+}
+
+fn escape_html_attr(s: &str, out: &mut String) {
+    for (i, c) in s.char_indices() {
+        match c {
+            '&' if !starts_unknown_named_entity(&s[i..]) => out.push_str("&amp;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(c),
+        }
+    }
+}
+
+/// Decode the character references in HTML source text: the common named ones and every numeric
+/// one. Unknown named references (`&copy;`) are left as written.
+pub fn decode_html_entities(s: &str) -> String {
+    if !s.contains('&') {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(p) = rest.find('&') {
+        out.push_str(&rest[..p]);
+        rest = &rest[p..];
+        let Some(e) = rest.find(';').filter(|&e| e <= 10) else {
+            out.push('&');
+            rest = &rest[1..];
+            continue;
+        };
+        let ent = &rest[1..e];
+        let rep: Option<String> = match ent {
+            "amp" => Some("&".into()),
+            "lt" => Some("<".into()),
+            "gt" => Some(">".into()),
+            "quot" => Some("\"".into()),
+            "apos" => Some("'".into()),
+            "nbsp" => Some(" ".into()),
+            "mdash" => Some("\u{2014}".into()),
+            "ndash" => Some("\u{2013}".into()),
+            "hellip" => Some("\u{2026}".into()),
+            "rsquo" => Some("\u{2019}".into()),
+            "lsquo" => Some("\u{2018}".into()),
+            "ldquo" => Some("\u{201c}".into()),
+            "rdquo" => Some("\u{201d}".into()),
+            _ if ent.starts_with('#') => {
+                let code = match ent.strip_prefix("#x").or_else(|| ent.strip_prefix("#X")) {
+                    Some(h) => u32::from_str_radix(h, 16).ok(),
+                    None => ent[1..].parse::<u32>().ok(),
+                };
+                code.and_then(char::from_u32).map(String::from)
+            }
+            _ => None,
+        };
+        match rep {
+            Some(r) => {
+                out.push_str(&r);
+                rest = &rest[e + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }

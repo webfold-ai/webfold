@@ -938,12 +938,13 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
             let text = &html[s..i];
             if !text.trim().is_empty() {
                 if let Some(&parent_idx) = stack.last() {
-                    let text_idx = doc.create_text_node(text.trim());
+                    let decoded = crate::dom::decode_html_entities(text.trim());
+                    let text_idx = doc.create_text_node(&decoded);
                     doc.append_text_child(parent_idx, text_idx);
                     if parent_idx < doc.elements.len() {
                         if let Some(p) = doc.elements.get_mut(parent_idx) {
                             if p.tag_name.eq_ignore_ascii_case("title") {
-                                doc.title = text.trim().to_string();
+                                doc.title = decoded.clone();
                             }
                         }
                     }
@@ -1028,7 +1029,7 @@ fn parse_attributes(doc: &mut Document, el_idx: usize, attrs: &[u8]) {
         };
 
         if let Some(el) = doc.elements.get_mut(el_idx) {
-            el.set_attr(&key, &val);
+            el.set_attr(&key, &crate::dom::decode_html_entities(&val));
         }
     }
 

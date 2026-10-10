@@ -210,6 +210,8 @@ const PAGE: &str = r#"<!doctype html><html lang="en"><head><title>Probe</title><
 <div id="hidden" style="display:none">hidden</div>
 <ul><li class="row">a</li><li class="row">b</li><li class="row">c</li></ul>
 <label for="inp">Name</label>
+<p id="ent" title="x &quot;y&quot; &amp; z">A &amp; B &lt;i&gt; &copy;</p>
+<style>p{a:b>c}</style>
 </body></html>"#;
 
 async fn page() -> (Cdp, Fixture) {
@@ -851,4 +853,60 @@ async fn util_call(c: &mut Cdp, util: &str, fun: &str, sel: &str, vis: Value) ->
         .await
         .expect("call")["result"]["value"]
         .clone()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn serialization_escapes_text_and_attributes_like_html() {
+    let (mut c, _fx) = page().await;
+    // entities in the source are decoded into the DOM ...
+    let read = pw_call(
+        &mut c,
+        "() => { const p = document.getElementById('ent'); return [p.textContent, p.getAttribute('title')]; }",
+        &[],
+        true,
+    )
+    .await
+    .expect("read");
+    assert_eq!(
+        read,
+        json!(["A & B <i> &copy;", "x \"y\" & z"]),
+        "decoded text; unknown named references stay as written"
+    );
+    // ... and written back escaped, so a value set from script cannot become markup
+    let html = pw_call(
+        &mut c,
+        "() => { const p = document.getElementById('ent'); p.textContent = '<b>&'; p.setAttribute('title', 'a\"b&c'); return [document.getElementById('ent').outerHTML, document.querySelector('style').outerHTML, document.querySelector('input').outerHTML]; }",
+        &[],
+        true,
+    )
+    .await
+    .expect("write");
+    let html = html.as_array().expect("array");
+    let p = html[0].as_str().unwrap_or("");
+    assert!(p.contains("&lt;b&gt;&amp;</p>"), "text is escaped: {p}");
+    assert!(
+        p.contains("title=\"a&quot;b&amp;c\""),
+        "attribute is escaped: {p}"
+    );
+    assert!(!p.contains("<b>"), "no markup from a text value: {p}");
+    assert_eq!(
+        html[1],
+        json!("<style>p{a:b>c}</style>"),
+        "raw-text elements are not escaped"
+    );
+    let input = html[2].as_str().unwrap_or("");
+    assert!(
+        input.starts_with("<input ") && !input.contains("</input>"),
+        "void elements have no end tag: {input}"
+    );
+    // an unmodified source entity round-trips to the same text
+    let again = pw_call(
+        &mut c,
+        "() => document.getElementById('lbl') ? 1 : document.querySelector('label').outerHTML",
+        &[],
+        true,
+    )
+    .await
+    .expect("label");
+    assert_eq!(again, json!("<label for=\"inp\">Name</label>"));
 }

@@ -78,23 +78,6 @@ pub(super) fn text_content(doc: &Document, idx: usize) -> String {
     out
 }
 
-fn inner_html(doc: &Document, idx: usize) -> String {
-    let mut out = String::new();
-    if let Some(el) = doc.elements.get(idx) {
-        for c in &el.node.children {
-            match c {
-                ChildRef::Text(t) => {
-                    if let Some(n) = doc.nodes.get(*t) {
-                        out.push_str(&n.node_value);
-                    }
-                }
-                ChildRef::Element(e) => out.push_str(&doc.outer_html(*e)),
-            }
-        }
-    }
-    out
-}
-
 fn push_rendered_text(
     doc: &Document,
     sheet: &crate::css::Stylesheet,
@@ -720,7 +703,7 @@ impl Interp<'_> {
                     .unwrap_or_default();
                 V::str(t.trim_matches(|c: char| c == '\n' || c == ' '))
             }
-            "innerHTML" => V::str(&self.with_doc(|d| inner_html(d, i)).unwrap_or_default()),
+            "innerHTML" => V::str(&self.with_doc(|d| d.children_html(i)).unwrap_or_default()),
             "outerHTML" => V::str(&self.with_doc(|d| d.outer_html(i)).unwrap_or_default()),
             "value" => V::str(&self.element_value(i)),
             "checked" => attr_bool(self, "checked"),
