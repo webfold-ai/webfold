@@ -194,14 +194,14 @@ flowchart TD
 
 ## 4. Canon-shaped DAG planner with cancellation
 
-Exa's "Canon" orchestrator (per https://exa.ai/blog/composing-a-search-engine) defines a query as a typed DAG of independent nodes — `retrieve (index, numResults)`, `fuse (method, sources, k)`, `fetch_content (source)`, `classify`, `localize`, `root`. Each node runs when its predecessors complete; the executor handles concurrency. webfold-dag adapts Canon with one addition: **trichotomy-collapse cancellation** — when an arm's next-rank score falls below the running top-k bound, that arm cancels in one branch-free compare. Exa-d (per https://exa.ai/blog/exa-d) provides the **typed columns + declarative dependencies** layer (executed by Ray Data); webfold-dag ports the dependency-DAG shape but compiles the loop to closed form.
+Exa's "Canon" orchestrator (per https://exa.ai/blog/composing-a-search-engine) describes a configurable DAG of independent nodes such as `retrieve`, `fuse`, `fetch_content`, `classify`, `localize`, and `root`; node types and dependencies vary by use case. The graph below is one proposed webfold pipeline, not a mandatory Canon sequence. Any cancellation optimization is also a proposal: comparing one arm's raw score to a fused top-k score is unsound. A correct RRF early-stop rule must bound each candidate's aggregate remaining contribution across every unfinished arm. No such implementation or performance result is claimed here.
 
 ```mermaid
 flowchart TD
     subgraph Planner["Canon-style planner"]
         RANK["rank arms by worst-case upper bound"]
         SCHED["schedule best arm first"]
-        CANCEL["cancel arms with next-rank bound &lt; running top-k<br/>(trichotomy O(1))"]
+        CANCEL["proposed: cancel only with aggregate RRF upper bounds<br/>(all unfinished arms)"]
         TOPK["running top-k (per arm)"]
     end
 
@@ -242,12 +242,10 @@ flowchart TD
 
 ### Reading rules
 
-- The planner MUST shape a query as a Canon-style typed DAG (classify -> localize -> retrieve{dense, sparse} -> fuse -> fetch_content -> root). Hand-rolled per-query imperative paths are a regression.
-- The planner MUST schedule the best arm (lowest worst-case upper bound) first; scheduling in arm-id order is a regression to naive multi-arm.
-- Cancellation MUST be O(1) per arm per result via the two-channel cell compare on the hyperbolic face (apeiron/src/cell.rs:55-65). An O(N) cancel is a regression to the Exa-d baseline.
-- An arm MUST NOT be cancelled before producing at least one result; cancellation is on the next-rank bound, not on the first result.
-- The running top-k MUST persist across arms so an early-failing arm does not produce stale entries.
-- Each Canon node MUST lower to an iotaDB face call (kv::scan, posting::inter, vector::ann, edge::reach) or a fetch from the lake; no parallel side-channel.
+- This proposed webfold graph uses classify/localize and dense+sparse retrieval as optional stages; it is not a requirement imposed by Canon.
+- Arm ordering, candidate aggregation, and cancellation have no implemented planner yet.
+- Do not cancel from a raw source score or one arm's bound against the fused threshold. A safe RRF cutoff requires a valid upper bound on each candidate's remaining aggregate contribution across all unfinished arms; this proposal has no such bound proof.
+- The running top-k and iotaDB face calls shown below are target architecture only; there is no production executor or face integration in this repository.
 - The BM25 postings (per https://exa.ai/blog/bm25-optimization) MUST be stored **frequency-grouped** (Exa's 50% memory-reduction shape: `[(1, [doc1, doc3, ...]), (3, [doc2, doc4, ...]), ...]`) with delta+varint doc IDs and uncompressed 32-bit doc-ID slots only where the df makes it pay; the trichotomy cell carries `(a) doc-id, (b) score` so the cancellation reads both in one load.
 
 ---
@@ -306,7 +304,7 @@ This doc is referenced by:
 - B.6 staged merge plan (Operately `EjcbsMj590NPLltPREgV9X`)
 - [`./diagrams.md`](./diagrams.md) (the convention spec)
 - [`../proof/WebfoldDAGProofs.lean`](../proof/WebfoldDAGProofs.lean) (the proof spine)
-- [`../../tim/apeiron/src/cell.rs:55-65`](../../tim/apeiron/src/cell.rs) (Sigma channels)
+- [Apeiron cell implementation](https://github.com/Ptyktos/apeiron) (verify against the pinned revision before relying on this primitive).
 ---
 
 ## 6. Vector face architecture (Matryoshka + binary quant + lookup + clusters)
