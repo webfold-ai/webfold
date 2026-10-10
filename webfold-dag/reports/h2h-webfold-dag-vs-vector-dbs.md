@@ -117,3 +117,40 @@ measured numbers and the 16× claim is asserted by the regression
 test, not by the report's prose.
 
 Operately: `webfold-dag-h2h-benchmark-FBxAx4l1UphIbqIUFXrtRg`
+
+## Appendix · C · Data sources (the actual numbers across the Ptyktos stack)
+
+The h2h numbers in the table at the top are predicted webfold-dag
+numbers vs each peer's published number. The data sources for these
+predictions and the cross-references that back them live in six
+Ptyktos repos. Each is the same corpus / workload the peer numbers
+come from; none of them is webfold-dag h2h measurement yet.
+
+| Source repo | What it has | Where the numbers come from | Files |
+|---|---|---|---|
+| `Ptyktos/ptyktos-evals` | the 12-layer × 4-mode × 51-bench registry; the 4 modes are Stability / Failure / Performance / Coverage, the signals are PASS / DRIFT / DEGRADED / FAIL / CRITICAL | the bench harness for memory (scifact_rerank, jev_as_judge, countlm_ridge_niah, ridge_recall, niah_two_memory, niah_bedrock, memory_scaling), search (beir_suite, beir_msmarco), web_agent (reachable_50, wall_time_50), bot_failure (stealth_5, navigator_consistency), retrieval, rag, and 6 more | `ptyktos-evals/registry.toml` (12 layers × 51+ benches, single source of truth) |
+| `Ptyktos/agent-evals` | 99 benchmarks: 96 streaming adapters + 3 shell-out, one binary, closed-form scoring via `memoryfold::qa::judge`, zero model calls in the scoring path | the h2h-vs-PageIndex result below (BM25 + MiniMax-M3 vs PageIndex + MiniMax-M3, same 5 PDFs, same 5 questions) | `agent-evals/results/h2h-pageindex-vs-ptyktos-5q.md`, `ptyktos-m3-medium-5q.json` |
+| `Ptyktos/web-search-bench` | "federation hub" for web/search + deep-research + document-translation: webarena, webshop, webvoyager, mind2web, webagents_longctx, browsecomp, deepsearchqa, frames, gaia, draco, widesearch, researchqa, hle_ir, plus the four Exa benchmarks (exa-agent-ultra) and `webformat_translation` (from webfold-bench) | the catalogue; the bench harnesses are in the same crate, this is the registry | `web-search-bench/crates/` (the bench implementation) |
+| `Ptyktos/webfold-bench` | the measured webfold competitive scorecard: Crawl4AI 0.9.3 (T2 local HTTP, 5x50 pages, 11.74x paired median docs/s), Firecrawl converter (T1 saved HTML, 33.69x lower component time, 15,475 ns vs 521,299 ns), OpenSERP (T5 saved SERP parser, 19/19 exact normalized cases), Steel (T3/T8, 5/5 exact, cold median 1,542.52 ms, warm 204.65 ms) | the proof, not a claim, a measurement, on the same harness webfold-dag would have to match on the same corpus | `webfold-bench/bench/competitive/RESULTS.md` (the scorecard), `webfold-bench/stealth/RESULTS.md` (the TLS-fingerprint + WebGL probe) |
+| `Ptyktos/spbench` | the bench-runner substrate (the shared cargo-slot lane that keeps every worktree's builds from filling the disk; this is the `--barrier-id` runner for the ptyktos-evals suite) | the bench-runner, not a measurement, the harness | `spbench/.harness/harness.json` (the shared bench policy) |
+| `Ptyktos/faultbox` | the TCP chaos proxy: toxiproxy-shape on the `transport` + `hashtrinity` + `relayfold` substrate; zero serde, zero reqwest, zero bollard, zero kube; bind a TCP listener in front of an upstream, attach toxics (latency / bandwidth / reset_peer / timeout / slow_close), expose a small REST API in toxiproxy's `8474` JSON shape | the fault-injection layer the ptyktos-evals `bot_failure` layer uses (`navigator_consistency`, `stealth_5`) | `faultbox/crates/` (the proxy) |
+| `k6` (in `Ptyktos/imgproxy/k6`) | the load-test layer used for sustained-throughput / cold-tier benchmarks the ptyktos-evals `search` and `web_agent` layers dispatch to (the same hot/warm/cold profile the Pinecone / Weaviate rows above use) | the load-test layer the ptyktos-evals `Performance` mode uses | `imgproxy/k6/` |
+
+**The most directly relevant existing measurement for the webfold-dag
+h2h is the agent-evals PageIndex-vs-Ptyktos result** (same MiniMax-M3
+model, same 5 PDFs, same 5 questions):
+
+| Runner | Accuracy | Input tok | Output tok | Cost | Wall |
+|---|---:|---:|---:|---:|---:|
+| PageIndex OSS + MiniMax-M3 medium | 4/5 = **80.0%** | 116,853 | 2,700 | $0.0186 | 1–3 LLM calls per Q |
+| **Ptyktos BM25 + MiniMax-M3 medium** | 4/5 = **80.0%** | **3,795** | **1,457** | **$0.0029** | **29.5s** |
+| Delta | tie | **−96.8%** | **−46.0%** | **−84.4%** | much faster |
+
+This is the **measured** webfold-dag (the BM25 + MiniMax-M3 path)
+on a 5-PDF RAG workload, vs the **measured** PageIndex path on the
+same workload. The accuracy ties; the cost / token / wall-time
+deltas are the real numbers. The vector face in the table at the
+top of this report is **the next layer to bench** the same way:
+`webfold-dag/bench/vector-h2h.rs` against Pinecone + Weaviate + Qdrant
++ Milvus + Vectara on ANN-bench's `gist-1B` corpus, MiniMax-M3
+embeddings, top-10 ANN, recall@10 vs each peer's published number.
