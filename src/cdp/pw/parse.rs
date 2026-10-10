@@ -523,7 +523,7 @@ impl Parser {
         if !self.eat_kw("function") {
             return Err("expected `function`".into());
         }
-        self.eat("*");
+        let generator = self.eat("*");
         let name = if let Tok::Ident(_) = self.peek() {
             Some(self.ident()?)
         } else {
@@ -537,6 +537,7 @@ impl Parser {
             rest,
             body,
             arrow: false,
+            generator,
         }))
     }
 
@@ -578,6 +579,7 @@ impl Parser {
             rest,
             body,
             arrow: true,
+            generator: false,
         })))
     }
 
@@ -727,6 +729,13 @@ impl Parser {
                 "await" => {
                     self.pos += 1;
                     return Ok(Expr::Await(Box::new(self.unary()?)));
+                }
+                "yield" if !matches!(self.peek_at(1), Tok::Punct("=" | "." | "," | ")" | "]" | "}" | ";" | ":")) => {
+                    self.pos += 1;
+                    let delegate = self.eat("*");
+                    let ends = self.is(";") || self.is(")") || self.is("}") || self.is("]") || self.is(",") || self.nl_before();
+                    let arg = if ends && !delegate { None } else { Some(Box::new(self.assignment()?)) };
+                    return Ok(Expr::Yield(arg, delegate));
                 }
                 _ => {}
             }
@@ -965,6 +974,7 @@ impl Parser {
                             rest,
                             body,
                             arrow: false,
+                            generator: false,
                         })),
                     ));
                 } else if let Some(n) = shorthand {

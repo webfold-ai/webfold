@@ -48,6 +48,7 @@ pub(super) struct Interp<'a> {
     pub scroll_request: Option<(i64, i64)>,
     /// Element whose whole value the script selected (`input.select()`); written back to the page.
     pub selection_request: Option<Option<usize>>,
+    yield_stack: Vec<Vec<V>>,
 }
 
 const MAX_STEPS: u64 = 3_000_000;
@@ -100,6 +101,7 @@ impl<'a> Interp<'a> {
             layout: None,
             scroll_request: None,
             selection_request: None,
+            yield_stack: Vec::new(),
         }
     }
 
@@ -485,6 +487,21 @@ impl<'a> Interp<'a> {
             let tail = args.get(def.params.len()..).unwrap_or(&[]).to_vec();
             self.bind_pat(r, V::array(tail), &scope, true)?;
         }
+        if def.generator {
+            // Generators run eagerly: every yielded value is collected, then handed out one
+            // `next()` at a time. Enough for finite generators (what the clients send).
+            self.yield_stack.push(Vec::new());
+            let ran = match &def.body {
+                Body::Expr(e) => self.eval(e, &scope).map(|_| ()),
+                Body::Block(b) => match self.exec_block(b, &scope) {
+                    Ok(()) | Err(Ctl::Return(_)) => Ok(()),
+                    Err(e) => Err(e),
+                },
+            };
+            let items = self.yield_stack.pop().unwrap_or_default();
+            ran?;
+            return Ok(V::object(vec![("__gen_items", V::array(items)), ("__gen_pos", V::Num(0.0))]));
+        }
         match &def.body {
             Body::Expr(e) => self.eval(e, &scope),
             Body::Block(b) => match self.exec_block(b, &scope) {
@@ -631,9 +648,38 @@ impl<'a> Interp<'a> {
             }
             Expr::Await(x) => {
                 let v = self.eval(x, scope)?;
-                Ok(self.settle(v))
+                self.settle_r(v)
+            }
+            Expr::Yield(arg, delegate) => {
+                let v = match arg {
+                    Some(a) => self.eval(a, scope)?,
+                    None => V::Undef,
+                };
+                let items = if *delegate { self.iterate(&v)? } else { vec![v] };
+                match self.yield_stack.last_mut() {
+                    Some(top) => top.extend(items),
+                    None => return Err(Ctl::Unsupported("yield outside a generator".into())),
+                }
+                Ok(V::Undef)
             }
         }
+    }
+
+    /// Await `v`: a rejected promise throws; one that is still pending can never settle because
+    /// the interpreter has no event loop.
+    pub(super) fn settle_r(&self, v: V) -> R {
+        if let V::Obj(o) = &v {
+            if let Kind::Promise(inner) = &*o.kind.borrow() {
+                return match v.own("__state") {
+                    Some(V::Str(st)) if &*st == "pending" => Err(Ctl::Unsupported(
+                        "a promise that never settles synchronously (the interpreter has no event loop)".into(),
+                    )),
+                    Some(V::Str(st)) if &*st == "rejected" => Err(Ctl::Throw(inner.clone())),
+                    _ => Ok(inner.clone()),
+                };
+            }
+        }
+        Ok(v)
     }
 
     /// Promises are always settled in this synchronous interpreter.

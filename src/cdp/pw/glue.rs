@@ -10,7 +10,6 @@ type R = Result<Value, (i64, String)>;
 const UTILITY_ID: &str = "wf-utilityScript";
 const INJECTED_ID: &str = "wf-injected";
 const PUPPETEER_ID: &str = "wf-puppeteerUtil";
-const DOCUMENT_ID: &str = "wf-document";
 const WINDOW_ID: &str = "wf-window";
 
 /// The handle `Runtime.evaluate` returns for one of the client's bootstrap scripts, if `expr`
@@ -20,7 +19,7 @@ pub(in crate::cdp) fn bootstrap_handle(expr: &str) -> Option<(&'static str, &'st
         Some((INJECTED_ID, "InjectedScript"))
     } else if expr.contains("new (module.exports.UtilityScript())") {
         Some((UTILITY_ID, "UtilityScript"))
-    } else if expr.contains("PuppeteerUtil") && expr.contains("__esModule") {
+    } else if expr.contains("sourceURL=pptr:internal") && expr.contains("module.exports.default") {
         Some((PUPPETEER_ID, "PuppeteerUtil"))
     } else {
         None
@@ -33,7 +32,6 @@ fn resolve_object(session: &Session, object_id: &str) -> Result<Js, (i64, String
         UTILITY_ID => Ok(Js::Utility),
         INJECTED_ID => Ok(Js::Injected),
         PUPPETEER_ID => Ok(Js::PuppeteerUtil),
-        DOCUMENT_ID => Ok(Js::Document),
         WINDOW_ID => Ok(Js::Window),
         other => {
             if let Some(n) = other.strip_prefix("node:").and_then(|n| n.parse::<u64>().ok()) {
@@ -51,7 +49,7 @@ fn resolve_object(session: &Session, object_id: &str) -> Result<Js, (i64, String
 fn object_id_for(session: &mut Session, page: u64, j: &Js) -> String {
     match j {
         Js::Element(i) => format!("node:{}", session.nodes.id_for(page, NodeRef::Element(*i))),
-        Js::Document => DOCUMENT_ID.to_string(),
+        Js::Document => format!("node:{}", session.nodes.id_for(page, NodeRef::Document)),
         Js::Window => WINDOW_ID.to_string(),
         Js::Injected => INJECTED_ID.to_string(),
         Js::PuppeteerUtil => PUPPETEER_ID.to_string(),
@@ -85,7 +83,22 @@ async fn build_env(session: &mut Session, id: u64) -> Env {
     }
 }
 
-async fn apply_effects(session: &mut Session, id: u64, fx: Effects) {
+/// Registry keys (`wf-obj:N`) behind each argument, `this` first.
+fn registry_keys(_params: &Value, this_id: Option<&str>, args: &[Value]) -> Vec<Option<String>> {
+    let key = |o: Option<&str>| o.filter(|k| k.starts_with("wf-obj:")).map(ToString::to_string);
+    let mut out = vec![key(this_id)];
+    out.extend(args.iter().map(|a| key(a["objectId"].as_str())));
+    out
+}
+
+async fn apply_effects(session: &mut Session, id: u64, fx: Effects, keys: &[Option<String>]) {
+    for (k, state) in keys.iter().zip(fx.arg_states.iter()) {
+        if let Some(k) = k {
+            if let Some(slot) = session.pw_handles.get_mut(k) {
+                slot.1 = state.clone();
+            }
+        }
+    }
     if let Some((x, y)) = fx.scroll {
         let st = session.page_state(id);
         st.scroll_x = x.max(0);
@@ -223,7 +236,7 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
         let mut engine = session.engine.lock().await;
         run(&mut engine, env, &expression, &Js::Undef, &jargs)
     };
-    apply_effects(session, id, fx).await;
+    apply_effects(session, id, fx, &[]).await;
     flush_page_events(session, id).await;
     match result {
         Ok(v) => Ok(render(session, id, &v, by_value, true)),
@@ -258,6 +271,11 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
         .as_str()
         .ok_or((-32602, "missing functionDeclaration".to_string()))?
         .to_string();
+    // Puppeteer's `::-p-aria` binding installer. The binding it installs is not available, and
+    // aria P-selectors fail loudly (`PuppeteerUtil.ariaQuerySelector...`), so this is a no-op.
+    if decl.trim_start().starts_with("function addPageBinding(") {
+        return Ok(json!({"result": {"type": "undefined"}, "exceptionDetails": Value::Null}));
+    }
     let this = match params["objectId"].as_str() {
         Some(o) => resolve_object(session, o)?,
         None => Js::Undef,
@@ -284,10 +302,35 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
         let mut engine = session.engine.lock().await;
         run(&mut engine, env, &decl, &this, &jargs)
     };
-    apply_effects(session, id, fx).await;
+    let keys = registry_keys(&params, params["objectId"].as_str(), params["arguments"].as_array().map_or(&[][..], Vec::as_slice));
+    apply_effects(session, id, fx, &keys).await;
     flush_page_events(session, id).await;
     match result {
         Ok(v) => Ok(render(session, id, &v, by_value, false)),
         Err(f) => failure(session, id, f, &url),
     }
+}
+
+/// `Runtime.getProperties` for an object returned by handle from an interpreted function:
+/// array elements (as `"0"`, `"1"`, ...) and own properties, each as a remote object.
+pub(in crate::cdp) fn get_properties(session: &mut Session, object_id: &str) -> R {
+    let (page, value) = session
+        .pw_handles
+        .get(object_id)
+        .cloned()
+        .ok_or((-32000, "Could not find object with given id".to_string()))?;
+    let entries: Vec<(String, Js)> = match &value {
+        Js::Array(a) | Js::Set(a) => a.iter().enumerate().map(|(i, x)| (i.to_string(), x.clone())).collect(),
+        Js::Object(o) => o.clone(),
+        _ => Vec::new(),
+    };
+    let mut out: Vec<Value> = Vec::new();
+    for (name, v) in entries {
+        let remote = render(session, page, &v, false, false)["result"].clone();
+        out.push(json!({"name": name, "value": remote, "enumerable": true, "configurable": true, "writable": true, "isOwn": true}));
+    }
+    if let Js::Array(a) = &value {
+        out.push(json!({"name": "length", "value": {"type": "number", "value": a.len(), "description": a.len().to_string()}, "enumerable": false, "isOwn": true}));
+    }
+    Ok(json!({"result": out, "internalProperties": [], "exceptionDetails": Value::Null}))
 }

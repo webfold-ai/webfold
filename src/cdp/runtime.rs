@@ -137,6 +137,9 @@ pub(super) async fn runtime_get_properties(
         .as_str()
         .ok_or((-32602, "missing objectId".to_string()))?
         .to_string();
+    if object_id.starts_with("wf-obj:") {
+        return pw::glue::get_properties(session, &object_id);
+    }
     // The injected UtilityScript handle holds the harness's own context; expose just enough
     // that a property chain on it doesn't blow up.
     if object_id == "wf-utilityScript" {

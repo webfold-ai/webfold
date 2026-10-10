@@ -45,6 +45,8 @@ pub(super) enum Expr {
     },
     Seq(Vec<Expr>),
     Await(Box<Expr>),
+    /// `yield expr` / `yield* expr` (generators run eagerly).
+    Yield(Option<Box<Expr>>, bool),
 }
 
 #[derive(Debug, Clone)]
@@ -73,6 +75,7 @@ pub(super) struct FuncDef {
     pub rest: Option<Pat>,
     pub body: Body,
     pub arrow: bool,
+    pub generator: bool,
 }
 
 #[derive(Debug)]

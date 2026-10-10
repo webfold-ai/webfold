@@ -60,6 +60,9 @@ pub(super) enum Failure {
 pub(super) struct Effects {
     pub scroll: Option<(i64, i64)>,
     pub selected_all: Option<Option<usize>>,
+    /// Final state of the call's arguments (index 0 is `this`), so objects held in the
+    /// handle registry see mutations made by the function.
+    pub arg_states: Vec<Js>,
 }
 
 fn to_js(v: &V, depth: usize) -> Js {
@@ -160,6 +163,8 @@ fn from_js(j: &Js) -> V {
 /// Run `source` (a function expression) with `this` and `args` against page `env.page`.
 pub(super) fn run(engine: &mut Engine, env: Env, source: &str, this: &Js, args: &[Js]) -> (Result<Js, Failure>, Effects) {
     let mut it = Interp::new(engine, env);
+    let this_v = from_js(this);
+    let argv: Vec<V> = args.iter().map(from_js).collect();
     let outcome = (|| -> eval::R {
         let expr = parse::parse_expression(source).map_err(|e| Ctl::Unsupported(format!("cannot parse function: {e}")))?;
         let scope = Scope::new(Some(it.global.clone()));
@@ -167,13 +172,15 @@ pub(super) fn run(engine: &mut Engine, env: Env, source: &str, this: &Js, args: 
         if !f.is_function() {
             return Err(Ctl::Unsupported("the expression is not a function".into()));
         }
-        let argv: Vec<V> = args.iter().map(from_js).collect();
-        let r = it.call(&f, from_js(this), argv)?;
-        Ok(it.settle(r))
+        let r = it.call(&f, this_v.clone(), argv.clone())?;
+        it.settle_r(r)
     })();
+    let mut arg_states = vec![to_js(&this_v, 0)];
+    arg_states.extend(argv.iter().map(|a| to_js(a, 0)));
     let effects = Effects {
         scroll: it.scroll_request,
         selected_all: it.selection_request,
+        arg_states,
     };
     let result = match outcome {
         Ok(v) => Ok(to_js(&v, 0)),

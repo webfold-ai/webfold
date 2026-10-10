@@ -11,7 +11,9 @@ pub(super) const GLOBALS: &[&str] = &[
     "CustomEvent", "parseInt", "parseFloat", "isNaN", "isFinite", "getComputedStyle", "Element",
     "HTMLElement", "Node", "Document", "Function", "Symbol", "URL", "WeakMap", "WeakSet",
     "HTMLInputElement", "HTMLSelectElement", "HTMLTextAreaElement", "HTMLLabelElement",
-    "HTMLOptionElement", "ShadowRoot", "Text", "DocumentFragment", "Window",
+    "HTMLOptionElement", "ShadowRoot", "Text", "DocumentFragment", "Window", "SVGElement",
+    "HTMLButtonElement", "HTMLAnchorElement", "HTMLFormElement", "HTMLImageElement",
+    "IntersectionObserver",
 ];
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
@@ -112,6 +114,14 @@ impl Interp<'_> {
                 (Host::Element(i), "HTMLSelectElement") => self.tag_is(*i, "select"),
                 (Host::Element(i), "HTMLTextAreaElement") => self.tag_is(*i, "textarea"),
                 (Host::Element(i), "HTMLLabelElement") => self.tag_is(*i, "label"),
+                (Host::Element(i), "HTMLButtonElement") => self.tag_is(*i, "button"),
+                (Host::Element(i), "HTMLAnchorElement") => self.tag_is(*i, "a"),
+                (Host::Element(i), "HTMLFormElement") => self.tag_is(*i, "form"),
+                (Host::Element(i), "HTMLImageElement") => self.tag_is(*i, "img"),
+                (Host::Element(i), "SVGElement") => self
+                    .with_doc(|d| d.elements.get(*i).and_then(|e| e.namespace_uri.clone()))
+                    .flatten()
+                    .is_some_and(|u| u.contains("svg")),
                 (Host::Element(i), "HTMLOptionElement") => self.tag_is(*i, "option"),
                 (Host::TextNode(_), "Node" | "Text" | "Object") => true,
                 (Host::Document, "Document" | "Node" | "Object") => true,
@@ -133,6 +143,15 @@ impl Interp<'_> {
     }
 
     pub(super) fn construct(&mut self, c: &V, args: Vec<V>) -> R {
+        if let V::Obj(o) = c {
+            let bound = match &*o.kind.borrow() {
+                Kind::Bound(t, n) if matches!(t.host_kind(), Some(Host::PuppeteerUtil)) => Some(n.clone()),
+                _ => None,
+            };
+            if let Some(n) = bound {
+                return self.puppeteer_construct(&n, &args);
+            }
+        }
         let Some(Host::Global(name)) = c.host_kind() else {
             if c.is_function() {
                 return Err(Ctl::Unsupported("`new` on a user function".into()));
@@ -182,6 +201,22 @@ impl Interp<'_> {
                 self.make_regex(&src, &flags)
             }
             "XMLSerializer" => Ok(V::host(Host::Global("XMLSerializer"))),
+            "IntersectionObserver" => Ok(V::object(vec![("__io_cb", arg(&args, 0))])),
+            "Promise" => {
+                let p = V::Obj(Obj::new(Kind::Promise(V::Undef)));
+                p.set_own("__state", V::str("pending"));
+                let resolve = V::Obj(Obj::new(Kind::Bound(p.clone(), Rc::from("__resolve"))));
+                let reject = V::Obj(Obj::new(Kind::Bound(p.clone(), Rc::from("__reject"))));
+                let executor = arg(&args, 0);
+                if let Err(Ctl::Throw(e)) = self.call(&executor, V::Undef, vec![resolve, reject]) {
+                    *match &p {
+                        V::Obj(o) => o.kind.borrow_mut(),
+                        _ => return Ok(p),
+                    } = Kind::Promise(e);
+                    p.set_own("__state", V::str("rejected"));
+                }
+                Ok(p)
+            }
             "Event" | "CustomEvent" => {
                 let ty = self.to_str(&arg(&args, 0))?;
                 let init = arg(&args, 1);
@@ -282,6 +317,14 @@ impl Interp<'_> {
                 if let Some(v) = obj.own(key) {
                     return Ok(v);
                 }
+                // generators and pollers are plain data (so they survive in the handle
+                // registry); their methods hang off marker properties
+                if obj.own("__gen_items").is_some() && key == "next" {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from("__gen_next")))));
+                }
+                if obj.own("__poller").is_some() && matches!(key, "start" | "stop" | "result") {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(format!("__poller_{key}"))))));
+                }
                 Ok(Self::bound_if_method(obj, key))
             }
         }
@@ -365,23 +408,83 @@ impl Interp<'_> {
                     K::Map => self.map_method(this, name, args),
                     K::Regex(re, flags) => self.regex_method(&re, &flags, name, args),
                     K::Host(h) => self.host_method(&h, this, name, args),
-                    K::Promise(inner) => match name {
-                        "then" => {
-                            let r = match args.first().filter(|f| f.is_function()) {
-                                Some(f) => self.call(f, V::Undef, vec![inner])?,
-                                None => inner,
-                            };
-                            Ok(Some(V::Obj(Obj::new(Kind::Promise(r)))))
-                        }
-                        "catch" => Ok(Some(this.clone())),
-                        "finally" => {
-                            if let Some(f) = args.first().filter(|f| f.is_function()) {
-                                self.call(f, V::Undef, vec![])?;
+                    K::Promise(inner) => {
+                        let state = match this.own("__state") {
+                            Some(V::Str(st)) => st.to_string(),
+                            _ => "resolved".to_string(),
+                        };
+                        let settle_with = |v: V, st: &str| {
+                            if let V::Obj(o) = this {
+                                *o.kind.borrow_mut() = Kind::Promise(v);
                             }
-                            Ok(Some(this.clone()))
+                            this.set_own("__state", V::str(st));
+                        };
+                        match name {
+                            "__resolve" => {
+                                if state == "pending" {
+                                    settle_with(arg(args, 0), "resolved");
+                                }
+                                Ok(Some(V::Undef))
+                            }
+                            "__reject" => {
+                                if state == "pending" {
+                                    settle_with(arg(args, 0), "rejected");
+                                }
+                                Ok(Some(V::Undef))
+                            }
+                            "then" | "catch" => {
+                                let (on_ok, on_err) = if name == "then" {
+                                    (arg(args, 0), arg(args, 1))
+                                } else {
+                                    (V::Undef, arg(args, 0))
+                                };
+                                let out = match (state.as_str(), on_ok.is_function(), on_err.is_function()) {
+                                    ("resolved", true, _) => self.call(&on_ok, V::Undef, vec![inner])?,
+                                    ("rejected", _, true) => self.call(&on_err, V::Undef, vec![inner])?,
+                                    _ => return Ok(Some(this.clone())),
+                                };
+                                Ok(Some(V::Obj(Obj::new(Kind::Promise(out)))))
+                            }
+                            "finally" => {
+                                if let Some(f) = args.first().filter(|f| f.is_function()) {
+                                    self.call(f, V::Undef, vec![])?;
+                                }
+                                Ok(Some(this.clone()))
+                            }
+                            _ => Ok(None),
                         }
+                    }
+                    K::Plain if this.own("__io_cb").is_some() => match name {
+                        "observe" => {
+                            let target = arg(args, 0);
+                            let entry = self.intersection_entry(&target);
+                            let cb = this.own("__io_cb").unwrap_or(V::Undef);
+                            self.call(&cb, V::Undef, vec![V::array(vec![entry]), this.clone()])?;
+                            Ok(Some(V::Undef))
+                        }
+                        "disconnect" | "unobserve" => Ok(Some(V::Undef)),
                         _ => Ok(None),
                     },
+                    K::Plain if name == "next" && this.own("__gen_items").is_some() => {
+                        self.builtin_method(this, "__gen_next", args)
+                    }
+                    K::Plain if matches!(name, "start" | "stop" | "result") && this.own("__poller").is_some() => {
+                        self.poller_method(this, &format!("__poller_{name}"))
+                    }
+                    K::Plain if name.starts_with("__poller_") => self.poller_method(this, name),
+                    K::Plain if name == "__gen_next" => {
+                        let items = this.own("__gen_items").and_then(|i| i.array_items()).unwrap_or_default();
+                        let pos = match this.own("__gen_pos") {
+                            Some(V::Num(n)) => n as usize,
+                            _ => 0,
+                        };
+                        let r = match items.get(pos) {
+                            Some(v) => V::object(vec![("value", v.clone()), ("done", V::Bool(false))]),
+                            None => V::object(vec![("value", V::Undef), ("done", V::Bool(true))]),
+                        };
+                        this.set_own("__gen_pos", V::Num((pos + 1) as f64));
+                        Ok(Some(r))
+                    }
                     K::Plain => match name {
                         "hasOwnProperty" => {
                             let k = self.to_str(&arg(args, 0))?;
@@ -395,6 +498,26 @@ impl Interp<'_> {
             }
             _ => Ok(None),
         }
+    }
+
+    fn intersection_entry(&mut self, target: &V) -> V {
+        let (vw, vh) = self.env.viewport;
+        let (sx, sy) = self.env.scroll;
+        let rect = target.element().and_then(|i| self.rect_of(i));
+        let (ratio, area) = match rect {
+            Some(r) if r.w > 0 && r.h > 0 => {
+                let ix = (r.x + r.w).min(sx + vw) - r.x.max(sx);
+                let iy = (r.y + r.h).min(sy + vh) - r.y.max(sy);
+                let inter = ix.max(0) * iy.max(0);
+                (inter as f64 / (r.w * r.h) as f64, r.w * r.h)
+            }
+            _ => (0.0, 0),
+        };
+        V::object(vec![
+            ("intersectionRatio", V::Num(ratio)),
+            ("isIntersecting", V::Bool(ratio > 0.0 || (area == 0 && rect.is_some()))),
+            ("target", target.clone()),
+        ])
     }
 
     fn function_method(&mut self, f: &V, name: &str, args: &[V]) -> R {
