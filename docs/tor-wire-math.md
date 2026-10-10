@@ -62,6 +62,32 @@ For every `TorFetcher::fetch(url, options)` call:
    `fusion_round_trips`: a round-trip reader can verify byte-identity
    by comparing SHA-256 hashes, which the WARC header carries.
 
+   **Record shapes.** Since the sangsec#12 fix the default record is the
+   full HTTP exchange, not just the body (module docs: `src/warc/http.rs`).
+
+   | Record | `WARC-Type` / `Content-Type` | Block |
+   |---|---|---|
+   | response | `response` / `application/http; msgtype=response` | `HTTP/1.1 <status> <reason>`, headers, blank line, body |
+   | request (optional) | `request` / `application/http; msgtype=request` | request line, headers, blank line, body; `WARC-Concurrent-To: <response id>` |
+   | legacy (`WarcShape::BodyOnly`) | `response` / the body's own MIME type | the body only; status only in the `.cdx` |
+
+   Records are `WARC/1.1`, carry `WARC-Payload-Digest` and
+   `WARC-Block-Digest` (`sha256:<base32>`), plus the `Webfold-*` headers
+   above. `.warc.gz` is one gzip member per record and the `.cdx` line of an
+   HTTP-block record holds the real `(offset, length)` of the response member.
+   The reader (`read_all`, `read_all_path`) accepts both shapes and exposes
+   `ReadRecord::http` (`None` for legacy). Decisions: the status line is
+   reconstructed (`HTTP/1.1`, canonical reason) because `FetchResponse` does
+   not carry it; `Transfer-Encoding` is dropped and replaced by the stored
+   `Content-Length` (transport already de-chunks), the original value kept in
+   `X-Webfold-Original-Transfer-Encoding`; `Content-Encoding` bodies are stored
+   as received. **Credentials:** request `Authorization`, `Proxy-Authorization`,
+   `Cookie`, `Cookie2` and URL-userinfo passwords are replaced by `[REDACTED]`
+   by default; response `Set-Cookie`/`Set-Cookie2` are written verbatim by
+   default; both are switches in `WarcOptions::redact_sensitive_headers`, and
+   redacted names are listed in `Webfold-Redacted-Headers`. A WARC written
+   with redaction off contains live secrets and must be handled as one.
+
 5. **HTTP-mimic for stealth.** The `SangNet.lean` §10 obfuscation
    triad (MIMIC + CHAFF + ROUTE) is implemented in webfold as
    `Webfold-TLP`, `Webfold-Retention-Days`, and `Webfold-Backend`

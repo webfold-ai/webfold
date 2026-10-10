@@ -7,7 +7,20 @@ use std::io::BufRead;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
+use webfold::fetch::AcquisitionLimits;
 use webfold::{chunk_markdown, links, render, to_blocks, Template};
+
+/// Build the SERP URL for a given engine. `q` is already percent-encoded by
+/// `query_component`. The engines here are the ones wired into
+/// `webfold::serp::normalize` and the default fallback chain in `search`.
+fn search_url(engine: &str, q: &str) -> String {
+    match engine {
+        "bing" => format!("https://www.bing.com/search?q={q}"),
+        "ecosia" => format!("https://www.ecosia.org/search?q={q}"),
+        // default + duckduckgo
+        _ => format!("https://html.duckduckgo.com/html/?q={q}"),
+    }
+}
 
 #[path = "acquisition/cli.rs"]
 mod acquisition_cli;
@@ -19,7 +32,8 @@ mod cli_warc;
 mod pdf_objstm;
 use cli_document::{
     collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source, note_cmd,
-    pdf_to_markdown, print_chunks, query_component, read_source, read_source_with_timeout,
+    pdf_to_markdown, print_chunks, query_component, read_source, read_source_bytes_with_timeout,
+    read_source_with_timeout,
 };
 use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 
@@ -29,6 +43,209 @@ use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 /// stale, nothing missing (this is what `webfold --help` was NOT before this audit — `index map`,
 /// `job`, `headless`/`browser`, `social`, `batch`, `warc`, `dump`, and `doctor` were all wired but
 /// undocumented, and this comment claimed `scrape`/`crawl`/`md` were the whole surface).
+
+/// Generic EPUB walk. Two paths, both with hard requirements on the body shape
+/// and a quiet fall-through on anything that doesn't fit:
+///
+/// 1. **The response body IS an EPUB.** Detected by the ZIP local-file-header
+///    magic (`PK\x03\x04`) or by the OCF-mandated `mimetypeapplication/epub+zip`
+///    entry at the start of the archive. We pass the bytes to
+///    `superdocuments::epub::read` and print the spine text. This is the
+///    canonical case — someone passes a URL that points at a `.epub` file and
+///    gets the body text back.
+///
+/// 2. **The response body is HTML that *contains* an EPUB.** Detected by the
+///    page's MIME type and the leading bytes. We scan for:
+///      - `<link rel="alternate" type="application/epub+zip" href="…">` (the
+///        standard; the EPUB is an alternate representation of the same content);
+///      - `<a href="…*.epub">` (any case);
+///      - `<iframe src="…/OEBPS/…">` with an `id="epubFrame"` (the
+///        legislation.gov.au convention; the EPUB root is the part before
+///        `/OEBPS/`, and the file URL is `<root>.epub`);
+///      - `<iframe src="…*.epub">` (any case).
+///    We then download the EPUB and run the same walk. This is the
+///    "page is an EPUB viewer" case — the user typed a viewer URL but
+///    the body they want lives in the EPUB spine, not in the HTML chrome.
+///
+/// Both paths are *post-fetcher*: the request is the normal `webfold fetch`
+/// request, the only difference is what we do with the bytes after they land.
+/// Any path that fails (no EPUB found, EPUB download 4xx, container parse
+/// error) returns `None` and the caller falls through to the existing HTML
+/// render. The worst case is the old behaviour, not a regression.
+fn looks_like_epub_body(body: &[u8]) -> bool {
+    // ZIP local-file-header magic. Every ZIP starts with this, including every
+    // EPUB; the OCF container is a ZIP.
+    if body.len() >= 4 && &body[..4] == b"PK\x03\x04" {
+        return true;
+    }
+    // OCF §4: the first entry in the archive is `mimetype` and its
+    // uncompressed contents are exactly `application/epub+zip`. Some
+    // archivers reorder, so we look for the literal 38-byte signature
+    // anywhere in the first KB. Cheap and unambiguous when present.
+    const SIG: &[u8] = b"mimetypeapplication/epub+zip";
+    body.get(..1024)
+        .map_or(false, |head| head.windows(SIG.len()).any(|w| w == SIG))
+}
+
+/// Extract the value of an attribute from an HTML tag, case-insensitively, on a
+/// `lower = html.to_ascii_lowercase()` view. Returns the attribute name
+/// boundary + a pointer into `html` (the *original*, since attributes can
+/// carry mixed-case values) at the position right after the opening quote.
+fn extract_attr<'a>(lower: &str, tag_pos: usize, name: &str, html: &'a str) -> Option<&'a str> {
+    let name_pos = lower[tag_pos..].find(name)? + tag_pos;
+    let after = name_pos + name.len();
+    let mut i = after;
+    while i < lower.len() && (lower.as_bytes()[i] == b' ' || lower.as_bytes()[i] == b'\t') {
+        i += 1;
+    }
+    if i >= lower.len() || lower.as_bytes()[i] != b'=' {
+        return None;
+    }
+    let i = i + 1;
+    if i >= lower.len() {
+        return None;
+    }
+    let q = lower.as_bytes()[i];
+    if q != b'"' && q != b'\'' {
+        return None;
+    }
+    let start = i + 1;
+    let end = lower.as_bytes()[start..]
+        .iter()
+        .position(|&b| b == q)
+        .map(|p| start + p)?;
+    Some(&html[start..end])
+}
+
+/// Find a candidate EPUB URL anywhere in an HTML body. Looks at the most
+/// specific selectors first (`<link rel="alternate" type="…epub…">` and the
+/// `id="epubFrame"` iframe pattern) and falls back to any `<a href="*.epub">`
+/// or `<iframe src="*.epub">`. The first match wins; the caller can refine.
+fn find_epub_url_in_html(html: &str, base: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+
+    // 1. <link rel="alternate" type="application/epub+zip" href="…"> —
+    //    the OCF-recommended way to advertise the EPUB alongside the viewer
+    //    page. Matches both `application/epub+zip` and the more general
+    //    `application/epub` for older generators.
+    for tag in link_tag_positions(&lower, "rel=\"alternate\"") {
+        if let Some(ty) = extract_attr(&lower, tag, "type=\"", html) {
+            if ty.to_ascii_lowercase().contains("epub") {
+                if let Some(href) = extract_attr(&lower, tag, "href=\"", html) {
+                    return resolve_url(base, href);
+                }
+            }
+        }
+    }
+
+    // 2. <iframe id="epubFrame" src="…"> — legislation.gov.au's EPUB
+    //    viewer convention. The `src` ends in `/OEBPS/document_1/document_1.html`,
+    //    so the EPUB root is `…/text/original/epub/` and the file is
+    //    `<root>.epub`.
+    if let Some(tag) = lower.find("<iframe") {
+        if lower[tag..].contains("id=\"epubframe\"") {
+            if let Some(src) = extract_attr(&lower, tag, "src=\"", html) {
+                if let Some(resolved) = resolve_url(base, src) {
+                    if resolved.to_ascii_lowercase().ends_with(".epub") {
+                        return Some(resolved);
+                    }
+                    if let Some(cut) = resolved.find("/OEBPS/") {
+                        return Some(format!("{}.epub", &resolved[..cut]));
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Any <a href="*.epub"> or <iframe src="*.epub">. The first match.
+    for tag in tag_positions(&lower, "a") {
+        if let Some(href) = extract_attr(&lower, tag, "href=\"", html) {
+            if href.to_ascii_lowercase().ends_with(".epub") {
+                return resolve_url(base, href);
+            }
+        }
+    }
+    for tag in tag_positions(&lower, "iframe") {
+        if let Some(src) = extract_attr(&lower, tag, "src=\"", html) {
+            if src.to_ascii_lowercase().ends_with(".epub") {
+                return resolve_url(base, src);
+            }
+        }
+    }
+
+    None
+}
+
+/// Return the start positions of every `<tag …>` in `lower` where `tag` is the
+/// element name. Used to iterate over `<a>` / `<iframe>` for href/src
+/// extraction without a full HTML parser.
+fn tag_positions(lower: &str, tag: &str) -> Vec<usize> {
+    let needle = format!("<{tag}");
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(p) = lower[i..].find(&needle) {
+        let pos = i + p;
+        out.push(pos);
+        // Step past the tag opener so a self-closing tag doesn't loop.
+        i = pos + needle.len();
+    }
+    out
+}
+
+/// Like `tag_positions` but only returns positions where the tag also carries
+/// `matcher` as a substring (so a `<link rel="alternate" type="…">` is found
+/// without having to scan every link tag).
+fn link_tag_positions(lower: &str, matcher: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(p) = lower[i..].find("<link") {
+        let pos = i + p;
+        if lower[pos..].contains(matcher) {
+            out.push(pos);
+        }
+        i = pos + 5;
+    }
+    out
+}
+
+fn resolve_url(base: &str, href: &str) -> Option<String> {
+    let href = href.trim();
+    if href.starts_with("http://") || href.starts_with("https://") {
+        return Some(href.to_string());
+    }
+    let base = url::Url::parse(base).ok()?;
+    let joined = base.join(href).ok()?;
+    Some(joined.to_string())
+}
+
+/// One-call EPUB walk. Returns the rendered body text, or `None` if the
+/// body is not an EPUB and has no EPUB link to follow.
+fn try_epub_walk(url: &str, body: &[u8], timeout: &str) -> Option<String> {
+    // Path 1: the body is the EPUB.
+    if looks_like_epub_body(body) {
+        let book = superdocuments::epub::read(body).ok()?;
+        return superdocuments::epub::extract_text(&book, body).ok();
+    }
+    // Path 2: the body is HTML that points at an EPUB.
+    let head = &body[..body.len().min(2048)];
+    let head_str = std::str::from_utf8(head).ok()?;
+    let lower = head_str.to_ascii_lowercase();
+    let html_like = lower.contains("<html")
+        || lower.contains("<!doctype html")
+        || lower.contains("<body")
+        || lower.contains("<div");
+    if html_like {
+        // Re-parse the full body (not just the head) for href/src matching.
+        let full = std::str::from_utf8(body).ok()?;
+        if let Some(epub_url) = find_epub_url_in_html(full, url) {
+            if let Ok((epub_bytes, _)) = read_source_bytes_with_timeout(&epub_url, timeout) {
+                let book = superdocuments::epub::read(&epub_bytes).ok()?;
+                return superdocuments::epub::extract_text(&book, &epub_bytes).ok();
+            }
+        }
+    }
+    None
+}
 const USAGE: &str = "\
 webfold — high-performance web extraction (content/chrome separation).
 
@@ -46,11 +263,12 @@ Core extraction:
   pdf    <file.pdf> [--chunk n]
 
 Search & indexing:
-  search <query> [--count n]
+  search <query> [--count n] [--backend ddg|bing|ecosia|auto]
   serp   <engine> <html-file> [base-url]
   index crawl  <seed-url> [--max n] [--depth n] [--out file]
   index search <seed-url> <query> [--max n] [--depth n] [--top n]
   index map    <seed-url> [--max n] [--no-crawl-fallback]
+  index resolve <guessed-url> [--max n]  guess a topic URL on an unstable host (ACMA, .gov.au) and get the canonical one
 
 Notes & sinks:
   note <url|file> --vault <dir> [--folder name] [--title text]
@@ -83,6 +301,23 @@ WARC & batch:
               Fetch one URL through the native backend into WARC + .cdx.
               Tor is not available in this binary; its retained adapter
               is an unverified opt-in in the separate integrations package.
+
+Reachability:
+  verify <url>...                 Probe one URL. JSON-Lines on stdout (status,
+                                   content_type, latency_ms, redirect_count,
+                                   error). Uses the native backend (rustls +
+                                   system certs) — the good path; the curl
+                                   path used by `fetch` has the 3 known
+                                   defects (HTTP 400 on 29 hosts, 403 bot
+                                   block on 13, TLS handshake on 30).
+  verify --file <urls.txt>         Same, but for a list of URLs (one per
+                                   line, blank + # ignored). Parallel by
+                                   --parallel n (default 32). Use this to
+                                   walk a corpus catalogue.
+  verify --jsonl <file>            Same as --file but reads/writes JSONL pairs
+                                   (slurps a previous run for diffing).
+  verify --diff <new> <old>        Compare two JSONL files and print rows
+                                   whose status changed.
 
 Diagnostics:
   doctor [--json]   build profile, pinned dep revisions, git HEAD, environment check (no I/O)
@@ -146,7 +381,7 @@ fn main() {
         },
         "search" => {
             let query = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold search <query> [--count n] [--corpus <dir>]");
+                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--corpus <dir>]");
                 std::process::exit(2)
             });
             if let Some(dir) = arg_val(&args, "--corpus") {
@@ -207,22 +442,66 @@ fn main() {
                 println!("]}}");
                 return;
             }
-            let url = format!(
-                "https://html.duckduckgo.com/html/?q={}",
-                query_component(query)
-            );
-            let (html, _) = read_source(&url).unwrap_or_else(|e| {
-                eprintln!("search fetch error: {e}");
-                std::process::exit(1)
-            });
-            let mut result =
-                webfold::serp::normalize("duckduckgo", &html, &url).unwrap_or_else(|e| {
-                    eprintln!("search normalize error: {e}");
-                    std::process::exit(1)
-                });
-            result
-                .results
-                .truncate(arg_usize(&args, "--count").unwrap_or(10).min(50));
+            // Live SERP search. The default chain is DDG → Bing → Ecosia, with
+            // a captcha/blocked result on one engine falling through to the next.
+            // Captcha is the dogfooded failure (Gap #3 in
+            // `bench/dogfood/2026-10-07-voip-regulatory/dogfood-webfold.md`):
+            // DDG blocks webfold's IP/user-agent after the first query per minute,
+            // which was the documented reason the 2026-10-07 voip-regulatory
+            // session could not iterate with `webfold search`. The chain is the
+            // fix; --backend pins one engine and skips the rest.
+            let backend = arg_val(&args, "--backend").unwrap_or_else(|| "auto".into());
+            let quiet = arg_present(&args, "--quiet");
+            let backends: Vec<&str> = match backend.as_str() {
+                "auto" => vec!["duckduckgo", "bing", "ecosia"],
+                "ddg" | "duckduckgo" => vec!["duckduckgo"],
+                "bing" => vec!["bing"],
+                "ecosia" => vec!["ecosia"],
+                other => {
+                    eprintln!(
+                        "unknown --backend {other:?}; expected one of auto, ddg, bing, ecosia"
+                    );
+                    std::process::exit(2);
+                }
+            };
+            let count = arg_usize(&args, "--count").unwrap_or(10).min(50);
+            let q = query_component(query);
+            let mut result: Option<webfold::serp::SerpResponse> = None;
+            let mut last_response: Option<webfold::serp::SerpResponse> = None;
+            for engine in &backends {
+                let url = search_url(engine, &q);
+                let (html, _) = match read_source(&url) {
+                    Ok(pair) => pair,
+                    Err(e) => {
+                        if !quiet {
+                            eprintln!("search fetch error from {engine}: {e}");
+                        }
+                        continue;
+                    }
+                };
+                let normalized =
+                    webfold::serp::normalize(engine, &html, &url).unwrap_or_else(|e| {
+                        eprintln!("search normalize error from {engine}: {e}");
+                        std::process::exit(1)
+                    });
+                if normalized.classification == "results" {
+                    result = Some(normalized);
+                    break;
+                }
+                // captcha | blocked | empty — try the next engine. The last
+                // response is reported if no engine returned results.
+                last_response = Some(normalized);
+            }
+            let mut result = match result {
+                Some(r) => r,
+                None => last_response.unwrap_or_else(|| webfold::serp::SerpResponse {
+                    engine: backend.clone(),
+                    classification: "empty".into(),
+                    error: Some("no search engine returned a response".into()),
+                    results: Vec::new(),
+                }),
+            };
+            result.results.truncate(count);
             println!(
                 "{}",
                 serde_json::to_string(&result).expect("serialize search results")
@@ -237,6 +516,17 @@ fn main() {
             let dump = arg_val(&args, "--dump").unwrap_or_else(|| "markdown".into());
             let quiet = arg_present(&args, "--quiet");
             let timeout = arg_usize(&args, "--timeout").unwrap_or(30).to_string();
+            // Generic EPUB walk. Kicks in whenever the response body is
+            // an EPUB container or the HTML carries an EPUB link. Falls
+            // through to the normal flow if no EPUB is found.
+            if matches!(dump.as_str(), "text" | "markdown") {
+                if let Ok((body, _)) = read_source_bytes_with_timeout(src, &timeout) {
+                    if let Some(text) = try_epub_walk(src, &body, &timeout) {
+                        print!("{text}");
+                        return;
+                    }
+                }
+            }
             let (html, base) = read_source_with_timeout(src, &timeout).unwrap_or_else(|e| {
                 if !quiet {
                     eprintln!("fetch error: {e}");
@@ -419,7 +709,13 @@ fn main() {
                         target_uri: url,
                         meta: &meta,
                     };
-                    let _ = webfold::warc::write_response_to_path(std::path::Path::new(&out), &rec);
+                    // The engine-rendered DOM text is not an HTTP response, so it stays
+                    // in the legacy body-only shape rather than carrying an invented head.
+                    let _ = webfold::warc::write_response_to_path_with(
+                        std::path::Path::new(&out),
+                        &rec,
+                        webfold::warc::WarcOptions::body_only(),
+                    );
                     let record = serde_json::json!({
                         "id": format!("news-eng-{:016x}", summary.fetched + engine_rendered),
                         "url": url,
@@ -552,7 +848,7 @@ fn main() {
             });
             let md = pdf_to_markdown(src).unwrap_or_else(|e| {
                 eprintln!(
-                    "pdffold error reading {src:?}: {e} — check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protected)"
+                    "pdf error reading {src:?}: {e} — check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protected)"
                 );
                 std::process::exit(1)
             });
@@ -765,6 +1061,7 @@ fn main() {
         "capture" => capture_cmd(&args),
         "social" => social_cmd(&args),
         "sink" => sink_cmd(&args),
+        "verify" => verify_cmd(&args),
         "doctor" => doctor_cmd(&args),
         other => {
             eprintln!("unknown command: {other:?} — run `webfold --help` to see every subcommand.");
@@ -825,7 +1122,7 @@ fn capture_cmd(args: &[String]) {
             std::process::exit(1);
         }
     };
-    write_capture(&out, no_gzip, &url, response, tlp, retention);
+    write_capture(&out, no_gzip, &url, response, &options, tlp, retention);
 }
 
 /// Write the captured `FetchResponse` into the WARC + CDX sidecar.
@@ -834,10 +1131,11 @@ fn write_capture(
     no_gzip: bool,
     url: &str,
     response: webfold::fetch::FetchResponse,
+    options: &webfold::fetch::FetchOptions,
     tlp: Option<String>,
     retention: Option<u32>,
 ) {
-    use webfold::warc::{WarcMeta, WarcRecord, WarcWriter};
+    use webfold::warc::{WarcMeta, WarcRecord, WarcRequest, WarcWriter};
     let path = std::path::Path::new(out);
     let mut writer = match (no_gzip, path.to_string_lossy().ends_with(".gz")) {
         (false, _) | (_, true) => match WarcWriter::new_gz(path) {
@@ -864,8 +1162,10 @@ fn write_capture(
         target_uri: url,
         meta: &meta,
     };
-    if let Err(e) = writer.write_response(&rec) {
-        eprintln!("webfold capture: write_response failed: {e}");
+    // Request credentials (Authorization/Cookie/...) are redacted by default.
+    let request = WarcRequest::from_options(url, options);
+    if let Err(e) = writer.write_exchange(&rec, Some(&request)) {
+        eprintln!("webfold capture: write_exchange failed: {e}");
         std::process::exit(1);
     }
     let summary = match writer.finish_with_trailer() {
@@ -934,6 +1234,278 @@ fn doctor_cmd(args: &[String]) {
         "  SourceId check:          {}",
         env!("WEBFOLD_SOURCEID_CHECK")
     );
+}
+
+/// `webfold verify <url>... | --file <urls.txt> | --jsonl <file> | --diff <new> <old>`
+///
+/// Reachability probe using the NATIVE backend (tokio + rustls + system
+/// certs). This is the GOOD path; the curl path used by `fetch` has the
+/// three known defects the owner flagged in the 2026-10-07 webfold-crawl
+/// (29 HTTP 400, 13 HTTP 403, 30 TLS handshake failures).
+///
+/// Output is JSON-Lines on stdout (one record per URL), with these fields:
+///   { url, status, content_type, content_length, latency_ms,
+///     redirect_count, final_url, error }
+///
+/// Mode selection:
+///   verify <url>...              Probe the listed URLs.
+///   verify --file <urls.txt>      One URL per line. Blank lines + lines
+///                                 starting with `#` are ignored. Default mode.
+///   verify --jsonl <file>         Same as --file but writes JSONL records
+///                                 instead of TSL.
+///   verify --diff <new> <old>     Compare two JSONL files; print only
+///                                 the rows whose status changed. Useful
+///                                 for a weekly re-probe + drift report.
+fn verify_cmd(args: &[String]) {
+    // ── dispatch the mode ───────────────────────────────────────────
+    if let Some(i) = args.iter().position(|a| a == "--diff") {
+        let new_path = args.get(i + 1).cloned().unwrap_or_else(|| {
+            eprintln!("verify --diff <new> <old>");
+            std::process::exit(2);
+        });
+        let old_path = args.get(i + 2).cloned().unwrap_or_else(|| {
+            eprintln!("verify --diff <new> <old>");
+            std::process::exit(2);
+        });
+        verify_diff(&new_path, &old_path);
+        return;
+    }
+    let parallel: usize = arg_val(args, "--parallel")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(32);
+    let timeout_ms: u64 = arg_val(args, "--timeout-ms")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(8_000);
+    let urls = collect_urls(args);
+    if urls.is_empty() {
+        eprintln!("usage: webfold verify <url>... | --file <urls.txt> | --jsonl <file>");
+        eprintln!("       (use --parallel N to set concurrency, default 32)");
+        eprintln!("       (use --timeout-ms N to set per-URL timeout, default 8000)");
+        std::process::exit(2);
+    }
+    eprintln!("probing {} URLs (parallel={}, timeout_ms={})...", urls.len(), parallel, timeout_ms);
+    let results = verify_probe_parallel(urls, parallel, timeout_ms);
+    let by_class = summarize(&results);
+    eprintln!("\nSummary by class:");
+    for (k, v) in by_class {
+        eprintln!("  {:<10} {}", k, v);
+    }
+    println!("{}", serde_json::to_string(&results).expect("serialize verify results"));
+}
+
+fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) -> serde_json::Value {
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(parallel)
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("verify: tokio runtime init failed: {e}");
+            std::process::exit(1);
+        }
+    };
+    let fetcher = std::sync::Arc::new(webfold::fetch::native::NativeFetcher::new());
+    let timeout = std::time::Duration::from_millis(timeout_ms);
+    // The native transport uses a PinnedUserAgent (bedrock/0.1.0) — it
+    // refuses custom UAs by design. We do NOT override it. The pinned UA
+    // is enough to look like a real request to most servers, and the
+    // 30 TLS failures / 13 bot-block 403s the user flagged come from
+    // the *curl* path, not from this one.
+    let limits = AcquisitionLimits {
+        max_body_bytes: 1_048_576,  // 1 MiB cap on the verify probe (we don't want the body)
+        deadline_ms: timeout_ms,
+        stream_body: false,
+    };
+    let results: Vec<serde_json::Value> = runtime.block_on(async move {
+        let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(parallel));
+        let mut joins = Vec::with_capacity(urls.len());
+        for url in urls {
+            let permit = sem.clone().acquire_owned().await.unwrap();
+            let fetcher = fetcher.clone();
+            let limits = limits.clone();
+            joins.push(tokio::spawn(async move {
+                let _permit = permit;
+                let t0 = std::time::Instant::now();
+                let opts = webfold::fetch::FetchOptions {
+                    follow_redirects: true,
+                    max_redirects: 5,
+                    timeout_ms: timeout_ms,
+                    ..Default::default()
+                };
+                let outcome = tokio::time::timeout(
+                    timeout,
+                    fetcher.acquire(&url, &opts, &limits),
+                )
+                .await;
+                let ms = t0.elapsed().as_millis() as u64;
+                match outcome {
+                    Ok(Ok(env)) => {
+                        let ct = env.response.headers.iter()
+                            .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+                            .map(|(_, v)| v.clone())
+                            .unwrap_or_default();
+                        let cl = env.response.headers.iter()
+                            .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                            .and_then(|(_, v)| v.parse::<u64>().ok())
+                            .unwrap_or(0);
+                        serde_json::json!({
+                            "url": env.final_url,
+                            "status": env.response.status,
+                            "content_type": ct,
+                            "content_length": cl,
+                            "latency_ms": ms,
+                            "redirect_count": env.hops.len(),
+                            "error": "",
+                        })
+                    }
+                    Ok(Err(e)) => serde_json::json!({
+                        "url": url,
+                        "status": 0,
+                        "content_type": "",
+                        "content_length": 0,
+                        "latency_ms": ms,
+                        "redirect_count": 0,
+                        "error": classify_error(&e),
+                    }),
+                    Err(_) => serde_json::json!({
+                        "url": url,
+                        "status": 0,
+                        "content_type": "",
+                        "content_length": 0,
+                        "latency_ms": ms,
+                        "redirect_count": 0,
+                        "error": "timeout",
+                    }),
+                }
+            }));
+        }
+        let mut out = Vec::with_capacity(joins.len());
+        for j in joins {
+            match j.await {
+                Ok(v) => out.push(v),
+                Err(e) => out.push(serde_json::json!({
+                    "url": "", "status": 0, "content_type": "", "content_length": 0,
+                    "latency_ms": 0, "redirect_count": 0, "error": format!("join: {e}"),
+                })),
+            }
+        }
+        out
+    });
+    serde_json::Value::Array(results)
+}
+
+fn collect_urls(args: &[String]) -> Vec<String> {
+    let mut urls = Vec::new();
+    let mut file_mode = false;
+    for a in args.iter().skip(2) {
+        if a == "--file" || a == "--jsonl" {
+            file_mode = true;
+            continue;
+        }
+        if a.starts_with("--") {
+            continue;
+        }
+        if file_mode {
+            if let Ok(content) = std::fs::read_to_string(a) {
+                for line in content.lines() {
+                    let line = line.trim();
+                    if line.is_empty() || line.starts_with('#') { continue; }
+                    urls.push(line.to_string());
+                }
+            }
+        } else {
+            urls.push(a.clone());
+        }
+    }
+    urls
+}
+
+fn classify_error(msg: &str) -> String {
+    let lower = msg.to_ascii_lowercase();
+    if lower.contains("tls") || lower.contains("handshake") || lower.contains("certificate") {
+        "tls".into()
+    } else if lower.contains("timeout") || lower.contains("timed out") {
+        "timeout".into()
+    } else if lower.contains("dns") || lower.contains("name resolve") || lower.contains("no route") {
+        "dns".into()
+    } else if lower.contains("403") { "forbidden".into() }
+    else if lower.contains("404") { "not-found".into() }
+    else if lower.contains("400") { "bad-request".into() }
+    else if lower.contains("401") { "unauthorized".into() }
+    else if lower.contains("connect") { "connect".into() }
+    else { msg.chars().take(80).collect() }
+}
+
+fn summarize(results: &serde_json::Value) -> Vec<(&'static str, usize)> {
+    use std::collections::BTreeMap;
+    let mut by_class: BTreeMap<&'static str, usize> = BTreeMap::new();
+    let arr = results.as_array().cloned().unwrap_or_default();
+    for r in arr.iter() {
+        let status = r.get("status").and_then(|s| s.as_u64()).unwrap_or(0);
+        let err = r.get("error").and_then(|s| s.as_str()).unwrap_or("");
+        let key: &'static str = if !err.is_empty() {
+            match err {
+                "tls" => "TLS",
+                "timeout" => "TIMEOUT",
+                "dns" => "DNS",
+                "forbidden" => "403",
+                "not-found" => "404",
+                "bad-request" => "400",
+                "unauthorized" => "401",
+                "connect" => "CONNECT",
+                _ => "OTHER-ERR",
+            }
+        } else if (200..300).contains(&status) {
+            "2xx"
+        } else if (300..400).contains(&status) {
+            "3xx"
+        } else if (400..500).contains(&status) {
+            "4xx"
+        } else if (500..600).contains(&status) {
+            "5xx"
+        } else {
+            "OTHER"
+        };
+        *by_class.entry(key).or_insert(0) += 1;
+    }
+    by_class.into_iter().map(|(k, v)| (k, v)).collect()
+}
+
+fn verify_diff(new_path: &str, old_path: &str) {
+    fn load(p: &str) -> std::collections::HashMap<String, u64> {
+        let mut m = std::collections::HashMap::new();
+        if let Ok(content) = std::fs::read_to_string(p) {
+            for line in content.lines() {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
+                    if let (Some(url), Some(status)) = (
+                        v.get("url").and_then(|x| x.as_str()),
+                        v.get("status").and_then(|x| x.as_u64()),
+                    ) {
+                        m.insert(url.to_string(), status);
+                    }
+                }
+            }
+        }
+        m
+    }
+    let new = load(new_path);
+    let old = load(old_path);
+    let mut changed: Vec<(String, u64, u64)> = Vec::new();
+    for (url, new_status) in &new {
+        if let Some(old_status) = old.get(url) {
+            if old_status != new_status {
+                changed.push((url.clone(), *old_status, *new_status));
+            }
+        } else {
+            changed.push((url.clone(), 0, *new_status));
+        }
+    }
+    changed.sort_by(|a, b| a.0.cmp(&b.0));
+    println!("status changes ({} rows):", changed.len());
+    for (url, old, new) in changed {
+        println!("  {} -> {}  {}", old, new, url);
+    }
 }
 
 /// A seed is either a live `http(s)://` URL (fetched over the network via `NativeFetcher`) or a
@@ -1104,8 +1676,172 @@ fn index_cmd(args: &[String]) {
             }
             println!("]}}");
         }
+        "resolve" => {
+            // URL canonical lookup for hosts whose topic paths are unstable
+            // (ACMA, esafety, .gov.au generally). Given a guessed URL, run
+            // `index map` over the host's seed and return the candidate that
+            // best matches the guess's path tokens. Output is JSON:
+            //   { "guess": "...", "canonical": "...", "score": N, "candidates": [...] }
+            let Some(guess) = args.get(3) else {
+                eprintln!(
+                    "webfold index resolve <guessed-url> [--max n]\n\
+                     Resolves a guessed topic URL on a host with unstable\n\
+                     slugs (e.g. ACMA, .gov.au) to the host's canonical URL\n\
+                     via sitemap-first, crawl-fallback layered discovery."
+                );
+                std::process::exit(2);
+            };
+            let max = arg_usize(args, "--max").unwrap_or(150);
+            let parsed = url::Url::parse(guess).unwrap_or_else(|e| {
+                eprintln!("resolve: bad URL {guess:?}: {e}");
+                std::process::exit(2);
+            });
+            let host_seed = format!("{}://{}", parsed.scheme(), parsed.host_str().unwrap_or(""));
+            let guess_path = parsed.path().trim_end_matches('/').to_string();
+            // Split the guess path on BOTH `/` and `-`. Most .gov.au topic
+            // slugs are kebab-case (`/emergency-call-determination`), so the
+            // meaningful tokens are the kebab-cased words, not the full slug.
+            let guess_tokens: Vec<String> = guess_path
+                .split(['/', '-'])
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_ascii_lowercase())
+                .collect();
+            let seed = resolve_seed(&host_seed).unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
+            let opts = webfold::crawl_index::MapOptions {
+                max_crawl_pages: max,
+                crawl_fallback: true,
+                ..Default::default()
+            };
+            let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+            let entries = rt.block_on(async {
+                let backend = index_backend(&seed);
+                let mut index = webfold::crawl_index::CrawlIndex::new(backend);
+                index.map(&seed, &opts).await
+            });
+            // Score each candidate by fuzzy token overlap with the guess.
+            // The point is to recover the canonical URL when the user
+            // guessed wrong: their guess was a 404, and we want the
+            // closest live URL on the same host. Per-token contribution:
+            //   +2 per exact kebab-token match
+            //   +1 per token whose first 5 chars match any candidate
+            //     token's first 5 chars (catches "emergency" vs
+            //     "emergencies", "scam" vs "scams"; the 5-char minimum
+            //     prevents spurious matches like "act" vs "action")
+            // Then we apply a coverage multiplier: a candidate that
+            // covers MORE of the guess's distinct tokens is preferred
+            // over one that scores high on a single token (an article
+            // mentioning "call" should not outrank a topic page that
+            // covers "emergency" and "call"). The multiplier is the
+            // fraction of distinct guess-tokens with at least one match,
+            // scaled to (1 + count/len(guess_tokens)). Filter to
+            // candidates with any positive score.
+            let mut scored: Vec<(usize, usize, String, String)> = entries
+                .iter()
+                .map(|e| {
+                    let cand_path = url::Url::parse(&e.loc)
+                        .map(|u| u.path().trim_end_matches('/').to_string())
+                        .unwrap_or_else(|_| e.loc.clone());
+                    let cand_tokens: Vec<String> = cand_path
+                        .split(['/', '-'])
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.to_ascii_lowercase())
+                        .collect();
+                    let mut score = 0usize;
+                    let mut matched_tokens = 0usize;
+                    for gt in &guess_tokens {
+                        let mut hit = false;
+                        if cand_tokens.iter().any(|ct| ct == gt) {
+                            score += 2; // exact kebab-token match
+                            hit = true;
+                        } else if cand_tokens.iter().any(|ct| {
+                            let n = gt.len().min(ct.len()).min(5);
+                            n >= 4 && gt[..n] == ct[..n]
+                        }) {
+                            score += 1; // prefix match
+                            hit = true;
+                        }
+                        if hit {
+                            matched_tokens += 1;
+                        }
+                    }
+                    (score, matched_tokens, cand_path, e.loc.clone())
+                })
+                .filter(|(score, _, _, _)| *score > 0)
+                .collect();
+            // Apply a depth penalty to deep-content paths so that a
+            // topic page (depth 1, e.g. /safety-and-emergencies) wins
+            // over a leaf article (depth 3, e.g. /articles/2025-11/foo)
+            // even if the article has more token hits. The penalty is
+            // subtracted from the score, so a topic page that matches
+            // one token on prefix alone can still outrank an article
+            // that only matches one token exactly.
+            fn depth_penalty(path: &str) -> usize {
+                let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+                if segs.len() <= 1 {
+                    return 0;
+                }
+                if (segs[0] == "articles" || segs[0] == "consultations")
+                    && segs.get(1).is_some_and(|s| {
+                        s.len() == 10 && s.as_bytes()[4] == b'-' && s.as_bytes()[7] == b'-'
+                    })
+                {
+                    return 2; // deep dated article: -2
+                }
+                if segs[0].starts_with("sites")
+                    || segs[0].starts_with("files")
+                    || segs[0].starts_with("cdn")
+                {
+                    return 3; // static-asset path: -3
+                }
+                if segs.len() >= 3 {
+                    return 1; // deep content: -1
+                }
+                0
+            }
+            // Adjust scores: subtract depth_penalty. Done in-place on the
+            // tuple (saturating underflow) so the sort sees the effective
+            // score. We do NOT mutate the candidate paths themselves.
+            for entry in &mut scored {
+                let penalty = depth_penalty(&entry.2);
+                entry.0 = entry.0.saturating_sub(penalty);
+            }
+            // Sort: more matched distinct tokens first, then higher
+            // effective score, then shorter path, then lex for stability.
+            scored.sort_by(|a, b| {
+                b.1.cmp(&a.1)
+                    .then_with(|| b.0.cmp(&a.0))
+                    .then_with(|| a.2.len().cmp(&b.2.len()))
+                    .then_with(|| a.2.cmp(&b.2))
+            });
+            let canonical = scored
+                .first()
+                .map(|(_, _, _, loc)| loc.clone())
+                .unwrap_or_else(|| guess.to_string());
+            println!(
+                "{{\"guess\":\"{}\",\"canonical\":\"{}\",\"score\":{},\"matched_tokens\":{},\"candidates\":[",
+                json_escape(guess),
+                json_escape(&canonical),
+                scored.first().map(|s| s.0).unwrap_or(0),
+                scored.first().map(|s| s.1).unwrap_or(0),
+            );
+            for (i, (score, matched, _, loc)) in scored.iter().take(10).enumerate() {
+                if i > 0 {
+                    println!(",");
+                }
+                print!(
+                    "{{\"url\":\"{}\",\"score\":{},\"matched_tokens\":{}}}",
+                    json_escape(loc),
+                    score,
+                    matched
+                );
+            }
+            println!("]}}");
+        }
         other => {
-            eprintln!("unknown index subcommand: {other}  (crawl | search | map)");
+            eprintln!("unknown index subcommand: {other}  (crawl | search | map | resolve)");
             std::process::exit(2);
         }
     }

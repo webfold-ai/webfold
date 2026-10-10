@@ -8,6 +8,16 @@ description = "Platform-agnostic web extraction. URL→clean-markdown as the B/U
 # Automatically converts to Apache-2.0 two years after publication (2028-09-15).
 license-file = "LICENSE"
 
+# Workspace: webfold is the root package, and `webfold-exad/` is a sibling crate
+# (the exa-d-class derived-state engine scaffold). `webfold-exad` is dependency-free
+# by owner decision and carries its own policy + mechanical guard in
+# `webfold-exad/AGENTS.md` and `webfold-exad/tests/guard_no_banned_deps.rs`.
+# See the Operately task `exad-spike-scaffold-webfold-exad-DcgfH3cOS6viIN8rNOOxjN`
+# and Part 3b §10.2 of the WEBFOLD-SEARCH architecture doc for the policy text.
+# webfold is its own workspace root (a parent projects/ manifest must not claim it).
+[workspace]
+members = [".", "webfold-exad"]
+
 [features]
 default = ["native", "bundled-fonts"]
 # The twelve subset Liberation Fonts faces (assets/fonts, SIL OFL 1.1, ~210 KB) compiled into the
@@ -80,13 +90,18 @@ path = "src/lib.rs"
 transcode = { version = "0.2.0",  git = "https://github.com/Ptyktos/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
 ruler = { version = "0.1.0",  git = "https://github.com/Ptyktos/ruler" }
 # Shared document conversion; `document.rs` preserves Webfold's compatibility API.
-superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "38ff1bedb05e5abc512f3aa63048ddde90b26799" }
+superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "786e8bd" }
 # One hashtrinity for the whole graph: the exact SourceId transport and superdocuments pin
 # (GitHub URL, this rev, no `.git`) so `hashtrinity::Table<K, V>` is one type everywhere. A
 # differing URL/rev makes it two crates (E0308 "multiple different versions of crate `hashtrinity`").
 hashtrinity = { version = "0.1.0",  git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", features = ["codec"] }
 zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
+# For the legislation.gov.au EPUB walk: parse the iframe `src` and
+# resolve the EPUB root against the page URL. `url` is already in the
+# lockfile as a transitive dep of `reqwest`; pinning it here so the
+# `fetch` subcommand can call `url::Url::parse` directly.
+url = "2"
 libc = { version = "0.2", optional = true }
 calamine = { version = "0.36.1",  git = "https://github.com/Ptyktos/calamine-apeiron.git", optional = true }
 encoding_rs = { version = "0.8", optional = true }
@@ -190,7 +205,3 @@ futures-util = { version = "0.3" }
 # graph resolves to one SourceId instead of trying (and failing) to fetch gitlab too.
 [patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
 ruler = { git = "https://github.com/Ptyktos/ruler" }
-
-# webfold is its own workspace root (a parent projects/ manifest must not claim it).
-[workspace]
-
