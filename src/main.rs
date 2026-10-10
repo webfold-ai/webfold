@@ -28,6 +28,8 @@ mod acquisition_cli;
 mod cli_document;
 #[path = "cli/warc.rs"]
 mod cli_warc;
+#[path = "cli/replay.rs"]
+mod cli_replay;
 #[path = "cli/pdf_objstm.rs"]
 mod pdf_objstm;
 use cli_document::{
@@ -294,6 +296,10 @@ Social:
 WARC & batch:
   warc  <file.warc|file.warc.gz> [--threads n] [--max n]
   dump  <warc-file> <out-file> [--max n]
+  replay <file.warc|file.warc.gz> [--out replay.html] [--max n] [--full-html]
+              WARC + DOM snapshot join: a single-file audit artefact
+              (index + canonical extraction + raw HTML per record).
+              No rrweb, no MP4; reads from WARC and writes a single HTML.
   batch <dir-of-html-files>
   capture <url> -o <out.warc|.warc.gz> [--backend native]
               [--tlp RED|AMBER|AMBER+STRICT|GREEN] [--retention-days N]
@@ -873,6 +879,7 @@ fn main() {
                 bench_warc(path, limit); // .gz → streaming
             }
         }
+        "replay" => cli_replay::run_replay(&args),
         "dump" => {
             let (Some(warc), Some(out)) = (args.get(2), args.get(3)) else {
                 eprintln!("usage: webfold dump <warc-file> <out-file> [--max n]");
