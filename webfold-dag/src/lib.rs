@@ -1,4 +1,4 @@
-//! `webfold-exad` — scaffold for the exa-d-class derived-state engine.
+//! `webfold-dag` — scaffold for the exa-d-class derived-state engine.
 //!
 //! This crate is empty of engine logic by owner decision. It exists so that:
 //!
@@ -10,10 +10,10 @@
 //!   architecture doc is recorded in `AGENTS.md` and mechanically enforced
 //!   inside the crate's own test suite.
 //!
-//! See [`webfold-exad::AGENTS_POLICY`] for the policy text this crate ships
+//! See [`webfold-dag::AGENTS_POLICY`] for the policy text this crate ships
 //! with, and `tests/guard_no_banned_deps.rs` for the mechanical enforcement.
 
-#![doc(html_root_url = "https://docs.rs/webfold-exad/0.0.0")]
+#![doc(html_root_url = "https://docs.rs/webfold-dag/0.0.0")]
 
 /// The standing-rule policy this crate enforces.
 ///
@@ -22,19 +22,19 @@
 /// string constant lets the mechanical-guard test assert that the text is
 /// present without pulling in a parser.
 ///
-/// The same policy lives in human-readable form in `webfold-exad/AGENTS.md`.
+/// The same policy lives in human-readable form in `webfold-dag/AGENTS.md`.
 pub const AGENTS_POLICY: &str =
     "no serde_json in our adapter code; no reqwest (use Ptyktos/transport); Rust only; no new repos";
 
 /// Trivial public item.
 ///
 /// Empty-of-engine-logic scaffold: there is one and only one public item in
-/// the crate today, so that `cargo check -p webfold-exad` and the
+/// the crate today, so that `cargo check -p webfold-dag` and the
 /// mechanical-guard test have something real to type-check, and so a future
 /// commit that adds the first adapter can extend the surface in a single
 /// reviewable diff.
 pub fn scaffold_marker() -> &'static str {
-    "webfold-exad scaffold (no engine logic; see AGENTS.md)"
+    "webfold-dag scaffold (no engine logic; see AGENTS.md)"
 }
 
 #[cfg(test)]
@@ -46,7 +46,7 @@ mod tests {
         let s = scaffold_marker();
         assert!(!s.is_empty(), "scaffold marker must be non-empty");
         assert!(
-            s.contains("webfold-exad"),
+            s.contains("webfold-dag"),
             "scaffold marker must name the crate, got: {s}"
         );
     }

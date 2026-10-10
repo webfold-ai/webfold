@@ -1,5 +1,5 @@
 #!/bin/sh
-# Negative control for the webfold-exad mechanical guard.
+# Negative control for the webfold-dag mechanical guard.
 #
 # Steps (one violation per step; the guard has TWO independent #[test]s
 # so each step exercises exactly one of them):
@@ -26,15 +26,15 @@ LOG_DIR=".box/scratch/negative-control"
 mkdir -p "$LOG_DIR"
 
 # Snapshot the originals so we can restore at the end.
-cp webfold-exad/Cargo.toml "$LOG_DIR/Cargo.toml.original"
-cp webfold-exad/src/lib.rs  "$LOG_DIR/lib.rs.original"
+cp webfold-dag/Cargo.toml "$LOG_DIR/Cargo.toml.original"
+cp webfold-dag/src/lib.rs  "$LOG_DIR/lib.rs.original"
 echo "[nc] original files snapshotted to $LOG_DIR/{Cargo.toml,lib.rs}.original"
 
 # Run the guard, capture rc. Logs to $1.
 run_guard() {
     log="$1"
     set +e
-    cargo test -p webfold-exad --test guard_no_banned_deps >"$log" 2>&1
+    cargo test -p webfold-dag --test guard_no_banned_deps >"$log" 2>&1
     rc=$?
     set -e
     echo "=========================================="
@@ -48,32 +48,32 @@ run_guard() {
 # ----------------------------------------------------------------------------
 # RED 1: add serde_json to Cargo.toml [dependencies]
 # ----------------------------------------------------------------------------
-printf '\nserde_json = "1.0"\n' >> webfold-exad/Cargo.toml
+printf '\nserde_json = "1.0"\n' >> webfold-dag/Cargo.toml
 run_guard "$LOG_DIR/red-1-cargo-toml-serde_json.log"
 # Restore for the next step.
-cp "$LOG_DIR/Cargo.toml.original" webfold-exad/Cargo.toml
+cp "$LOG_DIR/Cargo.toml.original" webfold-dag/Cargo.toml
 
 # ----------------------------------------------------------------------------
 # RED 2: keep serde_json in Cargo.toml (so the lib still compiles) and add
 # `use serde_json` to src/lib.rs. The first guard test stays red (serde_json
 # in deps); the SECOND guard test must ALSO be red (use serde_json in src).
 # ----------------------------------------------------------------------------
-printf '\nserde_json = "1.0"\n' >> webfold-exad/Cargo.toml
+printf '\nserde_json = "1.0"\n' >> webfold-dag/Cargo.toml
 # Renamed import keeps the lib compilable; the guard only cares about the
 # first segment of the use path being the banned crate name.
-printf '\n// negative-control: temporary use serde_json line\nuse serde_json as _serde_json_for_neg_control;\n' >> webfold-exad/src/lib.rs
+printf '\n// negative-control: temporary use serde_json line\nuse serde_json as _serde_json_for_neg_control;\n' >> webfold-dag/src/lib.rs
 run_guard "$LOG_DIR/red-2-src-use-serde_json.log"
 # Restore for the next step.
-cp "$LOG_DIR/Cargo.toml.original" webfold-exad/Cargo.toml
-cp "$LOG_DIR/lib.rs.original" webfold-exad/src/lib.rs
+cp "$LOG_DIR/Cargo.toml.original" webfold-dag/Cargo.toml
+cp "$LOG_DIR/lib.rs.original" webfold-dag/src/lib.rs
 
 # ----------------------------------------------------------------------------
 # RED 3: add reqwest to Cargo.toml [dependencies]
 # ----------------------------------------------------------------------------
-printf '\nreqwest = { version = "0.12", default-features = false }\n' >> webfold-exad/Cargo.toml
+printf '\nreqwest = { version = "0.12", default-features = false }\n' >> webfold-dag/Cargo.toml
 run_guard "$LOG_DIR/red-3-cargo-toml-reqwest.log"
 # Restore for the next step.
-cp "$LOG_DIR/Cargo.toml.original" webfold-exad/Cargo.toml
+cp "$LOG_DIR/Cargo.toml.original" webfold-dag/Cargo.toml
 
 # ----------------------------------------------------------------------------
 # GREEN: everything restored
@@ -81,8 +81,8 @@ cp "$LOG_DIR/Cargo.toml.original" webfold-exad/Cargo.toml
 run_guard "$LOG_DIR/green-restored.log"
 
 # Final safety: confirm on-disk matches original.
-if diff -q webfold-exad/Cargo.toml "$LOG_DIR/Cargo.toml.original" >/dev/null && \
-   diff -q webfold-exad/src/lib.rs  "$LOG_DIR/lib.rs.original"  >/dev/null; then
+if diff -q webfold-dag/Cargo.toml "$LOG_DIR/Cargo.toml.original" >/dev/null && \
+   diff -q webfold-dag/src/lib.rs  "$LOG_DIR/lib.rs.original"  >/dev/null; then
     echo "[nc] on-disk files match originals"
 else
     echo "[nc] WARNING: on-disk files diverged from originals"

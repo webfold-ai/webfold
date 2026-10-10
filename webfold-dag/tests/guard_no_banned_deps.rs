@@ -1,6 +1,6 @@
-//! Mechanical guard for the webfold-exad standing-rule policy.
+//! Mechanical guard for the webfold-dag standing-rule policy.
 //!
-//! The owner policy recorded in `webfold-exad/AGENTS.md` §2 bans two crates
+//! The owner policy recorded in `webfold-dag/AGENTS.md` §2 bans two crates
 //! from this crate's adapter code:
 //!
 //! * `serde_json` — hashtrinity replaces it in the Ptyktos substrate
@@ -19,7 +19,7 @@
 //!    `use reqwest` declaration.
 //!
 //! All checks run as plain `#[test]`s, so the gate is
-//! `cargo test -p webfold-exad`. The negative control in
+//! `cargo test -p webfold-dag`. The negative control in
 //! `AGENTS.md` §3.4 walks through red→green for each layer in turn.
 //! Layer 1 was bypassable (renamed and table-form dependencies passed) until
 //! the coordinator's probe on 2026-10-07 found it; layer 2 closes that class.
@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 const BANNED_CRATES: &[&str] = &["serde_json", "reqwest"];
 
 /// `CARGO_MANIFEST_DIR` is set by Cargo at compile time to the directory of
-/// the crate's `Cargo.toml`. This test is part of the `webfold-exad` crate,
+/// the crate's `Cargo.toml`. This test is part of the `webfold-dag` crate,
 /// so it points at the directory the guard is meant to police.
 fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -225,7 +225,7 @@ fn cargo_toml_does_not_depend_on_banned_crates() {
 
     assert!(
         violations.is_empty(),
-        "webfold-exad/AGENTS.md §2 bans {banned:?} from this crate's \
+        "webfold-dag/AGENTS.md §2 bans {banned:?} from this crate's \
          Cargo.toml dependencies; found violation(s) {violations:?} in {} \
          (declared deps: {names:?})",
         path.display(),
@@ -245,7 +245,7 @@ fn resolved_dependency_graph_excludes_banned_crates() {
         .args([
             "tree",
             "-p",
-            "webfold-exad",
+            "webfold-dag",
             "-e",
             "normal,build,dev",
             "--prefix",
@@ -271,7 +271,7 @@ fn resolved_dependency_graph_excludes_banned_crates() {
         .collect();
     assert!(
         hits.is_empty(),
-        "webfold-exad/AGENTS.md §2 bans {BANNED_CRATES:?}; the resolved dependency \
+        "webfold-dag/AGENTS.md §2 bans {BANNED_CRATES:?}; the resolved dependency \
          graph contains {hits:?}"
     );
 }
@@ -303,7 +303,7 @@ fn src_does_not_use_banned_crates() {
 
     assert!(
         all_violations.is_empty(),
-        "webfold-exad/AGENTS.md §2 bans `use serde_json` and `use reqwest` \
+        "webfold-dag/AGENTS.md §2 bans `use serde_json` and `use reqwest` \
          from this crate's src/; found violation(s) {all_violations:?} \
          (scanned {} file(s) under {})",
         files.len(),
