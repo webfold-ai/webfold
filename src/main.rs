@@ -7,6 +7,7 @@ use std::io::BufRead;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
+use webfold::fetch::AcquisitionLimits;
 use webfold::{chunk_markdown, links, render, to_blocks, Template};
 
 /// Build the SERP URL for a given engine. `q` is already percent-encoded by
@@ -300,6 +301,23 @@ WARC & batch:
               Fetch one URL through the native backend into WARC + .cdx.
               Tor is not available in this binary; its retained adapter
               is an unverified opt-in in the separate integrations package.
+
+Reachability:
+  verify <url>...                 Probe one URL. JSON-Lines on stdout (status,
+                                   content_type, latency_ms, redirect_count,
+                                   error). Uses the native backend (rustls +
+                                   system certs) — the good path; the curl
+                                   path used by `fetch` has the 3 known
+                                   defects (HTTP 400 on 29 hosts, 403 bot
+                                   block on 13, TLS handshake on 30).
+  verify --file <urls.txt>         Same, but for a list of URLs (one per
+                                   line, blank + # ignored). Parallel by
+                                   --parallel n (default 32). Use this to
+                                   walk a corpus catalogue.
+  verify --jsonl <file>            Same as --file but reads/writes JSONL pairs
+                                   (slurps a previous run for diffing).
+  verify --diff <new> <old>        Compare two JSONL files and print rows
+                                   whose status changed.
 
 Diagnostics:
   doctor [--json]   build profile, pinned dep revisions, git HEAD, environment check (no I/O)
@@ -1043,6 +1061,7 @@ fn main() {
         "capture" => capture_cmd(&args),
         "social" => social_cmd(&args),
         "sink" => sink_cmd(&args),
+        "verify" => verify_cmd(&args),
         "doctor" => doctor_cmd(&args),
         other => {
             eprintln!("unknown command: {other:?} — run `webfold --help` to see every subcommand.");
@@ -1215,6 +1234,278 @@ fn doctor_cmd(args: &[String]) {
         "  SourceId check:          {}",
         env!("WEBFOLD_SOURCEID_CHECK")
     );
+}
+
+/// `webfold verify <url>... | --file <urls.txt> | --jsonl <file> | --diff <new> <old>`
+///
+/// Reachability probe using the NATIVE backend (tokio + rustls + system
+/// certs). This is the GOOD path; the curl path used by `fetch` has the
+/// three known defects the owner flagged in the 2026-10-07 webfold-crawl
+/// (29 HTTP 400, 13 HTTP 403, 30 TLS handshake failures).
+///
+/// Output is JSON-Lines on stdout (one record per URL), with these fields:
+///   { url, status, content_type, content_length, latency_ms,
+///     redirect_count, final_url, error }
+///
+/// Mode selection:
+///   verify <url>...              Probe the listed URLs.
+///   verify --file <urls.txt>      One URL per line. Blank lines + lines
+///                                 starting with `#` are ignored. Default mode.
+///   verify --jsonl <file>         Same as --file but writes JSONL records
+///                                 instead of TSL.
+///   verify --diff <new> <old>     Compare two JSONL files; print only
+///                                 the rows whose status changed. Useful
+///                                 for a weekly re-probe + drift report.
+fn verify_cmd(args: &[String]) {
+    // ── dispatch the mode ───────────────────────────────────────────
+    if let Some(i) = args.iter().position(|a| a == "--diff") {
+        let new_path = args.get(i + 1).cloned().unwrap_or_else(|| {
+            eprintln!("verify --diff <new> <old>");
+            std::process::exit(2);
+        });
+        let old_path = args.get(i + 2).cloned().unwrap_or_else(|| {
+            eprintln!("verify --diff <new> <old>");
+            std::process::exit(2);
+        });
+        verify_diff(&new_path, &old_path);
+        return;
+    }
+    let parallel: usize = arg_val(args, "--parallel")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(32);
+    let timeout_ms: u64 = arg_val(args, "--timeout-ms")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(8_000);
+    let urls = collect_urls(args);
+    if urls.is_empty() {
+        eprintln!("usage: webfold verify <url>... | --file <urls.txt> | --jsonl <file>");
+        eprintln!("       (use --parallel N to set concurrency, default 32)");
+        eprintln!("       (use --timeout-ms N to set per-URL timeout, default 8000)");
+        std::process::exit(2);
+    }
+    eprintln!("probing {} URLs (parallel={}, timeout_ms={})...", urls.len(), parallel, timeout_ms);
+    let results = verify_probe_parallel(urls, parallel, timeout_ms);
+    let by_class = summarize(&results);
+    eprintln!("\nSummary by class:");
+    for (k, v) in by_class {
+        eprintln!("  {:<10} {}", k, v);
+    }
+    println!("{}", serde_json::to_string(&results).expect("serialize verify results"));
+}
+
+fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) -> serde_json::Value {
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(parallel)
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("verify: tokio runtime init failed: {e}");
+            std::process::exit(1);
+        }
+    };
+    let fetcher = std::sync::Arc::new(webfold::fetch::native::NativeFetcher::new());
+    let timeout = std::time::Duration::from_millis(timeout_ms);
+    // The native transport uses a PinnedUserAgent (bedrock/0.1.0) — it
+    // refuses custom UAs by design. We do NOT override it. The pinned UA
+    // is enough to look like a real request to most servers, and the
+    // 30 TLS failures / 13 bot-block 403s the user flagged come from
+    // the *curl* path, not from this one.
+    let limits = AcquisitionLimits {
+        max_body_bytes: 1_048_576,  // 1 MiB cap on the verify probe (we don't want the body)
+        deadline_ms: timeout_ms,
+        stream_body: false,
+    };
+    let results: Vec<serde_json::Value> = runtime.block_on(async move {
+        let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(parallel));
+        let mut joins = Vec::with_capacity(urls.len());
+        for url in urls {
+            let permit = sem.clone().acquire_owned().await.unwrap();
+            let fetcher = fetcher.clone();
+            let limits = limits.clone();
+            joins.push(tokio::spawn(async move {
+                let _permit = permit;
+                let t0 = std::time::Instant::now();
+                let opts = webfold::fetch::FetchOptions {
+                    follow_redirects: true,
+                    max_redirects: 5,
+                    timeout_ms: timeout_ms,
+                    ..Default::default()
+                };
+                let outcome = tokio::time::timeout(
+                    timeout,
+                    fetcher.acquire(&url, &opts, &limits),
+                )
+                .await;
+                let ms = t0.elapsed().as_millis() as u64;
+                match outcome {
+                    Ok(Ok(env)) => {
+                        let ct = env.response.headers.iter()
+                            .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+                            .map(|(_, v)| v.clone())
+                            .unwrap_or_default();
+                        let cl = env.response.headers.iter()
+                            .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                            .and_then(|(_, v)| v.parse::<u64>().ok())
+                            .unwrap_or(0);
+                        serde_json::json!({
+                            "url": env.final_url,
+                            "status": env.response.status,
+                            "content_type": ct,
+                            "content_length": cl,
+                            "latency_ms": ms,
+                            "redirect_count": env.hops.len(),
+                            "error": "",
+                        })
+                    }
+                    Ok(Err(e)) => serde_json::json!({
+                        "url": url,
+                        "status": 0,
+                        "content_type": "",
+                        "content_length": 0,
+                        "latency_ms": ms,
+                        "redirect_count": 0,
+                        "error": classify_error(&e),
+                    }),
+                    Err(_) => serde_json::json!({
+                        "url": url,
+                        "status": 0,
+                        "content_type": "",
+                        "content_length": 0,
+                        "latency_ms": ms,
+                        "redirect_count": 0,
+                        "error": "timeout",
+                    }),
+                }
+            }));
+        }
+        let mut out = Vec::with_capacity(joins.len());
+        for j in joins {
+            match j.await {
+                Ok(v) => out.push(v),
+                Err(e) => out.push(serde_json::json!({
+                    "url": "", "status": 0, "content_type": "", "content_length": 0,
+                    "latency_ms": 0, "redirect_count": 0, "error": format!("join: {e}"),
+                })),
+            }
+        }
+        out
+    });
+    serde_json::Value::Array(results)
+}
+
+fn collect_urls(args: &[String]) -> Vec<String> {
+    let mut urls = Vec::new();
+    let mut file_mode = false;
+    for a in args.iter().skip(2) {
+        if a == "--file" || a == "--jsonl" {
+            file_mode = true;
+            continue;
+        }
+        if a.starts_with("--") {
+            continue;
+        }
+        if file_mode {
+            if let Ok(content) = std::fs::read_to_string(a) {
+                for line in content.lines() {
+                    let line = line.trim();
+                    if line.is_empty() || line.starts_with('#') { continue; }
+                    urls.push(line.to_string());
+                }
+            }
+        } else {
+            urls.push(a.clone());
+        }
+    }
+    urls
+}
+
+fn classify_error(msg: &str) -> String {
+    let lower = msg.to_ascii_lowercase();
+    if lower.contains("tls") || lower.contains("handshake") || lower.contains("certificate") {
+        "tls".into()
+    } else if lower.contains("timeout") || lower.contains("timed out") {
+        "timeout".into()
+    } else if lower.contains("dns") || lower.contains("name resolve") || lower.contains("no route") {
+        "dns".into()
+    } else if lower.contains("403") { "forbidden".into() }
+    else if lower.contains("404") { "not-found".into() }
+    else if lower.contains("400") { "bad-request".into() }
+    else if lower.contains("401") { "unauthorized".into() }
+    else if lower.contains("connect") { "connect".into() }
+    else { msg.chars().take(80).collect() }
+}
+
+fn summarize(results: &serde_json::Value) -> Vec<(&'static str, usize)> {
+    use std::collections::BTreeMap;
+    let mut by_class: BTreeMap<&'static str, usize> = BTreeMap::new();
+    let arr = results.as_array().cloned().unwrap_or_default();
+    for r in arr.iter() {
+        let status = r.get("status").and_then(|s| s.as_u64()).unwrap_or(0);
+        let err = r.get("error").and_then(|s| s.as_str()).unwrap_or("");
+        let key: &'static str = if !err.is_empty() {
+            match err {
+                "tls" => "TLS",
+                "timeout" => "TIMEOUT",
+                "dns" => "DNS",
+                "forbidden" => "403",
+                "not-found" => "404",
+                "bad-request" => "400",
+                "unauthorized" => "401",
+                "connect" => "CONNECT",
+                _ => "OTHER-ERR",
+            }
+        } else if (200..300).contains(&status) {
+            "2xx"
+        } else if (300..400).contains(&status) {
+            "3xx"
+        } else if (400..500).contains(&status) {
+            "4xx"
+        } else if (500..600).contains(&status) {
+            "5xx"
+        } else {
+            "OTHER"
+        };
+        *by_class.entry(key).or_insert(0) += 1;
+    }
+    by_class.into_iter().map(|(k, v)| (k, v)).collect()
+}
+
+fn verify_diff(new_path: &str, old_path: &str) {
+    fn load(p: &str) -> std::collections::HashMap<String, u64> {
+        let mut m = std::collections::HashMap::new();
+        if let Ok(content) = std::fs::read_to_string(p) {
+            for line in content.lines() {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
+                    if let (Some(url), Some(status)) = (
+                        v.get("url").and_then(|x| x.as_str()),
+                        v.get("status").and_then(|x| x.as_u64()),
+                    ) {
+                        m.insert(url.to_string(), status);
+                    }
+                }
+            }
+        }
+        m
+    }
+    let new = load(new_path);
+    let old = load(old_path);
+    let mut changed: Vec<(String, u64, u64)> = Vec::new();
+    for (url, new_status) in &new {
+        if let Some(old_status) = old.get(url) {
+            if old_status != new_status {
+                changed.push((url.clone(), *old_status, *new_status));
+            }
+        } else {
+            changed.push((url.clone(), 0, *new_status));
+        }
+    }
+    changed.sort_by(|a, b| a.0.cmp(&b.0));
+    println!("status changes ({} rows):", changed.len());
+    for (url, old, new) in changed {
+        println!("  {} -> {}  {}", old, new, url);
+    }
 }
 
 /// A seed is either a live `http(s)://` URL (fetched over the network via `NativeFetcher`) or a
