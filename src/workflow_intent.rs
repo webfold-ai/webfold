@@ -477,4 +477,375 @@ mod tests {
         assert_eq!(w1.intent_hash, compute_intent_hash(&w1.steps));
         assert_eq!(w2.intent_hash, compute_intent_hash(&w2.steps));
     }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // LoopbackExecutor — R-5. Takes a compiled `Workflow` and runs
+    // it against a real loopback server (no real browser required).
+    // Supports `Goto` (real HTTP), `Observe` (selector substring in
+    // the body), and `Assert` (regex match against the body). `Act`
+    // and `BoundedRepeat` are documented as not-supported-by-
+    // loopback — the production executor in webfold-view handles
+    // those. A `run` that touches an unsupported step fails the
+    // run with `fail_reason: "not_supported_by_loopback"`.
+    // ─────────────────────────────────────────────────────────────────────
+
+    use regex::Regex;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::Arc;
+
+    /// A workflow executor that runs against a real loopback HTTP
+    /// server. Holds the loopback base URL (set by the test); the
+    /// executor's `Goto` step redirects to that base URL regardless
+    /// of the workflow's URL, so the workflow can be compiled
+    /// against a real target and the executor can be tested
+    /// against a loopback fixture without modifying the
+    /// workflow.
+    pub struct LoopbackExecutor {
+        base_url: String,
+        current_body: String,
+        current_status: u16,
+        step_count: u32,
+        observed_at_ms: i64,
+        dimensions: RunDimensions,
+    }
+
+    impl LoopbackExecutor {
+        pub fn new(base_url: String, dimensions: RunDimensions) -> Self {
+            let observed_at_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            Self {
+                base_url,
+                current_body: String::new(),
+                current_status: 0,
+                step_count: 0,
+                observed_at_ms,
+                dimensions,
+            }
+        }
+
+        /// Run the workflow. Returns a `RunReport` ready to be
+        /// passed to `record_run`. The executor's `base_url` is
+        /// the navigation target for `Goto` steps; subsequent
+        /// steps operate on the body returned by the most recent
+        /// `Goto`.
+        pub fn run(&mut self, workflow: Workflow) -> RunReport {
+            let mut success = true;
+            let mut fail_reasons: Vec<String> = Vec::new();
+            for step in &workflow.steps {
+                self.step_count += 1;
+                match step {
+                    WorkflowStep::Goto { url: _ } => {
+                        match http_get(&self.base_url) {
+                            Ok((status, body)) => {
+                                self.current_status = status;
+                                self.current_body = body;
+                            }
+                            Err(e) => {
+                                success = false;
+                                fail_reasons
+                                    .push(format!("goto failed: {e}"));
+                            }
+                        }
+                    }
+                    WorkflowStep::Observe { selector, timeout_ms: _ } => {
+                        if !self.current_body.to_lowercase()
+                            .contains(&selector.to_lowercase())
+                        {
+                            success = false;
+                            fail_reasons.push(format!(
+                                "observe: selector {selector:?} not found in body"
+                            ));
+                        }
+                    }
+                    WorkflowStep::Assert { postcondition } => {
+                        match Regex::new(postcondition) {
+                            Ok(re) => {
+                                if !re.is_match(&self.current_body) {
+                                    success = false;
+                                    fail_reasons.push(format!(
+                                        "assert: postcondition {postcondition:?} did not match"
+                                    ));
+                                }
+                            }
+                            Err(e) => {
+                                success = false;
+                                fail_reasons.push(format!(
+                                    "assert: invalid postcondition regex: {e}"
+                                ));
+                            }
+                        }
+                    }
+                    WorkflowStep::Act { selector: _, action: _ } => {
+                        success = false;
+                        fail_reasons
+                            .push("act: not_supported_by_loopback".to_string());
+                    }
+                    WorkflowStep::BoundedRepeat { max: _, body: _ } => {
+                        success = false;
+                        fail_reasons.push(
+                            "bounded_repeat: not_supported_by_loopback".to_string(),
+                        );
+                    }
+                }
+                if !success { break; }
+            }
+            RunReport {
+                workflow,
+                dimensions: self.dimensions.clone(),
+                success,
+                fail_reasons,
+                observed_at_ms: self.observed_at_ms,
+                step_count: self.step_count,
+            }
+        }
+    }
+
+    /// Minimal HTTP/1.1 GET against `url` (assumes the URL is
+    /// `http://host:port/path`). Parses status and body from
+    /// the response. Test-only; production goes through
+    /// webfold's transport substrate.
+    fn http_get(url: &str) -> Result<(u16, String), String> {
+        // Parse `http://127.0.0.1:PORT/...` — the loopback test
+        // path always uses this shape. Anything else is
+        // unsupported by the loopback executor.
+        let rest = url
+            .strip_prefix("http://")
+            .ok_or_else(|| format!("loopback only supports http:// URLs: {url}"))?;
+        let (authority, _path) = rest.split_once('/').unwrap_or((rest, ""));
+        let (host, port) = authority
+            .rsplit_once(':')
+            .ok_or_else(|| format!("missing port in {url}"))?;
+        let port: u16 = port
+            .parse()
+            .map_err(|e| format!("invalid port: {e}"))?;
+        use std::net::TcpStream;
+        let mut stream = TcpStream::connect((host, port))
+            .map_err(|e| format!("connect: {e}"))?;
+        let request = format!(
+            "GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+        );
+        stream
+            .write_all(request.as_bytes())
+            .map_err(|e| format!("write: {e}"))?;
+        let mut response = String::new();
+        stream
+            .read_to_string(&mut response)
+            .map_err(|e| format!("read: {e}"))?;
+        let mut parts = response.splitn(2, "\r\n\r\n");
+        let head = parts.next().unwrap_or("");
+        let body = parts.next().unwrap_or("").to_string();
+        let status = head
+            .lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|s| s.parse::<u16>().ok())
+            .unwrap_or(0);
+        Ok((status, body))
+    }
+
+    fn spawn_loopback_executor_server<F: Fn(&str) -> (u16, String) + Send + 'static>(
+        responder: F,
+        max_connections: usize,
+    ) -> std::net::SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let addr = listener.local_addr().expect("read loopback addr");
+        std::thread::spawn(move || {
+            for _ in 0..max_connections {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let mut request = Vec::new();
+                    let mut chunk = [0u8; 512];
+                    loop {
+                        match stream.read(&mut chunk) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                request.extend_from_slice(&chunk[..n]);
+                                if request.windows(4).any(|w| w == b"\r\n\r\n") {
+                                    break;
+                                }
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                    let request_str = String::from_utf8_lossy(&request).into_owned();
+                    let (status, body) = responder(&request_str);
+                    let status_text = match status {
+                        200 => "OK",
+                        _ => "Status",
+                    };
+                    let response = format!(
+                        "HTTP/1.1 {status} {status_text}\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(response.as_bytes());
+                    let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
+                } else {
+                    break;
+                }
+            }
+        });
+        addr
+    }
+
+    #[test]
+    fn loopback_executor_goto_records_success() {
+        let addr = spawn_loopback_executor_server(
+            |_req| (200, "<html><body>ok</body></html>".to_string()),
+            1,
+        );
+        let url = format!("http://{addr}/");
+        // The dims() helper hardcodes a different URL; build
+        // dims for the actual loopback URL so record_run's
+        // url_hash matches the query's.
+        let mut d = RunDimensions::default();
+        d.url = url.clone();
+        let mut exec = LoopbackExecutor::new(url.clone(), d);
+        let workflow = compile(&IntentKind::Page, &url).unwrap();
+        let report = exec.run(workflow);
+        assert!(report.success, "fail_reasons: {:?}", report.fail_reasons);
+        assert_eq!(report.step_count, 1);
+
+        // The report writes back to site_evidence as a single
+        // entry. The entry's browser_config_hash is the
+        // RunDimensions default (zero), and the evidence rollup
+        // sees it.
+        let mut ev = SiteEvidence::new();
+        record_run(&mut ev, report);
+        let url_hash = crate::site_evidence::hash_bytes(&url);
+        let s = ev.query(&url_hash, &[0u8; 32]);
+        assert_eq!(s.trial_count, 1);
+        assert_eq!(s.success_count, 1);
+    }
+
+    #[test]
+    fn loopback_executor_observe_records_failure_when_selector_missing() {
+        let addr = spawn_loopback_executor_server(
+            |_req| (200, "<html><body>nothing</body></html>".to_string()),
+            1,
+        );
+        let url = format!("http://{addr}/");
+        let mut d = RunDimensions::default();
+        d.url = url.clone();
+        let mut exec = LoopbackExecutor::new(url.clone(), d);
+        let json = r#"{
+            "steps": [
+                {"op": "goto", "url": "https://a.test/"},
+                {"op": "observe", "selector": "data-testid=missing", "timeout_ms": 1000}
+            ]
+        }"#;
+        let intent = IntentKind::Workflow(WorkflowIntent {
+            workflow_hash: None,
+            workflow_definition_json: json.to_string(),
+        });
+        let workflow = compile(&intent, &url).unwrap();
+        let report = exec.run(workflow);
+        assert!(!report.success);
+        assert!(report.fail_reasons.iter().any(|r| r.contains("observe")));
+    }
+
+    #[test]
+    fn loopback_executor_assert_records_failure_when_postcondition_does_not_match() {
+        let addr = spawn_loopback_executor_server(
+            |_req| (200, "<html><body>some content</body></html>".to_string()),
+            1,
+        );
+        let url = format!("http://{addr}/");
+        let mut d = RunDimensions::default();
+        d.url = url.clone();
+        let mut exec = LoopbackExecutor::new(url.clone(), d);
+        let json = r#"{
+            "steps": [
+                {"op": "goto", "url": "https://a.test/"},
+                {"op": "assert", "postcondition": "^definitely-absent$"}
+            ]
+        }"#;
+        let intent = IntentKind::Workflow(WorkflowIntent {
+            workflow_hash: None,
+            workflow_definition_json: json.to_string(),
+        });
+        let workflow = compile(&intent, &url).unwrap();
+        let report = exec.run(workflow);
+        assert!(!report.success);
+        assert!(report.fail_reasons.iter().any(|r| r.contains("assert")));
+    }
+
+    #[test]
+    fn loopback_executor_goto_observe_assert_chain_records_success() {
+        // The loopback executor's `Observe` does a substring
+        // search (case-insensitive) — it is NOT a CSS-selector
+        // parser. The selector is the literal substring we want
+        // to find in the body. The body has `data-testid=ready`
+        // without brackets because the HTML uses `<div
+        // data-testid=ready>`.
+        let addr = spawn_loopback_executor_server(
+            |_req| (
+                200,
+                "<html><body><div data-testid=ready>metric</div></body></html>"
+                    .to_string(),
+            ),
+            1,
+        );
+        let url = format!("http://{addr}/");
+        let mut d = RunDimensions::default();
+        d.url = url.clone();
+        let mut exec = LoopbackExecutor::new(url.clone(), d);
+        let json = r#"{
+            "steps": [
+                {"op": "goto", "url": "https://a.test/"},
+                {"op": "observe", "selector": "data-testid=ready", "timeout_ms": 1000},
+                {"op": "assert", "postcondition": "metric"}
+            ]
+        }"#;
+        let intent = IntentKind::Workflow(WorkflowIntent {
+            workflow_hash: None,
+            workflow_definition_json: json.to_string(),
+        });
+        let workflow = compile(&intent, &url).unwrap();
+        let report = exec.run(workflow);
+        assert!(report.success, "fail_reasons: {:?}", report.fail_reasons);
+        assert_eq!(report.step_count, 3);
+
+        // Round-trip through site_evidence.
+        let mut ev = SiteEvidence::new();
+        record_run(&mut ev, report);
+        let url_hash = crate::site_evidence::hash_bytes(&url);
+        let s = ev.query(&url_hash, &[0u8; 32]);
+        assert_eq!(s.trial_count, 1);
+        assert_eq!(s.success_count, 1);
+    }
+
+    #[test]
+    fn loopback_executor_act_records_not_supported() {
+        // Documented limitation: `Act` is not supported by the
+        // loopback executor; the run fails with
+        // `act: not_supported_by_loopback` in `fail_reasons`.
+        // The production executor in webfold-view handles `Act`
+        // against a real browser.
+        let addr = spawn_loopback_executor_server(
+            |_req| (200, "<html><body>ok</body></html>".to_string()),
+            1,
+        );
+        let url = format!("http://{addr}/");
+        let mut d = RunDimensions::default();
+        d.url = url.clone();
+        let mut exec = LoopbackExecutor::new(url.clone(), d);
+        let json = r#"{
+            "steps": [
+                {"op": "goto", "url": "https://a.test/"},
+                {"op": "act", "selector": "data-testid=click", "action": {"kind": "click"}}
+            ]
+        }"#;
+        let intent = IntentKind::Workflow(WorkflowIntent {
+            workflow_hash: None,
+            workflow_definition_json: json.to_string(),
+        });
+        let workflow = compile(&intent, &url).unwrap();
+        let report = exec.run(workflow);
+        assert!(!report.success);
+        assert!(report.fail_reasons.iter().any(|r| r.contains("not_supported_by_loopback")));
+    }
 }
