@@ -52,6 +52,12 @@ native = [
     "dep:async-trait", "dep:chrono", "dep:parquet",
     "dep:iceberg", "dep:iceberg-catalog-rest", "dep:arrow-array", "dep:arrow-schema",
 ]
+# W-2 v2 stub: the `residential_proxy` module (src/residential_proxy.rs) — the
+# `Provider` enum (BrightData / Oxylabs / Smartproxy / None) and the `resolve()` function
+# that builds a per-provider wire-format URL from a `GeoTarget`. Off by default; the wire-format
+# is the stub, the actual IP rotation / sticky-session lifecycle is a follow-up crate that owns
+# the provider SDKs. Same gate pattern as the existing `sandbox` and `scan-raw` features above.
+residential-proxy = []
 
 [[bin]]
 name = "webfold"
