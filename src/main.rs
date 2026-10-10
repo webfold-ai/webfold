@@ -29,6 +29,67 @@ use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 /// stale, nothing missing (this is what `webfold --help` was NOT before this audit — `index map`,
 /// `job`, `headless`/`browser`, `social`, `batch`, `warc`, `dump`, and `doctor` were all wired but
 /// undocumented, and this comment claimed `scrape`/`crawl`/`md` were the whole surface).
+
+/// `legislation.gov.au` URL → EPUB body walk. The `*/text` and `/asmade/text` URLs return
+/// only the EPUB TOC shell: the body of every section lives in
+/// EPUB-internal `OEBPS/document_N/document_N.html` files. The iframe on the
+/// landing page (`<iframe id="epubFrame" src="…/OEBPS/document_1/document_1.html">`)
+/// reveals the EPUB root, and `…/OEBPS/` is the one constant across every
+/// legislation.gov.au Act. We extract the EPUB root, append `.epub`, download
+/// the container, and run `superdocuments::epub::extract_text` over the spine.
+/// Falls back silently if the URL is not a legislation.gov.au text page, the
+/// iframe is missing, or the EPUB download fails — the caller then sees the
+/// normal TOC render and can decide what to do.
+fn is_legislation_text_url(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url) else {
+        return false;
+    };
+    if parsed.host_str() != Some("www.legislation.gov.au") {
+        return false;
+    }
+    let path = parsed.path();
+    path.ends_with("/text") || path.contains("/asmade/text") || path.contains("/latest/text")
+}
+
+fn find_epub_url(html: &str, base: &str) -> Option<String> {
+    // The legislation.gov.au landing page embeds the EPUB viewer via
+    //   <iframe id="epubFrame" name="epubFrame" src="…/OEBPS/document_1/document_1.html">
+    // The `src` is the EPUB root with `/OEBPS/document_1/document_1.html` appended.
+    // Trimming that suffix gives us the EPUB container URL; appending `.epub`
+    // gives the download URL the same page advertises via its "Download EPub"
+    // button. The match is on `id="epubFrame"` rather than on a `class` or
+    // `name` because the id is the page's contract, the others are
+    // styling.
+    let lower = html.to_ascii_lowercase();
+    let id_pos = lower.find("id=\"epubframe\"")?;
+    let src_pos = lower[id_pos..].find("src=\"")? + id_pos + 5;
+    let src_end = lower[src_pos..].find('"')? + src_pos;
+    let raw = &html[src_pos..src_end];
+    let resolved = resolve_url(base, raw)?;
+    let cut = resolved.find("/OEBPS/")?;
+    let root = &resolved[..cut];
+    Some(format!("{root}.epub"))
+}
+
+fn resolve_url(base: &str, href: &str) -> Option<String> {
+    if href.starts_with("http://") || href.starts_with("https://") {
+        return Some(href.to_string());
+    }
+    let base = url::Url::parse(base).ok()?;
+    let joined = base.join(href).ok()?;
+    Some(joined.to_string())
+}
+
+fn try_legislation_epub_walk(text_url: &str, timeout: &str) -> Option<String> {
+    if !is_legislation_text_url(text_url) {
+        return None;
+    }
+    let (html, base) = read_source_with_timeout(text_url, timeout).ok()?;
+    let epub_url = find_epub_url(&html, &base)?;
+    let (epub_bytes, _) = read_source_with_timeout(&epub_url, timeout).ok()?;
+    let book = superdocuments::epub::read(epub_bytes.as_bytes()).ok()?;
+    superdocuments::epub::extract_text(&book, epub_bytes.as_bytes()).ok()
+}
 const USAGE: &str = "\
 webfold — high-performance web extraction (content/chrome separation).
 
@@ -237,6 +298,18 @@ fn main() {
             let dump = arg_val(&args, "--dump").unwrap_or_else(|| "markdown".into());
             let quiet = arg_present(&args, "--quiet");
             let timeout = arg_usize(&args, "--timeout").unwrap_or(30).to_string();
+            // legislation.gov.au body walk: when the URL is one of the
+            // `*/text` TOC shells, try the EPUB spine walk first. If it
+            // works, emit the body text. If it doesn't (the iframe
+            // pattern changes, the EPUB download is gated, etc.) fall
+            // through to the normal flow so the caller still gets the
+            // TOC HTML.
+            if matches!(dump.as_str(), "text" | "markdown") {
+                if let Some(body) = try_legislation_epub_walk(src, &timeout) {
+                    print!("{body}");
+                    return;
+                }
+            }
             let (html, base) = read_source_with_timeout(src, &timeout).unwrap_or_else(|e| {
                 if !quiet {
                     eprintln!("fetch error: {e}");
