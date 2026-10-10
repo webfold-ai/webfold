@@ -1,12 +1,15 @@
 //! Tests for the streaming reader (`WarcReaderV2`) and the SIMD CRLF scanner.
 //!
 //! Moved out of `mod.rs` when the writer grew the warcinfo/request/metadata
-//! record set; they test the reader, which lives in `mod.rs`.
+//! record set. The reader now lives in `reader.rs` and this file is mounted as
+//! its child module (`#[path]`), so the tests reach its private scanner.
 
+use super::*;
 use crate::warc::*;
 
 #[cfg(test)]
 mod tests_reader {
+    use super::*;
     use crate::warc::*;
 
     fn synth_record(version_line: &[u8], body: &[u8]) -> Vec<u8> {
@@ -160,6 +163,7 @@ use super::find_subsequence_simd;
 
 #[cfg(test)]
 mod tests_simd_integration {
+    use super::*;
     use crate::warc::*;
 
     #[test]

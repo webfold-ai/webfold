@@ -14,7 +14,7 @@
 //!
 //! | webfold::warc contract                  | substrate theorem                                  | path |
 //! |---|---|---|
-//! | `write_response(body)` then `read_all(bytes)` → body bytes equal | `Federation.lean::reseed_round_trip` — broadcast a term to all members of a federation, project back from any one member, identity. The body bytes (the `Term`) round-trip through the wire (`UniverseHom`) losslessly. | `Ptyktos/sanguine/proof/Substrate/Algebra/Navigation/Federation.lean` |
+//! | `write_response(body)` then `read_all(bytes)` → payload bytes equal | `Federation.lean::reseed_round_trip` — broadcast a term to all members of a federation, project back from any one member, identity. The body bytes (the `Term`) round-trip through the wire (`UniverseHom`) losslessly. | `Ptyktos/sanguine/proof/Substrate/Algebra/Navigation/Federation.lean` |
 //! | O(1) streaming append in `BufWriter` matches full re-scan       | `Market.lean::pop_undoes_push` — streaming ingest equals incremental value of fresh re-scan. The writer's accumulator is the streaming law in substrate form. | `Ptyktos/song/Song/Market.lean` |
 //! | `Webfold-Body-SHA256-B64` carries the integrity tag                | `hashtrinity::Table<K,V>` — the merge face; the hash is the dedup key. | `Ptyktos/hashtrinity` |
 //! | Header shape (Fields, value tuples) over WARC body bytes         | `bedrock::ontology` — the generic header-metadata shape; our `WarcMeta` mirrors the same `(name, value, content)` triple layout. | `Ptyktos/bedrock` |
@@ -24,22 +24,32 @@
 //! witness to the `reseed_round_trip` theorem — the body bytes before
 //! `write_response` equal the body bytes after `read_all`.
 //!
-//! # WARC/1.0 (record set)
-//!
-//! One record = a header block followed by exactly the body's bytes
-//! followed by `\r\n`. The header block ends with a blank line.
+//! # Record set and shapes
 //!
 //! Every capture writes FOUR record types, not one:
 //!
 //! | # | `WARC-Type` | role |
 //! |---|---|---|
 //! | 1 | `warcinfo` | opens the file: software name+version, format, `isPartOf` |
-//! | 2 | `request` | the (synthesised) HTTP request, paired to the response by `WARC-Concurrent-To` |
-//! | 3 | `response` | the HTTP entity body — what every consumer actually reads |
+//! | 2 | `request` | the HTTP request, paired to the response by `WARC-Concurrent-To` |
+//! | 3 | `response` | the record every consumer reads |
 //! | 4 | `metadata` | fetch time, final URL, status, content-type, content hash |
 //!
+//! What the `response` block holds is [`WarcOptions::shape`]:
+//!
+//! * [`WarcShape::HttpBlock`] (default, **WARC/1.1**): the block is a real
+//!   `application/http; msgtype=response` message (status line, headers,
+//!   body), so header/cookie/CORS scanners work on webfold WARCs. The request
+//!   record carries the request's headers with credentials redacted by
+//!   default. `WARC-Payload-Digest` covers the HTTP payload (after the head),
+//!   `WARC-Block-Digest` the whole block, and records end with `\r\n\r\n`.
+//!   See [`http`].
+//! * [`WarcShape::BodyOnly`] (**WARC/1.0**): the block is the response body
+//!   only, for non-HTTP payloads (an engine-rendered DOM dump). Block digest
+//!   keeps webfold's original scope (see [`records`]).
+//!
 //! ```text
-//! WARC/1.0\r\n
+//! WARC/1.0\r\n                              (BodyOnly response)
 //! WARC-Type: response\r\n
 //! WARC-Target-URI: <url>\r\n
 //! Content-Type: <mime, from response header>\r\n
@@ -53,12 +63,15 @@
 //! <body bytes>\r\n
 //! ```
 //!
-//! Two standard digest headers carry integrity (`sha256` over the block and
-//! over the payload, base32 — see [`records`] for the exact byte string each
-//! covers). The non-standard `Webfold-*` headers are namespaced and KEPT for
-//! backward compatibility with existing webfold consumers; stock WARC readers
-//! ignore them, so any archive produced here still plays with downstream
-//! tools.
+//! Two standard digest headers carry integrity (`sha256`, base32 — see
+//! [`records`] for the exact byte string each covers). The non-standard
+//! `Webfold-*` headers are namespaced and KEPT for backward compatibility
+//! with existing webfold consumers; stock WARC readers ignore them, so any
+//! archive produced here still plays with downstream tools.
+//!
+//! The one reader, [`read_all`] / [`WarcReaderV2`] (`reader.rs`), accepts both
+//! shapes and both versions; for an HTTP-block record `ReadRecord::body` is the
+//! payload and `ReadRecord::http` the parsed head.
 //!
 //! # Byte layout on disk
 //!
@@ -95,8 +108,6 @@ pub(crate) fn gunzip_whole(path: &Path) -> Vec<u8> {
     out
 }
 
-#[cfg(test)]
-mod reader_tests;
 #[cfg(test)]
 mod roundtrip_tests;
 
@@ -212,31 +223,46 @@ pub struct WarcRecord<'a> {
     pub meta: &'a WarcMeta,
 }
 
-/// Writer for WARC/1.0 files (optionally gzip-compressed) plus the two
-/// sidecars: the `.cdx` (one line per `response` record, TRUE offsets) and
-/// the `.idx` (every record, with its `WARC-Record-ID` and byte range).
+/// Writer for WARC files (optionally gzip-compressed) plus the two sidecars:
+/// the `.cdx` (one line per `response` record, TRUE offsets) and the `.idx`
+/// (every record, with its `WARC-Record-ID` and byte range).
 ///
-/// # Record order per `write_response`
+/// # Shapes
+///
+/// [`WarcOptions::shape`] selects what a `response` record's block is, and
+/// with it the WARC version of every record in the file:
+///
+/// * [`WarcShape::HttpBlock`] (default, `WARC/1.1`): the block is the HTTP
+///   message (status line, headers, body). See [`http`] for the exact bytes,
+///   the redaction rules and the Transfer-/Content-Encoding decisions.
+/// * [`WarcShape::BodyOnly`] (`WARC/1.0`): the block is the response body only.
+///
+/// # Record order per capture
 ///
 /// `request` → `response` → `metadata`, each a self-contained gzip member in
-/// the `.gz` case. The `warcinfo` record is written once, when the file is
-/// opened, so it is always record 0.
+/// the `.gz` case. The `warcinfo` record is written once, before the first
+/// capture, so it is always record 0. [`WarcWriter::write_response`] pairs the
+/// response with a request reconstructed from the target URI;
+/// [`WarcWriter::write_exchange`] takes the caller's [`WarcRequest`] (or none,
+/// which omits the `request` record).
 ///
 /// # Offsets
 ///
-/// `write_response` returns a [`RecordPlacement`] carrying the response
+/// Both write calls return a [`RecordPlacement`] carrying the response
 /// record's true byte offset and on-disk length. Those are the numbers a
 /// citation points at; `random::read_record_at` seeks straight to them.
 ///
 /// # Drop behaviour
 ///
 /// `finish()` is the explicit close. If dropped without it, both sidecars are
-/// still flushed by their `BufWriter`s, but the WARC gets no formal trailer —
-/// a stock reader parses the last record fine, the file is just not formally
-/// terminated. Call `finish_with_trailer()` for a clean shutdown.
+/// still flushed by their `BufWriter`s, but a `WARC/1.0` file gets no formal
+/// trailer — a stock reader parses the last record fine, the file is just not
+/// formally terminated. Call `finish_with_trailer()` for a clean shutdown
+/// (`WARC/1.1` records already end with the standard `\r\n\r\n`).
 pub struct WarcWriter {
     file: File,
     gzip: bool,
+    opts: WarcOptions,
     cdx: BufWriter<File>,
     idx: BufWriter<File>,
     warc_path: std::path::PathBuf,
@@ -252,8 +278,20 @@ pub struct WarcWriter {
     warcinfo_placement: Option<RecordPlacement>,
 }
 
+/// Where the `request` record of a capture comes from.
+enum RequestSource<'a> {
+    /// No `request` record.
+    Omit,
+    /// Reconstructed from the target URI (what `write_response` has always done).
+    Reconstruct,
+    /// The caller's request.
+    Given(&'a WarcRequest),
+}
+
 impl WarcWriter {
-    /// Open a plain (uncompressed) WARC plus its `.cdx` and `.idx` sidecars.
+    /// Open a plain (uncompressed) WARC plus its `.cdx` and `.idx` sidecars,
+    /// default [`WarcOptions`] (HTTP-block records, request credentials
+    /// redacted).
     pub fn new(warc_path: &Path) -> io::Result<Self> {
         Self::with_options(warc_path, false, WarcOptions::default())
     }
@@ -265,8 +303,10 @@ impl WarcWriter {
         Self::with_options(warc_path, true, WarcOptions::default())
     }
 
-    /// Open a WARC with explicit [`WarcOptions`]. With `WarcShape::BodyOnly`
-    /// the file is the legacy shape, and gzip is one stream for the file.
+    /// Open a WARC with explicit [`WarcOptions`]. The record set, offsets,
+    /// sidecars and one-gzip-member-per-record layout are the same in both
+    /// shapes; only the `response` block, the WARC version and the digest
+    /// scope differ.
     pub fn with_options(warc_path: &Path, gzip: bool, opts: WarcOptions) -> io::Result<Self> {
         let cdx_path = cdx_path_for(warc_path);
         let idx_path = index::index_path_for(warc_path);
@@ -275,6 +315,7 @@ impl WarcWriter {
         Ok(Self {
             file,
             gzip,
+            opts,
             cdx: BufWriter::with_capacity(1 << 16, File::create(&cdx_path)?),
             idx: BufWriter::with_capacity(1 << 16, File::create(&idx_path)?),
             warc_path: warc_path.to_path_buf(),
@@ -287,9 +328,14 @@ impl WarcWriter {
         })
     }
 
+    /// The WARC version this writer's records carry.
+    fn version(&self) -> records::Version {
+        self.opts.shape.version()
+    }
+
     /// Record 0: the `warcinfo` record every WARC file must open with. Called
-    /// lazily by the first `write_response` (which supplies `isPartOf` and the
-    /// parser version) and, for a file that captured nothing, at close.
+    /// lazily by the first capture (which supplies `isPartOf` and the parser
+    /// version) and, for a file that captured nothing, at close.
     fn ensure_warcinfo(&mut self, meta: &WarcMeta) -> io::Result<()> {
         if self.warcinfo_id.is_some() {
             return Ok(());
@@ -301,6 +347,7 @@ impl WarcWriter {
             .to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
         let record_id = records::new_record_id();
         let block = records::warcinfo_block(
+            self.version(),
             &record_id,
             filename,
             meta,
@@ -314,10 +361,42 @@ impl WarcWriter {
         Ok(())
     }
 
-    /// Write one capture as `request` + `response` + `metadata`, add the CDX
-    /// line for the response, and return where the response record landed.
+    /// Write one capture as `request` + `response` + `metadata`, with the
+    /// request reconstructed from the target URI, add the CDX line for the
+    /// response, and return where the response record landed.
     pub fn write_response(&mut self, rec: &WarcRecord<'_>) -> io::Result<RecordPlacement> {
+        self.write_capture(rec, RequestSource::Reconstruct)
+    }
+
+    /// [`write_response`](Self::write_response) with the caller's request. With
+    /// `req == None` no `request` record is written (the response then has no
+    /// `WARC-Concurrent-To` pairing).
+    ///
+    /// In the `HttpBlock` shape the request record is the given request as an
+    /// `application/http; msgtype=request` message with credentials redacted
+    /// per [`WarcOptions::redact_sensitive_headers`]. In the `BodyOnly` shape
+    /// the request record stays the reconstructed stub (the legacy shape is
+    /// for non-HTTP payloads, so a caller's request headers are not archived).
+    pub fn write_exchange(
+        &mut self,
+        rec: &WarcRecord<'_>,
+        req: Option<&WarcRequest>,
+    ) -> io::Result<RecordPlacement> {
+        let source = match req {
+            Some(r) => RequestSource::Given(r),
+            None => RequestSource::Omit,
+        };
+        self.write_capture(rec, source)
+    }
+
+    fn write_capture(
+        &mut self,
+        rec: &WarcRecord<'_>,
+        request: RequestSource<'_>,
+    ) -> io::Result<RecordPlacement> {
         self.ensure_warcinfo(rec.meta)?;
+        let version = self.version();
+        let redact_requests = self.opts.redact_sensitive_headers.requests;
         let body = &rec.response.body;
         let body_sha256_b64 = base64_encode(&sha2::Sha256::digest(body));
         let payload = records::payload_digest(body);
@@ -325,52 +404,98 @@ impl WarcWriter {
             .meta
             .fetched_at
             .to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
-        let uri = rec.target_uri;
+        // The password in `user:password@host` never reaches the archive or
+        // either sidecar when request redaction is on.
+        let uri_owned = http::clean_value(&if redact_requests {
+            http::redact_userinfo(rec.target_uri)
+        } else {
+            rec.target_uri.to_string()
+        });
+        let uri = uri_owned.as_str();
         let user_agent = format!("webfold/{}", rec.meta.parser_version);
-
-        // 1. request — paired to the response by WARC-Concurrent-To.
+        let warcinfo_id = self.warcinfo_id.clone().unwrap_or_default();
         let request_id = records::new_record_id();
         let response_id = records::new_record_id();
-        let request_block =
-            records::request_block(&request_id, uri, &response_id, &date, &user_agent, &[]);
-        let request_placement = self.write_block("request", &request_id, &request_block)?;
+
+        // 1. request — paired to the response by WARC-Concurrent-To. The
+        // HttpBlock shape renders request and response together (one pure
+        // function owns those bytes); BodyOnly keeps the reconstructed stub.
+        let shape = self.opts.shape;
+        let reconstructed;
+        let http_request: Option<&WarcRequest> = match (&request, shape) {
+            (RequestSource::Given(r), WarcShape::HttpBlock) => Some(*r),
+            (RequestSource::Reconstruct, WarcShape::HttpBlock) => {
+                reconstructed = WarcRequest::reconstructed_for(uri, &user_agent);
+                Some(&reconstructed)
+            }
+            _ => None,
+        };
+        let has_request = !matches!(request, RequestSource::Omit);
+        let mut rendered = (shape == WarcShape::HttpBlock)
+            .then(|| self.render(rec, http_request, &request_id, &response_id));
+        let request_placement = if has_request {
+            let bytes = match rendered.as_mut().and_then(|r| r.request.take()) {
+                Some(bytes) => bytes,
+                None => records::request_block(
+                    version,
+                    &request_id,
+                    uri,
+                    &response_id,
+                    &date,
+                    &user_agent,
+                    &[],
+                ),
+            };
+            Some(self.write_block("request", &request_id, &bytes)?)
+        } else {
+            None
+        };
 
         // 2. response — the record every consumer reads.
-        let mut extra: Vec<(&str, String)> = vec![
-            ("WARC-Date", date.clone()),
-            ("Webfold-Body-SHA256-B64", body_sha256_b64.clone()),
-            (
-                "Webfold-Parser-Version",
-                rec.meta.parser_version.to_string(),
-            ),
-            ("Webfold-Backend", rec.meta.fetch_backend.to_string()),
-        ];
-        if let Some(tlp) = &rec.meta.tlp {
-            extra.push(("Webfold-TLP", tlp.clone()));
-        }
-        if let Some(ret) = rec.meta.retention_days {
-            extra.push(("Webfold-Retention-Days", ret.to_string()));
-        }
-        if let Some(tok) = &rec.meta.circuit_token {
-            extra.push(("Webfold-Circuit-Token", tok.clone()));
-        }
-        let content_type = header_value(&rec.response.headers, "content-type");
-        let warcinfo_id = self.warcinfo_id.clone().unwrap_or_default();
-        let response_spec = records::RecordSpec {
-            warc_type: "response",
-            target_uri: Some(uri),
-            record_id: &response_id,
-            concurrent_to: &[warcinfo_id.as_str(), request_id.as_str()],
-            content_type: content_type.as_deref(),
-            extra: &extra,
-            body,
-            payload_is_body: true,
+        let response_placement = match rendered {
+            Some(r) => self.write_block("response", &response_id, &r.response)?,
+            None => {
+                let mut extra: Vec<(&str, String)> = vec![
+                    ("WARC-Date", date.clone()),
+                    ("Webfold-Body-SHA256-B64", body_sha256_b64.clone()),
+                    (
+                        "Webfold-Parser-Version",
+                        rec.meta.parser_version.to_string(),
+                    ),
+                    ("Webfold-Backend", rec.meta.fetch_backend.to_string()),
+                ];
+                if let Some(tlp) = &rec.meta.tlp {
+                    extra.push(("Webfold-TLP", tlp.clone()));
+                }
+                if let Some(ret) = rec.meta.retention_days {
+                    extra.push(("Webfold-Retention-Days", ret.to_string()));
+                }
+                if let Some(tok) = &rec.meta.circuit_token {
+                    extra.push(("Webfold-Circuit-Token", tok.clone()));
+                }
+                let content_type = header_value(&rec.response.headers, "content-type");
+                let mut concurrent = vec![warcinfo_id.as_str()];
+                if has_request {
+                    concurrent.push(request_id.as_str());
+                }
+                let spec = records::RecordSpec {
+                    version,
+                    warc_type: "response",
+                    target_uri: Some(uri),
+                    record_id: &response_id,
+                    concurrent_to: &concurrent,
+                    content_type: content_type.as_deref(),
+                    extra: &extra,
+                    body,
+                    payload_is_body: true,
+                };
+                self.write_block("response", &response_id, &spec.encode())?
+            }
         };
-        let response_placement =
-            self.write_block("response", &response_id, &response_spec.encode())?;
 
         // 3. metadata — the fetch facts a citation points at.
         let metadata_id = records::new_record_id();
+        let content_type = header_value(&rec.response.headers, "content-type");
         let fields = vec![
             (
                 "fetchedAt".to_string(),
@@ -391,15 +516,18 @@ impl WarcWriter {
             ("payloadDigest".to_string(), payload.clone()),
         ];
         let metadata_block =
-            records::metadata_block(&metadata_id, uri, &response_id, &date, &fields);
+            records::metadata_block(version, &metadata_id, uri, &response_id, &date, &fields);
         let metadata_placement = self.write_block("metadata", &metadata_id, &metadata_block)?;
 
         // Sidecars: CDX gets the response row; `.idx` gets every record.
-        let concurrent = vec![warcinfo_id.clone(), request_id.clone()];
-        self.idx_line(&request_placement, &[response_id.clone()])?;
+        let mut concurrent = vec![warcinfo_id.clone()];
+        if let Some(p) = &request_placement {
+            self.idx_line(p, &[response_id.clone()])?;
+            concurrent.push(request_id.clone());
+        }
         self.idx_line(&response_placement, &concurrent)?;
         self.idx_line(&metadata_placement, &[response_id.clone()])?;
-        self.cdx_line(rec, &response_placement, &body_sha256_b64)?;
+        self.cdx_line(rec, uri, &response_placement, &body_sha256_b64)?;
 
         self.record_count += 1;
         Ok(RecordPlacement {
@@ -411,6 +539,32 @@ impl WarcWriter {
             payload_digest: Some(payload),
             content_sha: Some(body_sha256_b64),
         })
+    }
+
+    /// Serialize an `HttpBlock` exchange (request and/or response) without
+    /// touching the file.
+    fn render(
+        &self,
+        rec: &WarcRecord<'_>,
+        req: Option<&WarcRequest>,
+        request_id: &str,
+        response_id: &str,
+    ) -> http::RenderedExchange {
+        let warcinfo_id = self.warcinfo_id.clone().unwrap_or_default();
+        let mut concurrent: Vec<&str> = vec![warcinfo_id.as_str()];
+        if req.is_some() {
+            concurrent.push(request_id);
+        }
+        http::render_exchange(
+            &self.opts,
+            rec,
+            req,
+            &http::RecordIds {
+                response: response_id,
+                request: request_id,
+                response_concurrent_to: &concurrent,
+            },
+        )
     }
 
     /// Number of response records written so far.
@@ -455,7 +609,7 @@ impl WarcWriter {
         Ok(())
     }
 
-    /// Flush + write the formal WARC record trailer (its own gzip member in
+    /// Flush + write the formal WARC/1.0 file trailer (its own gzip member in
     /// the `.gz` case, so record offsets recorded before it stay valid).
     pub fn finish_with_trailer(mut self) -> io::Result<WarcSummary> {
         // A file that captured nothing still gets its warcinfo record — at
@@ -464,7 +618,11 @@ impl WarcWriter {
         if self.record_count == 0 {
             self.ensure_warcinfo(&WarcMeta::new())?;
         }
-        self.write_member(b"\r\n")?;
+        // The WARC/1.0 shape ends the file with one extra CRLF; WARC/1.1
+        // records already end with the standard `\r\n\r\n`.
+        if self.version() == records::Version::V10 {
+            self.write_member(b"\r\n")?;
+        }
         self.file.flush()?;
         self.cdx.flush()?;
         self.idx.flush()?;
@@ -518,7 +676,13 @@ impl WarcWriter {
             payload_digest: None,
             content_sha: None,
         };
-        let text = String::from_utf8_lossy(block);
+        // Only the WARC header section: a body line that happens to start
+        // with `WARC-Block-Digest: ` must not be mistaken for the header.
+        let head_len = block
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .map_or(block.len(), |p| p + 2);
+        let text = String::from_utf8_lossy(&block[..head_len]);
         for line in text.lines() {
             if let Some(v) = line.strip_prefix("WARC-Block-Digest: ") {
                 placement.block_digest = Some(v.to_string());
@@ -550,6 +714,7 @@ impl WarcWriter {
     fn cdx_line(
         &mut self,
         rec: &WarcRecord<'_>,
+        uri: &str,
         placement: &RecordPlacement,
         body_sha256_b64: &str,
     ) -> io::Result<()> {
@@ -560,10 +725,10 @@ impl WarcWriter {
         writeln!(
             self.cdx.by_ref(),
             "{surt}\t{timestamp}\t{url}\t{mime}\t{status}\t{digest}\t{offset}\t{length}",
-            surt = surt_for(rec.target_uri),
+            surt = http::cdx_field(&surt_for(uri)),
             timestamp = timestamp,
-            url = rec.target_uri,
-            mime = mime,
+            url = http::cdx_field(uri),
+            mime = http::cdx_field(&mime),
             status = status,
             digest = body_sha256_b64,
             offset = placement.offset,
@@ -1030,271 +1195,4 @@ mod tests_v2 {
         );
         assert_eq!(types(&d1), types(&d2));
     }
-}
-
-// ── Optimized reader (V2) — streaming WARC/1.0 parser ──────────────────────
-//
-// Closes the `fusion_round_trips` wire-math contract on the Rust side:
-//   write_response(body) → read back → body bytes round-trip
-//   with bit-identity. The reader yields owned `WarcRecord<'a>`
-//   values (body is a `Vec<u8>` inside the record) so the caller can
-//   inspect each record without managing buffer lifetimes.
-//
-// Compared to a naive `BufReader::read_line + split(":")` loop, this
-// reader amortises the per-record work:
-// - Pre-allocates the record's body buffer based on Content-Length.
-// - Reads the body in one `take(Content-Length as u64) + read_to_end`
-//   instead of line-by-line scanning.
-// - Re-uses a thread-local scratch buffer for header parsing.
-//
-// WARC/1.0 record format (subset we emit):
-//   WARC/1.0\r\n
-//   WARC-Type: response\r\n
-//   WARC-Target-URI: <uri>\r\n
-//   ... \r\n
-//   \r\n                              ← empty line, end of headers
-//   <body bytes — Content-Length octets>
-//   \r\n                              ← record separator (CRLF)
-//   <next record OR \r\n trailer>
-
-use std::io::{BufRead, BufReader, Read};
-
-/// One record read by [`WarcReaderV2`]. Body is owned (the reader
-/// pre-allocates based on `Content-Length` so the allocation is
-/// bounded by the body size, not the WARC record header bloat).
-#[derive(Debug, Clone)]
-pub struct ReadRecord {
-    /// WARC-Type (e.g. `response`).
-    pub warc_type: String,
-    /// WARC-Target-URI.
-    pub target_uri: String,
-    /// All WARC-* / Webfold-* / Content-Type headers, in order.
-    pub headers: Vec<(String, String)>,
-    /// Body bytes (Content-Length octets).
-    pub body: Vec<u8>,
-}
-
-/// Streaming WARC/1.0 reader. Yields `ReadRecord` items; errors are
-/// wrapped in `WarcReadError`. Use as an iterator over any `BufRead`.
-pub struct WarcReaderV2<R: BufRead> {
-    inner: R,
-    /// Bytes read ahead while scanning a delimiter; retained for the next field/body.
-    carry: Vec<u8>,
-    /// Re-used scratch buffer for header parsing across records.
-    scratch: Vec<u8>,
-    /// Track bytes consumed for offset reporting (per CDX semantics).
-    bytes_read: u64,
-}
-
-#[derive(Debug)]
-pub enum WarcReadError {
-    Io(std::io::Error),
-    Malformed(&'static str),
-}
-
-impl std::fmt::Display for WarcReadError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Io(e) => write!(f, "io: {e}"),
-            Self::Malformed(m) => write!(f, "malformed WARC: {m}"),
-        }
-    }
-}
-
-impl std::error::Error for WarcReadError {}
-
-impl From<std::io::Error> for WarcReadError {
-    fn from(e: std::io::Error) -> Self {
-        Self::Io(e)
-    }
-}
-
-impl<R: BufRead> WarcReaderV2<R> {
-    pub fn new(inner: R) -> Self {
-        Self {
-            inner,
-            carry: Vec::with_capacity(4 * 1024),
-            scratch: Vec::with_capacity(4 * 1024),
-            bytes_read: 0,
-        }
-    }
-
-    pub fn bytes_read(&self) -> u64 {
-        self.bytes_read
-    }
-
-    /// Read up to and including `delim` via the substrate SIMD scan
-    /// (`hashtrinity::tregex::mem::find_literal`). Returns `true` if
-    /// the delimiter was found, `false` on EOF. The scan reads in 4 KiB
-    /// chunks; bytes after the delimiter remain in `carry` for the next read.
-    fn find_lf_into(&mut self, delim: &[u8]) -> std::io::Result<bool> {
-        use std::io::Read as _;
-        let mut out = std::mem::take(&mut self.scratch);
-        out.clear();
-        let mut chunk = [0u8; 4096];
-        let result = loop {
-            let pos = match delim.len() {
-                1 => self.carry.iter().position(|b| *b == delim[0]),
-                _ => find_subsequence_simd(&self.carry, delim),
-            };
-            if let Some(pos) = pos {
-                let end = pos + delim.len();
-                out.extend_from_slice(&self.carry[..end]);
-                self.carry.drain(..end);
-                self.bytes_read += end as u64;
-                break Ok(true);
-            }
-            let safe_prefix = self
-                .carry
-                .len()
-                .saturating_sub(delim.len().saturating_sub(1));
-            if safe_prefix > 0 {
-                out.extend(self.carry.drain(..safe_prefix));
-                self.bytes_read += safe_prefix as u64;
-            }
-            let n = match self.inner.read(&mut chunk) {
-                Ok(n) => n,
-                Err(error) => {
-                    self.scratch = out;
-                    return Err(error);
-                }
-            };
-            if n == 0 {
-                self.bytes_read += self.carry.len() as u64;
-                out.extend(self.carry.drain(..));
-                break Ok(false);
-            }
-            self.carry.extend_from_slice(&chunk[..n]);
-        };
-        self.scratch = out;
-        result
-    }
-
-    /// Read one record. Returns `Ok(None)` at the trailer / EOF.
-    pub fn next_record(&mut self) -> Result<Option<ReadRecord>, WarcReadError> {
-        // Read the WARC version line. Read up to + including '\n'.
-        // The substrate SIMD path (hashtrinity::tregex::mem::find_literal)
-        // is faster than std's per-byte read_until on the typical 12-byte
-        // header. Falls back to scalar on pre-AVX2 hosts automatically.
-        if !self.find_lf_into(b"\n")? {
-            return Ok(None);
-        }
-        self.bytes_read += self.scratch.len() as u64;
-        if self.scratch == b"\r\n" || self.scratch == b"\n" {
-            return Ok(None);
-        }
-        if self.scratch != b"WARC/1.0\r\n" && self.scratch != b"WARC/1.0\n" {
-            return Err(WarcReadError::Malformed("expected `WARC/1.0` version line"));
-        }
-
-        let mut headers: Vec<(String, String)> = Vec::with_capacity(8);
-        let mut content_length: Option<u64> = None;
-        loop {
-            self.scratch.clear();
-            // CRLF terminator scan via substrate SIMD.
-            if !self.find_lf_into(b"\n")? {
-                return Err(WarcReadError::Malformed("unexpected EOF in headers"));
-            }
-            self.bytes_read += self.scratch.len() as u64;
-            // Trim trailing CRLF.
-            let line = trim_crlf(&self.scratch);
-            if line.is_empty() {
-                break;
-            }
-            let Some(separator) = line.windows(2).position(|pair| pair == b": ") else {
-                return Err(WarcReadError::Malformed(
-                    "header line missing `: ` separator",
-                ));
-            };
-            let (k, v) = (&line[..separator], &line[separator + 2..]);
-            if k.eq_ignore_ascii_case(b"content-length") {
-                let value = std::str::from_utf8(v)
-                    .ok()
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .ok_or(WarcReadError::Malformed("invalid Content-Length header"))?;
-                content_length = Some(value);
-            }
-            headers.push((
-                String::from_utf8_lossy(k).into_owned(),
-                String::from_utf8_lossy(v).into_owned(),
-            ));
-        }
-
-        // Read body — pre-allocate when Content-Length is known.
-        // Use take + read_to_end for a single contiguous read.
-        let mut body =
-            match content_length {
-                Some(n) => Vec::with_capacity(usize::try_from(n).map_err(|_| {
-                    WarcReadError::Malformed("Content-Length exceeds address space")
-                })?),
-                None => Vec::new(),
-            };
-        if let Some(n) = content_length {
-            let len = usize::try_from(n)
-                .map_err(|_| WarcReadError::Malformed("Content-Length exceeds address space"))?;
-            body.resize(len, 0);
-            let from_carry = len.min(self.carry.len());
-            body[..from_carry].copy_from_slice(&self.carry[..from_carry]);
-            self.carry.drain(..from_carry);
-            self.inner.read_exact(&mut body[from_carry..])?;
-        }
-        self.bytes_read += body.len() as u64;
-        // Consume the trailing CRLF.
-        self.scratch.clear();
-        let _ = self.find_lf_into(b"\n")?;
-        self.bytes_read += self.scratch.len() as u64;
-
-        let mut warc_type = String::new();
-        let mut target_uri = String::new();
-        for (k, v) in &headers {
-            if k.eq_ignore_ascii_case("WARC-Type") {
-                warc_type = v.clone();
-            } else if k.eq_ignore_ascii_case("WARC-Target-URI") {
-                target_uri = v.clone();
-            }
-        }
-
-        Ok(Some(ReadRecord {
-            warc_type,
-            target_uri,
-            headers,
-            body,
-        }))
-    }
-}
-
-use hashtrinity::tregex::simd;
-
-/// Substrate SIMD subsequence search (fallback to scalar on pre-AVX2).
-fn find_subsequence_simd(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() {
-        return Some(0);
-    }
-    let mut out = Vec::new();
-    simd::find_literal(hay, needle, &mut out);
-    if !out.is_empty() {
-        Some(out[0].start())
-    } else {
-        None
-    }
-}
-
-fn trim_crlf(b: &[u8]) -> &[u8] {
-    let mut end = b.len();
-    while end > 0 && (b[end - 1] == b'\r' || b[end - 1] == b'\n') {
-        end -= 1;
-    }
-    &b[..end]
-}
-
-/// Convenience: read every record from a `Read` into a `Vec`.
-/// Wraps the input in a `BufReader` if it isn't already buffered.
-pub fn read_all<R: Read>(input: R) -> Result<Vec<ReadRecord>, WarcReadError> {
-    let mut buf = BufReader::new(input);
-    let mut reader = WarcReaderV2::new(&mut buf);
-    let mut out = Vec::new();
-    while let Some(rec) = reader.next_record()? {
-        out.push(rec);
-    }
-    Ok(out)
 }
