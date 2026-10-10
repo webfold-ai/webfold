@@ -462,6 +462,18 @@ pub(crate) fn parse_abr_stream<R: BufRead>(
     if !has_root {
         return (records, Err(AbrError::NoRoot));
     }
+    // EOF with elements still open means the archive was truncated
+    // mid-record — a hard error, not a silent short count.
+    if !stack.is_empty() {
+        return (
+            records,
+            Err(AbrError::Malformed(format!(
+                "truncated: {} unclosed element(s) at EOF, top = {}",
+                stack.len(),
+                stack.last().map(String::as_str).unwrap_or("")
+            ))),
+        );
+    }
     (records, Ok(()))
 }
 
@@ -564,12 +576,14 @@ mod tests {
   </BulkExtract>
 </ABR>"#;
 
-    fn lic() -> License {
-        License {
+    /// Test licence, leaked to `&'static` so readers can borrow it for
+    /// the whole test without a local binding (test-only).
+    fn lic() -> &'static License {
+        Box::leak(Box::new(License {
             id: Some("cc-by".into()),
             title: Some("Creative Commons Attribution 3.0 Australia".into()),
             url: Some("http://creativecommons.org/licenses/by/3.0/au/".into()),
-        }
+        }))
     }
 
     fn origin() -> SourceOrigin {
@@ -581,15 +595,14 @@ mod tests {
         }
     }
 
-    #[test]
     /// Every emitted ABR record carries the CC BY 3.0 AU attribution
     /// string verbatim (binding AU-LEGAL Part 1, 2026-10-10).
     /// The string MUST be displayed by the sink + the UI; this test
     /// pins the source-side contract.
     #[test]
     fn abr_record_carries_cc_by_3_0_au_attribution() {
-        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", &lic());
-        let reader = AbrArchiveReader::new(&lic(), origin(), &gate);
+        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", lic());
+        let reader = AbrArchiveReader::new(lic(), origin(), &gate);
         let mut got = Vec::new();
         reader
             .stream(Cursor::new(FIXTURE), |r| got.push(r.clone()))
@@ -610,8 +623,13 @@ mod tests {
 
     #[test]
     fn stream_yields_one_record_per_recordid_block() {
-        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", &lic());
-        let reader = AbrArchiveReader::new(&lic(), origin(), &gate);
+        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", lic());
+        // Structural pin: one record per <RecordID> block. The first
+        // fixture record is IND, so this test opts into
+        // IncludeIndividuals to observe it — the default-drop
+        // behaviour is pinned by its own dedicated tests below.
+        let reader = AbrArchiveReader::new(lic(), origin(), &gate)
+            .with_individuals_policy(IndividualsPolicy::IncludeIndividuals);
         let mut got = Vec::new();
         let accepted = reader
             .stream(Cursor::new(FIXTURE), |r| got.push(r.clone()))
@@ -635,7 +653,7 @@ mod tests {
     #[test]
     fn empty_registry_drops_every_record() {
         let reader =
-            AbrArchiveReader::new(&lic(), origin(), &RefuseUnknown::new()); // empty
+            AbrArchiveReader::new(lic(), origin(), Box::leak(Box::new(RefuseUnknown::new()))); // empty
         let mut callback_calls = 0u64;
         let accepted = reader
             .stream(Cursor::new(FIXTURE), |_| callback_calls += 1)
@@ -646,8 +664,8 @@ mod tests {
 
     #[test]
     fn record_carries_provenance_per_record() {
-        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", &lic());
-        let reader = AbrArchiveReader::new(&lic(), origin(), &gate);
+        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", lic());
+        let reader = AbrArchiveReader::new(lic(), origin(), &gate);
         let mut got = Vec::new();
         reader
             .stream(Cursor::new(FIXTURE), |r| got.push(r.clone()))
@@ -665,7 +683,7 @@ mod tests {
     #[test]
     fn no_root_returns_no_root_error() {
         let reader =
-            AbrArchiveReader::new(&lic(), origin(), &RefuseUnknown::new());
+            AbrArchiveReader::new(lic(), origin(), Box::leak(Box::new(RefuseUnknown::new())));
         let err = reader
             .stream(Cursor::new("<?xml version='1.0'?><OTHER/>"), |_| {})
             .unwrap_err();
@@ -675,7 +693,7 @@ mod tests {
     #[test]
     fn malformed_xml_is_a_hard_error_not_a_truncation() {
         let reader =
-            AbrArchiveReader::new(&lic(), origin(), &RefuseUnknown::new());
+            AbrArchiveReader::new(lic(), origin(), Box::leak(Box::new(RefuseUnknown::new())));
         let err = reader
             .stream(Cursor::new("<ABR><BulkExtract><RecordID>1</RecordID><ABN>"), |_| {})
             .unwrap_err();
@@ -694,8 +712,8 @@ mod tests {
     <MainName>Alice Smith</MainName>
   </BulkExtract>
 </ABR>"#;
-        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", &lic());
-        let reader = AbrArchiveReader::new(&lic(), origin(), &gate);
+        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", lic());
+        let reader = AbrArchiveReader::new(lic(), origin(), &gate);
         let mut got = Vec::new();
         let accepted = reader
             .stream(Cursor::new(broken), |r| got.push(r.clone()))
@@ -733,9 +751,9 @@ mod tests {
     <MainName>Beta Partnership</MainName>
   </BulkExtract>
 </ABR>"#;
-        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", &lic());
+        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", lic());
         // Default policy = ExcludeIndividuals.
-        let reader = AbrArchiveReader::new(&lic(), origin(), &gate);
+        let reader = AbrArchiveReader::new(lic(), origin(), &gate);
         let mut got = Vec::new();
         let accepted = reader
             .stream(Cursor::new(fixture), |r| got.push(r.clone()))
@@ -766,8 +784,8 @@ mod tests {
     <MainName>Alice Sole-Trader</MainName>
   </BulkExtract>
 </ABR>"#;
-        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", &lic());
-        let reader = AbrArchiveReader::new(&lic(), origin(), &gate)
+        let gate = RefuseUnknown::new().allow(SourceKind::Abr, "data_gov_au", lic());
+        let reader = AbrArchiveReader::new(lic(), origin(), &gate)
             .with_individuals_policy(crate::au_l0::abr::IndividualsPolicy::IncludeIndividuals);
         assert_eq!(
             reader.individuals_policy(),

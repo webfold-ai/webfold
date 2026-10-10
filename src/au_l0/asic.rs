@@ -425,12 +425,14 @@ BN_NAME,BN_STATUS,BN_REG_DT,BN_RENEW_DT,BN_STATE
 \"BETA BAKERY\",Ceased,2010-05-04,2025-05-04,VIC
 ";
 
-    fn lic() -> License {
-        License {
+    /// Test licence, leaked to `&'static` so readers can borrow it for
+    /// the whole test without a local binding (test-only).
+    fn lic() -> &'static License {
+        Box::leak(Box::new(License {
             id: Some("cc-by".into()),
             title: Some("Creative Commons Attribution 3.0 Australia".into()),
             url: Some("http://creativecommons.org/licenses/by/3.0/au/".into()),
-        }
+        }))
     }
 
     fn origin(which: AsicDataset) -> SourceOrigin {
@@ -450,8 +452,8 @@ BN_NAME,BN_STATUS,BN_REG_DT,BN_RENEW_DT,BN_STATE
     fn stream_companies_yields_two_records() {
         let gate = RefuseUnknown::new().allow(SourceKind::Asic {
             which: AsicDataset::Companies,
-        }, "data_gov_au", &lic());
-        let reader = AsicReader::new(AsicDataset::Companies, &lic(), origin(AsicDataset::Companies), &gate);
+        }, "data_gov_au", lic());
+        let reader = AsicReader::new(AsicDataset::Companies, lic(), origin(AsicDataset::Companies), &gate);
         let mut got: Vec<AsicCompanyRecord> = Vec::new();
         let mut bn: Vec<AsicBusinessNameRecord> = Vec::new();
         let accepted = reader
@@ -469,9 +471,9 @@ BN_NAME,BN_STATUS,BN_REG_DT,BN_RENEW_DT,BN_STATE
     fn stream_business_names_yields_two_records() {
         let gate = RefuseUnknown::new().allow(SourceKind::Asic {
             which: AsicDataset::BusinessNames,
-        }, "data_gov_au", &lic());
-        let reader = AsicReader::new(AsicDataset::BusinessNames, &lic(), origin(AsicDataset::BusinessNames), &gate);
-        let mut got: Vec<AsicCompanyRecord> = Vec::new();
+        }, "data_gov_au", lic());
+        let reader = AsicReader::new(AsicDataset::BusinessNames, lic(), origin(AsicDataset::BusinessNames), &gate);
+        let got: Vec<AsicCompanyRecord> = Vec::new();
         let mut bn: Vec<AsicBusinessNameRecord> = Vec::new();
         let accepted = reader
             .stream(Cursor::new(BN_FIXTURE), &mut |_| {}, &mut |r| bn.push(r.clone()))
@@ -486,9 +488,9 @@ BN_NAME,BN_STATUS,BN_REG_DT,BN_RENEW_DT,BN_STATE
     fn empty_registry_drops_every_record() {
         let reader = AsicReader::new(
             AsicDataset::Companies,
-            &lic(),
+            lic(),
             origin(AsicDataset::Companies),
-            &RefuseUnknown::new(), // empty
+            Box::leak(Box::new(RefuseUnknown::new())), // empty
         );
         let mut calls = 0u64;
         let accepted = reader
@@ -502,7 +504,7 @@ BN_NAME,BN_STATUS,BN_REG_DT,BN_RENEW_DT,BN_STATE
     fn bad_header_returns_a_clear_error() {
         let short_header = "ABN,ACN,CompanyName\n";
         let gate = RefuseUnknown::new();
-        let reader = AsicReader::new(AsicDataset::Companies, &lic(), origin(AsicDataset::Companies), &gate);
+        let reader = AsicReader::new(AsicDataset::Companies, lic(), origin(AsicDataset::Companies), &gate);
         let mut got = 0u64;
         let err = reader
             .stream(Cursor::new(short_header), &mut |_| got += 1, &mut |_| {})
@@ -523,8 +525,8 @@ BN_NAME,BN_STATUS,BN_REG_DT,BN_RENEW_DT,BN_STATE
         let shorter = "BusinessName,Status,RegistrationDate,RenewalDate,State\n\"ALPHA\",Registered,2018-01-23,2026-01-23,NSW\n";
         let gate = RefuseUnknown::new().allow(SourceKind::Asic {
             which: AsicDataset::BusinessNames,
-        }, "data_gov_au", &lic());
-        let reader = AsicReader::new(AsicDataset::BusinessNames, &lic(), origin(AsicDataset::BusinessNames), &gate);
+        }, "data_gov_au", lic());
+        let reader = AsicReader::new(AsicDataset::BusinessNames, lic(), origin(AsicDataset::BusinessNames), &gate);
         let mut bn = Vec::new();
         let accepted = reader
             .stream(Cursor::new(shorter), &mut |_| {}, &mut |r| bn.push(r.clone()))

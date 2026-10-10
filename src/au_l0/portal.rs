@@ -244,10 +244,11 @@ mod tests {
 
     #[test]
     fn registry_has_one_row_per_verified_portal() {
-        // 14 rows expected: federal + 8 jurisdictions, with two VIC + two
-        // WA handles (Drupal fronts + their CKAN hosts) and two TAS
-        // handles (LISTdata + thelist).
-        assert_eq!(PORTALS.len(), 14, "PORTALS must list every probed portal");
+        // 13 rows expected — one per row of the live-probe summary
+        // (`fixtures/au_l0/portal_summary.md`): federal + QLD + SA +
+        // ACT + NT (1 each), two NSW + two VIC + two WA + two TAS
+        // handles (CKAN hosts + their Drupal/SIF/Apache siblings).
+        assert_eq!(PORTALS.len(), 13, "PORTALS must list every probed portal");
     }
 
     #[test]

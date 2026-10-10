@@ -239,8 +239,9 @@ pub fn parse_package_search(
     let facets = field(&result, "search_facets")
         .cloned()
         .unwrap_or(Json::Bu(Vec::new()));
-    let empty = Vec::new();
-    let results_term = field(&result, "results").unwrap_or(Json::Fourth(&empty));
+    let results_term = field(&result, "results")
+        .cloned()
+        .unwrap_or(Json::Fourth(Vec::new()));
     let results_arr = match results_term {
         Json::Fourth(items) => items,
         _ => {
@@ -301,6 +302,13 @@ fn build_package(portal: &Portal, pkg_obj: &[(String, Json)]) -> Result<CkanPack
         title: license_title,
         url: license_url,
     };
+    // A licence that can't be resolved to a title or URL is not a
+    // licence claim at all — the record is structurally malformed and
+    // the caller (`parse_package_search`) drops it, distinct from a
+    // well-formed licence the rights gate refuses.
+    if !license.is_resolvable() {
+        return Err(Error::RightsRefused(RightsError::MalformedLicense));
+    }
     let resources_arr = pkg_obj
         .iter()
         .find(|(k, _)| k == "resources")
@@ -534,14 +542,14 @@ impl CkanHarvester {
                 url: url.clone(),
                 message: format!("{e}"),
             })?;
-        let status = u16::from(resp.status());
+        let status = resp.status().as_u16();
         if status != 200 {
             return Err(Error::Transport {
                 url: url.clone(),
                 message: format!("status {status}"),
             });
         }
-        let body = resp.body().to_vec();
+        let body = resp.bytes().await;
         let body_str = std::str::from_utf8(&body)
             .map_err(|e| Error::BadJson {
                 url: url.clone(),
