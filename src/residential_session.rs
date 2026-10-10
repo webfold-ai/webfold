@@ -211,9 +211,38 @@ impl SessionManager {
     /// When either count crosses the threshold, the session is
     /// marked `Retired` and will be rotated on the next acquire.
     pub fn release(&mut self, session_id: &str, success: bool) {
+        let status = if success { 200 } else { 599 };
+        self.release_with_status(session_id, status);
+    }
+
+    /// Release a session with an explicit HTTP status code from the
+    /// upstream. The session is retired on 4xx/5xx (proxy IP is
+    /// blocked, captcha wall, or target challenge); 2xx and 3xx are
+    /// success. This is the W-2 v2 v3 IP-pool health-check hook:
+    /// the transport calls `release_with_status(id, status)` after
+    /// every request, and the SessionManager retires any session that
+    /// accumulates too many 4xx/5xx responses, so the next acquire
+    /// for the same (provider, target) gets a fresh session.
+    ///
+    /// Note: this is the cheap end. The *real* IP-pool health check
+    /// (which IP the provider assigned, whether the IP is in the
+    /// buyer's blocklist, whether the IP is in the right geo) is a
+    /// provider-specific call to the provider's API; this hook is
+    /// the generic layer that drives the SessionManager state. The
+    /// provider-specific check is the next wire (a `Provider::health_check`
+    /// method on the residential_proxy module).
+    pub fn release_with_status(&mut self, session_id: &str, status: u16) {
+        let success = (200..400).contains(&status);
         for s in self.sessions.values_mut() {
             if s.id == session_id {
                 s.last_used_at = Instant::now();
+                // Promote Fresh -> Active on first use. The state
+                // machine's intent is "Fresh = never used, Active =
+                // used, Retired = errored out or full"; the
+                // transition happens here, on the first release.
+                if matches!(s.state, SessionState::Fresh) {
+                    s.state = SessionState::Active;
+                }
                 if success {
                     s.request_count += 1;
                 } else {
@@ -475,5 +504,119 @@ mod tests {
         };
         assert_ne!(id1, id2);
         assert_eq!(mgr.active_count(), 2);
+    }
+}
+
+#[cfg(test)]
+mod health_check_tests {
+    use super::*;
+    use std::thread::sleep;
+    use std::time::Duration;
+
+    fn brd() -> Provider {
+        Provider::BrightData {
+            user: "u".into(),
+            password: "p".into(),
+        }
+    }
+
+    fn zip_target() -> GeoTarget {
+        GeoTarget::Zip {
+            country: "US".into(),
+            zip: "10001".into(),
+        }
+    }
+
+    #[test]
+    fn release_with_2xx_is_success() {
+        let mut mgr = SessionManager::new().with_error_threshold(2);
+        let r = mgr.acquire(&brd(), &zip_target()).expect("acquire");
+        let id = match r {
+            AcquireResult::Acquired { session_id, .. } => session_id,
+            _ => panic!("expected Acquired"),
+        };
+        mgr.release_with_status(&id, 200);
+        mgr.release_with_status(&id, 304);
+        let session = mgr
+            .sessions
+            .values()
+            .find(|s| s.id == id)
+            .expect("session in pool");
+        assert_eq!(session.request_count, 2);
+        assert_eq!(session.error_count, 0);
+        assert_eq!(session.state, SessionState::Active);
+    }
+
+    #[test]
+    fn release_with_4xx_retires_session() {
+        // The IP-pool health check hook: a single 403 from the upstream
+        // means the IP is blocked. The SessionManager retires the
+        // session so the next acquire rotates to a fresh one. (A
+        // real production deployment would also need the provider's
+        // /health endpoint to confirm the IP is in the right geo;
+        // that's the next wire, this hook is the generic layer.)
+        let mut mgr = SessionManager::new().with_error_threshold(2);
+        let r = mgr.acquire(&brd(), &zip_target()).expect("acquire");
+        let id = match r {
+            AcquireResult::Acquired { session_id, .. } => session_id,
+            _ => panic!("expected Acquired"),
+        };
+        mgr.release_with_status(&id, 403);
+        // 1 error, threshold 2 — still active.
+        let session = mgr
+            .sessions
+            .values()
+            .find(|s| s.id == id)
+            .expect("session in pool");
+        assert_eq!(session.error_count, 1);
+        assert_eq!(session.state, SessionState::Active);
+        mgr.release_with_status(&id, 429);
+        // 2 errors, threshold 2 — retired.
+        let session = mgr
+            .sessions
+            .values()
+            .find(|s| s.id == id)
+            .expect("session in pool");
+        assert_eq!(session.error_count, 2);
+        assert_eq!(session.state, SessionState::Retired);
+    }
+
+    #[test]
+    fn release_with_5xx_retires_session() {
+        let mut mgr = SessionManager::new().with_error_threshold(1);
+        let r = mgr.acquire(&brd(), &zip_target()).expect("acquire");
+        let id = match r {
+            AcquireResult::Acquired { session_id, .. } => session_id,
+            _ => panic!("expected Acquired"),
+        };
+        mgr.release_with_status(&id, 503);
+        let session = mgr
+            .sessions
+            .values()
+            .find(|s| s.id == id)
+            .expect("session in pool");
+        assert_eq!(session.error_count, 1);
+        assert_eq!(session.state, SessionState::Retired);
+    }
+
+    #[test]
+    fn session_expires_after_ttl() {
+        // The TTL check on acquire: an Acquired session that's past
+        // its expires_at is dropped from the pool on the next acquire,
+        // and a fresh one is created. We use a very short TTL (1ms)
+        // and a sleep to trigger the path without making the test slow.
+        let mut mgr = SessionManager::new().with_ttl(Duration::from_millis(1));
+        let r1 = mgr.acquire(&brd(), &zip_target()).expect("acquire 1");
+        let id1 = match r1 {
+            AcquireResult::Acquired { session_id, .. } => session_id,
+            _ => panic!("expected Acquired"),
+        };
+        sleep(Duration::from_millis(10));
+        let r2 = mgr.acquire(&brd(), &zip_target()).expect("acquire 2");
+        let id2 = match r2 {
+            AcquireResult::Acquired { session_id, .. } => session_id,
+            _ => panic!("expected Acquired"),
+        };
+        assert_ne!(id1, id2, "expired session should be replaced");
     }
 }
