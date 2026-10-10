@@ -41,6 +41,12 @@ pub struct Engine {
     next_id: u64,
     /// Global stealth config
     stealth: StealthConfig,
+    /// Global BotIdentity config (Web Bot Auth + honest UA). When set, every
+    /// navigation the engine performs is signed and speaks as the configured
+    /// bot. W-7 step 2. W-7 step 3 (separate PR) fixes the pre-existing
+    /// transport::http_client::Client duplicate-User-Agent bug that this thread
+    /// also surfaces.
+    bot_identity: Option<crate::identity::BotIdentityConfig>,
 }
 
 impl Engine {
@@ -52,11 +58,23 @@ impl Engine {
             syscalls,
             next_id: 1,
             stealth: StealthConfig::new(),
+            bot_identity: None,
         }
     }
 
     pub fn with_stealth(mut self, stealth: StealthConfig) -> Self {
         self.stealth = stealth;
+        self
+    }
+
+    /// Set the global BotIdentity config. Pages created from this engine
+    /// inherit the config and pass it to the fetch path; existing pages
+    /// keep their snapshot (no retroactive change). W-7 step 2.
+    pub fn with_bot_identity(
+        mut self,
+        identity: crate::identity::BotIdentityConfig,
+    ) -> Self {
+        self.bot_identity = Some(identity);
         self
     }
 
@@ -161,6 +179,7 @@ impl Engine {
             &ua,
             None,
             &stealth,
+            self.bot_identity.as_ref(),
             cookie.as_deref(),
             post_body,
             &extra,
