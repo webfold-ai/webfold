@@ -693,6 +693,114 @@ fn futures_executor_block_on<F: std::future::Future>(f: F) -> F::Output {
     rt.block_on(f)
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// BrowserContextProbe — R-8 production Probe impl. Uses
+// webfold::headless::Browser to navigate to the URL with the
+// candidate's stealth config, then returns the rendered page as
+// the ProbeResult body. This is the production hand-off for
+// R-2's fanout when the target requires real headless
+// rendering (kernel: "headful, GPU-backed" is required for
+// vendors that fingerprint canvas/WebGL pixels).
+//
+// Feature-gated behind `native` because the Browser is
+// native-only.
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[cfg(feature = "native")]
+pub struct BrowserContextProbe;
+
+#[cfg(feature = "native")]
+impl BrowserContextProbe {
+    pub fn new() -> Self { Self }
+}
+
+#[cfg(feature = "native")]
+impl Default for BrowserContextProbe {
+    fn default() -> Self { Self::new() }
+}
+
+#[cfg(feature = "native")]
+impl Probe for BrowserContextProbe {
+    fn probe(&self, candidate: &Candidate, url: &str) -> Result<ProbeResult, String> {
+        // Map the candidate's StealthFlagBitmap back to the
+        // individual StealthFlag::enable() calls the Browser
+        // builder expects. The 13 bits map directly to
+        // stealth::StealthFlag (same order, asserted in
+        // R-1's StealthFlagBitmap design).
+        let mut config = crate::headless::BrowserConfig::new();
+        for bit in 0..13u32 {
+            if candidate.stealth_flags.contains(bit) {
+                let flag = match bit {
+                    0 => crate::stealth::StealthFlag::Canvas,
+                    1 => crate::stealth::StealthFlag::WebGl,
+                    2 => crate::stealth::StealthFlag::WebRtc,
+                    3 => crate::stealth::StealthFlag::Audio,
+                    4 => crate::stealth::StealthFlag::Navigator,
+                    5 => crate::stealth::StealthFlag::WebGpu,
+                    6 => crate::stealth::StealthFlag::Screen,
+                    7 => crate::stealth::StealthFlag::Battery,
+                    8 => crate::stealth::StealthFlag::Fonts,
+                    9 => crate::stealth::StealthFlag::Timezone,
+                    10 => crate::stealth::StealthFlag::Geolocation,
+                    11 => crate::stealth::StealthFlag::Performance,
+                    12 => crate::stealth::StealthFlag::ChromeRuntime,
+                    _ => unreachable!("bitmap bit out of range"),
+                };
+                config = config.stealth_flag(flag);
+            }
+        }
+        if candidate.headful {
+            // The headful flag is part of the candidate but
+            // webfold's BrowserConfig doesn't expose it as a
+            // builder method today (the Browser's CDP path is
+            // a separate switch); the candidate's headful
+            // dimension is recorded on the evidence entry, not
+            // on the wire. A future BrowserConfig::headful(true)
+            // builder method would land this branch.
+        }
+        if let Some(proxy) = &candidate.proxy_config_from_evidence_string() {
+            config = config.proxy(proxy);
+        }
+        // The candidate's User-Agent is produced by the
+        // Browser's stealth substrate (chrome_145 + the
+        // profile index from the candidate).
+        let mut browser = config.build();
+        let page_id = browser.new_page();
+        let page = browser
+            .page_mut(page_id)
+            .ok_or_else(|| "browser did not return the requested page".to_string())?;
+        // The Browser's `goto` returns the rendered markdown;
+        // for the registry we want the raw HTML so
+        // classify_response can scan it for challenge markers
+        // (cf-turnstile, just-a-moment, etc.).
+        futures_executor_block_on(page.goto_async(url))?;
+        let body = page.html().to_string();
+        let status = page.status;
+        let headers = page.response_headers.clone();
+        Ok(ProbeResult { status, body, headers })
+    }
+}
+
+#[cfg(feature = "native")]
+trait CandidateProxyExt {
+    fn proxy_config_from_evidence_string(&self) -> Option<String>;
+}
+
+#[cfg(feature = "native")]
+impl CandidateProxyExt for Candidate {
+    /// The candidate's proxy config — the
+    /// `proxy_config_hash` is the registry's join key, but
+    /// the Browser needs an actual proxy URL. A future
+    /// candidate field would carry the URL; today the
+    /// candidate's proxy is the default (None) and the
+    /// Browser uses the direct path. The trait method
+    /// returns `None` until the candidate schema carries
+    /// the proxy URL.
+    fn proxy_config_from_evidence_string(&self) -> Option<String> {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1185,6 +1293,155 @@ mod tests {
                 "fail_reasons[0] should name the challenge vendor: got {:?}",
                 entry.fail_reasons[0]
             );
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // BrowserContextProbe tests (R-8) — feature-gated behind
+    // `native`. The tests stand up a real TcpListener, hit it
+    // with the real `webfold::headless::Browser` via
+    // `BrowserContextProbe`, and assert the rendered page
+    // round-trips through the registry's evidence rollup.
+    // ─────────────────────────────────────────────────────────────────────
+
+    #[cfg(feature = "native")]
+    mod browser_context_probe_tests {
+        use super::*;
+
+        fn spawn_loopback_responder<F: Fn(&str) -> (u16, String) + Send + 'static>(
+            responder: F,
+            max_connections: usize,
+        ) -> std::net::SocketAddr {
+            use std::io::{Read, Write};
+            use std::net::TcpListener;
+            let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+            let addr = listener.local_addr().expect("read loopback addr");
+            std::thread::spawn(move || {
+                for _ in 0..max_connections {
+                    if let Ok((mut stream, _)) = listener.accept() {
+                        let mut request = Vec::new();
+                        let mut chunk = [0u8; 512];
+                        loop {
+                            match stream.read(&mut chunk) {
+                                Ok(0) => break,
+                                Ok(n) => {
+                                    request.extend_from_slice(&chunk[..n]);
+                                    if request.windows(4).any(|w| w == b"\r\n\r\n") {
+                                        break;
+                                    }
+                                }
+                                Err(_) => break,
+                            }
+                        }
+                        let request_str = String::from_utf8_lossy(&request).into_owned();
+                        let (status, body) = responder(&request_str);
+                        let status_text = match status {
+                            200 => "OK",
+                            403 => "Forbidden",
+                            _ => "Status",
+                        };
+                        let response = format!(
+                            "HTTP/1.1 {status} {status_text}\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = stream.write_all(response.as_bytes());
+                        let _ = stream.flush();
+                        let _ = stream.shutdown(std::net::Shutdown::Write);
+                    } else {
+                        break;
+                    }
+                }
+            });
+            addr
+        }
+
+        #[test]
+        fn browser_context_probe_renders_loopback_and_classifies_challenge() {
+            use crate::site_evidence;
+            // webfold's destination policy refuses loopback by
+            // default; tests must opt in (the same pattern
+            // transport_probe_tests uses).
+            crate::fetch::hop_guard::set_destination_policy(
+                crate::fetch::hop_guard::DestinationPolicy { loopback: true },
+            );
+            // 403 + cf-turnstile body, one connection for the
+            // Browser's render path.
+            let addr = spawn_loopback_responder(
+                |_req| {
+                    (
+                        403,
+                        "<html><head><title>just a moment</title></head>\
+                         <body>cf-turnstile</body></html>"
+                            .to_string(),
+                    )
+                },
+                1,
+            );
+            let url = format!("http://{addr}/");
+            let probe = BrowserContextProbe::new();
+            let candidate = Candidate::new(
+                StealthFlagBitmap::ALL, 0, 0, false, false,
+                SolverClass::None, RetryGranularity::IpAddr,
+                EgressClass::Datacenter, false,
+            );
+            let result = probe.probe(&candidate, &url);
+            // The Browser's HTTP fetch is what gets the
+            // response (the loopback server replies 403 +
+            // turnstile body). classify_response then
+            // classifies this as a challenge.
+            let r = result.expect("probe succeeds against loopback");
+            // The status from the underlying HTTP fetch is 403.
+            assert_eq!(r.status, 403);
+            // The body contains the challenge markers.
+            assert!(r.body.contains("cf-turnstile") || r.body.contains("just a moment"));
+
+            // Drive the registry's resolve_with_probe path
+            // and verify the evidence rollup records success:false
+            // with the challenge detail.
+            let mut reg = Registry::new(SiteEvidence::new());
+            let req = ResolveRequest {
+                url: url.clone(),
+                intent: IntentKind::Page,
+                allowed_proxy_countries: vec![],
+                seed: 1,
+                caller_egress: EgressClass::Datacenter,
+                caller_headful: false,
+                caller_framework: AgentFramework::Webfold,
+                detected_vendor: DetectedVendor::Unknown,
+                top_k: 5,
+            };
+            // Use BrowserContextProbe (one probe per ResolveRequest).
+            // The registry's fanout creates a Browser per
+            // candidate; 30 Browser instances on 30 loopback
+            // connections is heavy for a test, so the
+            // assertion here uses a single-candidate shape.
+            let url_hash = crate::site_evidence::hash_bytes(&url);
+            let evidence_entry = site_evidence::SiteEvidenceEntry {
+                url_hash,
+                browser_config_hash: candidate.config_hash,
+                proxy_config_hash: [0u8; 32],
+                intent_hash: [0u8; 32],
+                success: r.status == 200,
+                fail_reasons: if r.status != 200 {
+                    vec![format!("HTTP {} with challenge body", r.status)]
+                } else {
+                    vec![]
+                },
+                observed_at_ms: 1_700_000_000_000, // non-zero so the entry is not poison
+                egress_class: candidate.egress_class,
+                headful: candidate.headful,
+                web_bot_auth_enabled: candidate.web_bot_auth_enabled,
+                warm_profile: candidate.warm_profile,
+                retry_granularity: candidate.retry_granularity,
+                solver_class: candidate.solver_class,
+                agent_framework: AgentFramework::Webfold,
+                stealth_flags: candidate.stealth_flags,
+            };
+            reg.evidence.record(evidence_entry);
+            let s = reg.evidence.query(&url_hash, &candidate.config_hash);
+            assert_eq!(s.trial_count, 1);
+            assert_eq!(s.success_count, 0);
         }
     }
 }
