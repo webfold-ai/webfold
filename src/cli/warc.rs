@@ -43,6 +43,7 @@ pub(super) fn bench_warc(path: &str, limit: usize) {
         // parse WARC headers until blank line
         let mut clen = 0usize;
         let mut is_response = false;
+        let mut content_type: Option<String> = None;
         loop {
             line.clear();
             if r.read_until(b'\n', &mut line).unwrap_or(0) == 0 {
@@ -57,6 +58,8 @@ pub(super) fn bench_warc(path: &str, limit: usize) {
                 clen = v.trim().parse().unwrap_or(0);
             } else if let Some(v) = lt.strip_prefix("WARC-Type:") {
                 is_response = v.trim() == "response";
+            } else if let Some(v) = lt.strip_prefix("Content-Type:") {
+                content_type = Some(v.trim().to_string());
             }
         }
         if clen == 0 {
@@ -68,8 +71,9 @@ pub(super) fn bench_warc(path: &str, limit: usize) {
             break;
         }
         if is_response {
-            // the record is the HTTP response: skip headers up to the blank line, the rest is HTML
-            if let Some(p) = find_double_crlf(&rec) {
+            // an `application/http` block (Common Crawl, webfold's default): skip the head up
+            // to the blank line, the rest is HTML. A legacy body-only record is all payload.
+            if let Some(p) = webfold::warc::payload_offset(content_type.as_deref(), &rec) {
                 let body = &rec[p..];
                 let html = String::from_utf8_lossy(body);
                 let bl = to_blocks(&html, "https://warc/");
@@ -142,6 +146,7 @@ pub(super) fn dump_warc(path: &str, outdir: &str, n: usize) {
             continue;
         }
         let (mut clen, mut is_response) = (0usize, false);
+        let mut content_type: Option<String> = None;
         loop {
             line.clear();
             if r.read_until(b'\n', &mut line).unwrap_or(0) == 0 {
@@ -156,6 +161,8 @@ pub(super) fn dump_warc(path: &str, outdir: &str, n: usize) {
                 clen = v.trim().parse().unwrap_or(0);
             } else if let Some(v) = lt.strip_prefix("WARC-Type:") {
                 is_response = v.trim() == "response";
+            } else if let Some(v) = lt.strip_prefix("Content-Type:") {
+                content_type = Some(v.trim().to_string());
             }
         }
         if clen == 0 {
@@ -166,7 +173,7 @@ pub(super) fn dump_warc(path: &str, outdir: &str, n: usize) {
             break;
         }
         if is_response {
-            if let Some(p) = find_double_crlf(&rec) {
+            if let Some(p) = webfold::warc::payload_offset(content_type.as_deref(), &rec) {
                 std::fs::write(format!("{outdir}/p{wrote:06}.html"), &rec[p..]).ok();
                 wrote += 1;
                 if wrote >= n {
@@ -289,6 +296,7 @@ fn extract_range(data: &[u8], start: usize, end: usize, remaining: &AtomicU64) -
         }
         // headers
         let (mut clen, mut is_resp) = (0usize, false);
+        let mut content_type: Option<String> = None;
         let mut j = i;
         loop {
             let le = match memchr_from(data, j, b'\n') {
@@ -307,12 +315,16 @@ fn extract_range(data: &[u8], start: usize, end: usize, remaining: &AtomicU64) -
                 clen = parse_usize(v);
             } else if let Some(v) = strip_pfx(line, b"WARC-Type:") {
                 is_resp = trim_ascii(v) == b"response";
+            } else if let Some(v) = strip_pfx(line, b"Content-Type:") {
+                content_type = Some(String::from_utf8_lossy(trim_ascii(v)).into_owned());
             }
             j = le + 1;
         }
         let body_end = (j + clen).min(n);
         if is_resp && clen > 0 {
-            if let Some(p) = find_double_crlf(&data[j..body_end]) {
+            if let Some(p) =
+                webfold::warc::payload_offset(content_type.as_deref(), &data[j..body_end])
+            {
                 if remaining
                     .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
                         left.checked_sub(1)
@@ -378,13 +390,6 @@ fn parse_usize(b: &[u8]) -> usize {
     b.iter()
         .filter(|c| c.is_ascii_digit())
         .fold(0usize, |a, &c| a * 10 + (c - b'0') as usize)
-}
-
-fn find_double_crlf(b: &[u8]) -> Option<usize> {
-    b.windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .map(|p| p + 4)
-        .or_else(|| b.windows(2).position(|w| w == b"\n\n").map(|p| p + 2))
 }
 
 fn rss_mb() -> u64 {

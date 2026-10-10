@@ -132,6 +132,20 @@ use uuid::Uuid;
 
 use crate::fetch::{FetchOptions, FetchResponse};
 
+mod http;
+#[cfg(test)]
+mod http_tests;
+mod reader;
+
+pub use http::{
+    find_header_end, http_msgtype, parse_http_block, payload_offset, HeaderRedaction, HttpHead,
+    HttpMsgType, HttpStart, WarcOptions, WarcRequest, WarcShape, REDACTED, REQUEST_CONTENT_TYPE,
+    RESPONSE_CONTENT_TYPE,
+};
+pub use reader::{read_all, read_all_path, ReadRecord, WarcReadError, WarcReaderV2};
+#[cfg(test)]
+use std::io::Read;
+
 /// Metadata attached to every captured record. Layered-policy
 /// fields (TLP, retention) are populated by the dark-web pipeline
 /// (`webfold-capture` in the original plan; folded into this module
@@ -241,17 +255,19 @@ pub struct WarcWriter {
 impl WarcWriter {
     /// Open a plain (uncompressed) WARC plus its `.cdx` and `.idx` sidecars.
     pub fn new(warc_path: &Path) -> io::Result<Self> {
-        Self::new_with(warc_path, false)
+        Self::with_options(warc_path, false, WarcOptions::default())
     }
 
     /// Open a gzip-compressed WARC (`.warc.gz`) plus its sidecars. Every
     /// record becomes its own gzip member, so offsets recorded in the CDX
     /// and `.idx` are compressed-member offsets.
     pub fn new_gz(warc_path: &Path) -> io::Result<Self> {
-        Self::new_with(warc_path, true)
+        Self::with_options(warc_path, true, WarcOptions::default())
     }
 
-    fn new_with(warc_path: &Path, gzip: bool) -> io::Result<Self> {
+    /// Open a WARC with explicit [`WarcOptions`]. With `WarcShape::BodyOnly`
+    /// the file is the legacy shape, and gzip is one stream for the file.
+    pub fn with_options(warc_path: &Path, gzip: bool, opts: WarcOptions) -> io::Result<Self> {
         let cdx_path = cdx_path_for(warc_path);
         let idx_path = index::index_path_for(warc_path);
         let file = File::create(warc_path)?;
@@ -678,13 +694,19 @@ fn base64_encode(bytes: &[u8]) -> String {
 /// `FetchOptions` — pass `()`.
 #[allow(dead_code)]
 pub fn write_response_to_path(warc_path: &Path, rec: &WarcRecord<'_>) -> io::Result<()> {
-    let mut w = if warc_path.to_string_lossy().ends_with(".gz") {
-        WarcWriter::new_gz(warc_path)?
-    } else {
-        WarcWriter::new(warc_path)?
-    };
+    write_response_to_path_with(warc_path, rec, WarcOptions::default())
+}
+
+/// [`write_response_to_path`] with explicit [`WarcOptions`].
+pub fn write_response_to_path_with(
+    warc_path: &Path,
+    rec: &WarcRecord<'_>,
+    opts: WarcOptions,
+) -> io::Result<()> {
+    let gz = warc_path.to_string_lossy().ends_with(".gz");
+    let mut w = WarcWriter::with_options(warc_path, gz, opts)?;
     w.write_response(rec)?;
-    w.finish()
+    w.flush()
 }
 
 /// Format an RFC3339-ish "seconds since epoch" — kept here because
@@ -751,7 +773,10 @@ mod tests {
         // webfold bench_warc parser would consume.
         let dir = tempdir();
         let warc = dir.join("round.warc");
-        let mut w = WarcWriter::new(&warc).unwrap();
+        // This test pins the LEGACY body-only shape (WARC/1.0, Content-Length
+        // == body length); the default HTTP-block shape is covered in
+        // `http_tests.rs`.
+        let mut w = WarcWriter::with_options(&warc, false, WarcOptions::body_only()).unwrap();
         let body = b"<html><body><h1>hello</h1></body></html>".to_vec();
         let fetch = FetchResponse {
             status: 200,

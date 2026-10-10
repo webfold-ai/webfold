@@ -419,7 +419,13 @@ fn main() {
                         target_uri: url,
                         meta: &meta,
                     };
-                    let _ = webfold::warc::write_response_to_path(std::path::Path::new(&out), &rec);
+                    // The engine-rendered DOM text is not an HTTP response, so it stays
+                    // in the legacy body-only shape rather than carrying an invented head.
+                    let _ = webfold::warc::write_response_to_path_with(
+                        std::path::Path::new(&out),
+                        &rec,
+                        webfold::warc::WarcOptions::body_only(),
+                    );
                     let record = serde_json::json!({
                         "id": format!("news-eng-{:016x}", summary.fetched + engine_rendered),
                         "url": url,
@@ -825,7 +831,7 @@ fn capture_cmd(args: &[String]) {
             std::process::exit(1);
         }
     };
-    write_capture(&out, no_gzip, &url, response, tlp, retention);
+    write_capture(&out, no_gzip, &url, response, &options, tlp, retention);
 }
 
 /// Write the captured `FetchResponse` into the WARC + CDX sidecar.
@@ -834,10 +840,11 @@ fn write_capture(
     no_gzip: bool,
     url: &str,
     response: webfold::fetch::FetchResponse,
+    options: &webfold::fetch::FetchOptions,
     tlp: Option<String>,
     retention: Option<u32>,
 ) {
-    use webfold::warc::{WarcMeta, WarcRecord, WarcWriter};
+    use webfold::warc::{WarcMeta, WarcRecord, WarcRequest, WarcWriter};
     let path = std::path::Path::new(out);
     let mut writer = match (no_gzip, path.to_string_lossy().ends_with(".gz")) {
         (false, _) | (_, true) => match WarcWriter::new_gz(path) {
@@ -864,8 +871,10 @@ fn write_capture(
         target_uri: url,
         meta: &meta,
     };
-    if let Err(e) = writer.write_response(&rec) {
-        eprintln!("webfold capture: write_response failed: {e}");
+    // Request credentials (Authorization/Cookie/...) are redacted by default.
+    let request = WarcRequest::from_options(url, options);
+    if let Err(e) = writer.write_exchange(&rec, Some(&request)) {
+        eprintln!("webfold capture: write_exchange failed: {e}");
         std::process::exit(1);
     }
     let summary = match writer.finish_with_trailer() {
