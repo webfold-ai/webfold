@@ -1,0 +1,20 @@
+{
+  "name": "@computesdk/webfold",
+  "version": "0.1.0",
+  "description": "ComputeSDK BrowserProvider adapter for webfold — single-file, no SDK key required (matches the bench's pattern for browserbase/browseruse/hyperbrowser/kernel/notte/steel/tilion).",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test dist/test.js"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "index.ts",
+    "index.js",
+    "index.d.ts"
+  ]
+}

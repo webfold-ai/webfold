@@ -84,6 +84,9 @@ pub mod scan;
 pub mod serp;
 #[cfg(feature = "native")]
 pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration
+pub mod site_evidence; // per-(target, config) evidence ledger on the (sangdb_core-shaped) Log<T> face (R-1)
+pub mod registry;     // registry::resolve — deterministic single-variable-delta fanout over the seven kernel-anchored dimensions (R-2)
+pub mod registry_bench; // kernel-aligned egress measurement (R-7)
 pub mod social;
 pub mod stealth;
 pub mod substrate;
@@ -100,6 +103,7 @@ pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid
 pub mod wasm;
 #[cfg(feature = "native")]
 pub mod workflow;
+pub mod workflow_intent; // typed IntentKind → in-webfold Workflow + EffectEvidence → site_evidence (R-3)
 
 #[cfg(feature = "native")]
 pub mod batch; // parallel multi-URL scrape

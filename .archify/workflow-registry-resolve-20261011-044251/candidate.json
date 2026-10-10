@@ -1,0 +1,75 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "registry::resolve Process: 30-candidate single-variable-delta fanout",
+    "output": "registry-resolve-workflow.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    { "id": "caller", "label": "Caller" },
+    { "id": "registry", "label": "Registry" },
+    { "id": "evidence", "label": "Evidence" }
+  ],
+  "phases": [
+    { "id": "intake", "label": "Intake", "fromCol": 0, "toCol": 0 },
+    { "id": "fanout", "label": "30-candidate fanout", "fromCol": 1, "toCol": 3, "variant": "emphasis" },
+    { "id": "score", "label": "Score + return", "fromCol": 4, "toCol": 5, "variant": "dashed" }
+  ],
+  "groups": [
+    { "id": "fanout_loop", "label": "Per-candidate fanout", "lane": "registry", "fromCol": 1, "toCol": 3, "variant": "emphasis" },
+    { "id": "rollup", "label": "Per-(url, cfg) rollup", "lane": "evidence", "fromCol": 1, "toCol": 3, "variant": "dashed" }
+  ],
+  "mainPath": ["caller", "registry", "fanout", "probe", "score", "return"],
+  "nodes": [
+    { "id": "caller", "lane": "caller", "col": 0, "type": "external", "label": "Caller", "sublabel": "bench or agent", "width": 120 },
+    { "id": "registry", "lane": "registry", "col": 1, "type": "backend", "label": "Registry", "sublabel": "resolve(req)", "width": 120 },
+    { "id": "fanout", "lane": "registry", "col": 2, "type": "backend", "label": "candidate_set", "sublabel": "30 candidates", "width": 120 },
+    { "id": "probe", "lane": "registry", "col": 3, "type": "messagebus", "label": "Probe::probe", "sublabel": "fetch + classify", "tag": "Scripted/Transport/Browser", "width": 120 },
+    { "id": "evidence", "lane": "evidence", "col": 2, "type": "database", "label": "site_evidence", "sublabel": "Log<SiteEvidenceEntry>", "tag": "R-1", "width": 120 },
+    { "id": "score", "lane": "registry", "col": 4, "type": "backend", "label": "score + sort", "sublabel": "top-K by score", "width": 120 },
+    { "id": "filter", "lane": "evidence", "col": 4, "type": "security", "label": "safety filter", "sublabel": "no_extension on V3", "tag": "kernel rule", "width": 120 },
+    { "id": "return", "lane": "caller", "col": 5, "type": "external", "label": "Recommendations", "sublabel": "candidate + score", "width": 140 }
+  ],
+  "edges": [
+    { "id": "caller-to-registry", "from": "caller", "to": "registry", "label": "resolve(req)", "variant": "emphasis" },
+    { "id": "registry-fanout", "from": "registry", "to": "fanout", "label": "candidate_set(seed)", "variant": "default" },
+    { "id": "fanout-probe", "from": "fanout", "to": "probe", "label": "probe(url, c)", "variant": "emphasis" },
+    { "id": "probe-evidence", "from": "probe", "to": "evidence", "label": "record(entry)", "variant": "default" },
+    { "id": "score-take", "from": "evidence", "to": "score", "label": "rollup", "variant": "default" },
+    { "id": "score-return", "from": "score", "to": "return", "label": "truncate top-K", "variant": "default" },
+    { "id": "probe-score-edge", "from": "probe", "to": "score", "label": "score path", "variant": "default" },
+    { "id": "filter-apply", "from": "score", "to": "filter", "label": "no_extension", "variant": "security" },
+    { "id": "filter-return", "from": "filter", "to": "return", "label": "top-K", "variant": "emphasis", "role": "return" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Single-variable-delta ABI",
+      "items": [
+        "30 candidates = 1 baseline + 13 stealth bits + 7 profile rotations + 1 tls + 1 wba + 1 warm + 1 solver + 1 retry + 3 egress + 1 headful",
+        "Every candidate differs from the baseline in exactly one dimension",
+        "kernel: 'change one variable per run' -- the falsification test for any registry claim"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Score formula",
+      "items": [
+        "score = success_rate x trial_count / max_trials",
+        "Rewards BOTH quality (success_rate) and quantity (trial_count)",
+        "An unmeasured target returns top-K with score = 0 (the truthful 'no measurement yet' answer)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Safety rules",
+      "items": [
+        "kernel: 0% with extension active vs 93% disabled on reCAPTCHA v3",
+        "The no-extension rule is enforced in code, not just stated",
+        "Top-K is truncated after the safety filter, so the returned recommendations are the ones that passed"
+      ]
+    }
+  ]
+}

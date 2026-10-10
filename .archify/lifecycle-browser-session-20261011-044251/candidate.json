@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Browser Session Lifecycle: created -> navigating -> ready -> released",
+    "output": "browser-session-lifecycle.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    { "id": "main", "label": "Session phases" },
+    { "id": "wait", "label": "Wait states" },
+    { "id": "block", "label": "Blocked path" },
+    { "id": "term", "label": "Terminal exits" }
+  ],
+  "states": [
+    { "id": "created", "type": "start", "label": "Created", "sublabel": "sessionId + ws://...", "lane": "main", "col": 0, "step": "01", "tag": "pending" },
+    { "id": "navigating", "type": "active", "label": "Navigating", "sublabel": "Browser::goto_async", "lane": "main", "col": 1, "step": "02", "tag": "running" },
+    { "id": "verifying", "type": "decision", "label": "Verifying", "sublabel": "classify_response", "lane": "main", "col": 2, "step": "03", "tag": "gate" },
+    { "id": "ready", "type": "waiting", "label": "Ready", "sublabel": "page content delivered", "lane": "main", "col": 3, "step": "04", "tag": "approved" },
+    { "id": "released", "type": "success", "label": "Released", "sublabel": "SIGTERM clean", "lane": "main", "col": 4, "step": "05", "tag": "success" },
+    { "id": "awaiting_cdp", "type": "waiting", "label": "Awaiting CDP", "sublabel": "cdp subprocess not yet up", "lane": "wait", "col": 1, "tag": "pause" },
+    { "id": "blocked_turnstile", "type": "decision", "label": "Blocked (Turnstile)", "sublabel": "challenge interstitial", "lane": "block", "col": 2, "tag": "block" },
+    { "id": "blocked_v3", "type": "decision", "label": "Blocked (reCAPTCHA v3)", "sublabel": "passive score, no solve", "lane": "block", "col": 3, "tag": "block" },
+    { "id": "cancelled", "type": "failure", "label": "Cancelled", "sublabel": "destroy before navigate", "lane": "term", "col": 0, "tag": "terminal" },
+    { "id": "sigkilled", "type": "failure", "label": "SIGKILL'd", "sublabel": "cdp refused SIGTERM", "lane": "term", "col": 4, "tag": "terminal" },
+    { "id": "rolled_back", "type": "success", "label": "Rolled Back", "sublabel": "evidence persisted", "lane": "term", "col": 3, "tag": "terminal" }
+  ],
+  "transitions": [
+    { "from": "created", "to": "navigating" },
+    { "from": "created", "to": "awaiting_cdp", "label": "cdp slow", "variant": "default" },
+    { "from": "awaiting_cdp", "to": "navigating", "label": "cdp up", "variant": "default" },
+    { "from": "navigating", "to": "verifying" },
+    { "from": "verifying", "to": "ready", "variant": "default" },
+    { "from": "verifying", "to": "blocked_turnstile", "label": "challenge", "variant": "security" },
+    { "from": "verifying", "to": "blocked_v3", "label": "v3 score", "variant": "security" },
+    { "from": "ready", "to": "released", "label": "destroy" },
+    { "from": "ready", "to": "rolled_back", "label": "session timeout", "variant": "default" },
+    { "from": "created", "to": "cancelled", "label": "caller aborts", "variant": "security" },
+    { "from": "released", "to": "sigkilled", "label": "timeout", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Session phases", "items": ["Created: sessionId + ws://127.0.0.1:$PORT", "Navigating: Browser::new_page + Page::goto_async (real HTTP fetch with the candidate's stealth UA)", "Verifying: classify_response gates Clean / Empty / Blocked, with the per-vendor challenge detection", "Ready: page content + screenshot delivered; timings recorded (createMs, connectMs, navigateMs)", "Released: SIGTERM clean; SIGKILL only after 2s"] },
+    { "dot": "emerald", "title": "Stealth vs IP reputation", "items": ["kernel: 6% on datacenter vs low-to-mid 60% on ISP/residential/mobile on protected sites", "Stealth flags alone (13 bits + JA3 + UA + profile rotation) cannot replace a clean IP", "The registry is honest about this: it measures, it does not extrapolate"] },
+    { "dot": "rose", "title": "Blocked paths", "items": ["Turnstile: classic challenge interstitial, has a solve path in some flows", "reCAPTCHA v3: passive score, NO solver; 0% with extension active vs 93% disabled (kernel)", "Both blocked paths write success:false to site_evidence with the challenge detail in fail_reasons", "The registry's no-extension rule drops ExternalExtension on v3 targets before recommending"] }
+  ]
+}
