@@ -437,13 +437,30 @@ pub(in crate::cdp) const INJECTED_METHODS: &[&str] = &[
 ];
 
 /// `injected.utils` members.
-pub(in crate::cdp) const INJECTED_UTILS: &[&str] = &["isElementVisible", "normalizeWhiteSpace", "elementText"];
+pub(in crate::cdp) const INJECTED_UTILS: &[&str] =
+    &["isElementVisible", "normalizeWhiteSpace", "elementText"];
 
 /// Playwright selector engines (`part.name`) the native resolver understands.
 pub(in crate::cdp) const SELECTOR_ENGINES: &[&str] = &[
-    "css", "text", "internal:text", "internal:label", "id", "data-testid", "data-test-id", "data-test",
-    "internal:testid", "internal:attr", "role", "internal:role", "nth", "visible", "internal:and",
-    "internal:or", "internal:has", "internal:has-not", "internal:chain",
+    "css",
+    "text",
+    "internal:text",
+    "internal:label",
+    "id",
+    "data-testid",
+    "data-test-id",
+    "data-test",
+    "internal:testid",
+    "internal:attr",
+    "role",
+    "internal:role",
+    "nth",
+    "visible",
+    "internal:and",
+    "internal:or",
+    "internal:has",
+    "internal:has-not",
+    "internal:chain",
 ];
 
 /// `PuppeteerUtil` members (kept equal to the match arms of `puppeteer_method` and the
