@@ -51,7 +51,7 @@ use std::fmt;
 /// Residential proxy provider. The enum is the set of providers the
 /// buyer can wire into; the wire-format per provider lives in
 /// `url_for()`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Provider {
     /// No provider configured. `resolve()` returns `None`.
     None,
@@ -71,7 +71,7 @@ pub enum Provider {
 /// fetch path so the rotation engine can be tested without touching
 /// the transport. The buyer builds one `GeoTarget` per outbound
 /// request and passes it to `resolve()` along with the provider.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum GeoTarget {
     /// A specific static URL (the `Static` case in `ProxyTarget`).
     Static(String),
