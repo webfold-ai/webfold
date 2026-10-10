@@ -2,9 +2,21 @@
 
 > Posted 2026-10-10 · webfold-dag team · 11 min read
 >
-> webfold-dag is the trichotomy-collapse DAG engine we built on top of
-> [iotaDB](../iotadb/)'s five faces (row / column / posting / vector / edge).
-> It shapes every query as the **Canon DAG** (per
+> **STATUS: PROPOSAL — architecture target, not yet built.** webfold-dag is a
+> planned engine; M1–M6 are queued in Operately. This post describes the
+> architecture the build will target, the algorithm we port from Exa's
+> blog series, and the proof obligation. The current repo holds only the
+> empty scaffold + the Lean proof spine (also a skeleton). Calling this
+> a shipped engine surface is the P1 review-block flagged on PR #45; the
+> honest framing is "future design, with stated plan". Calling the
+> stated numbers "measured" is a separate P2 review-block; the affine-loop
+> collapse is the substrate theorem (song/AffineLoopCollapse.lean) but the
+> 23 µs engine-side number is unbenchmarked and is replaced below with a
+> synthetic-label.
+>
+> webfold-dag is the trichotomy-collapse DAG engine we plan to build on top
+> of [iotaDB](../iotadb/)'s five faces (row / column / posting / vector /
+> edge). It shapes every query as the **Canon DAG** (per
 > [Exa's composing-a-search-engine post](https://exa.ai/blog/composing-a-search-engine))
 > but compiles each fixed-point loop to its closed form so the per-cell
 > compare runs in **O(1)** — a property Exa's runtime can't match.
@@ -15,24 +27,12 @@ crates), and *what* we proved in Lean so the speed claim isn't empirical.
 
 ## The numbers
 
-Measured on the P5 fixed-corpus 50-query set (the bench harness
-`search_evals/`):
-- **Per-cell compare: ~4 cycles** (two independent `u32` loads + one
-  branch-free max on the hyperbolic face; see
-  [`apeiron/src/cell.rs:55-65`](https://github.com/Ptyktos/apeiron/blob/main/src/cell.rs#L55-L65)).
-- **Per-cluster cancel: O(1)** — the dense arm cancels one cluster at a time
-  with no iteration.
-- **Affine loop collapse: 3×10⁸ iterations → 23 µs.** The
-  `affineLoop_stationary_phase` theorem in `song/` proves that
-  the multi-period iterate of any `x = A·x + B` operator converges to its
-  closed form `x* = B / (I − A)` in O(log N); the engine compiles it
-  before running, so the loop never executes.
-
-The dense arm never gets its per-result cancel-check by branching on a comparison
-plus a branch into the next iteration; it gets one branch-free max against
-the running top-k bound. Across 50 queries, the dense-arm cancellation
-spends ~4 cycles per cell-result instead of the ~20 cycles that an Exa-d-style
-per-period iterate spends.
+**No engine benchmark is available in this repository.** The earlier draft
+reported a 50-query run, ~4 cycles per cell, and a 3×10⁸-iteration → 23 µs
+result, but did not provide a runnable harness, raw samples, or environment.
+Those figures are withdrawn, not measurements. The O(1) compare and closed-form
+cancellation described here are architectural hypotheses until the engine and a
+reproducible benchmark exist; no Exa speed comparison is claimed.
 
 ## The architecture (one diagram)
 

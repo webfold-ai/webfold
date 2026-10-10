@@ -1,5 +1,14 @@
 # webfold-dag — Engine Diagrams
 
+> **STATUS: PROPOSAL — not yet built.** webfold-dag is a planned engine.
+> M1–M6 (K=4 combinator scaffolding, trichotomy cell codec, multi-query
+> planner, three-way row merge, CRDT/HLC/git-bridge, Lean proof spine)
+> are proposed milestones, not completed build tasks.
+> This docstring + diagram set describes the **architecture the build will
+> target**; the repository has a scaffold and proof-draft files, but no
+> compiler, planner, Canon executor, or production iotaDB integration.
+> Calling this a shipped engine surface would be inaccurate.
+>
 > Visual index for the trichotomy-collapse DAG engine. Five sections, one diagram each.
 > Owner: webfold-dag engine team.
 > Pairs with [`./diagrams.md`](./diagrams.md) (the convention spec), and the host substrate docs (PLANNER A Parts 1–6).
@@ -85,10 +94,10 @@ flowchart TD
 
 ### Reading rules
 
-- The webfold-dag engine MUST NOT call the iotaDB substrate directly. Every face call MUST route through the K=4 executor (`EXEC`).
-- The trichotomy-collapse primitives (`TRIC`) MUST be invoked by the executor for every cell comparison; bypassing them is a regression to the O(N) iterate Exa runs.
-- The K=4 combinator executor MUST evaluate combinators against the iotaDB faces; running the executor without faces is a test-mock and MUST NOT appear in production paths.
-- The proof-corpus (song + sanguine + apeiron) MUST be carried verbatim where theorems apply; new theorems MUST be proved in `webfold-dag/proof/` under `cross_universe_navigation`.
+- **Proposal only:** the planned webfold-dag engine would route face calls through its K=4 executor (`EXEC`). This is not an implemented or enforceable runtime invariant today.
+- **Proposal only:** the executor is intended to use the trichotomy comparison primitive. Its complexity and any comparison with Exa remain unmeasured.
+- The K=4 executor and its iotaDB face integration are planned, not implemented; this document does not define a current production path.
+- The intended proof boundary is the song/sanguine/apeiron corpus. The current `webfold-dag/proof/` files are not an accepted proof of the engine: they contain admissions and are not wired into the authoritative proof gate.
 
 ---
 
