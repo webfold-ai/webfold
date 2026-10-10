@@ -12,4 +12,4 @@ require aeneas from git
 
 @[default_target]
 lean_lib WebfoldDAGProofs where
-  roots := #[`WebfoldDAGMath, `WebfoldDAGProofs]
+  roots := #[`WebfoldDAGMath, `WebfoldDAGProofs, `WebfoldDAGAudit]

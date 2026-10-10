@@ -239,6 +239,7 @@ rm -f "${CONTENT_BAK}"
 echo "========================================="
 echo "Running source/formal mutation controls..."
 WEBFOLD_PROOF_CONTROL_LOGS="${CONTROL_OUT}/proof-control-logs" timeout 600 python3 proof/controls.py
+WEBFOLD_DAG_CONTROL_LOG="${CONTROL_OUT}/webfold-dag-equality-mutant.log" timeout 600 bash webfold-dag/proof/controls.sh
 echo "========================================="
 
 python3 tools/webfold/review_bundle.py --self-test
