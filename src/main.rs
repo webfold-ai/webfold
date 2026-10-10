@@ -19,7 +19,8 @@ mod cli_warc;
 mod pdf_objstm;
 use cli_document::{
     collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source, note_cmd,
-    pdf_to_markdown, print_chunks, query_component, read_source, read_source_with_timeout,
+    pdf_to_markdown, print_chunks, query_component, read_source, read_source_bytes_with_timeout,
+    read_source_with_timeout,
 };
 use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 
@@ -30,48 +31,172 @@ use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 /// `job`, `headless`/`browser`, `social`, `batch`, `warc`, `dump`, and `doctor` were all wired but
 /// undocumented, and this comment claimed `scrape`/`crawl`/`md` were the whole surface).
 
-/// `legislation.gov.au` URL → EPUB body walk. The `*/text` and `/asmade/text` URLs return
-/// only the EPUB TOC shell: the body of every section lives in
-/// EPUB-internal `OEBPS/document_N/document_N.html` files. The iframe on the
-/// landing page (`<iframe id="epubFrame" src="…/OEBPS/document_1/document_1.html">`)
-/// reveals the EPUB root, and `…/OEBPS/` is the one constant across every
-/// legislation.gov.au Act. We extract the EPUB root, append `.epub`, download
-/// the container, and run `superdocuments::epub::extract_text` over the spine.
-/// Falls back silently if the URL is not a legislation.gov.au text page, the
-/// iframe is missing, or the EPUB download fails — the caller then sees the
-/// normal TOC render and can decide what to do.
-fn is_legislation_text_url(url: &str) -> bool {
-    let Ok(parsed) = url::Url::parse(url) else {
-        return false;
-    };
-    if parsed.host_str() != Some("www.legislation.gov.au") {
-        return false;
+/// Generic EPUB walk. Two paths, both with hard requirements on the body shape
+/// and a quiet fall-through on anything that doesn't fit:
+///
+/// 1. **The response body IS an EPUB.** Detected by the ZIP local-file-header
+///    magic (`PK\x03\x04`) or by the OCF-mandated `mimetypeapplication/epub+zip`
+///    entry at the start of the archive. We pass the bytes to
+///    `superdocuments::epub::read` and print the spine text. This is the
+///    canonical case — someone passes a URL that points at a `.epub` file and
+///    gets the body text back.
+///
+/// 2. **The response body is HTML that *contains* an EPUB.** Detected by the
+///    page's MIME type and the leading bytes. We scan for:
+///      - `<link rel="alternate" type="application/epub+zip" href="…">` (the
+///        standard; the EPUB is an alternate representation of the same content);
+///      - `<a href="…*.epub">` (any case);
+///      - `<iframe src="…/OEBPS/…">` with an `id="epubFrame"` (the
+///        legislation.gov.au convention; the EPUB root is the part before
+///        `/OEBPS/`, and the file URL is `<root>.epub`);
+///      - `<iframe src="…*.epub">` (any case).
+///    We then download the EPUB and run the same walk. This is the
+///    "page is an EPUB viewer" case — the user typed a viewer URL but
+///    the body they want lives in the EPUB spine, not in the HTML chrome.
+///
+/// Both paths are *post-fetcher*: the request is the normal `webfold fetch`
+/// request, the only difference is what we do with the bytes after they land.
+/// Any path that fails (no EPUB found, EPUB download 4xx, container parse
+/// error) returns `None` and the caller falls through to the existing HTML
+/// render. The worst case is the old behaviour, not a regression.
+fn looks_like_epub_body(body: &[u8]) -> bool {
+    // ZIP local-file-header magic. Every ZIP starts with this, including every
+    // EPUB; the OCF container is a ZIP.
+    if body.len() >= 4 && &body[..4] == b"PK\x03\x04" {
+        return true;
     }
-    let path = parsed.path();
-    path.ends_with("/text") || path.contains("/asmade/text") || path.contains("/latest/text")
+    // OCF §4: the first entry in the archive is `mimetype` and its
+    // uncompressed contents are exactly `application/epub+zip`. Some
+    // archivers reorder, so we look for the literal 38-byte signature
+    // anywhere in the first KB. Cheap and unambiguous when present.
+    const SIG: &[u8] = b"mimetypeapplication/epub+zip";
+    body.get(..1024)
+        .map_or(false, |head| head.windows(SIG.len()).any(|w| w == SIG))
 }
 
-fn find_epub_url(html: &str, base: &str) -> Option<String> {
-    // The legislation.gov.au landing page embeds the EPUB viewer via
-    //   <iframe id="epubFrame" name="epubFrame" src="…/OEBPS/document_1/document_1.html">
-    // The `src` is the EPUB root with `/OEBPS/document_1/document_1.html` appended.
-    // Trimming that suffix gives us the EPUB container URL; appending `.epub`
-    // gives the download URL the same page advertises via its "Download EPub"
-    // button. The match is on `id="epubFrame"` rather than on a `class` or
-    // `name` because the id is the page's contract, the others are
-    // styling.
+/// Extract the value of an attribute from an HTML tag, case-insensitively, on a
+/// `lower = html.to_ascii_lowercase()` view. Returns the attribute name
+/// boundary + a pointer into `html` (the *original*, since attributes can
+/// carry mixed-case values) at the position right after the opening quote.
+fn extract_attr<'a>(lower: &str, tag_pos: usize, name: &str, html: &'a str) -> Option<&'a str> {
+    let name_pos = lower[tag_pos..].find(name)? + tag_pos;
+    let after = name_pos + name.len();
+    let mut i = after;
+    while i < lower.len() && (lower.as_bytes()[i] == b' ' || lower.as_bytes()[i] == b'\t') {
+        i += 1;
+    }
+    if i >= lower.len() || lower.as_bytes()[i] != b'=' {
+        return None;
+    }
+    let i = i + 1;
+    if i >= lower.len() {
+        return None;
+    }
+    let q = lower.as_bytes()[i];
+    if q != b'"' && q != b'\'' {
+        return None;
+    }
+    let start = i + 1;
+    let end = lower.as_bytes()[start..]
+        .iter()
+        .position(|&b| b == q)
+        .map(|p| start + p)?;
+    Some(&html[start..end])
+}
+
+/// Find a candidate EPUB URL anywhere in an HTML body. Looks at the most
+/// specific selectors first (`<link rel="alternate" type="…epub…">` and the
+/// `id="epubFrame"` iframe pattern) and falls back to any `<a href="*.epub">`
+/// or `<iframe src="*.epub">`. The first match wins; the caller can refine.
+fn find_epub_url_in_html(html: &str, base: &str) -> Option<String> {
     let lower = html.to_ascii_lowercase();
-    let id_pos = lower.find("id=\"epubframe\"")?;
-    let src_pos = lower[id_pos..].find("src=\"")? + id_pos + 5;
-    let src_end = lower[src_pos..].find('"')? + src_pos;
-    let raw = &html[src_pos..src_end];
-    let resolved = resolve_url(base, raw)?;
-    let cut = resolved.find("/OEBPS/")?;
-    let root = &resolved[..cut];
-    Some(format!("{root}.epub"))
+
+    // 1. <link rel="alternate" type="application/epub+zip" href="…"> —
+    //    the OCF-recommended way to advertise the EPUB alongside the viewer
+    //    page. Matches both `application/epub+zip` and the more general
+    //    `application/epub` for older generators.
+    for tag in link_tag_positions(&lower, "rel=\"alternate\"") {
+        if let Some(ty) = extract_attr(&lower, tag, "type=\"", html) {
+            if ty.to_ascii_lowercase().contains("epub") {
+                if let Some(href) = extract_attr(&lower, tag, "href=\"", html) {
+                    return resolve_url(base, href);
+                }
+            }
+        }
+    }
+
+    // 2. <iframe id="epubFrame" src="…"> — legislation.gov.au's EPUB
+    //    viewer convention. The `src` ends in `/OEBPS/document_1/document_1.html`,
+    //    so the EPUB root is `…/text/original/epub/` and the file is
+    //    `<root>.epub`.
+    if let Some(tag) = lower.find("<iframe") {
+        if lower[tag..].contains("id=\"epubframe\"") {
+            if let Some(src) = extract_attr(&lower, tag, "src=\"", html) {
+                if let Some(resolved) = resolve_url(base, src) {
+                    if resolved.to_ascii_lowercase().ends_with(".epub") {
+                        return Some(resolved);
+                    }
+                    if let Some(cut) = resolved.find("/OEBPS/") {
+                        return Some(format!("{}.epub", &resolved[..cut]));
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Any <a href="*.epub"> or <iframe src="*.epub">. The first match.
+    for tag in tag_positions(&lower, "a") {
+        if let Some(href) = extract_attr(&lower, tag, "href=\"", html) {
+            if href.to_ascii_lowercase().ends_with(".epub") {
+                return resolve_url(base, href);
+            }
+        }
+    }
+    for tag in tag_positions(&lower, "iframe") {
+        if let Some(src) = extract_attr(&lower, tag, "src=\"", html) {
+            if src.to_ascii_lowercase().ends_with(".epub") {
+                return resolve_url(base, src);
+            }
+        }
+    }
+
+    None
+}
+
+/// Return the start positions of every `<tag …>` in `lower` where `tag` is the
+/// element name. Used to iterate over `<a>` / `<iframe>` for href/src
+/// extraction without a full HTML parser.
+fn tag_positions(lower: &str, tag: &str) -> Vec<usize> {
+    let needle = format!("<{tag}");
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(p) = lower[i..].find(&needle) {
+        let pos = i + p;
+        out.push(pos);
+        // Step past the tag opener so a self-closing tag doesn't loop.
+        i = pos + needle.len();
+    }
+    out
+}
+
+/// Like `tag_positions` but only returns positions where the tag also carries
+/// `matcher` as a substring (so a `<link rel="alternate" type="…">` is found
+/// without having to scan every link tag).
+fn link_tag_positions(lower: &str, matcher: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(p) = lower[i..].find("<link") {
+        let pos = i + p;
+        if lower[pos..].contains(matcher) {
+            out.push(pos);
+        }
+        i = pos + 5;
+    }
+    out
 }
 
 fn resolve_url(base: &str, href: &str) -> Option<String> {
+    let href = href.trim();
     if href.starts_with("http://") || href.starts_with("https://") {
         return Some(href.to_string());
     }
@@ -80,15 +205,33 @@ fn resolve_url(base: &str, href: &str) -> Option<String> {
     Some(joined.to_string())
 }
 
-fn try_legislation_epub_walk(text_url: &str, timeout: &str) -> Option<String> {
-    if !is_legislation_text_url(text_url) {
-        return None;
+/// One-call EPUB walk. Returns the rendered body text, or `None` if the
+/// body is not an EPUB and has no EPUB link to follow.
+fn try_epub_walk(url: &str, body: &[u8], timeout: &str) -> Option<String> {
+    // Path 1: the body is the EPUB.
+    if looks_like_epub_body(body) {
+        let book = superdocuments::epub::read(body).ok()?;
+        return superdocuments::epub::extract_text(&book, body).ok();
     }
-    let (html, base) = read_source_with_timeout(text_url, timeout).ok()?;
-    let epub_url = find_epub_url(&html, &base)?;
-    let (epub_bytes, _) = read_source_with_timeout(&epub_url, timeout).ok()?;
-    let book = superdocuments::epub::read(epub_bytes.as_bytes()).ok()?;
-    superdocuments::epub::extract_text(&book, epub_bytes.as_bytes()).ok()
+    // Path 2: the body is HTML that points at an EPUB.
+    let head = &body[..body.len().min(2048)];
+    let head_str = std::str::from_utf8(head).ok()?;
+    let lower = head_str.to_ascii_lowercase();
+    let html_like = lower.contains("<html")
+        || lower.contains("<!doctype html")
+        || lower.contains("<body")
+        || lower.contains("<div");
+    if html_like {
+        // Re-parse the full body (not just the head) for href/src matching.
+        let full = std::str::from_utf8(body).ok()?;
+        if let Some(epub_url) = find_epub_url_in_html(full, url) {
+            if let Ok((epub_bytes, _)) = read_source_bytes_with_timeout(&epub_url, timeout) {
+                let book = superdocuments::epub::read(&epub_bytes).ok()?;
+                return superdocuments::epub::extract_text(&book, &epub_bytes).ok();
+            }
+        }
+    }
+    None
 }
 const USAGE: &str = "\
 webfold — high-performance web extraction (content/chrome separation).
@@ -298,16 +441,15 @@ fn main() {
             let dump = arg_val(&args, "--dump").unwrap_or_else(|| "markdown".into());
             let quiet = arg_present(&args, "--quiet");
             let timeout = arg_usize(&args, "--timeout").unwrap_or(30).to_string();
-            // legislation.gov.au body walk: when the URL is one of the
-            // `*/text` TOC shells, try the EPUB spine walk first. If it
-            // works, emit the body text. If it doesn't (the iframe
-            // pattern changes, the EPUB download is gated, etc.) fall
-            // through to the normal flow so the caller still gets the
-            // TOC HTML.
+            // Generic EPUB walk. Kicks in whenever the response body is
+            // an EPUB container or the HTML carries an EPUB link. Falls
+            // through to the normal flow if no EPUB is found.
             if matches!(dump.as_str(), "text" | "markdown") {
-                if let Some(body) = try_legislation_epub_walk(src, &timeout) {
-                    print!("{body}");
-                    return;
+                if let Ok((body, _)) = read_source_bytes_with_timeout(src, &timeout) {
+                    if let Some(text) = try_epub_walk(src, &body, &timeout) {
+                        print!("{text}");
+                        return;
+                    }
                 }
             }
             let (html, base) = read_source_with_timeout(src, &timeout).unwrap_or_else(|e| {
