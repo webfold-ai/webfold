@@ -1,115 +1,89 @@
-//! webfold accessibility (a11y) — computed-render accessibility primitives for WCAG audits.
+//! webfold accessibility (a11y): computed-render accessibility primitives and a WCAG rule engine.
 //!
-//! `ptyktos-qa` audits accessibility today by regexing raw HTML strings
-//! (`agent::invariant::audit_html`) — enough for "does this `<img>` tag have an `alt=` attribute"
-//! but nothing that needs a real rendered page: computed color (inheritance/cascade resolved,
-//! not just an element's own inline style), real element geometry (post-layout position/size,
-//! not markup order), or keyboard focus order (which needs the DOM's actual tabindex/native-
-//! focusability rules, not a regex over `<input>` tags). webfold already has the cascade
-//! (`crate::css`), the box-model layout engine (`crate::layout`), and the real parsed DOM
-//! (`crate::dom::Document`) those checks need — this module is the missing glue that turns
-//! those into a11y-shaped answers. It is a pure Rust API (no new CDP/WebSocket methods): a
-//! consuming crate is expected to call these functions directly against a `Document` it already
-//! has (e.g. `webfold::headless::Page::document`), not drive them over the wire.
+//! `ptyktos-qa`'s first-generation audit (`agent::invariant::audit_html`) is a regex over markup.
+//! This module answers the same questions from webfold's real pipeline: the parsed DOM
+//! ([`crate::dom::Document`]), the CSS cascade with states and media ([`crate::css`]) and the
+//! layout engine ([`crate::layout`]). It is a pure Rust API; the CDP layer can wrap
+//! [`ax_tree`]/[`ax_node_for`]/[`query_ax_tree`] directly.
 //!
-//! Four pieces, each keyed to the WCAG success criteria it serves:
+//! Layers, each keyed to the WCAG success criteria it serves:
 //!
-//! 1. **Computed contrast colors** ([`effective_colors`], SC 1.4.3/1.4.11) — the actual rendered
-//!    foreground/background for an element, walking up the ancestor chain for whichever of
-//!    `color`/`background` the element didn't set itself (CSS `color` inherits; `background`
-//!    doesn't, but an element with no background paints through to its nearest ancestor's, which
-//!    is what a viewer's eye — and a contrast checker — actually sees). Feed the result into a
-//!    WCAG contrast-ratio function; [`contrast_ratio`] is provided for convenience (it mirrors,
-//!    but does not depend on, `ptyktos-qa`'s existing `agent::invariant::contrast_ratio`).
+//! 1. **Computed colours** ([`effective_colors`], SC 1.4.3/1.4.6/1.4.11): UA + author cascade,
+//!    `!important`, `var()`, `@media`, alpha and `opacity` composited over the ancestor backdrop.
+//! 2. **Geometry** ([`element_rect`], [`rects_overlap`], SC 2.5.8/2.4.11/1.4.10): rectangles from
+//!    `layout::layout_page_with_geometry`.
+//! 3. **Keyboard traversal** ([`focusable_elements`], [`drive_tab_traversal`], SC 2.1.1/2.1.2/
+//!    2.4.3): the static Tab order and a modal-trap heuristic. Static means no script runs: a
+//!    trap enforced by a `keydown` handler is invisible here.
+//! 4. **Roles and names** ([`check_role`], [`effective_role`], [`accessible_name`],
+//!    [`accessible_description`], SC 4.1.2): ARIA role validity, HTML-AAM implicit roles and the
+//!    accname 1.2 computation (see `accname.rs` for covered steps and approximations).
+//! 5. **Accessibility tree** ([`ax_tree`], [`ax_node_for`]): Chromium-shaped nodes with stable
+//!    ids, roles, names, descriptions, states/properties and ignored reasons.
+//! 6. **Rule engine** ([`audit_all`], [`audit_rules`], [`rule_catalog`]): one pure function per
+//!    success criterion producing [`A11yFinding`]s. Every finding says whether it is
+//!    [`Confidence::Deterministic`] (follows from DOM/CSS alone) or [`Confidence::Advisory`]
+//!    (heuristic, or depends on intent a static page cannot show); the catalog documents each
+//!    rule's split. SC 2.4.7 Focus Visible is checked by comparing computed styles under forced
+//!    `:focus`/`:focus-visible` with the default style
+//!    ([`crate::css::computed_style_with_state`]).
 //!
-//! 2. **Element geometry** — re-exported from `crate::layout`: [`layout::ElementRect`] and
-//!    [`layout::layout_page_with_geometry`] (SC 2.5.8/2.4.11/1.4.10). See that struct's doc
-//!    comment for exactly which elements do/don't get a rect (short version: every block-level
-//!    element and every replaced element/`input`/`button`/`select`/`textarea`/`img` always does;
-//!    a plain inline wrapper like `<a>`/`<span>` does if it directly contains text or a replaced
-//!    child). [`element_rect`] and [`rects_overlap`] are small lookup/overlap helpers over the
-//!    `Vec<ElementRect>` that function returns.
-//!
-//! 3. **Keyboard Tab-traversal** ([`focusable_elements`], [`drive_tab_traversal`], SC 2.1.1/
-//!    2.1.2/2.4.3/2.4.7) — computes the DOM's actual Tab order (native-focusable tags +
-//!    `tabindex`, sorted per the HTML spec: positive `tabindex` ascending first, then
-//!    `tabindex="0"`/natively-focusable elements in document order, negative `tabindex` excluded)
-//!    and walks it `steps` times, recording a [`FocusStop`] per stop (element, role, accessible
-//!    name, rect, and a heuristic "still inside the same dialog/modal region" flag). **This is a
-//!    static computation, not a live re-execution of the page**: webfold's CDP layer
-//!    (`crate::cdp`) currently accepts `Input.dispatchKeyEvent` as a documented no-op (it returns
-//!    `{}` for client compatibility but does not move any focus state), and `Page.captureScreenshot`
-//!    currently returns "unsupported" — so a caller wanting real before/after focus-ring
-//!    screenshots per stop needs to pair each [`FocusStop`] with its own render (via
-//!    `layout::layout_page`/`render::png_io::ops_to_png` today, or `Page.captureScreenshot` once
-//!    that's wired up) rather than expecting this module to have already taken one. What this
-//!    module *does* verify without any live execution: whether the DOM's own tab order ever lets
-//!    focus leave a `role="dialog"`/`role="alertdialog"`/`<dialog>` ancestor it started inside —
-//!    a real, common "modal trap" bug class that's fully static (see [`drive_tab_traversal`]'s
-//!    doc comment for what this heuristic can't catch: a trap enforced purely by a `keydown`
-//!    handler re-focusing an element, which needs live JS execution this module doesn't do).
-//!
-//! 4. **ARIA role validity + accessible name** ([`check_role`], [`accessible_name`], SC 4.1.2) —
-//!    genuinely new: nothing in this codebase validated a `role="..."` attribute against the
-//!    WAI-ARIA taxonomy or computed an accessible name before. [`check_role`] validates a
-//!    `role` attribute's first recognized token against [`NON_ABSTRACT_ROLES`]/[`ABSTRACT_ROLES`]
-//!    (WAI-ARIA 1.2's role taxonomy, abstract roles flagged separately since the spec says they
-//!    must never be used directly in markup). [`accessible_name`] implements the W3C accname
-//!    algorithm's priority order — `aria-labelledby` > `aria-label` > native labeling (`<label
-//!    for>`/implicit `<label>` wrapping, `<img alt>`, button/link/`summary` text content, submit/
-//!    reset/image `<input>` value/alt) > `title` — structurally correct but not spec-complete;
-//!    see that function's doc comment for exactly what's covered and what isn't (fieldset/
-//!    legend, table/caption, and the full accname "embedded control" recursion are not).
+//! Not covered (honest limits): anything needing script execution, pixels (text in images,
+//! `::before` content, background images), layout features webfold's engine lacks (flex/grid),
+//! multi-document or cross-origin frame traversal, and success criteria outside the rule list.
 
 use crate::css::Stylesheet;
 use crate::dom::Document;
-use crate::layout::{self, BoxStyle, Color, ElementRect};
+use crate::layout::{self, Color, ElementRect};
 use std::collections::HashMap;
+
+mod accname;
+mod audit;
+mod axtree;
+mod colors;
+mod finding;
+mod roles;
+mod rules_content;
+mod rules_interactive;
+mod rules_visual;
+
+pub use accname::{
+    accessible_description, accessible_name, accessible_name_with_sheet, is_labelable, AccName,
+    NameComputer, NameSource,
+};
+pub use audit::{audit_all, audit_rules, rule_catalog};
+pub use axtree::{ax_node_for, ax_tree, query_ax_tree, AxNode, AxProperty, AxValue, ROOT_ID};
+pub use finding::{
+    contrast, css_path, relative_luminance, A11yFinding, AuditCx, Confidence, Level, RuleFn,
+    RuleInfo, RuleKind, Severity, ViewportParams,
+};
+pub use roles::{
+    check_role, effective_role, is_valid_aria_role, validate_all_roles, RoleCheck, ABSTRACT_ROLES,
+    NON_ABSTRACT_ROLES,
+};
+pub use rules_content::{is_valid_autocomplete, is_valid_lang_tag};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. COMPUTED CONTRAST COLORS — SC 1.4.3 Contrast Minimum, 1.4.11 Non-text Contrast
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Walk `el_idx` and its ancestors for the first resolved `BoxStyle` field `extract` returns
-/// `Some` for — the shared "own style, else nearest ancestor's" resolution both `color`
-/// (inherits in real CSS) and `background`/`background-color` (doesn't inherit, but an element
-/// with none paints through to whatever's behind it, which is the ancestor chain) need for an
-/// *effective*, actually-rendered value rather than just this element's own declaration.
-fn ancestor_style_value(
-    doc: &Document,
-    sheet: &Stylesheet,
-    el_idx: usize,
-    extract: impl Fn(&BoxStyle) -> Option<Color>,
-) -> Option<Color> {
-    let mut cursor = Some(el_idx);
-    while let Some(idx) = cursor {
-        let style = layout::resolve_style(doc, idx, sheet);
-        if let Some(c) = extract(&style) {
-            return Some(c);
-        }
-        cursor = doc.elements.get(idx).and_then(|e| e.node.parent);
-    }
-    None
-}
-
-/// The effective (as-rendered) foreground/background `Color` pair for `el_idx` — the real link
-/// between webfold's CSS cascade and a WCAG contrast check. Neither color is read from `el_idx`'s
-/// own resolved style alone: `color` inherits in real CSS, so an element with no `color`
-/// declaration of its own shows its nearest ancestor's; `background` doesn't inherit, but an
-/// element with no `background` of its own paints transparently through to whatever's behind
-/// it — visually, and for contrast purposes, that IS its effective background. Both walk up
-/// [`Document`]'s parent chain (`node.parent`) via [`ancestor_style_value`], re-resolving the
-/// cascade at each ancestor, until a `Some` is found or the root is exhausted.
+/// The effective (as-rendered) foreground/background `Color` pair for `el_idx`, taken from the
+/// computed style (`crate::css::computed_style`): UA stylesheet, author cascade with
+/// `!important`/layers/`@media`, `var()`, inheritance, and alpha compositing of translucent
+/// colours and `opacity`. `color` inherits; `background` does not, but an element with none
+/// paints through to its ancestors', so the backdrop is the composited ancestor stack over the
+/// white canvas.
 ///
-/// Defaults when no ancestor (including the root) declares either: foreground `Color(0, 0, 0)`
-/// (black) and background `Color(255, 255, 255)` (white) — the same defaults `render.rs`'s
-/// `Ink::Text`/`Ink::Paper` palette entries use, so "no CSS at all" reports the same colors this
-/// engine would actually paint.
+/// Defaults when nothing declares either: foreground `Color(0, 0, 0)` (black), background
+/// `Color(255, 255, 255)` (white). A `background-image` is invisible to this function; use
+/// [`AuditCx`]-based rules (which report such cases as advisory) for that distinction.
 pub fn effective_colors(doc: &Document, sheet: &Stylesheet, el_idx: usize) -> (Color, Color) {
-    let fg = ancestor_style_value(doc, sheet, el_idx, |s| s.text_color).unwrap_or(Color(0, 0, 0));
-    let bg =
-        ancestor_style_value(doc, sheet, el_idx, |s| s.background).unwrap_or(Color(255, 255, 255));
-    (fg, bg)
+    let styles = crate::css::StyleResolver::new(doc, sheet);
+    let tc = colors::text_colors(doc, &styles, el_idx);
+    (
+        Color(tc.fg.r, tc.fg.g, tc.fg.b),
+        Color(tc.bg.r, tc.bg.g, tc.bg.b),
+    )
 }
 
 /// WCAG 2.1 relative-luminance contrast ratio between two colors — range `[1.0, 21.0]`, higher is
@@ -317,7 +291,7 @@ pub struct TabTrace {
 
 /// The nearest `role="dialog"`/`role="alertdialog"`/`<dialog>` ancestor of `el_idx` (inclusive of
 /// `el_idx` itself), or `None` if it isn't inside one.
-fn nearest_dialog_ancestor(doc: &Document, el_idx: usize) -> Option<usize> {
+pub(crate) fn nearest_dialog_ancestor(doc: &Document, el_idx: usize) -> Option<usize> {
     let mut cursor = Some(el_idx);
     while let Some(idx) = cursor {
         if let Some(el) = doc.elements.get(idx) {
@@ -435,355 +409,6 @@ pub fn drive_tab_traversal(
         possible_trap,
         trap_reason,
     }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// §4. ARIA ROLE VALIDITY + ACCESSIBLE NAME — SC 4.1.2 Name, Role, Value
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Every non-abstract WAI-ARIA 1.2 role — widget, composite widget, document structure,
-/// landmark, live region, and window roles. This is the set a `role="..."` attribute should
-/// actually use; not the full taxonomy (see [`ABSTRACT_ROLES`] for the rest).
-pub const NON_ABSTRACT_ROLES: &[&str] = &[
-    // Widget roles
-    "button",
-    "checkbox",
-    "gridcell",
-    "link",
-    "menuitem",
-    "menuitemcheckbox",
-    "menuitemradio",
-    "option",
-    "progressbar",
-    "radio",
-    "scrollbar",
-    "searchbox",
-    "separator",
-    "slider",
-    "spinbutton",
-    "switch",
-    "tab",
-    "tabpanel",
-    "textbox",
-    "treeitem",
-    // Composite widget roles
-    "combobox",
-    "grid",
-    "listbox",
-    "menu",
-    "menubar",
-    "radiogroup",
-    "tablist",
-    "tree",
-    "treegrid",
-    // Document structure roles
-    "application",
-    "article",
-    "blockquote",
-    "caption",
-    "cell",
-    "columnheader",
-    "definition",
-    "deletion",
-    "directory",
-    "document",
-    "emphasis",
-    "feed",
-    "figure",
-    "generic",
-    "group",
-    "heading",
-    "img",
-    "insertion",
-    "list",
-    "listitem",
-    "math",
-    "meter",
-    "none",
-    "note",
-    "paragraph",
-    "presentation",
-    "row",
-    "rowgroup",
-    "rowheader",
-    "strong",
-    "subscript",
-    "superscript",
-    "table",
-    "term",
-    "time",
-    "toolbar",
-    "tooltip",
-    // Landmark roles
-    "banner",
-    "complementary",
-    "contentinfo",
-    "form",
-    "main",
-    "navigation",
-    "region",
-    "search",
-    // Live region roles
-    "alert",
-    "log",
-    "marquee",
-    "status",
-    "timer",
-    // Window roles
-    "alertdialog",
-    "dialog",
-];
-
-/// Abstract WAI-ARIA roles — real entries in the taxonomy, but the spec says they exist purely to
-/// organize the role hierarchy and "MUST NOT be used by authors" directly in a `role="..."`
-/// attribute. [`check_role`] surfaces these as a distinct `used_abstract` flag rather than lumping
-/// them in with a genuinely unrecognized token, since "you used a real-but-forbidden role" and
-/// "you used a role that doesn't exist" are different bugs with different fixes.
-pub const ABSTRACT_ROLES: &[&str] = &[
-    "command",
-    "composite",
-    "input",
-    "landmark",
-    "range",
-    "roletype",
-    "section",
-    "sectionhead",
-    "select",
-    "structure",
-    "widget",
-    "window",
-];
-
-/// Is `token` a real, directly-usable (non-abstract) ARIA role? Case-sensitive — per spec, role
-/// tokens are compared case-sensitively and are conventionally all-lowercase; a `role="Button"`
-/// is technically invalid, matching real browsers' accessibility-tree behavior.
-pub fn is_valid_aria_role(token: &str) -> bool {
-    NON_ABSTRACT_ROLES.contains(&token)
-}
-
-/// The result of validating one element's `role="..."` attribute against the WAI-ARIA taxonomy.
-#[derive(Debug, Clone)]
-pub struct RoleCheck {
-    pub el_idx: usize,
-    /// The raw, unparsed `role` attribute value.
-    pub raw: String,
-    /// The first space-separated token that's a real, non-abstract role — per spec, a `role`
-    /// attribute may list fallback roles space-separated, and the first recognized one wins.
-    /// `None` if no token in `raw` is a recognized non-abstract role.
-    pub resolved: Option<String>,
-    /// `true` iff `resolved.is_some()` — convenience so a caller doesn't need to match on the
-    /// `Option` just to ask "is this role attribute valid at all."
-    pub valid: bool,
-    /// `true` iff every token in `raw` was a recognized role but ALL of them were abstract (so
-    /// `valid` is `false`, but this isn't "unrecognized garbage" either — it's a real role used
-    /// somewhere the spec forbids it).
-    pub used_abstract: bool,
-}
-
-/// Validate `el_idx`'s `role` attribute, if it has one. Returns `None` when there's no `role`
-/// attribute at all (nothing to check, not a violation — an element with no `role` just gets its
-/// implicit role, which this function doesn't second-guess).
-pub fn check_role(doc: &Document, el_idx: usize) -> Option<RoleCheck> {
-    let el = doc.elements.get(el_idx)?;
-    let raw = el.attr("role")?.to_string();
-    let mut resolved = None;
-    let mut saw_abstract = false;
-    for tok in raw.split_whitespace() {
-        if is_valid_aria_role(tok) {
-            resolved = Some(tok.to_string());
-            break;
-        }
-        if ABSTRACT_ROLES.contains(&tok) {
-            saw_abstract = true;
-        }
-    }
-    let valid = resolved.is_some();
-    Some(RoleCheck {
-        el_idx,
-        raw,
-        resolved,
-        valid,
-        used_abstract: saw_abstract && !valid,
-    })
-}
-
-/// [`check_role`] applied to every element in `doc` that has a `role` attribute at all — the
-/// bulk-scan entry point for an audit pass (mirrors the shape of `ptyktos-qa`'s existing
-/// `audit_html` invariant checks: one call, every violation back).
-pub fn validate_all_roles(doc: &Document) -> Vec<RoleCheck> {
-    let mut out = Vec::new();
-    if let Some(root) = doc.document_element {
-        doc.walk_children(root, &mut |idx, _el| {
-            if let Some(rc) = check_role(doc, idx) {
-                out.push(rc);
-            }
-        });
-    }
-    out
-}
-
-/// `el_idx`'s effective ARIA role for display/trace purposes: its own valid explicit `role` if it
-/// has one (via [`check_role`]), else a small built-in implicit-role table keyed on tag name
-/// (`a[href]`→`link`, `button`→`button`, `nav`→`navigation`, heading tags→`heading`, ...), else
-/// the ARIA default `"generic"`. **Not a complete implicit-role mapping** — HTML has dozens of
-/// tag/attribute-dependent implicit roles (e.g. `<input type="checkbox">` vs `type="text"`,
-/// `<a>` without `href`, table row/cell context); this covers the common interactive/landmark/
-/// heading cases relevant to a keyboard/name-role-value audit, not the full HTML-AAM spec.
-pub fn effective_role(doc: &Document, el_idx: usize) -> String {
-    if let Some(rc) = check_role(doc, el_idx) {
-        if let Some(r) = rc.resolved {
-            return r;
-        }
-    }
-    implicit_role(doc, el_idx).unwrap_or_else(|| "generic".to_string())
-}
-
-fn implicit_role(doc: &Document, el_idx: usize) -> Option<String> {
-    let el = doc.elements.get(el_idx)?;
-    let tag = el.tag_name.to_ascii_lowercase();
-    let role = match tag.as_str() {
-        "a" | "area" if el.attr("href").is_some() => "link",
-        "button" => "button",
-        "input" => match el
-            .attr("type")
-            .unwrap_or("text")
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "checkbox" => "checkbox",
-            "radio" => "radio",
-            "range" => "slider",
-            "button" | "submit" | "reset" | "image" => "button",
-            "search" => "searchbox",
-            _ => "textbox",
-        },
-        "select" => "listbox",
-        "textarea" => "textbox",
-        "img" => "img",
-        "nav" => "navigation",
-        "main" => "main",
-        "header" => "banner",
-        "footer" => "contentinfo",
-        "aside" => "complementary",
-        "form" => "form",
-        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "heading",
-        "ul" | "ol" => "list",
-        "li" => "listitem",
-        "table" => "table",
-        "article" => "article",
-        "dialog" => "dialog",
-        _ => return None,
-    };
-    Some(role.to_string())
-}
-
-fn el_attr(doc: &Document, el_idx: usize, key: &str) -> Option<String> {
-    doc.elements.get(el_idx)?.attr(key).map(|s| s.to_string())
-}
-
-fn non_empty(s: Option<String>) -> Option<String> {
-    s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
-}
-
-/// Priority 1 of the accname algorithm: `aria-labelledby` is a space-separated list of element
-/// IDs; the accessible name is their `inner_text`, concatenated in listed order and joined with a
-/// single space. An ID that doesn't resolve to any element is silently skipped, matching real
-/// browser behavior (a dangling reference doesn't error, it just contributes nothing).
-fn name_from_labelledby(doc: &Document, el_idx: usize) -> Option<String> {
-    let ids = el_attr(doc, el_idx, "aria-labelledby")?;
-    let mut parts = Vec::new();
-    for id in ids.split_whitespace() {
-        if let Some(idx) = doc.get_element_by_id(id) {
-            let t = doc.inner_text(idx);
-            if !t.is_empty() {
-                parts.push(t);
-            }
-        }
-    }
-    if parts.is_empty() {
-        None
-    } else {
-        Some(parts.join(" "))
-    }
-}
-
-/// A `<label for="ID">` elsewhere in the document whose `for` matches `el_idx`'s own `id`.
-fn label_via_for(doc: &Document, el_idx: usize) -> Option<String> {
-    let id = doc.elements.get(el_idx)?.id.clone()?;
-    let root = doc.document_element?;
-    let mut found = None;
-    doc.walk_children(root, &mut |idx, el| {
-        if found.is_none()
-            && el.tag_name.eq_ignore_ascii_case("label")
-            && el.attr("for") == Some(id.as_str())
-        {
-            found = Some(idx);
-        }
-    });
-    found.map(|idx| doc.inner_text(idx))
-}
-
-/// Implicit labeling: `el_idx` is nested inside a `<label>` ancestor (`<label>Name <input></label>`).
-/// Walks straight up the parent chain — the nearest enclosing `<label>`, if any.
-fn label_via_ancestor(doc: &Document, el_idx: usize) -> Option<String> {
-    let mut cursor = doc.elements.get(el_idx).and_then(|e| e.node.parent);
-    while let Some(idx) = cursor {
-        if let Some(el) = doc.elements.get(idx) {
-            if el.tag_name.eq_ignore_ascii_case("label") {
-                return Some(doc.inner_text(idx));
-            }
-        }
-        cursor = doc.elements.get(idx).and_then(|e| e.node.parent);
-    }
-    None
-}
-
-/// Priority 3 of the accname algorithm: native HTML labeling mechanisms, tag-dependent.
-/// Covers: `<img>`/`<area alt>`; `<input type="submit"|"reset">`'s `value` (falling back to the
-/// browser's default "Submit"/"Reset" label text when `value` is absent, matching real browser
-/// behavior); `<input type="image" alt>`; `<label for>`/implicit `<label>` wrapping for `<input>`
-/// (other types)/`<select>`/`<textarea>`; and `inner_text` for `<button>`/`<a>`/`<summary>`. Any
-/// other tag falls through to a generic `<label for>`/ancestor-`<label>` lookup (labels can
-/// legally associate with any "labelable" element, not just form controls) before giving up.
-///
-/// **Not covered**: `<fieldset><legend>` (a fieldset's accessible name from its legend),
-/// `<table><caption>`, and the full accname spec's recursive "embedded control" rule (computing a
-/// label's own name when it wraps something other than plain text, e.g. `<label><img alt="Name">
-/// <input></label>`) — `inner_text` on the label handles the common plain-text case but won't
-/// pick up an `alt` on a nested `<img>` used as the label content.
-fn name_from_native_labeling(doc: &Document, el_idx: usize) -> Option<String> {
-    let el = doc.elements.get(el_idx)?;
-    let tag = el.tag_name.to_ascii_lowercase();
-    match tag.as_str() {
-        "img" | "area" => return el.attr("alt").map(|s| s.to_string()),
-        "input" => {
-            let ty = el.attr("type").unwrap_or("text").to_ascii_lowercase();
-            match ty.as_str() {
-                "submit" => return Some(el.attr("value").unwrap_or("Submit").to_string()),
-                "reset" => return Some(el.attr("value").unwrap_or("Reset").to_string()),
-                "button" => return el.attr("value").map(|s| s.to_string()),
-                "image" => return el.attr("alt").map(|s| s.to_string()),
-                _ => {}
-            }
-        }
-        "button" | "a" | "summary" => return Some(doc.inner_text(el_idx)),
-        _ => {}
-    }
-    label_via_for(doc, el_idx).or_else(|| label_via_ancestor(doc, el_idx))
-}
-
-/// Compute `el_idx`'s accessible name following the W3C accname algorithm's priority order:
-/// `aria-labelledby` > `aria-label` > native labeling (see [`name_from_native_labeling`]) >
-/// `title` attribute. Returns an empty string if none of those resolve to anything (a real
-/// accessible-name computation can also fall back to placeholder/descendant content in a few more
-/// cases the full spec covers; this is the structurally-correct core of it, not a byte-for-byte
-/// implementation — see the module doc comment).
-pub fn accessible_name(doc: &Document, el_idx: usize) -> String {
-    non_empty(name_from_labelledby(doc, el_idx))
-        .or_else(|| non_empty(el_attr(doc, el_idx, "aria-label")))
-        .or_else(|| non_empty(name_from_native_labeling(doc, el_idx)))
-        .or_else(|| non_empty(el_attr(doc, el_idx, "title")))
-        .unwrap_or_default()
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

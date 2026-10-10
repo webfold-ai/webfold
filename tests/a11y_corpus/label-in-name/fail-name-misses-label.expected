@@ -1,0 +1,3 @@
+2.5.3|label-in-name|A|serious|deterministic|html > body > button|Accessible name does not contain the visible label text	visible=Buy now name=Submit order
+2.5.3|label-in-name|A|serious|deterministic|html > body > a|Accessible name does not contain the visible label text	visible=Pricing name=Details
+2.5.3|label-in-name|A|serious|deterministic|input#e|Accessible name does not contain the visible label text	visible=Email address name=Contact

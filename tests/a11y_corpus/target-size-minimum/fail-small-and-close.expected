@@ -1,0 +1,2 @@
+2.5.8|target-size-minimum|AA|serious|deterministic|html > body > a:nth-of-type(1)|Target is smaller than 24x24px and too close to another target (equivalent-control and essential exceptions are not modelled)	size=36x14 min=24 nearest_target=html > body > a:nth-of-type(2) size_other=36x14
+2.5.8|target-size-minimum|AA|serious|deterministic|html > body > a:nth-of-type(2)|Target is smaller than 24x24px and too close to another target (equivalent-control and essential exceptions are not modelled)	size=36x14 min=24 nearest_target=html > body > a:nth-of-type(1) size_other=36x14

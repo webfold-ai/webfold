@@ -1,0 +1,1 @@
+2.1.2|no-keyboard-trap|A|serious|advisory|html > body > div|Tab order never leaves the dialog region	focus never left the starting dialog/role=dialog region across all 5 Tab stops

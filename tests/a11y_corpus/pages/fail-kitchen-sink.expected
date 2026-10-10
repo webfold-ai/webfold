@@ -1,0 +1,15 @@
+1.1.1|non-text-content|A|critical|deterministic|html > body > img|Image has no alt attribute and no other text alternative	src=a.png
+1.3.1|info-relationships|A|moderate|advisory|html > body > h3|Heading level skipped from h1 to h3	previous_level=1 level=3
+1.4.3|contrast-minimum|AA|serious|deterministic|html > body > p:nth-of-type(1)|Text contrast 2.85:1 is below the required 4.5:1	ratio=2.85 required=4.5 fg=#999999 bg=#ffffff size=16.00px weight=400 large=false opacity=1.00
+1.4.4|resize-text|AA|critical|deterministic|html > head > meta|Viewport meta prevents zooming	content=user-scalable=no
+1.4.6|contrast-enhanced|AAA|serious|deterministic|html > body > p:nth-of-type(1)|Text contrast 2.85:1 is below the required 7:1	ratio=2.85 required=7 fg=#999999 bg=#ffffff size=16.00px weight=400 large=false opacity=1.00
+2.1.1|keyboard|A|serious|deterministic|html > body > div|Element with role="button" is not keyboard focusable	tag=div role=button tabindex=<absent>
+2.4.2|page-titled|A|serious|deterministic|html|Document has no <title>	title_elements=0
+2.4.4|link-purpose|A|critical|deterministic|html > body > a|Link has no accessible name	href=/x
+2.4.7|focus-visible|AA|serious|deterministic|html > body > a|Focused element shows no visible focus indicator	default_outline=none focus_outline=none changed_properties=[outline-color,outline-style,outline-width]
+2.4.7|focus-visible|AA|serious|deterministic|html > body > button|Focused element shows no visible focus indicator	default_outline=none focus_outline=none changed_properties=[outline-color,outline-style,outline-width]
+2.4.7|focus-visible|AA|serious|deterministic|html > body > input|Focused element shows no visible focus indicator	default_outline=none focus_outline=none changed_properties=[outline-color,outline-style,outline-width]
+3.1.1|language-of-page|A|serious|deterministic|html|<html> has no lang attribute	lang=<absent>
+3.3.2|labels-instructions|A|moderate|advisory|html > body > input|Form control has no visible label; its name comes from an attribute only	name_source=Placeholder name=Email
+4.1.1|duplicate-id|A|moderate|deterministic|html > body > p:nth-of-type(2)|Duplicate id attribute	id=d occurrences=2
+4.1.2|name-role-value|A|critical|deterministic|html > body > button|Element with role "button" has no accessible name	tag=button role=button name=<empty>

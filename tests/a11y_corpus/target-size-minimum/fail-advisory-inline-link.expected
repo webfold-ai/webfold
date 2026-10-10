@@ -1,0 +1,2 @@
+2.5.8|target-size-minimum|AA|minor|advisory|html > body > p > a:nth-of-type(1)|Inline link is smaller than 24x24px (the inline exception may apply)	size=36x14 min=24 nearest_target=html > body > p > a:nth-of-type(2) size_other=36x14
+2.5.8|target-size-minimum|AA|minor|advisory|html > body > p > a:nth-of-type(2)|Inline link is smaller than 24x24px (the inline exception may apply)	size=36x14 min=24 nearest_target=html > body > p > a:nth-of-type(1) size_other=36x14

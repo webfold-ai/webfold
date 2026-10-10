@@ -1,0 +1,6 @@
+1.4.3|contrast-minimum|AA|serious|deterministic|html > body > p:nth-of-type(1)|Text contrast 4.48:1 is below the required 4.5:1	ratio=4.48 required=4.5 fg=#777777 bg=#ffffff size=16.00px weight=400 large=false opacity=1.00
+1.4.3|contrast-minimum|AA|serious|deterministic|html > body > p:nth-of-type(2)|Text contrast 2.32:1 is below the required 3:1	ratio=2.32 required=3 fg=#aaaaaa bg=#ffffff size=24.00px weight=400 large=true opacity=1.00
+1.4.3|contrast-minimum|AA|serious|deterministic|html > body > p:nth-of-type(3)|Text contrast 2.85:1 is below the required 4.5:1	ratio=2.85 required=4.5 fg=#999999 bg=#ffffff size=16.00px weight=400 large=false opacity=0.40
+1.4.3|contrast-minimum|AA|serious|deterministic|html > body > p:nth-of-type(4)|Text contrast 2.10:1 is below the required 4.5:1	ratio=2.10 required=4.5 fg=#b3b3b3 bg=#ffffff size=16.00px weight=400 large=false opacity=1.00
+1.4.3|contrast-minimum|AA|serious|deterministic|html > body > div:nth-of-type(1) > a|Text contrast 2.23:1 is below the required 4.5:1	ratio=2.23 required=4.5 fg=#0000ee bg=#000000 size=16.00px weight=400 large=false opacity=1.00
+1.4.3|contrast-minimum|AA|moderate|advisory|html > body > div:nth-of-type(2) > p|Text contrast 1.00:1 is below the required 4.5:1	ratio=1.00 required=4.5 fg=#ffffff bg=#ffffff size=16.00px weight=400 large=false opacity=1.00

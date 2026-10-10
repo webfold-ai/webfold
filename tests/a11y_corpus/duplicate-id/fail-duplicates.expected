@@ -1,0 +1,3 @@
+4.1.1|duplicate-id|A|moderate|deterministic|html > body > p|Duplicate id attribute	id=a occurrences=2
+4.1.1|duplicate-id|A|moderate|deterministic|html > body > span:nth-of-type(2)|Duplicate id attribute	id=b occurrences=3
+4.1.1|duplicate-id|A|moderate|deterministic|html > body > i|Duplicate id attribute	id=b occurrences=3
