@@ -793,3 +793,62 @@ async fn puppeteer_waits_fail_loudly_when_the_condition_is_unmet() {
         .unwrap_or("")
         .contains("Waiting failed"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn puppeteer_util_checks_visibility_and_queries_text() {
+    let (mut c, _fx) = page().await;
+    let boot = c
+        .page("Runtime.evaluate", json!({"expression": "(() => { const module = {}; return module.exports.default; })() //# sourceURL=pptr:internal"}))
+        .await
+        .expect("bootstrap");
+    let util = boot["result"]["objectId"]
+        .as_str()
+        .expect("util handle")
+        .to_string();
+    let visible = "({ checkVisibility, cssQuerySelector }, sel, vis) => !!checkVisibility(cssQuerySelector(document, sel), vis)";
+    assert_eq!(
+        util_call(&mut c, &util, visible, "#btn", json!(true)).await,
+        json!(true)
+    );
+    assert_eq!(
+        util_call(&mut c, &util, visible, "#hidden", json!(true)).await,
+        json!(false),
+        "display:none is not visible"
+    );
+    assert_eq!(
+        util_call(&mut c, &util, visible, "#hidden", json!(false)).await,
+        json!(true),
+        "but it is hidden"
+    );
+    assert_eq!(
+        util_call(&mut c, &util, visible, "#btn", json!(false)).await,
+        json!(false)
+    );
+    let text = "({ textQuerySelectorAll }, needle) => textQuerySelectorAll(document, needle).map((e) => e.tagName)";
+    let params = json!({
+        "functionDeclaration": text,
+        "arguments": [{"objectId": util}, {"value": "Hello"}],
+        "returnByValue": true,
+    });
+    let r = c
+        .page("Runtime.callFunctionOn", params)
+        .await
+        .expect("text");
+    assert_eq!(
+        r["result"]["value"],
+        json!(["H1"]),
+        "the deepest element whose text contains the needle"
+    );
+}
+
+async fn util_call(c: &mut Cdp, util: &str, fun: &str, sel: &str, vis: Value) -> Value {
+    let params = json!({
+        "functionDeclaration": fun,
+        "arguments": [{"objectId": util}, {"value": sel}, {"value": vis}],
+        "returnByValue": true, "awaitPromise": true,
+    });
+    c.page("Runtime.callFunctionOn", params)
+        .await
+        .expect("call")["result"]["value"]
+        .clone()
+}
