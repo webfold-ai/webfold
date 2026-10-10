@@ -35,7 +35,9 @@ impl Interp<'_> {
             if out.len() > before {
                 return;
             }
-            let full = me.with_doc(|d| super::host::text_content(d, el)).unwrap_or_default();
+            let full = me
+                .with_doc(|d| super::host::text_content(d, el))
+                .unwrap_or_default();
             if full.contains(needle) {
                 out.push(el);
             }
@@ -49,7 +51,12 @@ impl Interp<'_> {
     }
 
     fn el_array(items: Vec<usize>) -> V {
-        V::array(items.into_iter().map(|i| V::host(Host::Element(i))).collect())
+        V::array(
+            items
+                .into_iter()
+                .map(|i| V::host(Host::Element(i)))
+                .collect(),
+        )
     }
 
     /// `::-p-text(...)`-style selectors, JSON-encoded by Puppeteer as
@@ -71,8 +78,15 @@ impl Interp<'_> {
                 match part {
                     serde_json::Value::String(s) => css.push_str(&s),
                     serde_json::Value::Object(o) => match o.get("name").and_then(|n| n.as_str()) {
-                        Some("text") => texts.push(o.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string()),
-                        Some(other) => return Err(Ctl::Unsupported(format!("P-selector ::-p-{other}"))),
+                        Some("text") => texts.push(
+                            o.get("value")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .to_string(),
+                        ),
+                        Some(other) => {
+                            return Err(Ctl::Unsupported(format!("P-selector ::-p-{other}")))
+                        }
                         None => return Err(Ctl::Unsupported("malformed P-selector part".into())),
                     },
                     _ => return Err(Ctl::Unsupported("malformed P-selector part".into())),
@@ -136,7 +150,9 @@ impl Interp<'_> {
             "cssQuerySelector" | "pierceQuerySelector" => {
                 let css = self.to_str(&arg(args, 1))?;
                 let root = self.element_or_root(&a0);
-                self.query(root, &css, false)?.first().map_or(V::Null, |&i| V::host(Host::Element(i)))
+                self.query(root, &css, false)?
+                    .first()
+                    .map_or(V::Null, |&i| V::host(Host::Element(i)))
             }
             "cssQuerySelectorAll" | "pierceQuerySelectorAll" => {
                 let css = self.to_str(&arg(args, 1))?;
@@ -151,7 +167,9 @@ impl Interp<'_> {
             "pQuerySelector" => {
                 let sel = self.to_str(&arg(args, 1))?;
                 let root = self.element_or_root(&a0);
-                self.p_query(root, &sel)?.first().map_or(V::Null, |&i| V::host(Host::Element(i)))
+                self.p_query(root, &sel)?
+                    .first()
+                    .map_or(V::Null, |&i| V::host(Host::Element(i)))
             }
             "pQuerySelectorAll" => {
                 let sel = self.to_str(&arg(args, 1))?;
@@ -163,12 +181,18 @@ impl Interp<'_> {
                 self.eval_source(&src)?
             }
             "checkVisibility" => {
-                let Some(i) = a0.element() else { return Ok(Some(V::Bool(false))) };
+                let Some(i) = a0.element() else {
+                    return Ok(Some(V::Bool(false)));
+                };
                 match arg(args, 1) {
                     V::Undef | V::Null => a0,
                     want => {
                         let vis = self.is_visible(i);
-                        if want.truthy() == vis { a0 } else { V::Bool(false) }
+                        if want.truthy() == vis {
+                            a0
+                        } else {
+                            V::Bool(false)
+                        }
                     }
                 }
             }

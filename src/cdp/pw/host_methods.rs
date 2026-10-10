@@ -1,0 +1,469 @@
+//! Host objects (part 2): the methods of `document`, `window`, elements and class lists.
+
+use super::eval::*;
+use super::host::{arg, rect_v};
+use super::value::*;
+use crate::dom::Document;
+use crate::layout::ElementRect;
+
+impl Interp<'_> {
+    // ───────────────────────────── methods ─────────────────────────────
+
+    pub(super) fn host_method(
+        &mut self,
+        h: &Host,
+        this: &V,
+        name: &str,
+        args: &[V],
+    ) -> R<Option<V>> {
+        match h {
+            Host::Element(i) => self.element_method(*i, this, name, args),
+            Host::Document => self.document_method(name, args),
+            Host::Window => self.window_method(name, args),
+            Host::Global(g) => {
+                if let Some(v) = self.global_method(g, name, args)? {
+                    return Ok(Some(v));
+                }
+                if *g == "XMLSerializer" && name == "serializeToString" {
+                    let node = arg(args, 0);
+                    return Ok(Some(match node.host_kind() {
+                        Some(Host::Element(i)) => {
+                            V::str(&self.with_doc(|d| d.outer_html(i)).unwrap_or_default())
+                        }
+                        Some(Host::Document) => {
+                            V::str(&self.with_doc(Document::serialize_html).unwrap_or_default())
+                        }
+                        _ if matches!(node.own("nodeType"), Some(V::Num(n)) if n == 10.0) => {
+                            V::str("<!DOCTYPE html>")
+                        }
+                        _ => {
+                            return Err(Ctl::Unsupported("XMLSerializer on this node type".into()))
+                        }
+                    }));
+                }
+                Ok(None)
+            }
+            Host::ClassList(i) => self.classlist_method(*i, name, args),
+            Host::Style(i) if name == "getPropertyValue" => {
+                let n = self.to_str(&arg(args, 0))?;
+                Ok(Some(V::str(self.computed(*i).get(&n).unwrap_or(""))))
+            }
+            Host::Console => {
+                let mut parts = Vec::new();
+                for a in args {
+                    parts.push(serde_json::to_string(&self.to_str(a)?).unwrap_or_default());
+                }
+                let level = match name {
+                    "warn" | "error" | "info" | "debug" => name,
+                    _ => "log",
+                };
+                let _ = self.engine.evaluate(
+                    self.env.page,
+                    &format!("console.{level}({})", parts.join(",")),
+                );
+                Ok(Some(V::Undef))
+            }
+            Host::Selection => Ok(match name {
+                "removeAllRanges" | "addRange" | "empty" | "removeRange" => Some(V::Undef),
+                "toString" => Some(V::str("")),
+                _ => None,
+            }),
+            Host::TextNode(t) => Ok(match name {
+                "contains" => Some(V::Bool(
+                    matches!(arg(args, 0).host_kind(), Some(Host::TextNode(x)) if x == *t),
+                )),
+                _ => None,
+            }),
+            Host::Location => Ok(match name {
+                "toString" => Some(V::str(&self.env.url)),
+                _ => None,
+            }),
+            other => self.special_method(other, this, name, args),
+        }
+    }
+
+    pub(super) fn classlist_method(&mut self, i: usize, name: &str, args: &[V]) -> R<Option<V>> {
+        let cur = self.attr(i, "class").unwrap_or_default();
+        let mut classes: Vec<String> = cur.split_whitespace().map(ToString::to_string).collect();
+        let tok = if args.is_empty() {
+            String::new()
+        } else {
+            self.to_str(&args[0])?
+        };
+        Ok(Some(match name {
+            "contains" => V::Bool(classes.contains(&tok)),
+            "add" | "remove" | "toggle" => {
+                let had = classes.contains(&tok);
+                let want = match name {
+                    "add" => true,
+                    "remove" => false,
+                    _ => args.get(1).map_or(!had, V::truthy),
+                };
+                if want && !had {
+                    classes.push(tok);
+                } else if !want {
+                    classes.retain(|c| *c != tok);
+                }
+                let joined = classes.join(" ");
+                self.set_attr(i, "class", Some(joined));
+                V::Bool(want)
+            }
+            "item" => {
+                let n = self.to_num(&arg(args, 0))? as usize;
+                classes.get(n).map_or(V::Null, |c| V::str(c))
+            }
+            "toString" => V::str(&cur),
+            _ => return Ok(None),
+        }))
+    }
+
+    pub(super) fn window_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        Ok(Some(match name {
+            "getComputedStyle" => match arg(args, 0).element() {
+                Some(i) => V::host(Host::Style(i)),
+                None => {
+                    return self
+                        .type_error("getComputedStyle needs an element")
+                        .map(Some)
+                }
+            },
+            "matchMedia" => {
+                let q = self.to_str(&arg(args, 0))?;
+                let m = crate::css::MediaQueryList::parse(&q).matches(&self.env.media);
+                V::object(vec![("matches", V::Bool(m)), ("media", V::str(&q))])
+            }
+            "getSelection" => V::host(Host::Selection),
+            "eval" => {
+                let src = self.to_str(&arg(args, 0))?;
+                match self.engine.evaluate(self.env.page, &src) {
+                    Ok(crate::substrate::Value::Str(s)) => V::str(&s),
+                    Ok(crate::substrate::Value::Num(n)) => V::Num(n as f64),
+                    Ok(crate::substrate::Value::Bool(b)) => V::Bool(b),
+                    Ok(crate::substrate::Value::Null) => V::Null,
+                    Ok(_) => {
+                        return Err(Ctl::Unsupported("window.eval returning an object".into()))
+                    }
+                    Err(e) => return throw(self, "Error", &e).map(Some),
+                }
+            }
+            "now" => V::Num(0.0),
+            "focus" | "blur" | "scrollTo" | "scrollBy" | "scroll" => {
+                if matches!(name, "scrollTo" | "scroll") {
+                    let (x, y) = (self.to_num(&arg(args, 0))?, self.to_num(&arg(args, 1))?);
+                    if x.is_finite() && y.is_finite() {
+                        self.scroll_request = Some((x as i64, y as i64));
+                        self.env.scroll = (x as i64, y as i64);
+                    }
+                }
+                V::Undef
+            }
+            "setTimeout"
+            | "requestAnimationFrame"
+            | "clearTimeout"
+            | "cancelAnimationFrame"
+            | "addEventListener"
+            | "removeEventListener" => {
+                return Err(Ctl::Unsupported(format!("window.{name}: timers and listeners are not available to interpreted functions")));
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    pub(super) fn document_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        let a0 = arg(args, 0);
+        Ok(Some(match name {
+            "getElementById" => {
+                let id = self.to_str(&a0)?;
+                self.with_doc(|d| d.get_element_by_id(&id))
+                    .flatten()
+                    .map_or(V::Null, |i| self.elem(i))
+            }
+            "querySelector" => {
+                let css = self.to_str(&a0)?;
+                self.query(None, &css, false)?
+                    .first()
+                    .map_or(V::Null, |&i| self.elem(i))
+            }
+            "querySelectorAll" => {
+                let css = self.to_str(&a0)?;
+                V::array(
+                    self.query(None, &css, true)?
+                        .into_iter()
+                        .map(|i| self.elem(i))
+                        .collect(),
+                )
+            }
+            "getElementsByTagName" => {
+                let t = self.to_str(&a0)?;
+                let list = if t == "*" {
+                    self.query(None, "*", true)?
+                } else {
+                    self.with_doc(|d| d.get_elements_by_tag_name(&t))
+                        .unwrap_or_default()
+                };
+                V::array(list.into_iter().map(|i| self.elem(i)).collect())
+            }
+            "getElementsByClassName" => {
+                let c = self.to_str(&a0)?;
+                let css = c
+                    .split_whitespace()
+                    .map(|x| format!(".{x}"))
+                    .collect::<String>();
+                V::array(
+                    self.query(None, &css, true)?
+                        .into_iter()
+                        .map(|i| self.elem(i))
+                        .collect(),
+                )
+            }
+            "elementFromPoint" | "elementsFromPoint" => {
+                let (x, y) = (self.to_num(&a0)?, self.to_num(&arg(args, 1))?);
+                let hit = self.hit_test(x, y);
+                if name == "elementFromPoint" {
+                    hit.map_or(V::Null, |i| self.elem(i))
+                } else {
+                    V::array(
+                        self.hit_stack(x, y)
+                            .into_iter()
+                            .map(|i| self.elem(i))
+                            .collect(),
+                    )
+                }
+            }
+            "hasFocus" => V::Bool(true),
+            "getSelection" => V::host(Host::Selection),
+            "contains" => match a0.element() {
+                Some(i) => V::Bool(self.is_connected(i)),
+                None => V::Bool(false),
+            },
+            "getRootNode" => V::host(Host::Document),
+            "addEventListener" | "removeEventListener" => {
+                return Err(Ctl::Unsupported(format!(
+                    "document.{name}: listeners are not available to interpreted functions"
+                )));
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    /// Elements under the viewport point, innermost first (smallest box first, later wins ties).
+    pub(super) fn hit_stack(&mut self, x: f64, y: f64) -> Vec<usize> {
+        let (sx, sy) = self.env.scroll;
+        let (px, py) = (x + sx as f64, y + sy as f64);
+        let mut hits: Vec<ElementRect> = self
+            .layout()
+            .0
+            .iter()
+            .filter(|r| r.w > 0 && r.h > 0)
+            .filter(|r| {
+                px >= r.x as f64
+                    && px < (r.x + r.w) as f64
+                    && py >= r.y as f64
+                    && py < (r.y + r.h) as f64
+            })
+            .copied()
+            .collect();
+        hits.sort_by_key(|r| (r.w * r.h, std::cmp::Reverse(r.el_idx)));
+        let visible: Vec<usize> = self
+            .with_doc(|d| {
+                hits.iter()
+                    .filter(|r| crate::cdp::dom::styled_visible(d, r.el_idx))
+                    .map(|r| r.el_idx)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut out = visible;
+        if let Some(root) = self.with_doc(|d| d.document_element).flatten() {
+            if !out.contains(&root) {
+                out.push(root);
+            }
+        }
+        out
+    }
+
+    pub(super) fn hit_test(&mut self, x: f64, y: f64) -> Option<usize> {
+        self.hit_stack(x, y).first().copied()
+    }
+
+    pub(super) fn element_method(
+        &mut self,
+        i: usize,
+        this: &V,
+        name: &str,
+        args: &[V],
+    ) -> R<Option<V>> {
+        let a0 = arg(args, 0);
+        Ok(Some(match name {
+            "getAttribute" => {
+                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                self.attr(i, &n).map_or(V::Null, |v| V::str(&v))
+            }
+            "hasAttribute" => {
+                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                V::Bool(self.attr(i, &n).is_some())
+            }
+            "getAttributeNames" => V::array(
+                self.with_doc(|d| {
+                    d.elements.get(i).map(|e| {
+                        e.attributes
+                            .iter()
+                            .map(|(k, _)| V::str(&k))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .flatten()
+                .unwrap_or_default(),
+            ),
+            "hasAttributes" => V::Bool(
+                self.with_doc(|d| {
+                    d.elements
+                        .get(i)
+                        .is_some_and(|e| e.attributes.iter().next().is_some())
+                })
+                .unwrap_or(false),
+            ),
+            "setAttribute" => {
+                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                let v = self.to_str(&arg(args, 1))?;
+                self.set_attr(i, &n, Some(v));
+                V::Undef
+            }
+            "removeAttribute" => {
+                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                self.set_attr(i, &n, None);
+                V::Undef
+            }
+            "querySelector" => {
+                let css = self.to_str(&a0)?;
+                self.query(Some(i), &css, false)?
+                    .first()
+                    .map_or(V::Null, |&e| self.elem(e))
+            }
+            "querySelectorAll" => {
+                let css = self.to_str(&a0)?;
+                V::array(
+                    self.query(Some(i), &css, true)?
+                        .into_iter()
+                        .map(|e| self.elem(e))
+                        .collect(),
+                )
+            }
+            "getElementsByTagName" => {
+                let t = self.to_str(&a0)?;
+                V::array(
+                    self.query(Some(i), &t, true)?
+                        .into_iter()
+                        .map(|e| self.elem(e))
+                        .collect(),
+                )
+            }
+            "matches" => {
+                let css = self.to_str(&a0)?;
+                V::Bool(self.matches_css(i, &css)?)
+            }
+            "closest" => {
+                let css = self.to_str(&a0)?;
+                let mut cur = Some(i);
+                let mut found = V::Null;
+                while let Some(e) = cur {
+                    if self.matches_css(e, &css)? {
+                        found = self.elem(e);
+                        break;
+                    }
+                    cur = self.parent_of(e);
+                }
+                found
+            }
+            "contains" => match a0.host_kind() {
+                Some(Host::Element(o)) => {
+                    let mut cur = Some(o);
+                    let mut yes = false;
+                    while let Some(e) = cur {
+                        if e == i {
+                            yes = true;
+                            break;
+                        }
+                        cur = self.parent_of(e);
+                    }
+                    V::Bool(yes)
+                }
+                Some(Host::TextNode(t)) => {
+                    let p = self
+                        .with_doc(|d| d.nodes.get(t).and_then(|n| n.parent))
+                        .flatten();
+                    let mut cur = p;
+                    let mut yes = false;
+                    while let Some(e) = cur {
+                        if e == i {
+                            yes = true;
+                            break;
+                        }
+                        cur = self.parent_of(e);
+                    }
+                    V::Bool(yes)
+                }
+                _ => V::Bool(false),
+            },
+            "getRootNode" => V::host(Host::Document),
+            "getBoundingClientRect" => self.rect_object(i),
+            "getClientRects" => V::array(vec![self.rect_object(i)]),
+            "checkVisibility" => V::Bool(self.is_visible(i)),
+            "getAnimations" | "getElementsByClassName" => V::array(vec![]),
+            "focus" => {
+                let page = self.env.page;
+                self.engine
+                    .focus_element(page, i)
+                    .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
+                V::Undef
+            }
+            "blur" => {
+                let page = self.env.page;
+                self.engine
+                    .blur_element(page, i)
+                    .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
+                V::Undef
+            }
+            "select" => {
+                self.selection_request = Some(Some(i));
+                V::Undef
+            }
+            "setSelectionRange" => V::Undef,
+            "scrollIntoView" | "scrollIntoViewIfNeeded" => {
+                if let Some(r) = self.rect_of(i) {
+                    self.scroll_request = Some((self.env.scroll.0, r.y.max(0)));
+                    self.env.scroll.1 = r.y.max(0);
+                }
+                V::Undef
+            }
+            "dispatchEvent" => {
+                let ty = self.to_str(&a0.own("type").unwrap_or(V::Undef))?;
+                let bubbles = a0.own("bubbles").is_some_and(|b| b.truthy());
+                let page = self.env.page;
+                self.engine
+                    .dispatch_dom_event(page, i, &ty, bubbles, Vec::new())
+                    .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
+                self.layout = None;
+                V::Bool(true)
+            }
+            "toString" => V::str(&self.host_to_string(&Host::Element(i))),
+            "click"
+            | "addEventListener"
+            | "removeEventListener"
+            | "remove"
+            | "appendChild"
+            | "insertBefore"
+            | "cloneNode"
+            | "setPointerCapture"
+            | "releasePointerCapture"
+            | "attachShadow" => {
+                return Err(Ctl::Unsupported(format!(
+                    "element.{name}() is not available to interpreted functions"
+                )));
+            }
+            _ => {
+                let _ = this;
+                return Ok(None);
+            }
+        }))
+    }
+}

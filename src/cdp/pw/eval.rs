@@ -1,6 +1,5 @@
 //! Tree-walking evaluator for the interpreted JavaScript subset.
 
-use super::ast::*;
 use super::value::*;
 use crate::engine::Engine;
 use std::cell::RefCell;
@@ -431,7 +430,9 @@ impl<'a> Interp<'a> {
             _ => Target::Other,
         };
         match target {
-            Target::Closure(def, cscope, cthis) => self.call_closure(&def, &cscope, cthis, this, args),
+            Target::Closure(def, cscope, cthis) => {
+                self.call_closure(&def, &cscope, cthis, this, args)
+            }
             Target::Bound(t, n) => self.call_method(&t, &n, args),
             Target::Global(g) => self.call_global(g, args),
             Target::Other => self.type_error("value is not a function"),
@@ -500,7 +501,10 @@ impl<'a> Interp<'a> {
             };
             let items = self.yield_stack.pop().unwrap_or_default();
             ran?;
-            return Ok(V::object(vec![("__gen_items", V::array(items)), ("__gen_pos", V::Num(0.0))]));
+            return Ok(V::object(vec![
+                ("__gen_items", V::array(items)),
+                ("__gen_pos", V::Num(0.0)),
+            ]));
         }
         match &def.body {
             Body::Expr(e) => self.eval(e, &scope),
@@ -655,7 +659,11 @@ impl<'a> Interp<'a> {
                     Some(a) => self.eval(a, scope)?,
                     None => V::Undef,
                 };
-                let items = if *delegate { self.iterate(&v)? } else { vec![v] };
+                let items = if *delegate {
+                    self.iterate(&v)?
+                } else {
+                    vec![v]
+                };
                 match self.yield_stack.last_mut() {
                     Some(top) => top.extend(items),
                     None => return Err(Ctl::Unsupported("yield outside a generator".into())),
@@ -702,7 +710,11 @@ impl<'a> Interp<'a> {
     fn eval_unary(&mut self, op: &str, x: &Expr, scope: &ScopeRef) -> R {
         if op == "typeof" {
             if let Expr::Ident(n) = x {
-                return match scope.lookup(n).map(Ok).unwrap_or_else(|| self.global_ident(n)) {
+                return match scope
+                    .lookup(n)
+                    .map(Ok)
+                    .unwrap_or_else(|| self.global_ident(n))
+                {
                     Ok(v) => Ok(V::str(v.type_of())),
                     Err(_) => Ok(V::str("undefined")),
                 };
@@ -818,7 +830,11 @@ impl<'a> Interp<'a> {
             if this.is_nullish() {
                 return self.type_error(&format!(
                     "Cannot read properties of {} (reading '{key}')",
-                    if matches!(this, V::Null) { "null" } else { "undefined" }
+                    if matches!(this, V::Null) {
+                        "null"
+                    } else {
+                        "undefined"
+                    }
                 ));
             }
             return self.call_method(&this, &key, argv);
@@ -890,14 +906,30 @@ impl<'a> Interp<'a> {
                     K::Arr(items) => {
                         let mut parts = Vec::new();
                         for i in &items {
-                            parts.push(if i.is_nullish() { String::new() } else { self.to_str(i)? });
+                            parts.push(if i.is_nullish() {
+                                String::new()
+                            } else {
+                                self.to_str(i)?
+                            });
                         }
                         parts.join(",")
                     }
                     K::Err => {
-                        let name = v.own("name").map(|n| self.to_str(&n)).transpose()?.unwrap_or_default();
-                        let msg = v.own("message").map(|n| self.to_str(&n)).transpose()?.unwrap_or_default();
-                        if msg.is_empty() { name } else { format!("{name}: {msg}") }
+                        let name = v
+                            .own("name")
+                            .map(|n| self.to_str(&n))
+                            .transpose()?
+                            .unwrap_or_default();
+                        let msg = v
+                            .own("message")
+                            .map(|n| self.to_str(&n))
+                            .transpose()?
+                            .unwrap_or_default();
+                        if msg.is_empty() {
+                            name
+                        } else {
+                            format!("{name}: {msg}")
+                        }
                     }
                     K::Host(h) => self.host_to_string(&h),
                     K::Other => "[object Object]".into(),
@@ -922,12 +954,24 @@ impl<'a> Interp<'a> {
             "/" => V::Num(self.to_num(a)? / self.to_num(b)?),
             "%" => V::Num(self.to_num(a)? % self.to_num(b)?),
             "**" => V::Num(self.to_num(a)?.powf(self.to_num(b)?)),
-            "&" => V::Num(f64::from((self.to_num(a)? as i64 as i32) & (self.to_num(b)? as i64 as i32))),
-            "|" => V::Num(f64::from((self.to_num(a)? as i64 as i32) | (self.to_num(b)? as i64 as i32))),
-            "^" => V::Num(f64::from((self.to_num(a)? as i64 as i32) ^ (self.to_num(b)? as i64 as i32))),
-            "<<" => V::Num(f64::from((self.to_num(a)? as i64 as i32).wrapping_shl(self.to_num(b)? as u32 & 31))),
-            ">>" => V::Num(f64::from((self.to_num(a)? as i64 as i32) >> (self.to_num(b)? as u32 & 31))),
-            ">>>" => V::Num(f64::from((self.to_num(a)? as i64 as u32) >> (self.to_num(b)? as u32 & 31))),
+            "&" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as i32) & (self.to_num(b)? as i64 as i32),
+            )),
+            "|" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as i32) | (self.to_num(b)? as i64 as i32),
+            )),
+            "^" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as i32) ^ (self.to_num(b)? as i64 as i32),
+            )),
+            "<<" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as i32).wrapping_shl(self.to_num(b)? as u32 & 31),
+            )),
+            ">>" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as i32) >> (self.to_num(b)? as u32 & 31),
+            )),
+            ">>>" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as u32) >> (self.to_num(b)? as u32 & 31),
+            )),
             "===" => V::Bool(strict_eq(a, b)),
             "!==" => V::Bool(!strict_eq(a, b)),
             "==" => V::Bool(self.loose_eq(a, b)?),
@@ -956,7 +1000,8 @@ impl<'a> Interp<'a> {
                 V::Bool(match b {
                     V::Obj(_) => {
                         b.own(&key).is_some()
-                            || b.array_items().is_some_and(|i| key.parse::<usize>().is_ok_and(|n| n < i.len()))
+                            || b.array_items()
+                                .is_some_and(|i| key.parse::<usize>().is_ok_and(|n| n < i.len()))
                             || !matches!(self.get_member(b, &key)?, V::Undef)
                     }
                     _ => return self.type_error("Cannot use 'in' operator on a primitive"),

@@ -417,7 +417,7 @@ impl Document {
             out.push_str(&v);
             out.push('"');
         }
-        if el.id.is_some() {
+        if el.id.is_some() && el.attr("id").is_none() {
             out.push_str(" id=\"");
             out.push_str(el.id.as_deref().unwrap_or(""));
             out.push('"');

@@ -9,15 +9,16 @@
 //! `injected.elementState`, `injected.fill`, ...). Anything outside that surface is an explicit
 //! `-32000` error from the caller, never a silent success.
 
-mod ast;
 mod builtins;
 mod eval;
 pub(in crate::cdp) mod glue;
 mod host;
+mod host_methods;
 mod injected;
 mod lex;
 mod parse;
 mod puppeteer;
+mod stdlib;
 mod value;
 
 use crate::engine::Engine;
@@ -101,7 +102,11 @@ fn to_js(v: &V, depth: usize) -> Js {
             match k {
                 K::Arr(a) => Js::Array(a.iter().map(|x| to_js(x, depth + 1)).collect()),
                 K::Set(a) => Js::Set(a.iter().map(|x| to_js(x, depth + 1)).collect()),
-                K::Map(a) => Js::Map(a.iter().map(|(k, x)| (to_js(k, depth + 1), to_js(x, depth + 1))).collect()),
+                K::Map(a) => Js::Map(
+                    a.iter()
+                        .map(|(k, x)| (to_js(k, depth + 1), to_js(x, depth + 1)))
+                        .collect(),
+                ),
                 K::Promise(p) => to_js(&p, depth + 1),
                 K::Func => Js::Func,
                 K::Error => {
@@ -150,7 +155,9 @@ fn from_js(j: &Js) -> V {
         Js::Injected => V::host(Host::Injected),
         Js::PuppeteerUtil => V::host(Host::PuppeteerUtil),
         Js::Set(a) => V::Obj(Obj::new(Kind::Set(a.iter().map(from_js).collect()))),
-        Js::Map(a) => V::Obj(Obj::new(Kind::Map(a.iter().map(|(k, x)| (from_js(k), from_js(x))).collect()))),
+        Js::Map(a) => V::Obj(Obj::new(Kind::Map(
+            a.iter().map(|(k, x)| (from_js(k), from_js(x))).collect(),
+        ))),
         Js::Error { name, message } => {
             let e = V::Obj(Obj::new(Kind::Error));
             e.set_own("name", V::str(name));
@@ -161,12 +168,19 @@ fn from_js(j: &Js) -> V {
 }
 
 /// Run `source` (a function expression) with `this` and `args` against page `env.page`.
-pub(super) fn run(engine: &mut Engine, env: Env, source: &str, this: &Js, args: &[Js]) -> (Result<Js, Failure>, Effects) {
+pub(super) fn run(
+    engine: &mut Engine,
+    env: Env,
+    source: &str,
+    this: &Js,
+    args: &[Js],
+) -> (Result<Js, Failure>, Effects) {
     let mut it = Interp::new(engine, env);
     let this_v = from_js(this);
     let argv: Vec<V> = args.iter().map(from_js).collect();
     let outcome = (|| -> eval::R {
-        let expr = parse::parse_expression(source).map_err(|e| Ctl::Unsupported(format!("cannot parse function: {e}")))?;
+        let expr = parse::parse_expression(source)
+            .map_err(|e| Ctl::Unsupported(format!("cannot parse function: {e}")))?;
         let scope = Scope::new(Some(it.global.clone()));
         let f = it.eval(&expr, &scope)?;
         if !f.is_function() {
@@ -189,15 +203,21 @@ pub(super) fn run(engine: &mut Engine, env: Env, source: &str, this: &Js, args: 
                 Some(V::Str(s)) => s.to_string(),
                 _ => String::new(),
             };
-            let (name, message) = if matches!(&e, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Error)) {
+            let (name, message) = if matches!(&e, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Error))
+            {
                 (get("name"), get("message"))
             } else {
-                ("Error".to_string(), format!("uncaught {}", it_to_string(&mut it, &e)))
+                (
+                    "Error".to_string(),
+                    format!("uncaught {}", it_to_string(&mut it, &e)),
+                )
             };
             Err(Failure::Thrown(name, message))
         }
         Err(Ctl::Unsupported(m)) => Err(Failure::Unsupported(m)),
-        Err(Ctl::Return(_) | Ctl::Break | Ctl::Continue) => Err(Failure::Unsupported("stray control flow".into())),
+        Err(Ctl::Return(_) | Ctl::Break | Ctl::Continue) => {
+            Err(Failure::Unsupported("stray control flow".into()))
+        }
     };
     (result, effects)
 }
@@ -236,7 +256,12 @@ pub(super) fn parse_wire(v: &Value, handles: &[Js]) -> Js {
         return Js::Object(
             items
                 .iter()
-                .filter_map(|kv| Some((kv.get("k")?.as_str()?.to_string(), parse_wire(kv.get("v")?, handles))))
+                .filter_map(|kv| {
+                    Some((
+                        kv.get("k")?.as_str()?.to_string(),
+                        parse_wire(kv.get("v")?, handles),
+                    ))
+                })
                 .collect(),
         );
     }
@@ -288,7 +313,10 @@ pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
         Js::Array(a) => {
             *next_id += 1;
             let id = *next_id;
-            let items: Vec<Value> = a.iter().map(|x| to_wire(x, next_id, false).unwrap_or(json!({"v": "undefined"}))).collect();
+            let items: Vec<Value> = a
+                .iter()
+                .map(|x| to_wire(x, next_id, false).unwrap_or(json!({"v": "undefined"})))
+                .collect();
             json!({"a": items, "id": id})
         }
         Js::Object(o) => {
@@ -305,14 +333,24 @@ pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
             *next_id += 1;
             json!({"o": [], "id": *next_id})
         }
-        Js::Error { name, message } => json!({"e": {"n": name, "m": message, "s": format!("{name}: {message}")}}),
+        Js::Error { name, message } => {
+            json!({"e": {"n": name, "m": message, "s": format!("{name}: {message}")}})
+        }
     })
 }
 
 /// A by-value JSON rendering (Puppeteer's `returnByValue`).
 pub(super) fn to_plain(j: &Js) -> Value {
     match j {
-        Js::Undef | Js::Func | Js::Opaque | Js::Utility | Js::Injected | Js::PuppeteerUtil | Js::Element(_) | Js::Document | Js::Window => Value::Null,
+        Js::Undef
+        | Js::Func
+        | Js::Opaque
+        | Js::Utility
+        | Js::Injected
+        | Js::PuppeteerUtil
+        | Js::Element(_)
+        | Js::Document
+        | Js::Window => Value::Null,
         Js::Null => Value::Null,
         Js::Bool(b) => json!(b),
         Js::Num(n) => {
@@ -327,7 +365,12 @@ pub(super) fn to_plain(j: &Js) -> Value {
         Js::Str(s) => json!(s),
         Js::Array(a) | Js::Set(a) => Value::Array(a.iter().map(to_plain).collect()),
         Js::Map(_) => json!({}),
-        Js::Object(o) => Value::Object(o.iter().filter(|(_, x)| !matches!(x, Js::Func | Js::Undef)).map(|(k, x)| (k.clone(), to_plain(x))).collect()),
+        Js::Object(o) => Value::Object(
+            o.iter()
+                .filter(|(_, x)| !matches!(x, Js::Func | Js::Undef))
+                .map(|(k, x)| (k.clone(), to_plain(x)))
+                .collect(),
+        ),
         Js::Error { .. } => json!({}),
     }
 }
@@ -338,13 +381,27 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
         Js::Undef => json!({"type": "undefined"}),
         Js::Null => json!({"type": "object", "subtype": "null", "value": Value::Null}),
         Js::Bool(b) => json!({"type": "boolean", "value": b}),
-        Js::Num(n) => json!({"type": "number", "value": to_plain(&Js::Num(*n)), "description": n.to_string()}),
+        Js::Num(n) => {
+            json!({"type": "number", "value": to_plain(&Js::Num(*n)), "description": n.to_string()})
+        }
         Js::Str(s) => json!({"type": "string", "value": s}),
-        Js::Func => json!({"type": "function", "className": "Function", "description": "function", "objectId": tag}),
-        Js::Array(a) => json!({"type": "object", "subtype": "array", "className": "Array", "description": format!("Array({})", a.len()), "objectId": tag}),
-        Js::Element(_) => json!({"type": "object", "subtype": "node", "className": "HTMLElement", "description": "element", "objectId": tag}),
-        Js::Document => json!({"type": "object", "subtype": "node", "className": "HTMLDocument", "description": "#document", "objectId": tag}),
-        Js::Error { name, message } => json!({"type": "object", "subtype": "error", "className": name, "description": format!("{name}: {message}"), "objectId": tag}),
-        _ => json!({"type": "object", "className": "Object", "description": "Object", "objectId": tag}),
+        Js::Func => {
+            json!({"type": "function", "className": "Function", "description": "function", "objectId": tag})
+        }
+        Js::Array(a) => {
+            json!({"type": "object", "subtype": "array", "className": "Array", "description": format!("Array({})", a.len()), "objectId": tag})
+        }
+        Js::Element(_) => {
+            json!({"type": "object", "subtype": "node", "className": "HTMLElement", "description": "element", "objectId": tag})
+        }
+        Js::Document => {
+            json!({"type": "object", "subtype": "node", "className": "HTMLDocument", "description": "#document", "objectId": tag})
+        }
+        Js::Error { name, message } => {
+            json!({"type": "object", "subtype": "error", "className": name, "description": format!("{name}: {message}"), "objectId": tag})
+        }
+        _ => {
+            json!({"type": "object", "className": "Object", "description": "Object", "objectId": tag})
+        }
     }
 }

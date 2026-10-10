@@ -9,8 +9,21 @@ use super::value::*;
 use std::rc::Rc;
 
 const BOOLEAN_ATTRS: &[&str] = &[
-    "checked", "selected", "disabled", "readonly", "multiple", "required", "hidden", "open",
-    "autofocus", "novalidate", "async", "defer", "loop", "muted", "controls",
+    "checked",
+    "selected",
+    "disabled",
+    "readonly",
+    "multiple",
+    "required",
+    "hidden",
+    "open",
+    "autofocus",
+    "novalidate",
+    "async",
+    "defer",
+    "loop",
+    "muted",
+    "controls",
 ];
 const AUTO_CLOSING: &[&str] = &[
     "area", "base", "br", "col", "command", "embed", "hr", "img", "input", "keygen", "link",
@@ -54,22 +67,29 @@ impl Text {
                 pat.push_str("(?i)");
             }
             pat.push_str(&sel[1..last]);
-            return regex::Regex::new(&pat).map(Text::Regex).map_err(|e| e.to_string());
+            return regex::Regex::new(&pat)
+                .map(Text::Regex)
+                .map_err(|e| e.to_string());
         }
         let unquote = |s: &str| -> String {
             if internal {
                 serde_json::from_str::<String>(s).unwrap_or_else(|_| s.to_string())
             } else {
-                s[1..s.len() - 1].replace("\\\"", "\"").replace("\\'", "'").replace("\\\\", "\\")
+                s[1..s.len() - 1]
+                    .replace("\\\"", "\"")
+                    .replace("\\'", "'")
+                    .replace("\\\\", "\\")
             }
         };
         let chars: Vec<char> = sel.chars().collect();
         let n = chars.len();
         let (text, strict) = if n > 1 && chars[0] == '"' && chars[n - 1] == '"' {
             (unquote(sel), true)
-        } else if internal && n > 1 && chars[0] == '"' && chars[n - 2] == '"' && chars[n - 1] == 'i' {
+        } else if internal && n > 1 && chars[0] == '"' && chars[n - 2] == '"' && chars[n - 1] == 'i'
+        {
             (unquote(&sel[..sel.len() - 1]), false)
-        } else if internal && n > 1 && chars[0] == '"' && chars[n - 2] == '"' && chars[n - 1] == 's' {
+        } else if internal && n > 1 && chars[0] == '"' && chars[n - 2] == '"' && chars[n - 1] == 's'
+        {
             (unquote(&sel[..sel.len() - 1]), true)
         } else if n > 1 && chars[0] == '\'' && chars[n - 1] == '\'' {
             (unquote(sel), true)
@@ -77,7 +97,11 @@ impl Text {
             (sel.to_string(), false)
         };
         let text = normalize_ws(&text);
-        Ok(if strict { Text::Strict(text, internal) } else { Text::Lax(text.to_lowercase()) })
+        Ok(if strict {
+            Text::Strict(text, internal)
+        } else {
+            Text::Lax(text.to_lowercase())
+        })
     }
 
     fn is_strict(&self) -> bool {
@@ -129,14 +153,23 @@ impl Interp<'_> {
             (Host::Injected, "document") => V::host(Host::Document),
             (Host::Injected, "isUnderTest") => V::Bool(false),
             (Host::InjectedUtils, "builtins") => V::host(Host::Window),
-            (Host::Console, _) | (Host::HitInterceptor, _) | (Host::Injected | Host::InjectedUtils, _) | (Host::PuppeteerUtil, _) => {
+            (Host::Console, _)
+            | (Host::HitInterceptor, _)
+            | (Host::Injected | Host::InjectedUtils, _)
+            | (Host::PuppeteerUtil, _) => {
                 V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key))))
             }
             _ => V::Undef,
         })
     }
 
-    pub(super) fn special_method(&mut self, h: &Host, _this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+    pub(super) fn special_method(
+        &mut self,
+        h: &Host,
+        _this: &V,
+        name: &str,
+        args: &[V],
+    ) -> R<Option<V>> {
         match h {
             Host::Injected => self.injected_method(name, args),
             Host::InjectedUtils => self.utils_method(name, args),
@@ -156,8 +189,13 @@ impl Interp<'_> {
             "normalizeWhiteSpace" => V::str(&normalize_ws(&self.to_str(&a0)?)),
             "elementText" => match a0.element() {
                 Some(i) => {
-                    let t = self.with_doc(|d| super::host::text_content(d, i)).unwrap_or_default();
-                    V::object(vec![("full", V::str(&t)), ("normalized", V::str(&normalize_ws(&t)))])
+                    let t = self
+                        .with_doc(|d| super::host::text_content(d, i))
+                        .unwrap_or_default();
+                    V::object(vec![
+                        ("full", V::str(&t)),
+                        ("normalized", V::str(&normalize_ws(&t))),
+                    ])
                 }
                 None => V::Undef,
             },
@@ -176,7 +214,12 @@ impl Interp<'_> {
             "querySelectorAll" => {
                 let root = a1.element();
                 let found = self.pw_query_all(&a0, root)?;
-                V::array(found.into_iter().map(|i| V::host(Host::Element(i))).collect())
+                V::array(
+                    found
+                        .into_iter()
+                        .map(|i| V::host(Host::Element(i)))
+                        .collect(),
+                )
             }
             "querySelector" => {
                 let found = self.pw_query_all(&a0, a1.element())?;
@@ -184,7 +227,9 @@ impl Interp<'_> {
                     let els: Vec<V> = found.iter().map(|&i| V::host(Host::Element(i))).collect();
                     return Err(self.strict_violation(&a0, &els));
                 }
-                found.first().map_or(V::Undef, |&i| V::host(Host::Element(i)))
+                found
+                    .first()
+                    .map_or(V::Undef, |&i| V::host(Host::Element(i)))
             }
             "strictModeViolationError" => {
                 let els = self.iterate(&a1)?;
@@ -205,7 +250,8 @@ impl Interp<'_> {
             "previewNode" => V::str(&self.preview(&a0)),
             "retarget" => {
                 let behavior = self.to_str(&a1)?;
-                self.retarget(&a0, &behavior)?.map_or(V::Null, |i| V::host(Host::Element(i)))
+                self.retarget(&a0, &behavior)?
+                    .map_or(V::Null, |i| V::host(Host::Element(i)))
             }
             "elementState" => {
                 let state = self.to_str(&a1)?;
@@ -226,7 +272,9 @@ impl Interp<'_> {
                         V::str("error:notconnected")
                     } else {
                         let page = self.env.page;
-                        self.engine.focus_element(page, i).map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
+                        self.engine
+                            .focus_element(page, i)
+                            .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
                         V::str("done")
                     }
                 }
@@ -235,14 +283,19 @@ impl Interp<'_> {
             "blurNode" => match a0.element() {
                 Some(i) => {
                     let page = self.env.page;
-                    self.engine.blur_element(page, i).map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
+                    self.engine
+                        .blur_element(page, i)
+                        .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
                     V::str("done")
                 }
                 None => return Err(self.stackless_error("Node is not an element")),
             },
             "selectOptions" => self.pw_select_options(&a0, &a1)?,
             "expectHitTarget" => {
-                let (x, y) = (self.to_num(&a0.own("x").unwrap_or(V::Undef))?, self.to_num(&a0.own("y").unwrap_or(V::Undef))?);
+                let (x, y) = (
+                    self.to_num(&a0.own("x").unwrap_or(V::Undef))?,
+                    self.to_num(&a0.own("y").unwrap_or(V::Undef))?,
+                );
                 self.expect_hit(x, y, &a1)
             }
             "setupHitTargetInterceptor" => {
@@ -254,7 +307,10 @@ impl Interp<'_> {
                 }
                 if let V::Obj(_) = arg(args, 2) {
                     let hp = arg(args, 2);
-                    let (x, y) = (self.to_num(&hp.own("x").unwrap_or(V::Undef))?, self.to_num(&hp.own("y").unwrap_or(V::Undef))?);
+                    let (x, y) = (
+                        self.to_num(&hp.own("x").unwrap_or(V::Undef))?,
+                        self.to_num(&hp.own("y").unwrap_or(V::Undef))?,
+                    );
                     let r = self.expect_hit(x, y, &V::host(Host::Element(el)));
                     if !matches!(&r, V::Str(t) if &**t == "done") {
                         return Ok(Some(r.own("hitTargetDescription").unwrap_or(V::Undef)));
@@ -266,24 +322,40 @@ impl Interp<'_> {
                 let (l, t) = match a0.element() {
                     Some(i) => {
                         let cs = self.computed(i);
-                        let px = |p: &str| cs.get(p).and_then(|v| v.trim_end_matches("px").parse::<f64>().ok()).unwrap_or(0.0);
+                        let px = |p: &str| {
+                            cs.get(p)
+                                .and_then(|v| v.trim_end_matches("px").parse::<f64>().ok())
+                                .unwrap_or(0.0)
+                        };
                         let style = |p: &str| !matches!(cs.get(p), None | Some("none" | "hidden"));
                         (
-                            if style("border-left-style") { px("border-left-width") } else { 0.0 },
-                            if style("border-top-style") { px("border-top-width") } else { 0.0 },
+                            if style("border-left-style") {
+                                px("border-left-width")
+                            } else {
+                                0.0
+                            },
+                            if style("border-top-style") {
+                                px("border-top-width")
+                            } else {
+                                0.0
+                            },
                         )
                     }
                     None => (0.0, 0.0),
                 };
                 V::object(vec![("left", V::Num(l)), ("top", V::Num(t))])
             }
-            "setScreencastAnnotation" | "hideHighlight" | "removeHighlight" | "setUserOverlaysVisible" => V::Undef,
+            "setScreencastAnnotation"
+            | "hideHighlight"
+            | "removeHighlight"
+            | "setUserOverlaysVisible" => V::Undef,
             other => return Err(Ctl::Unsupported(format!("InjectedScript.{other}"))),
         }))
     }
 
     pub(super) fn eval_source(&mut self, src: &str) -> R {
-        let expr = super::parse::parse_expression(src).map_err(|e| Ctl::Unsupported(format!("cannot parse injected function: {e}")))?;
+        let expr = super::parse::parse_expression(src)
+            .map_err(|e| Ctl::Unsupported(format!("cannot parse injected function: {e}")))?;
         let scope = Scope::new(Some(self.global.clone()));
         self.eval(&expr, &scope)
     }
@@ -292,7 +364,10 @@ impl Interp<'_> {
 
     pub(super) fn preview(&mut self, node: &V) -> String {
         if let Some(Host::TextNode(t)) = node.host_kind() {
-            let v = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten().unwrap_or_default();
+            let v = self
+                .with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone()))
+                .flatten()
+                .unwrap_or_default();
             return one_line(&format!("#text={v}"));
         }
         let Some(i) = node.element() else {
@@ -315,7 +390,11 @@ impl Interp<'_> {
                     .collect();
                 attrs.sort_by_key(String::len);
                 let kids = e.node.children.len();
-                let only_text = kids <= 5 && e.node.children.iter().all(|c| matches!(c, crate::dom::ChildRef::Text(_)));
+                let only_text = kids <= 5
+                    && e.node
+                        .children
+                        .iter()
+                        .all(|c| matches!(c, crate::dom::ChildRef::Text(_)));
                 let text = if only_text {
                     super::host::text_content(d, i)
                 } else if kids > 0 {
@@ -332,7 +411,10 @@ impl Interp<'_> {
         if AUTO_CLOSING.contains(&tag.as_str()) {
             return one_line(&format!("<{tag}{attr_text}/>"));
         }
-        one_line(&format!("<{tag}{attr_text}>{}</{tag}>", trim_ellipsis(&text, 50)))
+        one_line(&format!(
+            "<{tag}{attr_text}>{}</{tag}>",
+            trim_ellipsis(&text, 50)
+        ))
     }
 
     fn strict_violation(&mut self, parsed: &V, matches: &[V]) -> Ctl {
@@ -345,7 +427,11 @@ impl Interp<'_> {
                     .map(|p| {
                         let name = p.own("name").map(|n| s(&n)).unwrap_or_default();
                         let src = p.own("source").map(|n| s(&n)).unwrap_or_default();
-                        if name == "css" { src } else { format!("{name}={src}") }
+                        if name == "css" {
+                            src
+                        } else {
+                            format!("{name}={src}")
+                        }
                     })
                     .collect::<Vec<_>>()
                     .join(" >> ")
@@ -370,7 +456,10 @@ impl Interp<'_> {
     pub(super) fn retarget(&mut self, node: &V, behavior: &str) -> R<Option<usize>> {
         let mut el = match node.host_kind() {
             Some(Host::Element(i)) => i,
-            Some(Host::TextNode(t)) => match self.with_doc(|d| d.nodes.get(t).and_then(|n| n.parent)).flatten() {
+            Some(Host::TextNode(t)) => match self
+                .with_doc(|d| d.nodes.get(t).and_then(|n| n.parent))
+                .flatten()
+            {
                 Some(p) => p,
                 None => return Ok(None),
             },
@@ -380,8 +469,12 @@ impl Interp<'_> {
             return Ok(Some(el));
         }
         let editable = |me: &mut Self, e: usize| -> R<bool> {
-            let tag = me.with_doc(|d| d.elements.get(e).map(|x| x.tag_name.to_ascii_lowercase())).flatten().unwrap_or_default();
-            Ok(matches!(tag.as_str(), "input" | "textarea" | "select") || matches!(me.attr(e, "contenteditable").as_deref(), Some("" | "true")))
+            let tag = me
+                .with_doc(|d| d.elements.get(e).map(|x| x.tag_name.to_ascii_lowercase()))
+                .flatten()
+                .unwrap_or_default();
+            Ok(matches!(tag.as_str(), "input" | "textarea" | "select")
+                || matches!(me.attr(e, "contenteditable").as_deref(), Some("" | "true")))
         };
         if !editable(self, el)? {
             let css = if behavior == "button-link" {
@@ -411,7 +504,9 @@ impl Interp<'_> {
             if self.matches_in(e, css)? {
                 return Ok(Some(e));
             }
-            cur = self.with_doc(|d| d.elements.get(e).and_then(|x| x.node.parent)).flatten();
+            cur = self
+                .with_doc(|d| d.elements.get(e).and_then(|x| x.node.parent))
+                .flatten();
         }
         Ok(None)
     }
@@ -425,18 +520,32 @@ impl Interp<'_> {
         self.with_doc(|d| {
             let native = |i: usize| {
                 d.elements.get(i).is_some_and(|e| {
-                    matches!(e.tag_name.to_ascii_lowercase().as_str(), "button" | "input" | "select" | "textarea" | "option" | "optgroup" | "fieldset")
-                        && e.attr("disabled").is_some()
+                    matches!(
+                        e.tag_name.to_ascii_lowercase().as_str(),
+                        "button"
+                            | "input"
+                            | "select"
+                            | "textarea"
+                            | "option"
+                            | "optgroup"
+                            | "fieldset"
+                    ) && e.attr("disabled").is_some()
                 })
             };
             let mut cur = Some(idx);
             let mut first = true;
             while let Some(i) = cur {
                 let Some(e) = d.elements.get(i) else { break };
-                if e.attr("aria-disabled").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+                if e.attr("aria-disabled")
+                    .is_some_and(|v| v.eq_ignore_ascii_case("true"))
+                {
                     return true;
                 }
-                if (first && native(i)) || (!first && e.tag_name.eq_ignore_ascii_case("fieldset") && e.attr("disabled").is_some()) {
+                if (first && native(i))
+                    || (!first
+                        && e.tag_name.eq_ignore_ascii_case("fieldset")
+                        && e.attr("disabled").is_some())
+                {
                     return true;
                 }
                 first = false;
@@ -448,34 +557,58 @@ impl Interp<'_> {
     }
 
     pub(super) fn element_state(&mut self, node: &V, state: &str) -> R {
-        let behavior = if matches!(state, "visible" | "hidden") { "none" } else { "follow-label" };
-        let el = self.retarget(node, behavior)?.filter(|&i| self.is_connected(i));
+        let behavior = if matches!(state, "visible" | "hidden") {
+            "none"
+        } else {
+            "follow-label"
+        };
+        let el = self
+            .retarget(node, behavior)?
+            .filter(|&i| self.is_connected(i));
         let Some(el) = el else {
             return Ok(if state == "hidden" {
-                V::object(vec![("matches", V::Bool(true)), ("received", V::str("hidden"))])
+                V::object(vec![
+                    ("matches", V::Bool(true)),
+                    ("received", V::str("hidden")),
+                ])
             } else {
-                V::object(vec![("matches", V::Bool(false)), ("received", V::str("error:notconnected"))])
+                V::object(vec![
+                    ("matches", V::Bool(false)),
+                    ("received", V::str("error:notconnected")),
+                ])
             });
         };
-        let tag = self.with_doc(|d| d.elements.get(el).map(|e| e.tag_name.to_ascii_lowercase())).flatten().unwrap_or_default();
+        let tag = self
+            .with_doc(|d| d.elements.get(el).map(|e| e.tag_name.to_ascii_lowercase()))
+            .flatten()
+            .unwrap_or_default();
         Ok(match state {
             "visible" | "hidden" => {
                 let vis = self.is_visible(el);
                 V::object(vec![
-                    ("matches", V::Bool(if state == "visible" { vis } else { !vis })),
+                    (
+                        "matches",
+                        V::Bool(if state == "visible" { vis } else { !vis }),
+                    ),
                     ("received", V::str(if vis { "visible" } else { "hidden" })),
                 ])
             }
             "disabled" | "enabled" => {
                 let dis = self.aria_disabled(el);
                 V::object(vec![
-                    ("matches", V::Bool(if state == "disabled" { dis } else { !dis })),
+                    (
+                        "matches",
+                        V::Bool(if state == "disabled" { dis } else { !dis }),
+                    ),
                     ("received", V::str(if dis { "disabled" } else { "enabled" })),
                 ])
             }
             "editable" => {
                 let dis = self.aria_disabled(el);
-                let content_editable = matches!(self.attr(el, "contenteditable").as_deref(), Some("" | "true"));
+                let content_editable = matches!(
+                    self.attr(el, "contenteditable").as_deref(),
+                    Some("" | "true")
+                );
                 let readonly = match tag.as_str() {
                     "input" | "textarea" => self.attr(el, "readonly").is_some(),
                     "select" => false,
@@ -488,7 +621,16 @@ impl Interp<'_> {
                 };
                 V::object(vec![
                     ("matches", V::Bool(!dis && !readonly)),
-                    ("received", V::str(if dis { "disabled" } else if readonly { "readOnly" } else { "editable" })),
+                    (
+                        "received",
+                        V::str(if dis {
+                            "disabled"
+                        } else if readonly {
+                            "readOnly"
+                        } else {
+                            "editable"
+                        }),
+                    ),
                 ])
             }
             "checked" | "unchecked" | "indeterminate" => {
@@ -496,7 +638,10 @@ impl Interp<'_> {
                 let role = self.attr(el, "role").unwrap_or_default();
                 let checked = if tag == "input" && matches!(ty.as_str(), "checkbox" | "radio") {
                     self.attr(el, "checked").is_some()
-                } else if matches!(role.as_str(), "checkbox" | "radio" | "switch" | "menuitemcheckbox" | "menuitemradio") {
+                } else if matches!(
+                    role.as_str(),
+                    "checkbox" | "radio" | "switch" | "menuitemcheckbox" | "menuitemradio"
+                ) {
                     self.attr(el, "aria-checked").is_some_and(|v| v == "true")
                 } else {
                     return Err(self.stackless_error("Not a checkbox or radio button"));
@@ -504,16 +649,33 @@ impl Interp<'_> {
                 let is_radio = tag == "input" && ty == "radio";
                 if state == "indeterminate" {
                     let mixed = self.attr(el, "aria-checked").is_some_and(|v| v == "mixed");
-                    V::object(vec![("matches", V::Bool(mixed)), ("received", V::str(if mixed { "mixed" } else if checked { "checked" } else { "unchecked" }))])
+                    V::object(vec![
+                        ("matches", V::Bool(mixed)),
+                        (
+                            "received",
+                            V::str(if mixed {
+                                "mixed"
+                            } else if checked {
+                                "checked"
+                            } else {
+                                "unchecked"
+                            }),
+                        ),
+                    ])
                 } else {
                     V::object(vec![
                         ("matches", V::Bool((state == "checked") == checked)),
-                        ("received", V::str(if checked { "checked" } else { "unchecked" })),
+                        (
+                            "received",
+                            V::str(if checked { "checked" } else { "unchecked" }),
+                        ),
                         ("isRadio", V::Bool(is_radio)),
                     ])
                 }
             }
-            other => return Err(self.stackless_error(&format!("Unexpected element state \"{other}\""))),
+            other => {
+                return Err(self.stackless_error(&format!("Unexpected element state \"{other}\"")))
+            }
         })
     }
 
@@ -552,9 +714,13 @@ impl Interp<'_> {
                 return V::str("done");
             }
             chain.push(e);
-            cur = self.with_doc(|d| d.elements.get(e).and_then(|x| x.node.parent)).flatten();
+            cur = self
+                .with_doc(|d| d.elements.get(e).and_then(|x| x.node.parent))
+                .flatten();
         }
-        let desc = self.preview(&V::host(Host::Element(chain.first().copied().unwrap_or(top))));
+        let desc = self.preview(&V::host(Host::Element(
+            chain.first().copied().unwrap_or(top),
+        )));
         V::object(vec![("hitTargetDescription", V::str(&desc))])
     }
 
@@ -564,14 +730,29 @@ impl Interp<'_> {
         let Some(el) = self.retarget(node, "follow-label")? else {
             return Ok("error:notconnected".into());
         };
-        let tag = self.with_doc(|d| d.elements.get(el).map(|e| e.tag_name.to_ascii_lowercase())).flatten().unwrap_or_default();
+        let tag = self
+            .with_doc(|d| d.elements.get(el).map(|e| e.tag_name.to_ascii_lowercase()))
+            .flatten()
+            .unwrap_or_default();
         let mut value = value.to_string();
         if tag == "input" {
             let ty = self.input_type(el);
-            let set_types = ["color", "date", "time", "datetime-local", "month", "range", "week"];
-            let type_types = ["", "email", "number", "password", "search", "tel", "text", "url"];
+            let set_types = [
+                "color",
+                "date",
+                "time",
+                "datetime-local",
+                "month",
+                "range",
+                "week",
+            ];
+            let type_types = [
+                "", "email", "number", "password", "search", "tel", "text", "url",
+            ];
             if !type_types.contains(&ty.as_str()) && !set_types.contains(&ty.as_str()) {
-                return Err(self.stackless_error(&format!("Input of type \"{ty}\" cannot be filled")));
+                return Err(
+                    self.stackless_error(&format!("Input of type \"{ty}\" cannot be filled"))
+                );
             }
             if ty == "number" {
                 value = value.trim().to_string();
@@ -585,7 +766,9 @@ impl Interp<'_> {
             if set_types.contains(&ty.as_str()) {
                 value = value.trim().to_string();
                 let page = self.env.page;
-                self.engine.focus_element(page, el).map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
+                self.engine
+                    .focus_element(page, el)
+                    .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
                 self.host_set(&Host::Element(el), "value", V::str(&value))?;
                 for ev in [("input", true), ("change", true)] {
                     self.engine
@@ -594,8 +777,15 @@ impl Interp<'_> {
                 }
                 return Ok("done".into());
             }
-        } else if tag != "textarea" && !matches!(self.attr(el, "contenteditable").as_deref(), Some("" | "true")) {
-            return Err(self.stackless_error("Element is not an <input>, <textarea> or [contenteditable] element"));
+        } else if tag != "textarea"
+            && !matches!(
+                self.attr(el, "contenteditable").as_deref(),
+                Some("" | "true")
+            )
+        {
+            return Err(self.stackless_error(
+                "Element is not an <input>, <textarea> or [contenteditable] element",
+            ));
         }
         self.pw_select_text(&V::host(Host::Element(el)))?;
         Ok("needsinput".into())
@@ -606,7 +796,9 @@ impl Interp<'_> {
             return Ok("error:notconnected".into());
         };
         let page = self.env.page;
-        self.engine.focus_element(page, el).map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
+        self.engine
+            .focus_element(page, el)
+            .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
         self.selection_request = Some(Some(el));
         Ok("done".into())
     }
@@ -615,17 +807,25 @@ impl Interp<'_> {
         let Some(el) = self.retarget(node, "follow-label")? else {
             return Ok(V::str("error:notconnected"));
         };
-        let tag = self.with_doc(|d| d.elements.get(el).map(|e| e.tag_name.to_ascii_lowercase())).flatten().unwrap_or_default();
+        let tag = self
+            .with_doc(|d| d.elements.get(el).map(|e| e.tag_name.to_ascii_lowercase()))
+            .flatten()
+            .unwrap_or_default();
         if tag != "select" {
             return Err(self.stackless_error("Element is not a <select> element"));
         }
         let multiple = self.attr(el, "multiple").is_some();
-        let options = self.with_doc(|d| crate::engine::select_options(d, el)).unwrap_or_default();
+        let options = self
+            .with_doc(|d| crate::engine::select_options(d, el))
+            .unwrap_or_default();
         let mut remaining = self.iterate(wanted)?;
         let mut chosen: Vec<usize> = Vec::new();
         for (index, &opt) in options.iter().enumerate() {
             let value = self.element_value(opt);
-            let label = self.attr(opt, "label").unwrap_or_else(|| self.with_doc(|d| super::host::text_content(d, opt)).unwrap_or_default());
+            let label = self.attr(opt, "label").unwrap_or_else(|| {
+                self.with_doc(|d| super::host::text_content(d, opt))
+                    .unwrap_or_default()
+            });
             let norm_label = normalize_ws(&label);
             let filter = |w: &V| -> bool {
                 if w.element().is_some() {
@@ -676,7 +876,12 @@ impl Interp<'_> {
                 .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
         }
         self.layout = None;
-        Ok(V::array(chosen.into_iter().map(|o| V::str(&self.element_value(o))).collect()))
+        Ok(V::array(
+            chosen
+                .into_iter()
+                .map(|o| V::str(&self.element_value(o)))
+                .collect(),
+        ))
     }
 
     // ───────────────────────────── selectors ─────────────────────────────
@@ -684,13 +889,22 @@ impl Interp<'_> {
     fn complex_css(&self, complexes: &V) -> R<String> {
         let mut out: Vec<String> = Vec::new();
         for cx in complexes.array_items().unwrap_or_default() {
-            let simples = cx.own("simples").and_then(|v| v.array_items()).unwrap_or_default();
+            let simples = cx
+                .own("simples")
+                .and_then(|v| v.array_items())
+                .unwrap_or_default();
             let mut buf = String::new();
             for (n, sm) in simples.iter().enumerate() {
                 let sel = sm.own("selector").unwrap_or(V::Undef);
-                let funcs = sel.own("functions").and_then(|f| f.array_items()).unwrap_or_default();
+                let funcs = sel
+                    .own("functions")
+                    .and_then(|f| f.array_items())
+                    .unwrap_or_default();
                 if !funcs.is_empty() {
-                    return Err(Ctl::Unsupported("Playwright selector pseudo-functions (:has-text, :text, :visible, ...)".into()));
+                    return Err(Ctl::Unsupported(
+                        "Playwright selector pseudo-functions (:has-text, :text, :visible, ...)"
+                            .into(),
+                    ));
                 }
                 buf.push_str(&sel.own("css").map(|c| s(&c)).unwrap_or_default());
                 if n + 1 < simples.len() {
@@ -711,7 +925,9 @@ impl Interp<'_> {
 
     fn text_of(&self, idx: usize) -> (String, Vec<String>) {
         self.with_doc(|d| {
-            let Some(e) = d.elements.get(idx) else { return (String::new(), Vec::new()) };
+            let Some(e) = d.elements.get(idx) else {
+                return (String::new(), Vec::new());
+            };
             let tag = e.tag_name.to_ascii_lowercase();
             if tag == "input" && matches!(e.attr("type"), Some("submit" | "button")) {
                 let v = e.attr("value").unwrap_or("").to_string();
@@ -721,7 +937,9 @@ impl Interp<'_> {
             let mut cur = String::new();
             for c in &e.node.children {
                 match c {
-                    crate::dom::ChildRef::Text(t) => cur.push_str(d.nodes.get(*t).map_or("", |n| n.node_value.as_str())),
+                    crate::dom::ChildRef::Text(t) => {
+                        cur.push_str(d.nodes.get(*t).map_or("", |n| n.node_value.as_str()))
+                    }
                     crate::dom::ChildRef::Element(_) => {
                         if !cur.is_empty() {
                             immediate.push(std::mem::take(&mut cur));
@@ -739,13 +957,21 @@ impl Interp<'_> {
 
     fn skip_for_text(&self, idx: usize) -> bool {
         self.with_doc(|d| {
-            let Some(e) = d.elements.get(idx) else { return true };
-            if matches!(e.tag_name.to_ascii_lowercase().as_str(), "script" | "noscript" | "style") {
+            let Some(e) = d.elements.get(idx) else {
+                return true;
+            };
+            if matches!(
+                e.tag_name.to_ascii_lowercase().as_str(),
+                "script" | "noscript" | "style"
+            ) {
                 return true;
             }
             let mut cur = Some(idx);
             while let Some(i) = cur {
-                if d.elements.get(i).is_some_and(|x| x.tag_name.eq_ignore_ascii_case("head")) {
+                if d.elements
+                    .get(i)
+                    .is_some_and(|x| x.tag_name.eq_ignore_ascii_case("head"))
+                {
                     return true;
                 }
                 cur = d.elements.get(i).and_then(|x| x.node.parent);
@@ -756,7 +982,8 @@ impl Interp<'_> {
     }
 
     fn text_query(&mut self, root: Option<usize>, body: &str, internal: bool) -> R<Vec<usize>> {
-        let matcher = Text::parse(body, internal).map_err(|e| self.stackless_error(&format!("Invalid text selector: {e}")))?;
+        let matcher = Text::parse(body, internal)
+            .map_err(|e| self.stackless_error(&format!("Invalid text selector: {e}")))?;
         let mut all: Vec<usize> = Vec::new();
         if let Some(r) = root {
             all.push(r);
@@ -819,7 +1046,9 @@ impl Interp<'_> {
         let mut want: Vec<(String, String)> = Vec::new();
         let mut rest = &body[role_end..];
         while let Some(open) = rest.find('[') {
-            let Some(close) = rest[open..].find(']').map(|c| c + open) else { break };
+            let Some(close) = rest[open..].find(']').map(|c| c + open) else {
+                break;
+            };
             let inner = &rest[open + 1..close];
             rest = &rest[close + 1..];
             let (k, v) = match inner.split_once('=') {
@@ -829,7 +1058,11 @@ impl Interp<'_> {
             match k.as_str() {
                 "name" => {
                     let exact = v.ends_with('s') && v.len() > 2 && v[..v.len() - 1].ends_with('"');
-                    let quoted = if v.ends_with('i') || v.ends_with('s') { &v[..v.len() - 1] } else { v.as_str() };
+                    let quoted = if v.ends_with('i') || v.ends_with('s') {
+                        &v[..v.len() - 1]
+                    } else {
+                        v.as_str()
+                    };
                     let text = if let Ok(t) = serde_json::from_str::<String>(quoted.trim()) {
                         normalize_ws(&t)
                     } else if quoted.starts_with('/') {
@@ -839,7 +1072,14 @@ impl Interp<'_> {
                     } else {
                         normalize_ws(quoted)
                     };
-                    name = Some((if exact { Text::Strict(text, true) } else { Text::Lax(text.to_lowercase()) }, false));
+                    name = Some((
+                        if exact {
+                            Text::Strict(text, true)
+                        } else {
+                            Text::Lax(text.to_lowercase())
+                        },
+                        false,
+                    ));
                 }
                 "include-hidden" => include_hidden = v == "true",
                 other => want.push((other.to_string(), v.trim_matches('"').to_string())),
@@ -876,7 +1116,9 @@ impl Interp<'_> {
             for (k, v) in &want {
                 let prop = n.property(k);
                 ok &= match (k.as_str(), prop) {
-                    ("level", Some(crate::a11y::AxValue::Int(l))) => v.parse::<i64>().is_ok_and(|x| x == *l),
+                    ("level", Some(crate::a11y::AxValue::Int(l))) => {
+                        v.parse::<i64>().is_ok_and(|x| x == *l)
+                    }
                     ("disabled" | "checked" | "selected" | "expanded" | "pressed", p) => {
                         let have = match p {
                             Some(crate::a11y::AxValue::Bool(b)) => b.to_string(),
@@ -897,10 +1139,18 @@ impl Interp<'_> {
 
     /// Playwright's selector pipeline: every part narrows or replaces the current root set.
     pub(super) fn pw_query_all(&mut self, parsed: &V, root: Option<usize>) -> R<Vec<usize>> {
-        if parsed.own("capture").is_some_and(|c| !matches!(c, V::Undef)) {
-            return Err(Ctl::Unsupported("selectors with a capture (`*css=`)".into()));
+        if parsed
+            .own("capture")
+            .is_some_and(|c| !matches!(c, V::Undef))
+        {
+            return Err(Ctl::Unsupported(
+                "selectors with a capture (`*css=`)".into(),
+            ));
         }
-        let parts = parsed.own("parts").and_then(|p| p.array_items()).unwrap_or_default();
+        let parts = parsed
+            .own("parts")
+            .and_then(|p| p.array_items())
+            .unwrap_or_default();
         let mut roots: Vec<Option<usize>> = vec![root];
         let mut current: Vec<usize> = Vec::new();
         let mut first = true;
@@ -936,7 +1186,11 @@ impl Interp<'_> {
                 }
                 "internal:and" => {
                     let inner = self.pw_query_all(&body.own("parsed").unwrap_or(V::Undef), root)?;
-                    next = current.iter().copied().filter(|i| inner.contains(i)).collect();
+                    next = current
+                        .iter()
+                        .copied()
+                        .filter(|i| inner.contains(i))
+                        .collect();
                 }
                 "internal:or" => {
                     let inner = self.pw_query_all(&body.own("parsed").unwrap_or(V::Undef), root)?;
@@ -961,7 +1215,11 @@ impl Interp<'_> {
                     }
                 }
                 _ => {
-                    let scopes: Vec<Option<usize>> = if first { roots.clone() } else { current.iter().map(|&i| Some(i)).collect() };
+                    let scopes: Vec<Option<usize>> = if first {
+                        roots.clone()
+                    } else {
+                        current.iter().map(|&i| Some(i)).collect()
+                    };
                     for sc in scopes {
                         let found = match name.as_str() {
                             "css" => {
@@ -971,34 +1229,47 @@ impl Interp<'_> {
                             "text" => self.text_query(sc, &bs, false)?,
                             "internal:text" => self.text_query(sc, &bs, true)?,
                             "internal:label" => {
-                                let m = Text::parse(&bs, true).map_err(|e| self.stackless_error(&e))?;
+                                let m =
+                                    Text::parse(&bs, true).map_err(|e| self.stackless_error(&e))?;
                                 let all = self.query(sc, "*", true)?;
                                 let mut hits = Vec::new();
                                 for el in all {
                                     let mut labels: Vec<String> = Vec::new();
-                                    if let Some(al) = self.attr(el, "aria-label").filter(|l| !l.trim().is_empty()) {
+                                    if let Some(al) =
+                                        self.attr(el, "aria-label").filter(|l| !l.trim().is_empty())
+                                    {
                                         labels.push(al);
                                     } else {
                                         for l in self.labels_of(el) {
                                             labels.push(self.text_of(l).0);
                                         }
                                     }
-                                    if labels.iter().any(|l| m.matches(l, std::slice::from_ref(l))) {
+                                    if labels.iter().any(|l| m.matches(l, std::slice::from_ref(l)))
+                                    {
                                         hits.push(el);
                                     }
                                 }
                                 hits
                             }
-                            "id" | "data-testid" | "data-test-id" | "data-test" => {
-                                self.query(sc, &format!("[{name}={}]", serde_json::to_string(&bs).unwrap_or_default()), true)?
-                            }
+                            "id" | "data-testid" | "data-test-id" | "data-test" => self.query(
+                                sc,
+                                &format!(
+                                    "[{name}={}]",
+                                    serde_json::to_string(&bs).unwrap_or_default()
+                                ),
+                                true,
+                            )?,
                             "internal:testid" | "internal:attr" => {
                                 // body is an attribute selector such as `[data-testid="x"s]`
                                 let css = bs.replace("\"s]", "\"]").replace("\"i]", "\" i]");
                                 self.query(sc, &css, true)?
                             }
                             "role" | "internal:role" => self.role_query(sc, &bs)?,
-                            other => return Err(Ctl::Unsupported(format!("Playwright selector engine `{other}`"))),
+                            other => {
+                                return Err(Ctl::Unsupported(format!(
+                                    "Playwright selector engine `{other}`"
+                                )))
+                            }
                         };
                         push_unique(&mut next, found);
                     }

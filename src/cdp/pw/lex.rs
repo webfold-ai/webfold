@@ -59,7 +59,9 @@ pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, String> {
             i += 2;
             continue;
         }
-        let tok = if c.is_ascii_digit() || (c == '.' && chars.get(i + 1).is_some_and(char::is_ascii_digit)) {
+        let tok = if c.is_ascii_digit()
+            || (c == '.' && chars.get(i + 1).is_some_and(char::is_ascii_digit))
+        {
             let (n, j) = read_number(&chars, i)?;
             i = j;
             Tok::Num(n)
@@ -108,7 +110,16 @@ fn regex_allowed(prev: Option<&Token>) -> bool {
         Some(Tok::Num(_) | Tok::Str(_) | Tok::Template(..) | Tok::Regex(..)) => false,
         Some(Tok::Ident(s)) => matches!(
             s.as_str(),
-            "return" | "typeof" | "case" | "in" | "of" | "delete" | "void" | "throw" | "new" | "else"
+            "return"
+                | "typeof"
+                | "case"
+                | "in"
+                | "of"
+                | "delete"
+                | "void"
+                | "throw"
+                | "new"
+                | "else"
         ),
         Some(Tok::Punct(p)) => !matches!(*p, ")" | "]" | "}"),
         Some(Tok::Eof) => true,
@@ -160,7 +171,11 @@ fn read_escape(chars: &[char], i: &mut usize, out: &mut String) -> Result<(), St
         '0' => out.push('\0'),
         '\n' => {}
         'x' => {
-            let h: String = chars.get(*i..*i + 2).ok_or("bad \\x escape")?.iter().collect();
+            let h: String = chars
+                .get(*i..*i + 2)
+                .ok_or("bad \\x escape")?
+                .iter()
+                .collect();
             *i += 2;
             let n = u32::from_str_radix(&h, 16).map_err(|e| e.to_string())?;
             out.push(char::from_u32(n).unwrap_or('\u{fffd}'));
@@ -175,7 +190,11 @@ fn read_escape(chars: &[char], i: &mut usize, out: &mut String) -> Result<(), St
                 *i += end + 1;
                 u32::from_str_radix(&h, 16).map_err(|e| e.to_string())?
             } else {
-                let h: String = chars.get(*i..*i + 4).ok_or("bad \\u escape")?.iter().collect();
+                let h: String = chars
+                    .get(*i..*i + 4)
+                    .ok_or("bad \\u escape")?
+                    .iter()
+                    .collect();
                 *i += 4;
                 u32::from_str_radix(&h, 16).map_err(|e| e.to_string())?
             };

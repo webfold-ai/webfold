@@ -34,14 +34,21 @@ fn resolve_object(session: &Session, object_id: &str) -> Result<Js, (i64, String
         PUPPETEER_ID => Ok(Js::PuppeteerUtil),
         WINDOW_ID => Ok(Js::Window),
         other => {
-            if let Some(n) = other.strip_prefix("node:").and_then(|n| n.parse::<u64>().ok()) {
+            if let Some(n) = other
+                .strip_prefix("node:")
+                .and_then(|n| n.parse::<u64>().ok())
+            {
                 return match session.nodes.resolve(n) {
                     Some((_, NodeRef::Element(i))) => Ok(Js::Element(i)),
                     Some((_, NodeRef::Document)) => Ok(Js::Document),
                     _ => Err(gone()),
                 };
             }
-            session.pw_handles.get(other).map(|(_, j)| j.clone()).ok_or_else(gone)
+            session
+                .pw_handles
+                .get(other)
+                .map(|(_, j)| j.clone())
+                .ok_or_else(gone)
         }
     }
 }
@@ -57,7 +64,9 @@ fn object_id_for(session: &mut Session, page: u64, j: &Js) -> String {
         other => {
             session.pw_seq += 1;
             let key = format!("wf-obj:{}", session.pw_seq);
-            session.pw_handles.insert(key.clone(), (page, other.clone()));
+            session
+                .pw_handles
+                .insert(key.clone(), (page, other.clone()));
             key
         }
     }
@@ -75,17 +84,21 @@ async fn build_env(session: &mut Session, id: u64) -> Env {
         media,
         url,
         device_scale_factor: if st.emu.dsf > 0.0 { st.emu.dsf } else { 1.0 },
-        user_agent: st
-            .net
-            .user_agent
-            .clone()
-            .unwrap_or_else(|| browser_version()["userAgent"].as_str().unwrap_or("").to_string()),
+        user_agent: st.net.user_agent.clone().unwrap_or_else(|| {
+            browser_version()["userAgent"]
+                .as_str()
+                .unwrap_or("")
+                .to_string()
+        }),
     }
 }
 
 /// Registry keys (`wf-obj:N`) behind each argument, `this` first.
 fn registry_keys(_params: &Value, this_id: Option<&str>, args: &[Value]) -> Vec<Option<String>> {
-    let key = |o: Option<&str>| o.filter(|k| k.starts_with("wf-obj:")).map(ToString::to_string);
+    let key = |o: Option<&str>| {
+        o.filter(|k| k.starts_with("wf-obj:"))
+            .map(ToString::to_string)
+    };
     let mut out = vec![key(this_id)];
     out.extend(args.iter().map(|a| key(a["objectId"].as_str())));
     out
@@ -123,7 +136,11 @@ fn failure(session: &mut Session, id: u64, f: Failure, url: &str) -> R {
                 st.exception_seq += 1;
                 st.exception_seq
             };
-            let description = if message.is_empty() { name.clone() } else { format!("{name}: {message}") };
+            let description = if message.is_empty() {
+                name.clone()
+            } else {
+                format!("{name}: {message}")
+            };
             let mut details = exception_details(seq, &description, ctx, url);
             details["exception"]["className"] = json!(name);
             Ok(json!({"result": details["exception"].clone(), "exceptionDetails": details}))
@@ -140,7 +157,9 @@ fn render(session: &mut Session, page: u64, value: &Js, by_value: bool, playwrig
                 None => json!({"type": "undefined"}),
                 Some(Value::String(s)) => json!({"type": "string", "value": s}),
                 Some(Value::Bool(b)) => json!({"type": "boolean", "value": b}),
-                Some(Value::Number(n)) => json!({"type": "number", "value": n, "description": n.to_string()}),
+                Some(Value::Number(n)) => {
+                    json!({"type": "number", "value": n, "description": n.to_string()})
+                }
                 Some(other) => json!({"type": "object", "value": other}),
             }
         } else {
@@ -149,7 +168,9 @@ fn render(session: &mut Session, page: u64, value: &Js, by_value: bool, playwrig
                 Js::Null => json!({"type": "object", "subtype": "null", "value": Value::Null}),
                 Js::Bool(b) => json!({"type": "boolean", "value": b}),
                 Js::Num(_) | Js::Str(_) => describe(value, ""),
-                Js::Array(_) | Js::Set(_) => json!({"type": "object", "subtype": "array", "value": to_plain(value)}),
+                Js::Array(_) | Js::Set(_) => {
+                    json!({"type": "object", "subtype": "array", "value": to_plain(value)})
+                }
                 other => json!({"type": "object", "value": to_plain(other)}),
             }
         }
@@ -209,7 +230,9 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
     }
     // Screenshot preparation hooks: the renderer is deterministic (no animations, no caret),
     // so there is nothing to prepare or clean up. This is an explicit allowlist entry.
-    if expression.contains("inPagePrepareForScreenshots") || expression.contains("__pwCleanupScreenshot") {
+    if expression.contains("inPagePrepareForScreenshots")
+        || expression.contains("__pwCleanupScreenshot")
+    {
         return Ok(json!({"result": {"type": "undefined"}, "exceptionDetails": Value::Null}));
     }
     if is_function != Some(true) {
@@ -245,8 +268,18 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
 }
 
 /// A raw expression string (`isFunction` false): the page's own engine evaluates it.
-async fn evaluate_expression(session: &mut Session, id: u64, expression: &str, by_value: bool) -> R {
-    let outcome = session.engine.lock().await.evaluate_async(id, expression).await;
+async fn evaluate_expression(
+    session: &mut Session,
+    id: u64,
+    expression: &str,
+    by_value: bool,
+) -> R {
+    let outcome = session
+        .engine
+        .lock()
+        .await
+        .evaluate_async(id, expression)
+        .await;
     flush_page_events(session, id).await;
     match outcome {
         Ok(v) => {
@@ -302,7 +335,13 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
         let mut engine = session.engine.lock().await;
         run(&mut engine, env, &decl, &this, &jargs)
     };
-    let keys = registry_keys(&params, params["objectId"].as_str(), params["arguments"].as_array().map_or(&[][..], Vec::as_slice));
+    let keys = registry_keys(
+        &params,
+        params["objectId"].as_str(),
+        params["arguments"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice),
+    );
     apply_effects(session, id, fx, &keys).await;
     flush_page_events(session, id).await;
     match result {
@@ -320,7 +359,11 @@ pub(in crate::cdp) fn get_properties(session: &mut Session, object_id: &str) -> 
         .cloned()
         .ok_or((-32000, "Could not find object with given id".to_string()))?;
     let entries: Vec<(String, Js)> = match &value {
-        Js::Array(a) | Js::Set(a) => a.iter().enumerate().map(|(i, x)| (i.to_string(), x.clone())).collect(),
+        Js::Array(a) | Js::Set(a) => a
+            .iter()
+            .enumerate()
+            .map(|(i, x)| (i.to_string(), x.clone()))
+            .collect(),
         Js::Object(o) => o.clone(),
         _ => Vec::new(),
     };

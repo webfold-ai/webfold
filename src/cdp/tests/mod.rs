@@ -817,12 +817,12 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
         "result", // Page.navigate
         "result", // DOM.querySelector (#firstHeading missing: nodeId 0, like Chrome)
         "result", // Page.captureScreenshot
-        "result", // Runtime.callFunctionOn
+        "error",  // Runtime.callFunctionOn on node:1, which does not exist (no silent success)
         "result", // Input.dispatchMouseEvent (mousePressed)
         "result", // Input.dispatchMouseEvent (mouseReleased)
         "result", // DOM.querySelector (no match: nodeId 0)
         "result", // Page.captureScreenshot
-        "result", // Runtime.callFunctionOn
+        "error",  // Runtime.callFunctionOn on node:1, which does not exist (no silent success)
         "result", // Page.getNavigationHistory
         "result", // Page.navigateToHistoryEntry
         "result", // DOM.querySelector (no match: nodeId 0)
@@ -841,7 +841,7 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
             "error" => {
                 assert!(
                     resp.get("error").is_some(),
-                    "{method} must return an error (#firstHeading missing on about:blank), got: {resp}"
+                    "{method} must return an error (the object or element does not exist on about:blank), got: {resp}"
                 );
                 assert!(
                     resp.get("result").is_none(),
@@ -893,13 +893,15 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
     );
     let cfo_id = *sent_ids.get(4).expect("first callFunctionOn id");
     let cfo_resp = responses.get(&cfo_id).expect("callFunctionOn resp");
-    // node:1 is an opaque handle the test never minted; the (el) => el.textContent
-    // call returns undefined for an opaque record. Either shape is fine as long as
-    // the response carries a result object — the point is the call completed
-    // without erroring, not the value.
+    // node:1 is a handle the test never minted: the call is a protocol error, not a result
+    // (the old server answered an opaque record here, which hid stale-handle bugs).
+    assert_eq!(
+        cfo_resp["error"]["code"], -32000,
+        "callFunctionOn on a missing object must be an error: {cfo_resp}"
+    );
     assert!(
-        cfo_resp["result"].is_object(),
-        "callFunctionOn must return a result object: {cfo_resp}"
+        cfo_resp.get("result").is_none(),
+        "no result alongside the error: {cfo_resp}"
     );
     let final_id = *sent_ids.last().unwrap();
     let final_resp = responses.get(&final_id).expect("final response");

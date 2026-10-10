@@ -1,7 +1,7 @@
 //! Recursive-descent parser for the interpreted JavaScript subset.
 
-use super::ast::*;
 use super::lex::{tokenize, Tok, Token};
+use super::value::*;
 use std::rc::Rc;
 
 pub(super) struct Parser {
@@ -54,8 +54,8 @@ fn binary_prec(op: &str) -> Option<(u8, bool)> {
 }
 
 const ASSIGN_OPS: &[&str] = &[
-    "=", "+=", "-=", "*=", "/=", "%=", "**=", "<<=", ">>=", ">>>=", "&=", "|=", "^=", "&&=",
-    "||=", "??=",
+    "=", "+=", "-=", "*=", "/=", "%=", "**=", "<<=", ">>=", ">>>=", "&=", "|=", "^=", "&&=", "||=",
+    "??=",
 ];
 
 impl Parser {
@@ -551,7 +551,10 @@ impl Parser {
                 Tok::Punct(")" | "]" | "}") => {
                     depth = depth.saturating_sub(1);
                     if depth == 0 {
-                        return matches!(self.toks.get(i + 1).map(|t| &t.tok), Some(Tok::Punct("=>")));
+                        return matches!(
+                            self.toks.get(i + 1).map(|t| &t.tok),
+                            Some(Tok::Punct("=>"))
+                        );
                     }
                 }
                 Tok::Eof => return false,
@@ -562,11 +565,7 @@ impl Parser {
         false
     }
 
-    fn arrow_body(
-        &mut self,
-        params: Vec<(Pat, Option<Expr>)>,
-        rest: Option<Pat>,
-    ) -> P<Expr> {
+    fn arrow_body(&mut self, params: Vec<(Pat, Option<Expr>)>, rest: Option<Pat>) -> P<Expr> {
         self.expect("=>")?;
         let body = if self.is("{") {
             Body::Block(self.block()?)
@@ -730,11 +729,25 @@ impl Parser {
                     self.pos += 1;
                     return Ok(Expr::Await(Box::new(self.unary()?)));
                 }
-                "yield" if !matches!(self.peek_at(1), Tok::Punct("=" | "." | "," | ")" | "]" | "}" | ";" | ":")) => {
+                "yield"
+                    if !matches!(
+                        self.peek_at(1),
+                        Tok::Punct("=" | "." | "," | ")" | "]" | "}" | ";" | ":")
+                    ) =>
+                {
                     self.pos += 1;
                     let delegate = self.eat("*");
-                    let ends = self.is(";") || self.is(")") || self.is("}") || self.is("]") || self.is(",") || self.nl_before();
-                    let arg = if ends && !delegate { None } else { Some(Box::new(self.assignment()?)) };
+                    let ends = self.is(";")
+                        || self.is(")")
+                        || self.is("}")
+                        || self.is("]")
+                        || self.is(",")
+                        || self.nl_before();
+                    let arg = if ends && !delegate {
+                        None
+                    } else {
+                        Some(Box::new(self.assignment()?))
+                    };
                     return Ok(Expr::Yield(arg, delegate));
                 }
                 _ => {}
@@ -806,7 +819,11 @@ impl Parser {
                     break;
                 }
             }
-            let args = if self.is("(") { self.args()? } else { Vec::new() };
+            let args = if self.is("(") {
+                self.args()?
+            } else {
+                Vec::new()
+            };
             Expr::New(Box::new(callee), args)
         } else {
             self.primary()?
