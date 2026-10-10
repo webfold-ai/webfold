@@ -140,8 +140,13 @@ pub const INSTITUTIONS_AU: &[Institution] = &[
     Institution {
         name: "Australian Defence Force Academy",
         abn: None,
-        domains: &["adfa.oz.au"],
-        web_pages: &["http://www.adfa.oz.au/"],
+        // Hipo mirror records `adfa.oz.au` (the historical AU academic
+        // TLD); the canonical institutional domain is `adfa.edu.au`
+        // (UNSW Canberra, where ADFA sits). We normalise here so the
+        // rights gate and the per-host seed list see the institution-
+        // shaped form.
+        domains: &["adfa.edu.au"],
+        web_pages: &["https://www.unsw.edu.au/canberra"],
         source: SeedSource::Hipo,
         licence: SeedLicence::Mit,
         verified_date: "2026-10-10",

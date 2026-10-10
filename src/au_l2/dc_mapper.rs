@@ -295,8 +295,6 @@ mod tests {
         // the type at all, so the assertion is at the structural
         // level: the field set is exactly {Title, Publisher,
         // Identifier, Date}.
-        let fields = set.fields();
-        assert!(!fields.contains(&DcField::Title) == false);
         assert!(set.iter().any(|(f, _)| f == DcField::Title));
         assert!(set.iter().any(|(f, _)| f == DcField::Publisher));
         assert!(set.iter().any(|(f, _)| f == DcField::Identifier));

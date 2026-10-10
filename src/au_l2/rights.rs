@@ -132,15 +132,33 @@ impl RefuseUnknownInstitution {
     }
 
     /// Number of primed (kind, portal, licence) tuples. Useful for
-    /// tests and operator UI.
+    /// tests and operator UI. The inner `RefuseUnknown` exposes
+    /// `has` for membership tests but not `len`; we count by
+    /// iterating the `PRIMING` constant. This is the simplest
+    /// path that survives a future refactor of `RefuseUnknown`
+    /// (e.g. a switch to a hash-map-backed allow set): the count
+    /// is the number of static priming tuples, not whatever the
+    /// allow set happens to hold at runtime.
     pub fn primed_count(&self) -> usize {
-        self.inner.is_empty() as usize
+        PRIMING.len()
     }
 }
 
 impl Default for RefuseUnknownInstitution {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Trait impl so the AU-L2 gate can stand in for `au_l0::RefuseUnknown`
+/// inside the OAI-PMH client's `Arc<dyn SourceRights>` slot. The
+/// convenience [`RefuseUnknownInstitution::check`] still returns the
+/// AU-L2-specialised `RightsGateError`; this trait method returns the
+/// raw `RightsError` so the contract with the harvester is the same as
+/// the AU-L0 gate.
+impl SourceRights for RefuseUnknownInstitution {
+    fn check(&self, claim: &SourceClaim) -> Result<(), RightsError> {
+        self.inner.check(claim)
     }
 }
 
@@ -283,19 +301,16 @@ mod tests {
 
     /// The RefuseUnknown gate's `is_empty` reports whether ANY
     /// priming has been done. The AU-L2 gate has 5 priming tuples,
-    /// so `is_empty()` is `false` (primed), and the operator
-    /// counter `primed_count()` returns 1 (the boolean count, not
-    /// the tuple count). This is the upstream contract; we pin
-    /// it here so a future change to `is_empty()`'s return type
-    /// does not silently break the AU-L2 layer.
+    /// so `is_empty()` is `false` (primed). The operator counter
+    /// `primed_count()` returns the number of static priming
+    /// tuples (5 today). We pin both behaviours here so a future
+    /// change to `RefuseUnknown` does not silently break the AU-L2
+    /// layer.
     #[test]
-    fn primed_count_is_one_after_new() {
+    fn primed_count_is_five_after_new() {
         let gate = RefuseUnknownInstitution::new();
-        // `primed_count` returns usize(1) when the gate has any
-        // priming (per the upstream boolean contract). The exact
-        // count of 5 priming tuples is in `PRIMING.len()`; we test
-        // the `primed_set` separately.
-        assert_eq!(gate.primed_count(), 1);
+        assert!(!gate.inner.is_empty(), "primed gate is not empty");
+        assert_eq!(gate.primed_count(), 5);
     }
 
     /// The primed set has the five OAI-PMH repositories observed

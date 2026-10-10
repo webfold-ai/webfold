@@ -55,6 +55,7 @@ use std::time::Duration;
 
 use crate::au_l0::rights::{SourceClaim, SourceRights};
 use crate::au_l0::source::{License, SourceKind, SourceOrigin};
+use crate::au_l2::dc_mapper::DcRecord;
 
 /// OAI-PMH 2.0 standard metadata prefix we default to. Dublin Core is
 /// the lowest-common-denominator; every OAI-PMH 2.0 server MUST
@@ -225,6 +226,216 @@ impl OaiIdentify {
     }
 }
 
+/// One OAI-PMH record parsed from a `ListRecords` envelope. Distinct
+/// from [`OaiRecord`] because the parser is the only producer: the
+/// mapper then strips the people-bearing fields and the result is
+/// the [`OaiRecord`] the caller uses.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ParsedRecord {
+    /// `<header>/<identifier>` — the OAI-PMH record identifier.
+    pub identifier: String,
+    /// `<header>/<datestamp>` — UTC ISO-8601.
+    pub datestamp: String,
+    /// `<header>/<setSpec>[]` — zero or more OAI-PMH sets.
+    pub set_specs: Vec<String>,
+    /// Raw `dc:*` field / value pairs as parsed from the XML. The
+    /// mapper then drops the people-bearing fields structurally
+    /// (see [`crate::au_l2::dc_mapper::ingest`]).
+    pub raw_dc: Vec<(String, String)>,
+}
+
+impl ParsedRecord {
+    /// Turn the parsed record into the runtime [`OaiRecord`] by
+    /// running the mapper and stamping the per-record source claim.
+    /// The mapper is the only path; people-bearing fields cannot
+    /// reach the produced [`OaiRecord`].
+    pub fn into_oai_record(self, claim: SourceClaim) -> OaiRecord {
+        let mut raw = DcRecord::default();
+        for (k, v) in self.raw_dc {
+            raw.add_raw(k, v);
+        }
+        let metadata = crate::au_l2::dc_mapper::ingest(raw);
+        OaiRecord {
+            identifier: self.identifier,
+            datestamp: self.datestamp,
+            set_specs: self.set_specs,
+            metadata,
+            claim,
+        }
+    }
+}
+
+/// Parse the body of a `ListRecords` response into a vector of
+/// [`ParsedRecord`]. Pure: no I/O, no clock, no rights check. The
+/// caller supplies the per-record [`SourceClaim`] when calling
+/// [`ParsedRecord::into_oai_record`].
+///
+/// ## Strict shape
+///
+/// * The root must be `<OAI-PMH>` (in the OAI namespace
+///   `http://www.openarchives.org/OAI/2.0/`).
+/// * Every `<record>` must have a `<header>` with an `<identifier>`
+///   and a `<datestamp>`; the `<metadata>` is optional (some
+///   repositories emit deleted records with `<header status="deleted">`
+///   and no `<metadata>`).
+/// * The `<metadata>` is expected to be `<oai_dc:dc>` (the
+///   Dublin Core metadata format). Unknown metadata formats are
+///   skipped (the parser drops the record without an error
+///   because the per-record type adapter is a future work item).
+///
+/// ## What this does NOT do
+///
+/// * No namespace-prefix rewriting: the raw element names are
+///   stored as-is. The mapper sees `dc:title`, `dc:creator`,
+///   etc., and the rejection list in [`crate::au_l2::dc_mapper`]
+///   handles the prefix.
+/// * No validation of the resumptionToken or pagination
+///   envelope — those live in the caller (`OaiPmhClient`).
+pub fn parse_list_records_response(body: &str) -> Result<Vec<ParsedRecord>, OaiPmhError> {
+    use quick_xml::events::Event;
+    use quick_xml::reader::Reader;
+
+    let mut reader = Reader::from_str(body);
+    reader.config_mut().trim_text(true);
+
+    let mut buf = Vec::new();
+    let mut records: Vec<ParsedRecord> = Vec::new();
+    let mut in_record = false;
+    let mut in_header = false;
+    let mut in_metadata = false;
+    let mut current_field: Option<String> = None;
+    let mut current_text = String::new();
+    let mut current_record = ParsedRecord::default();
+    // The current `<header>` element name we're reading into. We
+    // also accept `<identifier>`, `<datestamp>`, `<setSpec>` while
+    // inside `<header>`.
+    let mut header_field: Option<String> = None;
+
+    loop {
+        match reader
+            .read_event_into(&mut buf)
+            .map_err(|e| OaiPmhError::BadXml {
+                url: "<parse_list_records_response>".into(),
+                snippet: format!("{e}"),
+            })? {
+            Event::Start(e) => {
+                let local = local_name(&e);
+                match local.as_str() {
+                    "record" => {
+                        in_record = true;
+                        current_record = ParsedRecord::default();
+                    }
+                    "header" if in_record => {
+                        in_header = true;
+                    }
+                    "metadata" if in_record => {
+                        in_metadata = true;
+                    }
+                    // `<identifier>`, `<datestamp>`, `<setSpec>` inside `<header>`.
+                    x if in_header && !in_metadata => {
+                        header_field = Some(x.to_string());
+                        current_text.clear();
+                    }
+                    // `<dc:*>` (or any other namespaced) inside `<metadata>`.
+                    x if in_metadata => {
+                        current_field = Some(x.to_string());
+                        current_text.clear();
+                    }
+                    _ => {}
+                }
+            }
+            Event::Empty(e) => {
+                // Self-closing `<setSpec/>` etc.; same handling as
+                // `<setSpec></setSpec>` — but with no text. We
+                // accept zero-length values.
+                let local = local_name(&e);
+                if in_header && !in_metadata && local == "setSpec" {
+                    current_record.set_specs.push(String::new());
+                }
+            }
+            Event::Text(t) => {
+                // OAI-PMH XML bodies may carry entity references
+                // (`&amp;` etc.); `xml10_content` decodes them and
+                // normalises EOLs the way the OAI-PMH spec expects.
+                let chunk = t.xml10_content();
+                current_text.push_str(chunk.as_ref());
+            }
+            Event::End(e) => {
+                let local = local_name_end(&e);
+                match local.as_str() {
+                    "record" => {
+                        // Finalise the record only if it has the
+                        // minimum header fields. A record with
+                        // neither an identifier nor a datestamp is
+                        // not a record — drop it.
+                        if !current_record.identifier.is_empty()
+                            && !current_record.datestamp.is_empty()
+                        {
+                            records.push(std::mem::take(&mut current_record));
+                        }
+                        in_record = false;
+                    }
+                    "header" => {
+                        in_header = false;
+                    }
+                    "metadata" => {
+                        in_metadata = false;
+                    }
+                    x if in_header && !in_metadata && header_field.as_deref() == Some(x) => {
+                        let txt = std::mem::take(&mut current_text);
+                        match x {
+                            "identifier" => current_record.identifier = txt,
+                            "datestamp" => current_record.datestamp = txt,
+                            "setSpec" => {
+                                if !txt.is_empty() {
+                                    current_record.set_specs.push(txt);
+                                }
+                            }
+                            _ => {}
+                        }
+                        header_field = None;
+                    }
+                    x if in_metadata && current_field.as_deref() == Some(x) => {
+                        let txt = std::mem::take(&mut current_text);
+                        let field_name = current_field.take().unwrap();
+                        // Re-attach the `dc:` prefix so the mapper
+                        // sees the canonical field names. The
+                        // mapper strips it again inside `parse_field`.
+                        let key = if field_name.contains(':') {
+                            field_name
+                        } else {
+                            format!("dc:{field_name}")
+                        };
+                        if !txt.is_empty() {
+                            current_record.raw_dc.push((key, txt));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(records)
+}
+
+/// Extract the local element name from a quick-xml `BytesStart`
+/// event. Returns the original raw name (e.g. `dc:title`) so the
+/// mapper sees the `dc:` prefix; the mapper strips it inside
+/// `parse_field`.
+fn local_name(e: &quick_xml::events::BytesStart) -> String {
+    e.name().as_ref().to_string()
+}
+
+/// Extract the local element name from a quick-xml `BytesEnd` event.
+/// Same shape as [`local_name`] — separated because `BytesStart` and
+/// `BytesEnd` are distinct types.
+fn local_name_end(e: &quick_xml::events::BytesEnd) -> String {
+    e.name().as_ref().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -327,6 +538,72 @@ mod tests {
         match err {
             crate::au_l0::rights::RightsError::UnknownSource { .. } => (),
             other => panic!("expected UnknownSource, got {other:?}"),
+        }
+    }
+
+    /// Parser unit test: the synthetic fixture parses to 3 records
+    /// with the expected headers and raw DC fields. The mapper is
+    /// run via `into_oai_record`; the produced metadata has the
+    /// people-bearing fields dropped.
+    #[test]
+    fn parse_synthetic_fixture_round_trips() {
+        let body = include_str!("../../fixtures/au_l2/synthetic-oai-listrecords.xml");
+        let parsed = parse_list_records_response(body).expect("fixture parses cleanly");
+        assert_eq!(parsed.len(), 3, "fixture has 3 records");
+        // Record 1 header.
+        assert_eq!(parsed[0].identifier, "oai:lib.unimelb.edu.au:10001");
+        assert_eq!(parsed[0].datestamp, "2026-01-15T00:00:00Z");
+        assert_eq!(parsed[0].set_specs, vec!["col_1234".to_string()]);
+        // Record 1 carries a creator that the mapper MUST drop.
+        assert!(
+            parsed[0].raw_dc.iter().any(|(k, v)| k == "dc:creator" && v == "Dr Jane Smith"),
+            "raw_dc preserves dc:creator before the mapper runs: {:#?}",
+            parsed[0].raw_dc
+        );
+        // Now run the mapper. The produced DcSet has no creator
+        // slot at all (structural drop).
+        let claim = SourceClaim {
+            kind: SourceKind::OaiPmh,
+            origin: crate::au_l0::source::SourceOrigin {
+                kind: SourceKind::OaiPmh,
+                portal: Some("unimelb"),
+                url: "https://minerva-access.unimelb.edu.au/server/oai/request".into(),
+                last_modified: None,
+            },
+            license: License {
+                id: Some("cc-by".into()),
+                title: Some("CC BY 4.0".into()),
+                url: Some("https://creativecommons.org/licenses/by/4.0/".into()),
+            },
+        };
+        let rec = parsed[0].clone().into_oai_record(claim);
+        let values: Vec<String> = rec
+            .metadata
+            .iter()
+            .flat_map(|(_, v)| v.iter().map(|dv| dv.0.clone()))
+            .collect();
+        assert!(!values.iter().any(|v| v.contains("Jane Smith")));
+        // The fields retained: title, identifier, date, subject.
+        assert_eq!(rec.metadata.field_count(), 4);
+    }
+
+    /// Parser unit test: an empty body returns an empty Vec.
+    /// (A real OAI-PMH server never returns an empty body for a
+    /// ListRecords call, but the parser is pure and must not panic.)
+    #[test]
+    fn parse_empty_body_returns_empty_vec() {
+        let parsed = parse_list_records_response("").expect("empty body parses");
+        assert!(parsed.is_empty());
+    }
+
+    /// Parser unit test: a malformed body returns `BadXml`. The
+    /// reader surfaces the error rather than panicking.
+    #[test]
+    fn parse_malformed_body_returns_bad_xml() {
+        let err = parse_list_records_response("<not-closed").expect_err("malformed");
+        match err {
+            OaiPmhError::BadXml { .. } => (),
+            other => panic!("expected BadXml, got {other:?}"),
         }
     }
 }

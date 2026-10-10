@@ -15,8 +15,8 @@
 //! that flips the test RED, and the human-readable intent.
 
 use webfold::au_l2::{
-    DcField, DcRecord, DcValue, Institution, OaiPmhError, RefuseUnknownInstitution, SeedSource,
-    INSTITUTIONS_AU,
+    claim_for, DcField, DcRecord, DcValue, Institution, OaiPmhError, RefuseUnknownInstitution,
+    SeedSource, INSTITUTIONS_AU,
 };
 use webfold::au_l0::rights::{SourceClaim, SourceRights};
 use webfold::au_l0::source::{License, SourceKind, SourceOrigin};
@@ -182,57 +182,73 @@ fn dc_mapper_drops_creator_and_contributor_negative_control() {
 #[test]
 fn synthetic_oai_pmh_fixture_round_trips_with_drops() {
     let body = include_str!("../fixtures/au_l2/synthetic-oai-listrecords.xml");
-    // We do not parse the XML in this test; the parser is a
-    // separate work item (the OAI-PMH reader's parse step is
-    // hidden behind a feature flag and the test layer uses the
-    // mapper directly). Instead, we ingest the manually-constructed
-    // DcRecord that the parser WOULD produce for the first
-    // record in the fixture.
-    //
-    // The first record in the fixture is the negative-control
-    // record (has a creator). The third is the positive-control
-    // record (no creator).
-    //
-    // We construct the DcRecord that the parser would produce
-    // for each of the three records, and check the produced
-    // DcSet.
-    let negative_control_raw = {
-        let mut r = DcRecord::default();
-        r.add_raw("dc:title", "Record with a creator that must be dropped");
-        r.add_raw("dc:creator", "Dr Jane Smith");
-        r.add_raw(
-            "dc:creator.personalName",
-            "Smith, Jane",
-        );
-        r.add_raw(
-            "dc:creator.affiliation",
-            "University of Tasmania",
-        );
-        r.add_raw("dc:identifier", "https://example.org/10001");
-        r.add_raw("dc:date", "2026-01-15");
-        r.add_raw("dc:subject", "drop-the-author");
-        r
-    };
-    let set = webfold::au_l2::dc_mapper::ingest(negative_control_raw);
-    // 4 fields, 4 values: title, identifier, date, subject.
-    // The author fields are gone.
-    assert_eq!(set.field_count(), 4);
-    // No creator / contributor / rightsHolder field is in the
-    // type. The structural assertion is a compile-time check
-    // (this test would not compile if those fields were added to
-    // the enum), but we also verify the runtime values: the only
-    // values are title / identifier / date / subject.
-    let values: Vec<String> = set
+    // The parser turns the synthetic ListRecords XML into a
+    // Vec<ParsedRecord>; the mapper is then run via
+    // `into_oai_record` to produce the runtime `OaiRecord`.
+    // Round-trip: every record's metadata has NO creator slot.
+    let parsed = webfold::au_l2::parse_list_records_response(body)
+        .expect("synthetic fixture parses cleanly");
+    assert_eq!(parsed.len(), 3, "fixture has 3 records");
+    // Stamp the per-record claim with a primed licence so the
+    // integration test asserts the parser-and-mapper output is
+    // safe to consume end-to-end.
+    let claim = claim_for(
+        &INSTITUTIONS_AU[0],
+        "https://minerva-access.unimelb.edu.au/server/oai/request",
+        License {
+            id: Some("cc-by-4.0".into()),
+            title: Some("CC BY 4.0".into()),
+            url: Some("https://creativecommons.org/licenses/by/4.0/".into()),
+        },
+    );
+    // ---- record 1: negative-control (creator must be dropped) ----
+    let rec1 = parsed[0].clone().into_oai_record(claim.clone());
+    assert_eq!(rec1.identifier, "oai:lib.unimelb.edu.au:10001");
+    assert_eq!(rec1.datestamp, "2026-01-15T00:00:00Z");
+    assert_eq!(rec1.set_specs, vec!["col_1234".to_string()]);
+    let values: Vec<String> = rec1
+        .metadata
         .iter()
         .flat_map(|(_, v)| v.iter().map(|dv| dv.0.clone()))
         .collect();
+    // Permitted fields:
     assert!(values.contains(&"Record with a creator that must be dropped".to_string()));
     assert!(values.contains(&"https://example.org/10001".to_string()));
     assert!(values.contains(&"2026-01-15".to_string()));
     assert!(values.contains(&"drop-the-author".to_string()));
-    assert!(!values.contains(&"Dr Jane Smith".to_string()));
-    assert!(!values.contains(&"Smith, Jane".to_string()));
-    assert!(!values.contains(&"University of Tasmania".to_string())); // from creator.affiliation
+    // Dropped fields (people-bearing):
+    assert!(!values.iter().any(|v| v.contains("Jane Smith")), "creator must be dropped: {values:?}");
+    assert!(!values.iter().any(|v| v.contains("Smith, Jane")), "creator.personalName must be dropped: {values:?}");
+    // dc:creator.affiliation also drops structurally — the value
+    // "University of Tasmania" must NOT appear in the mapper output.
+    assert!(
+        !values.iter().any(|v| v.contains("University of Tasmania")),
+        "creator.affiliation must be dropped: {values:?}"
+    );
+    // The set has 4 fields (title / identifier / date / subject).
+    assert_eq!(rec1.metadata.field_count(), 4);
+    // ---- record 2: rightsHolder / contributor negative-control ----
+    let rec2 = parsed[1].clone().into_oai_record(claim.clone());
+    let values2: Vec<String> = rec2
+        .metadata
+        .iter()
+        .flat_map(|(_, v)| v.iter().map(|dv| dv.0.clone()))
+        .collect();
+    assert!(values2.contains(&"Record with a rightsHolder that must be dropped".to_string()));
+    assert!(!values2.iter().any(|v| v.contains("Jane Smith")));
+    assert!(!values2.iter().any(|v| v.contains("Dr John Doe")));
+    assert_eq!(rec2.metadata.field_count(), 3); // title / identifier / date
+    // ---- record 3: positive-control (no creator, round-trips intact) ----
+    let rec3 = parsed[2].clone().into_oai_record(claim);
+    let values3: Vec<String> = rec3
+        .metadata
+        .iter()
+        .flat_map(|(_, v)| v.iter().map(|dv| dv.0.clone()))
+        .collect();
+    assert!(values3.contains(&"Record with only permitted fields".to_string()));
+    assert!(values3.contains(&"University of Melbourne".to_string()));
+    assert!(values3.contains(&"CC BY 4.0".to_string()));
+    assert_eq!(rec3.metadata.field_count(), 6);
 }
 
 /// Stage 2 negative control #3: the positive-control record in
@@ -401,7 +417,7 @@ fn public_surface_exports_expected_types() {
     // The compile-time check: every name below must resolve to a
     // type. If a future PR drops a re-export, this test will not
     // compile.
-    let _: fn() -> DcField = |_| DcField::Title;
+    let _: DcField = DcField::Title;
     let _: fn(String) -> DcValue = DcValue;
     let _: fn() -> DcRecord = DcRecord::default;
     let _: fn() -> OaiPmhError = || OaiPmhError::Transport {
