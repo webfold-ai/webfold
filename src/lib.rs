@@ -79,6 +79,7 @@ pub mod serp;
 pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration
 pub mod site_evidence; // per-(target, config) evidence ledger on the (sangdb_core-shaped) Log<T> face (R-1)
 pub mod registry;     // registry::resolve — deterministic single-variable-delta fanout over the seven kernel-anchored dimensions (R-2)
+pub mod registry_bench; // kernel-aligned egress measurement (R-7)
 pub mod social;
 pub mod stealth;
 pub mod substrate;
