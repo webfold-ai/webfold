@@ -28,16 +28,14 @@
 //!
 //! Three-column discipline (AGENTS.md §3, TEST-PLAN.md §PARITY):
 //! - quality  — per-fixture string-presence score (this bin)
-//! - speed    — wall-clock measurement (also this bin, see --time)
+//! - speed    — per-fixture `wall_ms` in the report (single run, not median-of-N)
 //! - baseline — incumbent numbers live in webfold-bench/bench/results/
-//!              (e.g. html-rust-cold-hot-2026-09-24.json); the parity
-//!              report reads no network and uses no incumbent data;
-//!              the comparison is done at the table level by a human
-//!              or by a separate bench-bin aggregation step.
+//!   (e.g. html-rust-cold-hot-2026-09-24.json); the parity report reads no
+//!   network and uses no incumbent data; the comparison is done at the table
+//!   level by a human or by a separate bench-bin aggregation step.
 
 #![allow(clippy::needless_raw_string_hashes)]
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -65,50 +63,25 @@ struct FixtureScore {
     note: &'static str,
 }
 
-fn extract_string_against(bin: &str, args: &[&str], path: &Path) -> Option<String> {
-    let out = std::process::Command::new(bin)
-        .args(args)
-        .arg(path)
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    Some(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-fn run_extractor(fixture_path: &Path, domain: &str) -> Option<String> {
-    // The natural webfold path: `webfold md <path>`. `webfold` is on
-    // PATH (cargo install --root ~/.cargo puts it there). Fall back to
-    // an explicit `webfold-view` extractor if `webfold md` is missing.
+/// Run one fixture through webfold's document converter, in-process, at the pinned rev.
+///
+/// `webfold::document::convert_bytes` takes the extension WITHOUT a leading dot
+/// (`"html"`, `"csv"`; superdocuments matches the bare lowercase name and answers
+/// `unsupported document extension: .html` for a dotted one). An earlier version
+/// passed `".html"`, so every fixture scored 0.0 "extractor returned no output"; that
+/// was a harness bug, not an extraction result. There is deliberately no fallback to a
+/// `webfold` CLI found on `PATH`: a different build answering instead of the pinned
+/// library would make the score unattributable.
+fn run_extractor(fixture_path: &Path) -> Option<String> {
     let bytes = fs::read(fixture_path).ok()?;
     let ext = fixture_path
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("");
-    let ext_with_dot = if ext.starts_with('.') {
-        ext.to_string()
-    } else {
-        format!(".{ext}")
-    };
-    // webfold's document converter takes (extension, bytes).
-    if let Ok(md) = webfold::document::convert_bytes(&ext_with_dot, &bytes) {
-        if !md.is_empty() {
-            return Some(md);
-        }
+    match webfold::document::convert_bytes(ext, &bytes) {
+        Ok(md) if !md.is_empty() => Some(md),
+        _ => None,
     }
-    // Fallback: try webfold as a CLI.
-    let webfold_cli = if domain == "html" {
-        extract_string_against("webfold", &["md"], fixture_path)
-    } else {
-        extract_string_against("webfold", &["convert"], fixture_path)
-    };
-    if let Some(s) = webfold_cli {
-        if !s.is_empty() {
-            return Some(s);
-        }
-    }
-    None
 }
 
 fn load_expected(provenance_path: &Path) -> Option<Expected<'static>> {
@@ -123,7 +96,10 @@ fn load_expected(provenance_path: &Path) -> Option<Expected<'static>> {
         .and_then(|e| e.as_array())
         .map(|arr| {
             arr.iter()
-                .filter_map(|s| s.as_str().map(|s| Box::leak(s.to_string().into_boxed_str()) as &'static str))
+                .filter_map(|s| {
+                    s.as_str()
+                        .map(|s| Box::leak(s.to_string().into_boxed_str()) as &'static str)
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -138,6 +114,74 @@ fn load_expected(provenance_path: &Path) -> Option<Expected<'static>> {
     })
 }
 
+/// The result of scoring one extraction.
+#[derive(Debug, PartialEq)]
+struct Scored {
+    hits: usize,
+    total: usize,
+    quality: f64,
+    note: &'static str,
+}
+
+/// Score one extraction against its expected substrings and character floor. This is
+/// the production scorer (`score_one` calls it and the unit tests call it); the
+/// negative mutation control mutates THIS function.
+///
+/// - no extraction, or an empty/whitespace-only one: 0.0.
+/// - non-empty and at least `min_chars` long: the fraction of expected substrings
+///   present (1.0 when none are expected).
+/// - non-empty but shorter than `min_chars`: the same ratio scaled by
+///   `chars / min_chars`, so a markdown half the floor with every substring present
+///   reports 0.5, never 1.0.
+fn score_markdown(md: Option<&str>, expected: &[&str], min_chars: usize) -> Scored {
+    let total = expected.len();
+    let Some(md) = md else {
+        return Scored {
+            hits: 0,
+            total,
+            quality: 0.0,
+            note: "extractor returned no output",
+        };
+    };
+    let hits = expected
+        .iter()
+        .filter(|needle| md.contains(**needle))
+        .count();
+    let chars = md.chars().count();
+    let char_floor_ok = chars >= min_chars;
+    let non_empty = !md.trim().is_empty();
+    let quality = if non_empty && char_floor_ok {
+        if total == 0 {
+            1.0
+        } else {
+            hits as f64 / total as f64
+        }
+    } else if non_empty {
+        if total == 0 {
+            chars as f64 / min_chars as f64
+        } else {
+            (hits as f64 / total as f64) * (chars as f64 / min_chars as f64)
+        }
+    } else {
+        0.0
+    };
+    let note = if non_empty && char_floor_ok && hits == total {
+        "ok"
+    } else if !non_empty {
+        "empty markdown"
+    } else if !char_floor_ok {
+        "min_chars floor not met"
+    } else {
+        "missing expected substrings"
+    };
+    Scored {
+        hits,
+        total,
+        quality,
+        note,
+    }
+}
+
 fn score_one(fixture: &serde_json::Value, root: &Path) -> Option<FixtureScore> {
     let id = fixture.get("id")?.as_str()?.to_string();
     let path = fixture.get("path")?.as_str()?.to_string();
@@ -150,55 +194,19 @@ fn score_one(fixture: &serde_json::Value, root: &Path) -> Option<FixtureScore> {
     });
 
     let started = Instant::now();
-    let markdown = run_extractor(&abs, &domain);
+    let markdown = run_extractor(&abs);
     let wall = started.elapsed().as_millis() as u64;
 
-    let (hits, expected_count, quality, note) = match markdown.as_deref() {
-        Some(md) => {
-            let mut h = 0usize;
-            for needle in &expected.substrings {
-                if md.contains(needle) {
-                    h += 1;
-                }
-            }
-            let total = expected.substrings.len();
-            let char_floor_ok = md.chars().count() >= expected.min_chars;
-            // Empty markdown is always a fail (the negative mutation
-            // targets this floor).
-            let non_empty = !md.trim().is_empty();
-            let q = if non_empty && char_floor_ok {
-                if total == 0 {
-                    1.0
-                } else {
-                    h as f64 / total as f64
-                }
-            } else if non_empty {
-                // char floor not met but markdown non-empty: partial.
-                // Scale the substring-hit ratio by the char-floor ratio so
-                // a 50%-of-min_chars markdown with all substrings hits
-                // reports 0.5, not 1.0.
-                if total == 0 {
-                    md.chars().count() as f64 / expected.min_chars as f64
-                } else {
-                    (h as f64 / total as f64)
-                        * (md.chars().count() as f64 / expected.min_chars as f64)
-                }
-            } else {
-                0.0
-            };
-            let n = if non_empty && char_floor_ok && h == total {
-                "ok"
-            } else if !non_empty {
-                "empty markdown"
-            } else if !char_floor_ok {
-                "min_chars floor not met"
-            } else {
-                "missing expected substrings"
-            };
-            (h, total, q, n)
-        }
-        None => (0, expected.substrings.len(), 0.0, "extractor returned no output"),
-    };
+    let Scored {
+        hits,
+        total: expected_count,
+        quality,
+        note,
+    } = score_markdown(
+        markdown.as_deref(),
+        &expected.substrings,
+        expected.min_chars,
+    );
 
     let markdown_chars = markdown.as_deref().map(str::len).unwrap_or(0);
     Some(FixtureScore {
@@ -217,8 +225,8 @@ fn score_one(fixture: &serde_json::Value, root: &Path) -> Option<FixtureScore> {
 fn load_registry() -> Result<Vec<serde_json::Value>, String> {
     let raw = fs::read_to_string(REGISTRY_JSON)
         .map_err(|e| format!("cannot read {REGISTRY_JSON}: {e}"))?;
-    let v: serde_json::Value = serde_json::from_str(&raw)
-        .map_err(|e| format!("parse {REGISTRY_JSON}: {e}"))?;
+    let v: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|e| format!("parse {REGISTRY_JSON}: {e}"))?;
     let fixtures = v
         .get("fixtures")
         .and_then(|f| f.as_array())
@@ -257,7 +265,11 @@ fn render_report(scores: &[FixtureScore]) -> String {
         ));
     }
     out.push_str("  ],\n");
-    out.push_str(&format!("  \"summary\": {{\"mean_quality\": {total_quality:.4}, \"fixture_count\": {n}}}\n", total_quality = total_quality, n = scores.len()));
+    out.push_str(&format!(
+        "  \"summary\": {{\"mean_quality\": {total_quality:.4}, \"fixture_count\": {n}}}\n",
+        total_quality = total_quality,
+        n = scores.len()
+    ));
     out.push_str("}\n");
     out
 }
@@ -301,11 +313,14 @@ fn check(scores: &[FixtureScore]) -> Result<(), String> {
 fn main() -> ExitCode {
     let mut check_mode = false;
     let mut out_path: Option<PathBuf> = None;
+    let mut dump_id: Option<String> = None;
     for a in std::env::args().skip(1) {
         if a == "--check" {
             check_mode = true;
         } else if let Some(rest) = a.strip_prefix("--out=") {
             out_path = Some(PathBuf::from(rest));
+        } else if let Some(rest) = a.strip_prefix("--dump=") {
+            dump_id = Some(rest.to_string());
         }
     }
 
@@ -317,12 +332,37 @@ fn main() -> ExitCode {
         }
     };
     let root = Path::new("bench/fixtures");
+    if let Some(id) = dump_id {
+        // Debug aid for authoring `expected` lists: print the markdown the extractor
+        // produces for one fixture id, exactly as it is scored.
+        let Some(f) = fixtures
+            .iter()
+            .find(|f| f.get("id").and_then(|v| v.as_str()) == Some(id.as_str()))
+        else {
+            eprintln!("FAIL: no fixture with id {id}");
+            return ExitCode::from(2);
+        };
+        let rel = f.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        return match run_extractor(&root.join(rel)) {
+            Some(md) => {
+                println!("{md}");
+                ExitCode::SUCCESS
+            }
+            None => {
+                eprintln!("FAIL: extractor returned no output for {id}");
+                ExitCode::from(1)
+            }
+        };
+    }
     let mut scores = Vec::new();
     let mut errors = Vec::new();
     for f in &fixtures {
         match score_one(f, root) {
             Some(s) => scores.push(s),
-            None => errors.push(format!("scoring failed for fixture {}", f.get("id").map(|v| v.to_string()).unwrap_or_default())),
+            None => errors.push(format!(
+                "scoring failed for fixture {}",
+                f.get("id").map(|v| v.to_string()).unwrap_or_default()
+            )),
         }
     }
     if !errors.is_empty() {
@@ -333,10 +373,7 @@ fn main() -> ExitCode {
     if check_mode {
         match check(&scores) {
             Ok(()) => {
-                println!(
-                    "PASS: {} fixture(s) at quality 1.0",
-                    scores.len()
-                );
+                println!("PASS: {} fixture(s) at quality 1.0", scores.len());
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -359,71 +396,55 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    /// Inline mirror of the scoring math in `score_one`. Kept here so
-    /// the empty-extraction branch (which no production fixture
-    /// currently exercises) has a unit-test surface the negative
-    /// mutation control can target.
-    fn score_markdown(md: Option<&str>, expected: &[&str], min_chars: usize) -> f64 {
-        match md {
-            Some(md) => {
-                let mut h = 0;
-                for needle in expected {
-                    if md.contains(needle) {
-                        h += 1;
-                    }
-                }
-                let total = expected.len();
-                let char_floor_ok = md.chars().count() >= min_chars;
-                let non_empty = !md.trim().is_empty();
-                if non_empty && char_floor_ok {
-                    if total == 0 {
-                        1.0
-                    } else {
-                        h as f64 / total as f64
-                    }
-                } else if non_empty {
-                    if total == 0 {
-                        md.chars().count() as f64 / min_chars as f64
-                    } else {
-                        (h as f64 / total as f64)
-                            * (md.chars().count() as f64 / min_chars as f64)
-                    }
-                } else {
-                    0.0
-                }
-            }
-            None => 0.0,
-        }
+    use super::*;
+
+    fn quality(md: Option<&str>, expected: &[&str], min_chars: usize) -> f64 {
+        score_markdown(md, expected, min_chars).quality
     }
 
     #[test]
     fn empty_markdown_scores_zero() {
-        // The empty-markdown branch must score 0.0. The negative
-        // mutation in tools/webfold-view/mutants/quality_parity_empty_pass.sh
-        // targets the in-source 0.0 literal; if a refactor changes
-        // this test's expected value, the scorer contract has shifted.
-        assert_eq!(score_markdown(Some(""), &["anything"], 100), 0.0);
-        assert_eq!(score_markdown(None, &["anything"], 100), 0.0);
+        // The empty-markdown branch must score 0.0, whatever the floor.
+        assert_eq!(quality(Some(""), &["anything"], 100), 0.0);
+        assert_eq!(quality(None, &["anything"], 100), 0.0);
         // Whitespace-only markdown counts as empty too.
-        assert_eq!(score_markdown(Some("   \n\t  "), &["x"], 1), 0.0);
+        assert_eq!(quality(Some("   \n\t  "), &["x"], 1), 0.0);
+        assert_eq!(score_markdown(Some(""), &[], 100).note, "empty markdown");
     }
 
     #[test]
     fn non_empty_partial_scores_partial_not_one() {
-        // A non-empty markdown with all expected substrings hit but
-        // below the min_chars floor MUST report a partial score
-        // (substring hits scaled by the char-floor ratio), not 1.0.
-        // The mutation flips the char-floor multiplier to 1.0, which
-        // would make this test fail (the score would jump from a
-        // small partial to 1.0).
-        let partial = score_markdown(
-            Some("only one"),                  // 8 chars
-            &["only one"],                     // 1 expected, 1 hit
-            1000,                              // min_chars = 1000
-        );
-        assert!(partial < 1.0, "partial {partial} must be < 1.0 (char floor not met)");
+        // All expected substrings present but far below the floor: a small partial
+        // (8/1000), not 1.0. The mutation control flips the char-floor multiplier to
+        // 1.0 in `score_markdown`, which makes this test fail.
+        let partial = quality(Some("only one"), &["only one"], 1000);
         assert!(partial > 0.0, "partial {partial} must be > 0.0");
-        // 8/1000 = 0.008 = the partial; the mutation makes this 1.0.
-        assert!(partial < 0.5, "partial {partial} must be far from 1.0 — the mutation makes it 1.0");
+        assert!(
+            partial < 0.5,
+            "partial {partial} must be far from 1.0 (char floor not met)"
+        );
+        // No substrings expected, below the floor: also partial.
+        assert!(quality(Some("only one"), &[], 1000) < 0.5);
+    }
+
+    #[test]
+    fn missing_substrings_score_the_hit_ratio_and_are_noted() {
+        let md = "alpha beta";
+        let s = score_markdown(Some(md), &["alpha", "gamma"], 1);
+        assert_eq!((s.hits, s.total), (1, 2));
+        assert_eq!(s.quality, 0.5);
+        assert_eq!(s.note, "missing expected substrings");
+        let full = score_markdown(Some(md), &["alpha", "beta"], 1);
+        assert_eq!(full.quality, 1.0);
+        assert_eq!(full.note, "ok");
+    }
+
+    #[test]
+    fn extension_is_passed_without_a_dot() {
+        // Regression: ".html" made webfold answer "unsupported document extension".
+        let md = webfold::document::convert_bytes("html", b"<h1>T</h1><p>body</p>")
+            .expect("bare extension must convert");
+        assert!(md.contains("body"));
+        assert!(webfold::document::convert_bytes(".html", b"<p>x</p>").is_err());
     }
 }

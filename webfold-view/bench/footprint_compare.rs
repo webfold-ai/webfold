@@ -114,8 +114,8 @@ fn measure(binary: &str) -> SideReport {
     // m0_footprint prints cold_start_us=NNNNN to stdout (microseconds);
     // other tools may emit cold_start_ms= directly. Probe both, preferring
     // the ms form.
-    let cold_start_ms = parse_cold_start_ms(&stderr)
-        .or_else(|| parse_cold_start_us(&stdout).map(|us| us / 1000));
+    let cold_start_ms =
+        parse_cold_start_ms(&stderr).or_else(|| parse_cold_start_us(&stdout).map(|us| us / 1000));
 
     SideReport {
         binary: path.display().to_string(),
@@ -190,7 +190,12 @@ fn render_json(c: &SideReport, s: &SideReport) -> String {
     push_side(&mut out, "chromium", c, 2);
     push_side(&mut out, "webfold_view", s, 2);
     out.push_str("  \"summary\": {\n");
-    push_opt(&mut out, "    \"rss_ratio\"", &rss_ratio.map(format_f64), ",\n");
+    push_opt(
+        &mut out,
+        "    \"rss_ratio\"",
+        &rss_ratio.map(format_f64),
+        ",\n",
+    );
     push_opt(
         &mut out,
         "    \"cold_start_ratio\"",
@@ -236,7 +241,7 @@ fn push_side(out: &mut String, key: &str, s: &SideReport, indent: usize) {
         ",\n",
     );
     out.push_str(&format!("{pad}    \"wall_ms\": {}\n", s.wall_ms));
-    out.push_str(&format!("  }},\n"));
+    out.push_str("  },\n");
 }
 
 fn push_opt(out: &mut String, key: &str, v: &Option<String>, suffix: &str) {

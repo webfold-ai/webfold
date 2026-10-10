@@ -46,7 +46,10 @@ pub fn combine(a: Extent, b: Extent) -> Extent {
 }
 
 /// The identity extent: an empty block stream contributes nothing.
-pub const ZERO: Extent = Extent { width: 0, height: 0 };
+pub const ZERO: Extent = Extent {
+    width: 0,
+    height: 0,
+};
 
 /// Fold a stream of blocks left-to-right into their accumulated content
 /// extent. Order-independent by construction: `combine` is a commutative
@@ -62,22 +65,40 @@ mod tests {
 
     #[test]
     fn combine_is_commutative() {
-        let a = Extent { width: 10, height: 3 };
-        let b = Extent { width: 4, height: 7 };
+        let a = Extent {
+            width: 10,
+            height: 3,
+        };
+        let b = Extent {
+            width: 4,
+            height: 7,
+        };
         assert_eq!(combine(a, b), combine(b, a));
     }
 
     #[test]
     fn combine_is_associative() {
-        let a = Extent { width: 5, height: 1 };
-        let b = Extent { width: 9, height: 2 };
-        let c = Extent { width: 3, height: 4 };
+        let a = Extent {
+            width: 5,
+            height: 1,
+        };
+        let b = Extent {
+            width: 9,
+            height: 2,
+        };
+        let c = Extent {
+            width: 3,
+            height: 4,
+        };
         assert_eq!(combine(combine(a, b), c), combine(a, combine(b, c)));
     }
 
     #[test]
     fn zero_is_the_identity() {
-        let a = Extent { width: 7, height: 2 };
+        let a = Extent {
+            width: 7,
+            height: 2,
+        };
         assert_eq!(combine(ZERO, a), a);
         assert_eq!(combine(a, ZERO), a);
     }
@@ -85,16 +106,31 @@ mod tests {
     #[test]
     fn fold_blocks_is_order_independent() {
         let blocks = [
-            Extent { width: 3, height: 1 },
-            Extent { width: 9, height: 2 },
-            Extent { width: 2, height: 5 },
+            Extent {
+                width: 3,
+                height: 1,
+            },
+            Extent {
+                width: 9,
+                height: 2,
+            },
+            Extent {
+                width: 2,
+                height: 5,
+            },
         ];
         let forward = fold_blocks(&blocks);
         let mut reversed = blocks;
         reversed.reverse();
         let backward = fold_blocks(&reversed);
         assert_eq!(forward, backward);
-        assert_eq!(forward, Extent { width: 9, height: 8 });
+        assert_eq!(
+            forward,
+            Extent {
+                width: 9,
+                height: 8
+            }
+        );
     }
 
     #[test]

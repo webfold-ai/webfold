@@ -39,13 +39,54 @@ struct Landmarks {
     counts: BTreeMap<&'static str, u64>,
 }
 
+/// Count opening tags by exact tag name in raw HTML, the way a tokenizer sees them:
+/// `<p>` / `<p class=..>` / `<p/>` count as `p`, `<pre>` and `<param>` do not (a
+/// substring match on `"<p"` over-counts those), and the contents of comments,
+/// `<script>` and `<style>` are text, not markup (`<h2>` inside a JS string literal is
+/// not a heading). Closing tags and `<!doctype>` are ignored.
+fn open_tag_counts(html: &str) -> BTreeMap<String, u64> {
+    let lc = html.to_ascii_lowercase();
+    let b = lc.as_bytes();
+    let mut counts: BTreeMap<String, u64> = BTreeMap::new();
+    let mut i = 0usize;
+    while i < b.len() {
+        if b[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if lc[i..].starts_with("<!--") {
+            i = lc[i + 4..].find("-->").map_or(b.len(), |e| i + 4 + e + 3);
+            continue;
+        }
+        let name_start = i + 1;
+        let mut j = name_start;
+        while j < b.len() && (b[j].is_ascii_alphanumeric()) {
+            j += 1;
+        }
+        let name = &lc[name_start..j];
+        // A tag name must be followed by whitespace, `>` or `/` (or end of input).
+        let boundary = j >= b.len() || matches!(b[j], b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/');
+        if name.is_empty() || !boundary || !b[name_start].is_ascii_alphabetic() {
+            i += 1;
+            continue;
+        }
+        *counts.entry(name.to_string()).or_insert(0) += 1;
+        i = j;
+        if name == "script" || name == "style" {
+            let close = format!("</{name}");
+            i = lc[i..].find(&close).map_or(b.len(), |e| i + e);
+        }
+    }
+    counts
+}
+
 fn count_html(html: &str) -> Landmarks {
     let mut counts: BTreeMap<&'static str, u64> = BTreeMap::new();
     for k in LANDMARKS {
         counts.insert(k, 0);
     }
 
-    // title
+    // title: 1 if a non-empty <title> element exists outside comments/script/style.
     let lower = html.to_lowercase();
     if let Some(idx) = lower.find("<title>") {
         let after = idx + "<title>".len();
@@ -57,17 +98,10 @@ fn count_html(html: &str) -> Landmarks {
         }
     }
 
-    // tags: count opening of <TAG ... > case-insensitively
-    let html_lc = html.to_lowercase();
-    for tag in ["h1", "h2", "p", "code"] {
-        let needle = format!("<{tag}");
-        let n = html_lc.matches(&needle).count() as u64;
-        *counts.get_mut(tag).unwrap() = n;
+    let tags = open_tag_counts(html);
+    for tag in ["h1", "h2", "p", "code", "a", "img"] {
+        *counts.get_mut(tag).unwrap() = tags.get(tag).copied().unwrap_or(0);
     }
-    let n_a = html_lc.matches("<a ").count() as u64;
-    let n_img = html_lc.matches("<img").count() as u64;
-    *counts.get_mut("a").unwrap() = n_a;
-    *counts.get_mut("img").unwrap() = n_img;
 
     Landmarks { counts }
 }
@@ -101,7 +135,7 @@ fn count_dom(doc: &webfold::dom::Document) -> Landmarks {
     Landmarks { counts }
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug)]
 struct FixtureReport {
     id: String,
     path: String,
@@ -115,13 +149,52 @@ struct FixtureReport {
 fn load_registry() -> Result<Vec<serde_json::Value>, String> {
     let raw = fs::read_to_string(REGISTRY_JSON)
         .map_err(|e| format!("cannot read {REGISTRY_JSON}: {e}"))?;
-    let v: serde_json::Value = serde_json::from_str(&raw)
-        .map_err(|e| format!("parse {REGISTRY_JSON}: {e}"))?;
+    let v: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|e| format!("parse {REGISTRY_JSON}: {e}"))?;
     let fixtures = v
         .get("fixtures")
         .and_then(|f| f.as_array())
         .ok_or_else(|| format!("{REGISTRY_JSON} has no `fixtures` array"))?;
     Ok(fixtures.clone())
+}
+
+struct Comparison {
+    matches: u64,
+    total: u64,
+    quality: f64,
+    landmarks: BTreeMap<&'static str, [u64; 2]>, // [html, dom]
+}
+
+/// Compare the raw-HTML landmark counts with the parsed-DOM landmark counts. This is
+/// the production scorer (`score_one` calls it and the unit tests call it); the
+/// negative mutation control mutates THIS function's quality expression, and the
+/// unit test `compare_scores_a_mismatch_below_one` (a hand-built mismatch) must then
+/// go RED. A corpus-level `--check` cannot detect that mutation once every fixture
+/// really is at 1.0.
+fn compare(html_land: &Landmarks, dom_land: &Landmarks) -> Comparison {
+    let mut matches = 0u64;
+    let mut total = 0u64;
+    let mut landmarks: BTreeMap<&'static str, [u64; 2]> = BTreeMap::new();
+    for k in LANDMARKS {
+        let h = html_land.counts.get(k).copied().unwrap_or(0);
+        let m = dom_land.counts.get(k).copied().unwrap_or(0);
+        landmarks.insert(k, [h, m]);
+        total += 1;
+        if h == m {
+            matches += 1;
+        }
+    }
+    let quality = if total == 0 {
+        1.0
+    } else {
+        matches as f64 / total as f64
+    };
+    Comparison {
+        matches,
+        total,
+        quality,
+        landmarks,
+    }
 }
 
 fn score_one(fixture: &serde_json::Value, root: &Path) -> Option<FixtureReport> {
@@ -135,19 +208,12 @@ fn score_one(fixture: &serde_json::Value, root: &Path) -> Option<FixtureReport> 
     let doc = webfold::headless::build_dom_tree(&raw_str, "about:blank");
     let dom_land = count_dom(&doc);
 
-    let mut matches = 0u64;
-    let mut total = 0u64;
-    let mut landmarks: BTreeMap<&'static str, [u64; 2]> = BTreeMap::new();
-    for k in LANDMARKS {
-        let h = html_land.counts.get(k).copied().unwrap_or(0);
-        let m = dom_land.counts.get(k).copied().unwrap_or(0);
-        landmarks.insert(k, [h, m]);
-        total += 1;
-        if h == m {
-            matches += 1;
-        }
-    }
-    let quality = if total == 0 { 1.0 } else { matches as f64 / total as f64 };
+    let Comparison {
+        matches,
+        total,
+        quality,
+        landmarks,
+    } = compare(&html_land, &dom_land);
     Some(FixtureReport {
         id,
         path,
@@ -305,5 +371,74 @@ fn main() -> ExitCode {
         }
         println!("{json}");
         ExitCode::SUCCESS
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn n(html: &str, tag: &str) -> u64 {
+        open_tag_counts(html).get(tag).copied().unwrap_or(0)
+    }
+
+    #[test]
+    fn tag_names_match_exactly_not_by_prefix() {
+        let html = "<p>a</p><pre>b</pre><param name=x><P class=c>d</P><p/>";
+        assert_eq!(
+            n(html, "p"),
+            3,
+            "<p>, <P class>, <p/> count; <pre>/<param> do not"
+        );
+        assert_eq!(n(html, "pre"), 1);
+        assert_eq!(n(html, "param"), 1);
+    }
+
+    #[test]
+    fn script_style_and_comment_contents_are_not_markup() {
+        let html = "<h2>real</h2><script>var s = '<h2>fake</h2><p>x</p>';</script>\
+                    <style>/* <h2> */</style><!-- <h2>commented</h2> --><h2>real2</h2>";
+        assert_eq!(n(html, "h2"), 2);
+        assert_eq!(n(html, "p"), 0);
+        assert_eq!(n(html, "script"), 1);
+    }
+
+    #[test]
+    fn anchors_with_and_without_attributes_count() {
+        assert_eq!(n("<a href=x>1</a><a>2</a><abbr>3</abbr>", "a"), 2);
+    }
+
+    #[test]
+    fn closing_tags_and_non_tags_are_ignored() {
+        let html = "</p> 1 < 2 <3 <!doctype html><img src=a><img/>";
+        assert_eq!(n(html, "p"), 0);
+        assert_eq!(n(html, "img"), 2);
+    }
+
+    #[test]
+    fn dom_landmarks_agree_with_html_on_a_minimal_document() {
+        let html =
+            "<html><head><title>T</title></head><body><h1>H</h1><p>a</p><p>b</p></body></html>";
+        let doc = webfold::headless::build_dom_tree(html, "about:blank");
+        let h = count_html(html);
+        let d = count_dom(&doc);
+        assert_eq!(h.counts, d.counts);
+        assert_eq!(h.counts["p"], 2);
+    }
+
+    #[test]
+    fn compare_scores_a_mismatch_below_one() {
+        let mut html = count_html("<h1>a</h1><p>x</p><p>y</p>");
+        let dom = count_html("<h1>a</h1><p>x</p>"); // one <p> lost in the "DOM"
+        let c = compare(&html, &dom);
+        assert_eq!(c.landmarks["p"], [2, 1]);
+        assert!(
+            c.quality < 1.0,
+            "a lost <p> must score below 1.0, got {}",
+            c.quality
+        );
+        assert_eq!(c.matches, c.total - 1);
+        // and identical counts score exactly 1.0
+        html = count_html("<h1>a</h1><p>x</p>");
+        assert_eq!(compare(&html, &dom).quality, 1.0);
     }
 }

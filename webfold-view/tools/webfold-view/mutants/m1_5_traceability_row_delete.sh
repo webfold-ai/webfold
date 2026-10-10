@@ -54,8 +54,8 @@ if grep -q 'close_match_pops' proof/TRACEABILITY.md; then
   echo "FAIL: mutation did not remove the close_match_pops row" >&2
   exit 1
 fi
-if [[ "$rows_before" -ne 16 || "$rows_after" -ne 15 ]]; then
-  echo "FAIL: mutation removed the wrong number of rows (before=$rows_before, after=$rows_after, expected 16 -> 15)" >&2
+if [[ "$rows_after" -ne $((rows_before - 1)) ]]; then
+  echo "FAIL: mutation removed the wrong number of rows (before=$rows_before, after=$rows_after, expected exactly one fewer)" >&2
   exit 1
 fi
 if ! grep -q '^theorem close_match_pops' proof/WebfoldViewDom.lean; then

@@ -2,9 +2,11 @@
 
 Four-layer test pyramid: UNIT, INTEGRATION, E2E, PARITY. Every layer names
 its oracle — the thing that decides pass or fail — and its negative-control
-protocol. Status: spec-before-code; this plan defines the harness `webfold-view`'s
-implementation milestones (`PLAN.md` M0–M3) must satisfy. No test below has
-run yet.
+protocol. Status (verified 2026-10-09): the harnesses below are partly implemented. Each layer
+has a "Current status" block stating what ran, on which host, and what did not. Host: 4 vCPU
+Intel Xeon 2.80 GHz VM, Linux 6.18.44-fc-v80, rustc 1.97.0, `webfold` pinned at 8b164d6.
+Where this plan says a test "MUST" exist and none does, the block says so rather than
+treating the plan as done.
 
 ---
 
@@ -43,6 +45,20 @@ cannot detect the fault it claims to guard.
 | L0 hash-table key-collision handling | M2.1 | Ignore key collisions on insert. |
 | L2 UT-seam error propagation | M2.5 | Swallow UT-seam errors silently. |
 
+**Current status (2026-10-09):** 44 unit tests in `src/` pass (`cargo test --locked
+--workspace`, 0 failed), plus 31 in the bench bins (matrix 14, `dom_parity` 6,
+`quality_parity` 4, `fixture_registry` 3, `provenance_record` 3, `m0_footprint` 1, shown by
+the same command). Mutation controls: 14 of the 20 scripts under
+`tools/webfold-view/mutants/` ran BASELINE GREEN, MUTANT RED, RESTORE GREEN here (cdp matrix,
+cdp conformance parser, dom_parity, quality_parity, m0_1 to m0_5, m1_5, m2_1, m2_3, m2_5,
+provenance_record). The other 6 could not run here: m1_1 to m1_4 and the Lean leg of m2_2
+need `lake`, and `footprint_compare_self_baseline` needs Chromium. Gaps against the
+table above: **no control exists for L1 layout fold commutativity (M2.4)**; the Lean oracle
+(`proof/*.lean`) was only partly checked (three Aeneas-free files elaborated with plain `lean`;
+`lake build` not run), so "post-M1 the oracle is the Lean proof" is not yet established on
+this host. Two controls were found to be vacuous and were re-pointed at production code in
+this pass (`quality_parity`, `dom_parity`).
+
 **Reporting:** every UNIT result reports quality (pass/fail against the
 invariant) and, where a bound is timing- or memory-sensitive, latency and
 RSS against a baseline — the three-column discipline from `TEST-PLAN.md`
@@ -78,6 +94,16 @@ silently discarding the failure.
 license, date collected, SHA-256) before it enters the suite. No fixture
 without provenance.
 
+
+**Current status (2026-10-09):** partly implemented. The provenance oracle exists for the
+conversion leg: `convert::tests::provenance_labels_survive_conversion_of_a_small_fixture`
+passes. `acquire::` tests run a real `webfold` fetch against a loopback HTTP server only. Not
+implemented: a test that composes acquire then convert then the structured surface, the
+known-bad-input fixture that must surface the same rejection through `webfold-view`, and the
+requirement that every INTEGRATION fixture carry a `.provenance.json` with a SHA-256 (all seven
+fixtures' provenance files have `"sha256": ""` and `"size_bytes": 0`; the pins live in
+`bench/fixtures/registry.sha256` instead).
+
 ---
 
 ## E2E
@@ -105,6 +131,13 @@ this harness's API surface, not `webfold-view`'s internal crate.
 reference host drops its handle without calling `close()` — MUST be
 detected by a leak-check gate (M0.1's negative mutation control extended to
 the E2E level), not silently ignored.
+
+
+**Current status (2026-10-09):** not implemented. There is no `tests/` directory and no
+`tests/e2e/reference_host/`. `bench/m0_footprint.rs` drives convert, structured query and
+`HostApi` open/close in one process, but it is a measurement binary, not an E2E test with
+these oracles. The "open a page", "structured interaction", "extract" and "navigate" flows
+and the leak-check negative control (beyond `host_api` unit tests) have not run.
 
 ---
 
@@ -157,11 +190,17 @@ ships alone.
 
 | CDP method | Supported | Parity grade | Fixture | Notes |
 |---|---|---|---|---|
-| *(populated at M3; zero rows exist today — an empty matrix is the honest starting state, not a placeholder to fill with guesses)* | | | | |
+| *(see `bench/cdp_compat_matrix.rs`: 27 rows graded by API reachability; none has a measured Chromium parity grade and no fixture, so none is a PARITY result yet)* | | | | |
 
 Every row MUST cite a fixture and a measured result before it is marked
 supported. An unmeasured method is listed as `unmeasured`, never omitted —
 omission reads as "not applicable," which is a different, false claim.
+
+`cdp_compat_matrix` answers a different question than this section's table: whether a
+`webfold::engine::Engine` method exists for the CDP method (hand-graded from the source at the
+pinned rev). `--against-cdp-conformance <path>` adds webfold's wire-protocol result
+(PASS / FAIL / NO-OP-ACKNOWLEDGED / UNSUPPORTED) beside it as a separate column. Neither is a
+Chromium parity result.
 
 ### Footprint columns (cold start, RSS)
 
@@ -186,6 +225,15 @@ this gap — until they run, `CLAIMS.md` C5/C6 stay `unmeasured`.
 - **Single-seed ban**: no latency/throughput/footprint number from a single
   run. Minimum 5 independent samples, mean ± sd reported, matching the
   cold/hot 7-sample discipline above.
+
+**Current status (2026-10-09):** fixture registry: 7 fixtures, `fixture_registry --check
+--strict` and `(cd bench/fixtures && sha256sum -c registry.sha256)` pass. Quality columns:
+`quality_parity --check` 7 of 7 at 1.0, `dom_parity --check` 7 of 7 at 1.0 (neither compares to
+Chromium). Footprint: `m0_footprint` has 10 recorded runs on this host with no baseline.
+**Not met:** the Chromium baseline for every PARITY result (no Chromium on the host, so
+`footprint_compare` exits 2 and measures nothing), the null-comparator run, the 7 hot / 7 cold
+sampling discipline (10 single-path runs only), and the monthly live-fixture refresh job. No
+number in this layer supports a Chromium parity claim.
 
 ### License-boundary note
 
