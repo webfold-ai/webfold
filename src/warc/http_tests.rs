@@ -20,6 +20,7 @@ fn golden_meta() -> WarcMeta {
         tlp: Some("AMBER".into()),
         retention_days: Some(30),
         parser_version: "test-0.1",
+        is_part_of: None,
     }
 }
 
@@ -63,6 +64,7 @@ fn render_golden(resp: &FetchResponse, req: &WarcRequest, opts: &WarcOptions) ->
         &RecordIds {
             response: "<urn:uuid:00000000-0000-4000-8000-000000000002>",
             request: "<urn:uuid:00000000-0000-4000-8000-000000000001>",
+            response_concurrent_to: &[],
         },
     );
     let mut out = r.request.expect("request rendered");
@@ -168,8 +170,11 @@ fn mutation_control_dropped_header_breaks_golden_and_contract() {
 
 #[test]
 fn mutation_control_legacy_body_only_shape_fails_the_contract() {
-    // The pre-fix writer: body only. The contract (status + headers in the
-    // WARC) must be unsatisfiable by it, which is the sangsec#12 gap.
+    // The pre-fix shape: response block is the body only. The contract
+    // (status + headers in the WARC) must be unsatisfiable by it, which is the
+    // sangsec#12 gap. UPDATED for the merged record set: the file now also has
+    // warcinfo/metadata (and a BodyOnly request stub), so the contract is
+    // checked on the request+response pair instead of on "the whole file".
     let dir = tmp("mut-legacy");
     let path = dir.join("legacy.warc");
     let meta = golden_meta();
@@ -183,9 +188,18 @@ fn mutation_control_legacy_body_only_shape_fails_the_contract() {
     w.write_exchange(&rec, Some(&golden_request())).unwrap();
     w.finish_with_trailer().unwrap();
     let records = read_all_path(&path).unwrap();
-    assert_eq!(records.len(), 1, "legacy shape has no request record");
-    assert!(records[0].http.is_none());
-    assert!(check_golden_exchange(&records).is_err());
+    let types: Vec<&str> = records.iter().map(|r| r.warc_type.as_str()).collect();
+    assert_eq!(types, vec!["warcinfo", "request", "response", "metadata"]);
+    let response = records.iter().find(|r| r.warc_type == "response").unwrap();
+    assert!(response.http.is_none(), "BodyOnly stores no HTTP head");
+    assert_eq!(response.version, "1.0");
+    let pair: Vec<ReadRecord> = records
+        .iter()
+        .filter(|r| matches!(r.warc_type.as_str(), "request" | "response"))
+        .cloned()
+        .collect();
+    let err = check_golden_exchange(&pair).unwrap_err();
+    assert!(err.contains("no http head"), "{err}");
 }
 
 #[test]
@@ -239,9 +253,18 @@ fn write_three(path: &Path, v2: bool, gz: bool) {
 }
 
 fn assert_three_round_trip(records: &[ReadRecord]) {
-    assert_eq!(records.len(), 6, "3 request + 3 response records");
+    // UPDATED for the merged record set: warcinfo first, then per capture
+    // request + response + metadata (was: 3 request + 3 response records only).
+    assert_eq!(records.len(), 1 + 3 * 3, "warcinfo + 3 x (req, resp, meta)");
+    assert_eq!(records[0].warc_type, "warcinfo");
+    assert_eq!(records[0].version, "1.1");
     for i in 0..3 {
-        let (req, resp) = (&records[2 * i], &records[2 * i + 1]);
+        let (req, resp) = (&records[1 + 3 * i], &records[2 + 3 * i]);
+        assert_eq!(records[3 + 3 * i].warc_type, "metadata");
+        assert_eq!(
+            header(&records[3 + 3 * i], "WARC-Concurrent-To"),
+            header(resp, "WARC-Record-ID")
+        );
         assert_eq!(req.warc_type, "request");
         assert_eq!(resp.warc_type, "response");
         assert_eq!(resp.target_uri, format!("http://h.example/{i}"));
@@ -253,6 +276,12 @@ fn assert_three_round_trip(records: &[ReadRecord]) {
             header(req, "WARC-Concurrent-To"),
             header(resp, "WARC-Record-ID")
         );
+        // Every record of an HTTP-block file verifies as written: block digest
+        // over the whole HTTP message, payload digest over the payload.
+        for r in [req, resp] {
+            r.verify_block_digest().unwrap_or_else(|e| panic!("{e}"));
+        }
+        resp.verify_payload_digest().unwrap();
     }
 }
 
@@ -282,7 +311,8 @@ fn gzip_output_is_one_member_per_record() {
         .unwrap();
     let first = read_all(&first_only[..]).unwrap();
     assert_eq!(first.len(), 1);
-    assert_eq!(first[0].warc_type, "request");
+    // UPDATED: record 0 is now the warcinfo record (was: the first request).
+    assert_eq!(first[0].warc_type, "warcinfo");
 
     // Each response record decompresses on its own from its CDX offset+length.
     let cdx = std::fs::read_to_string(dir.join("m.warc.gz.cdx")).unwrap();
@@ -322,28 +352,56 @@ fn plain_cdx_offsets_point_at_response_records() {
         assert_eq!(recs[0].target_uri, cols[2]);
         assert_eq!(header(&recs[0], "Webfold-Body-SHA256-B64"), Some(cols[5]));
     }
-    // The last record ends exactly at EOF: no stray trailer bytes.
-    let last: Vec<&str> = cdx.lines().last().unwrap().split('\t').collect();
-    let end = last[6].parse::<usize>().unwrap() + last[7].parse::<usize>().unwrap();
-    assert_eq!(end, bytes.len());
+    // The last record ends exactly at EOF: no stray trailer bytes. UPDATED:
+    // the last record is the final capture's metadata record (was: its
+    // response), so it is read from the `.idx` sidecar instead of the CDX.
+    let idx = index::read_index(&index::index_path_for(&path)).unwrap();
+    let last = idx.last().unwrap();
+    assert_eq!(last.warc_type, "metadata");
+    assert_eq!((last.offset + last.length) as usize, bytes.len());
 }
 
 #[test]
-fn write_response_without_request_writes_only_a_response() {
+fn write_exchange_without_request_omits_the_request_record() {
+    // UPDATED: `write_response` now pairs a reconstructed request (the #34
+    // record set); "no request record" is `write_exchange(rec, None)`.
     let dir = tmp("noreq");
-    let path = dir.join("n.warc");
     let (meta, resp) = (golden_meta(), golden_response());
     let rec = WarcRecord {
         response: &resp,
         target_uri: GOLDEN_URI,
         meta: &meta,
     };
+    let path = dir.join("n.warc");
+    let mut w = WarcWriter::new(&path).unwrap();
+    w.write_exchange(&rec, None).unwrap();
+    w.finish_with_trailer().unwrap();
+    let records = read_all_path(&path).unwrap();
+    let types: Vec<&str> = records.iter().map(|r| r.warc_type.as_str()).collect();
+    assert_eq!(types, vec!["warcinfo", "response", "metadata"]);
+    assert_eq!(records[1].http.as_ref().unwrap().status(), Some(200));
+    let links: Vec<&str> = records[1]
+        .headers
+        .iter()
+        .filter(|(k, _)| k == "WARC-Concurrent-To")
+        .map(|(_, v)| v.as_str())
+        .collect();
+    assert_eq!(links, vec![header(&records[0], "WARC-Record-ID").unwrap()]);
+
+    // `write_response` reconstructs the request and says so.
+    let path = dir.join("r.warc");
     let mut w = WarcWriter::new(&path).unwrap();
     w.write_response(&rec).unwrap();
     w.finish_with_trailer().unwrap();
     let records = read_all_path(&path).unwrap();
-    assert_eq!(records.len(), 1);
-    assert_eq!(records[0].http.as_ref().unwrap().status(), Some(200));
+    let types: Vec<&str> = records.iter().map(|r| r.warc_type.as_str()).collect();
+    assert_eq!(types, vec!["warcinfo", "request", "response", "metadata"]);
+    assert_eq!(
+        header(&records[1], "Webfold-Request-Reconstructed"),
+        Some("true")
+    );
+    let head = records[1].http.as_ref().unwrap();
+    assert_eq!(head.header("host"), Some("example.com"));
 }
 
 // ── Transfer-Encoding / Content-Encoding decisions ─────────────────────────
@@ -574,6 +632,7 @@ fn request_from_options_is_marked_reconstructed_and_keeps_extra_headers() {
         &RecordIds {
             response: "<urn:uuid:a>",
             request: "<urn:uuid:b>",
+            response_concurrent_to: &[],
         },
     );
     let text = String::from_utf8_lossy(&r.request.unwrap()).into_owned();
@@ -608,7 +667,13 @@ fn a_file_mixing_both_shapes_reads_in_order() {
 }
 
 #[test]
-fn legacy_writer_output_is_unchanged_in_shape() {
+fn body_only_writer_keeps_the_legacy_response_shape() {
+    // UPDATED for the merged record set. Still pinned: WARC/1.0, the response
+    // block is exactly the body, no HTTP head, the response Content-Type is
+    // the body's MIME type, CDX has 8 columns. Changed: the file now opens
+    // with warcinfo and carries request/metadata (the #34 record set), ends
+    // with the 1.0 trailer, and the CDX offset/length are the record's true
+    // byte range instead of the placeholder `0` / body length.
     for v2 in [false, true] {
         let dir = tmp("legacy-writer");
         let path = dir.join(format!("l-{v2}.warc"));
@@ -629,37 +694,44 @@ fn legacy_writer_output_is_unchanged_in_shape() {
         }
         let bytes = std::fs::read(&path).unwrap();
         assert!(bytes.starts_with(b"WARC/1.0\r\n"));
-        assert!(bytes.ends_with(b"hello world\r\n\r\n"));
+        assert!(!String::from_utf8_lossy(&bytes).contains("WARC/1.1"));
         let records = read_all(&bytes[..]).unwrap();
-        assert_eq!(records.len(), 1);
-        assert!(records[0].http.is_none());
-        assert_eq!(records[0].body, GOLDEN_BODY);
-        // Legacy CDX keeps its placeholder offset and body length.
+        assert!(records.iter().all(|r| r.version == "1.0"));
+        let response = records.iter().find(|r| r.warc_type == "response").unwrap();
+        assert!(response.http.is_none());
+        assert_eq!(response.body, GOLDEN_BODY);
+        assert!(response.head.is_empty());
+        assert_eq!(
+            header(response, "Content-Type"),
+            Some("text/html; charset=utf-8")
+        );
+        assert_eq!(header(response, "Content-Length"), Some("11"));
+        response.verify_block_digest().unwrap();
+        response.verify_payload_digest().unwrap();
         let cdx = std::fs::read_to_string(dir.join(format!("l-{v2}.warc.cdx"))).unwrap();
         let cols: Vec<&str> = cdx.trim_end().split('\t').collect();
-        assert_eq!((cols[6], cols[7]), ("0", "11"));
+        assert_eq!(cols.len(), 8);
+        assert_ne!(cols[6], "0", "offset is the true record offset now");
+        let (off, len): (usize, usize) = (cols[6].parse().unwrap(), cols[7].parse().unwrap());
+        assert!(bytes[off..off + len].starts_with(b"WARC/1.0\r\nWARC-Type: response\r\n"));
     }
 }
 
 #[test]
 fn legacy_gz_stream_still_reads_via_read_all_path() {
+    // UPDATED: the writer no longer produces a single-stream gzip (every
+    // record is its own member), so the legacy stream is built here from the
+    // legacy fixture; the property under test is the READER's compatibility.
+    use flate2::write::GzEncoder;
     let dir = tmp("legacy-gz");
     let path = dir.join("l.warc.gz");
-    let (meta, resp) = (golden_meta(), golden_response());
-    let rec = WarcRecord {
-        response: &resp,
-        target_uri: GOLDEN_URI,
-        meta: &meta,
-    };
-    let mut w = WarcWriter::with_options(&path, true, WarcOptions::body_only()).unwrap();
-    w.write_response(&rec).unwrap();
-    w.write_response(&rec).unwrap();
-    w.finish_with_trailer().unwrap();
+    let mut enc = GzEncoder::new(Vec::new(), flate2::Compression::default());
+    enc.write_all(LEGACY).unwrap();
+    std::fs::write(&path, enc.finish().unwrap()).unwrap();
     let records = read_all_path(&path).unwrap();
     assert_eq!(records.len(), 2);
-    assert!(records
-        .iter()
-        .all(|r| r.http.is_none() && r.body == GOLDEN_BODY));
+    assert!(records.iter().all(|r| r.http.is_none()));
+    assert_eq!(records[0].body, b"<html>one</html>");
 }
 
 #[test]
@@ -720,4 +792,142 @@ fn base32_matches_rfc4648_vectors() {
     assert_eq!(base32_nopad(b"fooba"), "MZXW6YTB");
     assert_eq!(base32_nopad(b"foobar"), "MZXW6YTBOI");
     assert_eq!(base32_nopad(&Sha256::digest(b"")).len(), 52);
+}
+
+// ── documented BodyOnly record set, request method, public verifier ────────
+
+fn write_records(
+    opts: WarcOptions,
+    req: Option<&WarcRequest>,
+    reconstruct: bool,
+) -> Vec<ReadRecord> {
+    let dir = tmp("shape-docs");
+    let path = dir.join(format!("{}.warc", Uuid::new_v4()));
+    let (meta, resp) = (golden_meta(), golden_response());
+    let rec = WarcRecord {
+        response: &resp,
+        target_uri: GOLDEN_URI,
+        meta: &meta,
+    };
+    let mut w = WarcWriter::with_options(&path, false, opts).unwrap();
+    if reconstruct {
+        w.write_response(&rec).unwrap();
+    } else {
+        w.write_exchange(&rec, req).unwrap();
+    }
+    w.finish_with_trailer().unwrap();
+    read_all_path(&path).unwrap()
+}
+
+fn types(records: &[ReadRecord]) -> Vec<&str> {
+    records.iter().map(|r| r.warc_type.as_str()).collect()
+}
+
+#[test]
+fn body_only_record_set_matches_its_documentation() {
+    // The docs on `WarcShape::BodyOnly` / `WarcOptions::body_only`: WARC/1.0,
+    // the same four records as HttpBlock, request record is a STUB (caller's
+    // method + Host/User-Agent/Accept; other caller headers are not archived),
+    // response block is the body only. `write_exchange(rec, None)` drops the
+    // request record and nothing else.
+    let mut post = golden_request();
+    post.headers
+        .push(("X-Caller-Only".into(), "must-not-be-archived".into()));
+    for (label, records) in [
+        (
+            "write_response",
+            write_records(WarcOptions::body_only(), None, true),
+        ),
+        (
+            "write_exchange(Some)",
+            write_records(WarcOptions::body_only(), Some(&post), false),
+        ),
+    ] {
+        assert_eq!(
+            types(&records),
+            vec!["warcinfo", "request", "response", "metadata"],
+            "{label}"
+        );
+        assert!(records.iter().all(|r| r.version == "1.0"), "{label}");
+        let stub = records[1].http.as_ref().expect("stub is an HTTP request");
+        assert!(matches!(&stub.start, HttpStart::Request { method, .. } if method == "GET"));
+        assert!(stub.header("host").is_some() && stub.header("user-agent").is_some());
+        assert!(stub.header("x-caller-only").is_none(), "{label}: stub only");
+        assert!(
+            stub.header("authorization").is_none(),
+            "{label}: no credentials"
+        );
+        assert!(
+            records[2].http.is_none() && records[2].head.is_empty(),
+            "{label}"
+        );
+        assert_eq!(records[2].body, GOLDEN_BODY, "{label}");
+    }
+    let none = write_records(WarcOptions::body_only(), None, false);
+    assert_eq!(types(&none), vec!["warcinfo", "response", "metadata"]);
+}
+
+#[test]
+fn post_request_method_reaches_the_request_block_and_the_metadata_record() {
+    let mut req = golden_request();
+    req.method = "POST".into();
+    req.body = b"a=1".to_vec();
+    for opts in [WarcOptions::default(), WarcOptions::body_only()] {
+        let label = format!("{:?}", opts.shape);
+        let records = write_records(opts, Some(&req), false);
+        assert_eq!(
+            types(&records),
+            vec!["warcinfo", "request", "response", "metadata"]
+        );
+        let start = &records[1].http.as_ref().unwrap().start;
+        assert!(
+            matches!(start, HttpStart::Request { method, .. } if method == "POST"),
+            "{label}: request block says {start:?}"
+        );
+        let fields = String::from_utf8_lossy(&records[3].body).into_owned();
+        assert!(fields.contains("httpMethod: POST\n"), "{label}: {fields}");
+    }
+    // A reconstructed request stays GET, in the request block and the metadata.
+    for opts in [WarcOptions::default(), WarcOptions::body_only()] {
+        let records = write_records(opts, None, true);
+        assert!(matches!(
+            &records[1].http.as_ref().unwrap().start,
+            HttpStart::Request { method, .. } if method == "GET"
+        ));
+        assert!(String::from_utf8_lossy(&records[3].body).contains("httpMethod: GET\n"));
+    }
+    // A method that cannot be a token cannot forge a metadata field.
+    let mut evil = golden_request();
+    evil.method = "GET\nstatus: 999".into();
+    let records = write_records(WarcOptions::default(), Some(&evil), false);
+    let fields = String::from_utf8_lossy(&records[3].body).into_owned();
+    assert!(!fields.contains("status: 999"), "{fields}");
+}
+
+#[test]
+fn public_block_digest_verifier_accepts_default_records_and_rejects_tampered_ones() {
+    let records = write_records(WarcOptions::default(), None, true);
+    assert!(records.iter().all(|r| r.version == "1.1"));
+    for r in &records {
+        crate::warc::verify_block_digest(r)
+            .unwrap_or_else(|e| panic!("valid {} record rejected: {e}", r.warc_type));
+    }
+    let response = records[2].clone();
+    let mut bad_payload = response.clone();
+    bad_payload.body[0] ^= 0x01;
+    assert!(crate::warc::verify_block_digest(&bad_payload).is_err());
+    let mut bad_head = response.clone();
+    bad_head.head[9] = b'4'; // 200 -> 400
+    assert!(crate::warc::verify_block_digest(&bad_head).is_err());
+
+    // BodyOnly (1.0) records verify through the same entry point...
+    for r in &write_records(WarcOptions::body_only(), None, true) {
+        crate::warc::verify_block_digest(r).unwrap();
+    }
+    // ...and the 1.0-only function is honest about its scope: it accepts a
+    // 1.0 content block and refuses a valid 1.1 record.
+    let legacy = write_records(WarcOptions::body_only(), None, true);
+    crate::warc::verify_block_digest_warc10(&legacy[2].headers, &legacy[2].body).unwrap();
+    let block = [response.head.as_slice(), response.body.as_slice()].concat();
+    assert!(crate::warc::verify_block_digest_warc10(&response.headers, &block).is_err());
 }

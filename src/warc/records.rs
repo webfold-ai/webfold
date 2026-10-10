@@ -12,7 +12,7 @@
 //! This module owns the byte layout of all four record types so the writer in
 //! `mod.rs` never hand-rolls a header.
 //!
-//! # Byte layout (exact)
+//! # Byte layout (exact), WARC/1.0 (`Version::V10`, the `BodyOnly` shape)
 //!
 //! ```text
 //! WARC/1.0\r\n
@@ -29,6 +29,18 @@
 //! reconstructs exactly that byte string from a parsed record, so a reader can
 //! verify a record it just read.
 //!
+//! # WARC/1.1 (`Version::V11`, the `HttpBlock` shape)
+//!
+//! A file whose records say `WARC/1.1` follows the standard: the block digest
+//! is the digest of the content block alone (the `Content-Length` bytes: for a
+//! `request`/`response` the HTTP message, for `warcinfo`/`metadata` the
+//! `application/warc-fields` body), and every record ends with `\r\n\r\n`.
+//! That is what makes the digest checkable by a stock reader, and it is why
+//! the version line selects the digest scope: `V10` keeps the original
+//! webfold scope (headers + body + CRLF, so a swapped header is detected),
+//! `V11` is the standard scope. [`verify_block_digest_for`] reads the version
+//! off the record and applies the matching rule.
+//!
 //! # Algorithm label
 //!
 //! WARC 1.1's canonical convention is `sha1:<BASE32>`; the `sha1` crate is
@@ -43,12 +55,50 @@ use sha2::{Digest, Sha256};
 
 use super::WarcMeta;
 
-/// The WARC format version string emitted (and required) by this module.
+/// The WARC format version a record is written under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Version {
+    /// `WARC/1.0`: the legacy body-only shape; webfold's original block-digest
+    /// scope (everything except the two digest lines).
+    V10,
+    /// `WARC/1.1`: the HTTP-block shape; standard block-digest scope.
+    V11,
+}
+
+impl Version {
+    /// The version line, without its line terminator.
+    pub(crate) fn line(self) -> &'static str {
+        match self {
+            Self::V10 => "WARC/1.0",
+            Self::V11 => "WARC/1.1",
+        }
+    }
+
+    /// The `format` field of the `warcinfo` record.
+    pub(crate) fn format_label(self) -> &'static str {
+        match self {
+            Self::V10 => "WARC File Format 1.0",
+            Self::V11 => "WARC File Format 1.1",
+        }
+    }
+
+    /// The version after `WARC/` as a reader reports it.
+    pub(crate) fn from_label(label: &str) -> Option<Self> {
+        match label {
+            "1.0" => Some(Self::V10),
+            "1.1" => Some(Self::V11),
+            _ => None,
+        }
+    }
+}
+
+/// The WARC/1.0 version line plus terminator (legacy digest reconstruction).
 pub(crate) const WARC_VERSION: &[u8] = b"WARC/1.0\r\n";
 
 /// One record, described before it is encoded. Owned-or-borrowed fields keep
 /// `encode` allocation-free apart from the returned `Vec`.
 pub(crate) struct RecordSpec<'a> {
+    pub version: Version,
     pub warc_type: &'a str,
     /// `None` for `warcinfo` records (which target the file, not a URL).
     pub target_uri: Option<&'a str>,
@@ -69,7 +119,8 @@ impl<'a> RecordSpec<'a> {
     /// The non-digest header block, in the exact order `encode` emits it.
     fn non_digest_block(&self) -> Vec<u8> {
         let mut out: Vec<u8> = Vec::with_capacity(256);
-        out.extend_from_slice(WARC_VERSION);
+        out.extend_from_slice(self.version.line().as_bytes());
+        out.extend_from_slice(b"\r\n");
         let mut push = |name: &str, value: &str| {
             out.extend_from_slice(name.as_bytes());
             out.extend_from_slice(b": ");
@@ -94,9 +145,13 @@ impl<'a> RecordSpec<'a> {
         out
     }
 
-    /// SHA-256 over `non_digest_block || body || CRLF`, base32-encoded
-    /// behind a `sha256:` label.
+    /// `V10`: SHA-256 over `non_digest_block || body || CRLF`. `V11`: SHA-256
+    /// over the body alone (the standard content-block scope). Base32 behind
+    /// a `sha256:` label either way.
     fn block_digest(&self, non_digest: &[u8]) -> String {
+        if self.version == Version::V11 {
+            return payload_digest(self.body);
+        }
         let mut h = Sha256::new();
         h.update(non_digest);
         h.update(b"\r\n"); // the blank line that ends the header block
@@ -121,7 +176,12 @@ impl<'a> RecordSpec<'a> {
         }
         out.extend_from_slice(b"\r\n");
         out.extend_from_slice(self.body);
-        out.extend_from_slice(b"\r\n");
+        // V10 ends a record with one CRLF (and the file with a trailer CRLF);
+        // V11 follows the standard: two CRLFs after the content block.
+        out.extend_from_slice(match self.version {
+            Version::V10 => b"\r\n".as_slice(),
+            Version::V11 => b"\r\n\r\n".as_slice(),
+        });
         out
     }
 }
@@ -224,6 +284,43 @@ pub(crate) fn verify_block_digest(headers: &[(String, String)], body: &[u8]) -> 
     }
 }
 
+/// Version-aware block-digest check for a record as the reader returns it:
+/// `head` is the HTTP head the reader split off an `application/http` block
+/// (empty for every other record) and `body` the rest, so `head || body` is
+/// the content block. `version` is the record's version label (`"1.0"` or
+/// `"1.1"`): `1.1` is checked against the standard scope (digest of the
+/// block), anything else against the original webfold scope
+/// ([`verify_block_digest`]).
+pub(crate) fn verify_block_digest_for(
+    version: &str,
+    headers: &[(String, String)],
+    head: &[u8],
+    body: &[u8],
+) -> Result<(), String> {
+    if Version::from_label(version) == Some(Version::V11) {
+        let stored = headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("WARC-Block-Digest"))
+            .map(|(_, v)| v.clone())
+            .ok_or_else(|| "record has no WARC-Block-Digest header".to_string())?;
+        let mut h = Sha256::new();
+        h.update(head);
+        h.update(body);
+        let expected = digest_label(&h.finalize());
+        return if stored == expected {
+            Ok(())
+        } else {
+            Err(format!(
+                "WARC-Block-Digest mismatch: stored {stored}, recomputed {expected}"
+            ))
+        };
+    }
+    let mut block = Vec::with_capacity(head.len() + body.len());
+    block.extend_from_slice(head);
+    block.extend_from_slice(body);
+    verify_block_digest(headers, &block)
+}
+
 /// Recompute the payload digest of a parsed record (same contract as
 /// [`verify_block_digest`]; a record without the header is an error).
 pub(crate) fn verify_payload_digest(
@@ -256,6 +353,7 @@ pub(crate) fn new_record_id() -> String {
 /// `is_part_of` is a collection/run identifier (optional — omitted, not
 /// empty, when absent, as the spec requires the field to be absent).
 pub(crate) fn warcinfo_block(
+    version: Version,
     record_id: &str,
     filename: &str,
     meta: &WarcMeta,
@@ -265,7 +363,7 @@ pub(crate) fn warcinfo_block(
     let mut extra: Vec<(&str, String)> = Vec::with_capacity(6);
     extra.push(("WARC-Date", date.to_string()));
     extra.push(("software", format!("webfold/{}", meta.parser_version)));
-    extra.push(("format", "WARC File Format 1.0".to_string()));
+    extra.push(("format", version.format_label().to_string()));
     extra.push(("robots", "ignore".to_string()));
     extra.push((
         "conformsTo",
@@ -275,6 +373,7 @@ pub(crate) fn warcinfo_block(
         extra.push(("isPartOf", run.to_string()));
     }
     RecordSpec {
+        version,
         warc_type: "warcinfo",
         target_uri: Some(filename),
         record_id,
@@ -293,18 +392,21 @@ pub(crate) fn warcinfo_block(
 /// synthesis is limited to the request line plus the headers webfold is
 /// contractually obliged to send (Host, User-Agent, Accept).
 pub(crate) fn request_block(
+    version: Version,
     record_id: &str,
+    method: &str,
     target_uri: &str,
     response_record_id: &str,
     date: &str,
     user_agent: &str,
     extra_headers: &[(String, String)],
 ) -> Vec<u8> {
-    let body = synth_request(target_uri, user_agent, extra_headers);
+    let body = synth_request(method, target_uri, user_agent, extra_headers);
     // `WARC-IP-Address` is omitted rather than emitted empty: the capture
     // path resolves and connects without retaining the peer address.
     let extra: Vec<(&str, String)> = vec![("WARC-Date", date.to_string())];
     RecordSpec {
+        version,
         warc_type: "request",
         target_uri: Some(target_uri),
         record_id,
@@ -317,15 +419,17 @@ pub(crate) fn request_block(
     .encode()
 }
 
-/// The synthesised HTTP/1.1 request line + headers.
+/// The synthesised HTTP/1.1 request line + headers. `method` is already a
+/// clean token.
 fn synth_request(
+    method: &str,
     target_uri: &str,
     user_agent: &str,
     extra_headers: &[(String, String)],
 ) -> Vec<u8> {
     let (host, path) = split_authority(target_uri);
     let mut out = Vec::with_capacity(160);
-    let _ = write!(out, "GET {path} HTTP/1.1\r\nHost: {host}\r\n");
+    let _ = write!(out, "{method} {path} HTTP/1.1\r\nHost: {host}\r\n");
     let _ = write!(out, "User-Agent: {user_agent}\r\nAccept: */*\r\n");
     for (k, v) in extra_headers {
         let _ = write!(out, "{k}: {v}\r\n");
@@ -351,6 +455,7 @@ fn split_authority(url: &str) -> (String, String) {
 /// Build the `metadata` record carrying the fetch facts a citation will point
 /// at: fetch time, final URL, status, content type and the content hash.
 pub(crate) fn metadata_block(
+    version: Version,
     record_id: &str,
     target_uri: &str,
     response_record_id: &str,
@@ -363,6 +468,7 @@ pub(crate) fn metadata_block(
     }
     let extra: Vec<(&str, String)> = vec![("WARC-Date", date.to_string())];
     RecordSpec {
+        version,
         warc_type: "metadata",
         target_uri: Some(target_uri),
         record_id,
@@ -405,6 +511,7 @@ mod tests {
     #[test]
     fn response_record_carries_both_digests() {
         let spec = RecordSpec {
+            version: Version::V10,
             warc_type: "response",
             target_uri: Some("http://example.onion/a"),
             record_id: "<urn:uuid:r1>",
@@ -439,6 +546,7 @@ mod tests {
     fn request_and_warcinfo_records_omit_the_payload_digest() {
         let body = b"GET / HTTP/1.1\r\n\r\n";
         let spec = RecordSpec {
+            version: Version::V10,
             warc_type: "request",
             target_uri: Some("http://example.onion/"),
             record_id: "<urn:uuid:q1>",
@@ -474,11 +582,102 @@ mod tests {
 
     #[test]
     fn request_body_is_a_well_formed_http_request() {
-        let body = synth_request("https://example.com/p?q=1", "webfold/test", &[]);
+        let body = synth_request("GET", "https://example.com/p?q=1", "webfold/test", &[]);
         let text = String::from_utf8(body).expect("utf8");
         assert!(text.starts_with("GET /p?q=1 HTTP/1.1\r\n"));
         assert!(text.contains("Host: example.com\r\n"));
         assert!(text.contains("User-Agent: webfold/test\r\n"));
         assert!(text.ends_with("\r\n\r\n"));
+    }
+
+    fn v11_spec<'a>(extra: &'a [(&'a str, String)], body: &'a [u8]) -> RecordSpec<'a> {
+        RecordSpec {
+            version: Version::V11,
+            warc_type: "response",
+            target_uri: Some("http://example.com/"),
+            record_id: "<urn:uuid:r1>",
+            concurrent_to: &[],
+            content_type: Some("application/http; msgtype=response"),
+            extra,
+            body,
+            payload_is_body: false,
+        }
+    }
+
+    #[test]
+    fn v11_block_digest_is_the_standard_content_block_scope() {
+        let block = b"HTTP/1.1 200 OK\r\nA: b\r\n\r\nbody";
+        let bytes = v11_spec(&[], block).encode();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(text.starts_with("WARC/1.1\r\n"));
+        assert!(
+            text.ends_with("body\r\n\r\n"),
+            "1.1 records end with CRLF CRLF"
+        );
+        // Digest of exactly the Content-Length bytes, nothing else.
+        assert!(text.contains(&format!("WARC-Block-Digest: {}\r\n", payload_digest(block))));
+        // And a 1.0 record of the same body digests differently (it covers the headers).
+        let v10 = RecordSpec {
+            version: Version::V10,
+            ..v11_spec(&[], block)
+        };
+        assert_ne!(
+            v10.block_digest(&v10.non_digest_block()),
+            payload_digest(block)
+        );
+    }
+
+    #[test]
+    fn verify_block_digest_for_applies_the_scope_the_version_names() {
+        let block = b"HTTP/1.1 200 OK\r\n\r\nbody";
+        let headers = |version: Version| -> Vec<(String, String)> {
+            let spec = RecordSpec {
+                version,
+                ..v11_spec(&[], block)
+            };
+            let bytes = spec.encode();
+            let text = String::from_utf8(bytes).unwrap();
+            text.lines()
+                .skip(1)
+                .take_while(|l| !l.is_empty())
+                .map(|l| {
+                    let (k, v) = l.split_once(": ").unwrap();
+                    (k.to_string(), v.to_string())
+                })
+                .collect()
+        };
+        let (head, body) = block.split_at(block.len() - 4);
+        assert!(verify_block_digest_for("1.1", &headers(Version::V11), head, body).is_ok());
+        assert!(verify_block_digest_for("1.0", &headers(Version::V10), head, body).is_ok());
+        // A 1.1 digest does not verify under the 1.0 rule and vice versa: the
+        // version line is what selects the scope.
+        assert!(verify_block_digest_for("1.0", &headers(Version::V11), head, body).is_err());
+        assert!(verify_block_digest_for("1.1", &headers(Version::V10), head, body).is_err());
+        // Tampering with the head fails under both.
+        assert!(verify_block_digest_for(
+            "1.1",
+            &headers(Version::V11),
+            b"HTTP/1.1 400 OK\r\n\r\n",
+            body
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn warcinfo_format_follows_the_version() {
+        let meta = WarcMeta::new();
+        for (version, label) in [(Version::V10, "1.0"), (Version::V11, "1.1")] {
+            let text = String::from_utf8(warcinfo_block(
+                version,
+                "<urn:uuid:w>",
+                "f.warc",
+                &meta,
+                None,
+                "2026-10-04T12:00:00.000000Z",
+            ))
+            .unwrap();
+            assert!(text.starts_with(&format!("WARC/{label}\r\n")));
+            assert!(text.contains(&format!("format: WARC File Format {label}\r\n")));
+        }
     }
 }

@@ -49,6 +49,30 @@ pub struct ReadRecord {
     /// Parsed status/request line and headers when the record's `Content-Type`
     /// is `application/http`; `None` for the legacy body-only shape.
     pub http: Option<HttpHead>,
+    /// The raw HTTP head (start line, headers and the blank line) the reader
+    /// split off `body`; empty when `http` is `None`. `head ++ body` is the
+    /// record's content block, which is what `WARC-Block-Digest` covers in a
+    /// `WARC/1.1` record.
+    pub head: Vec<u8>,
+}
+
+impl ReadRecord {
+    /// Check `WARC-Block-Digest` against the record as read, applying the
+    /// scope its WARC version defines (see `records.rs`): the content block
+    /// for `WARC/1.1`, webfold's original header-covering scope for `WARC/1.0`.
+    pub fn verify_block_digest(&self) -> Result<(), String> {
+        super::records::verify_block_digest_for(
+            &self.version,
+            &self.headers,
+            &self.head,
+            &self.body,
+        )
+    }
+
+    /// Check `WARC-Payload-Digest` against the payload (`body`).
+    pub fn verify_payload_digest(&self) -> Result<(), String> {
+        super::records::verify_payload_digest(&self.headers, &self.body)
+    }
 }
 
 /// Streaming WARC/1.0 reader. Yields `ReadRecord` items; errors are
@@ -249,12 +273,13 @@ impl<R: BufRead> WarcReaderV2<R> {
         // Shape detection: only `application/http` marks an HTTP block; the
         // legacy shape's Content-Type is the response's own MIME type.
         let mut http = None;
+        let mut head = Vec::new();
         if matches!(warc_type.as_str(), "request" | "response") {
             if let Some(kind) = http_msgtype(&content_type, &warc_type) {
-                let (head, payload_at) =
+                let (parsed, payload_at) =
                     parse_http_block(&body, kind).map_err(WarcReadError::Malformed)?;
-                body.drain(..payload_at);
-                http = Some(head);
+                head = body.drain(..payload_at).collect();
+                http = Some(parsed);
             }
         }
 
@@ -265,6 +290,7 @@ impl<R: BufRead> WarcReaderV2<R> {
             body,
             version: version.to_string(),
             http,
+            head,
         }))
     }
 }
@@ -304,140 +330,6 @@ pub fn read_all_path(path: &Path) -> Result<Vec<ReadRecord>, WarcReadError> {
     }
 }
 
-#[cfg(test)]
-mod tests_reader {
-    use super::*;
-
-    fn synth_record(version_line: &[u8], body: &[u8]) -> Vec<u8> {
-        let mut s = Vec::new();
-        s.extend_from_slice(version_line);
-        s.extend_from_slice(b"WARC-Type: response\r\n");
-        s.extend_from_slice(b"WARC-Target-URI: http://abcdef.onion/post/1\r\n");
-        s.extend_from_slice(b"Content-Type: text/html\r\n");
-        s.extend_from_slice(b"Content-Length: ");
-        s.extend_from_slice(body.len().to_string().as_bytes());
-        s.extend_from_slice(b"\r\n");
-        s.extend_from_slice(b"\r\n");
-        s.extend_from_slice(body);
-        s.extend_from_slice(b"\r\n");
-        s
-    }
-
-    #[test]
-    fn round_trips_v2_writer_output_through_v2_reader() {
-        use crate::fetch::FetchResponse;
-        use crate::warc::{WarcMeta, WarcRecord, WarcWriterV2};
-        let dir = std::env::temp_dir();
-        let path = dir.join("warc_v2_round_trip.warc.gz");
-
-        let payload: Vec<u8> = b"hello dark-web absorption chain via buffer-first writer".to_vec();
-        let meta = WarcMeta {
-            fetched_at: chrono::Utc::now(),
-            fetch_backend: "TorFetcher",
-            circuit_token: Some("ct-1".into()),
-            tlp: Some("AMBER".into()),
-            retention_days: Some(30),
-            parser_version: env!("CARGO_PKG_VERSION"),
-        };
-        let response = FetchResponse {
-            status: 200,
-            headers: vec![("content-type".into(), "text/html; charset=utf-8".into())],
-            body: payload.clone(),
-        };
-        let url = "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion/post/1";
-        let mut w = WarcWriterV2::new_gz(&path).unwrap();
-        let rec = WarcRecord {
-            response: &response,
-            target_uri: url,
-            meta: &meta,
-        };
-        w.write_response(&rec).unwrap();
-        w.finish_with_trailer().unwrap();
-
-        let bytes = std::fs::read(&path).unwrap();
-        let mut decoded = Vec::new();
-        flate2::read::GzDecoder::new(&bytes[..])
-            .read_to_end(&mut decoded)
-            .unwrap();
-        let records = read_all(&decoded[..]).expect("read_all");
-        assert_eq!(records.len(), 1);
-        let r = &records[0];
-        assert_eq!(r.warc_type, "response");
-        assert_eq!(r.target_uri, url);
-        assert_eq!(r.body, payload, "body must round-trip byte-for-byte");
-        // fusion_round_trips contract: body bytes after read == body bytes before write.
-    }
-
-    #[test]
-    fn trims_crlf_correctly() {
-        assert_eq!(trim_crlf(b"foo\r\n"), b"foo");
-        assert_eq!(trim_crlf(b"foo\n"), b"foo");
-        assert_eq!(trim_crlf(b"foo\r"), b"foo");
-        assert_eq!(trim_crlf(b"foo"), b"foo");
-        assert_eq!(trim_crlf(b""), b"");
-    }
-
-    #[test]
-    fn synthetic_round_trip() {
-        let bytes = synth_record(b"WARC/1.0\r\n", b"hello world");
-        let records = read_all(&bytes[..]).expect("read_all");
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0].body, b"hello world");
-        assert_eq!(records[0].warc_type, "response");
-    }
-
-    #[test]
-    fn preserves_read_ahead_through_body_and_next_record() {
-        let first_body: Vec<u8> = (0..12_000).map(|i| (i % 251) as u8).collect();
-        let second_body = b"second record survives buffered read-ahead";
-        let mut bytes = synth_record(b"WARC/1.0\r\n", &first_body);
-        bytes.extend_from_slice(&synth_record(b"WARC/1.0\r\n", second_body));
-
-        let records = read_all(&bytes[..]).expect("read both records");
-        assert_eq!(records.len(), 2);
-        assert_eq!(records[0].body, first_body);
-        assert_eq!(records[1].body, second_body);
-    }
-
-    #[test]
-    fn rejects_non_numeric_content_length() {
-        let bytes = b"WARC/1.0\r\nContent-Length: nope\r\n\r\n";
-        let error = read_all(&bytes[..]).expect_err("invalid length must be rejected");
-        assert!(error.to_string().contains("invalid Content-Length"));
-    }
-
-    #[test]
-    fn rejects_malformed_version_line() {
-        let bytes = b"NOT-WARC/1.0\r\nWARC-Type: response\r\n\r\nbody";
-        let result = read_all(&bytes[..]);
-        assert!(result.is_err(), "expected malformed-version error");
-    }
-
-    #[test]
-    fn handles_lf_only_line_endings() {
-        // Some writers use LF instead of CRLF. Accept both.
-        let bytes = b"WARC/1.0\nWARC-Type: response\nContent-Length: 4\n\nbody";
-        let records = read_all(&bytes[..]).expect("read_all");
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0].body, b"body");
-    }
-
-    #[test]
-    fn parses_content_length_in_pre_allocated_buffer() {
-        // Synthetic 1 MiB body — the reader must pre-allocate and
-        // read it without intermediate copies.
-        let mut body = Vec::with_capacity(1024 * 1024);
-        for _ in 0..1024 {
-            body.extend_from_slice(&[0u8; 1024]);
-        }
-        let bytes = synth_record(b"WARC/1.0\r\n", &body);
-        let records = read_all(&bytes[..]).expect("read_all");
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0].body.len(), body.len());
-        assert_eq!(records[0].body, body);
-    }
-}
-
 // ── Substrate SIMD CRLF/LF scanner ─────────────────────────────────────────
 //
 // `hashtrinity::tregex::mem::find_literal` is the substrate's
@@ -467,79 +359,8 @@ fn find_subsequence_simd(hay: &[u8], needle: &[u8]) -> Option<usize> {
     }
 }
 
+// The reader's unit tests live in `reader_tests.rs` (a child module of this
+// one, so they can reach the private scanner and buffers).
 #[cfg(test)]
-mod tests_simd_integration {
-    use super::*;
-
-    #[test]
-    fn simd_finds_subsequence_on_simple_cases() {
-        assert_eq!(
-            find_subsequence_simd(
-                b"hello
-world",
-                b"
-"
-            ),
-            Some(5)
-        );
-        assert_eq!(
-            find_subsequence_simd(
-                b"hello
-world",
-                b"
-"
-            ),
-            Some(5)
-        );
-        assert_eq!(
-            find_subsequence_simd(
-                b"no-match-here",
-                b"
-"
-            ),
-            None
-        );
-        // empty needle
-        assert_eq!(find_subsequence_simd(b"hello", b""), Some(0));
-    }
-
-    #[test]
-    fn simd_finds_first_match_across_chunk_boundary() {
-        // The substrate's find_literal handles the case where the
-        // needle spans chunks; this test exercises that on a synthetic
-        // chunk pair simulating the read-loop boundary.
-        let hay1 = b"prefix-da";
-        let hay2 = b"ta-suffix";
-        let mut merged = Vec::new();
-        merged.extend_from_slice(hay1);
-        merged.extend_from_slice(hay2);
-        assert_eq!(find_subsequence_simd(&merged, b"data"), Some(7));
-    }
-    #[test]
-    fn find_lf_into_preserves_bytes_after_delimiter() {
-        // The CRLF scan must NOT consume bytes after the delimiter in
-        // its chunk. We construct a synthetic input where the delimiter
-        // is mid-chunk (the chunk is 4096 bytes; CRLF sits at offset 50;
-        // bytes 52..4096 are part of the next line) and verify that a
-        // subsequent read returns them.
-        use std::io::Cursor;
-        let mut payload = vec![b'a'; 4096];
-        payload[50] = b'\r';
-        payload[51] = b'\n';
-        for i in 52..4096 {
-            payload[i] = b'b';
-        }
-        payload.extend_from_slice(b"second-line\r\n");
-        let mut reader = super::WarcReaderV2::new(Cursor::new(&payload));
-        assert!(reader.find_lf_into(b"\r\n").unwrap());
-        assert_eq!(&reader.scratch[..50], &payload[..50]);
-        assert_eq!(&reader.scratch[50..52], b"\r\n");
-        assert!(
-            !reader.carry.is_empty(),
-            "carry must hold the post-delimiter bytes"
-        );
-        assert!(reader.find_lf_into(b"\r\n").unwrap());
-        assert!(reader.scratch.iter().take(10).all(|b| *b == b'b'));
-        assert!(reader.scratch.ends_with(b"second-line\r\n"));
-    }
-}
+#[path = "reader_tests.rs"]
+mod reader_tests;

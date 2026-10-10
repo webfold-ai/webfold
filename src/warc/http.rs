@@ -64,15 +64,11 @@
 //! `HttpBlock` record carries the real file offset of the `response` record
 //! and its on-disk length (compressed length for gzip).
 
-use std::io::{self, Write};
-
 use chrono::SecondsFormat;
-use flate2::write::GzEncoder;
-use flate2::Compression;
 use sha2::{Digest, Sha256};
-use uuid::Uuid;
 
-use super::{base64_encode, header_value, push_header, push_header_u64, surt_for, WarcRecord};
+use super::records::Version;
+use super::{base64_encode, WarcRecord};
 use crate::fetch::{FetchOptions, FetchResponse};
 
 /// Version line of the HTTP-block shape.
@@ -95,15 +91,33 @@ const SENSITIVE_RESPONSE_HEADERS: &[&str] = &["set-cookie", "set-cookie2"];
 /// Which record shape a writer emits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WarcShape {
-    /// WARC/1.1 `response` (+ optional `request`) records whose block is
-    /// `application/http`. The default.
+    /// WARC/1.1 records; the `response` block is the HTTP message
+    /// (`application/http; msgtype=response`) and the `request` record (when
+    /// there is one) is the HTTP request message. The default.
     #[default]
     HttpBlock,
-    /// The original WARC/1.0 shape: the block is the response body only, the
-    /// status lives in the `.cdx` sidecar, headers are not stored, no
-    /// `request` records. Kept for non-HTTP payloads (for example an
-    /// engine-rendered DOM dump) and for producing compatibility fixtures.
+    /// WARC/1.0 records; the `response` block is the response body only (no
+    /// status line, no response headers: the status lives in the metadata
+    /// record and the `.cdx` sidecar). Kept for non-HTTP payloads (for example
+    /// an engine-rendered DOM dump) and for producing compatibility fixtures.
+    ///
+    /// The record set is the same as `HttpBlock`'s: `warcinfo`, `request`,
+    /// `response`, `metadata` (the `request` is omitted only by
+    /// `WarcWriter::write_exchange(rec, None)`). The `request` record is a
+    /// STUB: the caller's method, the target's path+query, `Host`,
+    /// `User-Agent` and `Accept`. A caller-supplied `WarcRequest`'s other
+    /// headers and body are not archived in this shape.
     BodyOnly,
+}
+
+impl WarcShape {
+    /// The WARC version every record of this shape is written under.
+    pub(super) fn version(self) -> Version {
+        match self {
+            Self::HttpBlock => Version::V11,
+            Self::BodyOnly => Version::V10,
+        }
+    }
 }
 
 /// Which sensitive headers are replaced by [`REDACTED`] on write.
@@ -134,7 +148,9 @@ pub struct WarcOptions {
 }
 
 impl WarcOptions {
-    /// The legacy body-only shape (no headers, no request records).
+    /// The legacy body-only shape: WARC/1.0, the `response` block is the body
+    /// only, and the request record is a stub (see [`WarcShape::BodyOnly`]).
+    /// It still writes `warcinfo`, `request`, `response` and `metadata`.
     pub fn body_only() -> Self {
         Self {
             shape: WarcShape::BodyOnly,
@@ -175,6 +191,28 @@ impl WarcRequest {
         if let Some(extra) = &opts.extra_headers {
             headers.extend(extra.iter().cloned());
         }
+        Self {
+            method: "GET".to_string(),
+            target,
+            headers,
+            body: Vec::new(),
+            reconstructed: true,
+        }
+    }
+}
+
+impl WarcRequest {
+    /// The request `write_response` pairs with a response when the caller has
+    /// none: `GET` of the URI's path+query with `Host`, `User-Agent` and
+    /// `Accept: */*`, marked reconstructed.
+    pub(super) fn reconstructed_for(url: &str, user_agent: &str) -> Self {
+        let (host, target) = split_url(url);
+        let mut headers = Vec::new();
+        if !host.is_empty() {
+            headers.push(("Host".to_string(), host));
+        }
+        headers.push(("User-Agent".to_string(), user_agent.to_string()));
+        headers.push(("Accept".to_string(), "*/*".to_string()));
         Self {
             method: "GET".to_string(),
             target,
@@ -305,8 +343,19 @@ fn digest_label(bytes: &[u8]) -> String {
     format!("sha256:{}", base32_nopad(&Sha256::digest(bytes)))
 }
 
+fn push_header(buf: &mut Vec<u8>, name: &[u8], value: &[u8]) {
+    buf.extend_from_slice(name);
+    buf.extend_from_slice(b": ");
+    buf.extend_from_slice(value);
+    buf.extend_from_slice(b"\r\n");
+}
+
+fn push_header_u64(buf: &mut Vec<u8>, name: &[u8], value: u64) {
+    push_header(buf, name, value.to_string().as_bytes());
+}
+
 /// Replace CR, LF and NUL with a space.
-fn clean_value(v: &str) -> String {
+pub(super) fn clean_value(v: &str) -> String {
     v.chars()
         .map(|c| {
             if matches!(c, '\r' | '\n' | '\0') {
@@ -403,7 +452,7 @@ fn response_block(resp: &FetchResponse, redact: bool, report: &mut HeaderReport)
 }
 
 /// Make a request-line token safe: no whitespace or control bytes.
-fn clean_token(s: &str, fallback: &str) -> String {
+pub(super) fn clean_token(s: &str, fallback: &str) -> String {
     let t: String = s
         .chars()
         .map(|c| if c.is_ascii_graphic() { c } else { '_' })
@@ -455,6 +504,10 @@ fn push_report(buf: &mut Vec<u8>, report: &HeaderReport) {
 pub(super) struct RecordIds<'a> {
     pub response: &'a str,
     pub request: &'a str,
+    /// `WARC-Concurrent-To` lines of the `response` record, in order. The
+    /// writer passes the file's `warcinfo` id and the paired request id; the
+    /// golden fixture passes none.
+    pub response_concurrent_to: &'a [&'a str],
 }
 
 /// The serialized records of one exchange, trailing `\r\n\r\n` included.
@@ -529,6 +582,9 @@ pub(super) fn render_exchange(
     push_header(&mut out, b"WARC-Target-URI", target_uri.as_bytes());
     push_header(&mut out, b"WARC-Date", date.as_bytes());
     push_header(&mut out, b"WARC-Record-ID", ids.response.as_bytes());
+    for id in ids.response_concurrent_to {
+        push_header(&mut out, b"WARC-Concurrent-To", id.as_bytes());
+    }
     push_header(&mut out, b"Content-Type", RESPONSE_CONTENT_TYPE.as_bytes());
     push_header(
         &mut out,
@@ -583,25 +639,8 @@ pub(super) fn render_exchange(
     }
 }
 
-/// Write one record, as its own gzip member when `gzip` is set. Returns the
-/// number of bytes that reached the file.
-fn put_record<W: Write>(w: &mut W, record: &[u8], gzip: bool) -> io::Result<u64> {
-    if gzip {
-        let mut enc = GzEncoder::new(
-            Vec::with_capacity(record.len() / 2 + 64),
-            Compression::default(),
-        );
-        enc.write_all(record)?;
-        let member = enc.finish()?;
-        w.write_all(&member)?;
-        Ok(member.len() as u64)
-    } else {
-        w.write_all(record)?;
-        Ok(record.len() as u64)
-    }
-}
-
-fn cdx_field(s: &str) -> String {
+/// A CDX column value: tabs and line breaks would shift the columns.
+pub(super) fn cdx_field(s: &str) -> String {
     s.chars()
         .map(|c| {
             if matches!(c, '\t' | '\r' | '\n') {
@@ -611,49 +650,6 @@ fn cdx_field(s: &str) -> String {
             }
         })
         .collect()
-}
-
-/// Render and write one exchange to the WARC and CDX sinks. `offset` is the
-/// writer's running file offset and is advanced past everything written.
-pub(super) fn write_exchange_records<W: Write, C: Write>(
-    warc: &mut W,
-    cdx: &mut C,
-    offset: &mut u64,
-    opts: &WarcOptions,
-    member_gzip: bool,
-    rec: &WarcRecord<'_>,
-    req: Option<&WarcRequest>,
-) -> io::Result<()> {
-    let response_id = format!("<urn:uuid:{}>", Uuid::new_v4());
-    let request_id = format!("<urn:uuid:{}>", Uuid::new_v4());
-    let rendered = render_exchange(
-        opts,
-        rec,
-        req,
-        &RecordIds {
-            response: &response_id,
-            request: &request_id,
-        },
-    );
-    if let Some(request) = &rendered.request {
-        *offset += put_record(warc, request, member_gzip)?;
-    }
-    let start = *offset;
-    let len = put_record(warc, &rendered.response, member_gzip)?;
-    *offset += len;
-
-    let mime = header_value(&rec.response.headers, "content-type")
-        .unwrap_or_else(|| "application/octet-stream".to_string());
-    writeln!(
-        cdx,
-        "{surt}\t{timestamp}\t{url}\t{mime}\t{status}\t{sha}\t{start}\t{len}",
-        surt = cdx_field(&surt_for(&rendered.target_uri)),
-        timestamp = rec.meta.fetched_at.format("%Y%m%d%H%M%S"),
-        url = cdx_field(&rendered.target_uri),
-        mime = cdx_field(&mime),
-        status = rec.response.status,
-        sha = rendered.body_sha256_b64,
-    )
 }
 
 // ── Reading ────────────────────────────────────────────────────────────────

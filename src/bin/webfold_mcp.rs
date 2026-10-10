@@ -27,7 +27,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use webfold::fetch::{FetchBackend, FetchOptions};
 use webfold::social::Channel;
 
-#[path = "webfold_mcp_capture.rs"]
+#[path = "webfold_mcp/capture.rs"]
 mod capture;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
