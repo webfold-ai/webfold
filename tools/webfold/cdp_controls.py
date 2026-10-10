@@ -699,6 +699,24 @@ MUTANTS = {
         '',
         ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
     ),
+    'unserializable-nan': (
+        'src/cdp/pw/mod.rs',
+        '    if n.is_nan() {\n        Some("NaN")',
+        '    if false {\n        Some("NaN")',
+        ("--test", "cdp_pw", "non_finite_numbers_keep_their_value_in_remote_objects"),
+    ),
+    'unserializable-negative-zero': (
+        'src/cdp/pw/mod.rs',
+        '    } else if n == 0.0 && n.is_sign_negative() {\n        Some("-0")',
+        '    } else if false {\n        Some("-0")',
+        ("--test", "cdp_pw", "non_finite_numbers_keep_their_value_in_remote_objects"),
+    ),
+    'unserializable-skipped-for-numbers': (
+        'src/cdp/pw/mod.rs',
+        '        Js::Num(n) => match unserializable_number(*n) {',
+        '        Js::Num(n) => match unserializable_number(*n).filter(|_| false) {',
+        ("--test", "cdp_pw", "non_finite_numbers_keep_their_value_in_remote_objects"),
+    ),
 }
 
 

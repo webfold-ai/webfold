@@ -403,15 +403,38 @@ pub(super) fn to_plain(j: &Js) -> Value {
     }
 }
 
+/// CDP `unserializableValue` of a number JSON cannot carry.
+fn unserializable_number(n: f64) -> Option<&'static str> {
+    if n.is_nan() {
+        Some("NaN")
+    } else if n == f64::INFINITY {
+        Some("Infinity")
+    } else if n == f64::NEG_INFINITY {
+        Some("-Infinity")
+    } else if n == 0.0 && n.is_sign_negative() {
+        Some("-0")
+    } else {
+        None
+    }
+}
+
 /// Remote-object skeleton for a value that is returned by handle.
 pub(super) fn describe(j: &Js, tag: &str) -> Value {
     match j {
         Js::Undef => json!({"type": "undefined"}),
         Js::Null => json!({"type": "object", "subtype": "null", "value": Value::Null}),
         Js::Bool(b) => json!({"type": "boolean", "value": b}),
-        Js::Num(n) => {
-            json!({"type": "number", "value": to_plain(&Js::Num(*n)), "description": n.to_string()})
-        }
+        Js::Num(n) => match unserializable_number(*n) {
+            // NaN, the infinities and -0 have no JSON form: CDP's `unserializableValue`
+            Some(u) => json!({
+                "type": "number",
+                "unserializableValue": u,
+                "description": if u == "-0" { "0" } else { u },
+            }),
+            None => {
+                json!({"type": "number", "value": to_plain(&Js::Num(*n)), "description": n.to_string()})
+            }
+        },
         Js::Str(s) => json!({"type": "string", "value": s}),
         Js::Func => {
             json!({"type": "function", "className": "Function", "description": "function", "objectId": tag})

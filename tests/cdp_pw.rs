@@ -1271,3 +1271,58 @@ async fn absurd_lengths_are_range_errors_not_allocations() {
     .expect("normal sizes");
     assert_eq!(ok, json!([3, 4, "ababab", "xxa", 2]));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn non_finite_numbers_keep_their_value_in_remote_objects() {
+    let (mut c, _fx) = page().await;
+    for by_value in [true, false] {
+        for (src, unserializable, description) in [
+            ("() => NaN", "NaN", "NaN"),
+            ("() => Infinity", "Infinity", "Infinity"),
+            ("() => -Infinity", "-Infinity", "-Infinity"),
+            ("() => -0", "-0", "0"),
+        ] {
+            let r = c
+                .page("Runtime.callFunctionOn", json!({"functionDeclaration": src, "returnByValue": by_value, "awaitPromise": true}))
+                .await
+                .expect("call");
+            let o = &r["result"];
+            assert_eq!(o["type"], "number", "{src}: {r}");
+            assert_eq!(
+                o["unserializableValue"], unserializable,
+                "{src} (returnByValue {by_value}): {r}"
+            );
+            assert_eq!(o["description"], description, "{src}: {r}");
+            assert!(
+                o.get("value").is_none(),
+                "an unserializable number carries no `value`: {r}"
+            );
+        }
+    }
+    // ordinary numbers are unchanged
+    for (src, value) in [
+        ("() => 0", json!(0)),
+        ("() => 1.5", json!(1.5)),
+        ("() => 7", json!(7)),
+    ] {
+        let r = c
+            .page(
+                "Runtime.callFunctionOn",
+                json!({"functionDeclaration": src, "returnByValue": true}),
+            )
+            .await
+            .expect("call");
+        assert_eq!(r["result"]["value"], value, "{src}");
+        assert!(r["result"].get("unserializableValue").is_none());
+    }
+    // Playwright's own tagged format is kept on its path
+    for (src, tag) in [
+        ("() => NaN", "NaN"),
+        ("() => Infinity", "Infinity"),
+        ("() => -Infinity", "-Infinity"),
+        ("() => -0", "-0"),
+    ] {
+        let v = pw_call(&mut c, src, &[], true).await.expect("pw");
+        assert_eq!(v, json!(tag), "{src}");
+    }
+}
