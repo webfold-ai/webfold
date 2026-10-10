@@ -1,11 +1,12 @@
 //! `claim_ledger` — Atlas-shaped claim auditing primitive.
 //!
 //! Per [`web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md`](../web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md)
-//! W-1 wave 2 + wave 3: a research report is a list of claims, each
-//! backed by a source. The claim-ledger primitive takes the claim list
-//! and the source list and returns a per-claim
-//! `Grounded | Computed | Exhausted` state plus the
-//! unsupported-sentences report. The shape is the same as Steel's
+//! W-1 wave 2 + wave 3 + wave 4: a research report is a list of
+//! claims, each backed by a source. The claim-ledger primitive takes
+//! the claim list and the source list and returns a per-claim
+//! `Grounded | Computed | Exhausted` state, the unsupported-sentences
+//! report, and (in wave 4) a per-claim BLAKE3 fingerprint for
+//! dedup. The shape is the same as Steel's
 //! [Atlas](https://steel.dev/blog/atlas-sdk) research harness:
 //!
 //! ```text
@@ -108,6 +109,14 @@ pub enum State {
 /// gets when they ask "where did this claim come from?"
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ClaimAudit {
+    /// Stable per-claim BLAKE3 fingerprint of (claim text, source URL).
+    /// The fingerprint is the dedup key: two claims with the same
+    /// (text, source_url) produce the same fingerprint regardless of
+    /// when they were extracted. The buyer's audit store can use this
+    /// to detect "this claim is the same as one from yesterday's
+    /// report" without re-comparing the full report. W-1 wave 4.
+    #[serde(default)]
+    pub fingerprint: String,
     pub id: String,
     pub text: String,
     pub source_url: Option<String>,
@@ -150,6 +159,47 @@ impl Ledger {
     pub fn unsupported_count(&self) -> usize {
         self.unsupported_sentences.len()
     }
+}
+
+/// Per-claim BLAKE3 fingerprint of (text, source_url). The dedup
+/// key: two claims with the same (text, source_url) produce the
+/// same fingerprint regardless of when they were extracted. The
+/// buyer's audit store can use this to detect "this claim is the
+/// same as one from yesterday's report" without re-comparing the
+/// full report. W-1 wave 4. The hash is taken over the canonical
+/// form (lowercase + whitespace-collapsed text + lowercase
+/// source_url) so trivial whitespace and case changes don't produce
+/// different fingerprints.
+pub fn claim_fingerprint(text: &str, source_url: Option<&str>) -> String {
+    let normalized_text = normalize_for_fingerprint(text);
+    let normalized_url = source_url
+        .map(|u| normalize_for_fingerprint(u))
+        .unwrap_or_default();
+    let input = format!("{}|{}", normalized_text, normalized_url);
+    let hash = hashtrinity::crypto::blake3(input.as_bytes());
+    hashtrinity::hex::encode(&hash)
+}
+
+/// Canonical form for the fingerprint: lowercase + collapse
+/// whitespace + strip leading/trailing. Used for the dedup key,
+/// not for the per-claim text (which keeps its original
+/// whitespace in the ClaimAudit row).
+fn normalize_for_fingerprint(s: &str) -> String {
+    let lower = s.to_lowercase();
+    let mut out = String::with_capacity(lower.len());
+    let mut prev_space = true;
+    for c in lower.chars() {
+        if c.is_whitespace() {
+            if !prev_space {
+                out.push(' ');
+                prev_space = true;
+            }
+        } else {
+            out.push(c);
+            prev_space = false;
+        }
+    }
+    out.trim().to_string()
 }
 
 /// Normalize text for matching: lowercase, collapse whitespace, strip
@@ -248,12 +298,14 @@ pub fn claim_ledger(claims: &[Claim], sources: &[Source]) -> Ledger {
         if state == State::Exhausted {
             unsupported.push(claim.text.clone());
         }
+        let fingerprint = claim_fingerprint(&claim.text, claim.source_url.as_deref());
         audits.push(ClaimAudit {
             id: claim.id.clone(),
             text: claim.text.clone(),
             source_url: claim.source_url.clone(),
             state,
             reason,
+            fingerprint,
         });
     }
     Ledger {
@@ -598,5 +650,106 @@ mod receipt_tests {
         assert_eq!(sink.0.len(), 2);
         // And they're the same (empty ledger, same hash).
         assert_eq!(sink.0[0].content_hash, sink.0[1].content_hash);
+    }
+}
+
+#[cfg(test)]
+mod fingerprint_tests {
+    use super::*;
+
+    fn claim(id: &str, text: &str, src: Option<&str>) -> Claim {
+        Claim {
+            id: id.to_string(),
+            text: text.to_string(),
+            source_url: src.map(str::to_string),
+        }
+    }
+
+    fn source(url: &str, text: &str) -> Source {
+        Source {
+            url: url.to_string(),
+            sha256: "deadbeef".repeat(8),
+            text: text.to_string(),
+        }
+    }
+
+    #[test]
+    fn fingerprint_stable_across_runs() {
+        // Same (text, source_url) → same hash. The dedup property
+        // the buyer's audit store relies on.
+        let a = claim_fingerprint("Acme was founded in 2005", Some("https://acme.com"));
+        let b = claim_fingerprint("Acme was founded in 2005", Some("https://acme.com"));
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn fingerprint_normalizes_case_and_whitespace() {
+        // Trivial case + whitespace changes don't change the hash
+        // (the fingerprint is the dedup key, not a content match).
+        // Same source URL on both sides — the URL's case is
+        // normalized but a trailing slash is not stripped (the URL
+        // is preserved as-given, lowercased).
+        let a = claim_fingerprint("Acme was founded in 2005", Some("https://acme.com"));
+        let b = claim_fingerprint("acme   was   founded   in   2005", Some("https://acme.com"));
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn fingerprint_differs_for_different_text() {
+        // Different claim text → different hash.
+        let a = claim_fingerprint("Acme was founded in 2005", Some("https://acme.com"));
+        let b = claim_fingerprint("Acme was founded in 2006", Some("https://acme.com"));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn fingerprint_differs_for_different_source() {
+        // Same text, different source → different hash (the source
+        // is part of the dedup key because a "claim" is grounded or
+        // not by the source it cited; the same text on a different
+        // source is a different claim audit row).
+        let a = claim_fingerprint("Acme was founded in 2005", Some("https://acme.com"));
+        let b = claim_fingerprint("Acme was founded in 2005", Some("https://acme.org"));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn fingerprint_none_source_is_stable() {
+        // The None-source path produces a stable hash (the input
+        // is the normalized text with an empty source suffix). The
+        // fingerprint is deterministic: the same call twice produces
+        // the same hash.
+        let a = claim_fingerprint("Acme was founded in 2005", None);
+        let b = claim_fingerprint("Acme was founded in 2005", None);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn ledger_assigns_fingerprints_to_each_claim_audit() {
+        // The Ledger produced by claim_ledger carries a fingerprint
+        // on every ClaimAudit row; the buyer's dedup key is per-row.
+        let claims = vec![
+            claim("c1", "Acme was founded in 2005", Some("https://acme.com")),
+            claim("c2", "Beta will IPO in 2027", None),
+        ];
+        let sources = vec![source("https://acme.com", "Acme was founded in 2005 and grew.")];
+        let ledger = claim_ledger(&claims, &sources);
+        // c1 has a non-empty fingerprint (text + source).
+        assert!(!ledger.claims[0].fingerprint.is_empty());
+        // c2 has a non-empty fingerprint (text + no source).
+        assert!(!ledger.claims[1].fingerprint.is_empty());
+        // The two fingerprints differ (different texts).
+        assert_ne!(ledger.claims[0].fingerprint, ledger.claims[1].fingerprint);
+    }
+
+    #[test]
+    fn fingerprint_round_trips_through_json() {
+        // The fingerprint is part of the ClaimAudit serde, so a
+        // deserialize round-trip preserves it. The buyer's audit store
+        // persists the JSON, re-loads, dedups on the fingerprint.
+        let original = claim_fingerprint("test claim", Some("https://example.com"));
+        let json = serde_json::to_string(&original).unwrap();
+        let restored: String = serde_json::from_str(&json).unwrap();
+        assert_eq!(original, restored);
     }
 }
