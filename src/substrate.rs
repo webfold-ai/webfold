@@ -299,6 +299,20 @@ impl System {
                         _ => Err(format!("unimplemented binary prim: {op:?}")),
                     },
                     None => {
+                        // `+` with a string operand is concatenation (JS semantics), once both
+                        // operands are literal text or numbers.
+                        if let Term::App(op, a) = f.as_ref() {
+                            if matches!(op.as_ref(), Term::Prim(PrimOp::Add)) {
+                                let text = |t: &Term| match t {
+                                    Term::Str(s) => Some(s.clone()),
+                                    Term::Num(n) => Some(n.to_string()),
+                                    _ => None,
+                                };
+                                if let (Some(l), Some(r)) = (text(a), text(x)) {
+                                    return Ok(Some(Term::Str(format!("{l}{r}"))));
+                                }
+                            }
+                        }
                         // Args aren't all numbers yet — reduce the inner App first
                         if let Term::App(bf, bx) = f.as_ref() {
                             let inner = Term::App(bf.clone(), bx.clone());

@@ -1,0 +1,620 @@
+//! Default actions of a click: link navigation, checkbox/radio/option state, label activation,
+//! `<details>` toggling, file choosers and form submission.
+
+use super::*;
+use crate::dom::ChildRef;
+
+/// Resolve `href` against `base` the way a browser resolves a link: absolute URLs and
+/// non-hierarchical schemes pass through; `//host`, `/path`, `?query`, `#fragment` and relative
+/// paths (with `.` and `..` segments) are joined to the base.
+pub(in crate::cdp) fn resolve_url(base: &str, href: &str) -> String {
+    let href = href.trim();
+    if href.is_empty() {
+        return base.to_string();
+    }
+    if let Some(colon) = href.find(':') {
+        let scheme = &href[..colon];
+        if !scheme.is_empty()
+            && scheme
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        {
+            return href.to_string();
+        }
+    }
+    let Some((scheme, rest)) = base.split_once("://") else {
+        return href.to_string();
+    };
+    let (authority, path_q) = match rest.find(['/', '?', '#']) {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, ""),
+    };
+    let origin = format!("{scheme}://{authority}");
+    if let Some(r) = href.strip_prefix("//") {
+        return format!("{scheme}://{r}");
+    }
+    let base_no_frag = path_q.split('#').next().unwrap_or("");
+    let (base_path, base_query) = match base_no_frag.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (base_no_frag, None),
+    };
+    let base_path = if base_path.is_empty() { "/" } else { base_path };
+    if href.starts_with('#') {
+        let q = base_query.map(|q| format!("?{q}")).unwrap_or_default();
+        return format!("{origin}{base_path}{q}{href}");
+    }
+    if href.starts_with('?') {
+        return format!("{origin}{base_path}{href}");
+    }
+    let (rel_path, tail) = match href.find(['?', '#']) {
+        Some(i) => (&href[..i], &href[i..]),
+        None => (href, ""),
+    };
+    let mut segments: Vec<&str> = if rel_path.starts_with('/') {
+        Vec::new()
+    } else {
+        let dir = base_path.rsplit_once('/').map_or("", |(d, _)| d);
+        dir.split('/').filter(|s| !s.is_empty()).collect()
+    };
+    for seg in rel_path.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                segments.pop();
+            }
+            s => segments.push(s),
+        }
+    }
+    let mut path = format!("/{}", segments.join("/"));
+    if rel_path.ends_with('/') && !path.ends_with('/') {
+        path.push('/');
+    }
+    format!("{origin}{path}{tail}")
+}
+
+fn tag_of(doc: &Document, idx: usize) -> String {
+    doc.elements
+        .get(idx)
+        .map(|e| e.tag_name.to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+fn attr_of(doc: &Document, idx: usize, name: &str) -> Option<String> {
+    doc.elements.get(idx)?.attr(name).map(str::to_string)
+}
+
+pub(super) fn ancestors_or_self(doc: &Document, idx: usize) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut cur = Some(idx);
+    while let Some(i) = cur {
+        out.push(i);
+        cur = doc.elements.get(i).and_then(|e| e.node.parent);
+    }
+    out
+}
+
+fn is_disabled(doc: &Document, idx: usize) -> bool {
+    ancestors_or_self(doc, idx).into_iter().any(|i| {
+        doc.elements.get(i).is_some_and(|e| {
+            e.attr("disabled").is_some()
+                && matches!(
+                    e.tag_name.to_ascii_lowercase().as_str(),
+                    "input" | "button" | "select" | "textarea" | "fieldset" | "option"
+                )
+        })
+    })
+}
+
+fn input_type(doc: &Document, idx: usize) -> String {
+    attr_of(doc, idx, "type")
+        .unwrap_or_else(|| "text".to_string())
+        .to_ascii_lowercase()
+}
+
+/// Descendants of `root` (document order) with a tag in `tags`.
+fn descendants_with_tag(doc: &Document, root: usize, tags: &[&str]) -> Vec<usize> {
+    let mut out = Vec::new();
+    doc.walk_children(root, &mut |i, e| {
+        if tags.contains(&e.tag_name.to_ascii_lowercase().as_str()) {
+            out.push(i);
+        }
+    });
+    out
+}
+
+/// The form owning control `idx`: the `form` attribute's id, else the nearest `<form>` ancestor.
+fn owner_form(doc: &Document, idx: usize) -> Option<usize> {
+    if let Some(fid) = attr_of(doc, idx, "form") {
+        return doc
+            .get_element_by_id(&fid)
+            .filter(|&f| tag_of(doc, f) == "form");
+    }
+    ancestors_or_self(doc, idx)
+        .into_iter()
+        .skip(1)
+        .find(|&i| tag_of(doc, i) == "form")
+}
+
+fn form_controls(doc: &Document, form: usize) -> Vec<usize> {
+    let all = descendants_with_tag(
+        doc,
+        doc.document_element.unwrap_or(form),
+        &["input", "select", "textarea", "button"],
+    );
+    all.into_iter()
+        .filter(|&c| owner_form(doc, c) == Some(form))
+        .collect()
+}
+
+fn urlencode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => {
+                out.push(b as char)
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// The successful controls of `form` as `name=value` pairs, `submitter` included when it is a
+/// named submit button.
+fn form_pairs(doc: &Document, form: usize, submitter: Option<usize>) -> Vec<(String, String)> {
+    let mut pairs = Vec::new();
+    for c in form_controls(doc, form) {
+        if is_disabled(doc, c) {
+            continue;
+        }
+        let Some(name) = attr_of(doc, c, "name").filter(|n| !n.is_empty()) else {
+            continue;
+        };
+        let value = attr_of(doc, c, "value");
+        match tag_of(doc, c).as_str() {
+            "input" => match input_type(doc, c).as_str() {
+                "checkbox" | "radio" => {
+                    if attr_of(doc, c, "checked").is_some() {
+                        pairs.push((name, value.unwrap_or_else(|| "on".to_string())));
+                    }
+                }
+                "submit" | "image" | "button" | "reset" | "file" => {
+                    if submitter == Some(c) && input_type(doc, c) != "file" {
+                        pairs.push((name, value.unwrap_or_default()));
+                    }
+                }
+                _ => pairs.push((name, value.unwrap_or_default())),
+            },
+            "textarea" => pairs.push((name, value.unwrap_or_else(|| doc.inner_text(c)))),
+            "select" => {
+                let opts = crate::engine::select_options(doc, c);
+                let multiple = attr_of(doc, c, "multiple").is_some();
+                let chosen: Vec<usize> = opts
+                    .iter()
+                    .copied()
+                    .filter(|&o| attr_of(doc, o, "selected").is_some())
+                    .collect();
+                let chosen = if chosen.is_empty() && !multiple {
+                    opts.iter().copied().take(1).collect()
+                } else {
+                    chosen
+                };
+                for o in chosen {
+                    pairs.push((
+                        name.clone(),
+                        attr_of(doc, o, "value").unwrap_or_else(|| doc.inner_text(o)),
+                    ));
+                }
+            }
+            "button" => {
+                if submitter == Some(c) {
+                    pairs.push((name, value.unwrap_or_default()));
+                }
+            }
+            _ => {}
+        }
+    }
+    pairs
+}
+
+fn encode_pairs(pairs: &[(String, String)]) -> String {
+    pairs
+        .iter()
+        .map(|(k, v)| format!("{}={}", urlencode(k), urlencode(v)))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+/// Fire `input` and `change` (both bubbling) on a control whose state just changed.
+async fn announce_change(session: &Session, id: u64, idx: usize) -> Result<(), (i64, String)> {
+    fire(session, id, idx, "input", true, Vec::new()).await?;
+    fire(session, id, idx, "change", true, Vec::new()).await
+}
+
+/// Navigate (and keep the click in history even when the fetch fails, as a browser commits
+/// the navigation before the response arrives).
+async fn navigate_from_page(
+    session: &mut Session,
+    id: u64,
+    url: &str,
+    post: Option<&str>,
+) -> Result<(), (i64, String)> {
+    if url.starts_with("javascript:") {
+        return Ok(());
+    }
+    if post.is_none() && url.contains('#') {
+        let same = {
+            let cur = session_url(session, id).await;
+            cur.split('#').next() == url.split('#').next()
+                && !cur.is_empty()
+                && cur != "about:blank"
+        };
+        if same {
+            page_navigate(session, json!({"url": url})).await?;
+            return Ok(());
+        }
+    }
+    let r = run_navigation(session, url, post).await?;
+    if !r["errorText"].is_null() {
+        session.engine.lock().await.push_history_entry(id, url);
+    }
+    Ok(())
+}
+
+/// Submit `form`: fire `submit`, then navigate to its action (GET query or POST body).
+pub(super) async fn submit_form(
+    session: &mut Session,
+    id: u64,
+    form: usize,
+    submitter: Option<usize>,
+) -> Result<(), (i64, String)> {
+    fire(session, id, form, "submit", true, Vec::new()).await?;
+    let (action, method, pairs, base) = {
+        let base = session_url(session, id).await;
+        let (action, method, pairs) = read_doc(session, id, |doc| {
+            let action = submitter
+                .and_then(|s| attr_of(doc, s, "formaction"))
+                .or_else(|| attr_of(doc, form, "action"))
+                .unwrap_or_default();
+            let method = submitter
+                .and_then(|s| attr_of(doc, s, "formmethod"))
+                .or_else(|| attr_of(doc, form, "method"))
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            (action, method, form_pairs(doc, form, submitter))
+        })
+        .await?;
+        (action, method, pairs, base)
+    };
+    let target = resolve_url(&base, &action);
+    let body = encode_pairs(&pairs);
+    if method == "post" {
+        navigate_from_page(session, id, &target, Some(&body)).await
+    } else {
+        let no_frag = target.split('#').next().unwrap_or("");
+        let no_query = no_frag.split('?').next().unwrap_or("");
+        let url = if body.is_empty() {
+            no_query.to_string()
+        } else {
+            format!("{no_query}?{body}")
+        };
+        navigate_from_page(session, id, &url, None).await
+    }
+}
+
+/// Is `idx` a submit control (button default type is submit)?
+fn is_submit_control(doc: &Document, idx: usize) -> bool {
+    match tag_of(doc, idx).as_str() {
+        "button" => attr_of(doc, idx, "type").map_or(true, |t| t.eq_ignore_ascii_case("submit")),
+        "input" => matches!(input_type(doc, idx).as_str(), "submit" | "image"),
+        _ => false,
+    }
+}
+
+/// Implicit submission (Enter in a text field): click the form's first submit button, or
+/// submit the form directly when it has only one text field.
+pub(super) async fn implicit_submit(
+    session: &mut Session,
+    id: u64,
+    field: usize,
+) -> Result<(), (i64, String)> {
+    let plan = read_doc(session, id, |doc| {
+        let form = owner_form(doc, field)?;
+        let controls = form_controls(doc, form);
+        let submit = controls
+            .iter()
+            .copied()
+            .find(|&c| is_submit_control(doc, c));
+        let text_fields = controls
+            .iter()
+            .filter(|&&c| {
+                tag_of(doc, c) == "input"
+                    && matches!(
+                        input_type(doc, c).as_str(),
+                        "text" | "search" | "email" | "url" | "tel" | "password" | "number"
+                    )
+            })
+            .count();
+        Some((form, submit, text_fields))
+    })
+    .await?;
+    let Some((form, submit, text_fields)) = plan else {
+        return Ok(());
+    };
+    match submit {
+        Some(s) => {
+            let disabled = read_doc(session, id, |d| is_disabled(d, s)).await?;
+            if !disabled {
+                fire(session, id, s, "click", true, Vec::new()).await?;
+                submit_form(session, id, form, Some(s)).await?;
+            }
+        }
+        None if text_fields <= 1 => submit_form(session, id, form, None).await?,
+        None => {}
+    }
+    Ok(())
+}
+
+/// Activate `target` as a click would (without dispatching the click event itself).
+pub(super) async fn click_default_action(
+    session: &mut Session,
+    id: u64,
+    target: usize,
+) -> Result<(), (i64, String)> {
+    #[derive(Debug)]
+    enum Plan {
+        Navigate(String),
+        Checkbox(usize),
+        Radio(usize),
+        Option(usize, usize),
+        Details(usize),
+        File(usize),
+        Submit(usize, usize),
+        LabelFor(usize),
+        Nothing,
+    }
+    let plan = read_doc(session, id, |doc| {
+        for i in ancestors_or_self(doc, target) {
+            let tag = tag_of(doc, i);
+            match tag.as_str() {
+                "a" | "area" => {
+                    if let Some(h) = attr_of(doc, i, "href") {
+                        return Plan::Navigate(h);
+                    }
+                }
+                "input" => {
+                    if is_disabled(doc, i) {
+                        return Plan::Nothing;
+                    }
+                    return match input_type(doc, i).as_str() {
+                        "checkbox" => Plan::Checkbox(i),
+                        "radio" => Plan::Radio(i),
+                        "file" => Plan::File(i),
+                        "submit" | "image" => {
+                            owner_form(doc, i).map_or(Plan::Nothing, |f| Plan::Submit(f, i))
+                        }
+                        _ => Plan::Nothing,
+                    };
+                }
+                "button" => {
+                    if is_disabled(doc, i) {
+                        return Plan::Nothing;
+                    }
+                    return if is_submit_control(doc, i) {
+                        owner_form(doc, i).map_or(Plan::Nothing, |f| Plan::Submit(f, i))
+                    } else {
+                        Plan::Nothing
+                    };
+                }
+                "option" => {
+                    let select = ancestors_or_self(doc, i)
+                        .into_iter()
+                        .find(|&s| tag_of(doc, s) == "select");
+                    if let Some(s) = select {
+                        if !is_disabled(doc, s) && !is_disabled(doc, i) {
+                            return Plan::Option(s, i);
+                        }
+                    }
+                    return Plan::Nothing;
+                }
+                "summary" => {
+                    if let Some(d) = doc
+                        .elements
+                        .get(i)
+                        .and_then(|e| e.node.parent)
+                        .filter(|&p| tag_of(doc, p) == "details")
+                    {
+                        return Plan::Details(d);
+                    }
+                }
+                "label" => {
+                    // the control a label activates, unless the click already landed on one
+                    let control = attr_of(doc, i, "for")
+                        .and_then(|f| doc.get_element_by_id(&f))
+                        .or_else(|| {
+                            descendants_with_tag(doc, i, &["input", "select", "textarea", "button"])
+                                .into_iter()
+                                .next()
+                        });
+                    if let Some(c) = control {
+                        if c != target {
+                            return Plan::LabelFor(c);
+                        }
+                    }
+                    return Plan::Nothing;
+                }
+                _ => {}
+            }
+        }
+        Plan::Nothing
+    })
+    .await?;
+    match plan {
+        Plan::Navigate(href) => {
+            let base = session_url(session, id).await;
+            let url = resolve_url(&base, &href);
+            navigate_from_page(session, id, &url, None).await?;
+        }
+        Plan::Checkbox(i) => {
+            write_doc(session, id, |doc| {
+                if let Some(e) = doc.elements.get_mut(i) {
+                    if e.attr("checked").is_some() {
+                        e.attributes.remove(&"checked".to_string());
+                    } else {
+                        e.set_attr("checked", "");
+                    }
+                }
+            })
+            .await?;
+            announce_change(session, id, i).await?;
+        }
+        Plan::Radio(i) => {
+            let was = read_doc(session, id, |d| attr_of(d, i, "checked").is_some()).await?;
+            if !was {
+                write_doc(session, id, |doc| {
+                    let name = attr_of(doc, i, "name").filter(|n| !n.is_empty());
+                    let form = owner_form(doc, i);
+                    if let Some(name) = name {
+                        let root = doc.document_element.unwrap_or(0);
+                        for r in descendants_with_tag(doc, root, &["input"]) {
+                            if r != i
+                                && input_type(doc, r) == "radio"
+                                && attr_of(doc, r, "name").as_deref() == Some(name.as_str())
+                                && owner_form(doc, r) == form
+                            {
+                                if let Some(e) = doc.elements.get_mut(r) {
+                                    e.attributes.remove(&"checked".to_string());
+                                }
+                            }
+                        }
+                    }
+                    if let Some(e) = doc.elements.get_mut(i) {
+                        e.set_attr("checked", "");
+                    }
+                })
+                .await?;
+                announce_change(session, id, i).await?;
+            }
+        }
+        Plan::Option(select, option) => {
+            if select_option(session, id, select, option).await? {
+                announce_change(session, id, select).await?;
+            }
+        }
+        Plan::Details(d) => {
+            write_doc(session, id, |doc| {
+                if let Some(e) = doc.elements.get_mut(d) {
+                    if e.attr("open").is_some() {
+                        e.attributes.remove(&"open".to_string());
+                    } else {
+                        e.set_attr("open", "");
+                    }
+                }
+            })
+            .await?;
+        }
+        Plan::File(i) => {
+            if session.page_state(id).intercept_file_chooser {
+                let multiple =
+                    read_doc(session, id, |d| attr_of(d, i, "multiple").is_some()).await?;
+                let node = session.nodes.id_for(id, NodeRef::Element(i));
+                session.emit_event(
+                    "Page.fileChooserOpened",
+                    json!({"frameId": id.to_string(), "mode": if multiple { "selectMultiple" } else { "selectSingle" }, "backendNodeId": node}),
+                );
+            }
+        }
+        Plan::Submit(form, submitter) => submit_form(session, id, form, Some(submitter)).await?,
+        Plan::LabelFor(c) => {
+            fire(session, id, c, "click", true, Vec::new()).await?;
+            Box::pin(click_default_action(session, id, c)).await?;
+        }
+        Plan::Nothing => {}
+    }
+    Ok(())
+}
+
+/// Select `option` in `select` (deselecting others unless `multiple`). Returns whether the
+/// selection changed.
+pub(in crate::cdp) async fn select_option(
+    session: &Session,
+    id: u64,
+    select: usize,
+    option: usize,
+) -> Result<bool, (i64, String)> {
+    write_doc(session, id, |doc| {
+        let multiple = attr_of(doc, select, "multiple").is_some();
+        let opts = crate::engine::select_options(doc, select);
+        let before: Vec<bool> = opts
+            .iter()
+            .map(|&o| attr_of(doc, o, "selected").is_some())
+            .collect();
+        let first_default = before.iter().all(|b| !b);
+        for &o in &opts {
+            if let Some(e) = doc.elements.get_mut(o) {
+                if o == option {
+                    if multiple && e.attr("selected").is_some() {
+                        e.attributes.remove(&"selected".to_string());
+                    } else {
+                        e.set_attr("selected", "");
+                    }
+                } else if !multiple {
+                    e.attributes.remove(&"selected".to_string());
+                }
+            }
+        }
+        let after: Vec<bool> = opts
+            .iter()
+            .map(|&o| attr_of(doc, o, "selected").is_some())
+            .collect();
+        // choosing the option that was already the implicit default is not a change
+        !(after == before || (first_default && opts.first() == Some(&option) && !multiple))
+    })
+    .await
+}
+
+/// Children of `idx` as element indices (used by keyboard navigation of lists).
+pub(super) fn child_elements(doc: &Document, idx: usize) -> Vec<usize> {
+    doc.elements.get(idx).map_or_else(Vec::new, |e| {
+        e.node
+            .children
+            .iter()
+            .filter_map(|c| match c {
+                ChildRef::Element(i) => Some(*i),
+                ChildRef::Text(_) => None,
+            })
+            .collect()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_url;
+
+    #[test]
+    fn resolves_links_like_a_browser() {
+        let base = "https://a.test/dir/page.html?x=1#top";
+        for (href, want) in [
+            ("https://b.test/z", "https://b.test/z"),
+            ("//c.test/q", "https://c.test/q"),
+            ("/root", "https://a.test/root"),
+            ("other.html", "https://a.test/dir/other.html"),
+            ("../up.html", "https://a.test/up.html"),
+            ("./same.html?y=2#f", "https://a.test/dir/same.html?y=2#f"),
+            ("?q=1", "https://a.test/dir/page.html?q=1"),
+            ("#frag", "https://a.test/dir/page.html?x=1#frag"),
+            ("", base),
+            ("mailto:me@x.test", "mailto:me@x.test"),
+            ("about:blank", "about:blank"),
+            ("sub/", "https://a.test/dir/sub/"),
+        ] {
+            assert_eq!(resolve_url(base, href), want, "href {href:?}");
+        }
+        assert_eq!(resolve_url("https://a.test", "x"), "https://a.test/x");
+    }
+}

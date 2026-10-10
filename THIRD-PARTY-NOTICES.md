@@ -1,0 +1,17 @@
+# Third-party notices
+
+## Liberation Fonts (bundled, subset)
+
+`assets/fonts/webfold-*.ttf` are subsets of Liberation Fonts 2.1.5.
+
+- Copyright (c) 2010 Google Corporation with Reserved Font Names Arimo, Tinos and Cousine.
+- Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation.
+- License: SIL Open Font License, Version 1.1. Full text: `assets/fonts/OFL.txt`; how the
+  subsets were made: `assets/fonts/README.md`.
+
+The fonts are embedded in the binary behind the `bundled-fonts` cargo feature (default on);
+build with `--no-default-features` (or without that feature) to exclude them. The Font Software
+is not sold by itself; the OFL conditions (license text accompanies the fonts, no use of the
+Reserved Font Names by the Modified Version, derivative remains under the OFL) are met by the
+files and notices above.
+

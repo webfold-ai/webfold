@@ -1,0 +1,432 @@
+//! Page lifecycle events, scripts that run before every document, dialogs, bindings and the
+//! console/exception stream that page code produces.
+
+use super::*;
+use std::sync::OnceLock;
+use std::time::Instant;
+
+/// Seconds on a process-local monotonic clock (CDP `MonotonicTime`).
+pub(super) fn monotonic_seconds() -> f64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f64()
+}
+
+/// Wall-clock milliseconds since the epoch (CDP `Runtime.Timestamp`).
+pub(super) fn epoch_millis() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64() * 1000.0)
+        .unwrap_or(0.0)
+}
+
+impl Session {
+    /// Start a new document load for page `id` and return its loader id.
+    pub(super) fn begin_navigation(&mut self, id: u64) -> String {
+        let st = self.page_state(id);
+        st.loader_seq += 1;
+        st.loader_id = format!("wfl-{id}-{}", st.loader_seq);
+        st.loader_id.clone()
+    }
+
+    pub(super) fn loader_id(&mut self, id: u64) -> String {
+        let st = self.page_state(id);
+        if st.loader_id.is_empty() {
+            st.loader_seq += 1;
+            st.loader_id = format!("wfl-{id}-{}", st.loader_seq);
+        }
+        st.loader_id.clone()
+    }
+
+    /// `Page.lifecycleEvent`, only once the client enabled lifecycle events.
+    pub(super) fn emit_lifecycle(&mut self, id: u64, frame_id: &str, loader_id: &str, name: &str) {
+        if !self.page_state(id).lifecycle_enabled {
+            return;
+        }
+        self.emit_event(
+            "Page.lifecycleEvent",
+            json!({
+                "frameId": frame_id,
+                "loaderId": loader_id,
+                "name": name,
+                "timestamp": monotonic_seconds(),
+            }),
+        );
+    }
+
+    /// Announce a fresh default execution context for `frame_id` (and the isolated worlds the
+    /// client created earlier) after `executionContextsCleared`.
+    pub(super) fn announce_contexts(&mut self, id: u64, frame_id: &str, origin: &str) {
+        self.page_state(id).contexts.clear();
+        let ctx_id = self.next_node_id();
+        let unique = format!("wf-ctx-{frame_id}-{ctx_id}");
+        let st = self.page_state(id);
+        st.contexts.push((ctx_id, unique));
+        st.main_context = Some(ctx_id);
+        emit_execution_context(self, frame_id, ctx_id, origin);
+        let worlds = self.isolated_worlds.clone();
+        for wn in worlds {
+            let wctx = self.next_node_id();
+            self.page_state(id)
+                .contexts
+                .push((wctx, format!("wf-ctx-{frame_id}-{wctx}")));
+            emit_isolated_context(self, frame_id, &wn, wctx);
+        }
+    }
+
+    /// Close any dialog still open (a navigation dismisses it, as Chrome does).
+    pub(super) fn dismiss_open_dialog(&mut self, id: u64) {
+        if self.page_state(id).open_dialog.take().is_some() {
+            self.emit_event(
+                "Page.javascriptDialogClosed",
+                json!({"result": false, "userInput": ""}),
+            );
+        }
+    }
+}
+
+/// How a document came to exist, which decides the events around its load.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LoadKind {
+    /// A new document committed (navigate, reload, history entry).
+    NewDocument,
+    /// Same frame, same loader: `Page.setDocumentContent`.
+    ContentReplaced,
+}
+
+/// Emit the commit and load events of a finished document load, in Chrome's order:
+/// `executionContextsCleared`, `frameNavigated`, the new contexts, `DOMContentLoaded`, `load`,
+/// the network-idle events (no subresource is fetched, so the page is idle on load), and
+/// `frameStoppedLoading`.
+pub(super) fn emit_load_events(
+    session: &mut Session,
+    id: u64,
+    url: &str,
+    loader_id: &str,
+    kind: LoadKind,
+) {
+    let frame_id = id.to_string();
+    // The document was replaced: node ids, search results and scroll position are stale.
+    session.nodes.forget_page(id);
+    session.page_state(id).forced_pseudo.clear();
+    if kind == LoadKind::NewDocument {
+        let st = session.page_state(id);
+        st.scroll_x = 0;
+        st.scroll_y = 0;
+        st.input_files.clear();
+        // Chrome clears the old JS worlds on a main-frame navigation, so Playwright drops
+        // the stale context BEFORE the fresh one is announced.
+        session.emit_event("Runtime.executionContextsCleared", json!({}));
+        session.emit_event(
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": frame_id,
+                    "loaderId": loader_id,
+                    "url": url,
+                    "domainAndRegistry": "",
+                    "securityOrigin": origin_for_url(url),
+                    "mimeType": "text/html",
+                    "secureContextType": "InsecureScheme",
+                    "crossOriginIsolatedContextType": "NotIsolated",
+                    "gatedAPIFeatures": []
+                }
+            }),
+        );
+        session.announce_contexts(id, &frame_id, url);
+    }
+    session.emit_event(
+        "Page.domContentEventFired",
+        json!({"timestamp": monotonic_seconds()}),
+    );
+    session.emit_lifecycle(id, &frame_id, loader_id, "DOMContentLoaded");
+    session.emit_event(
+        "Page.loadEventFired",
+        json!({"timestamp": monotonic_seconds()}),
+    );
+    session.emit_lifecycle(id, &frame_id, loader_id, "load");
+    session.emit_lifecycle(id, &frame_id, loader_id, "networkAlmostIdle");
+    session.emit_lifecycle(id, &frame_id, loader_id, "networkIdle");
+    session.emit_event("Page.frameStoppedLoading", json!({"frameId": frame_id}));
+}
+
+/// The `Page.navigate` error text Chrome would report for a failed fetch.
+pub(super) fn net_error_text(error: &str) -> &'static str {
+    let e = error.to_ascii_lowercase();
+    if e.contains("connection refused") {
+        "net::ERR_CONNECTION_REFUSED"
+    } else if e.starts_with("refused") {
+        "net::ERR_BLOCKED_BY_CLIENT"
+    } else if e.contains("timeout") || e.contains("timed out") {
+        "net::ERR_TIMED_OUT"
+    } else if e.contains("dns") || e.contains("resolve") || e.contains("no such host") {
+        "net::ERR_NAME_NOT_RESOLVED"
+    } else if e.contains("tls") || e.contains("certificate") {
+        "net::ERR_CERT_AUTHORITY_INVALID"
+    } else {
+        "net::ERR_FAILED"
+    }
+}
+
+/// Push the page's registered init scripts into the engine (document order).
+pub(super) async fn sync_init_scripts(session: &mut Session, id: u64) -> Result<(), (i64, String)> {
+    let scripts: Vec<String> = session
+        .page_state(id)
+        .init_scripts
+        .iter()
+        .map(|(_, src)| src.clone())
+        .collect();
+    let mut engine = session.engine.lock().await;
+    engine
+        .set_init_scripts(id, scripts)
+        .map_err(|e| (-32000, e))
+}
+
+pub(super) async fn page_add_script(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    let source = params["source"]
+        .as_str()
+        .ok_or((-32602, "missing source".to_string()))?
+        .to_string();
+    let id = target_id(session)?;
+    let st = session.page_state(id);
+    st.next_script_id += 1;
+    let identifier = st.next_script_id.to_string();
+    st.init_scripts.push((identifier.clone(), source.clone()));
+    sync_init_scripts(session, id).await?;
+    // `runImmediately` also runs it in the current document.
+    if params["runImmediately"].as_bool().unwrap_or(false) {
+        let mut engine = session.engine.lock().await;
+        if let Err(e) = engine.evaluate_async(id, &source).await {
+            return Err((-32000, e));
+        }
+    }
+    Ok(json!({ "identifier": identifier }))
+}
+
+pub(super) async fn page_remove_script(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    let identifier = params["identifier"]
+        .as_str()
+        .ok_or((-32602, "missing identifier".to_string()))?
+        .to_string();
+    let id = target_id(session)?;
+    let st = session.page_state(id);
+    let before = st.init_scripts.len();
+    st.init_scripts.retain(|(i, _)| *i != identifier);
+    if st.init_scripts.len() == before {
+        return Err((-32602, format!("no script with identifier {identifier}")));
+    }
+    sync_init_scripts(session, id).await?;
+    Ok(empty())
+}
+
+pub(super) fn page_set_lifecycle_events_enabled(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    let id = target_id(session)?;
+    session.page_state(id).lifecycle_enabled = params["enabled"].as_bool().unwrap_or(false);
+    Ok(empty())
+}
+
+pub(super) fn page_set_intercept_file_chooser(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    let id = target_id(session)?;
+    session.page_state(id).intercept_file_chooser = params["enabled"].as_bool().unwrap_or(false);
+    Ok(empty())
+}
+
+/// `Page.setDocumentContent`: replace the frame's document, run init and document scripts, and
+/// fire the load events for the (unchanged) loader.
+pub(super) async fn page_set_document_content(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    let html = params["html"]
+        .as_str()
+        .ok_or((-32602, "missing html".to_string()))?;
+    let id = target_id(session)?;
+    {
+        let mut engine = session.engine.lock().await;
+        engine
+            .set_document_content(id, html)
+            .await
+            .map_err(|e| (-32000, e))?;
+    }
+    let url = session_url(session, id).await;
+    let loader = session.loader_id(id);
+    session.emit_event(
+        "Page.frameStartedLoading",
+        json!({"frameId": id.to_string()}),
+    );
+    emit_load_events(session, id, &url, &loader, LoadKind::ContentReplaced);
+    flush_page_events(session, id).await;
+    Ok(empty())
+}
+
+pub(super) async fn session_url(session: &Session, id: u64) -> String {
+    let engine = session.engine.lock().await;
+    engine.page_url(id).unwrap_or("").to_string()
+}
+
+pub(super) fn page_bring_to_front(session: &mut Session) -> Result<Value, (i64, String)> {
+    let id = target_id(session)?;
+    session.active_target = Some(id.to_string());
+    Ok(empty())
+}
+
+/// `Page.handleJavaScriptDialog`. The runtime is synchronous, so the page code that raised the
+/// dialog has already continued with the dismissed default; this acknowledges the open dialog
+/// and reports it closed, which is what a client's dialog handler waits for.
+pub(super) fn page_handle_dialog(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    let id = target_id(session)?;
+    let accept = params["accept"]
+        .as_bool()
+        .ok_or((-32602, "missing accept".to_string()))?;
+    let dialog = session
+        .page_state(id)
+        .open_dialog
+        .take()
+        .ok_or((-32000, "No dialog is showing".to_string()))?;
+    let user_input = if accept && dialog.kind == "prompt" {
+        params["promptText"]
+            .as_str()
+            .map(ToString::to_string)
+            .unwrap_or(dialog.default_prompt)
+    } else {
+        String::new()
+    };
+    session.emit_event(
+        "Page.javascriptDialogClosed",
+        json!({"result": accept, "userInput": user_input}),
+    );
+    Ok(empty())
+}
+
+/// Announce what page code did since the last flush: console lines, uncaught exceptions,
+/// binding calls and dialogs. Call after anything that may have run page script.
+pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
+    push_env(session, id).await;
+    let (console, errors, bindings, dialogs, url) = {
+        let seen = session.page_state(id).console_seen;
+        let mut engine = session.engine.lock().await;
+        let console = engine.console_since(id, seen);
+        (
+            console,
+            engine.take_script_errors(id),
+            engine.take_binding_calls(id),
+            engine.take_dialog_requests(id),
+            engine.page_url(id).unwrap_or("").to_string(),
+        )
+    };
+    announce_info_change(session, id).await;
+    let ctx = session.page_state(id).main_context.unwrap_or(0);
+    session.page_state(id).console_seen += console.len();
+    for line in console {
+        session.emit_event(
+            "Runtime.consoleAPICalled",
+            json!({
+                "type": "log",
+                "args": [{"type": "string", "value": line}],
+                "executionContextId": ctx,
+                "timestamp": epoch_millis(),
+                "stackTrace": {"callFrames": []}
+            }),
+        );
+    }
+    for error in errors {
+        let seq = {
+            let st = session.page_state(id);
+            st.exception_seq += 1;
+            st.exception_seq
+        };
+        session.emit_event(
+            "Runtime.exceptionThrown",
+            json!({
+                "timestamp": epoch_millis(),
+                "exceptionDetails": exception_details(seq, &error, ctx, &url),
+            }),
+        );
+    }
+    for (name, payload) in bindings {
+        session.emit_event(
+            "Runtime.bindingCalled",
+            json!({"name": name, "payload": payload, "executionContextId": ctx}),
+        );
+    }
+    for d in dialogs {
+        session.page_state(id).open_dialog = Some(d.clone());
+        session.emit_event(
+            "Page.javascriptDialogOpening",
+            json!({
+                "url": url,
+                "message": d.message,
+                "type": d.kind,
+                "hasBrowserHandler": false,
+                "defaultPrompt": d.default_prompt,
+            }),
+        );
+    }
+}
+
+/// CDP `ExceptionDetails` for an uncaught error message.
+pub(super) fn exception_details(id: u64, message: &str, ctx: u64, url: &str) -> Value {
+    json!({
+        "exceptionId": id,
+        "text": "Uncaught",
+        "lineNumber": 0,
+        "columnNumber": 0,
+        "url": url,
+        "executionContextId": ctx,
+        "exception": {
+            "type": "object",
+            "subtype": "error",
+            "className": "Error",
+            "description": message,
+        }
+    })
+}
+
+pub(super) async fn runtime_add_binding(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    let name = params["name"]
+        .as_str()
+        .filter(|n| !n.is_empty())
+        .ok_or((-32602, "missing name".to_string()))?
+        .to_string();
+    let id = target_id(session)?;
+    {
+        let mut engine = session.engine.lock().await;
+        engine.add_binding(id, &name).map_err(|e| (-32000, e))?;
+    }
+    let st = session.page_state(id);
+    if !st.bindings.contains(&name) {
+        st.bindings.push(name);
+    }
+    Ok(empty())
+}
+
+pub(super) async fn runtime_remove_binding(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    let name = params["name"]
+        .as_str()
+        .ok_or((-32602, "missing name".to_string()))?
+        .to_string();
+    let id = target_id(session)?;
+    session.engine.lock().await.remove_binding(id, &name);
+    session.page_state(id).bindings.retain(|b| *b != name);
+    Ok(empty())
+}

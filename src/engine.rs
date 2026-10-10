@@ -15,13 +15,16 @@ use crate::acquisition::coordinator::{
 };
 use crate::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
-use crate::headless::{build_dom_tree, fetch_with_stealth_meta_async};
+use crate::headless::build_dom_tree;
 use crate::lift::{lift_expression, lift_statement, parse_js, JsExpr, JsStmt};
 use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
 use crate::syscall::{register_defaults, SyscallTable};
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::{sync::mpsc, time};
+
+mod cdp_hooks;
+pub use cdp_hooks::{can_receive_focus, select_options, select_value, DialogRequest, PageEnv};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. ENGINE — the top-level browser engine
@@ -90,6 +93,7 @@ impl Engine {
             last_headers: Vec::new(),
             defined_properties: std::collections::HashMap::new(),
             last_execution: None,
+            hooks: cdp_hooks::PageHooks::default(),
         };
         self.pages.insert(id, page);
         id
@@ -110,16 +114,41 @@ impl Engine {
 
     /// Async navigation over the Tokio substrate.
     pub async fn goto_async(&mut self, page_id: u64, url: &str) -> Result<String, String> {
-        let stealth = self
-            .pages
-            .get(&page_id)
-            .ok_or("page not found")?
-            .stealth
-            .clone();
-        let ua = if stealth.is_enabled() {
-            stealth.user_agent()
-        } else {
-            concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string()
+        self.goto_request(page_id, url, None).await
+    }
+
+    /// Navigate with an `application/x-www-form-urlencoded` POST body (form submission).
+    pub async fn goto_post_async(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        body: &str,
+    ) -> Result<String, String> {
+        self.goto_request(page_id, url, Some(body)).await
+    }
+
+    async fn goto_request(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        post_body: Option<&str>,
+    ) -> Result<String, String> {
+        let (stealth, ua, extra, cookie) = {
+            let page = self.pages.get(&page_id).ok_or("page not found")?;
+            let stealth = page.stealth.clone();
+            let ua = page.hooks.request_ua().map(str::to_string).unwrap_or_else(|| {
+                if stealth.is_enabled() {
+                    stealth.user_agent()
+                } else {
+                    concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string()
+                }
+            });
+            (
+                stealth,
+                ua,
+                page.hooks.request_headers().to_vec(),
+                page.hooks.request_cookie().map(str::to_string),
+            )
         };
 
         // Fetch HTML via the shared Tokio HTTP substrate. `_meta` (any status is `Ok`) rather
@@ -127,8 +156,43 @@ impl Engine {
         // response — the page loads with that content and a script can still run — and a
         // FlareSolverr-style caller specifically needs to execute a challenge page's script,
         // which by definition only ever arrives on a non-2xx status.
-        let (html, status, headers) =
-            fetch_with_stealth_meta_async(url, &ua, None, &stealth, None, None).await?;
+        let (html, status, headers) = crate::headless::fetch_with_options(
+            url,
+            &ua,
+            None,
+            &stealth,
+            cookie.as_deref(),
+            post_body,
+            &extra,
+        )
+        .await?;
+        self.install_document(page_id, url, html, status, headers)
+            .await
+    }
+
+    /// Install an already-obtained response as the page's document: build the DOM, run init
+    /// scripts and the document's scripts, and return the extracted Markdown. Used by
+    /// navigation after the fetch and by request interception (`Fetch.fulfillRequest`).
+    pub async fn commit_document(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        html: &str,
+        status: u16,
+        headers: Vec<(String, String)>,
+    ) -> Result<String, String> {
+        self.install_document(page_id, url, html.to_string(), status, headers)
+            .await
+    }
+
+    async fn install_document(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        html: String,
+        status: u16,
+        headers: Vec<(String, String)>,
+    ) -> Result<String, String> {
         let scripts = {
             let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
             page.url = url.to_string();
@@ -143,6 +207,8 @@ impl Engine {
             page.timer_rotors.clear();
             while page.event_rx.try_recv().is_ok() {}
             while page.timer_rx.try_recv().is_ok() {}
+            page.hooks.reset_document();
+            page.hooks.set_response_body(&html);
 
             // Build DOM tree.
             let doc = build_dom_tree(&html, url);
@@ -168,8 +234,20 @@ impl Engine {
         // Cloudflare-style challenge script hits — its whole effect IS a DOM/cookie write.
         // Real browser semantics: if one script fails to parse or execute, log the error
         // and continue executing subsequent scripts on the page rather than aborting.
+        let scripts = if self
+            .pages
+            .get(&page_id)
+            .is_some_and(|p| p.hooks.scripts_disabled())
+        {
+            Vec::new()
+        } else {
+            self.run_init_scripts(page_id)?;
+            scripts
+        };
         for script in &scripts {
-            let _ = self.evaluate_once(page_id, script);
+            if let Err(e) = self.evaluate_once(page_id, script) {
+                self.note_script_error(page_id, e);
+            }
         }
 
         // Serialize mutated DOM only if scripts ran; else reuse original HTML to bypass DOM walk.
@@ -738,7 +816,27 @@ fn eval_page_term(page: &mut Page, term: &Term) -> Result<Value, String> {
     if let Some(v) = eval_dom_term(page, term)? {
         return Ok(v);
     }
-    page.system.eval(term)
+    let resolved = resolve_nested_dom_gets(page, term)?;
+    page.system.eval(&resolved)
+}
+
+/// Replace every `DomGet` read nested inside a larger term (an operand of `+`, the argument of
+/// `console.log`) with its current value, so the substrate sees literals. Only pure reads are
+/// resolved here; calls and assignments keep their position and order.
+fn resolve_nested_dom_gets(page: &mut Page, term: &Term) -> Result<Term, String> {
+    let Term::App(f, x) = term else {
+        return Ok(term.clone());
+    };
+    if let Some((PrimOp::DomGet, _)) = dom_prim_payload(term) {
+        return Ok(match eval_dom_term(page, term)? {
+            Some(Value::Null) | None => Term::Str(String::new()),
+            Some(v) => v.into_term(),
+        });
+    }
+    Ok(Term::App(
+        Box::new(resolve_nested_dom_gets(page, f)?),
+        Box::new(resolve_nested_dom_gets(page, x)?),
+    ))
 }
 
 fn eval_dom_term(page: &mut Page, term: &Term) -> Result<Option<Value>, String> {
@@ -805,6 +903,10 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
                 Some(v) => Value::Str(v.clone()),
             });
         }
+    }
+
+    if let Some(v) = cdp_hooks::env_get(page, path) {
+        return Ok(v);
     }
 
     match path {
@@ -879,6 +981,9 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
     }
 
     if let Some((idx, field)) = resolve_dom_field(page, path) {
+        if let Some(v) = cdp_hooks::element_prop(page, idx, field) {
+            return Ok(v);
+        }
         let doc = page.document.as_ref().unwrap();
         return match field {
             "" => Ok(Value::Str(format!("node:{idx}"))),
@@ -905,6 +1010,10 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
         };
     }
 
+    if let Some(v) = cdp_hooks::global_get(page, path) {
+        return Ok(v);
+    }
+
     Ok(Value::Null)
 }
 
@@ -927,8 +1036,30 @@ fn resolve_dom_val(page: &mut Page, value: &str) -> String {
 /// implements is a named `dom_mutation`, and any other path is a named refusal
 /// instead of a silent null.
 fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
+    // A value that names a bound local (`el.textContent = event.key`, `el.title = name`) is the
+    // local's current value, not the text "local:N".
+    let resolved;
+    let value = if value.starts_with("local:") {
+        resolved = local_scalar(page, value).unwrap_or_default();
+        resolved.as_str()
+    } else {
+        value
+    };
     let applied = dom_set_field(page, path, value).map(Ok);
     execute_requested(page, RuntimeOperation::DomMutation, applied)
+}
+
+/// The scalar value of a `local:N[.field]` reference as text.
+fn local_scalar(page: &Page, path: &str) -> Option<String> {
+    let rest = path.strip_prefix("local:")?;
+    let split = rest.find(['.', '[']).unwrap_or(rest.len());
+    let local = page.system.get_local(rest[..split].parse::<usize>().ok()?)?;
+    match resolve_accessor(local, &rest[split..]) {
+        Value::Str(s) => Some(s),
+        Value::Num(n) => Some(n.to_string()),
+        Value::Bool(b) => Some(b.to_string()),
+        _ => None,
+    }
 }
 
 /// The assignment paths the runtime implements. `None` marks a path with no
@@ -953,6 +1084,10 @@ fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
             return Some(Value::Str(page.url.clone()));
         }
         _ => {}
+    }
+
+    if let Some(v) = cdp_hooks::global_set(page, path, value) {
+        return Some(v);
     }
 
     if let Some((idx, field)) = resolve_dom_field(page, path) {
@@ -1170,6 +1305,12 @@ fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Va
             let callback = args.first().copied().unwrap_or("");
             Some(set_timeout(page, callback, 16))
         }
+        "navigator.geolocation.getCurrentPosition" | "navigator.geolocation.watchPosition" => {
+            Some(Ok(cdp_hooks::geolocation_call(page, args)))
+        }
+        "alert" | "window.alert" => Some(Ok(cdp_hooks::record_dialog(page, "alert", args))),
+        "confirm" | "window.confirm" => Some(Ok(cdp_hooks::record_dialog(page, "confirm", args))),
+        "prompt" | "window.prompt" => Some(Ok(cdp_hooks::record_dialog(page, "prompt", args))),
         "clearTimeout"
         | "window.clearTimeout"
         | "cancelAnimationFrame"
@@ -1179,7 +1320,7 @@ fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Va
             }
             Some(Ok(Value::Null))
         }
-        _ => None,
+        other => cdp_hooks::record_binding_call(page, other, args).map(Ok),
     }
 }
 
@@ -1552,6 +1693,8 @@ enum NodeAction {
     AddEventListener,
     DispatchEvent,
     Click,
+    Focus,
+    Blur,
 }
 
 const NODE_ACTIONS: &[(&str, NodeAction)] = &[
@@ -1565,6 +1708,8 @@ const NODE_ACTIONS: &[(&str, NodeAction)] = &[
     (".addEventListener", NodeAction::AddEventListener),
     (".dispatchEvent", NodeAction::DispatchEvent),
     (".click", NodeAction::Click),
+    (".focus", NodeAction::Focus),
+    (".blur", NodeAction::Blur),
 ];
 
 fn node_action_dispatch(
@@ -1649,6 +1794,18 @@ fn node_action_dispatch(
         }
         NodeAction::Click => {
             dispatch_event(page, target_path, "click")?;
+            Ok(Value::Null)
+        }
+        NodeAction::Focus => {
+            if let Some((idx, _)) = resolve_dom_field(page, target_path) {
+                cdp_hooks::focus_node(page, idx)?;
+            }
+            Ok(Value::Null)
+        }
+        NodeAction::Blur => {
+            if let Some((idx, _)) = resolve_dom_field(page, target_path) {
+                cdp_hooks::blur_node(page, idx)?;
+            }
             Ok(Value::Null)
         }
     }
@@ -1841,6 +1998,9 @@ async fn pump_runtime_async(page: &mut Page) -> Result<(), String> {
 }
 
 fn run_page_event(page: &mut Page, ev: PageEvent) -> Result<(), String> {
+    if page.hooks.scripts_disabled() {
+        return Ok(());
+    }
     run_inline_event(page, &ev.target, &ev.event)?;
     if let Some(rotor) = page
         .event_rotors
@@ -1855,6 +2015,9 @@ fn run_page_event(page: &mut Page, ev: PageEvent) -> Result<(), String> {
 }
 
 fn run_timer_event(page: &mut Page, timer: TimerEvent) -> Result<(), String> {
+    if page.hooks.scripts_disabled() {
+        return Ok(());
+    }
     if let Some(callback) = page.timer_rotors.remove(&timer.id) {
         run_event_script(page, &callback)?;
     }
@@ -1882,9 +2045,20 @@ fn run_inline_event(page: &mut Page, target: &str, event: &str) -> Result<(), St
 }
 
 fn run_event_script(page: &mut Page, js: &str) -> Result<Value, String> {
+    let (params, js) = cdp_hooks::split_callback_params(js);
     let stmts = parse_js(js).map_err(|e| format!("parse event: {e}"))?;
     let mut scope = hashtrinity::Table::new();
     let mut next_idx = 0;
+    // While an event is being dispatched, `event` (and the listener's first parameter) is the
+    // event object, a record of its fields.
+    if let Some(fields) = page.hooks.current_event().cloned() {
+        scope.put("event".to_string(), 0);
+        if let Some(first) = params.first() {
+            scope.put(first.clone(), 0);
+        }
+        page.system.bind(0, Value::Record(fields));
+        next_idx = 1;
+    }
     let mut out = Value::Null;
     for stmt in &stmts {
         let term = match stmt {
@@ -1912,6 +2086,9 @@ fn event_key(target: &str, event: &str) -> String {
 }
 
 fn page_user_agent(page: &Page) -> String {
+    if let Some(ua) = page.hooks.ua_override() {
+        return ua.to_string();
+    }
     if page.stealth.is_enabled() {
         page.stealth.user_agent()
     } else {
@@ -1935,7 +2112,12 @@ fn resolve_dom_field<'a>(page: &Page, path: &'a str) -> Option<(usize, &'a str)>
         let (idx, field) = rest.split_once('.').unwrap_or((rest, ""));
         return idx.parse::<usize>().ok().map(|idx| (idx, field));
     }
-    for root in ["document.body", "document.head", "document.documentElement"] {
+    for root in [
+        "document.body",
+        "document.head",
+        "document.documentElement",
+        "document.activeElement",
+    ] {
         if path == root || path.starts_with(&format!("{root}.")) {
             let field = path
                 .strip_prefix(root)
@@ -1944,6 +2126,10 @@ fn resolve_dom_field<'a>(page: &Page, path: &'a str) -> Option<(usize, &'a str)>
             let idx = match root {
                 "document.documentElement" => doc.document_element?,
                 "document.body" => query_selector_idx(doc, "body")?,
+                "document.activeElement" => page
+                    .hooks
+                    .active_element()
+                    .or_else(|| query_selector_idx(doc, "body"))?,
                 "document.head" => query_selector_idx(doc, "head")?,
                 _ => return None,
             };
@@ -2322,6 +2508,8 @@ struct Page {
     defined_properties: std::collections::HashMap<(String, String), PropertyDescriptor>,
     /// The coordinator outcome of the last page operation this runtime was asked for.
     last_execution: Option<ExecutionOutcome>,
+    /// State the CDP server reads and writes (init scripts, dialogs, bindings, script errors).
+    hooks: cdp_hooks::PageHooks,
 }
 
 /// A stored descriptor from `Object.defineProperty`. The runtime supports the
