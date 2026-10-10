@@ -77,6 +77,7 @@ pub mod scan;
 pub mod serp;
 #[cfg(feature = "native")]
 pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration
+pub mod site_evidence; // per-(target, config) evidence ledger on the (sangdb_core-shaped) Log<T> face (R-1)
 pub mod social;
 pub mod stealth;
 pub mod substrate;
