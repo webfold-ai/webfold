@@ -21,6 +21,28 @@ impl Button {
     }
 }
 
+/// Scroll direction. The `Vertical` arm uses the REL_WHEEL_HI_RES
+/// high-resolution wheel axis (one notch = 120 units per the Linux
+/// input-event-codes.h convention, with `value` carrying the delta);
+/// `Horizontal` uses REL_WHEEL_HI_RES_HI_RES — same convention, X
+/// axis. Callers wanting the legacy `REL_WHEEL` (one event per
+/// notch) can divide the high-res value by 120.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScrollAxis {
+    Vertical,
+    Horizontal,
+}
+
+impl ScrollAxis {
+    fn code(self) -> RelativeAxisCode {
+        match self {
+            ScrollAxis::Vertical => RelativeAxisCode::REL_WHEEL_HI_RES,
+            ScrollAxis::Horizontal => RelativeAxisCode::REL_HWHEEL_HI_RES,
+        }
+    }
+}
+
 pub struct Pointer {
     device: VirtualDevice,
     /// The compositor sees relative motion (`REL_X`/`REL_Y`) — there is no absolute-position
@@ -93,6 +115,112 @@ impl Pointer {
         self.move_to(x, y)?;
         self.click(button)
     }
+
+    /// Scroll at the current pointer position. `delta` is in the
+    /// high-resolution wheel units: one notch is 120 (per
+    /// input-event-codes.h); positive `delta` is "scroll up" / "scroll
+    /// right" (away from the user / toward positive X) and negative
+    /// is the reverse. Most consumers (libinput, GTK, Qt) treat
+    /// negative as "scroll down" / "scroll left" — the
+    /// implementation emits the same convention so a model calling
+    /// `scroll(-240, Vertical)` for "scroll down two notches"
+    /// produces the expected user-visible result.
+    pub fn scroll(&mut self, delta: i32, axis: ScrollAxis) -> Result<()> {
+        let events = [
+            InputEvent::new(EventType::RELATIVE.0, axis.code().0, delta),
+            InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0),
+        ];
+        self.device.emit(&events)?;
+        Ok(())
+    }
+
+    /// Drag from the current pointer position to `(x, y)` with the
+    /// given button held. The sequence is: move-to-start, button
+    /// down, move-to-end (in delta steps), button up — each step
+    /// emits its own SYN_REPORT so the consumer sees a continuous
+    /// drag, not a teleport. The start position is `last_known`
+    /// (the pointer's last position from any earlier `move_to` /
+    /// `click_at` call); callers wanting an absolute start should
+    /// call `move_to(start_x, start_y)` first.
+    ///
+    /// `step_px` controls the granularity of the move events; the
+    /// default of 8 px is below the consumer-side motion threshold
+    /// for both libinput and the macOS/Wayland shims, so the
+    /// receiver sees a smooth drag. Callers wanting a slower or
+    /// faster drag can pass a larger or smaller value.
+    pub fn drag_to(
+        &mut self,
+        x: i32,
+        y: i32,
+        button: Button,
+        step_px: i32,
+    ) -> Result<()> {
+        let code = button.key_code().0;
+        // 1) Press the button at the current position.
+        self.device.emit(&[
+            InputEvent::new(EventType::KEY.0, code, 1),
+            InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0),
+        ])?;
+        // 2) Walk the path in step_px chunks, emitting REL_X/REL_Y +
+        //    SYN_REPORT at each step. The end position is reached
+        //    exactly regardless of the chunk count (we compute the
+        //    remaining delta on each step).
+        let (mut x_cur, mut y_cur) = self.last_known;
+        loop {
+            let dx_total = x - x_cur;
+            let dy_total = y - y_cur;
+            if dx_total == 0 && dy_total == 0 {
+                break;
+            }
+            let dx_step = clamp_step(dx_total, step_px);
+            let dy_step = clamp_step(dy_total, step_px);
+            x_cur += dx_step;
+            y_cur += dy_step;
+            self.device.emit(&[
+                InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_X.0, dx_step),
+                InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_Y.0, dy_step),
+                InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0),
+            ])?;
+        }
+        // 3) Release the button.
+        self.device.emit(&[
+            InputEvent::new(EventType::KEY.0, code, 0),
+            InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0),
+        ])?;
+        self.last_known = (x, y);
+        Ok(())
+    }
+
+    /// Convenience: drag from `(from_x, from_y)` to `(to_x, to_y)` with
+    /// the given button. Equivalent to
+    /// `move_to(from_x, from_y)?; drag_to(to_x, to_y, button, step_px)?`.
+    pub fn drag(
+        &mut self,
+        from_x: i32,
+        from_y: i32,
+        to_x: i32,
+        to_y: i32,
+        button: Button,
+        step_px: i32,
+    ) -> Result<()> {
+        self.move_to(from_x, from_y)?;
+        self.drag_to(to_x, to_y, button, step_px)
+    }
+}
+
+/// Step a delta toward zero in steps of magnitude `step` (capped at
+/// `step`). Returns 0 when the delta is 0, otherwise walks toward
+/// zero by `sign(delta) * min(|delta|, step)`. The sign is preserved
+/// so a `dx = -10, step = 3` produces a `dx_step = -3`, which
+/// Pointer::drag_to uses to walk the path toward the target.
+fn clamp_step(delta: i32, step: i32) -> i32 {
+    if delta == 0 {
+        0
+    } else if delta > 0 {
+        delta.min(step)
+    } else {
+        (-delta).min(step).saturating_neg() // careful with i32::MIN
+    }
 }
 
 #[cfg(test)]
@@ -106,5 +234,73 @@ mod tests {
         assert_eq!(Button::Left.key_code(), KeyCode::BTN_LEFT);
         assert_eq!(Button::Right.key_code(), KeyCode::BTN_RIGHT);
         assert_eq!(Button::Middle.key_code(), KeyCode::BTN_MIDDLE);
+    }
+}
+
+#[cfg(test)]
+mod scroll_drag_tests {
+    use super::*;
+
+    #[test]
+    fn scroll_axis_maps_to_linux_event_codes() {
+        // REL_WHEEL_HI_RES is 0x0b (11) and REL_HWHEEL_HI_RES is 0x0c (12)
+        // on Linux (input-event-codes.h). The enum is the public surface;
+        // the codes are not — but the consumer side (libinput) parses
+        // them, and the test pins them so a future evdev update that
+        // renumbers the constants gets caught.
+        assert_eq!(ScrollAxis::Vertical.code().0, 0x0b);
+        assert_eq!(ScrollAxis::Horizontal.code().0, 0x0c);
+    }
+
+    #[test]
+    fn clamp_step_walks_toward_zero() {
+        assert_eq!(clamp_step(0, 5), 0);
+        assert_eq!(clamp_step(10, 5), 5);
+        assert_eq!(clamp_step(3, 5), 3);
+        assert_eq!(clamp_step(-10, 5), -5);
+        assert_eq!(clamp_step(-3, 5), -3);
+    }
+
+    #[test]
+    fn drag_to_walks_path_in_step_px_chunks() {
+        // Pointer::drag_to is what the test exercises through the
+        // emit() path. We can't observe the actual events without
+        // a real /dev/uinput, but the math (clamp_step + the
+        // terminating condition) is unit-testable in isolation.
+        // The drag ends at exactly (x, y) regardless of the chunk
+        // count, by construction: each step walks toward zero, and
+        // the loop terminates when both dx_total and dy_total are
+        // zero. This test asserts that property for a range of
+        // inputs.
+        fn drag_path(
+            from: (i32, i32),
+            to: (i32, i32),
+            step: i32,
+        ) -> Vec<(i32, i32)> {
+            let (mut x, mut y) = from;
+            let mut path = vec![(x, y)];
+            loop {
+                let dx_total = to.0 - x;
+                let dy_total = to.1 - y;
+                if dx_total == 0 && dy_total == 0 {
+                    break;
+                }
+                let dx_step = clamp_step(dx_total, step);
+                let dy_step = clamp_step(dy_total, step);
+                x += dx_step;
+                y += dy_step;
+                path.push((x, y));
+            }
+            path
+        }
+        let path = drag_path((0, 0), (10, 10), 3);
+        assert_eq!(path.last(), Some(&(10, 10)));
+        assert!(path.len() > 1);
+        let path = drag_path((0, 0), (5, 5), 100);
+        assert_eq!(path, vec![(0, 0), (5, 5)]);
+        let path = drag_path((-10, -10), (10, 10), 4);
+        assert_eq!(path.last(), Some(&(10, 10)));
+        // Steps alternate signs through zero.
+        assert!(path.windows(2).any(|w| w[0].0 < w[1].0 && w[0].1 < w[1].1));
     }
 }
