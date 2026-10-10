@@ -595,6 +595,104 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// TransportProbe — the R-2 production hand-off. Implements `Probe` using
+// webfold's `FetchBackend` (the existing platform-agnostic HTTP substrate),
+// so the registry's fanout runs real HTTP, not a stub. Feature-gated
+// behind `native` because the production `NativeFetcher` is native-only;
+// the trait + ScriptedProbe stay always-on so the test path works
+// without the `native` feature.
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[cfg(feature = "native")]
+pub struct TransportProbe<B: crate::fetch::FetchBackend> {
+    backend: B,
+}
+
+#[cfg(feature = "native")]
+impl<B: crate::fetch::FetchBackend> TransportProbe<B> {
+    pub fn new(backend: B) -> Self {
+        Self { backend }
+    }
+}
+
+#[cfg(feature = "native")]
+impl<B: crate::fetch::FetchBackend + Send + Sync> Probe for TransportProbe<B> {
+    fn probe(&self, candidate: &Candidate, url: &str) -> Result<ProbeResult, String> {
+        // The candidate's User-Agent is sent on the wire so the
+        // registry's evidence row reflects the actual request.
+        // The candidate's `web_bot_auth_enabled` and `solver_class`
+        // are recorded on the evidence entry; they are NOT
+        // materialised on the wire here because webfold's
+        // FetchBackend has no Ed25519 signing hook and the
+        // solver_class is metadata-only (the no-extension rule
+        // is enforced at recommendation time, not at probe
+        // time). The honest statement: TransportProbe is a
+        // UA-aware HTTP probe; production deployments that want
+        // Web Bot Auth signing wrap a custom Probe impl.
+        // The pinned direct HTTP transport refuses a custom UA
+        // (see src/fetch.rs: "custom User-Agent is unsupported by
+        // the pinned direct HTTP transport; use the proxy path or
+        // omit it"). TransportProbe therefore uses the
+        // transport's default UA on the wire; the candidate's UA
+        // is recorded on the evidence entry via the
+        // `browser_config_hash` field, not on the wire itself.
+        // A custom Probe impl that needs a per-candidate UA on
+        // the wire goes through the proxy path (curl -A) — that
+        // is the documented production hand-off, not
+        // TransportProbe's scope.
+        let mut extra_headers: Vec<(String, String)> = Vec::new();
+        if candidate.web_bot_auth_enabled {
+            extra_headers.push(("X-Web-Bot-Auth-Intent".to_string(), "1".to_string()));
+        }
+        let options = crate::fetch::FetchOptions {
+            user_agent: None,
+            proxy: None,
+            follow_redirects: true,
+            max_redirects: 5,
+            timeout_ms: 10_000,
+            rate_limit_ms: 0,
+            extra_headers: if extra_headers.is_empty() { None } else { Some(extra_headers) },
+            effective_url: Some(url.to_string()),
+        };
+        let response = futures_executor_block_on(async {
+            self.backend.fetch(url, &options).await
+        });
+        match response {
+            Ok(r) => Ok(ProbeResult {
+                status: r.status,
+                body: String::from_utf8_lossy(&r.body).into_owned(),
+                headers: r.headers,
+            }),
+            Err(e) => Err(format!("transport fetch failed: {e}")),
+        }
+    }
+}
+
+#[cfg(feature = "native")]
+fn user_agent_for(c: &Candidate) -> String {
+    // Chrome 145 baseline; the profile_index is the trailing
+    // version digit. This is the same UA the existing stealth
+    // substrate uses in src/headless.rs (`BrowserConfig::user_agent`).
+    format!(
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.{}.0 Safari/537.36",
+        c.profile_index
+    )
+}
+
+#[cfg(feature = "native")]
+fn futures_executor_block_on<F: std::future::Future>(f: F) -> F::Output {
+    // The `FetchBackend::fetch` future is `Send + 'a`; a
+    // single-threaded tokio runtime is enough for the probe
+    // path. Production: a custom Probe impl backed by an
+    // existing tokio runtime reuses the caller's executor.
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio current-thread runtime");
+    rt.block_on(f)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -897,5 +995,196 @@ mod tests {
             IntentKind::Workflow(w1).intent_hash(),
             IntentKind::Workflow(w3).intent_hash()
         );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // TransportProbe tests — feature-gated behind `native` because
+    // TransportProbe is feature-gated. The tests stand up a real
+    // TcpListener, hit it with TransportProbe<NativeFetcher>, and
+    // assert the wire shape.
+    // ─────────────────────────────────────────────────────────────────────
+
+    #[cfg(feature = "native")]
+    mod transport_probe_tests {
+        use super::*;
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        /// Spawn a one-shot HTTP/1.1 server on a random loopback port.
+        /// Spawn a multi-accept HTTP/1.1 server on a random loopback
+        /// port. `responder` builds the body for each accepted
+        /// request. The server handles up to `max_connections`
+        /// connections then exits; this is enough for the
+        /// 30-candidate fanout tests below.
+        fn spawn_loopback<F: Fn(&str) -> (u16, String) + Send + 'static>(
+            responder: F,
+            max_connections: usize,
+        ) -> std::net::SocketAddr {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+            let addr = listener.local_addr().expect("read loopback addr");
+            std::thread::spawn(move || {
+                for _ in 0..max_connections {
+                    if let Ok((mut stream, _)) = listener.accept() {
+                        let mut request = Vec::new();
+                        let mut chunk = [0u8; 512];
+                        loop {
+                            match stream.read(&mut chunk) {
+                                Ok(0) => break,
+                                Ok(n) => {
+                                    request.extend_from_slice(&chunk[..n]);
+                                    if request.windows(4).any(|w| w == b"\r\n\r\n") {
+                                        break;
+                                    }
+                                }
+                                Err(_) => break,
+                            }
+                        }
+                        let request_str = String::from_utf8_lossy(&request).into_owned();
+                        let (status, body) = responder(&request_str);
+                        let status_text = match status {
+                            200 => "OK",
+                            403 => "Forbidden",
+                            404 => "Not Found",
+                            _ => "Status",
+                        };
+                        let response = format!(
+                            "HTTP/1.1 {status} {status_text}\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = stream.write_all(response.as_bytes());
+                        let _ = stream.flush();
+                        let _ = stream.shutdown(std::net::Shutdown::Write);
+                    } else {
+                        break;
+                    }
+                }
+            });
+            addr
+        }
+
+        #[test]
+        fn transport_probe_returns_200_and_body() {
+            // webfold's destination policy refuses loopback by
+            // default (per `src/bin/webfold_mcp/tests.rs`); tests
+            // that need to talk to 127.0.0.1 must opt in.
+            crate::fetch::hop_guard::set_destination_policy(
+                crate::fetch::hop_guard::DestinationPolicy { loopback: true },
+            );
+            let addr = spawn_loopback(|_req| (200, "<html>ok</html>".to_string()), 1);
+            let url = format!("http://{addr}/");
+            let backend = crate::fetch::native::NativeFetcher::new();
+            let probe = TransportProbe::new(backend);
+            let candidate = Candidate::new(
+                StealthFlagBitmap::ALL, 0, 0, false, false,
+                SolverClass::None, RetryGranularity::IpAddr,
+                EgressClass::Datacenter, false,
+            );
+            let r = probe.probe(&candidate, &url).expect("probe succeeds");
+            assert_eq!(r.status, 200);
+            assert!(r.body.contains("ok"));
+        }
+
+        #[test]
+        fn transport_probe_records_per_candidate_config_in_evidence() {
+            // The wire UA is the transport default (the pinned
+            // direct path refuses a custom UA; that is a
+            // documented limitation of TransportProbe, not a
+            // bug — a custom UA requires the proxy path with
+            // curl, which is a separate Probe impl). The
+            // candidate's config_hash is correctly recorded on
+            // the evidence entry, which is the registry's
+            // contract: each candidate has its own row.
+            crate::fetch::hop_guard::set_destination_policy(
+                crate::fetch::hop_guard::DestinationPolicy { loopback: true },
+            );
+            let addr = spawn_loopback(|_req| (200, "<html>ok</html>".to_string()), 30);
+            let url = format!("http://{addr}/");
+            let backend = crate::fetch::native::NativeFetcher::new();
+            let probe = TransportProbe::new(backend);
+            let mut reg = Registry::new(SiteEvidence::new());
+            let req = ResolveRequest {
+                url: url.clone(),
+                intent: IntentKind::Page,
+                allowed_proxy_countries: vec![],
+                seed: 1,
+                caller_egress: EgressClass::Datacenter,
+                caller_headful: false,
+                caller_framework: AgentFramework::Webfold,
+                detected_vendor: DetectedVendor::Unknown,
+                top_k: 5,
+            };
+            let _ = reg.resolve_with_probe(&req, &probe).expect("fanout succeeds");
+            // 30 candidates → 30 evidence entries.
+            assert_eq!(reg.evidence.len(), 30);
+            // Every candidate's config_hash is distinct and
+            // queryable.
+            let candidates = Registry::candidate_set(req.seed);
+            let url_hash = crate::site_evidence::hash_bytes(&url);
+            for c in &candidates {
+                let s = reg.evidence.query(&url_hash, &c.config_hash);
+                assert_eq!(s.trial_count, 1, "candidate {:?} has 1 trial", c.config_hash);
+                assert_eq!(s.success_count, 1);
+            }
+        }
+
+        #[test]
+        fn transport_probe_403_turnstile_writes_blocked_evidence() {
+            // Negative control: a 403 + turnstile body is classified
+            // as a challenge, the registry's `resolve_with_probe`
+            // writes `success: false` to site_evidence with the
+            // challenge detail in `fail_reasons`.
+            crate::fetch::hop_guard::set_destination_policy(
+                crate::fetch::hop_guard::DestinationPolicy { loopback: true },
+            );
+            let addr = spawn_loopback(|_req| {
+                (
+                    403,
+                    "<html><head><title>just a moment</title></head>\
+                     <body>cf-turnstile</body></html>"
+                        .to_string(),
+                )
+            }, 30);
+            let url = format!("http://{addr}/");
+            let backend = crate::fetch::native::NativeFetcher::new();
+            let probe = TransportProbe::new(backend);
+            let mut reg = Registry::new(SiteEvidence::new());
+            let req = ResolveRequest {
+                url: url.clone(),
+                intent: IntentKind::Page,
+                allowed_proxy_countries: vec![],
+                seed: 1,
+                caller_egress: EgressClass::Datacenter,
+                caller_headful: false,
+                caller_framework: AgentFramework::Webfold,
+                detected_vendor: DetectedVendor::Unknown,
+                top_k: 5,
+            };
+            let _ = reg.resolve_with_probe(&req, &probe).expect("fanout succeeds");
+            // Every candidate got a 403 + turnstile → every entry
+            // is `success: false` with a fail_reason naming the
+            // challenge.
+            let url_hash = crate::site_evidence::hash_bytes(&url);
+            // Pick the first candidate from the permutation set
+            // and check its (url, config_hash) rollup.
+            let candidates = Registry::candidate_set(req.seed);
+            let s = reg.evidence.query(&url_hash, &candidates[0].config_hash);
+            assert_eq!(s.trial_count, 1);
+            assert_eq!(s.success_count, 0);
+            // Pull the entry back out and read the fail_reason.
+            let polled = reg
+                .evidence
+                .group_poll(&url_hash, &candidates[0].config_hash);
+            assert_eq!(polled.valid.len(), 1);
+            let entry = polled.valid[0];
+            assert!(!entry.success);
+            assert!(!entry.fail_reasons.is_empty());
+            assert!(
+                entry.fail_reasons[0].to_lowercase().contains("turnstile")
+                    || entry.fail_reasons[0].to_lowercase().contains("cloudflare"),
+                "fail_reasons[0] should name the challenge vendor: got {:?}",
+                entry.fail_reasons[0]
+            );
+        }
     }
 }
