@@ -8,6 +8,71 @@ use crate::dom::{ChildRef, Document};
 use crate::layout::ElementRect;
 use std::rc::Rc;
 
+const ELEMENT_METHODS: &[&str] = &[
+    "getAttribute",
+    "hasAttribute",
+    "getAttributeNames",
+    "hasAttributes",
+    "setAttribute",
+    "removeAttribute",
+    "querySelector",
+    "querySelectorAll",
+    "getElementsByTagName",
+    "getElementsByClassName",
+    "matches",
+    "closest",
+    "contains",
+    "getRootNode",
+    "getBoundingClientRect",
+    "getClientRects",
+    "checkVisibility",
+    "getAnimations",
+    "focus",
+    "blur",
+    "select",
+    "setSelectionRange",
+    "scrollIntoView",
+    "scrollIntoViewIfNeeded",
+    "dispatchEvent",
+    "toString",
+    "click",
+    "addEventListener",
+    "removeEventListener",
+    "remove",
+    "appendChild",
+    "insertBefore",
+    "cloneNode",
+    "setPointerCapture",
+    "releasePointerCapture",
+    "attachShadow",
+];
+const DOCUMENT_METHODS: &[&str] = &[
+    "getElementById",
+    "querySelector",
+    "querySelectorAll",
+    "getElementsByTagName",
+    "getElementsByClassName",
+    "elementFromPoint",
+    "elementsFromPoint",
+    "hasFocus",
+    "getSelection",
+    "contains",
+    "getRootNode",
+    "addEventListener",
+    "removeEventListener",
+];
+const TEXT_METHODS: &[&str] = &["contains"];
+
+/// A property read that is not a data property: the bound method if `key` names one, otherwise
+/// `undefined` (as in JavaScript), never a function that was not asked for.
+fn method_or_undefined(this: &V, key: &str, methods: &[&str]) -> V {
+    if methods.contains(&key) {
+        V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key))))
+    } else {
+        V::Undef
+    }
+}
+
 pub(super) fn arg(args: &[V], i: usize) -> V {
     args.get(i).cloned().unwrap_or(V::Undef)
 }
@@ -511,7 +576,7 @@ impl Interp<'_> {
                     V::Null
                 }
             }
-            _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+            _ => method_or_undefined(this, key, TEXT_METHODS),
         })
     }
 
@@ -575,7 +640,7 @@ impl Interp<'_> {
             "fonts" => V::object(vec![("ready", V::Obj(Obj::new(Kind::Promise(V::Undef))))]),
             "scrollingElement" => root.map_or(V::Null, |i| self.elem(i)),
             "nodeValue" => V::Null,
-            _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+            _ => method_or_undefined(this, key, DOCUMENT_METHODS),
         })
     }
 
@@ -886,7 +951,7 @@ impl Interp<'_> {
                 )
             }
             "scrollTop" | "scrollLeft" | "clientTop" | "clientLeft" => V::Num(0.0),
-            _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+            _ => method_or_undefined(this, key, ELEMENT_METHODS),
         })
     }
 

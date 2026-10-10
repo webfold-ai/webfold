@@ -1025,3 +1025,78 @@ async fn mutations_through_a_playwright_handle_persist() {
         .expect("read");
     assert_eq!(seen, json!(12));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn object_ids_belong_to_the_page_that_minted_them() {
+    let fx = fixture(vec![("/p", "text/html", PAGE.to_string())]);
+    let addr = start_server().await;
+    let mut c = Cdp::connect(addr).await;
+    c.call(
+        "Target.setAutoAttach",
+        json!({"autoAttach": true, "flatten": true, "waitForDebuggerOnStart": false}),
+    )
+    .await
+    .expect("auto attach");
+    let (_a, sa) = c.new_page(&fx.url("/p"), None).await;
+    let (_b, sb) = c.new_page(&fx.url("/p"), None).await;
+    let make = |fun: &str| json!({"functionDeclaration": fun, "returnByValue": false, "awaitPromise": true});
+    let el = c
+        .page_on(
+            &sa,
+            "Runtime.callFunctionOn",
+            make("() => document.querySelector('#title')"),
+        )
+        .await
+        .expect("element on A");
+    let el_id = el["result"]["objectId"]
+        .as_str()
+        .expect("node handle")
+        .to_string();
+    let obj = c
+        .page_on(&sa, "Runtime.callFunctionOn", make("() => ({ n: 1 })"))
+        .await
+        .expect("object on A");
+    let obj_id = obj["result"]["objectId"]
+        .as_str()
+        .expect("object handle")
+        .to_string();
+    let use_on = |oid: &str| json!({"functionDeclaration": "(x) => x.n === undefined ? x.tagName : x.n", "arguments": [{"objectId": oid}], "returnByValue": true});
+    // on its own page both resolve
+    let r = c
+        .page_on(&sa, "Runtime.callFunctionOn", use_on(&el_id))
+        .await
+        .expect("same page");
+    assert_eq!(r["result"]["value"], "H1", "{r}");
+    assert_eq!(
+        c.page_on(&sa, "Runtime.callFunctionOn", use_on(&obj_id))
+            .await
+            .expect("same page")["result"]["value"],
+        1
+    );
+    // on another page they must not address that page's arena
+    for oid in [&el_id, &obj_id] {
+        let e = c
+            .page_on(&sb, "Runtime.callFunctionOn", use_on(oid))
+            .await
+            .expect_err("another page");
+        assert_eq!(e["code"], -32000, "{e}");
+        assert!(
+            e["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("same JavaScript world"),
+            "{e}"
+        );
+        // as the receiver (`this`), too
+        let mut p = use_on(oid);
+        p["objectId"] = json!(oid);
+        p["arguments"] = json!([]);
+        p["functionDeclaration"] = json!("function () { return 1; }");
+        assert!(c.page_on(&sb, "Runtime.callFunctionOn", p).await.is_err());
+    }
+    let e = c
+        .page_on(&sb, "Runtime.getProperties", json!({"objectId": obj_id}))
+        .await
+        .expect_err("properties on another page");
+    assert_eq!(e["code"], -32000);
+}

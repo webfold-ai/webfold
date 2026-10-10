@@ -621,6 +621,24 @@ MUTANTS = {
         'Js::HandleRef(_) => V::Undef,',
         ("--test", "cdp_pw", "mutations_through_a_playwright_handle_persist"),
     ),
+    'object-world-node': (
+        'src/cdp/pw/glue.rs',
+        '                    Some((owner, _)) if owner != page => Err(other_world()),',
+        '                    Some((owner, _)) if owner != page + 1_000_000 => Err(other_world()),',
+        ("--test", "cdp_pw", "object_ids_belong_to_the_page_that_minted_them"),
+    ),
+    'object-world-handle': (
+        'src/cdp/pw/glue.rs',
+        '                Some((owner, _)) if *owner != page => Err(other_world()),',
+        '                Some((owner, _)) if *owner != page + 1_000_000 => Err(other_world()),',
+        ("--test", "cdp_pw", "object_ids_belong_to_the_page_that_minted_them"),
+    ),
+    'unknown-property-undefined': (
+        'src/cdp/pw/host.rs',
+        '    if methods.contains(&key) {',
+        '    if true || methods.contains(&key) {',
+        ("--test", "cdp_pw", "object_ids_belong_to_the_page_that_minted_them"),
+    ),
 }
 
 

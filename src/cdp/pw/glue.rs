@@ -26,7 +26,18 @@ pub(in crate::cdp) fn bootstrap_handle(expr: &str) -> Option<(&'static str, &'st
     }
 }
 
-fn resolve_object(session: &Session, object_id: &str) -> Result<Js, (i64, String)> {
+/// The error for an object id that belongs to another page (Chrome: the argument is from a
+/// different JavaScript world).
+fn other_world() -> (i64, String) {
+    (
+        -32000,
+        "Argument should belong to the same JavaScript world as target object".to_string(),
+    )
+}
+
+/// Resolve an object id for a call on `page`. Page-bound ids (`node:*`, `wf-obj:*`) only
+/// resolve on the page that minted them.
+fn resolve_object(session: &Session, object_id: &str, page: u64) -> Result<Js, (i64, String)> {
     let gone = || (-32000, "Could not find object with given id".to_string());
     match object_id {
         UTILITY_ID => Ok(Js::Utility),
@@ -39,16 +50,17 @@ fn resolve_object(session: &Session, object_id: &str) -> Result<Js, (i64, String
                 .and_then(|n| n.parse::<u64>().ok())
             {
                 return match session.nodes.resolve(n) {
+                    Some((owner, _)) if owner != page => Err(other_world()),
                     Some((_, NodeRef::Element(i))) => Ok(Js::Element(i)),
                     Some((_, NodeRef::Document)) => Ok(Js::Document),
                     _ => Err(gone()),
                 };
             }
-            session
-                .pw_handles
-                .get(other)
-                .map(|(_, j)| j.clone())
-                .ok_or_else(gone)
+            match session.pw_handles.get(other) {
+                Some((owner, _)) if *owner != page => Err(other_world()),
+                Some((_, j)) => Ok(j.clone()),
+                None => Err(gone()),
+            }
         }
     }
 }
@@ -248,7 +260,7 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
         .iter()
         .skip(5 + argc)
         .map(|h| match h["objectId"].as_str() {
-            Some(o) => resolve_object(session, o),
+            Some(o) => resolve_object(session, o, id),
             None => Ok(Js::Undef),
         })
         .collect::<Result<_, _>>()?;
@@ -326,7 +338,7 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
         return Ok(json!({"result": {"type": "undefined"}, "exceptionDetails": Value::Null}));
     }
     let this = match params["objectId"].as_str() {
-        Some(o) => resolve_object(session, o)?,
+        Some(o) => resolve_object(session, o, id)?,
         None => Js::Undef,
     };
     let jargs: Vec<Js> = params["arguments"]
@@ -336,7 +348,7 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
         .iter()
         .map(|a| {
             if let Some(o) = a["objectId"].as_str() {
-                resolve_object(session, o)
+                resolve_object(session, o, id)
             } else if let Some(u) = a["unserializableValue"].as_str() {
                 Ok(unserializable(u))
             } else {
@@ -369,11 +381,15 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
 /// `Runtime.getProperties` for an object returned by handle from an interpreted function:
 /// array elements (as `"0"`, `"1"`, ...) and own properties, each as a remote object.
 pub(in crate::cdp) fn get_properties(session: &mut Session, object_id: &str) -> R {
+    let current = target_id(session)?;
     let (page, value) = session
         .pw_handles
         .get(object_id)
         .cloned()
         .ok_or((-32000, "Could not find object with given id".to_string()))?;
+    if page != current {
+        return Err(other_world());
+    }
     let entries: Vec<(String, Js)> = match &value {
         Js::Array(a) | Js::Set(a) => a
             .iter()
