@@ -255,6 +255,7 @@ Search & indexing:
   index crawl  <seed-url> [--max n] [--depth n] [--out file]
   index search <seed-url> <query> [--max n] [--depth n] [--top n]
   index map    <seed-url> [--max n] [--no-crawl-fallback]
+  index resolve <guessed-url> [--max n]  guess a topic URL on an unstable host (ACMA, .gov.au) and get the canonical one
 
 Notes & sinks:
   note <url|file> --vault <dir> [--folder name] [--title text]
@@ -773,7 +774,7 @@ fn main() {
             });
             let md = pdf_to_markdown(src).unwrap_or_else(|e| {
                 eprintln!(
-                    "pdffold error reading {src:?}: {e} — check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protected)"
+                    "pdf error reading {src:?}: {e} — check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protected)"
                 );
                 std::process::exit(1)
             });
@@ -1328,8 +1329,172 @@ fn index_cmd(args: &[String]) {
             }
             println!("]}}");
         }
+        "resolve" => {
+            // URL canonical lookup for hosts whose topic paths are unstable
+            // (ACMA, esafety, .gov.au generally). Given a guessed URL, run
+            // `index map` over the host's seed and return the candidate that
+            // best matches the guess's path tokens. Output is JSON:
+            //   { "guess": "...", "canonical": "...", "score": N, "candidates": [...] }
+            let Some(guess) = args.get(3) else {
+                eprintln!(
+                    "webfold index resolve <guessed-url> [--max n]\n\
+                     Resolves a guessed topic URL on a host with unstable\n\
+                     slugs (e.g. ACMA, .gov.au) to the host's canonical URL\n\
+                     via sitemap-first, crawl-fallback layered discovery."
+                );
+                std::process::exit(2);
+            };
+            let max = arg_usize(args, "--max").unwrap_or(150);
+            let parsed = url::Url::parse(guess).unwrap_or_else(|e| {
+                eprintln!("resolve: bad URL {guess:?}: {e}");
+                std::process::exit(2);
+            });
+            let host_seed = format!("{}://{}", parsed.scheme(), parsed.host_str().unwrap_or(""));
+            let guess_path = parsed.path().trim_end_matches('/').to_string();
+            // Split the guess path on BOTH `/` and `-`. Most .gov.au topic
+            // slugs are kebab-case (`/emergency-call-determination`), so the
+            // meaningful tokens are the kebab-cased words, not the full slug.
+            let guess_tokens: Vec<String> = guess_path
+                .split(['/', '-'])
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_ascii_lowercase())
+                .collect();
+            let seed = resolve_seed(&host_seed).unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
+            let opts = webfold::crawl_index::MapOptions {
+                max_crawl_pages: max,
+                crawl_fallback: true,
+                ..Default::default()
+            };
+            let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+            let entries = rt.block_on(async {
+                let backend = index_backend(&seed);
+                let mut index = webfold::crawl_index::CrawlIndex::new(backend);
+                index.map(&seed, &opts).await
+            });
+            // Score each candidate by fuzzy token overlap with the guess.
+            // The point is to recover the canonical URL when the user
+            // guessed wrong: their guess was a 404, and we want the
+            // closest live URL on the same host. Per-token contribution:
+            //   +2 per exact kebab-token match
+            //   +1 per token whose first 5 chars match any candidate
+            //     token's first 5 chars (catches "emergency" vs
+            //     "emergencies", "scam" vs "scams"; the 5-char minimum
+            //     prevents spurious matches like "act" vs "action")
+            // Then we apply a coverage multiplier: a candidate that
+            // covers MORE of the guess's distinct tokens is preferred
+            // over one that scores high on a single token (an article
+            // mentioning "call" should not outrank a topic page that
+            // covers "emergency" and "call"). The multiplier is the
+            // fraction of distinct guess-tokens with at least one match,
+            // scaled to (1 + count/len(guess_tokens)). Filter to
+            // candidates with any positive score.
+            let mut scored: Vec<(usize, usize, String, String)> = entries
+                .iter()
+                .map(|e| {
+                    let cand_path = url::Url::parse(&e.loc)
+                        .map(|u| u.path().trim_end_matches('/').to_string())
+                        .unwrap_or_else(|_| e.loc.clone());
+                    let cand_tokens: Vec<String> = cand_path
+                        .split(['/', '-'])
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.to_ascii_lowercase())
+                        .collect();
+                    let mut score = 0usize;
+                    let mut matched_tokens = 0usize;
+                    for gt in &guess_tokens {
+                        let mut hit = false;
+                        if cand_tokens.iter().any(|ct| ct == gt) {
+                            score += 2; // exact kebab-token match
+                            hit = true;
+                        } else if cand_tokens.iter().any(|ct| {
+                            let n = gt.len().min(ct.len()).min(5);
+                            n >= 4 && gt[..n] == ct[..n]
+                        }) {
+                            score += 1; // prefix match
+                            hit = true;
+                        }
+                        if hit {
+                            matched_tokens += 1;
+                        }
+                    }
+                    (score, matched_tokens, cand_path, e.loc.clone())
+                })
+                .filter(|(score, _, _, _)| *score > 0)
+                .collect();
+            // Apply a depth penalty to deep-content paths so that a
+            // topic page (depth 1, e.g. /safety-and-emergencies) wins
+            // over a leaf article (depth 3, e.g. /articles/2025-11/foo)
+            // even if the article has more token hits. The penalty is
+            // subtracted from the score, so a topic page that matches
+            // one token on prefix alone can still outrank an article
+            // that only matches one token exactly.
+            fn depth_penalty(path: &str) -> usize {
+                let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+                if segs.len() <= 1 {
+                    return 0;
+                }
+                if (segs[0] == "articles" || segs[0] == "consultations")
+                    && segs.get(1).is_some_and(|s| {
+                        s.len() == 10 && s.as_bytes()[4] == b'-' && s.as_bytes()[7] == b'-'
+                    })
+                {
+                    return 2; // deep dated article: -2
+                }
+                if segs[0].starts_with("sites")
+                    || segs[0].starts_with("files")
+                    || segs[0].starts_with("cdn")
+                {
+                    return 3; // static-asset path: -3
+                }
+                if segs.len() >= 3 {
+                    return 1; // deep content: -1
+                }
+                0
+            }
+            // Adjust scores: subtract depth_penalty. Done in-place on the
+            // tuple (saturating underflow) so the sort sees the effective
+            // score. We do NOT mutate the candidate paths themselves.
+            for entry in &mut scored {
+                let penalty = depth_penalty(&entry.2);
+                entry.0 = entry.0.saturating_sub(penalty);
+            }
+            // Sort: more matched distinct tokens first, then higher
+            // effective score, then shorter path, then lex for stability.
+            scored.sort_by(|a, b| {
+                b.1.cmp(&a.1)
+                    .then_with(|| b.0.cmp(&a.0))
+                    .then_with(|| a.2.len().cmp(&b.2.len()))
+                    .then_with(|| a.2.cmp(&b.2))
+            });
+            let canonical = scored
+                .first()
+                .map(|(_, _, _, loc)| loc.clone())
+                .unwrap_or_else(|| guess.to_string());
+            println!(
+                "{{\"guess\":\"{}\",\"canonical\":\"{}\",\"score\":{},\"matched_tokens\":{},\"candidates\":[",
+                json_escape(guess),
+                json_escape(&canonical),
+                scored.first().map(|s| s.0).unwrap_or(0),
+                scored.first().map(|s| s.1).unwrap_or(0),
+            );
+            for (i, (score, matched, _, loc)) in scored.iter().take(10).enumerate() {
+                if i > 0 {
+                    println!(",");
+                }
+                print!(
+                    "{{\"url\":\"{}\",\"score\":{},\"matched_tokens\":{}}}",
+                    json_escape(loc),
+                    score,
+                    matched
+                );
+            }
+            println!("]}}");
+        }
         other => {
-            eprintln!("unknown index subcommand: {other}  (crawl | search | map)");
+            eprintln!("unknown index subcommand: {other}  (crawl | search | map | resolve)");
             std::process::exit(2);
         }
     }

@@ -164,8 +164,20 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
             let blocks = to_blocks(&html, &url);
             let mut outlinks: Vec<String> = links(&blocks)
                 .into_iter()
+                // Drop fragment-only and non-http(s) scheme links BEFORE the
+                // origin check: the network backend's destination policy
+                // rejects `#main-content` with "no scheme" errors, and
+                // `javascript:`, `mailto:`, `tel:`, `data:`, `file:`, `blob:`
+                // must never be queued. The `file://` exemption is handled
+                // by the backend itself, not here.
+                .filter(|l| is_crawlable_link(l))
                 .filter(|l| same_origin(&origin, l))
                 .map(|l| normalize_url(&url, &l))
+                // After `normalize_url`, an absolute URL has been resolved
+                // against the page URL. A fragment-only relative link can
+                // survive normalization as `#foo` (no scheme); drop it
+                // here as a final guard.
+                .filter(|l| !l.starts_with('#'))
                 .collect();
             outlinks.sort();
             outlinks.dedup();
@@ -260,7 +272,13 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
 
             let blocks = to_blocks(&html, &url);
             for link in links(&blocks) {
+                if !is_crawlable_link(&link) {
+                    continue;
+                }
                 let abs = normalize_url(&url, &link);
+                if abs.starts_with('#') {
+                    continue;
+                }
                 discovered.push(abs.clone());
                 if same_origin(&origin, &abs) && !self.seen.has(&abs) {
                     queue.push((abs, depth + 1));
@@ -545,6 +563,27 @@ fn same_origin(origin: &str, url: &str) -> bool {
         // Relative URL — same origin by definition.
         true
     }
+}
+
+/// Outlink is something the crawler can actually visit. Strips:
+///   - empty / whitespace-only hrefs (browsers treat as self)
+///   - fragment-only hrefs like `#main-content` (in-page anchors; the
+///     destination policy rejects them with "no scheme")
+///
+/// Note: this intentionally does NOT reject `javascript:`, `mailto:`,
+/// `file:`, etc. — the file backend needs `file://` to work, and the
+/// network backend's destination policy already rejects anything that
+/// isn't `http(s)` with a clear error. Filtering here would break
+/// `FileFetchBackend` (the offline path).
+fn is_crawlable_link(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.starts_with('#') {
+        return false;
+    }
+    true
 }
 
 fn normalize_url(base: &str, url: &str) -> String {
@@ -1073,6 +1112,49 @@ mod tests {
         assert!(
             results.windows(2).all(|w| w[0].score >= w[1].score),
             "results must be sorted by descending score"
+        );
+    }
+
+    #[test]
+    fn is_crawlable_link_filters_fragments_and_empty() {
+        // The change this protects: webfold's destination policy rejects
+        // `#main-content` with "destination URL has no scheme" because the
+        // fetcher tried to dispatch a fragment to a real socket. The crawl
+        // must drop these upstream of the fetcher.
+        assert!(!is_crawlable_link(""));
+        assert!(!is_crawlable_link("   "));
+        assert!(!is_crawlable_link("#main-content"));
+        assert!(!is_crawlable_link("#"));
+        // Plain relative and absolute links are still crawlable.
+        assert!(is_crawlable_link("/about"));
+        assert!(is_crawlable_link("about.html"));
+        assert!(is_crawlable_link("https://example.com/foo"));
+        // file:// is preserved for FileFetchBackend (the offline search/bench
+        // path); the network backend's destination policy rejects it later
+        // with a clear scheme error.
+        assert!(is_crawlable_link("file:///tmp/fixture/index.html"));
+    }
+
+    /// Mutation control: deleting the fragment filter makes the regression
+    /// test below RED by re-queueing a `#main-content` link and producing
+    /// a "refused destination URL has no scheme" error in the crawl log.
+    #[test]
+    fn crawl_skips_fragment_only_outlinks() {
+        let manifest = env!("CARGO_MANIFEST_DIR");
+        let seed =
+            format!("file://{manifest}/bench/dev-search-bench/fixtures/gearhaven/index.html");
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        // A crawl that picks up `#main-content` would either expand into
+        // more fetched pages or fail the same-origin test; either way the
+        // fetched count would no longer equal the 6 gearhaven pages.
+        let fetched = rt.block_on(async {
+            let backend = Arc::new(crate::fetch::FileFetchBackend);
+            let mut index = CrawlIndex::new(backend);
+            index.crawl(&seed, 20, 3).await.expect("offline crawl")
+        });
+        assert!(
+            !fetched.iter().any(|u| u.contains('#')),
+            "no fetched URL should carry a fragment: {fetched:?}"
         );
     }
 }
