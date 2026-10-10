@@ -1,6 +1,6 @@
 # webfold — Diagrams
 
-> Visual index for the webfold product surface (ingestion, retrieval, embedding). Pairs with the Tasmanian-Cloud/hosting-runtime system diagrams at [`../../.agent-work/scratch/hosting-runtime-ref/hosting-runtime/docs/system-diagrams.md`](../../.agent-work/scratch/hosting-runtime-ref/hosting-runtime/docs/system-diagrams.md).
+> Mixed status: §1 describes current fetch/extraction behavior plus planned archive integration; §2 is a **proposal**, not a shipped webfold-dag runtime. The DAG, WARC capture, and `policy::admit()` calls below are not current product behavior. The current network checks include `net_policy::authorize_with` and `fetch::hop_guard::check_url`; successful `Webfold::scrape` currently extracts and returns Markdown without creating a WARC/ArchiveRef.
 > Owner: webfold product team.
 
 ---
@@ -67,9 +67,9 @@ flowchart LR
 
 ### Reading rules
 
-- Every probe MUST call `policy::admit()` before it issues a network request. A probe that bypasses the gate is a regression to LF-17 / landlock bypass.
-- Every WARC chunk MUST carry an `ArchiveRef` (path, record id, byte offset, length, hex digest). A response that isn't archivable MUST NOT be returned (fail closed).
-- The `Extractor*` pipeline is pure-string ops (no browser). wasm/Workers builds are supported; edge crawlers stream results to one shared durable store over the network.
+- Current request-path checks are `net_policy::authorize_with` and `fetch::hop_guard::check_url`; there is no implemented `policy::admit()` authority.
+- The WARC writer, ArchiveRef linkage, and fail-closed-on-archive behavior are planned. They are not currently performed by ordinary successful `Webfold::scrape` calls.
+- The `Extractor*` pipeline is pure-string ops (no browser). wasm/Workers support and edge-to-durable-store behavior are not asserted by this diagram without a corresponding implemented path.
 
 ---
 
@@ -90,7 +90,7 @@ flowchart TD
     subgraph TierA["Serving tier A (Canon arms)"]
         CLASS["classify<br/>(routing)"]
         LOC["localize<br/>(language / region)"]
-        DENSE["retrieve dense<br/>(vector face . quantised)"]
+        DENSE["retrieve dense<br/>(vector face . quantised + clusters)<br/>see webfold-dag §6"]
         SPARSE["retrieve sparse<br/>(posting face . BM25 freq-grouped)"]
         RRF["fuse (RRF)<br/>(two-channel cell cancellation)"]
         FETCH["fetch_content<br/>(ArchiveRef . WARC byte range)"]
@@ -136,12 +136,13 @@ flowchart TD
 
 ### Reading rules
 
-- The DAG MUST follow the Canon shape from https://exa.ai/blog/composing-a-search-engine: `classify -> localize -> retrieve{dense, sparse} -> fuse (RRF) -> fetch_content -> root`. Each node type is a Canon enum; departures are a regression.
+- The illustrated graph is one proposed webfold pipeline, not the Canon contract. Canon describes a configurable DAG: node types and dependencies vary by use case; classification and localization are optional examples, not mandatory stages.
 - Tier A and Tier B are NOT competitors — they are siblings. Tier A handles lex + vector + RRF over the iotaDB faces (per Exa's serving architecture, adapted); Tier B handles the entity graph + ontology edges.
 - Tier B MUST be served by a HelixDB-equivalent (port algorithms; never link `helix-metrics` AGPL or `crates/db`).
 - Every result MUST carry a Statement + ArchiveRef. A result without a citation is a regression.
-- RRF MUST use the O(1) two-channel cell compare for cancellation. An O(N) RRF is a regression to the Exa-d baseline.
+- Safe RRF early termination is unresolved. A future cancellation rule must bound each candidate's aggregate remaining RRF contribution across every unfinished arm; comparing one arm's raw next score to the fused top-k threshold is unsound. No O(1) cancellation implementation or Exa-d comparison is claimed.
 - The dense arm (per https://exa.ai/blog/exa-d) uses typed columns and the posting arm uses **frequency-grouped** BM25 postings with delta+varint doc IDs (per https://exa.ai/blog/bm25-optimization's 50%-memory-reduction shape). The trichotomy cell carries `(a) doc-id, (b) score` so both arms feed the RRF cancel check in one branch-free load.
+- The dense arm architecture (per https://exa.ai/blog/building-web-scale-vector-db) MUST be Matryoshka-truncated (256-dim prefix of 4096-dim) + binary-quantized (1 bit per dim = 32 bytes per vector) + clustered (100,000 centroids) + subvector lookup-table accelerated (length-4 or length-8, fits in CPU registers). Full dot-product over a cluster, or float storage, or HNSW-style graph filtering, are regressions to the Exa baseline. See webfold-dag/docs/diagrams-engine.md §6 for the vector face diagram.
 
 ---
 
