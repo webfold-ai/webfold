@@ -324,5 +324,159 @@ pub async fn perform(
             "expand",
             "expansion is an observation operation (expand_element), not a side effect",
         )),
+        // SetValue is the semantic form of "set this element's value".
+        // For an EditableText (text input, textarea, content-editable),
+        // this is `set_text_contents` — the same primitive Fill uses;
+        // the wire spelling is "setvalue" so the model can name it
+        // explicitly without having to know that "fill" is also
+        // value-setting. For non-EditableText the action name is
+        // not universal (some toolkits expose "set-text", others
+        // "set", others nothing), so we fail with the standard
+        // unsupported-action error rather than guess.
+        ActionKind::SetValue => {
+            let text = data
+                .and_then(|d| d.get("text"))
+                .and_then(|t| t.as_str())
+                .ok_or_else(|| {
+                    ActError::unsupported_action(
+                        "setvalue",
+                        "no data.text supplied",
+                    )
+                })?;
+            let et = perception.editable_text_of(node).await.ok_or_else(|| {
+                ActError::actuation_failed(
+                    "setvalue",
+                    "element does not implement org.a11y.atspi.EditableText",
+                )
+            })?;
+            let accepted = et.set_text_contents(text).await.map_err(|e| {
+                ActError::actuation_failed(
+                    "setvalue",
+                    format!("set_text_contents failed: {e}"),
+                )
+            })?;
+            if !accepted {
+                return Err(ActError::actuation_failed(
+                    "setvalue",
+                    "the application refused set_text_contents",
+                ));
+            }
+            Ok(Actuation::Done(Performed {
+                mechanism: "org.a11y.atspi.EditableText#set_text_contents".to_string(),
+                accepted,
+                detail: json!({ "chars": text.chars().count() }),
+            }))
+        }
+        // PerformAction is "do the element's default action" — the one
+        // a sighted user would trigger by pressing Enter. The priority
+        // order matches the click-target heuristics: "click" first,
+        // then "activate" / "press" / "jump" / "switch" / "toggle"
+        // (in that order), and finally the element's first-listed
+        // action as the fallback. This is the SWOT-identified
+        // "performAction" gap; the implementation is just the click
+        // path with a different default-action selection.
+        ActionKind::Perform => {
+            let action = perception.action_of(node).await.ok_or_else(|| {
+                ActError::actuation_failed(
+                    "perform",
+                    "element does not implement org.a11y.atspi.Action",
+                )
+            })?;
+            // Discover the available actions, then pick the default.
+            // The action's `get_name(i)` is the only public way to
+            // enumerate; we walk 0..MAX_ACTION_SCAN, taking the first
+            // name that comes back, and pick the action matching the
+            // priority list or the first-listed if no priority match.
+            const PERFORM_PRIORITY: &[&str] =
+                &["click", "activate", "press", "jump", "switch", "toggle"];
+            let mut first_name: Option<String> = None;
+            let mut first_index: i32 = 0;
+            let mut chosen: Option<(i32, String)> = None;
+            for i in 0..MAX_ACTION_SCAN {
+                match action.get_name(i).await {
+                    Ok(name) => {
+                        if first_name.is_none() {
+                            first_name = Some(name.clone());
+                            first_index = i;
+                        }
+                        if chosen.is_none() {
+                            let lower = name.to_ascii_lowercase();
+                            if PERFORM_PRIORITY.iter().any(|w| *w == lower) {
+                                chosen = Some((i, name));
+                            }
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            let (index, name) = chosen.unwrap_or_else(|| {
+                (
+                    first_index,
+                    first_name.unwrap_or_else(|| "<unknown>".to_string()),
+                )
+            });
+            let accepted = action.do_action(index).await.map_err(|e| {
+                ActError::actuation_failed(
+                    "perform",
+                    format!("do_action({index} {name:?}) failed: {e}"),
+                )
+            });
+            match accepted {
+                Ok(true) => Ok(Actuation::Done(Performed {
+                    mechanism: format!("org.a11y.atspi.Action#do_action({index} {name:?})"),
+                    accepted: true,
+                    detail: json!({ "action_index": index, "action_name": name }),
+                })),
+                Ok(false) => Err(ActError::actuation_failed(
+                    "perform",
+                    format!("the application refused do_action({index}) for {name}"),
+                )),
+                Err(e) => Err(ActError::actuation_failed(
+                    "perform",
+                    format!("do_action({index}) failed: {e}"),
+                )),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod setvalue_perform_tests {
+    use super::*;
+
+    #[test]
+    fn setvalue_parse_round_trips() {
+        // Wire spellings: "setvalue", "set_value", "set-value" all
+        // map to ActionKind::SetValue. The canonical wire spelling
+        // is "setvalue" (matches the SWOT doc's token name).
+        for wire in ["setvalue", "set_value", "set-value"] {
+            assert_eq!(ActionKind::parse(wire).unwrap(), ActionKind::SetValue);
+        }
+        // And the as_str round-trips.
+        assert_eq!(ActionKind::SetValue.as_str(), "setvalue");
+    }
+
+    #[test]
+    fn perform_parse_round_trips() {
+        for wire in ["perform", "perform_action", "performaction"] {
+            assert_eq!(ActionKind::parse(wire).unwrap(), ActionKind::Perform);
+        }
+        assert_eq!(ActionKind::Perform.as_str(), "perform");
+    }
+
+    #[test]
+    fn setvalue_perform_serialize_to_wire_spelling() {
+        // The serde rename_all = "lowercase" means SetValue →
+        // "setvalue" and Perform → "perform" on the wire (the
+        // PascalCase names map via the rename). The test pins that
+        // mapping so a future serde rename change gets caught.
+        assert_eq!(
+            serde_json::to_value(ActionKind::SetValue).unwrap(),
+            serde_json::json!("setvalue")
+        );
+        assert_eq!(
+            serde_json::to_value(ActionKind::Perform).unwrap(),
+            serde_json::json!("perform")
+        );
     }
 }
