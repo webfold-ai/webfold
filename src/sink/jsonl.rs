@@ -56,10 +56,8 @@ mod tests {
     /// content equality against the record it came from.
     #[tokio::test]
     async fn writes_100_records_and_round_trips_content() {
-        let dir = std::env::temp_dir().join(format!(
-            "webfold-jsonl-sink-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("webfold-jsonl-sink-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("records.jsonl");
 
@@ -79,7 +77,11 @@ mod tests {
             .lines()
             .collect::<std::io::Result<_>>()
             .unwrap();
-        assert_eq!(lines.len(), 100, "file line count must match records written");
+        assert_eq!(
+            lines.len(),
+            100,
+            "file line count must match records written"
+        );
 
         for (line, expected) in lines.iter().zip(&records) {
             let parsed: SinkRecord = serde_json::from_str(line).unwrap();

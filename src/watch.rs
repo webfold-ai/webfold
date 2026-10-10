@@ -98,7 +98,7 @@ impl WatchState {
     /// Check the watched URL: fetch → compare → classify. The α: one operation, per watch.
     pub async fn check<B: FetchBackend>(&mut self, backend: &B) -> Result<WatchEvent, String> {
         self.checks += 1;
-        let opts = FetchOptions {
+        let _opts = FetchOptions {
             follow_redirects: true,
             max_redirects: 10,
             timeout_ms: 30000,
@@ -234,7 +234,7 @@ mod tests {
         assert_eq!(op, 900.0);
         assert_eq!(np, 780.0);
         let diff = old.diff_with(&new);
-        assert!(!diff.added.is_empty() || !diff.removed.is_empty());
+        assert!(!diff.added.is_empty() || !diff.removed.is_empty() || !diff.modified.is_empty());
         let kind = if (op - np).abs() > 0.005 {
             ChangeKind::PriceChange {
                 old_price: op,

@@ -23,7 +23,7 @@
 //! | Tool | Description |
 //! |---|---|
 //! | `seo_analyze` | Fetch a URL, return structured SEO analysis |
-//! | `scrape_page` | Fetch a URL, return clean markdown |
+//! | `scrape_page` | Acquire a URL through the acquisition coordinator; return markdown and the selected outcome |
 //! | `search_crawl` | Search the crawl index with a term-frequency relevance score |
 //! | `crawl_status` | Get current crawl state (active/idle, pages, failures) |
 //! | `crawl_start` | Start a streaming crawl; returns immediately, events stream via notifications |
@@ -49,7 +49,8 @@ use crate::streaming_crawl::streaming::{self, CrawlEvent, CrawlMetrics};
 use crate::{
     crawl_index::{CrawlIndex, PageNode},
     fetch::{FetchBackend, FetchOptions},
-    seo, to_blocks,
+    html_extract::{render, to_blocks},
+    seo,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -96,6 +97,16 @@ impl JsonValue {
     fn as_f64(&self) -> Option<f64> {
         match self {
             JsonValue::Number(n) => Some(*n),
+            _ => None,
+        }
+    }
+    /// A finite, non-negative, integral number. Fractional, negative and non-number
+    /// values are `None`, so a caller cannot silently accept a truncated budget.
+    fn as_u64(&self) -> Option<u64> {
+        match self {
+            JsonValue::Number(n) if n.is_finite() && n.fract() == 0.0 && *n >= 0.0 => {
+                Some(*n as u64)
+            }
             _ => None,
         }
     }
@@ -346,8 +357,8 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "scrape_page",
-        description: "Fetch a URL and return clean markdown (content/chrome split via webfold's to_blocks renderer).",
-        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to scrape"}},"required":["url"]}"#,
+        description: "Acquire a URL and return clean markdown plus the acquisition outcome the coordinator selected (strategy, action budget, and the OpenAPI operation when a documentation shell supplied one).",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to scrape"},"action_budget":{"type":"number","description":"Finite count of top-level acquisition actions: the initial fetch, one selected-operation specification fetch, and a headless navigation (default 3; 0 refuses before any request)"},"timeout_seconds":{"type":"number","description":"Whole-acquisition deadline in seconds (default 30)"}},"required":["url"]}"#,
     },
     ToolDef {
         name: "extract_reel",
@@ -496,11 +507,11 @@ fn error_result(code: i32, message: &str) -> String {
     )
 }
 
-fn notification(method: &str, params: JsonValue) -> String {
+fn notification(method: &str, params: &JsonValue) -> String {
     format!(
         r#"{{"jsonrpc":"2.0","method":"{}","params":{}}}"#,
         method,
-        json_value_to_string(&params)
+        json_value_to_string(params)
     )
 }
 
@@ -513,6 +524,7 @@ fn crawl_event_to_notification(
     event: &CrawlEvent,
     pages_fetched: usize,
     pages_failed: usize,
+    retries: usize,
     bytes_downloaded: u64,
 ) -> String {
     let params = match event {
@@ -531,6 +543,7 @@ fn crawl_event_to_notification(
                 "pages_failed".to_string(),
                 JsonValue::Number(pages_failed as f64),
             ),
+            ("retries".to_string(), JsonValue::Number(retries as f64)),
             (
                 "bytes_downloaded".to_string(),
                 JsonValue::Number(bytes_downloaded as f64),
@@ -563,6 +576,7 @@ fn crawl_event_to_notification(
                 "pages_failed".to_string(),
                 JsonValue::Number(pages_failed as f64),
             ),
+            ("retries".to_string(), JsonValue::Number(retries as f64)),
             (
                 "bytes_downloaded".to_string(),
                 JsonValue::Number(bytes_downloaded as f64),
@@ -588,6 +602,7 @@ fn crawl_event_to_notification(
                 "pages_failed".to_string(),
                 JsonValue::Number(pages_failed as f64),
             ),
+            ("retries".to_string(), JsonValue::Number(retries as f64)),
             (
                 "bytes_downloaded".to_string(),
                 JsonValue::Number(bytes_downloaded as f64),
@@ -597,6 +612,24 @@ fn crawl_event_to_notification(
             ("type".to_string(), JsonValue::String("retried".to_string())),
             ("url".to_string(), JsonValue::String(url.clone())),
             ("status".to_string(), JsonValue::Number(*status as f64)),
+            // The counters travel with every progress notification, so a client reading
+            // only `retried` still sees the totals. `pages_fetched` here is the count of
+            // `Fetched` events, and the crawler sends `Fetched` for the retried page as
+            // well, so the recovered page is included once — not twice, and not under
+            // `pages_failed`.
+            (
+                "pages_fetched".to_string(),
+                JsonValue::Number(pages_fetched as f64),
+            ),
+            (
+                "pages_failed".to_string(),
+                JsonValue::Number(pages_failed as f64),
+            ),
+            ("retries".to_string(), JsonValue::Number(retries as f64)),
+            (
+                "bytes_downloaded".to_string(),
+                JsonValue::Number(bytes_downloaded as f64),
+            ),
         ]),
         CrawlEvent::Done {
             total_fetched,
@@ -615,13 +648,14 @@ fn crawl_event_to_notification(
                 "urls_discovered".to_string(),
                 JsonValue::Number(pages_fetched as f64),
             ),
+            ("retries".to_string(), JsonValue::Number(retries as f64)),
             (
                 "bytes_downloaded".to_string(),
                 JsonValue::Number(bytes_downloaded as f64),
             ),
         ]),
     };
-    notification("crawl/progress", params)
+    notification("crawl/progress", &params)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -629,7 +663,7 @@ fn crawl_event_to_notification(
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[cfg(feature = "native")]
-fn handle_tool(
+async fn handle_tool(
     name: &str,
     args: &JsonValue,
     backend: Arc<dyn FetchBackend>,
@@ -655,7 +689,6 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
             let analysis = seo::analyze(url, url, &md, &html);
@@ -667,28 +700,84 @@ fn handle_tool(
                 .get("url")
                 .and_then(|v| v.as_str())
                 .ok_or("missing url")?;
-            let opts = FetchOptions {
-                follow_redirects: true,
-                max_redirects: 10,
-                timeout_ms: 30000,
-                ..Default::default()
+            // Acquisition options are the caller's: the finite action budget bounds the initial
+            // fetch, one selected-operation specification fetch and a headless navigation, and
+            // the deadline bounds the whole acquisition. A zero budget is a refusal, not a
+            // default, and it is checked before the coordinator's first request.
+            let action_budget = match args.get("action_budget") {
+                Some(JsonValue::Null) | None => 3,
+                Some(value) => u32::try_from(
+                    value
+                        .as_u64()
+                        .ok_or("action_budget must be a non-negative integer")?,
+                )
+                .map_err(|_| "action_budget exceeds the supported maximum".to_string())?,
             };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
-            let html = String::from_utf8_lossy(&resp.body).into_owned();
-
-            use crate::html_extract::{render, to_blocks};
-            let blocks = to_blocks(&html, url);
-            let (md, _, _) = render(&blocks, None, 1);
-
+            let timeout = match args.get("timeout_seconds") {
+                Some(JsonValue::Null) | None => 30,
+                Some(value) => value
+                    .as_u64()
+                    .ok_or("timeout_seconds must be a non-negative integer")?,
+            };
+            if timeout == 0 {
+                return Err("acquisition timeout must be positive".into());
+            }
+            // The coordinator owns the response action. This branch never fetches and renders
+            // on its own, so there is no direct-fetch route that could bypass the selection.
+            let engine = crate::Webfold::new(backend.clone());
+            let trace = tokio::time::timeout(
+                std::time::Duration::from_secs(timeout),
+                engine.scrape_tiered_trace_with_budget(url, action_budget),
+            )
+            .await
+            .map_err(|_| "acquisition deadline exhausted".to_string())??;
+            let selected_operation = trace.selected_operation.as_ref().map(|operation| {
+                JsonValue::Object(vec![
+                    ("tag".to_string(), JsonValue::String(operation.tag.clone())),
+                    (
+                        "operation_id".to_string(),
+                        JsonValue::String(operation.operation_id.clone()),
+                    ),
+                    (
+                        "method".to_string(),
+                        JsonValue::String(operation.method.clone()),
+                    ),
+                    (
+                        "path".to_string(),
+                        JsonValue::String(operation.path.clone()),
+                    ),
+                ])
+            });
             Ok(JsonValue::Object(vec![
-                ("url".to_string(), JsonValue::String(url.to_string())),
-                ("markdown".to_string(), JsonValue::String(md)),
+                (
+                    "url".to_string(),
+                    JsonValue::String(trace.requested_url.clone()),
+                ),
+                (
+                    "markdown".to_string(),
+                    JsonValue::String(trace.outcome.markdown),
+                ),
+                // The backend-observed final URL. A headless terminal route is not observed
+                // here, so that case reports the requested URL rather than a guess.
                 (
                     "resolved_url".to_string(),
-                    JsonValue::String(url.to_string()),
+                    JsonValue::String(trace.final_url.unwrap_or_else(|| url.to_string())),
+                ),
+                (
+                    "strategy".to_string(),
+                    JsonValue::String(trace.outcome.strategy),
+                ),
+                (
+                    "action_budget".to_string(),
+                    JsonValue::Number(f64::from(trace.action_budget)),
+                ),
+                (
+                    "actions_remaining".to_string(),
+                    JsonValue::Number(f64::from(trace.actions_remaining)),
+                ),
+                (
+                    "selected_operation".to_string(),
+                    selected_operation.unwrap_or(JsonValue::Null),
                 ),
             ]))
         }
@@ -810,9 +899,9 @@ fn handle_tool(
             }
 
             // Spawn the async crawl in the background; events are sent to stdout
-            let url_clone = url.to_string();
-            let crawl_state_clone = crawl_state.clone();
-            let stdout_clone = stdout.clone();
+            let _url_clone = url.to_string();
+            let _crawl_state_clone = crawl_state.clone();
+            let _stdout_clone = stdout.clone();
             let session_id_clone = session_id.clone();
 
             tokio::task::spawn_blocking({
@@ -838,13 +927,13 @@ fn handle_tool(
                             on_progress: None,
                         };
 
-                        let (mut rx, crawl_metrics) =
+                        let (mut rx, _crawl_metrics) =
                             streaming::crawl_streaming(backend_for_crawl, &url_clone, config).await;
 
                         // Read events and emit notifications to stdout
                         let mut pages_fetched = 0usize;
                         let mut pages_failed = 0usize;
-                        let mut bytes_downloaded = 0u64;
+                        let bytes_downloaded = 0u64;
                         while let Some(event) = rx.recv().await {
                             let state = crawl_state_clone.lock().unwrap();
                             if state.active.as_ref().map(|s| s.cancelled).unwrap_or(false) {
@@ -852,16 +941,23 @@ fn handle_tool(
                             }
                             drop(state);
 
-                            // Track metrics locally for notifications
+                            // Track metrics locally for notifications. `Retried` is its own
+                            // count, not a fetch and not a failure: the retry it announces
+                            // is *also* announced as `Fetched` by the crawler, so counting
+                            // it here too would double-count the recovered page, and counting
+                            // it as a failure would contradict `pages_failed`.
+                            let mut retries = 0usize;
                             match &event {
                                 CrawlEvent::Fetched { .. } => pages_fetched += 1,
                                 CrawlEvent::Failed { .. } => pages_failed += 1,
+                                CrawlEvent::Retried { .. } => retries += 1,
                                 _ => {}
                             }
                             let notification = crawl_event_to_notification(
                                 &event,
                                 pages_fetched,
                                 pages_failed,
+                                retries,
                                 bytes_downloaded,
                             );
                             if let Ok(mut out) = stdout_clone.lock() {
@@ -888,11 +984,10 @@ fn handle_tool(
                                         backend_for_index.fetch(event_url, &opts).await
                                     {
                                         let html = String::from_utf8_lossy(&resp.body).into_owned();
-                                        use crate::html_extract::{render, to_blocks};
                                         let blocks = to_blocks(&html, event_url);
-                                        let (md, _, _) = render(&blocks, None, 1);
+                                        let (_md, _, _) = render(&blocks, None, 1);
 
-                                        let title = blocks
+                                        let _title = blocks
                                             .iter()
                                             .find_map(|b| {
                                                 b.md.strip_prefix("# ").map(str::to_string)
@@ -900,7 +995,7 @@ fn handle_tool(
                                             .unwrap_or_default();
 
                                         let page_node = PageNode::from_html(event_url, &html);
-                                        let mut state = crawl_state_clone.lock().unwrap();
+                                        let state = crawl_state_clone.lock().unwrap();
                                         state
                                             .index
                                             .lock()
@@ -1093,9 +1188,8 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
-            let (md, _, _) = render(&blocks, None, 1);
+            let (_md, _, _) = render(&blocks, None, 1);
 
             let summarize_opts = crate::summarize::SummarizeOptions {
                 model: "gpt-4o-mini".into(),
@@ -1118,7 +1212,7 @@ fn handle_tool(
                 .and_then(|v| v.as_str())
                 .ok_or("missing url")?;
             let schema = args.get("schema").ok_or("missing schema")?;
-            let schema_type = args
+            let _schema_type = args
                 .get("schema_type")
                 .and_then(|v| v.as_str())
                 .unwrap_or("custom");
@@ -1135,7 +1229,6 @@ fn handle_tool(
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
 
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
 
@@ -1267,7 +1360,7 @@ fn handle_tool(
                 .and_then(|v| v.as_str())
                 .ok_or("missing url")?;
             let format = match args.get("format").and_then(|v| v.as_str()) {
-                Some("jpeg") | Some("jpg") => crate::render::ScreenshotFormat::Jpeg,
+                Some("jpeg" | "jpg") => crate::render::ScreenshotFormat::Jpeg,
                 _ => crate::render::ScreenshotFormat::Png,
             };
             let quality = args
@@ -1525,7 +1618,6 @@ fn handle_tool(
                     .block_on(backend.fetch(url, &opts))
                     .map_err(|e| e.to_string())?;
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
-                use crate::html_extract::{render, to_blocks};
                 let blocks = to_blocks(&html, url);
                 let (md, _, _) = render(&blocks, None, 1);
                 md
@@ -1630,7 +1722,6 @@ fn handle_tool(
                 .block_on(backend.fetch(url, &opts))
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
-            use crate::html_extract::{render, to_blocks};
             let blocks = to_blocks(&html, url);
             let (md, _, _) = render(&blocks, None, 1);
             let a = seo::analyze(url, url, &md, &html);
@@ -1693,7 +1784,6 @@ fn handle_tool(
                     continue;
                 };
                 let html = String::from_utf8_lossy(&resp.body).into_owned();
-                use crate::html_extract::{render, to_blocks};
                 let blocks = to_blocks(&html, &u);
                 let (md, _, _) = render(&blocks, None, 1);
                 let a = seo::analyze(&u, &u, &md, &html);
@@ -1703,7 +1793,7 @@ fn handle_tool(
                     match s.severity {
                         seo::SignalSeverity::Fail => pf += 1,
                         seo::SignalSeverity::Warn => pw += 1,
-                        _ => {}
+                        seo::SignalSeverity::Pass => {}
                     }
                 }
                 fails += pf;
@@ -1885,14 +1975,17 @@ fn handle_tool(
                 ("url".to_string(), JsonValue::String(url)),
                 ("max_pages".to_string(), JsonValue::Number(max_pages as f64)),
             ]);
-            handle_tool(
+            // The recursive call is boxed: `handle_tool` is an async fn, so its future must not
+            // contain itself. Indirection here is the whole reason for the box.
+            Box::pin(handle_tool(
                 "crawl_start",
                 &resume_args,
                 backend,
                 crawl_state,
                 session_counter,
                 stdout,
-            )
+            ))
+            .await
         }
 
         _ => Err(format!("unknown tool: {}", name)),
@@ -1979,14 +2072,17 @@ fn watch_event_to_json(e: &crate::watch::WatchEvent) -> JsonValue {
 /// DuckDuckGo HTML search URL for `web_search`.
 #[cfg(feature = "native")]
 fn urlencode_query(q: &str) -> String {
+    use std::fmt::Write;
     let mut out = String::with_capacity(q.len() * 2);
     for b in q.bytes() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
+                out.push(b as char);
             }
             b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{b:02X}")),
+            _ => {
+                let _ = write!(out, "%{b:02X}");
+            }
         }
     }
     out
@@ -2217,9 +2313,6 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
                 ),
             ),
         ]),
-        CheckResult::Whois(Err(e)) => {
-            JsonValue::Object(vec![("error".to_string(), JsonValue::String(e.clone()))])
-        }
         CheckResult::SslChain(Ok(report)) => JsonValue::Object(vec![
             ("verified".to_string(), JsonValue::Bool(report.verified)),
             (
@@ -2273,206 +2366,21 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
                 ),
             ),
         ]),
-        CheckResult::SslChain(Err(e)) => {
+        CheckResult::Whois(Err(e)) | CheckResult::SslChain(Err(e)) => {
             JsonValue::Object(vec![("error".to_string(), JsonValue::String(e.clone()))])
         }
     }
 }
 
-fn seo_to_json(a: &seo::SeoAnalysis) -> JsonValue {
-    let signals: Vec<JsonValue> = a
-        .signals
-        .iter()
-        .map(|s| {
-            JsonValue::Object(vec![
-                (
-                    "severity".to_string(),
-                    JsonValue::String(format!("{:?}", s.severity)),
-                ),
-                ("code".to_string(), JsonValue::String(s.code.to_string())),
-                ("message".to_string(), JsonValue::String(s.message.clone())),
-            ])
-        })
-        .collect();
-
-    let headings: Vec<JsonValue> = a
-        .headings
-        .iter()
-        .map(|h| {
-            JsonValue::Object(vec![
-                ("level".to_string(), JsonValue::Number(h.level as f64)),
-                ("text".to_string(), JsonValue::String(h.text.clone())),
-            ])
-        })
-        .collect();
-
-    let json_ld: Vec<JsonValue> = a
-        .json_ld
-        .iter()
-        .map(|j| {
-            JsonValue::Object(vec![
-                ("type".to_string(), JsonValue::String(j.type_name.clone())),
-                ("raw".to_string(), JsonValue::String(j.raw.clone())),
-            ])
-        })
-        .collect();
-
-    let og: JsonValue = JsonValue::Object(
-        a.og.iter()
-            .map(|(k, v)| (k.clone(), JsonValue::String(v.clone())))
-            .collect(),
-    );
-
-    let twitter: JsonValue = JsonValue::Object(
-        a.twitter
-            .iter()
-            .map(|(k, v)| (k.clone(), JsonValue::String(v.clone())))
-            .collect(),
-    );
-
-    let social = JsonValue::Object(vec![
-        (
-            "twitter".to_string(),
-            JsonValue::Array(
-                a.social_handles
-                    .twitter
-                    .iter()
-                    .map(|s| JsonValue::String(s.clone()))
-                    .collect(),
-            ),
-        ),
-        (
-            "github".to_string(),
-            JsonValue::Array(
-                a.social_handles
-                    .github
-                    .iter()
-                    .map(|s| JsonValue::String(s.clone()))
-                    .collect(),
-            ),
-        ),
-        (
-            "linkedin".to_string(),
-            JsonValue::Array(
-                a.social_handles
-                    .linkedin
-                    .iter()
-                    .map(|s| JsonValue::String(s.clone()))
-                    .collect(),
-            ),
-        ),
-        (
-            "facebook".to_string(),
-            JsonValue::Array(
-                a.social_handles
-                    .facebook
-                    .iter()
-                    .map(|s| JsonValue::String(s.clone()))
-                    .collect(),
-            ),
-        ),
-        (
-            "instagram".to_string(),
-            JsonValue::Array(
-                a.social_handles
-                    .instagram
-                    .iter()
-                    .map(|s| JsonValue::String(s.clone()))
-                    .collect(),
-            ),
-        ),
-        (
-            "youtube".to_string(),
-            JsonValue::Array(
-                a.social_handles
-                    .youtube
-                    .iter()
-                    .map(|s| JsonValue::String(s.clone()))
-                    .collect(),
-            ),
-        ),
-        (
-            "tiktok".to_string(),
-            JsonValue::Array(
-                a.social_handles
-                    .tiktok
-                    .iter()
-                    .map(|s| JsonValue::String(s.clone()))
-                    .collect(),
-            ),
-        ),
-    ]);
-
-    JsonValue::Object(vec![
-        ("url".to_string(), JsonValue::String(a.url.clone())),
-        (
-            "resolved_url".to_string(),
-            JsonValue::String(a.resolved_url.clone()),
-        ),
-        ("title".to_string(), JsonValue::String(a.title.clone())),
-        (
-            "meta_description".to_string(),
-            JsonValue::String(a.meta_description.clone()),
-        ),
-        ("headings".to_string(), JsonValue::Array(headings)),
-        ("og".to_string(), og),
-        ("twitter".to_string(), twitter),
-        ("json_ld".to_string(), JsonValue::Array(json_ld)),
-        (
-            "robots".to_string(),
-            a.robots
-                .as_ref()
-                .map(|s| JsonValue::String(s.clone()))
-                .unwrap_or(JsonValue::Null),
-        ),
-        (
-            "canonical".to_string(),
-            a.canonical
-                .as_ref()
-                .map(|s| JsonValue::String(s.clone()))
-                .unwrap_or(JsonValue::Null),
-        ),
-        (
-            "word_count".to_string(),
-            JsonValue::Number(a.word_count as f64),
-        ),
-        (
-            "internal_links".to_string(),
-            JsonValue::Number(a.internal_links as f64),
-        ),
-        (
-            "external_links".to_string(),
-            JsonValue::Number(a.external_links as f64),
-        ),
-        (
-            "emails".to_string(),
-            JsonValue::Array(
-                a.emails
-                    .iter()
-                    .map(|e| JsonValue::String(e.clone()))
-                    .collect(),
-            ),
-        ),
-        (
-            "phones".to_string(),
-            JsonValue::Array(
-                a.phones
-                    .iter()
-                    .map(|p| JsonValue::String(p.clone()))
-                    .collect(),
-            ),
-        ),
-        ("social_handles".to_string(), social),
-        ("signals".to_string(), JsonValue::Array(signals)),
-    ])
-}
+mod seo_output;
+use seo_output::seo_to_json;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Dispatch
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[cfg(feature = "native")]
-fn dispatch(
+async fn dispatch(
     req: JsonRpcRequest,
     backend: Arc<dyn FetchBackend>,
     crawl_state: Arc<Mutex<CrawlState<dyn FetchBackend>>>,
@@ -2517,11 +2425,13 @@ fn dispatch(
             match handle_tool(
                 tool_name,
                 &arguments,
-                backend.clone(),
+                backend,
                 crawl_state,
                 session_counter,
                 stdout,
-            ) {
+            )
+            .await
+            {
                 Ok(result) => Some(json_result(&result, req.id)),
                 Err(e) => Some(json_error(-32603, &e, req.id)),
             }
@@ -2544,53 +2454,76 @@ fn dispatch(
 // Main loop (stdio)
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// One stdio session's shared tool state.
+///
+/// `serve` owns exactly one session per connection. The crawl index and the session
+/// counter are the only state `handle_tool` carries across requests, so a caller with
+/// no stdio (an in-process client, or a test) drives the same dispatcher through
+/// [`ToolSession::dispatch_line`] rather than reimplementing a tool call.
+#[cfg(feature = "native")]
+pub struct ToolSession {
+    backend: Arc<dyn FetchBackend>,
+    crawl_state: Arc<Mutex<CrawlState<dyn FetchBackend>>>,
+    session_counter: Arc<Mutex<u64>>,
+}
+
+#[cfg(feature = "native")]
+impl ToolSession {
+    pub fn new(backend: Arc<dyn FetchBackend>) -> Self {
+        let crawl_index = CrawlIndex::new(Arc::clone(&backend));
+        Self {
+            backend,
+            crawl_state: Arc::new(Mutex::new(CrawlState {
+                active: None,
+                index: Arc::new(Mutex::new(crawl_index)),
+                _phantom: PhantomData,
+            })),
+            session_counter: Arc::new(Mutex::new(0)),
+        }
+    }
+
+    /// Route one JSON-RPC request line through the tool dispatcher and return the
+    /// response line. `None` means the line was a notification and has no response.
+    ///
+    /// `stdout` receives this session's `crawl/progress` notifications, exactly as it
+    /// does under [`serve`].
+    pub async fn dispatch_line(
+        &self,
+        line: &str,
+        stdout: Arc<Mutex<dyn IoWrite + Send>>,
+    ) -> Option<String> {
+        let Some(req) = parse_request(line) else {
+            return Some(error_result(-32700, "parse error"));
+        };
+        dispatch(
+            req,
+            self.backend.clone(),
+            self.crawl_state.clone(),
+            self.session_counter.clone(),
+            stdout,
+        )
+        .await
+    }
+}
+
 /// Run the MCP server. Reads JSON-RPC requests from stdin, writes responses to stdout.
 /// Requires the `native` feature (network access).
 #[cfg(feature = "native")]
 pub async fn serve(backend: Arc<dyn FetchBackend>) {
-    let crawl_index = CrawlIndex::new(Arc::clone(&backend));
-    let crawl_state: Arc<Mutex<CrawlState<dyn FetchBackend>>> = Arc::new(Mutex::new(CrawlState {
-        active: None,
-        index: Arc::new(Mutex::new(crawl_index)),
-        _phantom: PhantomData,
-    }));
-    let session_counter: Arc<Mutex<u64>> = Arc::new(Mutex::new(0));
+    let session = ToolSession::new(backend);
 
     let stdin = io::stdin();
     let stdout = Arc::new(Mutex::new(io::stdout()));
 
     for line in stdin.lock().lines() {
-        let line = match line {
-            Ok(l) => l,
-            Err(_) => break,
-        };
+        let Ok(line) = line else { break };
 
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
 
-        let req = match parse_request(line) {
-            Some(r) => r,
-            None => {
-                let _ = stdout
-                    .lock()
-                    .unwrap()
-                    .write_all(format!("{}\n", error_result(-32700, "parse error")).as_bytes());
-                let _ = stdout.lock().unwrap().flush();
-                continue;
-            }
-        };
-
-        let response = dispatch(
-            req,
-            backend.clone(),
-            crawl_state.clone(),
-            session_counter.clone(),
-            stdout.clone(),
-        );
-
-        if let Some(resp) = response {
+        if let Some(resp) = session.dispatch_line(line, stdout.clone()).await {
             let _ = stdout
                 .lock()
                 .unwrap()
@@ -2606,5 +2539,5 @@ pub fn run_with_defaults() {
     use crate::fetch::native::NativeFetcher;
     let fetcher: Arc<dyn FetchBackend> = Arc::new(NativeFetcher::new());
     let rt = tokio::runtime::Runtime::new().unwrap();
-    rt.block_on(serve(fetcher))
+    rt.block_on(serve(fetcher));
 }

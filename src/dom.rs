@@ -390,6 +390,17 @@ impl Document {
         out
     }
 
+    /// Serializes the document back to HTML, starting from `document_element` or element 0.
+    pub fn serialize_html(&self) -> String {
+        if let Some(root) = self.document_element {
+            self.outer_html(root)
+        } else if !self.elements.is_empty() {
+            self.outer_html(0)
+        } else {
+            String::new()
+        }
+    }
+
     fn write_outer_html(&self, el_idx: usize, out: &mut String) {
         let Some(el) = self.elements.get(el_idx) else {
             return;

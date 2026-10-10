@@ -1,9 +1,11 @@
-# cargo-deny configuration for ptyktos-coding-agent.
+# cargo-deny configuration for webfold.
 #
 # Run with: cargo deny check
 #
-# Mirrors the cargo-audit ignore list in .cargo/audit.toml — see comments
-# there for the rationale + upstream-bump tracking. The `supply-chain` job
+# The [advisories] ignore list below is kept identical to the ignore list in
+# .cargo/audit.toml — same advisory ids and the same reason text in both
+# files. An id that no longer matches a live advisory (cargo-deny reports
+# `advisory-not-detected`) is removed from both. The `supply-chain` job
 # in .github/workflows/supply-chain.yml is a BLOCKING gate on every PR
 # touching Rust. cargo-deny and cargo-audit run side-by-side:
 #   - cargo-deny: banned licenses, banned sources, banned deps, yanked
@@ -20,16 +22,50 @@
 version = 2
 yanked = "deny"
 ignore = [
-    # rsa Marvin-attack timing side-channel (sqlx-mysql transitive; no upstream fix).
-    "RUSTSEC-2023-0071",
-    # rustls-webpki reachable-panic in CRL parse (tonic/reqwest tls transitive).
-    "RUSTSEC-2026-0104",
-    # dlopen_derive unmaintained (fastembed transitive).
-    "RUSTSEC-2023-0051",
-    # rustls-pemfile unmaintained (tonic/reqwest transitive).
-    "RUSTSEC-2025-0134",
-    # rand unsound with custom logger in rng() (we don't install one).
-    "RUSTSEC-2026-0097",
+    # `paste` is unmaintained — an advisory of project status, not a
+    # vulnerability; there is no patched version to move to. Transitive
+    # through `parquet` -> `iceberg`; upstream moves to `pastey`, which is
+    # out of our layer (third-party crate). Re-evaluate when iceberg does.
+    "RUSTSEC-2024-0436",
+    # RUSTSEC-2026-0187 — lopdf 0.34.0 stack overflow on deeply nested PDF
+    # objects (`Document::load*` recurses without bound; ~21 KB crafted file
+    # aborts the process, and a stack-overflow abort is not catchable with
+    # `catch_unwind`).
+    #
+    # UPGRADE IS BLOCKED AT OUR LAYER, not merely deferred: the only path to
+    # lopdf is `superdocuments` (git rev 38ff1bed, Cargo.toml:30), whose
+    # `lopdf = "0.34"` is a caret requirement on a 0.x version, i.e.
+    # `>=0.34.0, <0.35.0`. The fixed release is 0.42.0, outside that range.
+    # `cargo update -p lopdf --precise 0.45.0` is refused by cargo with
+    # "failed to select a version for the requirement `lopdf = \"^0.34\"`",
+    # and the crate is a non-optional dependency of superdocuments, so no
+    # feature or target selection removes it from the graph. The fix requires
+    # a `superdocuments` bump that widens its own lopdf requirement.
+    #
+    # REACHABILITY EVIDENCE (read at the pinned rev, not recalled):
+    #   - webfold never names the lopdf-reachable entry point. The only
+    #     consumer of lopdf in superdocuments is `src/pdf/acroform.rs`, which
+    #     calls `lopdf::Document::load_mem` at line 60 inside
+    #     `repair_acroform(bytes: &[u8])`.
+    #   - `repair_acroform` is called from nothing but its own module and its
+    #     own `#[cfg(test)]` tests. `rg 'acroform' src/ tests/` in webfold
+    #     returns no hits; the crate's own `src/pdf/mod.rs:13` only re-exports
+    #     it as `pub mod acroform`, and `src/document.rs` (the module webfold
+    #     actually calls, `superdocuments::document::convert_bytes`) contains
+    #     no reference to lopdf or acroform at all.
+    # So no webfold-reachable call path parses a PDF through lopdf today, and
+    # in particular the untrusted-input path in `src/document.rs` /
+    # `src/cli/document.rs` (which downloads and converts arbitrary documents)
+    # does not run this parser.
+    #
+    # THIS IS A POLICY EXCEPTION, NOT A VERDICT OF SAFETY. The evidence is
+    # "not currently reachable", not "cannot be reached": `pub mod acroform`
+    # is public API, so any future caller — or a transitive path not present
+    # at this rev — reinstates the DoS. LEAD REVIEW REQUIRED before this
+    # ignore is relied on. It expires with the pin: any bump of the
+    # superdocuments rev, or any addition of a call into `pdf::acroform`,
+    # must re-run this check rather than inherit it.
+    "RUSTSEC-2026-0187",
 ]
 
 [licenses]
@@ -58,6 +94,33 @@ allow = [
 ]
 confidence-threshold = 0.93
 
+# The pinned transcode 0.2.0 revision has neither a licence expression nor
+# licence text. Do not infer a grant from another revision. cargo-deny must
+# reject this dependency until its owner provides licensed source at the pin
+# or the dependency can be moved to a compatible licensed revision.
+
+# `apeiron` is rejected as GPL-3.0-or-later, and that is a TRUE POSITIVE, not a
+# detection artifact — it is not being cleared here. Evidence:
+#   - cargo-deny reads it "via license files: LICENSE" from the synthesized
+#     manifest of git+https://github.com/Ptyktos/apeiron.git
+#     ?rev=a2b50938679888cba22e5174e8dce92dfb6414cc;
+#   - `Cargo.toml:12` in that checkout is `license-file = "LICENSE"`, and the
+#     LICENSE's first lines are "GNU GENERAL PUBLIC LICENSE Version 3".
+# The local sibling checkout at /home/socol/Workspace/apeiron is a DIFFERENT
+# line of development: its Cargo.toml:8 says `license = "MPL-2.0"` and its
+# LICENSE is MPL-2.0, and `git merge-base --is-ancestor a2b5093 HEAD` returns
+# false, so a2b5093 is not on that branch's history at all. The GPL-3 text is
+# genuinely in the rev webfold pins.
+#
+# GPL-3.0-or-later is strong copyleft and is deliberately NOT in the allow
+# list above, whose stated policy is "server-side binaries, not redistributable
+# libraries with mixed licensing". Adding it would reverse that policy for
+# every Ptyktos binary, which is the owner's call and not a supply-chain
+# finding to be papered over. LEAD DECISION REQUIRED — the two real options
+# are (a) re-pin `apeiron` to an MPL-2.0 rev, which also retires this
+# exception, or (b) accept GPL-3.0-or-later in [licenses] allow and amend the
+# policy comment. Until then this finding stays RED on purpose.
+
 [licenses.private]
 ignore = true
 
@@ -73,21 +136,28 @@ wildcards = "deny"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# cargo-deny 0.20 matches a git source by its canonical URL, not by a glob:
+# the `https://github.com/Ptyktos/*` and
+# `https://gitlab.tas.twn.network/twn/ptyktos/*` entries that were here
+# reported `unmatched-source` and still let both real sources through as
+# `source-not-allowed`. The org-wide rule is `[sources.allow-org]` below, which
+# is what actually covers the GitHub Ptyktos substrate; the self-hosted GitLab
+# below is not github.com and needs an explicit URL, spelled without `.git`
+# (the `.git` spelling is a second, never-matched source — see the leftover
+# entry, removed).
 allow-git = [
-    "https://github.com/Ptyktos/*",
-    "https://gitlab.tas.twn.network/twn/ptyktos/*",
-    "https://github.com/sanguinehost/*",
-    "https://github.com/sang-codspeed/*",
-    "https://github.com/nautilus-modelfold/*",
-    "https://github.com/orhun/*",
+    "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity",
 ]
 
-# Local path-deps are the canonical Ptyktos substrate path; the [patch]
-# section of Cargo.toml maps all git-dep fetches to local paths. Block
-# crates-io fetches of substrate crates explicitly:
-unknown-git = "deny"
+# Substrate crates resolve from git at their pinned revs: Cargo.toml has no
+# [patch] section mapping git-dep fetches to local paths. The GitHub sources
+# are covered by [sources.allow-org] below; the self-hosted GitLab source is
+# the explicit entry in allow-git above. The allow-registry list above is the
+# crates-io allowlist.
 
 # caretakers routes Ptyktos's release-management through caretaker
 # (forge-neutral maintenance control plane); the Ptyktos forge
 # (`https://github.com/Ptyktos/*`) is the trusted source.
-allow-org = "Ptyktos"
+
+[sources.allow-org]
+github = ["Ptyktos"]

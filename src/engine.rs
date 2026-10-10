@@ -10,6 +10,9 @@
 //!   Append-only accumulator    = the effect log (cross-boundary contacts)
 //!   Contact graph              = inter-page contact graph
 
+use crate::acquisition::coordinator::{
+    select_execution, ExecutionOutcome, ExecutionPlan, ExecutionSupport, RuntimeOperation,
+};
 use crate::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
 use crate::headless::{build_dom_tree, fetch_with_stealth_meta_async};
@@ -18,8 +21,7 @@ use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
 use crate::syscall::{register_defaults, SyscallTable};
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
-use tokio::sync::mpsc;
-use tokio::time::{sleep, Duration};
+use tokio::{sync::mpsc, time};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. ENGINE — the top-level browser engine
@@ -87,6 +89,7 @@ impl Engine {
             last_status: 0,
             last_headers: Vec::new(),
             defined_properties: std::collections::HashMap::new(),
+            last_execution: None,
         };
         self.pages.insert(id, page);
         id
@@ -163,13 +166,24 @@ impl Engine {
         // this problem: it dispatches per statement, checking the DOM-syscall shape on each
         // statement's own (unwrapped) term before folding. This is exactly the case a
         // Cloudflare-style challenge script hits — its whole effect IS a DOM/cookie write.
+        // Real browser semantics: if one script fails to parse or execute, log the error
+        // and continue executing subsequent scripts on the page rather than aborting.
         for script in &scripts {
-            self.evaluate_once(page_id, script)
-                .map_err(|e| format!("script error: {e}"))?;
+            let _ = self.evaluate_once(page_id, script);
         }
 
-        // Return markdown content (reuse the existing rendering)
-        let blocks = crate::to_blocks(&html, url);
+        // Serialize mutated DOM only if scripts ran; else reuse original HTML to bypass DOM walk.
+        let rendered_html = if !scripts.is_empty() {
+            self.pages
+                .get(&page_id)
+                .and_then(|p| p.document.as_ref())
+                .map(crate::dom::Document::serialize_html)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(html)
+        } else {
+            html
+        };
+        let blocks = crate::to_blocks(&rendered_html, url);
         let (md, _, _) = crate::render(&blocks, None, 1);
         Ok(md)
     }
@@ -232,7 +246,7 @@ impl Engine {
         use crate::lift::JsExpr;
         let mut params: Vec<String> = Vec::new();
         let mut body: Option<JsExpr> = None;
-        for s in parse_js(src) {
+        for s in parse_js(src).map_err(|e| format!("parse error: {e}"))? {
             if let JsStmt::Expr(JsExpr::ArrowFunction { params: p, body: b }) = s {
                 params = p;
                 body = Some(*b);
@@ -303,7 +317,7 @@ impl Engine {
     fn evaluate_once(&mut self, page_id: u64, js: &str) -> Result<Value, String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
 
-        let stmts = parse_js(js);
+        let stmts = parse_js(js).map_err(|e| format!("parse error: {e}"))?;
         let mut scope = hashtrinity::Table::new();
         let mut next_idx = 0;
 
@@ -497,6 +511,162 @@ impl Engine {
         self.pages.get(&page_id)?.document.as_ref()
     }
 
+    /// Snapshot the page's same-tab navigation stack: `(entries, current_index)`.
+    /// `entries[0]` is the first navigation; `current_index` is the live entry.
+    /// `Page.getNavigationHistory` reads from here without holding mutable access to `self`.
+    pub fn page_history(&self, page_id: u64) -> Option<(Vec<String>, usize)> {
+        let p = self.pages.get(&page_id)?;
+        Some((p.history.clone(), p.history_index))
+    }
+
+    /// Append a URL onto the same-tab navigation stack and move the cursor to it. Used by
+    /// `Input.dispatchMouseEvent` after a click on an `<a>` so the click appears as a real
+    /// navigation even if the subsequent fetch fails (Chromium commits the navigation
+    /// before the response arrives). Idempotent: a duplicate trailing entry is not added.
+    pub fn push_history_entry(&mut self, page_id: u64, url: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            if p.history.last().map(|u| u.as_str()) != Some(url) {
+                p.history.push(url.to_string());
+            }
+            p.history_index = p.history.len().saturating_sub(1);
+            p.url = url.to_string();
+            p.origin = crate::syscall::url_to_origin(url);
+        }
+    }
+
+    /// Truncate the same-tab navigation stack to `entry_index + 1` and move the cursor
+    /// back to that entry. Used by `Page.navigateToHistoryEntry` before re-navigating so
+    /// the goto pipeline's `page_push_history` does not leave a trailing duplicate. Safe
+    /// to call with any index — out-of-range is a no-op.
+    pub fn truncate_history_at(&mut self, page_id: u64, entry_index: usize) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            if entry_index < p.history.len() {
+                p.history.truncate(entry_index + 1);
+                p.history_index = entry_index;
+            }
+        }
+    }
+
+    /// Replay a same-tab navigation to `entry_index`. Drives `goto_async` (async), so the
+    /// caller must be in an async context (the CDP handler awaits it; tests use
+    /// `#[tokio::test]`).
+    pub async fn goto_history_entry(
+        &mut self,
+        page_id: u64,
+        entry_index: usize,
+    ) -> Result<(), String> {
+        let url = {
+            let p = self.pages.get(&page_id).ok_or("page not found")?;
+            p.history
+                .get(entry_index)
+                .ok_or("entry index out of range")?
+                .clone()
+        };
+        self.goto_async(page_id, &url)
+            .await
+            .map_err(|e| format!("history navigation: {e}"))?;
+        // `goto_async` calls `page_push_history`. If the entry at index `entry_index` had
+        // already been pushed at truncate-time, the call will be a no-op; otherwise the
+        // new URL will be appended. Either way, set `history_index` to `entry_index` so
+        // the live entry is the one requested.
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            if entry_index < p.history.len() {
+                p.history_index = entry_index;
+            }
+        }
+        Ok(())
+    }
+
+    /// Test-only navigation that does NOT fetch. Updates the URL and reuses the existing
+    /// document so `goto_history_entry` can be verified without the network. Mirrors what
+    /// the CDP handler does after a real fetch: history_index is moved to `entry_index`,
+    /// and the page URL is updated.
+    pub fn goto_history_entry_local(
+        &mut self,
+        page_id: u64,
+        entry_index: usize,
+    ) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        let url = page
+            .history
+            .get(entry_index)
+            .ok_or("entry index out of range")?
+            .clone();
+        page.url = url.clone();
+        page.origin = crate::syscall::url_to_origin(&url);
+        page.history_index = entry_index;
+        Ok(())
+    }
+
+    /// Find the `<a>` element (smallest rendered rect containing `(x, y)`) and return its
+    /// `href` if the element or any of its `<a>` ancestors has one. `None` when no element
+    /// covers the point or the element is not an anchor. Used by `Input.dispatchMouseEvent`
+    /// (mousePressed+mouseReleased on `button=0`) to translate the CDP mouse-event stream
+    /// into webfold's native link-navigation path.
+    ///
+    /// Per-click cost: this re-runs the full layout pass on the current document every time
+    /// it is called. `layout_page_with_geometry` is O(N) over the DOM and allocates a fresh
+    /// `Vec<ElementRect>` per call. Mouse events arrive as pairs (pressed + released), so a
+    /// single `page.mouse.click()` costs two full layouts. This is acceptable for the
+    /// ComputeSDK throughput loop (a 10-action sequence is < 10 clicks on a small fixture)
+    /// and intentional — webfold has no incremental layout and the document is a single
+    /// arena; re-laying-out the page is cheaper than tracking dirty subtrees through the
+    /// DOM/syscall hot path. If a higher-volume driver is ever added, swap the call site
+    /// for a cached `(document_id, rects)` pair stored on the page after the first layout.
+    pub fn hit_test_anchor_href(
+        &self,
+        page_id: u64,
+        x: i64,
+        y: i64,
+    ) -> Option<String> {
+        let doc = self.pages.get(&page_id)?.document.as_ref()?;
+        let (_, rects) =
+            crate::layout::layout_page_with_geometry(doc, DEFAULT_VIEWPORT_W, DEFAULT_VIEWPORT_H);
+        // Smallest rect first so a child is preferred over its parent when both cover the point.
+        let mut hits: Vec<&crate::layout::ElementRect> = rects
+            .iter()
+            .filter(|r| {
+                x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+            })
+            .collect();
+        hits.sort_by_key(|r| r.w * r.h);
+        for r in &hits {
+            // The hit-test target: walk from the smallest hit upward through its ancestors.
+            if let Some(h) = walk_to_anchor_href(doc, r.el_idx) {
+                return Some(h);
+            }
+        }
+        // No hit returned an `<a>` href; the click landed on a non-link element.
+        None
+    }
+
+    /// Set a page's HTML document in-memory (useful for testing or local extraction).
+    /// Pushes the new URL onto the same-tab navigation stack, matching what
+    /// `goto_async` does — so a CDP `Page.getNavigationHistory` query after a sequence of
+    /// `set_page_html` calls sees the full stack. Forward history past the new entry is
+    /// truncated (matches a real browser's behaviour on a fresh navigation).
+    pub fn set_page_html(&mut self, page_id: u64, html: &str, url: &str) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        page.url = url.to_string();
+        page.origin = crate::syscall::url_to_origin(url);
+        let doc = build_dom_tree(html, url);
+        page.document = Some(doc);
+        page_push_history(page, url);
+        Ok(())
+    }
+
+    /// Update a page's URL without rebuilding the document or pushing history. Used by
+    /// the CDP `Page.navigate` handler to short-circuit local-only schemes
+    /// (`about:blank`, the empty string) that the transport client rejects with
+    /// "URL: no host". Does NOT touch history — the page is already at that URL
+    /// (Chromium never adds an entry for a same-URL `about:blank` reload either).
+    pub fn set_page_url(&mut self, page_id: u64, url: &str) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        page.url = url.to_string();
+        page.origin = crate::syscall::url_to_origin(url);
+        Ok(())
+    }
+
     /// Register a WASM sandbox for a page — the isolated execution context hook.
     /// The module path is registered with the syscall table; actual instantiation
     /// happens at the one cut (`wasm.instantiate`) when the page invokes it.   CITATION-EXEMPT: the WebAssembly JS API, not a declaration
@@ -516,9 +686,49 @@ impl Engine {
         Ok(result)
     }
 
+    /// The coordinator outcome of the last page operation, or `None` before the
+    /// page has been asked to execute anything.
+    pub fn last_execution(&self, page_id: u64) -> Option<&ExecutionOutcome> {
+        self.pages.get(&page_id)?.last_execution.as_ref()
+    }
+
+    /// Take the recorded coordinator outcome, leaving `None` until the next request.
+    pub fn take_execution(&mut self, page_id: u64) -> Option<ExecutionOutcome> {
+        self.pages.get_mut(&page_id)?.last_execution.take()
+    }
+
     /// The effect log from the syscall table (append-only log).
     pub fn effect_log(&mut self) -> Vec<crate::syscall::SyscallEffect> {
         self.syscalls.drain_effects()
+    }
+}
+
+/// Execute one requested page operation under the coordinator's plan and record its
+/// outcome on the page. `applied` is `None` when the runtime has no implementation
+/// for the request, which the coordinator turns into a named refusal; the request
+/// itself is never run in that case.
+fn execute_requested(
+    page: &mut Page,
+    operation: RuntimeOperation,
+    applied: Option<Result<Value, String>>,
+) -> Result<Value, String> {
+    let support = match applied {
+        Some(_) => ExecutionSupport::Supported,
+        None => ExecutionSupport::Unsupported,
+    };
+    match select_execution(operation, support) {
+        ExecutionPlan::Execute(_) => {
+            let value = match applied {
+                Some(value) => value?,
+                None => Value::Null,
+            };
+            page.last_execution = Some(ExecutionOutcome::Executed { operation });
+            Ok(value)
+        }
+        ExecutionPlan::Refuse { refusal, .. } => {
+            page.last_execution = Some(ExecutionOutcome::Refused { operation, refusal });
+            Ok(Value::Null)
+        }
     }
 }
 
@@ -698,22 +908,49 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
+fn resolve_dom_val(page: &mut Page, value: &str) -> String {
+    if let Some(pos) = value.find("navigator.") {
+        let (prefix, prop) = (&value[..pos], &value[pos..]);
+        let s = match dom_get(page, prop).unwrap_or(Value::Null) {
+            Value::Str(s) => s,
+            Value::Num(n) => n.to_string(),
+            Value::Bool(b) => b.to_string(),
+            _ => "undefined".to_string(),
+        };
+        format!("{prefix}{s}")
+    } else {
+        value.to_string()
+    }
+}
+
+/// Route a property assignment through the coordinator: a field the runtime
+/// implements is a named `dom_mutation`, and any other path is a named refusal
+/// instead of a silent null.
 fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
+    let applied = dom_set_field(page, path, value).map(Ok);
+    execute_requested(page, RuntimeOperation::DomMutation, applied)
+}
+
+/// The assignment paths the runtime implements. `None` marks a path with no
+/// implementation, which `dom_set` reports as a refusal.
+fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
     if path == "document.title" {
-        if let Some(doc) = page.document.as_mut() {
-            doc.title = value.to_string();
-        }
-        return Ok(Value::Str(value.to_string()));
+        let title_val = resolve_dom_val(page, value);
+        let url = page.url.clone();
+        page.document
+            .get_or_insert_with(|| crate::dom::Document::new(&url))
+            .title = title_val.clone();
+        return Some(Value::Str(title_val));
     }
 
     match path {
         "document.cookie" => {
             set_cookie_pair(&mut page.cookies, value);
-            return Ok(Value::Str(value.to_string()));
+            return Some(Value::Str(value.to_string()));
         }
         "location.href" | "window.location.href" => {
             navigate_to(page, value, false);
-            return Ok(Value::Str(page.url.clone()));
+            return Some(Value::Str(page.url.clone()));
         }
         _ => {}
     }
@@ -750,10 +987,10 @@ fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
                 }
             }
         }
-        return Ok(Value::Str(value.to_string()));
+        return Some(Value::Str(value.to_string()));
     }
 
-    Ok(Value::Null)
+    None
 }
 
 /// Replace an element's children with a parsed HTML fragment.  The browser
@@ -901,112 +1138,37 @@ fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String>
         return Ok(v);
     }
 
-    if let Some((target_path, action)) = NODE_ACTIONS
+    // The runtime's support set decides the plan: a node action mutates the page,
+    // the remaining implemented paths invoke a page function, and a path with no
+    // implementation is recorded as a named refusal instead of a bare null.
+    let node_action = NODE_ACTIONS
         .iter()
-        .find_map(|(suf, act)| path.strip_suffix(suf).map(|p| (p, *act)))
-    {
-        return node_action_dispatch(page, target_path, action, args);
-    }
+        .find_map(|(suf, act)| path.strip_suffix(suf).map(|p| (p, *act)));
+    let operation = if node_action.is_some() {
+        RuntimeOperation::DomMutation
+    } else {
+        RuntimeOperation::DomInvocation
+    };
+    let applied = match node_action {
+        Some((target_path, action)) => Some(node_action_dispatch(page, target_path, action, args)),
+        None => dom_call_tail(page, path, args),
+    };
+    execute_requested(page, operation, applied)
+}
 
+/// The remaining call paths the runtime implements. `None` marks a path with no
+/// implementation, which `dom_call` reports as a refusal.
+fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Value, String>> {
     match path {
-        // `Object.defineProperty(target_path, prop_name, descriptor)` — stealth-injection
-        // calls land here. The descriptor is a stringified object literal (the lift path
-        // emits descriptors as source so a single DomCall carries all three args). We
-        // extract `get`/`set`/`value`/`writable`, store them on the page, and let dom_get
-        // re-read the value.
-        "Object.defineProperty" => {
-            let target = args.first().copied().unwrap_or("");
-            let prop = args.get(1).copied().unwrap_or("");
-            let descriptor = args.get(2).copied().unwrap_or("");
-            if !target.is_empty() && !prop.is_empty() {
-                let mut entry = PropertyDescriptor::default();
-                // Parse `key:value, key:value` pairs from the descriptor. The descriptor
-                // from the lift looks like `{get:Null}` or `{get:"Win32"}` — wrap-strip
-                // before splitting because the leading `{` would otherwise bind to the first
-                // `get` key (giving "{get" as key and "..." as value).
-                let body = descriptor.trim();
-                let body = body
-                    .strip_prefix('{')
-                    .unwrap_or(body)
-                    .strip_suffix('}')
-                    .unwrap_or(body);
-                // The descriptor body looks like `get:["a","b"]` — single key. Splitting on
-                // ',' here would shred array/object literals (commas inside the value). So
-                // walk it as a single key:value pair if there's no comma outside string/object/
-                // array boundaries. The stealth `Object.defineProperty` always has at most
-                // one of {get, set, value, writable}; we read up to four keys by finding the
-                // first occurrence of each known key and the value extends to the next
-                // recognized key or end-of-string.
-                for key in ["get", "set", "value", "writable"] {
-                    let key_prefix = format!("{key}:");
-                    if let Some(start) = body.find(&key_prefix) {
-                        let v_start = start + key_prefix.len();
-                        // The value runs from v_start to the next known key prefix (or end).
-                        let mut v_end = body.len();
-                        for next in &["get:", "set:", "value:", "writable:"] {
-                            if *next == key_prefix {
-                                continue;
-                            }
-                            if let Some(p) = body[v_start..].find(next) {
-                                let abs = v_start + p;
-                                if abs < v_end {
-                                    v_end = abs;
-                                }
-                            }
-                        }
-                        let v = body[v_start..v_end].trim().to_string();
-                        match key {
-                            "get" => entry.get_source = Some(v),
-                            "set" => entry.set_source = Some(v),
-                            "value" => entry.value = Some(v),
-                            "writable" => entry.writable = matches!(v.as_str(), "true" | "1"),
-                            _ => {}
-                        }
-                    }
-                }
-                // For the common stealth pattern `get: () => <literal>` — resolve the
-                // literal eagerly so subsequent `navigator.webdriver` / `navigator.platform`
-                // reads return a real value. The body string from the lift is the JS source
-                // of the arrow's body expression. `js_expr_source` emits:
-                //   - `Null` (the bare keyword for JsExpr::Null — `undefined` in arrow body)
-                //   - `"Win32"` (a JSON-style string with surrounding quotes for Str literals)
-                //   - `[a,b,c]` (array literals) and `{a:1,b:2}` (object literals)
-                // Anything else (function calls, arithmetic) is left as a getter-only entry
-                // whose reads return Null.
-                if entry.get_source.is_some() && entry.value.is_none() {
-                    let body = entry.get_source.as_deref().unwrap_or("");
-                    let stripped = body.trim();
-                    if stripped == "Null" {
-                        entry.value = Some("__null__".to_string());
-                    } else if stripped.starts_with('"')
-                        && stripped.ends_with('"')
-                        && stripped.len() >= 2
-                    {
-                        entry.value = Some(stripped[1..stripped.len() - 1].to_string());
-                    } else if stripped.starts_with('\'')
-                        && stripped.ends_with('\'')
-                        && stripped.len() >= 2
-                    {
-                        entry.value = Some(stripped[1..stripped.len() - 1].to_string());
-                    } else if stripped.starts_with('[') && stripped.ends_with(']') {
-                        entry.value = Some(stripped.to_string());
-                    } else if stripped.starts_with('{') && stripped.ends_with('}') {
-                        entry.value = Some(stripped.to_string());
-                    }
-                }
-                page.defined_properties
-                    .insert((target.to_string(), prop.to_string()), entry);
-            }
-            return Ok(Value::Null);
-        }
+        "Object.defineProperty" => Some(Ok(apply_define_property(page, args))),
         "setTimeout" | "window.setTimeout" => {
             let callback = args.first().copied().unwrap_or("");
             let delay_ms = args.get(1).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-            return set_timeout(page, callback, delay_ms);
+            Some(set_timeout(page, callback, delay_ms))
         }
         "requestAnimationFrame" | "window.requestAnimationFrame" => {
             let callback = args.first().copied().unwrap_or("");
-            return set_timeout(page, callback, 16);
+            Some(set_timeout(page, callback, 16))
         }
         "clearTimeout"
         | "window.clearTimeout"
@@ -1015,12 +1177,83 @@ fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String>
             if let Some(id) = args.first().and_then(|s| resolve_timer_id(page, s)) {
                 page.timer_rotors.remove(&id);
             }
-            return Ok(Value::Null);
+            Some(Ok(Value::Null))
         }
-        _ => {}
+        _ => None,
     }
+}
 
-    Ok(Value::Null)
+/// `Object.defineProperty(target, prop, descriptor)` — store the descriptor on the page.
+fn apply_define_property(page: &mut Page, args: &[&str]) -> Value {
+    let target = args.first().copied().unwrap_or("");
+    let prop = args.get(1).copied().unwrap_or("");
+    let descriptor = args.get(2).copied().unwrap_or("");
+    if !target.is_empty() && !prop.is_empty() {
+        let mut entry = PropertyDescriptor::default();
+        // Parse `key:value, key:value` pairs from the descriptor. The descriptor
+        // from the lift looks like `{get:Null}` or `{get:"Win32"}` — wrap-strip
+        // before splitting because the leading `{` would otherwise bind to the first
+        // `get` key (giving "{get" as key and "..." as value).
+        let body = descriptor.trim();
+        let body = body.strip_prefix('{').unwrap_or(body);
+        let body = body.strip_suffix('}').unwrap_or(body);
+        // Walk key:value pairs without splitting commas inside array/object literals.
+        for key in ["get", "set", "value", "writable"] {
+            let key_prefix = format!("{key}:");
+            if let Some(start) = body.find(&key_prefix) {
+                let v_start = start + key_prefix.len();
+                // The value runs from v_start to the next known key prefix (or end).
+                let mut v_end = body.len();
+                for next in &["get:", "set:", "value:", "writable:"] {
+                    if *next == key_prefix {
+                        continue;
+                    }
+                    if let Some(p) = body[v_start..].find(next) {
+                        let abs = v_start + p;
+                        if abs < v_end {
+                            v_end = abs;
+                        }
+                    }
+                }
+                let v = body[v_start..v_end].trim().to_string();
+                match key {
+                    "get" => entry.get_source = Some(v),
+                    "set" => entry.set_source = Some(v),
+                    "value" => entry.value = Some(v),
+                    "writable" => entry.writable = matches!(v.as_str(), "true" | "1"),
+                    _ => {}
+                }
+            }
+        }
+        // For the common stealth pattern `get: () => <literal>` — resolve the
+        // literal eagerly so subsequent `navigator.webdriver` / `navigator.platform`
+        // reads return a real value. The body string from the lift is the JS source
+        // of the arrow's body expression. `js_expr_source` emits:
+        //   - `Null` (the bare keyword for JsExpr::Null — `undefined` in arrow body)
+        //   - `"Win32"` (a JSON-style string with surrounding quotes for Str literals)
+        //   - `[a,b,c]` (array literals) and `{a:1,b:2}` (object literals)
+        // Anything else (function calls, arithmetic) is left as a getter-only entry
+        // whose reads return Null.
+        if entry.get_source.is_some() && entry.value.is_none() {
+            let body = entry.get_source.as_deref().unwrap_or("");
+            let stripped = body.trim();
+            if stripped == "Null" {
+                entry.value = Some("__null__".to_string());
+            } else if stripped.starts_with('"') && stripped.ends_with('"') && stripped.len() >= 2 {
+                entry.value = Some(stripped[1..stripped.len() - 1].to_string());
+            } else if stripped.starts_with('\'') && stripped.ends_with('\'') && stripped.len() >= 2
+            {
+                entry.value = Some(stripped[1..stripped.len() - 1].to_string());
+            } else if stripped.starts_with('[') && stripped.ends_with(']') {
+                entry.value = Some(stripped.to_string());
+            } else if stripped.starts_with('{') && stripped.ends_with('}') {
+                entry.value = Some(stripped.to_string());
+            }
+        }
+        page.defined_properties
+            .insert((target.to_string(), prop.to_string()), entry);
+    }
+    Value::Null
 }
 
 fn page_document_mut(page: &mut Page) -> &mut Document {
@@ -1561,7 +1794,7 @@ fn set_timeout(page: &mut Page, callback: &str, delay_ms: u64) -> Result<Value, 
     if tokio::runtime::Handle::try_current().is_ok() {
         tokio::spawn(async move {
             if delay_ms > 0 {
-                sleep(Duration::from_millis(delay_ms)).await;
+                time::sleep(time::Duration::from_millis(delay_ms)).await;
             }
             let _ = tx.send(TimerEvent { id });
         });
@@ -1585,7 +1818,7 @@ fn drain_runtime(page: &mut Page) -> Result<(), String> {
 async fn pump_runtime_async(page: &mut Page) -> Result<(), String> {
     drain_runtime(page)?;
 
-    let deadline = sleep(Duration::from_millis(250));
+    let deadline = time::sleep(time::Duration::from_millis(250));
     tokio::pin!(deadline);
 
     while !page.timer_rotors.is_empty() {
@@ -1649,7 +1882,7 @@ fn run_inline_event(page: &mut Page, target: &str, event: &str) -> Result<(), St
 }
 
 fn run_event_script(page: &mut Page, js: &str) -> Result<Value, String> {
-    let stmts = parse_js(js);
+    let stmts = parse_js(js).map_err(|e| format!("parse event: {e}"))?;
     let mut scope = hashtrinity::Table::new();
     let mut next_idx = 0;
     let mut out = Value::Null;
@@ -1819,7 +2052,7 @@ fn eval_arrow_value(
 fn apply_closure_src(page: &mut Page, src: &str, args: Vec<Value>) -> Result<Value, String> {
     let mut params: Vec<String> = Vec::new();
     let mut body: Option<JsExpr> = None;
-    for s in parse_js(src) {
+    for s in parse_js(src).map_err(|e| format!("parse closure: {e}"))? {
         if let JsStmt::Expr(JsExpr::ArrowFunction { params: p, body: b }) = s {
             params = p;
             body = Some(*b);
@@ -2016,6 +2249,33 @@ fn element_text(doc: &crate::dom::Document, idx: usize) -> String {
     }
 }
 
+/// CDP's fixed viewport size — same constant `Page.getLayoutMetrics` and
+/// `Page.captureScreenshot` use. Kept here so a caller that uses hit-testing gets the same
+/// box layout the page already painted, rather than a re-laid-out, viewport-dependent rect.
+const DEFAULT_VIEWPORT_W: i64 = 1920;
+const DEFAULT_VIEWPORT_H: i64 = 1080;
+
+/// Walk up from `el_idx` to find the nearest ancestor `<a>` element's `href`, if any.
+fn walk_to_anchor_href(doc: &crate::dom::Document, el_idx: usize) -> Option<String> {
+    let mut current = Some(el_idx);
+    while let Some(idx) = current {
+        let Some(el) = doc.elements.get(idx) else {
+            return None;
+        };
+        if el.tag_name == "a" {
+            if let Some(href) = el.attr("href") {
+                return Some(href.to_string());
+            }
+        }
+        let parent = el.node.parent?;
+        // ChildRef maps to a Document node; resolve to the enclosing element.
+        current = doc.elements.iter().position(|other| {
+            other.node.children.iter().any(|c| matches!(c, crate::dom::ChildRef::Element(e) if *e == parent))
+        });
+    }
+    None
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // §2. PAGE — one substrate + its DOM tree
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2060,6 +2320,8 @@ struct Page {
     /// of these paths, the stored descriptor's `value` is returned (or the
     /// `__null__` marker for getter-only `() => undefined`).
     defined_properties: std::collections::HashMap<(String, String), PropertyDescriptor>,
+    /// The coordinator outcome of the last page operation this runtime was asked for.
+    last_execution: Option<ExecutionOutcome>,
 }
 
 /// A stored descriptor from `Object.defineProperty`. The runtime supports the
@@ -2245,453 +2507,5 @@ impl CrawlEngine {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn engine_creates_pages() {
-        let mut engine = Engine::new();
-        let _id = engine.new_page("https://example.com/");
-        assert_eq!(engine.active_pages(), 1);
-    }
-
-    #[test]
-    fn engine_closes_pages() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://example.com/");
-        engine.close_page(id);
-        assert_eq!(engine.active_pages(), 0);
-    }
-
-    #[test]
-    fn evaluate_simple_expression() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("about:blank");
-        let result = engine.evaluate(id, "42").unwrap();
-        assert_eq!(result, Value::Num(42));
-    }
-
-    #[test]
-    fn evaluate_arithmetic() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("about:blank");
-        let result = engine.evaluate(id, "1 + 2").unwrap();
-        // (Add 1) 2 = 3 — after fold + eval
-        assert_eq!(result, Value::Num(3));
-    }
-
-    #[test]
-    fn cone_stats_available() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("about:blank");
-        engine.evaluate(id, "K").unwrap();
-        let stats = engine.cone_stats(id);
-        assert!(stats.is_some());
-        if let Some(s) = stats {
-            assert!(s.cone_fraction > 0.0);
-        }
-    }
-
-    #[test]
-    fn script_extraction() {
-        let html =
-            r#"<html><script>console.log("hello")</script><body onload="setup()"></body></html>"#;
-        let scripts = extract_scripts(html);
-        assert!(!scripts.is_empty());
-    }
-
-    #[test]
-    fn blocked_origin_affects_fetch() {
-        let mut engine = Engine::new();
-        engine.block_origin("https://evil.com");
-        let syscall = &engine.syscalls;
-        assert!(syscall.blocked_origins.has(&"https://evil.com".to_string()));
-    }
-
-    #[test]
-    fn engine_fetch_and_render_static_html() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("about:blank");
-        // We can't actually fetch, but we can check the page structure
-        assert!(engine.query(id, "body").is_none()); // no DOM yet
-    }
-
-    #[test]
-    fn evaluate_console_log() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("about:blank");
-        engine.evaluate(id, "console.log(\"test\")").ok();
-        let console = engine.console(id);
-        assert!(console.is_some());
-    }
-
-    #[test]
-    fn evaluate_statement_sequence() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("about:blank");
-        let result = engine.evaluate(id, "var x = 5; x + 3").unwrap();
-        assert_eq!(result, Value::Num(8));
-    }
-
-    #[test]
-    fn evaluate_dom_gets_document_and_navigator() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://site.test/");
-        let html = r#"<html><head><title>Webfold</title></head><body><main id="app">Hello</main></body></html>"#;
-        engine.pages.get_mut(&id).unwrap().document =
-            Some(build_dom_tree(html, "https://site.test/"));
-
-        assert_eq!(
-            engine.evaluate(id, "document.title").unwrap(),
-            Value::Str("Webfold".to_string())
-        );
-        match engine.evaluate(id, "navigator.userAgent").unwrap() {
-            Value::Str(ua) => assert!(ua.contains("webfold/")),
-            other => panic!("expected user-agent string, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn evaluate_dom_call_and_mutation_through_one_bridge() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://site.test/");
-        let html = r#"<html><body><main id="app">Hello</main></body></html>"#;
-        engine.pages.get_mut(&id).unwrap().document =
-            Some(build_dom_tree(html, "https://site.test/"));
-
-        assert_eq!(
-            engine
-                .evaluate(id, r##"document.querySelector("#app").textContent"##)
-                .unwrap(),
-            Value::Str("Hello".to_string())
-        );
-        assert_eq!(
-            engine
-                .evaluate(
-                    id,
-                    r##"document.querySelector("#app").setAttribute("data-ok","yes")"##
-                )
-                .unwrap(),
-            Value::Str("yes".to_string())
-        );
-        assert_eq!(
-            engine
-                .evaluate(
-                    id,
-                    r##"document.querySelector("#app").getAttribute("data-ok")"##
-                )
-                .unwrap(),
-            Value::Str("yes".to_string())
-        );
-    }
-
-    #[test]
-    fn event_listener_click_mutates_dom() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://site.test/");
-        let html =
-            r#"<html><body><button id="btn">Go</button><main id="out">Idle</main></body></html>"#;
-        engine.pages.get_mut(&id).unwrap().document =
-            Some(build_dom_tree(html, "https://site.test/"));
-
-        engine
-            .evaluate(
-                id,
-                r##"document.querySelector("#btn").addEventListener("click", function(){ document.querySelector("#out").textContent = "Clicked" }); document.querySelector("#btn").click()"##,
-            )
-            .unwrap();
-
-        assert_eq!(
-            engine
-                .evaluate(id, r##"document.querySelector("#out").textContent"##)
-                .unwrap(),
-            Value::Str("Clicked".to_string())
-        );
-    }
-
-    #[test]
-    fn arrow_event_listener_click_mutates_dom() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://site.test/");
-        let html =
-            r#"<html><body><button id="btn">Go</button><main id="out">Idle</main></body></html>"#;
-        engine.pages.get_mut(&id).unwrap().document =
-            Some(build_dom_tree(html, "https://site.test/"));
-
-        engine
-            .evaluate(
-                id,
-                r##"document.querySelector("#btn").addEventListener("click", () => { document.querySelector("#out").textContent = "Arrow" }); document.querySelector("#btn").click()"##,
-            )
-            .unwrap();
-
-        assert_eq!(
-            engine
-                .evaluate(id, r##"document.querySelector("#out").textContent"##)
-                .unwrap(),
-            Value::Str("Arrow".to_string())
-        );
-    }
-
-    #[test]
-    fn inline_onclick_dispatches_through_event_queue() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://site.test/");
-        let html = r#"<html><body><button id="btn" onclick="document.querySelector('#out').textContent = 'Inline'">Go</button><main id="out">Idle</main></body></html>"#;
-        engine.pages.get_mut(&id).unwrap().document =
-            Some(build_dom_tree(html, "https://site.test/"));
-
-        engine
-            .evaluate(id, r##"document.querySelector("#btn").click()"##)
-            .unwrap();
-
-        assert_eq!(
-            engine
-                .evaluate(id, r##"document.querySelector("#out").textContent"##)
-                .unwrap(),
-            Value::Str("Inline".to_string())
-        );
-    }
-
-    #[test]
-    fn set_timeout_runs_on_tokio_queue() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://site.test/");
-        let html = r#"<html><body><main id="out">Idle</main></body></html>"#;
-        engine.pages.get_mut(&id).unwrap().document =
-            Some(build_dom_tree(html, "https://site.test/"));
-
-        engine
-            .evaluate(
-                id,
-                r##"setTimeout(function(){ document.querySelector("#out").textContent = "Timed" }, 1)"##,
-            )
-            .unwrap();
-
-        assert_eq!(
-            engine
-                .evaluate(id, r##"document.querySelector("#out").textContent"##)
-                .unwrap(),
-            Value::Str("Timed".to_string())
-        );
-    }
-
-    #[test]
-    fn clear_timeout_removes_pending_callback() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://site.test/");
-        let html = r#"<html><body><main id="out">Idle</main></body></html>"#;
-        engine.pages.get_mut(&id).unwrap().document =
-            Some(build_dom_tree(html, "https://site.test/"));
-
-        engine
-            .evaluate(
-                id,
-                r##"setTimeout(function(){ document.querySelector("#out").textContent = "Late" }, 10); clearTimeout(1)"##,
-            )
-            .unwrap();
-
-        assert_eq!(
-            engine
-                .evaluate(id, r##"document.querySelector("#out").textContent"##)
-                .unwrap(),
-            Value::Str("Idle".to_string())
-        );
-    }
-
-    #[test]
-    fn create_append_and_remove_child_with_local_node_refs() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://site.test/");
-        let html = r#"<html><body><main id="root"></main></body></html>"#;
-        engine.pages.get_mut(&id).unwrap().document =
-            Some(build_dom_tree(html, "https://site.test/"));
-
-        engine
-            .evaluate(
-                id,
-                r##"
-                var el = document.createElement("section");
-                el.id = "made";
-                el.className = "card";
-                el.classList.add("active");
-                var text = document.createTextNode("Hydrated");
-                el.appendChild(text);
-                document.querySelector("#root").appendChild(el)
-                "##,
-            )
-            .unwrap();
-
-        assert_eq!(
-            engine
-                .evaluate(id, r##"document.querySelector("#made").textContent"##)
-                .unwrap(),
-            Value::Str("Hydrated".to_string())
-        );
-        assert_eq!(
-            engine
-                .evaluate(
-                    id,
-                    r##"document.querySelector("#made").classList.contains("active")"##
-                )
-                .unwrap(),
-            Value::Bool(true)
-        );
-
-        engine
-            .evaluate(
-                id,
-                r##"
-                var root = document.querySelector("#root");
-                var made = document.querySelector("#made");
-                root.removeChild(made)
-                "##,
-            )
-            .unwrap();
-
-        assert_eq!(
-            engine
-                .evaluate(id, r##"document.querySelector("#root").textContent"##)
-                .unwrap(),
-            Value::Str(String::new())
-        );
-    }
-
-    #[test]
-    fn document_body_append_child_is_resolved_path_data() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://site.test/");
-        let html = r#"<html><body></body></html>"#;
-        engine.pages.get_mut(&id).unwrap().document =
-            Some(build_dom_tree(html, "https://site.test/"));
-
-        engine
-            .evaluate(
-                id,
-                r##"
-                var el = document.createElement("main");
-                el.id = "app";
-                el.textContent = "Body mount";
-                document.body.appendChild(el)
-                "##,
-            )
-            .unwrap();
-
-        assert_eq!(
-            engine
-                .evaluate(id, r##"document.querySelector("#app").textContent"##)
-                .unwrap(),
-            Value::Str("Body mount".to_string())
-        );
-    }
-
-    #[test]
-    fn storage_cookie_and_history_are_page_state() {
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://site.test/app/index.html");
-        engine.pages.get_mut(&id).unwrap().document = Some(build_dom_tree(
-            "<html><body></body></html>",
-            "https://site.test/app/",
-        ));
-
-        engine
-            .evaluate(
-                id,
-                r##"
-                localStorage.setItem("token", "abc");
-                sessionStorage.setItem("route", "home");
-                document.cookie = "sid=42; path=/";
-                history.pushState({}, "", "/dashboard");
-                localStorage.getItem("token")
-                "##,
-            )
-            .unwrap();
-
-        assert_eq!(
-            engine
-                .evaluate(id, r##"localStorage.getItem("token")"##)
-                .unwrap(),
-            Value::Str("abc".to_string())
-        );
-        assert_eq!(
-            engine
-                .evaluate(id, r##"sessionStorage.getItem("route")"##)
-                .unwrap(),
-            Value::Str("home".to_string())
-        );
-        assert_eq!(
-            engine.evaluate(id, "document.cookie").unwrap(),
-            Value::Str("sid=42".to_string())
-        );
-        assert_eq!(
-            engine.evaluate(id, "location.pathname").unwrap(),
-            Value::Str("/dashboard".to_string())
-        );
-        assert_eq!(
-            engine.evaluate(id, "history.length").unwrap(),
-            Value::Num(2)
-        );
-
-        engine.evaluate(id, "history.back()").unwrap();
-        assert_eq!(
-            engine.evaluate(id, "location.pathname").unwrap(),
-            Value::Str("/app/index.html".to_string())
-        );
-
-        engine
-            .evaluate(id, r##"location.replace("/replaced")"##)
-            .unwrap();
-        assert_eq!(
-            engine.evaluate(id, "location.pathname").unwrap(),
-            Value::Str("/replaced".to_string())
-        );
-        assert_eq!(
-            engine.evaluate(id, "history.length").unwrap(),
-            Value::Num(2)
-        );
-    }
-
-    #[test]
-    fn wasm_sandbox_hook_registers_through_syscall() {
-        // `wasm.instantiate` now parses+instantiates real WASM bytecode (previously a
-        // placeholder regardless of input — see syscall.rs's own comment on that change), so
-        // "module" here has to be real hex-encoded bytes, not a bare name like the old
-        // `"module.wasm"` placeholder-era version of this test used. Same minimal
-        // `(param i32 i32) (result i32) local.get 0; local.get 1; i32.add` module `wasm.rs`'s
-        // and `syscall.rs`'s own tests use.
-        let module_hex: String = [
-            0x00u8, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, // \0asm, version 1
-            0x01, 0x07, 0x01, 0x60, 0x02, 0x7F, 0x7F, 0x01,
-            0x7F, // type section: (i32,i32)->i32
-            0x03, 0x02, 0x01, 0x00, // function section: 1 func, type 0
-            0x07, 0x07, 0x01, 0x03, b'a', b'd', b'd', 0x00, 0x00, // export "add" func 0
-            0x0A, 0x09, 0x01, 0x07, 0x00, 0x20, 0x00, 0x20, 0x01, 0x6A, 0x0B, // code
-        ]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-
-        let mut engine = Engine::new();
-        let id = engine.new_page("https://site.test/");
-        let handle = engine.wasm_sandbox(id, &module_hex).unwrap();
-        assert!(handle.starts_with("wasm_inst_"), "got {handle:?}");
-
-        let result = engine
-            .syscalls
-            .invoke(
-                "wasm.call",
-                &[handle, "add".into(), "i32:3".into(), "i32:4".into()],
-                "https://site.test/",
-            )
-            .unwrap();
-        assert_eq!(
-            result, "i32:7",
-            "the registered instance must actually execute, not echo a placeholder"
-        );
-
-        let effects = engine.effect_log();
-        assert!(effects
-            .iter()
-            .any(|e| matches!(e, crate::syscall::SyscallEffect::Wasm { module, .. } if module == &module_hex)));
-    }
-}
+#[path = "engine/tests.rs"]
+mod tests;

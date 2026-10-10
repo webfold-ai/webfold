@@ -1,212 +1,138 @@
-# webfold Architecture
+# Webfold architecture
 
-`webfold` is a zero-dependency Rust extractor. Its main job is to read HTML-like inputs once,
-emit Markdown blocks, and use block signatures to distinguish page-specific content from repeated
-site chrome.
+Webfold has distinct conversion, acquisition and execution paths. The library
+contains Rust dependencies; local HTML conversion requires no browser process.
 
-## Goals
+## Conversion and state
 
-- Convert HTML to Markdown without a browser, DOM, or dependency stack.
-- Certify repeated crawl template blocks once, then drop them by hash lookup.
-- Keep the public surface small: a library with block/render/chunk primitives and one CLI.
-- Make optional bridges explicit: `curl`, `gunzip`, and `pdffold` are process boundaries, not
-hidden dependencies.
+`src/html_extract.rs` owns `to_blocks`, `Template`, `render` and chunk helpers;
+`src/lib.rs` re-exports them. `to_blocks(&str, base)` scans UTF-8 input into
+`Block { md: String, sig: u64, links: Vec<String> }` values. It slices tag and
+attribute regions, maintains growable stacks, and allocates Markdown, links
+and hydration payloads. Selected script payloads are decoded when the initial
+text has fewer than 50 words. This is not a zero-allocation or fixed-memory path.
 
-## Non-goals
+Tables are accumulated by `src/html_extract/table.rs` and emitted as one block.
+An all-`th` first row supplies column headings; other tables receive empty
+headings without promoting a data row. Ragged rows retain empty positions.
+Rectangular output, including generated header/separator cells, is allowed only
+when its cell slots fit `2 * source_cells + maximum_width`; otherwise source
+rows become unpadded pipe lines. Spans are not expanded. Nested tables flatten
+into their containing cell, and nested text copying remains unbounded by a
+linear-time proof. Whole tables now form the signature/frequency unit.
 
-- Execute JavaScript in the zero-dependency core, or produce browser-equivalent rendered pages there. (Browser-class acquisition is a bridge, not a core goal — see `docs/ACQUISITION-ISSUES.md` WA-3: static → headless → flaresolverr escalation follows the same explicit process-boundary rule as `curl` and `pdffold` below.)
-- Sanitize Markdown for every downstream renderer.
-- Provide an adversarially collision-resistant template signature.
-- Parse every malformed HTML edge case the same way a browser would.
+`norm_sig` normalizes whitespace and lowercase text before a 64-bit `mix2`
+fold. This is a non-cryptographic signature with possible collisions.
 
-## Acquisition gaps (2026-09-08)
-
-The benchmark sessions of 2026-09-06..08 measured webfold's acquisition surface
-against WANDR/DRACO and located ten gaps — search adapters with blocked-vs-empty
-classification (WA-1/2), escalation policy (WA-3), volume search APIs (WA-4),
-rate governance and fetch cache (WA-5/6), UA/TLS-fingerprint class (WA-7), geo
-controls (WA-8), proxy wiring (WA-9), output controls (WA-10). The full
-catalogue with evidence, requirements and acceptance gates lives in
-[`docs/ACQUISITION-ISSUES.md`](docs/ACQUISITION-ISSUES.md). The zero-dep core
-keeps its goals; every fix lands as an explicit bridge or adapter face, never
-as a hidden dependency.
-
-## Components
-
-```mermaid
-flowchart TB
-    subgraph CLI[src/main.rs]
-        A[scrape / md]
-        B[crawl]
-        C[chunk / pdf]
-        D[warc / dump / batch]
-    end
-
-    subgraph Library[src/lib.rs]
-        E[to_blocks]
-        F[Template]
-        G[render]
-        H[ChunkSeed]
-        I[resolve / links]
-    end
-
-    A --> E
-    B --> E
-    B --> F
-    B --> G
-    C --> H
-    C --> E
-    D --> E
-    D --> G
-    E --> I
-```
-
-## Data Model
-
-```mermaid
-classDiagram
-    class Block {
-      String md
-      u64 sig
-      Vec_String links
-    }
-    class Template {
-      HashMap_u64_u32 freq
-      u32 pages
-      fold(blocks)
-      is_chrome(sig,min_pages)
-    }
-    class TextChunk {
-      usize start
-      usize end
-      as_str(text)
-    }
-    class ChunkSeed {
-      HashMap_usize_TextChunk chunks
-      usize count
-      chunk(i)
-      iter()
-    }
-    Template --> Block : counts sig
-    ChunkSeed --> TextChunk : stores byte ranges
-```
-
-### `Block`
-
-A `Block` is one Markdown unit: heading, paragraph, list item, table row, code block, or similar.
-It carries:
-
-- `md`: the emitted Markdown.
-- `sig`: normalized lowercase/whitespace-collapsed FNV-1a signature.
-- `links`: resolved links discovered during the pass.
-
-### `Template`
-
-`Template` counts which block signatures occur on which pages. A signature that appears on at
-least `--min` pages is treated as chrome for crawl rendering.
-
-The lookup path is:
-
-```text
-block.sig -> Template.freq.get(sig) -> drop or keep
-```
-
-### `ChunkSeed`
-
-`ChunkSeed` stores chunk byte ranges by chunk id:
-
-```text
-usize -> TextChunk { start, end }
-```
-
-`chunk(i)` is the primitive read and is one table `get`. Building the seed is a single pass over
-Markdown to certify seams.
-
-## HTML Extraction Pipeline
+`Template::fold` counts each signature at most once per page, using a temporary
+presence table. Counts and page totals wrap modulo 2^32. `render` traverses
+blocks in source order and omits those whose stored frequency meets the
+threshold. Recurrence is a classification heuristic: repeated valid article
+content can also be removed. Counts describe page occurrence only before
+rollover; collisions can combine unrelated blocks.
 
 ```mermaid
 flowchart LR
-    A[HTML bytes] --> B[scan for tags and text]
-    B --> C{drop subtree?}
-    C -->|script/style/nav/header/footer/etc| D[skip subtree]
-    C -->|content tag/text| E[Walk state]
-    E --> F[flush Markdown block]
-    F --> G[norm_sig]
-    G --> H[Block]
+  HTML[HTML string] --> Scan[to_blocks]
+  Scan --> Blocks[Markdown blocks]
+  Blocks --> Count[Template page counts]
+  Blocks --> Render[render]
+  Count --> Render
+  Render --> MD[Markdown string]
 ```
 
-The scanner does not allocate a token stream. It advances through the input bytes, slices tag names
-and attribute regions, and only decodes/extracts the attributes needed for `href` and `src`.
+## Acquisition and execution
 
-## Crawl Pipeline
+`Webfold::scrape` calls its `FetchBackend`, decodes the response and converts
+HTML. `NativeFetcher` uses the `transport` client; its proxy route invokes
+`curl`. The native and proxy routes have different status/timeout behavior,
+recorded in the [review](docs/ADVERSARIAL-REVIEW.md).
 
-```mermaid
-flowchart TB
-    A[gather pages] --> B[parse each page once]
-    B --> C[Template.fold]
-    C --> D[signature frequency table]
-    B --> E[stored page blocks]
-    E --> F[render]
-    D --> F
-    F --> G[content-only Markdown]
-```
+`Webfold::scrape_tiered` delegates to `scrape_tiered_with_budget` with three
+acquisition actions. The URL `scrape` CLI uses this path and adds an outer
+configurable deadline; local files and `md` retain direct conversion. Initial
+HTTP requests omit URL fragments while extraction retains the complete selector.
+The executing typed selector maps Clean/Blocked/Empty responses and the compiled
+DOM-navigation or conversion-only capability to a closed strategy table. A
+successful empty response with DOM navigation can acquire a same-origin HTTPS ReDoc specification
+and render the requested operation. Initial fetch, recognized specification fetch
+and fallback navigation each reserve one action before execution. Redirects,
+transport retries and robots requests are outside this action count.
 
-`crawl` has two phases:
+Fallback `headless::Page::goto_async` fetches, converts and builds a DOM. It does
+not execute JavaScript. The separate `Engine::goto_async` lifts and executes a
+supported inline JavaScript fragment through the substrate. Hydration parsing
+also occurs inside `to_blocks`. There is no managed Chromium pool or measured
+80/15/5 percent distribution of pages among tiers.
 
-1. Parse each page once and fold signatures into the template table.
-2. Render each page by dropping signatures certified as chrome.
+Native builds additionally expose `scrape_rendered_with_budget` through the
+explicit `scrape --render` CLI. `src/acquisition/browser.rs` launches an installed
+Chromium executable in a fresh disposable profile, executes the actual page,
+and observes computed CSS visibility and same-origin frames. A validating
+forward proxy checks resolved upstream addresses before connecting; private
+addresses are refused in production. A deadline and connection, byte, DOM-node,
+frame and interaction limits bound this adapter. This is a separate client of
+Chromium's CDP service from Webfold's own CDP server described below.
 
-This costs a pass over each page's content. The repeated chrome decision is one table lookup per
-block, not a repeated DOM/template analysis.
+Navigation reserves one action. Explicit scrolling and ordinary FAQ disclosure
+activation consume the same remaining action budget. Disclosures preserve the
+observed open panel before an exclusive accordion closes it. Explicit document
+selectors retain source-ordered eligible regions and admit only contained
+frames/disclosures. Scoped readiness checks the retained visible body; raw
+whole-page text is diagnostic. Invalid scope, missing readiness, access checks
+and HTTP failures retain distinct outcomes.
 
-## WARC Pipeline
+`--include-link-labels` opts into observed visible HTTP(S) link-button labels (input values or button child text)
+outside forms; the default omits input values. Other controls, form values and
+input-level ARIA-hidden values remain omitted. The normal HTML ARIA/form policies
+continue to govern retained ancestors. Source mutants and real Chromium fixtures
+check these paths. Formal coverage remains the extracted pure kernels and flow
+models; Chromium effects have runtime test evidence.
 
-```mermaid
-flowchart LR
-    A[WARC file] --> B{extension}
-    B -->|.warc.gz| C[gunzip stream]
-    B -->|.warc| D[read raw bytes]
-    C --> E[record reader]
-    D --> F[byte-range partition]
-    F --> G[thread-local record extraction]
-    E --> H[HTTP body]
-    G --> H
-    H --> I[to_blocks + render]
-    I --> J[benchmark counters]
-```
+`System::new(65536, origin)` initializes the linear
+memory buffer; DOM nodes, strings and boxed terms allocate outside it.
+`eval` supplies a 256-step budget, while `eval_bounded` accepts an explicit
+budget. A step can recurse and clone terms. Neither constant time per step nor
+a 64 KiB bound on total engine memory follows from these interfaces.
 
-`.warc.gz` is streamed through `gunzip`. Raw `.warc` files are read once and partitioned by byte
-range across threads; each thread aligns to the next WARC record boundary.
+`src/cdp.rs` exposes a CDP subset over WebSockets. Navigation, selected DOM and
+runtime calls, and Webfold-rendered screenshots have implementation paths.
+PDF printing and several inspection methods return unsupported errors; some
+setup/input methods acknowledge requests without implementing their effects.
+The module's dispatch table is the capability authority. The current parser rejects
+unterminated arrays, calls and objects before evaluation. That repair does not
+bound all parsing, recursive reductions or WebAssembly calls. WebAssembly has
+no instruction fuel, and navigation retains existing page storage and runtime
+state when its reported origin changes. These remain runtime review findings.
 
-## External Process Boundaries
+`htmlfold` and `pdfcn` are not exported runtime modules. The subtree-signature
+path privately includes `htmlfold/dom.rs`; the remaining renderer/parser files
+are detached source and do not establish capabilities of the built crate.
 
-```mermaid
-flowchart TB
-    A[webfold] -->|URL fetch| B[curl]
-    A -->|.warc.gz stream| C[gunzip]
-    A -->|PDF to Markdown| D[pdffold binary or sibling cargo run]
-    B --> E[HTML bytes]
-    C --> F[WARC records]
-    D --> G[Markdown]
-```
+## Documents and application protocols
 
-These tools are invoked only for commands that require them. Local HTML/Markdown extraction does
-not spawn a process.
+`src/document.rs` converts Office/ebook/CSV inputs and provides a caller-keyed
+cache. ZIP/XML paths impose entry/count/expanded-byte checks; those checks are
+not a global bound over every supported format or the entire process.
+Cached and uncached conversion require separate benchmark contracts.
 
-## Complexity Notes
+Crawl, index, jobs, MCP and CLI modules compose these primitives. WARC paths
+separate record reading/decompression from conversion; `.warc.gz` uses an
+external `gunzip` process. PDF CLI conversion can delegate to `pdffold`.
+See [structured conversion](docs/STRUCTURED-CONVERSION.md) for entry points.
 
-- HTML extraction: O(input bytes) time, output-sized allocation.
-- Template lookup: O(1) average per block.
-- `ChunkSeed::chunk(i)`: O(1) average table read.
-- Emitting all chunks: O(number of chunks + output bytes).
-- Streaming `.warc.gz`: O(record) memory.
-- Raw parallel `.warc`: O(corpus bytes) memory by design, because the corpus is read once for
-  byte-range partitioning.
+## Proof and complexity boundaries
 
-## Invariants
+The [formal suite](proof/README.md) proves properties of finite word kernels
+and a separate bounded-state model. The template frequency/threshold Rust
+kernels are directly shared with the runtime. Other model predicates have
+open source-correspondence obligations. Model acceptance of an address is
+not a network-level SSRF policy.
 
-- A block's `sig` must be derived from normalized visible text, not raw HTML.
-- `Template.fold` counts a signature at most once per page.
-- `render` must preserve block order.
-- `TextChunk` ranges must be valid UTF-8 byte boundaries into the source Markdown.
-- `chunk(i)` must remain a table read, not a predecessor search.
+The scanner advances through input, but that alone does not prove linear
+time: closing tags search stacks, hydration parses additional data, and output
+size can grow with nesting. Stacks currently have no enforced depth-64 cap.
+Hash-table lookup is not established here as deterministic worst-case O(1).
+The [formal requirements](docs/SPEC-ALGEBRAIC-EXTRACTION.md) distinguish these
+open bounds from checked results. Current performance evidence is linked from
+the [README](README.md); no latency or RSS limit is an architecture guarantee.

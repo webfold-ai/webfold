@@ -386,13 +386,18 @@ fn eval_prim_num(op: PrimOp, a: i64, b: i64) -> Term {
         PrimOp::Add => Term::Num(a.wrapping_add(b)),
         PrimOp::Sub => Term::Num(a.wrapping_sub(b)),
         PrimOp::Mul => Term::Num(a.wrapping_mul(b)),
-        PrimOp::Div => {
-            if b != 0 {
-                Term::Num(a / b)
-            } else {
-                Term::Num(0)
-            }
-        }
+        PrimOp::Div => a.checked_div(b).map_or_else(
+            || {
+                Term::App(
+                    Box::new(Term::App(
+                        Box::new(Term::Prim(PrimOp::Div)),
+                        Box::new(Term::Num(a)),
+                    )),
+                    Box::new(Term::Num(b)),
+                )
+            },
+            Term::Num,
+        ),
         PrimOp::Eq => Term::Num(if a == b { 1 } else { 0 }),
         PrimOp::Lt => Term::Num(if a < b { 1 } else { 0 }),
         _ => Term::App(
@@ -400,6 +405,26 @@ fn eval_prim_num(op: PrimOp, a: i64, b: i64) -> Term {
             Box::new(Term::Num(b)),
         ),
     }
+}
+
+fn contains_invalid_constant_division(term: &Term) -> bool {
+    let Term::App(function, argument) = term else {
+        return false;
+    };
+
+    if let (Term::App(operator, dividend), Term::Num(divisor)) =
+        (function.as_ref(), argument.as_ref())
+    {
+        if matches!(operator.as_ref(), Term::Prim(PrimOp::Div)) {
+            if let Term::Num(dividend) = dividend.as_ref() {
+                if dividend.checked_div(*divisor).is_none() {
+                    return true;
+                }
+            }
+        }
+    }
+
+    contains_invalid_constant_division(function) || contains_invalid_constant_division(argument)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -444,7 +469,7 @@ pub fn spectral_fold(term: &Term) -> ConeResult {
     // evaluates everything, with cone parts reducing quickly via
     // native combinators and primitives. Pure-cone terms get Num(0)
     // meaning "nothing to evaluate — use collapsed instead."
-    let residual = if residual_nodes == 0 {
+    let residual = if residual_nodes == 0 && !contains_invalid_constant_division(&collapsed) {
         Term::Num(0)
     } else {
         term.clone()

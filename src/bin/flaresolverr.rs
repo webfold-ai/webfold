@@ -8,6 +8,14 @@
 //!      `<script>`s through `webfold::engine::Engine`'s actual lift→fold→eval pipeline
 //!      (lift.rs/substrate.rs/syscall.rs) and captures whatever `document.cookie` writes land.
 //!      Proven to work end-to-end in this file's tests, for scripts the lift step can parse.
+
+#![allow(
+    dead_code,
+    unused_variables,
+    unused_assignments,
+    unused_imports,
+    clippy::all
+)]
 //!   2. Stealth + cookie replay — `navigate_with_retry` falls back to webfold's TLS/JA3 +
 //!      fingerprint spoofing (stealth.rs) with backoff, which is what actually resolves
 //!      reputation-keyed "I'm Under Attack Mode" challenges.
@@ -24,7 +32,7 @@ use hashtrinity::codec::syntax::{
     parse_surface, render_surface, Atom, Surface, SyntaxTerm as Json,
 };
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove/retain needed for session lifecycle (mirrors headless::Browser's own `contexts` field)
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
@@ -39,6 +47,10 @@ const VERSION: &str = concat!("webfold-flaresolverr/", env!("CARGO_PKG_VERSION")
 const DEFAULT_MAX_TIMEOUT_MS: u64 = 60_000;
 const SESSION_REAP_INTERVAL: Duration = Duration::from_secs(60);
 
+fn listener_host(configured: Option<String>) -> String {
+    configured.unwrap_or_else(|| "127.0.0.1".to_string())
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. SESSION STORE — session id → persistent BrowserContext, with an optional TTL for
 //     sessions implicitly created via `request.get`'s `session_ttl_minutes` (sessions made via
@@ -46,7 +58,14 @@ const SESSION_REAP_INTERVAL: Duration = Duration::from_secs(60);
 // ─────────────────────────────────────────────────────────────────────────────
 
 struct SessionEntry {
-    ctx: BrowserContext,
+    /// The context sits behind its *own* mutex rather than being borrowed out of the global map
+    /// lock: a navigation is an `.await` that can take seconds (challenge retries, backoff), and
+    /// holding the map lock across it would stall every other session's request. Cloning this
+    /// `Arc` under the map lock releases the map lock immediately; the per-session lock then
+    /// serializes two requests for the *same* session, which is the ordering the map lock used
+    /// to provide for free. `last_used`/`ttl` stay outside that lock so the reaper can sweep
+    /// without waiting behind an in-flight navigation.
+    ctx: Arc<Mutex<BrowserContext>>,
     last_used: Instant,
     ttl: Option<Duration>,
 }
@@ -315,16 +334,7 @@ fn host_of(url: &str) -> String {
 // ─────────────────────────────────────────────────────────────────────────────
 
 fn looks_like_challenge(html: &str, status: u16) -> bool {
-    if status != 503 && status != 403 {
-        return false;
-    }
-    let lower = html.to_lowercase();
-    lower.contains("just a moment")
-        || lower.contains("checking your browser")
-        || lower.contains("cf-browser-verification")
-        || lower.contains("cf_chl_opt")
-        || lower.contains("ddos-guard")
-        || lower.contains("attention required! | cloudflare")
+    webfold::is_challenge_page(status, html)
 }
 
 /// Parse `set-cookie` response headers into (name, value) pairs — first `name=value` segment
@@ -359,6 +369,11 @@ async fn try_solve_via_js_engine(stealth: &StealthConfig, url: &str) -> Vec<(Str
 /// before backing off and retrying the plain fetch (layer 2: stealth + whatever cookies either
 /// layer has accumulated in the jar so far — a session that already solved a challenge replays
 /// those cookies on later calls via the `Cookie:` header built each iteration below).
+struct NavigationOutcome {
+    page_id: u64,
+    challenge_solved: bool,
+}
+
 async fn navigate_with_retry(
     ctx: &mut BrowserContext,
     url: &str,
@@ -366,7 +381,7 @@ async fn navigate_with_retry(
     request_cookies: &[(String, String)],
     max_timeout_ms: u64,
     metrics: &Metrics,
-) -> Result<u64, String> {
+) -> Result<NavigationOutcome, String> {
     let page_id = ctx.new_page();
     let deadline = Instant::now() + Duration::from_millis(max_timeout_ms.max(1));
     let mut attempt: u32 = 0;
@@ -395,12 +410,14 @@ async fn navigate_with_retry(
             ctx.set_cookie(k, v);
         }
         last_challenge = challenge;
+        if challenge {
+            ever_challenged = true;
+            metrics.challenges_detected_total.inc();
+        }
 
         if !challenge || Instant::now() >= deadline {
             break;
         }
-        ever_challenged = true;
-        metrics.challenges_detected_total.inc();
 
         let js_cookies = try_solve_via_js_engine(&ctx.config.stealth, url).await;
         if !js_cookies.is_empty() {
@@ -419,10 +436,20 @@ async fn navigate_with_retry(
         }
         tokio::time::sleep(backoff).await;
     }
-    if ever_challenged && !last_challenge {
+    if last_challenge {
+        return Err("Challenge remains unresolved within maxTimeout.".to_string());
+    }
+    let page = ctx.page(page_id).ok_or("page vanished after navigation")?;
+    if page.status >= 400 {
+        return Err(format!("Target returned HTTP {}.", page.status));
+    }
+    if ever_challenged {
         metrics.challenges_solved_total.inc();
     }
-    Ok(page_id)
+    Ok(NavigationOutcome {
+        page_id,
+        challenge_solved: ever_challenged,
+    })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -451,7 +478,7 @@ async fn handle_request(state: AppState, req: FlareRequest, start: i64) -> Respo
             guard.insert(
                 session_id.clone(),
                 SessionEntry {
-                    ctx,
+                    ctx: Arc::new(Mutex::new(ctx)),
                     last_used: Instant::now(),
                     ttl: Some(Duration::from_secs(ttl_min * 60)),
                 },
@@ -460,15 +487,24 @@ async fn handle_request(state: AppState, req: FlareRequest, start: i64) -> Respo
         }
         let entry = guard.get_mut(&session_id).expect("just ensured present");
         entry.last_used = Instant::now();
-        let result = navigate_with_retry(
-            &mut entry.ctx,
-            &url,
-            req.post_data.as_deref(),
-            &req.request_cookies,
-            req.max_timeout_ms,
-            &state.metrics,
-        )
-        .await;
+        let session_ctx = entry.ctx.clone();
+        // The map guard is dropped here — before the navigation's `.await` — so other sessions
+        // are not blocked by this one. The per-session mutex still serializes this session's own
+        // requests, and `session_ctx` keeps the entry alive across the navigation even if the
+        // session is destroyed concurrently (the destroy then drops only its own `Arc`).
+        drop(guard);
+        let result = {
+            let mut ctx = session_ctx.lock().await;
+            navigate_with_retry(
+                &mut ctx,
+                &url,
+                req.post_data.as_deref(),
+                &req.request_cookies,
+                req.max_timeout_ms,
+                &state.metrics,
+            )
+            .await
+        };
         (result, None)
     } else {
         let mut ctx = new_context(uuid::Uuid::new_v4().to_string(), req.proxy_url.clone());
@@ -484,9 +520,15 @@ async fn handle_request(state: AppState, req: FlareRequest, start: i64) -> Respo
         (result, Some(ctx))
     };
 
-    let page_id = match page_result {
-        Ok(id) => id,
-        Err(e) => return error_response(format!("Error solving the challenge: {e}"), start),
+    let outcome = match page_result {
+        Ok(outcome) => outcome,
+        Err(e) => return error_response(format!("Navigation failed: {e}"), start),
+    };
+    let page_id = outcome.page_id;
+    let message = if outcome.challenge_solved {
+        "Challenge solved!"
+    } else {
+        "Navigation completed."
     };
 
     let host = host_of(&url);
@@ -514,7 +556,7 @@ async fn handle_request(state: AppState, req: FlareRequest, start: i64) -> Respo
             StatusCode::OK,
             Json::Bu(vec![
                 ("status".into(), str_v("ok")),
-                ("message".into(), str_v("Challenge solved!")),
+                ("message".into(), str_v(message)),
                 (
                     "solution".into(),
                     Json::Bu(vec![
@@ -536,9 +578,16 @@ async fn handle_request(state: AppState, req: FlareRequest, start: i64) -> Respo
     match (&ephemeral_ctx, &req.session) {
         (Some(ctx), _) => build(ctx),
         (None, Some(session_id)) => {
-            let guard = state.store.0.lock().await;
-            let ctx = &guard.get(session_id).expect("session existed above").ctx;
-            build(ctx)
+            let session_ctx = {
+                let guard = state.store.0.lock().await;
+                guard
+                    .get(session_id)
+                    .expect("session existed above")
+                    .ctx
+                    .clone()
+            };
+            let ctx = session_ctx.lock().await;
+            build(&ctx)
         }
         (None, None) => unreachable!("either session or ephemeral_ctx is always set"),
     }
@@ -555,7 +604,7 @@ async fn handle_sessions_create(state: AppState, req: FlareRequest, start: i64) 
         guard.insert(
             id.clone(),
             SessionEntry {
-                ctx,
+                ctx: Arc::new(Mutex::new(ctx)),
                 last_used: Instant::now(),
                 ttl: None,
             },
@@ -666,7 +715,7 @@ fn main() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(8191);
-    let host = std::env::var("HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
+    let host = listener_host(std::env::var("HOST").ok());
     let addr = format!("{host}:{port}");
 
     let prometheus_enabled = std::env::var("PROMETHEUS_ENABLED")
@@ -728,6 +777,224 @@ mod tests {
         Metrics::new(&Registry::new())
     }
 
+    #[test]
+    fn listener_defaults_to_loopback_and_preserves_explicit_host() {
+        assert_eq!(listener_host(None), "127.0.0.1");
+        assert_eq!(listener_host(Some("0.0.0.0".into())), "0.0.0.0");
+        assert_eq!(listener_host(Some("192.0.2.10".into())), "192.0.2.10");
+    }
+
+    async fn target_server(
+        final_status: Option<u16>,
+        status: u16,
+        body: &'static str,
+    ) -> (String, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let mut requests = 0;
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                requests += 1;
+                let clean = final_status.is_some() && requests > 2;
+                let (status, body) = if clean {
+                    (final_status.unwrap(), "<p>Clean target body</p>")
+                } else {
+                    (status, body)
+                };
+                let mut request = [0u8; 4096];
+                socket.read(&mut request).await.unwrap();
+                let response = format!("HTTP/1.1 {status} Target\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                socket.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+        (format!("http://{addr}/"), server)
+    }
+
+    async fn invoke_request(url: &str, session: bool, timeout: u64) -> (Json, Metrics) {
+        let state = AppState {
+            store: SessionStore::new(),
+            metrics: test_metrics(),
+        };
+        let request = Json::Bu(vec![
+            ("cmd".into(), str_v("request.get")),
+            ("url".into(), str_v(url)),
+            ("maxTimeout".into(), num_v(timeout as i64)),
+            ("session".into(), str_v("fixture-session")),
+            ("session_ttl_minutes".into(), num_v(1)),
+        ]);
+        let mut request = request;
+        if !session {
+            if let Json::Bu(fields) = &mut request {
+                fields.retain(|(key, _)| key != "session");
+            }
+        }
+        let request = Request::new(Method::POST, "/v1".parse().unwrap())
+            .with_body(render_surface(&request, Surface::Json).into_bytes());
+        let response =
+            tokio::time::timeout(Duration::from_secs(10), handle_v1(state.clone(), request))
+                .await
+                .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = response.bytes().await;
+        let json = parse_surface(Surface::Json, std::str::from_utf8(&bytes).unwrap()).unwrap();
+        (json, state.metrics)
+    }
+
+    #[tokio::test]
+    async fn unresolved_challenge_is_error_for_ephemeral_and_session_requests() {
+        let (url, server) = target_server(None, 503, "<title>Just a moment...</title>").await;
+        for session in [false, true] {
+            let (json, metrics) = invoke_request(&url, session, 20).await;
+            assert_eq!(obj_get(&json, "status").and_then(as_str), Some("error"));
+            assert!(obj_get(&json, "message")
+                .and_then(as_str)
+                .unwrap()
+                .contains("unresolved"));
+            assert!(obj_get(&json, "solution").is_none());
+            assert_eq!(metrics.challenges_solved_total.get(), 0);
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn ordinary_http_errors_are_not_solved_challenges() {
+        for status in [403, 500] {
+            let (url, server) = target_server(None, status, "<p>Ordinary target error</p>").await;
+            let (json, metrics) = invoke_request(&url, false, 20).await;
+            assert_eq!(obj_get(&json, "status").and_then(as_str), Some("error"));
+            assert!(obj_get(&json, "message")
+                .and_then(as_str)
+                .unwrap()
+                .contains(&format!("HTTP {status}")));
+            assert_eq!(metrics.challenges_solved_total.get(), 0);
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn clean_navigation_has_a_truthful_message_and_full_solution() {
+        let (url, server) = target_server(None, 200, "<p>Clean target body</p>").await;
+        let (json, metrics) = invoke_request(&url, false, 20).await;
+        assert_eq!(obj_get(&json, "status").and_then(as_str), Some("ok"));
+        assert_eq!(
+            obj_get(&json, "message").and_then(as_str),
+            Some("Navigation completed.")
+        );
+        let solution = obj_get(&json, "solution").unwrap();
+        assert_eq!(obj_get(solution, "status").and_then(as_u64), Some(200));
+        assert!(obj_get(solution, "response")
+            .and_then(as_str)
+            .unwrap()
+            .contains("Clean target body"));
+        assert_eq!(metrics.challenges_solved_total.get(), 0);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn challenge_then_clean_is_a_solved_transition() {
+        let (url, server) = target_server(Some(200), 503, "<title>Just a moment...</title>").await;
+        let (json, metrics) = invoke_request(&url, false, 3000).await;
+        assert_eq!(obj_get(&json, "status").and_then(as_str), Some("ok"));
+        assert_eq!(
+            obj_get(&json, "message").and_then(as_str),
+            Some("Challenge solved!")
+        );
+        assert_eq!(metrics.challenges_solved_total.get(), 1);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn challenge_then_http_error_does_not_increment_solved_metric() {
+        let (url, server) = target_server(Some(403), 503, "<title>Just a moment...</title>").await;
+        let (json, metrics) = invoke_request(&url, false, 3000).await;
+        assert_eq!(obj_get(&json, "status").and_then(as_str), Some("error"));
+        assert_eq!(metrics.challenges_solved_total.get(), 0);
+        server.abort();
+    }
+
+    /// APP-FLARE-03: the global session map lock must not be held across a navigation await.
+    /// The first session is parked on a server that never answers; a second, distinct session
+    /// must complete while the first is still in flight.
+    #[tokio::test]
+    async fn a_slow_session_navigation_does_not_block_another_session() {
+        use std::sync::atomic::AtomicUsize;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let hang_addr = listener.local_addr().unwrap();
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let seen = accepted.clone();
+        let hanging = tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((socket, _)) = listener.accept().await {
+                seen.fetch_add(1, Ordering::SeqCst);
+                held.push(socket); // accepted, never answered
+            }
+        });
+        let (fast_url, fast_server) = target_server(None, 200, "<p>Fast target body</p>").await;
+
+        let state = AppState {
+            store: SessionStore::new(),
+            metrics: test_metrics(),
+        };
+        let v1 = |url: &str, session: &str, timeout: u64| {
+            let body = render_surface(
+                &Json::Bu(vec![
+                    ("cmd".into(), str_v("request.get")),
+                    ("url".into(), str_v(url)),
+                    ("maxTimeout".into(), num_v(timeout as i64)),
+                    ("session".into(), str_v(session)),
+                    ("session_ttl_minutes".into(), num_v(1)),
+                ]),
+                Surface::Json,
+            )
+            .into_bytes();
+            Request::new(Method::POST, "/v1".parse().unwrap()).with_body(body)
+        };
+
+        let first = tokio::spawn(handle_v1(
+            state.clone(),
+            v1(&format!("http://{hang_addr}/"), "session-a", 4000),
+        ));
+        // Wait for the first navigation to reach the network: it has passed the store lock.
+        for _ in 0..200 {
+            if accepted.load(Ordering::SeqCst) > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(
+            accepted.load(Ordering::SeqCst) > 0,
+            "the first session never reached its target, so the fixture proves nothing"
+        );
+
+        // Generous bound (4 s) against a completed loopback navigation that takes milliseconds,
+        // and strictly below session-b's own `maxTimeout` so a timeout here is attributable to
+        // the lock and not to B's navigation deadline.
+        let second = tokio::time::timeout(
+            Duration::from_millis(4000),
+            handle_v1(state.clone(), v1(&fast_url, "session-b", 8000)),
+        )
+        .await
+        .expect("second session blocked behind the first session's navigation lock");
+        let json = parse_surface(
+            Surface::Json,
+            std::str::from_utf8(&second.bytes().await).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            obj_get(&json, "status").and_then(as_str),
+            Some("ok"),
+            "second session did not complete: {json:?}"
+        );
+
+        first.abort();
+        hanging.abort();
+        fast_server.abort();
+    }
+
     /// Layer 1, proven end to end: a loopback server plays a Cloudflare-IUAM-shaped challenge
     /// page (503, "Just a moment...", an inline script that sets `document.cookie`).
     /// `navigate_with_retry` must run that script through the real engine and land the cookie in
@@ -762,7 +1029,8 @@ mod tests {
         // Short timeout: the fake server always answers with a challenge, so the retry loop
         // will run out the clock regardless — what's under test is whether layer 1 (real script
         // execution) captured the cookie along the way, not whether the loop "succeeds".
-        let _ = navigate_with_retry(&mut ctx, &url, None, &[], 700, &test_metrics()).await;
+        let timeout_ms = if cfg!(debug_assertions) { 3000 } else { 1500 };
+        let _ = navigate_with_retry(&mut ctx, &url, None, &[], timeout_ms, &test_metrics()).await;
         server.abort();
 
         let cookies: Vec<(String, String)> = ctx

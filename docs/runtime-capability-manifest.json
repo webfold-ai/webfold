@@ -1,0 +1,745 @@
+{
+  "schema": "webfold.runtime-capability-manifest.v1",
+  "task": "E3",
+  "scope": {
+    "title": "Runtime extension decision: recipe 457 and the remaining unresolved shells",
+    "acceptance_report": "benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json",
+    "acceptance_report_sha256": "8c0cc2442f8f7ce2105de37dd85791d27748b8793e0bed10750fdd43273f2bb1",
+    "census": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json",
+    "census_sha256": "3d68b76bdb85f531dbaf4dd41b24eb3a2208a009052c256ca99fc6f2744c320d",
+    "recipe_case": "457",
+    "unresolved_in_report": 32,
+    "manifest_case_count": 29,
+    "excluded_cases": {
+      "8": "related-body-only source: the requested-content contract is not established; no runtime capability is identified before the contract exists.",
+      "345": "rejected for scope contamination; only retained evidence may be used and no further request or access surface is permitted.",
+      "391": "blank source and unreviewed contract: the target body is unestablished, so no runtime capability requirement is derivable."
+    },
+    "status_vocabulary": [
+      "available",
+      "partial",
+      "missing",
+      "refused"
+    ]
+  },
+  "capabilities": [
+    {
+      "id": "runtime.browser.navigation",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "source",
+        "path": "src/acquisition/browser.rs",
+        "symbol": "pub async fn acquire"
+      },
+      "note": "Chromium navigation via Target.createTarget with the final page URL observed from the document."
+    },
+    {
+      "id": "runtime.browser.external_scripts",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/browser_acquisition_review.rs",
+        "name": "real_external_modules_frames_css_and_literal_code"
+      },
+      "note": "Real Chromium executes external classic/module scripts; src/engine.rs extract_scripts reads inline bodies only."
+    },
+    {
+      "id": "runtime.browser.dynamic_dom",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/browser_acquisition_review.rs",
+        "name": "real_external_modules_frames_css_and_literal_code"
+      },
+      "note": "Post-load DOM mutation is observed in the rendered snapshot rather than the initial document."
+    },
+    {
+      "id": "runtime.browser.readiness_literals",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "source",
+        "path": "src/acquisition/browser.rs",
+        "symbol": "ready_texts"
+      },
+      "note": "Ready literals and ready selector over CSS-retained root, frame and disclosure text, after a stable-text window."
+    },
+    {
+      "id": "runtime.browser.css_visibility",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/browser_acquisition_review.rs",
+        "name": "real_external_modules_frames_css_and_literal_code"
+      },
+      "note": "display:none, opacity:0 and visibility filters run in the observation walker."
+    },
+    {
+      "id": "runtime.browser.frames",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/frame_review.rs",
+        "name": "frame_plan_from_the_coordinator_binds_the_root_authority"
+      },
+      "note": "Same-origin visible frame traversal with authority, depth and retention bounds in src/acquisition/frames.rs."
+    },
+    {
+      "id": "runtime.browser.scroll",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/browser_acquisition_review.rs",
+        "name": "actual_scrolling_reveals_intersection_body_and_consumes_shared_fuel"
+      },
+      "note": "Bounded viewport traversal to the document bottom with settled positions."
+    },
+    {
+      "id": "runtime.browser.disclosures",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/browser_acquisition_review.rs",
+        "name": "exclusive_disclosures_are_captured_before_the_next_closes_them"
+      },
+      "note": "Guarded role=tab/tabpanel activation; consent, form, navigation and duplicate controls refuse before any click."
+    },
+    {
+      "id": "runtime.browser.document_scope",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/browser_acquisition_review.rs",
+        "name": "explicit_document_scope_retains_order_and_only_contained_frames"
+      },
+      "note": "Explicit source-ordered scope with ancestor policy checks."
+    },
+    {
+      "id": "runtime.browser.link_labels",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/browser_acquisition_review.rs",
+        "name": "public_link_labels_are_opt_in_and_never_private_form_values"
+      },
+      "note": "Opt-in public link labels; form controls and ARIA-hidden candidates stay omitted."
+    },
+    {
+      "id": "runtime.browser.network_proxy",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "source",
+        "path": "src/acquisition/browser.rs",
+        "symbol": "async fn proxy_connection"
+      },
+      "note": "Every browser connection resolves through the validating proxy; private and metadata addresses refuse before connect."
+    },
+    {
+      "id": "runtime.browser.screenshot",
+      "status": "available",
+      "surface": "acquisition::browser",
+      "evidence": {
+        "kind": "source",
+        "path": "src/acquisition/browser.rs",
+        "symbol": "Page.captureScreenshot"
+      },
+      "note": "Opt-in viewport PNG inside the output byte budget."
+    },
+    {
+      "id": "runtime.inprocess.inline_scripts",
+      "status": "available",
+      "surface": "engine",
+      "evidence": {
+        "kind": "source",
+        "path": "src/engine.rs",
+        "symbol": "fn extract_scripts"
+      },
+      "note": "Supported inline script bodies and inline event handlers; external script elements are not fetched."
+    },
+    {
+      "id": "runtime.inprocess.operation_dispatch",
+      "status": "available",
+      "surface": "coordinator + engine",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/runtime_parser_review.rs",
+        "name": "supported_dom_mutations_dispatch_under_the_selected_execution_plan"
+      },
+      "note": "DomMutation/DomInvocation execute or refuse by name through the coordinator selection."
+    },
+    {
+      "id": "runtime.readiness.target_predicate",
+      "status": "available",
+      "surface": "acquisition::readiness",
+      "evidence": {
+        "kind": "source",
+        "path": "src/acquisition/readiness.rs",
+        "symbol": "pub struct ReadinessPolicy"
+      },
+      "note": "Target literals plus settled observations; stable-empty-shell and target-absent refuse by name."
+    },
+    {
+      "id": "coordinator.response_routing",
+      "status": "available",
+      "surface": "acquisition::coordinator",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/redoc_acquisition_review.rs",
+        "name": "strategy_selection_covers_every_response_and_runtime_capability_pair"
+      },
+      "note": "Closed Clean/Blocked/Empty x DomNavigation/ConversionOnly table."
+    },
+    {
+      "id": "coordinator.browser_render_capability",
+      "status": "missing",
+      "surface": "acquisition::coordinator",
+      "evidence": {
+        "kind": "source",
+        "path": "src/acquisition/coordinator.rs",
+        "symbol": "pub enum RuntimeCapability"
+      },
+      "note": "The rendered adapter now carries its own typed capability, BrowserRenderCapability::{Held, Absent} (of_target, name()), held exactly when the request registers a target literal. It is a selection surface beside RuntimeCapability, not a variant of it, and nothing selects it yet.",
+      "blocker": "No strategy row selects the typed browser-render capability: src/lib.rs scrape_tiered_inner still dispatches the tiered scrape on RuntimeCapability::{DomNavigation, ConversionOnly}, and the in-process runtime served by DomNavigation does not fetch or execute external script elements; the full browser adapter is reachable only through the separate rendered route. 20 cases still need a classified route to the Chromium adapter.",
+      "next": "Land the Blocked/Empty browser-render row in the tiered strategy table in src/lib.rs with its budget effect, so select_strategy's closed six-cell table stops being the whole coordinator surface; keep ConversionOnly refusals and the in-process DomNavigation arms unchanged."
+    },
+    {
+      "id": "coordinator.rendered_target_acceptance",
+      "status": "partial",
+      "surface": "acquisition::coordinator",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/browser_acquisition_review.rs",
+        "name": "rendered_target_acceptance_routes_through_the_coordinator_readiness_selection"
+      },
+      "note": "The adapter's target acceptance is the coordinator rendered readiness route's: select_rendered_readiness is select_readiness_route(ReadinessRoute::Rendered, ..) when the capability is held and None when it is absent, and BrowserSnapshot.readiness_route records the route name (readiness_rendered_accepted_target_visible, readiness_rendered_refused_target_absent, readiness_rendered_refused_stable_empty_shell). src/acquisition/readiness.rs still owns the bounded target predicate, and a settled empty shell is refused by name rather than accepted as content.",
+      "blocker": "The rendered acceptance binding and the readiness acceptance decision are landed and routed; what is not landed is the coordinator Strategy-table row that carries the acceptance as a coordinator decision for the tiered dispatcher, so a settled empty shell is refused by name inside the adapter route but not yet by a Strategy row.",
+      "next": "Carry the rendered readiness acceptance into the tiered strategy table in src/lib.rs — the same row the browser-render capability needs — with its budget effect, so the acceptance is a coordinator decision and not only an adapter route."
+    },
+    {
+      "id": "challenge.resolution",
+      "status": "refused",
+      "surface": "policy",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/browser_acquisition_review.rs",
+        "name": "blocked_and_http_error_states_are_explicit"
+      },
+      "policy": "Challenge and WAF pages are reported as BrowserState::Challenge and never solved; no captcha or challenge workaround is implemented.",
+      "next": "None. Keep the refusal observable; do not count challenge markup as requested content."
+    },
+    {
+      "id": "session.authentication",
+      "status": "refused",
+      "surface": "policy",
+      "evidence": {
+        "kind": "test",
+        "path": "tests/browser_acquisition_review.rs",
+        "name": "blocked_and_http_error_states_are_explicit"
+      },
+      "policy": "No credentials, cookies or saved browser profile are used; sign-in walls are reported as BrowserState::Authentication.",
+      "next": "None. Authenticated and gated content stays unacquired."
+    }
+  ],
+  "cases": [
+    {
+      "id": "37",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#37",
+      "source_evidence": "Two empty root containers; __NUXT_DATA__ contains only serverRendered=false.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "58",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#58",
+      "source_evidence": "Angular app-root empty; training catalogue body unavailable in static source.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "81",
+      "class": "redirect",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "runtime.browser.navigation",
+        "runtime.browser.external_scripts"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#81",
+      "source_evidence": "Inline JavaScript locale navigation; no body subtree.",
+      "blocking": [
+        "coordinator.browser_render_capability"
+      ]
+    },
+    {
+      "id": "111",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#111",
+      "source_evidence": "aio-shell empty; noscript contains generic JavaScript/browser warning, no API description.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "125",
+      "class": "challenge",
+      "status": "unestablished_contract",
+      "required": [
+        "challenge.resolution"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#125",
+      "source_evidence": "ChallengeValidation frames and hidden input, no requested content.",
+      "blocking": [
+        "challenge.resolution"
+      ]
+    },
+    {
+      "id": "155",
+      "class": "client_shell",
+      "status": "unavailable",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#155",
+      "source_evidence": "Trading application root empty; generic noscript warning only.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "222",
+      "class": "challenge",
+      "status": "unestablished_contract",
+      "required": [
+        "challenge.resolution"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#222",
+      "source_evidence": "WAF_CF_APP_WAF script and hidden request/captcha textareas, no questionnaire body.",
+      "blocking": [
+        "challenge.resolution"
+      ]
+    },
+    {
+      "id": "224",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#224",
+      "source_evidence": "Empty application root with generic noscript warning and tracker.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "232",
+      "class": "challenge",
+      "status": "unavailable",
+      "required": [
+        "challenge.resolution"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#232",
+      "source_evidence": "RBZ anti-bot loader and empty body.",
+      "blocking": [
+        "challenge.resolution"
+      ]
+    },
+    {
+      "id": "257",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#257",
+      "source_evidence": "Empty sm-foryou-portal-root, external runtime scripts only.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "457",
+      "class": "client_shell",
+      "status": "unavailable",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#457",
+      "source_evidence": "__NEXT_DATA__ props.pageProps={} and empty mount; no documentation content.",
+      "recipe_note": "Later DOM and innerText contain a recipe article with eight ingredient items and six preparation steps; both retain their literal order. The screenshot read is blank apart from chrome, so DOM/text and screenshot are not claimed to be a simultaneous visual gold. Source health claims are not endorsed.",
+      "frozen_source": {
+        "path": "benchmarks/review/live-pages/static/page-457/input.html",
+        "bytes": 44171,
+        "sha256": "da32861a526da78ca2cda9d8575677701ca36800f25b3727aad2b899d6dca446"
+      },
+      "later_observation": "benchmarks/review/repairs/empty-fresh1/root/late/0457/rendered.html",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "468",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#468",
+      "source_evidence": "Empty app-root plus security/instrumentation scripts.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "469",
+      "class": "challenge",
+      "status": "unavailable",
+      "required": [
+        "challenge.resolution"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#469",
+      "source_evidence": "Obfuscated cookie/browser challenge and hidden parm inputs.",
+      "blocking": [
+        "challenge.resolution"
+      ]
+    },
+    {
+      "id": "475",
+      "class": "redirect",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "runtime.browser.navigation",
+        "runtime.browser.external_scripts"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#475",
+      "source_evidence": "Script navigates to /lander; no body.",
+      "blocking": [
+        "coordinator.browser_render_capability"
+      ]
+    },
+    {
+      "id": "494",
+      "class": "redirect",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "runtime.browser.navigation",
+        "runtime.browser.external_scripts"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#494",
+      "source_evidence": "Script navigates to /lander; no body.",
+      "blocking": [
+        "coordinator.browser_render_capability"
+      ]
+    },
+    {
+      "id": "506",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#506",
+      "source_evidence": "Tracking root empty; configuration and JavaScript notice only, no shipment events.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "515",
+      "class": "authentication_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "session.authentication"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#515",
+      "source_evidence": "Sign-in React root data-props contains sign-up options, current_user=null and authentication configuration. Most bytes are SVG symbol definitions; no protected article state.",
+      "blocking": [
+        "session.authentication"
+      ]
+    },
+    {
+      "id": "536",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#536",
+      "source_evidence": "Route application root empty; noscript navigation/footer only, no selected route or traffic body.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "567",
+      "class": "chrome_only",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#567",
+      "source_evidence": "Only non-script body text is consent opt-out link under display:none; requested content absent.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "583",
+      "class": "challenge",
+      "status": "unavailable",
+      "required": [
+        "challenge.resolution"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#583",
+      "source_evidence": "AWS WAF challenge-container empty; gokuProps and noscript browser warning only.",
+      "blocking": [
+        "challenge.resolution"
+      ]
+    },
+    {
+      "id": "614",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#614",
+      "source_evidence": "Wix viewer JSON is feature/router configuration. Warmup data only maps three shell components; appsWarmupData empty, no product body.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "617",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#617",
+      "source_evidence": "Tracking root empty; configuration and JavaScript notice only, no shipment events.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "651",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#651",
+      "source_evidence": "Square bootstrap state has product-detail template with empty product-title/product-description properties, products={} and pagination products=[]; no requested product data.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "811",
+      "class": "challenge",
+      "status": "unestablished_contract",
+      "required": [
+        "challenge.resolution"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#811",
+      "source_evidence": "AWS WAF challenge-container empty; challenge props and noscript warning.",
+      "blocking": [
+        "challenge.resolution"
+      ]
+    },
+    {
+      "id": "830",
+      "class": "redirect",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "runtime.browser.navigation",
+        "runtime.browser.external_scripts"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#830",
+      "source_evidence": "Script navigates to /lander; no body.",
+      "blocking": [
+        "coordinator.browser_render_capability"
+      ]
+    },
+    {
+      "id": "938",
+      "class": "redirect",
+      "status": "unestablished_contract",
+      "required": [
+        "session.authentication"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#938",
+      "source_evidence": "index.aspx JavaScript redirect and empty body.",
+      "blocking": [
+        "session.authentication"
+      ],
+      "note": "The recorded obligation is to preserve the professional-investor eligibility gate; the frozen source is a JavaScript redirect shell. The gate is treated as a policy-refused access wall, not as runtime work."
+    },
+    {
+      "id": "943",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#943",
+      "source_evidence": "Empty root and generic contact/no-JavaScript notice; image preload paths are not guide content.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "953",
+      "class": "client_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance",
+        "runtime.browser.external_scripts",
+        "runtime.browser.dynamic_dom",
+        "runtime.browser.network_proxy"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#953",
+      "source_evidence": "__INITIAL_PROPS__={} and BreadcrumbList JSON-LD only; requested shared document absent.",
+      "blocking": [
+        "coordinator.browser_render_capability",
+        "coordinator.rendered_target_acceptance"
+      ]
+    },
+    {
+      "id": "987",
+      "class": "authentication_shell",
+      "status": "unestablished_contract",
+      "required": [
+        "session.authentication"
+      ],
+      "evidence": "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json#987",
+      "source_evidence": "Sign-up invitation/bootstrap context and empty root; no task document contents.",
+      "blocking": [
+        "session.authentication"
+      ]
+    }
+  ],
+  "decision": {
+    "runtime_extension_required": true,
+    "extension": "adapter binding and coordinator capability row for the existing headless-Chromium browser route; no new browser engine and no remote browser service.",
+    "external_browser_spike_required": false,
+    "external_browser_spike_reason": "The local headless Chromium adapter is the executing browser and the saved later observation for case 457 contains the recipe body; the open work is capability routing and target-fact acceptance, which the focused fixture checks offline.",
+    "source": [
+      "src/acquisition/browser.rs",
+      "src/acquisition/coordinator.rs",
+      "src/lib.rs"
+    ]
+  },
+  "missing_summary": [
+    "coordinator.browser_render_capability",
+    "coordinator.rendered_target_acceptance",
+    "challenge.resolution",
+    "session.authentication"
+  ]
+}

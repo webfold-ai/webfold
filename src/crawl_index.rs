@@ -164,6 +164,7 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
     /// whose sitemap lives elsewhere falls straight through to the crawl
     /// fallback below, same as a site with no sitemap at all. That's a real,
     /// known gap, not a silently accepted approximation.
+    #[cfg(feature = "native")]
     pub async fn map(&mut self, seed: &str, opts: &MapOptions) -> Vec<sitemap::SitemapEntry> {
         let origin = origin_of(seed);
 
@@ -340,8 +341,19 @@ fn extract_title(html: &str, markdown: &str) -> String {
     String::new()
 }
 
-/// Origin of a URL (scheme + host).
+/// Origin of a URL (scheme + host). `file://` has no host component — the closest local analog
+/// of an HTTP origin is the containing directory, so `map()`'s `{origin}/sitemap.xml` resolves
+/// next to the seed file (`.../site/sitemap.xml`) instead of collapsing to `file:///sitemap.xml`
+/// for every fixture regardless of path (the generic scheme+host rule below gives every `file://`
+/// URL an empty host, since the path always starts immediately after `//`). Only affects
+/// `map()`'s sitemap-URL construction — `crawl()`'s `same_origin` never calls this for `file://`
+/// links (they're relative-by-definition per `same_origin`'s own non-http branch), so this is
+/// additive: zero behavior change for the existing http(s) path.
 fn origin_of(url: &str) -> String {
+    if let Some(rest) = url.strip_prefix("file://") {
+        let dir_end = rest.rfind('/').unwrap_or(0);
+        return format!("file://{}", &rest[..dir_end]);
+    }
     let scheme_end = url.find("://").map(|i| i + 3).unwrap_or(0);
     let rest = &url[scheme_end..];
     let host_end = rest.find('/').unwrap_or(rest.len());
@@ -365,7 +377,7 @@ fn normalize_url(base: &str, url: &str) -> String {
     }
 }
 
-/// Tuning knobs for [`CrawlIndex::map`]'s layered discovery strategy. Mirrors
+/// Tuning knobs for native layered sitemap and crawl discovery. Mirrors
 /// webclaw's `MapOptions` (same defaults) — see `map`'s own doc comment for
 /// what each layer does.
 #[derive(Debug, Clone)]
@@ -575,5 +587,57 @@ mod tests {
         assert_eq!(o.crawl_depth, 2);
         assert_eq!(o.min_sitemap_urls, 200);
         assert!(o.crawl_fallback);
+    }
+
+    /// Real fixture, real offline crawl: `bench/dev-search-bench/fixtures/gearhaven/` is a
+    /// 6-page site (index + 5 linked pages) committed for the dev-search-bench. This exercises
+    /// `crawl()` end-to-end over `FileFetchBackend` (zero network) and doubles as mutation
+    /// control 1's target (`tools/webfold/dev_search_bench_mutants.sh`): a mutant that drops the
+    /// first page off `fetched` must turn this RED.
+    #[test]
+    #[cfg(feature = "native")]
+    fn crawls_full_gearhaven_fixture_offline() {
+        let manifest = env!("CARGO_MANIFEST_DIR");
+        let seed =
+            format!("file://{manifest}/bench/dev-search-bench/fixtures/gearhaven/index.html");
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        let fetched = rt.block_on(async {
+            let backend = Arc::new(crate::fetch::FileFetchBackend);
+            let mut index = CrawlIndex::new(backend);
+            index.crawl(&seed, 20, 3).await.expect("offline crawl")
+        });
+        assert_eq!(
+            fetched.len(),
+            6,
+            "gearhaven fixture is index.html + 5 linked pages"
+        );
+    }
+
+    /// Mutation control 2's target: `search()`'s `sort_by` must rank the best-matching page
+    /// first. A mutant that inverts the comparator (`a.score.partial_cmp(&b.score)`) must turn
+    /// this RED — `boots.html` is the only gearhaven page mentioning "waterproof boots" more
+    /// than once, so it must outrank the weaker index-page match.
+    #[test]
+    #[cfg(feature = "native")]
+    fn search_ranks_best_match_first_on_gearhaven_fixture() {
+        let manifest = env!("CARGO_MANIFEST_DIR");
+        let seed =
+            format!("file://{manifest}/bench/dev-search-bench/fixtures/gearhaven/index.html");
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        let results = rt.block_on(async {
+            let backend = Arc::new(crate::fetch::FileFetchBackend);
+            let mut index = CrawlIndex::new(backend);
+            index.crawl(&seed, 20, 3).await.expect("offline crawl");
+            index.search("waterproof boots", 3)
+        });
+        assert!(
+            results[0].url.ends_with("boots.html"),
+            "expected boots.html ranked first, got {:?}",
+            results.iter().map(|r| &r.url).collect::<Vec<_>>()
+        );
+        assert!(
+            results.windows(2).all(|w| w[0].score >= w[1].score),
+            "results must be sorted by descending score"
+        );
     }
 }

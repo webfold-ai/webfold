@@ -9,14 +9,11 @@
 //!   B  (Map)     = scope: name → de Bruijn index (replace on entry)
 //!   Stream buffer                = JS expression sequence → combinator composition chain
 //!   4th (Graph)  = AST adjacency (parent/child in parsing), consumed by lift
-
 use crate::substrate::{PrimOp, Term};
 
 const DOM_SEP: &str = "\x1f";
 
-// ─────────────────────────────────────────────────────────────────────────────
 // §1. JS LEXER — zero-dependency tokenizer (same style as lib.rs HTML parser)
-// ─────────────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token {
@@ -94,6 +91,23 @@ fn single_byte_token(c: u8) -> Option<Token> {
     })
 }
 
+/// Append one Unicode scalar as UTF-8; a value with no `char` (an unpaired surrogate, or a
+/// code point escape outside the Unicode range) becomes U+FFFD.
+fn push_scalar(out: &mut Vec<u8>, value: u32) {
+    match char::from_u32(value) {
+        Some(c) => {
+            let mut buf = [0u8; 4];
+            out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+        }
+        None => push_replacement(out),
+    }
+}
+
+/// Append U+FFFD, the replacement character for input that decodes to no scalar.
+fn push_replacement(out: &mut Vec<u8>) {
+    out.extend_from_slice("\u{fffd}".as_bytes());
+}
+
 struct Lexer<'a> {
     src: &'a [u8],
     pos: usize,
@@ -161,9 +175,13 @@ impl<'a> Lexer<'a> {
         n
     }
 
+    /// Scan a quoted string literal into the character sequence JS would produce. Escape
+    /// sequences are decoded, and unescaped source bytes are carried through untouched, so a
+    /// multi-byte character survives as itself; taking one `char` per source byte instead turned
+    /// "café" into "cafÃ©" and dropped a four-hex-digit escape entirely (RT-13).
     fn scan_string(&mut self, q: u8) -> String {
         self.bump(); // skip opening quote
-        let mut s = String::new();
+        let mut out: Vec<u8> = Vec::new();
         loop {
             match self.peek() {
                 None | Some(b'\n') => break,
@@ -173,31 +191,121 @@ impl<'a> Lexer<'a> {
                 }
                 Some(b'\\') => {
                     self.bump();
-                    match self.peek() {
-                        Some(b'n') => s.push('\n'),
-                        Some(b't') => s.push('\t'),
-                        Some(b'r') => s.push('\r'),
-                        Some(b'"') => s.push('"'),
-                        Some(b'\'') => s.push('\''),
-                        Some(b'\\') => s.push('\\'),
-                        Some(b'u') => {
-                            // \uXXXX — simplified; real impl parses hex
-                            for _ in 0..4 {
-                                self.bump();
-                            }
-                        }
-                        Some(c) => s.push(c as char),
-                        None => break,
+                    if !self.scan_escape(&mut out) {
+                        break;
                     }
-                    self.bump();
                 }
                 Some(c) => {
-                    s.push(c as char);
+                    out.push(c);
                     self.bump();
                 }
             }
         }
-        s
+        // Unescaped runs are original source bytes and every decoded escape is a valid scalar,
+        // so this is UTF-8 already; the lossy conversion is where an unpaired surrogate escape
+        // lands as U+FFFD instead of failing the whole token.
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    /// Consume one escape sequence, the backslash already consumed, appending the character it
+    /// denotes. Returns false at end of input.
+    fn scan_escape(&mut self, out: &mut Vec<u8>) -> bool {
+        let Some(c) = self.peek() else {
+            return false;
+        };
+        self.bump();
+        match c {
+            b'n' => out.push(b'\n'),
+            b't' => out.push(b'\t'),
+            b'r' => out.push(b'\r'),
+            b'b' => out.push(0x08),
+            b'f' => out.push(0x0c),
+            b'v' => out.push(0x0b),
+            b'0' => out.push(0x00),
+            b'x' => match self.hex(2) {
+                Some(byte) => out.push(byte),
+                None => push_replacement(out),
+            },
+            b'u' => self.scan_unicode_escape(out),
+            // A line continuation denotes no character; every other escaped character, including
+            // the quote, the backslash and the solidus, denotes itself.
+            b'\n' => {}
+            other => out.push(other),
+        }
+        true
+    }
+
+    /// Read `n` hex digits at the cursor as one byte, or `None` if a digit is missing. Digits
+    /// read before the failure are consumed.
+    fn hex(&mut self, n: usize) -> Option<u8> {
+        let mut v: u32 = 0;
+        for _ in 0..n {
+            let d = self.peek().and_then(|c| (c as char).to_digit(16))?;
+            v = v * 16 + d;
+            self.bump();
+        }
+        Some(v as u8)
+    }
+
+    /// Consume a four-hex-digit escape, a brace-delimited code point escape, or the surrogate
+    /// pair form (two such escapes). An unpaired surrogate has no `char`, so it is appended as
+    /// U+FFFD.
+    fn scan_unicode_escape(&mut self, out: &mut Vec<u8>) {
+        if self.peek() == Some(b'{') {
+            self.bump();
+            let mut v: u32 = 0;
+            let mut digits = 0usize;
+            while let Some(d) = self.peek().and_then(|c| (c as char).to_digit(16)) {
+                v = v.saturating_mul(16).saturating_add(d);
+                digits += 1;
+                self.bump();
+            }
+            if self.peek() == Some(b'}') {
+                self.bump();
+            }
+            if digits == 0 {
+                push_replacement(out);
+            } else {
+                push_scalar(out, v);
+            }
+            return;
+        }
+        let Some(hi) = self.hex4() else {
+            push_replacement(out);
+            return;
+        };
+        if (0xd800..0xdc00).contains(&hi) {
+            // A high surrogate denotes one scalar only when a low half follows as a second
+            // escape; the cursor is restored otherwise, so the trailing escapes are scanned on
+            // their own rather than swallowed by the failed pair.
+            let saved = self.pos;
+            if self.peek() == Some(b'\\') {
+                self.bump();
+                if self.peek() == Some(b'u') {
+                    self.bump();
+                    if let Some(lo) = self.hex4() {
+                        if (0xdc00..0xe000).contains(&lo) {
+                            let cp = 0x1_0000 + ((hi - 0xd800) << 10) + (lo - 0xdc00);
+                            push_scalar(out, cp);
+                            return;
+                        }
+                    }
+                }
+            }
+            self.pos = saved;
+        }
+        push_scalar(out, hi);
+    }
+
+    /// Read exactly four hex digits as one scalar value, or `None` if a digit is missing.
+    fn hex4(&mut self) -> Option<u32> {
+        let mut v: u32 = 0;
+        for _ in 0..4 {
+            let d = self.peek().and_then(|c| (c as char).to_digit(16))?;
+            v = v * 16 + d;
+            self.bump();
+        }
+        Some(v)
     }
 
     fn scan_ident(&mut self) -> String {
@@ -364,9 +472,7 @@ impl<'a> Lexer<'a> {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // §2. JS AST — minimal node types for the JS subset we lift
-// ─────────────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
 pub enum JsExpr {
@@ -496,13 +602,12 @@ pub enum JsStmt {
     },
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // §3. JS PARSER — recursive descent, same style as the streaming HTML pass
-// ─────────────────────────────────────────────────────────────────────────────
 
 struct Parser<'a> {
     lexer: Lexer<'a>,
     tok: Token,
+    error: Option<String>,
 }
 
 impl<'a> Parser<'a> {
@@ -510,6 +615,7 @@ impl<'a> Parser<'a> {
         let mut p = Self {
             lexer: Lexer::new(src),
             tok: Token::Eof,
+            error: None,
         };
         p.advance();
         p
@@ -524,7 +630,9 @@ impl<'a> Parser<'a> {
             self.advance();
             Ok(())
         } else {
-            Err(format!("expected {:?}, got {:?}", expected, self.tok))
+            let error = format!("expected {:?}, got {:?}", expected, self.tok);
+            self.error.get_or_insert_with(|| error.clone());
+            Err(error)
         }
     }
 
@@ -593,7 +701,7 @@ impl<'a> Parser<'a> {
             while !matches!(self.tok, Token::CloseBrace | Token::Eof) {
                 stmts.push(self.parse_stmt());
             }
-            self.eat(&Token::CloseBrace);
+            self.expect(&Token::CloseBrace).ok();
             JsExpr::Block(stmts)
         } else {
             self.parse_expr()
@@ -625,7 +733,7 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        self.eat(&Token::CloseBrace);
+        self.expect(&Token::CloseBrace).ok();
         format!("{{{}}}", fields.join(","))
     }
 
@@ -811,7 +919,14 @@ impl<'a> Parser<'a> {
 
     fn parse_multiplicative(&mut self) -> JsExpr {
         self.parse_left_assoc(
-            &[(Token::Star, BinOp::Mul), (Token::Slash, BinOp::Div)],
+            &[
+                (Token::Star, BinOp::Mul),
+                (Token::Slash, BinOp::Div),
+                // The lexer produces Percent for `%`; without this binding the token fell
+                // through to a `null` expression and `7 % 4` parsed as three statements, so the
+                // lifter never saw the operator to refuse (RT-12).
+                (Token::Percent, BinOp::Rem),
+            ],
             Self::parse_unary,
         )
     }
@@ -1000,7 +1115,7 @@ impl<'a> Parser<'a> {
                             break;
                         }
                     }
-                    self.eat(&Token::CloseParen); // consume `)` before the `=>`
+                    self.expect(&Token::CloseParen).ok(); // consume `)` before the `=>`
                     if self.eat(&Token::FatArrow) {
                         return JsExpr::ArrowFunction {
                             params,
@@ -1066,7 +1181,7 @@ impl<'a> Parser<'a> {
             Token::OpenBracket => {
                 self.advance();
                 let mut elems = Vec::new();
-                while !matches!(self.tok, Token::CloseBracket) {
+                while !matches!(self.tok, Token::CloseBracket | Token::Eof) {
                     elems.push(self.parse_expr());
                     self.eat(&Token::Comma);
                 }
@@ -1107,15 +1222,12 @@ impl<'a> Parser<'a> {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // §4. JS AST → TERM (the universalLift)
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// Lift a JS expression into a Term combinator tree.
 /// HashTrinity B Map: scope chain (name → de Bruijn index).
 pub fn lift_js(js: &str) -> Result<Term, String> {
-    let mut parser = Parser::new(js);
-    let stmts = parser.parse_program();
+    let stmts = parse_js(js)?;
     let mut scope: hashtrinity::Table<String, usize> = hashtrinity::Table::new();
     let mut next_idx = 0;
 
@@ -1228,12 +1340,9 @@ fn lift_stmt(
         }
         JsStmt::Assign { target, value } => {
             let val_t = lift_expr(value, scope, next)?;
-            // Variable assignment = binding update
             if let JsExpr::Ident(name) = target {
-                if let Some(&_idx) = scope.get(name) {
-                    // Re-bind: store to the de Bruijn slot
-                    // Just return the value for now
-                    return Ok(Term::App(Box::new(Term::K), Box::new(val_t)));
+                if scope.get(name).is_some() {
+                    return Err(assign_local_refusal(name));
                 }
             }
             Ok(val_t)
@@ -1357,6 +1466,28 @@ fn lift_expr(
             Ok(term)
         }
         JsExpr::BinOp { op, left, right } => {
+            // Only operators whose JS meaning the Term algebra reproduces exactly are lifted.
+            // PrimOp carries no remainder, no negated comparison, no non-strict order and no
+            // short-circuiting, so a remainder used to lift as Div and an inequality as Eq — a
+            // term that computes something else, silently. Those operators are refused here
+            // instead (RT-12). The one rewrite kept is `a > b`, exactly `a < b` with the
+            // operands swapped.
+            if !matches!(
+                op,
+                BinOp::Add
+                    | BinOp::Sub
+                    | BinOp::Mul
+                    | BinOp::Div
+                    | BinOp::Eq
+                    | BinOp::EqStrict
+                    | BinOp::Lt
+                    | BinOp::Gt
+            ) {
+                return Err(format!(
+                    "unsupported operator {}: no faithful representation in the Term algebra",
+                    bin_op_source(*op)
+                ));
+            }
             let left_t = lift_expr(left, scope, next)?;
             let right_t = lift_expr(right, scope, next)?;
             let prim = match op {
@@ -1364,15 +1495,11 @@ fn lift_expr(
                 BinOp::Sub => PrimOp::Sub,
                 BinOp::Mul => PrimOp::Mul,
                 BinOp::Div => PrimOp::Div,
-                BinOp::Rem => PrimOp::Div, // simplified
                 BinOp::Eq | BinOp::EqStrict => PrimOp::Eq,
-                BinOp::Neq | BinOp::NeqStrict => PrimOp::Eq, // negate later
-                BinOp::Lt => PrimOp::Lt,
-                BinOp::Gt => PrimOp::Lt, // swapped order
-                BinOp::LtEq | BinOp::GtEq => PrimOp::Lt,
-                BinOp::And | BinOp::Or => PrimOp::Eq, // simplified
+                BinOp::Lt | BinOp::Gt => PrimOp::Lt,
+                _ => unreachable!("operators without a faithful primitive were refused above"),
             };
-            if *op == BinOp::Gt || *op == BinOp::GtEq {
+            if *op == BinOp::Gt {
                 // a > b → b < a
                 Ok(Term::App(
                     Box::new(Term::App(Box::new(Term::Prim(prim)), Box::new(right_t))),
@@ -1428,6 +1555,16 @@ fn lift_expr(
         }
         JsExpr::Assign { target, value } => {
             let val_t = lift_expr(value, scope, next)?;
+            // Refuse a rebinding ahead of the DOM branch, because `dom_path_scoped` maps a bound
+            // name to `local:<idx>` and `is_dom_path` admits a `local:` prefix: a rebinding would
+            // otherwise leave as `DomSet`, and `PrimOp::DomSet` reduces to
+            // `Term::Str("<dom:set:…>")` without writing the locals stack — the next read of the
+            // name still sees the old value, under a host-write term.
+            if let JsExpr::Ident(name) = target.as_ref() {
+                if scope.get(name).is_some() {
+                    return Err(assign_local_refusal(name));
+                }
+            }
             if let Some(path) = dom_path_scoped(target, scope) {
                 if is_dom_path(&path) {
                     let value = dom_arg_scoped(value, scope)
@@ -1436,12 +1573,6 @@ fn lift_expr(
                         Box::new(Term::Prim(PrimOp::DomSet)),
                         Box::new(Term::Str(format!("{path}{DOM_SEP}{value}"))),
                     ));
-                }
-            }
-            if let JsExpr::Ident(name) = target.as_ref() {
-                if let Some(&_idx) = scope.get(name) {
-                    // Return the assigned value
-                    return Ok(Term::App(Box::new(Term::K), Box::new(val_t)));
                 }
             }
             Ok(val_t)
@@ -1485,19 +1616,53 @@ fn lift_expr(
         }
         JsExpr::Group(e) => lift_expr(e, scope, next),
         JsExpr::Block(stmts) => lift_stmts(stmts, scope, next),
-        JsExpr::Ternary {
-            test: _,
-            consequent,
-            alternate: _,
-        } => {
-            // Simplified: return consequent (ternary with 1/0 booleans needs
-            // Church encoding conversion in the substrate; for now, just eval
-            // the taken branch as if truthy — covers the common pattern
-            // `cond ? value : default` where cond is compile-time known.
-            lift_expr(consequent, scope, next)
-        }
+        JsExpr::Ternary { .. } => Err(ternary_refusal()),
         JsExpr::Optional { expr } => lift_expr(expr, scope, next),
     }
+}
+
+/// Diagnostic for `test ? consequent : alternate`.
+///
+/// `Term` is `Var | K | S | I | Iota | App | Num | Str | Prim`, and this lifter's booleans are
+/// numbers: `Bool(b)` is `Num 1`/`Num 0` and `!a` is `Eq(a, 0)`. A selector therefore needs a
+/// `Num` head to choose between two branches, and the substrate cannot do that — a `Num`/`Str`
+/// in function position is a stuck redex (`cannot apply function to …`,
+/// `src/substrate.rs`) — and no `PrimOp` takes a test with both branches. `App(App(test, cons),
+/// alt)` is a Church selector over a *Church* boolean, which this lifter never produces. Lifting
+/// the consequent alone answered `1` for `false ? 1 : 2`, a term computing a different value than
+/// the source (RT-12). A faithful encoding needs a primitive and an evaluator arm, i.e. an edit to
+/// `src/substrate.rs`, which this module does not own; refuse until one exists.
+fn ternary_refusal() -> String {
+    "unsupported conditional `test ? consequent : alternate`: no faithful representation in the \
+     Term algebra"
+        .to_string()
+}
+
+/// Diagnostic for assigning to a name the scope already binds.
+///
+/// A rebinding has no faithful representation in the Term algebra as it stands, and the two routes
+/// it used to take both dropped the update:
+///
+/// * Returning the value — as `K val`, or bare — computes the assignment's result and never the
+///   update, so a later read of the name sees the old value.
+/// * Routing it through `dom_path_scoped`/`is_dom_path`, which admit a `local:<idx>` prefix,
+///   emits `DomSet("local:<idx>…")`; `PrimOp::DomSet` reduces to `Term::Str("<dom:set:…>")` and
+///   the substring `local:` appears nowhere in `src/substrate.rs`, so no locals slot is written.
+///
+/// `Ident` reads `Term::Var(idx)`, resolved by `get_local`, whose only writer is `set_local` on
+/// the host binding path — no `Term` writes it. `PrimOp::Store` is the nearest candidate and is a
+/// no-op: it takes no slot and returns its argument as a `Str`. Re-`put`ting the name at lift time
+/// does not help either, since the index is what `Ident` reads and the slot holds the
+/// pre-assignment value at run time. Both shapes compute something else, silently (RT-12). A
+/// faithful update needs a primitive that writes the locals stack, i.e. an edit to
+/// `src/substrate.rs`; refuse until one exists.
+///
+/// Assignment to an unbound name is not this clause: that creates a global rather than rebinding
+/// a local, and it is not a lost update.
+fn assign_local_refusal(name: &str) -> String {
+    format!(
+        "unsupported assignment to local `{name}`: no faithful representation in the Term algebra"
+    )
 }
 
 fn literal_arg(expr: &JsExpr) -> Option<String> {
@@ -1540,6 +1705,28 @@ fn dom_arg_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> O
 fn literal_string_concat(expr: &JsExpr) -> Option<String> {
     match expr {
         JsExpr::Str(value) => Some(value.clone()),
+        JsExpr::Num(n) => Some(n.to_string()),
+        JsExpr::Bool(b) => Some(b.to_string()),
+        JsExpr::Null => Some("null".to_string()),
+        JsExpr::Ident(s) => Some(s.clone()),
+        JsExpr::Member { .. } => {
+            let mut parts = Vec::new();
+            let mut cur = expr;
+            while let JsExpr::Member {
+                object, property, ..
+            } = cur
+            {
+                parts.push(property.clone());
+                cur = object.as_ref();
+            }
+            if let JsExpr::Ident(root) = cur {
+                parts.push(root.clone());
+                parts.reverse();
+                Some(parts.join("."))
+            } else {
+                None
+            }
+        }
         JsExpr::Group(value) => literal_string_concat(value),
         JsExpr::BinOp {
             op: BinOp::Add,
@@ -1750,22 +1937,17 @@ fn is_host_path(path: &str) -> bool {
     )
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // §5. WASM BYTECODE → TERM (stub — full decoder follows the same universalLift)
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// Lift a WASM binary module into a Term combinator tree.
-/// Each WASM opcode is mapped to a combinator expression via the same
-/// universalLift pattern (opcodes = alphabet α, no per-format parser).
+///
+/// No decoder exists yet. [`crate::wasm`] interprets a module's own instruction set and returns
+/// runtime values; it does not build `Term` combinators. This function used to answer
+/// `Ok(Term::I)` for every input, so no caller could tell a lifted module from a no-op, and
+/// [`detect_and_lift`] reported success for any bytes starting with the WASM magic. It refuses
+/// instead, naming the missing decoder (RT-14).
 pub fn lift_wasm(_wasm: &[u8]) -> Result<Term, String> {
-    // Stub: full WASM→Term decoder follows the same universalLift pattern.
-    // WASM opcodes map to PrimOp combinators:
-    //   i32.add  → Add, i32.sub → Sub, i32.mul → Mul
-    //   i32.load → Memory read, i32.store → Memory write
-    //   call     → function application (App)
-    //   br_if    → conditional via Eq
-    // The full decoder iterates WASM sections, lifts each function body.
-    Ok(Term::I) // placeholder
+    Err("wasm lifting is not implemented: no wasm-to-Term decoder exists".to_string())
 }
 
 /// Convenience function: detect if input is WASM binary or JS source.
@@ -1780,9 +1962,19 @@ pub fn detect_and_lift(input: &[u8]) -> Result<Term, String> {
     }
 }
 
-/// Parse JS source into statements (public for engine use).
-pub fn parse_js(js: &str) -> Vec<JsStmt> {
-    Parser::new(js).parse_program()
+/// Parse the supported JS fragment, rejecting malformed delimiters before evaluation.
+pub fn parse_js(js: &str) -> Result<Vec<JsStmt>, String> {
+    let mut parser = Parser::new(js);
+    let stmts = parser.parse_program();
+    if !matches!(parser.tok, Token::Eof) {
+        parser
+            .error
+            .get_or_insert_with(|| "unexpected closing delimiter".to_string());
+    }
+    match parser.error {
+        Some(error) => Err(error),
+        None => Ok(stmts),
+    }
 }
 
 /// Lift a single statement into a Term, using the given scope and index counter.
@@ -1804,119 +1996,5 @@ pub fn lift_expression(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn lift_number() {
-        let term = lift_js("42").unwrap();
-        assert_eq!(term, Term::Num(42));
-    }
-
-    #[test]
-    fn lift_string() {
-        let term = lift_js("\"hello\"").unwrap();
-        assert_eq!(term, Term::Str("hello".to_string()));
-    }
-
-    #[test]
-    fn lift_addition() {
-        let term = lift_js("1 + 2").unwrap();
-        // App(App(Add, 1), 2)
-        assert!(matches!(term, Term::App(_, _)));
-    }
-
-    #[test]
-    fn lift_binary_expression() {
-        let term = lift_js("x = 5 + 3").unwrap();
-        // Should not error
-        let _ = term;
-    }
-
-    #[test]
-    fn lift_function_call() {
-        let term = lift_js("console.log(\"test\")").unwrap();
-        // Should map console.log to Log primitive
-        match &term {
-            Term::App(f, _) => assert!(matches!(f.as_ref(), Term::Prim(PrimOp::Log))),
-            _ => panic!("expected App(Prim(Log), _)"),
-        }
-    }
-
-    #[test]
-    fn lift_dom_method() {
-        let term = lift_js("document.getElementById(\"main\")").unwrap();
-        match &term {
-            Term::App(f, _) => assert!(matches!(f.as_ref(), Term::Prim(PrimOp::DomCall))),
-            _ => panic!("expected App(Prim(DomCall), _)"),
-        }
-    }
-
-    #[test]
-    fn lift_dom_property_as_path_data() {
-        let term = lift_js("navigator.userAgent").unwrap();
-        match &term {
-            Term::App(f, path) => {
-                assert!(matches!(f.as_ref(), Term::Prim(PrimOp::DomGet)));
-                assert_eq!(path.as_ref(), &Term::Str("navigator.userAgent".to_string()));
-            }
-            _ => panic!("expected App(Prim(DomGet), path)"),
-        }
-    }
-
-    #[test]
-    fn lift_timer_as_host_dom_call() {
-        let term = lift_js("setTimeout(function(){ document.title = \"ok\" }, 0)").unwrap();
-        match &term {
-            Term::App(f, path) => {
-                assert!(matches!(f.as_ref(), Term::Prim(PrimOp::DomCall)));
-                assert!(matches!(path.as_ref(), Term::Str(s) if s.starts_with("setTimeout\x1f")));
-            }
-            _ => panic!("expected App(Prim(DomCall), path)"),
-        }
-    }
-
-    #[test]
-    fn lift_arrow_function() {
-        let term = lift_js("(x) => x + 1").unwrap();
-        let _ = term;
-    }
-
-    #[test]
-    fn lift_conditional() {
-        let term = lift_js("if (true) { 42 } else { 0 }").unwrap();
-        assert!(matches!(term, Term::App(_, _)));
-    }
-
-    #[test]
-    fn detect_js_input() {
-        let result = detect_and_lift(b"1 + 2");
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn lift_boolean() {
-        let term = lift_js("true").unwrap();
-        assert_eq!(term, Term::Num(1));
-        let term = lift_js("false").unwrap();
-        assert_eq!(term, Term::Num(0));
-    }
-
-    #[test]
-    fn lift_null() {
-        let term = lift_js("null").unwrap();
-        assert_eq!(term, Term::Num(0));
-    }
-
-    #[test]
-    fn lift_string_concat_in_object() {
-        let term = lift_js("({name: \"test\", value: 42})").unwrap();
-        assert!(matches!(term, Term::Str(_)));
-    }
-
-    #[test]
-    fn lift_comparison() {
-        let term = lift_js("5 === 5").unwrap();
-        assert!(matches!(term, Term::App(_, _)));
-    }
-}
+#[path = "lift/tests.rs"]
+mod tests;

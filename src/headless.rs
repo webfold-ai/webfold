@@ -7,9 +7,8 @@
 //!   Adjacency list = children adjacency, proxy routing
 
 use crate::dom::Document;
+use crate::html_extract::{render, to_blocks, Block};
 use crate::stealth::{StealthConfig, StealthFlag, TlsProfile};
-use crate::to_blocks;
-use crate::html_extract::{insert_with, render, Block};
 use std::collections::HashMap; // LOOP-EXEMPT: remove/get_mut needed for page lifecycle
 use std::future::Future;
 use std::time::Duration;
@@ -22,6 +21,9 @@ use tokio::time::timeout;
 /// Browser configuration. Builder pattern: `Browser::config().stealth(true).proxy("socks5://...")`.
 #[derive(Debug, Clone)]
 pub struct BrowserConfig {
+    /// Desired User-Agent. Curl proxy navigation uses this value. The pinned direct
+    /// transport emits its fixed `bedrock/0.1.0` User-Agent and cannot override it;
+    /// direct navigation rejects non-default custom values.
     pub user_agent: String,
     pub proxy: Option<String>,
     pub stealth: StealthConfig,
@@ -320,6 +322,12 @@ impl Page {
         cookie_header: Option<&str>,
         post_body: Option<&str>,
     ) -> Result<&str, String> {
+        let configured_default_ua = concat!("webfold/", env!("CARGO_PKG_VERSION"));
+        if self.proxy.is_none() && self.user_agent != configured_default_ua {
+            return Err(
+                "custom User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
+            );
+        }
         let ua = if self.stealth.is_enabled() {
             self.stealth.user_agent()
         } else {
@@ -474,15 +482,19 @@ pub(crate) async fn fetch_with_stealth_meta_async(
         .map_err(|e| format!("fetch task join: {e}"))?;
     }
 
-    let (html, status, headers) =
-        fetch_via_transport(url, ua, stealth, cookie_header, post_body).await?;
+    let default_user_agent = concat!("webfold/", env!("CARGO_PKG_VERSION"));
+    if !stealth.is_enabled() && ua != default_user_agent {
+        return Err(
+            "custom User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
+        );
+    }
+
+    let (html, status, headers) = fetch_via_transport(url, cookie_header, post_body).await?;
     Ok((inject_stealth(html, stealth), status, headers))
 }
 
 async fn fetch_via_transport(
     url: &str,
-    ua: &str,
-    stealth: &StealthConfig,
     cookie_header: Option<&str>,
     post_body: Option<&str>,
 ) -> Result<(String, u16, Vec<(String, String)>), String> {
@@ -490,8 +502,11 @@ async fn fetch_via_transport(
     builder = builder.max_redirects(10);
     let client = builder.build();
 
+    // The pinned transport always writes `User-Agent: bedrock/0.1.0` itself and
+    // provides no replace/suppress API. Do not append a second field. Its fixed UA
+    // also cannot truthfully pair with Chrome client-hint headers, so those are not
+    // sent on this direct path; the local DOM/JavaScript stealth layer remains active.
     let mut headers = transport::http_types::HeaderMap::new();
-    headers.insert("User-Agent", ua);
     headers.insert(
         "Accept",
         "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
@@ -507,25 +522,6 @@ async fn fetch_via_transport(
     if post_body.is_some() {
         headers.insert("Content-Type", "application/x-www-form-urlencoded");
     }
-    if stealth.is_enabled() {
-        let v = stealth.chrome_major;
-        headers.insert(
-            "sec-ch-ua",
-            format!(
-                "\"Chromium\";v=\"{v}\", \"Google Chrome\";v=\"{v}\", \"Not=A?Brand\";v=\"24\""
-            ),
-        );
-        headers.insert("sec-ch-ua-mobile", "?0");
-        headers.insert(
-            "sec-ch-ua-platform",
-            format!("\"{}\"", chrome_platform_name(&stealth.platform)),
-        );
-        headers.insert("Sec-Fetch-Dest", "document");
-        headers.insert("Sec-Fetch-Mode", "navigate");
-        headers.insert("Sec-Fetch-Site", "none");
-        headers.insert("Sec-Fetch-User", "?1");
-    }
-
     let request = match post_body {
         Some(body) => client.post(url).headers(&headers).body(body.to_string()),
         None => client.get(url).headers(&headers),
@@ -649,15 +645,6 @@ fn split_curl_response(raw: &str) -> (String, u16, Vec<(String, String)>) {
         .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
         .collect();
     (body, status, headers)
-}
-
-fn chrome_platform_name(platform: &str) -> &str {
-    match platform {
-        "Win32" | "Windows" => "Windows",
-        "MacIntel" | "Mac" => "macOS",
-        "Linux" | "Linux x86_64" => "Linux",
-        _ => "Linux",
-    }
 }
 
 fn inject_stealth(mut html: String, stealth: &StealthConfig) -> String {
@@ -843,12 +830,18 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
             // Skip script raw content; a real `<style>` element keeps its CSS text as
             // a text child so `css::collect_stylesheet` can find it (CSS is not HTML
             // markup, so entity-decoding does not apply to it).
-            if !close && !self_close && (tag_lower == "script" || tag_lower == "style") {
-                let end_tag = format!("</{}", tag_lower);
-                if let Some(e) = html[i..].to_lowercase().find(&end_tag) {
-                    let text = &html[i..i + e];
+            let is_script = tag_lower == "script";
+            let is_style = tag_lower == "style";
+            if !close && !self_close && (is_script || is_style) {
+                let end_pat = if is_script {
+                    b"</script" as &[u8]
+                } else {
+                    b"</style" as &[u8]
+                };
+                if let Some(e) = find_byte_range_ci(b, i, end_pat) {
+                    let text = &html[i..e];
                     if !text.trim().is_empty() {
-                        if tag_lower == "style" {
+                        if is_style {
                             let el_idx = doc.create_element("style");
                             parse_attributes(&mut doc, el_idx, attr_region);
                             if let Some(&parent_idx) = stack.last() {
@@ -866,7 +859,7 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                             }
                         }
                     }
-                    i += e;
+                    i = e;
                 }
                 continue;
             }
@@ -1009,6 +1002,17 @@ fn find_byte_range(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
     b[from..]
         .windows(pat.len())
         .position(|w| w == pat)
+        .map(|p| p + from)
+}
+
+#[inline]
+fn find_byte_range_ci(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
+    if pat.is_empty() || from + pat.len() > b.len() {
+        return None;
+    }
+    b[from..]
+        .windows(pat.len())
+        .position(|w| w.eq_ignore_ascii_case(pat))
         .map(|p| p + from)
 }
 
@@ -1320,7 +1324,7 @@ mod tests {
             });
             let got = fetch_with_stealth_async(
                 &format!("http://{addr}/"),
-                "webfold-test",
+                concat!("webfold/", env!("CARGO_PKG_VERSION")),
                 None,
                 &StealthConfig::new(),
             ).await.unwrap();
@@ -1416,9 +1420,9 @@ mod tests {
 
         // PROOF 5: Even with the same page id collision (unlikely with AtomicU64),
         // the context boundary holds — pages exist only in their owning context
-        drop(malicious_ctx);
-        drop(legit_ctx);
-        drop(default_ctx);
+        let _ = malicious_ctx;
+        let _ = legit_ctx;
+        let _ = default_ctx;
         let ctx = b.context_mut("legitimate").unwrap();
         ctx.close_page(id_legit);
         // Closing legit page does NOT affect malicious or default contexts

@@ -22,6 +22,10 @@ on:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  # Private substrate dependencies (Ptyktos/hashtrinity,
+  # Ptyktos/calamine-apeiron) are fetched with the git CLI so the credential
+  # rewrite below applies.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
 
 permissions:
   contents: read
@@ -38,7 +42,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-cargo-audit-action@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
       - name: Run cargo audit (BLOCKING on vulnerabilities)
         run: cargo audit --deny warnings
 
@@ -47,25 +53,50 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Authenticate private dependency fetches
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
       - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
       - name: Run cargo-deny (BLOCKING on policy violations)
-        uses: EmbarkStudios/cargo-deny-action@v1
+        run: cargo deny --all-features check
 
   sbom:
     name: SBOM + Provenance
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Authenticate private dependency fetches
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
       - uses: dtolnay/rust-toolchain@stable
       - name: Install cyclonedx-bom
         run: cargo install --locked cargo-cyclonedx
       - name: Generate CycloneDX SBOM
-        run: cargo cyclonedx --format json --output-filename ptyktos-coding-agent.sbom.json
+        run: cargo cyclonedx --format json --override-filename webfold.sbom
       - name: Upload SBOM artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ptyktos-coding-agent-sbom
-          path: ptyktos-coding-agent.sbom.json
+          name: webfold-sbom
+          path: webfold.sbom.json
           retention-days: 90
 
   # caretakers-specific bridge — the cross-repo compliance signal that
@@ -87,10 +118,10 @@ jobs:
             echo "{"
             echo "  \"event\": \"ptyktos.supply_chain.audit\","
             echo "  \"ts\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\","
-            echo "  \"repo\": \"Ptyktos/ptyktos-coding-agent\","
+            echo "  \"repo\": \"Ptyktos/webfold\","
             echo "  \"audit\": \"${{ needs.audit.result }}\","
             echo "  \"deny\": \"${{ needs.deny.result }}\","
-            echo "  \"sbom_path\": \"ptyktos-coding-agent.sbom.json\""
+            echo "  \"sbom_path\": \"webfold.sbom.json\""
             echo "}"
           } > evidence/supply-chain.json
       - uses: actions/upload-artifact@v4

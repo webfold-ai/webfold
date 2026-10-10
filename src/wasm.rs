@@ -30,6 +30,11 @@ use std::collections::HashMap; // LOOP-EXEMPT: see the doc comment above
 
 const PAGE_SIZE: usize = 65536;
 
+/// Host ceiling on linear memory, in pages: 256 pages = 16 MiB. Applied at instantiate (to the
+/// module's declared `min`) and at every `memory.grow`, so a module that declares no maximum
+/// still cannot grow without bound. A module declaring more is rejected rather than truncated.
+const MAX_MEMORY_PAGES: u32 = 256;
+
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. VALUES + TYPES
 // ─────────────────────────────────────────────────────────────────────────────
@@ -507,9 +512,8 @@ impl Module {
                         data.push(DataSegment { offset, bytes });
                     }
                 }
-                0 => { /* custom section — name + arbitrary payload, safe to skip entirely */ }
-                _ => { /* unknown section id — per spec, sections outside 0-11 should not appear in MVP; skip rather than fail so a forward-compatible producer doesn't hard-break us */
-                }
+                // 0 (custom section) or unknown section id outside 0-11: safe to skip entirely
+                _ => {}
             }
         }
 
@@ -646,22 +650,10 @@ fn skip_blocktype(r: &mut Reader) -> Result<(), String> {
 /// precomputation pass, which only needs to find block boundaries, not evaluate anything.
 fn skip_immediates(op: u8, r: &mut Reader) -> Result<(), String> {
     match op {
-        // no immediates
-        0x00 | 0x01 | 0x0F | 0x1A | 0x45 | 0x46 | 0x47 | 0x48 | 0x49 | 0x4A | 0x4B | 0x4C
-        | 0x4D | 0x4E | 0x4F | 0x50 | 0x51 | 0x52 | 0x53 | 0x54 | 0x55 | 0x56 | 0x57 | 0x58
-        | 0x59 | 0x5A | 0x5B | 0x5C | 0x5D | 0x5E | 0x5F | 0x60 | 0x61 | 0x62 | 0x63 | 0x64
-        | 0x65 | 0x66 | 0x67 | 0x68 | 0x69 | 0x6A | 0x6B | 0x6C | 0x6D | 0x6E | 0x6F | 0x70
-        | 0x71 | 0x72 | 0x73 | 0x74 | 0x75 | 0x76 | 0x77 | 0x78 | 0x79 | 0x7A | 0x7B | 0x7C
-        | 0x7D | 0x7E | 0x7F | 0x80 | 0x81 | 0x82 | 0x83 | 0x84 | 0x85 | 0x86 | 0x87 | 0x88
-        | 0x89 | 0x8A | 0x8B | 0x8C | 0x8D | 0x8E | 0x8F | 0x90 | 0x91 | 0x92 | 0x93 | 0x94
-        | 0x95 | 0x96 | 0x97 | 0x98 | 0x99 | 0x9A | 0x9B | 0x9C | 0x9D | 0x9E | 0x9F | 0xA0
-        | 0xA1 | 0xA2 | 0xA3 | 0xA4 | 0xA5 | 0xA6 | 0xA7 | 0xA8 | 0xA9 | 0xAA | 0xAB | 0xAC
-        | 0xAD | 0xAE | 0xAF | 0xB0 | 0xB1 | 0xB2 | 0xB3 | 0xB4 | 0xB5 | 0xB6 | 0xB7 | 0xB8
-        | 0xB9 | 0xBA | 0xBB | 0xBC | 0xBD | 0xBE | 0xBF => {}
-        0x0C | 0x0D | 0x10 | 0x20 | 0x21 | 0x22 | 0x23 | 0x24 => {
+        0x0C..=0x0D | 0x10 | 0x20..=0x24 | 0x3F..=0x40 => {
             r.leb_u32()?;
         }
-        0x11 => {
+        0x11 | 0x28..=0x3E => {
             r.leb_u32()?;
             r.leb_u32()?;
         }
@@ -670,13 +662,6 @@ fn skip_immediates(op: u8, r: &mut Reader) -> Result<(), String> {
             for _ in 0..=n {
                 r.leb_u32()?;
             }
-        }
-        0x28..=0x3E => {
-            r.leb_u32()?;
-            r.leb_u32()?;
-        }
-        0x3F | 0x40 => {
-            r.leb_u32()?;
         }
         0x41 => {
             r.leb_i32()?;
@@ -704,6 +689,9 @@ pub type HostFn = Box<dyn FnMut(&[WasmValue]) -> Result<Vec<WasmValue>, String> 
 pub struct Instance {
     module: Module,
     memory: Memory,
+    /// Declared maximum linear-memory size in pages, from the module's memory section. `None`
+    /// when the module declared no maximum. `memory.grow` refuses past this.
+    memory_max_pages: Option<u32>,
     globals: Vec<WasmValue>,
     table: Vec<Option<u32>>,
     /// Host functions for imports, keyed by "module.name" — resolved once at instantiate time.
@@ -720,7 +708,23 @@ impl Instance {
         module: Module,
         mut imports: HashMap<String, HostFn>, // LOOP-EXEMPT: host import table, see import above
     ) -> Result<Self, String> {
-        let (mem_min, _mem_max) = module.memory_limits.unwrap_or((0, None));
+        let (mem_min, mem_max) = module.memory_limits.unwrap_or((0, None));
+        // Bound the declared limits before allocating: a module's own `min` is attacker-chosen
+        // (a few bytes of input can declare gigabytes), so `min` is checked against the host cap
+        // and against its declared `max` — the WASM validity rule — rather than trusted.
+        let mem_max_pages = mem_max.map(|m| m.min(MAX_MEMORY_PAGES));
+        if mem_min > MAX_MEMORY_PAGES {
+            return Err(format!(
+                "memory min {mem_min} pages exceeds the host limit of {MAX_MEMORY_PAGES} pages"
+            ));
+        }
+        if let Some(max) = mem_max {
+            if mem_min > max {
+                return Err(format!(
+                    "memory min {mem_min} pages exceeds its declared max {max} pages"
+                ));
+            }
+        }
         let memory = Memory::new(mem_min as usize * PAGE_SIZE);
         let globals = module.globals.iter().map(|g| g.init).collect();
         let (table_min, _table_max) = module.table_limits.unwrap_or((0, None));
@@ -737,6 +741,7 @@ impl Instance {
         let mut inst = Instance {
             module,
             memory,
+            memory_max_pages: mem_max_pages,
             globals,
             table: Vec::new(),
             host_fns,
@@ -1085,8 +1090,27 @@ impl<'a> Exec<'a> {
                     self.read_leb_u32()?; // reserved memory index byte, must be 0
                     let delta = self.pop()?.as_i32()?;
                     let old_pages = (self.instance.memory.size() / PAGE_SIZE) as i32;
-                    self.instance.memory.grow(delta.max(0) as usize * PAGE_SIZE);
-                    self.push(WasmValue::I32(old_pages));
+                    // WASM types the delta as an unsigned 32-bit page count, so a negative i32
+                    // is a huge count (2^32 - n), never a request to shrink. Reinterpret it as
+                    // u32 rather than clamping at zero — `delta.max(0)` turned a refusal into a
+                    // zero-page grow that reported success. On refusal the memory is unchanged
+                    // and the instruction yields -1; on success it yields the previous size.
+                    let requested = delta as u32 as u64;
+                    let current = (self.instance.memory.size() / PAGE_SIZE) as u64;
+                    // The host cap applies even when the module declared no maximum.
+                    let limit = self
+                        .instance
+                        .memory_max_pages
+                        .map_or(MAX_MEMORY_PAGES as u64, |m| m as u64);
+                    match current.checked_add(requested) {
+                        Some(new_pages) if new_pages <= limit => {
+                            self.instance
+                                .memory
+                                .grow((new_pages - current) as usize * PAGE_SIZE);
+                            self.push(WasmValue::I32(old_pages));
+                        }
+                        _ => self.push(WasmValue::I32(-1)),
+                    }
                 }
                 0x41 => {
                     let v = self.read_leb_i32()?;
@@ -1213,7 +1237,7 @@ impl<'a> Exec<'a> {
     /// `skip_blocktype`, so this just re-reads the same byte to determine 0-vs-1 result arity.
     fn read_blocktype_arity(&mut self) -> Result<usize, String> {
         let b = self.read_u8()?;
-        Ok(if b == 0x40 { 0 } else { 1 })
+        Ok(usize::from(b != 0x40))
     }
 
     fn exec_mem_op(&mut self, op: u8) -> Result<(), String> {
@@ -1443,6 +1467,7 @@ impl<'a> Exec<'a> {
             .ok_or_else(|| "memory address overflow".to_string())
     }
 
+    #[allow(clippy::float_cmp)]
     fn exec_numeric_op(&mut self, op: u8) -> Result<(), String> {
         macro_rules! i32_cmp {
             ($f:expr) => {{
@@ -1835,6 +1860,7 @@ impl<'a> Exec<'a> {
     }
 }
 
+#[allow(clippy::float_cmp)]
 fn round_ties_even_f32(x: f32) -> f32 {
     let r = x.round();
     if (x - x.trunc()).abs() == 0.5 && (r as i64) % 2 != 0 {
@@ -1843,6 +1869,7 @@ fn round_ties_even_f32(x: f32) -> f32 {
         r
     }
 }
+#[allow(clippy::float_cmp)]
 fn round_ties_even_f64(x: f64) -> f64 {
     let r = x.round();
     if (x - x.trunc()).abs() == 0.5 && (r as i64) % 2 != 0 {
@@ -1859,273 +1886,5 @@ fn round_ties_even_f64(x: f64) -> f64 {
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn leb_u32(mut v: u32, out: &mut Vec<u8>) {
-        loop {
-            let byte = (v & 0x7f) as u8;
-            v >>= 7;
-            if v == 0 {
-                out.push(byte);
-                break;
-            }
-            out.push(byte | 0x80);
-        }
-    }
-
-    /// Signed LEB128 — for `i32.const` immediates. Hand-computing these bytes for anything but
-    /// the smallest values is exactly the kind of arithmetic that's easy to get subtly wrong;
-    /// this is the same reasoning as the unsigned encoder above.
-    fn leb_i32(mut v: i32, out: &mut Vec<u8>) {
-        loop {
-            let byte = (v & 0x7f) as u8;
-            v >>= 7; // arithmetic (sign-extending) shift
-            let sign_bit_set = byte & 0x40 != 0;
-            if (v == 0 && !sign_bit_set) || (v == -1 && sign_bit_set) {
-                out.push(byte);
-                break;
-            }
-            out.push(byte | 0x80);
-        }
-    }
-
-    fn section(id: u8, content: Vec<u8>) -> Vec<u8> {
-        let mut out = vec![id];
-        leb_u32(content.len() as u32, &mut out);
-        out.extend(content);
-        out
-    }
-
-    fn func_type(params: &[u8], results: &[u8]) -> Vec<u8> {
-        let mut out = vec![0x60];
-        leb_u32(params.len() as u32, &mut out);
-        out.extend_from_slice(params);
-        leb_u32(results.len() as u32, &mut out);
-        out.extend_from_slice(results);
-        out
-    }
-
-    fn export_entry(name: &str, kind: u8, idx: u32) -> Vec<u8> {
-        let mut out = vec![];
-        leb_u32(name.len() as u32, &mut out);
-        out.extend_from_slice(name.as_bytes());
-        out.push(kind);
-        leb_u32(idx, &mut out);
-        out
-    }
-
-    /// Assemble a single-function module: one func type, one function (type index 0), exported
-    /// under `export_name`, with the given declared locals (beyond its params) and code body.
-    fn one_func_module(
-        params: &[u8],
-        results: &[u8],
-        locals: &[u8],
-        code: &[u8],
-        export_name: &str,
-    ) -> Vec<u8> {
-        let mut module = b"\0asm\x01\x00\x00\x00".to_vec();
-
-        module.extend(section(1, {
-            let mut c = vec![1u8];
-            c.extend(func_type(params, results));
-            c
-        }));
-        module.extend(section(3, vec![1, 0])); // one function, type index 0
-        module.extend(section(7, {
-            let mut c = vec![1u8];
-            c.extend(export_entry(export_name, 0x00, 0));
-            c
-        }));
-        module.extend(section(10, {
-            let mut body = vec![];
-            leb_u32(locals.len() as u32, &mut body); // n local-decl groups (one per byte here — fine for these small tests)
-            for &t in locals {
-                leb_u32(1, &mut body); // count = 1
-                body.push(t);
-            }
-            body.extend_from_slice(code);
-            let mut c = vec![1u8];
-            leb_u32(body.len() as u32, &mut c);
-            c.extend(body);
-            c
-        }));
-        module
-    }
-
-    const I32: u8 = 0x7F;
-
-    #[test]
-    fn adds_two_i32_params() {
-        // (func (param i32 i32) (result i32) local.get 0; local.get 1; i32.add)
-        let code = [0x20, 0x00, 0x20, 0x01, 0x6A, 0x0B];
-        let bytes = one_func_module(&[I32, I32], &[I32], &[], &code, "add");
-        let module = Module::parse(&bytes).expect("module parses");
-        let mut inst = Instance::instantiate(module, HashMap::new()).expect("instantiates"); // LOOP-EXEMPT: see import above
-        let result = inst
-            .call("add", &[WasmValue::I32(17), WasmValue::I32(25)])
-            .unwrap();
-        assert_eq!(result, vec![WasmValue::I32(42)]);
-    }
-
-    #[test]
-    fn loop_with_br_if_sums_down_to_one() {
-        // (func (param $n i32) (result i32)
-        //   (local $acc i32)
-        //   (loop
-        //     local.set $acc (i32.add (local.get $acc) (local.get $n))
-        //     local.set $n (i32.sub (local.get $n) (i32.const 1))
-        //     (br_if 0 (local.get $n))
-        //   )
-        //   local.get $acc)
-        // Proves control flow (loop/br_if) and the precomputed jump table both work — this is
-        // exactly the shape (a tight numeric loop) a proof-of-work-style challenge computes.
-        let code = [
-            0x03, 0x40, // loop (empty blocktype)
-            0x20, 0x01, // local.get acc
-            0x20, 0x00, // local.get n
-            0x6A, // i32.add
-            0x21, 0x01, // local.set acc
-            0x20, 0x00, // local.get n
-            0x41, 0x01, // i32.const 1
-            0x6B, // i32.sub
-            0x21, 0x00, // local.set n
-            0x20, 0x00, // local.get n
-            0x0D, 0x00, // br_if 0
-            0x0B, // end (loop)
-            0x20, 0x01, // local.get acc
-            0x0B, // end (function)
-        ];
-        let bytes = one_func_module(&[I32], &[I32], &[I32], &code, "sum_down");
-        let module = Module::parse(&bytes).expect("module parses");
-        let mut inst = Instance::instantiate(module, HashMap::new()).expect("instantiates"); // LOOP-EXEMPT: see import above
-                                                                                             // 5 + 4 + 3 + 2 + 1 = 15
-        let result = inst.call("sum_down", &[WasmValue::I32(5)]).unwrap();
-        assert_eq!(result, vec![WasmValue::I32(15)]);
-    }
-
-    #[test]
-    fn if_else_selects_branch() {
-        // (func (param i32) (result i32) (if (result i32) (local.get 0) (then i32.const 1) (else i32.const 0)))
-        let code = [
-            0x20, 0x00, // local.get 0
-            0x04, I32, // if (result i32)
-            0x41, 0x01, //   i32.const 1
-            0x05, // else
-            0x41, 0x00, //   i32.const 0
-            0x0B, // end (if)
-            0x0B, // end (function)
-        ];
-        let bytes = one_func_module(&[I32], &[I32], &[], &code, "is_nonzero");
-        let module = Module::parse(&bytes).expect("module parses");
-        let mut inst = Instance::instantiate(module, HashMap::new()).expect("instantiates"); // LOOP-EXEMPT: see import above
-        assert_eq!(
-            inst.call("is_nonzero", &[WasmValue::I32(7)]).unwrap(),
-            vec![WasmValue::I32(1)]
-        );
-        assert_eq!(
-            inst.call("is_nonzero", &[WasmValue::I32(0)]).unwrap(),
-            vec![WasmValue::I32(0)]
-        );
-    }
-
-    #[test]
-    fn memory_store_then_load_round_trips() {
-        // (func (result i32) i32.const 0; i32.const 12345; i32.store; i32.const 0; i32.load)
-        let mut code = vec![0x41];
-        leb_i32(0, &mut code); // i32.const 0 (address)
-        code.push(0x41);
-        leb_i32(12345, &mut code); // i32.const 12345 (value)
-        code.extend([0x36, 0x02, 0x00]); // i32.store align=2 offset=0
-        code.push(0x41);
-        leb_i32(0, &mut code); // i32.const 0 (address)
-        code.extend([0x28, 0x02, 0x00]); // i32.load align=2 offset=0
-        code.push(0x0B); // end
-
-        let mut module_bytes = b"\0asm\x01\x00\x00\x00".to_vec();
-        module_bytes.extend(section(1, {
-            let mut c = vec![1u8];
-            c.extend(func_type(&[], &[I32]));
-            c
-        }));
-        module_bytes.extend(section(3, vec![1, 0]));
-        module_bytes.extend(section(5, vec![0x01, 0x00, 0x01])); // 1 memory: flags=0 (no max), min=1 page
-        module_bytes.extend(section(7, {
-            let mut c = vec![1u8];
-            c.extend(export_entry("roundtrip", 0x00, 0));
-            c
-        }));
-        module_bytes.extend(section(10, {
-            let mut body = vec![0u8]; // 0 local-decl groups
-            body.extend_from_slice(&code);
-            let mut c = vec![1u8];
-            leb_u32(body.len() as u32, &mut c);
-            c.extend(body);
-            c
-        }));
-
-        let module = Module::parse(&module_bytes).expect("module parses");
-        let mut inst = Instance::instantiate(module, HashMap::new()).expect("instantiates"); // LOOP-EXEMPT: see import above
-        assert_eq!(
-            inst.call("roundtrip", &[]).unwrap(),
-            vec![WasmValue::I32(12345)]
-        );
-    }
-
-    #[test]
-    fn rejects_bad_magic() {
-        match Module::parse(&[0, 1, 2, 3, 1, 0, 0, 0]) {
-            Err(e) => assert!(e.contains("magic"), "wrong error: {e}"),
-            Ok(_) => panic!("expected an error for bad magic"),
-        }
-    }
-
-    #[test]
-    fn host_import_is_callable_from_wasm() {
-        // (func (import "env" "double") (param i32) (result i32))
-        // (func (export "twice") (param i32) (result i32) local.get 0; call 0)
-        let mut module_bytes = b"\0asm\x01\x00\x00\x00".to_vec();
-        module_bytes.extend(section(1, {
-            let mut c = vec![1u8];
-            c.extend(func_type(&[I32], &[I32]));
-            c
-        }));
-        module_bytes.extend(section(2, {
-            let mut c = vec![1u8]; // 1 import
-            leb_u32(3, &mut c);
-            c.extend(b"env");
-            leb_u32(6, &mut c);
-            c.extend(b"double");
-            c.push(0x00); // func import
-            leb_u32(0, &mut c); // type index 0
-            c
-        }));
-        module_bytes.extend(section(3, vec![1, 0])); // one local function, type 0
-        module_bytes.extend(section(7, {
-            let mut c = vec![1u8];
-            c.extend(export_entry("twice", 0x00, 1));
-            c
-        }));
-        let code = [0x20, 0x00, 0x10, 0x00, 0x0B]; // local.get 0; call 0 (the import); end
-        module_bytes.extend(section(10, {
-            let mut body = vec![0u8];
-            body.extend_from_slice(&code);
-            let mut c = vec![1u8];
-            leb_u32(body.len() as u32, &mut c);
-            c.extend(body);
-            c
-        }));
-
-        let module = Module::parse(&module_bytes).expect("module parses");
-        let mut imports: HashMap<String, HostFn> = HashMap::new(); // LOOP-EXEMPT: see import above
-        imports.insert(
-            "env.double".to_string(),
-            Box::new(|args: &[WasmValue]| Ok(vec![WasmValue::I32(args[0].as_i32().unwrap() * 2)])),
-        );
-        let mut inst = Instance::instantiate(module, imports).expect("instantiates");
-        assert_eq!(
-            inst.call("twice", &[WasmValue::I32(21)]).unwrap(),
-            vec![WasmValue::I32(42)]
-        );
-    }
-}
+#[path = "wasm/tests.rs"]
+mod tests;

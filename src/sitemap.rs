@@ -54,6 +54,11 @@ fn fetch_sitemap_depth(
         let mut entries = Vec::new();
         for SitemapLoc { loc, lastmod: _ } in sitemaps {
             if depth < max_depth {
+                // Every discovered `<loc>` is a new hop: check its scheme and resolved
+                // addresses before the child fetch opens a socket (repair ledger APP-SSRF-02).
+                if let Err(reason) = crate::fetch::hop_guard::check_url(&loc) {
+                    return Err(format!("refused sitemap location {loc:?}: {reason}"));
+                }
                 entries.extend(fetch_sitemap_depth(&loc, depth + 1, max_depth, seen)?);
             }
         }
@@ -63,10 +68,38 @@ fn fetch_sitemap_depth(
     }
 }
 
-/// Do a quick HTTP GET for the sitemap.
+/// Do a quick HTTP GET for the sitemap — or, for `file://` URLs, a local read. The `file://`
+/// path makes `fetch_sitemap` (and so `CrawlIndex::map`, which calls it directly rather than
+/// through the pluggable `FetchBackend`) usable against an offline fixture corpus with zero
+/// network calls, same as `FileFetchBackend` does for the crawl-fallback layer.
+///
+/// THREAT MODEL: webfold serves untrusted clients, so the caller's own index URL and every
+/// `<loc>` discovered inside it are checked identically — a `file://` root index does not
+/// lend its contents any authority, so a discovered `file://` child is refused (local-file
+/// access is a separate capability).
 fn quick_fetch(url: &str) -> Result<String, String> {
+    if let Some(path) = url.strip_prefix("file://") {
+        return std::fs::read_to_string(path)
+            .map_err(|e| format!("could not read sitemap file {path:?}: {e}"));
+    }
+    // The hop check runs before the socket for this location is opened, so neither a
+    // caller-supplied nor a sitemap-served location can point the process at a loopback,
+    // private or link-local endpoint (repair ledger APP-SSRF-02). `--resolve` pins curl's
+    // socket to the address that was checked, keeping the URL's host for the `Host` header
+    // and TLS SNI, so a DNS answer that changes between the check and the dial cannot move
+    // the connection.
+    let checked = crate::fetch::hop_guard::check_url(url).map_err(|e| format!("refused {e}"))?;
     let output = std::process::Command::new("curl")
-        .args(["-sL", "--max-time", "30", "-A", "webfold-sitemap/0.1", url])
+        .args([
+            "-sL",
+            "--max-time",
+            "30",
+            "-A",
+            "webfold-sitemap/0.1",
+            "--resolve",
+        ])
+        .arg(resolve_arg(url, &checked))
+        .arg(url)
         .output()
         .map_err(|e| format!("curl exec error: {e}"))?;
 
@@ -74,6 +107,20 @@ fn quick_fetch(url: &str) -> Result<String, String> {
         return Err(format!("HTTP {url} — curl exited {}", output.status));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// curl's `--resolve` argument for the first address the guard checked: `host:port:addr`.
+/// An IP-literal host needs no pin — the dial target is the literal — and the guard
+/// already refused a host that resolved to nothing. Complexity: O(len(host)) time and
+/// space for the single formatted argument.
+fn resolve_arg(url: &str, checked: &[std::net::SocketAddr]) -> String {
+    let (scheme, host, port) = crate::fetch::hop_guard::parse_authority(url)
+        .expect("quick_fetch checked this URL immediately before");
+    let _ = scheme;
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return format!("{host}:{port}:{host}");
+    }
+    format!("{host}:{port}:{}", checked[0])
 }
 
 /// Returns true if `xml` contains `<tag` (opening or self-closing tag).

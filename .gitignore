@@ -1,5 +1,4 @@
 /target
-Cargo.lock
 node_modules/
 compat/node_modules/
 __pycache__/
@@ -15,3 +14,22 @@ evidence/
 .box/queries.txt
 .box/sha256.txt
 .box/record_count.txt
+# Full byte-pinned review evidence is materialised from the tracked bundle.
+/benchmarks/review/**
+!/benchmarks/review/**/
+!/benchmarks/review/**/README.md
+!/benchmarks/review/**/PLAN.md
+!/benchmarks/review/**/RESULTS.md
+!/benchmarks/review/**/REPORT.md
+!/benchmarks/review/**/report.json
+!/benchmarks/review/**/verification.json
+!/benchmarks/review/**/contracts.json
+!/benchmarks/review/**/original58.json
+!/benchmarks/review/**/provenance.json
+!/benchmarks/review/**/build.json
+!/benchmarks/review/**/acceptance-status.json
+!/benchmarks/review/**/*.py
+!/benchmarks/review/**/*.sh
+
+# Nested review-adapter build products are never PR artifacts.
+target/

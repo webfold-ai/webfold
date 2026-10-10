@@ -1,641 +1,107 @@
 //! webfold CLI — fast content/chrome extraction and crawling operations.
-//!   scrape <url|file> [base]      one page → clean markdown
-//!   crawl  <dir|url> [--min n] [--max n]   a site → per-page content, template certified ONCE
-//!   md     <file> [base]          raw HTML → markdown (no fetch)
 //!
-//! The O(1) claim is MEASURED by `crawl`: the chrome (nav/header/footer/template) is identified by
-//! the cross-page signature fold and dropped by an O(1) GET — so per-page extraction collapses to the
-//! content delta, and the chrome is paid ONCE, not N times (the streaming law).
+//! `webfold --help` is the command reference. Extraction timings describe only named workloads;
+//! they do not establish asymptotic bounds.
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::BufRead;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 use webfold::{chunk_markdown, links, render, to_blocks, Template};
 
-/// **Stream a WARC corpus** (Common Crawl), O(1) memory — one record buffered at a time, never the
-/// corpus. Each `response` record → its HTML body → `to_blocks` (the extraction). Measures
-/// throughput (pages/s, MB/s) and peak RSS. `.gz` is piped through `gunzip` (the metal, not a dep).
-fn bench_warc(path: &str, limit: usize) {
-    // open: a .gz via `gunzip -c` (streamed), a plain file, or `-` for stdin
-    let mut child = None;
-    let reader: Box<dyn Read> = if path == "-" {
-        Box::new(std::io::stdin())
-    } else if path.ends_with(".gz") {
-        let mut c = std::process::Command::new("gunzip")
-            .args(["-c", path])
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .expect("gunzip");
-        let out = c.stdout.take().unwrap();
-        child = Some(c);
-        Box::new(out)
-    } else {
-        Box::new(std::fs::File::open(path).expect("open warc"))
-    };
-    let mut r = BufReader::with_capacity(1 << 20, reader);
+#[path = "acquisition/cli.rs"]
+mod acquisition_cli;
+#[path = "cli/document.rs"]
+mod cli_document;
+#[path = "cli/warc.rs"]
+mod cli_warc;
+#[path = "cli/pdf_objstm.rs"]
+mod pdf_objstm;
+use cli_document::{
+    collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source, note_cmd,
+    pdf_to_markdown, print_chunks, query_component, read_source, read_source_with_timeout,
+};
+use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 
-    let t0 = Instant::now();
-    let (mut pages, mut html_bytes, mut md_bytes, mut blocks_total, mut content_total) =
-        (0usize, 0u64, 0u64, 0u64, 0u64);
-    let mut line = Vec::new();
-    let mut rec = Vec::new();
-    let report_every = 20_000usize;
+/// The single source of truth for the subcommand list — printed by `--help`/`-h`/`help`, on a
+/// bare invocation, and referenced (not duplicated) by the top-of-file doc comment. Every
+/// subcommand actually wired into the `match` below MUST appear here, and vice versa: nothing
+/// stale, nothing missing (this is what `webfold --help` was NOT before this audit — `index map`,
+/// `job`, `headless`/`browser`, `social`, `batch`, `warc`, `dump`, and `doctor` were all wired but
+/// undocumented, and this comment claimed `scrape`/`crawl`/`md` were the whole surface).
+const USAGE: &str = "\
+webfold — high-performance web extraction (content/chrome separation).
 
-    loop {
-        // find the next record header
-        line.clear();
-        if r.read_until(b'\n', &mut line).unwrap_or(0) == 0 {
-            break;
-        }
-        if !line.starts_with(b"WARC/") {
-            continue;
-        }
-        // parse WARC headers until blank line
-        let mut clen = 0usize;
-        let mut is_response = false;
-        loop {
-            line.clear();
-            if r.read_until(b'\n', &mut line).unwrap_or(0) == 0 {
-                break;
-            }
-            let l = String::from_utf8_lossy(&line);
-            let lt = l.trim_end();
-            if lt.is_empty() {
-                break;
-            }
-            if let Some(v) = lt.strip_prefix("Content-Length:") {
-                clen = v.trim().parse().unwrap_or(0);
-            } else if let Some(v) = lt.strip_prefix("WARC-Type:") {
-                is_response = v.trim() == "response";
-            }
-        }
-        if clen == 0 {
-            continue;
-        }
-        // read exactly clen bytes (the record body) — reuse the buffer (O(record) memory)
-        rec.resize(clen, 0);
-        if r.read_exact(&mut rec).is_err() {
-            break;
-        }
-        if is_response {
-            // the record is the HTTP response: skip headers up to the blank line, the rest is HTML
-            if let Some(p) = find_double_crlf(&rec) {
-                let body = &rec[p..];
-                let html = String::from_utf8_lossy(body);
-                let bl = to_blocks(&html, "https://warc/");
-                let (md, kept, _) = render(&bl, None, 1);
-                pages += 1;
-                html_bytes += body.len() as u64;
-                md_bytes += md.len() as u64;
-                blocks_total += bl.len() as u64;
-                content_total += kept as u64;
-                if pages % report_every == 0 {
-                    let s = t0.elapsed().as_secs_f64();
-                    eprintln!(
-                        "  {pages} pages · {:.0} pages/s · {:.1} MB/s · RSS {} MB",
-                        pages as f64 / s,
-                        html_bytes as f64 / 1e6 / s,
-                        rss_mb()
-                    );
-                }
-                if pages >= limit {
-                    break;
-                }
-            }
-        }
-    }
-    if let Some(mut c) = child {
-        let _ = c.wait();
-    }
-    let s = t0.elapsed().as_secs_f64();
-    eprintln!("── webfold warc: {pages} pages in {s:.2}s ──");
-    eprintln!(
-        "  throughput: {:.0} pages/s · {:.1} MB/s HTML",
-        pages as f64 / s,
-        html_bytes as f64 / 1e6 / s
-    );
-    eprintln!(
-        "  HTML in: {:.0} MB → markdown out: {:.0} MB ({:.1}% of input)",
-        html_bytes as f64 / 1e6,
-        md_bytes as f64 / 1e6,
-        100.0 * md_bytes as f64 / html_bytes.max(1) as f64
-    );
-    eprintln!(
-        "  blocks: {blocks_total} ({content_total} content) · {:.0} blocks/page",
-        blocks_total as f64 / pages.max(1) as f64
-    );
-    eprintln!(
-        "  peak RSS: {} MB (streaming — corpus never resident)",
-        rss_mb()
-    );
-    if s > 0.0 {
-        eprintln!(
-            "  → at this rate, 1,000,000 pages = {:.1}s · 10,000,000 pages = {:.0}s",
-            1e6 / (pages as f64 / s),
-            1e7 / (pages as f64 / s)
-        );
-    }
-}
+Core extraction:
+  scrape <url|file> [base] [--chunk n] [--json] [--action-budget n] [--timeout n]
+  scrape <url> --recovery-json [--action-budget n] [--timeout n]
+  scrape <url> --render [--recovery-json] [--wait-for text] [--wait-selector css]
+         [--browser path] [--screenshot] [--scroll-document] [--expand-disclosures css]
+         [--document-selector css] [--include-link-labels] [--include-aria-hidden] [--include-form-text]
+  md     <file> [base] [--chunk n] [--json]        raw HTML -> markdown (no fetch)
+  crawl  <dir|url> [--min n] [--max n] [--chunk n] a site -> per-page content, chrome folded ONCE
+  fetch  <url> [--dump text|html|links] [--quiet] [--timeout N]
+  convert <document-file>
+  chunk  <html|md|txt|pdf|url> [--size n] [--jsonl]
+  pdf    <file.pdf> [--chunk n]
 
-/// Dump the first `n` HTML response bodies from a WARC to `outdir` as `.html` files — so the field's
-/// tools (trafilatura/html2text) run on the IDENTICAL pages webfold does (a fair head-to-head).
-fn dump_warc(path: &str, outdir: &str, n: usize) {
-    std::fs::create_dir_all(outdir).ok();
-    let mut c = std::process::Command::new("gunzip")
-        .args(["-c", path])
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .expect("gunzip");
-    let mut r = BufReader::with_capacity(1 << 20, c.stdout.take().unwrap());
-    let mut line = Vec::new();
-    let mut rec = Vec::new();
-    let mut wrote = 0usize;
-    loop {
-        line.clear();
-        if r.read_until(b'\n', &mut line).unwrap_or(0) == 0 {
-            break;
-        }
-        if !line.starts_with(b"WARC/") {
-            continue;
-        }
-        let (mut clen, mut is_response) = (0usize, false);
-        loop {
-            line.clear();
-            if r.read_until(b'\n', &mut line).unwrap_or(0) == 0 {
-                break;
-            }
-            let l = String::from_utf8_lossy(&line);
-            let lt = l.trim_end();
-            if lt.is_empty() {
-                break;
-            }
-            if let Some(v) = lt.strip_prefix("Content-Length:") {
-                clen = v.trim().parse().unwrap_or(0);
-            } else if let Some(v) = lt.strip_prefix("WARC-Type:") {
-                is_response = v.trim() == "response";
-            }
-        }
-        if clen == 0 {
-            continue;
-        }
-        rec.resize(clen, 0);
-        if r.read_exact(&mut rec).is_err() {
-            break;
-        }
-        if is_response {
-            if let Some(p) = find_double_crlf(&rec) {
-                std::fs::write(format!("{outdir}/p{wrote:06}.html"), &rec[p..]).ok();
-                wrote += 1;
-                if wrote >= n {
-                    break;
-                }
-            }
-        }
-    }
-    let _ = c.wait();
-    eprintln!("dumped {wrote} HTML pages → {outdir}");
-}
+Search & indexing:
+  search <query> [--count n]
+  serp   <engine> <html-file> [base-url]
+  index crawl  <seed-url> [--max n] [--depth n] [--out file]
+  index search <seed-url> <query> [--max n] [--depth n] [--top n]
+  index map    <seed-url> [--max n] [--no-crawl-fallback]
 
-/// Batch extraction over a dir of HTML files (one process) — the per-page throughput for the
-/// head-to-head, no template fold. Measures pages/s + RSS.
-fn bench_batch(dir: &str) {
-    let mut files: Vec<_> = std::fs::read_dir(dir)
-        .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
-        .unwrap_or_default();
-    files.retain(|p| p.extension().is_some_and(|e| e == "html" || e == "htm"));
-    files.sort();
-    let t0 = Instant::now();
-    let (mut md_bytes, mut html_bytes) = (0u64, 0u64);
-    for p in &files {
-        if let Ok(html) = std::fs::read_to_string(p) {
-            html_bytes += html.len() as u64;
-            let bl = to_blocks(&html, "https://x/");
-            let (md, _, _) = render(&bl, None, 1);
-            md_bytes += md.len() as u64;
-        }
-    }
-    let s = t0.elapsed().as_secs_f64();
-    eprintln!("── webfold batch: {} pages in {s:.3}s ──", files.len());
-    eprintln!(
-        "  {:.0} pages/s · {:.1} MB/s · {:.0} MB md out · RSS {} MB",
-        files.len() as f64 / s,
-        html_bytes as f64 / 1e6 / s,
-        md_bytes as f64 / 1e6,
-        rss_mb()
-    );
-}
+Notes & sinks:
+  note <url|file> --vault <dir> [--folder name] [--title text]
+  sink <jsonl|parquet|iceberg> [options] < records.ndjson
 
-/// **Parallel extraction — the web partition (`SanguineOS §16`, the scheduler law).** The raw WARC
-/// is read once, then the cores split it: each thread owns a byte range, aligns to the next record
-/// boundary, and extracts its records with ZERO per-record syscalls (in-memory, zero-copy slices).
-/// Pages are independent → embarrassingly parallel, the 10× lever. Measures scaling vs 1 thread.
-fn bench_warc_par(path: &str, threads: usize, limit: usize) {
-    let t_read = Instant::now();
-    let data = std::fs::read(path).expect("read raw warc");
-    eprintln!(
-        "  read {:.1} GB into memory in {:.1}s",
-        data.len() as f64 / 1e9,
-        t_read.elapsed().as_secs_f64()
-    );
-    let n = data.len();
-    // partition points (each thread aligns its start to the next record boundary)
-    let mut bounds = vec![0usize; threads + 1];
-    for (t, slot) in bounds.iter_mut().enumerate().take(threads).skip(1) {
-        *slot = t * n / threads;
-    }
-    bounds[threads] = n;
+Jobs & workflows:
+  job run|watch <url> [--checks seo,tells,pii,brand] [--interval secs]
+  workflow <workflow.json>
 
-    let t0 = Instant::now();
-    let remaining = AtomicU64::new(limit as u64);
-    let results: Vec<(u64, u64, u64)> = std::thread::scope(|s| {
-        let handles: Vec<_> = (0..threads)
-            .map(|t| {
-                let d = &data;
-                let (start, end) = (bounds[t], bounds[t + 1]);
-                let remaining = &remaining;
-                s.spawn(move || extract_range(d, start, end, remaining))
-            })
-            .collect();
-        handles.into_iter().map(|h| h.join().unwrap()).collect()
-    });
-    let s = t0.elapsed().as_secs_f64();
-    let (pages, html, md) = results
-        .iter()
-        .fold((0u64, 0u64, 0u64), |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2));
-    eprintln!("── webfold warc (PARALLEL, {threads} threads) ──");
-    eprintln!(
-        "  {pages} pages in {s:.2}s · {:.0} pages/s · {:.0} MB/s extraction",
-        pages as f64 / s,
-        html as f64 / 1e6 / s
-    );
-    eprintln!(
-        "  md out {:.0} MB · peak RSS {} MB (corpus in memory: {:.1} GB)",
-        md as f64 / 1e6,
-        rss_mb(),
-        data.len() as f64 / 1e9
-    );
-    eprintln!(
-        "  → 1,000,000 pages = {:.1}s · per-thread balance: {:?}",
-        1e6 / (pages as f64 / s),
-        results.iter().map(|r| r.0).collect::<Vec<_>>()
-    );
-}
+Browser & network:
+  headless|browser run <url> [--stealth] [--proxy host:port]
+  headless|browser serve [port] [--stealth]
+  proxy [port]
 
-/// Extract WARC `response` records whose START offset is in `[start, end)` — aligns to the next
-/// record boundary, then walks records by Content-Length (zero-copy slices, no syscalls).
-fn extract_range(data: &[u8], start: usize, end: usize, remaining: &AtomicU64) -> (u64, u64, u64) {
-    let n = data.len();
-    let mut i = if start == 0 {
-        0
-    } else {
-        match find_seq(data, start, b"\r\nWARC/") {
-            Some(p) => p + 2,
-            None => return (0, 0, 0),
-        }
-    };
-    let (mut pages, mut html, mut md) = (0u64, 0u64, 0u64);
-    while i < n && i < end {
-        if !data[i..].starts_with(b"WARC/") {
-            match find_seq(data, i, b"\r\nWARC/") {
-                Some(p) => {
-                    i = p + 2;
-                    continue;
-                }
-                None => break,
-            }
-        }
-        if i >= end {
-            break;
-        }
-        // headers
-        let (mut clen, mut is_resp) = (0usize, false);
-        let mut j = i;
-        loop {
-            let le = match memchr_from(data, j, b'\n') {
-                Some(p) => p,
-                None => {
-                    j = n;
-                    break;
-                }
-            };
-            let line = trim_cr(&data[j..le]);
-            if line.is_empty() {
-                j = le + 1;
-                break;
-            }
-            if let Some(v) = strip_pfx(line, b"Content-Length:") {
-                clen = parse_usize(v);
-            } else if let Some(v) = strip_pfx(line, b"WARC-Type:") {
-                is_resp = trim_ascii(v) == b"response";
-            }
-            j = le + 1;
-        }
-        let body_end = (j + clen).min(n);
-        if is_resp && clen > 0 {
-            if let Some(p) = find_double_crlf(&data[j..body_end]) {
-                if remaining
-                    .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
-                        left.checked_sub(1)
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-                let body = &data[j + p..body_end];
-                let s = String::from_utf8_lossy(body);
-                let bl = to_blocks(&s, "https://warc/");
-                let (m, _, _) = render(&bl, None, 1);
-                pages += 1;
-                html += body.len() as u64;
-                md += m.len() as u64;
-            }
-        }
-        i = body_end;
-    }
-    (pages, html, md)
-}
+Social:
+  social platforms
+  social read <url> [--jsonl]
+  social search <platform> <query> [--jsonl]
+  social crawl <url> [--max n] [--jsonl]
+  social trajectory <url>...
 
-#[inline]
-fn find_seq(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
-    if from >= b.len() {
-        return None;
-    }
-    b[from..]
-        .windows(pat.len())
-        .position(|w| w == pat)
-        .map(|p| p + from)
-}
-#[inline]
-fn memchr_from(b: &[u8], from: usize, c: u8) -> Option<usize> {
-    b[from..].iter().position(|&x| x == c).map(|p| p + from)
-}
-#[inline]
-fn trim_cr(b: &[u8]) -> &[u8] {
-    b.strip_suffix(b"\r").unwrap_or(b)
-}
-#[inline]
-fn trim_ascii(b: &[u8]) -> &[u8] {
-    let s = b
-        .iter()
-        .position(|&c| !c.is_ascii_whitespace())
-        .unwrap_or(b.len());
-    let e = b
-        .iter()
-        .rposition(|&c| !c.is_ascii_whitespace())
-        .map_or(s, |p| p + 1);
-    &b[s..e]
-}
-#[inline]
-fn strip_pfx<'a>(b: &'a [u8], pfx: &[u8]) -> Option<&'a [u8]> {
-    if b.len() >= pfx.len() && b[..pfx.len()].eq_ignore_ascii_case(pfx) {
-        Some(&b[pfx.len()..])
-    } else {
-        None
-    }
-}
-#[inline]
-fn parse_usize(b: &[u8]) -> usize {
-    b.iter()
-        .filter(|c| c.is_ascii_digit())
-        .fold(0usize, |a, &c| a * 10 + (c - b'0') as usize)
-}
+WARC & batch:
+  warc  <file.warc|file.warc.gz> [--threads n] [--max n]
+  dump  <warc-file> <out-file> [--max n]
+  batch <dir-of-html-files>
+  capture <url> -o <out.warc|.warc.gz> [--backend native]
+              [--tlp RED|AMBER|AMBER+STRICT|GREEN] [--retention-days N]
+              [--no-gzip]
+              Fetch one URL through the native backend into WARC + .cdx.
+              Tor is not available in this binary; its retained adapter
+              is an unverified opt-in in the separate integrations package.
 
-fn find_double_crlf(b: &[u8]) -> Option<usize> {
-    b.windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .map(|p| p + 4)
-        .or_else(|| b.windows(2).position(|w| w == b"\n\n").map(|p| p + 2))
-}
+Diagnostics:
+  doctor [--json]   build profile, pinned dep revisions, git HEAD, environment check (no I/O)
+  --version         print the version and exit
 
-fn rss_mb() -> u64 {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|s| {
-            s.lines().find(|l| l.starts_with("VmRSS:")).and_then(|l| {
-                l.split_whitespace()
-                    .nth(1)
-                    .and_then(|v| v.parse::<u64>().ok())
-            })
-        })
-        .map(|kb| kb / 1024)
-        .unwrap_or(0)
-}
-
-fn read_source(src: &str) -> std::io::Result<(String, String)> {
-    read_source_with_timeout(src, "20")
-}
-
-fn query_component(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char)
-            }
-            b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
-}
-
-fn read_source_with_timeout(src: &str, timeout: &str) -> std::io::Result<(String, String)> {
-    // (html, base-url). A file path → read it; a URL → fetch via the wire (curl, the one cut).
-    if src.starts_with("http://") || src.starts_with("https://") {
-        let out = std::process::Command::new("curl")
-            .args(["-sL", "--max-time", timeout, "-A", "webfold/0.1", src])
-            .output()?;
-        Ok((
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-            src.to_string(),
-        ))
-    } else {
-        Ok((std::fs::read_to_string(src)?, format!("file://{src}")))
-    }
-}
-
-fn markdown_source(src: &str, base: Option<&str>) -> Result<(String, String), String> {
-    if is_ext(
-        src,
-        &[
-            "docx", "docm", "pptx", "xlsx", "xlsm", "xls", "xlsb", "odt", "ods", "odp", "epub",
-            "rtf", "csv",
-        ],
-    ) {
-        return webfold::document::convert_path(Path::new(src))
-            .map(|s| (s, format!("file://{src}")));
-    }
-    if is_ext(src, &["md", "markdown", "txt"]) {
-        return std::fs::read_to_string(src)
-            .map(|s| (s, format!("file://{src}")))
-            .map_err(|e| format!("read error: {e}"));
-    }
-    if is_ext(src, &["pdf"]) {
-        return pdf_to_markdown(src)
-            .map(|s| (s, format!("pdf://{src}")))
-            .map_err(|e| format!("pdffold error: {e}"));
-    }
-    let (html, b) = read_source(src).map_err(|e| format!("fetch error: {e}"))?;
-    let base = base.unwrap_or(&b);
-    let md = superdocuments::html::to_markdown_str(&html, base);
-    Ok((md, base.to_string()))
-}
-
-fn note_cmd(args: &[String]) -> Result<String, String> {
-    let source = args
-        .get(2)
-        .ok_or("usage: webfold note <url-or-file> --vault <dir> [--folder name] [--title text]")?;
-    let vault = arg_val(args, "--vault").ok_or("--vault is required")?;
-    let folder = arg_val(args, "--folder").unwrap_or_else(|| "Webfold".into());
-    let relative = Path::new(&folder);
-    if relative.is_absolute()
-        || relative
-            .components()
-            .any(|part| matches!(part, std::path::Component::ParentDir))
-    {
-        return Err("--folder must stay inside the vault".into());
-    }
-    let (markdown, _) = markdown_source(source, None)?;
-    if markdown.trim().is_empty() {
-        return Err("empty conversion".into());
-    }
-    let title = arg_val(args, "--title")
-        .or_else(|| {
-            markdown
-                .lines()
-                .find_map(|line| line.strip_prefix("# ").map(str::to_string))
-        })
-        .unwrap_or_else(|| source.rsplit('/').next().unwrap_or("source").to_string());
-    let slug: String = title
-        .chars()
-        .map(|ch| {
-            if ch.is_alphanumeric() || ch == '-' || ch == '_' {
-                ch
-            } else {
-                '-'
-            }
-        })
-        .take(100)
-        .collect::<String>()
-        .trim_matches('-')
-        .to_string();
-    let slug = if slug.is_empty() { "source" } else { &slug };
-    let directory = Path::new(&vault).join(relative);
-    std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
-    let mut path = directory.join(format!("{slug}.md"));
-    let mut suffix = 2;
-    while path.exists() {
-        path = directory.join(format!("{slug}-{suffix}.md"));
-        suffix += 1;
-    }
-    let yaml = |value: &str| {
-        format!(
-            "\"{}\"",
-            value
-                .replace('\\', "\\\\")
-                .replace('"', "\\\"")
-                .replace('\n', " ")
-                .replace('\r', " ")
-        )
-    };
-    let captured_at = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_secs();
-    let note = format!("---\ntitle: {}\nsource: {}\ncaptured_at_unix: {captured_at}\nconverter: webfold\n---\n\n{markdown}\n", yaml(&title), yaml(source));
-    std::fs::write(&path, note).map_err(|e| e.to_string())?;
-    Ok(path.display().to_string())
-}
-
-fn is_ext(path: &str, exts: &[&str]) -> bool {
-    Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| exts.iter().any(|want| e.eq_ignore_ascii_case(want)))
-}
-
-fn pdf_to_markdown(path: &str) -> std::io::Result<String> {
-    let legacy_manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join("pdffold/Cargo.toml");
-    let legacy_manifest = legacy_manifest.exists().then_some(legacy_manifest);
-    if std::env::var_os("PDFFOLD_BIN").is_some()
-        || std::env::var_os("PDFFOLD_MANIFEST").is_some()
-        || legacy_manifest.is_some()
-    {
-        // Preserve the old sibling-manifest discovery and explicit overrides.
-        superdocuments::pdf::to_markdown_with_manifest(path, legacy_manifest.as_deref())
-    } else {
-        superdocuments::pdf::extract_file_with_ocr(path)
-    }
-}
-
-fn print_chunks(label: &str, md: &str, size: usize, jsonl: bool) {
-    let chunks = chunk_markdown(md, size);
-    eprintln!("  chunks: {} at {} bytes target", chunks.len(), size);
-    for (i, c) in chunks.iter() {
-        let body = c.as_str(md);
-        if jsonl {
-            println!(
-                "{{\"source\":\"{}\",\"chunk\":{},\"start\":{},\"end\":{},\"text\":\"{}\"}}",
-                json_escape(label),
-                i,
-                c.start,
-                c.end,
-                json_escape(body)
-            );
-        } else {
-            println!(
-                "\n===== {label} :: chunk {i} [{}..{}] =====\n{body}",
-                c.start, c.end
-            );
-        }
-    }
-}
-
-fn json_escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-fn emit_markdown_or_chunks(
-    label: &str,
-    md: &str,
-    chunk_size: Option<usize>,
-    jsonl: bool,
-    heading: bool,
-) {
-    if let Some(size) = chunk_size {
-        print_chunks(label, md, size, jsonl);
-    } else if heading {
-        println!("\n===== {label} =====\n{md}");
-    } else {
-        println!("{md}");
-    }
-}
+See docs/cli-examples.md for a tested, runnable example of every command above.
+MCP server mode is the separate `webfold-mcp` binary, not a subcommand of this one.";
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() < 2 || args[1] == "--version" || args[1] == "version" {
-        if args.len() > 1 && (args[1] == "--version" || args[1] == "version") {
-            println!("webfold v{}", env!("CARGO_PKG_VERSION"));
-            return;
-        }
-        eprintln!("webfold — high-performance web extraction (content/chrome separation).\n  fetch <url> [--dump text|html|links] [--quiet] [--timeout N]\n  scrape <url|file> [base] [--chunk n]\n  convert <document-file>\n  nodesig <html-file-or-url>\n  search <query> [--count n]\n  note <url|file> --vault <dir> [--folder name] [--title text]\n  crawl <dir|url> [--min n] [--max n] [--chunk n]\n  index crawl <seed-url> [--max n] [--depth n] [--out file]\n  index search <seed-url> <query> [--max n] [--depth n] [--top n]\n  md <file> [base] [--chunk n]\n  chunk <html|md|txt|pdf|url> [--size n] [--jsonl]\n  pdf <file.pdf> [--chunk n]\n  serp <engine> <html-file> [base-url]\n  workflow <workflow.json>\n  proxy [port]\n  sink <jsonl|parquet|iceberg> [options] < records.ndjson");
+    if args.len() > 1 && (args[1] == "--version" || args[1] == "version") {
+        println!("webfold v{}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    if args.len() > 1 && (args[1] == "--help" || args[1] == "-h" || args[1] == "help") {
+        println!("{USAGE}");
+        return;
+    }
+    if args.len() < 2 {
+        eprintln!("{USAGE}");
         std::process::exit(2);
     }
     match args[1].as_str() {
@@ -679,9 +145,67 @@ fn main() {
         },
         "search" => {
             let query = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold search <query> [--count n]");
+                eprintln!("usage: webfold search <query> [--count n] [--corpus <dir>]");
                 std::process::exit(2)
             });
+            if let Some(dir) = arg_val(&args, "--corpus") {
+                // Offline mode: index a local directory of saved HTML fixtures (no live fetch,
+                // no DuckDuckGo) with the same `CrawlIndex`/`PageNode` term-frequency substrate
+                // `index search` uses — this is the "webfold search" half of the offline search
+                // primitive dev-search-bench measures. No seed/crawl step: the whole directory
+                // is indexed up front, so it's O(files) to build plus `CrawlIndex::search`'s own
+                // O(pages * query terms) per query (see crawl_index.rs's doc comment).
+                let count = arg_usize(&args, "--count").unwrap_or(10).min(50);
+                let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(
+                    webfold::fetch::FileFetchBackend,
+                ));
+                let mut pages = 0usize;
+                let mut html_paths: Vec<std::path::PathBuf> = Vec::new();
+                collect_html_files(Path::new(&dir), &mut html_paths);
+                html_paths.sort();
+                for path in &html_paths {
+                    let html = std::fs::read_to_string(path).unwrap_or_else(|e| {
+                        eprintln!(
+                            "corpus read error for {path:?}: {e} — check the file is valid UTF-8 HTML"
+                        );
+                        std::process::exit(1)
+                    });
+                    let abs = path.canonicalize().unwrap_or_else(|_| path.clone());
+                    let page_url = format!("file://{}", abs.display());
+                    index.add(
+                        page_url.clone(),
+                        webfold::crawl_index::PageNode::from_html(&page_url, &html),
+                    );
+                    pages += 1;
+                }
+                if pages == 0 {
+                    eprintln!(
+                        "no .html/.htm files found under {dir:?} — check the corpus path is a directory of saved fixture pages"
+                    );
+                    std::process::exit(1);
+                }
+                let results = index.search(query, count);
+                println!(
+                    "{{\"query\":\"{}\",\"corpus\":\"{}\",\"pages\":{},\"results\":[",
+                    json_escape(query),
+                    json_escape(&dir),
+                    pages
+                );
+                for (i, r) in results.iter().enumerate() {
+                    if i > 0 {
+                        println!(",");
+                    }
+                    print!(
+                        "{{\"url\":\"{}\",\"title\":\"{}\",\"score\":{},\"matches\":{}}}",
+                        json_escape(&r.url),
+                        json_escape(&r.title),
+                        r.score,
+                        r.matches
+                    );
+                }
+                println!("]}}");
+                return;
+            }
             let url = format!(
                 "https://html.duckduckgo.com/html/?q={}",
                 query_component(query)
@@ -741,10 +265,20 @@ fn main() {
             });
             let base = args.get(3).filter(|s| !s.starts_with("--")).cloned();
             let chunk_size = arg_usize(&args, "--chunk");
+            if args[1] == "scrape" && (src.starts_with("https://") || src.starts_with("http://")) {
+                let md = acquisition_cli::scrape(src, &args).unwrap_or_else(|error| {
+                    eprintln!("fetch error: {error}");
+                    std::process::exit(1)
+                });
+                emit_markdown_or_chunks(src, &md, chunk_size, wants_jsonl(&args), false);
+                return;
+            }
             let (html, b) = if args[1] == "md" {
                 (
                     std::fs::read_to_string(src).unwrap_or_else(|e| {
-                        eprintln!("HTML read error: {e}");
+                        eprintln!(
+                            "HTML read error for {src:?}: {e} — check the path exists and is readable"
+                        );
                         std::process::exit(1)
                     }),
                     base.unwrap_or_default(),
@@ -755,21 +289,178 @@ fn main() {
                     std::process::exit(1)
                 })
             };
+            // Not a parse error (the HTML parser is deliberately lenient — malformed markup is
+            // its normal input), but silently extracting 0 content blocks from something that
+            // isn't HTML at all is a worse failure mode than saying so up front.
+            if !html.contains('<') {
+                eprintln!(
+                    "warning: {src:?} doesn't look like HTML (no '<' found) — output below is likely empty or garbage; for PDFs use `webfold pdf`, for .docx/.md/etc use `webfold convert`"
+                );
+            }
             let t0 = Instant::now();
             let blocks = to_blocks(&html, &b);
             let (md, kept, _) = render(&blocks, None, 1);
+            let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            let want_json = arg_present(&args, "--json");
+            if !want_json {
+                // Skipped under --json: the JSON object below already carries these fields, and
+                // a scripted `scrape <url> --json | jq` pipeline should see nothing on stderr.
+                eprintln!(
+                    "[scrape] {} bytes HTML → {} blocks ({} content) → {} bytes md · {:.1}ms",
+                    html.len(),
+                    blocks.len(),
+                    kept,
+                    md.len(),
+                    elapsed_ms
+                );
+            }
+            if want_json {
+                // For `scrape <url> --json | jq`: exactly one JSON object on stdout, nothing else.
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "source": src,
+                        "base": b,
+                        "bytes_html": html.len(),
+                        "blocks_total": blocks.len(),
+                        "blocks_content": kept,
+                        "bytes_markdown": md.len(),
+                        "elapsed_ms": elapsed_ms,
+                        "markdown": md,
+                    })
+                );
+            } else {
+                emit_markdown_or_chunks(src, &md, chunk_size, wants_jsonl(&args), false);
+            }
+        }
+        "news-crawl" => {
+            // The webfold-native news-crawl DAG: feed/sitemap seeds -> discover
+            // article links -> fetch (politeness-delayed) -> WARC records out.
+            let seeds_path = args.get(2).unwrap_or_else(|| {
+                eprintln!(
+                    "usage: webfold news-crawl <seeds-file> [--out news.warc] [--max-pages n] [--delay-ms ms]\n  seeds-file: one feed/sitemap URL per line (RSS 2.0, Atom, sitemap, Google-News sitemap)"
+                );
+                std::process::exit(2)
+            });
+            let out = arg_val(&args, "--out").unwrap_or_else(|| "news.warc".to_string());
+            let max_pages = arg_usize(&args, "--max-pages").unwrap_or(50);
+            let delay_ms = arg_usize(&args, "--delay-ms").unwrap_or(500);
+            let concurrency = arg_usize(&args, "--concurrency").unwrap_or(16);
+            let seeds: Vec<String> = std::fs::read_to_string(seeds_path)
+                .unwrap_or_else(|e| {
+                    eprintln!("seeds read error for {seeds_path:?}: {e}");
+                    std::process::exit(1)
+                })
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .collect();
+            if seeds.is_empty() {
+                eprintln!("no seeds in {seeds_path:?}");
+                std::process::exit(1);
+            }
+            // The pooled NativeFetcher path: connection reuse across the whole
+            // crawl, per-domain rate limiting + robots.txt built in, and the
+            // B/U content split extracted AT ingest (Records), not later.
+            let t0 = Instant::now();
+            let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+            let summary = rt
+                .block_on(webfold::news_crawl::crawl(
+                    std::sync::Arc::new(webfold::fetch::native::NativeFetcher::new()),
+                    &seeds,
+                    std::path::Path::new(&out),
+                    max_pages,
+                    concurrency,
+                    delay_ms as u64,
+                ))
+                .unwrap_or_else(|e| {
+                    eprintln!("news-crawl failed: {e}");
+                    std::process::exit(1)
+                });
+            // JS-gated pages route through webfold's OWN engine —
+            // universalLift(js) → Term → fold → residual on the substrate.
+            // No V8, no wasmtime, no Chromium, no CDP. Runs on the main
+            // thread (the engine refuses to block inside a runtime).
+            let mut engine_rendered = 0usize;
+            if !summary.js_gated.is_empty() && !arg_present(&args, "--no-engine") {
+                use webfold::engine::Engine;
+                let mut eng = Engine::new();
+                let mut jsonl = std::io::BufWriter::new(
+                    std::fs::OpenOptions::new()
+                        .append(true)
+                        .open(format!("{}.jsonl", out))
+                        .unwrap_or_else(|e| {
+                            eprintln!("engine fallback: reopen jsonl failed: {e}");
+                            std::process::exit(1)
+                        }),
+                );
+                for url in &summary.js_gated {
+                    let page = eng.new_page(url);
+                    if let Err(e) = eng.goto(page, url) {
+                        eprintln!("engine: {url}: {e}");
+                        continue;
+                    }
+                    let text = eng.page_text(page).unwrap_or_default();
+                    if text.trim().is_empty() {
+                        continue;
+                    }
+                    let title = eng.query(page, "title").unwrap_or_default();
+                    // WARC evidence record: the engine-rendered DOM text
+                    let resp = webfold::fetch::FetchResponse {
+                        status: 200,
+                        headers: vec![],
+                        body: text.clone().into_bytes(),
+                    };
+                    let opts = webfold::fetch::FetchOptions::default();
+                    let meta = webfold::warc::WarcMeta::from_options(&opts);
+                    let rec = webfold::warc::WarcRecord {
+                        response: &resp,
+                        target_uri: url,
+                        meta: &meta,
+                    };
+                    let _ = webfold::warc::write_response_to_path(std::path::Path::new(&out), &rec);
+                    let record = serde_json::json!({
+                        "id": format!("news-eng-{:016x}", summary.fetched + engine_rendered),
+                        "url": url,
+                        "title": title,
+                        "text": text,
+                        "source": "news-crawl-engine",
+                        "timestamp": chrono::Utc::now().to_rfc3339(),
+                        "metadata": [("warc", out.clone())],
+                    });
+                    if let Err(e) = serde_json::to_writer(&mut jsonl, &record) {
+                        eprintln!("engine fallback: jsonl write failed: {e}");
+                    }
+                    if let Err(e) = std::io::Write::write_all(&mut jsonl, b"\n") {
+                        eprintln!("engine fallback: jsonl write failed: {e}");
+                    }
+                    engine_rendered += 1;
+                }
+                let _ = std::io::Write::flush(&mut jsonl);
+            }
             eprintln!(
-                "[scrape] {} bytes HTML → {} blocks ({} content) → {} bytes md · {:.1}ms",
-                html.len(),
-                blocks.len(),
-                kept,
-                md.len(),
-                t0.elapsed().as_secs_f64() * 1000.0
+                "── news-crawl: {} seed(s) → {} discovered → {} fetched ({} unchanged/304, {} failed, {} engine-rendered) → {} + {}.jsonl (B/U records) → {} warc bytes in {:.2}s ({:.1} pages/s, O(1) extract {:.0}ms) ──",
+                summary.seeds,
+                summary.discovered,
+                summary.fetched,
+                summary.unchanged,
+                summary.failed,
+                engine_rendered,
+                out,
+                out,
+                summary.warc_bytes,
+                t0.elapsed().as_secs_f64(),
+                (summary.fetched + summary.unchanged) as f64 / t0.elapsed().as_secs_f64().max(1e-9),
+                summary.template_extract_ms,
             );
-            emit_markdown_or_chunks(src, &md, chunk_size, wants_jsonl(&args), false);
         }
         "crawl" => {
-            let target = &args[2];
+            let target = args.get(2).unwrap_or_else(|| {
+                eprintln!(
+                    "usage: webfold crawl <dir-of-html-files|url> [--min n] [--max n] [--chunk n]"
+                );
+                std::process::exit(2)
+            });
             let min_pages: u32 = arg_val(&args, "--min")
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(2);
@@ -782,7 +473,7 @@ fn main() {
                 eprintln!("no pages (give a dir of .html files or a URL)");
                 std::process::exit(1);
             }
-            // pass 1: parse each page once → blocks; fold the template (the chrome cone, certified ONCE)
+            // Parse each page and accumulate per-page signature counts.
             let t0 = Instant::now();
             let mut all: Vec<(String, Vec<webfold::Block>)> = Vec::new();
             let mut tmpl = Template::new();
@@ -794,7 +485,7 @@ fn main() {
                 all.push((name.clone(), blocks));
             }
             let parse_ms = t0.elapsed().as_secs_f64() * 1000.0;
-            // pass 2: emit content-only per page — the chrome dropped by the O(1) GET against the template
+            // Visit each block and filter by the accumulated frequency threshold.
             let t1 = Instant::now();
             let mut total_kept = 0usize;
             let mut total_dropped = 0usize;
@@ -822,21 +513,24 @@ fn main() {
                 "  blocks: {total_blocks} total · {total_kept} content kept · {total_dropped} chrome dropped"
             );
             eprintln!(
-                "  CHROME FOLD: {chrome_pct:.1}% of blocks are the shared template — read ONCE (certified over {} pages), not {} times",
-                tmpl.pages, pages.len()
+                "  signature filter: {chrome_pct:.1}% of blocks dropped across {} pages",
+                tmpl.pages
             );
             eprintln!(
-                "  → per-page marginal extraction = the content delta ({:.0} content blocks/page avg), the chrome paid O(1)",
+                "  average retained blocks per page: {:.0}",
                 total_kept as f64 / pages.len() as f64
             );
-            eprintln!("  output: {total_md} bytes clean markdown (WEBFOLD_EMIT=1 to print)");
+            eprintln!("  output: {total_md} bytes Markdown (WEBFOLD_EMIT=1 to print)");
             if let Some(size) = chunk_size {
                 eprintln!("  chunks: {total_chunks} at {size} bytes target");
             }
         }
         "index" => index_cmd(&args),
         "chunk" => {
-            let src = &args[2];
+            let src = args.get(2).unwrap_or_else(|| {
+                eprintln!("usage: webfold chunk <html|md|txt|pdf|url> [--size n] [--jsonl]");
+                std::process::exit(2)
+            });
             let size = arg_usize(&args, "--size")
                 .or_else(|| arg_usize(&args, "--chunk"))
                 .unwrap_or(4096);
@@ -851,9 +545,14 @@ fn main() {
             print_chunks(&label, &md, size, wants_jsonl(&args));
         }
         "pdf" => {
-            let src = &args[2];
+            let src = args.get(2).unwrap_or_else(|| {
+                eprintln!("usage: webfold pdf <file.pdf> [--chunk n]");
+                std::process::exit(2)
+            });
             let md = pdf_to_markdown(src).unwrap_or_else(|e| {
-                eprintln!("pdffold error: {e}");
+                eprintln!(
+                    "pdffold error reading {src:?}: {e} — check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protected)"
+                );
                 std::process::exit(1)
             });
             emit_markdown_or_chunks(
@@ -865,7 +564,10 @@ fn main() {
             );
         }
         "warc" => {
-            let path = &args[2];
+            let path = args.get(2).unwrap_or_else(|| {
+                eprintln!("usage: webfold warc <file.warc|file.warc.gz> [--threads n] [--max n]");
+                std::process::exit(2)
+            });
             let threads = arg_usize(&args, "--threads").unwrap_or(1);
             let limit = arg_usize(&args, "--max").unwrap_or(usize::MAX);
             if path.ends_with(".warc") {
@@ -875,8 +577,12 @@ fn main() {
             }
         }
         "dump" => {
+            let (Some(warc), Some(out)) = (args.get(2), args.get(3)) else {
+                eprintln!("usage: webfold dump <warc-file> <out-file> [--max n]");
+                std::process::exit(2)
+            };
             let n = arg_usize(&args, "--max").unwrap_or(2000);
-            dump_warc(&args[2], &args[3], n);
+            dump_warc(warc, out, n);
         }
         "serp" => {
             let (Some(engine), Some(path)) = (args.get(2), args.get(3)) else {
@@ -1014,7 +720,8 @@ fn main() {
                     let addr = format!("127.0.0.1:{port}");
                     let mut engine = webfold::engine::Engine::new();
                     if arg_present(&args, "--stealth") {
-                        let stealth = webfold::stealth::StealthConfig::new();
+                        let mut stealth = webfold::stealth::StealthConfig::new();
+                        stealth.enable_all();
                         engine = engine.with_stealth(stealth);
                     }
                     eprintln!("webfold headless server starting on ws://{addr} ...");
@@ -1043,13 +750,212 @@ fn main() {
                 std::process::exit(1);
             }
         }
-        "batch" => bench_batch(&args[2]),
+        "batch" => {
+            let dir = args.get(2).unwrap_or_else(|| {
+                eprintln!("usage: webfold batch <dir-of-html-files>");
+                std::process::exit(2)
+            });
+            bench_batch(dir);
+        }
+        "capture" => capture_cmd(&args),
         "social" => social_cmd(&args),
         "sink" => sink_cmd(&args),
+        "doctor" => doctor_cmd(&args),
         other => {
-            eprintln!("unknown command: {other}");
+            eprintln!("unknown command: {other:?} — run `webfold --help` to see every subcommand.");
             std::process::exit(2);
         }
+    }
+}
+
+/// `webfold capture <url> -o <out.warc|.warc.gz> [--backend native] [...]`
+///
+/// Capture one URL into a WARC + matching .cdx. The dark-web pipeline's
+/// Fetch one URL through the root package's native backend and write a WARC record.
+/// The optional Tor adapter lives in `webfold-integrations`; root CLI selection is rejected
+/// until that integration is available to this binary.
+fn capture_cmd(args: &[String]) {
+    let url = args.get(2).cloned().unwrap_or_else(|| {
+        eprintln!("usage: webfold capture <url> -o <out.warc|.warc.gz> [--backend native] [--tlp ...] [--retention-days N] [--no-gzip]");
+        std::process::exit(2);
+    });
+    let out = arg_val(args, "-o").unwrap_or_else(|| {
+        eprintln!("webfold capture: -o <out.warc|.warc.gz> is required");
+        std::process::exit(2);
+    });
+    let no_gzip = args.iter().any(|a| a == "--no-gzip");
+    let backend = arg_val(args, "--backend").unwrap_or_else(|| "native".into());
+    let tlp = arg_val(args, "--tlp");
+    let retention: Option<u32> = arg_usize(args, "--retention-days").map(|n| n as u32);
+    if backend != "native" {
+        let reason = if backend == "tor" {
+            "Tor is available only through the separate, unverified webfold-integrations opt-in"
+        } else {
+            "expected `native`"
+        };
+        eprintln!("webfold capture: unsupported --backend `{backend}`; {reason}");
+        std::process::exit(2);
+    }
+
+    let mut options = webfold::fetch::FetchOptions::default();
+    if let Some(label) = &tlp {
+        options.extra_headers = Some(vec![("X-Webfold-TLP".to_string(), label.clone())]);
+    }
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("webfold capture: tokio runtime init failed: {error}");
+            std::process::exit(1);
+        }
+    };
+    let fetcher = webfold::fetch::native::NativeFetcher::new();
+    use webfold::fetch::FetchBackend;
+    let response = match runtime.block_on(fetcher.fetch(&url, &options)) {
+        Ok(response) => response,
+        Err(error) => {
+            eprintln!("webfold capture: native fetch failed: {error}");
+            std::process::exit(1);
+        }
+    };
+    write_capture(&out, no_gzip, &url, response, tlp, retention);
+}
+
+/// Write the captured `FetchResponse` into the WARC + CDX sidecar.
+fn write_capture(
+    out: &str,
+    no_gzip: bool,
+    url: &str,
+    response: webfold::fetch::FetchResponse,
+    tlp: Option<String>,
+    retention: Option<u32>,
+) {
+    use webfold::warc::{WarcMeta, WarcRecord, WarcWriter};
+    let path = std::path::Path::new(out);
+    let mut writer = match (no_gzip, path.to_string_lossy().ends_with(".gz")) {
+        (false, _) | (_, true) => match WarcWriter::new_gz(path) {
+            Ok(w) => w,
+            Err(e) => {
+                eprintln!("webfold capture: open {out} for write failed: {e}");
+                std::process::exit(1);
+            }
+        },
+        (true, false) => match WarcWriter::new(path) {
+            Ok(w) => w,
+            Err(e) => {
+                eprintln!("webfold capture: open {out} for write failed: {e}");
+                std::process::exit(1);
+            }
+        },
+    };
+    let mut meta = WarcMeta::new();
+    meta.fetch_backend = "NativeFetcher";
+    meta.tlp = tlp;
+    meta.retention_days = retention;
+    let rec = WarcRecord {
+        response: &response,
+        target_uri: url,
+        meta: &meta,
+    };
+    if let Err(e) = writer.write_response(&rec) {
+        eprintln!("webfold capture: write_response failed: {e}");
+        std::process::exit(1);
+    }
+    let summary = match writer.finish_with_trailer() {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("webfold capture: finish failed: {e}");
+            std::process::exit(1);
+        }
+    };
+    println!(
+        "{{\"records_written\":{},\"warc_path\":\"{}\",\"cdx_path\":\"{}\"}}",
+        summary.records_written,
+        summary.warc_path.display(),
+        summary.cdx_path.display(),
+    );
+}
+
+/// `webfold doctor` — build profile, pinned dependency revisions, the git commit this binary was
+/// built from, and the hashtrinity/apeiron SourceId invariant check. Everything printed here was
+/// computed by build.rs at compile time and is read out of `env!()` constants: zero filesystem
+/// reads, zero subprocess spawns, zero network calls at runtime — cheap by construction, not by
+/// convention.
+fn doctor_cmd(args: &[String]) {
+    let profile = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
+    if arg_present(args, "--json") {
+        println!(
+            "{}",
+            serde_json::json!({
+                "webfold_version": env!("CARGO_PKG_VERSION"),
+                "build_profile": profile,
+                "git_head": env!("WEBFOLD_GIT_SHA"),
+                "pinned_deps": {
+                    "hashtrinity": env!("WEBFOLD_PIN_HASHTRINITY"),
+                    "superdocuments": env!("WEBFOLD_PIN_SUPERDOCUMENTS"),
+                    "transport": env!("WEBFOLD_PIN_TRANSPORT"),
+                    "calamine_apeiron": env!("WEBFOLD_PIN_CALAMINE"),
+                },
+                "source_id_check": env!("WEBFOLD_SOURCEID_CHECK"),
+            })
+        );
+        return;
+    }
+    println!("webfold v{} ({profile})", env!("CARGO_PKG_VERSION"));
+    println!("  git HEAD:                {}", env!("WEBFOLD_GIT_SHA"));
+    println!(
+        "  hashtrinity:             {}",
+        env!("WEBFOLD_PIN_HASHTRINITY")
+    );
+    println!(
+        "  superdocuments:          {}",
+        env!("WEBFOLD_PIN_SUPERDOCUMENTS")
+    );
+    println!(
+        "  transport:               {}",
+        env!("WEBFOLD_PIN_TRANSPORT")
+    );
+    println!(
+        "  calamine (apeiron fork): {}",
+        env!("WEBFOLD_PIN_CALAMINE")
+    );
+    println!(
+        "  SourceId check:          {}",
+        env!("WEBFOLD_SOURCEID_CHECK")
+    );
+}
+
+/// A seed is either a live `http(s)://` URL (fetched over the network via `NativeFetcher`) or a
+/// local path — a fixture file or directory — resolved to a `file://<absolute-path>` URL and
+/// served by `FileFetchBackend`, entirely offline. This is `index crawl|search|map`'s equivalent
+/// of the top-level `crawl` command's existing "a directory of `.html` files, or a live URL"
+/// convention (`gather()`), extended to the indexed/seeded commands.
+fn resolve_seed(seed: &str) -> Result<String, String> {
+    if seed.starts_with("http://") || seed.starts_with("https://") || seed.starts_with("file://") {
+        return Ok(seed.to_string());
+    }
+    let abs = std::fs::canonicalize(seed).map_err(|e| {
+        format!(
+            "could not resolve seed {seed:?} as a local path: {e} — pass an http(s):// URL, \
+             or a path to a local fixture file/directory"
+        )
+    })?;
+    Ok(format!("file://{}", abs.display()))
+}
+
+/// Picks the `FetchBackend` for a resolved seed: `NativeFetcher` for `http(s)://`, the offline
+/// `FileFetchBackend` for `file://` — see `resolve_seed`.
+fn index_backend(seed: &str) -> Arc<dyn webfold::fetch::FetchBackend> {
+    if seed.starts_with("http://") || seed.starts_with("https://") {
+        Arc::new(webfold::fetch::native::NativeFetcher::new())
+    } else {
+        Arc::new(webfold::fetch::FileFetchBackend)
     }
 }
 
@@ -1061,14 +967,18 @@ fn index_cmd(args: &[String]) {
                 eprintln!("webfold index crawl <seed-url> [--max n] [--depth n] [--out file]");
                 std::process::exit(2);
             };
+            let seed = resolve_seed(seed).unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
             let max = arg_usize(args, "--max").unwrap_or(50);
             let depth = arg_usize(args, "--depth").unwrap_or(2);
             let out_path = arg_val(args, "--out");
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let result = rt.block_on(async {
-                let fetcher = webfold::fetch::native::NativeFetcher::new();
-                let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
-                let fetched = index.crawl(seed, max, depth).await?;
+                let backend = index_backend(&seed);
+                let mut index = webfold::crawl_index::CrawlIndex::new(backend);
+                let fetched = index.crawl(&seed, max, depth).await?;
                 let mut lines = String::new();
                 for (url, page) in index.iter_pages() {
                     lines.push_str(&format!(
@@ -1090,7 +1000,7 @@ fn index_cmd(args: &[String]) {
                         }
                         println!(
                             "{{\"seed\":\"{}\",\"pages\":{},\"artifact\":\"{}\"}}",
-                            json_escape(seed),
+                            json_escape(&seed),
                             fetched.len(),
                             json_escape(&path)
                         );
@@ -1111,14 +1021,18 @@ fn index_cmd(args: &[String]) {
                 );
                 std::process::exit(2);
             };
+            let seed = resolve_seed(seed).unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
             let max = arg_usize(args, "--max").unwrap_or(50);
             let depth = arg_usize(args, "--depth").unwrap_or(2);
             let top = arg_usize(args, "--top").unwrap_or(10);
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let result = rt.block_on(async {
-                let fetcher = webfold::fetch::native::NativeFetcher::new();
-                let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
-                let fetched = index.crawl(seed, max, depth).await?;
+                let backend = index_backend(&seed);
+                let mut index = webfold::crawl_index::CrawlIndex::new(backend);
+                let fetched = index.crawl(&seed, max, depth).await?;
                 let results = index.search(query, top);
                 Ok::<_, String>((fetched, results))
             });
@@ -1126,7 +1040,7 @@ fn index_cmd(args: &[String]) {
                 Ok((fetched, results)) => {
                     println!(
                         "{{\"seed\":\"{}\",\"query\":\"{}\",\"pages\":{},\"results\":[",
-                        json_escape(seed),
+                        json_escape(&seed),
                         json_escape(query),
                         fetched.len()
                     );
@@ -1161,6 +1075,10 @@ fn index_cmd(args: &[String]) {
             // layered strategy is that the returned set is usually far larger
             // than the fetch budget, via sitemap entries plus the crawl's
             // harvested frontier.
+            let seed = resolve_seed(seed).unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
             let opts = webfold::crawl_index::MapOptions {
                 max_crawl_pages: arg_usize(args, "--max").unwrap_or(150),
                 crawl_fallback: !args.iter().any(|a| a == "--no-crawl-fallback"),
@@ -1168,11 +1086,11 @@ fn index_cmd(args: &[String]) {
             };
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let entries = rt.block_on(async {
-                let fetcher = webfold::fetch::native::NativeFetcher::new();
-                let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
-                index.map(seed, &opts).await
+                let backend = index_backend(&seed);
+                let mut index = webfold::crawl_index::CrawlIndex::new(backend);
+                index.map(&seed, &opts).await
             });
-            println!("{{\"seed\":\"{}\",\"urls\":[", json_escape(seed));
+            println!("{{\"seed\":\"{}\",\"urls\":[", json_escape(&seed));
             for (i, e) in entries.iter().enumerate() {
                 if i > 0 {
                     println!(",");

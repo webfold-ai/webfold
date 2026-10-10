@@ -3,6 +3,21 @@
 //! The MCP surface is a control plane over Webfold. It calls native library seams where they are
 //! exposed, and shells only for long-lived services or CLI-only batch/WARC surfaces.
 
+#![warn(clippy::pedantic)]
+#![allow(
+    clippy::must_use_candidate,
+    clippy::doc_markdown,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap,
+    clippy::too_many_lines,
+    clippy::similar_names,
+    clippy::module_name_repetitions
+)]
+
 use serde_json::{json, Value};
 use std::hash::{Hash, Hasher};
 use std::io::{self, BufRead, Write};
@@ -65,30 +80,33 @@ fn main() {
             Ok(v) => v,
             Err(_) => continue,
         };
-        handle(msg);
+        handle(&msg);
     }
 }
 
-fn handle(msg: Value) {
-    let id = msg.get("id").cloned().unwrap_or(Value::Null);
+fn handle(msg: &Value) {
+    let id = msg.get("id").unwrap_or(&Value::Null);
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
     match method {
         "initialize" => respond(
             id,
-            json!({
+            &json!({
                 "protocolVersion": "2025-03-26",
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "webfold-mcp", "version": VERSION }
             }),
         ),
         "notifications/initialized" => {}
-        "tools/list" => respond(id, json!({ "tools": tools() })),
+        "tools/list" => respond(id, &json!({ "tools": tools() })),
         "tools/call" => {
             let params = msg.get("params").unwrap_or(&Value::Null);
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").unwrap_or(&Value::Null);
             match call_tool(name, args) {
-                Ok(text) => respond(id, json!({ "content": [{ "type": "text", "text": text }] })),
+                Ok(text) => respond(
+                    id,
+                    &json!({ "content": [{ "type": "text", "text": text }] }),
+                ),
                 Err(e) => error(id, -32000, &e),
             }
         }
@@ -98,178 +116,338 @@ fn handle(msg: Value) {
 
 fn tools() -> Value {
     json!([
-        tool("webfold_fetch", "Fetch a URL with Webfold and return markdown, raw HTML, or links.", json!({
-            "url": string_schema(),
-            "dump": { "type": "string", "enum": ["markdown", "text", "html", "original", "links"], "default": "markdown" },
-            "timeout_seconds": int_schema(1, 300, 30),
-            "json": { "type": "boolean", "default": false }
-        }), &["url"]),
-        tool("webfold_fetch_json", "Fetch through Webfold's native backend and return structured metadata plus markdown/links.", json!({
-            "url": string_schema(),
-            "timeout_seconds": int_schema(1, 300, 30),
-            "user_agent": string_schema(),
-            "proxy": string_schema(),
-            "follow_redirects": { "type": "boolean", "default": true },
-            "max_redirects": int_schema(0, 50, 10),
-            "include_html": { "type": "boolean", "default": false },
-            "fallback_flaresolverr": { "type": "boolean", "default": true },
-            "flaresolverr_timeout_ms": int_schema(1000, 60000, 20000)
-        }), &["url"]),
-        tool("webfold_harness_fetch", "Policy fetch for harnesses: cache, retry, robots check, rate limit, fallback, confidence.", json!({
-            "url": string_schema(),
-            "timeout_seconds": int_schema(1, 300, 30),
-            "retries": int_schema(0, 10, 2),
-            "cache": { "type": "boolean", "default": true },
-            "cache_ttl_seconds": int_schema(0, 2592000, 86400),
-            "respect_robots": { "type": "boolean", "default": true },
-            "rate_limit_ms": int_schema(0, 60000, 250),
-            "fallback_headless": { "type": "boolean", "default": true },
-            "proxy": string_schema()
-        }), &["url"]),
-        tool("webfold_scrape", "Scrape a URL or local HTML file with Webfold and return clean markdown or chunks.", json!({
-            "url": string_schema(),
-            "chunk_chars": int_schema(256, 1000000, 4096),
-            "jsonl": { "type": "boolean", "default": false }
-        }), &["url"]),
-        tool("webfold_search", "Search through Webfold's subsumed search adapters. Defaults to the universal web adapter.", json!({
-            "query": string_schema(),
-            "platform": { "type": "string", "default": "web" },
-            "timeout_seconds": int_schema(1, 300, 60)
-        }), &["query"]),
-        tool("webfold_search_json", "Search through Webfold's subsumed adapters and return normalized result rows.", json!({
-            "query": string_schema(),
-            "platform": { "type": "string", "default": "web" },
-            "timeout_seconds": int_schema(1, 300, 60)
-        }), &["query"]),
-        tool("webfold_serp_normalize", "Normalize saved SERP HTML into the engine-neutral rank/url/title/snippet/ad contract.", json!({
-            "engine": { "type": "string", "enum": ["baidu", "bing", "duckduckgo", "ecosia", "google", "yandex"] },
-            "html": { "type": "string" },
-            "path": string_schema(),
-            "base_url": { "type": "string", "default": "https://serp.invalid/" }
-        }), &["engine"]),
-        tool("webfold_workflow", "Run navigation, click, bounded wait, evaluation and structured extraction. Accepts the supported where/what rule subset; unsupported actions return an error.", json!({
-            "start_url": string_schema(),
-            "url": string_schema(),
-            "params": { "type": "object" },
-            "steps": { "type": "array" },
-            "workflow": { "type": "array" }
-        }), &[]),
-        tool("webfold_index_search", "Crawl from a seed URL, build the local Webfold index, and search it.", json!({
-            "seed_url": string_schema(),
-            "query": string_schema(),
-            "max_pages": int_schema(1, 10000, 50),
-            "depth": int_schema(0, 20, 2),
-            "top": int_schema(1, 1000, 10),
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["seed_url", "query"]),
-        tool("webfold_index_crawl", "Crawl from a seed URL and serialize the extracted local Webfold index as JSONL.", json!({
-            "seed_url": string_schema(),
-            "max_pages": int_schema(1, 10000, 50),
-            "depth": int_schema(0, 20, 2),
-            "out": string_schema(),
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["seed_url"]),
-        tool("webfold_index_map", "Discover same-origin URLs from a seed URL: sitemap first (with lastmod/changefreq/priority metadata when present), then a bounded crawl fallback when the sitemap is thin or absent, which also harvests the unfetched frontier — the returned URL count is typically far larger than max_pages.", json!({
-            "seed_url": string_schema(),
-            "max_pages": int_schema(1, 10000, 150),
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["seed_url"]),
-        tool("webfold_index_file_search", "Search a serialized Webfold index JSONL artifact without recrawling.", json!({
-            "path": string_schema(),
-            "query": string_schema(),
-            "top": int_schema(1, 1000, 10)
-        }), &["path", "query"]),
-        tool("webfold_index_update", "Crawl and merge extracted pages into a deduped persistent Webfold index JSONL artifact.", json!({
-            "path": string_schema(),
-            "seed_url": string_schema(),
-            "max_pages": int_schema(1, 10000, 50),
-            "depth": int_schema(0, 20, 2),
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["path", "seed_url"]),
-        tool("webfold_index_stats", "Inspect a persistent Webfold index JSONL artifact.", json!({
-            "path": string_schema()
-        }), &["path"]),
-        tool("webfold_index_prune", "Compact a persistent Webfold index JSONL artifact by URL and optional age.", json!({
-            "path": string_schema(),
-            "max_age_seconds": int_schema(0, 315360000, 0)
-        }), &["path"]),
-        tool("webfold_crawl", "Crawl a URL or HTML directory, fold shared chrome once, and optionally emit page markdown.", json!({
-            "target": string_schema(),
-            "max_pages": int_schema(1, 1000000, 50),
-            "min_pages": int_schema(1, 1000000, 2),
-            "chunk_chars": int_schema(256, 1000000, 4096),
-            "jsonl": { "type": "boolean", "default": false },
-            "emit": { "type": "boolean", "default": true },
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["target"]),
-        tool("webfold_links", "Fetch a URL with Webfold and return extracted links.", json!({
-            "url": string_schema(),
-            "timeout_seconds": int_schema(1, 300, 30)
-        }), &["url"]),
-        tool("webfold_chunk", "Convert HTML, markdown, text, PDF, or URL input to markdown chunks.", json!({
-            "source": string_schema(),
-            "size": int_schema(256, 1000000, 4096),
-            "jsonl": { "type": "boolean", "default": true },
-            "timeout_seconds": int_schema(1, 600, 120)
-        }), &["source"]),
-        tool("webfold_pdf", "Convert a PDF to clean markdown or chunks through Webfold/pdffold.", json!({
-            "path": string_schema(),
-            "chunk_chars": int_schema(256, 1000000, 4096),
-            "timeout_seconds": int_schema(1, 600, 120)
-        }), &["path"]),
-        tool("webfold_warc", "Run Webfold WARC extraction benchmark/summary on a WARC or WARC.GZ stream.", json!({
-            "path": string_schema(),
-            "limit": int_schema(1, 100000000, 1000000),
-            "threads": int_schema(1, 256, 1),
-            "timeout_seconds": int_schema(1, 86400, 3600)
-        }), &["path"]),
-        tool("webfold_warc_dump", "Dump response HTML pages from a WARC.GZ into a directory for identical-corpus comparisons.", json!({
-            "path": string_schema(),
-            "outdir": string_schema(),
-            "max_pages": int_schema(1, 1000000, 2000),
-            "timeout_seconds": int_schema(1, 86400, 3600)
-        }), &["path", "outdir"]),
-        tool("webfold_batch", "Run Webfold batch extraction over an HTML directory.", json!({
-            "dir": string_schema(),
-            "timeout_seconds": int_schema(1, 86400, 3600)
-        }), &["dir"]),
-        tool("webfold_headless", "Navigate with Webfold headless mode using stealth and optional proxy.", json!({
-            "url": string_schema(),
-            "stealth": { "type": "boolean", "default": true },
-            "proxy": string_schema(),
-            "timeout_seconds": int_schema(1, 600, 120)
-        }), &["url"]),
-        tool("webfold_social_platforms", "List Webfold's subsumed social/search platform registry.", json!({}), &[]),
-        tool("webfold_social_read", "Read posts/content from a URL through Webfold's routed social scraper.", json!({
-            "url": string_schema(),
-            "timeout_seconds": int_schema(1, 300, 60)
-        }), &["url"]),
-        tool("webfold_social_search", "Search a named Webfold social/search platform.", json!({
-            "platform": string_schema(),
-            "query": string_schema(),
-            "timeout_seconds": int_schema(1, 300, 60)
-        }), &["platform", "query"]),
-        tool("webfold_social_crawl", "Crawl a routed social graph from a start URL.", json!({
-            "url": string_schema(),
-            "max": int_schema(1, 10000, 10),
-            "timeout_seconds": int_schema(1, 1800, 300)
-        }), &["url"]),
-        tool("webfold_cdp_start", "Start Webfold's CDP server and return its WebSocket endpoint.", json!({
-            "port": int_schema(1, 65535, 9222),
-            "stealth": { "type": "boolean", "default": true }
-        }), &[]),
-        tool("webfold_proxy_start", "Start Webfold's intercepting HTTP/HTTPS proxy.", json!({
-            "port": int_schema(1, 65535, 8080)
-        }), &[]),
-        tool("webfold_flaresolverr_start", "Start Webfold's FlareSolverr-compatible service for Cloudflare-shaped flows.", json!({
-            "host": { "type": "string", "default": "127.0.0.1" },
-            "port": int_schema(1, 65535, 8191),
-            "prometheus": { "type": "boolean", "default": false }
-        }), &[]),
-        tool("webfold_service_status", "List MCP-managed Webfold CDP/proxy/FlareSolverr services and process status.", json!({}), &[]),
-        tool("webfold_service_stop", "Stop a service started by this Webfold MCP process.", json!({
-            "id": string_schema()
-        }), &["id"])
+        tool(
+            "webfold_fetch",
+            "Fetch a URL with Webfold and return markdown, raw HTML, or links.",
+            json!({
+                "url": string_schema(),
+                "dump": { "type": "string", "enum": ["markdown", "text", "html", "original", "links"], "default": "markdown" },
+                "timeout_seconds": int_schema(1, 300, 30),
+                "json": { "type": "boolean", "default": false }
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_fetch_json",
+            "Fetch through Webfold's native backend and return structured metadata plus markdown/links.",
+            json!({
+                "url": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 30),
+                "user_agent": string_schema(),
+                "proxy": string_schema(),
+                "follow_redirects": { "type": "boolean", "default": true },
+                "max_redirects": int_schema(0, 50, 10),
+                "include_html": { "type": "boolean", "default": false },
+                "fallback_flaresolverr": { "type": "boolean", "default": true },
+                "flaresolverr_timeout_ms": int_schema(1000, 60000, 20000)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_harness_fetch",
+            "Policy fetch for harnesses: cache, retry, robots check, rate limit, fallback, confidence.",
+            json!({
+                "url": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 30),
+                "retries": int_schema(0, 10, 2),
+                "cache": { "type": "boolean", "default": true },
+                "cache_ttl_seconds": int_schema(0, 2_592_000, 86400),
+                "respect_robots": { "type": "boolean", "default": true },
+                "rate_limit_ms": int_schema(0, 60000, 250),
+                "fallback_headless": { "type": "boolean", "default": true },
+                "proxy": string_schema()
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_scrape",
+            "Scrape a URL or local HTML file with Webfold and return clean markdown or chunks.",
+            json!({
+                "url": string_schema(),
+                "chunk_chars": int_schema(256, 1_000_000, 4096),
+                "jsonl": { "type": "boolean", "default": false }
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_search",
+            "Search through Webfold's subsumed search adapters. Defaults to the universal web adapter.",
+            json!({
+                "query": string_schema(),
+                "platform": { "type": "string", "default": "web" },
+                "timeout_seconds": int_schema(1, 300, 60)
+            }),
+            &["query"]
+        ),
+        tool(
+            "webfold_search_json",
+            "Search through Webfold's subsumed adapters and return normalized result rows.",
+            json!({
+                "query": string_schema(),
+                "platform": { "type": "string", "default": "web" },
+                "timeout_seconds": int_schema(1, 300, 60)
+            }),
+            &["query"]
+        ),
+        tool(
+            "webfold_serp_normalize",
+            "Normalize saved SERP HTML into the engine-neutral rank/url/title/snippet/ad contract.",
+            json!({
+                "engine": { "type": "string", "enum": ["baidu", "bing", "duckduckgo", "ecosia", "google", "yandex"] },
+                "html": { "type": "string" },
+                "path": string_schema(),
+                "base_url": { "type": "string", "default": "https://serp.invalid/" }
+            }),
+            &["engine"]
+        ),
+        tool(
+            "webfold_workflow",
+            "Run navigation, click, bounded wait, evaluation and structured extraction. Accepts the supported where/what rule subset; unsupported actions return an error.",
+            json!({
+                "start_url": string_schema(),
+                "url": string_schema(),
+                "params": { "type": "object" },
+                "steps": { "type": "array" },
+                "workflow": { "type": "array" }
+            }),
+            &[]
+        ),
+        tool(
+            "webfold_index_search",
+            "Crawl from a seed URL, build the local Webfold index, and search it.",
+            json!({
+                "seed_url": string_schema(),
+                "query": string_schema(),
+                "max_pages": int_schema(1, 10000, 50),
+                "depth": int_schema(0, 20, 2),
+                "top": int_schema(1, 1000, 10),
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["seed_url", "query"]
+        ),
+        tool(
+            "webfold_index_crawl",
+            "Crawl from a seed URL and serialize the extracted local Webfold index as JSONL.",
+            json!({
+                "seed_url": string_schema(),
+                "max_pages": int_schema(1, 10000, 50),
+                "depth": int_schema(0, 20, 2),
+                "out": string_schema(),
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["seed_url"]
+        ),
+        tool(
+            "webfold_index_map",
+            "Discover same-origin URLs from a seed URL: sitemap first (with lastmod/changefreq/priority metadata when present), then a bounded crawl fallback when the sitemap is thin or absent, which also harvests the unfetched frontier — the returned URL count is typically far larger than max_pages.",
+            json!({
+                "seed_url": string_schema(),
+                "max_pages": int_schema(1, 10000, 150),
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["seed_url"]
+        ),
+        tool(
+            "webfold_index_file_search",
+            "Search a serialized Webfold index JSONL artifact without recrawling.",
+            json!({
+                "path": string_schema(),
+                "query": string_schema(),
+                "top": int_schema(1, 1000, 10)
+            }),
+            &["path", "query"]
+        ),
+        tool(
+            "webfold_index_update",
+            "Crawl and merge extracted pages into a deduped persistent Webfold index JSONL artifact.",
+            json!({
+                "path": string_schema(),
+                "seed_url": string_schema(),
+                "max_pages": int_schema(1, 10000, 50),
+                "depth": int_schema(0, 20, 2),
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["path", "seed_url"]
+        ),
+        tool(
+            "webfold_index_stats",
+            "Inspect a persistent Webfold index JSONL artifact.",
+            json!({
+                "path": string_schema()
+            }),
+            &["path"]
+        ),
+        tool(
+            "webfold_index_prune",
+            "Compact a persistent Webfold index JSONL artifact by URL and optional age.",
+            json!({
+                "path": string_schema(),
+                "max_age_seconds": int_schema(0, 315_360_000, 0)
+            }),
+            &["path"]
+        ),
+        tool(
+            "webfold_crawl",
+            "Crawl a URL or HTML directory, fold shared chrome once, and optionally emit page markdown.",
+            json!({
+                "target": string_schema(),
+                "max_pages": int_schema(1, 1_000_000, 50),
+                "min_pages": int_schema(1, 1_000_000, 2),
+                "chunk_chars": int_schema(256, 1_000_000, 4096),
+                "jsonl": { "type": "boolean", "default": false },
+                "emit": { "type": "boolean", "default": true },
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["target"]
+        ),
+        tool(
+            "webfold_links",
+            "Fetch a URL with Webfold and return extracted links.",
+            json!({
+                "url": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 30)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_chunk",
+            "Convert HTML, markdown, text, PDF, or URL input to markdown chunks.",
+            json!({
+                "source": string_schema(),
+                "size": int_schema(256, 1_000_000, 4096),
+                "jsonl": { "type": "boolean", "default": true },
+                "timeout_seconds": int_schema(1, 600, 120)
+            }),
+            &["source"]
+        ),
+        tool(
+            "webfold_pdf",
+            "Convert a PDF to clean markdown or chunks through Webfold/pdffold.",
+            json!({
+                "path": string_schema(),
+                "chunk_chars": int_schema(256, 1_000_000, 4096),
+                "timeout_seconds": int_schema(1, 600, 120)
+            }),
+            &["path"]
+        ),
+        tool(
+            "webfold_warc",
+            "Run Webfold WARC extraction benchmark/summary on a WARC or WARC.GZ stream.",
+            json!({
+                "path": string_schema(),
+                "limit": int_schema(1, 100_000_000, 1_000_000),
+                "threads": int_schema(1, 256, 1),
+                "timeout_seconds": int_schema(1, 86400, 3600)
+            }),
+            &["path"]
+        ),
+        tool(
+            "webfold_warc_dump",
+            "Dump response HTML pages from a WARC.GZ into a directory for identical-corpus comparisons.",
+            json!({
+                "path": string_schema(),
+                "outdir": string_schema(),
+                "max_pages": int_schema(1, 1_000_000, 2000),
+                "timeout_seconds": int_schema(1, 86400, 3600)
+            }),
+            &["path", "outdir"]
+        ),
+        tool(
+            "webfold_batch",
+            "Run Webfold batch extraction over an HTML directory.",
+            json!({
+                "dir": string_schema(),
+                "timeout_seconds": int_schema(1, 86400, 3600)
+            }),
+            &["dir"]
+        ),
+        tool(
+            "webfold_headless",
+            "Navigate with Webfold headless mode using stealth and optional proxy.",
+            json!({
+                "url": string_schema(),
+                "stealth": { "type": "boolean", "default": true },
+                "proxy": string_schema(),
+                "timeout_seconds": int_schema(1, 600, 120)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_social_platforms",
+            "List Webfold's subsumed social/search platform registry.",
+            json!({}),
+            &[]
+        ),
+        tool(
+            "webfold_social_read",
+            "Read posts/content from a URL through Webfold's routed social scraper.",
+            json!({
+                "url": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 60)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_social_search",
+            "Search a named Webfold social/search platform.",
+            json!({
+                "platform": string_schema(),
+                "query": string_schema(),
+                "timeout_seconds": int_schema(1, 300, 60)
+            }),
+            &["platform", "query"]
+        ),
+        tool(
+            "webfold_social_crawl",
+            "Crawl a routed social graph from a start URL.",
+            json!({
+                "url": string_schema(),
+                "max": int_schema(1, 10000, 10),
+                "timeout_seconds": int_schema(1, 1800, 300)
+            }),
+            &["url"]
+        ),
+        tool(
+            "webfold_cdp_start",
+            "Start Webfold's CDP server and return its WebSocket endpoint.",
+            json!({
+                "port": int_schema(1, 65535, 9222),
+                "stealth": { "type": "boolean", "default": true }
+            }),
+            &[]
+        ),
+        tool(
+            "webfold_proxy_start",
+            "Start Webfold's intercepting HTTP/HTTPS proxy.",
+            json!({
+                "port": int_schema(1, 65535, 8080)
+            }),
+            &[]
+        ),
+        tool(
+            "webfold_flaresolverr_start",
+            "Start Webfold's FlareSolverr-compatible service for Cloudflare-shaped flows.",
+            json!({
+                "host": { "type": "string", "default": "127.0.0.1" },
+                "port": int_schema(1, 65535, 8191),
+                "prometheus": { "type": "boolean", "default": false }
+            }),
+            &[]
+        ),
+        tool(
+            "webfold_service_status",
+            "List MCP-managed Webfold CDP/proxy/FlareSolverr services and process status.",
+            json!({}),
+            &[]
+        ),
+        tool(
+            "webfold_service_stop",
+            "Stop a service started by this Webfold MCP process.",
+            json!({
+                "id": string_schema()
+            }),
+            &["id"]
+        )
     ])
 }
 
@@ -352,7 +530,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             if opt_bool(args, "jsonl").unwrap_or(false) {
                 argv.push("--jsonl".into());
             }
-            let out = run_owned_with_emit(argv, timeout, opt_bool(args, "emit").unwrap_or(true))?;
+            let out = run_owned_with_emit(&argv, timeout, opt_bool(args, "emit").unwrap_or(true))?;
             Ok(pack_json("webfold_crawl", &out))
         }
         "webfold_links" => {
@@ -391,7 +569,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                 argv.push("--chunk".into());
                 argv.push(n.to_string());
             }
-            Ok(run_owned(argv, timeout)?.stdout)
+            Ok(run_owned(&argv, timeout)?.stdout)
         }
         "webfold_warc" => {
             let path = required(args, "path")?;
@@ -533,6 +711,10 @@ fn fetch_json(args: &Value) -> Result<String, String> {
         timeout_ms: timeout.saturating_mul(1000),
         rate_limit_ms: 0,
         extra_headers: None,
+        // No credential headers are set on this route, so the origin that owns them is
+        // the requested URL's own; `caller_credential_origin` reads it from the fetch
+        // URL when this is `None`.
+        effective_url: None,
     };
     let started = std::time::Instant::now();
     let resp = run_fetch(async {
@@ -567,14 +749,14 @@ fn fetch_json(args: &Value) -> Result<String, String> {
     if opt_bool(args, "include_html").unwrap_or(false) {
         out["html"] = json!(html);
     }
-    Ok(pack_value("webfold_fetch_json", out))
+    Ok(pack_value("webfold_fetch_json", &out))
 }
 
 // 5xx, 408 (Request Timeout), 429 (Too Many Requests) — transient and worth retrying.
 // 4xx other than those (e.g. 403, 404, 401) are not transient — headless fallback may help
 // with 403 bot-blocks but a retry on the same path won't.
 fn is_transient_status(status: u16) -> bool {
-    status == 408 || status == 429 || (status >= 500 && status < 600)
+    status == 408 || status == 429 || (500..600).contains(&status)
 }
 
 // Classify a fetch error string as transient (network/race) vs fatal (auth, gone).
@@ -786,12 +968,9 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
         match fetch_json(&thin_args) {
             Ok(text) => {
                 // Parse to inspect confidence and decide whether to retry / accept.
-                let parsed: Value = match serde_json::from_str(&text) {
-                    Ok(v) => v,
-                    Err(_) => {
-                        last_text = Some(text);
-                        break;
-                    }
+                let Ok(parsed) = serde_json::from_str::<Value>(&text) else {
+                    last_text = Some(text);
+                    break;
                 };
                 let conf = parsed
                     .get("confidence")
@@ -813,9 +992,7 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                             parsed.get("error").and_then(Value::as_str).unwrap_or(""),
                         ));
                 if still_budget && transient {
-                    std::thread::sleep(std::time::Duration::from_millis(
-                        150 * (attempt + 1) as u64,
-                    ));
+                    std::thread::sleep(std::time::Duration::from_millis(150 * (attempt + 1)));
                     last_text = Some(text);
                     continue;
                 }
@@ -827,9 +1004,7 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                 last_err = Some(e.clone());
                 let transient = is_transient_error(&e);
                 if attempt < retries && transient {
-                    std::thread::sleep(std::time::Duration::from_millis(
-                        150 * (attempt + 1) as u64,
-                    ));
+                    std::thread::sleep(std::time::Duration::from_millis(150 * (attempt + 1)));
                     continue;
                 }
                 break;
@@ -1028,7 +1203,7 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
         parsed["policy"]["flaresolverr"] = json!(flare_outcome);
     }
 
-    text = pack_value("webfold_fetch_json", parsed);
+    text = pack_value("webfold_fetch_json", &parsed);
     Ok(text)
 }
 
@@ -1189,7 +1364,7 @@ fn workflow_run(args: &Value) -> Result<String, String> {
         .get("workflow")
         .filter(|value| value.is_object())
         .unwrap_or(args);
-    let result = webfold::workflow::run(&spec)?;
+    let result = webfold::workflow::run(spec)?;
     serde_json::to_string(&result).map_err(|e| format!("serialize workflow result: {e}"))
 }
 
@@ -1422,13 +1597,15 @@ fn markdown_chunks_jsonl(source: &str, markdown: &str, chunk_chars: usize) -> St
 }
 
 fn markdown_chunks_text(source: &str, markdown: &str, chunk_chars: usize) -> String {
+    use std::fmt::Write as _;
     let mut out = String::new();
     for (i, chunk) in webfold::chunk_markdown(markdown, chunk_chars).iter() {
         let text = chunk.as_str(markdown);
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             "\n===== {source} :: chunk {i} [{}..{}] =====\n{text}",
             chunk.start, chunk.end
-        ));
+        );
     }
     out
 }
@@ -1495,12 +1672,15 @@ fn index_crawl(args: &Value) -> Result<String, String> {
     let seed = required(args, "seed_url")?;
     let max = opt_u64(args, "max_pages").unwrap_or(50) as usize;
     let depth = opt_u64(args, "depth").unwrap_or(2) as usize;
-    let out_path = opt_str(args, "out").map(str::to_string).unwrap_or_else(|| {
-        let dir = work_dir("index");
-        let dir = dir.as_str();
-        let _ = std::fs::create_dir_all(dir);
-        format!("{dir}/index-{}.jsonl", now_ms())
-    });
+    let out_path = opt_str(args, "out").map_or_else(
+        || {
+            let dir = work_dir("index");
+            let dir = dir.as_str();
+            let _ = std::fs::create_dir_all(dir);
+            format!("{dir}/index-{}.jsonl", now_ms())
+        },
+        str::to_string,
+    );
     let (fetched, records) = crawl_index_records(seed, max, depth)?;
     write_index_records(&out_path, records)?;
     Ok(json!({
@@ -1555,7 +1735,7 @@ fn index_file_search(args: &Value) -> Result<String, String> {
         } else {
             terms
                 .iter()
-                .map(|t| *term_freq.get(t).unwrap_or(&0) as u64)
+                .map(|t| u64::from(*term_freq.get(t).unwrap_or(&0)))
                 .sum::<u64>()
         };
         if matches == 0 {
@@ -1623,7 +1803,7 @@ fn index_stats(args: &Value) -> Result<String, String> {
             bytes += markdown.len();
         }
         if let Some(ts) = record.get("crawled_at_ms").and_then(Value::as_u64) {
-            let ts = ts as u128;
+            let ts = u128::from(ts);
             oldest = oldest.min(ts);
             newest = newest.max(ts);
         }
@@ -1649,7 +1829,7 @@ fn index_prune(args: &Value) -> Result<String, String> {
     let cutoff = if max_age == 0 {
         0
     } else {
-        now_ms().saturating_sub((max_age as u128).saturating_mul(1000)) as u64
+        now_ms().saturating_sub(u128::from(max_age).saturating_mul(1000)) as u64
     };
     let mut by_url = hashtrinity::Table::<String, Value>::new();
     for record in before.iter().cloned() {
@@ -1668,8 +1848,7 @@ fn index_prune(args: &Value) -> Result<String, String> {
             .get(&key)
             .and_then(|old| old.get("crawled_at_ms"))
             .and_then(Value::as_u64)
-            .map(|old_ts| ts >= old_ts)
-            .unwrap_or(true);
+            .is_none_or(|old_ts| ts >= old_ts);
         if replace {
             by_url.put(key, record);
         }
@@ -1776,7 +1955,7 @@ fn record_term_freq(record: &Value) -> hashtrinity::Table<String, u32> {
         let Some(count) = row.get(1).and_then(Value::as_u64) else {
             continue;
         };
-        out.put(term.to_string(), count.min(u32::MAX as u64) as u32);
+        out.put(term.to_string(), count.min(u64::from(u32::MAX)) as u32);
     }
     out
 }
@@ -1832,13 +2011,13 @@ struct ToolOutput {
     stderr: String,
 }
 
-fn run_owned(argv: Vec<String>, timeout_secs: u64) -> Result<ToolOutput, String> {
+fn run_owned(argv: &[String], timeout_secs: u64) -> Result<ToolOutput, String> {
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     run_webfold(&refs, timeout_secs, false)
 }
 
 fn run_owned_with_emit(
-    argv: Vec<String>,
+    argv: &[String],
     timeout_secs: u64,
     emit: bool,
 ) -> Result<ToolOutput, String> {
@@ -1971,10 +2150,7 @@ fn base_env(cmd: &mut Command) {
         "TMP",
         std::env::var("TMP").unwrap_or_else(|_| scratch.clone()),
     )
-    .env(
-        "TEMP",
-        std::env::var("TEMP").unwrap_or_else(|_| scratch),
-    );
+    .env("TEMP", std::env::var("TEMP").unwrap_or(scratch));
 }
 
 fn pack_json(kind: &str, out: &ToolOutput) -> String {
@@ -1992,8 +2168,7 @@ fn pack_json(kind: &str, out: &ToolOutput) -> String {
     let _ = std::fs::create_dir_all(dir);
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_millis());
     let path = format!("{dir}/{kind}-{ts}.json");
     let full = value.to_string();
     let _ = std::fs::write(&path, full);
@@ -2004,22 +2179,21 @@ fn pack_json(kind: &str, out: &ToolOutput) -> String {
     value.to_string()
 }
 
-fn pack_value(kind: &str, value: Value) -> String {
-    let size = value.to_string().len();
-    if size <= MAX_INLINE_BYTES {
-        return value.to_string();
+fn pack_value(kind: &str, value: &Value) -> String {
+    let full = value.to_string();
+    if full.len() <= MAX_INLINE_BYTES {
+        return full;
     }
     let dir = work_dir("artifacts");
     let dir = dir.as_str();
     let _ = std::fs::create_dir_all(dir);
     let path = format!("{dir}/{kind}-{}.json", now_ms());
-    let full = value.to_string();
-    let _ = std::fs::write(&path, full);
+    let _ = std::fs::write(&path, &full);
     json!({
         "kind": kind,
         "truncated": true,
         "artifact_path": path,
-        "preview": preview(&value.to_string())
+        "preview": preview(&full)
     })
     .to_string()
 }
@@ -2035,8 +2209,7 @@ fn services() -> &'static Mutex<Vec<ManagedService>> {
 fn now_ms() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_millis())
 }
 
 fn header_value(headers: &[(String, String)], name: &str) -> Option<String> {
@@ -2092,19 +2265,22 @@ fn confidence(markdown: &str, status: u16) -> f64 {
 fn tokenize(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|s| s.len() > 2)
-        .map(|s| s.to_lowercase())
+        .map(str::to_lowercase)
         .collect()
 }
 
 fn query_encode(text: &str) -> String {
+    use std::fmt::Write as _;
     let mut out = String::new();
     for b in text.bytes() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
+                out.push(b as char);
             }
             b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{b:02X}")),
+            _ => {
+                let _ = write!(out, "%{b:02X}");
+            }
         }
     }
     out
@@ -2285,8 +2461,9 @@ fn rate_limit(url: &str, ms: u64) {
     };
     if let Some((_, last)) = rows.iter_mut().find(|(h, _)| h == &host) {
         let elapsed = now.saturating_sub(*last);
-        if elapsed < ms as u128 {
-            std::thread::sleep(Duration::from_millis((ms as u128 - elapsed) as u64));
+        let ms_u128 = u128::from(ms);
+        if elapsed < ms_u128 {
+            std::thread::sleep(Duration::from_millis((ms_u128 - elapsed) as u64));
         }
         *last = now_ms();
     } else {
@@ -2311,15 +2488,18 @@ fn url_path(url: &str) -> String {
 }
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
-    json!({
-        "name": name,
-        "description": description,
-        "inputSchema": {
-            "type": "object",
-            "properties": properties,
-            "required": required
-        }
-    })
+    let mut schema = serde_json::Map::new();
+    schema.insert("type".to_string(), Value::String("object".to_string()));
+    schema.insert("properties".to_string(), properties);
+    schema.insert("required".to_string(), json!(required));
+    let mut obj = serde_json::Map::new();
+    obj.insert("name".to_string(), Value::String(name.to_string()));
+    obj.insert(
+        "description".to_string(),
+        Value::String(description.to_string()),
+    );
+    obj.insert("inputSchema".to_string(), Value::Object(schema));
+    Value::Object(obj)
 }
 
 fn string_schema() -> Value {
@@ -2354,9 +2534,22 @@ fn opt_bool(args: &Value, name: &str) -> Option<bool> {
 fn work_dir(sub: &str) -> String {
     let root = std::env::var("WEBFOLD_WORK_DIR")
         .ok()
-        .or_else(|| std::env::var("XDG_CACHE_HOME").ok().map(|d| format!("{d}/webfold")))
-        .or_else(|| std::env::var("HOME").ok().map(|d| format!("{d}/.cache/webfold")))
-        .unwrap_or_else(|| std::env::temp_dir().join("webfold").to_string_lossy().into_owned());
+        .or_else(|| {
+            std::env::var("XDG_CACHE_HOME")
+                .ok()
+                .map(|d| format!("{d}/webfold"))
+        })
+        .or_else(|| {
+            std::env::var("HOME")
+                .ok()
+                .map(|d| format!("{d}/.cache/webfold"))
+        })
+        .unwrap_or_else(|| {
+            std::env::temp_dir()
+                .join("webfold")
+                .to_string_lossy()
+                .into_owned()
+        });
     format!("{root}/{sub}")
 }
 
@@ -2366,11 +2559,10 @@ fn webfold_bin() -> String {
 }
 
 fn flaresolverr_bin() -> String {
-    std::env::var("WEBFOLD_FLARESOLVERR_BIN")
-        .unwrap_or_else(|_| "flaresolverr".into())
+    std::env::var("WEBFOLD_FLARESOLVERR_BIN").unwrap_or_else(|_| "flaresolverr".into())
 }
 
-fn respond(id: Value, result: Value) {
+fn respond(id: &Value, result: &Value) {
     if id.is_null() {
         return;
     }
@@ -2381,7 +2573,7 @@ fn respond(id: Value, result: Value) {
     let _ = io::stdout().flush();
 }
 
-fn error(id: Value, code: i64, message: &str) {
+fn error(id: &Value, code: i64, message: &str) {
     if id.is_null() {
         return;
     }
@@ -2398,386 +2590,5 @@ fn error(id: Value, code: i64, message: &str) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::{Read, Write};
-
-    /// Serializes every test that mutates the process-wide `services()` registry (the
-    /// FlareSolverr fallback's service-discovery state). Without this, tests running on
-    /// different threads could register/clear each other's fake service mid-call and produce
-    /// flaky cross-talk — `services()` has no per-test namespacing, by design (it mirrors real
-    /// process-wide service management).
-    static REGISTRY_LOCK: Mutex<()> = Mutex::new(());
-
-    /// Consume whatever the client has sent so far, bounded by a short read timeout (every
-    /// payload in this test module is well under a kilobyte, sent in one write). Closing a
-    /// socket with unread bytes still sitting in its receive buffer makes Linux send RST instead
-    /// of FIN — the client then sees "connection reset by peer" even though the exchange
-    /// actually completed; draining first avoids that.
-    fn drain(stream: &mut std::net::TcpStream) {
-        let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
-        let mut buf = [0u8; 4096];
-        loop {
-            match stream.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(_) => continue,
-            }
-        }
-    }
-
-    /// A minimal blocking (non-tokio) HTTP/1.1 mock server: accepts exactly one connection,
-    /// drains its request, and replies with `status_line`/`content_type`/`body`. Blocking rather
-    /// than async so it can run from a plain `#[test]` alongside `flaresolverr_solve`'s own
-    /// `run_fetch` (which blocks on a separate static runtime — nesting two tokio runtimes on
-    /// one thread panics, so this mock deliberately never enters one). Returns the bare
-    /// `http://host:port` origin (no trailing slash).
-    fn spawn_mock_http(status_line: &str, content_type: &str, body: String) -> String {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind mock listener");
-        let addr = listener.local_addr().expect("mock listener addr");
-        let status_line = status_line.to_string();
-        let content_type = content_type.to_string();
-        std::thread::spawn(move || {
-            let Ok((mut stream, _)) = listener.accept() else {
-                return;
-            };
-            drain(&mut stream);
-            let resp = format!(
-                "HTTP/1.1 {status_line}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                body.len(),
-                body
-            );
-            let _ = stream.write_all(resp.as_bytes());
-            let _ = stream.flush();
-        });
-        format!("http://{addr}")
-    }
-
-    /// Registers `endpoint` as a managed `kind: "flaresolverr"` service, matching what
-    /// `webfold_flaresolverr_start` would have produced — this is the "already managed" reuse
-    /// path `ensure_flaresolverr` checks first.
-    fn register_fake_flaresolverr(endpoint: &str) {
-        let child = Command::new("sleep")
-            .arg("30")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn placeholder child for fake service entry");
-        services().lock().unwrap().push(ManagedService {
-            id: format!("test-flaresolverr-{}", child.id()),
-            kind: "flaresolverr".to_string(),
-            endpoint: endpoint.to_string(),
-            child,
-        });
-    }
-
-    fn clear_flaresolverr_services() {
-        let mut guard = services().lock().unwrap();
-        let mut i = 0;
-        while i < guard.len() {
-            if guard[i].kind == "flaresolverr" {
-                let mut svc = guard.remove(i);
-                let _ = svc.child.kill();
-            } else {
-                i += 1;
-            }
-        }
-    }
-
-    #[test]
-    fn has_challenge_markers_matches_known_interstitials() {
-        assert!(has_challenge_markers("<title>Just a moment...</title>"));
-        assert!(has_challenge_markers("served by ddos-guard protection"));
-        assert!(has_challenge_markers(
-            "<title>Attention Required! | Cloudflare</title>"
-        ));
-        assert!(!has_challenge_markers("<h1>Ordinary Article Title</h1>"));
-    }
-
-    #[test]
-    fn looks_like_challenge_response_requires_both_status_and_marker() {
-        assert!(looks_like_challenge_response(
-            403,
-            "Attention Required! | Cloudflare"
-        ));
-        assert!(looks_like_challenge_response(503, "Just a moment..."));
-        assert!(
-            !looks_like_challenge_response(200, "Just a moment..."),
-            "a 200 page isn't a bot-block even if it happens to contain the phrase"
-        );
-        assert!(
-            !looks_like_challenge_response(403, "Forbidden: no access for you"),
-            "a bare 403 without a recognized marker isn't a recognized challenge"
-        );
-    }
-
-    #[test]
-    fn flaresolverr_solve_accepts_a_genuine_solution() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        clear_flaresolverr_services();
-
-        let solved_html = "<html><body><h1>Real content once the challenge was actually \
-             solved, with enough alphabetic text to clear the confidence floor for this \
-             fixture used only by this test.</h1></body></html>";
-        let body = json!({
-            "status": "ok",
-            "message": "Challenge solved!",
-            "solution": {
-                "url": "http://example.test/",
-                "status": 200,
-                "headers": {},
-                "response": solved_html,
-                "cookies": [],
-                "userAgent": "test-agent"
-            },
-            "startTimestamp": 0,
-            "endTimestamp": 0,
-            "version": "test"
-        })
-        .to_string();
-        let origin = spawn_mock_http("200 OK", "application/json", body);
-        register_fake_flaresolverr(&format!("{origin}/v1"));
-
-        let result = flaresolverr_solve("http://example.test/", 5_000);
-        clear_flaresolverr_services();
-
-        let outcome = result
-            .expect("solve should not error")
-            .expect("a genuine 200 solution must be accepted");
-        assert_eq!(outcome.status, 200);
-        assert!(outcome.html.contains("Real content"));
-        assert_eq!(outcome.final_url, "http://example.test/");
-    }
-
-    #[test]
-    fn flaresolverr_solve_rejects_when_solution_is_still_a_challenge_403() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        clear_flaresolverr_services();
-
-        // A service that gave up still answers "ok" at the wire-protocol level — the honesty
-        // gate lives in inspecting `solution.status`/body, not the outer envelope.
-        let body = json!({
-            "status": "ok",
-            "message": "Challenge solved!",
-            "solution": {
-                "url": "http://example.test/",
-                "status": 403,
-                "headers": {},
-                "response": "<html><title>Attention Required! | Cloudflare</title></html>",
-                "cookies": [],
-                "userAgent": "test-agent"
-            },
-            "startTimestamp": 0,
-            "endTimestamp": 0,
-            "version": "test"
-        })
-        .to_string();
-        let origin = spawn_mock_http("200 OK", "application/json", body);
-        register_fake_flaresolverr(&format!("{origin}/v1"));
-
-        let result = flaresolverr_solve("http://example.test/", 5_000);
-        clear_flaresolverr_services();
-
-        assert!(
-            matches!(result, Ok(None)),
-            "a 403 solution must be reported as unsolved, not fabricated as success: {result:?}"
-        );
-    }
-
-    #[test]
-    fn flaresolverr_solve_rejects_a_200_that_still_carries_challenge_markers() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        clear_flaresolverr_services();
-
-        // Some Turnstile pages come back with a 200 status; the marker check is what catches
-        // those when the status alone would look like success.
-        let body = json!({
-            "status": "ok",
-            "message": "Challenge solved!",
-            "solution": {
-                "url": "http://example.test/",
-                "status": 200,
-                "headers": {},
-                "response": "<html><title>Just a moment...</title></html>",
-                "cookies": [],
-                "userAgent": "test-agent"
-            },
-            "startTimestamp": 0,
-            "endTimestamp": 0,
-            "version": "test"
-        })
-        .to_string();
-        let origin = spawn_mock_http("200 OK", "application/json", body);
-        register_fake_flaresolverr(&format!("{origin}/v1"));
-
-        let result = flaresolverr_solve("http://example.test/", 5_000);
-        clear_flaresolverr_services();
-
-        assert!(matches!(result, Ok(None)), "got {result:?}");
-    }
-
-    #[test]
-    fn flaresolverr_solve_errors_when_registered_service_is_unreachable() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        clear_flaresolverr_services();
-
-        // A registered endpoint short-circuits `ensure_flaresolverr`'s spawn/health-check path
-        // (see its own doc comment), so this deliberately-unreachable loopback port surfaces a
-        // transport error immediately instead of waiting out an 8s spawn timeout.
-        register_fake_flaresolverr("http://127.0.0.1:1/v1");
-
-        let result = flaresolverr_solve("http://example.test/", 2_000);
-        clear_flaresolverr_services();
-
-        assert!(
-            result.is_err(),
-            "an unreachable service must surface as an error, not a silent non-solve: {result:?}"
-        );
-    }
-
-    #[test]
-    fn ordinary_200_fetch_never_touches_flaresolverr_and_stays_fast() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        clear_flaresolverr_services();
-
-        let html = format!(
-            "<html><head><title>Ordinary Page</title></head><body><p>{}</p></body></html>",
-            "This is an ordinary, unblocked page with plenty of real paragraph text so the \
-             native fetch clears the confidence floor on the very first attempt. "
-                .repeat(6)
-        );
-        let origin = spawn_mock_http("200 OK", "text/html", html);
-
-        let url = format!("{origin}/");
-        let args = json!({ "url": url, "timeout_seconds": 5, "retries": 0 });
-
-        let started = std::time::Instant::now();
-        let result = fetch_json_tool(&args).expect("ordinary fetch should succeed");
-        let elapsed = started.elapsed();
-        clear_flaresolverr_services();
-
-        let parsed: Value = serde_json::from_str(&result).expect("valid JSON result");
-        assert!(
-            parsed
-                .get("policy")
-                .and_then(|p| p.get("flaresolverr"))
-                .is_none(),
-            "an ordinary 200 fetch must never reach the flaresolverr tier: {parsed}"
-        );
-        assert!(
-            elapsed < Duration::from_secs(3),
-            "ordinary fetch took {elapsed:?} — looks like it paid flaresolverr-tier latency \
-             (spawn/health-check is bounded at 8s, well above this)"
-        );
-    }
-
-    #[test]
-    fn challenge_response_triggers_flaresolverr_and_returns_solved_content() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        clear_flaresolverr_services();
-
-        // Origin: answers with a Cloudflare-shaped 403 interstitial.
-        let block_html = "<html><head><title>Attention Required! | Cloudflare</title></head>\
-             <body>blocked</body></html>";
-        let origin = spawn_mock_http("403 Forbidden", "text/html", block_html.to_string());
-
-        let solved_html = format!(
-            "<html><body><p>{}</p></body></html>",
-            "This is the real article content once flaresolverr actually solved the challenge \
-             on behalf of the caller and returned the underlying page text in full. "
-                .repeat(6)
-        );
-        let flare_body = json!({
-            "status": "ok",
-            "message": "Challenge solved!",
-            "solution": {
-                "url": format!("{origin}/"),
-                "status": 200,
-                "headers": {},
-                "response": solved_html,
-                "cookies": [],
-                "userAgent": "test-agent"
-            },
-            "startTimestamp": 0,
-            "endTimestamp": 0,
-            "version": "test"
-        })
-        .to_string();
-        let flare_origin = spawn_mock_http("200 OK", "application/json", flare_body);
-        register_fake_flaresolverr(&format!("{flare_origin}/v1"));
-
-        let url = format!("{origin}/");
-        let args = json!({
-            "url": url,
-            "timeout_seconds": 5,
-            "retries": 0,
-            "fallback_headless": false
-        });
-        let result = fetch_json_tool(&args).expect("fetch_json_tool should not hard-error");
-        clear_flaresolverr_services();
-
-        let parsed: Value = serde_json::from_str(&result).expect("valid JSON result");
-        assert_eq!(
-            parsed["policy"]["flaresolverr"],
-            json!("solved"),
-            "{parsed}"
-        );
-        assert_eq!(parsed["status"], json!(200));
-        assert!(parsed["markdown"]
-            .as_str()
-            .unwrap_or_default()
-            .contains("real article content"));
-    }
-
-    #[test]
-    fn challenge_not_solved_does_not_claim_success() {
-        let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        clear_flaresolverr_services();
-
-        let block_html = "<html><head><title>Attention Required! | Cloudflare</title></head>\
-             <body>blocked</body></html>";
-        let origin = spawn_mock_http("403 Forbidden", "text/html", block_html.to_string());
-
-        // FlareSolverr itself still reports the challenge unsolved (403 solution).
-        let flare_body = json!({
-            "status": "ok",
-            "message": "Challenge solved!",
-            "solution": {
-                "url": format!("{origin}/"),
-                "status": 403,
-                "headers": {},
-                "response": block_html,
-                "cookies": [],
-                "userAgent": "test-agent"
-            },
-            "startTimestamp": 0,
-            "endTimestamp": 0,
-            "version": "test"
-        })
-        .to_string();
-        let flare_origin = spawn_mock_http("200 OK", "application/json", flare_body);
-        register_fake_flaresolverr(&format!("{flare_origin}/v1"));
-
-        let url = format!("{origin}/");
-        let args = json!({
-            "url": url,
-            "timeout_seconds": 5,
-            "retries": 0,
-            "fallback_headless": false
-        });
-        let result = fetch_json_tool(&args).expect("fetch_json_tool should not hard-error");
-        clear_flaresolverr_services();
-
-        let parsed: Value = serde_json::from_str(&result).expect("valid JSON result");
-        assert_eq!(
-            parsed["policy"]["flaresolverr"],
-            json!("challenge_not_solved"),
-            "{parsed}"
-        );
-        assert_ne!(
-            parsed["status"],
-            json!(200),
-            "must not report success when flaresolverr's own solution is still a 403: {parsed}"
-        );
-    }
-}
+#[path = "webfold_mcp/tests.rs"]
+mod tests;

@@ -492,7 +492,7 @@ pub fn scan_repo(root: &Path, packs: &[Pack]) -> anyhow::Result<ScanResult> {
             }
         }
 
-        let mut surface_hit = |s: &str, surfaces: &mut Vec<String>| {
+        let surface_hit = |s: &str, surfaces: &mut Vec<String>| {
             if !surfaces.iter().any(|x| x == s) {
                 surfaces.push(s.to_string());
             }

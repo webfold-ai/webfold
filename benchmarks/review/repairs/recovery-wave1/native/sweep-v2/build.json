@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "build_command": "cargo build --locked --bin webfold",
+  "build_exit_code": 0,
+  "build_output": "Finished `dev` profile [unoptimized] target(s) in 0.04s",
+  "binary": {
+    "path": "benchmarks/review/repairs/recovery-wave1/native/sweep-v2/bin/webfold",
+    "sha256": "08047d8c64122c89fcd4c9e0157ca212249238db0d416dd71ffbfda2063d17f7",
+    "bytes": 25907264
+  },
+  "source_set_sha256_before_build": "39400c49701e649dd5177c1e5884fdaf0d85fd758654366342ed643cc799bcab",
+  "source_set_sha256_after_build": "39400c49701e649dd5177c1e5884fdaf0d85fd758654366342ed643cc799bcab",
+  "source_set_sha256_before_sweep": "39400c49701e649dd5177c1e5884fdaf0d85fd758654366342ed643cc799bcab",
+  "source_stable_build_and_sweep_start": true,
+  "source_archive_before_build": {
+    "path": "source-archive.zip",
+    "bytes": 2086520,
+    "sha256": "1cb59aa158226f41c2f4e3232ad2367db1dc8014d4c16e4cf88a65ca83025050"
+  },
+  "source_archive_after_build": {
+    "path": "source-archive.zip",
+    "bytes": 2086520,
+    "sha256": "1cb59aa158226f41c2f4e3232ad2367db1dc8014d4c16e4cf88a65ca83025050"
+  },
+  "source_archive_before_sweep": {
+    "path": "source-archive.zip",
+    "bytes": 2086520,
+    "sha256": "1cb59aa158226f41c2f4e3232ad2367db1dc8014d4c16e4cf88a65ca83025050"
+  }
+}

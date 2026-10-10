@@ -1,0 +1,262 @@
+{
+  "aggregate_throughput_mib_per_sec": 49.29641360840097,
+  "comparison_kind": "warm-runtime in-process parser call; no subprocess startup on either side",
+  "configurations": [
+    "webfold_in_process: webfold::serp::normalize(engine, html, base)",
+    "openserp_in_process: bench-openserp invokes openserp.ParseHTML(io.Reader)"
+  ],
+  "openserp_upstream_root": "/home/ctown/projects/.agent-work/webfold-competitive/openserp/upstream",
+  "rows": [
+    {
+      "bytes": 2295,
+      "classification": "captcha",
+      "engine": "baidu",
+      "fixture": "search_captcha.html",
+      "min_ns": 100605,
+      "result_count": 0,
+      "wall_ns": [
+        100605,
+        105116,
+        104076
+      ]
+    },
+    {
+      "bytes": 80412,
+      "classification": "empty",
+      "engine": "baidu",
+      "fixture": "search_no_results.html",
+      "min_ns": 1268978,
+      "result_count": 0,
+      "wall_ns": [
+        1569265,
+        1268978,
+        1269386
+      ]
+    },
+    {
+      "bytes": 177056,
+      "classification": "results",
+      "engine": "baidu",
+      "fixture": "search_results.html",
+      "min_ns": 4158925,
+      "result_count": 1,
+      "wall_ns": [
+        4836627,
+        4158925,
+        4180917
+      ]
+    },
+    {
+      "bytes": 143522,
+      "classification": "results",
+      "engine": "bing",
+      "fixture": "search_results.html",
+      "min_ns": 4511239,
+      "result_count": 1,
+      "wall_ns": [
+        4511239,
+        4547652,
+        5813348
+      ]
+    },
+    {
+      "bytes": 91169,
+      "classification": "results",
+      "engine": "duckduckgo",
+      "fixture": "search_results.html",
+      "min_ns": 3057430,
+      "result_count": 1,
+      "wall_ns": [
+        3104109,
+        3057430,
+        3166487
+      ]
+    },
+    {
+      "bytes": 65395,
+      "classification": "empty",
+      "engine": "ecosia",
+      "fixture": "images_no_results.html",
+      "min_ns": 903586,
+      "result_count": 0,
+      "wall_ns": [
+        936864,
+        907344,
+        903586
+      ]
+    },
+    {
+      "bytes": 246625,
+      "classification": "empty",
+      "engine": "ecosia",
+      "fixture": "images_results.html",
+      "min_ns": 3387433,
+      "result_count": 0,
+      "wall_ns": [
+        5969794,
+        3387433,
+        5317853
+      ]
+    },
+    {
+      "bytes": 766,
+      "classification": "captcha",
+      "engine": "ecosia",
+      "fixture": "search_captcha.html",
+      "min_ns": 22295,
+      "result_count": 0,
+      "wall_ns": [
+        29729,
+        24985,
+        22295
+      ]
+    },
+    {
+      "bytes": 67080,
+      "classification": "empty",
+      "engine": "ecosia",
+      "fixture": "search_no_results.html",
+      "min_ns": 797126,
+      "result_count": 0,
+      "wall_ns": [
+        833937,
+        801883,
+        797126
+      ]
+    },
+    {
+      "bytes": 65917,
+      "classification": "results",
+      "engine": "ecosia",
+      "fixture": "search_results.html",
+      "min_ns": 987757,
+      "result_count": 1,
+      "wall_ns": [
+        1049132,
+        1011932,
+        987757
+      ]
+    },
+    {
+      "bytes": 2232,
+      "classification": "captcha",
+      "engine": "google",
+      "fixture": "search_captcha.html",
+      "min_ns": 58499,
+      "result_count": 0,
+      "wall_ns": [
+        79050,
+        63011,
+        58499
+      ]
+    },
+    {
+      "bytes": 3229,
+      "classification": "captcha",
+      "engine": "google",
+      "fixture": "search_captcha_new.html",
+      "min_ns": 61030,
+      "result_count": 0,
+      "wall_ns": [
+        70112,
+        82004,
+        61030
+      ]
+    },
+    {
+      "bytes": 28730,
+      "classification": "empty",
+      "engine": "google",
+      "fixture": "search_no_results.html",
+      "min_ns": 716541,
+      "result_count": 0,
+      "wall_ns": [
+        731487,
+        723345,
+        716541
+      ]
+    },
+    {
+      "bytes": 152906,
+      "classification": "results",
+      "engine": "google",
+      "fixture": "search_results.html",
+      "min_ns": 3560942,
+      "result_count": 1,
+      "wall_ns": [
+        4885323,
+        5071133,
+        3560942
+      ]
+    },
+    {
+      "bytes": 349,
+      "classification": "blocked",
+      "engine": "google",
+      "fixture": "search_soft_block.html",
+      "min_ns": 7553,
+      "result_count": 0,
+      "wall_ns": [
+        11718,
+        8563,
+        7553
+      ]
+    },
+    {
+      "bytes": 1846,
+      "classification": "captcha",
+      "engine": "google",
+      "fixture": "search_sorry.html",
+      "min_ns": 26449,
+      "result_count": 0,
+      "wall_ns": [
+        32115,
+        28311,
+        26449
+      ]
+    },
+    {
+      "bytes": 3531,
+      "classification": "captcha",
+      "engine": "yandex",
+      "fixture": "search_captcha.html",
+      "min_ns": 78150,
+      "result_count": 0,
+      "wall_ns": [
+        88123,
+        82124,
+        78150
+      ]
+    },
+    {
+      "bytes": 54957,
+      "classification": "empty",
+      "engine": "yandex",
+      "fixture": "search_no_results.html",
+      "min_ns": 365075,
+      "result_count": 0,
+      "wall_ns": [
+        409627,
+        372212,
+        365075
+      ]
+    },
+    {
+      "bytes": 137819,
+      "classification": "results",
+      "engine": "yandex",
+      "fixture": "search_results.html",
+      "min_ns": 1579631,
+      "result_count": 1,
+      "wall_ns": [
+        1636745,
+        1579631,
+        1610740
+      ]
+    }
+  ],
+  "total_bytes": 1325836,
+  "total_fixtures": 19,
+  "total_min_wall_secs_if_sequential": 0.025649244,
+  "webfold_release_binary": "/home/ctown/.cache/cargo-target/release/webfold"
+}

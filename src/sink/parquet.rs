@@ -64,7 +64,13 @@ impl Sink for ParquetSink {
         let records: Vec<ByteArray> = self
             .buffered
             .iter()
-            .map(|r| ByteArray::from(serde_json::to_string(&r.record).unwrap_or_default().as_str()))
+            .map(|r| {
+                ByteArray::from(
+                    serde_json::to_string(&r.record)
+                        .unwrap_or_default()
+                        .as_str(),
+                )
+            })
             .collect();
         let sources: Vec<ByteArray> = self
             .buffered
@@ -108,10 +114,8 @@ mod tests {
         use parquet::record::reader::RowIter;
         use parquet::record::RowAccessor;
 
-        let dir = std::env::temp_dir().join(format!(
-            "webfold-parquet-sink-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("webfold-parquet-sink-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("records.parquet");
 

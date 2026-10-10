@@ -1,0 +1,34 @@
+{
+  "date": "2026-09-30",
+  "evidence_grade": "tested",
+  "static_denominator": 1000,
+  "static_successful_pairs": 646,
+  "visual_pages": 24,
+  "complete_visual_snapshots": 48,
+  "retained_visual_invocations": 96,
+  "capture_unit_checks": 31,
+  "capture_integrity_faults_rejected": 14,
+  "analysis_controls": "source hash mutation rejected; incomplete DOM excluded; unstable screenshot alignment uncertain; empty success distinct from failure; real adapter conversion/failure controls",
+  "source_change": "No new Rust/Cargo modifications in this live-page review; previous source-bound final corpus verification still exits0.",
+  "quality_accuracy_score": null,
+  "tool_hashes": {
+    "tools/corpus_review/live_pages.py": "3ca0c78e033f0034f4399b693b15d8d02244ffb99b22fca5c4e33c5e571a3c62",
+    "tools/corpus_review/browser_capture_atomic.mjs": "8f473069bb85485f8590dc6b32fa380392ffe3cf77cc29cc697978397cdcdd63",
+    "tools/corpus_review/analyse_live.py": "f4329eae904e17ab965af1bd4ad2251f8c53969b2e990b4201a91ce2c50cf6ac",
+    "tools/corpus_review/present_live.py": "dc39a5a90f877e85667d8ba19bd32bd8504b81d91c127388b13af1abe6adfb16"
+  },
+  "gate_commands": [
+    "python3 tools/corpus_review/live_pages.py --self-test",
+    "python3 tools/corpus_review/live_pages.py --verify benchmarks/review/live-pages/static",
+    "python3 tools/corpus_review/analyse_live.py --self-test",
+    "python3 tools/corpus_review/analyse_live.py --static benchmarks/review/live-pages/static --visual benchmarks/review/live-pages/visual-v4 --output benchmarks/review/live-pages/analysis-all",
+    "python3 tools/corpus_review/capture.py --verify-source benchmarks/review/corpus/final/manifest.json",
+    "python3 -m py_compile tools/corpus_review/live_pages.py tools/corpus_review/analyse_live.py tools/corpus_review/present_live.py",
+    "git diff --check"
+  ],
+  "visual_review_sha256": "c6d1f42e36bd9cc229927a2c74c23ef1c4b4cd947a95bc3cbe5bc5067d8053d4",
+  "visual_source_review_sha256": "e52a4a1b21663d55dfab6039de2a372d2953d35aadf8c3cc6480d17236789a44",
+  "viewer_sha256": "41d5901081694c4105265f336d4bb4fc75de0913a068a7a7c6071d6995075610",
+  "readme_sha256": "01b1dbe406d9f13bc0411ffa88053a110aeecb7fba10805f0e2969cd14de85de",
+  "reviewed_output_scope": "40 complete original-pilot outputs (279783bytes/4600lines), plus4posthoc source-grounded cases; 48snapshotpairs mechanicallycompared. All1000rows mechanicallyaudited, not all currentpages manuallyannotated."
+}
