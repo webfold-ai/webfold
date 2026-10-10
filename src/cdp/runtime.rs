@@ -17,9 +17,9 @@ pub(super) async fn runtime_evaluate(
     // real code arrives as that call's `expression` argument). Don't run the minified ES
     // module; recognise it and hand back the handle. THIS is the wall that made every
     // evaluate/locator op fail with "context destroyed".
-    if expr.contains("UtilityScript") {
+    if let Some((object_id, class)) = pw::glue::bootstrap_handle(expr) {
         return Ok(json!({
-            "result": { "type": "object", "className": "UtilityScript", "objectId": "wf-utilityScript" },
+            "result": { "type": "object", "className": class, "objectId": object_id },
             "exceptionDetails": Value::Null
         }));
     }
@@ -49,7 +49,7 @@ pub(super) async fn runtime_evaluate(
 /// document.write(html); document.close();` in the utility world and then waits for the tag
 /// on the console stream and a fresh `load`. The runtime has no `document.write`, so this one
 /// known function is recognised by its source and served by `Page.setDocumentContent`'s path.
-fn playwright_set_content_args(expression: &str, arg: Option<&Value>) -> Option<(String, String)> {
+pub(super) fn playwright_set_content_args(expression: &str, arg: Option<&Value>) -> Option<(String, String)> {
     if !(expression.contains("document.open()")
         && expression.contains("document.write(")
         && expression.contains("document.close()"))
@@ -67,7 +67,7 @@ fn playwright_set_content_args(expression: &str, arg: Option<&Value>) -> Option<
     Some((field("html")?, field("tag").unwrap_or_default()))
 }
 
-async fn serve_set_content(
+pub(super) async fn serve_set_content(
     session: &mut Session,
     id: u64,
     html: &str,
@@ -90,69 +90,19 @@ async fn serve_set_content(
     Ok(json!({ "result": {"type": "undefined"}, "exceptionDetails": Value::Null }))
 }
 
-// Runtime.callFunctionOn — Playwright drives evaluate/title/locator/content/click by
-// calling `UtilityScript.evaluate(isFunction, returnByValue, expression, argCount, …)`
-// on the injected handle. The user's real code is `arguments[2]`; run THAT through the
-// page's JS engine (a string expression like `1+2`/`document.title` it evaluates exactly;
-// a function source it applies best-effort). Anything it can't fold returns `undefined` —
-// a valid response, never a hang (the prior `{}` stub that stalled the matrix).
+// Runtime.callFunctionOn. Playwright wraps everything as `utilityScript.evaluate(...)`; any
+// other function declaration (Puppeteer, DevTools) is run directly. Both are interpreted
+// natively against the page's document (see `pw`); what that cannot run is an explicit error.
 pub(super) async fn runtime_call_function_on(
     session: &mut Session,
     params: Value,
 ) -> Result<Value, (i64, String)> {
-    let id = target_id(session)?;
-    let args = params["arguments"].as_array().cloned().unwrap_or_default();
-    // Playwright's wrapper is `(utilityScript, ...args) => utilityScript.evaluate(...args)`,
-    // so arguments are [utilityScript, isFunction, returnByValue, expression, argCount, …].
-    // The user's real code is arguments[3].
-    if args.len() >= 4 {
-        let is_function = args[1]["value"].as_bool().unwrap_or(false);
-        if let Some(expression) = args[3]["value"].as_str() {
-            if is_function {
-                if let Some((html, tag)) = playwright_set_content_args(expression, args.get(5)) {
-                    return serve_set_content(session, id, &html, &tag).await;
-                }
-            }
-            let mut engine = session.engine.lock().await;
-            let value = if is_function {
-                // a function source (e.g. Playwright's InjectedScript arrow): apply it to its
-                // arguments[5..] — deserialized to engine Values — through the closure path.
-                let argc = args[4]["value"].as_u64().unwrap_or(0) as usize;
-                let params: Vec<SgValue> =
-                    (5..5 + argc).map(|i| cdp_arg_to_sg(args.get(i))).collect();
-                engine
-                    .eval_arrow_async(id, expression, params)
-                    .await
-                    .unwrap_or(SgValue::Null)
-            } else {
-                engine
-                    .evaluate_async(id, expression)
-                    .await
-                    .unwrap_or(SgValue::Null) // raw expr
-            };
-            drop(engine);
-            flush_page_events(session, id).await;
-            return Ok(json!({ "result": sg_to_cdp(value), "exceptionDetails": Value::Null }));
-        }
-    }
-    // fallback: apply the function declaration to its by-value arguments directly.
     let decl = params["functionDeclaration"].as_str().unwrap_or("");
-    let argv: Vec<String> = args
-        .iter()
-        .map(|x| match &x["value"] {
-            Value::String(s) => format!("{s:?}"),
-            Value::Number(n) => n.to_string(),
-            Value::Bool(b) => b.to_string(),
-            _ => "null".to_string(),
-        })
-        .collect();
-    let js = format!("({decl}).apply(null,[{}])", argv.join(","));
-    let mut engine = session.engine.lock().await;
-    let value = engine
-        .evaluate_async(id, &js)
-        .await
-        .unwrap_or(SgValue::Null);
-    Ok(json!({ "result": sg_to_cdp(value), "exceptionDetails": Value::Null }))
+    if decl.contains("utilityScript.evaluate") {
+        pw::glue::playwright_call(session, params).await
+    } else {
+        pw::glue::direct_call(session, params).await
+    }
 }
 
 // Deserialize a callFunctionOn argument into an engine Value. A `{value: X}` carries a
@@ -187,6 +137,9 @@ pub(super) async fn runtime_get_properties(
         .as_str()
         .ok_or((-32602, "missing objectId".to_string()))?
         .to_string();
+    if object_id.starts_with("wf-obj:") {
+        return pw::glue::get_properties(session, &object_id);
+    }
     // The injected UtilityScript handle holds the harness's own context; expose just enough
     // that a property chain on it doesn't blow up.
     if object_id == "wf-utilityScript" {

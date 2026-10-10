@@ -832,6 +832,9 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 continue;
             }
             if i + 1 < n && (b[i + 1] == b'!' || b[i + 1] == b'?') {
+                if i + 9 <= n && b[i + 1..i + 9].eq_ignore_ascii_case(b"!doctype") {
+                    doc.has_doctype = true;
+                }
                 let end = memchr_byte(b, i, b'>');
                 i = end.map_or(n, |e| e + 1);
                 continue;
@@ -935,12 +938,13 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
             let text = &html[s..i];
             if !text.trim().is_empty() {
                 if let Some(&parent_idx) = stack.last() {
-                    let text_idx = doc.create_text_node(text.trim());
+                    let decoded = crate::dom::decode_html_entities(text.trim());
+                    let text_idx = doc.create_text_node(&decoded);
                     doc.append_text_child(parent_idx, text_idx);
                     if parent_idx < doc.elements.len() {
                         if let Some(p) = doc.elements.get_mut(parent_idx) {
                             if p.tag_name.eq_ignore_ascii_case("title") {
-                                doc.title = text.trim().to_string();
+                                doc.title = decoded.clone();
                             }
                         }
                     }
@@ -1025,7 +1029,7 @@ fn parse_attributes(doc: &mut Document, el_idx: usize, attrs: &[u8]) {
         };
 
         if let Some(el) = doc.elements.get_mut(el_idx) {
-            el.set_attr(&key, &val);
+            el.set_attr(&key, &crate::dom::decode_html_entities(&val));
         }
     }
 

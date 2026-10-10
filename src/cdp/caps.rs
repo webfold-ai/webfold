@@ -71,6 +71,9 @@ pub(super) const IMPLEMENTED: &[&str] = &[
     "Browser.grantPermissions",
     "Browser.resetPermissions",
     "webfold.getEmulation",
+    "webfold.getHandleStats",
+    "Runtime.releaseObject",
+    "Runtime.releaseObjectGroup",
     "webfold.auditAccessibility",
     "Accessibility.enable",
     "Accessibility.disable",
@@ -152,8 +155,6 @@ pub(super) const NOOP: &[&str] = &[
     "Page.setBypassCSP",
     "Page.stopLoading",
     "Runtime.runIfWaitingForDebugger",
-    "Runtime.releaseObject",
-    "Runtime.releaseObjectGroup",
     "Network.setCacheDisabled",
     "Network.clearBrowserCache",
     "Network.setBypassServiceWorker",
@@ -193,6 +194,7 @@ pub(super) fn capability_report() -> Value {
         "wildcard": false,
         "unlistedMethods": "answered with JSON-RPC error -32601",
         "server": concat!("webfold/", env!("CARGO_PKG_VERSION")),
+        "inPageFunctions": pw::surface(),
     })
 }
 

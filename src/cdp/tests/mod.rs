@@ -817,12 +817,12 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
         "result", // Page.navigate
         "result", // DOM.querySelector (#firstHeading missing: nodeId 0, like Chrome)
         "result", // Page.captureScreenshot
-        "result", // Runtime.callFunctionOn
+        "error",  // Runtime.callFunctionOn on node:1, which does not exist (no silent success)
         "result", // Input.dispatchMouseEvent (mousePressed)
         "result", // Input.dispatchMouseEvent (mouseReleased)
         "result", // DOM.querySelector (no match: nodeId 0)
         "result", // Page.captureScreenshot
-        "result", // Runtime.callFunctionOn
+        "error",  // Runtime.callFunctionOn on node:1, which does not exist (no silent success)
         "result", // Page.getNavigationHistory
         "result", // Page.navigateToHistoryEntry
         "result", // DOM.querySelector (no match: nodeId 0)
@@ -841,7 +841,7 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
             "error" => {
                 assert!(
                     resp.get("error").is_some(),
-                    "{method} must return an error (#firstHeading missing on about:blank), got: {resp}"
+                    "{method} must return an error (the object or element does not exist on about:blank), got: {resp}"
                 );
                 assert!(
                     resp.get("result").is_none(),
@@ -893,13 +893,15 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
     );
     let cfo_id = *sent_ids.get(4).expect("first callFunctionOn id");
     let cfo_resp = responses.get(&cfo_id).expect("callFunctionOn resp");
-    // node:1 is an opaque handle the test never minted; the (el) => el.textContent
-    // call returns undefined for an opaque record. Either shape is fine as long as
-    // the response carries a result object — the point is the call completed
-    // without erroring, not the value.
+    // node:1 is a handle the test never minted: the call is a protocol error, not a result
+    // (the old server answered an opaque record here, which hid stale-handle bugs).
+    assert_eq!(
+        cfo_resp["error"]["code"], -32000,
+        "callFunctionOn on a missing object must be an error: {cfo_resp}"
+    );
     assert!(
-        cfo_resp["result"].is_object(),
-        "callFunctionOn must return a result object: {cfo_resp}"
+        cfo_resp.get("result").is_none(),
+        "no result alongside the error: {cfo_resp}"
     );
     let final_id = *sent_ids.last().unwrap();
     let final_resp = responses.get(&final_id).expect("final response");
@@ -1130,4 +1132,74 @@ fn boolean_attributes_do_not_swallow_the_next_attribute() {
         assert_eq!(doc.elements[d].attr("value"), Some("x"));
     })
     .unwrap();
+}
+
+/// Names that are the left-hand side of match arms (`"a" | "b" => ...`) inside the function
+/// that begins at `marker` in `src`, up to the next `marker_end`.
+fn arm_names(src: &str, marker: &str, marker_end: &str) -> Vec<String> {
+    let start = src.find(marker).expect("function marker");
+    let body = &src[start..];
+    let end = body[marker.len()..].find(marker_end).map_or(body.len(), |e| e + marker.len());
+    let mut out = Vec::new();
+    let mut in_pattern = false;
+    for line in body[..end].lines() {
+        let t = line.trim_start();
+        if !(in_pattern || t.starts_with('"') || t.starts_with("| \"")) {
+            continue;
+        }
+        let lhs = match t.split_once("=>") {
+            Some((l, _)) => {
+                in_pattern = false;
+                l
+            }
+            None => {
+                in_pattern = true;
+                t
+            }
+        };
+        for alt in lhs.split('|') {
+            let a = alt.trim().trim_matches('"');
+            if !a.is_empty() && !a.contains(' ') && !a.contains('(') {
+                out.push(a.to_string());
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn cdp_in_page_function_surface_matches_the_native_implementations() {
+    use super::pw;
+    let injected = include_str!("../pw/injected.rs");
+    let mut arms = arm_names(injected, "fn injected_method(", "pub(super) fn eval_source(");
+    arms.sort();
+    arms.dedup();
+    let mut listed: Vec<String> = pw::INJECTED_METHODS.iter().map(ToString::to_string).collect();
+    listed.sort();
+    assert_eq!(arms, listed, "InjectedScript methods: report vs injected_method arms");
+    let mut utils = arm_names(injected, "fn utils_method(", "fn injected_method(");
+    utils.sort();
+    let mut listed_utils: Vec<String> = pw::INJECTED_UTILS.iter().map(ToString::to_string).collect();
+    listed_utils.sort();
+    assert_eq!(utils, listed_utils, "injected.utils members");
+    // every selector engine name is spelled out in the resolver
+    for e in pw::SELECTOR_ENGINES {
+        assert!(injected.contains(&format!("\"{e}\"")), "engine {e} is not handled in injected.rs");
+    }
+    // Puppeteer util members: method arms plus poller constructors
+    let pup = include_str!("../pw/puppeteer.rs");
+    let mut names = arm_names(pup, "pub(super) fn puppeteer_method(", "\n}\n");
+    names.extend(["MutationPoller", "RAFPoller", "IntervalPoller"].map(String::from));
+    names.sort();
+    names.dedup();
+    let mut listed_p: Vec<String> = pw::PUPPETEER_UTIL.iter().map(ToString::to_string).collect();
+    listed_p.sort();
+    assert_eq!(names, listed_p, "PuppeteerUtil members");
+    // the report carries it
+    let report = super::caps::capability_report();
+    assert_eq!(
+        report["inPageFunctions"]["playwright"]["injectedScript"].as_array().map(Vec::len),
+        Some(pw::INJECTED_METHODS.len())
+    );
+    assert!(report["inPageFunctions"]["notSupported"].as_array().is_some_and(|a| !a.is_empty()));
 }
