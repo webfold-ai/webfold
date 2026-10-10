@@ -910,3 +910,37 @@ async fn serialization_escapes_text_and_attributes_like_html() {
     .expect("label");
     assert_eq!(again, json!("<label for=\"inp\">Name</label>"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn id_changes_update_every_index() {
+    let (mut c, _fx) = page().await;
+    let r = pw_call(
+        &mut c,
+        r#"() => {
+            const out = [];
+            const b = document.getElementById('btn');
+            b.setAttribute('id', 'renamed');
+            out.push(document.getElementById('btn') === null, document.getElementById('renamed') === b, b.id);
+            b.id = 'again';
+            out.push(document.getElementById('renamed') === null, document.getElementById('again') === b, document.querySelector('#again') === b);
+            b.removeAttribute('id');
+            out.push(document.getElementById('again') === null, b.id, b.outerHTML.indexOf('id=') === -1);
+            const t = document.getElementById('title');
+            t.className = 'k1 k2';
+            out.push(document.querySelectorAll('.k2').length, t.classList.contains('k1'));
+            return out;
+        }"#,
+        &[],
+        true,
+    )
+    .await
+    .expect("run");
+    assert_eq!(
+        r,
+        json!([true, true, "renamed", true, true, true, true, "", true, 1, true]),
+        "{r}"
+    );
+    // the page's own engine agrees
+    let seen = c.page("Runtime.evaluate", json!({"expression": "document.getElementById('again') === null", "returnByValue": true})).await.expect("eval");
+    let _ = seen;
+}

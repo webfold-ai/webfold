@@ -230,6 +230,42 @@ impl Document {
         idx
     }
 
+    /// Set (`Some`) or remove (`None`) an attribute, keeping everything derived from it in step:
+    /// the cached `Element::id`, the `id_map` index and the class set.
+    pub fn set_attribute(&mut self, idx: usize, name: &str, value: Option<&str>) {
+        let Some(el) = self.elements.get_mut(idx) else {
+            return;
+        };
+        let old_id = if name == "id" {
+            el.id.take().or_else(|| el.attr("id").map(str::to_string))
+        } else {
+            None
+        };
+        match value {
+            Some(v) => el.set_attr(name, v),
+            None => {
+                el.attributes.remove(&name.to_string());
+            }
+        }
+        if name == "class" {
+            el.class_list.clear();
+            el.parse_class_attr();
+        }
+        if name == "id" {
+            if let Some(old) = old_id {
+                if self.id_map.get(&old).copied() == Some(idx) {
+                    self.id_map.remove(&old);
+                }
+            }
+            if let (Some(v), true) = (
+                value,
+                self.elements.get(idx).is_some_and(|e| e.node.connected),
+            ) {
+                self.id_map.put(v.to_string(), idx);
+            }
+        }
+    }
+
     pub fn create_text_node(&mut self, text: &str) -> usize {
         let idx = self.nodes.len();
         let mut node = Node::text(text);

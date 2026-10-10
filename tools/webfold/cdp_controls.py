@@ -591,6 +591,24 @@ MUTANTS = {
         'let decoded = text.trim().to_string();',
         ("--test", "cdp_pw", "serialization_escapes_text_and_attributes_like_html"),
     ),
+    'id-index-insert': (
+        'src/dom.rs',
+        'self.id_map.put(v.to_string(), idx);',
+        'let _ = v;',
+        ("--test", "cdp_pw", "id_changes_update_every_index"),
+    ),
+    'id-index-remove': (
+        'src/dom.rs',
+        'if self.id_map.get(&old).copied() == Some(idx) {',
+        'if false && self.id_map.get(&old).copied() == Some(idx) {',
+        ("--test", "cdp_pw", "id_changes_update_every_index"),
+    ),
+    'class-set-update': (
+        'src/dom.rs',
+        '            el.class_list.clear();\n',
+        '',
+        ("--test", "cdp_pw", "id_changes_update_every_index"),
+    ),
 }
 
 

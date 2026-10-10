@@ -996,16 +996,7 @@ impl Interp<'_> {
     }
 
     pub(super) fn set_attr(&mut self, i: usize, name: &str, value: Option<String>) {
-        self.mutate(|d| {
-            if let Some(e) = d.elements.get_mut(i) {
-                match value {
-                    Some(v) => e.set_attr(name, &v),
-                    None => {
-                        e.attributes.remove(&name.to_string());
-                    }
-                }
-            }
-        });
+        self.mutate(|d| d.set_attribute(i, name, value.as_deref()));
     }
 
     pub(super) fn element_set(&mut self, i: usize, key: &str, v: V) -> R<()> {
