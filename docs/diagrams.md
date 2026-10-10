@@ -90,7 +90,7 @@ flowchart TD
     subgraph TierA["Serving tier A (Canon arms)"]
         CLASS["classify<br/>(routing)"]
         LOC["localize<br/>(language / region)"]
-        DENSE["retrieve dense<br/>(vector face . quantised)"]
+        DENSE["retrieve dense<br/>(vector face . quantised + clusters)<br/>see webfold-dag §6"]
         SPARSE["retrieve sparse<br/>(posting face . BM25 freq-grouped)"]
         RRF["fuse (RRF)<br/>(two-channel cell cancellation)"]
         FETCH["fetch_content<br/>(ArchiveRef . WARC byte range)"]
@@ -142,6 +142,7 @@ flowchart TD
 - Every result MUST carry a Statement + ArchiveRef. A result without a citation is a regression.
 - RRF MUST use the O(1) two-channel cell compare for cancellation. An O(N) RRF is a regression to the Exa-d baseline.
 - The dense arm (per https://exa.ai/blog/exa-d) uses typed columns and the posting arm uses **frequency-grouped** BM25 postings with delta+varint doc IDs (per https://exa.ai/blog/bm25-optimization's 50%-memory-reduction shape). The trichotomy cell carries `(a) doc-id, (b) score` so both arms feed the RRF cancel check in one branch-free load.
+- The dense arm architecture (per https://exa.ai/blog/building-web-scale-vector-db) MUST be Matryoshka-truncated (256-dim prefix of 4096-dim) + binary-quantized (1 bit per dim = 32 bytes per vector) + clustered (100,000 centroids) + subvector lookup-table accelerated (length-4 or length-8, fits in CPU registers). Full dot-product over a cluster, or float storage, or HNSW-style graph filtering, are regressions to the Exa baseline. See webfold-dag/docs/diagrams-engine.md §6 for the vector face diagram.
 
 ---
 
