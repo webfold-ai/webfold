@@ -1,5 +1,14 @@
 # webfold-dag — Engine Diagrams
 
+> **STATUS: PROPOSAL — not yet built.** webfold-dag is a planned engine.
+> M1–M6 (K=4 combinator scaffolding, trichotomy cell codec, multi-query
+> planner, three-way row merge, CRDT/HLC/git-bridge, Lean proof spine)
+> are proposed milestones, not completed build tasks.
+> This docstring + diagram set describes the **architecture the build will
+> target**; the repository has a scaffold and proof-draft files, but no
+> compiler, planner, Canon executor, or production iotaDB integration.
+> Calling this a shipped engine surface would be inaccurate.
+>
 > Visual index for the trichotomy-collapse DAG engine. Five sections, one diagram each.
 > Owner: webfold-dag engine team.
 > Pairs with [`./diagrams.md`](./diagrams.md) (the convention spec), and the host substrate docs (PLANNER A Parts 1–6).
@@ -85,10 +94,10 @@ flowchart TD
 
 ### Reading rules
 
-- The webfold-dag engine MUST NOT call the iotaDB substrate directly. Every face call MUST route through the K=4 executor (`EXEC`).
-- The trichotomy-collapse primitives (`TRIC`) MUST be invoked by the executor for every cell comparison; bypassing them is a regression to the O(N) iterate Exa runs.
-- The K=4 combinator executor MUST evaluate combinators against the iotaDB faces; running the executor without faces is a test-mock and MUST NOT appear in production paths.
-- The proof-corpus (song + sanguine + apeiron) MUST be carried verbatim where theorems apply; new theorems MUST be proved in `webfold-dag/proof/` under `cross_universe_navigation`.
+- **Proposal only:** the planned webfold-dag engine would route face calls through its K=4 executor (`EXEC`). This is not an implemented or enforceable runtime invariant today.
+- **Proposal only:** the executor is intended to use the trichotomy comparison primitive. Its complexity and any comparison with Exa remain unmeasured.
+- The K=4 executor and its iotaDB face integration are planned, not implemented; this document does not define a current production path.
+- The intended proof boundary is the song/sanguine/apeiron corpus. CI builds the standalone Lean package and audits authored declarations against the allowed axiom cone (`propext`, `Classical.choice`, `Quot.sound`); a comparator mutation control checks the equality regression. There are still no engine theorems or iotaDB refinement contracts, so these checks establish neither engine correctness nor correspondence with an implementation.
 
 ---
 
@@ -185,14 +194,14 @@ flowchart TD
 
 ## 4. Canon-shaped DAG planner with cancellation
 
-Exa's "Canon" orchestrator (per https://exa.ai/blog/composing-a-search-engine) defines a query as a typed DAG of independent nodes — `retrieve (index, numResults)`, `fuse (method, sources, k)`, `fetch_content (source)`, `classify`, `localize`, `root`. Each node runs when its predecessors complete; the executor handles concurrency. webfold-dag adapts Canon with one addition: **trichotomy-collapse cancellation** — when an arm's next-rank score falls below the running top-k bound, that arm cancels in one branch-free compare. Exa-d (per https://exa.ai/blog/exa-d) provides the **typed columns + declarative dependencies** layer (executed by Ray Data); webfold-dag ports the dependency-DAG shape but compiles the loop to closed form.
+Exa's "Canon" orchestrator (per https://exa.ai/blog/composing-a-search-engine) describes a configurable DAG of independent nodes such as `retrieve`, `fuse`, `fetch_content`, `classify`, `localize`, and `root`; node types and dependencies vary by use case. The graph below is one proposed webfold pipeline, not a mandatory Canon sequence. Any cancellation optimization is also a proposal: comparing one arm's raw score to a fused top-k score is unsound. A correct RRF early-stop rule must bound each candidate's aggregate remaining contribution across every unfinished arm. No such implementation or performance result is claimed here.
 
 ```mermaid
 flowchart TD
     subgraph Planner["Canon-style planner"]
         RANK["rank arms by worst-case upper bound"]
         SCHED["schedule best arm first"]
-        CANCEL["cancel arms with next-rank bound &lt; running top-k<br/>(trichotomy O(1))"]
+        CANCEL["proposed: cancel only with aggregate RRF upper bounds<br/>(all unfinished arms)"]
         TOPK["running top-k (per arm)"]
     end
 
@@ -233,12 +242,10 @@ flowchart TD
 
 ### Reading rules
 
-- The planner MUST shape a query as a Canon-style typed DAG (classify -> localize -> retrieve{dense, sparse} -> fuse -> fetch_content -> root). Hand-rolled per-query imperative paths are a regression.
-- The planner MUST schedule the best arm (lowest worst-case upper bound) first; scheduling in arm-id order is a regression to naive multi-arm.
-- Cancellation MUST be O(1) per arm per result via the two-channel cell compare on the hyperbolic face (apeiron/src/cell.rs:55-65). An O(N) cancel is a regression to the Exa-d baseline.
-- An arm MUST NOT be cancelled before producing at least one result; cancellation is on the next-rank bound, not on the first result.
-- The running top-k MUST persist across arms so an early-failing arm does not produce stale entries.
-- Each Canon node MUST lower to an iotaDB face call (kv::scan, posting::inter, vector::ann, edge::reach) or a fetch from the lake; no parallel side-channel.
+- This proposed webfold graph uses classify/localize and dense+sparse retrieval as optional stages; it is not a requirement imposed by Canon.
+- Arm ordering, candidate aggregation, and cancellation have no implemented planner yet.
+- Do not cancel from a raw source score or one arm's bound against the fused threshold. A safe RRF cutoff requires a valid upper bound on each candidate's remaining aggregate contribution across all unfinished arms; this proposal has no such bound proof.
+- The running top-k and iotaDB face calls shown below are target architecture only; there is no production executor or face integration in this repository.
 - The BM25 postings (per https://exa.ai/blog/bm25-optimization) MUST be stored **frequency-grouped** (Exa's 50% memory-reduction shape: `[(1, [doc1, doc3, ...]), (3, [doc2, doc4, ...]), ...]`) with delta+varint doc IDs and uncompressed 32-bit doc-ID slots only where the df makes it pay; the trichotomy cell carries `(a) doc-id, (b) score` so the cancellation reads both in one load.
 
 ---
@@ -297,4 +304,66 @@ This doc is referenced by:
 - B.6 staged merge plan (Operately `EjcbsMj590NPLltPREgV9X`)
 - [`./diagrams.md`](./diagrams.md) (the convention spec)
 - [`../proof/WebfoldDAGProofs.lean`](../proof/WebfoldDAGProofs.lean) (the proof spine)
-- [`../../tim/apeiron/src/cell.rs:55-65`](../../tim/apeiron/src/cell.rs) (Sigma channels)
+- [Apeiron cell implementation](https://github.com/Ptyktos/apeiron) (verify against the pinned revision before relying on this primitive).
+---
+
+## 6. Vector face architecture (proposed; not implemented in webfold-dag)
+
+This design target is informed by [Exa's web-scale vector DB article](https://exa.ai/blog/building-web-scale-vector-db), but webfold-dag has no implemented dense-arm executor, validated cluster upper bound, or measured cancellation behavior. O(1) cancellation is not claimed.
+
+```mermaid
+flowchart TD
+    subgraph Ingest["vector ingest (build-time)"]
+        M1["4096-dim raw<br/>document embedding"]
+        M2["Matryoshka truncate to 256 dim<br/>(nested representations are valid embeddings)"]
+        M3["binary quantize<br/>each dim to 1 bit<br/>256 bits = 32 bytes per vector"]
+        CL["cluster<br/>(100,000 centroids<br/>sharded by row/column faces)"]
+    end
+
+    subgraph Query["proposed vector query (run-time)"]
+        Q1["query embedding -> 256 dim (Matryoshka prefix)<br/>float, uncompressed"]
+        Q2["subvector lookup table<br/>16 entries for length-4 subvectors<br/>fits in CPU registers"]
+        Q3["per cluster: dot-product scan<br/>via lookup table (16 mul + add / subvector)"]
+        Q4["unimplemented: safe cancellation requires<br/>aggregate remaining-score upper bound"]
+    end
+
+    subgraph Rerank["rerank (run-time, after candidate scan)"]
+        F["metadata filter via inverted indexes<br/>(date range, domain, keyword)"]
+        R1["fetch uncompressed (4096-dim) reranker scores<br/>per eligible candidate"]
+    end
+
+    M1 --> M2 --> M3 --> CL
+    CL --> Q3
+
+    Q1 --> Q2 --> Q3
+    Q3 --> Q4
+    Q4 -. proposed pruning only .-> Q3
+
+    F --> Q3
+    Q3 --> R1
+
+    classDef ingest fill:#dde,stroke:#335,color:#000
+    classDef query fill:#fed,stroke:#a40,color:#000
+    classDef rerank fill:#def,stroke:#37a,color:#000
+    classDef trich fill:#fdf,stroke:#a3a,color:#000
+    class M1,M2,M3,CL ingest
+    class Q1,Q2,Q3 query
+    class F,R1 rerank
+    class Q4 trich
+```
+
+### Reading rules
+
+- Matryoshka truncation, binary quantization, lookup-table scans, and clustering are proposed design options, not requirements on the current iotaDB vector face.
+- If metadata filtering is part of a future query, apply it before candidate generation and reranking; post-filtering a completed top-k can discard valid eligible results.
+- Safe early cancellation remains unimplemented. A correct cutoff must use a proven aggregate upper bound over every unfinished contribution; a cluster score or raw arm score alone is not sufficient.
+- Full-precision reranking is a proposed quality/speed tradeoff. No dimensions, centroid counts, throughput, recall, or performance claims are validated here.
+
+### Cross-references (extended)
+
+- https://exa.ai/blog/building-web-scale-vector-db (the architecture this section ports)
+- https://exa.ai/blog/composing-a-search-engine (the Canon DAG that calls this face)
+- https://exa.ai/blog/bm25-optimization (the BM25 frequency-grouped postings that pair with this vector layout for hybrid retrieval)
+- [Apeiron](https://github.com/Ptyktos/apeiron) (external algorithm reference; no webfold-dag cancellation implementation is claimed).
+
+---
