@@ -14,6 +14,7 @@ license-file = "LICENSE"
 # `webfold-exad/AGENTS.md` and `webfold-exad/tests/guard_no_banned_deps.rs`.
 # See the Operately task `exad-spike-scaffold-webfold-exad-DcgfH3cOS6viIN8rNOOxjN`
 # and Part 3b §10.2 of the WEBFOLD-SEARCH architecture doc for the policy text.
+# webfold is its own workspace root (a parent projects/ manifest must not claim it).
 [workspace]
 members = [".", "webfold-exad"]
 
@@ -199,7 +200,3 @@ futures-util = { version = "0.3" }
 # graph resolves to one SourceId instead of trying (and failing) to fetch gitlab too.
 [patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
 ruler = { git = "https://github.com/Ptyktos/ruler" }
-
-# webfold is its own workspace root (a parent projects/ manifest must not claim it).
-[workspace]
-
