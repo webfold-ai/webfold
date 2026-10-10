@@ -1,7 +1,7 @@
-# webfold-exad: working agreement
+# webfold-dag: working agreement
 
 Scaffold crate for the exa-d-class derived-state engine. Lives under the
-`webfold` workspace at `webfold-exad/`. Empty of engine logic by owner
+`webfold` workspace at `webfold-dag/`. Empty of engine logic by owner
 decision — the crate exists only to fix the layout, the policy, and the
 mechanical enforcement before any adapter code lands.
 
@@ -14,7 +14,7 @@ records the owner decisions this file codifies.
 
 ### 1.1 What this crate is
 
-`webfold-exad` is the future home of the declarative derived-state engine
+`webfold-dag` is the future home of the declarative derived-state engine
 described in the WEBFOLD-SEARCH architecture doc (Part 3b §8, §9). Today it
 ships only:
 
@@ -98,7 +98,7 @@ verifies that the human-readable text here and the constant stay in sync.
 
 The policy in §2 is enforced inside this crate's own test suite. No
 external tool is required to run the gate; the test runs as part of
-`cargo test -p webfold-exad`.
+`cargo test -p webfold-dag`.
 
 ### 3.1 What the guard does
 
@@ -113,14 +113,14 @@ this crate's `src/` tree. It fails if any of the following appear:
   `mod foo { use serde_json; }` inside `src/foo.rs` is also caught).
 
 The guard runs as a regular `#[test]` and is run by
-`cargo test -p webfold-exad`. It is the only test that has to run for the
+`cargo test -p webfold-dag`. It is the only test that has to run for the
 gate to be meaningful; the smoke tests in `src/lib.rs` keep the trivial
 public item honest.
 
 ### 3.2 Verifying the guard
 
 ```bash
-cargo test -p webfold-exad --test guard_no_banned_deps
+cargo test -p webfold-dag --test guard_no_banned_deps
 ```
 
 The test prints the path of the offending file or table on failure, with
@@ -149,11 +149,11 @@ can be retired in favour of the workspace lint; the policy in §2 stays.
 ### 3.4 Negative control
 
 A green-then-red-then-green verification of the guard is part of the
-scaffold's DoD (Operately task `exad-spike-scaffold-webfold-exad-DcgfH3cOS6viIN8rNOOxjN`).
+scaffold's DoD (Operately task `exad-spike-scaffold-webfold-dag-DcgfH3cOS6viIN8rNOOxjN`).
 The control is run on the build box (`~/.claude/bin/box-run`):
 
 1. Add `serde_json = "1"` to this crate's `[dependencies]` and run
-   `cargo test -p webfold-exad --test guard_no_banned_deps` — must be RED.
+   `cargo test -p webfold-dag --test guard_no_banned_deps` — must be RED.
 2. Restore the table and add `use serde_json;` at the top of `src/lib.rs`,
    then re-run the test — must be RED.
 3. Restore `src/lib.rs` and add `reqwest = "0.12"` to `[dependencies]`,
@@ -167,9 +167,9 @@ negative-control evidence.
 
 ## 4 · Definition of Done for this scaffold
 
-* `cargo check -p webfold-exad` exits 0.
-* `cargo clippy -p webfold-exad --all-targets -- -D warnings` exits 0.
-* `cargo test -p webfold-exad` exits 0 (smoke tests + the guard).
+* `cargo check -p webfold-dag` exits 0.
+* `cargo clippy -p webfold-dag --all-targets -- -D warnings` exits 0.
+* `cargo test -p webfold-dag` exits 0 (smoke tests + the guard).
 * The negative control in §3.4 has been run on the build box and the
   red→green transitions are recorded in the PR description.
 * This `AGENTS.md` is checked in, and `src/lib.rs::AGENTS_POLICY` matches
