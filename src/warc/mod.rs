@@ -45,8 +45,10 @@
 //!   `WARC-Block-Digest` the whole block, and records end with `\r\n\r\n`.
 //!   See [`http`].
 //! * [`WarcShape::BodyOnly`] (**WARC/1.0**): the block is the response body
-//!   only, for non-HTTP payloads (an engine-rendered DOM dump). Block digest
-//!   keeps webfold's original scope (see [`records`]).
+//!   only, for non-HTTP payloads (an engine-rendered DOM dump). It is the same
+//!   four-record set (the `request` record is a stub: method, path, `Host`,
+//!   `User-Agent`, `Accept`), not a response-only file. Block digest keeps
+//!   webfold's original scope (see [`records`]).
 //!
 //! ```text
 //! WARC/1.0\r\n                              (BodyOnly response)
@@ -235,7 +237,8 @@ pub struct WarcRecord<'a> {
 /// * [`WarcShape::HttpBlock`] (default, `WARC/1.1`): the block is the HTTP
 ///   message (status line, headers, body). See [`http`] for the exact bytes,
 ///   the redaction rules and the Transfer-/Content-Encoding decisions.
-/// * [`WarcShape::BodyOnly`] (`WARC/1.0`): the block is the response body only.
+/// * [`WarcShape::BodyOnly`] (`WARC/1.0`): the block is the response body only;
+///   the same four-record set, with a stub `request` record.
 ///
 /// # Record order per capture
 ///
@@ -375,8 +378,10 @@ impl WarcWriter {
     /// In the `HttpBlock` shape the request record is the given request as an
     /// `application/http; msgtype=request` message with credentials redacted
     /// per [`WarcOptions::redact_sensitive_headers`]. In the `BodyOnly` shape
-    /// the request record stays the reconstructed stub (the legacy shape is
-    /// for non-HTTP payloads, so a caller's request headers are not archived).
+    /// the request record is a stub carrying the caller's method (and the
+    /// URI-derived `Host`, `User-Agent`, `Accept`); the caller's other request
+    /// headers and body are not archived. The metadata record's `httpMethod`
+    /// is the given request's method in both shapes (`GET` when reconstructed).
     pub fn write_exchange(
         &mut self,
         rec: &WarcRecord<'_>,
@@ -431,6 +436,11 @@ impl WarcWriter {
             _ => None,
         };
         let has_request = !matches!(request, RequestSource::Omit);
+        // The method the metadata record (and a BodyOnly request stub) states.
+        let method = match &request {
+            RequestSource::Given(r) => http::clean_token(&r.method, "GET"),
+            _ => "GET".to_string(),
+        };
         let mut rendered = (shape == WarcShape::HttpBlock)
             .then(|| self.render(rec, http_request, &request_id, &response_id));
         let request_placement = if has_request {
@@ -439,6 +449,7 @@ impl WarcWriter {
                 None => records::request_block(
                     version,
                     &request_id,
+                    &method,
                     uri,
                     &response_id,
                     &date,
@@ -511,7 +522,7 @@ impl WarcWriter {
                     .clone()
                     .unwrap_or_else(|| "application/octet-stream".to_string()),
             ),
-            ("httpMethod".to_string(), "GET".to_string()),
+            ("httpMethod".to_string(), method.clone()),
             ("contentSHA256".to_string(), body_sha256_b64.clone()),
             ("payloadDigest".to_string(), payload.clone()),
         ];

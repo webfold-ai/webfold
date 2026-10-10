@@ -793,3 +793,113 @@ fn base32_matches_rfc4648_vectors() {
     assert_eq!(base32_nopad(b"foobar"), "MZXW6YTBOI");
     assert_eq!(base32_nopad(&Sha256::digest(b"")).len(), 52);
 }
+
+// ── documented BodyOnly record set, request method, public verifier ────────
+
+fn write_records(
+    opts: WarcOptions,
+    req: Option<&WarcRequest>,
+    reconstruct: bool,
+) -> Vec<ReadRecord> {
+    let dir = tmp("shape-docs");
+    let path = dir.join(format!("{}.warc", Uuid::new_v4()));
+    let (meta, resp) = (golden_meta(), golden_response());
+    let rec = WarcRecord {
+        response: &resp,
+        target_uri: GOLDEN_URI,
+        meta: &meta,
+    };
+    let mut w = WarcWriter::with_options(&path, false, opts).unwrap();
+    if reconstruct {
+        w.write_response(&rec).unwrap();
+    } else {
+        w.write_exchange(&rec, req).unwrap();
+    }
+    w.finish_with_trailer().unwrap();
+    read_all_path(&path).unwrap()
+}
+
+fn types(records: &[ReadRecord]) -> Vec<&str> {
+    records.iter().map(|r| r.warc_type.as_str()).collect()
+}
+
+#[test]
+fn body_only_record_set_matches_its_documentation() {
+    // The docs on `WarcShape::BodyOnly` / `WarcOptions::body_only`: WARC/1.0,
+    // the same four records as HttpBlock, request record is a STUB (caller's
+    // method + Host/User-Agent/Accept; other caller headers are not archived),
+    // response block is the body only. `write_exchange(rec, None)` drops the
+    // request record and nothing else.
+    let mut post = golden_request();
+    post.headers
+        .push(("X-Caller-Only".into(), "must-not-be-archived".into()));
+    for (label, records) in [
+        (
+            "write_response",
+            write_records(WarcOptions::body_only(), None, true),
+        ),
+        (
+            "write_exchange(Some)",
+            write_records(WarcOptions::body_only(), Some(&post), false),
+        ),
+    ] {
+        assert_eq!(
+            types(&records),
+            vec!["warcinfo", "request", "response", "metadata"],
+            "{label}"
+        );
+        assert!(records.iter().all(|r| r.version == "1.0"), "{label}");
+        let stub = records[1].http.as_ref().expect("stub is an HTTP request");
+        assert!(matches!(&stub.start, HttpStart::Request { method, .. } if method == "GET"));
+        assert!(stub.header("host").is_some() && stub.header("user-agent").is_some());
+        assert!(stub.header("x-caller-only").is_none(), "{label}: stub only");
+        assert!(
+            stub.header("authorization").is_none(),
+            "{label}: no credentials"
+        );
+        assert!(
+            records[2].http.is_none() && records[2].head.is_empty(),
+            "{label}"
+        );
+        assert_eq!(records[2].body, GOLDEN_BODY, "{label}");
+    }
+    let none = write_records(WarcOptions::body_only(), None, false);
+    assert_eq!(types(&none), vec!["warcinfo", "response", "metadata"]);
+}
+
+#[test]
+fn post_request_method_reaches_the_request_block_and_the_metadata_record() {
+    let mut req = golden_request();
+    req.method = "POST".into();
+    req.body = b"a=1".to_vec();
+    for opts in [WarcOptions::default(), WarcOptions::body_only()] {
+        let label = format!("{:?}", opts.shape);
+        let records = write_records(opts, Some(&req), false);
+        assert_eq!(
+            types(&records),
+            vec!["warcinfo", "request", "response", "metadata"]
+        );
+        let start = &records[1].http.as_ref().unwrap().start;
+        assert!(
+            matches!(start, HttpStart::Request { method, .. } if method == "POST"),
+            "{label}: request block says {start:?}"
+        );
+        let fields = String::from_utf8_lossy(&records[3].body).into_owned();
+        assert!(fields.contains("httpMethod: POST\n"), "{label}: {fields}");
+    }
+    // A reconstructed request stays GET, in the request block and the metadata.
+    for opts in [WarcOptions::default(), WarcOptions::body_only()] {
+        let records = write_records(opts, None, true);
+        assert!(matches!(
+            &records[1].http.as_ref().unwrap().start,
+            HttpStart::Request { method, .. } if method == "GET"
+        ));
+        assert!(String::from_utf8_lossy(&records[3].body).contains("httpMethod: GET\n"));
+    }
+    // A method that cannot be a token cannot forge a metadata field.
+    let mut evil = golden_request();
+    evil.method = "GET\nstatus: 999".into();
+    let records = write_records(WarcOptions::default(), Some(&evil), false);
+    let fields = String::from_utf8_lossy(&records[3].body).into_owned();
+    assert!(!fields.contains("status: 999"), "{fields}");
+}

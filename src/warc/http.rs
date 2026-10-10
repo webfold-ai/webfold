@@ -91,14 +91,22 @@ const SENSITIVE_RESPONSE_HEADERS: &[&str] = &["set-cookie", "set-cookie2"];
 /// Which record shape a writer emits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WarcShape {
-    /// WARC/1.1 `response` (+ optional `request`) records whose block is
-    /// `application/http`. The default.
+    /// WARC/1.1 records; the `response` block is the HTTP message
+    /// (`application/http; msgtype=response`) and the `request` record (when
+    /// there is one) is the HTTP request message. The default.
     #[default]
     HttpBlock,
-    /// The original WARC/1.0 shape: the block is the response body only, the
-    /// status lives in the `.cdx` sidecar, headers are not stored, no
-    /// `request` records. Kept for non-HTTP payloads (for example an
-    /// engine-rendered DOM dump) and for producing compatibility fixtures.
+    /// WARC/1.0 records; the `response` block is the response body only (no
+    /// status line, no response headers: the status lives in the metadata
+    /// record and the `.cdx` sidecar). Kept for non-HTTP payloads (for example
+    /// an engine-rendered DOM dump) and for producing compatibility fixtures.
+    ///
+    /// The record set is the same as `HttpBlock`'s: `warcinfo`, `request`,
+    /// `response`, `metadata` (the `request` is omitted only by
+    /// `WarcWriter::write_exchange(rec, None)`). The `request` record is a
+    /// STUB: the caller's method, the target's path+query, `Host`,
+    /// `User-Agent` and `Accept`. A caller-supplied `WarcRequest`'s other
+    /// headers and body are not archived in this shape.
     BodyOnly,
 }
 
@@ -140,7 +148,9 @@ pub struct WarcOptions {
 }
 
 impl WarcOptions {
-    /// The legacy body-only shape (no headers, no request records).
+    /// The legacy body-only shape: WARC/1.0, the `response` block is the body
+    /// only, and the request record is a stub (see [`WarcShape::BodyOnly`]).
+    /// It still writes `warcinfo`, `request`, `response` and `metadata`.
     pub fn body_only() -> Self {
         Self {
             shape: WarcShape::BodyOnly,
@@ -442,7 +452,7 @@ fn response_block(resp: &FetchResponse, redact: bool, report: &mut HeaderReport)
 }
 
 /// Make a request-line token safe: no whitespace or control bytes.
-fn clean_token(s: &str, fallback: &str) -> String {
+pub(super) fn clean_token(s: &str, fallback: &str) -> String {
     let t: String = s
         .chars()
         .map(|c| if c.is_ascii_graphic() { c } else { '_' })

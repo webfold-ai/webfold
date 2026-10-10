@@ -394,13 +394,14 @@ pub(crate) fn warcinfo_block(
 pub(crate) fn request_block(
     version: Version,
     record_id: &str,
+    method: &str,
     target_uri: &str,
     response_record_id: &str,
     date: &str,
     user_agent: &str,
     extra_headers: &[(String, String)],
 ) -> Vec<u8> {
-    let body = synth_request(target_uri, user_agent, extra_headers);
+    let body = synth_request(method, target_uri, user_agent, extra_headers);
     // `WARC-IP-Address` is omitted rather than emitted empty: the capture
     // path resolves and connects without retaining the peer address.
     let extra: Vec<(&str, String)> = vec![("WARC-Date", date.to_string())];
@@ -418,15 +419,17 @@ pub(crate) fn request_block(
     .encode()
 }
 
-/// The synthesised HTTP/1.1 request line + headers.
+/// The synthesised HTTP/1.1 request line + headers. `method` is already a
+/// clean token.
 fn synth_request(
+    method: &str,
     target_uri: &str,
     user_agent: &str,
     extra_headers: &[(String, String)],
 ) -> Vec<u8> {
     let (host, path) = split_authority(target_uri);
     let mut out = Vec::with_capacity(160);
-    let _ = write!(out, "GET {path} HTTP/1.1\r\nHost: {host}\r\n");
+    let _ = write!(out, "{method} {path} HTTP/1.1\r\nHost: {host}\r\n");
     let _ = write!(out, "User-Agent: {user_agent}\r\nAccept: */*\r\n");
     for (k, v) in extra_headers {
         let _ = write!(out, "{k}: {v}\r\n");
@@ -579,7 +582,7 @@ mod tests {
 
     #[test]
     fn request_body_is_a_well_formed_http_request() {
-        let body = synth_request("https://example.com/p?q=1", "webfold/test", &[]);
+        let body = synth_request("GET", "https://example.com/p?q=1", "webfold/test", &[]);
         let text = String::from_utf8(body).expect("utf8");
         assert!(text.starts_with("GET /p?q=1 HTTP/1.1\r\n"));
         assert!(text.contains("Host: example.com\r\n"));
