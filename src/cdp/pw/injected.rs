@@ -195,7 +195,10 @@ impl Interp<'_> {
                 }
             }
             "checkDeprecatedSelectorUsage" | "markTargetElements" => V::Undef,
-            "createStacklessError" => match self.stackless_error(&self.to_str(&a0)?.clone()) {
+            "createStacklessError" => match {
+                let m = self.to_str(&a0)?;
+                self.stackless_error(&m)
+            } {
                 Ctl::Throw(v) => v,
                 _ => V::Undef,
             },

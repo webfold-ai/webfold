@@ -38,7 +38,6 @@ pub(super) enum Host {
     Location,
     /// A global namespace or constructor (`Math`, `Object`, `Set`, ...).
     Global(&'static str),
-    Event,
     /// `setupHitTargetInterceptor` result: `stop()` reports the verdict.
     HitInterceptor,
     Selection,
@@ -125,7 +124,10 @@ impl V {
 
     pub(super) fn is_function(&self) -> bool {
         match self {
-            V::Obj(o) => matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::Bound(..)),
+            V::Obj(o) => matches!(
+                &*o.kind.borrow(),
+                Kind::Func(_) | Kind::Bound(..) | Kind::Host(Host::Global(_))
+            ),
             _ => false,
         }
     }

@@ -199,6 +199,8 @@ pub struct Document {
     pub title: String,
     pub base_uri: String,
     pub character_set: String,
+    /// The source began with `<!doctype ...>` (the serialized document keeps it).
+    pub has_doctype: bool,
     // 4th Graph: the root element ref
     pub document_element: Option<usize>,
 }
@@ -213,6 +215,7 @@ impl Document {
             title: String::new(),
             base_uri: base_uri.to_string(),
             character_set: "UTF-8".to_string(),
+            has_doctype: false,
             document_element: None,
         }
     }

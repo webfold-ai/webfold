@@ -832,6 +832,9 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 continue;
             }
             if i + 1 < n && (b[i + 1] == b'!' || b[i + 1] == b'?') {
+                if i + 9 <= n && b[i + 1..i + 9].eq_ignore_ascii_case(b"!doctype") {
+                    doc.has_doctype = true;
+                }
                 let end = memchr_byte(b, i, b'>');
                 i = end.map_or(n, |e| e + 1);
                 continue;

@@ -26,12 +26,14 @@ pub(super) enum Ctl {
 pub(super) type R<T = V> = Result<T, Ctl>;
 
 /// Page-level facts the host objects need, gathered before the script runs.
-pub(super) struct Env {
-    pub page: u64,
-    pub viewport: (i64, i64),
-    pub scroll: (i64, i64),
-    pub media: crate::css::MediaFeatures,
-    pub url: String,
+pub(in crate::cdp) struct Env {
+    pub(in crate::cdp) page: u64,
+    pub(in crate::cdp) viewport: (i64, i64),
+    pub(in crate::cdp) scroll: (i64, i64),
+    pub(in crate::cdp) media: crate::css::MediaFeatures,
+    pub(in crate::cdp) url: String,
+    pub(in crate::cdp) device_scale_factor: f64,
+    pub(in crate::cdp) user_agent: String,
 }
 
 pub(super) struct Interp<'a> {
@@ -44,6 +46,8 @@ pub(super) struct Interp<'a> {
     pub layout: Option<(Vec<crate::layout::ElementRect>, (i64, i64))>,
     /// Scroll offset the script asked for (written back to the page state by the caller).
     pub scroll_request: Option<(i64, i64)>,
+    /// Element whose whole value the script selected (`input.select()`); written back to the page.
+    pub selection_request: Option<Option<usize>>,
 }
 
 const MAX_STEPS: u64 = 3_000_000;
@@ -95,6 +99,7 @@ impl<'a> Interp<'a> {
             depth: 0,
             layout: None,
             scroll_request: None,
+            selection_request: None,
         }
     }
 
@@ -414,16 +419,19 @@ impl<'a> Interp<'a> {
         enum Target {
             Closure(Rc<FuncDef>, ScopeRef, V),
             Bound(V, Rc<str>),
+            Global(&'static str),
             Other,
         }
         let target = match &*o.kind.borrow() {
             Kind::Func(c) => Target::Closure(c.def.clone(), c.scope.clone(), c.this.clone()),
             Kind::Bound(t, n) => Target::Bound(t.clone(), n.clone()),
+            Kind::Host(Host::Global(g)) => Target::Global(g),
             _ => Target::Other,
         };
         match target {
             Target::Closure(def, cscope, cthis) => self.call_closure(&def, &cscope, cthis, this, args),
             Target::Bound(t, n) => self.call_method(&t, &n, args),
+            Target::Global(g) => self.call_global(g, args),
             Target::Other => self.type_error("value is not a function"),
         }
     }
@@ -688,7 +696,7 @@ impl<'a> Interp<'a> {
             self.bind_pat(target, v.clone(), scope, false)?;
             return Ok(v);
         }
-        let Pat::Ident(_) | Pat::Target(_) = target else {
+        let (Pat::Ident(_) | Pat::Target(_)) = target else {
             return Err(Ctl::Unsupported("compound destructuring assignment".into()));
         };
         let cur_expr = match target {

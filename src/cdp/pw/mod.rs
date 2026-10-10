@@ -12,6 +12,7 @@
 mod ast;
 mod builtins;
 mod eval;
+pub(in crate::cdp) mod glue;
 mod host;
 mod injected;
 mod lex;
@@ -23,8 +24,6 @@ use crate::engine::Engine;
 use eval::{Ctl, Env, Interp, Scope};
 use serde_json::{json, Value};
 use value::{Host, Kind, Obj, V};
-
-pub(super) use eval::Env as RunEnv;
 
 /// A script value detached from the interpreter, so it can cross `await` points and live in
 /// the session's handle registry.
