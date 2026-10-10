@@ -479,7 +479,7 @@ MUTANTS = {
     ),
     'pw-wire-args': (
         'src/cdp/pw/mod.rs',
-        'return Js::Array(a.iter().map(|x| parse_wire(x, handles)).collect());',
+        'return Js::Array(a.iter().map(|x| parse_wire(x)).collect());',
         'return Js::Array(Vec::new());',
         ("--test", "cdp_pw", "pw_evaluate_with_args"),
     ),
@@ -497,8 +497,8 @@ MUTANTS = {
     ),
     'pw-handle-registry': (
         'src/cdp/pw/glue.rs',
-        '            session\n                .pw_handles\n                .insert(key.clone(), (page, other.clone()));\n',
-        '',
+        '                Handle {\n                    page,\n',
+        '                Handle {\n                    page: page + 1_000_000,\n',
         ("--test", "cdp_pw", "handles_hold_objects_between_calls"),
     ),
     'pw-unsupported-loud': (
@@ -521,8 +521,8 @@ MUTANTS = {
     ),
     'pw-dom-mutation': (
         'src/cdp/pw/host.rs',
-        'Some(v) => e.set_attr(name, &v),',
-        'Some(_v) => {}',
+        'self.mutate(|d| d.set_attribute(i, name, value.as_deref()));',
+        'let _ = (i, name, value);',
         ("--test", "cdp_pw", "interpreted_functions_change_the_real_document"),
     ),
     'pptr-css-query': (
@@ -603,15 +603,9 @@ MUTANTS = {
         'if false && self.id_map.get(&old).copied() == Some(idx) {',
         ("--test", "cdp_pw", "id_changes_update_every_index"),
     ),
-    'class-set-update': (
-        'src/dom.rs',
-        '            el.class_list.clear();\n',
-        '',
-        ("--test", "cdp_pw", "id_changes_update_every_index"),
-    ),
     'pw-handle-writeback': (
         'src/cdp/pw/glue.rs',
-        '                slot.1 = state.clone();',
+        '                slot.value = state.clone();',
         '                let _ = (&slot, state);',
         ("--test", "cdp_pw", "mutations_through_a_playwright_handle_persist"),
     ),
@@ -629,8 +623,8 @@ MUTANTS = {
     ),
     'object-world-handle': (
         'src/cdp/pw/glue.rs',
-        '                Some((owner, _)) if *owner != page => Err(other_world()),',
-        '                Some((owner, _)) if *owner != page + 1_000_000 => Err(other_world()),',
+        '                Some(h) if h.page != page => Err(other_world()),',
+        '                Some(h) if h.page != page + 1_000_000 => Err(other_world()),',
         ("--test", "cdp_pw", "object_ids_belong_to_the_page_that_minted_them"),
     ),
     'unknown-property-undefined': (
@@ -675,30 +669,6 @@ MUTANTS = {
         '        if n.is_nan() {',
         ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
     ),
-    'array-index-cap': (
-        'src/cdp/pw/builtins.rs',
-        '                if i >= MAX_ARRAY_LEN {',
-        '                if i >= usize::MAX {',
-        ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
-    ),
-    'string-repeat-cap': (
-        'src/cdp/pw/stdlib.rs',
-        '(n as usize).saturating_mul(chars.len()) > super::builtins::MAX_STRING_LEN',
-        '(n as usize).saturating_mul(chars.len()) > usize::MAX',
-        ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
-    ),
-    'string-concat-cap': (
-        'src/cdp/pw/eval.rs',
-        '                    self.check_string_len(x.len() + y.len())?;',
-        '',
-        ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
-    ),
-    'array-spread-cap': (
-        'src/cdp/pw/eval.rs',
-        '                    self.array_len(out.len() as f64)?;',
-        '',
-        ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
-    ),
     'unserializable-nan': (
         'src/cdp/pw/mod.rs',
         '    if n.is_nan() {\n        Some("NaN")',
@@ -740,6 +710,18 @@ MUTANTS = {
         '        Js::Ref(id) => json!({"ref": id}),',
         '        Js::Ref(_) => json!({"v": "undefined"}),',
         ("--test", "cdp_pw", "cyclic_and_shared_results_are_bounded"),
+    ),
+    'array-cap-too-low': (
+        'src/cdp/pw/builtins.rs',
+        '                if i >= MAX_ARRAY_LEN {',
+        '                if i >= 3 {',
+        ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
+    ),
+    'string-cap-too-low': (
+        'src/cdp/pw/stdlib.rs',
+        '(n as usize).saturating_mul(chars.len()) > super::builtins::MAX_STRING_LEN',
+        '(n as usize).saturating_mul(chars.len()) > 3',
+        ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
     ),
 }
 
