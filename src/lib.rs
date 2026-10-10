@@ -38,6 +38,13 @@ pub mod acquisition {
 pub mod cdp;
 pub mod citation; // content-addressed Statement over the existing WARC/ArchiveRef coordinates
 pub mod crawl_index;
+// BotIdentity mode — Web Bot Auth (RFC 9421 HTTP Message Signatures) + BotIdentityConfig.
+// Per the W-7 white-space move in web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md:
+// the implementation ships on the original `feat/bot-identity-mode` branch (commit fd7b85d);
+// this PR ports the new modules into main without yet wiring the headless.rs CDP path
+// or engine.rs. Threading is a follow-up PR per the W-7 spec.
+pub mod identity;
+pub mod webbotauth;
 pub mod css;
 pub mod dns;
 #[cfg(feature = "native")]
