@@ -73,6 +73,8 @@ pub mod proxy;
 pub mod record;
 #[cfg(feature = "residential-proxy")]
 pub mod residential_proxy; // W-2 v2 stub: residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy). Wire-format only; the actual IP-pool rotation / sticky-session lifecycle is a follow-up crate.
+#[cfg(feature = "residential-proxy")]
+pub mod residential_session; // W-2 v2 real rotation: SessionManager with sticky sessions + auto-rotation on errors. The session is the state machine behind the URL the stub builds.
 #[cfg(feature = "native")]
 #[path = "acquisition/redoc.rs"]
 pub mod redoc;
