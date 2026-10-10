@@ -1,10 +1,10 @@
 {
   "meta": {
     "label": "after",
-    "date": "2026-10-09T03:49:50.233Z",
-    "binary": "/home/user/wt/bin/wf-cdp",
-    "binary_sha256": "f83b2168dfa3501a6b9080e6fbc55b13dc9b767845f0a109225292f299c84510",
-    "source_commit": "459f0b31ae4af9ef1aec5852c1bff885c349b0e7",
+    "date": "2026-10-10T14:03:19.708Z",
+    "binary": "/home/user/wt/bin/wf-pw",
+    "binary_sha256": "6326ab11bbdff2fddc7d6ee89067aed0e99e75082e8841fdbf152027aa2cf559",
+    "source_commit": "90c9bf3bf4130ff196c1f47fe5df0808f846b666",
     "clients": {
       "playwright-core": "1.61.1",
       "puppeteer-core": "25.13.0",
@@ -16,14 +16,14 @@
   "server_runs": [
     {
       "client": "playwright",
-      "responses_recorded": 297,
+      "responses_recorded": 227,
       "server_exited_before_teardown": false,
       "exit": null,
       "stderr_tail": ""
     },
     {
       "client": "puppeteer",
-      "responses_recorded": 36,
+      "responses_recorded": 133,
       "server_exited_before_teardown": false,
       "exit": null,
       "stderr_tail": ""
@@ -44,8 +44,8 @@
     }
   ],
   "tally": {
-    "PASS": 39,
-    "NO-OP-ACKNOWLEDGED": 9
+    "PASS": 48,
+    "NO-OP-ACKNOWLEDGED": 10
   },
   "rows": [
     {
@@ -90,6 +90,46 @@
     },
     {
       "method": "Browser.setWindowBounds",
+      "status": "PASS",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "DOM.describeNode",
+      "status": "PASS",
+      "calls": 17,
+      "ok": 17,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "DOM.getBoxModel",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "DOM.getContentQuads",
+      "status": "PASS",
+      "calls": 3,
+      "ok": 3,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "DOM.resolveNode",
+      "status": "PASS",
+      "calls": 17,
+      "ok": 17,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "DOM.scrollIntoViewIfNeeded",
       "status": "PASS",
       "calls": 3,
       "ok": 3,
@@ -162,6 +202,30 @@
     },
     {
       "method": "Fetch.fulfillRequest",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Input.dispatchKeyEvent",
+      "status": "PASS",
+      "calls": 18,
+      "ok": 18,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Input.dispatchMouseEvent",
+      "status": "PASS",
+      "calls": 10,
+      "ok": 10,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Input.insertText",
       "status": "PASS",
       "calls": 1,
       "ok": 1,
@@ -251,8 +315,8 @@
     {
       "method": "Page.enable",
       "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 4,
-      "ok": 4,
+      "calls": 6,
+      "ok": 6,
       "errors": 0,
       "note": "acknowledged with {} / constant; no effect implemented"
     },
@@ -299,16 +363,16 @@
     {
       "method": "Runtime.addBinding",
       "status": "PASS",
-      "calls": 1,
-      "ok": 1,
+      "calls": 3,
+      "ok": 3,
       "errors": 0,
       "note": "returned a result"
     },
     {
       "method": "Runtime.callFunctionOn",
       "status": "PASS",
-      "calls": 223,
-      "ok": 223,
+      "calls": 123,
+      "ok": 123,
       "errors": 0,
       "note": "returned a result"
     },
@@ -323,10 +387,26 @@
     {
       "method": "Runtime.evaluate",
       "status": "PASS",
-      "calls": 13,
-      "ok": 13,
+      "calls": 15,
+      "ok": 15,
       "errors": 0,
       "note": "returned a result"
+    },
+    {
+      "method": "Runtime.getProperties",
+      "status": "PASS",
+      "calls": 2,
+      "ok": 2,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Runtime.releaseObject",
+      "status": "NO-OP-ACKNOWLEDGED",
+      "calls": 49,
+      "ok": 49,
+      "errors": 0,
+      "note": "acknowledged with {} / constant; no effect implemented"
     },
     {
       "method": "Runtime.runIfWaitingForDebugger",
@@ -500,8 +580,8 @@
         },
         {
           "n": "setContent",
-          "s": "FAIL",
-          "d": "page.textContent: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": ""
         },
         {
           "n": "evaluate(1+2)",
@@ -525,8 +605,8 @@
         },
         {
           "n": "locator #title textContent",
-          "s": "FAIL",
-          "d": "locator.textContent: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": "Hello Webflow"
         },
         {
           "n": "locator a count",
@@ -540,73 +620,73 @@
         },
         {
           "n": "locator li:nth-child(2) text",
-          "s": "FAIL",
-          "d": "locator.textContent: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": "b"
         },
         {
           "n": "locator.boundingBox",
-          "s": "FAIL",
-          "d": "locator.boundingBox: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": "{\"x\":8,\"y\":87,\"width\":42,\"height\":19}"
         },
         {
           "n": "locator.isVisible (visible)",
-          "s": "FAIL",
-          "d": "locator.isVisible: value: expected boolean, got object"
+          "s": "PASS",
+          "d": ""
         },
         {
           "n": "locator.isVisible (display:none)",
-          "s": "FAIL",
-          "d": "locator.isVisible: value: expected boolean, got object"
+          "s": "PASS",
+          "d": ""
         },
         {
           "n": "locator.hover",
-          "s": "FAIL",
-          "d": "locator.hover: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": ""
         },
         {
           "n": "click #btn",
-          "s": "FAIL",
-          "d": "page.click: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": ""
         },
         {
           "n": "out after click",
-          "s": "FAIL",
-          "d": "got unclicked"
+          "s": "PASS",
+          "d": "clicked"
         },
         {
           "n": "fill #inp",
-          "s": "FAIL",
-          "d": "page.fill: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": "hi"
         },
         {
           "n": "input event fired by fill",
-          "s": "FAIL",
-          "d": "got no-input-event"
+          "s": "PASS",
+          "d": "input-fired"
         },
         {
           "n": "type #inp",
-          "s": "FAIL",
-          "d": "page.fill: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": "abc"
         },
         {
           "n": "press Backspace",
-          "s": "FAIL",
-          "d": "page.press: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": "ab"
         },
         {
           "n": "check checkbox",
-          "s": "FAIL",
-          "d": "page.check: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": ""
         },
         {
           "n": "selectOption",
-          "s": "FAIL",
-          "d": "page.selectOption: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": "b"
         },
         {
           "n": "Tab moves focus",
-          "s": "FAIL",
-          "d": "page.focus: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": "chk"
         },
         {
           "n": "context.addCookies + cookies()",
@@ -620,8 +700,8 @@
         },
         {
           "n": "page.route fulfill",
-          "s": "FAIL",
-          "d": "page.textContent: Timeout 2500ms exceeded."
+          "s": "PASS",
+          "d": "from-route"
         },
         {
           "n": "setViewportSize 800x600",
@@ -635,8 +715,8 @@
         },
         {
           "n": "content() bytes",
-          "s": "FAIL",
-          "d": "page.content: value: expected string, got object"
+          "s": "PASS",
+          "d": "915 bytes"
         },
         {
           "n": "screenshot bytes",
@@ -659,7 +739,7 @@
           "d": ""
         }
       ],
-      "stderr_tail": "\n=== 21/40 PASS ===\n"
+      "stderr_tail": "\n=== 39/40 PASS ===\n"
     },
     "puppeteer": {
       "results": [
@@ -685,43 +765,43 @@
         },
         {
           "n": "title()",
-          "s": "FAIL",
-          "d": "title was \"<prop:apply>\""
+          "s": "PASS",
+          "d": "Webfold Parity"
         },
         {
           "n": "$eval #title textContent",
-          "s": "FAIL",
-          "d": "document.$eval is not a function"
+          "s": "PASS",
+          "d": "Hello Webflow"
         },
         {
           "n": "$$ .row count",
-          "s": "FAIL",
-          "d": "document.$$ is not a function"
+          "s": "PASS",
+          "d": "3"
         },
         {
           "n": "boundingBox #btn",
-          "s": "FAIL",
-          "d": "document.$ is not a function"
+          "s": "PASS",
+          "d": "{\"x\":8,\"y\":87,\"height\":19,\"width\":42}"
         },
         {
           "n": "click #btn",
-          "s": "FAIL",
-          "d": "document.$ is not a function"
+          "s": "PASS",
+          "d": ""
         },
         {
           "n": "out after click",
-          "s": "FAIL",
-          "d": "document.$eval is not a function"
+          "s": "PASS",
+          "d": "clicked"
         },
         {
           "n": "type #inp",
-          "s": "FAIL",
-          "d": "document.$ is not a function"
+          "s": "PASS",
+          "d": "hi"
         },
         {
           "n": "keyboard.press Backspace",
-          "s": "FAIL",
-          "d": "document.$ is not a function"
+          "s": "PASS",
+          "d": "h"
         },
         {
           "n": "setViewport 800x600",
@@ -740,8 +820,8 @@
         },
         {
           "n": "content() bytes",
-          "s": "FAIL",
-          "d": "Cannot read properties of null (reading 'length')"
+          "s": "PASS",
+          "d": "915 bytes"
         },
         {
           "n": "screenshot bytes",
@@ -754,7 +834,7 @@
           "d": ""
         }
       ],
-      "stderr_tail": "\n=== 9/18 PASS ===\n"
+      "stderr_tail": "\n=== 18/18 PASS ===\n"
     },
     "cdp_probe_py": {
       "summary": {

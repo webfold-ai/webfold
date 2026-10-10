@@ -497,7 +497,7 @@ MUTANTS = {
     ),
     'pw-handle-registry': (
         'src/cdp/pw/glue.rs',
-        '            session.pw_handles.insert(key.clone(), (page, other.clone()));\n',
+        '            session\n                .pw_handles\n                .insert(key.clone(), (page, other.clone()));\n',
         '',
         ("--test", "cdp_pw", "handles_hold_objects_between_calls"),
     ),
@@ -563,8 +563,8 @@ MUTANTS = {
     ),
     'pptr-check-visibility': (
         'src/cdp/pw/puppeteer.rs',
-        'if want.truthy() == vis { a0 } else { V::Bool(false) }',
-        'if want.truthy() != vis { a0 } else { V::Bool(false) }',
+        'if want.truthy() == vis {',
+        'if want.truthy() != vis {',
         ("--test", "cdp_pw", "puppeteer_util_checks_visibility_and_queries_text"),
     ),
 }

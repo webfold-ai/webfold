@@ -109,8 +109,13 @@ screenshots through `render::render_page`, Targets/BrowserContexts/Browser windo
 Accessibility, CSS, DOMSnapshot and `webfold.auditAccessibility` on the `a11y`/`css` modules.
 Measured behaviour against Playwright and Puppeteer, and what is still missing, is in
 [docs/CDP-CONFORMANCE.md](docs/CDP-CONFORMANCE.md). Page script runs on the lifted-JS engine,
-not V8, so Playwright/Puppeteer operations that depend on their injected-script bundles
-(locator actions, `$eval`) do not work.
+not V8, so the clients' injected-script bundles cannot run. Instead `src/cdp/pw/` interprets the
+in-page functions those clients send through `Runtime.callFunctionOn` (a small JavaScript
+interpreter plus native stand-ins for Playwright's `InjectedScript` and Puppeteer's
+`PuppeteerUtil`) against the engine's document, layout and accessibility tree, so locators,
+`fill`/`click`/`check`/`selectOption`, `page.content()` and `$eval`/`$$eval` work through the
+unmodified clients. The supported surface is in `webfold.getCapabilities` (`inPageFunctions`);
+a function outside it is an error, not a success. This is webfold's own execution, not Chrome's.
 
 The current parser rejects
 unterminated arrays, calls and objects before evaluation. That repair does not
