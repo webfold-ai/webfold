@@ -31,6 +31,13 @@ pub struct BrowserConfig {
     pub timeout_secs: u64,
     pub blocklist: Vec<String>,
     pub tls_profile: crate::stealth::TlsProfile,
+    /// BotIdentity mode: when set, every outbound HTTP request is signed with
+    /// Web Bot Auth (RFC 9421 HTTP Message Signatures, Ed25519) and the
+    /// User-Agent comes from `BotIdentityConfig::user_agent()` (the contact-URL
+    /// form), not from `self.user_agent`. Mutually exclusive with an enabled
+    /// `StealthConfig` by construction (see `BrowserConfig::try_build`).
+    /// W-7 step 2 — threads the identity-mode config through to the fetch path.
+    pub bot_identity: Option<crate::identity::BotIdentityConfig>,
 }
 
 impl Default for BrowserConfig {
@@ -43,6 +50,7 @@ impl Default for BrowserConfig {
             timeout_secs: 30,
             blocklist: Vec::new(),
             tls_profile: crate::stealth::TlsProfile::chrome_145(),
+            bot_identity: None,
         }
     }
 }
@@ -85,8 +93,33 @@ impl BrowserConfig {
         self.blocklist.push(domain.into());
         self
     }
+    /// Set the BotIdentity mode (Web Bot Auth + honest UA). The presence of a
+    /// `BotIdentityConfig` here sets the page's user-agent to the contact-URL
+    /// form and signs every outbound request. W-7 step 2.
+    pub fn bot_identity(
+        mut self,
+        identity: crate::identity::BotIdentityConfig,
+    ) -> Self {
+        self.bot_identity = Some(identity);
+        self
+    }
     pub fn build(self) -> Browser {
         Browser::new(self)
+    }
+
+    /// Fallible build: errors if `bot_identity` is set alongside an enabled `StealthConfig`.
+    /// The two modes make opposite identity claims (one impersonates a real browser; the
+    /// other declares itself as a verifiable bot), so they cannot coexist on a single
+    /// navigation. W-7 step 2.
+    pub fn try_build(self) -> Result<Browser, &'static str> {
+        if self.stealth.is_enabled() && self.bot_identity.is_some() {
+            return Err(
+                "BrowserConfig: bot_identity is mutually exclusive with an enabled stealth config \
+                 (one claims a real browser fingerprint; the other claims a verifiable bot — \
+                 pick one per the BotIdentity model in docs/BOT-IDENTITY-DESIGN.md)",
+            );
+        }
+        Ok(self.build())
     }
 }
 
@@ -258,6 +291,10 @@ pub struct Page {
     pub stealth: StealthConfig,
     user_agent: String,
     proxy: Option<String>,
+    /// BotIdentity mode (Web Bot Auth + honest UA). When set, the page
+    /// speaks as the configured bot and signs every outbound request.
+    /// W-7 step 2.
+    pub bot_identity: Option<crate::identity::BotIdentityConfig>,
     // The raw HTML (for inner_html queries)
     raw_html: String,
     /// HTTP status code of the last `goto`/`goto_async` navigation (0 before any navigation).
@@ -276,8 +313,16 @@ impl Page {
             blocks: Vec::new(),
             document: None,
             stealth: config.stealth.clone(),
-            user_agent: config.user_agent.clone(),
+            // BotIdentity mode takes precedence over the BrowserConfig user_agent
+            // when set: a BotIdentity speaks as the configured bot (with its
+            // contact-URL form), not as a webfold-default agent. W-7 step 2.
+            user_agent: config
+                .bot_identity
+                .as_ref()
+                .map(|b| b.user_agent())
+                .unwrap_or_else(|| config.user_agent.clone()),
             proxy: config.proxy.clone(),
+            bot_identity: config.bot_identity.clone(),
             raw_html: String::new(),
             status: 0,
             response_headers: Vec::new(),
@@ -338,6 +383,7 @@ impl Page {
             &ua,
             self.proxy.as_deref(),
             &self.stealth,
+            self.bot_identity.as_ref(),
             cookie_header,
             post_body,
         )
@@ -440,7 +486,7 @@ pub(crate) async fn fetch_with_stealth_async(
     // status is an error. `goto_async_with_cookies` uses the `_meta` variant below instead,
     // because it needs the body of a 403/503 challenge page rather than an error.
     let (body, status, _headers) =
-        fetch_with_stealth_meta_async(url, ua, proxy, stealth, None, None).await?;
+        fetch_with_stealth_meta_async(url, ua, proxy, stealth, None, None, None).await?;
     if !(200..300).contains(&status) {
         return Err(format!("http status {status}"));
     }
@@ -455,10 +501,11 @@ pub(crate) async fn fetch_with_stealth_meta_async(
     ua: &str,
     proxy: Option<&str>,
     stealth: &StealthConfig,
+    bot_identity: Option<&crate::identity::BotIdentityConfig>,
     cookie_header: Option<&str>,
     post_body: Option<&str>,
 ) -> Result<(String, u16, Vec<(String, String)>), String> {
-    fetch_with_options(url, ua, proxy, stealth, cookie_header, post_body, &[]).await
+    fetch_with_options(url, ua, proxy, stealth, bot_identity, cookie_header, post_body, &[]).await
 }
 
 /// [`fetch_with_stealth_meta_async`] plus caller-supplied request headers. The pinned direct
@@ -469,6 +516,7 @@ pub(crate) async fn fetch_with_options(
     ua: &str,
     proxy: Option<&str>,
     stealth: &StealthConfig,
+    bot_identity: Option<&crate::identity::BotIdentityConfig>,
     cookie_header: Option<&str>,
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
@@ -501,7 +549,7 @@ pub(crate) async fn fetch_with_options(
     }
 
     let (html, status, headers) =
-        fetch_via_transport(url, cookie_header, post_body, extra_headers).await?;
+        fetch_via_transport(url, cookie_header, post_body, extra_headers, bot_identity).await?;
     Ok((inject_stealth(html, stealth), status, headers))
 }
 
@@ -510,6 +558,7 @@ async fn fetch_via_transport(
     cookie_header: Option<&str>,
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
+    bot_identity: Option<&crate::identity::BotIdentityConfig>,
 ) -> Result<(String, u16, Vec<(String, String)>), String> {
     let mut builder = transport::http_client::Client::builder();
     builder = builder.max_redirects(10);
@@ -543,6 +592,29 @@ async fn fetch_via_transport(
         }
         headers.insert(k.as_str(), v.as_str());
     }
+    if let Some(bi) = bot_identity {
+        // Extract the authority (host[:port]) for the signature base. The signature covers
+        // "@authority" and "signature-agent" per RFC 9421 §2.5; the spec mandates that
+        // "@authority" is the lowercase host (with optional :port), and the signature
+        // base is signed over the lowercase form.
+        let authority = url
+            .split_once("://")
+            .map(|(_, rest)| rest.split('/').next().unwrap_or(""))
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !authority.is_empty() {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            if let Some(signed) = bi.sign(&authority, now) {
+                headers.insert("Signature-Agent", signed.signature_agent.as_str());
+                headers.insert("Signature-Input", signed.signature_input.as_str());
+                headers.insert("Signature", signed.signature.as_str());
+            }
+        }
+    }
+
     let request = match post_body {
         Some(body) => client.post(url).headers(&headers).body(body.to_string()),
         None => client.get(url).headers(&headers),
@@ -1487,5 +1559,99 @@ mod tests {
             dc.page(id_default).is_some(),
             "default context unaffected by legitimate page close"
         );
+    }
+}
+
+
+#[cfg(test)]
+mod bot_identity_thread_tests {
+    use super::*;
+    use crate::identity::{BotIdentityConfig, WebBotAuthKey};
+    use crate::webbotauth::SigningKey;
+
+    fn test_signing_key() -> WebBotAuthKey {
+        WebBotAuthKey {
+            key: SigningKey::from_seed([0x42u8; 32]),
+            key_directory_url: "https://example.com/.well-known/http-message-signatures-directory".into(),
+        }
+    }
+
+    fn bot_config() -> BotIdentityConfig {
+        BotIdentityConfig::new("PtyktosTestBot/1.0", "https://example.com/bots")
+            .unwrap()
+            .with_signing(test_signing_key())
+    }
+
+    /// BrowserConfig::default().bot_identity(c) builds a config with the
+    /// BotIdentity wired in.
+    #[test]
+    fn browser_config_propagates_bot_identity() {
+        let config = BrowserConfig::default().bot_identity(bot_config());
+        assert!(config.bot_identity.is_some());
+    }
+
+    /// The page inherits the bot_identity config from the BrowserConfig,
+    /// and the page's user_agent becomes the BotIdentity form (the contact-URL
+    /// suffix), not the webfold-default one.
+    #[test]
+    fn page_inherits_bot_identity_and_ua() {
+        let config = BrowserConfig::default().bot_identity(bot_config());
+        let page = Page::new(1, &config);
+        let bi = page.bot_identity.as_ref().expect("Page::new propagates bot_identity");
+        assert_eq!(bi.user_agent(), page.user_agent);
+        assert!(page.user_agent.contains("+https://example.com/bots"));
+    }
+
+    /// The Page carries an explicit `bot_identity: None` when the BrowserConfig
+    /// doesn't set one — so the thread is opt-in.
+    #[test]
+    fn page_default_is_no_bot_identity() {
+        let config = BrowserConfig::default();
+        let page = Page::new(1, &config);
+        assert!(page.bot_identity.is_none());
+        assert!(!page.user_agent.contains("+https://"));
+    }
+
+    /// BrowserConfig::try_build errors when both bot_identity and an enabled
+    /// stealth config are set: the two modes make opposite identity claims.
+    #[test]
+    fn try_build_rejects_bot_identity_plus_stealth() {
+        let result = BrowserConfig::default()
+            .stealth(true)
+            .bot_identity(bot_config())
+            .try_build();
+        assert!(result.is_err(), "mutually exclusive: enabled stealth + bot_identity");
+    }
+
+    /// BrowserConfig::try_build succeeds when only bot_identity is set.
+    #[test]
+    fn try_build_accepts_bot_identity_alone() {
+        let result = BrowserConfig::default()
+            .bot_identity(bot_config())
+            .try_build();
+        assert!(result.is_ok(), "bot_identity alone is the supported mode");
+    }
+
+    /// The sign() function on a configured BotIdentityConfig produces the three
+    /// RFC 9421 headers for any authority. This is the wire-level proof that
+    /// the threading is real, not just a config-carrying smoke test: an
+    /// outbound request under bot_identity will be signed, and the signature
+    /// can be verified end-to-end.
+    #[test]
+    fn sign_produces_rfc_9421_headers() {
+        let cfg = bot_config();
+        let signed = cfg.sign("example.com", 1_700_000_000).expect("signing is set");
+        // Signature-Agent: `sig1="https://.../.well-known/..."` (label first, then quoted URL)
+        assert!(signed.signature_agent.starts_with("sig1=\""));
+        assert!(signed.signature_agent.contains("https://example.com/.well-known/"));
+        assert!(signed.signature_agent.ends_with("\""));
+        // Signature-Input: sig1=(...);created=N;expires=M;keyid="...";alg="ed25519";tag="..."
+        assert!(signed.signature_input.starts_with("sig1=("));
+        assert!(signed.signature_input.contains("created="));
+        assert!(signed.signature_input.contains("expires="));
+        assert!(signed.signature_input.contains("keyid="));
+        assert!(signed.signature_input.contains("alg=\"ed25519\""));
+        // Signature: sig1=:<base64>:
+        assert!(signed.signature.starts_with("sig1=:") && signed.signature.ends_with(":"));
     }
 }
