@@ -1,0 +1,275 @@
+//! Per-connection CDP session state.
+
+use super::*;
+
+/// One WebSocket connection's state. Page-scoped commands select their page from the request's
+/// `sessionId` (`WFS-<target id>`); `target_id` is the page the command being handled addresses.
+pub(super) struct Session {
+    pub(super) engine: Arc<Mutex<Engine>>,
+    pub(super) target_id: Option<String>,
+    pub(super) enabled_domains: hashtrinity::Table<String, bool>,
+    pub(super) next_node_id: AtomicU64,
+    pub(super) nodes: NodeRegistry,
+    /// `DOM.performSearch` results by search id.
+    pub(super) searches: std::collections::HashMap<String, Vec<(u64, NodeRef)>>,
+    pub(super) event_tx: mpsc::UnboundedSender<Value>,
+    pub(super) auto_attach: bool,
+    pub(super) attached: hashtrinity::Table<String, bool>,
+    pub(super) isolated_worlds: Vec<String>,
+    pub(super) navigation_gate: Arc<Semaphore>,
+    /// Coordinates of the most recent `Input.dispatchMouseEvent` mousePressed — paired
+    /// with the next matching mouseReleased to translate `page.mouse.click(...)` into
+    /// webfold's native link-navigation path. `last_click_button` is `"left"` only on
+    /// a real left-button press so right/middle clicks are still silent no-ops.
+    pub(super) last_click_x: Option<i64>,
+    pub(super) last_click_y: Option<i64>,
+    pub(super) last_click_button: String,
+    /// Per-page protocol state, keyed by engine page id.
+    pub(super) pages: std::collections::HashMap<u64, PageState>,
+    /// The target `Page.bringToFront` / `Target.activateTarget` last selected.
+    pub(super) active_target: Option<String>,
+    /// Browser contexts of this connection; `"default"` always exists.
+    pub(super) contexts: std::collections::HashMap<String, BrowserContext>,
+    /// Which context each page belongs to (absent = `"default"`).
+    pub(super) target_context: std::collections::HashMap<u64, String>,
+    /// Navigations held at `Fetch.requestPaused`, by Fetch request id.
+    pub(super) paused: std::collections::HashMap<String, PausedNav>,
+    pub(super) last_paused: Option<String>,
+    /// Page targets of this connection, in creation order.
+    pub(super) targets: std::collections::BTreeMap<u64, TargetMeta>,
+    pub(super) discover: bool,
+    /// Sessions the client detached; commands on them fail.
+    pub(super) detached: std::collections::HashSet<String>,
+    pub(super) windows: std::collections::HashMap<u64, WindowBounds>,
+    pub(super) context_seq: u64,
+    /// `Browser.close` was handled: the connection ends after the response.
+    pub(super) closing: bool,
+    /// Set by a handler that will answer later: `handle_message` sends no response now.
+    pub(super) defer_response: bool,
+}
+
+/// State shared by every page of one browser context.
+#[derive(Default)]
+pub(super) struct BrowserContext {
+    pub(super) cookies: CookieJar,
+    /// origin -> granted permission names
+    pub(super) permissions: std::collections::HashMap<String, Vec<String>>,
+    /// `(behavior, downloadPath)` from `Browser.setDownloadBehavior`.
+    pub(super) download: Option<(String, String)>,
+}
+
+/// A DOM node a `nodeId` / `backendNodeId` / `objectId` can name.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(super) enum NodeRef {
+    Document,
+    Element(usize),
+    Text(usize),
+}
+
+/// Stable ids for DOM nodes: asking twice for the same node of the same page yields the same id,
+/// which is both its `nodeId` and its `backendNodeId`.
+#[derive(Default)]
+pub(super) struct NodeRegistry {
+    next: u64,
+    by_id: std::collections::HashMap<u64, (u64, NodeRef)>,
+    by_ref: std::collections::HashMap<(u64, NodeRef), u64>,
+}
+
+impl NodeRegistry {
+    pub(super) fn id_for(&mut self, page: u64, node: NodeRef) -> u64 {
+        if let Some(id) = self.by_ref.get(&(page, node)) {
+            return *id;
+        }
+        self.next += 1;
+        self.by_id.insert(self.next, (page, node));
+        self.by_ref.insert((page, node), self.next);
+        self.next
+    }
+
+    pub(super) fn resolve(&self, id: u64) -> Option<(u64, NodeRef)> {
+        self.by_id.get(&id).copied()
+    }
+
+    /// Forget every id of `page` (its document was replaced).
+    pub(super) fn forget_page(&mut self, page: u64) {
+        self.by_id.retain(|_, (p, _)| *p != page);
+        self.by_ref.retain(|(p, _), _| *p != page);
+    }
+}
+
+/// Protocol-level state of one page (target): lifecycle bookkeeping, scripts that run before
+/// every document, bindings, open dialog, live execution contexts.
+#[derive(Default)]
+pub(super) struct PageState {
+    pub(super) lifecycle_enabled: bool,
+    pub(super) loader_seq: u64,
+    pub(super) loader_id: String,
+    /// `(identifier, source)` in registration order.
+    pub(super) init_scripts: Vec<(String, String)>,
+    pub(super) next_script_id: u64,
+    pub(super) bindings: Vec<String>,
+    pub(super) intercept_file_chooser: bool,
+    /// How many engine console lines have already been announced as `consoleAPICalled`.
+    pub(super) console_seen: usize,
+    pub(super) open_dialog: Option<crate::engine::DialogRequest>,
+    /// Live execution contexts of this page: `(id, unique id)`.
+    pub(super) contexts: Vec<(u64, String)>,
+    pub(super) main_context: Option<u64>,
+    pub(super) exception_seq: u64,
+    /// Scroll offset of the viewport in page (CSS pixel) coordinates.
+    pub(super) scroll_x: i64,
+    pub(super) scroll_y: i64,
+    /// Files chosen with `DOM.setFileInputFiles`, by element index.
+    pub(super) input_files: std::collections::HashMap<usize, Vec<String>>,
+    /// Emulated viewport size (`0` = the default viewport).
+    pub(super) viewport_width: i64,
+    pub(super) viewport_height: i64,
+    /// Pointer and keyboard state.
+    pub(super) mouse_x: f64,
+    pub(super) mouse_y: f64,
+    pub(super) mouse_buttons: i64,
+    pub(super) hover: Option<usize>,
+    pub(super) press_target: Option<usize>,
+    /// Element whose whole value is selected (Ctrl+A, `selectText`): typing replaces it.
+    pub(super) selected_all: Option<usize>,
+    /// `(element, value before the first edit)`: a `change` event fires on commit if it differs.
+    pub(super) change_baseline: Option<(usize, String)>,
+    pub(super) touch_start: Option<(f64, f64)>,
+    pub(super) net: NetState,
+    pub(super) emu: EmuState,
+    /// `CSS.forcePseudoState`, by element index (cleared when the document is replaced).
+    pub(super) forced_pseudo: std::collections::HashMap<usize, crate::css::StateSet>,
+}
+
+impl Session {
+    #[allow(dead_code)]
+    pub(super) fn new(engine: Arc<Mutex<Engine>>, event_tx: mpsc::UnboundedSender<Value>) -> Self {
+        Self::with_gate(engine, event_tx, Arc::new(Semaphore::new(8)))
+    }
+
+    pub(super) fn with_gate(
+        engine: Arc<Mutex<Engine>>,
+        event_tx: mpsc::UnboundedSender<Value>,
+        navigation_gate: Arc<Semaphore>,
+    ) -> Self {
+        Self {
+            engine,
+            target_id: None,
+            enabled_domains: hashtrinity::Table::new(),
+            next_node_id: AtomicU64::new(1),
+            nodes: NodeRegistry::default(),
+            searches: std::collections::HashMap::new(),
+            event_tx,
+            auto_attach: false,
+            attached: hashtrinity::Table::new(),
+            isolated_worlds: Vec::new(),
+            navigation_gate,
+            last_click_x: None,
+            last_click_y: None,
+            last_click_button: String::new(),
+            pages: std::collections::HashMap::new(),
+            active_target: None,
+            contexts: std::collections::HashMap::from([(
+                "default".to_string(),
+                BrowserContext::default(),
+            )]),
+            target_context: std::collections::HashMap::new(),
+            paused: std::collections::HashMap::new(),
+            last_paused: None,
+            defer_response: false,
+            targets: std::collections::BTreeMap::new(),
+            discover: false,
+            detached: std::collections::HashSet::new(),
+            windows: std::collections::HashMap::new(),
+            context_seq: 0,
+            closing: false,
+        }
+    }
+
+    /// The browser context page `id` belongs to.
+    pub(super) fn context_of(&self, id: u64) -> String {
+        self.target_context
+            .get(&id)
+            .cloned()
+            .unwrap_or_else(|| "default".to_string())
+    }
+
+    /// The protocol state of page `id`, created on first use.
+    pub(super) fn page_state(&mut self, id: u64) -> &mut PageState {
+        self.pages.entry(id).or_default()
+    }
+
+    pub(super) async fn acquire_navigation(
+        &self,
+    ) -> Result<tokio::sync::OwnedSemaphorePermit, (i64, String)> {
+        timeout(
+            Duration::from_millis(1_500),
+            self.navigation_gate.clone().acquire_owned(),
+        )
+        .await
+        .map_err(|_| {
+            (
+                -32005,
+                "navigation queue full; retry after backoff".to_string(),
+            )
+        })?
+        .map_err(|_| (-32005, "navigation gate closed".to_string()))
+    }
+
+    pub(super) fn next_node_id(&self) -> u64 {
+        self.next_node_id.fetch_add(1, Ordering::Relaxed)
+    }
+
+    pub(super) fn emit_event(&self, method: &str, params: Value) {
+        self.emit_event_for(self.target_id.as_deref(), method, params);
+    }
+
+    /// Emit an event on `target`'s flatten-mode session. Browser-scoped `Target.*` and
+    /// `Browser.*` events carry no `sessionId`.
+    pub(super) fn emit_event_for(&self, target: Option<&str>, method: &str, params: Value) {
+        let mut msg = serde_json::Map::new();
+        msg.insert("method".to_string(), Value::String(method.to_string()));
+        msg.insert("params".to_string(), params);
+        // Flatten mode: page-scoped events must carry the page sessionId so the
+        // client routes them to the CRPage.
+        if !method.starts_with("Target.") && !method.starts_with("Browser.") {
+            if let Some(tid) = target {
+                msg.insert("sessionId".to_string(), Value::String(session_id_for(tid)));
+            }
+        }
+        let _ = self.event_tx.send(Value::Object(msg));
+    }
+}
+
+/// The page a flatten-mode `sessionId` addresses: `WFS-<id>` or a bare numeric target id.
+pub(super) fn target_of_session_id(session_id: &str) -> Option<String> {
+    let raw = session_id.strip_prefix("WFS-").unwrap_or(session_id);
+    (!raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit())).then(|| raw.to_string())
+}
+
+pub(super) fn session_id_for(target_id: &str) -> String {
+    format!("WFS-{target_id}")
+}
+
+pub(super) fn target_id(session: &Session) -> Result<u64, (i64, String)> {
+    session
+        .target_id
+        .as_deref()
+        .ok_or((-32000, "no target".to_string()))?
+        .parse::<u64>()
+        .map_err(|_| (-32000, "bad targetId".to_string()))
+}
+
+/// JSON-RPC "method not found" (-32601) for a CDP method outside webfold's compatible
+/// subset. Honest signal to the client that the method is unsupported, rather than a
+/// generic server error (-32000) or misleading empty data.
+pub(super) fn unsupported(method: &str) -> (i64, String) {
+    (
+        -32601,
+        format!("{method} is not supported by webfold's CDP subset"),
+    )
+}
+
+pub(super) fn empty() -> Value {
+    Value::Object(serde_json::Map::new())
+}

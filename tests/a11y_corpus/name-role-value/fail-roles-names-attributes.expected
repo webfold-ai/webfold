@@ -1,0 +1,14 @@
+4.1.2|name-role-value|A|serious|deterministic|html > body > div:nth-of-type(1)|Invalid ARIA role	role=foo
+4.1.2|name-role-value|A|serious|deterministic|html > body > div:nth-of-type(2)|Abstract ARIA role must not be used	role=widget
+4.1.2|name-role-value|A|critical|deterministic|html > body > button:nth-of-type(1)|Element with role "button" has no accessible name	tag=button role=button name=<empty>
+4.1.2|name-role-value|A|critical|deterministic|html > body > select|Element with role "combobox" has no accessible name	tag=select role=combobox name=<empty>
+4.1.2|name-role-value|A|serious|deterministic|html > body > div:nth-of-type(3)|role="checkbox" requires the aria-checked attribute	role=checkbox missing=aria-checked
+4.1.2|name-role-value|A|serious|deterministic|html > body > span|Unknown ARIA attribute	attribute=aria-foo
+4.1.2|name-role-value|A|serious|deterministic|html > body > input|ARIA attribute references an id that does not exist	aria-labelledby=missing-id missing=missing-id
+4.1.2|name-role-value|A|serious|deterministic|html > body > div:nth-of-type(4)|role="tab" is not inside a required parent role	required_parent=tablist
+4.1.2|name-role-value|A|serious|deterministic|html > body > iframe|Frame has no title	title/aria-label/aria-labelledby absent
+4.1.2|name-role-value|A|serious|deterministic|html > body > button:nth-of-type(2)|aria-hidden="true" element is, or contains, focusable content	aria-hidden=true with focusable element
+4.1.2|name-role-value|A|serious|deterministic|html > body > div:nth-of-type(5)|Presentational role on a focusable element is ignored by browsers	role=presentation tag=div
+4.1.2|name-role-value|A|moderate|deterministic|html > body > button:nth-of-type(3)|ARIA attribute has an invalid value	aria-expanded=maybe allowed=true|false|undefined
+4.1.2|name-role-value|A|serious|deterministic|html > body > button:nth-of-type(4)|ARIA attribute references an id that does not exist	aria-controls=gone missing=gone
+4.1.2|name-role-value|A|serious|advisory|html > body > a|Interactive control nested inside another interactive control	nested=html > body > a > button

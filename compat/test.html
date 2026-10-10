@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+<head><title>Webfold Parity</title></head>
+<body>
+  <h1 id="title">Hello Webflow</h1>
+  <button id="btn" onclick="document.getElementById('out').textContent='clicked'">Click</button>
+  <p id="out">unclicked</p>
+  <input id="inp" type="text" value="" oninput="document.getElementById('ev').textContent='input-fired'" onchange="document.getElementById('ev2').textContent='change-fired'">
+  <p id="ev">no-input-event</p>
+  <p id="ev2">no-change-event</p>
+  <input id="chk" type="checkbox">
+  <select id="sel"><option value="a">A</option><option value="b">B</option></select>
+  <form id="f" action="/submitted.html" method="get"><input id="name" name="name" value="x"><button id="go" type="submit">Go</button></form>
+  <div id="hidden" style="display:none">hidden</div>
+  <a id="lnk" href="https://example.com">link</a>
+  <ul><li class="row">a</li><li class="row">b</li><li class="row">c</li></ul>
+</body>
+</html>

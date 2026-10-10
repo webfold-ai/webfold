@@ -1,0 +1,691 @@
+//! webfold accessibility (a11y): computed-render accessibility primitives and a WCAG rule engine.
+//!
+//! `ptyktos-qa`'s first-generation audit (`agent::invariant::audit_html`) is a regex over markup.
+//! This module answers the same questions from webfold's real pipeline: the parsed DOM
+//! ([`crate::dom::Document`]), the CSS cascade with states and media ([`crate::css`]) and the
+//! layout engine ([`crate::layout`]). It is a pure Rust API; the CDP layer can wrap
+//! [`ax_tree`]/[`ax_node_for`]/[`query_ax_tree`] directly.
+//!
+//! Layers, each keyed to the WCAG success criteria it serves:
+//!
+//! 1. **Computed colours** ([`effective_colors`], SC 1.4.3/1.4.6/1.4.11): UA + author cascade,
+//!    `!important`, `var()`, `@media`, alpha and `opacity` composited over the ancestor backdrop.
+//! 2. **Geometry** ([`element_rect`], [`rects_overlap`], SC 2.5.8/2.4.11/1.4.10): rectangles from
+//!    `layout::layout_page_with_geometry`.
+//! 3. **Keyboard traversal** ([`focusable_elements`], [`drive_tab_traversal`], SC 2.1.1/2.1.2/
+//!    2.4.3): the static Tab order and a modal-trap heuristic. Static means no script runs: a
+//!    trap enforced by a `keydown` handler is invisible here.
+//! 4. **Roles and names** ([`check_role`], [`effective_role`], [`accessible_name`],
+//!    [`accessible_description`], SC 4.1.2): ARIA role validity, HTML-AAM implicit roles and the
+//!    accname 1.2 computation (see `accname.rs` for covered steps and approximations).
+//! 5. **Accessibility tree** ([`ax_tree`], [`ax_node_for`]): Chromium-shaped nodes with stable
+//!    ids, roles, names, descriptions, states/properties and ignored reasons.
+//! 6. **Rule engine** ([`audit_all`], [`audit_rules`], [`rule_catalog`]): one pure function per
+//!    success criterion producing [`A11yFinding`]s. Every finding says whether it is
+//!    [`Confidence::Deterministic`] (follows from DOM/CSS alone) or [`Confidence::Advisory`]
+//!    (heuristic, or depends on intent a static page cannot show); the catalog documents each
+//!    rule's split. SC 2.4.7 Focus Visible is checked by comparing computed styles under forced
+//!    `:focus`/`:focus-visible` with the default style
+//!    ([`crate::css::computed_style_with_state`]).
+//!
+//! Not covered (honest limits): anything needing script execution, pixels (text in images,
+//! `::before` content, background images), layout features webfold's engine lacks (flex/grid),
+//! multi-document or cross-origin frame traversal, and success criteria outside the rule list.
+
+use crate::css::Stylesheet;
+use crate::dom::Document;
+use crate::layout::{self, Color, ElementRect};
+use std::collections::HashMap;
+
+mod accname;
+mod audit;
+mod axtree;
+mod colors;
+mod finding;
+mod roles;
+mod rules_content;
+mod rules_interactive;
+mod rules_visual;
+
+pub use accname::{
+    accessible_description, accessible_name, accessible_name_with_sheet, is_labelable, AccName,
+    NameComputer, NameSource,
+};
+pub use audit::{audit_all, audit_rules, rule_catalog};
+pub use axtree::{ax_node_for, ax_tree, query_ax_tree, AxNode, AxProperty, AxValue, ROOT_ID};
+pub use finding::{
+    contrast, css_path, relative_luminance, A11yFinding, AuditCx, Confidence, Level, RuleFn,
+    RuleInfo, RuleKind, Severity, ViewportParams,
+};
+pub use roles::{
+    check_role, effective_role, is_valid_aria_role, validate_all_roles, RoleCheck, ABSTRACT_ROLES,
+    NON_ABSTRACT_ROLES,
+};
+pub use rules_content::{is_valid_autocomplete, is_valid_lang_tag};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §1. COMPUTED CONTRAST COLORS — SC 1.4.3 Contrast Minimum, 1.4.11 Non-text Contrast
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// The effective (as-rendered) foreground/background `Color` pair for `el_idx`, taken from the
+/// computed style (`crate::css::computed_style`): UA stylesheet, author cascade with
+/// `!important`/layers/`@media`, `var()`, inheritance, and alpha compositing of translucent
+/// colours and `opacity`. `color` inherits; `background` does not, but an element with none
+/// paints through to its ancestors', so the backdrop is the composited ancestor stack over the
+/// white canvas.
+///
+/// Defaults when nothing declares either: foreground `Color(0, 0, 0)` (black), background
+/// `Color(255, 255, 255)` (white). A `background-image` is invisible to this function; use
+/// [`AuditCx`]-based rules (which report such cases as advisory) for that distinction.
+pub fn effective_colors(doc: &Document, sheet: &Stylesheet, el_idx: usize) -> (Color, Color) {
+    let styles = crate::css::StyleResolver::new(doc, sheet);
+    let tc = colors::text_colors(doc, &styles, el_idx);
+    (
+        Color(tc.fg.r, tc.fg.g, tc.fg.b),
+        Color(tc.bg.r, tc.bg.g, tc.bg.b),
+    )
+}
+
+/// WCAG 2.1 relative-luminance contrast ratio between two colors — range `[1.0, 21.0]`, higher is
+/// more contrast. `ptyktos-qa`'s `agent::invariant` module already implements this exact formula
+/// as `contrast_ratio(fg: (u8,u8,u8), bg: (u8,u8,u8)) -> f32`; it is duplicated here (webfold does
+/// not, and should not, depend on ptyktos-qa) purely so this module's contrast primitives are
+/// independently testable. A caller already wired to that sibling function can pass
+/// `(fg.0, fg.1, fg.2)`/`(bg.0, bg.1, bg.2)` from [`effective_colors`]'s result into it
+/// interchangeably — same formula, same output.
+pub fn contrast_ratio(fg: Color, bg: Color) -> f32 {
+    fn channel_luminance(c: u8) -> f32 {
+        let v = c as f32 / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    fn relative_luminance(c: Color) -> f32 {
+        0.2126 * channel_luminance(c.0)
+            + 0.7152 * channel_luminance(c.1)
+            + 0.0722 * channel_luminance(c.2)
+    }
+    let l1 = relative_luminance(fg);
+    let l2 = relative_luminance(bg);
+    let (lighter, darker) = if l1 > l2 { (l1, l2) } else { (l2, l1) };
+    (lighter + 0.05) / (darker + 0.05)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §2. ELEMENT GEOMETRY — SC 2.5.8 Target Size Minimum, 2.4.11 Focus Not Obscured, 1.4.10 Reflow
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// The rects themselves come from `crate::layout`: `ElementRect` (re-exported below) and
+// `layout_page_with_geometry` (call that directly — it's already public on `layout`). These two
+// helpers are the small lookup/overlap conveniences a consumer needs on top of the `Vec` it
+// returns.
+
+pub use crate::layout::ElementRect as ElementGeometry;
+
+/// First rect in `rects` (as returned by [`layout::layout_page_with_geometry`]) belonging to
+/// `el_idx`, or `None` if that element never painted anything of its own — see [`ElementRect`]'s
+/// doc comment for exactly which elements do/don't get one.
+pub fn element_rect(rects: &[ElementRect], el_idx: usize) -> Option<&ElementRect> {
+    rects.iter().find(|r| r.el_idx == el_idx)
+}
+
+/// Do two rendered element rects overlap at all (axis-aligned, any nonzero intersection area
+/// counts)? Serves SC 2.4.11 Focus Not Obscured — check this between a sticky/fixed header's
+/// rect and the currently-focused element's rect from a [`FocusStop`].
+pub fn rects_overlap(a: &ElementRect, b: &ElementRect) -> bool {
+    let a_x1 = a.x + a.w;
+    let a_y1 = a.y + a.h;
+    let b_x1 = b.x + b.w;
+    let b_y1 = b.y + b.h;
+    a.x < b_x1 && b.x < a_x1 && a.y < b_y1 && b.y < a_y1
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §3. KEYBOARD TAB-TRAVERSAL — SC 2.1.1 Keyboard, 2.1.2 No Keyboard Trap,
+// 2.4.3 Focus Order, 2.4.7 Focus Visible
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Explicit `tabindex="N"` on `el_idx`, parsed as an integer, or `None` if the attribute is
+/// absent or unparseable (an unparseable value is treated as absent, matching the HTML spec's
+/// "invalid value default" for `tabindex`, not as a hard error).
+pub fn tab_index(doc: &Document, el_idx: usize) -> Option<i64> {
+    doc.elements
+        .get(el_idx)?
+        .attr("tabindex")?
+        .trim()
+        .parse::<i64>()
+        .ok()
+}
+
+/// Is `el_idx` one of the HTML tags that's focusable by default, with no `tabindex` needed?
+/// Covers the common native set: `a`/`area` with `href`, `button`, `select`, `textarea`, `input`
+/// (any `type` except `hidden`), and `[contenteditable]` (any value other than the literal string
+/// `"false"`). Excluded regardless of tag: an element with a `disabled` or `hidden` attribute.
+///
+/// **Not covered** (a known, documented gap, not a bug): `audio`/`video` with `controls`,
+/// `iframe`, and `details`/`summary`'s native focus behavior (the `<summary>` is focusable, not
+/// the `<details>` — this function doesn't special-case either). A page relying on these for
+/// keyboard access won't show up correctly in [`focusable_elements`]'s computed order.
+pub fn is_natively_focusable(doc: &Document, el_idx: usize) -> bool {
+    let Some(el) = doc.elements.get(el_idx) else {
+        return false;
+    };
+    if el.attr("disabled").is_some() || el.attr("hidden").is_some() {
+        return false;
+    }
+    if let Some(ce) = el.attr("contenteditable") {
+        if !ce.eq_ignore_ascii_case("false") {
+            return true;
+        }
+    }
+    match el.tag_name.to_ascii_lowercase().as_str() {
+        "a" | "area" => el.attr("href").is_some(),
+        "button" | "select" | "textarea" => true,
+        "input" => !el
+            .attr("type")
+            .is_some_and(|t| t.eq_ignore_ascii_case("hidden")),
+        _ => false,
+    }
+}
+
+/// Is `el_idx` reachable by the Tab key at all — natively focusable, or made focusable by an
+/// explicit non-negative `tabindex`? A negative `tabindex` (`tabindex="-1"`) is explicitly
+/// excluded: such an element is programmatically focusable (a real page can still `.focus()` it)
+/// but is never a Tab stop, matching the HTML spec.
+pub fn is_focusable(doc: &Document, el_idx: usize) -> bool {
+    match tab_index(doc, el_idx) {
+        Some(t) if t < 0 => false,
+        Some(_) => true,
+        None => is_natively_focusable(doc, el_idx),
+    }
+}
+
+/// The document's real Tab order: every element [`is_focusable`] returns true for, sorted per the
+/// HTML spec's `tabindex` algorithm — elements with a **positive** `tabindex` first, ascending by
+/// that value (ties broken by document order, since the initial per-element scan below already
+/// visits `doc`'s tree in document order and the sort is stable), followed by every
+/// `tabindex="0"`-or-natively-focusable element in plain document order. A negative `tabindex`
+/// element is skipped entirely (see [`is_focusable`]).
+///
+/// **Known gap**: doesn't account for CSS-driven invisibility. webfold's layout engine
+/// (`crate::layout`) doesn't parse the `display` property at all and doesn't resolve
+/// `visibility`, so an element hidden via `style="display:none"`/`visibility:hidden` (as opposed
+/// to the HTML `hidden` attribute, which IS checked) still appears in this order — a real browser
+/// would exclude it. Only elements under a hard-coded non-rendering tag (`script`/`style`/`head`/
+/// `title`/`meta`/`link`/`noscript`/`template` — see `layout::display_for`) are excluded that way
+/// instead; this function doesn't currently apply that filter either, so a focusable element
+/// physically inside e.g. a `<template>` (unusual, but legal markup) could still appear. Treat
+/// this as "the DOM's raw tab order," not "the exact order a real browser would use."
+pub fn focusable_elements(doc: &Document) -> Vec<usize> {
+    let Some(root) = doc.document_element else {
+        return Vec::new();
+    };
+    let mut positives: Vec<(usize, i64)> = Vec::new();
+    let mut zeros: Vec<usize> = Vec::new();
+    doc.walk_children(root, &mut |idx, _el| {
+        if !is_focusable(doc, idx) {
+            return;
+        }
+        match tab_index(doc, idx) {
+            Some(t) if t > 0 => positives.push((idx, t)),
+            _ => zeros.push(idx),
+        }
+    });
+    positives.sort_by_key(|&(_, t)| t);
+    positives
+        .into_iter()
+        .map(|(idx, _)| idx)
+        .chain(zeros)
+        .collect()
+}
+
+/// Which way a simulated Tab press moves through [`focusable_elements`]'s order — `Forward` for
+/// Tab, `Backward` for Shift+Tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabDirection {
+    Forward,
+    Backward,
+}
+
+/// One recorded stop in a [`TabTrace`] — everything a consumer needs to judge that stop against
+/// SC 2.4.3 Focus Order / 2.4.7 Focus Visible / 4.1.2 Name Role Value without re-deriving it.
+#[derive(Debug, Clone)]
+pub struct FocusStop {
+    pub step: usize,
+    pub direction: TabDirection,
+    pub el_idx: usize,
+    /// Lowercase tag name, e.g. `"button"`.
+    pub tag: String,
+    /// A best-effort human-readable locator — `#id` if `el_idx` has one, else the bare tag name.
+    /// NOT guaranteed to be a unique/round-trippable CSS selector (two `<button>`s with no id
+    /// produce the same hint) — for trace-reading and log output, not for re-querying the DOM.
+    pub selector_hint: String,
+    /// Explicit `role="..."` if valid, else the tag's implicit ARIA role, else `"generic"`. See
+    /// [`check_role`]/[`accessible_name`]'s doc comments for exactly what's covered.
+    pub role: String,
+    pub accessible_name: String,
+    /// This element's rendered bounding box, if it has one — see [`ElementRect`] for coverage.
+    pub rect: Option<ElementRect>,
+    /// True iff this stop's nearest `role="dialog"`/`role="alertdialog"`/`<dialog>` ancestor (if
+    /// any) is the same element the trace started inside — see [`TabTrace::possible_trap`].
+    pub in_starting_region: bool,
+}
+
+/// The result of [`drive_tab_traversal`]: the stop-by-stop trace plus a heuristic keyboard-trap
+/// signal. This module makes the trace; it deliberately does NOT make a pass/fail call on it (see
+/// the module doc comment) — a consumer like ptyktos-qa does that, e.g. by diffing before/after
+/// focus-ring screenshots per [`FocusStop`].
+#[derive(Debug, Clone)]
+pub struct TabTrace {
+    pub stops: Vec<FocusStop>,
+    /// See [`drive_tab_traversal`]'s doc comment: `true` only when the trace started inside a
+    /// `role="dialog"`/`role="alertdialog"`/`<dialog>` ancestor and never left it across every
+    /// recorded stop. `false` for a page with no such ancestor at the start, even if a real
+    /// runtime trap exists there — this is a static, DOM-order-only heuristic, not proof of
+    /// absence.
+    pub possible_trap: bool,
+    pub trap_reason: Option<String>,
+}
+
+/// The nearest `role="dialog"`/`role="alertdialog"`/`<dialog>` ancestor of `el_idx` (inclusive of
+/// `el_idx` itself), or `None` if it isn't inside one.
+pub(crate) fn nearest_dialog_ancestor(doc: &Document, el_idx: usize) -> Option<usize> {
+    let mut cursor = Some(el_idx);
+    while let Some(idx) = cursor {
+        if let Some(el) = doc.elements.get(idx) {
+            let is_dialog_tag = el.tag_name.eq_ignore_ascii_case("dialog");
+            let is_dialog_role = el
+                .attr("role")
+                .map(|r| {
+                    let r = r.to_ascii_lowercase();
+                    r == "dialog" || r == "alertdialog"
+                })
+                .unwrap_or(false);
+            if is_dialog_tag || is_dialog_role {
+                return Some(idx);
+            }
+        }
+        cursor = doc.elements.get(idx).and_then(|e| e.node.parent);
+    }
+    None
+}
+
+/// Best-effort locator: `#id` if present, else the bare lowercase tag name. See
+/// [`FocusStop::selector_hint`] for what this is (and isn't) good for.
+pub fn describe_selector(doc: &Document, el_idx: usize) -> String {
+    match doc.elements.get(el_idx) {
+        Some(el) => match &el.id {
+            Some(id) => format!("#{id}"),
+            None => el.tag_name.to_ascii_lowercase(),
+        },
+        None => String::new(),
+    }
+}
+
+/// Simulate `steps` Tab (or Shift+Tab, per `direction`) presses starting from the first (or
+/// last, for `Backward`) element in [`focusable_elements`]'s computed order, wrapping around
+/// cyclically past either end — matching a real browser's Tab behavior within a single page (no
+/// iframe/multi-document traversal). `rects` should be a prior [`layout::layout_page_with_geometry`]
+/// call's geometry output for the same `doc` (pass an empty slice if geometry isn't needed —
+/// every [`FocusStop::rect`] will just be `None`).
+///
+/// **What this is and isn't**: this is a *static* traversal over the DOM's own computed tab
+/// order — it does not execute the page's JavaScript, so it cannot observe a `keydown` handler
+/// that calls `.focus()` to pull the cursor back (a real, common way pages implement an
+/// *intentional* focus trap for a modal, and an all-too-common way they implement an
+/// *unintentional* one). What it CAN and DOES catch without any live execution: whether the tab
+/// order itself ever lets focus escape a `role="dialog"`/`role="alertdialog"`/`<dialog>` ancestor
+/// it started inside — if every element in that ancestor's subtree is what's left of the tab
+/// order (nothing outside it to wrap around to), no amount of correct JS can un-trap it, because
+/// there's nowhere else in the DOM to send focus. That specific, fully-static bug class is what
+/// [`TabTrace::possible_trap`] flags. Pair this with `Input.dispatchKeyEvent`/
+/// `Page.captureScreenshot` (see the module doc comment for both methods' current status in
+/// `crate::cdp`) for a live, JS-observing check on top of this one.
+pub fn drive_tab_traversal(
+    doc: &Document,
+    rects: &[ElementRect],
+    steps: usize,
+    direction: TabDirection,
+) -> TabTrace {
+    let order = focusable_elements(doc);
+    if order.is_empty() {
+        return TabTrace {
+            stops: Vec::new(),
+            possible_trap: false,
+            trap_reason: Some("no focusable elements on the page".to_string()),
+        };
+    }
+    let rect_by_idx: HashMap<usize, ElementRect> = rects.iter().map(|r| (r.el_idx, *r)).collect();
+    let n = order.len() as i64;
+    let mut pos: i64 = match direction {
+        TabDirection::Forward => 0,
+        TabDirection::Backward => n - 1,
+    };
+    let start_region = nearest_dialog_ancestor(doc, order[pos.rem_euclid(n) as usize]);
+    let mut consecutive_in_region = 0usize;
+    let mut stops = Vec::with_capacity(steps);
+    for step in 0..steps {
+        let idx = order[pos.rem_euclid(n) as usize];
+        let region = nearest_dialog_ancestor(doc, idx);
+        let in_starting_region = start_region.is_some() && region == start_region;
+        if in_starting_region {
+            consecutive_in_region += 1;
+        } else {
+            consecutive_in_region = 0;
+        }
+        let tag = doc
+            .elements
+            .get(idx)
+            .map(|e| e.tag_name.to_ascii_lowercase())
+            .unwrap_or_default();
+        stops.push(FocusStop {
+            step,
+            direction,
+            el_idx: idx,
+            tag,
+            selector_hint: describe_selector(doc, idx),
+            role: effective_role(doc, idx),
+            accessible_name: accessible_name(doc, idx),
+            rect: rect_by_idx.get(&idx).copied(),
+            in_starting_region,
+        });
+        pos += match direction {
+            TabDirection::Forward => 1,
+            TabDirection::Backward => -1,
+        };
+    }
+    let possible_trap = start_region.is_some() && steps > 0 && consecutive_in_region >= steps;
+    let trap_reason = if possible_trap {
+        Some(format!(
+            "focus never left the starting dialog/role=dialog region across all {steps} Tab stops"
+        ))
+    } else {
+        None
+    };
+    TabTrace {
+        stops,
+        possible_trap,
+        trap_reason,
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §5. TESTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod pure_tests {
+    use super::*;
+
+    #[test]
+    fn contrast_ratio_black_on_white_is_max() {
+        let r = contrast_ratio(Color(0, 0, 0), Color(255, 255, 255));
+        assert!((r - 21.0).abs() < 0.01, "got {r}");
+    }
+
+    #[test]
+    fn contrast_ratio_is_symmetric() {
+        let a = contrast_ratio(Color(10, 20, 30), Color(200, 200, 200));
+        let b = contrast_ratio(Color(200, 200, 200), Color(10, 20, 30));
+        assert!((a - b).abs() < 0.001);
+    }
+
+    #[test]
+    fn contrast_ratio_same_color_is_one() {
+        let r = contrast_ratio(Color(100, 100, 100), Color(100, 100, 100));
+        assert!((r - 1.0).abs() < 0.01, "got {r}");
+    }
+
+    #[test]
+    fn valid_aria_roles_accepts_real_roles_rejects_junk() {
+        assert!(is_valid_aria_role("button"));
+        assert!(is_valid_aria_role("navigation"));
+        assert!(is_valid_aria_role("dialog"));
+        assert!(!is_valid_aria_role("Button"), "case-sensitive per spec");
+        assert!(!is_valid_aria_role("not-a-role"));
+        assert!(
+            !is_valid_aria_role("widget"),
+            "abstract role, not directly usable"
+        );
+    }
+
+    #[test]
+    fn rects_overlap_detects_intersection_and_disjoint() {
+        let a = ElementRect {
+            el_idx: 0,
+            x: 0,
+            y: 0,
+            w: 100,
+            h: 50,
+        };
+        let b = ElementRect {
+            el_idx: 1,
+            x: 50,
+            y: 25,
+            w: 100,
+            h: 50,
+        };
+        let c = ElementRect {
+            el_idx: 2,
+            x: 200,
+            y: 200,
+            w: 10,
+            h: 10,
+        };
+        assert!(rects_overlap(&a, &b));
+        assert!(!rects_overlap(&a, &c));
+    }
+}
+
+// Tests build DOM via `headless::build_dom_tree` (the real HTML parser), which is
+// native-feature-gated — so these are too, matching `layout.rs`/`css.rs`'s tests.
+#[cfg(all(test, feature = "native"))]
+mod dom_tests {
+    use super::*;
+    use crate::headless::build_dom_tree;
+
+    fn doc_for(html: &str) -> Document {
+        build_dom_tree(html, "http://test/")
+    }
+
+    #[test]
+    fn effective_colors_walks_ancestors_for_inherited_and_painted_through_values() {
+        let doc = doc_for(
+            r#"<html><body style="background:#eeeeee; color: #111111;"><div><span id="x">hi</span></div></body></html>"#,
+        );
+        let sheet = crate::css::collect_stylesheet(&doc);
+        let span_idx = doc.get_element_by_id("x").unwrap();
+        let (fg, bg) = effective_colors(&doc, &sheet, span_idx);
+        assert_eq!(fg, Color(0x11, 0x11, 0x11), "color inherits down from body");
+        assert_eq!(
+            bg,
+            Color(0xee, 0xee, 0xee),
+            "no bg on span/div — paints through to body's"
+        );
+    }
+
+    #[test]
+    fn effective_colors_default_to_black_on_white_with_no_css_at_all() {
+        let doc = doc_for("<html><body><p id=\"x\">hi</p></body></html>");
+        let sheet = crate::css::collect_stylesheet(&doc);
+        let idx = doc.get_element_by_id("x").unwrap();
+        let (fg, bg) = effective_colors(&doc, &sheet, idx);
+        assert_eq!(fg, Color(0, 0, 0));
+        assert_eq!(bg, Color(255, 255, 255));
+    }
+
+    #[test]
+    fn focusable_elements_orders_positive_tabindex_before_zero_and_drops_negative() {
+        let doc = doc_for(
+            r#"<html><body>
+                <button id="b1">one</button>
+                <a href="/x" id="a1" tabindex="2">two</a>
+                <input id="i1" tabindex="1">
+                <button id="b2" tabindex="-1">skipped</button>
+                <button id="b3" disabled>also skipped</button>
+            </body></html>"#,
+        );
+        let order = focusable_elements(&doc);
+        let ids: Vec<String> = order
+            .iter()
+            .map(|&idx| doc.elements[idx].id.clone().unwrap_or_default())
+            .collect();
+        // tabindex=1 before tabindex=2, both before the two tabindex=0/native stops (b1 then
+        // document order among zeros); b2 (negative) and b3 (disabled) never appear.
+        assert_eq!(ids, vec!["i1", "a1", "b1"]);
+    }
+
+    #[test]
+    fn drive_tab_traversal_wraps_around_and_records_stops() {
+        let doc = doc_for(
+            r#"<html><body><button id="a">A</button><button id="b">B</button></body></html>"#,
+        );
+        let trace = drive_tab_traversal(&doc, &[], 5, TabDirection::Forward);
+        assert_eq!(trace.stops.len(), 5);
+        let ids: Vec<String> = trace
+            .stops
+            .iter()
+            .map(|s| s.selector_hint.clone())
+            .collect();
+        assert_eq!(
+            ids,
+            vec!["#a", "#b", "#a", "#b", "#a"],
+            "wraps around cyclically"
+        );
+        assert!(
+            !trace.possible_trap,
+            "no dialog ancestor at all — nothing to flag"
+        );
+    }
+
+    #[test]
+    fn drive_tab_traversal_flags_a_modal_that_never_lets_focus_out() {
+        let doc = doc_for(
+            r#"<html><body>
+                <div role="dialog">
+                    <button id="a">A</button>
+                    <button id="b">B</button>
+                </div>
+            </body></html>"#,
+        );
+        // Every focusable element on the page is inside the dialog — the tab order can never
+        // reach anything outside it, so this is a genuine, fully-static trap.
+        let trace = drive_tab_traversal(&doc, &[], 6, TabDirection::Forward);
+        assert!(trace.possible_trap);
+        assert!(trace.trap_reason.is_some());
+    }
+
+    #[test]
+    fn drive_tab_traversal_does_not_flag_a_modal_with_a_real_exit() {
+        let doc = doc_for(
+            r#"<html><body>
+                <div role="dialog">
+                    <button id="a">A</button>
+                </div>
+                <button id="exit">outside</button>
+            </body></html>"#,
+        );
+        let trace = drive_tab_traversal(&doc, &[], 6, TabDirection::Forward);
+        assert!(
+            !trace.possible_trap,
+            "tab order does reach a stop outside the dialog"
+        );
+    }
+
+    #[test]
+    fn check_role_resolves_first_valid_fallback_token() {
+        let doc =
+            doc_for(r#"<html><body><div id="x" role="not-a-role button">hi</div></body></html>"#);
+        let idx = doc.get_element_by_id("x").unwrap();
+        let rc = check_role(&doc, idx).unwrap();
+        assert!(rc.valid);
+        assert_eq!(rc.resolved.as_deref(), Some("button"));
+    }
+
+    #[test]
+    fn check_role_flags_abstract_role_use_distinctly_from_garbage() {
+        let doc = doc_for(r#"<html><body><div id="x" role="widget">hi</div></body></html>"#);
+        let idx = doc.get_element_by_id("x").unwrap();
+        let rc = check_role(&doc, idx).unwrap();
+        assert!(!rc.valid);
+        assert!(rc.used_abstract);
+
+        let doc2 =
+            doc_for(r#"<html><body><div id="y" role="totally-made-up">hi</div></body></html>"#);
+        let idx2 = doc2.get_element_by_id("y").unwrap();
+        let rc2 = check_role(&doc2, idx2).unwrap();
+        assert!(!rc2.valid);
+        assert!(!rc2.used_abstract);
+    }
+
+    #[test]
+    fn check_role_none_when_no_role_attribute() {
+        let doc = doc_for(r#"<html><body><div id="x">hi</div></body></html>"#);
+        let idx = doc.get_element_by_id("x").unwrap();
+        assert!(check_role(&doc, idx).is_none());
+    }
+
+    #[test]
+    fn accessible_name_prefers_labelledby_over_everything_else() {
+        let doc = doc_for(
+            r#"<html><body>
+                <span id="lbl">Real Name</span>
+                <button id="x" aria-labelledby="lbl" aria-label="ignored" title="also ignored">text</button>
+            </body></html>"#,
+        );
+        let idx = doc.get_element_by_id("x").unwrap();
+        assert_eq!(accessible_name(&doc, idx), "Real Name");
+    }
+
+    #[test]
+    fn accessible_name_falls_back_through_the_full_priority_chain() {
+        let doc = doc_for(
+            r#"<html><body><button id="x" aria-label="From aria-label">text</button></body></html>"#,
+        );
+        let idx = doc.get_element_by_id("x").unwrap();
+        assert_eq!(accessible_name(&doc, idx), "From aria-label");
+
+        let doc2 = doc_for(r#"<html><body><button id="x">Button Text</button></body></html>"#);
+        let idx2 = doc2.get_element_by_id("x").unwrap();
+        assert_eq!(accessible_name(&doc2, idx2), "Button Text");
+
+        let doc3 = doc_for(r#"<html><body><img id="x" alt="An image" src="a.png"></body></html>"#);
+        let idx3 = doc3.get_element_by_id("x").unwrap();
+        assert_eq!(accessible_name(&doc3, idx3), "An image");
+
+        let doc4 = doc_for(
+            r#"<html><body><label for="x">Email</label><input id="x" type="text"></body></html>"#,
+        );
+        let idx4 = doc4.get_element_by_id("x").unwrap();
+        assert_eq!(accessible_name(&doc4, idx4), "Email");
+
+        let doc5 =
+            doc_for(r#"<html><body><label>Phone <input id="x" type="text"></label></body></html>"#);
+        let idx5 = doc5.get_element_by_id("x").unwrap();
+        assert_eq!(accessible_name(&doc5, idx5), "Phone");
+
+        let doc6 =
+            doc_for(r#"<html><body><div id="x" title="Fallback title"></div></body></html>"#);
+        let idx6 = doc6.get_element_by_id("x").unwrap();
+        assert_eq!(accessible_name(&doc6, idx6), "Fallback title");
+    }
+
+    #[test]
+    fn accessible_name_empty_when_nothing_resolves() {
+        let doc = doc_for(r#"<html><body><div id="x"></div></body></html>"#);
+        let idx = doc.get_element_by_id("x").unwrap();
+        assert_eq!(accessible_name(&doc, idx), "");
+    }
+
+    #[test]
+    fn element_rect_and_geometry_integration() {
+        let html = "<html><body><button id=\"go\" style=\"width:80px;height:20px\">Go</button></body></html>";
+        let doc = doc_for(html);
+        let (_, rects) = layout::layout_page_with_geometry(&doc, 800, 600);
+        let idx = doc.get_element_by_id("go").unwrap();
+        let rect = element_rect(&rects, idx).expect("button should have a rect");
+        assert!(rect.w > 0 && rect.h > 0);
+    }
+}

@@ -1,0 +1,1135 @@
+{
+  "schema": 1,
+  "original_count": 58,
+  "previous_remaining": 53,
+  "remaining_empty_count": 47,
+  "recovered_nonempty_count": 11,
+  "remaining_empty_ids": [
+    "8",
+    "37",
+    "39",
+    "58",
+    "81",
+    "107",
+    "111",
+    "125",
+    "155",
+    "197",
+    "222",
+    "224",
+    "232",
+    "257",
+    "295",
+    "341",
+    "345",
+    "350",
+    "391",
+    "457",
+    "468",
+    "469",
+    "475",
+    "494",
+    "506",
+    "515",
+    "536",
+    "567",
+    "583",
+    "614",
+    "617",
+    "622",
+    "644",
+    "651",
+    "698",
+    "738",
+    "742",
+    "811",
+    "830",
+    "865",
+    "897",
+    "916",
+    "938",
+    "943",
+    "953",
+    "977",
+    "987"
+  ],
+  "newly_recovered_ids": [
+    "11",
+    "16",
+    "97",
+    "187",
+    "455",
+    "710"
+  ],
+  "baseline_manifest": {
+    "path": "benchmarks/review/repairs/live-replay-verified/manifest.json",
+    "bytes": 1977196,
+    "sha256": "0165c80435a6bebf5ab0c1a88a25750f3aa7111bf94be6eb30cb23e6dc553924"
+  },
+  "current_manifest": {
+    "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/manifest.json",
+    "bytes": 1977003,
+    "sha256": "722b96190ddb5c8b455c4dd0dd9a43d7d2456ec6fb935eff0b1b238bff578b50"
+  },
+  "triage_reports": [
+    {
+      "path": "benchmarks/review/repairs/empty-triage-sol.json",
+      "bytes": 57592,
+      "sha256": "b27396e6951b7816544292864a15ff83056ad87c20479495dded893f95cff34e"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-triage-luna.json",
+      "bytes": 59597,
+      "sha256": "828d202de25ead8f005ac70ec9b7ffc519443b99b4cbb9108c3d8a785e6a4032"
+    }
+  ],
+  "rows": [
+    {
+      "id": "8",
+      "url": "https://www.quora.com/unanswered/What-is-the-placement-record-of-Manipal-University-for-students-studying-computer-science-or-information-systems-How-does-it-compare-to-other-colleges",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-8/input.html",
+        "bytes": 252563,
+        "sha256": "f4c96c7094082efa8076e184901b4d5b2c917882b5e097bf1352d42958f1aaba"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0008/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell-with-hidden-error",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "11",
+      "url": "https://www.eaa.org.hk/zh-hk/login?returnurl=%2fzh-hk%2fInformation-Centre%2fPress-Releases",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-11/input.html",
+        "bytes": 74312,
+        "sha256": "c8611cc0ea422c94866ac755b6eabbb2ec22a2c973c4be743582ab55841fb655"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0011/captured/webfold.md",
+        "sha256": "b48b067dd232a9926ac761b5ad274bb378d107f176394745af8fd41c1c75e76b",
+        "bytes": 2332
+      },
+      "remaining_empty": false,
+      "previously_empty": true,
+      "source_review": "login-barrier-and-wrapper-form",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "16",
+      "url": "https://www.sttark.com/blog/what-is-die-cutting-in-custom-packaging",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-16/input.html",
+        "bytes": 47579,
+        "sha256": "49c7d8baa77d4479891bff176e42f92bd5b3d34b7b159283a28645002efe3f5e"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0016/captured/webfold.md",
+        "sha256": "4360f2d82bdce4981240f8d4312de8a0cb372b74668c85826ea941cb721f675e",
+        "bytes": 6842
+      },
+      "remaining_empty": false,
+      "previously_empty": true,
+      "source_review": "unsupported-content-bearing-cms-state",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "37",
+      "url": "https://post.m.smzdm.com/geetest-middle?redirect_url=https%3A%2F%2Fpost.smzdm.com%2Fp%2Fazonnp9r%2F&type=web&geest_unique_id=770650f1a35ad8ee599916bdbf33cdae",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-37/input.html",
+        "bytes": 18704,
+        "sha256": "08312a69e24c147bfc1d381ee301870bd2247c3baeb8b3af74110824cd549a0c"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0037/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "challenge-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "39",
+      "url": "https://ui.kws3.media/v4/?path=/docs/forms-timepicker--docs",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-39/input.html",
+        "bytes": 4987,
+        "sha256": "53722ea6401b892130ce35cb777f7226d9c3492f980f6c0a14f96fec5836810f"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0039/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "58",
+      "url": "https://www.columbusjack.com/ru/about-2/training/148_4877/index.html",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-58/input.html",
+        "bytes": 35985,
+        "sha256": "ef1f9483d2563c582a6c44af0a4ae0ab6fb88fe41f16b012de141725c2e902d3"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0058/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell-or-changed-site",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "81",
+      "url": "https://www.xt.com/etfIndex/defiindex_usdt",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-81/input.html",
+        "bytes": 1300,
+        "sha256": "ba803ac2ae72dd67110809a7a92d3e483a9e27dbacfc7093f80f4a90557b9a90"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0081/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "javascript-redirect",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "97",
+      "url": "https://kailecustoms.as.me/schedule/effcf0c7",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-97/input.html",
+        "bytes": 40603,
+        "sha256": "c6099ae9923dcdc246863f9525a4af4defd865d63ade04ea2b20cacc4b35e248"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0097/captured/webfold.md",
+        "sha256": "a73768c19c1b08c01702c1225d665c9681618b22113f6e1b2dd25be4344dec1b",
+        "bytes": 7757
+      },
+      "remaining_empty": false,
+      "previously_empty": true,
+      "source_review": "unsupported-booking-application-state",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "107",
+      "url": "https://angels-inc.com/crowdfunding/",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-107/input.html",
+        "bytes": 3059,
+        "sha256": "cec1968fd00a106e7fcc9f53a9e898fc519032675ab3d48ffee4676c80747375"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0107/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "111",
+      "url": "https://v17.angular.io/docs/guide/guide/api/common/provideImageKitLoader",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-111/input.html",
+        "bytes": 4400,
+        "sha256": "f67e4d4b981114e75e36fc9b627673f7b451a589f55006e5161d7927925d0034"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0111/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "125",
+      "url": "https://www.vividseats.com/shop/viewTickets.shtml?productionId=5107946",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-125/input.html",
+        "bytes": 1904,
+        "sha256": "f45f09b8bf5a36e8af14b663eda37f36cd5ff8a31e2768770c43ef6f91b42740"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0125/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "challenge-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "155",
+      "url": "https://www.deribit.com/kb/8-july-2021",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-155/input.html",
+        "bytes": 17462,
+        "sha256": "d2d3548e92232d62f4aedfae52af2df365daae277e995a4371c9dbafb56e8659"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0155/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "158",
+      "url": "https://dwenger.eu/leistungen/",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-158/input.html",
+        "bytes": 91422,
+        "sha256": "c3071bd1880ead1c5a06c6c296863b301cba63cce290fba747a92dd510ebb458"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0158/captured/webfold.md",
+        "sha256": "9ac1d490bc78e3613410d0be22895b75b9ee98a3673d5b37499c079b623c6c64",
+        "bytes": 2432
+      },
+      "remaining_empty": false,
+      "previously_empty": false,
+      "source_review": "prior-nonempty-recovery",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "187",
+      "url": "https://www.rugsusa.com/pages/privacy-policy",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-187/input.html",
+        "bytes": 1164350,
+        "sha256": "35c638fe02c061b502a14bb1cdd13024508dc43040c361b6fabde1177730b402"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0187/captured/webfold.md",
+        "sha256": "6ba265c40fcb192cd619e99b0d9b0c13ec7bc36bc27bf992c8cca27d5ee7ce68",
+        "bytes": 30735
+      },
+      "remaining_empty": false,
+      "previously_empty": true,
+      "source_review": "extractor-failure-unhandled-page-html-json",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "197",
+      "url": "https://nathandawe.lnk.to/windowkid-lostmyself-demo",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-197/input.html",
+        "bytes": 66152,
+        "sha256": "e47b924fb204a6db16b1cf8c3872e7bdfc574bdc90be361f2c3a87d2285142e3"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0197/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "unsupported-outbound-link-state",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "208",
+      "url": "https://www.tno.nl/nl/over-tno/onze-mensen/ilker-dogan/",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-208/input.html",
+        "bytes": 122415,
+        "sha256": "44912689420ef71c3f00db5826321b88f5340aafe939d1ec93de4935a0e0142d"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0208/captured/webfold.md",
+        "sha256": "ab13e1544c978c543dabef38938f59cf7f35c71a8cc8b21c936482a1feaafac8",
+        "bytes": 2233
+      },
+      "remaining_empty": false,
+      "previously_empty": false,
+      "source_review": "prior-nonempty-recovery",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "222",
+      "url": "https://www.wjx.cn/xz/264619429.aspx",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-222/input.html",
+        "bytes": 15999,
+        "sha256": "4a86b158d76285006f606536b239acada5d82689234002cfd44f261760e166d1"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0222/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "challenge-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "224",
+      "url": "https://tiangong.kunlun.com/%20%20%20",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-224/input.html",
+        "bytes": 3152,
+        "sha256": "b710290ae4be7d835e1735a6600ba507452b202920732fbf466209efcf9b562b"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0224/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "232",
+      "url": "https://www.cyon.ch/hosting/ssl",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-232/input.html",
+        "bytes": 465,
+        "sha256": "97768f93f058f11f6fe42342f0cfe69d25ed0e3b5defff0bdd52d1d5ac7cbe69"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0232/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "challenge-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "257",
+      "url": "https://alliance-platform-accept.smartmed.cloud",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-257/input.html",
+        "bytes": 1224,
+        "sha256": "700cbc917f623866fd22aa631897bba78a74682e26869b137775fcf30dfb96f9"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0257/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "258",
+      "url": "https://www.bridgenext.com/resources/",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-258/input.html",
+        "bytes": 97415,
+        "sha256": "4ab87966121d627b6475f185c5cc5f1a71a1e940deacaf099ba49c7a81e2e63e"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0258/captured/webfold.md",
+        "sha256": "ae1d563b0a3efe4c6b41e9146777bdc135535525cd5678f3845a6df3ae36affc",
+        "bytes": 3630
+      },
+      "remaining_empty": false,
+      "previously_empty": false,
+      "source_review": "prior-nonempty-recovery",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "295",
+      "url": "https://registry.terraform.io/providers/ukfast/ecloud/latest/docs/data-sources/ecloud_floatingip",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-295/input.html",
+        "bytes": 8497,
+        "sha256": "4f499321c7dafac6f27a902c324fbb159f88a384179217217eade4011b5b5f35"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0295/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "341",
+      "url": "https://datrics.ai",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-341/input.html",
+        "bytes": 12231,
+        "sha256": "f7f48613ebda7b0a1836267ae04e74ca0f420a69b7245da7c6c046470ebf9d75"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0341/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell-with-chrome",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "345",
+      "url": "https://baike.baidu.com/item/%E5%86%9B%E7%94%A8%E6%97%A0%E4%BA%BA%E6%9C%BA/8805883",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-345/input.html",
+        "bytes": 4766,
+        "sha256": "c705fda1bee605f1db38464f6957b9cdc7e9e6c29af30b5916a99a99c6335119"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0345/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "challenge-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "350",
+      "url": "https://www.in-n-out.com/employment/cookout/faqs",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-350/input.html",
+        "bytes": 212,
+        "sha256": "d02032286070b4dd9d8fbd985a7bdca8af8edf52b89ff177db3bfcb2c8a9c43d"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0350/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "challenge-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "391",
+      "url": "https://www.bioreactortech.com/products/two-stage-multi-stage-fermenter-10l-100l",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-391/input.html",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0391/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "blank-response-body",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "455",
+      "url": "https://www.youtube.com/watch?v=ToYyqJo2kWk&lc=Ugy2xbbwpCuDZTRXdy54AaABAg",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-455/input.html",
+        "bytes": 1492522,
+        "sha256": "bf417a37075a33c3e6d62ba14b49e1fd7ee7a86761b6efb0ff5c3e8e78c38079"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0455/captured/webfold.md",
+        "sha256": "a0a90b7049c65c65731ac1d99afec6057d250449b8c783294d3e8845433e7429",
+        "bytes": 2434
+      },
+      "remaining_empty": false,
+      "previously_empty": true,
+      "source_review": "unsupported-content-bearing-video-state",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "457",
+      "url": "https://gamma.app/docs/Energizing-Smoothie-for-Sexual-Health-gftqugsg3o2qgy3?mode=doc",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-457/input.html",
+        "bytes": 44171,
+        "sha256": "da32861a526da78ca2cda9d8575677701ca36800f25b3727aad2b899d6dca446"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0457/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "468",
+      "url": "https://indiantree.cps.golf",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-468/input.html",
+        "bytes": 8671,
+        "sha256": "c65c52eb9ef731d2a18d068a326740d64fbb8cd8278cadfc19d78f58957c4514"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0468/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "script-only-shell-with-challenge-instrumentation",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "469",
+      "url": "https://zujuan.xkw.com/9p2089697.html",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-469/input.html",
+        "bytes": 8233,
+        "sha256": "018f691a8042c2d8371aea11b82893a520d45d3bd5b348d84686fd9c8a36c41c"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0469/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "challenge_gate",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "475",
+      "url": "https://kidneyballdc.org/nkf-announces-doug-kammerer-as-this-years-host-2/",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-475/input.html",
+        "bytes": 114,
+        "sha256": "6dc9c7fc93bb488bb0520a6c780a8d3c0fb5486a4711aca49b4c53fac7393023"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0475/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "redirect_shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "494",
+      "url": "https://www.haloit.com",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-494/input.html",
+        "bytes": 114,
+        "sha256": "6dc9c7fc93bb488bb0520a6c780a8d3c0fb5486a4711aca49b4c53fac7393023"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0494/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "redirect_shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "506",
+      "url": "https://my.dhlecommerce.nl/home/tracktrace/3SMPK16888277/6129HG",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-506/input.html",
+        "bytes": 9309,
+        "sha256": "7493890a497fd434e56ff53e133924596604fc4d776ed7f741752dc0a19bf087"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0506/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "511",
+      "url": "https://www.social27.com/ai-solutions",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-511/input.html",
+        "bytes": 92087,
+        "sha256": "a1c30f629e45224a95fde299e060f538e8dc27dd824c7af29a5677c2a566a201"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0511/captured/webfold.md",
+        "sha256": "4f4466466156b8d464f5129a150fd7b6c40aa12073a70ad33bd505844a03bd41",
+        "bytes": 13359
+      },
+      "remaining_empty": false,
+      "previously_empty": false,
+      "source_review": "prior-nonempty-recovery",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "515",
+      "url": "https://www.attio.community/users/sign_in?post_login_redirect=https%3A%2F%2Fwww.attio.community%2Fc%2Fchangelog%2Fimproved-settings-pages",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-515/input.html",
+        "bytes": 1743772,
+        "sha256": "d91e10991272321852b6f120dac387c6348c2bafeb3e7bdba87793807ea96235"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0515/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "auth_or_social_gate",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "536",
+      "url": "https://www.theaa.com/route-planner/traffic-news/Lochmaben",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-536/input.html",
+        "bytes": 6613,
+        "sha256": "0ecac8db2852649957e47acb53ff91cfbad196aeb06ae74d5ccbad88f8cb9d6b"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0536/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "567",
+      "url": "http://care222lamp.net",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-567/input.html",
+        "bytes": 27314,
+        "sha256": "ebf81f74847714e170ffa9d49d1def8f2abc3c4ca8765a9d0c74397e2ba3390a"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0567/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "hidden_or_chrome_only",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "583",
+      "url": "https://www.similarweb.com/website/statenislandmall.com/",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-583/input.html",
+        "bytes": 2008,
+        "sha256": "012968c94c7f16c9accf4ee5e01f3cea85286dc2df94e992282121fac6c61742"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0583/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "challenge_gate",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "614",
+      "url": "https://www.qualiaglass.com/product-page/peony-gray-dof-set-of-2",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-614/input.html",
+        "bytes": 652931,
+        "sha256": "5004aa85db1829bc9761d98433c5a081bb58c116a60dc492cd34829ea2194597"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0614/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "617",
+      "url": "https://my.dhlecommerce.nl/home/tracktrace/3SMPK24402275/4847RG?lang=nl_NL",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-617/input.html",
+        "bytes": 9309,
+        "sha256": "9f25729c33dab65043dcbe248518b35825ff9c2851a4f64bf45a7934a496a4db"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0617/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "622",
+      "url": "https://www.pocketyoga.com/pose/LocustIII",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-622/input.html",
+        "bytes": 3265,
+        "sha256": "bdc10523f60e620706ce5f21e354797cf6d7e0b2810cd17015a11ae2648c8ccc"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0622/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "644",
+      "url": "https://docs.vectorize.io/administration/billing-and-usage/usage-monitoring/",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-644/input.html",
+        "bytes": 379,
+        "sha256": "bb483c0ef6d851e981487f3a73ab7b905269cd1366f3e8e0ab8070360e7f5152"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0644/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "redirect_shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "651",
+      "url": "https://arlingtonbakery.square.site/product/biscotello-chocolate/32",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-651/input.html",
+        "bytes": 69853,
+        "sha256": "f01650ef13a7126827692a79c58aa572684c3eeba2dc4f2a41610d19de236aa8"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0651/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "698",
+      "url": "https://bullmania.com/academy",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-698/input.html",
+        "bytes": 3155,
+        "sha256": "c32b1de0d7b9023012a186a14df438805765510e25a250b45b04c4b60fa9d360"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0698/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "710",
+      "url": "https://www.facebook.com:443/schlussgang/photos/das-schlussgang-team-gratuliert-dem-nordostschweizer-schwingerk%C3%B6nig-arnold-forre/2255824521157442/",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-710/input.html",
+        "bytes": 777979,
+        "sha256": "3898b2d61544dcaae6c2a57170c5e13a8151c6dca43e5165a652933691b65cf1"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0710/captured/webfold.md",
+        "sha256": "bddd39711f3bb391430b5d9bbe182bac2fa1de6af2d5fca08e1e8c4c5ad9cf4b",
+        "bytes": 226
+      },
+      "remaining_empty": false,
+      "previously_empty": true,
+      "source_review": "auth_or_social_gate",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "738",
+      "url": "http://www.macrotellect.com",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-738/input.html",
+        "bytes": 124,
+        "sha256": "130740db5a128d26669c9aa54a6745ce70bc78b8691254efb7bd2976495ea440"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0738/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "redirect_shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "742",
+      "url": "https://www.huduser.gov/portal/datasets/il.html",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-742/input.html",
+        "bytes": 2407,
+        "sha256": "90af27165551d57bc0e0d16009d37ea73fd4f7ed7ec2d67751343ef42b0d78f6"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0742/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "challenge_gate",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "811",
+      "url": "https://www.semanticscholar.org/search?q=Vertriebsleistung+Customer+Journey+Analyse+Kundenerlebnis-Management&sort=relevance",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-811/input.html",
+        "bytes": 2466,
+        "sha256": "1708e104b46998159af66679c7d69392740062f22717247ffbcf6bfdfc6f570c"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0811/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "challenge_gate",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "830",
+      "url": "http://emagination.com",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-830/input.html",
+        "bytes": 114,
+        "sha256": "6dc9c7fc93bb488bb0520a6c780a8d3c0fb5486a4711aca49b4c53fac7393023"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0830/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "redirect_shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "849",
+      "url": "https://forsale.dynadot.com/portugalmistico.com?drefid=2071",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-849/input.html",
+        "bytes": 10520,
+        "sha256": "7b8e8b76900ed8818ffd3093439147e6ade3d698e02ff96010609bdad7edec13"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0849/captured/webfold.md",
+        "sha256": "daf214bb8d58485944d341d548b03f44b421a44945ff961209335158df29db2d",
+        "bytes": 381
+      },
+      "remaining_empty": false,
+      "previously_empty": false,
+      "source_review": "prior-nonempty-recovery",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "865",
+      "url": "https://www.numomfg.com/materials/neoprene",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-865/input.html",
+        "bytes": 5686,
+        "sha256": "ca7c6d19eed7d96cc7670923a6cf302445843f3ce9d3dbcf5a181aa1d0fee0c4"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0865/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "897",
+      "url": "https://prevarian.com/",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-897/input.html",
+        "bytes": 4194,
+        "sha256": "b7d796a1433fca15d073676109574fb35a4c0e9cbf1ff7cb3ad6a1e5c972e55e"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0897/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "916",
+      "url": "https://www.parthianwv.com/",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-916/input.html",
+        "bytes": 11099,
+        "sha256": "4193f59fc27b2b70bccfb5e98e92d34a2eec8bcac0cadd391e9153e265fea734"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0916/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "hidden_or_chrome_only",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "938",
+      "url": "https://shkcapital.com",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-938/input.html",
+        "bytes": 201,
+        "sha256": "4c4fba7b79f6652d453f11f85d773e5dae59562a1aac3392bb91823a1d78415a"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0938/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "redirect_shell",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "943",
+      "url": "https://backoffice.guide/apps/odyssee",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-943/input.html",
+        "bytes": 6239,
+        "sha256": "c59b2e07cf8f743cd6755df83fb7f9ba5e976490123e282265931b42c15d06d5"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0943/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "953",
+      "url": "https://doc.quark.cn/preview/shiyongmoban-yingyongwenshu-cehuashu%2Fjihuashu/FB1A8505A16CB44723D432EA8DE3AB49",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-953/input.html",
+        "bytes": 4291,
+        "sha256": "fdc46b0c2ca036eccf1c2cbb844cb9465d2c4dd296d80d42c982086314bb5332"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0953/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "977",
+      "url": "https://www.dashdoc.eu/api/v4/docs/#tag/Transports/operation/readTransport",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-977/input.html",
+        "bytes": 934,
+        "sha256": "0f099cbd08ef755af569ebc1132289d6d8031ef489746a0144fbcf5dfb2cd99f"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0977/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "client_render_required",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    },
+    {
+      "id": "987",
+      "url": "https://www.taskade.com/signup?redirect=%2Finvites%2FAYw2pLSJMruPYNdX%3Fshare%3Dedit%26edit%3Dv3N1RiovyVky5Qpb",
+      "input": {
+        "path": "benchmarks/review/live-pages/static/page-987/input.html",
+        "bytes": 9164,
+        "sha256": "5dbd1cb8a28629ad8d62df762985f3def9619a077f6d44a5582736a37635b737"
+      },
+      "output": {
+        "path": "benchmarks/review/repairs/recovery-wave1/cut-accepted/live-replay/static/0987/captured/webfold.md",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "remaining_empty": true,
+      "previously_empty": true,
+      "source_review": "auth_or_social_gate",
+      "quality_grade": "anchor: source classification; output integrity tested; no independent gold"
+    }
+  ],
+  "zero_empty_target_met": false,
+  "interpretation": "No unavailable, login, challenge, shell or blank input is removed from the original 58. Nonempty output is not proof of requested-content recovery.",
+  "quality_or_accuracy_score": null
+}

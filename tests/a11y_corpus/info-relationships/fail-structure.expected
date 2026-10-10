@@ -1,0 +1,11 @@
+1.3.1|info-relationships|A|moderate|advisory|html > body > h4|Heading level skipped from h1 to h4	previous_level=1 level=4
+1.3.1|info-relationships|A|serious|deterministic|html > body > li|<li> is not contained in <ul>, <ol> or <menu>	parent=body
+1.3.1|info-relationships|A|serious|deterministic|html > body > ul > div|<ul> has a <div> child that is not an <li>	list=html > body > ul child=div
+1.3.1|info-relationships|A|serious|deterministic|html > body > dd|<dd> is not contained in a <dl>	
+1.3.1|info-relationships|A|moderate|advisory|html > body > table:nth-of-type(1)|Table looks like a data table but has no header cells (<th>)	rows=2 columns=2 th=0
+1.3.1|info-relationships|A|moderate|deterministic|html > body > table:nth-of-type(2) > tr:nth-of-type(1) > th|th scope= has an invalid value	scope=diagonal
+1.3.1|info-relationships|A|serious|deterministic|html > body > table:nth-of-type(2) > tr:nth-of-type(2) > td|headers= references an id that does not exist	missing_id=ghost
+1.3.1|info-relationships|A|serious|deterministic|html > body > label:nth-of-type(1)|<label for> references an id that does not exist	for=nope
+1.3.1|info-relationships|A|moderate|deterministic|html > body > label:nth-of-type(2)|<label for> references an element that cannot be labelled	for=d target=<div>
+1.3.1|info-relationships|A|minor|advisory|html > body > fieldset|<fieldset> has no <legend> or other name	
+1.3.1|info-relationships|A|moderate|advisory|input#r1|Radio buttons with the same name are not grouped with a fieldset or role=group	name=r members=2

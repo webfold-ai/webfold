@@ -1,0 +1,3 @@
+2.4.7|focus-visible|AA|serious|deterministic|html > body > button|Focused element shows no visible focus indicator	default_outline=none focus_outline=none changed_properties=[outline-color,outline-style,outline-width]
+2.4.7|focus-visible|AA|serious|deterministic|html > body > a|Focused element shows no visible focus indicator	default_outline=none focus_outline=none changed_properties=[outline-width]
+2.4.7|focus-visible|AA|serious|deterministic|html > body > input|Focused element shows no visible focus indicator	default_outline=none focus_outline=none changed_properties=[outline-color,outline-style,outline-width]
