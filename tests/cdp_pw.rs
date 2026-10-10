@@ -1326,3 +1326,108 @@ async fn non_finite_numbers_keep_their_value_in_remote_objects() {
         assert_eq!(v, json!(tag), "{src}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cyclic_and_shared_results_are_bounded() {
+    let (mut c, _fx) = page().await;
+    let by_value = |src: &'static str| json!({"functionDeclaration": src, "returnByValue": true, "awaitPromise": true});
+    let started = std::time::Instant::now();
+    // CDP by value: a cycle is an error, exactly as V8 reports it
+    let e = c
+        .page(
+            "Runtime.callFunctionOn",
+            by_value("() => { const x = {}; x.a = x; x.b = x; return x; }"),
+        )
+        .await
+        .expect_err("cycle");
+    assert_eq!(e["code"], -32000);
+    assert_eq!(e["message"], "Object reference chain is too long");
+    let e = c
+        .page(
+            "Runtime.callFunctionOn",
+            by_value("() => { const a = [1]; a.push(a); return a; }"),
+        )
+        .await
+        .expect_err("array cycle");
+    assert_eq!(e["message"], "Object reference chain is too long");
+    // a chain of 40 diamonds has 2^40 paths: refused, not expanded
+    let diamonds =
+        "() => { let x = { v: 1 }; for (let i = 0; i < 40; i++) x = { a: x, b: x }; return x; }";
+    let e = c
+        .page("Runtime.callFunctionOn", by_value(diamonds))
+        .await
+        .expect_err("diamonds");
+    assert!(
+        e["message"].as_str().unwrap_or("").contains("too large")
+            || e["message"].as_str().unwrap_or("").contains("too long"),
+        "{e}"
+    );
+    // modest sharing is fine and renders as a tree, like V8
+    let r = c
+        .page(
+            "Runtime.callFunctionOn",
+            by_value("() => { const s = { n: 1 }; return { a: s, b: s, c: [s, s] }; }"),
+        )
+        .await
+        .expect("shared");
+    assert_eq!(
+        r["result"]["value"],
+        json!({"a": {"n": 1}, "b": {"n": 1}, "c": [{"n": 1}, {"n": 1}]})
+    );
+    // by handle, the structure is kept (no expansion), and a later call sees the cycle
+    let h = c
+        .page("Runtime.callFunctionOn", json!({"functionDeclaration": "() => { const x = { n: 5 }; x.me = x; return x; }", "returnByValue": false}))
+        .await
+        .expect("handle");
+    let id = h["result"]["objectId"]
+        .as_str()
+        .expect("handle id")
+        .to_string();
+    let back = c
+        .page("Runtime.callFunctionOn", json!({"functionDeclaration": "(o) => o.me.me.me === o && o.me.n", "arguments": [{"objectId": id}], "returnByValue": true}))
+        .await
+        .expect("round trip");
+    assert_eq!(
+        back["result"]["value"],
+        json!(5),
+        "identity of a cyclic object survives the registry"
+    );
+    // Playwright serializes cycles itself, with {ref: id}
+    let wire = pw_call_raw(
+        &mut c,
+        "() => { const x = {}; x.self = x; x.list = [x]; return x; }",
+    )
+    .await;
+    assert_eq!(
+        wire,
+        json!({"o": [{"k": "self", "v": {"ref": 1}}, {"k": "list", "v": {"a": [{"ref": 1}], "id": 2}}], "id": 1})
+    );
+    let d = pw_call_raw(&mut c, diamonds).await;
+    assert!(
+        d["o"].is_array(),
+        "shared structure serializes once with refs: {d}"
+    );
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(20),
+        "all of this returns promptly"
+    );
+}
+
+/// The raw tagged result of `utilityScript.evaluate`, not decoded.
+async fn pw_call_raw(c: &mut Cdp, source: &str) -> Value {
+    let r = c
+        .page(
+            "Runtime.callFunctionOn",
+            json!({
+                "functionDeclaration": "(utilityScript, ...args) => utilityScript.evaluate(...args)",
+                "objectId": "wf-utilityScript",
+                "arguments": [
+                    {"objectId": "wf-utilityScript"}, {"value": true}, {"value": true}, {"value": source}, {"value": 0}
+                ],
+                "returnByValue": true, "awaitPromise": true,
+            }),
+        )
+        .await
+        .expect("call");
+    r["result"]["value"].clone()
+}

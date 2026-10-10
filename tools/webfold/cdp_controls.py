@@ -717,6 +717,30 @@ MUTANTS = {
         '        Js::Num(n) => match unserializable_number(*n).filter(|_| false) {',
         ("--test", "cdp_pw", "non_finite_numbers_keep_their_value_in_remote_objects"),
     ),
+    'cycle-error-text': (
+        'src/cdp/pw/mod.rs',
+        '            if st.path.contains(r) {\n                Err("Object reference chain is too long".to_string())',
+        '            if st.path.contains(r) {\n                Err("circular".to_string())',
+        ("--test", "cdp_pw", "cyclic_and_shared_results_are_bounded"),
+    ),
+    'detach-shared-reference': (
+        'src/cdp/pw/mod.rs',
+        '                    return Js::Ref(*id);',
+        '                    return Js::Undef;',
+        ("--test", "cdp_pw", "cyclic_and_shared_results_are_bounded"),
+    ),
+    'revive-shared-reference': (
+        'src/cdp/pw/mod.rs',
+        '        Js::Ref(i) => table.get(i.wrapping_sub(1)).cloned().unwrap_or(V::Undef),',
+        '        Js::Ref(_) => V::Undef,',
+        ("--test", "cdp_pw", "cyclic_and_shared_results_are_bounded"),
+    ),
+    'wire-reference-tag': (
+        'src/cdp/pw/mod.rs',
+        '        Js::Ref(id) => json!({"ref": id}),',
+        '        Js::Ref(_) => json!({"v": "undefined"}),',
+        ("--test", "cdp_pw", "cyclic_and_shared_results_are_bounded"),
+    ),
 }
 
 

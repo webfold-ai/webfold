@@ -24,6 +24,7 @@ mod value;
 use crate::engine::Engine;
 use eval::{Ctl, Env, Interp, Scope};
 use serde_json::{json, Value};
+use std::rc::Rc;
 use value::{Host, Kind, Obj, V};
 
 /// A script value detached from the interpreter, so it can cross `await` points and live in
@@ -54,6 +55,9 @@ pub(super) enum Js {
     /// A `{h: i}` argument of `UtilityScript.evaluate`: the i-th handle, shared by identity so
     /// that mutations reach the registry.
     HandleRef(usize),
+    /// A repeat visit of a container already detached (shared or cyclic): the 1-based id of
+    /// that container in pre-order, the numbering Playwright's `{ref: id}` uses too.
+    Ref(usize),
 }
 
 /// An object returned by handle from an interpreted function, held until released.
@@ -83,8 +87,40 @@ pub(super) struct Effects {
     pub handle_states: Vec<Js>,
 }
 
-fn to_js(v: &V, depth: usize) -> Js {
-    if depth > 40 {
+/// Longest chain of nested objects the detacher follows (V8 gives up at about this depth).
+const MAX_DETACH_DEPTH: usize = 500;
+
+struct Detach {
+    next: usize,
+    seen: std::collections::HashMap<*const Obj, usize>,
+    too_deep: bool,
+}
+
+/// Copy an interpreter value into a detached [`Js`]. Every container (array, object, `Set`,
+/// `Map`) is expanded once; later visits, whether shared or cyclic, become `Js::Ref`, so the
+/// copy is linear in the size of the graph. `Err` when nesting is too deep.
+fn detach(v: &V) -> Result<Js, String> {
+    let mut st = Detach {
+        next: 0,
+        seen: std::collections::HashMap::new(),
+        too_deep: false,
+    };
+    let j = to_js(v, 0, &mut st);
+    if st.too_deep {
+        Err("Object reference chain is too long".to_string())
+    } else {
+        Ok(j)
+    }
+}
+
+/// Like [`detach`] for state write-back, where a too-deep value is simply dropped.
+fn detach_lossy(v: &V) -> Js {
+    detach(v).unwrap_or(Js::Undef)
+}
+
+fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
+    if depth > MAX_DETACH_DEPTH {
+        st.too_deep = true;
         return Js::Undef;
     }
     match v {
@@ -116,15 +152,24 @@ fn to_js(v: &V, depth: usize) -> Js {
                 Kind::Plain => K::Plain,
                 Kind::Regex(..) => K::Other,
             };
+            // containers are numbered on first visit and referenced afterwards
+            if matches!(k, K::Arr(_) | K::Set(_) | K::Map(_) | K::Plain) {
+                let key = Rc::as_ptr(o);
+                if let Some(id) = st.seen.get(&key) {
+                    return Js::Ref(*id);
+                }
+                st.next += 1;
+                st.seen.insert(key, st.next);
+            }
             match k {
-                K::Arr(a) => Js::Array(a.iter().map(|x| to_js(x, depth + 1)).collect()),
-                K::Set(a) => Js::Set(a.iter().map(|x| to_js(x, depth + 1)).collect()),
+                K::Arr(a) => Js::Array(a.iter().map(|x| to_js(x, depth + 1, st)).collect()),
+                K::Set(a) => Js::Set(a.iter().map(|x| to_js(x, depth + 1, st)).collect()),
                 K::Map(a) => Js::Map(
                     a.iter()
-                        .map(|(k, x)| (to_js(k, depth + 1), to_js(x, depth + 1)))
+                        .map(|(k, x)| (to_js(k, depth + 1, st), to_js(x, depth + 1, st)))
                         .collect(),
                 ),
-                K::Promise(p) => to_js(&p, depth + 1),
+                K::Promise(p) => to_js(&p, depth + 1, st),
                 K::Func => Js::Func,
                 K::Error => {
                     let get = |k: &str| match v.own(k) {
@@ -136,13 +181,15 @@ fn to_js(v: &V, depth: usize) -> Js {
                         message: get("message"),
                     }
                 }
-                K::Plain => Js::Object(
-                    o.props
-                        .borrow()
-                        .iter()
-                        .map(|(k, x)| (k.to_string(), to_js(x, depth + 1)))
-                        .collect(),
-                ),
+                K::Plain => {
+                    let props: Vec<(Rc<str>, V)> = o.props.borrow().clone();
+                    Js::Object(
+                        props
+                            .iter()
+                            .map(|(k, x)| (k.to_string(), to_js(x, depth + 1, st)))
+                            .collect(),
+                    )
+                }
                 K::Host(h) => match h {
                     Host::Element(i) => Js::Element(i),
                     Host::Document => Js::Document,
@@ -157,33 +204,57 @@ fn to_js(v: &V, depth: usize) -> Js {
     }
 }
 
-fn from_js(j: &Js, handles: &[V]) -> V {
+/// Rebuild a value from its detached copy. `table` collects the containers in the same
+/// pre-order the detacher numbered them, so `Js::Ref(id)` points back at the very same object
+/// (shared and cyclic structure survive the round trip).
+fn from_js(j: &Js, handles: &[V], table: &mut Vec<V>) -> V {
     match j {
         Js::Undef | Js::Opaque | Js::Func | Js::Utility => V::Undef,
         Js::HandleRef(i) => handles.get(*i).cloned().unwrap_or(V::Undef),
+        Js::Ref(i) => table.get(i.wrapping_sub(1)).cloned().unwrap_or(V::Undef),
         Js::Null => V::Null,
         Js::Bool(b) => V::Bool(*b),
         Js::Num(n) => V::Num(*n),
         Js::Str(s) => V::str(s),
-        Js::Array(a) => V::array(a.iter().map(|x| from_js(x, handles)).collect()),
-        Js::Object(o) => V::object(
-            o.iter()
-                .map(|(k, x)| (k.as_str(), from_js(x, handles)))
-                .collect(),
-        ),
+        Js::Array(a) => {
+            let o = Obj::new(Kind::Array(Vec::new()));
+            table.push(V::Obj(o.clone()));
+            let items: Vec<V> = a.iter().map(|x| from_js(x, handles, table)).collect();
+            *o.kind.borrow_mut() = Kind::Array(items);
+            V::Obj(o)
+        }
+        Js::Object(p) => {
+            let o = Obj::new(Kind::Plain);
+            table.push(V::Obj(o.clone()));
+            let props: Vec<(Rc<str>, V)> = p
+                .iter()
+                .map(|(k, x)| (Rc::from(k.as_str()), from_js(x, handles, table)))
+                .collect();
+            *o.props.borrow_mut() = props;
+            V::Obj(o)
+        }
         Js::Element(i) => V::host(Host::Element(*i)),
         Js::Document => V::host(Host::Document),
         Js::Window => V::host(Host::Window),
         Js::Injected => V::host(Host::Injected),
         Js::PuppeteerUtil => V::host(Host::PuppeteerUtil),
-        Js::Set(a) => V::Obj(Obj::new(Kind::Set(
-            a.iter().map(|x| from_js(x, handles)).collect(),
-        ))),
-        Js::Map(a) => V::Obj(Obj::new(Kind::Map(
-            a.iter()
-                .map(|(k, x)| (from_js(k, handles), from_js(x, handles)))
-                .collect(),
-        ))),
+        Js::Set(a) => {
+            let o = Obj::new(Kind::Set(Vec::new()));
+            table.push(V::Obj(o.clone()));
+            let items: Vec<V> = a.iter().map(|x| from_js(x, handles, table)).collect();
+            *o.kind.borrow_mut() = Kind::Set(items);
+            V::Obj(o)
+        }
+        Js::Map(a) => {
+            let o = Obj::new(Kind::Map(Vec::new()));
+            table.push(V::Obj(o.clone()));
+            let items: Vec<(V, V)> = a
+                .iter()
+                .map(|(k, x)| (from_js(k, handles, table), from_js(x, handles, table)))
+                .collect();
+            *o.kind.borrow_mut() = Kind::Map(items);
+            V::Obj(o)
+        }
         Js::Error { name, message } => {
             let e = V::Obj(Obj::new(Kind::Error));
             e.set_own("name", V::str(name));
@@ -191,6 +262,10 @@ fn from_js(j: &Js, handles: &[V]) -> V {
             e
         }
     }
+}
+
+fn revive(j: &Js, handles: &[V]) -> V {
+    from_js(j, handles, &mut Vec::new())
 }
 
 /// Run `source` (a function expression) with `this` and `args` against page `env.page`.
@@ -203,9 +278,9 @@ pub(super) fn run(
     handles: &[Js],
 ) -> (Result<Js, Failure>, Effects) {
     let mut it = Interp::new(engine, env);
-    let handle_vs: Vec<V> = handles.iter().map(|h| from_js(h, &[])).collect();
-    let this_v = from_js(this, &handle_vs);
-    let argv: Vec<V> = args.iter().map(|a| from_js(a, &handle_vs)).collect();
+    let handle_vs: Vec<V> = handles.iter().map(|h| revive(h, &[])).collect();
+    let this_v = revive(this, &handle_vs);
+    let argv: Vec<V> = args.iter().map(|a| revive(a, &handle_vs)).collect();
     let outcome = (|| -> eval::R {
         let expr = parse::parse_expression(source)
             .map_err(|e| Ctl::Unsupported(format!("cannot parse function: {e}")))?;
@@ -217,9 +292,9 @@ pub(super) fn run(
         let r = it.call(&f, this_v.clone(), argv.clone())?;
         it.settle_r(r)
     })();
-    let mut arg_states = vec![to_js(&this_v, 0)];
-    arg_states.extend(argv.iter().map(|a| to_js(a, 0)));
-    let handle_states: Vec<Js> = handle_vs.iter().map(|h| to_js(h, 0)).collect();
+    let mut arg_states = vec![detach_lossy(&this_v)];
+    arg_states.extend(argv.iter().map(detach_lossy));
+    let handle_states: Vec<Js> = handle_vs.iter().map(detach_lossy).collect();
     let effects = Effects {
         scroll: it.scroll_request,
         selected_all: it.selection_request,
@@ -227,7 +302,7 @@ pub(super) fn run(
         handle_states,
     };
     let result = match outcome {
-        Ok(v) => Ok(to_js(&v, 0)),
+        Ok(v) => detach(&v).map_err(|m| Failure::Thrown("RangeError".to_string(), m)),
         Err(Ctl::Throw(e)) => {
             let get = |k: &str| match e.own(k) {
                 Some(V::Str(s)) => s.to_string(),
@@ -279,6 +354,9 @@ pub(super) fn parse_wire(v: &Value) -> Js {
             _ => Js::Undef,
         };
     }
+    if let Some(r) = o.get("ref").and_then(Value::as_u64) {
+        return Js::Ref(r as usize);
+    }
     if let Some(a) = o.get("a").and_then(Value::as_array) {
         return Js::Array(a.iter().map(|x| parse_wire(x)).collect());
     }
@@ -317,6 +395,7 @@ pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
             }
             json!({"v": "undefined"})
         }
+        Js::Ref(id) => json!({"ref": id}),
         Js::Null => json!({"v": "null"}),
         Js::Bool(b) => json!(b),
         Js::Num(n) => {
@@ -366,9 +445,78 @@ pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
     })
 }
 
-/// A by-value JSON rendering (Puppeteer's `returnByValue`).
-pub(super) fn to_plain(j: &Js) -> Value {
+/// Most nodes a by-value rendering may expand (shared structure is expanded per use, as V8
+/// does, so a chain of diamonds could otherwise be exponential).
+const MAX_PLAIN_NODES: usize = 1_000_000;
+/// Deepest nesting a by-value rendering follows.
+const MAX_PLAIN_DEPTH: usize = 1000;
+
+struct Plain<'a> {
+    table: Vec<&'a Js>,
+    ids: std::collections::HashMap<*const Js, usize>,
+    path: Vec<usize>,
+    budget: usize,
+}
+
+/// A by-value JSON rendering (Puppeteer's `returnByValue`). A cycle is an error, as in V8
+/// ("Object reference chain is too long"); shared structure is rendered once per use, within a
+/// node budget.
+pub(super) fn to_plain(j: &Js) -> Result<Value, String> {
+    let mut st = Plain {
+        table: Vec::new(),
+        ids: std::collections::HashMap::new(),
+        path: Vec::new(),
+        budget: MAX_PLAIN_NODES,
+    };
+    index_containers(j, &mut st);
+    plain(j, &mut st)
+}
+
+/// Number the containers in the detacher's pre-order (arrays, sets, maps and objects, every
+/// value visited) so that `Js::Ref(id)` resolves to the right one.
+fn index_containers<'a>(j: &'a Js, st: &mut Plain<'a>) {
+    let key: *const Js = j;
     match j {
+        Js::Array(a) | Js::Set(a) => {
+            st.table.push(j);
+            st.ids.insert(key, st.table.len());
+            a.iter().for_each(|x| index_containers(x, st));
+        }
+        Js::Map(a) => {
+            st.table.push(j);
+            st.ids.insert(key, st.table.len());
+            for (k, x) in a {
+                index_containers(k, st);
+                index_containers(x, st);
+            }
+        }
+        Js::Object(o) => {
+            st.table.push(j);
+            st.ids.insert(key, st.table.len());
+            o.iter().for_each(|(_, x)| index_containers(x, st));
+        }
+        _ => {}
+    }
+}
+
+fn plain<'a>(j: &'a Js, st: &mut Plain<'a>) -> Result<Value, String> {
+    if st.budget == 0 {
+        return Err("Object is too large to return by value".to_string());
+    }
+    st.budget -= 1;
+    if st.path.len() > MAX_PLAIN_DEPTH {
+        return Err("Object reference chain is too long".to_string());
+    }
+    let container = matches!(j, Js::Array(_) | Js::Set(_) | Js::Map(_) | Js::Object(_));
+    let id = if container {
+        let key: *const Js = j;
+        let id = st.ids.get(&key).copied().unwrap_or(0);
+        st.path.push(id);
+        Some(id)
+    } else {
+        None
+    };
+    let out = match j {
         Js::Undef
         | Js::Func
         | Js::Opaque
@@ -378,29 +526,46 @@ pub(super) fn to_plain(j: &Js) -> Value {
         | Js::PuppeteerUtil
         | Js::Element(_)
         | Js::Document
-        | Js::Window => Value::Null,
-        Js::Null => Value::Null,
-        Js::Bool(b) => json!(b),
-        Js::Num(n) => {
-            if n.is_finite() && n.fract() == 0.0 && n.abs() < 9e15 {
-                json!(*n as i64)
-            } else if n.is_finite() {
-                json!(n)
+        | Js::Window
+        | Js::Null => Ok(Value::Null),
+        Js::Ref(r) => {
+            if st.path.contains(r) {
+                Err("Object reference chain is too long".to_string())
             } else {
-                Value::Null
+                match st.table.get(r.wrapping_sub(1)).copied() {
+                    Some(target) => plain(target, st),
+                    None => Ok(Value::Null),
+                }
             }
         }
-        Js::Str(s) => json!(s),
-        Js::Array(a) | Js::Set(a) => Value::Array(a.iter().map(to_plain).collect()),
-        Js::Map(_) => json!({}),
-        Js::Object(o) => Value::Object(
-            o.iter()
-                .filter(|(_, x)| !matches!(x, Js::Func | Js::Undef))
-                .map(|(k, x)| (k.clone(), to_plain(x)))
-                .collect(),
-        ),
-        Js::Error { .. } => json!({}),
+        Js::Bool(b) => Ok(json!(b)),
+        Js::Num(n) => Ok(if n.is_finite() && n.fract() == 0.0 && n.abs() < 9e15 {
+            json!(*n as i64)
+        } else if n.is_finite() {
+            json!(n)
+        } else {
+            Value::Null
+        }),
+        Js::Str(s) => Ok(json!(s)),
+        Js::Array(a) | Js::Set(a) => a
+            .iter()
+            .map(|x| plain(x, st))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Value::Array),
+        Js::Map(_) => Ok(json!({})),
+        Js::Object(o) => {
+            let mut m = serde_json::Map::new();
+            for (k, x) in o.iter().filter(|(_, x)| !matches!(x, Js::Func | Js::Undef)) {
+                m.insert(k.clone(), plain(x, st)?);
+            }
+            Ok(Value::Object(m))
+        }
+        Js::Error { .. } => Ok(json!({})),
+    };
+    if id.is_some() {
+        st.path.pop();
     }
+    out
 }
 
 /// CDP `unserializableValue` of a number JSON cannot carry.
@@ -432,7 +597,12 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
                 "description": if u == "-0" { "0" } else { u },
             }),
             None => {
-                json!({"type": "number", "value": to_plain(&Js::Num(*n)), "description": n.to_string()})
+                let value = if n.fract() == 0.0 && n.abs() < 9e15 {
+                    json!(*n as i64)
+                } else {
+                    json!(n)
+                };
+                json!({"type": "number", "value": value, "description": n.to_string()})
             }
         },
         Js::Str(s) => json!({"type": "string", "value": s}),

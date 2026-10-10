@@ -240,9 +240,11 @@ fn render(
                 Js::Bool(b) => json!({"type": "boolean", "value": b}),
                 Js::Num(_) | Js::Str(_) => describe(value, ""),
                 Js::Array(_) | Js::Set(_) => {
-                    json!({"type": "object", "subtype": "array", "value": to_plain(value)})
+                    json!({"type": "object", "subtype": "array", "value": to_plain(value).map_err(|m| (-32000, m))?})
                 }
-                other => json!({"type": "object", "value": to_plain(other)}),
+                other => {
+                    json!({"type": "object", "value": to_plain(other).map_err(|m| (-32000, m))?})
+                }
             }
         }
     } else {
