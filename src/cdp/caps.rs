@@ -193,6 +193,7 @@ pub(super) fn capability_report() -> Value {
         "wildcard": false,
         "unlistedMethods": "answered with JSON-RPC error -32601",
         "server": concat!("webfold/", env!("CARGO_PKG_VERSION")),
+        "inPageFunctions": pw::surface(),
     })
 }
 

@@ -405,3 +405,91 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
         }
     }
 }
+
+// ───────────────────────────── what is supported (the capability report) ─────────────────────────────
+
+/// `InjectedScript` methods with a native implementation (kept equal to the match arms of
+/// `injected_method` by a unit test).
+pub(in crate::cdp) const INJECTED_METHODS: &[&str] = &[
+    "eval",
+    "querySelectorAll",
+    "querySelector",
+    "strictModeViolationError",
+    "checkDeprecatedSelectorUsage",
+    "markTargetElements",
+    "createStacklessError",
+    "previewNode",
+    "retarget",
+    "elementState",
+    "checkElementStates",
+    "fill",
+    "selectText",
+    "focusNode",
+    "blurNode",
+    "selectOptions",
+    "expectHitTarget",
+    "setupHitTargetInterceptor",
+    "getElementBorderWidth",
+    "setScreencastAnnotation",
+    "hideHighlight",
+    "removeHighlight",
+    "setUserOverlaysVisible",
+];
+
+/// `injected.utils` members.
+pub(in crate::cdp) const INJECTED_UTILS: &[&str] = &["isElementVisible", "normalizeWhiteSpace", "elementText"];
+
+/// Playwright selector engines (`part.name`) the native resolver understands.
+pub(in crate::cdp) const SELECTOR_ENGINES: &[&str] = &[
+    "css", "text", "internal:text", "internal:label", "id", "data-testid", "data-test-id", "data-test",
+    "internal:testid", "internal:attr", "role", "internal:role", "nth", "visible", "internal:and",
+    "internal:or", "internal:has", "internal:has-not", "internal:chain",
+];
+
+/// `PuppeteerUtil` members (kept equal to the match arms of `puppeteer_method` and the
+/// poller constructors by a unit test).
+pub(in crate::cdp) const PUPPETEER_UTIL: &[&str] = &[
+    "cssQuerySelector",
+    "cssQuerySelectorAll",
+    "pierceQuerySelector",
+    "pierceQuerySelectorAll",
+    "textQuerySelectorAll",
+    "pQuerySelector",
+    "pQuerySelectorAll",
+    "createFunction",
+    "checkVisibility",
+    "MutationPoller",
+    "RAFPoller",
+    "IntervalPoller",
+];
+
+/// What the interpreter does not do. Each of these is an error (`-32000` or a JavaScript
+/// exception), never a silent success.
+pub(in crate::cdp) const NOT_SUPPORTED: &[&str] = &[
+    "classes, labels, getters/setters, tagged templates, `new.target`",
+    "timers, requestAnimationFrame, MutationObserver, ResizeObserver, fetch, WebSocket: the interpreted page has no event loop",
+    "promises that never settle synchronously (an unmet Puppeteer wait fails instead of waiting)",
+    "element.click(), appendChild/insertBefore/cloneNode/remove, addEventListener on elements, window and document",
+    "XPath, aria-snapshot, left-of/right-of/above/below/near and :has-text()/:text()/:visible pseudo-functions in Playwright selectors",
+    "InjectedScript.generateSelectorSimple, incrementalAriaSnapshot, setInputFiles, polling tasks (waitForFunction)",
+    "PuppeteerUtil aria/xpath queries and P-selector combinators",
+    "page.exposeFunction / Runtime.addBinding callbacks into Playwright's binding controller",
+    "hit-target interception while an input event is dispatched (only the check before the event)",
+    "computed styles are the cascade webfold implements, not Chrome's: values are as authored",
+];
+
+pub(in crate::cdp) fn surface() -> Value {
+    json!({
+        "what": "functions that unmodified Playwright and Puppeteer send through Runtime.callFunctionOn are interpreted natively against the page's document; the clients' injected-script bundles are not run",
+        "evidence": "tested: tests/cdp_pw.rs (recorded operations replayed over a websocket, plus direct tests); measured: docs/CDP-CONFORMANCE.md. Behaviour follows the injected scripts' documented semantics; it is not a Chrome or V8 execution.",
+        "playwright": {
+            "injectedScript": INJECTED_METHODS,
+            "injectedUtils": INJECTED_UTILS,
+            "selectorEngines": SELECTOR_ENGINES,
+        },
+        "puppeteer": { "util": PUPPETEER_UTIL },
+        "javascript": "arrow and function expressions (generators run eagerly), destructuring, spread, template strings, closures, try/catch, switch, for/for-of/for-in/while, regular expressions (Rust regex syntax), Array/String/Number/Math/JSON/Object/Set/Map/Error/Promise (executor runs synchronously), IntersectionObserver (one synchronous callback)",
+        "notSupported": NOT_SUPPORTED,
+        "unrecognised": "a function outside this surface answers a JSON-RPC error -32000 (\"webfold cannot run this in-page function natively: ...\") or throws a JavaScript exception",
+    })
+}
