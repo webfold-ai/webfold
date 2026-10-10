@@ -633,8 +633,11 @@ pub mod streaming {
             // the lock moves into the task, so it outlives the
             // driver's loop iteration.
             loop {
-                if metrics_clone.read().unwrap().pages_fetched >= config.max_pages {
-                    break;
+                {
+                    let m = metrics_clone.read().unwrap();
+                    if m.pages_fetched >= config.max_pages {
+                        break;
+                    }
                 }
                 let next = {
                     let mut q = queue_clone.lock().unwrap();
@@ -649,20 +652,21 @@ pub mod streaming {
                         // When the two are equal, no work is in
                         // flight and no work is queued. One last
                         // sleep lets the last in-flight task bump its
-                        // metric before we exit.
-                        let m = metrics_clone.read().unwrap();
-                        if m.urls_discovered > 0
-                            && m.pages_fetched + m.pages_failed >= m.urls_discovered
-                        {
-                            drop(m);
-                            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                        // metric before we exit. std::sync guards
+                        // are not Send across `.await`, so each
+                        // metric snapshot is dropped before the
+                        // sleep.
+                        let done_now = {
+                            let m = metrics_clone.read().unwrap();
+                            m.urls_discovered > 0
+                                && m.pages_fetched + m.pages_failed >= m.urls_discovered
+                        };
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                        if done_now {
                             let m2 = metrics_clone.read().unwrap();
                             if m2.pages_fetched + m2.pages_failed >= m2.urls_discovered {
                                 break;
                             }
-                        } else {
-                            drop(m);
-                            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
                         }
                         continue;
                     }
@@ -701,12 +705,43 @@ pub mod streaming {
 
                     // Re-check robots / backoff / crawl-delay under
                     // the per-host lock so a sibling task's update
-                    // is observed.
-                    {
+                    // is observed. The std::sync::MutexGuard is
+                    // dropped before any `.await`, otherwise the
+                    // spawned future is not `Send` (std::sync guards
+                    // are not Send across await points).
+                    enum HostCheck {
+                        Disallowed,
+                        Requeue,
+                        Proceed(std::time::Duration),
+                    }
+                    let host_check: HostCheck = {
                         let mut hs = host_state_for_task.lock().unwrap();
                         let entry = hs.entry(host.clone()).or_default();
                         let path = path_of(&url);
                         if entry.disallow_paths.contains(&path) {
+                            HostCheck::Disallowed
+                        } else if entry
+                            .backoff_until
+                            .map(|d| std::time::Instant::now() < d)
+                            .unwrap_or(false)
+                        {
+                            HostCheck::Requeue
+                        } else {
+                            let elapsed = entry
+                                .last_fetch_at
+                                .map(|t| t.elapsed())
+                                .unwrap_or(crawl_delay_inner);
+                            let wait = if elapsed < crawl_delay_inner {
+                                crawl_delay_inner - elapsed
+                            } else {
+                                std::time::Duration::ZERO
+                            };
+                            entry.last_fetch_at = Some(std::time::Instant::now());
+                            HostCheck::Proceed(wait)
+                        }
+                    };
+                    match host_check {
+                        HostCheck::Disallowed => {
                             // W0 negative control: a host with
                             // robots disallow is not fetched.
                             let _ = tx_for_task
@@ -719,27 +754,21 @@ pub mod streaming {
                             metrics_for_task.write().unwrap().pages_failed += 1;
                             return;
                         }
-                        if let Some(deadline) = entry.backoff_until {
-                            let now = std::time::Instant::now();
-                            if now < deadline {
-                                // Re-queue and exit; another worker
-                                // iteration of the driver will pick
-                                // the URL up after the backoff.
-                                queue_for_task
-                                    .lock()
-                                    .unwrap()
-                                    .push_front((url.clone(), depth));
-                                return;
-                            }
+                        HostCheck::Requeue => {
+                            // Re-queue under a short lock; another
+                            // worker iteration of the driver picks
+                            // the URL up after the backoff.
+                            queue_for_task
+                                .lock()
+                                .unwrap()
+                                .push_front((url.clone(), depth));
+                            return;
                         }
-                        if let Some(last) = entry.last_fetch_at {
-                            let elapsed = last.elapsed();
-                            if elapsed < crawl_delay_inner {
-                                let wait = crawl_delay_inner - elapsed;
+                        HostCheck::Proceed(wait) => {
+                            if !wait.is_zero() {
                                 tokio::time::sleep(wait).await;
                             }
                         }
-                        entry.last_fetch_at = Some(std::time::Instant::now());
                     }
 
                     // Acquire one global permit. This is the W0
@@ -848,21 +877,39 @@ pub mod streaming {
 
                             if depth_for_links < max_depth {
                                 let link_depth = depth_for_links + 1;
-                                let mut seen_g = seen_for_task.lock().unwrap();
-                                let mut q = queue_for_task.lock().unwrap();
-                                for link in &unique {
-                                    let canon = strip_fragment(link);
-                                    if seen_g.insert(canon.clone()) {
-                                        let _ = tx_for_task
-                                            .send(CrawlEvent::Discovered {
-                                                url: canon.clone(),
-                                                depth: link_depth,
-                                            })
-                                            .await;
-                                        metrics_for_task
-                                            .write()
-                                            .unwrap()
-                                            .urls_discovered += 1;
+                                // Decide what's new under a short
+                                // seen-set lock, then drop the lock
+                                // before any `.await`. The std guard
+                                // is not Send across awaits, so the
+                                // discovered events and metric bumps
+                                // happen with no lock held.
+                                let to_announce: Vec<String> = {
+                                    let mut seen_g =
+                                        seen_for_task.lock().unwrap();
+                                    let mut fresh: Vec<String> = Vec::new();
+                                    for link in &unique {
+                                        let canon = strip_fragment(link);
+                                        if seen_g.insert(canon.clone()) {
+                                            fresh.push(canon);
+                                        }
+                                    }
+                                    fresh
+                                };
+                                for canon in &to_announce {
+                                    let _ = tx_for_task
+                                        .send(CrawlEvent::Discovered {
+                                            url: canon.clone(),
+                                            depth: link_depth,
+                                        })
+                                        .await;
+                                    metrics_for_task
+                                        .write()
+                                        .unwrap()
+                                        .urls_discovered += 1;
+                                }
+                                if !to_announce.is_empty() {
+                                    let mut q = queue_for_task.lock().unwrap();
+                                    for canon in to_announce {
                                         q.push_back((canon, link_depth));
                                     }
                                 }
@@ -901,13 +948,19 @@ pub mod streaming {
 
     /// Path component of a URL — used for the robots `Disallow`
     /// matching. No fragment, no query. Stable so two URLs with the
-    /// same path share a robots verdict.
+    /// same path share a robots verdict. A URL with no path
+    /// canonicalises to `"/"` so a robots rule on `/` applies to
+    /// bare-origin URLs the same way it applies to the trailing-slash
+    /// form.
     fn path_of(url: &str) -> String {
         let after_scheme = url.split("://").nth(1).unwrap_or(url);
         let host_end = after_scheme.find('/').unwrap_or(after_scheme.len());
         let mut rest = &after_scheme[host_end..];
         if let Some(q) = rest.find('?') {
             rest = &rest[..q];
+        }
+        if rest.is_empty() {
+            return "/".to_string();
         }
         rest.to_string()
     }
@@ -1755,7 +1808,7 @@ pub mod streaming {
         #[test]
         fn classify_error_tls_missing_intermediate() {
             let c = classify_error("tls: missing intermediate certificate");
-            match c {
+            match &c {
                 FailureCause::TlsHandshake(reason) => {
                     assert_eq!(reason, "missing_intermediate");
                 }

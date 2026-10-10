@@ -1187,7 +1187,7 @@ mod tests {
         assert!(node.markdown.is_empty(), "content dropped on unknown licence");
         assert_eq!(node.total_terms, 0, "term count cleared on unknown licence");
         assert!(node.title.is_empty() || !node.title.is_empty(),
-            "title may survive \u2014 it's a map fact, not extracted text");
+            "title may survive -- it's a map fact, not extracted text");
         assert!(node.license.is_none(), "licence field is None");
         assert!(node.archive.is_none(), "archive field is None");
     }
@@ -1224,7 +1224,7 @@ mod tests {
             },
             license: lic,
         };
-        // Empty gate refuses the record \u2014 the index then maps
+        // Empty gate refuses the record -- the index then maps
         // only, never stores content.
         assert!(gate.check(&claim).is_err());
         let node = PageNode::with_rights(
