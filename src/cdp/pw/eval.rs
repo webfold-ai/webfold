@@ -431,7 +431,7 @@ impl<'a> Interp<'a> {
         };
         match target {
             Target::Closure(def, cscope, cthis) => {
-                self.call_closure(&def, &cscope, cthis, this, args)
+                self.call_closure(&def, &cscope, cthis, (f, this), args)
             }
             Target::Bound(t, n) => self.call_method(&t, &n, args),
             Target::Global(g) => self.call_global(g, args),
@@ -444,7 +444,7 @@ impl<'a> Interp<'a> {
         def: &Rc<FuncDef>,
         cscope: &ScopeRef,
         captured_this: V,
-        this: V,
+        callee_this: (&V, V),
         args: Vec<V>,
     ) -> R {
         self.depth += 1;
@@ -452,7 +452,7 @@ impl<'a> Interp<'a> {
             self.depth -= 1;
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
-        let r = self.call_closure_inner(def, cscope, captured_this, this, args);
+        let r = self.call_closure_inner(def, cscope, captured_this, callee_this, args);
         self.depth -= 1;
         r
     }
@@ -462,7 +462,7 @@ impl<'a> Interp<'a> {
         def: &Rc<FuncDef>,
         cscope: &ScopeRef,
         captured_this: V,
-        this: V,
+        (callee, this): (&V, V),
         args: Vec<V>,
     ) -> R {
         let scope = Scope::new(Some(cscope.clone()));
@@ -470,10 +470,10 @@ impl<'a> Interp<'a> {
         if !def.arrow {
             scope.declare("arguments", V::array(args.clone()));
         }
-        if let Some(n) = &def.name {
-            if !def.arrow && scope.lookup(n).is_none() {
-                // named function expressions can refer to themselves via the closure scope
-            }
+        if let Some(n) = def.name.as_ref().filter(|_| !def.arrow) {
+            // a named function expression sees its own name; parameters and locals declared
+            // below shadow it
+            scope.declare(n, callee.clone());
         }
         for (i, (pat, default)) in def.params.iter().enumerate() {
             let mut v = args.get(i).cloned().unwrap_or(V::Undef);

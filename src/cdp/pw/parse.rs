@@ -979,10 +979,8 @@ impl Parser {
                 } else if self.is("(") {
                     let (params, rest) = self.params()?;
                     let body = Body::Block(self.block()?);
-                    let name = match &key {
-                        PropKey::Name(n) => Some(n.clone()),
-                        PropKey::Computed(_) => None,
-                    };
+                    // methods do not bind their own name inside the body
+                    let name = None;
                     props.push(PropDef::KeyValue(
                         key,
                         Expr::Func(Rc::new(FuncDef {

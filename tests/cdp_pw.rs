@@ -1194,3 +1194,48 @@ async fn released_objects_do_not_accumulate() {
         .expect("close");
     assert_eq!(live_objects(&mut c).await, 0);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn named_function_expressions_see_their_own_name() {
+    let (mut c, _fx) = page().await;
+    let fact = "function fact(injected, n) { return n <= 1 ? 1 : n * fact(injected, n - 1); }";
+    assert_eq!(
+        pw_call(&mut c, fact, &[json!(5)], true)
+            .await
+            .expect("recursion"),
+        json!(120)
+    );
+    // an IIFE with a named expression, as page code writes it
+    let iife = "() => (function f(n) { return n ? f(n - 1) + 1 : 0; })(4)";
+    assert_eq!(
+        pw_call(&mut c, iife, &[], true).await.expect("iife"),
+        json!(4)
+    );
+    // a parameter or local of the same name shadows the function's own name
+    let shadow_param = "function f(injected, f) { return f; }";
+    assert_eq!(
+        pw_call(&mut c, shadow_param, &[json!(3)], true)
+            .await
+            .expect("param"),
+        json!(3)
+    );
+    let shadow_local = "function f(injected) { var f = 7; return f; }";
+    assert_eq!(
+        pw_call(&mut c, shadow_local, &[], true)
+            .await
+            .expect("local"),
+        json!(7)
+    );
+    // an object method does not see its own name (it would be the outer binding, here none)
+    let method = "() => { const o = { m() { return typeof m; } }; return o.m(); }";
+    assert_eq!(
+        pw_call(&mut c, method, &[], true).await.expect("method"),
+        json!("undefined")
+    );
+    // the name is local to the function: outside it stays undefined
+    let outside = "() => { (function g() {})(); return typeof g; }";
+    assert_eq!(
+        pw_call(&mut c, outside, &[], true).await.expect("outside"),
+        json!("undefined")
+    );
+}

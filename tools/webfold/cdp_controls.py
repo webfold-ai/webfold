@@ -663,6 +663,12 @@ MUTANTS = {
         '',
         ("--test", "cdp_pw", "released_objects_do_not_accumulate"),
     ),
+    'function-expression-name': (
+        'src/cdp/pw/eval.rs',
+        '            scope.declare(n, callee.clone());',
+        '            let _ = (n, callee);',
+        ("--test", "cdp_pw", "named_function_expressions_see_their_own_name"),
+    ),
 }
 
 
