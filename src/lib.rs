@@ -113,6 +113,9 @@ pub mod sitemap; // sitemap.xml discovery + URL enumeration
 pub mod ssl_chain; // TLS certificate chain inspection (real verify via rustls, DER metadata reader)
 #[cfg(feature = "native")]
 pub mod streaming_crawl;
+
+#[cfg(feature = "native")]
+pub mod au_l0; // AU-L0 open-data core connectors (CKAN/ABR/ASIC) — see au_l0/mod.rs
 pub mod tech_stack; // CMS/framework/analytics/CDN fingerprinting from HTML + headers
 pub mod watch; // change/price watching over Record snapshots
 pub mod whois; // WHOIS lookup via IANA referral (registrar/dates/nameservers, best-effort)
