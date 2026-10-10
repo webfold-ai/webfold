@@ -1,10 +1,10 @@
 {
   "meta": {
     "label": "after",
-    "date": "2026-10-10T14:03:19.708Z",
+    "date": "2026-10-10T15:03:42.542Z",
     "binary": "/home/user/wt/bin/wf-pw",
-    "binary_sha256": "6326ab11bbdff2fddc7d6ee89067aed0e99e75082e8841fdbf152027aa2cf559",
-    "source_commit": "90c9bf3bf4130ff196c1f47fe5df0808f846b666",
+    "binary_sha256": "afc93562c3df7b1f832c2dd85caacb7e2be2743b1ed698968103ce46f37646e3",
+    "source_commit": "b52fbb1a8d01f8f2b3a0eb5967dd829dde8cc7f4",
     "clients": {
       "playwright-core": "1.61.1",
       "puppeteer-core": "25.13.0",
@@ -44,8 +44,8 @@
     }
   ],
   "tally": {
-    "PASS": 48,
-    "NO-OP-ACKNOWLEDGED": 10
+    "PASS": 49,
+    "NO-OP-ACKNOWLEDGED": 9
   },
   "rows": [
     {
@@ -402,11 +402,11 @@
     },
     {
       "method": "Runtime.releaseObject",
-      "status": "NO-OP-ACKNOWLEDGED",
+      "status": "PASS",
       "calls": 49,
       "ok": 49,
       "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
+      "note": "returned a result"
     },
     {
       "method": "Runtime.runIfWaitingForDebugger",
@@ -716,7 +716,7 @@
         {
           "n": "content() bytes",
           "s": "PASS",
-          "d": "915 bytes"
+          "d": "891 bytes"
         },
         {
           "n": "screenshot bytes",
@@ -821,7 +821,7 @@
         {
           "n": "content() bytes",
           "s": "PASS",
-          "d": "915 bytes"
+          "d": "891 bytes"
         },
         {
           "n": "screenshot bytes",
@@ -847,8 +847,8 @@
     }
   },
   "capabilities": {
-    "implemented": 113,
-    "noop": 46,
+    "implemented": 116,
+    "noop": 44,
     "unsupported": 1,
     "wildcard": false
   }

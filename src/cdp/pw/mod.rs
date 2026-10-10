@@ -714,6 +714,8 @@ pub(in crate::cdp) const NOT_SUPPORTED: &[&str] = &[
     "page.exposeFunction / Runtime.addBinding callbacks into Playwright's binding controller",
     "hit-target interception while an input event is dispatched (only the check before the event)",
     "computed styles are the cascade webfold implements, not Chrome's: values are as authored",
+    "limits: arrays up to 4 194 304 elements and strings up to 16 777 216 characters (RangeError beyond), at most 50 000 live object handles per connection (release them with Runtime.releaseObject), by-value results of at most 1 000 000 nodes",
+    "character references: the parser decodes the common named ones and all numeric ones; other named references (for example `&copy;`) stay as written",
 ];
 
 pub(in crate::cdp) fn surface() -> Value {
