@@ -45,9 +45,15 @@ pub(super) enum Js {
     PuppeteerUtil,
     Set(Vec<Js>),
     Map(Vec<(Js, Js)>),
-    Error { name: String, message: String },
+    Error {
+        name: String,
+        message: String,
+    },
     Func,
     Opaque,
+    /// A `{h: i}` argument of `UtilityScript.evaluate`: the i-th handle, shared by identity so
+    /// that mutations reach the registry.
+    HandleRef(usize),
 }
 
 pub(super) enum Failure {
@@ -64,6 +70,8 @@ pub(super) struct Effects {
     /// Final state of the call's arguments (index 0 is `this`), so objects held in the
     /// handle registry see mutations made by the function.
     pub arg_states: Vec<Js>,
+    /// Final state of the handles passed as `{h: i}` arguments.
+    pub handle_states: Vec<Js>,
 }
 
 fn to_js(v: &V, depth: usize) -> Js {
@@ -140,23 +148,32 @@ fn to_js(v: &V, depth: usize) -> Js {
     }
 }
 
-fn from_js(j: &Js) -> V {
+fn from_js(j: &Js, handles: &[V]) -> V {
     match j {
         Js::Undef | Js::Opaque | Js::Func | Js::Utility => V::Undef,
+        Js::HandleRef(i) => handles.get(*i).cloned().unwrap_or(V::Undef),
         Js::Null => V::Null,
         Js::Bool(b) => V::Bool(*b),
         Js::Num(n) => V::Num(*n),
         Js::Str(s) => V::str(s),
-        Js::Array(a) => V::array(a.iter().map(from_js).collect()),
-        Js::Object(o) => V::object(o.iter().map(|(k, x)| (k.as_str(), from_js(x))).collect()),
+        Js::Array(a) => V::array(a.iter().map(|x| from_js(x, handles)).collect()),
+        Js::Object(o) => V::object(
+            o.iter()
+                .map(|(k, x)| (k.as_str(), from_js(x, handles)))
+                .collect(),
+        ),
         Js::Element(i) => V::host(Host::Element(*i)),
         Js::Document => V::host(Host::Document),
         Js::Window => V::host(Host::Window),
         Js::Injected => V::host(Host::Injected),
         Js::PuppeteerUtil => V::host(Host::PuppeteerUtil),
-        Js::Set(a) => V::Obj(Obj::new(Kind::Set(a.iter().map(from_js).collect()))),
+        Js::Set(a) => V::Obj(Obj::new(Kind::Set(
+            a.iter().map(|x| from_js(x, handles)).collect(),
+        ))),
         Js::Map(a) => V::Obj(Obj::new(Kind::Map(
-            a.iter().map(|(k, x)| (from_js(k), from_js(x))).collect(),
+            a.iter()
+                .map(|(k, x)| (from_js(k, handles), from_js(x, handles)))
+                .collect(),
         ))),
         Js::Error { name, message } => {
             let e = V::Obj(Obj::new(Kind::Error));
@@ -174,10 +191,12 @@ pub(super) fn run(
     source: &str,
     this: &Js,
     args: &[Js],
+    handles: &[Js],
 ) -> (Result<Js, Failure>, Effects) {
     let mut it = Interp::new(engine, env);
-    let this_v = from_js(this);
-    let argv: Vec<V> = args.iter().map(from_js).collect();
+    let handle_vs: Vec<V> = handles.iter().map(|h| from_js(h, &[])).collect();
+    let this_v = from_js(this, &handle_vs);
+    let argv: Vec<V> = args.iter().map(|a| from_js(a, &handle_vs)).collect();
     let outcome = (|| -> eval::R {
         let expr = parse::parse_expression(source)
             .map_err(|e| Ctl::Unsupported(format!("cannot parse function: {e}")))?;
@@ -191,10 +210,12 @@ pub(super) fn run(
     })();
     let mut arg_states = vec![to_js(&this_v, 0)];
     arg_states.extend(argv.iter().map(|a| to_js(a, 0)));
+    let handle_states: Vec<Js> = handle_vs.iter().map(|h| to_js(h, 0)).collect();
     let effects = Effects {
         scroll: it.scroll_request,
         selected_all: it.selection_request,
         arg_states,
+        handle_states,
     };
     let result = match outcome {
         Ok(v) => Ok(to_js(&v, 0)),
@@ -229,7 +250,7 @@ fn it_to_string(it: &mut Interp<'_>, v: &V) -> String {
 // ───────────────────────────── Playwright wire format ─────────────────────────────
 
 /// `parseEvaluationResultValue`: Playwright's tagged JSON → a value.
-pub(super) fn parse_wire(v: &Value, handles: &[Js]) -> Js {
+pub(super) fn parse_wire(v: &Value) -> Js {
     let Value::Object(o) = v else {
         return match v {
             Value::Null => Js::Undef,
@@ -250,23 +271,20 @@ pub(super) fn parse_wire(v: &Value, handles: &[Js]) -> Js {
         };
     }
     if let Some(a) = o.get("a").and_then(Value::as_array) {
-        return Js::Array(a.iter().map(|x| parse_wire(x, handles)).collect());
+        return Js::Array(a.iter().map(|x| parse_wire(x)).collect());
     }
     if let Some(items) = o.get("o").and_then(Value::as_array) {
         return Js::Object(
             items
                 .iter()
                 .filter_map(|kv| {
-                    Some((
-                        kv.get("k")?.as_str()?.to_string(),
-                        parse_wire(kv.get("v")?, handles),
-                    ))
+                    Some((kv.get("k")?.as_str()?.to_string(), parse_wire(kv.get("v")?)))
                 })
                 .collect(),
         );
     }
     if let Some(h) = o.get("h").and_then(Value::as_u64) {
-        return handles.get(h as usize).cloned().unwrap_or(Js::Undef);
+        return Js::HandleRef(h as usize);
     }
     if let Some(d) = o.get("d").and_then(Value::as_str) {
         return Js::Str(d.to_string());
@@ -284,7 +302,7 @@ pub(super) fn parse_wire(v: &Value, handles: &[Js]) -> Js {
 /// top level (the caller answers with a CDP `undefined`).
 pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
     Some(match j {
-        Js::Undef | Js::Func | Js::Opaque | Js::Utility => {
+        Js::Undef | Js::Func | Js::Opaque | Js::Utility | Js::HandleRef(_) => {
             if top {
                 return None;
             }
@@ -345,6 +363,7 @@ pub(super) fn to_plain(j: &Js) -> Value {
         Js::Undef
         | Js::Func
         | Js::Opaque
+        | Js::HandleRef(_)
         | Js::Utility
         | Js::Injected
         | Js::PuppeteerUtil

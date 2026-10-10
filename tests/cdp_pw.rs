@@ -944,3 +944,84 @@ async fn id_changes_update_every_index() {
     let seen = c.page("Runtime.evaluate", json!({"expression": "document.getElementById('again') === null", "returnByValue": true})).await.expect("eval");
     let _ = seen;
 }
+
+/// `utilityScript.evaluate` with every argument a handle (`{h: i}`), as `page.evaluate(fn, handle)`.
+async fn pw_call_handles(
+    c: &mut Cdp,
+    source: &str,
+    object_ids: &[&str],
+    by_value: bool,
+) -> Result<Value, Value> {
+    let mut arguments = vec![
+        json!({"objectId": "wf-utilityScript"}),
+        json!({"value": true}),
+        json!({"value": by_value}),
+        json!({"value": source}),
+        json!({"value": object_ids.len()}),
+    ];
+    arguments.extend((0..object_ids.len()).map(|i| json!({"value": {"h": i}})));
+    arguments.extend(object_ids.iter().map(|o| json!({"objectId": o})));
+    let r = c
+        .page(
+            "Runtime.callFunctionOn",
+            json!({
+                "functionDeclaration": "(utilityScript, ...args) => utilityScript.evaluate(...args)",
+                "objectId": "wf-utilityScript",
+                "arguments": arguments,
+                "returnByValue": by_value, "awaitPromise": true,
+            }),
+        )
+        .await?;
+    if !r["exceptionDetails"].is_null() {
+        return Err(r["exceptionDetails"].clone());
+    }
+    Ok(if by_value {
+        unwire(&r["result"]["value"])
+    } else {
+        r["result"].clone()
+    })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mutations_through_a_playwright_handle_persist() {
+    let (mut c, _fx) = page().await;
+    let made = pw_call_handles(&mut c, "() => ({ n: 1, list: [1] })", &[], false)
+        .await
+        .expect("evaluateHandle");
+    let id = made["objectId"].as_str().expect("handle").to_string();
+    pw_call_handles(&mut c, "(o) => { o.n = 2; o.list.push(7); }", &[&id], true)
+        .await
+        .expect("mutate");
+    let seen = pw_call_handles(&mut c, "(o) => [o.n, o.list]", &[&id], true)
+        .await
+        .expect("read");
+    assert_eq!(
+        seen,
+        json!([2, [1, 7]]),
+        "page.evaluate(o => o.n = 2, handle) must stick"
+    );
+    // a handle nested inside an ordinary argument is the same object, too
+    let nested = "(injected, a) => { a.box.n += 10; }";
+    let mut arguments = vec![
+        json!({"objectId": "wf-utilityScript"}),
+        json!({"value": true}),
+        json!({"value": true}),
+        json!({"value": nested}),
+        json!({"value": 2}),
+        json!({"value": {"h": 0}}),
+        json!({"value": wire(&json!({"box": 0}))}),
+    ];
+    arguments[6] = json!({"value": {"o": [{"k": "box", "v": {"h": 1}}], "id": 1}});
+    arguments.push(json!({"objectId": "wf-injected"}));
+    arguments.push(json!({"objectId": id.clone()}));
+    c.page(
+        "Runtime.callFunctionOn",
+        json!({"functionDeclaration": "(utilityScript, ...args) => utilityScript.evaluate(...args)", "objectId": "wf-utilityScript", "arguments": arguments, "returnByValue": true, "awaitPromise": true}),
+    )
+    .await
+    .expect("nested");
+    let seen = pw_call_handles(&mut c, "(o) => o.n", &[&id], true)
+        .await
+        .expect("read");
+    assert_eq!(seen, json!(12));
+}

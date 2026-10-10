@@ -104,14 +104,19 @@ fn registry_keys(_params: &Value, this_id: Option<&str>, args: &[Value]) -> Vec<
     out
 }
 
-async fn apply_effects(session: &mut Session, id: u64, fx: Effects, keys: &[Option<String>]) {
-    for (k, state) in keys.iter().zip(fx.arg_states.iter()) {
+/// Store the post-call state of registry objects (`keys[i]` ↔ `states[i]`).
+fn write_back(session: &mut Session, keys: &[Option<String>], states: &[Js]) {
+    for (k, state) in keys.iter().zip(states.iter()) {
         if let Some(k) = k {
             if let Some(slot) = session.pw_handles.get_mut(k) {
                 slot.1 = state.clone();
             }
         }
     }
+}
+
+async fn apply_effects(session: &mut Session, id: u64, fx: Effects, keys: &[Option<String>]) {
+    write_back(session, keys, &fx.arg_states);
     if let Some((x, y)) = fx.scroll {
         let st = session.page_state(id);
         st.scroll_x = x.max(0);
@@ -251,14 +256,25 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
         .iter()
         .skip(5)
         .take(argc)
-        .map(|a| parse_wire(&a["value"], &handles))
+        .map(|a| parse_wire(&a["value"]))
         .collect();
     let env = build_env(session, id).await;
     let url = env.url.clone();
     let (result, fx) = {
         let mut engine = session.engine.lock().await;
-        run(&mut engine, env, &expression, &Js::Undef, &jargs)
+        run(&mut engine, env, &expression, &Js::Undef, &jargs, &handles)
     };
+    let handle_keys: Vec<Option<String>> = args
+        .iter()
+        .skip(5 + argc)
+        .map(|h| {
+            h["objectId"]
+                .as_str()
+                .filter(|o| o.starts_with("wf-obj:"))
+                .map(ToString::to_string)
+        })
+        .collect();
+    write_back(session, &handle_keys, &fx.handle_states);
     apply_effects(session, id, fx, &[]).await;
     flush_page_events(session, id).await;
     match result {
@@ -333,7 +349,7 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
     let url = env.url.clone();
     let (result, fx) = {
         let mut engine = session.engine.lock().await;
-        run(&mut engine, env, &decl, &this, &jargs)
+        run(&mut engine, env, &decl, &this, &jargs, &[])
     };
     let keys = registry_keys(
         &params,

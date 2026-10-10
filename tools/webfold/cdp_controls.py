@@ -609,6 +609,18 @@ MUTANTS = {
         '',
         ("--test", "cdp_pw", "id_changes_update_every_index"),
     ),
+    'pw-handle-writeback': (
+        'src/cdp/pw/glue.rs',
+        '                slot.1 = state.clone();',
+        '                let _ = (&slot, state);',
+        ("--test", "cdp_pw", "mutations_through_a_playwright_handle_persist"),
+    ),
+    'pw-handle-identity': (
+        'src/cdp/pw/mod.rs',
+        'Js::HandleRef(i) => handles.get(*i).cloned().unwrap_or(V::Undef),',
+        'Js::HandleRef(_) => V::Undef,',
+        ("--test", "cdp_pw", "mutations_through_a_playwright_handle_persist"),
+    ),
 }
 
 
