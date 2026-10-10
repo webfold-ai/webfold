@@ -18,6 +18,46 @@ use tokio::time::timeout;
 // §1. CONFIG (B Map — replace merge) — Obscura's builder pattern
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// Where the egress proxy should land. W-2: the Rye-shaped proxy
+/// targeting shape (single URL, country-level, ZIP-level). The actual
+/// residential rotation is feature-gated and a future PR; for now only
+/// `Static` reaches the transport.
+///
+/// The Rye use case is fraud detection: "the distance between a customer's
+/// IP address and their shipping address is a strong fraud signal" (Kernel
+/// customer story). Steel's `Dedicated IPs` is the per-identity version
+/// of the same claim. Both want the same primitive: a way to say "this
+/// request should egress from a node that maps to a specific geographic
+/// origin." `Zip { country, zip }` is the explicit statement; `Country(code)`
+/// is the state-level fallback.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProxyTarget {
+    /// Single static URL (e.g. `socks5://user:pass@host:1080`). This is the
+    /// form `BrowserConfig::proxy(url)` accepts directly.
+    Static(String),
+    /// Country-level targeting (ISO 3166-1 alpha-2, e.g. `"US"`, `"DE"`,
+    /// `"AU"`). The actual residential rotation is feature-gated; until
+    /// it lands, `proxy` is left `None` and the request goes direct.
+    Country(String),
+    /// ZIP-level targeting. `country` is the ISO 3166-1 alpha-2 code;
+    /// `zip` is the postal code (US 5-digit, AU 4-digit, DE 5-digit, etc.).
+    /// Same feature-flag caveat as `Country`.
+    Zip { country: String, zip: String },
+}
+
+impl ProxyTarget {
+    /// Resolve to a single URL string when a static URL is set. The
+    /// `Country` and `Zip` variants return `None` because the actual
+    /// residential rotation is feature-gated; the caller falls through
+    /// to the no-proxy path.
+    pub fn into_static_url(self) -> Option<String> {
+        match self {
+            ProxyTarget::Static(url) => Some(url),
+            ProxyTarget::Country(_) | ProxyTarget::Zip { .. } => None,
+        }
+    }
+}
+
 /// Browser configuration. Builder pattern: `Browser::config().stealth(true).proxy("socks5://...")`.
 #[derive(Debug, Clone)]
 pub struct BrowserConfig {
@@ -26,6 +66,12 @@ pub struct BrowserConfig {
     /// direct navigation rejects non-default custom values.
     pub user_agent: String,
     pub proxy: Option<String>,
+    /// Typed egress proxy target. Set via `BrowserConfig::target_proxy()`.
+    /// W-2 (ZIP-level proxy targeting, the Rye-shaped use case). When set,
+    /// `target_proxy()` resolves to `proxy: Option<String>` for the
+    /// curl path; `proxy_target` keeps the typed shape for future
+    /// residential-rotation work.
+    pub proxy_target: Option<ProxyTarget>,
     pub stealth: StealthConfig,
     pub storage_dir: Option<String>,
     pub timeout_secs: u64,
@@ -45,6 +91,7 @@ impl Default for BrowserConfig {
         Self {
             user_agent: concat!("webfold/", env!("CARGO_PKG_VERSION")).into(),
             proxy: None,
+            proxy_target: None,
             stealth: StealthConfig::new(),
             storage_dir: None,
             timeout_secs: 30,
@@ -65,6 +112,16 @@ impl BrowserConfig {
     }
     pub fn proxy(mut self, proxy: impl Into<String>) -> Self {
         self.proxy = Some(proxy.into());
+        self
+    }
+    /// Set the egress proxy target. `ProxyTarget::Static(url)` is equivalent
+    /// to `proxy(url)`. `Country(code)` and `Zip { country, zip }` are
+    /// the Rye-shaped targeting that `proxy(url)` cannot express; they
+    /// round-trip but only `Static` reaches the transport until the
+    /// residential rotation lands behind a feature flag. W-2.
+    pub fn target_proxy(mut self, target: ProxyTarget) -> Self {
+        self.proxy = target.clone().into_static_url();
+        self.proxy_target = Some(target);
         self
     }
     /// Enable all stealth mode spoofs — NB Set flags, idempotent.
@@ -295,6 +352,11 @@ pub struct Page {
     /// speaks as the configured bot and signs every outbound request.
     /// W-7 step 2.
     pub bot_identity: Option<crate::identity::BotIdentityConfig>,
+    /// Typed egress proxy target (W-2). Carried alongside `proxy` for
+    /// the same reason the BrowserConfig field is carried: the
+    /// residential-rotation is feature-gated, so the URL form is the
+    /// only one that reaches the transport today.
+    proxy_target: Option<ProxyTarget>,
     // The raw HTML (for inner_html queries)
     raw_html: String,
     /// HTTP status code of the last `goto`/`goto_async` navigation (0 before any navigation).
@@ -323,6 +385,7 @@ impl Page {
                 .unwrap_or_else(|| config.user_agent.clone()),
             proxy: config.proxy.clone(),
             bot_identity: config.bot_identity.clone(),
+            proxy_target: config.proxy_target.clone(),
             raw_html: String::new(),
             status: 0,
             response_headers: Vec::new(),
@@ -1562,6 +1625,77 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+mod proxy_target_tests {
+    use super::*;
+
+    #[test]
+    fn static_target_resolves_to_url() {
+        let t = ProxyTarget::Static("socks5://user:pass@host:1080".into());
+        assert_eq!(
+            t.into_static_url().as_deref(),
+            Some("socks5://user:pass@host:1080")
+        );
+    }
+
+    #[test]
+    fn country_target_resolves_to_none() {
+        // The actual residential rotation is feature-gated; until it lands,
+        // `Country(code)` cannot produce a single URL. W-2 v2 is the wiring.
+        let t = ProxyTarget::Country("US".into());
+        assert_eq!(t.into_static_url(), None);
+    }
+
+    #[test]
+    fn zip_target_resolves_to_none() {
+        let t = ProxyTarget::Zip {
+            country: "US".into(),
+            zip: "10001".into(),
+        };
+        assert_eq!(t.into_static_url(), None);
+    }
+
+    #[test]
+    fn browser_config_target_proxy_static_sets_both_fields() {
+        let config = BrowserConfig::default()
+            .target_proxy(ProxyTarget::Static("socks5://p:1080".into()));
+        // Resolved URL form: kept for the curl path.
+        assert_eq!(config.proxy.as_deref(), Some("socks5://p:1080"));
+        // Typed form: kept for the future residential-rotation work.
+        assert_eq!(
+            config.proxy_target,
+            Some(ProxyTarget::Static("socks5://p:1080".into()))
+        );
+    }
+
+    #[test]
+    fn browser_config_target_proxy_zip_keeps_typed_shape_only() {
+        let config = BrowserConfig::default().target_proxy(ProxyTarget::Zip {
+            country: "US".into(),
+            zip: "10001".into(),
+        });
+        // Resolved URL form: None (no static URL; rotation is feature-gated).
+        assert_eq!(config.proxy, None);
+        // Typed form: the Rye-shaped targeting is preserved on the config.
+        assert_eq!(
+            config.proxy_target,
+            Some(ProxyTarget::Zip {
+                country: "US".into(),
+                zip: "10001".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn legacy_proxy_string_builder_still_works() {
+        // Backwards compat: the `proxy(url)` builder continues to set the
+        // resolved URL field, leaves the typed field None.
+        let config = BrowserConfig::default().proxy("socks5://legacy:1080");
+        assert_eq!(config.proxy.as_deref(), Some("socks5://legacy:1080"));
+        assert_eq!(config.proxy_target, None);
+    }
+}
 
 #[cfg(test)]
 mod bot_identity_thread_tests {
