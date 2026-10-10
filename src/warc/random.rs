@@ -214,7 +214,10 @@ mod tests {
         assert_eq!(clean.body, response.body, "body round-trips");
         super::super::records::verify_payload_digest(&clean.headers, &clean.body)
             .expect("clean record verifies");
-        super::super::records::verify_block_digest(&clean.headers, &clean.body)
+        // The default (HTTP-block) record's `body` is the payload, not the whole
+        // block, so the block digest is checked through the version-aware method.
+        clean
+            .verify_block_digest()
             .expect("clean record block digest verifies");
 
         let mut tampered = clean.clone();
