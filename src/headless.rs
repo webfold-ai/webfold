@@ -458,16 +458,32 @@ pub(crate) async fn fetch_with_stealth_meta_async(
     cookie_header: Option<&str>,
     post_body: Option<&str>,
 ) -> Result<(String, u16, Vec<(String, String)>), String> {
-    if proxy.is_some() {
-        if post_body.is_some() {
-            return Err("request.post via a per-request proxy is not yet supported".to_string());
-        }
-        // Proxy support still uses curl for now
+    fetch_with_options(url, ua, proxy, stealth, cookie_header, post_body, &[]).await
+}
+
+/// [`fetch_with_stealth_meta_async`] plus caller-supplied request headers. The pinned direct
+/// transport always writes its own `User-Agent` and offers no way to replace it, so a custom
+/// user agent (CDP `Network.setUserAgentOverride`) is served through `curl`, which does.
+pub(crate) async fn fetch_with_options(
+    url: &str,
+    ua: &str,
+    proxy: Option<&str>,
+    stealth: &StealthConfig,
+    cookie_header: Option<&str>,
+    post_body: Option<&str>,
+    extra_headers: &[(String, String)],
+) -> Result<(String, u16, Vec<(String, String)>), String> {
+    let default_user_agent = concat!("webfold/", env!("CARGO_PKG_VERSION"));
+    let custom_ua = !stealth.is_enabled() && ua != default_user_agent;
+    if proxy.is_some() || custom_ua {
+        // curl: per-request proxy and/or a custom User-Agent
         let url = url.to_string();
         let ua = ua.to_string();
         let proxy = proxy.map(str::to_string);
         let stealth = stealth.clone();
         let cookie_header = cookie_header.map(str::to_string);
+        let post_body = post_body.map(str::to_string);
+        let extra = extra_headers.to_vec();
         return tokio::task::spawn_blocking(move || {
             let (html, status, headers) = fetch_with_curl(
                 &url,
@@ -475,6 +491,8 @@ pub(crate) async fn fetch_with_stealth_meta_async(
                 proxy.as_deref(),
                 &stealth,
                 cookie_header.as_deref(),
+                post_body.as_deref(),
+                &extra,
             )?;
             Ok((inject_stealth(html, &stealth), status, headers))
         })
@@ -482,14 +500,8 @@ pub(crate) async fn fetch_with_stealth_meta_async(
         .map_err(|e| format!("fetch task join: {e}"))?;
     }
 
-    let default_user_agent = concat!("webfold/", env!("CARGO_PKG_VERSION"));
-    if !stealth.is_enabled() && ua != default_user_agent {
-        return Err(
-            "custom User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
-        );
-    }
-
-    let (html, status, headers) = fetch_via_transport(url, cookie_header, post_body).await?;
+    let (html, status, headers) =
+        fetch_via_transport(url, cookie_header, post_body, extra_headers).await?;
     Ok((inject_stealth(html, stealth), status, headers))
 }
 
@@ -497,6 +509,7 @@ async fn fetch_via_transport(
     url: &str,
     cookie_header: Option<&str>,
     post_body: Option<&str>,
+    extra_headers: &[(String, String)],
 ) -> Result<(String, u16, Vec<(String, String)>), String> {
     let mut builder = transport::http_client::Client::builder();
     builder = builder.max_redirects(10);
@@ -521,6 +534,14 @@ async fn fetch_via_transport(
     }
     if post_body.is_some() {
         headers.insert("Content-Type", "application/x-www-form-urlencoded");
+    }
+    for (k, v) in extra_headers {
+        let lower = k.to_ascii_lowercase();
+        // the transport owns framing and identity headers
+        if matches!(lower.as_str(), "host" | "content-length" | "user-agent" | "cookie") {
+            continue;
+        }
+        headers.insert(k.as_str(), v.as_str());
     }
     let request = match post_body {
         Some(body) => client.post(url).headers(&headers).body(body.to_string()),
@@ -589,9 +610,21 @@ fn fetch_with_curl(
     proxy: Option<&str>,
     stealth: &StealthConfig,
     cookie_header: Option<&str>,
+    post_body: Option<&str>,
+    extra_headers: &[(String, String)],
 ) -> Result<(String, u16, Vec<(String, String)>), String> {
     let mut cmd = std::process::Command::new("curl");
     cmd.args(["-sL", "-i", "--max-time", "30", "-A", ua]);
+    if let Some(body) = post_body {
+        cmd.args(["-H", "Content-Type: application/x-www-form-urlencoded", "--data-binary", body]);
+    }
+    for (k, v) in extra_headers {
+        let lower = k.to_ascii_lowercase();
+        if matches!(lower.as_str(), "host" | "content-length" | "user-agent" | "cookie") {
+            continue;
+        }
+        cmd.args(["-H", &format!("{k}: {v}")]);
+    }
 
     if let Some(p) = proxy {
         cmd.args(["-x", p]);
@@ -859,7 +892,12 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                             }
                         }
                     }
-                    i = e;
+                    // Consume the matching close tag too. Falling through to the generic
+                    // close-tag branch popped the *parent* off the stack (the `<script>`/`<style>`
+                    // element itself is never pushed), so a `<style>` in `<head>` ended `<head>`
+                    // early and the following `</head>` ended `<html>`, leaving `<body>` as an
+                    // orphan root.
+                    i = memchr_byte(b, e, b'>').map_or(n, |gt| gt + 1);
                 }
                 continue;
             }
@@ -946,20 +984,25 @@ fn parse_attributes(doc: &mut Document, el_idx: usize, attrs: &[u8]) {
             continue;
         }
 
-        // Skip to =
-        while pos < n && (attrs[pos].is_ascii_whitespace() || attrs[pos] == b'=') {
-            if attrs[pos] == b'=' {
-                pos += 1;
-                break;
-            }
-            pos += 1;
+        // A value follows only when the key is followed (after optional whitespace) by `=`;
+        // otherwise this is a boolean attribute (`<input readonly value="x">`) and the next
+        // token is a separate attribute, not its value.
+        let mut after = pos;
+        while after < n && attrs[after].is_ascii_whitespace() {
+            after += 1;
         }
-        while pos < n && attrs[pos].is_ascii_whitespace() {
-            pos += 1;
+        let has_value = after < n && attrs[after] == b'=';
+        if has_value {
+            pos = after + 1;
+            while pos < n && attrs[pos].is_ascii_whitespace() {
+                pos += 1;
+            }
         }
 
         // Value
-        let val = if pos < n && (attrs[pos] == b'"' || attrs[pos] == b'\'') {
+        let val = if !has_value {
+            "".to_string()
+        } else if pos < n && (attrs[pos] == b'"' || attrs[pos] == b'\'') {
             let q = attrs[pos];
             pos += 1;
             let vs = pos;

@@ -63,6 +63,7 @@ Jobs & workflows:
 Browser & network:
   headless|browser run <url> [--stealth] [--proxy host:port]
   headless|browser serve [port] [--stealth]
+  headless|browser capabilities     (JSON: CDP methods implemented / no-op / unsupported)
   proxy [port]
 
 Social:
@@ -737,6 +738,10 @@ fn main() {
                         eprintln!("cdp server error: {e}");
                         std::process::exit(1);
                     }
+                }
+                "capabilities" => {
+                    // Same report as the CDP method `webfold.getCapabilities`, no server needed.
+                    println!("{}", webfold::cdp::capabilities_json());
                 }
                 other => {
                     eprintln!("unknown headless subcommand: {other}");

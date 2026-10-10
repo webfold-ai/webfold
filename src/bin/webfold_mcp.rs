@@ -27,6 +27,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use webfold::fetch::{FetchBackend, FetchOptions};
 use webfold::social::Channel;
 
+#[path = "webfold_mcp_capture.rs"]
+mod capture;
+
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_INLINE_BYTES: usize = 256 * 1024;
 
@@ -353,6 +356,22 @@ fn tools() -> Value {
             &["path", "outdir"]
         ),
         tool(
+            "webfold_capture",
+            "Capture one URL into a WARC archive (warcinfo + request + response + metadata records, \
+standard digests, true CDX offsets) under the configured archive directory, and return the citation \
+identity of the captured record: url, final_url, status, fetched_at, warc_file, record_id, offset, \
+length, payload_digest, content_sha. The output path is chosen inside the archive directory - a \
+caller cannot supply an arbitrary filesystem path.",
+            json!({
+                "url": string_schema(),
+                "collection": string_schema(),
+                "tlp": string_schema(),
+                "retention_days": int_schema(0, 36500, 30),
+                "timeout_seconds": int_schema(1, 600, 60)
+            }),
+            &["url"]
+        ),
+        tool(
             "webfold_batch",
             "Run Webfold batch extraction over an HTML directory.",
             json!({
@@ -595,6 +614,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             let out = run_webfold(&["dump", path, outdir, "--max", &max], timeout, false)?;
             Ok(pack_json("webfold_warc_dump", &out))
         }
+        "webfold_capture" => capture::capture_tool(args),
         "webfold_batch" => {
             let dir = required(args, "dir")?;
             let timeout = opt_u64(args, "timeout_seconds").unwrap_or(3600);

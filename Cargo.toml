@@ -8,8 +8,22 @@ description = "Platform-agnostic web extraction. URL→clean-markdown as the B/U
 # Automatically converts to Apache-2.0 two years after publication (2028-09-15).
 license-file = "LICENSE"
 
+# Workspace: webfold is the root package, and `webfold-exad/` is a sibling crate
+# (the exa-d-class derived-state engine scaffold). `webfold-exad` is dependency-free
+# by owner decision and carries its own policy + mechanical guard in
+# `webfold-exad/AGENTS.md` and `webfold-exad/tests/guard_no_banned_deps.rs`.
+# See the Operately task `exad-spike-scaffold-webfold-exad-DcgfH3cOS6viIN8rNOOxjN`
+# and Part 3b §10.2 of the WEBFOLD-SEARCH architecture doc for the policy text.
+[workspace]
+members = [".", "webfold-exad"]
+
 [features]
-default = ["native"]
+default = ["native", "bundled-fonts"]
+# The twelve subset Liberation Fonts faces (assets/fonts, SIL OFL 1.1, ~210 KB) compiled into the
+# binary. `render::render_page` needs them: the renderer never reads host fonts. Without the
+# feature `render_page` returns `RenderError::FontsUnavailable`; the legacy bitmap-font
+# `ops_to_screenshot` path is unaffected.
+bundled-fonts = []
 # Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
 scan = []
 # Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.

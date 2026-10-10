@@ -1,0 +1,5 @@
+2.4.4|link-purpose|A|critical|deterministic|html > body > a:nth-of-type(1)|Link has no accessible name	href=/x
+2.4.4|link-purpose|A|moderate|advisory|html > body > a:nth-of-type(2)|Link text does not describe its purpose	name=click here
+2.4.4|link-purpose|A|minor|advisory|html > body > a:nth-of-type(4)|Same link text leads to a different destination	name=Docs href=/b first_href=/a
+2.4.4|link-purpose|A|critical|deterministic|html > body > a:nth-of-type(5)|Link has no accessible name	href=/i
+2.4.4|link-purpose|A|critical|deterministic|html > body > a:nth-of-type(6)|Link has no accessible name	href=
