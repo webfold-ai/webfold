@@ -1,6 +1,6 @@
 # 02 — The vector face: retrieval is an index, not a theorem
 
-> **Status: design and code survey, not an end-to-end benchmark.** Reviewed `webfold-dag` at base `3b5f4c4` and SangDB at `6fd522d`. SangDB has vector retrieval and an MRL prefix index. `webfold-dag` does not yet have a runnable vector-search engine, and this post makes no quality, latency, scale, cost, or competitor claim.
+> **Status: design and code survey, not an end-to-end benchmark.** Reviewed `webfold-dag` at `c82a2ea` and SangDB at `6fd522d`. SangDB has vector retrieval and an MRL prefix index. `webfold-dag` does not yet have a runnable vector-search engine, and this post makes no quality, latency, scale, cost, or competitor claim.
 >
 > **Operately:** `benchmarking-HQ9NZzegA79l50n3PaFzuH`
 
@@ -51,7 +51,7 @@ Only after that AU result should arXiv metadata be a separate phase. Titles, abs
 
 ## What is not established yet
 
-The `webfold-dag` tree is a design/proof scaffold, not a deployed engine. In the committed base revision, `proof/WebfoldDAGProofs.lean` calls itself a skeleton and contains `sorry`; those statements are not machine-checked retrieval guarantees. SangDB's `examples/mrl_bench.rs` defaults to a synthetic corpus, and its `--corpus` option is explicitly not wired to a real input adapter. Neither source is an AU or arXiv retrieval benchmark.
+The `webfold-dag` tree is a design/proof scaffold, not a deployed engine. Its committed `proof/WebfoldDAGProofs.lean` is a status note with no theorem declarations; it explicitly says there is no machine-checked engine/refinement/merge/executor theorem. SangDB's `examples/mrl_bench.rs` defaults to a synthetic corpus, and its `--corpus` option is explicitly not wired to a real input adapter. Neither source is an AU or arXiv retrieval benchmark.
 
 So this post does not claim that Matryoshka truncation improves AU recall, that a vector lookup is O(1), or that Webfold beats Exa, Firecrawl, or a vector database. The next evidence is a frozen AU metadata slice and its judged baseline. If vector retrieval does not improve the measured quality/latency/cost trade-off, keep the lexical path and record that result.
 
