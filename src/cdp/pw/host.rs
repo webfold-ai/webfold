@@ -595,6 +595,12 @@ impl Interp<'_> {
             ),
             "text" if tag == "option" => V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default()),
             "isConnected" => V::Bool(self.is_connected(i)),
+            "namespaceURI" => V::str(
+                &self
+                    .with_doc(|d| d.elements.get(i).and_then(|e| e.namespace_uri.clone()))
+                    .flatten()
+                    .unwrap_or_else(|| "http://www.w3.org/1999/xhtml".to_string()),
+            ),
             "isContentEditable" => V::Bool(matches!(self.attr(i, "contenteditable").as_deref(), Some("" | "true" | "plaintext-only"))),
             "tabIndex" => V::Num(self.attr(i, "tabindex").and_then(|t| t.trim().parse::<f64>().ok()).unwrap_or(if matches!(tag.as_str(), "a" | "button" | "input" | "select" | "textarea") { 0.0 } else { -1.0 })),
             "ownerDocument" => V::host(Host::Document),

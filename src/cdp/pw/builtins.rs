@@ -76,6 +76,15 @@ impl Interp<'_> {
             _ => match GLOBALS.iter().find(|g| **g == n) {
                 Some(g) => V::host(Host::Global(g)),
                 None => {
+                    // bare window properties (`innerWidth`, `scrollY`, ...)
+                    let w = V::host(Host::Window);
+                    if matches!(
+                        n,
+                        "innerWidth" | "innerHeight" | "outerWidth" | "outerHeight" | "devicePixelRatio"
+                            | "scrollX" | "scrollY" | "pageXOffset" | "pageYOffset" | "matchMedia"
+                    ) {
+                        return self.get_member(&w, n);
+                    }
                     return throw(self, "ReferenceError", &format!("{n} is not defined"));
                 }
             },
