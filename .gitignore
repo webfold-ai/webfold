@@ -8,6 +8,12 @@ scripts/__pycache__/
 .chk-out/
 evidence/
 
+# G1 seed-boot artifacts (box-side scratch; seeds/RESULTS.md has the numbers).
+.box/seed.bin
+.box/warc.gz
+.box/queries.txt
+.box/sha256.txt
+.box/record_count.txt
 # Full byte-pinned review evidence is materialised from the tracked bundle.
 /benchmarks/review/**
 !/benchmarks/review/**/
