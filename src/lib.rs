@@ -95,6 +95,7 @@ pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid
 pub mod wasm;
 #[cfg(feature = "native")]
 pub mod workflow;
+pub mod workflow_intent; // typed IntentKind → in-webfold Workflow + EffectEvidence → site_evidence (R-3)
 
 #[cfg(feature = "native")]
 pub mod batch; // parallel multi-URL scrape
