@@ -284,7 +284,7 @@ mod tests {
             warc_path.starts_with(&root),
             "capture must land under the archive root {root:?}, got {warc_file:?}"
         );
-        assert!(warc_path.extension().map(|e| e == "gz").unwrap_or(false));
+        assert!(warc_path.extension().is_some_and(|e| e == "gz"));
         assert!(warc_path.exists(), "{warc_file} must exist");
 
         // The returned identity really addresses the record: seek to the
