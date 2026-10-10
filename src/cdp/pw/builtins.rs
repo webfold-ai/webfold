@@ -134,7 +134,29 @@ const METHODS: &[&str] = &[
     "toLowerCase",
 ];
 
+/// Longest array the interpreter will build or resize to (elements). Larger requests are a
+/// `RangeError`, as when V8 refuses an invalid length; the cap keeps an interpreted function
+/// from allocating the server's memory.
+pub(super) const MAX_ARRAY_LEN: usize = 1 << 22;
+/// Longest string the interpreter will build (characters).
+pub(super) const MAX_STRING_LEN: usize = 1 << 24;
+
 impl Interp<'_> {
+    /// Validate an array length coming from script: a finite whole number in `0..=MAX_ARRAY_LEN`.
+    pub(super) fn array_len(&self, n: f64) -> R<usize> {
+        if !n.is_finite() || n < 0.0 || n.fract() != 0.0 || n > MAX_ARRAY_LEN as f64 {
+            return throw(self, "RangeError", "Invalid array length");
+        }
+        Ok(n as usize)
+    }
+
+    pub(super) fn check_string_len(&self, len: usize) -> R<()> {
+        if len > MAX_STRING_LEN {
+            return throw(self, "RangeError", "Invalid string length");
+        }
+        Ok(())
+    }
+
     pub(super) fn make_regex(&mut self, src: &str, flags: &str) -> R {
         let mut pat = String::new();
         let mut inline = String::new();
@@ -313,7 +335,7 @@ impl Interp<'_> {
                 Ok(self.make_error(name, &msg))
             }
             "Array" => match args.as_slice() {
-                [V::Num(n)] => Ok(V::array(vec![V::Undef; *n as usize])),
+                [V::Num(n)] => Ok(V::array(vec![V::Undef; self.array_len(*n)?])),
                 _ => Ok(V::array(args)),
             },
             "Object" => Ok(V::object(vec![])),
@@ -502,17 +524,25 @@ impl Interp<'_> {
         if let Some(h) = host {
             return self.host_set(&h, key, v);
         }
-        if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
+        let is_array = matches!(&*o.kind.borrow(), Kind::Array(_));
+        if is_array {
             if let Ok(i) = key.parse::<usize>() {
-                if a.len() <= i {
-                    a.resize(i + 1, V::Undef);
+                if i >= MAX_ARRAY_LEN {
+                    return throw(self, "RangeError", "Invalid array length");
                 }
-                a[i] = v;
+                if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
+                    if a.len() <= i {
+                        a.resize(i + 1, V::Undef);
+                    }
+                    a[i] = v;
+                }
                 return Ok(());
             }
             if key == "length" {
-                if let V::Num(n) = v {
-                    a.resize(n as usize, V::Undef);
+                let n = self.to_num(&v)?;
+                let len = self.array_len(n)?;
+                if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
+                    a.resize(len, V::Undef);
                 }
                 return Ok(());
             }

@@ -158,9 +158,24 @@ impl Interp<'_> {
                 }
                 V::array(items)
             }
-            "repeat" => V::str(&s.repeat(self.to_num(&a0)?.max(0.0) as usize)),
+            "repeat" => {
+                let n = self.to_num(&a0)?;
+                if !n.is_finite() || n < 0.0 {
+                    return throw(self, "RangeError", "Invalid count value").map(Some);
+                }
+                if n > 0.0
+                    && (n as usize).saturating_mul(chars.len()) > super::builtins::MAX_STRING_LEN
+                {
+                    return throw(self, "RangeError", "Invalid string length").map(Some);
+                }
+                V::str(&s.repeat(n as usize))
+            }
             "padStart" | "padEnd" => {
-                let target = self.to_num(&a0)?.max(0.0) as usize;
+                let target = self.to_num(&a0)?.max(0.0);
+                if target > super::builtins::MAX_STRING_LEN as f64 {
+                    return throw(self, "RangeError", "Invalid string length").map(Some);
+                }
+                let target = target as usize;
                 let fill = match args.get(1) {
                     Some(f) => self.to_str(f)?,
                     None => " ".into(),
@@ -814,7 +829,7 @@ impl Interp<'_> {
                     {
                         // array-likes: {length: n}
                         match a0.own("length") {
-                            Some(V::Num(n)) => vec![V::Undef; n as usize],
+                            Some(V::Num(n)) => vec![V::Undef; self.array_len(n)?],
                             _ => Vec::new(),
                         }
                     }

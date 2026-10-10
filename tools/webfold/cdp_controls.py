@@ -669,6 +669,36 @@ MUTANTS = {
         '            let _ = (n, callee);',
         ("--test", "cdp_pw", "named_function_expressions_see_their_own_name"),
     ),
+    'array-length-check': (
+        'src/cdp/pw/builtins.rs',
+        '        if !n.is_finite() || n < 0.0 || n.fract() != 0.0 || n > MAX_ARRAY_LEN as f64 {',
+        '        if n.is_nan() {',
+        ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
+    ),
+    'array-index-cap': (
+        'src/cdp/pw/builtins.rs',
+        '                if i >= MAX_ARRAY_LEN {',
+        '                if i >= usize::MAX {',
+        ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
+    ),
+    'string-repeat-cap': (
+        'src/cdp/pw/stdlib.rs',
+        '(n as usize).saturating_mul(chars.len()) > super::builtins::MAX_STRING_LEN',
+        '(n as usize).saturating_mul(chars.len()) > usize::MAX',
+        ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
+    ),
+    'string-concat-cap': (
+        'src/cdp/pw/eval.rs',
+        '                    self.check_string_len(x.len() + y.len())?;',
+        '',
+        ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
+    ),
+    'array-spread-cap': (
+        'src/cdp/pw/eval.rs',
+        '                    self.array_len(out.len() as f64)?;',
+        '',
+        ("--test", "cdp_pw", "absurd_lengths_are_range_errors_not_allocations"),
+    ),
 }
 
 

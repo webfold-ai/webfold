@@ -1239,3 +1239,35 @@ async fn named_function_expressions_see_their_own_name() {
         json!("undefined")
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn absurd_lengths_are_range_errors_not_allocations() {
+    let (mut c, _fx) = page().await;
+    for (what, src) in [
+        ("new Array(1e20)", "() => new Array(1e20)"),
+        ("new Array(2 ** 32)", "() => new Array(2 ** 32)"),
+        ("array length assignment", "() => { const a = [1]; a.length = 1e20; return a.length; }"),
+        ("sparse index write", "() => { const a = []; a[4e9] = 1; return a.length; }"),
+        ("Array.from length", "() => Array.from({ length: 1e12 })"),
+        ("String.repeat", "() => 'x'.repeat(1e10)"),
+        ("padStart", "() => 'a'.padStart(1e12, 'b')"),
+        ("string doubling", "() => { let s = 'x'; for (let i = 0; i < 40; i++) s = s + s; return s.length; }"),
+        ("array doubling", "() => { let a = [1]; for (let i = 0; i < 40; i++) a = [...a, ...a]; return a.length; }"),
+        ("negative length", "() => new Array(-1)"),
+        ("fractional length", "() => new Array(1.5)"),
+    ] {
+        let e = pw_call(&mut c, src, &[], true).await.expect_err(what);
+        let d = e["exception"]["description"].as_str().unwrap_or("");
+        assert!(d.starts_with("RangeError: Invalid "), "{what}: {e}");
+    }
+    // the process and the page are fine, and ordinary sizes still work
+    let ok = pw_call(
+        &mut c,
+        "() => { const a = new Array(3); const b = [1, 2, 3]; b.length = 2; b[3] = 9; return [a.length, b.length, 'ab'.repeat(3), 'a'.padStart(3, 'x'), Array.from({ length: 2 }).length]; }",
+        &[],
+        true,
+    )
+    .await
+    .expect("normal sizes");
+    assert_eq!(ok, json!([3, 4, "ababab", "xxa", 2]));
+}

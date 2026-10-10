@@ -524,6 +524,7 @@ impl<'a> Interp<'a> {
                 ArrayItem::Spread(e) => {
                     let v = self.eval(e, scope)?;
                     out.extend(self.iterate(&v)?);
+                    self.array_len(out.len() as f64)?;
                 }
                 ArrayItem::Hole => out.push(V::Undef),
             }
@@ -944,6 +945,7 @@ impl<'a> Interp<'a> {
                 let strish = |v: &V| matches!(v, V::Str(_) | V::Obj(_));
                 if strish(a) || strish(b) {
                     let (x, y) = (self.to_str(a)?, self.to_str(b)?);
+                    self.check_string_len(x.len() + y.len())?;
                     V::str(&(x + &y))
                 } else {
                     V::Num(self.to_num(a)? + self.to_num(b)?)
