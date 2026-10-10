@@ -639,6 +639,30 @@ MUTANTS = {
         '    if true || methods.contains(&key) {',
         ("--test", "cdp_pw", "object_ids_belong_to_the_page_that_minted_them"),
     ),
+    'release-object': (
+        'src/cdp/pw/glue.rs',
+        '    session.pw_handles.remove(id);',
+        '    let _ = id;',
+        ("--test", "cdp_pw", "released_objects_do_not_accumulate"),
+    ),
+    'release-group': (
+        'src/cdp/pw/glue.rs',
+        '        .retain(|_, h| h.group.as_deref() != Some(group));',
+        '        .retain(|_, h| h.group.as_deref() != Some("never-matches") && group.is_empty());',
+        ("--test", "cdp_pw", "released_objects_do_not_accumulate"),
+    ),
+    'release-on-navigation': (
+        'src/cdp/lifecycle.rs',
+        '    session.pw_handles.retain(|_, h| h.page != id);',
+        '',
+        ("--test", "cdp_pw", "released_objects_do_not_accumulate"),
+    ),
+    'release-on-close': (
+        'src/cdp/target.rs',
+        '    session.pw_handles.retain(|_, h| h.page != id);',
+        '',
+        ("--test", "cdp_pw", "released_objects_do_not_accumulate"),
+    ),
 }
 
 

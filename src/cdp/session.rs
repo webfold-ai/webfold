@@ -47,7 +47,7 @@ pub(super) struct Session {
     /// Set by a handler that will answer later: `handle_message` sends no response now.
     pub(super) defer_response: bool,
     /// Objects returned by handle from interpreted in-page functions: `(page, value)`.
-    pub(super) pw_handles: std::collections::HashMap<String, (u64, super::pw::Js)>,
+    pub(super) pw_handles: std::collections::HashMap<String, super::pw::Handle>,
     pub(super) pw_seq: u64,
 }
 

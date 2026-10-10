@@ -11,6 +11,9 @@ pub(super) async fn dispatch(
     match method {
         "webfold.getCapabilities" => Ok(caps::capability_report()),
         "webfold.getEmulation" => emulation_state(session),
+        "webfold.getHandleStats" => pw::glue::handle_stats(session),
+        "Runtime.releaseObject" => pw::glue::release_object(session, &params),
+        "Runtime.releaseObjectGroup" => pw::glue::release_object_group(session, &params),
         "webfold.auditAccessibility" => webfold_audit_accessibility(session, &params).await,
 
         // Accessibility, CSS, DOMSnapshot (inspect.rs)

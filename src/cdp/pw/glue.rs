@@ -1,7 +1,7 @@
 //! The CDP side of the injected-script interpreter: decoding `Runtime.callFunctionOn`
 //! arguments, the remote-object handle registry, and encoding results.
 
-use super::{describe, parse_wire, run, to_plain, to_wire, Effects, Env, Failure, Js};
+use super::{describe, parse_wire, run, to_plain, to_wire, Effects, Env, Failure, Handle, Js};
 use crate::cdp::*;
 use serde_json::{json, Value};
 
@@ -57,16 +57,24 @@ fn resolve_object(session: &Session, object_id: &str, page: u64) -> Result<Js, (
                 };
             }
             match session.pw_handles.get(other) {
-                Some((owner, _)) if *owner != page => Err(other_world()),
-                Some((_, j)) => Ok(j.clone()),
+                Some(h) if h.page != page => Err(other_world()),
+                Some(h) => Ok(h.value.clone()),
                 None => Err(gone()),
             }
         }
     }
 }
 
-fn object_id_for(session: &mut Session, page: u64, j: &Js) -> String {
-    match j {
+/// Most live objects a connection may hold by handle before the client must release some.
+const MAX_LIVE_HANDLES: usize = 50_000;
+
+fn object_id_for(
+    session: &mut Session,
+    page: u64,
+    j: &Js,
+    group: Option<&str>,
+) -> Result<String, (i64, String)> {
+    Ok(match j {
         Js::Element(i) => format!("node:{}", session.nodes.id_for(page, NodeRef::Element(*i))),
         Js::Document => format!("node:{}", session.nodes.id_for(page, NodeRef::Document)),
         Js::Window => WINDOW_ID.to_string(),
@@ -74,14 +82,53 @@ fn object_id_for(session: &mut Session, page: u64, j: &Js) -> String {
         Js::PuppeteerUtil => PUPPETEER_ID.to_string(),
         Js::Utility => UTILITY_ID.to_string(),
         other => {
+            if session.pw_handles.len() >= MAX_LIVE_HANDLES {
+                return Err((
+                    -32000,
+                    format!(
+                        "Too many live object handles ({MAX_LIVE_HANDLES}): release some with Runtime.releaseObject"
+                    ),
+                ));
+            }
             session.pw_seq += 1;
             let key = format!("wf-obj:{}", session.pw_seq);
-            session
-                .pw_handles
-                .insert(key.clone(), (page, other.clone()));
+            session.pw_handles.insert(
+                key.clone(),
+                Handle {
+                    page,
+                    value: other.clone(),
+                    group: group.map(ToString::to_string),
+                },
+            );
             key
         }
-    }
+    })
+}
+
+/// `Runtime.releaseObject`: drop one handle. Ids that name page nodes or fixed helpers are
+/// accepted and ignored (their lifetime is the page's).
+pub(in crate::cdp) fn release_object(session: &mut Session, params: &Value) -> R {
+    let id = params["objectId"]
+        .as_str()
+        .ok_or((-32602, "missing objectId".to_string()))?;
+    session.pw_handles.remove(id);
+    Ok(json!({}))
+}
+
+/// `Runtime.releaseObjectGroup`: drop every handle created with that `objectGroup`.
+pub(in crate::cdp) fn release_object_group(session: &mut Session, params: &Value) -> R {
+    let group = params["objectGroup"]
+        .as_str()
+        .ok_or((-32602, "missing objectGroup".to_string()))?;
+    session
+        .pw_handles
+        .retain(|_, h| h.group.as_deref() != Some(group));
+    Ok(json!({}))
+}
+
+/// `webfold.getHandleStats`: how many objects are held by handle (for leak checks).
+pub(in crate::cdp) fn handle_stats(session: &Session) -> R {
+    Ok(json!({"liveObjects": session.pw_handles.len(), "limit": MAX_LIVE_HANDLES}))
 }
 
 async fn build_env(session: &mut Session, id: u64) -> Env {
@@ -121,7 +168,7 @@ fn write_back(session: &mut Session, keys: &[Option<String>], states: &[Js]) {
     for (k, state) in keys.iter().zip(states.iter()) {
         if let Some(k) = k {
             if let Some(slot) = session.pw_handles.get_mut(k) {
-                slot.1 = state.clone();
+                slot.value = state.clone();
             }
         }
     }
@@ -166,7 +213,14 @@ fn failure(session: &mut Session, id: u64, f: Failure, url: &str) -> R {
 }
 
 /// Render `value` as a `Runtime.callFunctionOn` result.
-fn render(session: &mut Session, page: u64, value: &Js, by_value: bool, playwright: bool) -> Value {
+fn render(
+    session: &mut Session,
+    page: u64,
+    value: &Js,
+    by_value: bool,
+    playwright: bool,
+    group: Option<&str>,
+) -> R {
     let result = if by_value {
         if playwright {
             let mut next = 0;
@@ -195,12 +249,12 @@ fn render(session: &mut Session, page: u64, value: &Js, by_value: bool, playwrig
         match value {
             Js::Undef | Js::Null | Js::Bool(_) | Js::Num(_) | Js::Str(_) => describe(value, ""),
             other => {
-                let tag = object_id_for(session, page, other);
+                let tag = object_id_for(session, page, other, group)?;
                 describe(other, &tag)
             }
         }
     };
-    json!({"result": result, "exceptionDetails": Value::Null})
+    Ok(json!({"result": result, "exceptionDetails": Value::Null}))
 }
 
 fn json_to_js(v: &Value) -> Js {
@@ -290,7 +344,14 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
     apply_effects(session, id, fx, &[]).await;
     flush_page_events(session, id).await;
     match result {
-        Ok(v) => Ok(render(session, id, &v, by_value, true)),
+        Ok(v) => render(
+            session,
+            id,
+            &v,
+            by_value,
+            true,
+            params["objectGroup"].as_str(),
+        ),
         Err(f) => failure(session, id, f, &url),
     }
 }
@@ -373,7 +434,14 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
     apply_effects(session, id, fx, &keys).await;
     flush_page_events(session, id).await;
     match result {
-        Ok(v) => Ok(render(session, id, &v, by_value, false)),
+        Ok(v) => render(
+            session,
+            id,
+            &v,
+            by_value,
+            false,
+            params["objectGroup"].as_str(),
+        ),
         Err(f) => failure(session, id, f, &url),
     }
 }
@@ -382,7 +450,7 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
 /// array elements (as `"0"`, `"1"`, ...) and own properties, each as a remote object.
 pub(in crate::cdp) fn get_properties(session: &mut Session, object_id: &str) -> R {
     let current = target_id(session)?;
-    let (page, value) = session
+    let Handle { page, value, .. } = session
         .pw_handles
         .get(object_id)
         .cloned()
@@ -401,7 +469,7 @@ pub(in crate::cdp) fn get_properties(session: &mut Session, object_id: &str) -> 
     };
     let mut out: Vec<Value> = Vec::new();
     for (name, v) in entries {
-        let remote = render(session, page, &v, false, false)["result"].clone();
+        let remote = render(session, page, &v, false, false, None)?["result"].clone();
         out.push(json!({"name": name, "value": remote, "enumerable": true, "configurable": true, "writable": true, "isOwn": true}));
     }
     if let Js::Array(a) = &value {

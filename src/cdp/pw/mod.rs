@@ -56,6 +56,15 @@ pub(super) enum Js {
     HandleRef(usize),
 }
 
+/// An object returned by handle from an interpreted function, held until released.
+#[derive(Clone, Debug)]
+pub(super) struct Handle {
+    pub page: u64,
+    pub value: Js,
+    /// The `objectGroup` the call named, released together by `Runtime.releaseObjectGroup`.
+    pub group: Option<String>,
+}
+
 pub(super) enum Failure {
     /// The function threw: `(name, message)`.
     Thrown(String, String),

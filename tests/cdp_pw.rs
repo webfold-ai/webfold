@@ -1100,3 +1100,97 @@ async fn object_ids_belong_to_the_page_that_minted_them() {
         .expect_err("properties on another page");
     assert_eq!(e["code"], -32000);
 }
+
+async fn live_objects(c: &mut Cdp) -> u64 {
+    c.call("webfold.getHandleStats", json!({}))
+        .await
+        .expect("stats")["liveObjects"]
+        .as_u64()
+        .expect("count")
+}
+
+async fn make_handle(c: &mut Cdp, session: &str, group: Option<&str>) -> String {
+    let mut p = json!({"functionDeclaration": "() => ({ a: [1, 2, 3] })", "returnByValue": false, "awaitPromise": true});
+    if let Some(g) = group {
+        p["objectGroup"] = json!(g);
+    }
+    let r = c
+        .page_on(session, "Runtime.callFunctionOn", p)
+        .await
+        .expect("handle");
+    r["result"]["objectId"]
+        .as_str()
+        .expect("objectId")
+        .to_string()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn released_objects_do_not_accumulate() {
+    let fx = fixture(vec![("/p", "text/html", PAGE.to_string())]);
+    let addr = start_server().await;
+    let mut c = Cdp::connect(addr).await;
+    c.call(
+        "Target.setAutoAttach",
+        json!({"autoAttach": true, "flatten": true, "waitForDebuggerOnStart": false}),
+    )
+    .await
+    .expect("auto attach");
+    let (_t, s) = c.new_page(&fx.url("/p"), None).await;
+    assert_eq!(live_objects(&mut c).await, 0);
+    // without a release they are held
+    let mut ids = Vec::new();
+    for _ in 0..60 {
+        ids.push(make_handle(&mut c, &s, None).await);
+    }
+    assert_eq!(live_objects(&mut c).await, 60);
+    // Runtime.releaseObject drops exactly that object
+    for id in &ids {
+        c.page_on(&s, "Runtime.releaseObject", json!({"objectId": id}))
+            .await
+            .expect("release");
+    }
+    assert_eq!(live_objects(&mut c).await, 0);
+    let gone = c
+        .page_on(&s, "Runtime.getProperties", json!({"objectId": ids[0]}))
+        .await
+        .expect_err("released");
+    assert_eq!(gone["code"], -32000);
+    // long-lived page: create and release repeatedly, the registry stays flat
+    for _ in 0..300 {
+        let id = make_handle(&mut c, &s, None).await;
+        c.page_on(&s, "Runtime.releaseObject", json!({"objectId": id}))
+            .await
+            .expect("release");
+    }
+    assert_eq!(live_objects(&mut c).await, 0);
+    // object groups
+    for _ in 0..10 {
+        make_handle(&mut c, &s, Some("g")).await;
+    }
+    for _ in 0..5 {
+        make_handle(&mut c, &s, Some("keep")).await;
+    }
+    c.page_on(
+        &s,
+        "Runtime.releaseObjectGroup",
+        json!({"objectGroup": "g"}),
+    )
+    .await
+    .expect("group");
+    assert_eq!(live_objects(&mut c).await, 5, "only the group is released");
+    // navigation retires the page's objects
+    c.page_on(&s, "Page.navigate", json!({"url": fx.url("/p")}))
+        .await
+        .expect("navigate");
+    assert_eq!(live_objects(&mut c).await, 0);
+    // so does closing the target
+    let (t2, s2) = c.new_page(&fx.url("/p"), None).await;
+    for _ in 0..3 {
+        make_handle(&mut c, &s2, None).await;
+    }
+    assert_eq!(live_objects(&mut c).await, 3);
+    c.call("Target.closeTarget", json!({"targetId": t2}))
+        .await
+        .expect("close");
+    assert_eq!(live_objects(&mut c).await, 0);
+}
