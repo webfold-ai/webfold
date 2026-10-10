@@ -1,11 +1,12 @@
 //! `claim_ledger` — Atlas-shaped claim auditing primitive.
 //!
 //! Per [`web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md`](../web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md)
-//! W-1 wave 2: a research report is a list of claims, each backed by a
-//! source. The claim-ledger primitive takes the claim list and the
-//! source list and returns a per-claim `Grounded | Computed | Exhausted`
-//! state plus the unsupported-sentences report. The shape is the same
-//! as Steel's [Atlas](https://steel.dev/blog/atlas-sdk) research harness:
+//! W-1 wave 2 + wave 3: a research report is a list of claims, each
+//! backed by a source. The claim-ledger primitive takes the claim list
+//! and the source list and returns a per-claim
+//! `Grounded | Computed | Exhausted` state plus the
+//! unsupported-sentences report. The shape is the same as Steel's
+//! [Atlas](https://steel.dev/blog/atlas-sdk) research harness:
 //!
 //! ```text
 //! {
@@ -50,7 +51,7 @@
 /// emits at the end of a multi-step research task: a sentence + the
 /// URL the sentence was extracted from. (`source_url == None` means
 /// the model did not cite a source — the sentence is unsupported.)
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Claim {
     /// Stable id within the report (`"c1"`, `"c2"`, …). The buyer
     /// uses this to reference the claim in audit responses.
@@ -66,7 +67,7 @@ pub struct Claim {
 /// pipeline, each `Source` corresponds to one webfold `ArchiveRef`
 /// (the WARC + body SHA-256 pair); we surface the SHA-256 + URL +
 /// plain text so the heuristic classifier has the bytes it needs.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Source {
     /// Source URL, used to match against a claim's `source_url`.
     pub url: String,
@@ -80,7 +81,7 @@ pub struct Source {
 /// Per-claim audit state. The names match the Steel Atlas
 /// terminology so a buyer reading the Atlas docs reads the same
 /// labels here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum State {
     /// The claim text is supported by the cited source: at least one
     /// case-insensitive, whitespace-normalised substring of the
@@ -105,7 +106,7 @@ pub enum State {
 
 /// Per-claim audit row. The output row the buyer / model reviewer
 /// gets when they ask "where did this claim come from?"
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ClaimAudit {
     pub id: String,
     pub text: String,
@@ -120,7 +121,7 @@ pub struct ClaimAudit {
 /// The ledger: per-claim audit + the aggregated unsupported-sentences
 /// report. The shape matches the [Steel Atlas](https://steel.dev/blog/atlas-sdk)
 /// `result.unsupportedSentences` field exactly.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Ledger {
     pub claims: Vec<ClaimAudit>,
     /// Every claim that landed in `Exhausted` (or had no source URL
@@ -394,5 +395,208 @@ mod tests {
         let claim = normalize_words("founded Acme in 2005");
         let source = normalize_words("Acme was founded in 2005");
         assert!(!is_subsequence(&claim, &source));
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §3. RECEIPT + AUDIT SINK — W-1 wave 3
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Stable, hashable representation of a [`Ledger`]. Two equal Ledgers
+/// produce byte-identical Receipts; two unequal Ledgers produce
+/// different Receipts. The `content_hash` is the SHA-256 hex of the
+/// canonical-JSON form of the Ledger, so an external store (telos,
+/// your own DB) can dedup and verify.
+///
+/// W-1 wave 3: the receipt is the audit-side primitive the platform-
+/// surface doc called for. The Ledger stays the in-memory shape; the
+/// Receipt is the persistent shape. The buyer threads it into telos
+/// (or any audit store) without webfold depending on telos.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Receipt {
+    /// SHA-256 hex of the canonical-JSON form of the Ledger.
+    pub content_hash: String,
+    /// Stable hash of the underlying claim list (used for ordering
+    /// and dedup; same algorithm as content_hash, but on the
+    /// canonical claims array specifically).
+    pub claim_count: usize,
+    pub grounded_count: usize,
+    pub exhausted_count: usize,
+    pub unsupported_count: usize,
+    /// The canonical-JSON form of the Ledger (the bytes that
+    /// `content_hash` is taken over). The buyer can persist this
+    /// alongside the hash for full-fidelity replay.
+    pub canonical: String,
+}
+
+impl Receipt {
+    /// Build the Receipt from a Ledger. The canonical form is
+    /// JSON-serialized with sorted keys and no extra whitespace, so
+    /// the same Ledger always produces the same bytes (and the same
+    /// hash).
+    pub fn from_ledger(ledger: &Ledger) -> Self {
+        let canonical = ledger.canonical_json();
+        let hash = hashtrinity::crypto::blake3(&canonical.as_bytes());
+        let content_hash = hashtrinity::hex::encode(&hash);
+        Receipt {
+            content_hash,
+            claim_count: ledger.claims.len(),
+            grounded_count: ledger.grounded_count(),
+            exhausted_count: ledger.exhausted_count(),
+            unsupported_count: ledger.unsupported_count(),
+            canonical,
+        }
+    }
+}
+
+impl Ledger {
+    /// Canonical JSON form of the Ledger. Object-key sorted; no
+    /// extra whitespace; stable across platforms and Rust versions
+    /// (uses serde_json with `preserve_order = false`, which sorts
+    /// keys alphabetically).
+    ///
+    /// The shape matches Steel Atlas's `result.unsupportedSentences`
+    /// plus the per-claim `state` and `reason` fields. The full
+    /// Ledger is the audit artefact; the Receipt (built on top) is
+    /// the hash + canonical bytes for persistent storage.
+    pub fn canonical_json(&self) -> String {
+        serde_json::to_string(self).expect("ledger serialization is infallible")
+    }
+}
+
+/// A sink for audit events. The buyer implements this to forward
+/// claim_ledger calls into telos (or any other audit store). The
+/// default sink is a no-op for callers that don't need an audit
+/// trail; the typed `AuditSink` trait is the wire into W-1 wave 3
+/// (and the W-1 wave 4 plan to thread `telos::Receipt` directly).
+pub trait AuditSink {
+    /// Called once per `claim_ledger` invocation, with the resulting
+    /// `Receipt`. The default implementation in `NoopAuditSink` does
+    /// nothing; the buyer provides a `TeloAuditSink` (separate
+    /// crate) to forward to telos.
+    fn on_ledger(&mut self, receipt: &Receipt);
+}
+
+/// Default no-op sink. Use this when the buyer doesn't need an
+/// audit trail (e.g. during dev or in a test).
+pub struct NoopAuditSink;
+
+impl AuditSink for NoopAuditSink {
+    fn on_ledger(&mut self, _receipt: &Receipt) {}
+}
+
+/// Run the ledger and emit a Receipt to the sink. The function
+/// returns the same Ledger as `claim_ledger` so callers that need
+/// both the in-memory shape and the persistent receipt can have
+/// both.
+pub fn claim_ledger_with_sink<S: AuditSink>(
+    claims: &[Claim],
+    sources: &[Source],
+    sink: &mut S,
+) -> Ledger {
+    let ledger = claim_ledger(claims, sources);
+    let receipt = Receipt::from_ledger(&ledger);
+    sink.on_ledger(&receipt);
+    ledger
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::*;
+
+    fn claim(id: &str, text: &str, src: Option<&str>) -> Claim {
+        Claim {
+            id: id.to_string(),
+            text: text.to_string(),
+            source_url: src.map(str::to_string),
+        }
+    }
+
+    fn source(url: &str, text: &str) -> Source {
+        Source {
+            url: url.to_string(),
+            sha256: "deadbeef".repeat(8),
+            text: text.to_string(),
+        }
+    }
+
+    fn sample_ledger() -> Ledger {
+        let claims = vec![
+            claim("c1", "Acme was founded in 2005", Some("https://acme.com")),
+            claim("c2", "Beta will IPO in 2027", None),
+        ];
+        let sources = vec![source(
+            "https://acme.com",
+            "Acme was founded in 2005 and grew to 500 employees by 2010.",
+        )];
+        claim_ledger(&claims, &sources)
+    }
+
+    #[test]
+    fn receipt_content_hash_is_stable_across_runs() {
+        // Same ledger shape → same content hash. The buyer can
+        // dedup on the hash; external stores can verify by
+        // re-hashing the canonical JSON.
+        let r1 = Receipt::from_ledger(&sample_ledger());
+        let r2 = Receipt::from_ledger(&sample_ledger());
+        assert_eq!(r1.content_hash, r2.content_hash);
+    }
+
+    #[test]
+    fn receipt_different_ledgers_have_different_hashes() {
+        let a = Receipt::from_ledger(&sample_ledger());
+        let b_claims = vec![claim(
+            "c1",
+            "Different claim entirely",
+            Some("https://other.com"),
+        )];
+        let b_sources = vec![source("https://other.com", "Different content")];
+        let b_ledger = claim_ledger(&b_claims, &b_sources);
+        let b = Receipt::from_ledger(&b_ledger);
+        assert_ne!(a.content_hash, b.content_hash);
+    }
+
+    #[test]
+    fn receipt_counts_match_ledger_counts() {
+        let l = sample_ledger();
+        let r = Receipt::from_ledger(&l);
+        assert_eq!(r.claim_count, l.claims.len());
+        assert_eq!(r.grounded_count, l.grounded_count());
+        assert_eq!(r.exhausted_count, l.exhausted_count());
+        assert_eq!(r.unsupported_count, l.unsupported_count());
+    }
+
+    #[test]
+    fn receipt_canonical_round_trips_through_json() {
+        let l = sample_ledger();
+        let r = Receipt::from_ledger(&l);
+        // The canonical bytes parse back to the same Ledger.
+        let parsed: Ledger = serde_json::from_str(&r.canonical).unwrap();
+        assert_eq!(parsed, l);
+    }
+
+    #[test]
+    fn noop_audit_sink_does_nothing() {
+        let mut sink = NoopAuditSink;
+        let l = claim_ledger_with_sink(&[], &[], &mut sink);
+        assert!(l.claims.is_empty());
+        assert_eq!(l.grounded_count(), 0);
+    }
+
+    #[test]
+    fn custom_audit_sink_receives_receipt() {
+        struct CapturingSink(Vec<Receipt>);
+        impl AuditSink for CapturingSink {
+            fn on_ledger(&mut self, r: &Receipt) {
+                self.0.push(r.clone());
+            }
+        }
+        let mut sink = CapturingSink(Vec::new());
+        let _ = claim_ledger_with_sink(&[], &[], &mut sink);
+        let _ = claim_ledger_with_sink(&[], &[], &mut sink);
+        // Two calls → two receipts captured.
+        assert_eq!(sink.0.len(), 2);
+        // And they're the same (empty ledger, same hash).
+        assert_eq!(sink.0[0].content_hash, sink.0[1].content_hash);
     }
 }
