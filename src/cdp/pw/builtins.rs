@@ -187,6 +187,27 @@ impl Interp<'_> {
                     ) {
                         return self.get_member(&w, n);
                     }
+                    if matches!(
+                        n,
+                        "setTimeout"
+                            | "setInterval"
+                            | "clearTimeout"
+                            | "clearInterval"
+                            | "requestAnimationFrame"
+                            | "cancelAnimationFrame"
+                            | "requestIdleCallback"
+                            | "queueMicrotask"
+                            | "fetch"
+                            | "XMLHttpRequest"
+                            | "MutationObserver"
+                            | "ResizeObserver"
+                            | "WebSocket"
+                            | "Worker"
+                    ) {
+                        return Err(Ctl::Unsupported(format!(
+                            "{n}: timers, observers and network are not available to interpreted functions"
+                        )));
+                    }
                     return throw(self, "ReferenceError", &format!("{n} is not defined"));
                 }
             },

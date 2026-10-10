@@ -17,7 +17,7 @@ use std::collections::HashMap;
 
 const WIRE: &str = include_str!("fixtures/pw_wire.json");
 
-fn wire() -> Value {
+fn recorded() -> Value {
     serde_json::from_str(WIRE).expect("fixture json")
 }
 
@@ -104,7 +104,7 @@ fn normalize(v: &mut Value) {
 }
 
 async fn replay(client: &str, name: &str) {
-    let w = wire();
+    let w = recorded();
     let page_html = w["page"].as_str().expect("page").to_string();
     let op = w["ops"]
         .as_array()
@@ -193,4 +193,603 @@ replays! {
     pptr_eval_on_selector_all => ("puppeteer", "$$eval"),
     pptr_select => ("puppeteer", "select"),
     pptr_text_selector => ("puppeteer", "text selector"),
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Semantics stated directly. These drive the same `Runtime.callFunctionOn` wire shape the
+// clients use, with function sources written the way the injected-script callers write them.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const PAGE: &str = r#"<!doctype html><html lang="en"><head><title>Probe</title></head><body>
+<h1 id="title">Hello Webflow</h1>
+<button id="btn">Click</button>
+<input id="inp" type="text" value="">
+<input id="chk" type="checkbox">
+<input id="off" type="text" disabled>
+<select id="sel"><option value="a">A</option><option value="b">B</option></select>
+<div id="hidden" style="display:none">hidden</div>
+<ul><li class="row">a</li><li class="row">b</li><li class="row">c</li></ul>
+<label for="inp">Name</label>
+</body></html>"#;
+
+async fn page() -> (Cdp, Fixture) {
+    let fx = fixture(vec![("/p", "text/html", PAGE.to_string())]);
+    let addr = start_server().await;
+    let mut c = Cdp::with_page(addr).await;
+    c.page("Page.enable", json!({})).await.expect("enable");
+    c.page("Runtime.enable", json!({})).await.expect("enable");
+    c.page("Page.navigate", json!({"url": fx.url("/p")}))
+        .await
+        .expect("navigate");
+    (c, fx)
+}
+
+/// Plain JSON -> Playwright's tagged argument format.
+fn wire(v: &Value) -> Value {
+    fn go(v: &Value, id: &mut u64) -> Value {
+        match v {
+            Value::Null => json!({"v": "null"}),
+            Value::Array(a) => {
+                *id += 1;
+                let me = *id;
+                json!({"a": a.iter().map(|x| go(x, id)).collect::<Vec<_>>(), "id": me})
+            }
+            Value::Object(o) => {
+                *id += 1;
+                let me = *id;
+                json!({"o": o.iter().map(|(k, x)| json!({"k": k, "v": go(x, id)})).collect::<Vec<_>>(), "id": me})
+            }
+            other => other.clone(),
+        }
+    }
+    go(v, &mut 0)
+}
+
+/// Playwright's tagged result format -> plain JSON.
+fn unwire(v: &Value) -> Value {
+    if let Some(o) = v.as_object() {
+        if let Some(t) = o.get("v").and_then(Value::as_str) {
+            return if t == "null" { Value::Null } else { json!(t) };
+        }
+        if let Some(a) = o.get("a").and_then(Value::as_array) {
+            return Value::Array(a.iter().map(unwire).collect());
+        }
+        if let Some(items) = o.get("o").and_then(Value::as_array) {
+            let m: serde_json::Map<String, Value> = items
+                .iter()
+                .map(|kv| (kv["k"].as_str().unwrap_or("").to_string(), unwire(&kv["v"])))
+                .collect();
+            return Value::Object(m);
+        }
+        if let Some(e) = o.get("e") {
+            return json!({"error": format!("{}: {}", e["n"].as_str().unwrap_or(""), e["m"].as_str().unwrap_or(""))});
+        }
+    }
+    v.clone()
+}
+
+/// `utilityScript.evaluate(isFunction, returnByValue, expression, argCount, ...args, ...handles)`.
+async fn pw_call(
+    c: &mut Cdp,
+    source: &str,
+    args: &[Value],
+    by_value: bool,
+) -> Result<Value, Value> {
+    let mut arguments = vec![
+        json!({"objectId": "wf-utilityScript"}),
+        json!({"value": true}),
+        json!({"value": by_value}),
+        json!({"value": source}),
+        json!({"value": args.len() + 1}),
+        json!({"value": {"h": 0}}),
+    ];
+    arguments.extend(args.iter().map(|a| json!({"value": wire(a)})));
+    arguments.push(json!({"objectId": "wf-injected"}));
+    let r = c
+        .page(
+            "Runtime.callFunctionOn",
+            json!({
+                "functionDeclaration": "(utilityScript, ...args) => utilityScript.evaluate(...args)",
+                "objectId": "wf-utilityScript",
+                "arguments": arguments,
+                "returnByValue": by_value,
+                "awaitPromise": true,
+                "userGesture": true,
+            }),
+        )
+        .await?;
+    if !r["exceptionDetails"].is_null() {
+        return Err(r["exceptionDetails"].clone());
+    }
+    Ok(unwire(&r["result"]["value"]))
+}
+
+fn css(sel: &str) -> Value {
+    json!({"parts": [{"name": "css", "body": [{"simples": [{"selector": {"css": sel, "functions": []}, "combinator": ""}]}], "source": sel}]})
+}
+
+fn part(name: &str, body: &str) -> Value {
+    json!({"parts": [{"name": name, "body": body, "source": body}]})
+}
+
+async fn query_count(c: &mut Cdp, selector: Value) -> Value {
+    pw_call(
+        c,
+        "(injected, { sel }) => injected.querySelectorAll(sel, document).length",
+        &[json!({"sel": selector})],
+        true,
+    )
+    .await
+    .expect("query")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bootstrap_scripts_get_fixed_handles() {
+    let (mut c, _fx) = page().await;
+    let r = c
+        .page("Runtime.evaluate", json!({"expression": "(() => { return new (module.exports.InjectedScript())(globalThis, {}); })()"}))
+        .await
+        .expect("evaluate");
+    assert_eq!(r["result"]["objectId"], "wf-injected");
+    let r = c
+        .page("Runtime.evaluate", json!({"expression": "(() => { return new (module.exports.UtilityScript())(globalThis, false); })()"}))
+        .await
+        .expect("evaluate");
+    assert_eq!(r["result"]["objectId"], "wf-utilityScript");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn selector_engines_resolve_against_the_document() {
+    let (mut c, _fx) = page().await;
+    assert_eq!(query_count(&mut c, css(".row")).await, json!(3));
+    assert_eq!(query_count(&mut c, css("ul > li.row")).await, json!(3));
+    assert_eq!(query_count(&mut c, css("h1, button")).await, json!(2));
+    assert_eq!(query_count(&mut c, part("text", "Hello")).await, json!(1));
+    assert_eq!(
+        query_count(&mut c, part("internal:text", "\"click\"i")).await,
+        json!(1)
+    );
+    assert_eq!(
+        query_count(&mut c, part("internal:text", "\"click\"s")).await,
+        json!(0),
+        "case-sensitive exact"
+    );
+    assert_eq!(
+        query_count(&mut c, part("internal:role", "button[name=\"Click\"i]")).await,
+        json!(1)
+    );
+    assert_eq!(
+        query_count(&mut c, part("internal:role", "button[name=\"Nope\"i]")).await,
+        json!(0)
+    );
+    assert_eq!(
+        query_count(&mut c, part("internal:role", "heading")).await,
+        json!(1)
+    );
+    assert_eq!(
+        query_count(&mut c, part("internal:label", "\"Name\"i")).await,
+        json!(1)
+    );
+    assert_eq!(query_count(&mut c, part("id", "title")).await, json!(1));
+    let nth = json!({"parts": [
+        {"name": "css", "body": [{"simples": [{"selector": {"css": ".row", "functions": []}, "combinator": ""}]}], "source": ".row"},
+        {"name": "nth", "body": "1", "source": "1"}
+    ]});
+    let t = pw_call(
+        &mut c,
+        "(injected, { sel }) => injected.querySelectorAll(sel, document).map((e) => e.textContent)",
+        &[json!({"sel": nth})],
+        true,
+    )
+    .await
+    .expect("nth");
+    assert_eq!(t, json!(["b"]));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn strict_mode_violation_names_the_matches() {
+    let (mut c, _fx) = page().await;
+    let e = pw_call(
+        &mut c,
+        "(injected, { sel }) => injected.querySelector(sel, document, true)",
+        &[json!({"sel": css(".row")})],
+        true,
+    )
+    .await
+    .expect_err("three matches in strict mode");
+    let msg = e["exception"]["description"].as_str().unwrap_or("");
+    assert!(
+        msg.contains("strict mode violation") && msg.contains("resolved to 3 elements"),
+        "{msg}"
+    );
+    assert!(
+        msg.contains("<li class=\"row\">a</li>"),
+        "preview of the first match: {msg}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn element_states_follow_attributes_and_style() {
+    let (mut c, _fx) = page().await;
+    let state = |sel: &'static str, st: &'static str| {
+        let src = "(injected, { sel, st }) => { const el = injected.querySelector(sel, document, true); return injected.elementState(el, st); }";
+        (src, json!({"sel": css(sel), "st": st}))
+    };
+    for (sel, st, matches, received) in [
+        ("#btn", "visible", true, "visible"),
+        ("#hidden", "visible", false, "hidden"),
+        ("#hidden", "hidden", true, "hidden"),
+        ("#btn", "enabled", true, "enabled"),
+        ("#off", "enabled", false, "disabled"),
+        ("#off", "disabled", true, "disabled"),
+        ("#inp", "editable", true, "editable"),
+        ("#off", "editable", false, "disabled"),
+        ("#chk", "checked", false, "unchecked"),
+        ("#chk", "unchecked", true, "unchecked"),
+    ] {
+        let (src, arg) = state(sel, st);
+        let r = pw_call(&mut c, src, &[arg], true).await.expect("state");
+        assert_eq!(
+            (r["matches"].clone(), r["received"].clone()),
+            (json!(matches), json!(received)),
+            "{sel} {st}"
+        );
+    }
+    let (src, arg) = state("#btn", "checked");
+    let e = pw_call(&mut c, src, &[arg], true)
+        .await
+        .expect_err("a button is not checkable");
+    assert!(e["exception"]["description"]
+        .as_str()
+        .unwrap_or("")
+        .contains("Not a checkbox or radio button"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn fill_and_select_options_act_on_the_page() {
+    let (mut c, _fx) = page().await;
+    let fill = |sel: &'static str| {
+        pw_call_args(
+            "(injected, { sel }) => injected.fill(injected.querySelector(sel, document, true), \"x\")",
+            json!({"sel": css(sel)}),
+        )
+    };
+    let (src, arg) = fill("#inp");
+    assert_eq!(
+        pw_call(&mut c, &src, &[arg], true).await.expect("fill"),
+        json!("needsinput"),
+        "typing is left to Input.insertText"
+    );
+    let (src, arg) = fill("#title");
+    let e = pw_call(&mut c, &src, &[arg], true)
+        .await
+        .expect_err("not fillable");
+    assert!(e["exception"]["description"]
+        .as_str()
+        .unwrap_or("")
+        .contains("is not an <input>, <textarea> or [contenteditable]"));
+    let pick = "(injected, { sel, opts }) => injected.selectOptions(injected.querySelector(sel, document, true), opts)";
+    let r = pw_call(
+        &mut c,
+        pick,
+        &[json!({"sel": css("#sel"), "opts": [{"valueOrLabel": "b"}]})],
+        true,
+    )
+    .await
+    .expect("select");
+    assert_eq!(r, json!(["b"]));
+    let sel_value = pw_call(
+        &mut c,
+        "(injected, { sel }) => injected.querySelector(sel, document, true).value",
+        &[json!({"sel": css("#sel")})],
+        true,
+    )
+    .await
+    .expect("value");
+    assert_eq!(sel_value, json!("b"));
+    let r = pw_call(
+        &mut c,
+        pick,
+        &[json!({"sel": css("#sel"), "opts": [{"valueOrLabel": "zzz"}]})],
+        true,
+    )
+    .await
+    .expect("select");
+    assert_eq!(r, json!("error:optionsnotfound"));
+}
+
+fn pw_call_args(src: &str, arg: Value) -> (String, Value) {
+    (src.to_string(), arg)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn hit_target_checks_use_the_layout() {
+    let (mut c, _fx) = page().await;
+    let src = "(injected, { sel, other }) => { const el = injected.querySelector(sel, document, true); const o = injected.querySelector(other, document, true).getBoundingClientRect(); return injected.expectHitTarget({ x: o.x + 1, y: o.y + 1 }, el); }";
+    let hit = pw_call(
+        &mut c,
+        src,
+        &[json!({"sel": css("#btn"), "other": css("#btn")})],
+        true,
+    )
+    .await
+    .expect("hit");
+    assert_eq!(hit, json!("done"));
+    let miss = pw_call(
+        &mut c,
+        src,
+        &[json!({"sel": css("#btn"), "other": css("#title")})],
+        true,
+    )
+    .await
+    .expect("hit");
+    let d = miss["hitTargetDescription"].as_str().unwrap_or("");
+    assert!(
+        d.starts_with("<h1"),
+        "the point is over the heading, not the button: {miss}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn outside_the_supported_surface_is_an_error_not_a_success() {
+    let (mut c, _fx) = page().await;
+    let sel = json!({"sel": css("#btn")});
+    for (what, src) in [
+        ("a class", "(injected) => { class A {} return 1; }"),
+        (
+            "an unknown injected method",
+            "(injected) => injected.generateSelectorSimple(document.body)",
+        ),
+        ("a timer", "() => { setTimeout(() => 1, 1); return 1; }"),
+        (
+            "an event listener",
+            "() => { document.addEventListener('x', () => 1); return 1; }",
+        ),
+        (
+            "a function the interpreter cannot parse",
+            "(a) => { label: for (;;) { break label; } }",
+        ),
+    ] {
+        let r = c
+            .page(
+                "Runtime.callFunctionOn",
+                json!({
+                    "functionDeclaration": "(utilityScript, ...args) => utilityScript.evaluate(...args)",
+                    "objectId": "wf-utilityScript",
+                    "arguments": [
+                        {"objectId": "wf-utilityScript"}, {"value": true}, {"value": true}, {"value": src},
+                        {"value": 2}, {"value": {"h": 0}}, {"value": wire(&sel)}, {"objectId": "wf-injected"}
+                    ],
+                    "returnByValue": true, "awaitPromise": true,
+                }),
+            )
+            .await;
+        let e = r.expect_err(what);
+        assert_eq!(e["code"], -32000, "{what}: {e}");
+        assert!(
+            e["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("cannot run this in-page function natively"),
+            "{what}: {e}"
+        );
+    }
+    let e = pw_call(&mut c, "(injected, { sel }) => injected.querySelectorAll({ parts: [{ name: 'xpath', body: '//a', source: '//a' }] }, document)", &[json!({"sel": css("a")})], true)
+        .await
+        .expect_err("xpath engine");
+    let _ = e;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn thrown_errors_come_back_as_exceptions() {
+    let (mut c, _fx) = page().await;
+    let e = pw_call(&mut c, "() => { throw new Error('boom'); }", &[], true)
+        .await
+        .expect_err("throws");
+    assert_eq!(e["exception"]["description"], "Error: boom");
+    let e = pw_call(
+        &mut c,
+        "() => document.querySelector('#nope').textContent",
+        &[],
+        true,
+    )
+    .await
+    .expect_err("null deref");
+    assert!(
+        e["exception"]["description"]
+            .as_str()
+            .unwrap_or("")
+            .starts_with("TypeError: Cannot read properties of null"),
+        "{e}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_javascript_subset_behaves() {
+    let (mut c, _fx) = page().await;
+    let src = r#"(injected, a) => {
+        const { x = 5, y: [first, ...rest], ...others } = a;
+        let log = [];
+        for (const k of Object.keys(others).sort()) log.push(`${k}=${others[k]}`);
+        const m = new Map([[1, 'one']]); m.set(2, 'two');
+        const s = new Set([1, 1, 2]);
+        const f = (n) => n <= 1 ? 1 : n * f(n - 1);
+        let t = 0;
+        try { null.x; } catch (e) { t = e instanceof TypeError ? 1 : -1; }
+        switch (first) { case 'p': t += 10; break; default: t += 100; }
+        return {
+            x, first, rest, log, size: m.size + s.size, fact: f(5), t,
+            re: 'a-b-c'.replace(/-/g, '+'), parts: 'a,b'.split(','),
+            json: JSON.stringify({ k: [1, 'z', null] }), n: parseInt('42px', 10), tern: (0 ?? 7) || 'd',
+        };
+    }"#;
+    let r = pw_call(
+        &mut c,
+        src,
+        &[json!({"y": ["p", "q", "r"], "b": 2, "a": 1})],
+        true,
+    )
+    .await
+    .expect("subset");
+    assert_eq!(
+        r,
+        json!({
+            "x": 5, "first": "p", "rest": ["q", "r"], "log": ["a=1", "b=2"], "size": 4, "fact": 120, "t": 11,
+            "re": "a+b+c", "parts": ["a", "b"], "json": "{\"k\":[1,\"z\",null]}", "n": 42, "tern": "d"
+        })
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn handles_hold_objects_between_calls() {
+    let (mut c, _fx) = page().await;
+    let r = c
+        .page(
+            "Runtime.callFunctionOn",
+            json!({
+                "functionDeclaration": "() => [document.querySelector('#btn'), { n: 2 }]",
+                "returnByValue": false, "awaitPromise": true,
+            }),
+        )
+        .await
+        .expect("handle");
+    let id = r["result"]["objectId"]
+        .as_str()
+        .expect("objectId")
+        .to_string();
+    assert_eq!(r["result"]["subtype"], "array");
+    let props = c
+        .page("Runtime.getProperties", json!({"objectId": id}))
+        .await
+        .expect("properties");
+    let list = props["result"].as_array().expect("list");
+    assert_eq!(list[0]["name"], "0");
+    assert_eq!(
+        list[0]["value"]["subtype"], "node",
+        "elements come back as DOM handles: {props}"
+    );
+    let node = list[0]["value"]["objectId"].as_str().expect("node handle");
+    let d = c
+        .page("DOM.describeNode", json!({"objectId": node}))
+        .await
+        .expect("describe");
+    assert_eq!(d["node"]["nodeName"], "BUTTON");
+    // a handle passed back in is the same element
+    let t = c
+        .page(
+            "Runtime.callFunctionOn",
+            json!({
+                "functionDeclaration": "(el) => el.textContent",
+                "arguments": [{"objectId": node}], "returnByValue": true,
+            }),
+        )
+        .await
+        .expect("text");
+    assert_eq!(t["result"]["value"], "Click");
+    let gone = c
+        .page("Runtime.getProperties", json!({"objectId": "wf-obj:999"}))
+        .await
+        .expect_err("unknown");
+    assert_eq!(gone["code"], -32000);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn interpreted_functions_change_the_real_document() {
+    let (mut c, _fx) = page().await;
+    pw_call(&mut c, "() => { document.querySelector('#btn').setAttribute('data-x', '1'); document.querySelector('#title').textContent = 'Changed'; }", &[], true)
+        .await
+        .expect("mutate");
+    let doc = c
+        .page("DOM.getDocument", json!({"depth": 0}))
+        .await
+        .expect("doc");
+    let root = doc["root"]["nodeId"].clone();
+    let n = c
+        .page(
+            "DOM.querySelector",
+            json!({"nodeId": root, "selector": "#btn"}),
+        )
+        .await
+        .expect("q")["nodeId"]
+        .clone();
+    let attrs = c
+        .page("DOM.getAttributes", json!({"nodeId": n}))
+        .await
+        .expect("attrs");
+    assert!(
+        attrs["attributes"]
+            .as_array()
+            .expect("attrs")
+            .iter()
+            .any(|a| a == "data-x"),
+        "{attrs}"
+    );
+    let html = c.page("Runtime.evaluate", json!({"expression": "document.getElementById('title').textContent", "returnByValue": true})).await.expect("read");
+    assert_eq!(
+        html["result"]["value"], "Changed",
+        "the page's own engine sees the change"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn page_content_keeps_the_doctype() {
+    let (mut c, _fx) = page().await;
+    let src = "() => { let r = ''; if (document.doctype) r = new XMLSerializer().serializeToString(document.doctype); if (document.documentElement) r += document.documentElement.outerHTML; return r; }";
+    let html = pw_call(&mut c, src, &[], true).await.expect("content");
+    let html = html.as_str().expect("string").to_string();
+    assert!(html.starts_with("<!DOCTYPE html><html"), "{html}");
+    assert_eq!(
+        html.matches("id=\"title\"").count(),
+        1,
+        "attributes are not duplicated: {html}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn puppeteer_waits_fail_loudly_when_the_condition_is_unmet() {
+    let (mut c, _fx) = page().await;
+    let boot = c
+        .page("Runtime.evaluate", json!({"expression": "(() => { const module = {}; /* x */ return module.exports.default; })() //# sourceURL=pptr:internal"}))
+        .await
+        .expect("bootstrap");
+    let util = boot["result"]["objectId"]
+        .as_str()
+        .expect("util handle")
+        .to_string();
+    let call = |fun: &str, args: Value| json!({"functionDeclaration": fun, "arguments": args, "returnByValue": false, "awaitPromise": true});
+    let poller = c
+        .page(
+            "Runtime.callFunctionOn",
+            call(
+                "({ MutationPoller }, fn) => new MutationPoller(() => document.querySelector('#missing'))",
+                json!([{"objectId": util}, {"value": "x"}]),
+            ),
+        )
+        .await
+        .expect("poller");
+    let pid = poller["result"]["objectId"]
+        .as_str()
+        .expect("poller handle")
+        .to_string();
+    c.page(
+        "Runtime.callFunctionOn",
+        call("(p) => p.start()", json!([{"objectId": pid.clone()}])),
+    )
+    .await
+    .expect("start");
+    let r = c
+        .page(
+            "Runtime.callFunctionOn",
+            call("(p) => p.result()", json!([{"objectId": pid}])),
+        )
+        .await
+        .expect("result");
+    assert!(
+        !r["exceptionDetails"].is_null(),
+        "an unmet wait is an exception, not a hang or a success: {r}"
+    );
+    assert!(r["exceptionDetails"]["exception"]["description"]
+        .as_str()
+        .unwrap_or("")
+        .contains("Waiting failed"));
 }
