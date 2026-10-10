@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "contracts": {
+    "path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3-native/contracts.json",
+    "bytes": 162741,
+    "sha256": "537046c7f70f1db840f211ac5f5a978dbb8856b6e3677d5f36d00fd84649bc31"
+  },
+  "results": {
+    "path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3-native/results.json",
+    "bytes": 149734,
+    "sha256": "196f522afe59f45605c5999a7693efff48bf3c92ce5cef6c7131505838fa373c"
+  },
+  "report": {
+    "path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3-native/report.json",
+    "bytes": 10086,
+    "sha256": "0102df45714fd31538a359b7502ec98c4cf63f595b230e0cd1a1444803acbd60"
+  },
+  "commands": [
+    [
+      "python3",
+      "-m",
+      "unittest",
+      "-v",
+      "tests/test_recovery_cases.py"
+    ],
+    [
+      "python3",
+      "tools/corpus_review/check_recovery_cases.py",
+      "--contracts",
+      "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3-native/contracts.json",
+      "--results",
+      "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3-native/results.json",
+      "--controls"
+    ]
+  ],
+  "zero_unresolved_expected_exit": 1,
+  "scope": "Historical cumulative native/rendered merge for frozen original remaining47; exact requested/final identity required for closure."
+}

@@ -1,0 +1,79 @@
+# cargo-audit configuration for ptyktos-coding-agent.
+#
+# Path matters: cargo-audit reads `.cargo/audit.toml`, not a root-level
+# `audit.toml`. A file at the repo root is silently ignored.
+#
+# The `supply-chain` job in .github/workflows/supply-chain.yml is a BLOCKING
+# gate. It runs on every PR touching Rust and nightly on the schedule.
+#
+# Anything ignored here must be listed explicitly, with a reason. Hidden
+# ignore lists let CVEs sit in green CI runs (RUSTSEC-2026-0258 in h2
+# sat green until the explicit ignore policy was introduced elsewhere).
+
+[advisories]
+ignore = [
+    # `paste` is unmaintained — an advisory of project status, not a
+    # vulnerability; there is no patched version to move to. Transitive
+    # through `parquet` -> `iceberg`; upstream moves to `pastey`, which is
+    # out of our layer (third-party crate). Re-evaluate when iceberg does.
+    "RUSTSEC-2024-0436",
+    # RUSTSEC-2026-0187 — lopdf 0.34.0 stack overflow on deeply nested PDF
+    # objects (`Document::load*` recurses without bound; ~21 KB crafted file
+    # aborts the process, and a stack-overflow abort is not catchable with
+    # `catch_unwind`).
+    #
+    # UPGRADE IS BLOCKED AT OUR LAYER, not merely deferred: the only path to
+    # lopdf is `superdocuments` (git rev 38ff1bed, Cargo.toml:30), whose
+    # `lopdf = "0.34"` is a caret requirement on a 0.x version, i.e.
+    # `>=0.34.0, <0.35.0`. The fixed release is 0.42.0, outside that range.
+    # `cargo update -p lopdf --precise 0.45.0` is refused by cargo with
+    # "failed to select a version for the requirement `lopdf = \"^0.34\"`",
+    # and the crate is a non-optional dependency of superdocuments, so no
+    # feature or target selection removes it from the graph. The fix requires
+    # a `superdocuments` bump that widens its own lopdf requirement.
+    #
+    # REACHABILITY EVIDENCE (read at the pinned rev, not recalled):
+    #   - webfold never names the lopdf-reachable entry point. The only
+    #     consumer of lopdf in superdocuments is `src/pdf/acroform.rs`, which
+    #     calls `lopdf::Document::load_mem` at line 60 inside
+    #     `repair_acroform(bytes: &[u8])`.
+    #   - `repair_acroform` is called from nothing but its own module and its
+    #     own `#[cfg(test)]` tests. `rg 'acroform' src/ tests/` in webfold
+    #     returns no hits; the crate's own `src/pdf/mod.rs:13` only re-exports
+    #     it as `pub mod acroform`, and `src/document.rs` (the module webfold
+    #     actually calls, `superdocuments::document::convert_bytes`) contains
+    #     no reference to lopdf or acroform at all.
+    # So no webfold-reachable call path parses a PDF through lopdf today, and
+    # in particular the untrusted-input path in `src/document.rs` /
+    # `src/cli/document.rs` (which downloads and converts arbitrary documents)
+    # does not run this parser.
+    #
+    # THIS IS A POLICY EXCEPTION, NOT A VERDICT OF SAFETY. The evidence is
+    # "not currently reachable", not "cannot be reached": `pub mod acroform`
+    # is public API, so any future caller — or a transitive path not present
+    # at this rev — reinstates the DoS. LEAD REVIEW REQUIRED before this
+    # ignore is relied on. It expires with the pin: any bump of the
+    # superdocuments rev, or any addition of a call into `pdf::acroform`,
+    # must re-run this check rather than inherit it.
+    "RUSTSEC-2026-0187",
+]
+
+# Database source: the official RustSec advisory database.
+# The `git-fetch-with-cli = true` setting in ~/.cargo/config.toml means cargo-audit
+# uses the git CLI to fetch this repo, which authenticates over HTTPS to
+# GitHub. Without it, libgit2 fails to authenticate to gitlab.tas.twn.network
+# (the private mirror we use for some substrate crates) and the audit step
+# fails with "authentication required" instead of producing a result.
+database.source = "https://github.com/rustsec/advisory-db.git"
+database.fetch_delay = "time::duration::hours=12"
+
+# The `informational_warnings` setting means `cargo audit` exits 0 even if
+# unmaintained warnings are present (those are not vulnerabilities, just
+# project-state advisories). Vulnerabilities still fail the build.
+informational_warnings = ["unmaintained", "notice"]
+
+# Dataflow surface: list the crates whose transitive deps include
+# known-vulnerable-but-accepted-risk advisories. caretakers records these
+# in the dependency graph and surfaces them in the supply-chain evidence
+# stream.
+dataflow = ["light"]

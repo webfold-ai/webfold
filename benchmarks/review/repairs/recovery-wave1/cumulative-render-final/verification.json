@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "contracts": {
+    "path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-final/contracts.json",
+    "bytes": 163009,
+    "sha256": "a5e24af7944a9d1942ba6be6dcc92c032b08247a8080cb6e6729eac26657844a"
+  },
+  "results": {
+    "path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-final/results.json",
+    "bytes": 151615,
+    "sha256": "f9af5fab2cfb55c99c313c7f6e6f90c409a902f6ffeac8e4c9b3ef861c2277f8"
+  },
+  "report": {
+    "path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-final/report.json",
+    "bytes": 11610,
+    "sha256": "d39512aec1cf2a8c4e79c5890fe46e5e6a00aad942b6a7b3d578e7d29e7905b0"
+  },
+  "historical_v3_native": {
+    "contracts_path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-v3-native/contracts.json",
+    "contracts_sha256": "537046c7f70f1db840f211ac5f5a978dbb8856b6e3677d5f36d00fd84649bc31",
+    "results_sha256": "196f522afe59f45605c5999a7693efff48bf3c92ce5cef6c7131505838fa373c",
+    "report_sha256": "0102df45714fd31538a359b7502ec98c4cf63f595b230e0cd1a1444803acbd60"
+  },
+  "render_v4_diagnostic_summary": {
+    "path": "benchmarks/review/repairs/recovery-wave1/render-special-v4/summary.json",
+    "bytes": 1054,
+    "sha256": "d45f88b153f0c8126d8b5003870f7929ba186ce7463d5c66a15ec0713f4320c0"
+  },
+  "commands": [
+    {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "-v",
+        "tests/test_recovery_cases.py"
+      ],
+      "exit_code": 0,
+      "tests": 19
+    },
+    {
+      "argv": [
+        "python3",
+        "tools/corpus_review/check_recovery_cases.py",
+        "--contracts",
+        "benchmarks/review/repairs/recovery-wave1/cumulative-render-final/contracts.json",
+        "--results",
+        "benchmarks/review/repairs/recovery-wave1/cumulative-render-final/results.json",
+        "--controls"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "tools/corpus_review/check_recovery_cases.py",
+        "--contracts",
+        "benchmarks/review/repairs/recovery-wave1/cumulative-render-final/contracts.json",
+        "--results",
+        "benchmarks/review/repairs/recovery-wave1/cumulative-render-final/results.json",
+        "--require-zero-unresolved"
+      ],
+      "expected_exit_code": 1
+    }
+  ],
+  "scope": "Frozen original 58 / remaining 47. Final-route evidence remains required; partial native 977 content does not close."
+}
