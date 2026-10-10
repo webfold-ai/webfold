@@ -1,0 +1,250 @@
+//! Runtime values of the interpreted JavaScript subset.
+
+use super::ast::FuncDef;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+#[derive(Clone)]
+pub(super) enum V {
+    Undef,
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(Rc<str>),
+    Obj(Rc<Obj>),
+}
+
+pub(super) struct Obj {
+    pub kind: RefCell<Kind>,
+    pub props: RefCell<Vec<(Rc<str>, V)>>,
+}
+
+/// A host object: something backed by the page rather than by script.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Host {
+    Document,
+    Window,
+    Element(usize),
+    TextNode(usize),
+    /// The stand-in for Playwright's `InjectedScript`.
+    Injected,
+    /// `injected.utils`.
+    InjectedUtils,
+    /// Puppeteer's injected utility object.
+    PuppeteerUtil,
+    Style(usize),
+    ClassList(usize),
+    Console,
+    Location,
+    /// A global namespace or constructor (`Math`, `Object`, `Set`, ...).
+    Global(&'static str),
+    Event,
+    /// `setupHitTargetInterceptor` result: `stop()` reports the verdict.
+    HitInterceptor,
+    Selection,
+}
+
+pub(super) struct Closure {
+    pub def: Rc<FuncDef>,
+    pub scope: super::eval::ScopeRef,
+    pub this: V,
+}
+
+pub(super) enum Kind {
+    Plain,
+    Array(Vec<V>),
+    Func(Closure),
+    /// A builtin method taken as a value: `this.name(...)`.
+    Bound(V, Rc<str>),
+    Set(Vec<V>),
+    Map(Vec<(V, V)>),
+    Error,
+    Regex(Rc<regex::Regex>, Rc<str>),
+    Promise(V),
+    Host(Host),
+}
+
+impl Obj {
+    pub(super) fn new(kind: Kind) -> Rc<Obj> {
+        Rc::new(Obj {
+            kind: RefCell::new(kind),
+            props: RefCell::new(Vec::new()),
+        })
+    }
+}
+
+impl V {
+    pub(super) fn str(s: &str) -> V {
+        V::Str(Rc::from(s))
+    }
+
+    pub(super) fn object(props: Vec<(&str, V)>) -> V {
+        let o = Obj::new(Kind::Plain);
+        *o.props.borrow_mut() = props.into_iter().map(|(k, v)| (Rc::from(k), v)).collect();
+        V::Obj(o)
+    }
+
+    pub(super) fn array(items: Vec<V>) -> V {
+        V::Obj(Obj::new(Kind::Array(items)))
+    }
+
+    pub(super) fn host(h: Host) -> V {
+        V::Obj(Obj::new(Kind::Host(h)))
+    }
+
+    pub(super) fn is_nullish(&self) -> bool {
+        matches!(self, V::Undef | V::Null)
+    }
+
+    pub(super) fn truthy(&self) -> bool {
+        match self {
+            V::Undef | V::Null => false,
+            V::Bool(b) => *b,
+            V::Num(n) => *n != 0.0 && !n.is_nan(),
+            V::Str(s) => !s.is_empty(),
+            V::Obj(_) => true,
+        }
+    }
+
+    pub(super) fn host_kind(&self) -> Option<Host> {
+        match self {
+            V::Obj(o) => match &*o.kind.borrow() {
+                Kind::Host(h) => Some(h.clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    pub(super) fn element(&self) -> Option<usize> {
+        match self.host_kind() {
+            Some(Host::Element(i)) => Some(i),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_function(&self) -> bool {
+        match self {
+            V::Obj(o) => matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::Bound(..)),
+            _ => false,
+        }
+    }
+
+    pub(super) fn is_array(&self) -> bool {
+        match self {
+            V::Obj(o) => matches!(&*o.kind.borrow(), Kind::Array(_)),
+            _ => false,
+        }
+    }
+
+    pub(super) fn array_items(&self) -> Option<Vec<V>> {
+        match self {
+            V::Obj(o) => match &*o.kind.borrow() {
+                Kind::Array(a) => Some(a.clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// An own data property of a plain object (no inherited or host properties).
+    pub(super) fn own(&self, name: &str) -> Option<V> {
+        match self {
+            V::Obj(o) => o
+                .props
+                .borrow()
+                .iter()
+                .find(|(k, _)| &**k == name)
+                .map(|(_, v)| v.clone()),
+            _ => None,
+        }
+    }
+
+    pub(super) fn set_own(&self, name: &str, v: V) {
+        if let V::Obj(o) = self {
+            let mut props = o.props.borrow_mut();
+            if let Some(slot) = props.iter_mut().find(|(k, _)| &**k == name) {
+                slot.1 = v;
+            } else {
+                props.push((Rc::from(name), v));
+            }
+        }
+    }
+
+    pub(super) fn type_of(&self) -> &'static str {
+        match self {
+            V::Undef => "undefined",
+            V::Null => "object",
+            V::Bool(_) => "boolean",
+            V::Num(_) => "number",
+            V::Str(_) => "string",
+            V::Obj(_) if self.is_function() => "function",
+            V::Obj(_) => "object",
+        }
+    }
+}
+
+pub(super) fn num_to_string(n: f64) -> String {
+    if n.is_nan() {
+        return "NaN".into();
+    }
+    if n.is_infinite() {
+        return if n > 0.0 { "Infinity" } else { "-Infinity" }.into();
+    }
+    if n == 0.0 {
+        return "0".into();
+    }
+    if n.fract() == 0.0 && n.abs() < 1e21 {
+        return format!("{}", n as i128);
+    }
+    let s = format!("{n}");
+    s
+}
+
+pub(super) fn strict_eq(a: &V, b: &V) -> bool {
+    match (a, b) {
+        (V::Undef, V::Undef) | (V::Null, V::Null) => true,
+        (V::Bool(x), V::Bool(y)) => x == y,
+        (V::Num(x), V::Num(y)) => x == y,
+        (V::Str(x), V::Str(y)) => x == y,
+        (V::Obj(x), V::Obj(y)) => {
+            if Rc::ptr_eq(x, y) {
+                return true;
+            }
+            match (&*x.kind.borrow(), &*y.kind.borrow()) {
+                (Kind::Host(h1), Kind::Host(h2)) => h1 == h2,
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+/// SameValueZero, used by `includes`, `Set` and `Map`.
+pub(super) fn same_value_zero(a: &V, b: &V) -> bool {
+    match (a, b) {
+        (V::Num(x), V::Num(y)) if x.is_nan() && y.is_nan() => true,
+        _ => strict_eq(a, b),
+    }
+}
+
+pub(super) fn to_number_str(s: &str) -> f64 {
+    let t = s.trim();
+    if t.is_empty() {
+        return 0.0;
+    }
+    if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        return u64::from_str_radix(h, 16).map_or(f64::NAN, |n| n as f64);
+    }
+    match t {
+        "Infinity" | "+Infinity" => f64::INFINITY,
+        "-Infinity" => f64::NEG_INFINITY,
+        _ => {
+            if t.chars().any(|c| c.is_alphabetic() && c != 'e' && c != 'E') {
+                f64::NAN
+            } else {
+                t.parse::<f64>().unwrap_or(f64::NAN)
+            }
+        }
+    }
+}

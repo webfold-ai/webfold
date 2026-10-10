@@ -1,0 +1,344 @@
+//! Native handling of the in-page helper functions that unmodified Playwright and Puppeteer
+//! clients send through `Runtime.callFunctionOn`.
+//!
+//! webfold's page engine is not V8, so it cannot run the injected-script bundles those clients
+//! install. Instead of pretending, this module interprets the *function the client sends*
+//! (a small JavaScript subset: arrow functions, destructuring, template strings, array and
+//! string methods, ...) against the engine's real document, and provides native
+//! implementations of the objects those functions call (`injected.querySelectorAll`,
+//! `injected.elementState`, `injected.fill`, ...). Anything outside that surface is an explicit
+//! `-32000` error from the caller, never a silent success.
+
+mod ast;
+mod builtins;
+mod eval;
+mod host;
+mod injected;
+mod lex;
+mod parse;
+mod puppeteer;
+mod value;
+
+use crate::engine::Engine;
+use eval::{Ctl, Env, Interp, Scope};
+use serde_json::{json, Value};
+use value::{Host, Kind, Obj, V};
+
+pub(super) use eval::Env as RunEnv;
+
+/// A script value detached from the interpreter, so it can cross `await` points and live in
+/// the session's handle registry.
+#[derive(Clone, Debug)]
+pub(super) enum Js {
+    Undef,
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(String),
+    Array(Vec<Js>),
+    Object(Vec<(String, Js)>),
+    Element(usize),
+    Document,
+    Window,
+    Injected,
+    Utility,
+    PuppeteerUtil,
+    Set(Vec<Js>),
+    Map(Vec<(Js, Js)>),
+    Error { name: String, message: String },
+    Func,
+    Opaque,
+}
+
+pub(super) enum Failure {
+    /// The function threw: `(name, message)`.
+    Thrown(String, String),
+    /// Syntax or a host feature outside the supported surface.
+    Unsupported(String),
+}
+
+#[derive(Default)]
+pub(super) struct Effects {
+    pub scroll: Option<(i64, i64)>,
+    pub selected_all: Option<Option<usize>>,
+}
+
+fn to_js(v: &V, depth: usize) -> Js {
+    if depth > 40 {
+        return Js::Undef;
+    }
+    match v {
+        V::Undef => Js::Undef,
+        V::Null => Js::Null,
+        V::Bool(b) => Js::Bool(*b),
+        V::Num(n) => Js::Num(*n),
+        V::Str(s) => Js::Str(s.to_string()),
+        V::Obj(o) => {
+            enum K {
+                Arr(Vec<V>),
+                Set(Vec<V>),
+                Map(Vec<(V, V)>),
+                Host(Host),
+                Promise(V),
+                Func,
+                Error,
+                Plain,
+                Other,
+            }
+            let k = match &*o.kind.borrow() {
+                Kind::Array(a) => K::Arr(a.clone()),
+                Kind::Set(a) => K::Set(a.clone()),
+                Kind::Map(a) => K::Map(a.clone()),
+                Kind::Host(h) => K::Host(h.clone()),
+                Kind::Promise(p) => K::Promise(p.clone()),
+                Kind::Func(_) | Kind::Bound(..) => K::Func,
+                Kind::Error => K::Error,
+                Kind::Plain => K::Plain,
+                Kind::Regex(..) => K::Other,
+            };
+            match k {
+                K::Arr(a) => Js::Array(a.iter().map(|x| to_js(x, depth + 1)).collect()),
+                K::Set(a) => Js::Set(a.iter().map(|x| to_js(x, depth + 1)).collect()),
+                K::Map(a) => Js::Map(a.iter().map(|(k, x)| (to_js(k, depth + 1), to_js(x, depth + 1))).collect()),
+                K::Promise(p) => to_js(&p, depth + 1),
+                K::Func => Js::Func,
+                K::Error => {
+                    let get = |k: &str| match v.own(k) {
+                        Some(V::Str(s)) => s.to_string(),
+                        _ => String::new(),
+                    };
+                    Js::Error {
+                        name: get("name"),
+                        message: get("message"),
+                    }
+                }
+                K::Plain => Js::Object(
+                    o.props
+                        .borrow()
+                        .iter()
+                        .map(|(k, x)| (k.to_string(), to_js(x, depth + 1)))
+                        .collect(),
+                ),
+                K::Host(h) => match h {
+                    Host::Element(i) => Js::Element(i),
+                    Host::Document => Js::Document,
+                    Host::Window => Js::Window,
+                    Host::Injected => Js::Injected,
+                    Host::PuppeteerUtil => Js::PuppeteerUtil,
+                    _ => Js::Opaque,
+                },
+                K::Other => Js::Opaque,
+            }
+        }
+    }
+}
+
+fn from_js(j: &Js) -> V {
+    match j {
+        Js::Undef | Js::Opaque | Js::Func | Js::Utility => V::Undef,
+        Js::Null => V::Null,
+        Js::Bool(b) => V::Bool(*b),
+        Js::Num(n) => V::Num(*n),
+        Js::Str(s) => V::str(s),
+        Js::Array(a) => V::array(a.iter().map(from_js).collect()),
+        Js::Object(o) => V::object(o.iter().map(|(k, x)| (k.as_str(), from_js(x))).collect()),
+        Js::Element(i) => V::host(Host::Element(*i)),
+        Js::Document => V::host(Host::Document),
+        Js::Window => V::host(Host::Window),
+        Js::Injected => V::host(Host::Injected),
+        Js::PuppeteerUtil => V::host(Host::PuppeteerUtil),
+        Js::Set(a) => V::Obj(Obj::new(Kind::Set(a.iter().map(from_js).collect()))),
+        Js::Map(a) => V::Obj(Obj::new(Kind::Map(a.iter().map(|(k, x)| (from_js(k), from_js(x))).collect()))),
+        Js::Error { name, message } => {
+            let e = V::Obj(Obj::new(Kind::Error));
+            e.set_own("name", V::str(name));
+            e.set_own("message", V::str(message));
+            e
+        }
+    }
+}
+
+/// Run `source` (a function expression) with `this` and `args` against page `env.page`.
+pub(super) fn run(engine: &mut Engine, env: Env, source: &str, this: &Js, args: &[Js]) -> (Result<Js, Failure>, Effects) {
+    let mut it = Interp::new(engine, env);
+    let outcome = (|| -> eval::R {
+        let expr = parse::parse_expression(source).map_err(|e| Ctl::Unsupported(format!("cannot parse function: {e}")))?;
+        let scope = Scope::new(Some(it.global.clone()));
+        let f = it.eval(&expr, &scope)?;
+        if !f.is_function() {
+            return Err(Ctl::Unsupported("the expression is not a function".into()));
+        }
+        let argv: Vec<V> = args.iter().map(from_js).collect();
+        let r = it.call(&f, from_js(this), argv)?;
+        Ok(it.settle(r))
+    })();
+    let effects = Effects {
+        scroll: it.scroll_request,
+        selected_all: it.selection_request,
+    };
+    let result = match outcome {
+        Ok(v) => Ok(to_js(&v, 0)),
+        Err(Ctl::Throw(e)) => {
+            let get = |k: &str| match e.own(k) {
+                Some(V::Str(s)) => s.to_string(),
+                _ => String::new(),
+            };
+            let (name, message) = if matches!(&e, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Error)) {
+                (get("name"), get("message"))
+            } else {
+                ("Error".to_string(), format!("uncaught {}", it_to_string(&mut it, &e)))
+            };
+            Err(Failure::Thrown(name, message))
+        }
+        Err(Ctl::Unsupported(m)) => Err(Failure::Unsupported(m)),
+        Err(Ctl::Return(_) | Ctl::Break | Ctl::Continue) => Err(Failure::Unsupported("stray control flow".into())),
+    };
+    (result, effects)
+}
+
+fn it_to_string(it: &mut Interp<'_>, v: &V) -> String {
+    it.to_str(v).unwrap_or_default()
+}
+
+// ───────────────────────────── Playwright wire format ─────────────────────────────
+
+/// `parseEvaluationResultValue`: Playwright's tagged JSON → a value.
+pub(super) fn parse_wire(v: &Value, handles: &[Js]) -> Js {
+    let Value::Object(o) = v else {
+        return match v {
+            Value::Null => Js::Undef,
+            Value::Bool(b) => Js::Bool(*b),
+            Value::Number(n) => Js::Num(n.as_f64().unwrap_or(f64::NAN)),
+            Value::String(s) => Js::Str(s.clone()),
+            _ => Js::Undef,
+        };
+    };
+    if let Some(t) = o.get("v").and_then(Value::as_str) {
+        return match t {
+            "null" => Js::Null,
+            "NaN" => Js::Num(f64::NAN),
+            "Infinity" => Js::Num(f64::INFINITY),
+            "-Infinity" => Js::Num(f64::NEG_INFINITY),
+            "-0" => Js::Num(-0.0),
+            _ => Js::Undef,
+        };
+    }
+    if let Some(a) = o.get("a").and_then(Value::as_array) {
+        return Js::Array(a.iter().map(|x| parse_wire(x, handles)).collect());
+    }
+    if let Some(items) = o.get("o").and_then(Value::as_array) {
+        return Js::Object(
+            items
+                .iter()
+                .filter_map(|kv| Some((kv.get("k")?.as_str()?.to_string(), parse_wire(kv.get("v")?, handles))))
+                .collect(),
+        );
+    }
+    if let Some(h) = o.get("h").and_then(Value::as_u64) {
+        return handles.get(h as usize).cloned().unwrap_or(Js::Undef);
+    }
+    if let Some(d) = o.get("d").and_then(Value::as_str) {
+        return Js::Str(d.to_string());
+    }
+    if let Some(e) = o.get("e") {
+        return Js::Error {
+            name: e["n"].as_str().unwrap_or("Error").to_string(),
+            message: e["m"].as_str().unwrap_or("").to_string(),
+        };
+    }
+    Js::Undef
+}
+
+/// `serializeAsCallArgument`: a value → Playwright's tagged JSON. `None` is `undefined` at the
+/// top level (the caller answers with a CDP `undefined`).
+pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
+    Some(match j {
+        Js::Undef | Js::Func | Js::Opaque | Js::Utility => {
+            if top {
+                return None;
+            }
+            json!({"v": "undefined"})
+        }
+        Js::Null => json!({"v": "null"}),
+        Js::Bool(b) => json!(b),
+        Js::Num(n) => {
+            if n.is_nan() {
+                json!({"v": "NaN"})
+            } else if n.is_infinite() {
+                json!({"v": if *n > 0.0 { "Infinity" } else { "-Infinity" }})
+            } else if *n == 0.0 && n.is_sign_negative() {
+                json!({"v": "-0"})
+            } else if n.fract() == 0.0 && n.abs() < 9e15 {
+                json!(*n as i64)
+            } else {
+                json!(n)
+            }
+        }
+        Js::Str(s) => json!(s),
+        Js::Element(_) => json!("ref: <Node>"),
+        Js::Document => json!("ref: <Document>"),
+        Js::Window => json!("ref: <Window>"),
+        Js::Injected | Js::PuppeteerUtil => json!({"o": [], "id": 0}),
+        Js::Array(a) => {
+            *next_id += 1;
+            let id = *next_id;
+            let items: Vec<Value> = a.iter().map(|x| to_wire(x, next_id, false).unwrap_or(json!({"v": "undefined"}))).collect();
+            json!({"a": items, "id": id})
+        }
+        Js::Object(o) => {
+            *next_id += 1;
+            let id = *next_id;
+            let items: Vec<Value> = o
+                .iter()
+                .filter(|(_, x)| !matches!(x, Js::Func))
+                .map(|(k, x)| json!({"k": k, "v": to_wire(x, next_id, false).unwrap_or(json!({"v": "undefined"}))}))
+                .collect();
+            json!({"o": items, "id": id})
+        }
+        Js::Set(_) | Js::Map(_) => {
+            *next_id += 1;
+            json!({"o": [], "id": *next_id})
+        }
+        Js::Error { name, message } => json!({"e": {"n": name, "m": message, "s": format!("{name}: {message}")}}),
+    })
+}
+
+/// A by-value JSON rendering (Puppeteer's `returnByValue`).
+pub(super) fn to_plain(j: &Js) -> Value {
+    match j {
+        Js::Undef | Js::Func | Js::Opaque | Js::Utility | Js::Injected | Js::PuppeteerUtil | Js::Element(_) | Js::Document | Js::Window => Value::Null,
+        Js::Null => Value::Null,
+        Js::Bool(b) => json!(b),
+        Js::Num(n) => {
+            if n.is_finite() && n.fract() == 0.0 && n.abs() < 9e15 {
+                json!(*n as i64)
+            } else if n.is_finite() {
+                json!(n)
+            } else {
+                Value::Null
+            }
+        }
+        Js::Str(s) => json!(s),
+        Js::Array(a) | Js::Set(a) => Value::Array(a.iter().map(to_plain).collect()),
+        Js::Map(_) => json!({}),
+        Js::Object(o) => Value::Object(o.iter().filter(|(_, x)| !matches!(x, Js::Func | Js::Undef)).map(|(k, x)| (k.clone(), to_plain(x))).collect()),
+        Js::Error { .. } => json!({}),
+    }
+}
+
+/// Remote-object skeleton for a value that is returned by handle.
+pub(super) fn describe(j: &Js, tag: &str) -> Value {
+    match j {
+        Js::Undef => json!({"type": "undefined"}),
+        Js::Null => json!({"type": "object", "subtype": "null", "value": Value::Null}),
+        Js::Bool(b) => json!({"type": "boolean", "value": b}),
+        Js::Num(n) => json!({"type": "number", "value": to_plain(&Js::Num(*n)), "description": n.to_string()}),
+        Js::Str(s) => json!({"type": "string", "value": s}),
+        Js::Func => json!({"type": "function", "className": "Function", "description": "function", "objectId": tag}),
+        Js::Array(a) => json!({"type": "object", "subtype": "array", "className": "Array", "description": format!("Array({})", a.len()), "objectId": tag}),
+        Js::Element(_) => json!({"type": "object", "subtype": "node", "className": "HTMLElement", "description": "element", "objectId": tag}),
+        Js::Document => json!({"type": "object", "subtype": "node", "className": "HTMLDocument", "description": "#document", "objectId": tag}),
+        Js::Error { name, message } => json!({"type": "object", "subtype": "error", "className": name, "description": format!("{name}: {message}"), "objectId": tag}),
+        _ => json!({"type": "object", "className": "Object", "description": "Object", "objectId": tag}),
+    }
+}

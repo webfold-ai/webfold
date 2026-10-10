@@ -4,7 +4,7 @@ use super::*;
 use crate::dom::{ChildRef, Document};
 
 mod geometry;
-mod selector;
+pub(in crate::cdp) mod selector;
 
 pub(super) use geometry::*;
 
