@@ -52,6 +52,20 @@ pub enum ActionKind {
     Key,
     Scroll,
     Expand,
+    /// Set the value of the focused element (form input, etc.) to the
+    /// supplied text. This is the semantic-`setvalue` action; for
+    /// `EditableText` it is implemented via `set_text_contents`, the
+    /// same primitive as [`ActionKind::Fill`]. Wire spelling:
+    /// `"setvalue"` (matches the `setValue` token in the SWOT doc).
+    SetValue,
+    /// Perform the element's *default* action — the one a sighted
+    /// user would trigger by pressing Enter, or the first action the
+    /// platform's accessibility tree names for the element. The
+    /// priority order is "click" → "activate" → "press" → "jump" →
+    /// "switch" → "toggle" → first-listed; if none match, the
+    /// element's action 0 is the fallback. Wire spelling:
+    /// `"perform"`.
+    Perform,
 }
 
 impl ActionKind {
@@ -63,6 +77,8 @@ impl ActionKind {
             ActionKind::Key => "key",
             ActionKind::Scroll => "scroll",
             ActionKind::Expand => "expand",
+            ActionKind::SetValue => "setvalue",
+            ActionKind::Perform => "perform",
         }
     }
 
@@ -76,6 +92,8 @@ impl ActionKind {
             "key" => Ok(ActionKind::Key),
             "scroll" => Ok(ActionKind::Scroll),
             "expand" => Ok(ActionKind::Expand),
+            "setvalue" | "set_value" | "set-value" => Ok(ActionKind::SetValue),
+            "perform" | "perform_action" | "performaction" => Ok(ActionKind::Perform),
             other => Err(ActError::unsupported_action(
                 other,
                 "kind is not one of click|fill|select|key|scroll|expand",
@@ -237,6 +255,9 @@ impl ActRequest {
             // click / key / expand carry no required data; an offer's params, if any, were
             // already fixed by the backend.
             ActionKind::Click | ActionKind::Key | ActionKind::Expand => Ok(()),
+            // setvalue and perform carry no extra data; the offer's existing
+            // params (text, default action) are read by the actuator.
+            ActionKind::SetValue | ActionKind::Perform => Ok(()),
         }
     }
 }
@@ -314,6 +335,8 @@ mod tests {
             ("key", ActionKind::Key),
             ("scroll", ActionKind::Scroll),
             ("expand", ActionKind::Expand),
+            ("setvalue", ActionKind::SetValue),
+            ("perform", ActionKind::Perform),
         ] {
             assert_eq!(ActionKind::parse(wire).unwrap(), kind);
             let json = serde_json::to_value(kind).unwrap();
