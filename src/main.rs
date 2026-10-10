@@ -9,6 +9,18 @@ use std::sync::Arc;
 use std::time::Instant;
 use webfold::{chunk_markdown, links, render, to_blocks, Template};
 
+/// Build the SERP URL for a given engine. `q` is already percent-encoded by
+/// `query_component`. The engines here are the ones wired into
+/// `webfold::serp::normalize` and the default fallback chain in `search`.
+fn search_url(engine: &str, q: &str) -> String {
+    match engine {
+        "bing" => format!("https://www.bing.com/search?q={q}"),
+        "ecosia" => format!("https://www.ecosia.org/search?q={q}"),
+        // default + duckduckgo
+        _ => format!("https://html.duckduckgo.com/html/?q={q}"),
+    }
+}
+
 #[path = "acquisition/cli.rs"]
 mod acquisition_cli;
 #[path = "cli/document.rs"]
@@ -46,7 +58,7 @@ Core extraction:
   pdf    <file.pdf> [--chunk n]
 
 Search & indexing:
-  search <query> [--count n]
+  search <query> [--count n] [--backend ddg|bing|ecosia|auto]
   serp   <engine> <html-file> [base-url]
   index crawl  <seed-url> [--max n] [--depth n] [--out file]
   index search <seed-url> <query> [--max n] [--depth n] [--top n]
@@ -146,7 +158,7 @@ fn main() {
         },
         "search" => {
             let query = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold search <query> [--count n] [--corpus <dir>]");
+                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--corpus <dir>]");
                 std::process::exit(2)
             });
             if let Some(dir) = arg_val(&args, "--corpus") {
@@ -207,22 +219,66 @@ fn main() {
                 println!("]}}");
                 return;
             }
-            let url = format!(
-                "https://html.duckduckgo.com/html/?q={}",
-                query_component(query)
-            );
-            let (html, _) = read_source(&url).unwrap_or_else(|e| {
-                eprintln!("search fetch error: {e}");
-                std::process::exit(1)
-            });
-            let mut result =
-                webfold::serp::normalize("duckduckgo", &html, &url).unwrap_or_else(|e| {
-                    eprintln!("search normalize error: {e}");
-                    std::process::exit(1)
-                });
-            result
-                .results
-                .truncate(arg_usize(&args, "--count").unwrap_or(10).min(50));
+            // Live SERP search. The default chain is DDG → Bing → Ecosia, with
+            // a captcha/blocked result on one engine falling through to the next.
+            // Captcha is the dogfooded failure (Gap #3 in
+            // `bench/dogfood/2026-10-07-voip-regulatory/dogfood-webfold.md`):
+            // DDG blocks webfold's IP/user-agent after the first query per minute,
+            // which was the documented reason the 2026-10-07 voip-regulatory
+            // session could not iterate with `webfold search`. The chain is the
+            // fix; --backend pins one engine and skips the rest.
+            let backend = arg_val(&args, "--backend").unwrap_or_else(|| "auto".into());
+            let quiet = arg_present(&args, "--quiet");
+            let backends: Vec<&str> = match backend.as_str() {
+                "auto" => vec!["duckduckgo", "bing", "ecosia"],
+                "ddg" | "duckduckgo" => vec!["duckduckgo"],
+                "bing" => vec!["bing"],
+                "ecosia" => vec!["ecosia"],
+                other => {
+                    eprintln!(
+                        "unknown --backend {other:?}; expected one of auto, ddg, bing, ecosia"
+                    );
+                    std::process::exit(2);
+                }
+            };
+            let count = arg_usize(&args, "--count").unwrap_or(10).min(50);
+            let q = query_component(query);
+            let mut result: Option<webfold::serp::SerpResponse> = None;
+            let mut last_response: Option<webfold::serp::SerpResponse> = None;
+            for engine in &backends {
+                let url = search_url(engine, &q);
+                let (html, _) = match read_source(&url) {
+                    Ok(pair) => pair,
+                    Err(e) => {
+                        if !quiet {
+                            eprintln!("search fetch error from {engine}: {e}");
+                        }
+                        continue;
+                    }
+                };
+                let normalized =
+                    webfold::serp::normalize(engine, &html, &url).unwrap_or_else(|e| {
+                        eprintln!("search normalize error from {engine}: {e}");
+                        std::process::exit(1)
+                    });
+                if normalized.classification == "results" {
+                    result = Some(normalized);
+                    break;
+                }
+                // captcha | blocked | empty — try the next engine. The last
+                // response is reported if no engine returned results.
+                last_response = Some(normalized);
+            }
+            let mut result = match result {
+                Some(r) => r,
+                None => last_response.unwrap_or_else(|| webfold::serp::SerpResponse {
+                    engine: backend.clone(),
+                    classification: "empty".into(),
+                    error: Some("no search engine returned a response".into()),
+                    results: Vec::new(),
+                }),
+            };
+            result.results.truncate(count);
             println!(
                 "{}",
                 serde_json::to_string(&result).expect("serialize search results")
