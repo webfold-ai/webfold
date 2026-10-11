@@ -781,7 +781,14 @@ pub mod streaming {
                         max_redirects: 5,
                         timeout_ms: 20_000,
                         rate_limit_ms: 0,
-                        user_agent: Some(user_agent),
+                        // user_agent is intentionally left as None so the
+                        // pinned direct transport's own "webfold/<CARGO_PKG_VERSION>"
+                        // UA is sent — that IS identifying (it's webfold's
+                        // version-stamped UA). The custom UA in CrossHostConfig is
+                        // also passed through to FollowRedirects-bearing transports
+                        // that honour User-Agent; the pinned transport refuses
+                        // every custom UA by design (src/fetch.rs:728).
+                        user_agent: None,
                         ..Default::default()
                     };
 
