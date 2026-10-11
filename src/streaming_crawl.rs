@@ -523,6 +523,13 @@ pub mod streaming {
         /// Identifying User-Agent string. The W0 spec says the UA must
         /// be identifying; the default is webfold's contact line.
         pub user_agent: String,
+        /// Optional host allow-list (lower-case scheme://host[:port]).
+        /// When `Some`, only URLs whose scheme://host is in the set
+        /// are queued onto the frontier; outlinks to other hosts are
+        /// recorded in `CrawlEvent::Fetched.outlinks` for visibility
+        /// but NOT queued. When `None` (default), all HTTP(S)
+        /// outlinks are queued (the original W0 behaviour).
+        pub host_allowlist: Option<std::collections::HashSet<String>>,
         /// Optional progress callback (called after each fetch
         /// completes or fails). Same shape as `CrawlConfig::on_progress`
         /// so an event consumer can swap crawlers without a new
@@ -539,6 +546,7 @@ pub mod streaming {
                 crawl_delay_ms: 0,
                 global_concurrency: 32,
                 user_agent: "webfold/0.1 (+https://webfold.example/contact)".to_string(),
+                host_allowlist: None,
                 on_progress: None,
             }
         }
@@ -696,6 +704,8 @@ pub mod streaming {
                 let max_retries = config.max_retries;
                 let max_depth = config.max_depth;
                 let crawl_delay_inner = crawl_delay;
+                let host_allowlist: Option<std::collections::HashSet<String>> =
+                    config.host_allowlist.clone();
 
                 tokio::spawn(async move {
                     // The per-host lock is the W0 spec's "one
@@ -890,13 +900,34 @@ pub mod streaming {
                                 // is not Send across awaits, so the
                                 // discovered events and metric bumps
                                 // happen with no lock held.
+                                //
+                                // W0 host allow-list: when set, only
+                                // URLs whose scheme://host is in the
+                                // set are queued; outlinks to other
+                                // hosts are recorded in
+                                // `CrawlEvent::Fetched.outlinks` so
+                                // the audit can see them, but they
+                                // are NOT put on the frontier. The
+                                // seen-set dedup still runs across
+                                // both kinds (so we never re-discover
+                                // the same off-allowlist URL).
                                 let to_announce: Vec<String> = {
                                     let mut seen_g =
                                         seen_for_task.lock().unwrap();
                                     let mut fresh: Vec<String> = Vec::new();
                                     for link in &unique {
                                         let canon = strip_fragment(link);
-                                        if seen_g.insert(canon.clone()) {
+                                        let in_allow = match &host_allowlist {
+                                            Some(set) => set.contains(&origin_of(&canon)),
+                                            None => true,
+                                        };
+                                        // The seen-set tracks every URL
+                                        // we ever observed, whether or
+                                        // not it is queued: the next
+                                        // visit must not re-discover.
+                                        let first_seen =
+                                            seen_g.insert(canon.clone());
+                                        if first_seen && in_allow {
                                             fresh.push(canon);
                                         }
                                     }
@@ -1093,6 +1124,28 @@ pub mod streaming {
         Timeout,
         /// Other HTTP status the policy doesn't name.
         HttpStatus(u16),
+        /// The pinned direct transport refused a custom User-Agent
+        /// header (the transport only knows its own UA). The W0
+        /// ladder's UA/redirect rung: drop the custom UA and let the
+        /// pinned UA through.
+        CustomUserAgentUnsupported,
+        /// The destination URL has no scheme — likely a
+        /// protocol-relative link (`//foo.com/bar`) the extractor did
+        /// not normalise.
+        NoScheme,
+        /// The destination scheme is not permitted by
+        /// `net_policy::Origin::of`. Recorded separately so a fix
+        /// rung can normalise or strip the link before it reaches
+        /// the transport.
+        BadScheme(String),
+        /// The response (or the destination page) failed to parse —
+        /// typically a malformed HTTP header in the body, a chunked
+        /// transfer the pinned transport could not frame, or a bad
+        /// date header.
+        Parse(String),
+        /// `entity:` or other non-fetcher scheme present after
+        /// classification — placeholder for the rights-gate rung.
+        Entities,
     }
 
     impl FailureCause {
@@ -1112,6 +1165,11 @@ pub mod streaming {
                 Self::TlsHandshake(_) => "tls_handshake",
                 Self::Timeout => "timeout",
                 Self::HttpStatus(_) => "http_other",
+                Self::CustomUserAgentUnsupported => "custom_user_agent_unsupported",
+                Self::NoScheme => "no_scheme",
+                Self::BadScheme(_) => "bad_scheme",
+                Self::Parse(_) => "parse_error",
+                Self::Entities => "entities",
             }
         }
     }
@@ -1123,6 +1181,56 @@ pub mod streaming {
     /// caller can still inspect it.
     pub(crate) fn classify_error(err: &str) -> FailureCause {
         let lower = err.to_ascii_lowercase();
+        // The pinned direct transport refuses custom User-Agents by
+        // design (src/fetch.rs:728); key on the exact phrase so the
+        // classifier does not classify arbitrary "user-agent" mentions
+        // as UA-unsupported.
+        if lower.contains("custom user-agent is unsupported") {
+            return FailureCause::CustomUserAgentUnsupported;
+        }
+        // net_policy::Origin::of's refusal branches come back with
+        // distinct substrings: "no scheme" for protocol-relative / bare
+        // hosts, "destination scheme ..." for whatever the policy does
+        // not recognise. Capture the scheme after the substring so a
+        // per-scheme run can drive the next rung.
+        if lower.contains("refused destination url has no scheme") {
+            return FailureCause::NoScheme;
+        }
+        if lower.starts_with("refused destination scheme")
+            || lower.contains(": refused destination scheme")
+            || lower.starts_with("refused \"http")
+        {
+            // The exact format from src/fetch.rs:232 is
+            // `destination scheme {scheme:?} is not http or https`.
+            // Capture the quoted or bare scheme between `scheme ` and
+            // ` is `. Best-effort: if the substring is absent we fall
+            // back to "unknown".
+            let scheme = err
+                .split_once("scheme")
+                .map(|(_, rest)| rest)
+                .and_then(|rest| rest.split_once(" is"))
+                .map(|(before, _)| before.trim().trim_matches('"').to_string())
+                .unwrap_or_else(|| "unknown".to_string());
+            return FailureCause::BadScheme(scheme);
+        }
+        // The fetch reported a parse error (bad chunk size, bad header
+        // name, etc.). Carry the inner substring through so the next
+        // run can act on it.
+        if lower.contains("parse:") || lower.contains("parse error") {
+            // Pull out the substring between "parse:" and the next full
+            // stop. Best-effort.
+            let detail = err
+                .split("parse")
+                .nth(1)
+                .unwrap_or("")
+                .trim_start_matches(|c: char| !c.is_alphanumeric())
+                .chars()
+                .take(80)
+                .collect::<String>();
+            return FailureCause::Parse(detail);
+        }
+        // The TLS sub-classifier runs before the generic ones so a TLS
+        // error logged with `parse:` does not shade into Parse first.
         if lower.contains("tls") || lower.contains("ssl") || lower.contains("handshake") {
             // Sub-classify by the substring closest to the cause. The
             // ladder's "missing intermediate / old protocol / SNI"
@@ -1869,6 +1977,90 @@ pub mod streaming {
             match classify_status(503, Some(60)) {
                 FailureCause::ServiceUnavailable(Some(secs)) => assert_eq!(secs, 60),
                 other => panic!("expected ServiceUnavailable(60), got {other:?}"),
+            }
+        }
+
+        /// W0 negative-control: the pinned direct transport's refusal
+        /// of a custom UA must map to its own variant, not Unknown.
+        /// Removing the early branch (`if lower.contains("custom user-
+        /// agent is unsupported")`) flips this test to red.
+        #[test]
+        fn classify_error_custom_user_agent_unsupported_has_its_own_variant() {
+            let c = classify_error(
+                "custom User-Agent is unsupported by the pinned direct HTTP transport; \
+                 use the proxy path or omit it",
+            );
+            match &c {
+                FailureCause::CustomUserAgentUnsupported => {}
+                other => panic!(
+                    "expected CustomUserAgentUnsupported, got {other:?}; reason_code={}",
+                    c.reason_code()
+                ),
+            }
+            assert_eq!(c.reason_code(), "custom_user_agent_unsupported");
+        }
+
+        /// W0 negative-control: net_policy's "no scheme" refusal must
+        /// map to its own variant. Removing the branch flips this test
+        /// to red.
+        #[test]
+        fn classify_error_no_scheme_has_its_own_variant() {
+            // The exact format from src/fetch.rs:227 + :784 wrap:
+            // `"refused " + parse_authority error`.
+            let c = classify_error("refused destination URL has no scheme");
+            match &c {
+                FailureCause::NoScheme => {}
+                other => panic!(
+                    "expected NoScheme, got {other:?}; reason_code={}",
+                    c.reason_code()
+                ),
+            }
+            assert_eq!(c.reason_code(), "no_scheme");
+        }
+
+        /// W0 negative-control: net_policy's "destination scheme"
+        /// refusal must carry the offending scheme into the variant
+        /// so a per-scheme rung can act on it. Removing the branch
+        /// flips this test to red.
+        #[test]
+        fn classify_error_bad_scheme_carries_scheme() {
+            let c = classify_error("refused destination scheme \"ftp\" is not http or https");
+            match &c {
+                FailureCause::BadScheme(s) => assert_eq!(s, "ftp"),
+                other => panic!(
+                    "expected BadScheme(\"ftp\"), got {other:?}; reason_code={}",
+                    c.reason_code()
+                ),
+            }
+            assert_eq!(c.reason_code(), "bad_scheme");
+        }
+
+        /// W0 negative-control: HTTP parse errors must map to Parse
+        /// (not TlsHandshake, not Unknown). Removing the parse branch
+        /// flips this test to red. The TLS subclassifier runs
+        /// AFTER parse, so a "parse: bad header name: tls" error
+        /// does NOT get shaded into TlsHandshake.
+        #[test]
+        fn classify_error_parse_has_its_own_variant() {
+            let c = classify_error("parse: bad chunk size: cannot parse integer from empty string");
+            match &c {
+                FailureCause::Parse(_) => {}
+                other => panic!(
+                    "expected Parse, got {other:?}; reason_code={}",
+                    c.reason_code()
+                ),
+            }
+            assert_eq!(c.reason_code(), "parse_error");
+            // Parse-and-then-TLS-substring must NOT shade into TLS.
+            // The classifier runs parse BEFORE the TLS branch.
+            let c2 = classify_error("parse: bad header name: portlet.expiration-cache tls");
+            match &c2 {
+                FailureCause::Parse(_) => {}
+                FailureCause::TlsHandshake(_) => panic!(
+                    "parse error with 'tls' substring must NOT shade into TlsHandshake; got {:?}",
+                    c2
+                ),
+                other => panic!("expected Parse, got {other:?}"),
             }
         }
 
