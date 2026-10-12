@@ -107,6 +107,12 @@ pub enum SourceKind {
         /// have different schemas.
         which: AsicDataset,
     },
+    /// `au_l2::oai_pmh::OaiPmhReader` — OAI-PMH 2.0 `ListRecords` over an
+    /// institutional repository. Variant added by `au-l2-universities`
+    /// to support the AU universities + research harvest lane; see
+    /// `au_l2::oai_pmh` and the Operately task
+    /// `au-l2-source-matrix-and-Hv6bOJBVF2UAJKvYl6bPEB`.
+    OaiPmh,
 }
 
 /// Which ASIC dataset a record came from.
