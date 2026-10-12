@@ -19,8 +19,10 @@
 //! * **Coverage** is Basic Latin, Latin-1, a few Latin Extended-A letters and common
 //!   punctuation/arrows. Anything else renders as the font's `.notdef` box (deterministic
 //!   "tofu"), never as a fallback to a host font.
-//! * **Shaping limits:** one code point = one glyph, advance from `hmtx`. No kerning, no
-//!   ligatures, no complex scripts, no bidi, no combining-mark placement.
+//! * **Shaping limits:** one code point = one glyph, advance from `hmtx`, plus pair kerning
+//!   (GPOS `kern` feature or legacy `kern` table, whichever the face carries). No ligatures, no
+//!   complex scripts, no bidi, no combining-mark placement. The bundled faces carry neither
+//!   kerning table (they were subset without GPOS/kern), so bundled text is unkerned.
 
 use super::font::{Font, FontError};
 
@@ -240,17 +242,22 @@ impl FontBook {
         })
     }
 
-    /// Advance width of `text` in CSS px at `px`, as the sum of per-glyph advances (no
-    /// kerning).
+    /// Advance width of `text` in CSS px at `px`: the sum of per-glyph advances from `hmtx`,
+    /// each adjacent pair adjusted by its kerning value (zero for fonts with no kerning data).
     pub fn advance(&self, id: FaceId, px: f32, text: &str) -> f32 {
         let Some(face) = self.face(id) else {
             return 0.0;
         };
         let upem = face.font.units_per_em() as f32;
         let mut total = 0.0f32;
+        let mut prev: Option<u16> = None;
         for ch in Self::glyph_chars(text) {
             let gid = face.font.glyph_index(ch);
+            if let Some(p) = prev {
+                total += face.font.pair_adjust_units(p, gid) as f32 * px / upem;
+            }
             total += face.font.advance_units(gid) as f32 * px / upem;
+            prev = Some(gid);
         }
         total
     }
@@ -366,6 +373,68 @@ mod tests {
     fn control_characters_are_not_drawn_and_tabs_are_spaces() {
         let drawn: String = FontBook::glyph_chars("a\tb\u{0}\u{200B}c\n").collect();
         assert_eq!(drawn, "a bc");
+    }
+
+    /// The advance the pre-kerning code computed: per-glyph `hmtx` sum, nothing else.
+    fn unkerned_sum(b: &FontBook, id: FaceId, px: f32, text: &str) -> f32 {
+        let face = b.face(id).unwrap();
+        let upem = face.font.units_per_em() as f32;
+        let mut total = 0.0f32;
+        for ch in FontBook::glyph_chars(text) {
+            let gid = face.font.glyph_index(ch);
+            total += face.font.advance_units(gid) as f32 * px / upem;
+        }
+        total
+    }
+
+    #[test]
+    fn bundled_text_without_kerning_data_is_measured_unchanged() {
+        let b = book();
+        let text = "AV To Wa Yo Hello, world! \u{201C}quoted\u{201D} 0123";
+        for id in 0..12u8 {
+            for px in [10.0f32, 16.0, 37.5] {
+                assert_eq!(
+                    b.advance(id, px, text),
+                    unkerned_sum(b, id, px, text),
+                    "face {id} at {px}px"
+                );
+            }
+            let f = &b.face(id).unwrap().font;
+            for (l, r) in [('A', 'V'), ('T', 'o'), ('W', 'a'), ('Y', 'o')] {
+                assert_eq!(f.pair_adjust_units(f.glyph_index(l), f.glyph_index(r)), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn kerned_pair_shrinks_advance_and_unkerned_pair_does_not() {
+        // Liberation Sans kerns AV by -152/2048 em; the same value is put in a synthetic kern
+        // table over the bundled glyphs, since the bundled faces themselves carry no kerning.
+        let base: &'static [u8] = include_bytes!("../../assets/fonts/webfold-sans-regular.ttf");
+        let probe = Font::parse(base).unwrap();
+        let (a, v) = (probe.glyph_index('A'), probe.glyph_index('V'));
+        let kern = crate::render::font::tests::kern_table(&[(a, v, -152)]);
+        let data = crate::render::font::tests::with_table(base, b"kern", &kern);
+        let b = FontBook::from_faces(&[(Family::Sans, false, false, data)]).unwrap();
+
+        let px = 16.0f32;
+        let plain = b.advance(0, px, "A") + b.advance(0, px, "V");
+        let kerned = b.advance(0, px, "AV");
+        let expected_shift = -152.0 * px / 2048.0;
+        assert!(
+            (kerned - (plain + expected_shift)).abs() < 1e-4,
+            "AV {kerned} vs {plain} + {expected_shift}"
+        );
+        assert!(kerned < plain);
+        // Unkerned pairs and the reversed order are unchanged.
+        assert_eq!(
+            b.advance(0, px, "VA"),
+            b.advance(0, px, "V") + b.advance(0, px, "A")
+        );
+        assert_eq!(b.advance(0, px, "AA"), b.advance(0, px, "A") * 2.0);
+        // "AVAV" has two AV pairs (the VA pair is unkerned), so its kern shift is applied twice.
+        let quad = b.advance(0, px, "AVAV");
+        assert!((quad - 2.0 * kerned).abs() < 1e-3, "AVAV {quad}");
     }
 
     #[test]
