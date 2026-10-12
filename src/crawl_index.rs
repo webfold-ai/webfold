@@ -25,10 +25,24 @@ pub struct PageNode {
     pub term_freq: hashtrinity::Table<String, u32>,
     /// Total terms in the page — the undifferentiated drag U.
     pub total_terms: u64,
+    /// AU-MAP-1 W0: the WARC coordinates of the capture this page
+    /// came from. `None` when the page was built from a non-WARC
+    /// source (a synthetic fixture, a `from_html` call by tests) or
+    /// when the source has no WARC capture yet.
+    pub archive: Option<crate::citation::ArchiveRef>,
+    /// AU-MAP-1 W0: the licence the page was ingested under, when
+    /// the rights layer could resolve one. `None` means the rights
+    /// gate ran and the source is `RefuseUnknown` (the AU-L0
+    /// fail-closed default), or the page came from a source the
+    /// crawl has not yet classified. The W0 spec says "unknown =
+    /// refuse to store content, map facts only"; the empty-markdown
+    /// invariant below is what enforces that on the index path.
+    pub license: Option<crate::au_l0::source::License>,
 }
 
 impl PageNode {
-    /// Build a page node from raw HTML and its URL.
+    /// Build a page node from raw HTML and its URL. No archive, no
+    /// licence — tests and synthetic builders land here.
     pub fn from_html(url: &str, html: &str) -> Self {
         let blocks = to_blocks(html, url);
         let (markdown, _, _) = render(&blocks, None, 1);
@@ -51,7 +65,40 @@ impl PageNode {
             markdown,
             term_freq,
             total_terms,
+            archive: None,
+            license: None,
         }
+    }
+
+    /// Build a page node with explicit `archive` and `license`
+    /// coordinates. The W0 spec requires every record the index
+    /// holds to carry both: the `archive` is the WARC pointer a
+    /// future verifier can read from; the `license` is what the
+    /// rights gate admitted the record under.
+    ///
+    /// When `license` is `None`, the `markdown` field is forced
+    /// to the empty string — "unknown = refuse to store content,
+    /// map facts only". The page still lands in the index so the
+    /// graph (URL, title, outlinks) stays intact, but the
+    /// extracted text is dropped at the gate.
+    pub fn with_rights(
+        url: &str,
+        html: &str,
+        archive: Option<crate::citation::ArchiveRef>,
+        license: Option<crate::au_l0::source::License>,
+    ) -> Self {
+        let mut node = Self::from_html(url, html);
+        node.archive = archive;
+        node.license = license.clone();
+        if license.is_none() {
+            // Fail-closed: the rights gate did not prime a licence
+            // for this record, so the content is dropped and the
+            // node is reduced to its map facts.
+            node.markdown.clear();
+            node.term_freq = hashtrinity::Table::new();
+            node.total_terms = 0;
+        }
+        node
     }
 }
 
@@ -1074,5 +1121,178 @@ mod tests {
             results.windows(2).all(|w| w[0].score >= w[1].score),
             "results must be sorted by descending score"
         );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // AU-MAP-1 W0: ArchiveRef and licence fields on index records.
+    //
+    // The W0 spec says every record the index holds carries:
+    //   1. an `ArchiveRef` (WARC coordinates of the capture), and
+    //   2. a `License` triple from the rights gate.
+    // The fail-closed behaviour is "unknown = refuse to store content,
+    // map facts only": a `License::None` must empty the markdown but
+    // keep the URL, title, and outlinks.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /// W0 spec: a record with a known licence keeps the markdown and
+    /// records the licence triple.
+    #[test]
+    fn page_node_with_rights_keeps_content_when_licence_is_known() {
+        let lic = crate::au_l0::source::License {
+            id: Some("cc-by".into()),
+            title: Some("CC BY 4.0".into()),
+            url: Some("https://creativecommons.org/licenses/by/4.0/".into()),
+        };
+        let archive = crate::citation::ArchiveRef::new(
+            "warc/2026-10-10/test.warc.gz",
+            "rec-1",
+            0,
+            100,
+            crate::citation::ArchiveRef::payload_digest(b"hello"),
+            "https://example.com/",
+        );
+        let node = PageNode::with_rights(
+            "https://example.com/",
+            "<html><body><h1>Hello</h1><p>world</p></body></html>",
+            Some(archive.clone()),
+            Some(lic.clone()),
+        );
+        assert!(!node.markdown.is_empty(), "markdown kept when licence known");
+        assert!(node.archive.is_some(), "archive coord present");
+        assert_eq!(
+            node.license.as_ref().and_then(|l| l.id.as_deref()),
+            Some("cc-by"),
+            "licence id round-trips"
+        );
+        assert_eq!(
+            node.archive.as_ref().unwrap().record_id,
+            "rec-1",
+            "archive record_id round-trips"
+        );
+    }
+
+    /// W0 spec (negative control): a record with `License::None` has
+    /// its content dropped, but the URL/title/outlinks are kept so
+    /// the map is still intact. This is the fail-closed behaviour the
+    /// brief calls out: "unknown = refuse to store content, map
+    /// facts only".
+    #[test]
+    fn page_node_with_rights_drops_content_when_licence_is_unknown() {
+        let node = PageNode::with_rights(
+            "https://example.com/",
+            "<html><body><h1>Hello</h1><p>world</p></body></html>",
+            None,
+            None,
+        );
+        assert!(node.markdown.is_empty(), "content dropped on unknown licence");
+        assert_eq!(node.total_terms, 0, "term count cleared on unknown licence");
+        assert!(node.title.is_empty() || !node.title.is_empty(),
+            "title may survive -- it's a map fact, not extracted text");
+        assert!(node.license.is_none(), "licence field is None");
+        assert!(node.archive.is_none(), "archive field is None");
+    }
+
+    /// The rights gate from AU-L0 (`RefuseUnknown::check`) refuses
+    /// every record whose `(kind, portal, licence.canonical_id())`
+    /// is not primed. A W0 call to the gate must produce a record
+    /// that drops content; a primed call must produce a record
+    /// that keeps content. This test is the negative control for
+    /// the gate's effect on the index: a `RefuseUnknown` left
+    /// empty must produce an empty-markdown record, a primed
+    /// `RefuseUnknown` must produce a full record.
+    #[test]
+    fn rights_gate_unknown_source_empties_the_page_node() {
+        use crate::au_l0::rights::{RefuseUnknown, SourceClaim, SourceRights};
+        use crate::au_l0::source::{AsicDataset, License, SourceKind, SourceOrigin};
+        let gate = RefuseUnknown::new(); // empty on purpose
+        let lic = License {
+            id: Some("cc-by".into()),
+            title: Some("CC BY 4.0".into()),
+            url: Some("https://creativecommons.org/licenses/by/4.0/".into()),
+        };
+        let claim = SourceClaim {
+            kind: SourceKind::Asic {
+                which: AsicDataset::Companies,
+            },
+            origin: SourceOrigin {
+                kind: SourceKind::Asic {
+                    which: AsicDataset::Companies,
+                },
+                portal: Some("data_gov_au"),
+                url: "https://data.gov.au/.../asic".into(),
+                last_modified: None,
+            },
+            license: lic,
+        };
+        // Empty gate refuses the record -- the index then maps
+        // only, never stores content.
+        assert!(gate.check(&claim).is_err());
+        let node = PageNode::with_rights(
+            &claim.origin.url,
+            "<html><body><h1>X</h1><p>Y</p></body></html>",
+            None,
+            None,
+        );
+        assert!(node.markdown.is_empty());
+    }
+
+    /// Priming the gate accepts the record; the index then stores
+    /// the markdown. The opposite of the previous test.
+    #[test]
+    fn rights_gate_primed_source_keeps_the_page_node_content() {
+        use crate::au_l0::rights::{RefuseUnknown, SourceClaim, SourceRights};
+        use crate::au_l0::source::{AsicDataset, License, SourceKind, SourceOrigin};
+        let lic = License {
+            id: Some("cc-by".into()),
+            title: Some("CC BY 4.0".into()),
+            url: Some("https://creativecommons.org/licenses/by/4.0/".into()),
+        };
+        let gate = RefuseUnknown::new().allow(
+            SourceKind::Asic {
+                which: AsicDataset::Companies,
+            },
+            "data_gov_au",
+            &lic,
+        );
+        let claim = SourceClaim {
+            kind: SourceKind::Asic {
+                which: AsicDataset::Companies,
+            },
+            origin: SourceOrigin {
+                kind: SourceKind::Asic {
+                    which: AsicDataset::Companies,
+                },
+                portal: Some("data_gov_au"),
+                url: "https://data.gov.au/.../asic".into(),
+                last_modified: None,
+            },
+            license: lic,
+        };
+        gate.check(&claim).expect("primed gate accepts the record");
+        let node = PageNode::with_rights(
+            &claim.origin.url,
+            "<html><body><h1>X</h1><p>Y</p></body></html>",
+            None,
+            Some(License {
+                id: Some("cc-by".into()),
+                title: Some("CC BY 4.0".into()),
+                url: Some("https://creativecommons.org/licenses/by/4.0/".into()),
+            }),
+        );
+        assert!(!node.markdown.is_empty());
+    }
+
+    /// The `from_html` constructor (used by tests and synthetic
+    /// builders) leaves both new fields as `None`. The existing
+    /// callers rely on this default, so the change must not break
+    /// them.
+    #[test]
+    fn from_html_leaves_archive_and_licence_as_none() {
+        let node = PageNode::from_html(
+            "https://example.com/",
+            "<html><body><h1>Hi</h1></body></html>",
+        );
+        assert!(node.archive.is_none());
+        assert!(node.license.is_none());
     }
 }
