@@ -207,6 +207,17 @@ impl IcebergSink {
         };
         let table_schema = table.metadata().current_schema().clone();
 
+        // Partitioned targets need a partitioning writer, which this sink does not build. The
+        // unpartitioned writer would write data files with no partition values.
+        let partition_fields = table.metadata().default_partition_spec().fields();
+        if !partition_fields.is_empty() {
+            return Err(anyhow!(
+                "table {}.{} is partitioned; this sink only writes unpartitioned tables",
+                cfg.namespace.join("."),
+                cfg.table
+            ));
+        }
+
         // The record batch below is positional: its arrays are record, source, extracted_at in
         // that order. If the existing table has the same types in another order, RecordBatch
         // accepts the batch and the values land in the wrong columns. Refuse instead.

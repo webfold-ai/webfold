@@ -1331,7 +1331,15 @@ fn sink_cmd(args: &[String]) {
                 eprintln!("webfold sink iceberg --catalog-uri <uri> --table <name> ...");
                 std::process::exit(2);
             };
-            let props = std::collections::HashMap::new();
+            // Catalog credentials come from the environment, not argv, so they stay out of the
+            // process list and shell history. Iceberg REST reads these property names.
+            let mut props = std::collections::HashMap::new();
+            if let Ok(token) = std::env::var("WEBFOLD_ICEBERG_TOKEN") {
+                props.insert("token".to_owned(), token);
+            }
+            if let Ok(credential) = std::env::var("WEBFOLD_ICEBERG_CREDENTIAL") {
+                props.insert("credential".to_owned(), credential);
+            }
             let cfg = if let Some(tenant) = arg_val(args, "--tenant") {
                 IcebergSinkConfig::for_tenant(catalog_uri, &tenant, table, props)
             } else {
