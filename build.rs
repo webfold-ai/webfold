@@ -34,12 +34,14 @@ fn main() {
     let superdocuments = toml_pinned_rev(&cargo_toml, "superdocuments")
         .unwrap_or_else(|| "rev not found in Cargo.toml".to_string());
 
-    // transport/calamine float on their default branch (no `rev =` in Cargo.toml by design — see
-    // the dependency comments) — the only honest "what commit is this build on" is what Cargo
-    // actually resolved into the lockfile.
-    let transport = lock_resolved_rev(&cargo_lock, "transport")
-        .map(|r| format!("{r} (unpinned in Cargo.toml — tracks default branch)"))
-        .unwrap_or_else(|| "unresolved (no Cargo.lock entry)".to_string());
+    // transport is pinned to an explicit `rev = "..."` in Cargo.toml, so read it there. calamine
+    // still floats on its default branch (no `rev =`), so the only honest answer for it is what
+    // Cargo resolved into the lockfile.
+    let transport = toml_pinned_rev(&cargo_toml, "transport").unwrap_or_else(|| {
+        lock_resolved_rev(&cargo_lock, "transport")
+            .map(|r| format!("{r} (unpinned in Cargo.toml — tracks default branch)"))
+            .unwrap_or_else(|| "unresolved (no Cargo.lock entry)".to_string())
+    });
     let calamine = lock_resolved_rev(&cargo_lock, "calamine")
         .map(|r| format!("{r} (unpinned in Cargo.toml — tracks default branch)"))
         .unwrap_or_else(|| "unresolved (no Cargo.lock entry)".to_string());
