@@ -207,6 +207,23 @@ impl IcebergSink {
         };
         let table_schema = table.metadata().current_schema().clone();
 
+        // The record batch below is positional: its arrays are record, source, extracted_at in
+        // that order. If the existing table has the same types in another order, RecordBatch
+        // accepts the batch and the values land in the wrong columns. Refuse instead.
+        let landing_columns = ["record", "source", "extracted_at"];
+        let fields = table_schema.as_struct().fields();
+        let layout_ok = fields.len() == landing_columns.len()
+            && fields.iter().zip(landing_columns).all(|(f, name)| {
+                f.name == name && *f.field_type == Type::Primitive(PrimitiveType::String)
+            });
+        if !layout_ok {
+            return Err(anyhow!(
+                "table {}.{} does not match the landing layout (record, source, extracted_at, all string) in that order; refusing to write positionally",
+                cfg.namespace.join("."),
+                cfg.table
+            ));
+        }
+
         // 5. build the Arrow record batch (the Arrow schema carries the iceberg field-id
         //    metadata).
         let arrow_schema = Arc::new(
@@ -237,8 +254,13 @@ impl IcebergSink {
             ParquetWriterBuilder::new(WriterProperties::builder().build(), table_schema);
         let location_gen = DefaultLocationGenerator::new(table.metadata().clone())
             .map_err(|e| anyhow!("iceberg location generator: {e}"))?;
-        let file_name_gen =
-            DefaultFileNameGenerator::new("data".to_owned(), None, DataFileFormat::Parquet);
+        // A fresh counter on every run would reuse `data-0` for the next append and overwrite a
+        // file that earlier snapshots still reference. A per-write UUID prefix keeps names unique.
+        let file_name_gen = DefaultFileNameGenerator::new(
+            format!("data-{}", uuid::Uuid::new_v4()),
+            None,
+            DataFileFormat::Parquet,
+        );
         let rolling = RollingFileWriterBuilder::new_with_default_file_size(
             parquet_builder,
             table.file_io().clone(),
