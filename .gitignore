@@ -33,3 +33,8 @@ evidence/
 
 # Nested review-adapter build products are never PR artifacts.
 target/
+
+# webfold-bench checkout and its links (tools/webfold/link_bench.sh)
+/.webfold-bench/
+/benchmarks
+/bench
