@@ -694,7 +694,7 @@ fn scan_blocks_for_page(
     // bound. The containment stack in `Walk` still decides emission (a mismatched end tag is
     // legal HTML); this one bounds nesting and records the refusals.
     let mut bounds_state =
-        extraction_state::BoundedExtraction::new(extraction_state::ExtractionBounds::for_source(n));
+        extraction_state::DepthGate::new(extraction_state::ExtractionBounds::for_source(n));
     let mut w = Walk {
         blocks: Vec::new(),
         cur: String::new(),
@@ -752,7 +752,7 @@ fn scan_blocks_for_page(
             if close {
                 // A refused close (nothing open, or a different tag innermost) is recorded, not
                 // acted on: `handle_close` keeps the tolerant emission behaviour.
-                let _ = bounds_state.close(tag, start - 1);
+                bounds_state.close(b, (start, j));
                 handle_close(&mut w, tag);
             } else {
                 // raw-text: skip script/style content verbatim
@@ -760,7 +760,7 @@ fn scan_blocks_for_page(
                     // The bounded state follows raw-text elements too, so its depth accounting
                     // matches `extraction_state::extract_traced`. Past the depth bound the scan
                     // refuses the entire document rather than returning a partial prefix.
-                    if !self_close && bounds_state.open(tag, start - 1).is_err() {
+                    if !self_close && !bounds_state.open(b, (start, j)) {
                         return Vec::new();
                     }
                     let end = if eqi(tag, b"script") {
@@ -774,17 +774,35 @@ fn scan_blocks_for_page(
                         && w.containment.allows_hydration()
                         && !is_hidden_element(attr_region)
                     {
-                        let id = attr_val(attr_region, b"id");
-                        let typ = attr_val(attr_region, b"type");
-                        let has_svelte = has_attr_name(attr_region, b"data-sveltekit-fetched")
-                            || has_attr_name(attr_region, b"data-sveltekit-hydrate");
+                        // One pass over the script's attributes; first value wins.
+                        let (mut id, mut typ) = (None, None);
+                        let (mut has_svelte, mut has_sjs, mut has_src) = (false, false, false);
+                        for_each_attr(attr_region, |key, value| {
+                            if eqi(key, b"data-sveltekit-fetched")
+                                || eqi(key, b"data-sveltekit-hydrate")
+                            {
+                                has_svelte = true;
+                            } else if eqi(key, b"data-sjs") {
+                                has_sjs = true;
+                            } else if eqi(key, b"src") {
+                                has_src = true;
+                            } else if let Some(value) = value {
+                                if eqi(key, b"id") {
+                                    id.get_or_insert(value);
+                                } else if eqi(key, b"type") {
+                                    typ.get_or_insert(value);
+                                }
+                            }
+                            false
+                        });
+                        let id = id.map(attr_text).unwrap_or_default();
+                        let typ = typ.map(attr_text).unwrap_or_default();
 
                         let raw_slice = &b[i..end_pos];
-                        let photo_channel = typ.eq_ignore_ascii_case("application/json")
-                            && has_attr_name(attr_region, b"data-sjs");
+                        let photo_channel = typ.eq_ignore_ascii_case("application/json") && has_sjs;
                         #[cfg(feature = "native")]
                         if let Ok(script) = std::str::from_utf8(raw_slice) {
-                            if !has_attr_name(attr_region, b"src")
+                            if !has_src
                                 && (typ.is_empty()
                                     || ["text/javascript", "application/javascript", "module"]
                                         .iter()
@@ -863,12 +881,12 @@ fn scan_blocks_for_page(
                             }
                         }
                     }
-                    let _ = bounds_state.close(tag, end_pos);
+                    bounds_state.close(b, (start, j));
                     i = end_pos;
                     continue;
                 }
                 // Exceeding the nesting bound invalidates all partial document output.
-                if !self_close && !is_void_tag(tag) && bounds_state.open(tag, start - 1).is_err() {
+                if !self_close && !is_void_tag(tag) && !bounds_state.open(b, (start, j)) {
                     return Vec::new();
                 }
                 handle_open(
@@ -914,15 +932,73 @@ fn eqi(a: &[u8], b: &[u8]) -> bool {
 }
 #[inline]
 fn memchr(b: &[u8], from: usize, c: u8) -> Option<usize> {
-    b[from..].iter().position(|&x| x == c).map(|p| p + from)
+    memchr::memchr(c, &b[from..]).map(|p| p + from)
 }
 #[inline]
 fn find(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
-    b[from..]
-        .windows(pat.len())
-        .position(|w| w == pat)
-        .map(|p| p + from)
+    memchr::memmem::find(&b[from..], pat).map(|p| p + from)
 }
+/// Walk a raw attribute region once, in `attr_val`'s grammar. `f` receives each
+/// name and its raw value (`None` for a bare name) and returns `true` to stop.
+fn for_each_attr<'a>(attrs: &'a [u8], mut f: impl FnMut(&'a [u8], Option<&'a [u8]>) -> bool) {
+    let n = attrs.len();
+    let mut i = 0;
+    while i < n {
+        while i < n && attrs[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let ks = i;
+        while i < n && attrs[i] != b'=' && !attrs[i].is_ascii_whitespace() && attrs[i] != b'/' {
+            i += 1;
+        }
+        let k = &attrs[ks..i];
+        while i < n && attrs[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i < n && attrs[i] == b'=' {
+            i += 1;
+            while i < n && attrs[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            let (vs, ve);
+            if i < n && (attrs[i] == b'"' || attrs[i] == b'\'') {
+                let q = attrs[i];
+                i += 1;
+                vs = i;
+                while i < n && attrs[i] != q {
+                    i += 1;
+                }
+                ve = i;
+                i += 1;
+            } else {
+                vs = i;
+                while i < n && !attrs[i].is_ascii_whitespace() {
+                    i += 1;
+                }
+                ve = i;
+            }
+            if f(k, Some(&attrs[vs..ve.min(n)])) {
+                return;
+            }
+        } else {
+            if !k.is_empty() && f(k, None) {
+                return;
+            }
+            if i == ks {
+                i += 1;
+            }
+        }
+    }
+}
+
+/// Decode a raw attribute value; borrows when it is valid UTF-8 without entities.
+fn attr_text(raw: &[u8]) -> std::borrow::Cow<'_, str> {
+    match std::str::from_utf8(raw) {
+        Ok(text) if memchr::memchr(b'&', raw).is_none() => std::borrow::Cow::Borrowed(text),
+        _ => std::borrow::Cow::Owned(decode_entities(&String::from_utf8_lossy(raw))),
+    }
+}
+
 /// Extract one attribute value from the raw attr region (only for `a`/`img` — lazy, no full parse).
 fn attr_val(attrs: &[u8], key: &[u8]) -> String {
     let n = attrs.len();

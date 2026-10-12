@@ -235,10 +235,11 @@ fn declared_base(page_url: &str, href: &str) -> Option<String> {
 pub(crate) fn effective_base(html: &str, page_url: &str) -> String {
     // Every admitted ASCII base start contains one of these prefixes. A
     // possible match retains the full lexical authority checks below.
-    if !["<ba", "<bA", "<Ba", "<BA"]
-        .iter()
-        .any(|prefix| html.contains(prefix))
-    {
+    if !memchr::memchr_iter(b'<', html.as_bytes()).any(|at| {
+        html.as_bytes()[at + 1..]
+            .get(..2)
+            .is_some_and(|pre| pre.eq_ignore_ascii_case(b"ba"))
+    }) {
         return page_url.to_string();
     }
     let bytes = html.as_bytes();

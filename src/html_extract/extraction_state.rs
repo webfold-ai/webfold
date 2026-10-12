@@ -225,6 +225,55 @@ pub struct BoundedExtraction {
     output_bytes: usize,
 }
 
+/// The depth half of [`BoundedExtraction`] for the streaming scanner: the same open/close
+/// and refusal decisions, with element names held as byte ranges of the source instead of
+/// owned strings, and no refusal log. O(1) per tag, no allocation beyond the stack.
+#[derive(Debug)]
+pub(crate) struct DepthGate {
+    max_depth: usize,
+    open: Vec<(usize, usize)>,
+    nesting: usize,
+}
+
+impl DepthGate {
+    pub(crate) fn new(bounds: ExtractionBounds) -> Self {
+        Self {
+            max_depth: bounds.max_depth,
+            open: Vec::new(),
+            nesting: 0,
+        }
+    }
+
+    /// Mirrors [`BoundedExtraction::open`]: `false` exactly when that call refuses.
+    pub(crate) fn open(&mut self, src: &[u8], name: (usize, usize)) -> bool {
+        let counted = counts_toward_depth(&src[name.0..name.1]);
+        if counted && self.nesting >= self.max_depth {
+            return false;
+        }
+        if counted {
+            self.nesting += 1;
+        }
+        self.open.push(name);
+        true
+    }
+
+    /// Mirrors [`BoundedExtraction::close`]: pops only a case-insensitively matching
+    /// innermost element; a refused close leaves the stack as it was.
+    pub(crate) fn close(&mut self, src: &[u8], name: (usize, usize)) {
+        let Some(&(start, end)) = self.open.last() else {
+            return;
+        };
+        let innermost = &src[start..end];
+        if !innermost.eq_ignore_ascii_case(&src[name.0..name.1]) {
+            return;
+        }
+        self.open.pop();
+        if counts_toward_depth(innermost) {
+            self.nesting = self.nesting.saturating_sub(1);
+        }
+    }
+}
+
 impl BoundedExtraction {
     pub fn new(bounds: ExtractionBounds) -> Self {
         Self {

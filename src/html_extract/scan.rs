@@ -39,15 +39,24 @@ pub(super) fn tag_end(bytes: &[u8], from: usize) -> Option<usize> {
 }
 
 /// A raw-text closing name must end at whitespace, slash or a tag terminator.
+/// Candidates are the positions of the name's first byte (always `<`), found by
+/// SIMD `memchr`; only those positions are compared, so the scan is one pass.
 pub(super) fn rawtext_end(bytes: &[u8], from: usize, name: &[u8]) -> Option<usize> {
-    bytes[from..]
-        .windows(name.len() + 1)
-        .position(|window| {
-            window[..name.len()].eq_ignore_ascii_case(name)
-                && (window[name.len()].is_ascii_whitespace()
-                    || matches!(window[name.len()], b'/' | b'>'))
-        })
-        .map(|pos| from + pos)
+    let (&first, _) = name.split_first()?;
+    debug_assert!(!first.is_ascii_alphabetic());
+    let mut at = from;
+    while let Some(off) = memchr::memchr(first, &bytes[at..]) {
+        let pos = at + off;
+        let window = bytes.get(pos..pos + name.len() + 1)?;
+        if window[..name.len()].eq_ignore_ascii_case(name)
+            && (window[name.len()].is_ascii_whitespace()
+                || matches!(window[name.len()], b'/' | b'>'))
+        {
+            return Some(pos);
+        }
+        at = pos + 1;
+    }
+    None
 }
 
 pub(super) fn has_attr_name(attrs: &[u8], key: &[u8]) -> bool {
@@ -118,8 +127,20 @@ pub(super) fn is_void_tag(tag: &[u8]) -> bool {
 }
 
 pub(super) fn find_ci(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
-    b[from..]
-        .windows(pat.len())
-        .position(|w| w.eq_ignore_ascii_case(pat))
-        .map(|p| p + from)
+    let (&first, _) = pat.split_first()?;
+    if first.is_ascii_alphabetic() {
+        return b[from..]
+            .windows(pat.len())
+            .position(|w| w.eq_ignore_ascii_case(pat))
+            .map(|p| p + from);
+    }
+    let mut at = from;
+    while let Some(off) = memchr::memchr(first, &b[at..]) {
+        let pos = at + off;
+        if b.get(pos..pos + pat.len())?.eq_ignore_ascii_case(pat) {
+            return Some(pos);
+        }
+        at = pos + 1;
+    }
+    None
 }
