@@ -27,6 +27,7 @@ pub(super) const IMPLEMENTED: &[&str] = &[
     "Page.getNavigationHistory",
     "Page.navigateToHistoryEntry",
     "Page.captureScreenshot",
+    "Page.printToPDF",
     "Page.setLifecycleEventsEnabled",
     "Page.addScriptToEvaluateOnNewDocument",
     "Page.removeScriptToEvaluateOnNewDocument",
@@ -178,8 +179,8 @@ pub(super) const NOOP: &[&str] = &[
 /// lists is refused the same way; this list records the ones that were named explicitly.)
 /// `Performance`, `Audits` and `WebMCP` were once acknowledged as no-ops; nothing in webfold
 /// implements them, so they are refused rather than reported as succeeding.
+/// `Page.printToPDF` moved to IMPLEMENTED with the raster PDF writer.
 pub(super) const UNSUPPORTED: &[&str] = &[
-    "Page.printToPDF",
     "Performance.enable",
     "Audits.enable",
     "WebMCP.enable",

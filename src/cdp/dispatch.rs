@@ -127,7 +127,7 @@ pub(super) async fn dispatch(
         "Page.setInterceptFileChooserDialog" => page_set_intercept_file_chooser(session, &params),
         "Runtime.addBinding" => runtime_add_binding(session, &params).await,
         "Runtime.removeBinding" => runtime_remove_binding(session, &params).await,
-        "Page.printToPDF" => Err(unsupported("Page.printToPDF")),
+        "Page.printToPDF" => page_print_to_pdf(session).await,
         "Page.getLayoutMetrics" => page_get_layout_metrics(session).await,
         "Page.captureScreenshot" => page_capture_screenshot(session, &params).await,
 
@@ -224,4 +224,37 @@ pub(super) fn emit_execution_context(session: &Session, frame_id: &str, ctx_id: 
             }
         }),
     );
+}
+
+/// `Page.printToPDF`: a raster-backed PDF of the whole document (one PDF page per viewport
+/// height), returned as base64 `data`. Print options (paper size, margins, ...) are not honored;
+/// the page size is the layout viewport at 96 px per inch. See `crate::pdf_out`.
+async fn page_print_to_pdf(session: &mut Session) -> Result<Value, (i64, String)> {
+    let id = target_id(session)?;
+    let (vw, vh) = viewport_size(session, id);
+    let media = session.page_state(id).emu.media_features(vw, vh);
+    let opts = crate::render::RenderOptions {
+        viewport_w: vw.clamp(1, i64::from(u32::MAX)) as u32,
+        viewport_h: vh.clamp(1, i64::from(u32::MAX)) as u32,
+        full_page: true,
+        format: crate::render::ScreenshotFormat::Png,
+        ..Default::default()
+    };
+    let shot = session
+        .engine
+        .lock()
+        .await
+        .with_document(id, |doc| {
+            let doc = emulation::with_media_applied(doc, &media);
+            crate::render::render_page(&doc, None, &opts)
+        })
+        .ok_or((-32000, "no document".to_string()))?
+        .map_err(|e| (-32000, format!("Cannot print to PDF: {e}")))?;
+    // render_page only hands back encoded bytes; decode the PNG to get the RGBA raster back.
+    let raster = transcode::png::decode(&shot.bytes)
+        .map_err(|e| (-32000, format!("Cannot print to PDF: {e}")))?;
+    let page = crate::pdf_out::PageSize::from_viewport_px(opts.viewport_w, opts.viewport_h);
+    let pdf = crate::pdf_out::build_raster_pdf(&raster.pixels, raster.width, raster.height, page)
+        .map_err(|e| (-32000, e.to_string()))?;
+    Ok(json!({ "data": crate::render::base64_encode(&pdf) }))
 }
