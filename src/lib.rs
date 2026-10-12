@@ -61,6 +61,8 @@ pub mod http_cache;
 pub mod fold;
 #[cfg(feature = "native")]
 pub mod headless;
+#[cfg(feature = "native")]
+pub mod webmcp;
 pub mod layout;
 pub mod lift;
 #[cfg(feature = "native")]
