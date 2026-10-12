@@ -25,6 +25,10 @@ URL_FILE="src/html_extract/url.rs"
 URL_BAK="src/html_extract/url.rs.control_bak"
 SUBSTRATE_FILE="src/substrate.rs"
 SUBSTRATE_BAK="src/substrate.rs.control_bak"
+SCAN_FILE="src/html_extract/scan.rs"
+SCAN_BAK="src/html_extract/scan.rs.control_bak"
+STATE_FILE="src/html_extract/extraction_state.rs"
+STATE_BAK="src/html_extract/extraction_state.rs.control_bak"
 
 cleanup() {
     if [[ -f "${BACKUP_FILE}" ]]; then
@@ -42,6 +46,14 @@ cleanup() {
     if [[ -f "${URL_BAK}" ]]; then
         mv -f "${URL_BAK}" "${URL_FILE}"
         echo "[cleanup] Restored original ${URL_FILE}"
+    fi
+    if [[ -f "${SCAN_BAK}" ]]; then
+        mv -f "${SCAN_BAK}" "${SCAN_FILE}"
+        echo "[cleanup] Restored original ${SCAN_FILE}"
+    fi
+    if [[ -f "${STATE_BAK}" ]]; then
+        mv -f "${STATE_BAK}" "${STATE_FILE}"
+        echo "[cleanup] Restored original ${STATE_FILE}"
     fi
 }
 trap cleanup EXIT INT TERM
@@ -194,6 +206,50 @@ cp "${SUBSTRATE_BAK}" "${SUBSTRATE_FILE}"
 rm -f "${SUBSTRATE_BAK}"
 cargo test --lib substrate::tests::step_budget_prevents_infinite_reduction_loop --quiet
 echo "  [OK] Baseline restored (GREEN)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MUTATION CONTROL 5: Single-pass scanners (raw-text terminator, depth-gate close match)
+# ─────────────────────────────────────────────────────────────────────────────
+echo "--> Testing Control 5: single-pass raw-text and depth-gate scanners"
+cp "${SCAN_FILE}" "${SCAN_BAK}"
+cp "${STATE_FILE}" "${STATE_BAK}"
+for control in rawtext_terminator depth_gate_close; do
+    if [[ "$control" == rawtext_terminator ]]; then
+        test_name=html_extract::scan::tests::rawtext_end_needs_a_terminated_case_insensitive_name
+    else
+        test_name=html_extract::extraction_state::tests::depth_gate_matches_bounded_extraction
+    fi
+    cargo test --locked --lib "$test_name" -- --exact --quiet
+    python3 - "$control" <<'PY'
+import pathlib
+import sys
+path, old, new = {
+    # Accept a closing name without its terminator byte (`</scripts` ends a script).
+    "rawtext_terminator": (
+        "src/html_extract/scan.rs",
+        "            && (window[name.len()].is_ascii_whitespace()\n                || matches!(window[name.len()], b'/' | b'>'))\n",
+        "            && true\n",
+    ),
+    # Pop the innermost element on any end tag, matching or not.
+    "depth_gate_close": (
+        "src/html_extract/extraction_state.rs",
+        "        if !innermost.eq_ignore_ascii_case(&src[name.0..name.1]) {\n            return;\n        }\n",
+        "",
+    ),
+}[sys.argv[1]]
+path = pathlib.Path(path)
+source = path.read_text()
+assert source.count(old) == 1, "mutation target must be unique"
+path.write_text(source.replace(old, new))
+PY
+    assertion_red cargo test --locked --lib "$test_name" -- --exact
+    echo "  [OK] $control mutant detected by assertion (RED)."
+    cp "${SCAN_BAK}" "${SCAN_FILE}"
+    cp "${STATE_BAK}" "${STATE_FILE}"
+    cargo test --locked --lib "$test_name" -- --exact --quiet
+    echo "  [OK] $control baseline restored (GREEN)."
+done
+rm -f "${SCAN_BAK}" "${STATE_BAK}"
 
 # Parser formatting contracts: each mutant must compile and fail its named assertion.
 cp "${CONTENT_FILE}" "${CONTENT_BAK}"

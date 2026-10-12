@@ -256,3 +256,53 @@ pub(super) fn attr_val(attrs: &[u8], key: &[u8]) -> String {
     }
     String::new()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rawtext_end_needs_a_terminated_case_insensitive_name() {
+        let src = b"x</scripts>< </SCRIPT\t>tail";
+        assert_eq!(rawtext_end(src, 0, b"</script"), Some(13));
+        assert_eq!(rawtext_end(src, 14, b"</script"), None);
+        assert_eq!(rawtext_end(b"a</style/", 0, b"</style"), Some(1));
+        assert_eq!(rawtext_end(b"a</style>", 2, b"</style"), None);
+        // A name at the very end has no terminator byte yet.
+        assert_eq!(rawtext_end(b"a</style", 0, b"</style"), None);
+    }
+
+    #[test]
+    fn for_each_attr_reports_names_values_and_stops() {
+        let attrs = br#" hidden ID="a b" id=second data-x = 'q"v' Type=x/y "#;
+        let mut seen = Vec::new();
+        for_each_attr(attrs, |key, value| {
+            seen.push((key.to_vec(), value.map(<[u8]>::to_vec)));
+            false
+        });
+        let seen: Vec<(&[u8], Option<&[u8]>)> = seen
+            .iter()
+            .map(|(k, v)| (k.as_slice(), v.as_deref()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (&b"hidden"[..], None),
+                (&b"ID"[..], Some(&b"a b"[..])),
+                (&b"id"[..], Some(&b"second"[..])),
+                (&b"data-x"[..], Some(&b"q\"v"[..])),
+                (&b"Type"[..], Some(&b"x/y"[..])),
+            ]
+        );
+        let mut calls = 0;
+        for_each_attr(attrs, |_, _| {
+            calls += 1;
+            calls == 2
+        });
+        assert_eq!(calls, 2, "returning true stops the walk");
+        // `attr_val` keeps first-value-wins on the same grammar.
+        assert_eq!(attr_val(attrs, b"id"), "a b");
+        assert_eq!(attr_text(b"a&amp;b"), "a&b");
+        assert_eq!(attr_text(b"plain"), "plain");
+    }
+}
