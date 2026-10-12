@@ -89,11 +89,6 @@ dependencies = [
 [[package]]
 name = "apeiron"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=786e8bd#786e8bd30a94e31c31867ff158249e68c69f8505"
-
-[[package]]
-name = "apeiron"
-version = "0.1.0"
 source = "git+https://github.com/Ptyktos/apeiron?rev=a2b50938679888cba22e5174e8dce92dfb6414cc#a2b50938679888cba22e5174e8dce92dfb6414cc"
 
 [[package]]
@@ -491,7 +486,7 @@ name = "calamine"
 version = "0.36.1"
 source = "git+https://github.com/Ptyktos/calamine-apeiron.git#0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/Ptyktos/apeiron?rev=a2b50938679888cba22e5174e8dce92dfb6414cc)",
+ "apeiron",
  "atoi_simd",
  "byteorder",
  "codepage",
@@ -1223,7 +1218,7 @@ name = "hashtrinity"
 version = "0.1.0"
 source = "git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0#2c36b995c82c073c71df7c28b14c62665d62cbf0"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/Ptyktos/apeiron?rev=a2b50938679888cba22e5174e8dce92dfb6414cc)",
+ "apeiron",
  "rustls",
  "serde",
  "serde_json",
@@ -2789,7 +2784,7 @@ name = "superdocuments"
 version = "0.8.1"
 source = "git+https://github.com/Ptyktos/superdocuments?rev=786e8bd#786e8bd30a94e31c31867ff158249e68c69f8505"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/Ptyktos/superdocuments?rev=786e8bd)",
+ "apeiron",
  "encoding_rs",
  "hashtrinity",
  "lopdf",
@@ -3773,11 +3768,3 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
-
-[[patch.unused]]
-name = "guardfold"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "modelfold"
-version = "0.1.0"

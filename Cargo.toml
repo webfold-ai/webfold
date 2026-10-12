@@ -211,3 +211,9 @@ futures-util = { version = "0.3" }
 # graph resolves to one SourceId instead of trying (and failing) to fetch gitlab too.
 [patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
 ruler = { git = "https://github.com/Ptyktos/ruler" }
+
+# Local build fix: superdocuments@786e8bd declares `apeiron = { path = "/home/ctown/orca/apeiron" }`,
+# a developer-machine path that does not resolve in a clean checkout. Point that package at the
+# apeiron commit this lockfile already pins.
+[patch."https://github.com/Ptyktos/superdocuments"]
+apeiron = { git = "https://github.com/Ptyktos/apeiron", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }
