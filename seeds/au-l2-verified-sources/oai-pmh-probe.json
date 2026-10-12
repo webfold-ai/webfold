@@ -1,0 +1,30 @@
+{
+  "verified_at_utc": "2026-10-10T10:25:00Z",
+  "probe_count": 60,
+  "endpoints_working": 5,
+  "endpoints": [
+    {"name": "Univ. of Melbourne", "endpoint": "https://minerva-access.unimelb.edu.au/server/oai/request", "earliestDatestamp": "1995-11-30T13:00:00Z", "protocolVersion": "2.0", "repositoryName": "The University of Melbourne Library Digital Repository", "status": "ok"},
+    {"name": "UNSW (UNSWorks)", "endpoint": "https://unsworks.unsw.edu.au/server/oai/request", "earliestDatestamp": "2007-11-06T00:00:00Z", "protocolVersion": "2.0", "repositoryName": "UNSWorks Repository", "status": "ok"},
+    {"name": "ANU (Open Research)", "endpoint": "https://digitalcollections.anu.edu.au/server/oai/request", "earliestDatestamp": "2004-01-01T00:00:00Z", "protocolVersion": "2.0", "repositoryName": "Open Research", "status": "ok"},
+    {"name": "Univ. of Adelaide", "endpoint": "https://digital.library.adelaide.edu.au/server/oai/request", "earliestDatestamp": "2002-01-01T00:00:00Z", "protocolVersion": "2.0", "repositoryName": "Adelaide Research & Scholarship", "status": "ok"},
+    {"name": "QUT (ePrints)", "endpoint": "https://eprints.qut.edu.au/cgi/oai2", "earliestDatestamp": "2026-01-06T04:11:22Z", "protocolVersion": null, "repositoryName": "QUT ePrints", "status": "ok"}
+  ],
+  "endpoints_failing": [
+    {"name": "Univ. of Sydney", "endpoint": "https://oai.sydney.edu.au/server/oai/request", "status": "000_connection_error"},
+    {"name": "Univ. of Queensland (UQ eSpace)", "endpoint": "https://espace.library.uq.edu.au/server/oai/request", "status": "200_but_html"},
+    {"name": "Monash (Bridges)", "endpoint": "https://bridges.monash.edu/cgi/oai2", "status": "000_connection_error"},
+    {"name": "UWA (Research Repository)", "endpoint": "https://research-repository.uwa.edu.au/server/oai/request", "status": "500"},
+    {"name": "Curtin (Esploro)", "endpoint": "https://espace.curtin.edu.au/cgi/oai2", "status": "202_empty"},
+    {"name": "RMIT (Research Bank)", "endpoint": "https://researchbank.rmit.edu.au/cgi/oai2", "status": "000_connection_error"},
+    {"name": "UTS (Data Catalogue)", "endpoint": "https://datacatalogue.uts.edu.au/server/oai/request", "status": "000_connection_error"},
+    {"name": "Deakin (DRO)", "endpoint": "https://dro.deakin.edu.au/cgi/oai2", "status": "202_empty"},
+    {"name": "Griffith (Researchers)", "endpoint": "https://researchers.griffith.edu.au/cgi/oai2", "status": "000_connection_error"},
+    {"name": "Macquarie (Figshare)", "endpoint": "https://figshare.mq.edu.au/server/oai/request", "status": "202_empty"},
+    {"name": "Newcastle (Nova)", "endpoint": "https://nova.newcastle.edu.au/vital/oai/request", "status": "000_connection_error"},
+    {"name": "Wollongong (Research Online)", "endpoint": "https://ro.uow.edu.au/cgi/oai2", "status": "202_empty"},
+    {"name": "Flinders (Theses)", "endpoint": "https://theses.flinders.edu.au/server/oai/request", "status": "404"},
+    {"name": "Swinburne (Research Bank)", "endpoint": "https://researchbank.swinburne.edu.au/cgi/oai2", "status": "503"},
+    {"name": "UTAS (Figshare)", "endpoint": "https://figshare.utas.edu.au/oai", "status": "202_empty"},
+    {"name": "UTAS (SPARC)", "endpoint": "https://sparc.utas.edu.au/oai/request", "status": "404"}
+  ]
+}

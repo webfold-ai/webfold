@@ -3857,3 +3857,11 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
+
+[[patch.unused]]
+name = "guardfold"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "modelfold"
+version = "0.1.0"

@@ -42,7 +42,7 @@ native = [
     "dep:tokio", "dep:futures-util",
     "dep:serde", "dep:serde_json", "dep:uuid", "dep:tokio-tungstenite", "dep:transport",
     "dep:rustls", "dep:tokio-rustls", "dep:rustls-pki-types", "dep:rustls-native-certs",
-    "dep:calamine",
+    "dep:calamine", "dep:quick-xml",
     # src/sink/ — webfold sink jsonl|parquet|iceberg (extract4llm/auspublic-core +
     # extract4llm/iceberg-sink migration, docs/REFINERY-PARITY-AND-MIGRATION.md wave W1).
     # iceberg/arrow-*/parquet stay in `native` rather than a further-isolated feature: this CLI

@@ -846,7 +846,14 @@ pub mod native {
                 let status = resp.status().as_u16();
                 let resp_headers = collect_headers(resp.headers());
                 let location = redirect_target(&resp_headers, status);
-                let body = resp.bytes().await;
+                // Bound the body read too: some servers stream headers
+                // quickly and then stall on the body, holding the global
+                // permit indefinitely. We cap the body fetch at the same
+                // hop deadline so the W0 driver is not wedged by a slow
+                // upstream.
+                let body = tokio::time::timeout(deadline, resp.bytes())
+                    .await
+                    .map_err(|_| format!("body timeout: {current}"))?;
                 if let Some(location) = location.filter(|_| hop < hop_budget) {
                     current = crate::html_extract::resolve(&current, &location);
                     continue;

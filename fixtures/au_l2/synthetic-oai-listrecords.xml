@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Synthetic OAI-PMH 2.0 ListRecords response (hand-written from the OAI-PMH 2.0 spec
+  at https://www.openarchives.org/OAI/openarchivesprotocol.html).
+
+  This fixture is used by tests/au_l2.rs as the negative-control input
+  for the OAI-PMH reader:
+  - The first record has a `dc:creator` field that the Dublin Core
+    mapper must DROP. If the field name `dc:creator` is admitted
+    by the parser, the test that ingests this record will see it
+    in the produced `DcSet` and fail.
+  - The second record has a `dc:rightsHolder` field that the mapper
+    must also DROP. Same negative control pattern.
+  - The third record has only permitted fields (title, identifier,
+    date, subject, publisher, rights) and must round-trip through
+    the mapper intact.
+
+  The fixture is intentionally SHORT (3 records) so the test stays
+  fast. Larger fixtures live in a future work item.
+-->
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/
+                             http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+  <responseDate>2026-04-01T12:00:00Z</responseDate>
+  <request verb="ListRecords" metadataPrefix="oai_dc">https://minerva-access.unimelb.edu.au/server/oai/request</request>
+  <ListRecords>
+    <record>
+      <header>
+        <identifier>oai:lib.unimelb.edu.au:10001</identifier>
+        <datestamp>2026-01-15T00:00:00Z</datestamp>
+        <setSpec>col_1234</setSpec>
+      </header>
+      <metadata>
+        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"
+                   xmlns:dc="http://purl.org/dc/elements/1.1/"
+                   xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/
+                                       http://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+          <dc:title>Record with a creator that must be dropped</dc:title>
+          <dc:creator>Dr Jane Smith</dc:creator>
+          <dc:creator.personalName>Smith, Jane</dc:creator.personalName>
+          <dc:creator.affiliation>University of Tasmania</dc:creator.affiliation>
+          <dc:identifier>https://example.org/10001</dc:identifier>
+          <dc:date>2026-01-15</dc:date>
+          <dc:subject>drop-the-author</dc:subject>
+        </oai_dc:dc>
+      </metadata>
+    </record>
+    <record>
+      <header>
+        <identifier>oai:lib.unimelb.edu.au:10002</identifier>
+        <datestamp>2026-02-01T00:00:00Z</datestamp>
+        <setSpec>col_1234</setSpec>
+      </header>
+      <metadata>
+        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"
+                   xmlns:dc="http://purl.org/dc/elements/1.1/">
+          <dc:title>Record with a rightsHolder that must be dropped</dc:title>
+          <dc:rightsHolder>Jane Smith</dc:rightsHolder>
+          <dc:contributor>Dr John Doe</dc:contributor>
+          <dc:identifier>https://example.org/10002</dc:identifier>
+          <dc:date>2026-02-01</dc:date>
+        </oai_dc:dc>
+      </metadata>
+    </record>
+    <record>
+      <header>
+        <identifier>oai:lib.unimelb.edu.au:10003</identifier>
+        <datestamp>2026-03-01T00:00:00Z</datestamp>
+        <setSpec>col_1234</setSpec>
+      </header>
+      <metadata>
+        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"
+                   xmlns:dc="http://purl.org/dc/elements/1.1/">
+          <dc:title>Record with only permitted fields</dc:title>
+          <dc:identifier>https://example.org/10003</dc:identifier>
+          <dc:date>2026-03-01</dc:date>
+          <dc:subject>untouched</dc:subject>
+          <dc:publisher>University of Melbourne</dc:publisher>
+          <dc:rights>CC BY 4.0</dc:rights>
+        </oai_dc:dc>
+      </metadata>
+    </record>
+  </ListRecords>
+</OAI-PMH>
