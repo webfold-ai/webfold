@@ -6,7 +6,6 @@ open Lean Elab Command
 run_cmd do
   let env ← getEnv
   let modules := #[`WebfoldDAGMath, `WebfoldDAGProofs]
-  let allowedAxioms := #[`propext, `Classical.choice, `Quot.sound]
   let mut names : Array Name := #[]
   for (actual, _) in env.constants.toList do
     if let some idx := env.getModuleIdxFor? actual then
@@ -17,6 +16,6 @@ run_cmd do
     throwError "No authored DAG declarations found for axiom audit"
   for actual in names do
     let axioms ← collectAxioms actual
-    unless axioms.all (fun ax => allowedAxioms.contains ax) do
+    unless axioms.isEmpty do
       throwError "DAG axiom audit failed for {actual}: {axioms}"
-  logInfo m!"DAG axiom audit passed for {names.size} authored declarations; allowed axiom cone: propext, Classical.choice, Quot.sound"
+  logInfo m!"DAG axiom audit passed for {names.size} authored declarations; axiom cone is empty"

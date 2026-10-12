@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
-MATH="webfold-dag/proof/WebfoldDAGMath.lean"
+MATH="${ROOT_DIR}/webfold-dag/proof/WebfoldDAGMath.lean"
 BACKUP="${MATH}.control-bak"
 LOG="${WEBFOLD_DAG_CONTROL_LOG:-${ROOT_DIR}/.bench-out/webfold-dag-equality-mutant.log}"
 
