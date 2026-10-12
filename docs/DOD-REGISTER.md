@@ -158,8 +158,12 @@ Lean, and a Lake package proves refinement. The pipeline is documented in
 
 ## G12. superdocuments upstream path dependency
 
+- **Status: CLOSED.** `Ptyktos/superdocuments` `main` at `38ff1be` no longer declares the path
+  dependency. Webfold pins that commit; the local `[patch]` is removed. `cargo check --lib` exits 0
+  without the patch, and `cargo test --lib` gives 805 passed, 0 failed. The old pin still fails
+  without the patch (exit 101, recorded in `docs/BUILD-PATCH-GATE.md`), so the gate is falsifiable.
 - **Evidence:** `superdocuments@786e8bd` declares `apeiron = { path = "/home/ctown/orca/apeiron" }`.
-  Webfold carries a local `[patch]` to work around it.
+  Webfold carried a local `[patch]` to work around it.
 - **DoD:**
   1. `Ptyktos/superdocuments` declares apeiron as a git dependency at a pinned revision.
   2. Webfold's `[patch]` is removed.

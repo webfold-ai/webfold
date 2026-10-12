@@ -2863,9 +2863,8 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "superdocuments"
 version = "0.8.1"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=786e8bd#786e8bd30a94e31c31867ff158249e68c69f8505"
+source = "git+https://github.com/Ptyktos/superdocuments?rev=38ff1bedb05e5abc512f3aa63048ddde90b26799#38ff1bedb05e5abc512f3aa63048ddde90b26799"
 dependencies = [
- "apeiron",
  "encoding_rs",
  "hashtrinity",
  "lopdf",
