@@ -1085,7 +1085,7 @@ fn main() {
 /// until that integration is available to this binary.
 fn capture_cmd(args: &[String]) {
     let url = args.get(2).cloned().unwrap_or_else(|| {
-        eprintln!("usage: webfold capture <url> -o <out.warc|.warc.gz> [--backend native] [--tlp ...] [--retention-days N] [--no-gzip]");
+        eprintln!("usage: webfold capture <url> -o <out.warc|.warc.gz> [--backend native] [--tlp RED|AMBER|AMBER+STRICT|GREEN] [--retention-days N] [--no-gzip]");
         std::process::exit(2);
     });
     let out = arg_val(args, "-o").unwrap_or_else(|| {
@@ -1093,9 +1093,31 @@ fn capture_cmd(args: &[String]) {
         std::process::exit(2);
     });
     let no_gzip = args.iter().any(|a| a == "--no-gzip");
+    if no_gzip && out.ends_with(".gz") {
+        eprintln!("webfold capture: --no-gzip conflicts with the .gz output path `{out}`; drop one of them");
+        std::process::exit(2);
+    }
     let backend = arg_val(args, "--backend").unwrap_or_else(|| "native".into());
     let tlp = arg_val(args, "--tlp");
-    let retention: Option<u32> = arg_usize(args, "--retention-days").map(|n| n as u32);
+    if let Some(t) = &tlp {
+        if !matches!(t.as_str(), "RED" | "AMBER" | "AMBER+STRICT" | "GREEN") {
+            eprintln!("webfold capture: --tlp `{t}` is not one of RED, AMBER, AMBER+STRICT, GREEN");
+            std::process::exit(2);
+        }
+    }
+    let retention: Option<u32> = match arg_val(args, "--retention-days") {
+        None => None,
+        Some(s) => match s.parse::<u32>() {
+            Ok(n) => Some(n),
+            Err(_) => {
+                eprintln!(
+                    "webfold capture: --retention-days must be a whole number of days from 0 to {}, got `{s}`",
+                    u32::MAX
+                );
+                std::process::exit(2);
+            }
+        },
+    };
     if backend != "native" {
         let reason = if backend == "tor" {
             "Tor is available only through the separate, unverified webfold-integrations opt-in"
@@ -1106,10 +1128,9 @@ fn capture_cmd(args: &[String]) {
         std::process::exit(2);
     }
 
-    let mut options = webfold::fetch::FetchOptions::default();
-    if let Some(label) = &tlp {
-        options.extra_headers = Some(vec![("X-Webfold-TLP".to_string(), label.clone())]);
-    }
+    // TLP travels only in the WARC metadata. It is never added to the request headers, because
+    // the target would see it.
+    let options = webfold::fetch::FetchOptions::default();
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
