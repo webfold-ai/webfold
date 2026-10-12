@@ -106,8 +106,7 @@ pub(super) async fn dispatch(
         | "Storage.enable"
         | "IndexedDB.enable"
         | "CacheStorage.enable"
-        | "Database.enable"
-        | "Performance.enable" => {
+        | "Database.enable" => {
             let domain = method.split('.').next().unwrap_or(method).to_string();
             session.enabled_domains.mark(domain);
             Ok(empty())

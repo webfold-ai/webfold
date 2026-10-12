@@ -974,6 +974,35 @@ async fn cdp_unsupported_list_answers_method_not_found() {
     }
 }
 
+/// `Performance.enable`, `Audits.enable` and `WebMCP.enable` used to answer `{}` while doing
+/// nothing. They now answer -32601 (named in the unsupported list, not the no-op allowlist).
+#[tokio::test]
+async fn cdp_silent_success_domains_are_refused_not_acknowledged() {
+    let mut session = fresh_session();
+    for m in ["Performance.enable", "Audits.enable", "WebMCP.enable"] {
+        assert!(!caps::NOOP.contains(&m), "{m} still on the no-op allowlist");
+        assert!(caps::UNSUPPORTED.contains(&m), "{m} missing from unsupported");
+        let (code, msg) = dispatch(&mut session, m, json!({}))
+            .await
+            .expect_err(&format!("{m} must not succeed"));
+        assert_eq!(code, -32601, "{m}");
+        assert!(msg.contains(m), "message {msg:?}");
+    }
+}
+
+#[tokio::test]
+async fn cdp_capabilities_report_lists_refused_domains_as_unsupported() {
+    let mut session = fresh_session();
+    let v = dispatch(&mut session, "webfold.getCapabilities", json!({}))
+        .await
+        .unwrap();
+    let has = |class: &str, m: &str| v[class].as_array().unwrap().iter().any(|x| x == m);
+    for m in ["Performance.enable", "Audits.enable", "WebMCP.enable"] {
+        assert!(has("unsupported", m), "{m} not reported unsupported");
+        assert!(!has("noop", m), "{m} still reported as noop");
+    }
+}
+
 /// The method names that have an arm in `dispatch.rs`'s `match method`, read from the source
 /// text so the report cannot drift from the dispatcher.
 fn dispatch_arm_methods() -> Vec<String> {
