@@ -32,7 +32,7 @@ dependency remains responsible for delegated document formats and its
 the `webfold::document` streaming API is a separate document-conversion route.
 
 Active benchmark ownership is in
-[`webfold-bench`](https://github.com/Ptyktos/webfold-bench) for acquisition and
+[`webfold-bench`](https://github.com/webfold-ai/webfold-bench) for acquisition and
 competitive runs, and
 [`superdocuments-bench`](https://github.com/Ptyktos/superdocuments-bench) for
 conversion. The local `benchmarks/competitive` compatibility subset is

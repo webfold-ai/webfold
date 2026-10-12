@@ -190,7 +190,7 @@ isolated under `integrations/`; it is not part of the root workspace and has not
 been validated because its pinned source is inaccessible in this environment.
 
 Benchmark ownership is separate: web acquisition and competitive runs are in
-[webfold-bench](https://github.com/Ptyktos/webfold-bench), while conversion
+[webfold-bench](https://github.com/webfold-ai/webfold-bench), while conversion
 quality/latency belongs in
 [superdocuments-bench](https://github.com/Ptyktos/superdocuments-bench). The
 local competitive directory at benchmarks/competitive/ is a historical-only
@@ -201,7 +201,7 @@ metrics remain tied to their original source pins.
 
 - [Architecture](ARCHITECTURE.md) and [extraction path](docs/EXTRACTION-PIPELINE.md)
 - [Technical brief](docs/INVESTOR_TECHNICAL_PRIMER.md)
-- [Performance contracts](docs/PERFORMANCE.md) and [benchmark ownership](https://github.com/Ptyktos/webfold-bench) (the local competitive directory at benchmarks/competitive/ retains historical compatibility inputs only)
+- [Performance contracts](docs/PERFORMANCE.md) and [benchmark ownership](https://github.com/webfold-ai/webfold-bench) (the local competitive directory at benchmarks/competitive/ retains historical compatibility inputs only)
 - [Adversarial review](docs/ADVERSARIAL-REVIEW.md) and [paper draft](paper/webfold.md)
 - [Security boundaries](SECURITY.md) and [maintainer gates](MAINTAINERS.md)
 

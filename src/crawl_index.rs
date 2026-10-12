@@ -386,6 +386,10 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
             if matches == 0 {
                 continue;
             }
+            // Relevance score = query-term matches over log(1 + total terms). There is no
+            // inverse document frequency, no term saturation and no length normalisation beyond
+            // the log, so a term that appears in every page scores as highly as a rare one. This
+            // is a ranking for one crawl of a few pages, not a scored full-text index.
             let b = matches as f64;
             let u = (page.total_terms as f64).max(1.0);
             let score = b / u.ln_1p();
