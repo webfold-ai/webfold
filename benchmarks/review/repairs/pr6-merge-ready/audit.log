@@ -1,4 +1,0 @@
-    Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
-      Loaded 1288 security advisories (from /home/socol/.cargo/advisory-db)
-    Updating crates.io index
-    Scanning Cargo.lock for vulnerabilities (381 crate dependencies)
