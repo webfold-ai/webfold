@@ -158,17 +158,21 @@ Lean, and a Lake package proves refinement. The pipeline is documented in
 
 ## G12. superdocuments upstream path dependency
 
-- **Status: CLOSED.** `Ptyktos/superdocuments` `main` at `38ff1be` no longer declares the path
-  dependency. Webfold pins that commit; the local `[patch]` is removed. `cargo check --lib` exits 0
-  without the patch, and `cargo test --lib` gives 805 passed, 0 failed. The old pin still fails
-  without the patch (exit 101, recorded in `docs/BUILD-PATCH-GATE.md`), so the gate is falsifiable.
-- **Evidence:** `superdocuments@786e8bd` declares `apeiron = { path = "/home/ctown/orca/apeiron" }`.
-  Webfold carried a local `[patch]` to work around it.
+- **Status: OPEN (reverted).** The G12 pin move to `superdocuments@38ff1be` was reverted. That commit
+  deletes `src/epub.rs` (536 lines) and the `epub` export, and `src/main.rs` calls
+  `superdocuments::epub::read` and `extract_text` in three places. `cargo check --lib` and
+  `cargo test --lib` missed this because neither compiles binaries. The gate must include
+  `cargo check --bins` (see `docs/BUILD-PATCH-GATE.md`).
+- **Evidence:** `superdocuments@786e8bd` declares `apeiron = { path = "/home/ctown/orca/apeiron" }`
+  and uses `apeiron::Map` in `src/epub.rs` for the EPUB manifest. Webfold carries a local
+  `[patch]` to work around the path. `apeiron` also arrives transitively through hashtrinity at
+  `a2b5093`.
 - **DoD:**
-  1. `Ptyktos/superdocuments` declares apeiron as a git dependency at a pinned revision.
-  2. Webfold's `[patch]` is removed.
-  3. `cargo check --lib` exits 0 on a clean checkout without the patch.
-- **Harness:** the gate in `docs/BUILD-PATCH-GATE.md`, rerun after the upstream change.
+  1. Superdocuments declares apeiron as a git dependency at a pinned revision.
+  2. `src/epub.rs` is present, with its manifest backed by a Table from hashtrinity or apeiron.
+     This change is formally verified in Lean and Aeneas before it lands.
+  3. Webfold pins the new superdocuments commit and its `[patch]` is removed.
+  4. `cargo check --bins`, `cargo check --lib` and `cargo test --lib` all exit 0 without the patch.
 - **Owner:** `Ptyktos/superdocuments` (upstream), then webfold.
 
 ## G13. CI supply-chain checks
