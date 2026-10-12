@@ -544,11 +544,16 @@ pub mod native {
             cache.insert(domain.to_string(), rules);
         }
 
-        /// Check robots.txt for a URL (must be called after ensure_robots).
-        fn is_allowed_by_robots(&self, url: &str) -> bool {
+        /// Check robots.txt for a URL as `user_agent` (must be called after ensure_robots).
+        fn is_allowed_by_robots(&self, url: &str, user_agent: &str) -> bool {
             let domain = Self::domain_for(url);
+            let Some(target) = robots_request_target(url) else {
+                return true;
+            };
             let cache = self.robots_cache.read().unwrap();
-            cache.get(&domain).map_or(true, |rules| rules.allows(url))
+            cache
+                .get(&domain)
+                .map_or(true, |rules| rules.allows(user_agent, &target))
         }
 
         /// Wait for the politeness delay to elapse for a domain.
@@ -743,7 +748,11 @@ pub mod native {
                 // async path that needs block_in_place (Runtime::new is
                 // multi-thread) or Handle::current().block_on panics.
                 let _ = tokio::task::block_in_place(|| self.ensure_robots(&domain));
-                if !self.is_allowed_by_robots(url) {
+                let robots_ua = options
+                    .user_agent
+                    .as_deref()
+                    .unwrap_or(concat!("webfold/", env!("CARGO_PKG_VERSION")));
+                if !self.is_allowed_by_robots(url, robots_ua) {
                     return Err(format!("blocked by robots.txt: {url}"));
                 }
                 self.politeness_wait(url).await;
@@ -1246,76 +1255,224 @@ pub mod native {
     // robots.txt parsing
     // ─────────────────────────────────────────────────────────────────────────
 
-    /// Parsed robots.txt rules for one domain.
+    /// Parsed robots.txt document: one entry per `User-agent` group.
     #[derive(Default)]
-    struct RobotsRules {
-        disallow: Vec<String>,
-        allow: Vec<String>,
+    pub(crate) struct RobotsRules {
+        groups: Vec<RobotsGroup>,
+    }
+
+    #[derive(Default)]
+    struct RobotsGroup {
+        /// Lowercased `User-agent` values introducing this group.
+        agents: Vec<String>,
+        rules: Vec<RobotsRule>,
+    }
+
+    struct RobotsRule {
+        allow: bool,
+        /// Percent-encoding normalized (see `normalize_percent_encoding`).
+        pattern: String,
+    }
+
+    impl RobotsGroup {
+        fn specificity(&self, user_agent: &str) -> Option<usize> {
+            self.agents
+                .iter()
+                .filter_map(|agent| agent_specificity(agent, user_agent))
+                .max()
+        }
     }
 
     impl RobotsRules {
-        /// Returns true if the URL is allowed.
-        fn allows(&self, url: &str) -> bool {
-            // Check allow rules first (more specific)
-            for pattern in &self.allow {
-                if url_matches_glob(url, pattern) {
-                    return true;
+        /// Whether `user_agent` may fetch `request_target` (path plus optional query).
+        ///
+        /// RFC 9309 §2.2.1: the most specific matching named group applies, and `*` is
+        /// used only when no named group matches. Groups repeated for the same agent are
+        /// merged. §2.2.2: the longest matching pattern wins, and `Allow` wins a tie.
+        pub(crate) fn allows(&self, user_agent: &str, request_target: &str) -> bool {
+            let user_agent = user_agent.to_lowercase();
+            let request_target = normalize_percent_encoding(request_target);
+            let Some(specificity) = self
+                .groups
+                .iter()
+                .filter_map(|group| group.specificity(&user_agent))
+                .max()
+            else {
+                return true;
+            };
+
+            let mut decision: Option<(usize, bool)> = None;
+            for group in self
+                .groups
+                .iter()
+                .filter(|group| group.specificity(&user_agent) == Some(specificity))
+            {
+                for rule in &group.rules {
+                    if !pattern_matches(&rule.pattern, &request_target) {
+                        continue;
+                    }
+                    let length = rule.pattern.chars().count();
+                    decision = match decision {
+                        Some((best, allow)) if best > length || (best == length && allow) => {
+                            Some((best, allow))
+                        }
+                        _ => Some((length, rule.allow)),
+                    };
                 }
             }
-            for pattern in &self.disallow {
-                if url_matches_glob(url, pattern) {
-                    return false;
-                }
-            }
-            true
+            decision.is_none_or(|(_, allow)| allow)
         }
     }
 
-    /// Simple glob matching: * at end matches anything, ? matches single char.
-    fn url_matches_glob(url: &str, pattern: &str) -> bool {
-        let pattern = pattern.trim();
-        if pattern.is_empty() || pattern == "/" {
-            return true;
-        }
-        let pattern = pattern.trim_end_matches('*');
-        pattern.is_empty() || url.starts_with(pattern)
+    /// The path-and-query a robots.txt rule is matched against, or `None` when `url`
+    /// does not parse. Rules are matched from the start of the request target, never
+    /// against the scheme and host.
+    pub(crate) fn robots_request_target(url: &str) -> Option<String> {
+        let parsed = url::Url::parse(url).ok()?;
+        Some(match parsed.query() {
+            Some(query) => format!("{}?{}", parsed.path(), query),
+            None => parsed.path().to_owned(),
+        })
     }
 
-    /// Parse robots.txt body. Only User-agent: * rules are honoured.
-    fn parse_robots_txt(body: &str) -> RobotsRules {
-        let mut rules = RobotsRules::default();
-        let mut current_agent: Option<String> = None;
+    /// How well a `User-agent` value describes `user_agent`. `None` means the group does
+    /// not apply; `Some(0)` is the `*` group; a named match scores its token length.
+    fn agent_specificity(group_agent: &str, user_agent: &str) -> Option<usize> {
+        if group_agent == "*" {
+            return Some(0);
+        }
+        if group_agent.is_empty() {
+            return None;
+        }
+        user_agent.contains(group_agent).then_some(group_agent.len())
+    }
 
-        for line in body.lines() {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
+    /// Whether `pattern` matches `request_target`. Patterns anchor at the start of the
+    /// target, `*` matches any run of characters (including none), and a trailing `$`
+    /// anchors the pattern to the end of the target.
+    fn pattern_matches(pattern: &str, request_target: &str) -> bool {
+        let (body, anchored_to_end) = match pattern.strip_suffix('$') {
+            Some(body) => (body, true),
+            None => (pattern, false),
+        };
+
+        let mut segments = body.split('*');
+        let leading = segments.next().unwrap_or_default();
+        let Some(mut rest) = request_target.strip_prefix(leading) else {
+            return false;
+        };
+
+        let trailing: Vec<&str> = segments.collect();
+        if trailing.is_empty() {
+            return !anchored_to_end || rest.is_empty();
+        }
+
+        let last_index = trailing.len() - 1;
+        for (index, segment) in trailing.iter().enumerate() {
+            if index == last_index && anchored_to_end {
+                return rest.ends_with(segment);
+            }
+            // Leftmost match is enough: later segments may match anywhere further on.
+            match rest.find(segment) {
+                Some(offset) => rest = &rest[offset + segment.len()..],
+                None => return false,
+            }
+        }
+        true
+    }
+
+    /// Puts a pattern and a request target into one comparison space: existing `%XX`
+    /// escapes are uppercased, and non-ASCII bytes are percent-encoded.
+    fn normalize_percent_encoding(value: &str) -> String {
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        let bytes = value.as_bytes();
+        let mut out = String::with_capacity(bytes.len());
+        let mut index = 0;
+        while index < bytes.len() {
+            let byte = bytes[index];
+            if byte == b'%'
+                && index + 2 < bytes.len()
+                && bytes[index + 1].is_ascii_hexdigit()
+                && bytes[index + 2].is_ascii_hexdigit()
+            {
+                out.push('%');
+                out.push(bytes[index + 1].to_ascii_uppercase() as char);
+                out.push(bytes[index + 2].to_ascii_uppercase() as char);
+                index += 3;
                 continue;
             }
-            if let Some((key, value)) = line.split_once(':') {
-                let key = key.trim().to_lowercase();
-                let value = value.trim();
-                match key.as_str() {
-                    "user-agent" | "useragent" => {
-                        current_agent = Some(value.to_lowercase());
+            if byte.is_ascii() {
+                out.push(byte as char);
+            } else {
+                out.push('%');
+                out.push(HEX[usize::from(byte >> 4)] as char);
+                out.push(HEX[usize::from(byte & 0x0F)] as char);
+            }
+            index += 1;
+        }
+        out
+    }
+
+    /// Splits one robots.txt line into a lowercased field and its trimmed value.
+    /// Comments run from `#` to end of line; lines without `:` carry no field.
+    fn split_robots_field(line: &str) -> Option<(String, &str)> {
+        let line = match line.split_once('#') {
+            Some((before, _)) => before,
+            None => line,
+        };
+        let (field, value) = line.split_once(':')?;
+        let field = field.trim().to_lowercase();
+        if field.is_empty() {
+            return None;
+        }
+        Some((field, value.trim()))
+    }
+
+    /// Parse a robots.txt body. Unknown fields (`Sitemap`, `Crawl-delay`, `Host`, ...)
+    /// and unparseable lines are ignored, so one typo cannot invalidate the file.
+    fn parse_robots_txt(body: &str) -> RobotsRules {
+        let mut groups: Vec<RobotsGroup> = Vec::new();
+        // A `User-agent` line after a rule line starts a new group; consecutive
+        // `User-agent` lines share one.
+        let mut start_new_group = true;
+
+        for line in body.trim_start_matches('\u{feff}').lines() {
+            let Some((field, value)) = split_robots_field(line) else {
+                continue;
+            };
+            match field.as_str() {
+                "user-agent" | "useragent" => {
+                    if start_new_group {
+                        groups.push(RobotsGroup::default());
+                        start_new_group = false;
                     }
-                    "disallow" => {
-                        if current_agent.as_deref() == Some("*") || current_agent.is_none() {
-                            if !value.is_empty() {
-                                rules.disallow.push(value.to_string());
-                            }
-                        }
+                    if let Some(group) = groups.last_mut() {
+                        group.agents.push(value.to_lowercase());
                     }
-                    "allow" => {
-                        if current_agent.as_deref() == Some("*") || current_agent.is_none() {
-                            rules.allow.push(value.to_string());
-                        }
-                    }
-                    _ => {}
                 }
+                "allow" | "disallow" => {
+                    let Some(group) = groups.last_mut() else {
+                        // Rules before any `User-agent` line bind nobody.
+                        continue;
+                    };
+                    start_new_group = true;
+                    // An empty value places no restriction.
+                    if value.is_empty() {
+                        continue;
+                    }
+                    group.rules.push(RobotsRule {
+                        allow: field == "allow",
+                        pattern: normalize_percent_encoding(value),
+                    });
+                }
+                _ => {}
             }
         }
-        rules
+        RobotsRules { groups }
     }
+
+    #[cfg(test)]
+    mod robots_conformance_tests;
 
     /// `proxy_fetch` dials through an operator proxy, so `--resolve` cannot pin the
     /// proxy's own socket; the destination address the proxy connects to is the
