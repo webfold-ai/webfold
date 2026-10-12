@@ -55,6 +55,9 @@ pub mod dom;
 #[cfg(feature = "native")]
 pub mod engine;
 pub mod fetch;
+// Standalone HTTP cache (ported from moli-http-cache). Not wired into the fetch path yet.
+#[cfg(feature = "native")]
+pub mod http_cache;
 pub mod fold;
 #[cfg(feature = "native")]
 pub mod headless;
