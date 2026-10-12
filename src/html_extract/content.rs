@@ -1,6 +1,6 @@
 use super::{
-    attr_val, eqi, has_attr_name, heading_level, is_void_tag, resolve, AriaHiddenPolicy, DropTag,
-    FormContentPolicy, Walk,
+    attr_text, attr_val, eqi, for_each_attr, has_attr_name, heading_level, is_void_tag, resolve,
+    AriaHiddenPolicy, DropTag, FormContentPolicy, Walk,
 };
 
 #[derive(Default)]
@@ -256,14 +256,38 @@ fn is_non_aria_hidden_element(attrs: &[u8]) -> bool {
 }
 
 fn is_non_aria_hidden_element_with_class(attrs: &[u8], class: &str) -> bool {
-    if has_attr_name(attrs, b"hidden") {
+    // Every rule below reads an attribute; a tag without one is never hidden.
+    if attrs.iter().all(u8::is_ascii_whitespace) {
+        return false;
+    }
+    // One pass collects every attribute this predicate reads; first value wins,
+    // as with `attr_val`.
+    let (mut hidden, mut typ, mut id, mut style) = (false, None, None, None);
+    for_each_attr(attrs, |key, value| {
+        if eqi(key, b"hidden") {
+            hidden = true;
+        } else if let Some(value) = value {
+            let slot = if eqi(key, b"type") {
+                &mut typ
+            } else if eqi(key, b"id") {
+                &mut id
+            } else if eqi(key, b"style") {
+                &mut style
+            } else {
+                return false;
+            };
+            slot.get_or_insert(value);
+        }
+        hidden
+    });
+    if hidden {
         return true;
     }
-    let typ = attr_val(attrs, b"type");
+    let typ = typ.map(attr_text).unwrap_or_default();
     if typ.eq_ignore_ascii_case("hidden") {
         return true;
     }
-    let id = attr_val(attrs, b"id");
+    let id = id.map(attr_text).unwrap_or_default();
     if id.eq_ignore_ascii_case("wm-ipp-base")
         || id.eq_ignore_ascii_case("wm-ipp")
         || id.eq_ignore_ascii_case("donations")
@@ -303,7 +327,7 @@ fn is_non_aria_hidden_element_with_class(attrs: &[u8], class: &str) -> bool {
     }) {
         return true;
     }
-    let style = attr_val(attrs, b"style");
+    let style = style.map(attr_text).unwrap_or_default();
     if !style.is_empty() {
         if hidden_style(&style) {
             return true;

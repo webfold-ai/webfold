@@ -1,22 +1,26 @@
 //! Bounded extraction state: the explicit open/close stack and the output budget that the
 //! tokenizer in [`super`] drives over one HTML source.
 //!
-//! The production scan (`super::scan_blocks_for_page`) owns one [`BoundedExtraction`] for a whole
-//! source: every non-void open tag enters the stack and every end tag leaves it, so nesting is
-//! bounded by a counter rather than by the input; depth overflow discards partial blocks. `extract_traced` walks the same source with the
-//! same byte helpers and emits one [`TracedBlock`] per text run, in source order, with the byte
-//! span of the run and the number of open elements enclosing it.
+//! The production scan (`super::scan_blocks_for_page`) drives a [`DepthGate`] for a whole
+//! source: every non-void open tag enters its stack and every matching end tag leaves it, so
+//! nesting is bounded by a counter rather than by the input; depth overflow discards partial
+//! blocks. `DepthGate` makes exactly [`BoundedExtraction`]'s open/close decisions but keeps no
+//! refusal log and holds names as source byte ranges. `extract_traced` owns a
+//! [`BoundedExtraction`], walks the same source with the same byte helpers and emits one
+//! [`TracedBlock`] per text run, in source order, with the byte span of the run and the number
+//! of open elements enclosing it.
 //!
 //! Which route enforces which bound, read before changing one:
 //!
 //! | bound | enforced by | refusal |
 //! |---|---|---|
-//! | `max_depth` | production `to_blocks` (no partial blocks) and `extract_traced` | [`ExtractionRefusal::DepthExceeded`] |
+//! | `max_depth` | production `to_blocks` via [`DepthGate`] (empty result, no partial blocks) and `extract_traced` | [`ExtractionRefusal::DepthExceeded`] (`extract_traced` only) |
 //! | `max_output_bytes`, `max_blocks` | `extract_traced` | [`ExtractionRefusal::OutputExceeded`], [`ExtractionRefusal::BlockLimitExceeded`] |
-//! | malformed end tag | [`BoundedExtraction::close`], which returns it; the production scan records it and keeps its own tolerant emission, because a mismatched end tag is legal HTML | [`ExtractionRefusal::UnexpectedClose`], [`ExtractionRefusal::MismatchedClose`] |
+//! | malformed end tag | [`BoundedExtraction::close`], which returns it; the production scan's [`DepthGate`] ignores it, as `BoundedExtraction` would, and keeps its own tolerant emission, because a mismatched end tag is legal HTML | [`ExtractionRefusal::UnexpectedClose`], [`ExtractionRefusal::MismatchedClose`] |
 //! | element still open at end of source | [`BoundedExtraction::finish`], `extract_traced` | [`ExtractionRefusal::UnclosedElements`] |
 //!
-//! Every path here returns `Result`; no bound is met by truncating silently. Non-claims: this is
+//! Every [`BoundedExtraction`] path returns `Result`; [`DepthGate`] answers `open` with a
+//! refusal flag. No bound is met by truncating silently. Non-claims: this is
 //! not an HTML validator, not a CommonMark renderer, and not the markdown output path — the
 //! production markdown blocks remain [`super::Block`].
 
@@ -223,6 +227,55 @@ pub struct BoundedExtraction {
     blocks: Vec<TracedBlock>,
     refusals: Vec<ExtractionRefusal>,
     output_bytes: usize,
+}
+
+/// The depth half of [`BoundedExtraction`] for the streaming scanner: the same open/close
+/// and refusal decisions, with element names held as byte ranges of the source instead of
+/// owned strings, and no refusal log. O(1) per tag, no allocation beyond the stack.
+#[derive(Debug)]
+pub(crate) struct DepthGate {
+    max_depth: usize,
+    open: Vec<(usize, usize)>,
+    nesting: usize,
+}
+
+impl DepthGate {
+    pub(crate) fn new(bounds: ExtractionBounds) -> Self {
+        Self {
+            max_depth: bounds.max_depth,
+            open: Vec::new(),
+            nesting: 0,
+        }
+    }
+
+    /// Mirrors [`BoundedExtraction::open`]: `false` exactly when that call refuses.
+    pub(crate) fn open(&mut self, src: &[u8], name: (usize, usize)) -> bool {
+        let counted = counts_toward_depth(&src[name.0..name.1]);
+        if counted && self.nesting >= self.max_depth {
+            return false;
+        }
+        if counted {
+            self.nesting += 1;
+        }
+        self.open.push(name);
+        true
+    }
+
+    /// Mirrors [`BoundedExtraction::close`]: pops only a case-insensitively matching
+    /// innermost element; a refused close leaves the stack as it was.
+    pub(crate) fn close(&mut self, src: &[u8], name: (usize, usize)) {
+        let Some(&(start, end)) = self.open.last() else {
+            return;
+        };
+        let innermost = &src[start..end];
+        if !innermost.eq_ignore_ascii_case(&src[name.0..name.1]) {
+            return;
+        }
+        self.open.pop();
+        if counts_toward_depth(innermost) {
+            self.nesting = self.nesting.saturating_sub(1);
+        }
+    }
 }
 
 impl BoundedExtraction {
@@ -472,4 +525,81 @@ pub fn extract_traced(
         }
     }
     state.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `DepthGate` must make `BoundedExtraction`'s decisions on every open and close, including
+    /// mismatched and unexpected closes, uncounted elements and the depth bound.
+    #[test]
+    fn depth_gate_matches_bounded_extraction() {
+        let src = b"div DIV p span li br td x";
+        let names: Vec<(usize, usize)> = {
+            let mut at = 0;
+            src.split(|b| *b == b' ')
+                .map(|word| {
+                    let range = (at, at + word.len());
+                    at += word.len() + 1;
+                    range
+                })
+                .collect()
+        };
+        // (open?, name index): closes of the wrong name, of nothing, and past the bound.
+        let ops: &[(bool, usize)] = &[
+            (false, 0),
+            (true, 0),
+            (true, 2),
+            (false, 3),
+            (true, 3),
+            (true, 4),
+            (true, 5),
+            (false, 1),
+            (false, 2),
+            (false, 3),
+            (true, 6),
+            (true, 7),
+            (true, 0),
+            (true, 1),
+            (false, 7),
+            (false, 6),
+            (false, 1),
+            (false, 1),
+            (true, 2),
+            (true, 2),
+            (true, 2),
+            (false, 2),
+            (false, 0),
+            (false, 0),
+        ];
+        let bounds = ExtractionBounds {
+            max_depth: 4,
+            ..ExtractionBounds::default()
+        };
+        let mut gate = DepthGate::new(bounds);
+        let mut state = BoundedExtraction::new(bounds);
+        for (step, &(open, index)) in ops.iter().enumerate() {
+            let name = names[index];
+            let tag = &src[name.0..name.1];
+            if open {
+                assert_eq!(
+                    gate.open(src, name),
+                    state.open(tag, 0).is_ok(),
+                    "open at step {step}"
+                );
+            } else {
+                gate.close(src, name);
+                let _ = state.close(tag, 0);
+            }
+            assert_eq!(gate.nesting, state.nesting, "nesting at step {step}");
+            let open_names: Vec<&[u8]> = gate.open.iter().map(|&(a, b)| &src[a..b]).collect();
+            let state_names: Vec<&[u8]> = state.open.iter().map(|tag| tag.tag.as_bytes()).collect();
+            assert_eq!(open_names, state_names, "stack at step {step}");
+        }
+        assert!(
+            state.refusals().len() >= 3,
+            "the sequence must exercise refusals"
+        );
+    }
 }

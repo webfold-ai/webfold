@@ -3463,6 +3463,7 @@ dependencies = [
  "iceberg-catalog-rest",
  "landlock",
  "libc",
+ "memchr",
  "parquet",
  "quick-xml",
  "regex",
