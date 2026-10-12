@@ -208,6 +208,12 @@ Lean, and a Lake package proves refinement. The pipeline is documented in
 
 ## G16. Performance gates and the poppler baseline
 
+- **Status: IN PROGRESS.** The harness exists (`webfold-bench/bench/pdf-vs-poppler`, reachable from
+  `spbench/webfold-structured/run.sh pdf`). The first run over 23 unique PDFs is recorded in
+  `webfold-bench/bench/results/pdf-vs-poppler-2026-10-12.json`. It shows superdocuments cannot yet
+  be compared on speed, because its output is wrong for most of the corpus; see G18. The speed
+  figures from that run are not a result.
+
 - **Evidence:** no performance gate has been re-run after this branch's changes. `spbench`
   (`Ptyktos/spbench`) is a persona-driven benchmark runner. `superdocuments-bench` holds conversion
   and latency benches. The poppler tools (`pdfinfo`, `pdftotext`, `pdftoppm`) are installed here.
@@ -239,9 +245,39 @@ Named so they can be closed, not left implicit.
 - **caretaker:** the release-management control plane named in `deny.toml`. No caretaker tool or
   skill is available in this session.
 
+## G18. Superdocuments PDF text extraction is incorrect
+
+- **Evidence (`webfold-bench/bench/results/pdf-vs-poppler-2026-10-12.json`, 23 unique PDFs):**
+  - 5 files fail with `PDF has no readable catalog`: `paper.pdf` (two copies), `research-agent-loop.pdf`,
+    `webfold-benchmarks.pdf`, `doc.pdf`.
+  - 6 files return empty text: `smoke.pdf` (one line of text, poppler returns 154 characters),
+    `two-column.pdf` (poppler returns 1066), `reportlab-ascii85.pdf`, `borderless-table.pdf`,
+    `scanned-fuzzy.pdf`, `scanned-text.pdf`.
+  - 12 files return text. poppler returns text for 22 of 23; the one empty file is image-only.
+  - The public function `superdocuments::pdf::extract_file` is documented as handling "born-digital
+    text PDFs and FlateDecode content streams", so these failures are defects against its own
+    contract, not out-of-scope inputs.
+- **DoD:**
+  1. Every file in the corpus that poppler extracts non-empty text from is extracted by
+     superdocuments with word-level agreement of at least 0.95 (`word_jaccard_agreement`), or the
+     difference is explained per file in a recorded note.
+  2. Cross-reference streams and object streams (`/ObjStm`, `/XRef`) are parsed without an
+     external process. `doc.pdf` and the three `paper` and `webfold-benchmarks` files are the
+     regression set.
+  3. Output for `smoke.pdf` is the 154-character line set poppler produces.
+  4. Parser fuzz target: no panic and no hang on the corpus with bit flips (existing
+     `catch_unwind` must not be the only guard).
+  5. Only after 1 to 4 hold, the speed comparison in G16 is reported, with the same agreement gate.
+- **Harness:** `webfold-bench/bench/pdf-vs-poppler`, rerun after each superdocuments change.
+- **Performance gate:** throughput and latency are recorded only for files that pass DoD 1.
+- **Formal:** the xref and object-stream offset arithmetic is a candidate for Charon and Aeneas
+  extraction (G15); until then this line is OPEN.
+- **Owner:** `Ptyktos/superdocuments` (`src/pdf/parser/`). Webfold consumes it, so the fix lands
+  there first, then the pin in webfold is bumped.
+
 ## Order of work
 
-1. G16 harness first, so every later change has a before and after number.
+1. G16 harness first, so every later change has a before and after number. G18 (PDF correctness) gates the speed comparison, so it comes first among the PDF items.
 2. G15 toolchain, so the formal line of each DoD can be discharged.
 3. G12 and G14, which are mechanical.
 4. G5, G6, G8 and G10, which unblock compatibility.
