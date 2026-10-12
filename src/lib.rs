@@ -38,6 +38,7 @@ pub mod acquisition {
 pub mod cdp;
 pub mod citation; // content-addressed Statement over the existing WARC/ArchiveRef coordinates
 pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | computed | exhausted
+pub mod cookie_import; // Chrome/Firefox cookie-store import (SQLite copy read, AES-256-GCM for Chrome v10 with a supplied key)
 pub mod crawl_index;
 // BotIdentity mode — Web Bot Auth (RFC 9421 HTTP Message Signatures) + BotIdentityConfig.
 // Per the W-7 white-space move in web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md:
@@ -54,9 +55,14 @@ pub mod dom;
 #[cfg(feature = "native")]
 pub mod engine;
 pub mod fetch;
+// Standalone HTTP cache (ported from moli-http-cache). Not wired into the fetch path yet.
+#[cfg(feature = "native")]
+pub mod http_cache;
 pub mod fold;
 #[cfg(feature = "native")]
 pub mod headless;
+#[cfg(feature = "native")]
+pub mod webmcp;
 pub mod layout;
 pub mod lift;
 #[cfg(feature = "native")]
@@ -67,6 +73,7 @@ pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/fl
 pub mod news_crawl; // news crawling: feed/sitemap discovery -> frontier -> fetch -> WARC (the webfold-native news-crawl DAG)
 pub mod node_signature;
 pub mod pii;
+pub mod pdf_out; // raster-backed PDF output for CDP Page.printToPDF (moli-style: one image, one page per viewport)
 pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
 #[cfg(feature = "native")]
 pub mod proxy;

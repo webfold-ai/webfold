@@ -974,6 +974,35 @@ async fn cdp_unsupported_list_answers_method_not_found() {
     }
 }
 
+/// `Performance.enable`, `Audits.enable` and `WebMCP.enable` used to answer `{}` while doing
+/// nothing. They now answer -32601 (named in the unsupported list, not the no-op allowlist).
+#[tokio::test]
+async fn cdp_silent_success_domains_are_refused_not_acknowledged() {
+    let mut session = fresh_session();
+    for m in ["Performance.enable", "Audits.enable", "WebMCP.enable"] {
+        assert!(!caps::NOOP.contains(&m), "{m} still on the no-op allowlist");
+        assert!(caps::UNSUPPORTED.contains(&m), "{m} missing from unsupported");
+        let (code, msg) = dispatch(&mut session, m, json!({}))
+            .await
+            .expect_err(&format!("{m} must not succeed"));
+        assert_eq!(code, -32601, "{m}");
+        assert!(msg.contains(m), "message {msg:?}");
+    }
+}
+
+#[tokio::test]
+async fn cdp_capabilities_report_lists_refused_domains_as_unsupported() {
+    let mut session = fresh_session();
+    let v = dispatch(&mut session, "webfold.getCapabilities", json!({}))
+        .await
+        .unwrap();
+    let has = |class: &str, m: &str| v[class].as_array().unwrap().iter().any(|x| x == m);
+    for m in ["Performance.enable", "Audits.enable", "WebMCP.enable"] {
+        assert!(has("unsupported", m), "{m} not reported unsupported");
+        assert!(!has("noop", m), "{m} still reported as noop");
+    }
+}
+
 /// The method names that have an arm in `dispatch.rs`'s `match method`, read from the source
 /// text so the report cannot drift from the dispatcher.
 fn dispatch_arm_methods() -> Vec<String> {
@@ -1041,6 +1070,35 @@ fn cdp_capability_tables_match_dispatch_arms() {
 }
 
 #[tokio::test]
+async fn cdp_print_to_pdf_returns_base64_pdf_with_one_page_per_viewport() {
+    // 2500 CSS px tall at 1920 wide, scaled to 1440 pt wide: 1875 pt tall, and each page is the
+    // 1920x1080 default viewport (1440x810 pt), so the document needs ceil(1875 / 810) = 3 pages.
+    let mut eng = Engine::new();
+    let id = eng.new_page("about:blank");
+    eng.set_page_html(
+        id,
+        "<body style='margin:0'><div style='height:2500px;background:#c03'>x</div></body>",
+        "https://print.test/",
+    )
+    .unwrap();
+    let engine = Arc::new(Mutex::new(eng));
+    let (event_tx, _event_rx) = mpsc::unbounded_channel();
+    let mut session = Session::new(engine, event_tx);
+    session.target_id = Some(id.to_string());
+    let v = dispatch(&mut session, "Page.printToPDF", json!({}))
+        .await
+        .expect("printToPDF");
+    let data = v["data"].as_str().expect("data is a base64 string");
+    let pdf = crate::render::images::base64_decode(data);
+    assert!(pdf.starts_with(b"%PDF-"));
+    let text = String::from_utf8_lossy(&pdf);
+    assert_eq!(text.matches("/Type /Page ").count(), 3);
+    assert!(text.contains("/Count 3"));
+    assert!(text.contains("/MediaBox [0 0 1440 810]"));
+    assert!(text.rsplit_once("startxref\n").is_some());
+}
+
+#[tokio::test]
 async fn cdp_capabilities_method_reports_three_classes() {
     let mut session = fresh_session();
     let v = dispatch(&mut session, "webfold.getCapabilities", json!({}))
@@ -1051,8 +1109,8 @@ async fn cdp_capabilities_method_reports_three_classes() {
     assert!(has("implemented", "Page.navigate"));
     assert!(has("noop", "Network.setCacheDisabled"));
     assert!(has("implemented", "Network.setUserAgentOverride"));
-    assert!(has("unsupported", "Page.printToPDF"));
-    assert!(!has("implemented", "Page.printToPDF"));
+    assert!(has("implemented", "Page.printToPDF"));
+    assert!(!has("unsupported", "Page.printToPDF"));
     assert!(capabilities_json().contains("\"implemented\""));
 }
 

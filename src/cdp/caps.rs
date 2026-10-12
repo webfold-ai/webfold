@@ -27,6 +27,7 @@ pub(super) const IMPLEMENTED: &[&str] = &[
     "Page.getNavigationHistory",
     "Page.navigateToHistoryEntry",
     "Page.captureScreenshot",
+    "Page.printToPDF",
     "Page.setLifecycleEventsEnabled",
     "Page.addScriptToEvaluateOnNewDocument",
     "Page.removeScriptToEvaluateOnNewDocument",
@@ -145,9 +146,6 @@ pub(super) const NOOP: &[&str] = &[
     "IndexedDB.enable",
     "CacheStorage.enable",
     "Database.enable",
-    "Performance.enable",
-    "Audits.enable",
-    "WebMCP.enable",
     // constants / stubs with a dedicated arm
     // setup and input methods acknowledged without effect
     "Browser.setDownloadBehavior",
@@ -178,8 +176,15 @@ pub(super) const NOOP: &[&str] = &[
 ];
 
 /// Methods webfold names and refuses with -32601. (Every method that is on none of the three
-/// lists is refused the same way; this list only records the ones that were once asked for.)
-pub(super) const UNSUPPORTED: &[&str] = &["Page.printToPDF"];
+/// lists is refused the same way; this list records the ones that were named explicitly.)
+/// `Performance`, `Audits` and `WebMCP` were once acknowledged as no-ops; nothing in webfold
+/// implements them, so they are refused rather than reported as succeeding.
+/// `Page.printToPDF` moved to IMPLEMENTED with the raster PDF writer.
+pub(super) const UNSUPPORTED: &[&str] = &[
+    "Performance.enable",
+    "Audits.enable",
+    "WebMCP.enable",
+];
 
 pub(super) fn is_noop(method: &str) -> bool {
     NOOP.contains(&method)
