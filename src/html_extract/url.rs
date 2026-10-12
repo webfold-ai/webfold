@@ -5,8 +5,7 @@
 //! segments; percent-encoded segments stay opaque. This is not WHATWG URL
 //! canonicalisation, network validation or an SSRF policy.
 
-use super::super::attr_val;
-use super::{has_attr_name, rawtext_end, tag_end};
+use super::{attr_val, has_attr_name, rawtext_end, tag_end};
 
 struct HttpBase<'a> {
     origin: &'a str,

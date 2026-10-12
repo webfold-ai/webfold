@@ -18,7 +18,9 @@ mod table;
 #[cfg(feature = "native")]
 mod video;
 use content::{handle_close, handle_open, is_hidden_element, Containment};
-use scan::{find_ci, has_attr_name, is_void_tag, rawtext_end, tag_end};
+use scan::{
+    attr_text, attr_val, find_ci, for_each_attr, has_attr_name, is_void_tag, rawtext_end, tag_end,
+};
 
 /// Controls extraction of ordinary text beneath `aria-hidden="true"` ancestors.
 /// This policy does not evaluate computed CSS or guarantee visual visibility.
@@ -937,114 +939,6 @@ fn memchr(b: &[u8], from: usize, c: u8) -> Option<usize> {
 #[inline]
 fn find(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
     memchr::memmem::find(&b[from..], pat).map(|p| p + from)
-}
-/// Walk a raw attribute region once, in `attr_val`'s grammar. `f` receives each
-/// name and its raw value (`None` for a bare name) and returns `true` to stop.
-fn for_each_attr<'a>(attrs: &'a [u8], mut f: impl FnMut(&'a [u8], Option<&'a [u8]>) -> bool) {
-    let n = attrs.len();
-    let mut i = 0;
-    while i < n {
-        while i < n && attrs[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        let ks = i;
-        while i < n && attrs[i] != b'=' && !attrs[i].is_ascii_whitespace() && attrs[i] != b'/' {
-            i += 1;
-        }
-        let k = &attrs[ks..i];
-        while i < n && attrs[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i < n && attrs[i] == b'=' {
-            i += 1;
-            while i < n && attrs[i].is_ascii_whitespace() {
-                i += 1;
-            }
-            let (vs, ve);
-            if i < n && (attrs[i] == b'"' || attrs[i] == b'\'') {
-                let q = attrs[i];
-                i += 1;
-                vs = i;
-                while i < n && attrs[i] != q {
-                    i += 1;
-                }
-                ve = i;
-                i += 1;
-            } else {
-                vs = i;
-                while i < n && !attrs[i].is_ascii_whitespace() {
-                    i += 1;
-                }
-                ve = i;
-            }
-            if f(k, Some(&attrs[vs..ve.min(n)])) {
-                return;
-            }
-        } else {
-            if !k.is_empty() && f(k, None) {
-                return;
-            }
-            if i == ks {
-                i += 1;
-            }
-        }
-    }
-}
-
-/// Decode a raw attribute value; borrows when it is valid UTF-8 without entities.
-fn attr_text(raw: &[u8]) -> std::borrow::Cow<'_, str> {
-    match std::str::from_utf8(raw) {
-        Ok(text) if memchr::memchr(b'&', raw).is_none() => std::borrow::Cow::Borrowed(text),
-        _ => std::borrow::Cow::Owned(decode_entities(&String::from_utf8_lossy(raw))),
-    }
-}
-
-/// Extract one attribute value from the raw attr region (only for `a`/`img` — lazy, no full parse).
-fn attr_val(attrs: &[u8], key: &[u8]) -> String {
-    let n = attrs.len();
-    let mut i = 0;
-    while i < n {
-        while i < n && attrs[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        let ks = i;
-        while i < n && attrs[i] != b'=' && !attrs[i].is_ascii_whitespace() && attrs[i] != b'/' {
-            i += 1;
-        }
-        let k = &attrs[ks..i];
-        while i < n && attrs[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i < n && attrs[i] == b'=' {
-            i += 1;
-            while i < n && attrs[i].is_ascii_whitespace() {
-                i += 1;
-            }
-            let (vs, ve);
-            if i < n && (attrs[i] == b'"' || attrs[i] == b'\'') {
-                let q = attrs[i];
-                i += 1;
-                vs = i;
-                while i < n && attrs[i] != q {
-                    i += 1;
-                }
-                ve = i;
-                i += 1;
-            } else {
-                vs = i;
-                while i < n && !attrs[i].is_ascii_whitespace() {
-                    i += 1;
-                }
-                ve = i;
-            }
-            if eqi(k, key) {
-                return decode_entities(&String::from_utf8_lossy(&attrs[vs..ve]));
-            }
-        } else if i == ks {
-            i += 1;
-        }
-    }
-    String::new()
 }
 
 /// Golden ratio and secondary odd multipliers from Apeiron algebra.
