@@ -492,12 +492,18 @@ pub mod streaming {
         /// crawl-delay as the backoff"). Until this instant has
         /// passed, no request to the host is sent.
         pub backoff_until: Option<std::time::Instant>,
+        /// The host's parsed `robots.txt`, fetched once through the crawl's own backend
+        /// before the host's first page. `None` until then.
+        #[cfg(feature = "native")]
+        pub(crate) robots: Option<std::sync::Arc<crate::fetch::native::RobotsRules>>,
     }
 
     impl Default for HostState {
         fn default() -> Self {
             Self {
                 disallow_paths: std::collections::HashSet::new(),
+                #[cfg(feature = "native")]
+                robots: None,
                 last_fetch_at: None,
                 backoff_until: None,
             }
@@ -578,7 +584,6 @@ pub mod streaming {
         {
             let mut m = metrics.write().unwrap();
             m.start_time_ms = current_time_ms();
-            m.urls_discovered = seeds.len();
         }
 
         // The shared per-host state lives behind a single Mutex — the
@@ -599,6 +604,15 @@ pub mod streaming {
                 queue.lock().unwrap().push_back((canon, 0));
             }
         }
+        // Done detection compares finished pages with this count, so it must be the
+        // deduplicated frontier: duplicate or fragment-equivalent seeds are one URL.
+        metrics.write().unwrap().urls_discovered = queue.lock().unwrap().len();
+        // Spawned tasks that have not finished. A page slot is reserved at spawn, so
+        // `max_pages` bounds fetches rather than only the driver's own loop.
+        let in_flight = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        // Retryable attempts already made per URL (429, 503 and other 5xx).
+        let attempts: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, usize>>> =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
         let global = std::sync::Arc::new(tokio::sync::Semaphore::new(
             config.global_concurrency.max(1),
         ));
@@ -630,11 +644,18 @@ pub mod streaming {
             // the lock moves into the task, so it outlives the
             // driver's loop iteration.
             loop {
-                {
+                let reserved = {
                     let m = metrics_clone.read().unwrap();
                     if m.pages_fetched >= config.max_pages {
                         break;
                     }
+                    m.pages_fetched + in_flight.load(std::sync::atomic::Ordering::SeqCst)
+                };
+                if reserved >= config.max_pages {
+                    // Every remaining page slot is held by a running task; wait for one
+                    // to finish (a failure frees its slot) before spawning more.
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    continue;
                 }
                 let next = {
                     let mut q = queue_clone.lock().unwrap();
@@ -653,17 +674,15 @@ pub mod streaming {
                         // are not Send across `.await`, so each
                         // metric snapshot is dropped before the
                         // sleep.
-                        let done_now = {
+                        let idle = || {
                             let m = metrics_clone.read().unwrap();
-                            m.urls_discovered > 0
+                            in_flight.load(std::sync::atomic::Ordering::SeqCst) == 0
                                 && m.pages_fetched + m.pages_failed >= m.urls_discovered
                         };
+                        let done_now = idle();
                         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                        if done_now {
-                            let m2 = metrics_clone.read().unwrap();
-                            if m2.pages_fetched + m2.pages_failed >= m2.urls_discovered {
-                                break;
-                            }
+                        if done_now && idle() && queue_clone.lock().unwrap().is_empty() {
+                            break;
                         }
                         continue;
                     }
@@ -693,8 +712,12 @@ pub mod streaming {
                 let crawl_delay_inner = crawl_delay;
                 let host_allowlist: Option<std::collections::HashSet<String>> =
                     config.host_allowlist.clone();
+                let attempts_for_task = attempts.clone();
+                in_flight.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let in_flight_guard = InFlight(in_flight.clone());
 
                 tokio::spawn(async move {
+                    let _in_flight = in_flight_guard;
                     // The per-host lock is the W0 spec's "one
                     // in-flight per host": a second task from the
                     // same host blocks here until this task drops it.
@@ -706,67 +729,96 @@ pub mod streaming {
                     // dropped before any `.await`, otherwise the
                     // spawned future is not `Send` (std::sync guards
                     // are not Send across await points).
-                    enum HostCheck {
-                        Disallowed,
-                        Requeue,
-                        Proceed(std::time::Duration),
-                    }
-                    let host_check: HostCheck = {
-                        let mut hs = host_state_for_task.lock().unwrap();
-                        let entry = hs.entry(host.clone()).or_default();
-                        let path = path_of(&url);
-                        if entry.disallow_paths.contains(&path) {
-                            HostCheck::Disallowed
-                        } else if entry
-                            .backoff_until
-                            .map(|d| std::time::Instant::now() < d)
-                            .unwrap_or(false)
-                        {
-                            HostCheck::Requeue
-                        } else {
-                            let elapsed = entry
-                                .last_fetch_at
-                                .map(|t| t.elapsed())
-                                .unwrap_or(crawl_delay_inner);
-                            let wait = if elapsed < crawl_delay_inner {
-                                crawl_delay_inner - elapsed
-                            } else {
-                                std::time::Duration::ZERO
-                            };
-                            entry.last_fetch_at = Some(std::time::Instant::now());
-                            HostCheck::Proceed(wait)
-                        }
-                    };
-                    match host_check {
-                        HostCheck::Disallowed => {
-                            // W0 negative control: a host with
-                            // robots disallow is not fetched.
-                            let _ = tx_for_task
-                                .send(CrawlEvent::Failed {
-                                    url: url.clone(),
-                                    error: "robots_disallow".to_string(),
-                                    retries_left: 0,
-                                })
-                                .await;
-                            metrics_for_task.write().unwrap().pages_failed += 1;
-                            return;
-                        }
-                        HostCheck::Requeue => {
-                            // Re-queue under a short lock; another
-                            // worker iteration of the driver picks
-                            // the URL up after the backoff.
-                            queue_for_task
-                                .lock()
-                                .unwrap()
-                                .push_front((url.clone(), depth));
-                            return;
-                        }
-                        HostCheck::Proceed(wait) => {
-                            if !wait.is_zero() {
-                                tokio::time::sleep(wait).await;
+                    // robots.txt is fetched once per host, through this crawl's backend,
+                    // while the per-host lock is held. Fails open (no rules) like
+                    // `NativeFetcher::ensure_robots`.
+                    #[cfg(feature = "native")]
+                    let robots = {
+                        let cached = host_state_for_task
+                            .lock()
+                            .unwrap()
+                            .get(&host)
+                            .and_then(|entry| entry.robots.clone());
+                        match cached {
+                            Some(rules) => rules,
+                            None => {
+                                let robots_opts = FetchOptions {
+                                    follow_redirects: true,
+                                    max_redirects: 5,
+                                    timeout_ms: 20_000,
+                                    rate_limit_ms: 0,
+                                    user_agent: None,
+                                    ..Default::default()
+                                };
+                                let body = match backend_for_task
+                                    .fetch(&format!("{host}/robots.txt"), &robots_opts)
+                                    .await
+                                {
+                                    Ok(resp) if resp.status == 200 => {
+                                        String::from_utf8_lossy(&resp.body).into_owned()
+                                    }
+                                    _ => String::new(),
+                                };
+                                let rules = std::sync::Arc::new(
+                                    crate::fetch::native::parse_robots_txt(&body),
+                                );
+                                let mut hs = host_state_for_task.lock().unwrap();
+                                let entry = hs.entry(host.clone()).or_default();
+                                entry.robots = Some(rules.clone());
+                                entry.last_fetch_at = Some(std::time::Instant::now());
+                                rules
                             }
                         }
+                    };
+                    #[cfg(feature = "native")]
+                    let robots_allowed = crate::fetch::native::robots_request_target(&url)
+                        .is_none_or(|target| robots.allows(ROBOTS_USER_AGENT, &target));
+                    #[cfg(not(feature = "native"))]
+                    let robots_allowed = true;
+
+                    // Re-check robots / backoff / crawl-delay under the per-host lock
+                    // so a sibling task's update is observed. The std::sync guard is
+                    // dropped before any `.await`; the spawned future must be `Send`.
+                    let wait: Option<std::time::Duration> = {
+                        let mut hs = host_state_for_task.lock().unwrap();
+                        let entry = hs.entry(host.clone()).or_default();
+                        if !robots_allowed || entry.disallow_paths.contains(&path_of(&url)) {
+                            None
+                        } else {
+                            let now = std::time::Instant::now();
+                            let delay = entry
+                                .last_fetch_at
+                                .map(|t| crawl_delay_inner.saturating_sub(t.elapsed()))
+                                .unwrap_or(std::time::Duration::ZERO);
+                            let backoff = entry
+                                .backoff_until
+                                .map(|until| until.saturating_duration_since(now))
+                                .unwrap_or(std::time::Duration::ZERO);
+                            Some(delay.max(backoff))
+                        }
+                    };
+                    let Some(wait) = wait else {
+                        let _ = tx_for_task
+                            .send(CrawlEvent::Failed {
+                                url: url.clone(),
+                                error: "robots_disallow".to_string(),
+                                retries_left: 0,
+                            })
+                            .await;
+                        metrics_for_task.write().unwrap().pages_failed += 1;
+                        return;
+                    };
+                    if !wait.is_zero() {
+                        tokio::time::sleep(wait).await;
                     }
+                    // Stamp the crawl delay when the request actually starts, after the
+                    // wait, so the next same-host task measures from this request.
+                    host_state_for_task
+                        .lock()
+                        .unwrap()
+                        .entry(host.clone())
+                        .or_default()
+                        .last_fetch_at = Some(std::time::Instant::now());
 
                     // Acquire one global permit. This is the W0
                     // global cap: at most N concurrent in-flight
@@ -822,27 +874,46 @@ pub mod streaming {
                                     entry.backoff_until = Some(std::time::Instant::now() + backoff);
                                 }
                                 let cause = classify_status(status, retry_after);
+                                let retries_left = retry_or_fail(
+                                    &attempts_for_task,
+                                    &queue_for_task,
+                                    &metrics_for_task,
+                                    &url,
+                                    depth,
+                                    max_retries,
+                                );
                                 let _ = tx_for_task
                                     .send(CrawlEvent::Failed {
                                         url: url.clone(),
                                         error: format!("backoff: {}", cause.reason_code()),
-                                        retries_left: max_retries,
+                                        retries_left,
                                     })
                                     .await;
-                                metrics_for_task.write().unwrap().pages_failed += 1;
                                 return;
                             }
 
                             if status >= 400 {
                                 let cause = classify_status(status, None);
+                                let retries_left = if status >= 500 {
+                                    retry_or_fail(
+                                        &attempts_for_task,
+                                        &queue_for_task,
+                                        &metrics_for_task,
+                                        &url,
+                                        depth,
+                                        max_retries,
+                                    )
+                                } else {
+                                    metrics_for_task.write().unwrap().pages_failed += 1;
+                                    0
+                                };
                                 let _ = tx_for_task
                                     .send(CrawlEvent::Failed {
                                         url: url.clone(),
                                         error: format!("{}", cause.reason_code()),
-                                        retries_left: if status >= 500 { max_retries } else { 0 },
+                                        retries_left,
                                     })
                                     .await;
-                                metrics_for_task.write().unwrap().pages_failed += 1;
                                 return;
                             }
 
@@ -941,6 +1012,11 @@ pub mod streaming {
                 });
             }
 
+            // Tasks spawned before the page cap was reached still run; wait for them so
+            // `Done` follows every fetch.
+            while in_flight.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
             // Emit Done. `Done`'s contract is "the crawl finished";
             // we hand it the page totals from the final metrics.
             let m = metrics_clone.read().unwrap().clone();
@@ -997,8 +1073,50 @@ pub mod streaming {
         // a second "://" here produced keys like "http://://host:port".
         let scheme_end = url.find("://").map(|i| i + 3).unwrap_or(0);
         let rest = &url[scheme_end..];
-        let host_end = rest.find('/').unwrap_or(rest.len());
+        // The authority ends at the first '/', '?' or '#', so `https://h?x` and
+        // `https://h/?x` share one origin (and one per-host lock).
+        let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         format!("{}{}", &url[..scheme_end], &rest[..host_end])
+    }
+
+    /// The User-Agent the crawl sends on the direct transport, and the robots group it
+    /// is matched against.
+    #[cfg(feature = "native")]
+    const ROBOTS_USER_AGENT: &str = concat!("webfold/", env!("CARGO_PKG_VERSION"));
+
+    /// Decrements the in-flight count when a spawned crawl task ends, on every path.
+    struct InFlight(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+    impl Drop for InFlight {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// Record one retryable attempt for `url`. While attempts remain the URL goes back on
+    /// the frontier (the host's backoff, if any, is waited out before the next attempt);
+    /// otherwise the page is counted as failed. Returns the attempts left.
+    fn retry_or_fail(
+        attempts: &std::sync::Mutex<std::collections::HashMap<String, usize>>,
+        queue: &std::sync::Mutex<std::collections::VecDeque<(String, usize)>>,
+        metrics: &CrawlMetricsHandle,
+        url: &str,
+        depth: usize,
+        max_retries: usize,
+    ) -> usize {
+        let used = {
+            let mut attempts = attempts.lock().unwrap();
+            let used = attempts.entry(url.to_string()).or_insert(0);
+            *used += 1;
+            *used
+        };
+        if used <= max_retries {
+            queue.lock().unwrap().push_back((url.to_string(), depth));
+            max_retries - used
+        } else {
+            metrics.write().unwrap().pages_failed += 1;
+            0
+        }
     }
 
     fn domain_for(url: &str) -> String {
@@ -2155,8 +2273,15 @@ pub mod streaming {
                 format!("{}{}", self.base, path)
             }
 
+            /// Page requests: every request except the crawl's one `/robots.txt` fetch.
             fn total_requests(&self) -> usize {
-                self.hits.lock().unwrap().values().sum()
+                self.hits
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|(path, _)| path.as_str() != "/robots.txt")
+                    .map(|(_, count)| count)
+                    .sum()
             }
 
             fn max_concurrent_seen(&self) -> usize {
@@ -2434,32 +2559,220 @@ pub mod streaming {
             );
         }
 
+        /// In-memory backend: scripted responses per URL, every request counted. A URL
+        /// listed in `fail_first` answers 500 that many times before its page.
+        struct ScriptedBackend {
+            pages: HashMap<String, String>,
+            fail_first: HashMap<String, usize>,
+            hits: Mutex<HashMap<String, usize>>,
+        }
+
+        impl ScriptedBackend {
+            fn new(pages: &[(&str, String)]) -> Self {
+                Self {
+                    pages: pages
+                        .iter()
+                        .map(|(url, body)| (url.to_string(), body.clone()))
+                        .collect(),
+                    fail_first: HashMap::new(),
+                    hits: Mutex::new(HashMap::new()),
+                }
+            }
+
+            fn hits(&self, url: &str) -> usize {
+                self.hits.lock().unwrap().get(url).copied().unwrap_or(0)
+            }
+
+            fn page_hits(&self) -> usize {
+                self.hits
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|(url, _)| !url.ends_with("/robots.txt"))
+                    .map(|(_, count)| count)
+                    .sum()
+            }
+        }
+
+        impl FetchBackend for ScriptedBackend {
+            fn fetch<'a>(
+                &'a self,
+                url: &'a str,
+                _options: &'a FetchOptions,
+            ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
+            {
+                Box::pin(async move {
+                    let seen = {
+                        let mut hits = self.hits.lock().unwrap();
+                        let count = hits.entry(url.to_string()).or_insert(0);
+                        *count += 1;
+                        *count
+                    };
+                    let failures = self.fail_first.get(url).copied().unwrap_or(0);
+                    let (status, body) = match self.pages.get(url) {
+                        Some(_) if seen <= failures => (500, String::new()),
+                        Some(body) => (200, body.clone()),
+                        None => (404, String::new()),
+                    };
+                    Ok(FetchResponse {
+                        status,
+                        headers: vec![("content-type".to_string(), "text/html".to_string())],
+                        body: body.into_bytes(),
+                    })
+                })
+            }
+        }
+
+        /// Drain every event; panics if the crawl never closes its channel.
+        async fn collect(mut rx: tokio::sync::mpsc::Receiver<CrawlEvent>) -> Vec<CrawlEvent> {
+            tokio::time::timeout(Duration::from_secs(20), async {
+                let mut events = Vec::new();
+                while let Some(event) = rx.recv().await {
+                    events.push(event);
+                }
+                events
+            })
+            .await
+            .expect("crawl must finish and close its event channel")
+        }
+
+        fn done_totals(events: &[CrawlEvent]) -> (usize, usize) {
+            events
+                .iter()
+                .find_map(|event| match event {
+                    CrawlEvent::Done {
+                        total_fetched,
+                        total_failed,
+                    } => Some((*total_fetched, *total_failed)),
+                    _ => None,
+                })
+                .expect("crawl emits Done")
+        }
+
+        #[cfg(feature = "native")]
         #[tokio::test]
         async fn robots_disallow_drops_a_url_before_a_fetch() {
-            // W0 negative control: a host with robots disallow must
-            // not be fetched. We simulate this by registering a
-            // disallow path on the host state through a thin shim
-            // that runs the same `crawl_cross_host` setup but
-            // pre-seeds the host state.
-            //
-            // The public API doesn't expose `HostState` for priming,
-            // so this test goes through the same path the driver
-            // would take on a `Disallow` rule discovered at runtime:
-            // we directly verify the driver-emits-Failed invariant
-            // by checking the cause classifier's output, and we
-            // confirm the driver code path is wired by a unit test
-            // of the helper. The full integration test would need a
-            // robots.txt fetch which is out of W0 scope.
-            let max = Arc::new(AtomicUsize::new(0));
-            let cur = Arc::new(AtomicUsize::new(0));
-            let origin = OriginFixture::start(vec![("/x", link_page("x", &[]))], max, cur);
-            // The driver code path is exercised: when a host is in
-            // `disallow_paths`, the worker emits Failed and does not
-            // call `backend.fetch`. We pin that here by checking the
-            // function exists and the helper returns the expected
-            // verdict.
-            assert!(matches!(RobotsVerdict::Unknown, RobotsVerdict::Unknown));
-            drop(origin);
+            // robots.txt is fetched through the crawl's own backend; a disallowed URL is
+            // reported as Failed and never requested.
+            let backend = Arc::new(ScriptedBackend::new(&[
+                (
+                    "http://h.test/robots.txt",
+                    "User-agent: *\nDisallow: /private\n".to_string(),
+                ),
+                ("http://h.test/", link_page("root", &["/private/a", "/b"])),
+                ("http://h.test/private/a", link_page("private", &[])),
+                ("http://h.test/b", link_page("b", &[])),
+            ]));
+            let (rx, _handle) = crawl_cross_host(
+                backend.clone(),
+                vec!["http://h.test/".to_string()],
+                CrossHostConfig::default(),
+            )
+            .await;
+            let events = collect(rx).await;
+            assert_eq!(
+                backend.hits("http://h.test/robots.txt"),
+                1,
+                "robots fetched once"
+            );
+            assert_eq!(
+                backend.hits("http://h.test/private/a"),
+                0,
+                "disallowed URL not fetched"
+            );
+            assert_eq!(backend.hits("http://h.test/b"), 1, "allowed URL fetched");
+            assert!(events.iter().any(|event| matches!(
+                event,
+                CrawlEvent::Failed { url, error, .. }
+                    if url == "http://h.test/private/a" && error == "robots_disallow"
+            )));
+            assert_eq!(done_totals(&events), (2, 1));
+        }
+
+        #[tokio::test]
+        async fn retryable_responses_are_requeued_until_retries_run_out() {
+            let mut backend = ScriptedBackend::new(&[("http://h.test/", link_page("root", &[]))]);
+            backend.fail_first.insert("http://h.test/".to_string(), 2);
+            let backend = Arc::new(backend);
+            let config = CrossHostConfig {
+                max_retries: 2,
+                ..Default::default()
+            };
+            let (rx, _handle) =
+                crawl_cross_host(backend.clone(), vec!["http://h.test/".to_string()], config).await;
+            let events = collect(rx).await;
+            assert_eq!(backend.hits("http://h.test/"), 3, "two 500s, then the page");
+            assert_eq!(done_totals(&events), (1, 0));
+
+            let mut backend = ScriptedBackend::new(&[("http://h.test/", link_page("root", &[]))]);
+            backend.fail_first.insert("http://h.test/".to_string(), 5);
+            let backend = Arc::new(backend);
+            let config = CrossHostConfig {
+                max_retries: 1,
+                ..Default::default()
+            };
+            let (rx, _handle) =
+                crawl_cross_host(backend.clone(), vec!["http://h.test/".to_string()], config).await;
+            let events = collect(rx).await;
+            assert_eq!(
+                backend.hits("http://h.test/"),
+                2,
+                "one attempt plus one retry"
+            );
+            assert_eq!(done_totals(&events), (0, 1));
+        }
+
+        #[tokio::test]
+        async fn empty_and_duplicate_seed_lists_complete() {
+            let backend = Arc::new(ScriptedBackend::new(&[(
+                "http://h.test/",
+                link_page("root", &[]),
+            )]));
+            let (rx, _handle) =
+                crawl_cross_host(backend.clone(), Vec::new(), CrossHostConfig::default()).await;
+            assert_eq!(done_totals(&collect(rx).await), (0, 0));
+
+            let seeds = vec![
+                "http://h.test/".to_string(),
+                "http://h.test/#top".to_string(),
+                "http://h.test/".to_string(),
+            ];
+            let (rx, _handle) =
+                crawl_cross_host(backend.clone(), seeds, CrossHostConfig::default()).await;
+            assert_eq!(done_totals(&collect(rx).await), (1, 0));
+            assert_eq!(backend.hits("http://h.test/"), 1);
+        }
+
+        #[tokio::test]
+        async fn max_pages_bounds_spawned_fetches() {
+            let children: Vec<String> = (0..12).map(|i| format!("/p{i}")).collect();
+            let child_refs: Vec<&str> = children.iter().map(String::as_str).collect();
+            let mut pages = vec![("http://h.test/".to_string(), link_page("root", &child_refs))];
+            for child in &children {
+                pages.push((format!("http://h.test{child}"), link_page("leaf", &[])));
+            }
+            let page_refs: Vec<(&str, String)> = pages
+                .iter()
+                .map(|(url, body)| (url.as_str(), body.clone()))
+                .collect();
+            let backend = Arc::new(ScriptedBackend::new(&page_refs));
+            let config = CrossHostConfig {
+                max_pages: 3,
+                global_concurrency: 8,
+                ..Default::default()
+            };
+            let (rx, _handle) =
+                crawl_cross_host(backend.clone(), vec!["http://h.test/".to_string()], config).await;
+            let events = collect(rx).await;
+            assert_eq!(done_totals(&events).0, 3);
+            assert_eq!(backend.page_hits(), 3, "no fetch beyond max_pages");
+        }
+
+        #[test]
+        fn origin_ends_at_query_and_fragment() {
+            assert_eq!(domain_for("https://h.test?x=1"), "https://h.test");
+            assert_eq!(domain_for("https://h.test/?x=2"), "https://h.test");
+            assert_eq!(domain_for("https://h.test#frag"), "https://h.test");
         }
     }
 }

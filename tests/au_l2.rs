@@ -349,7 +349,7 @@ fn primed_repository_is_admitted() {
         kind: SourceKind::OaiPmh,
         origin: SourceOrigin {
             kind: SourceKind::OaiPmh,
-            portal: Some("unsw"),
+            portal: Some("unsw.edu.au"),
             url: "https://unsworks.unsw.edu.au/server/oai/request".into(),
             last_modified: None,
         },

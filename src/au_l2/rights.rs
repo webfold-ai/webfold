@@ -170,42 +170,44 @@ struct Priming {
 }
 
 /// The five priming tuples for the five working OAI-PMH repositories
-/// observed live 2026-10-10. Each carries the licence statement
+/// observed live 2026-10-10. `portal` is the institution's
+/// `canonical_domain()`, the key [`claim_for`] writes, because
+/// `RefuseUnknown::check` compares portals exactly. Each carries the licence statement
 /// recorded on the OAI-PMH `Identify` page. The licence fields are
 /// PROVISIONAL — they are the per-repository defaults read on this
 /// turn; the L6 worker refines them when the registry lands.
 const PRIMING: &[Priming] = &[
     Priming {
         kind: crate::au_l0::source::SourceKind::OaiPmh,
-        portal: "unimelb",
+        portal: "unimelb.edu",
         license_id: "cc-by-4.0",
         license_title: "Creative Commons Attribution 4.0",
         license_url: "https://creativecommons.org/licenses/by/4.0/",
     },
     Priming {
         kind: crate::au_l0::source::SourceKind::OaiPmh,
-        portal: "unsw",
+        portal: "unsw.edu.au",
         license_id: "cc-by-4.0",
         license_title: "Creative Commons Attribution 4.0",
         license_url: "https://creativecommons.org/licenses/by/4.0/",
     },
     Priming {
         kind: crate::au_l0::source::SourceKind::OaiPmh,
-        portal: "anu",
+        portal: "anu.edu.au",
         license_id: "cc-by-4.0",
         license_title: "Creative Commons Attribution 4.0",
         license_url: "https://creativecommons.org/licenses/by/4.0/",
     },
     Priming {
         kind: crate::au_l0::source::SourceKind::OaiPmh,
-        portal: "adelaide",
+        portal: "adelaide.edu.au",
         license_id: "cc-by-4.0",
         license_title: "Creative Commons Attribution 4.0",
         license_url: "https://creativecommons.org/licenses/by/4.0/",
     },
     Priming {
         kind: crate::au_l0::source::SourceKind::OaiPmh,
-        portal: "qut",
+        portal: "qut.edu.au",
         license_id: "cc-by-4.0",
         license_title: "Creative Commons Attribution 4.0",
         license_url: "https://creativecommons.org/licenses/by/4.0/",
@@ -312,27 +314,27 @@ mod tests {
         assert_eq!(set.len(), 5);
         assert!(set.contains(&(
             "OaiPmh".to_string(),
-            "unimelb".to_string(),
+            "unimelb.edu".to_string(),
             "cc-by-4.0".to_string()
         )));
         assert!(set.contains(&(
             "OaiPmh".to_string(),
-            "unsw".to_string(),
+            "unsw.edu.au".to_string(),
             "cc-by-4.0".to_string()
         )));
         assert!(set.contains(&(
             "OaiPmh".to_string(),
-            "anu".to_string(),
+            "anu.edu.au".to_string(),
             "cc-by-4.0".to_string()
         )));
         assert!(set.contains(&(
             "OaiPmh".to_string(),
-            "adelaide".to_string(),
+            "adelaide.edu.au".to_string(),
             "cc-by-4.0".to_string()
         )));
         assert!(set.contains(&(
             "OaiPmh".to_string(),
-            "qut".to_string(),
+            "qut.edu.au".to_string(),
             "cc-by-4.0".to_string()
         )));
     }
@@ -381,7 +383,7 @@ mod tests {
             kind: SourceKind::OaiPmh,
             origin: crate::au_l0::source::SourceOrigin {
                 kind: SourceKind::OaiPmh,
-                portal: Some("unsw".into()),
+                portal: Some("unsw.edu.au".into()),
                 url: "https://unsworks.unsw.edu.au/server/oai/request".into(),
                 last_modified: None,
             },
@@ -393,6 +395,36 @@ mod tests {
         };
         gate.check(&claim)
             .expect("primed gate accepts a primed OaiPmh record");
+    }
+
+    /// A claim built by `claim_for` for each primed institution is admitted: the
+    /// priming keys are the same canonical domains `claim_for` writes.
+    #[test]
+    fn claim_for_primed_institutions_is_admitted() {
+        let gate = RefuseUnknownInstitution::new();
+        for domain in [
+            "unimelb.edu",
+            "unsw.edu.au",
+            "anu.edu.au",
+            "adelaide.edu.au",
+            "qut.edu.au",
+        ] {
+            let institution = super::super::seed::INSTITUTIONS_AU
+                .iter()
+                .find(|row| row.canonical_domain() == domain)
+                .expect("primed institution is in the seed");
+            let claim = claim_for(
+                institution,
+                "https://repository.example/oai",
+                License {
+                    id: Some("cc-by-4.0".into()),
+                    title: Some("CC BY 4.0".into()),
+                    url: Some("https://creativecommons.org/licenses/by/4.0/".into()),
+                },
+            );
+            gate.check(&claim)
+                .unwrap_or_else(|e| panic!("{domain}: claim_for claim refused: {e:?}"));
+        }
     }
 
     /// `seed_licence_to_license` round-trips the five `SeedLicence`

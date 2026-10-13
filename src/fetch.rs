@@ -824,7 +824,11 @@ pub mod native {
             } else {
                 0
             };
-            let deadline = Duration::from_millis(options.timeout_ms.max(30_000));
+            // One absolute deadline for the whole fetch: every hop's response head and
+            // body read share it, so a slow head cannot buy a second full budget for the
+            // body, and redirects do not reset it.
+            let expires =
+                tokio::time::Instant::now() + Duration::from_millis(options.timeout_ms.max(30_000));
             // The origin the caller's credential headers belong to, fixed at hop 0 and
             // carried forward. A redirect to another origin refuses rather than carrying
             // the credential off-origin (see `hop_client`).
@@ -837,7 +841,7 @@ pub mod native {
                 let headers = self.request_headers(options, &authority.scope);
 
                 let resp =
-                    tokio::time::timeout(deadline, client.get(&current).headers(&headers).send())
+                    tokio::time::timeout_at(expires, client.get(&current).headers(&headers).send())
                         .await
                         .map_err(|_| format!("request timeout: {current}"))?
                         .map_err(|e| format!("request {current}: {e}"))?;
@@ -848,10 +852,10 @@ pub mod native {
                 let location = redirect_target(&resp_headers, status);
                 // Bound the body read too: some servers stream headers
                 // quickly and then stall on the body, holding the global
-                // permit indefinitely. We cap the body fetch at the same
-                // hop deadline so the W0 driver is not wedged by a slow
-                // upstream.
-                let body = tokio::time::timeout(deadline, resp.bytes())
+                // permit indefinitely. The body read uses what is left of
+                // the same deadline so the W0 driver is not wedged by a
+                // slow upstream.
+                let body = tokio::time::timeout_at(expires, resp.bytes())
                     .await
                     .map_err(|_| format!("body timeout: {current}"))?;
                 if let Some(location) = location.filter(|_| hop < hop_budget) {
@@ -1263,18 +1267,19 @@ pub mod native {
     // ─────────────────────────────────────────────────────────────────────────
 
     /// Parsed robots.txt document: one entry per `User-agent` group.
-    #[derive(Default)]
+    #[derive(Default, Debug)]
     pub(crate) struct RobotsRules {
         groups: Vec<RobotsGroup>,
     }
 
-    #[derive(Default)]
+    #[derive(Default, Debug)]
     struct RobotsGroup {
         /// Lowercased `User-agent` values introducing this group.
         agents: Vec<String>,
         rules: Vec<RobotsRule>,
     }
 
+    #[derive(Debug)]
     struct RobotsRule {
         allow: bool,
         /// Percent-encoding normalized (see `normalize_percent_encoding`).
@@ -1439,7 +1444,7 @@ pub mod native {
 
     /// Parse a robots.txt body. Unknown fields (`Sitemap`, `Crawl-delay`, `Host`, ...)
     /// and unparseable lines are ignored, so one typo cannot invalidate the file.
-    fn parse_robots_txt(body: &str) -> RobotsRules {
+    pub(crate) fn parse_robots_txt(body: &str) -> RobotsRules {
         let mut groups: Vec<RobotsGroup> = Vec::new();
         // A `User-agent` line after a rule line starts a new group; consecutive
         // `User-agent` lines share one.

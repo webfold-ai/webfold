@@ -291,6 +291,12 @@ impl ParsedRecord {
 ///   handles the prefix.
 /// * No validation of the resumptionToken or pagination
 ///   envelope — those live in the caller (`OaiPmhClient`).
+///
+/// The root element must be `OAI-PMH` in the OAI-PMH 2.0 namespace
+/// (default or prefixed); anything else is `SchemaMismatch`, so an
+/// unrelated XML page with record-shaped elements is not accepted.
+/// Envelope elements (`record`, `header`, `metadata` and the header
+/// fields) match by local name, so a prefixed envelope parses too.
 pub fn parse_list_records_response(body: &str) -> Result<Vec<ParsedRecord>, OaiPmhError> {
     use quick_xml::events::Event;
     use quick_xml::reader::Reader;
@@ -310,6 +316,7 @@ pub fn parse_list_records_response(body: &str) -> Result<Vec<ParsedRecord>, OaiP
     // also accept `<identifier>`, `<datestamp>`, `<setSpec>` while
     // inside `<header>`.
     let mut header_field: Option<String> = None;
+    let mut root_seen = false;
 
     loop {
         match reader
@@ -319,7 +326,17 @@ pub fn parse_list_records_response(body: &str) -> Result<Vec<ParsedRecord>, OaiP
                 snippet: format!("{e}"),
             })? {
             Event::Start(e) => {
-                let local = local_name(&e);
+                let raw = local_name(&e);
+                if !root_seen {
+                    require_oai_root(&e)?;
+                    root_seen = true;
+                    continue;
+                }
+                let local = if in_metadata {
+                    raw
+                } else {
+                    envelope_name(&raw).to_string()
+                };
                 match local.as_str() {
                     "record" => {
                         in_record = true;
@@ -348,8 +365,13 @@ pub fn parse_list_records_response(body: &str) -> Result<Vec<ParsedRecord>, OaiP
                 // Self-closing `<setSpec/>` etc.; same handling as
                 // `<setSpec></setSpec>` — but with no text. We
                 // accept zero-length values.
-                let local = local_name(&e);
-                if in_header && !in_metadata && local == "setSpec" {
+                if !root_seen {
+                    require_oai_root(&e)?;
+                    root_seen = true;
+                    continue;
+                }
+                let raw = local_name(&e);
+                if in_header && !in_metadata && envelope_name(&raw) == "setSpec" {
                     current_record.set_specs.push(String::new());
                 }
             }
@@ -361,7 +383,12 @@ pub fn parse_list_records_response(body: &str) -> Result<Vec<ParsedRecord>, OaiP
                 current_text.push_str(chunk.as_ref());
             }
             Event::End(e) => {
-                let local = local_name_end(&e);
+                let raw = local_name_end(&e);
+                let local = if in_metadata && current_field.as_deref() == Some(raw.as_str()) {
+                    raw
+                } else {
+                    envelope_name(&raw).to_string()
+                };
                 match local.as_str() {
                     "record" => {
                         // Finalise the record only if it has the
@@ -419,6 +446,41 @@ pub fn parse_list_records_response(body: &str) -> Result<Vec<ParsedRecord>, OaiP
         buf.clear();
     }
     Ok(records)
+}
+
+/// OAI-PMH 2.0 namespace, required on the root element.
+const OAI_PMH_NS: &str = "http://www.openarchives.org/OAI/2.0/";
+
+/// The local part of a possibly prefixed element name (`oai:record` → `record`).
+fn envelope_name(raw: &str) -> &str {
+    raw.rsplit_once(':').map_or(raw, |(_, local)| local)
+}
+
+/// The root must be `OAI-PMH` bound to [`OAI_PMH_NS`]: either the default namespace
+/// or the namespace of the root's own prefix.
+fn require_oai_root(e: &quick_xml::events::BytesStart) -> Result<(), OaiPmhError> {
+    let raw = local_name(e);
+    let mismatch = || OaiPmhError::SchemaMismatch {
+        url: "<parse_list_records_response>".into(),
+        kind: "root element is not OAI-PMH in the OAI-PMH 2.0 namespace",
+    };
+    if envelope_name(&raw) != "OAI-PMH" {
+        return Err(mismatch());
+    }
+    let ns_attr = match raw.rsplit_once(':') {
+        Some((prefix, _)) => format!("xmlns:{prefix}"),
+        None => "xmlns".to_string(),
+    };
+    let bound = e.attributes().flatten().any(|attr| {
+        let key: &str = attr.key.as_ref();
+        let value: &str = attr.value.as_ref();
+        key == ns_attr && value == OAI_PMH_NS
+    });
+    if bound {
+        Ok(())
+    } else {
+        Err(mismatch())
+    }
 }
 
 /// Extract the local element name from a quick-xml `BytesStart`
@@ -593,6 +655,32 @@ mod tests {
     fn parse_empty_body_returns_empty_vec() {
         let parsed = parse_list_records_response("").expect("empty body parses");
         assert!(parsed.is_empty());
+    }
+
+    /// An XML document whose root is not the OAI-PMH envelope is refused, even when it
+    /// contains record-shaped elements; a prefixed envelope is accepted.
+    #[test]
+    fn parse_requires_the_oai_pmh_envelope() {
+        let record = "<record><header><identifier>oai:x:1</identifier>\
+            <datestamp>2026-01-01</datestamp></header></record>";
+        let page = format!("<html><body>{record}</body></html>");
+        match parse_list_records_response(&page) {
+            Err(OaiPmhError::SchemaMismatch { .. }) => (),
+            other => panic!("expected SchemaMismatch, got {other:?}"),
+        }
+        let wrong_ns =
+            format!("<OAI-PMH xmlns=\"urn:other\"><ListRecords>{record}</ListRecords></OAI-PMH>");
+        assert!(matches!(
+            parse_list_records_response(&wrong_ns),
+            Err(OaiPmhError::SchemaMismatch { .. })
+        ));
+        let prefixed = "<oai:OAI-PMH xmlns:oai=\"http://www.openarchives.org/OAI/2.0/\">\
+            <oai:ListRecords><oai:record><oai:header><oai:identifier>oai:x:1</oai:identifier>\
+            <oai:datestamp>2026-01-01</oai:datestamp></oai:header></oai:record>\
+            </oai:ListRecords></oai:OAI-PMH>";
+        let parsed = parse_list_records_response(prefixed).expect("prefixed envelope parses");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].identifier, "oai:x:1");
     }
 
     /// Parser unit test: a malformed body returns `BadXml`. The
