@@ -124,7 +124,7 @@ fn package_rename(line: &str) -> Option<String> {
         let before_ok = rest[..pos]
             .chars()
             .next_back()
-            .map_or(true, |c| !(c.is_alphanumeric() || c == '_' || c == '-'));
+            .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '-'));
         let after = rest[pos + "package".len()..].trim_start();
         if before_ok {
             if let Some(after_eq) = after.strip_prefix('=') {

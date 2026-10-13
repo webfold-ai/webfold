@@ -318,7 +318,7 @@ fn unknown_rights_repository_is_refused_negative_control() {
         kind: SourceKind::OaiPmh,
         origin: SourceOrigin {
             kind: SourceKind::OaiPmh,
-            portal: Some("uwa".into()),
+            portal: Some("uwa"),
             url: "https://research-repository.uwa.edu.au/oai/request".into(),
             last_modified: None,
         },
@@ -349,7 +349,7 @@ fn primed_repository_is_admitted() {
         kind: SourceKind::OaiPmh,
         origin: SourceOrigin {
             kind: SourceKind::OaiPmh,
-            portal: Some("unsw".into()),
+            portal: Some("unsw"),
             url: "https://unsworks.unsw.edu.au/server/oai/request".into(),
             last_modified: None,
         },

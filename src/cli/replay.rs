@@ -76,7 +76,7 @@ pub(super) fn run_replay(args: &[String]) {
 <body>
 "#,
     );
-    html.push_str(&format!("<h1>webfold replay</h1>\n"));
+    html.push_str("<h1>webfold replay</h1>\n");
     html.push_str(&format!(
         "<p class=\"meta\"><span>Source: <code>{}</code></span><span>Records: <strong>{total}</strong></span></p>\n",
         html_escape(warc_path)
@@ -310,7 +310,7 @@ fn format_record(i: usize, rec: &webfold::warc::ReadRecord, full_html: bool) -> 
     s.push_str("</details>\n");
 
     s.push_str("<div class=\"nav\">");
-    s.push_str(&format!("<a href=\"#top\">↑ top</a>"));
+    s.push_str("<a href=\"#top\">↑ top</a>");
     s.push_str(&format!(
         " <a href=\"#rec-{prev}\">← prev</a>",
         prev = i.saturating_sub(1)

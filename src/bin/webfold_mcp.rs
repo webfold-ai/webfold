@@ -1083,7 +1083,7 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                         let pt = eng.page_text(pid).unwrap_or_default();
                         let ttl = eng
                             .query(pid, "title")
-                            .and_then(|s| if s.is_empty() { None } else { Some(s) })
+                            .filter(|s| !s.is_empty())
                             .unwrap_or_else(|| {
                                 pt.lines()
                                     .find_map(|l| l.strip_prefix("# ").map(str::to_string))

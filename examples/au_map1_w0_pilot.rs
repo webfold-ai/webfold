@@ -402,10 +402,8 @@ async fn main() {
 
     let pages_path = out_dir.join("pages.jsonl");
     let _ = std::fs::write(&pages_path, "");
-    let mut total = 0u64;
     let mut ok_count = 0u64;
     let mut ko_count = 0u64;
-    let mut pages_fetched_via_event = 0u64;
     let mut fetch_events_logged = 0u64;
     // Time-box the crawl: the W0 spec's pilot ran for hours on .au
     // servers. For this gate we run for a wall-clock budget (default
@@ -461,7 +459,6 @@ async fn main() {
         let (kind, body) = match &ev {
             CrawlEvent::Fetched { url, status, .. } => {
                 ok_count += 1;
-                pages_fetched_via_event += 1;
                 (
                     "fetched",
                     format!(
@@ -482,16 +479,13 @@ async fn main() {
                     ),
                 )
             }
-            CrawlEvent::Discovered { url, .. } => {
-                total += 1;
-                (
-                    "discovered",
-                    format!(
-                        "{{\"kind\":\"discovered\",\"url\":\"{}\"}}",
-                        json_escape(url)
-                    ),
-                )
-            }
+            CrawlEvent::Discovered { url, .. } => (
+                "discovered",
+                format!(
+                    "{{\"kind\":\"discovered\",\"url\":\"{}\"}}",
+                    json_escape(url)
+                ),
+            ),
             CrawlEvent::Retried { url, status } => (
                 "retried",
                 format!(

@@ -30,7 +30,7 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::time::Instant;
 
 use hashtrinity::codec::web::{Pod, Ragged, Wire};
@@ -117,6 +117,7 @@ mod seed {
         out.copy_from_slice(&b[0..8]);
         u64::from_le_bytes(out)
     }
+    #[allow(dead_code)]
     pub fn read_u32_le(b: &[u8]) -> u32 {
         let mut out = [0u8; 4];
         out.copy_from_slice(&b[0..4]);
@@ -327,18 +328,18 @@ mod seed {
         buf
     }
     pub fn build_wire_docrec(v: &[DocRec]) -> Vec<u8> {
-        let elem_size = std::mem::size_of::<DocRec>();
         let elem_align = std::mem::align_of::<DocRec>();
         assert!(
             elem_align <= 8 && 8 % elem_align == 0,
             "DocRec align {} not supported",
             elem_align
         );
-        let mut buf = vec![0u8; 8 + elem_size * v.len()];
+        let mut buf = vec![0u8; 8 + std::mem::size_of_val(v)];
         write_u64_le(&mut buf[0..8], v.len() as u64);
         let dst = &mut buf[8..];
-        let src =
-            unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, elem_size * v.len()) };
+        let src = unsafe {
+            std::slice::from_raw_parts(v.as_ptr() as *const u8, std::mem::size_of_val(v))
+        };
         dst.copy_from_slice(src);
         buf
     }
@@ -432,6 +433,7 @@ unsafe impl Pod for DocRec {}
 /// One WARC record (HTTP response payload as bytes).
 struct WarcRecord {
     warc_off: u64, // absolute offset in the .warc.gz stream (for cross-reference)
+    #[allow(dead_code)]
     payload_len: u32,
     body: Vec<u8>, // raw HTML body
 }
@@ -899,7 +901,7 @@ fn build_seed_from_warc(warc_path: &str, seed_path: &str) -> std::io::Result<see
 }
 
 mod seed_format {
-    use super::DocRec;
+
     pub struct Report {
         pub bytes: usize,
         pub n_docs: u64,
@@ -1188,6 +1190,7 @@ impl SeedIndex {
     ///     standard relevance ranking for free-text search).
     ///   - `mode == And` intersects the doc-id sets and scores once per doc
     ///     (the strict "must contain all terms" semantics).
+    ///
     /// The output is sorted by score descending; ties broken by doc_id.
     /// Top-K = 10 (the bench compares RAM and SEED top-10s).
     fn topk_multi(&self, terms: &[&[u8]], mode: MultiMode) -> Vec<(u32, f64)> {
@@ -1316,6 +1319,7 @@ impl SeedIndex {
 
     /// Read the text for a doc id (for sanity / negative control).
     /// Verifies DOC_TABLE and TEXT_HEAP lazily on first call.
+    #[allow(dead_code)]
     fn doc_text(&self, doc_id: u32) -> &[u8] {
         for j in [seed::SEC_DOC_TABLE, seed::SEC_TEXT_HEAP] {
             if let Err(e) = self.verify_section(j) {
@@ -1604,7 +1608,7 @@ fn main() {
             for i in 0..n_terms {
                 let df = (starts[i + 1] - starts[i]) as u32;
                 let t = idx.terms.get(i);
-                if df >= 5 && df <= 5000 && t.len() >= 3 {
+                if (5..=5000).contains(&df) && t.len() >= 3 {
                     candidates.push((df, i));
                 }
             }
@@ -1627,8 +1631,8 @@ fn main() {
                 }
             } else {
                 // not enough mid-frequency candidates; widen to all terms >= 3 chars
-                for i in 0..n {
-                    picks.push(candidates[i].1);
+                for candidate in candidates.iter().take(n) {
+                    picks.push(candidate.1);
                 }
                 let mut all_terms: Vec<(usize, u32)> = (0..n_terms)
                     .filter_map(|i| {
@@ -1701,7 +1705,7 @@ fn main() {
             let mut out = String::new();
             let mut lines: Vec<String> = Vec::new();
             let mut mid_iter_idx = 0usize;
-            for (_doc_id, terms) in per_doc.iter().enumerate() {
+            for terms in per_doc.iter() {
                 if lines.len() >= n_target {
                     break;
                 }
@@ -1747,7 +1751,7 @@ fn main() {
             // Fall back: if we couldn't find enough mid-frequency co-occurring
             // terms, take any 2-term and 3-term from each doc.
             if lines.len() < n_target {
-                for (_doc_id, terms) in per_doc.iter().enumerate() {
+                for terms in per_doc.iter() {
                     if lines.len() >= n_target {
                         break;
                     }
@@ -2269,7 +2273,7 @@ fn main() {
     }
 }
 
-fn median(v: &mut Vec<f64>) -> f64 {
+fn median(v: &mut [f64]) -> f64 {
     v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     if v.is_empty() {
         0.0

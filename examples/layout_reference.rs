@@ -208,7 +208,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         if let Some(w) = &st.worst {
             if worst_overall
                 .as_ref()
-                .map_or(true, |(_, m, _)| st.dev_max > *m)
+                .is_none_or(|(_, m, _)| st.dev_max > *m)
             {
                 worst_overall = Some((name.clone(), st.dev_max, w.clone()));
             }

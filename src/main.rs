@@ -39,12 +39,12 @@ use cli_document::{
 };
 use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 
-/// The single source of truth for the subcommand list — printed by `--help`/`-h`/`help`, on a
-/// bare invocation, and referenced (not duplicated) by the top-of-file doc comment. Every
-/// subcommand actually wired into the `match` below MUST appear here, and vice versa: nothing
-/// stale, nothing missing (this is what `webfold --help` was NOT before this audit — `index map`,
-/// `job`, `headless`/`browser`, `social`, `batch`, `warc`, `dump`, and `doctor` were all wired but
-/// undocumented, and this comment claimed `scrape`/`crawl`/`md` were the whole surface).
+// The single source of truth for the subcommand list — printed by `--help`/`-h`/`help`, on a
+// bare invocation, and referenced (not duplicated) by the top-of-file doc comment. Every
+// subcommand actually wired into the `match` below MUST appear here, and vice versa: nothing
+// stale, nothing missing (this is what `webfold --help` was NOT before this audit — `index map`,
+// `job`, `headless`/`browser`, `social`, `batch`, `warc`, `dump`, and `doctor` were all wired but
+// undocumented, and this comment claimed `scrape`/`crawl`/`md` were the whole surface).
 
 /// Generic EPUB walk. Two paths, both with hard requirements on the body shape
 /// and a quiet fall-through on anything that doesn't fit:
@@ -65,6 +65,7 @@ use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 ///        legislation.gov.au convention; the EPUB root is the part before
 ///        `/OEBPS/`, and the file URL is `<root>.epub`);
 ///      - `<iframe src="…*.epub">` (any case).
+///
 ///    We then download the EPUB and run the same walk. This is the
 ///    "page is an EPUB viewer" case — the user typed a viewer URL but
 ///    the body they want lives in the EPUB spine, not in the HTML chrome.
@@ -86,7 +87,7 @@ fn looks_like_epub_body(body: &[u8]) -> bool {
     // anywhere in the first KB. Cheap and unambiguous when present.
     const SIG: &[u8] = b"mimetypeapplication/epub+zip";
     body.get(..1024)
-        .map_or(false, |head| head.windows(SIG.len()).any(|w| w == SIG))
+        .is_some_and(|head| head.windows(SIG.len()).any(|w| w == SIG))
 }
 
 /// Extract the value of an attribute from an HTML tag, case-insensitively, on a
@@ -1359,14 +1360,14 @@ fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) ->
         for url in urls {
             let permit = sem.clone().acquire_owned().await.unwrap();
             let fetcher = fetcher.clone();
-            let limits = limits.clone();
+            let limits = limits;
             joins.push(tokio::spawn(async move {
                 let _permit = permit;
                 let t0 = std::time::Instant::now();
                 let opts = webfold::fetch::FetchOptions {
                     follow_redirects: true,
                     max_redirects: 5,
-                    timeout_ms: timeout_ms,
+                    timeout_ms,
                     ..Default::default()
                 };
                 let outcome =
@@ -1518,7 +1519,7 @@ fn summarize(results: &serde_json::Value) -> Vec<(&'static str, usize)> {
         };
         *by_class.entry(key).or_insert(0) += 1;
     }
-    by_class.into_iter().map(|(k, v)| (k, v)).collect()
+    by_class.into_iter().collect()
 }
 
 fn verify_diff(new_path: &str, old_path: &str) {
