@@ -48,8 +48,7 @@ pub fn response_cache_policy(headers: &[(String, Vec<u8>)]) -> HttpCacheResponse
                 } else if directive_name.eq_ignore_ascii_case("no-cache") {
                     requires_validation = true;
                 } else if directive_name.eq_ignore_ascii_case("max-age") {
-                    if let Some(seconds) = directive_value.and_then(|raw| raw.parse::<u64>().ok())
-                    {
+                    if let Some(seconds) = directive_value.and_then(|raw| raw.parse::<u64>().ok()) {
                         max_age_seconds = Some(seconds);
                     }
                 }
@@ -399,31 +398,39 @@ mod tests {
         let request_url = Url::parse("https://example.test/app.js").unwrap();
         let other_url = Url::parse("https://example.test/other.js").unwrap();
 
-        assert!(cacheable_response_parts_policy(&request_url, &request_url, 200, &[], false).is_some());
-        assert!(cacheable_response_parts_policy(&request_url, &request_url, 199, &[], false).is_none());
-        assert!(cacheable_response_parts_policy(&request_url, &request_url, 300, &[], false).is_none());
-        assert!(cacheable_response_parts_policy(&request_url, &request_url, 301, &[], false).is_some());
-        assert!(cacheable_response_parts_policy(&request_url, &request_url, 200, &[], true).is_none());
-        assert!(cacheable_response_parts_policy(&request_url, &other_url, 200, &[], false).is_none());
         assert!(
-            cacheable_response_parts_policy(
-                &request_url,
-                &request_url,
-                200,
-                &[("Set-Cookie".to_owned(), b"sid=1".to_vec())],
-                false
-            )
-            .is_none()
+            cacheable_response_parts_policy(&request_url, &request_url, 200, &[], false).is_some()
         );
         assert!(
-            cacheable_response_parts_policy(
-                &request_url,
-                &request_url,
-                200,
-                &[("cache-control".to_owned(), b"no-store".to_vec())],
-                false
-            )
-            .is_none()
+            cacheable_response_parts_policy(&request_url, &request_url, 199, &[], false).is_none()
         );
+        assert!(
+            cacheable_response_parts_policy(&request_url, &request_url, 300, &[], false).is_none()
+        );
+        assert!(
+            cacheable_response_parts_policy(&request_url, &request_url, 301, &[], false).is_some()
+        );
+        assert!(
+            cacheable_response_parts_policy(&request_url, &request_url, 200, &[], true).is_none()
+        );
+        assert!(
+            cacheable_response_parts_policy(&request_url, &other_url, 200, &[], false).is_none()
+        );
+        assert!(cacheable_response_parts_policy(
+            &request_url,
+            &request_url,
+            200,
+            &[("Set-Cookie".to_owned(), b"sid=1".to_vec())],
+            false
+        )
+        .is_none());
+        assert!(cacheable_response_parts_policy(
+            &request_url,
+            &request_url,
+            200,
+            &[("cache-control".to_owned(), b"no-store".to_vec())],
+            false
+        )
+        .is_none());
     }
 }

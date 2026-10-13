@@ -8,14 +8,16 @@ use std::{fs, path::PathBuf};
 use anyhow::Result;
 use url::Url;
 
-use super::metadata::{HTTP_CACHE_FORMAT_VERSION, META_FILE, read_metadata_file};
+use super::metadata::{read_metadata_file, HTTP_CACHE_FORMAT_VERSION, META_FILE};
 use super::path_safety::{safe_body_file_name, safe_entry_key};
 use super::time::{unique_suffix, unix_now_ms};
 use super::*;
 
 fn temp_root(name: &str) -> PathBuf {
-    let root =
-        std::env::temp_dir().join(format!("webfold-http-cache-test-{name}-{}", unique_suffix()));
+    let root = std::env::temp_dir().join(format!(
+        "webfold-http-cache-test-{name}-{}",
+        unique_suffix()
+    ));
     let _ = fs::remove_dir_all(&root);
     root
 }
@@ -378,7 +380,10 @@ fn stale_entry_with_etag_produces_conditional_revalidation_headers() -> Result<(
 
     let cached = load_test_entry(&store, &key)?.expect("entry should remain readable");
     assert_eq!(cached.body, b"<html>cached</html>");
-    assert!(!cached_response_is_stale(cached.metadata.expires_at_unix_ms, false));
+    assert!(!cached_response_is_stale(
+        cached.metadata.expires_at_unix_ms,
+        false
+    ));
 
     let _ = fs::remove_dir_all(root);
     Ok(())
@@ -574,7 +579,14 @@ fn path_safety_rejects_parent_directory_components() {
 fn public_cache_key_must_not_escape_root() -> Result<()> {
     let root = temp_root("unsafe-key");
     let store = HttpCacheStore::new(&root);
-    let unsafe_keys = ["..", "../outside", "abc/def", "abc\\def", "/absolute", "ABCDEF"];
+    let unsafe_keys = [
+        "..",
+        "../outside",
+        "abc/def",
+        "abc\\def",
+        "/absolute",
+        "ABCDEF",
+    ];
 
     for key in unsafe_keys {
         assert!(!store.contains_entry_path(key));
@@ -666,7 +678,9 @@ fn cache_hit_touches_last_used_for_eviction_order() -> Result<()> {
         &body,
     )?;
     // Using `first` makes it the most recently used, so `second` is evicted instead.
-    let hit = store.load_reader(&first_key)?.expect("first should be readable");
+    let hit = store
+        .load_reader(&first_key)?
+        .expect("first should be readable");
     store.touch_loaded_entry(&first_key, &hit.metadata)?;
     drop(hit);
     let last_used = read_metadata_file(&store.entry_dir(&first_key).join(META_FILE))

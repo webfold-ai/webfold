@@ -495,11 +495,7 @@ mod tests {
             },
         };
         // The rights gate primes on (kind, portal, canonical_id).
-        let gate = RefuseUnknown::new().allow(
-            SourceKind::OaiPmh,
-            "unimelb",
-            &claim.license,
-        );
+        let gate = RefuseUnknown::new().allow(SourceKind::OaiPmh, "unimelb", &claim.license);
         // Synthesise a record and run the gate.
         let record = OaiRecord {
             identifier: "oai:lib.unimelb.edu.au:1234".into(),
@@ -556,7 +552,10 @@ mod tests {
         assert_eq!(parsed[0].set_specs, vec!["col_1234".to_string()]);
         // Record 1 carries a creator that the mapper MUST drop.
         assert!(
-            parsed[0].raw_dc.iter().any(|(k, v)| k == "dc:creator" && v == "Dr Jane Smith"),
+            parsed[0]
+                .raw_dc
+                .iter()
+                .any(|(k, v)| k == "dc:creator" && v == "Dr Jane Smith"),
             "raw_dc preserves dc:creator before the mapper runs: {:#?}",
             parsed[0].raw_dc
         );

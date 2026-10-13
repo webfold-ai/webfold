@@ -162,9 +162,7 @@ fn walk_rs_files(root: &Path) -> Vec<PathBuf> {
                 .unwrap_or_else(|e| panic!("file_type for {}: {e}", path.display()));
             if ft.is_dir() {
                 stack.push(path);
-            } else if ft.is_file()
-                && path.extension().and_then(|s| s.to_str()) == Some("rs")
-            {
+            } else if ft.is_file() && path.extension().and_then(|s| s.to_str()) == Some("rs") {
                 out.push(path);
             }
         }

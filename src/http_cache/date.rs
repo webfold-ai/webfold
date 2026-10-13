@@ -92,15 +92,30 @@ mod tests {
             parse_imf_fixdate_unix_ms("Wed, 21 Oct 2015 07:28:00 GMT"),
             Some(1_445_412_480_000)
         );
-        assert_eq!(parse_imf_fixdate_unix_ms("Thu, 01 Jan 1970 00:00:00 GMT"), Some(0));
+        assert_eq!(
+            parse_imf_fixdate_unix_ms("Thu, 01 Jan 1970 00:00:00 GMT"),
+            Some(0)
+        );
     }
 
     #[test]
     fn rejects_non_imf_fixdate_shapes() {
         assert_eq!(parse_imf_fixdate_unix_ms("not a date"), None);
-        assert_eq!(parse_imf_fixdate_unix_ms("Sun, 06 Nov 1994 08:49:37 PST"), None);
-        assert_eq!(parse_imf_fixdate_unix_ms("Sun, 31 Feb 1994 08:49:37 GMT"), None);
-        assert_eq!(parse_imf_fixdate_unix_ms("Sun, 06 Nov 1994 25:49:37 GMT"), None);
-        assert_eq!(parse_imf_fixdate_unix_ms("Sun, 06 Nov 1969 23:59:59 GMT"), None);
+        assert_eq!(
+            parse_imf_fixdate_unix_ms("Sun, 06 Nov 1994 08:49:37 PST"),
+            None
+        );
+        assert_eq!(
+            parse_imf_fixdate_unix_ms("Sun, 31 Feb 1994 08:49:37 GMT"),
+            None
+        );
+        assert_eq!(
+            parse_imf_fixdate_unix_ms("Sun, 06 Nov 1994 25:49:37 GMT"),
+            None
+        );
+        assert_eq!(
+            parse_imf_fixdate_unix_ms("Sun, 06 Nov 1969 23:59:59 GMT"),
+            None
+        );
     }
 }

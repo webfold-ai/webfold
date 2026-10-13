@@ -199,8 +199,11 @@ impl RefuseUnknown {
     /// Direct accessor for tests; the L6 worker uses it to assert the
     /// prime worked.
     pub fn has(&self, kind: SourceKind, portal: &'static str, license_id: &str) -> bool {
-        self.allow
-            .contains(&(format!("{:?}", kind), portal.to_string(), license_id.to_string()))
+        self.allow.contains(&(
+            format!("{:?}", kind),
+            portal.to_string(),
+            license_id.to_string(),
+        ))
     }
 }
 
@@ -325,11 +328,7 @@ mod tests {
 
     #[test]
     fn primed_registry_accepts_a_known_claim() {
-        let gate = RefuseUnknown::new().allow(
-            SourceKind::Ckan,
-            "data_gov_au",
-            &lic("cc-by"),
-        );
+        let gate = RefuseUnknown::new().allow(SourceKind::Ckan, "data_gov_au", &lic("cc-by"));
         let c = claim(
             SourceKind::Ckan,
             "data_gov_au",
@@ -363,11 +362,7 @@ mod tests {
     #[test]
     fn unknown_portal_is_its_own_refusal_branch() {
         // `data.qld.dev` is not in PORTALS — never will be.
-        let gate = RefuseUnknown::new().allow(
-            SourceKind::Ckan,
-            "data_gov_au",
-            &lic("cc-by"),
-        );
+        let gate = RefuseUnknown::new().allow(SourceKind::Ckan, "data_gov_au", &lic("cc-by"));
         let c = claim(
             SourceKind::Ckan,
             "data.qld.dev",
@@ -375,7 +370,13 @@ mod tests {
             lic("cc-by"),
         );
         let err = gate.check(&c).unwrap_err();
-        assert!(matches!(err, RightsError::UnknownSource { portal: Some(_), .. }));
+        assert!(matches!(
+            err,
+            RightsError::UnknownSource {
+                portal: Some(_),
+                ..
+            }
+        ));
     }
 
     /// Binding rule (AU-LEGAL Part 1, 2026-10-10): catalogue `license_id`
@@ -389,11 +390,7 @@ mod tests {
     #[test]
     fn licence_is_pointer_when_id_is_lsba_or_notspecified() {
         for raw_id in ["notspecified", "lsba", "custom_other", "other-at", ""] {
-            let gate = RefuseUnknown::new().allow(
-                SourceKind::Ckan,
-                "data_gov_au",
-                &lic("cc-by"),
-            );
+            let gate = RefuseUnknown::new().allow(SourceKind::Ckan, "data_gov_au", &lic("cc-by"));
             let mut l = lic("cc-by");
             // Construct a malformed-licence-shaped licence: id present,
             // title and url empty. We do this to keep `is_resolvable()`
@@ -402,12 +399,7 @@ mod tests {
             l.id = Some(raw_id.into());
             l.title = None;
             l.url = None;
-            let c = claim(
-                SourceKind::Ckan,
-                "data_gov_au",
-                "https://example.org",
-                l,
-            );
+            let c = claim(SourceKind::Ckan, "data_gov_au", "https://example.org", l);
             let err = gate.check(&c).unwrap_err();
             assert!(
                 matches!(err, RightsError::LicenseIsPointer),
@@ -416,4 +408,3 @@ mod tests {
         }
     }
 }
-

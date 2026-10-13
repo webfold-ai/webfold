@@ -26,10 +26,10 @@ fn search_url(engine: &str, q: &str) -> String {
 mod acquisition_cli;
 #[path = "cli/document.rs"]
 mod cli_document;
-#[path = "cli/warc.rs"]
-mod cli_warc;
 #[path = "cli/replay.rs"]
 mod cli_replay;
+#[path = "cli/warc.rs"]
+mod cli_warc;
 #[path = "cli/pdf_objstm.rs"]
 mod pdf_objstm;
 use cli_document::{
@@ -1311,14 +1311,22 @@ fn verify_cmd(args: &[String]) {
         eprintln!("       (use --timeout-ms N to set per-URL timeout, default 8000)");
         std::process::exit(2);
     }
-    eprintln!("probing {} URLs (parallel={}, timeout_ms={})...", urls.len(), parallel, timeout_ms);
+    eprintln!(
+        "probing {} URLs (parallel={}, timeout_ms={})...",
+        urls.len(),
+        parallel,
+        timeout_ms
+    );
     let results = verify_probe_parallel(urls, parallel, timeout_ms);
     let by_class = summarize(&results);
     eprintln!("\nSummary by class:");
     for (k, v) in by_class {
         eprintln!("  {:<10} {}", k, v);
     }
-    println!("{}", serde_json::to_string(&results).expect("serialize verify results"));
+    println!(
+        "{}",
+        serde_json::to_string(&results).expect("serialize verify results")
+    );
 }
 
 fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) -> serde_json::Value {
@@ -1341,7 +1349,7 @@ fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) ->
     // 30 TLS failures / 13 bot-block 403s the user flagged come from
     // the *curl* path, not from this one.
     let limits = AcquisitionLimits {
-        max_body_bytes: 1_048_576,  // 1 MiB cap on the verify probe (we don't want the body)
+        max_body_bytes: 1_048_576, // 1 MiB cap on the verify probe (we don't want the body)
         deadline_ms: timeout_ms,
         stream_body: false,
     };
@@ -1361,19 +1369,22 @@ fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) ->
                     timeout_ms: timeout_ms,
                     ..Default::default()
                 };
-                let outcome = tokio::time::timeout(
-                    timeout,
-                    fetcher.acquire(&url, &opts, &limits),
-                )
-                .await;
+                let outcome =
+                    tokio::time::timeout(timeout, fetcher.acquire(&url, &opts, &limits)).await;
                 let ms = t0.elapsed().as_millis() as u64;
                 match outcome {
                     Ok(Ok(env)) => {
-                        let ct = env.response.headers.iter()
+                        let ct = env
+                            .response
+                            .headers
+                            .iter()
                             .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
                             .map(|(_, v)| v.clone())
                             .unwrap_or_default();
-                        let cl = env.response.headers.iter()
+                        let cl = env
+                            .response
+                            .headers
+                            .iter()
                             .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
                             .and_then(|(_, v)| v.parse::<u64>().ok())
                             .unwrap_or(0);
@@ -1438,7 +1449,9 @@ fn collect_urls(args: &[String]) -> Vec<String> {
             if let Ok(content) = std::fs::read_to_string(a) {
                 for line in content.lines() {
                     let line = line.trim();
-                    if line.is_empty() || line.starts_with('#') { continue; }
+                    if line.is_empty() || line.starts_with('#') {
+                        continue;
+                    }
                     urls.push(line.to_string());
                 }
             }
@@ -1455,14 +1468,22 @@ fn classify_error(msg: &str) -> String {
         "tls".into()
     } else if lower.contains("timeout") || lower.contains("timed out") {
         "timeout".into()
-    } else if lower.contains("dns") || lower.contains("name resolve") || lower.contains("no route") {
+    } else if lower.contains("dns") || lower.contains("name resolve") || lower.contains("no route")
+    {
         "dns".into()
-    } else if lower.contains("403") { "forbidden".into() }
-    else if lower.contains("404") { "not-found".into() }
-    else if lower.contains("400") { "bad-request".into() }
-    else if lower.contains("401") { "unauthorized".into() }
-    else if lower.contains("connect") { "connect".into() }
-    else { msg.chars().take(80).collect() }
+    } else if lower.contains("403") {
+        "forbidden".into()
+    } else if lower.contains("404") {
+        "not-found".into()
+    } else if lower.contains("400") {
+        "bad-request".into()
+    } else if lower.contains("401") {
+        "unauthorized".into()
+    } else if lower.contains("connect") {
+        "connect".into()
+    } else {
+        msg.chars().take(80).collect()
+    }
 }
 
 fn summarize(results: &serde_json::Value) -> Vec<(&'static str, usize)> {

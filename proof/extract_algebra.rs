@@ -81,7 +81,12 @@ pub fn serp_rank_step(organic_rank: u32, ad_rank: u32, ad: bool) -> (u32, u32, u
 /// whether any row survived dedup/filtering. Returns a tag: 0 = captcha, 1 = blocked,
 /// 2 = empty, 3 = results. Encodes the real precedence order, not just the four outcomes.
 #[inline]
-pub fn serp_classify(roots_empty: bool, captcha_marker: bool, blocked_marker: bool, rows_empty: bool) -> u8 {
+pub fn serp_classify(
+    roots_empty: bool,
+    captcha_marker: bool,
+    blocked_marker: bool,
+    rows_empty: bool,
+) -> u8 {
     if roots_empty && captcha_marker {
         0
     } else if roots_empty && blocked_marker {

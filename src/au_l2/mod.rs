@@ -43,6 +43,6 @@ pub mod rights;
 pub mod seed;
 
 pub use dc_mapper::{DcField, DcRecord, DcSet, DcValue};
-pub use oai_pmh::{OaiIdentify, OaiPmhClient, OaiPmhError, OaiRecord, parse_list_records_response};
+pub use oai_pmh::{parse_list_records_response, OaiIdentify, OaiPmhClient, OaiPmhError, OaiRecord};
 pub use rights::{claim_for, RefuseUnknownInstitution, RightsGateError};
-pub use seed::{Institution, SeedSource, SeedLicence, INSTITUTIONS_AU};
+pub use seed::{Institution, SeedLicence, SeedSource, INSTITUTIONS_AU};

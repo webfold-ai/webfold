@@ -58,6 +58,6 @@ pub use abr::{AbrArchiveReader, AbrRecord};
 pub use asic::{AsicCompanyRecord, AsicReader};
 #[cfg(feature = "native")]
 pub use ckan::{CkanHarvester, CkanPackage, CkanResource};
-pub use portal::{Portal, Platform, PORTALS};
+pub use portal::{Platform, Portal, PORTALS};
 pub use rights::{RefuseUnknown, RightsError, SourceClaim, SourceRights};
 pub use source::{AsicDataset, License, SourceKind, SourceOrigin};

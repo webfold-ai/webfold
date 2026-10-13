@@ -13,7 +13,7 @@ use anyhow::Result;
 
 use super::{
     eviction::prune_cache_to_max_bytes,
-    metadata::{HttpCacheEntryMetadata, read_published_body_file, write_metadata_file},
+    metadata::{read_published_body_file, write_metadata_file, HttpCacheEntryMetadata},
 };
 
 /// Streaming writer for one cache entry body.

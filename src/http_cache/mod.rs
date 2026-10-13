@@ -29,10 +29,11 @@ mod writer;
 pub use self::{
     metadata::{HttpCacheEntryMetadata, HttpCacheVaryHeader},
     policy::{
-        HttpCacheResponsePolicy, cache_expires_at_unix_ms, cacheable_response_parts_policy,
+        cache_expires_at_unix_ms, cacheable_response_parts_policy,
         cached_response_is_fresh_immutable, cached_response_is_stale,
         request_cache_control_requires_validation, request_header_requires_validation,
         request_pragma_requires_validation, response_cache_policy, unix_now_ms,
+        HttpCacheResponsePolicy,
     },
     revalidation::{merge_not_modified_headers, validation_headers_from_headers},
     store::{HttpCacheEntryInfo, HttpCacheStats, HttpCacheStore, HttpCachedEntryReader},

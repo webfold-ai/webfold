@@ -34,9 +34,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use webfold::fetch::{FetchBackend, FetchOptions, FetchResponse};
-use webfold::streaming_crawl::streaming::{
-    crawl_cross_host, CrossHostConfig, CrawlEvent,
-};
+use webfold::streaming_crawl::streaming::{crawl_cross_host, CrawlEvent, CrossHostConfig};
 
 /// Empty scheme marker for `host_of` when the URL has no usable http(s)
 /// origin (mailto:, tel:, javascript:, entity:, feed://, protocol-relative
@@ -116,7 +114,10 @@ impl HostCounter {
         // Bump max if cur > max (best-effort; a race here is bounded by n).
         let mut m = self.max.load(Ordering::SeqCst);
         while cur > m {
-            match self.max.compare_exchange(m, cur, Ordering::SeqCst, Ordering::SeqCst) {
+            match self
+                .max
+                .compare_exchange(m, cur, Ordering::SeqCst, Ordering::SeqCst)
+            {
                 Ok(_) => break,
                 Err(now) => m = now,
             }
@@ -166,9 +167,7 @@ impl FetchBackend for CountingBackend {
         url: &'a str,
         options: &'a FetchOptions,
     ) -> std::pin::Pin<
-        Box<
-            dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a,
-        >,
+        Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>,
     > {
         let host = host_of(url);
         let inner = self.inner.clone();
@@ -201,7 +200,12 @@ impl FetchBackend for CountingBackend {
             let gc_before = global_current.fetch_add(1, Ordering::SeqCst) + 1;
             let mut m = global_current_max.load(Ordering::SeqCst);
             while gc_before > m {
-                match global_current_max.compare_exchange(m, gc_before, Ordering::SeqCst, Ordering::SeqCst) {
+                match global_current_max.compare_exchange(
+                    m,
+                    gc_before,
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                ) {
                     Ok(_) => break,
                     Err(now) => m = now,
                 }
@@ -285,7 +289,10 @@ async fn main() {
                 i += 2;
             }
             "--max-pages-per-host" => {
-                max_pages = args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(max_pages);
+                max_pages = args
+                    .get(i + 1)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(max_pages);
                 i += 2;
             }
             "--max-pages" => {
@@ -293,7 +300,10 @@ async fn main() {
                 i += 2;
             }
             "--max-depth" => {
-                max_depth = args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(max_depth);
+                max_depth = args
+                    .get(i + 1)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(max_depth);
                 i += 2;
             }
             "--global-concurrency" => {
@@ -379,7 +389,9 @@ async fn main() {
         max_retries: 0,
         crawl_delay_ms,
         global_concurrency,
-        user_agent: user_agent.clone().unwrap_or_else(|| "webfold/0.1".to_string()),
+        user_agent: user_agent
+            .clone()
+            .unwrap_or_else(|| "webfold/0.1".to_string()),
         host_allowlist: Some(host_allowlist.clone()),
         on_progress: None,
     };
@@ -441,8 +453,7 @@ async fn main() {
                 };
                 eprintln!(
                     "{} timeout reached (no event for ~{}s); dumping partial state",
-                    reason,
-                    stall_secs
+                    reason, stall_secs
                 );
                 break;
             }
@@ -475,7 +486,10 @@ async fn main() {
                 total += 1;
                 (
                     "discovered",
-                    format!("{{\"kind\":\"discovered\",\"url\":\"{}\"}}", json_escape(url)),
+                    format!(
+                        "{{\"kind\":\"discovered\",\"url\":\"{}\"}}",
+                        json_escape(url)
+                    ),
                 )
             }
             CrawlEvent::Retried { url, status } => (
@@ -503,16 +517,12 @@ async fn main() {
     let secs = elapsed.as_secs_f64();
 
     let mut per_host_max_overall = 0usize;
-    let global_max_in_flight = backend_handle
-        .global_current_max
-        .load(Ordering::SeqCst);
+    let global_max_in_flight = backend_handle.global_current_max.load(Ordering::SeqCst);
     let total_requests_in_backend = {
         let map = per_host.lock().unwrap();
         let mut total_reqs = 0u64;
-        let mut rows: Vec<(String, Arc<HostCounter>)> = map
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
+        let mut rows: Vec<(String, Arc<HostCounter>)> =
+            map.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         rows.sort_by(|a, b| a.0.cmp(&b.0));
         // First pass: per-host max.
         for (_host, c) in rows.iter() {

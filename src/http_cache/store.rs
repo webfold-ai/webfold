@@ -13,14 +13,14 @@ use std::{
 #[cfg(test)]
 use std::io::Read;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use url::Url;
 
 use super::{
     eviction::prune_cache_to_max_bytes,
     metadata::{
-        HttpCacheEntryMetadata, META_FILE, ReadMetadataError, read_metadata_file,
-        touch_metadata_last_used_if_body_matches, write_metadata_file,
+        read_metadata_file, touch_metadata_last_used_if_body_matches, write_metadata_file,
+        HttpCacheEntryMetadata, ReadMetadataError, META_FILE,
     },
     path_safety::{safe_body_file_name, safe_entry_key},
     time::{stable_cache_hash, unique_suffix, unix_now_ms},

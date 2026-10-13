@@ -133,10 +133,15 @@ fn read_warc_bytes(path: &str) -> Vec<u8> {
                 std::process::exit(1);
             });
         let mut out = Vec::new();
-        child.stdout.take().unwrap().read_to_end(&mut out).unwrap_or_else(|e| {
-            eprintln!("replay: read gunzip stdout: {e}");
-            std::process::exit(1);
-        });
+        child
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_end(&mut out)
+            .unwrap_or_else(|e| {
+                eprintln!("replay: read gunzip stdout: {e}");
+                std::process::exit(1);
+            });
         let _ = child.wait();
         return out;
     }
@@ -162,15 +167,25 @@ fn decompress_if_gzipped(raw: Vec<u8>, path: &str) -> Vec<u8> {
                 eprintln!("replay: gunzip {path}: {e}");
                 std::process::exit(1);
             });
-        child.stdin.take().unwrap().write_all(&raw).unwrap_or_else(|e| {
-            eprintln!("replay: gunzip stdin: {e}");
-            std::process::exit(1);
-        });
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(&raw)
+            .unwrap_or_else(|e| {
+                eprintln!("replay: gunzip stdin: {e}");
+                std::process::exit(1);
+            });
         let mut out = Vec::new();
-        child.stdout.take().unwrap().read_to_end(&mut out).unwrap_or_else(|e| {
-            eprintln!("replay: gunzip stdout: {e}");
-            std::process::exit(1);
-        });
+        child
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_end(&mut out)
+            .unwrap_or_else(|e| {
+                eprintln!("replay: gunzip stdout: {e}");
+                std::process::exit(1);
+            });
         let _ = child.wait();
         return out;
     }
@@ -227,22 +242,37 @@ fn format_record(i: usize, rec: &webfold::warc::ReadRecord, full_html: bool) -> 
     }
     s.push_str(&format!("<span>{body_len} bytes body</span>"));
     if !content_type.is_empty() {
-        s.push_str(&format!("<span>{ct}</span>", ct = html_escape(&content_type)));
+        s.push_str(&format!(
+            "<span>{ct}</span>",
+            ct = html_escape(&content_type)
+        ));
     }
     if !warc_type.is_empty() {
-        s.push_str(&format!("<span>WARC-Type: {wt}</span>", wt = html_escape(&warc_type)));
+        s.push_str(&format!(
+            "<span>WARC-Type: {wt}</span>",
+            wt = html_escape(&warc_type)
+        ));
     }
     if !warc_date.is_empty() {
-        s.push_str(&format!("<span>WARC-Date: {wd}</span>", wd = html_escape(&warc_date)));
+        s.push_str(&format!(
+            "<span>WARC-Date: {wd}</span>",
+            wd = html_escape(&warc_date)
+        ));
     }
     if !backend.is_empty() {
-        s.push_str(&format!("<span>backend: {b}</span>", b = html_escape(&backend)));
+        s.push_str(&format!(
+            "<span>backend: {b}</span>",
+            b = html_escape(&backend)
+        ));
     }
     if !tlp.is_empty() {
         s.push_str(&format!("<span>TLP: {t}</span>", t = html_escape(&tlp)));
     }
     if !body_sha.is_empty() {
-        s.push_str(&format!("<span>body-sha256: {h}</span>", h = html_escape(&body_sha)));
+        s.push_str(&format!(
+            "<span>body-sha256: {h}</span>",
+            h = html_escape(&body_sha)
+        ));
     }
     s.push_str("</div>\n");
 
@@ -259,14 +289,22 @@ fn format_record(i: usize, rec: &webfold::warc::ReadRecord, full_html: bool) -> 
     }
 
     // Raw HTML (collapsible; truncated to 50 KiB unless --full-html).
-    let raw_html_limit = if full_html { body_len } else { body_len.min(RAW_HTML_LIMIT) };
+    let raw_html_limit = if full_html {
+        body_len
+    } else {
+        body_len.min(RAW_HTML_LIMIT)
+    };
     let raw_html = &body_str[..raw_html_limit.min(body_str.len())];
     let truncated = raw_html_limit < body_len;
     s.push_str("<details>\n");
     s.push_str(&format!(
         "<summary>Raw HTML ({raw_html_limit} bytes{trunc})</summary>\n",
         raw_html_limit = raw_html_limit,
-        trunc = if truncated { format!(", truncated from {body_len}") } else { String::new() }
+        trunc = if truncated {
+            format!(", truncated from {body_len}")
+        } else {
+            String::new()
+        }
     ));
     s.push_str(&format!("<pre>{raw}</pre>\n", raw = html_escape(raw_html)));
     s.push_str("</details>\n");
@@ -315,7 +353,10 @@ mod tests {
 
     #[test]
     fn html_escape_specials() {
-        assert_eq!(html_escape("<b>&\"'</b>"), "&lt;b&gt;&amp;&quot;&#39;&lt;/b&gt;");
+        assert_eq!(
+            html_escape("<b>&\"'</b>"),
+            "&lt;b&gt;&amp;&quot;&#39;&lt;/b&gt;"
+        );
     }
 
     #[test]
@@ -355,7 +396,10 @@ mod tests {
         assert!(html.contains("id=\"rec-0\""), "section id missing");
         assert!(html.contains("https://example.com"), "URL missing");
         assert!(html.contains("HTTP 200"), "status missing");
-        assert!(html.contains("Canonical extraction"), "section heading missing");
+        assert!(
+            html.contains("Canonical extraction"),
+            "section heading missing"
+        );
         assert!(html.contains("Raw HTML"), "raw-html details missing");
         assert!(html.contains("Hi"), "canonical extraction body missing");
         // The chrome-fold drops the wrapper; the body content is kept.

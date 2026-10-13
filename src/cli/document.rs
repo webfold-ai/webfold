@@ -107,7 +107,9 @@ pub(super) fn read_source_bytes_with_timeout(
             let stderr = String::from_utf8_lossy(&out.stderr);
             return Err(std::io::Error::other(format!(
                 "curl failed fetching {src} (exit {}): {}",
-                out.status.code().map_or_else(|| "signal".to_string(), |c| c.to_string()),
+                out.status
+                    .code()
+                    .map_or_else(|| "signal".to_string(), |c| c.to_string()),
                 stderr.trim()
             )));
         }

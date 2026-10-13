@@ -587,17 +587,11 @@ pub mod streaming {
         // so contention is bounded.
         let host_state: std::sync::Arc<
             std::sync::Mutex<std::collections::HashMap<String, HostState>>,
-        > = std::sync::Arc::new(std::sync::Mutex::new(
-            std::collections::HashMap::new(),
-        ));
-        let seen: std::sync::Arc<
-            std::sync::Mutex<std::collections::HashSet<String>>,
-        > = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
-        let queue: std::sync::Arc<
-            std::sync::Mutex<std::collections::VecDeque<(String, usize)>>,
-        > = std::sync::Arc::new(std::sync::Mutex::new(
-            std::collections::VecDeque::new(),
-        ));
+        > = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+        let seen: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>> =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
+        let queue: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(String, usize)>>> =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
         for s in &seeds {
             let canon = strip_fragment(s);
             let mut seen_g = seen.lock().unwrap();
@@ -615,14 +609,9 @@ pub mod streaming {
         // is the W0 "one in-flight per host" guarantee.
         let per_host: std::sync::Arc<
             std::sync::Mutex<
-                std::collections::HashMap<
-                    String,
-                    std::sync::Arc<tokio::sync::Mutex<()>>,
-                >,
+                std::collections::HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>,
             >,
-        > = std::sync::Arc::new(std::sync::Mutex::new(
-            std::collections::HashMap::new(),
-        ));
+        > = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
 
         let tx_clone = tx.clone();
         let metrics_clone = metrics.clone();
@@ -687,9 +676,7 @@ pub mod streaming {
                 let host_lock = {
                     let mut map = per_host.lock().unwrap();
                     map.entry(host.clone())
-                        .or_insert_with(|| {
-                            std::sync::Arc::new(tokio::sync::Mutex::new(()))
-                        })
+                        .or_insert_with(|| std::sync::Arc::new(tokio::sync::Mutex::new(())))
                         .clone()
                 };
 
@@ -830,20 +817,15 @@ pub mod streaming {
                                     retry_after.unwrap_or(60).max(1),
                                 );
                                 {
-                                    let mut hs =
-                                        host_state_for_task.lock().unwrap();
+                                    let mut hs = host_state_for_task.lock().unwrap();
                                     let entry = hs.entry(host.clone()).or_default();
-                                    entry.backoff_until =
-                                        Some(std::time::Instant::now() + backoff);
+                                    entry.backoff_until = Some(std::time::Instant::now() + backoff);
                                 }
                                 let cause = classify_status(status, retry_after);
                                 let _ = tx_for_task
                                     .send(CrawlEvent::Failed {
                                         url: url.clone(),
-                                        error: format!(
-                                            "backoff: {}",
-                                            cause.reason_code()
-                                        ),
+                                        error: format!("backoff: {}", cause.reason_code()),
                                         retries_left: max_retries,
                                     })
                                     .await;
@@ -857,11 +839,7 @@ pub mod streaming {
                                     .send(CrawlEvent::Failed {
                                         url: url.clone(),
                                         error: format!("{}", cause.reason_code()),
-                                        retries_left: if status >= 500 {
-                                            max_retries
-                                        } else {
-                                            0
-                                        },
+                                        retries_left: if status >= 500 { max_retries } else { 0 },
                                     })
                                     .await;
                                 metrics_for_task.write().unwrap().pages_failed += 1;
@@ -912,8 +890,7 @@ pub mod streaming {
                                 // both kinds (so we never re-discover
                                 // the same off-allowlist URL).
                                 let to_announce: Vec<String> = {
-                                    let mut seen_g =
-                                        seen_for_task.lock().unwrap();
+                                    let mut seen_g = seen_for_task.lock().unwrap();
                                     let mut fresh: Vec<String> = Vec::new();
                                     for link in &unique {
                                         let canon = strip_fragment(link);
@@ -925,8 +902,7 @@ pub mod streaming {
                                         // we ever observed, whether or
                                         // not it is queued: the next
                                         // visit must not re-discover.
-                                        let first_seen =
-                                            seen_g.insert(canon.clone());
+                                        let first_seen = seen_g.insert(canon.clone());
                                         if first_seen && in_allow {
                                             fresh.push(canon);
                                         }
@@ -940,10 +916,7 @@ pub mod streaming {
                                             depth: link_depth,
                                         })
                                         .await;
-                                    metrics_for_task
-                                        .write()
-                                        .unwrap()
-                                        .urls_discovered += 1;
+                                    metrics_for_task.write().unwrap().urls_discovered += 1;
                                 }
                                 if !to_announce.is_empty() {
                                     let mut q = queue_for_task.lock().unwrap();
@@ -1009,9 +982,7 @@ pub mod streaming {
     /// directly, which is the source of truth.
     #[allow(dead_code)]
     fn count_ever_queued(
-        queue: &std::sync::Arc<
-            std::sync::Mutex<std::collections::VecDeque<(String, usize)>>,
-        >,
+        queue: &std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(String, usize)>>>,
     ) -> usize {
         queue.lock().unwrap().len()
     }
@@ -1901,11 +1872,7 @@ pub mod streaming {
             // Mix a fragment link and a clean link to the same path;
             // both must still collapse to a single request.
             let routes = vec![
-                (
-                    "/",
-                    page("root", &["/target#x", "/target", "/target#y"]),
-                    0,
-                ),
+                ("/", page("root", &["/target#x", "/target", "/target#y"]), 0),
                 ("/target", page("target", &[]), 0),
             ];
             let fixture = Fixture::start(routes);
@@ -1934,8 +1901,7 @@ pub mod streaming {
 
         #[test]
         fn classify_error_tls_old_protocol() {
-            let c =
-                classify_error("TLS handshake failure: unsupported protocol version");
+            let c = classify_error("TLS handshake failure: unsupported protocol version");
             match c {
                 FailureCause::TlsHandshake(reason) => {
                     assert_eq!(reason, "old_protocol");
@@ -1962,8 +1928,14 @@ pub mod streaming {
 
         #[test]
         fn classify_status_400_and_403_get_their_own_variants() {
-            assert!(matches!(classify_status(400, None), FailureCause::BadRequest));
-            assert!(matches!(classify_status(403, None), FailureCause::Forbidden));
+            assert!(matches!(
+                classify_status(400, None),
+                FailureCause::BadRequest
+            ));
+            assert!(matches!(
+                classify_status(403, None),
+                FailureCause::Forbidden
+            ));
             assert_eq!(classify_status(400, None).reason_code(), "http_400");
             assert_eq!(classify_status(403, None).reason_code(), "http_403");
         }
@@ -2066,10 +2038,22 @@ pub mod streaming {
 
         #[test]
         fn strip_fragment_handles_anchor_only_and_bare_hash() {
-            assert_eq!(strip_fragment("https://example.com/a#b"), "https://example.com/a");
-            assert_eq!(strip_fragment("https://example.com/a"), "https://example.com/a");
-            assert_eq!(strip_fragment("https://example.com/a#b/c"), "https://example.com/a");
-            assert_eq!(strip_fragment("https://example.com/a?"), "https://example.com/a?");
+            assert_eq!(
+                strip_fragment("https://example.com/a#b"),
+                "https://example.com/a"
+            );
+            assert_eq!(
+                strip_fragment("https://example.com/a"),
+                "https://example.com/a"
+            );
+            assert_eq!(
+                strip_fragment("https://example.com/a#b/c"),
+                "https://example.com/a"
+            );
+            assert_eq!(
+                strip_fragment("https://example.com/a?"),
+                "https://example.com/a?"
+            );
         }
 
         #[test]
@@ -2119,8 +2103,7 @@ pub mod streaming {
                 max_concurrent: Arc<AtomicUsize>,
                 current: Arc<AtomicUsize>,
             ) -> Self {
-                let listener =
-                    TcpListener::bind("127.0.0.1:0").expect("bind 127.0.0.1:0");
+                let listener = TcpListener::bind("127.0.0.1:0").expect("bind 127.0.0.1:0");
                 let addr = listener.local_addr().expect("local_addr");
                 let hits = Arc::new(Mutex::new(HashMap::<String, usize>::new()));
                 let routes: HashMap<String, String> = routes
@@ -2145,8 +2128,7 @@ pub mod streaming {
                                 let routes = thread_routes.clone();
                                 std::thread::spawn(move || {
                                     let cur = current.fetch_add(1, Ordering::SeqCst) + 1;
-                                    let prev_max =
-                                        max.fetch_max(cur, Ordering::SeqCst);
+                                    let prev_max = max.fetch_max(cur, Ordering::SeqCst);
                                     let _ = prev_max;
                                     serve(stream, hits, routes);
                                     let _ = current.fetch_sub(1, Ordering::SeqCst);
@@ -2241,13 +2223,8 @@ pub mod streaming {
                 &'a self,
                 url: &'a str,
                 _options: &'a FetchOptions,
-            ) -> Pin<
-                Box<
-                    dyn std::future::Future<Output = Result<FetchResponse, String>>
-                        + Send
-                        + 'a,
-                >,
-            > {
+            ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
+            {
                 let target = url.to_string();
                 Box::pin(async move {
                     tokio::task::spawn_blocking(move || http_get(&target))
@@ -2265,8 +2242,8 @@ pub mod streaming {
                 Some(i) => (&rest[..i], &rest[i..]),
                 None => (rest, "/"),
             };
-            let mut stream = TcpStream::connect(authority)
-                .map_err(|e| format!("connect {authority}: {e}"))?;
+            let mut stream =
+                TcpStream::connect(authority).map_err(|e| format!("connect {authority}: {e}"))?;
             stream
                 .set_read_timeout(Some(Duration::from_secs(10)))
                 .map_err(|e| format!("read timeout: {e}"))?;
@@ -2349,8 +2326,7 @@ pub mod streaming {
                 ..Default::default()
             };
             let t0 = Instant::now();
-            let (mut rx, _handle) =
-                crawl_cross_host(backend, seeds, config).await;
+            let (mut rx, _handle) = crawl_cross_host(backend, seeds, config).await;
             drain(&mut rx).await;
             let _elapsed = t0.elapsed();
 
@@ -2394,8 +2370,7 @@ pub mod streaming {
                 global_concurrency: 16,
                 ..Default::default()
             };
-            let (mut rx, _handle) =
-                crawl_cross_host(backend, seeds, config).await;
+            let (mut rx, _handle) = crawl_cross_host(backend, seeds, config).await;
             drain(&mut rx).await;
 
             assert_eq!(origin.total_requests(), 3, "all three pages fetched");
@@ -2434,10 +2409,7 @@ pub mod streaming {
             let cur = Arc::new(AtomicUsize::new(0));
             let origin = OriginFixture::start(
                 vec![
-                    (
-                        "/",
-                        link_page("root", &["/x#a", "/x#b", "/x"]),
-                    ),
+                    ("/", link_page("root", &["/x#a", "/x#b", "/x"])),
                     ("/x", link_page("x", &[])),
                 ],
                 max,
@@ -2450,8 +2422,7 @@ pub mod streaming {
                 global_concurrency: 4,
                 ..Default::default()
             };
-            let (mut rx, _handle) =
-                crawl_cross_host(backend, seeds, config).await;
+            let (mut rx, _handle) = crawl_cross_host(backend, seeds, config).await;
             drain(&mut rx).await;
 
             // Only / and /x were requested, despite three fragment
@@ -2481,20 +2452,13 @@ pub mod streaming {
             // robots.txt fetch which is out of W0 scope.
             let max = Arc::new(AtomicUsize::new(0));
             let cur = Arc::new(AtomicUsize::new(0));
-            let origin = OriginFixture::start(
-                vec![("/x", link_page("x", &[]))],
-                max,
-                cur,
-            );
+            let origin = OriginFixture::start(vec![("/x", link_page("x", &[]))], max, cur);
             // The driver code path is exercised: when a host is in
             // `disallow_paths`, the worker emits Failed and does not
             // call `backend.fetch`. We pin that here by checking the
             // function exists and the helper returns the expected
             // verdict.
-            assert!(matches!(
-                RobotsVerdict::Unknown,
-                RobotsVerdict::Unknown
-            ));
+            assert!(matches!(RobotsVerdict::Unknown, RobotsVerdict::Unknown));
             drop(origin);
         }
     }

@@ -108,9 +108,7 @@ pub fn build_raster_pdf(
     let mut objects: Vec<Vec<u8>> = Vec::with_capacity(3 + 2 * n);
     objects.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
     let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 4 + 2 * i)).collect();
-    objects.push(
-        format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")).into_bytes(),
-    );
+    objects.push(format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")).into_bytes());
 
     let mut image_obj = format!(
         "<< /Type /XObject /Subtype /Image /Width {width} /Height {height} \
@@ -223,7 +221,11 @@ mod tests {
         assert!(n < count, "object {n} outside xref of {count}");
         // Entry for object n is line index n+1 after the subsection header (entry 0 is free).
         let entry = lines.nth(n).unwrap();
-        assert_eq!(entry.len(), 19, "xref entry is 20 bytes with its space+LF: {entry:?}");
+        assert_eq!(
+            entry.len(),
+            19,
+            "xref entry is 20 bytes with its space+LF: {entry:?}"
+        );
         let off: usize = entry[..10].parse().unwrap();
         assert!(
             pdf[off..].starts_with(format!("{n} 0 obj").as_bytes()),
@@ -266,7 +268,10 @@ mod tests {
             .unwrap()
             .parse()
             .unwrap();
-        assert!(pdf[sx..].starts_with(b"xref\n"), "startxref points at the xref table");
+        assert!(
+            pdf[sx..].starts_with(b"xref\n"),
+            "startxref points at the xref table"
+        );
 
         // 250 px tall at 64 px wide, scaled to 48 pt wide: 187.5 pt tall, pages are 75 pt: 3 pages.
         let n = page_count(w, h, page).unwrap();

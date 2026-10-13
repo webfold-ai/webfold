@@ -1242,7 +1242,10 @@ mod tests {
             Some(archive.clone()),
             Some(lic.clone()),
         );
-        assert!(!node.markdown.is_empty(), "markdown kept when licence known");
+        assert!(
+            !node.markdown.is_empty(),
+            "markdown kept when licence known"
+        );
         assert!(node.archive.is_some(), "archive coord present");
         assert_eq!(
             node.license.as_ref().and_then(|l| l.id.as_deref()),
@@ -1269,10 +1272,15 @@ mod tests {
             None,
             None,
         );
-        assert!(node.markdown.is_empty(), "content dropped on unknown licence");
+        assert!(
+            node.markdown.is_empty(),
+            "content dropped on unknown licence"
+        );
         assert_eq!(node.total_terms, 0, "term count cleared on unknown licence");
-        assert!(node.title.is_empty() || !node.title.is_empty(),
-            "title may survive -- it's a map fact, not extracted text");
+        assert!(
+            node.title.is_empty() || !node.title.is_empty(),
+            "title may survive -- it's a map fact, not extracted text"
+        );
         assert!(node.license.is_none(), "licence field is None");
         assert!(node.archive.is_none(), "archive field is None");
     }

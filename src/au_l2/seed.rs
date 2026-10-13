@@ -406,7 +406,11 @@ pub const INSTITUTIONS_AU: &[Institution] = &[
     Institution {
         name: "South Metropolitan TAFE",
         abn: None,
-        domains: &["smtafe.wa.edu.au", "southmetrotafe.wa.edu.au", "tafe.wa.edu.au"],
+        domains: &[
+            "smtafe.wa.edu.au",
+            "southmetrotafe.wa.edu.au",
+            "tafe.wa.edu.au",
+        ],
         web_pages: &["https://www.southmetrotafe.wa.edu.au/"],
         source: SeedSource::Hipo,
         licence: SeedLicence::Mit,
@@ -662,7 +666,11 @@ mod tests {
                 "row {} has no web pages",
                 row.name
             );
-            assert!(!row.verified_date.is_empty(), "row {} has no verified date", row.name);
+            assert!(
+                !row.verified_date.is_empty(),
+                "row {} has no verified date",
+                row.name
+            );
             // The "student." subdomain is a Hipo convention, not a
             // separate institution. It must coexist with the
             // institutional web page in web_pages; the first web

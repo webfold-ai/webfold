@@ -89,7 +89,7 @@ mod seed {
     //! Version 2 (was 1): added CHECKSUMS section (D3) and tightened the
     //! cross-path identity assertion in `build_seed_from_warc` (D1).
 
-    use super::{DocRec, fnv1a_64};
+    use super::{fnv1a_64, DocRec};
     use std::fs::File;
     use std::io::Write;
 
@@ -243,7 +243,10 @@ mod seed {
             write_u64_le(&mut out[8 + 8 * j..8 + 8 * j + 8], starts_vec[j] as u64);
         }
         for j in 0..NSEC {
-            write_u64_le(&mut out[8 + 8 * NSEC + 8 * j..8 + 8 * NSEC + 8 * j + 8], lens_vec[j] as u64);
+            write_u64_le(
+                &mut out[8 + 8 * NSEC + 8 * j..8 + 8 * NSEC + 8 * j + 8],
+                lens_vec[j] as u64,
+            );
         }
         // sections
         for j in 0..NSEC {
@@ -326,16 +329,16 @@ mod seed {
     pub fn build_wire_docrec(v: &[DocRec]) -> Vec<u8> {
         let elem_size = std::mem::size_of::<DocRec>();
         let elem_align = std::mem::align_of::<DocRec>();
-        assert!(elem_align <= 8 && 8 % elem_align == 0, "DocRec align {} not supported", elem_align);
+        assert!(
+            elem_align <= 8 && 8 % elem_align == 0,
+            "DocRec align {} not supported",
+            elem_align
+        );
         let mut buf = vec![0u8; 8 + elem_size * v.len()];
         write_u64_le(&mut buf[0..8], v.len() as u64);
         let dst = &mut buf[8..];
-        let src = unsafe {
-            std::slice::from_raw_parts(
-                v.as_ptr() as *const u8,
-                elem_size * v.len(),
-            )
-        };
+        let src =
+            unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, elem_size * v.len()) };
         dst.copy_from_slice(src);
         buf
     }
@@ -370,7 +373,11 @@ mod seed {
     impl<'a> LeSections<'a> {
         pub fn open(buf: &'a [u8]) -> Result<Self, String> {
             if buf.len() < 8 + 16 * NSEC {
-                return Err(format!("buffer too short: {} < {}", buf.len(), 8 + 16 * NSEC));
+                return Err(format!(
+                    "buffer too short: {} < {}",
+                    buf.len(),
+                    8 + 16 * NSEC
+                ));
             }
             let n = read_u64_le(&buf[0..8]) as usize;
             if n != NSEC {
@@ -380,12 +387,18 @@ mod seed {
             let mut lens = [0usize; NSEC];
             for j in 0..NSEC {
                 starts[j] = read_u64_le(&buf[8 + 8 * j..8 + 8 * j + 8]) as usize;
-                lens[j] = read_u64_le(&buf[8 + 8 * NSEC + 8 * j..8 + 8 * NSEC + 8 * j + 8]) as usize;
+                lens[j] =
+                    read_u64_le(&buf[8 + 8 * NSEC + 8 * j..8 + 8 * NSEC + 8 * j + 8]) as usize;
                 if starts[j] % 8 != 0 {
                     return Err(format!("section {j} start not 8-aligned: {}", starts[j]));
                 }
                 if starts[j] + lens[j] > buf.len() {
-                    return Err(format!("section {j} overruns buffer: {} + {} > {}", starts[j], lens[j], buf.len()));
+                    return Err(format!(
+                        "section {j} overruns buffer: {} + {} > {}",
+                        starts[j],
+                        lens[j],
+                        buf.len()
+                    ));
                 }
             }
             Ok(LeSections { buf, starts, lens })
@@ -404,10 +417,10 @@ mod seed {
 #[repr(C)]
 #[derive(Copy, Clone, Debug)]
 pub struct DocRec {
-    pub text_off: u64, // 8
-    pub text_len: u32, // 4
+    pub text_off: u64,    // 8
+    pub text_len: u32,    // 4
     pub token_count: u32, // 4
-    pub url_hash: u64, // 8
+    pub url_hash: u64,    // 8
 }
 // total = 24 bytes, align = 8 (verified by tests)
 unsafe impl Pod for DocRec {}
@@ -566,7 +579,7 @@ fn extract_doc(rec: &WarcRecord) -> Option<(DocRec, String, Vec<String>, String)
     }
     let tokens = tokenize(&md);
     let doc_rec = DocRec {
-        text_off: 0,         // filled in by builder
+        text_off: 0, // filled in by builder
         text_len: md.len() as u32,
         token_count: tokens.len() as u32,
         url_hash: url_hash(&base),
@@ -576,7 +589,7 @@ fn extract_doc(rec: &WarcRecord) -> Option<(DocRec, String, Vec<String>, String)
 
 /// In-memory inverted index built by streaming the WARC.
 struct RamIndex {
-    docs: Vec<(DocRec, String)>, // (rec, text)
+    docs: Vec<(DocRec, String)>,                 // (rec, text)
     postings: BTreeMap<Vec<u8>, Vec<(u32, u8)>>, // term -> sorted (doc_id, tf) list
     n_docs: u32,
     avgdl: f64,
@@ -659,7 +672,10 @@ impl RamIndex {
 
     /// Top-10 doc ids for a single-word query.
     fn top10_single(&self, term: &[u8]) -> Vec<u32> {
-        self.topk_single(term, 10).into_iter().map(|(d, _)| d).collect()
+        self.topk_single(term, 10)
+            .into_iter()
+            .map(|(d, _)| d)
+            .collect()
     }
 
     /// D2: top-K (id, score) pairs for a single-word query, BM25-scored.
@@ -673,8 +689,8 @@ impl RamIndex {
             let b = 0.75_f64;
             for &(doc_id, tf) in list {
                 let dl = self.docs[doc_id as usize].0.token_count as f64;
-                let tf_norm = (tf as f64) * (k1 + 1.0)
-                    / ((tf as f64) + k1 * (1.0 - b + b * dl / self.avgdl));
+                let tf_norm =
+                    (tf as f64) * (k1 + 1.0) / ((tf as f64) + k1 * (1.0 - b + b * dl / self.avgdl));
                 scores.push((idf * tf_norm, doc_id));
             }
         }
@@ -736,10 +752,8 @@ impl RamIndex {
                 }
                 lists.sort_by_key(|l| l.len());
                 // Walk the smallest list, keep doc_ids present in every list.
-                let mut candidates: std::collections::HashSet<u32> = lists[0]
-                    .iter()
-                    .map(|&(d, _)| d)
-                    .collect();
+                let mut candidates: std::collections::HashSet<u32> =
+                    lists[0].iter().map(|&(d, _)| d).collect();
                 for l in &lists[1..] {
                     let present: std::collections::HashSet<u32> =
                         l.iter().map(|&(d, _)| d).collect();
@@ -787,10 +801,7 @@ impl RamIndex {
 
 /// Build the seed from the WARC: REBUILD internally to get the in-memory
 /// inverted index, then serialize into a one-buffer Sections seed.
-fn build_seed_from_warc(
-    warc_path: &str,
-    seed_path: &str,
-) -> std::io::Result<seed_format::Report> {
+fn build_seed_from_warc(warc_path: &str, seed_path: &str) -> std::io::Result<seed_format::Report> {
     // 1. Rebuild in-RAM.
     let idx = RamIndex::build(warc_path)?;
     let t0 = Instant::now();
@@ -855,12 +866,15 @@ fn build_seed_from_warc(
     // n_records instead of docs.len() for n_docs), this assertion fails.
     let seed_reopen = SeedIndex::open(seed_path).expect("seed reopen for assertion");
     assert_eq!(
-        seed_reopen.n_docs, docs.len() as u64,
+        seed_reopen.n_docs,
+        docs.len() as u64,
         "D1 cross-path n_docs mismatch: seed={} rebuild={}",
-        seed_reopen.n_docs, docs.len()
+        seed_reopen.n_docs,
+        docs.len()
     );
     assert_eq!(
-        seed_reopen.n_terms, terms_sorted.len() as u64,
+        seed_reopen.n_terms,
+        terms_sorted.len() as u64,
         "D1 cross-path n_terms mismatch: seed={} rebuild={}",
         seed_reopen.n_terms,
         terms_sorted.len()
@@ -943,7 +957,11 @@ impl SeedIndex {
         // Validate magic + byte-order marker in HEADER section.
         let header = secs.section(seed::SEC_HEADER);
         if header.len() < seed::HEADER_LEN {
-            return Err(format!("header short: {} < {}", header.len(), seed::HEADER_LEN));
+            return Err(format!(
+                "header short: {} < {}",
+                header.len(),
+                seed::HEADER_LEN
+            ));
         }
         if &header[0..8] != seed::MAGIC {
             return Err("magic mismatch".into());
@@ -1007,9 +1025,8 @@ impl SeedIndex {
         // the struct as `_mmap`); the section references borrow from the mmap,
         // and we transmute them to &'a[Readonly] for the rest of the struct's
         // lifetime. memmap2::Mmap derefs to &[u8] stably while held.
-        let secs: seed::LeSections<'static> = unsafe {
-            std::mem::transmute::<seed::LeSections<'_>, seed::LeSections<'static>>(secs)
-        };
+        let secs: seed::LeSections<'static> =
+            unsafe { std::mem::transmute::<seed::LeSections<'_>, seed::LeSections<'static>>(secs) };
         let terms: Ragged<'static> = unsafe { std::mem::transmute(terms) };
         let term_starts: Wire<'static, u64> = unsafe { std::mem::transmute(term_starts) };
         let postings: Wire<'static, u32> = unsafe { std::mem::transmute(postings) };
@@ -1113,10 +1130,7 @@ impl SeedIndex {
     /// Return a posting-list window (lo..hi) as a slice over the postings
     /// section for a given term index. Verifies TERM_OFFSETS, POSTINGS,
     /// POSTING_TFS, and DOC_TABLE lazily on first call.
-    fn posting_window(
-        &self,
-        ti: usize,
-    ) -> Option<(&[u32], &[u8], std::ops::Range<usize>)> {
+    fn posting_window(&self, ti: usize) -> Option<(&[u32], &[u8], std::ops::Range<usize>)> {
         for j in [
             seed::SEC_TERM_OFFSETS,
             seed::SEC_POSTINGS,
@@ -1157,8 +1171,8 @@ impl SeedIndex {
             let doc_id = postings[k];
             let tf = tfs[k];
             let dl = docs[doc_id as usize].token_count as f64;
-            let tf_norm = (tf as f64) * (k1 + 1.0)
-                / ((tf as f64) + k1 * (1.0 - b + b * dl / self.avgdl));
+            let tf_norm =
+                (tf as f64) * (k1 + 1.0) / ((tf as f64) + k1 * (1.0 - b + b * dl / self.avgdl));
             scores.push((idf * tf_norm, doc_id));
         }
         scores.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -1330,9 +1344,11 @@ fn rss_mb() -> u64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()
         .and_then(|s| {
-            s.lines()
-                .find(|l| l.starts_with("VmRSS:"))
-                .and_then(|l| l.split_whitespace().nth(1).and_then(|v| v.parse::<u64>().ok()))
+            s.lines().find(|l| l.starts_with("VmRSS:")).and_then(|l| {
+                l.split_whitespace()
+                    .nth(1)
+                    .and_then(|v| v.parse::<u64>().ok())
+            })
         })
         .unwrap_or(0)
         / 1024
@@ -1396,7 +1412,11 @@ fn time_cold_read(path: &str, off: u64, len: usize) -> std::io::Result<f64> {
         n,
         off,
         dt,
-        if dt > 0.0 { (n as f64) / 1e6 / (dt / 1000.0) } else { 0.0 }
+        if dt > 0.0 {
+            (n as f64) / 1e6 / (dt / 1000.0)
+        } else {
+            0.0
+        }
     );
     Ok(dt)
 }
@@ -1588,7 +1608,11 @@ fn main() {
                     candidates.push((df, i));
                 }
             }
-            eprintln!("[gen_queries] {} candidate terms (df in [5,5000], len>=3) out of {} total", candidates.len(), n_terms);
+            eprintln!(
+                "[gen_queries] {} candidate terms (df in [5,5000], len>=3) out of {} total",
+                candidates.len(),
+                n_terms
+            );
             // Sort by df ascending, then take evenly-spaced 200.
             candidates.sort_by_key(|&(df, _)| df);
             let n = candidates.len();
@@ -1937,20 +1961,40 @@ fn main() {
             let co_min = cold_open_ms.iter().cloned().fold(f64::INFINITY, f64::min);
             let co_med = median(&mut cold_open_ms.clone());
             let co_max = cold_open_ms.iter().cloned().fold(0_f64, f64::max);
-            let cfq_min = cold_first_query_ms.iter().cloned().fold(f64::INFINITY, f64::min);
+            let cfq_min = cold_first_query_ms
+                .iter()
+                .cloned()
+                .fold(f64::INFINITY, f64::min);
             let cfq_med = median(&mut cold_first_query_ms.clone());
             let cfq_max = cold_first_query_ms.iter().cloned().fold(0_f64, f64::max);
-            let pr_min = cold_proof_read_ms.iter().cloned().fold(f64::INFINITY, f64::min);
+            let pr_min = cold_proof_read_ms
+                .iter()
+                .cloned()
+                .fold(f64::INFINITY, f64::min);
             let pr_med = median(&mut cold_proof_read_ms.clone());
             let pr_max = cold_proof_read_ms.iter().cloned().fold(0_f64, f64::max);
             let wo_min = warm_open_ms.iter().cloned().fold(f64::INFINITY, f64::min);
             let wo_med = median(&mut warm_open_ms.clone());
-            let wfq_min = warm_first_query_ms.iter().cloned().fold(f64::INFINITY, f64::min);
+            let wfq_min = warm_first_query_ms
+                .iter()
+                .cloned()
+                .fold(f64::INFINITY, f64::min);
             let wfq_med = median(&mut warm_first_query_ms.clone());
             emit_json(&format!(
                 r#"{{"phase":"cold_real","cold_open_ms_min":{:.3},"cold_open_ms_median":{:.3},"cold_open_ms_max":{:.3},"cold_first_query_ms_min":{:.3},"cold_first_query_ms_median":{:.3},"cold_first_query_ms_max":{:.3},"cold_proof_read_1MiB_ms_min":{:.3},"cold_proof_read_1MiB_ms_median":{:.3},"cold_proof_read_1MiB_ms_max":{:.3},"warm_open_ms_min":{:.3},"warm_open_ms_median":{:.3},"warm_first_query_ms_min":{:.3},"warm_first_query_ms_median":{:.3},"eviction":"posix_fadvise(POSIX_FADV_DONTNEED) via libc","note":"the 1MiB proof read is timed after the eviction; its bandwidth tells us whether the cache really was cold"}}"#,
-                co_min, co_med, co_max, cfq_min, cfq_med, cfq_max,
-                pr_min, pr_med, pr_max, wo_min, wo_med, wfq_min, wfq_med,
+                co_min,
+                co_med,
+                co_max,
+                cfq_min,
+                cfq_med,
+                cfq_max,
+                pr_min,
+                pr_med,
+                pr_max,
+                wo_min,
+                wo_med,
+                wfq_min,
+                wfq_med,
             ));
         }
         "all" => {
@@ -1994,7 +2038,10 @@ fn main() {
             }
             let warm_open_min = warm_open_ms.iter().cloned().fold(f64::INFINITY, f64::min);
             let warm_open_med = median(&mut warm_open_ms.clone());
-            let warm_fq_min = warm_first_query_ms.iter().cloned().fold(f64::INFINITY, f64::min);
+            let warm_fq_min = warm_first_query_ms
+                .iter()
+                .cloned()
+                .fold(f64::INFINITY, f64::min);
             let warm_fq_med = median(&mut warm_first_query_ms.clone());
             // 5. 1000 queries.
             let rss_before_1k = rss_mb();
@@ -2073,8 +2120,14 @@ fn main() {
             }
             // The section names match the SEC_* constants in seed/mod.
             let section_names = [
-                "header", "term_dir", "term_offsets", "postings",
-                "posting_tfs", "doc_table", "text_heap", "checksums",
+                "header",
+                "term_dir",
+                "term_offsets",
+                "postings",
+                "posting_tfs",
+                "doc_table",
+                "text_heap",
+                "checksums",
             ];
             let mut outcomes: Vec<(String, String)> = Vec::with_capacity(seed::NSEC);
             let bad = format!("{}.corrupt", seed_path);
@@ -2177,8 +2230,8 @@ fn main() {
                 let mut scores: Vec<(u32, f64)> = Vec::with_capacity(list.len());
                 for &(d, tf) in list {
                     let dl = docs[d as usize].token_count as f64;
-                    let tf_norm = (tf as f64) * (k1 + 1.0)
-                        / ((tf as f64) + k1 * (1.0 - b + b * dl / avgdl));
+                    let tf_norm =
+                        (tf as f64) * (k1 + 1.0) / ((tf as f64) + k1 * (1.0 - b + b * dl / avgdl));
                     scores.push((d, idf * tf_norm));
                 }
                 per_term_scores.insert(t.clone(), scores);
@@ -2336,10 +2389,7 @@ mod g1_controls {
     /// count is `n_records`; the indexed doc count is `n_records - n_dropped`.
     /// This is the case D1 caught on the real WARC: 22,063 records vs
     /// 20,483 indexed.
-    fn write_synthetic_warc_with_drops(
-        n_records: usize,
-        n_dropped: usize,
-    ) -> std::path::PathBuf {
+    fn write_synthetic_warc_with_drops(n_records: usize, n_dropped: usize) -> std::path::PathBuf {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
@@ -2439,16 +2489,10 @@ mod g1_controls {
             };
             docs.push((rec, String::new()));
             // Every doc has the word "alpha" with tf = 1.
-            postings
-                .entry(b"alpha".to_vec())
-                .or_default()
-                .push((i, 1));
+            postings.entry(b"alpha".to_vec()).or_default().push((i, 1));
             // Every 2nd doc has the word "beta" with tf = 1.
             if i % 2 == 0 {
-                postings
-                    .entry(b"beta".to_vec())
-                    .or_default()
-                    .push((i, 1));
+                postings.entry(b"beta".to_vec()).or_default().push((i, 1));
             }
         }
         let n_docs_indexed = docs.len() as u32;
@@ -2473,7 +2517,10 @@ mod g1_controls {
         assert!(!ram_or.is_empty(), "OR top-10 must not be empty");
         // Even docs must outrank odd docs.
         let top = ram_or[0].0;
-        assert!(top % 2 == 0, "top doc for 2-term OR should be an even doc, got {top}");
+        assert!(
+            top % 2 == 0,
+            "top doc for 2-term OR should be an even doc, got {top}"
+        );
         // Now serialize + reopen the index as a SeedIndex and compare.
         // We round-trip via write_seed + SeedIndex::open.
         let dir = std::env::temp_dir();
@@ -2560,7 +2607,10 @@ mod g1_controls {
         // also reverted, this is the path that produces the wrong-N index).
         let report = build_seed_from_warc(warc.to_str().unwrap(), seed.to_str().unwrap())
             .expect("build seed from synthetic warc");
-        assert_eq!(report.n_docs, 2, "synthetic 4-record WARC (2 empty) should produce 2 docs");
+        assert_eq!(
+            report.n_docs, 2,
+            "synthetic 4-record WARC (2 empty) should produce 2 docs"
+        );
         // Rebuild the RAM index from the same WARC.
         let ram = RamIndex::build(warc.to_str().unwrap()).expect("rebuild");
         let seed_idx = SeedIndex::open(seed.to_str().unwrap()).expect("seed open");
@@ -2594,7 +2644,10 @@ mod g1_controls {
         for (i, (&(rd, rs), &(sd, ss))) in ram_and.iter().zip(seed_and.iter()).enumerate() {
             assert_eq!(rd, sd, "D2 e2e: AND top-10[{i}] doc_id mismatch");
             let rel = (rs - ss).abs() / rs.abs().max(1e-12);
-            assert!(rel < 1e-9, "D2 e2e: AND top-10[{i}] score mismatch: rel={rel:.2e}");
+            assert!(
+                rel < 1e-9,
+                "D2 e2e: AND top-10[{i}] score mismatch: rel={rel:.2e}"
+            );
         }
     }
 
@@ -2644,11 +2697,12 @@ mod g1_controls {
         let mut bytes = std::fs::read(&seed_path).expect("read seed");
         let n = seed::read_u64_le(&bytes[0..8]) as usize;
         assert_eq!(n, seed::NSEC);
-        let postings_off = seed::read_u64_le(
-            &bytes[8 + 8 * seed::SEC_POSTINGS..8 + 8 * seed::SEC_POSTINGS + 8],
-        ) as usize;
+        let postings_off =
+            seed::read_u64_le(&bytes[8 + 8 * seed::SEC_POSTINGS..8 + 8 * seed::SEC_POSTINGS + 8])
+                as usize;
         let postings_len = seed::read_u64_le(
-            &bytes[8 + 8 * seed::NSEC + 8 * seed::SEC_POSTINGS..8 + 8 * seed::NSEC + 8 * seed::SEC_POSTINGS + 8],
+            &bytes[8 + 8 * seed::NSEC + 8 * seed::SEC_POSTINGS
+                ..8 + 8 * seed::NSEC + 8 * seed::SEC_POSTINGS + 8],
         ) as usize;
         let flip_off = postings_off + 8 + postings_len / 2;
         bytes[flip_off] ^= 0xFF;
@@ -2662,7 +2716,8 @@ mod g1_controls {
         );
         // Sanity: HEADER and CHECKSUMS still verify (we didn't flip those).
         idx.verify_section(seed::SEC_HEADER).expect("HEADER ok");
-        idx.verify_section(seed::SEC_CHECKSUMS).expect("CHECKSUMS ok");
+        idx.verify_section(seed::SEC_CHECKSUMS)
+            .expect("CHECKSUMS ok");
         drop(idx);
         // With check REMOVED: verify_all must SUCCEED.
         // SAFETY: tests in this module are single-threaded by cargo's default

@@ -23,7 +23,11 @@ pub fn response_vary_header_names(headers: &[(String, Vec<u8>)]) -> Option<Vec<S
         .filter(|(name, _)| name.eq_ignore_ascii_case("vary"))
     {
         let value = decode_header_value(raw_value);
-        for raw_name in value.split(',').map(str::trim).filter(|name| !name.is_empty()) {
+        for raw_name in value
+            .split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+        {
             if raw_name == "*" {
                 return None;
             }

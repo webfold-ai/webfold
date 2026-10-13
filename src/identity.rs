@@ -68,7 +68,10 @@ impl BotIdentityConfig {
     /// `bot_name` and `operator_contact_url` are validated eagerly, not deferred to
     /// request-time — a config that can't build a valid UA shouldn't exist at all rather than
     /// fail later on the first fetch.
-    pub fn new(bot_name: impl Into<String>, operator_contact_url: impl Into<String>) -> Result<Self, InvalidBotName> {
+    pub fn new(
+        bot_name: impl Into<String>,
+        operator_contact_url: impl Into<String>,
+    ) -> Result<Self, InvalidBotName> {
         let bot_name = bot_name.into();
         validate_bot_name(&bot_name)?;
         let operator_contact_url = operator_contact_url.into();
@@ -116,7 +119,12 @@ impl BotIdentityConfig {
     /// honest configuration, just an unverifiable one.
     pub fn sign(&self, authority: &str, now_unix: u64) -> Option<SignedHeaders> {
         let signing = self.signing.as_ref()?;
-        Some(sign_request(&signing.key, authority, &signing.key_directory_url, now_unix))
+        Some(sign_request(
+            &signing.key,
+            authority,
+            &signing.key_directory_url,
+            now_unix,
+        ))
     }
 }
 
@@ -131,20 +139,32 @@ mod tests {
             validate_bot_name("Mozilla/5.0 (compatible; MyBot/1.0)"),
             Err(InvalidBotName::ContainsMozilla)
         );
-        assert_eq!(validate_bot_name("MOZILLA-lookalike"), Err(InvalidBotName::ContainsMozilla));
-        assert_eq!(validate_bot_name("mozillabot"), Err(InvalidBotName::ContainsMozilla));
+        assert_eq!(
+            validate_bot_name("MOZILLA-lookalike"),
+            Err(InvalidBotName::ContainsMozilla)
+        );
+        assert_eq!(
+            validate_bot_name("mozillabot"),
+            Err(InvalidBotName::ContainsMozilla)
+        );
     }
 
     #[test]
     fn rejects_non_printable_and_empty() {
-        assert_eq!(validate_bot_name("Bot\x01/1.0"), Err(InvalidBotName::NonPrintable));
+        assert_eq!(
+            validate_bot_name("Bot\x01/1.0"),
+            Err(InvalidBotName::NonPrintable)
+        );
         assert_eq!(validate_bot_name(""), Err(InvalidBotName::Empty));
     }
 
     #[test]
     fn user_agent_bakes_in_contact_url() {
         let cfg = BotIdentityConfig::new("MyCompanyBot/1.0", "https://mycompany.com/bots").unwrap();
-        assert_eq!(cfg.user_agent(), "MyCompanyBot/1.0 (+https://mycompany.com/bots)");
+        assert_eq!(
+            cfg.user_agent(),
+            "MyCompanyBot/1.0 (+https://mycompany.com/bots)"
+        );
     }
 
     #[test]
@@ -157,9 +177,15 @@ mod tests {
     fn mutually_exclusive_with_enabled_stealth() {
         let cfg = BotIdentityConfig::new("MyCompanyBot/1.0", "https://mycompany.com/bots").unwrap();
         let mut stealth = StealthConfig::new();
-        assert!(cfg.check_not_also_stealth(&stealth).is_ok(), "empty stealth config is fine");
+        assert!(
+            cfg.check_not_also_stealth(&stealth).is_ok(),
+            "empty stealth config is fine"
+        );
         stealth.enable_all();
-        assert!(cfg.check_not_also_stealth(&stealth).is_err(), "enabled stealth must conflict");
+        assert!(
+            cfg.check_not_also_stealth(&stealth).is_err(),
+            "enabled stealth must conflict"
+        );
     }
 
     #[test]
@@ -174,7 +200,8 @@ mod tests {
             .unwrap()
             .with_signing(WebBotAuthKey {
                 key: SigningKey::from_seed([3u8; 32]),
-                key_directory_url: "https://mycompany.com/.well-known/http-message-signatures-directory".into(),
+                key_directory_url:
+                    "https://mycompany.com/.well-known/http-message-signatures-directory".into(),
             });
         assert!(cfg.sign("example.com", 1_700_000_000).is_some());
     }

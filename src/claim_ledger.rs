@@ -254,10 +254,8 @@ fn is_subsequence(claim: &[String], source: &[String]) -> bool {
 /// `ArchiveRef`-bearing rows from `webfold::citation`).
 pub fn claim_ledger(claims: &[Claim], sources: &[Source]) -> Ledger {
     // Index sources by URL for O(1) lookup.
-    let by_url: std::collections::HashMap<&str, &Source> = sources
-        .iter()
-        .map(|s| (s.url.as_str(), s))
-        .collect();
+    let by_url: std::collections::HashMap<&str, &Source> =
+        sources.iter().map(|s| (s.url.as_str(), s)).collect();
 
     let mut audits = Vec::with_capacity(claims.len());
     let mut unsupported = Vec::new();
@@ -336,7 +334,11 @@ mod tests {
 
     #[test]
     fn grounded_when_claim_text_appears_in_source() {
-        let claims = vec![claim("c1", "Acme was founded in 2005", Some("https://acme.com/about"))];
+        let claims = vec![claim(
+            "c1",
+            "Acme was founded in 2005",
+            Some("https://acme.com/about"),
+        )];
         let sources = vec![source(
             "https://acme.com/about",
             "Acme Corp was founded in 2005 and grew to 500 employees by 2010.",
@@ -351,7 +353,11 @@ mod tests {
     #[test]
     fn grounded_with_case_and_whitespace_normalization() {
         // Same substring, different case + extra whitespace.
-        let claims = vec![claim("c1", "ACME was founded in 2005", Some("https://acme.com"))];
+        let claims = vec![claim(
+            "c1",
+            "ACME was founded in 2005",
+            Some("https://acme.com"),
+        )];
         let sources = vec![source(
             "https://acme.com",
             "  acme    was   founded   in   2005.   ",
@@ -375,7 +381,10 @@ mod tests {
         let sources: Vec<Source> = vec![];
         let ledger = claim_ledger(&claims, &sources);
         assert_eq!(ledger.claims[0].state, State::Exhausted);
-        assert_eq!(ledger.unsupported_sentences, vec!["No source here".to_string()]);
+        assert_eq!(
+            ledger.unsupported_sentences,
+            vec!["No source here".to_string()]
+        );
     }
 
     #[test]
@@ -405,8 +414,12 @@ mod tests {
         assert_eq!(ledger.claims[3].state, State::Grounded);
         // 2 unsupported: c2 (no source) + c3 (source missing)
         assert_eq!(ledger.unsupported_sentences.len(), 2);
-        assert!(ledger.unsupported_sentences.contains(&"Beta will IPO in 2027".to_string()));
-        assert!(ledger.unsupported_sentences.contains(&"Gamma was acquired".to_string()));
+        assert!(ledger
+            .unsupported_sentences
+            .contains(&"Beta will IPO in 2027".to_string()));
+        assert!(ledger
+            .unsupported_sentences
+            .contains(&"Gamma was acquired".to_string()));
         // Convenience accessors
         assert_eq!(ledger.grounded_count(), 2);
         assert_eq!(ledger.exhausted_count(), 2);
@@ -430,7 +443,10 @@ mod tests {
 
     #[test]
     fn normalize_words_strips_punctuation_and_collapses_whitespace() {
-        assert_eq!(normalize_words("  Hello,   WORLD!  "), vec!["hello", "world"]);
+        assert_eq!(
+            normalize_words("  Hello,   WORLD!  "),
+            vec!["hello", "world"]
+        );
         assert_eq!(normalize_words("Foo-Bar_Baz"), vec!["foobarbaz"]);
         assert_eq!(normalize_words(""), Vec::<String>::new());
     }
@@ -438,7 +454,8 @@ mod tests {
     #[test]
     fn is_subsequence_handles_filler_words() {
         let claim = normalize_words("Acme was founded in 2005");
-        let source = normalize_words("Acme Corp was founded in 2005 and grew to 500 employees by 2010");
+        let source =
+            normalize_words("Acme Corp was founded in 2005 and grew to 500 employees by 2010");
         assert!(is_subsequence(&claim, &source));
     }
 
@@ -732,7 +749,10 @@ mod fingerprint_tests {
             claim("c1", "Acme was founded in 2005", Some("https://acme.com")),
             claim("c2", "Beta will IPO in 2027", None),
         ];
-        let sources = vec![source("https://acme.com", "Acme was founded in 2005 and grew.")];
+        let sources = vec![source(
+            "https://acme.com",
+            "Acme was founded in 2005 and grew.",
+        )];
         let ledger = claim_ledger(&claims, &sources);
         // c1 has a non-empty fingerprint (text + source).
         assert!(!ledger.claims[0].fingerprint.is_empty());

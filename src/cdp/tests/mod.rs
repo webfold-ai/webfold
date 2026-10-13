@@ -981,7 +981,10 @@ async fn cdp_silent_success_domains_are_refused_not_acknowledged() {
     let mut session = fresh_session();
     for m in ["Performance.enable", "Audits.enable", "WebMCP.enable"] {
         assert!(!caps::NOOP.contains(&m), "{m} still on the no-op allowlist");
-        assert!(caps::UNSUPPORTED.contains(&m), "{m} missing from unsupported");
+        assert!(
+            caps::UNSUPPORTED.contains(&m),
+            "{m} missing from unsupported"
+        );
         let (code, msg) = dispatch(&mut session, m, json!({}))
             .await
             .expect_err(&format!("{m} must not succeed"));
@@ -1197,7 +1200,9 @@ fn boolean_attributes_do_not_swallow_the_next_attribute() {
 fn arm_names(src: &str, marker: &str, marker_end: &str) -> Vec<String> {
     let start = src.find(marker).expect("function marker");
     let body = &src[start..];
-    let end = body[marker.len()..].find(marker_end).map_or(body.len(), |e| e + marker.len());
+    let end = body[marker.len()..]
+        .find(marker_end)
+        .map_or(body.len(), |e| e + marker.len());
     let mut out = Vec::new();
     let mut in_pattern = false;
     for line in body[..end].lines() {
@@ -1229,20 +1234,34 @@ fn arm_names(src: &str, marker: &str, marker_end: &str) -> Vec<String> {
 fn cdp_in_page_function_surface_matches_the_native_implementations() {
     use super::pw;
     let injected = include_str!("../pw/injected.rs");
-    let mut arms = arm_names(injected, "fn injected_method(", "pub(super) fn eval_source(");
+    let mut arms = arm_names(
+        injected,
+        "fn injected_method(",
+        "pub(super) fn eval_source(",
+    );
     arms.sort();
     arms.dedup();
-    let mut listed: Vec<String> = pw::INJECTED_METHODS.iter().map(ToString::to_string).collect();
+    let mut listed: Vec<String> = pw::INJECTED_METHODS
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     listed.sort();
-    assert_eq!(arms, listed, "InjectedScript methods: report vs injected_method arms");
+    assert_eq!(
+        arms, listed,
+        "InjectedScript methods: report vs injected_method arms"
+    );
     let mut utils = arm_names(injected, "fn utils_method(", "fn injected_method(");
     utils.sort();
-    let mut listed_utils: Vec<String> = pw::INJECTED_UTILS.iter().map(ToString::to_string).collect();
+    let mut listed_utils: Vec<String> =
+        pw::INJECTED_UTILS.iter().map(ToString::to_string).collect();
     listed_utils.sort();
     assert_eq!(utils, listed_utils, "injected.utils members");
     // every selector engine name is spelled out in the resolver
     for e in pw::SELECTOR_ENGINES {
-        assert!(injected.contains(&format!("\"{e}\"")), "engine {e} is not handled in injected.rs");
+        assert!(
+            injected.contains(&format!("\"{e}\"")),
+            "engine {e} is not handled in injected.rs"
+        );
     }
     // Puppeteer util members: method arms plus poller constructors
     let pup = include_str!("../pw/puppeteer.rs");
@@ -1256,8 +1275,12 @@ fn cdp_in_page_function_surface_matches_the_native_implementations() {
     // the report carries it
     let report = super::caps::capability_report();
     assert_eq!(
-        report["inPageFunctions"]["playwright"]["injectedScript"].as_array().map(Vec::len),
+        report["inPageFunctions"]["playwright"]["injectedScript"]
+            .as_array()
+            .map(Vec::len),
         Some(pw::INJECTED_METHODS.len())
     );
-    assert!(report["inPageFunctions"]["notSupported"].as_array().is_some_and(|a| !a.is_empty()));
+    assert!(report["inPageFunctions"]["notSupported"]
+        .as_array()
+        .is_some_and(|a| !a.is_empty()));
 }

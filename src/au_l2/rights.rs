@@ -110,25 +110,23 @@ impl RefuseUnknownInstitution {
     /// The reader surfaces this error to the sink; the harvest
     /// continues.
     pub fn check(&self, claim: &SourceClaim) -> Result<(), RightsGateError> {
-        self.inner
-            .check(claim)
-            .map_err(|e| match e {
-                RightsError::UnknownSource { .. } => {
-                    // AU-L2 has institution + repository on the
-                    // SourceClaim.origin; surface the names for the
-                    // sink log.
-                    RightsGateError::UnknownInstitution {
-                        institution: claim
-                            .origin
-                            .portal
-                            .map(|s| s.to_string())
-                            .unwrap_or_else(|| "<no portal>".into()),
-                        repository: claim.origin.url.clone(),
-                    }
+        self.inner.check(claim).map_err(|e| match e {
+            RightsError::UnknownSource { .. } => {
+                // AU-L2 has institution + repository on the
+                // SourceClaim.origin; surface the names for the
+                // sink log.
+                RightsGateError::UnknownInstitution {
+                    institution: claim
+                        .origin
+                        .portal
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| "<no portal>".into()),
+                    repository: claim.origin.url.clone(),
                 }
-                RightsError::MalformedLicense => RightsGateError::MalformedLicense,
-                other => RightsGateError::Inner(other),
-            })
+            }
+            RightsError::MalformedLicense => RightsGateError::MalformedLicense,
+            other => RightsGateError::Inner(other),
+        })
     }
 
     /// Number of primed (kind, portal, licence) tuples. Useful for
@@ -218,11 +216,7 @@ const PRIMING: &[Priming] = &[
 /// institution and the licence statement read from the Identify
 /// page. The caller (the OAI-PMH reader) supplies both; the
 /// function is a thin builder.
-pub fn claim_for(
-    institution: &Institution,
-    repository_url: &str,
-    license: License,
-) -> SourceClaim {
+pub fn claim_for(institution: &Institution, repository_url: &str, license: License) -> SourceClaim {
     SourceClaim {
         kind: crate::au_l0::source::SourceKind::OaiPmh,
         origin: crate::au_l0::source::SourceOrigin {
@@ -248,16 +242,12 @@ pub fn seed_licence_to_license(lic: SeedLicence) -> License {
         },
         SeedLicence::CcByTwoPointFiveAu => License {
             id: Some("cc-by-2.5-au".into()),
-            title: Some(
-                "Creative Commons Attribution 2.5 Australia".into(),
-            ),
+            title: Some("Creative Commons Attribution 2.5 Australia".into()),
             url: Some("https://creativecommons.org/licenses/by/2.5/au/".into()),
         },
         SeedLicence::CcByThreeAu => License {
             id: Some("cc-by-3.0-au".into()),
-            title: Some(
-                "Creative Commons Attribution 3.0 Australia".into(),
-            ),
+            title: Some("Creative Commons Attribution 3.0 Australia".into()),
             url: Some("https://creativecommons.org/licenses/by/3.0/au/".into()),
         },
         SeedLicence::CcByFour => License {
@@ -320,11 +310,31 @@ mod tests {
         let gate = RefuseUnknownInstitution::new();
         let set = primed_set(&gate);
         assert_eq!(set.len(), 5);
-        assert!(set.contains(&("OaiPmh".to_string(), "unimelb".to_string(), "cc-by-4.0".to_string())));
-        assert!(set.contains(&("OaiPmh".to_string(), "unsw".to_string(), "cc-by-4.0".to_string())));
-        assert!(set.contains(&("OaiPmh".to_string(), "anu".to_string(), "cc-by-4.0".to_string())));
-        assert!(set.contains(&("OaiPmh".to_string(), "adelaide".to_string(), "cc-by-4.0".to_string())));
-        assert!(set.contains(&("OaiPmh".to_string(), "qut".to_string(), "cc-by-4.0".to_string())));
+        assert!(set.contains(&(
+            "OaiPmh".to_string(),
+            "unimelb".to_string(),
+            "cc-by-4.0".to_string()
+        )));
+        assert!(set.contains(&(
+            "OaiPmh".to_string(),
+            "unsw".to_string(),
+            "cc-by-4.0".to_string()
+        )));
+        assert!(set.contains(&(
+            "OaiPmh".to_string(),
+            "anu".to_string(),
+            "cc-by-4.0".to_string()
+        )));
+        assert!(set.contains(&(
+            "OaiPmh".to_string(),
+            "adelaide".to_string(),
+            "cc-by-4.0".to_string()
+        )));
+        assert!(set.contains(&(
+            "OaiPmh".to_string(),
+            "qut".to_string(),
+            "cc-by-4.0".to_string()
+        )));
     }
 
     /// The default gate (no priming at all) refuses everything. The
@@ -350,7 +360,9 @@ mod tests {
                 url: Some("https://creativecommons.org/licenses/by/4.0/".into()),
             },
         };
-        let err = empty.check(&claim).expect_err("uwa is not in the priming list");
+        let err = empty
+            .check(&claim)
+            .expect_err("uwa is not in the priming list");
         match err {
             RightsGateError::UnknownInstitution { institution, .. } => {
                 assert_eq!(institution, "uwa");
@@ -379,7 +391,8 @@ mod tests {
                 url: Some("https://creativecommons.org/licenses/by/4.0/".into()),
             },
         };
-        gate.check(&claim).expect("primed gate accepts a primed OaiPmh record");
+        gate.check(&claim)
+            .expect("primed gate accepts a primed OaiPmh record");
     }
 
     /// `seed_licence_to_license` round-trips the five `SeedLicence`

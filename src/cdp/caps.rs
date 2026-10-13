@@ -180,11 +180,7 @@ pub(super) const NOOP: &[&str] = &[
 /// `Performance`, `Audits` and `WebMCP` were once acknowledged as no-ops; nothing in webfold
 /// implements them, so they are refused rather than reported as succeeding.
 /// `Page.printToPDF` moved to IMPLEMENTED with the raster PDF writer.
-pub(super) const UNSUPPORTED: &[&str] = &[
-    "Performance.enable",
-    "Audits.enable",
-    "WebMCP.enable",
-];
+pub(super) const UNSUPPORTED: &[&str] = &["Performance.enable", "Audits.enable", "WebMCP.enable"];
 
 pub(super) fn is_noop(method: &str) -> bool {
     NOOP.contains(&method)

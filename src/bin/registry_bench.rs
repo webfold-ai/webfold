@@ -18,11 +18,11 @@
 //! the run; it records the error in site_evidence and
 //! continues with the next target).
 
-use webfold::registry_bench::{format_table, run_bench, DEFAULT_EGRESS_CLASSES, DEFAULT_TARGETS};
-use webfold::registry::{Registry, ScriptedProbe, TransportProbe};
-use webfold::site_evidence::SiteEvidence;
-use webfold::fetch::native::NativeFetcher;
 use webfold::fetch::hop_guard::{set_destination_policy, DestinationPolicy};
+use webfold::fetch::native::NativeFetcher;
+use webfold::registry::{Registry, ScriptedProbe, TransportProbe};
+use webfold::registry_bench::{format_table, run_bench, DEFAULT_EGRESS_CLASSES, DEFAULT_TARGETS};
+use webfold::site_evidence::SiteEvidence;
 
 fn main() {
     // The loopback destination opt-in is the test pattern
@@ -51,10 +51,7 @@ fn main() {
                 webfold::registry::ProbeResult {
                     status: 200,
                     body: "<html><body>ok</body></html>".to_string(),
-                    headers: vec![(
-                        "content-type".to_string(),
-                        "text/html".to_string(),
-                    )],
+                    headers: vec![("content-type".to_string(), "text/html".to_string())],
                 },
             );
         }

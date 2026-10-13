@@ -22,8 +22,8 @@ use std::path::PathBuf;
 use serde_json::Value;
 use webfold::headless::build_dom_tree;
 use webfold::layout::{
-    layout_page_with_geometry, layout_with, AnimationMode, ElementRect, LayoutOptions, NoImageSizes,
-    RichEnv,
+    layout_page_with_geometry, layout_with, AnimationMode, ElementRect, LayoutOptions,
+    NoImageSizes, RichEnv,
 };
 use webfold::render::FontBook;
 
@@ -133,13 +133,17 @@ fn measure(
             let d = (wf - ch).abs();
             st.dev_sum += d;
             st.dev_n += 1;
-            let desc = format!("<{}> #{} {comp}: webfold {wf} vs chromium {ch:.3}", c.tag, c.index);
+            let desc = format!(
+                "<{}> #{} {comp}: webfold {wf} vs chromium {ch:.3}",
+                c.tag, c.index
+            );
             if d > st.dev_max {
                 st.dev_max = d;
                 st.worst = Some(format!("{desc} (off by {d:.3}px)"));
             }
             if verbose && d > VERBOSE_THRESHOLD_PX {
-                st.details.push(format!("    {name}: {desc} (off by {d:.3}px)"));
+                st.details
+                    .push(format!("    {name}: {desc} (off by {d:.3}px)"));
             }
         }
     }
@@ -188,7 +192,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         let chrome = parse_boxes(boxes_val)?;
         let st = measure(name, &html, &chrome, mode, &env, verbose);
 
-        let mean = if st.dev_n == 0 { 0.0 } else { st.dev_sum / st.dev_n as f64 };
+        let mean = if st.dev_n == 0 {
+            0.0
+        } else {
+            st.dev_sum / st.dev_n as f64
+        };
         println!(
             "{:<28} {:>8} {:>8} {:>8} {:>7} {:>9.2} {:>9.2}",
             name, st.chromium_rendered, st.matched, st.missing, st.tag_mismatch, st.dev_max, mean
@@ -198,7 +206,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             clean_fixtures += 1;
         }
         if let Some(w) = &st.worst {
-            if worst_overall.as_ref().map_or(true, |(_, m, _)| st.dev_max > *m) {
+            if worst_overall
+                .as_ref()
+                .map_or(true, |(_, m, _)| st.dev_max > *m)
+            {
                 worst_overall = Some((name.clone(), st.dev_max, w.clone()));
             }
         }
@@ -214,7 +225,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         total.dev_max = total.dev_max.max(st.dev_max);
     }
 
-    let overall_mean = if total.dev_n == 0 { 0.0 } else { total.dev_sum / total.dev_n as f64 };
+    let overall_mean = if total.dev_n == 0 {
+        0.0
+    } else {
+        total.dev_sum / total.dev_n as f64
+    };
     println!();
     println!(
         "TOTAL: {total_fixtures} fixtures, {} rendered Chromium boxes, {} matched, {} missing, {} tag mismatches",

@@ -45,8 +45,6 @@ pub mod crawl_index;
 // the implementation ships on the original `feat/bot-identity-mode` branch (commit fd7b85d);
 // this PR ports the new modules into main without yet wiring the headless.rs CDP path
 // or engine.rs. Threading is a follow-up PR per the W-7 spec.
-pub mod identity;
-pub mod webbotauth;
 pub mod css;
 pub mod dns;
 #[cfg(feature = "native")]
@@ -55,14 +53,14 @@ pub mod dom;
 #[cfg(feature = "native")]
 pub mod engine;
 pub mod fetch;
+pub mod identity;
+pub mod webbotauth;
 // Standalone HTTP cache (ported from moli-http-cache). Not wired into the fetch path yet.
-#[cfg(feature = "native")]
-pub mod http_cache;
 pub mod fold;
 #[cfg(feature = "native")]
 pub mod headless;
 #[cfg(feature = "native")]
-pub mod webmcp;
+pub mod http_cache;
 pub mod layout;
 pub mod lift;
 #[cfg(feature = "native")]
@@ -72,20 +70,22 @@ pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/fl
 #[cfg(feature = "native")]
 pub mod news_crawl; // news crawling: feed/sitemap discovery -> frontier -> fetch -> WARC (the webfold-native news-crawl DAG)
 pub mod node_signature;
-pub mod pii;
 pub mod pdf_out; // raster-backed PDF output for CDP Page.printToPDF (moli-style: one image, one page per viewport)
+pub mod pii;
 pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
 #[cfg(feature = "native")]
 pub mod proxy;
 pub mod record;
+#[cfg(feature = "native")]
+#[path = "acquisition/redoc.rs"]
+pub mod redoc;
+pub mod registry; // registry::resolve — deterministic single-variable-delta fanout over the seven kernel-anchored dimensions (R-2)
+pub mod registry_bench; // kernel-aligned egress measurement (R-7)
+pub mod render;
 #[cfg(feature = "residential-proxy")]
 pub mod residential_proxy; // W-2 v2 stub: residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy). Wire-format only; the actual IP-pool rotation / sticky-session lifecycle is a follow-up crate.
 #[cfg(feature = "residential-proxy")]
 pub mod residential_session; // W-2 v2 real rotation: SessionManager with sticky sessions + auto-rotation on errors. The session is the state machine behind the URL the stub builds.
-#[cfg(feature = "native")]
-#[path = "acquisition/redoc.rs"]
-pub mod redoc;
-pub mod render;
 #[cfg(feature = "native")]
 pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolverr.rs
 #[cfg(feature = "sandbox")]
@@ -97,8 +97,6 @@ pub mod serp;
 #[cfg(feature = "native")]
 pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration
 pub mod site_evidence; // per-(target, config) evidence ledger on the (sangdb_core-shaped) Log<T> face (R-1)
-pub mod registry;     // registry::resolve — deterministic single-variable-delta fanout over the seven kernel-anchored dimensions (R-2)
-pub mod registry_bench; // kernel-aligned egress measurement (R-7)
 pub mod social;
 pub mod stealth;
 pub mod substrate;
@@ -113,6 +111,8 @@ pub mod tells;
 #[cfg(feature = "native")]
 pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid + chrono)
 pub mod wasm;
+#[cfg(feature = "native")]
+pub mod webmcp;
 #[cfg(feature = "native")]
 pub mod workflow;
 pub mod workflow_intent; // typed IntentKind → in-webfold Workflow + EffectEvidence → site_evidence (R-3)

@@ -1351,7 +1351,9 @@ pub mod native {
         if group_agent.is_empty() {
             return None;
         }
-        user_agent.contains(group_agent).then_some(group_agent.len())
+        user_agent
+            .contains(group_agent)
+            .then_some(group_agent.len())
     }
 
     /// Whether `pattern` matches `request_target`. Patterns anchor at the start of the

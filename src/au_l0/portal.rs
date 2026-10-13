@@ -289,7 +289,8 @@ mod tests {
                 }
                 Platform::Socrata => {
                     assert!(
-                        p.licence_field.contains("license") || p.licence_field.contains("accessLevel"),
+                        p.licence_field.contains("license")
+                            || p.licence_field.contains("accessLevel"),
                         "Socrata portal {} needs an explicit licence scheme",
                         p.handle
                     );

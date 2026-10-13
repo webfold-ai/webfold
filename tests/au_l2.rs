@@ -14,12 +14,12 @@
 //! Per the brief: each test names a baseline, the mutation control
 //! that flips the test RED, and the human-readable intent.
 
+use webfold::au_l0::rights::{SourceClaim, SourceRights};
+use webfold::au_l0::source::{License, SourceKind, SourceOrigin};
 use webfold::au_l2::{
     claim_for, DcField, DcRecord, DcValue, Institution, OaiPmhError, RefuseUnknownInstitution,
     SeedSource, INSTITUTIONS_AU,
 };
-use webfold::au_l0::rights::{SourceClaim, SourceRights};
-use webfold::au_l0::source::{License, SourceKind, SourceOrigin};
 
 // === Stage 1 gates: the seed itself ===
 
@@ -33,15 +33,29 @@ fn seed_is_institution_only_with_no_people_data() {
         // page. The names are institutional, not personal.
         assert!(!row.name.is_empty(), "row has empty name");
         assert!(!row.domains.is_empty(), "row {} has no domains", row.name);
-        assert!(!row.web_pages.is_empty(), "row {} has no web pages", row.name);
+        assert!(
+            !row.web_pages.is_empty(),
+            "row {} has no web pages",
+            row.name
+        );
         for dom in row.domains {
             assert!(!dom.contains('@'), "row {} has @ in {:?}", row.name, dom);
             // No personal-style subdomains (gmail, outlook, etc).
             // Hipo only ships institutional domains; this is a
             // regression test against a future contributor who
             // drops a personal email into the seed.
-            assert!(!dom.contains("gmail"), "row {} has gmail in {:?}", row.name, dom);
-            assert!(!dom.contains("outlook"), "row {} has outlook in {:?}", row.name, dom);
+            assert!(
+                !dom.contains("gmail"),
+                "row {} has gmail in {:?}",
+                row.name,
+                dom
+            );
+            assert!(
+                !dom.contains("outlook"),
+                "row {} has outlook in {:?}",
+                row.name,
+                dom
+            );
         }
     }
 }
@@ -55,7 +69,10 @@ fn seed_is_alphabetically_ordered_by_name() {
     let names: Vec<&str> = INSTITUTIONS_AU.iter().map(|r| r.name).collect();
     let mut sorted = names.clone();
     sorted.sort();
-    assert_eq!(names, sorted, "INSTITUTIONS_AU must be sorted by name (Unicode collation)");
+    assert_eq!(
+        names, sorted,
+        "INSTITUTIONS_AU must be sorted by name (Unicode collation)"
+    );
 }
 
 /// Stage 1 gate: the canonical domain of every row is a `.edu.au`
@@ -167,7 +184,9 @@ fn dc_mapper_drops_creator_and_contributor_negative_control() {
     // and a `parse_field` arm for it would flip this test RED by
     // making `set.field_count() == 6`.)
     assert!(
-        !names.iter().any(|n| n == "creator" || n == "contributor" || n == "rightsHolder"),
+        !names
+            .iter()
+            .any(|n| n == "creator" || n == "contributor" || n == "rightsHolder"),
         "names: {names:?}"
     );
 }
@@ -217,8 +236,14 @@ fn synthetic_oai_pmh_fixture_round_trips_with_drops() {
     assert!(values.contains(&"2026-01-15".to_string()));
     assert!(values.contains(&"drop-the-author".to_string()));
     // Dropped fields (people-bearing):
-    assert!(!values.iter().any(|v| v.contains("Jane Smith")), "creator must be dropped: {values:?}");
-    assert!(!values.iter().any(|v| v.contains("Smith, Jane")), "creator.personalName must be dropped: {values:?}");
+    assert!(
+        !values.iter().any(|v| v.contains("Jane Smith")),
+        "creator must be dropped: {values:?}"
+    );
+    assert!(
+        !values.iter().any(|v| v.contains("Smith, Jane")),
+        "creator.personalName must be dropped: {values:?}"
+    );
     // dc:creator.affiliation also drops structurally — the value
     // "University of Tasmania" must NOT appear in the mapper output.
     assert!(
@@ -238,7 +263,7 @@ fn synthetic_oai_pmh_fixture_round_trips_with_drops() {
     assert!(!values2.iter().any(|v| v.contains("Jane Smith")));
     assert!(!values2.iter().any(|v| v.contains("Dr John Doe")));
     assert_eq!(rec2.metadata.field_count(), 3); // title / identifier / date
-    // ---- record 3: positive-control (no creator, round-trips intact) ----
+                                                // ---- record 3: positive-control (no creator, round-trips intact) ----
     let rec3 = parsed[2].clone().into_oai_record(claim);
     let values3: Vec<String> = rec3
         .metadata
@@ -303,7 +328,9 @@ fn unknown_rights_repository_is_refused_negative_control() {
             url: Some("https://creativecommons.org/licenses/by/4.0/".into()),
         },
     };
-    let err = gate.check(&claim).expect_err("uwa is not in the priming list");
+    let err = gate
+        .check(&claim)
+        .expect_err("uwa is not in the priming list");
     match err {
         webfold::au_l2::RightsGateError::UnknownInstitution { institution, .. } => {
             assert_eq!(institution, "uwa");
@@ -404,7 +431,11 @@ fn one_line_per_host_seed_list() {
     // The seed has at least 40 distinct canonical domains
     // (Hipo mirror; 4 multi-domain institutions count as 1 each
     // because we deduplicate).
-    assert!(hosts.len() >= 40, "expected at least 40 hosts, got {}", hosts.len());
+    assert!(
+        hosts.len() >= 40,
+        "expected at least 40 hosts, got {}",
+        hosts.len()
+    );
 }
 
 // === Stage 2 gate: types and seeds are accessible from the public surface ===

@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::metadata::{META_FILE, read_metadata_file};
+use super::metadata::{read_metadata_file, META_FILE};
 
 #[derive(Debug)]
 struct CacheEntryForEviction {
