@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# tools/webfold/link_bench.sh: check out webfold-bench at a pinned revision and link its
-# bench/webfold/{benchmarks,bench} back to this repository's root, where tests and gates read
+# tools/webfold/link_bench.sh: check out webfold-bench at a pinned revision and copy its
+# bench/webfold/{benchmarks,bench} to this repository's root, where tests and gates read
 # fixtures and evidence. The evidence itself lives only in webfold-bench (docs/BENCHMARKS.md).
+# The copies are real directories, not symlinks: the review gates open every path component
+# with O_NOFOLLOW and refuse symlinks. A marker file names the revision each copy came from.
 #
 #   WEBFOLD_BENCH_REPO  clone URL (default: https://github.com/webfold-ai/webfold-bench)
 #   WEBFOLD_BENCH_REV   commit to check out (default: the pin below)
@@ -23,15 +25,18 @@ git -C "${DEST}" checkout -q --detach FETCH_HEAD
 
 for dir in benchmarks bench; do
     source_dir="${DEST}/bench/webfold/${dir}"
-    link="${ROOT_DIR}/${dir}"
+    target="${ROOT_DIR}/${dir}"
+    marker="${target}/.webfold-bench-rev"
     if [[ ! -d "${source_dir}" ]]; then
         echo "link_bench: ${source_dir} is missing at ${REV}" >&2
         exit 1
     fi
-    if [[ -e "${link}" && ! -L "${link}" ]]; then
-        echo "link_bench: ${link} exists and is not a link; refusing to replace it" >&2
+    if [[ -L "${target}" || ( -e "${target}" && ! -f "${marker}" ) ]]; then
+        echo "link_bench: ${target} exists and was not created by this script; refusing to replace it" >&2
         exit 1
     fi
-    ln -sfn "${source_dir}" "${link}"
+    rm -rf "${target}"
+    cp -a "${source_dir}" "${target}"
+    echo "${REV}" > "${marker}"
 done
-echo "link_bench: benchmarks/ and bench/ -> ${DEST} at ${REV}"
+echo "link_bench: benchmarks/ and bench/ copied from ${REPO} at ${REV}"

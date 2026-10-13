@@ -484,7 +484,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 [[package]]
 name = "calamine"
 version = "0.36.1"
-source = "git+https://github.com/Ptyktos/calamine-apeiron.git#0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e"
+source = "git+https://github.com/Ptyktos/calamine-apeiron.git?rev=0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e#0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e"
 dependencies = [
  "apeiron",
  "atoi_simd",

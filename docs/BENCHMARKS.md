@@ -14,13 +14,14 @@ Other bench repositories:
 - memorybench: https://github.com/Ptyktos/memorybench
 - spbench: https://github.com/Ptyktos/spbench
 
-Tests and gates that read these paths need them linked back into the repository root. Run
+Tests and gates that read these paths need them present at the repository root. Run
 
 ```sh
 ./tools/webfold/link_bench.sh
 ```
 
-It checks out webfold-bench at the pinned revision into `.webfold-bench/` and links
-`bench/webfold/benchmarks` and `bench/webfold/bench` to `benchmarks/` and `bench/`. CI runs it
+It checks out webfold-bench at the pinned revision into `.webfold-bench/` and copies
+`bench/webfold/benchmarks` and `bench/webfold/bench` to `benchmarks/` and `bench/` (gitignored).
+They are copies rather than symlinks because the review gates refuse symlinked paths. CI runs it
 before any step that reads them. Override the source with `WEBFOLD_BENCH_REPO`, `WEBFOLD_BENCH_REV`
 or `WEBFOLD_BENCH_DIR`.
