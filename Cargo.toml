@@ -208,6 +208,8 @@ zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
 # a transitive dep via `native`; pinning the same `0.24` here keeps the build offline.
 tokio-tungstenite = { version = "0.24" }
 futures-util = { version = "0.3" }
+# examples/seedbench.rs maps the search seed file read-only.
+memmap2 = "0.9"
 
 # No `[patch."…gitlab…hashtrinity.git"]`: transport#3 merged, so nothing in the graph reaches the
 # gitlab source any more — every hashtrinity user pins the GitHub rev directly (see the hashtrinity
