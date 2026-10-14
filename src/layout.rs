@@ -86,6 +86,9 @@
 //!     records the source white space beside it (`Node::space_before`).
 //!     `ensure_boundary_space` puts one space at an element/text boundary only
 //!     where the source had white space there, so `<b>Warning</b>:` has none.
+//!     Under a value that keeps spaces or segment breaks (`pre`, `pre-wrap`,
+//!     `pre-line`, `break-spaces`), the whitespace-only text dropped before a node
+//!     (`Node::ws_before`) is laid out as source text instead (`element_boundary`).
 //!   - No image decoding: an `<img>` with declared `width`/`height` paints a
 //!     sized placeholder box; without declared dimensions it contributes a
 //!     zero-size box rather than an invented one.
@@ -1639,7 +1642,7 @@ fn layout_children(
                         prev_mb = child_mb;
                     }
                     Display::Replaced => {
-                        ensure_boundary_space(cx, &tc, &mut run, child.node.space_before);
+                        element_boundary(cx, &tc, &mut run, &child.node);
                         let a = replaced_atom(cx, child_idx, &ctag, &tc);
                         run.push(a);
                     }
@@ -1649,7 +1652,7 @@ fn layout_children(
                             continue;
                         }
                         if rich_on && cx.resolve(child_idx, content_w, own).rich.inline_block {
-                            ensure_boundary_space(cx, &tc, &mut run, child.node.space_before);
+                            element_boundary(cx, &tc, &mut run, &child.node);
                             let a = inline_block_atom(cx, child_idx, &tc);
                             run.push(a);
                             continue;
@@ -1668,7 +1671,7 @@ fn layout_children(
                                 chain: push_box(&tc.chain, child_idx, own.ws),
                             }
                         };
-                        ensure_boundary_space(cx, &tc, &mut run, child.node.space_before);
+                        element_boundary(cx, &tc, &mut run, &child.node);
                         collect_inline(
                             cx,
                             &child.node.children,

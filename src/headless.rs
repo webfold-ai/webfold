@@ -985,6 +985,9 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
     // Document white space seen since the last node was created: it is the space before the next
     // node (see `Node::space_before`).
     let mut pending_ws = false;
+    // The whitespace-only text dropped since the last node was created, in source order: it is
+    // the `Node::ws_before` of the next node.
+    let mut pending_text = String::new();
 
     while i < n {
         if b[i] == b'<' {
@@ -1051,6 +1054,7 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                                 doc.create_element(if json_ld { "script" } else { "style" });
                             doc.elements[el_idx].node.space_before =
                                 std::mem::take(&mut pending_ws);
+                            doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
                             parse_attributes(&mut doc, el_idx, attr_region);
                             if let Some(&parent_idx) = stack.last() {
                                 doc.append_child(parent_idx, el_idx);
@@ -1086,6 +1090,7 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 // Open tag — create element
                 let el_idx = doc.create_element(&tag_lower);
                 doc.elements[el_idx].node.space_before = std::mem::take(&mut pending_ws);
+                doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
 
                 // Parse attributes into B Map
                 parse_attributes(&mut doc, el_idx, attr_region);
@@ -1100,6 +1105,16 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
 
                 if !self_close && !is_void_element(&tag_lower) {
                     stack.push(el_idx);
+                }
+                // A newline right after the start tag of `pre`, `textarea` or `listing` is not
+                // content (HTML tree construction, "in body" and "in textarea" insertion modes).
+                if !self_close && matches!(tag_lower.as_str(), "pre" | "textarea" | "listing") {
+                    if b.get(i) == Some(&b'\r') {
+                        i += 1;
+                    }
+                    if b.get(i) == Some(&b'\n') {
+                        i += 1;
+                    }
                 }
             }
         } else {
@@ -1117,12 +1132,15 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
             let space_before = std::mem::take(&mut pending_ws) || leading;
             if core.is_empty() {
                 pending_ws = true;
+                pending_text.push_str(text);
             } else {
                 pending_ws = trailing;
+                let ws_before = std::mem::take(&mut pending_text);
                 if let Some(&parent_idx) = stack.last() {
                     let decoded = crate::dom::decode_html_entities(core);
                     let text_idx = doc.create_text_node(&decoded);
                     doc.nodes[text_idx].space_before = space_before;
+                    doc.nodes[text_idx].ws_before = ws_before;
                     doc.nodes[text_idx].ws_lead = text[..text.len() - from_core.len()].to_string();
                     doc.nodes[text_idx].ws_trail = from_core[core.len()..].to_string();
                     doc.append_text_child(parent_idx, text_idx);

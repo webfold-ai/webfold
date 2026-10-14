@@ -72,6 +72,12 @@ pub struct Node {
     /// lay out the source text as it was: [`Node::ws_lead`] + value + [`Node::ws_trail`].
     pub ws_lead: String,
     pub ws_trail: String,
+    /// The whitespace-only text the DOM builder dropped directly before this node (no other node
+    /// between them), in source order. White-space values that preserve spaces or segment breaks
+    /// lay it out as source text before the node (CSS Text 3 section 4); the collapsing values
+    /// use [`Node::space_before`] alone. A text node's own dropped whitespace is in `ws_before`
+    /// too, and [`Node::ws_lead`] holds only the whitespace trimmed from its own value.
+    pub ws_before: String,
 }
 
 impl Node {
@@ -88,6 +94,7 @@ impl Node {
             space_before: false,
             ws_lead: String::new(),
             ws_trail: String::new(),
+            ws_before: String::new(),
         }
     }
 
@@ -104,6 +111,7 @@ impl Node {
             space_before: false,
             ws_lead: String::new(),
             ws_trail: String::new(),
+            ws_before: String::new(),
         }
     }
 }

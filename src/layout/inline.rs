@@ -55,6 +55,23 @@ pub(super) fn ensure_boundary_space(
     }
 }
 
+/// The white space before an element or a replaced box. Under a white-space value that keeps
+/// spaces or segment breaks, the whitespace-only text the DOM builder dropped before it
+/// (`Node::ws_before`) is laid out as source text; otherwise one word space where the source had
+/// white space (`Node::space_before`).
+pub(super) fn element_boundary(
+    cx: &mut Cx,
+    tc: &TextCtx,
+    atoms: &mut Vec<InlineAtom>,
+    node: &crate::dom::Node,
+) {
+    if cx.rich.is_some() && !node.ws_before.is_empty() && tc.inh.ws.keeps_newlines() {
+        push_text(cx, &node.ws_before, node.space_before, tc, None, atoms);
+    } else {
+        ensure_boundary_space(cx, tc, atoms, node.space_before);
+    }
+}
+
 /// The pieces a word of wrapping text is cut into: its UAX #14 break opportunities, so the line
 /// breaker can wrap inside it. Text that does not wrap stays one piece.
 fn wrap_pieces(ws: WhiteSpace, word: &str) -> Vec<&str> {
@@ -86,33 +103,36 @@ pub(super) fn split_doc_ws(text: &str) -> Vec<&str> {
     out
 }
 
-/// The tabs of preserved white space advance to the next multiple of eight columns (CSS Text 3
-/// `tab-size: 8`), with the columns counted from the start of the line of text.
-fn expand_tabs(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut col = 0usize;
-    for c in line.chars() {
-        if c == '\t' {
-            let n = 8 - col % 8;
-            out.extend(std::iter::repeat_n(' ', n));
-            col += n;
-        } else {
-            out.push(c);
-            col += 1;
+/// The width a tab of preserved white space takes at the end of `atoms`: it advances to the next
+/// tab stop, a multiple of eight space advances (CSS Text 3 `tab-size: 8`), measured from the
+/// start of the line box. The line starts after the last forced break in `atoms`. A tab sits
+/// exactly on a stop, it advances a full eight spaces, as a space does in monospace text.
+fn tab_atom(cx: &mut Cx, tc: &TextCtx, atoms: &[InlineAtom]) -> InlineAtom {
+    let mut tab = tc.space_atom(cx);
+    if let InlineAtom::Space { rt: Some(rt), .. } = &mut tab {
+        let stop = 8 * rt.w.max(0);
+        if stop > 0 {
+            let column: i64 = atoms
+                .iter()
+                .rev()
+                .take_while(|a| !matches!(a, InlineAtom::Break(_)))
+                .map(|a| atom_size(a).0)
+                .sum();
+            rt.w = stop - column.rem_euclid(stop);
         }
     }
-    out
+    tab
 }
 
 /// The source text of a text node: its value with the document white space the DOM builder
-/// trimmed from either end put back.
+/// dropped or trimmed around it put back (`Node::ws_before`, `ws_lead`, `ws_trail`).
 pub(super) fn source_text(node: &crate::dom::Node) -> Cow<'_, str> {
-    if node.ws_lead.is_empty() && node.ws_trail.is_empty() {
+    if node.ws_before.is_empty() && node.ws_lead.is_empty() && node.ws_trail.is_empty() {
         Cow::Borrowed(&node.node_value)
     } else {
         Cow::Owned(format!(
-            "{}{}{}",
-            node.ws_lead, node.node_value, node.ws_trail
+            "{}{}{}{}",
+            node.ws_before, node.ws_lead, node.node_value, node.ws_trail
         ))
     }
 }
@@ -194,18 +214,29 @@ pub(super) fn push_text(
                         atoms.push(word(piece));
                     }
                 }
-            } else if ws == WhiteSpace::Pre {
-                atoms.push(word(&expand_tabs(raw)));
             } else {
-                let line = expand_tabs(raw);
-                for (k, piece) in line.split(' ').enumerate() {
-                    if k > 0 {
-                        atoms.push(tc.space_atom(cx));
-                    }
-                    if piece.is_empty() {
+                // Each space is a space atom, each tab a space atom as wide as its tab stop
+                // (`tab_atom`), and the runs between them are words.
+                let mut word_start = 0;
+                for (pos, c) in raw.char_indices() {
+                    if c != ' ' && c != '\t' {
                         continue;
                     }
-                    for sub in wrap_pieces(ws, piece) {
+                    for sub in wrap_pieces(ws, &raw[word_start..pos]) {
+                        if !sub.is_empty() {
+                            atoms.push(word(sub));
+                        }
+                    }
+                    word_start = pos + 1;
+                    let gap = if c == ' ' {
+                        tc.space_atom(cx)
+                    } else {
+                        tab_atom(cx, tc, atoms)
+                    };
+                    atoms.push(gap);
+                }
+                for sub in wrap_pieces(ws, &raw[word_start..]) {
+                    if !sub.is_empty() {
                         atoms.push(word(sub));
                     }
                 }
@@ -278,7 +309,7 @@ pub(super) fn collect_inline(
                 match disp {
                     Display::None => {}
                     Display::Replaced => {
-                        ensure_boundary_space(cx, tc, atoms, el.node.space_before);
+                        element_boundary(cx, tc, atoms, &el.node);
                         atoms.push(replaced_atom(cx, idx, &tag, tc));
                     }
                     Display::Block | Display::Inline => {
@@ -289,13 +320,13 @@ pub(super) fn collect_inline(
                         if cx.rich.is_some()
                             && cx.resolve(idx, cx.inline_w, &tc.inh).rich.inline_block
                         {
-                            ensure_boundary_space(cx, tc, atoms, el.node.space_before);
+                            element_boundary(cx, tc, atoms, &el.node);
                             let a = inline_block_atom(cx, idx, tc);
                             atoms.push(a);
                             continue;
                         }
                         let child = child_text_ctx(cx, idx, &tag, tc);
-                        ensure_boundary_space(cx, tc, atoms, el.node.space_before);
+                        element_boundary(cx, tc, atoms, &el.node);
                         collect_inline(cx, &el.node.children, &child, Some(idx), atoms);
                     }
                 }

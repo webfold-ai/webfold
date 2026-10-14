@@ -1318,11 +1318,12 @@ fn pre_line_collapses_spaces_and_keeps_newlines() {
     );
 }
 
-/// `pre-wrap` keeps every space, and a tab advances to the next multiple of eight columns: the
-/// `b` of `a<tab>b` sits where the `b` of `a` and seven spaces and `b` sits.
+/// `pre-wrap` keeps every space, and a tab advances to the next multiple of eight space advances
+/// from the line start (CSS Text 3 `tab-size`): the `b` of `a<tab>b` sits where the `b` of eight
+/// spaces and `b` sits, whatever the width of `a`.
 #[test]
 fn pre_wrap_keeps_spaces_and_tabs_advance_to_tab_stops() {
-    let spaced = text_runs("<p style=\"white-space:pre-wrap\">a       b</p>", 800);
+    let spaced = text_runs("<p style=\"white-space:pre-wrap\">        b</p>", 800);
     let tabbed = text_runs("<p style=\"white-space:pre-wrap\">a\tb</p>", 800);
     assert_eq!(left_of(&tabbed, "b"), left_of(&spaced, "b"));
     let collapsed = text_runs("<p>a b</p>", 800);
@@ -1495,4 +1496,105 @@ fn button_label_keeps_its_no_break_space() {
     let ops = ops_for("<button>10&nbsp;km</button>", 800);
     let labels: Vec<String> = text_lines(&ops).into_iter().map(|t| t.2).collect();
     assert!(labels.contains(&"10\u{a0}km".to_string()), "{labels:?}");
+}
+
+/// The left edge of the run whose text is `word` in rich mode, which must be drawn once.
+fn x_of(runs: &[(i64, i64, i64, String)], word: &str) -> i64 {
+    let hits: Vec<i64> = runs.iter().filter(|r| r.3 == word).map(|r| r.0).collect();
+    assert_eq!(
+        hits.len(),
+        1,
+        "`{word}` drawn {} times in {runs:?}",
+        hits.len()
+    );
+    hits[0]
+}
+
+/// A newline right after the start tag of `pre` is not content (HTML tree construction): the
+/// block starts at the same baseline as one written on the start tag's line, and a second
+/// newline is an empty line.
+#[test]
+fn pre_drops_a_newline_right_after_its_start_tag() {
+    let with = text_runs("<pre>\nab</pre>", 800);
+    let without = text_runs("<pre>ab</pre>", 800);
+    assert_eq!(baseline_of(&with, "ab"), baseline_of(&without, "ab"));
+    let second = text_runs("<pre>\n\nab</pre>", 800);
+    assert!(baseline_of(&second, "ab") > baseline_of(&without, "ab"));
+}
+
+/// A newline between two inline boxes in `pre` is a segment break: the second box starts a new
+/// line, and it is not the collapsed space it is under `normal`.
+#[test]
+fn pre_keeps_a_newline_between_tags_as_a_segment_break() {
+    let runs = text_runs("<pre><span>a</span>\n<span>b</span></pre>", 800);
+    assert_ne!(baseline_of(&runs, "a"), baseline_of(&runs, "b"));
+}
+
+/// Under `pre` and `pre-wrap` every space of the source between two tags is drawn, as it is inside
+/// one text node: `<span>a</span>   <span>b</span>` spaces `b` like `a   b`.
+#[test]
+fn pre_and_pre_wrap_keep_every_space_between_tags() {
+    for ws in ["pre", "pre-wrap"] {
+        let tagged = run_geometry(
+            &format!("<p style=\"white-space:{ws}\"><span>a</span>   <span>b</span></p>"),
+            800,
+        );
+        let plain = run_geometry(&format!("<p style=\"white-space:{ws}\">a   b</p>"), 800);
+        assert_eq!(
+            x_of(&tagged, "b") - x_of(&tagged, "a"),
+            x_of(&plain, "b") - x_of(&plain, "a"),
+            "{ws}: {tagged:?} vs {plain:?}"
+        );
+    }
+}
+
+/// Under `normal` the whitespace-only text between two tags is one word space, however many
+/// characters of white space the source holds, newlines included.
+#[test]
+fn normal_collapses_whitespace_between_tags_to_one_space() {
+    let folded = run_geometry("<p><span>a</span>\n   <span>b</span></p>", 800);
+    let single = run_geometry("<p><span>a</span> <span>b</span></p>", 800);
+    assert_eq!(x_of(&folded, "b"), x_of(&single, "b"));
+}
+
+/// A tab in `pre` advances to the next multiple of eight space advances from the line start:
+/// after `a` it lands where eight spaces do.
+#[test]
+fn pre_tab_advances_to_the_next_tab_stop() {
+    let tab = run_geometry("<pre>a\tb</pre>", 800);
+    let eight = run_geometry("<pre>        b</pre>", 800);
+    assert_eq!(x_of(&tab, "b"), x_of(&eight, "b"));
+}
+
+/// The tab stops of a line count from the start of the line box, across text nodes: a tab after
+/// `ab` and `c` in two boxes lands where the same tab does after `abc` in one text node.
+#[test]
+fn pre_tab_stop_counts_columns_across_text_nodes() {
+    let split = run_geometry("<pre>ab<span>c\td</span></pre>", 800);
+    let whole = run_geometry("<pre>abc\td</pre>", 800);
+    assert_eq!(x_of(&split, "d"), x_of(&whole, "d"));
+}
+
+/// Legacy layout (no rich environment) keeps a no-break space inside its word at any width.
+#[test]
+fn legacy_no_break_space_stays_inside_its_word() {
+    let ops = ops_for("<p>10&nbsp;km</p>", 1);
+    let texts: Vec<String> = text_lines(&ops).into_iter().map(|t| t.2).collect();
+    assert_eq!(texts, ["10\u{a0}km"]);
+}
+
+/// Legacy layout keeps a subscript on the line of its base: no break opportunity lies between a
+/// number and a letter (UAX #14 LB23).
+#[test]
+fn legacy_glued_subscript_stays_on_its_line() {
+    let ops = ops_for("<p>H<sub>2</sub>O</p>", 1);
+    let lines = text_lines(&ops);
+    let y_of = |word: &str| {
+        lines
+            .iter()
+            .find(|t| t.2 == word)
+            .map(|t| t.1)
+            .unwrap_or_else(|| panic!("no `{word}` in {lines:?}"))
+    };
+    assert_eq!(y_of("H"), y_of("O"));
 }
