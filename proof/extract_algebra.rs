@@ -162,6 +162,113 @@ pub fn must_escalate(is_blocked: bool, word_count: u32, min_words: u32) -> bool 
     is_blocked || word_count < min_words
 }
 
+/// HTTP cache freshness predicate (`src/http_cache/policy.rs::cached_response_is_stale`).
+/// A stored entry must be revalidated when the caller forces validation, when it carries
+/// no expiry (`has_expiry` false, the `Option::is_none` case), or when its expiry is not
+/// strictly after `now_ms`. Fresh only when `now_ms < expires_at_ms`.
+#[inline]
+pub fn cache_entry_stale(
+    has_expiry: bool,
+    expires_at_ms: u64,
+    now_ms: u64,
+    force_validate: bool,
+) -> bool {
+    if force_validate {
+        true
+    } else if has_expiry {
+        now_ms >= expires_at_ms
+    } else {
+        true
+    }
+}
+
+/// Expiry instant (`src/http_cache/policy.rs::cache_expires_at_unix_ms`). Returns
+/// `(has_expiry, expires_at_ms)`. A `max-age` lifetime wins over `Expires`, which is then
+/// not read. Otherwise the lifetime is reduced by the response age, the larger of the
+/// apparent age (`now - Date`, zero when the header is absent or the clock is behind it)
+/// and the `Age` header. The caller passes lifetimes already in milliseconds, saturated
+/// at u64::MAX; the additions here are guarded so they never overflow.
+#[inline]
+pub fn cache_expires_at(
+    now_ms: u64,
+    has_max_age: bool,
+    max_age_ms: u64,
+    has_expires: bool,
+    expires_ms: u64,
+    has_date: bool,
+    date_ms: u64,
+    age_ms: u64,
+) -> (bool, u64) {
+    if has_max_age {
+        let apparent_age_ms = if has_date && now_ms >= date_ms {
+            now_ms - date_ms
+        } else {
+            0
+        };
+        let response_age_ms = if apparent_age_ms >= age_ms {
+            apparent_age_ms
+        } else {
+            age_ms
+        };
+        let freshness_ms = if max_age_ms > response_age_ms {
+            max_age_ms - response_age_ms
+        } else {
+            0
+        };
+        let expires_at_ms = if freshness_ms <= 18446744073709551615 - now_ms {
+            now_ms + freshness_ms
+        } else {
+            18446744073709551615
+        };
+        (true, expires_at_ms)
+    } else {
+        (has_expires, expires_ms)
+    }
+}
+
+/// WebMCP boolean coercion (`src/webmcp/plan.rs::boolean`). The caller classifies the JSON
+/// scalar: `kind` 0 = boolean, 1 = number, 2 = string, 3 = any other JSON value (null,
+/// array, object). `boolean_value` is the payload of kind 0. `number_class` is 0 for a
+/// non-integral number, 1 for integral zero, 2 for other integers. `text_class` is 1 for
+/// "true" (any case) or "1", 2 for "false" (any case) or "0", 0 otherwise. Returns 0 when
+/// the value is rejected, 1 for false, 2 for true.
+#[inline]
+pub fn webmcp_coerce_bool(kind: u8, boolean_value: bool, number_class: u8, text_class: u8) -> u8 {
+    if kind == 0 {
+        if boolean_value {
+            2
+        } else {
+            1
+        }
+    } else if kind == 1 {
+        if number_class == 1 {
+            1
+        } else if number_class == 2 {
+            2
+        } else {
+            0
+        }
+    } else if kind == 2 {
+        if text_class == 1 {
+            2
+        } else if text_class == 2 {
+            1
+        } else {
+            0
+        }
+    } else {
+        0
+    }
+}
+
+/// WebMCP duplicate-free rule (`src/webmcp/plan.rs::values`). `count` is the number of
+/// scalar values in the list and `distinct` the size of the set of those values. A list is
+/// accepted exactly when no value repeats.
+#[inline]
+pub fn webmcp_values_unique(count: u64, distinct: u64) -> bool {
+    distinct == count
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

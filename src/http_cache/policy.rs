@@ -5,6 +5,8 @@
 
 use url::Url;
 
+use crate::html_extract::algebra::{cache_entry_stale, cache_expires_at};
+
 use super::date::parse_imf_fixdate_unix_ms;
 use super::fields::{
     decode_header_value, headers_to_strings, split_outside_quoted_strings, unquote_parameter_value,
@@ -137,10 +139,12 @@ fn cached_response_is_stale_at(
     expires_at_unix_ms: Option<u64>,
     force_validate: bool,
 ) -> bool {
-    if force_validate {
-        return true;
-    }
-    expires_at_unix_ms.is_none_or(|expires_at| now_ms >= expires_at)
+    cache_entry_stale(
+        expires_at_unix_ms.is_some(),
+        expires_at_unix_ms.unwrap_or_default(),
+        now_ms,
+        force_validate,
+    )
 }
 
 /// True when a stored entry is still fresh and marked `immutable`, so the
@@ -216,17 +220,17 @@ pub fn cache_expires_at_unix_ms(
     date_unix_ms: Option<u64>,
     age_seconds: u64,
 ) -> Option<u64> {
-    if let Some(max_age_seconds) = max_age_seconds {
-        let apparent_age_ms = date_unix_ms
-            .map(|date_ms| now_ms.saturating_sub(date_ms))
-            .unwrap_or_default();
-        let response_age_ms = apparent_age_ms.max(age_seconds.saturating_mul(1000));
-        let freshness_ms = max_age_seconds
-            .saturating_mul(1000)
-            .saturating_sub(response_age_ms);
-        return Some(now_ms.saturating_add(freshness_ms));
-    }
-    expires_header_unix_ms
+    let (has_expiry, expires_at_ms) = cache_expires_at(
+        now_ms,
+        max_age_seconds.is_some(),
+        max_age_seconds.unwrap_or_default().saturating_mul(1000),
+        expires_header_unix_ms.is_some(),
+        expires_header_unix_ms.unwrap_or_default(),
+        date_unix_ms.is_some(),
+        date_unix_ms.unwrap_or_default(),
+        age_seconds.saturating_mul(1000),
+    );
+    has_expiry.then_some(expires_at_ms)
 }
 
 /// Current wall-clock time in Unix milliseconds (0 if the clock predates 1970).
@@ -432,5 +436,73 @@ mod tests {
             false
         )
         .is_none());
+    }
+
+    /// Production freshness and expiry match an independent u128 specification over a finite
+    /// domain. The spec uses no saturation: every value here stays far below the u128 limit.
+    #[test]
+    fn cache_freshness_matches_spec_over_finite_domain() {
+        let nows = [0u64, 50, 100, 150];
+        let max_ages = [None, Some(0u64), Some(1), Some(60)];
+        let dates = [None, Some(0u64), Some(40), Some(100), Some(200)];
+        let expires = [None, Some(0u64), Some(70), Some(160)];
+        let ages = [0u64, 1, 30, 100];
+        let mut checked = 0usize;
+        for now in nows {
+            for max_age in max_ages {
+                for date in dates {
+                    for expiry in expires {
+                        for age in ages {
+                            let spec_expiry = match max_age {
+                                Some(seconds) => {
+                                    let apparent = match date {
+                                        Some(d) if now >= d => u128::from(now - d),
+                                        _ => 0,
+                                    };
+                                    let response_age = apparent.max(u128::from(age) * 1000);
+                                    let lifetime = u128::from(seconds) * 1000;
+                                    let freshness = lifetime.saturating_sub(response_age);
+                                    Some(u128::from(now) + freshness)
+                                }
+                                None => expiry.map(u128::from),
+                            };
+                            let actual = cache_expires_at_unix_ms(now, max_age, expiry, date, age);
+                            assert_eq!(
+                                actual.map(u128::from),
+                                spec_expiry,
+                                "now={now} max_age={max_age:?} date={date:?} expires={expiry:?} age={age}"
+                            );
+                            for force in [false, true] {
+                                let spec_stale = force
+                                    || match actual {
+                                        None => true,
+                                        Some(at) => u128::from(now) >= u128::from(at),
+                                    };
+                                assert_eq!(
+                                    cached_response_is_stale_at(now, actual, force),
+                                    spec_stale,
+                                    "now={now} expires={actual:?} force={force}"
+                                );
+                                checked += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(checked, 4 * 4 * 5 * 4 * 4 * 2);
+    }
+
+    /// Expiry near the u64 limits saturates instead of wrapping, as the production code did.
+    #[test]
+    fn cache_expiry_saturates_at_the_u64_limit() {
+        assert_eq!(
+            cache_expires_at_unix_ms(u64::MAX - 5, Some(u64::MAX), None, None, 0),
+            Some(u64::MAX)
+        );
+        assert_eq!(
+            cache_expires_at_unix_ms(10, Some(u64::MAX), None, None, 0),
+            Some(u64::MAX)
+        );
     }
 }
