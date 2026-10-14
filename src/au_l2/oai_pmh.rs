@@ -1028,9 +1028,18 @@ mod tests {
         std::thread::spawn(move || {
             for stream in listener.incoming().take(2) {
                 let mut stream = stream.unwrap();
-                let mut buf = [0u8; 4096];
-                let n = stream.read(&mut buf).unwrap();
-                let head = String::from_utf8_lossy(&buf[..n]).to_string();
+                // Read the whole request head before answering: a single read can return
+                // part of it, and closing early breaks the client's write.
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !raw.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = stream.read(&mut buf).unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    raw.extend_from_slice(&buf[..n]);
+                }
+                let head = String::from_utf8_lossy(&raw).to_string();
                 let target = head.split_whitespace().nth(1).unwrap_or("").to_string();
                 seen.lock().unwrap().push(target.clone());
                 let body = if target.contains("resumptionToken=tok%2F1") {
