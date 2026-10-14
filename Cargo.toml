@@ -52,7 +52,7 @@ native = [
     "dep:async-trait", "dep:chrono", "dep:parquet",
     "dep:iceberg", "dep:iceberg-catalog-rest", "dep:arrow-array", "dep:arrow-schema",
     # src/cookie_import/ — Chrome/Firefox cookie-store import (SQLite reader + AES-256-GCM decrypt).
-    "dep:rusqlite", "dep:ring",
+    "dep:rusqlite", "dep:ring", "dep:aes", "dep:cbc", "dep:pbkdf2", "dep:hmac", "dep:sha1",
 ]
 # W-2 v2 stub: the `residential_proxy` module (src/residential_proxy.rs) — the
 # `Provider` enum (BrightData / Oxylabs / Smartproxy / None) and the `resolve()` function
@@ -199,6 +199,14 @@ rusqlite = { version = "0.40.2", features = ["bundled"], optional = true }
 # Already in Cargo.lock (0.17.14, via rustls). Used directly only for AES-256-GCM of Chrome v10 cookie
 # values; no new crate is downloaded.
 ring = { version = "0.17.14", optional = true }
+# src/cookie_import/crypto.rs: Chromium's Linux/macOS `v10`/`v11` values are AES-128-CBC (PKCS#7,
+# IV of 16 spaces) keyed by PBKDF2-HMAC-SHA1. RustCrypto crates, pinned to the digest 0.10 family
+# this crate already uses (sha2 0.10). `sha1` is already in the lock file via `sha2`'s dependents.
+aes = { version = "0.8", optional = true }
+cbc = { version = "0.1", optional = true }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"], optional = true }
+hmac = { version = "0.12", optional = true }
+sha1 = { version = "0.10", optional = true }
 
 [dev-dependencies]
 zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
