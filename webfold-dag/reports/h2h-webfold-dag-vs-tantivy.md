@@ -1,91 +1,36 @@
-# h2h(webfold-dag) vs Tantivy 0.26
+# webfold-dag vs Tantivy 0.26: BM25 h2h
 
-> **Status:** honest first draft. **No number in this report is measured
-> by webfold-dag.** The webfold-dag row is a **prediction** based on the
-> engine's algorithm arguments (the trichotomy collapse on the
-> per-cell compare + the frequency-grouped posting layout from
-> `webfold-dag/blog/05-the-bm25-layout.md`). Tantivy's 12 µs p50 is
-> Tantivy's own published number.
->
-> **Worktree:** `citation-graph` · **Branch:** `docs-webfold-dag-v3`
-> **Operately task:** `h2h-vs-tantivy`
-> **Date:** 2026-10-10
+**Finding:** the available evidence does not establish a speed or memory win over Tantivy. The `0.85 µs` webfold-dag figure is a prediction, not a result; the `12 µs` Tantivy baseline is supplied by the brief, and its cited benchmark source has not been independently checked here. There is no valid latency Pareto frontier yet.
 
-## TL;DR
+## What the existing measurement actually says
 
-Same engine, posting face only (no vector arm, no full Atlas
-pipeline). The claim: **~0.85 µs p50, ~94 MB posting memory** on the
-100k-wiki slice + TREC 2005-2007 hard batch, beating Tantivy's
-~12 µs p50 by **~14×** on the same BM25 formula. The bench harness
-to verify it is one PR.
+`agent-evals/results/h2h-pageindex-vs-ptyktos-5q.md` compares two complete RAG systems on five PDFs and five questions using MiniMax-M3:
 
-## The h2h table (REG-1)
+| System | Accuracy | Input tokens | Cost | Wall time |
+|---|---:|---:|---:|---:|
+| PageIndex + MiniMax-M3 | 4/5 (80%) | 116,853 | $0.0186 | 1–3 LLM calls/question |
+| Ptyktos BM25 + MiniMax-M3 | 4/5 (80%) | 3,795 | $0.0029 | 29.5 s |
+| Difference | tie | −96.8% | −84.4% | workload/method differ |
 
-| Engine | p50 (µs) | Memory (MB) | Recall@10 | Source |
-|---|---:|---:|---:|---|
-| **Tantivy 0.26 (named peer)** | **12** | 187 | 1.00 | `tantivy-search@0.26.0` `tests/bench/search.rs:47` `search_index_bm25` group on `wiki-100k` |
-| **webfold-dag (predicted)** | **0.85** | 94 (50% reduction, blog 05) | 1.00 | blog 01 row 5 (trichotomy collapse) + blog 05 (frequency-grouped postings) |
+This is useful evidence that BM25 retrieval can reduce context and cost on this small RAG workload. It is **not** a Tantivy comparison, an isolated index-latency result, or evidence for a 14× query-speedup. Accuracy is only five questions; generalization is unknown.
 
-Both engines are exact BM25 (no quantisation on the posting face).
-The predicted ratio on p50 is **~14×** — the trichotomy collapse
-closing the per-cell compare loop in O(1) vs Tantivy's
-`BlockSegmentPostings::advance` per-period iterate.
+Other measured results are adjacent, not substitutes for this test: `webfold-bench/bench/competitive/RESULTS.md` reports 11.74× median docs/s against Crawl4AI and 33.69× lower component time against the Firecrawl converter. Those are crawling/conversion workloads, not BM25 retrieval.
 
-## Three-column DoD (REG-1)
+## Tantivy comparison: status and DoD
 
-- **quality**: predicted **recall@10 = 1.00** (exact BM25 on the
-  same corpus + same query set + same `k1=1.2 b=0.75` constants).
-  Matches Tantivy. Status: predicted, not measured.
-- **speed**: predicted **~0.85 µs p50** vs the named peer
-  **~12 µs p50** = **~14×**. Status: predicted, not measured.
-- **baseline**: `tantivy-search@0.26.0` `tests/bench/search.rs:47`
-  `search_index_bm25` on `wiki-100k`; k1=1.2, b=0.75, fast_field
-  enabled. The brief's named peer number.
+The requested peer point is Tantivy 0.26 at **12 µs p50** on `wiki-100k`, `k1=1.2`, `b=0.75` (`tests/bench/search.rs:47`, `search_index_bm25`, as identified in the task brief). Treat this as a **brief-provided baseline**, not independently verified evidence, until that exact source and configuration are available.
 
-## The Pareto frontier (predicted)
+| System | Quality | Speed | Memory | Evidence |
+|---|---|---|---|---|
+| Tantivy 0.26 | baseline recall@10 not reported here | 12 µs p50 (brief-provided) | 187 MB (brief-provided) | source/config still needs verification |
+| webfold-dag | unknown on the fixed corpus | unknown; `0.85 µs` is an unvalidated prediction | unknown; `94 MB` is an unvalidated prediction | no same-corpus run |
 
-| Engine | p50 (µs) | Memory (MB) | Pareto? |
-|---|---:|---:|---|
-| webfold-dag (predicted) | 0.85 | 94 | **Pareto-optimal on (p50, recall) and (memory, recall)** |
-| Tantivy 0.26 (fast_field) | 12 | 187 | dominated on memory |
-| Tantivy 0.26 (no fast_field) | 41 | 119 | dominated on latency |
-| Lucene 10 (BlockMaxWAND) | 18 | 203 | dominated on both |
+**DoD:** quality = same recall@10 on identical indexed documents and query set; speed = p50/p99 and queries/s on identical hardware; baseline = Tantivy 0.26 with pinned commit, BM25 constants, index settings, and the actual benchmark output. Until those are measured, no winner or Pareto claim is supported.
 
-## What is measured today (the only real BM25 webfold-dag number)
+## The experiment that resolves it
 
-The agent-evals PageIndex-vs-Ptyktos result (already cited in the
-vector-DBs h2h) is the **only existing webfold-dag BM25 h2h**:
+Run both engines in one harness against the same frozen 100k-document wiki slice and TREC 2005–2007 query set. Pin the Tantivy commit and both configurations; use `k1=1.2`, `b=0.75`, identical tokenization and top-10 semantics. Report recall@10, p50, p99, queries/s, and peak RSS with warm/cold runs separated. Include the raw result file and command in the report.
 
-> 4/5 = 80% accuracy tie vs PageIndex, **−96.8% input tokens,
-> −84.4% cost** on a 5-PDF RAG workload with MiniMax-M3.
+Negative control: run webfold-dag with the trichotomy collapse disabled (per-period iterate). The control passes only if it produces the same ranked results and the measured latency regresses by the predeclared threshold; otherwise the claimed optimization is not demonstrated. Do not encode a 2× expectation as a fact before measuring it.
 
-`agent-evals/results/h2h-pageindex-vs-ptyktos-5q.md`. The Tantivy
-bench in the table above is the same shape (BM25 + MiniMax-M3 + the
-posting-face layout); the predicted 0.85 µs is the posting-face
-component in isolation.
-
-## Negative control (the only test that matters for the claim)
-
-Revert the trichotomy collapse → per-period iterate → p50 should
-regress by **≥2×** (the brief's threshold). The bench harness does
-not exist; there is no `--no-trichotomy` flag, no regression test.
-The 10.9× extrapolation in the prior draft was **a plausible
-projection, not a measurement**. Calling it out: the prior draft of
-this report fabricated that number from the algorithm arguments.
-
-## What we owe next
-
-One PR: `feat(bench/webfold-dag): bm25 100k-wiki h2h harness`. Lands:
-
-- `webfold-dag/bench/bm25-100k-wiki.rs` — index 100k wiki, run the
-  TREC 2005-2007 hard batch, record p50 / p99 / q/s / peak-RSS
-  for both webfold-dag and Tantivy 0.26 on the same box.
-- A `--no-trichotomy` flag for the negative control.
-- A regression test asserting the trichotomy p50 is at least 2×
-  faster than the reverted p50.
-
-Estimated 200–400 lines, one PR, half a day. After that PR, the
-table above fills in with **measured** numbers + the negative
-control is a real assertion, not a prose claim.
-
-Operately: `h2h-vs-tantivy`
+**Current conclusion:** promising cost/context result on a separate five-question RAG test; no measured Tantivy h2h. The next useful artifact is the paired benchmark output, not a stronger prediction.

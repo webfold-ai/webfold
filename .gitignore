@@ -33,3 +33,13 @@ evidence/
 
 # Nested review-adapter build products are never PR artifacts.
 target/
+
+# Lean build artifacts (Lake) - should NEVER be committed
+webfold-dag/proof/.lake/
+webfold-dag/proof/build/
+webfold-dag/proof/.lake/build/
+webfold-dag/proof/.lake/lib/
+webfold-dag/proof/.lake/packages/
+
+# Tool build/output artifacts
+webfold-dag/tools/target/
