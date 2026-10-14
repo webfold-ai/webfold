@@ -7385,4 +7385,1244 @@ theorem breakLines_sat {M avail : Nat} (h : avail < M) (atoms : List Atom) :
 
 end Text
 
+/-! ## CDP bindings: `Runtime.addBinding` and Playwright `page.exposeFunction` (G6)
+
+`src/cdp/lifecycle.rs` (`runtime_add_binding`, `runtime_remove_binding`, `flush_page_events`)
+answers the protocol, and `src/engine/cdp_hooks.rs` (`Engine::add_binding`,
+`Engine::remove_binding`, `playwright_controller_call`, `is_binding`, `record_binding_call`)
+keeps the page's bindings and routes page calls to them; `src/engine.rs` (`dom_typeof`,
+`dom_call_tail`, `evaluate_once`) asks it. This section states what a binding is on the page
+and where each page call goes, and as theorems what must never happen: a function-typed name
+that a call does not reach (or a reachable one that is not function-typed), a
+`Runtime.bindingCalled` for a name no client subscribed to, or for a call that is not exactly
+one string, a `Runtime.removeBinding` that deletes the page function or un-exposes a
+Playwright function, a binding scoped to another world showing in the main world, an exposed
+call numbered with a `seq` that is outstanding or not counted from its own expose, a result
+delivered twice or for a call never made, an exposed function or a context-scoped binding that
+survives its document, and a call argument sent as a JSON value of another type.
+
+Sources, each read as the rule it states:
+* CDP `Runtime.addBinding` (js_protocol.json): "If executionContextId is empty, adds binding
+  with the given name on the global objects of all inspected contexts, including those created
+  later, bindings survive reloads. Binding function takes exactly one argument, this argument
+  should be string, in case of any other input, function throws an exception. Each binding
+  function call produces Runtime.bindingCalled notification." `name: string`.
+  `executionContextId`: "the binding would only be exposed to the specified execution context
+  ... This parameter is mutually exclusive with `executionContextName`."
+  `executionContextName`: "the binding is exposed to the executionContext with matching name,
+  even for contexts created after the binding is added."
+* CDP `Runtime.removeBinding`: "This method does not remove binding function from global
+  object but unsubscribes current runtime agent from Runtime.bindingCalled notifications."
+* CDP `Runtime.bindingCalled`: `name`, `payload: string`, `executionContextId`: "Identifier of
+  the context where the call was made."
+* V8 `src/inspector/v8-runtime-agent-impl.cc`:
+  - `addBinding(name, executionContextId, executionContextName)` answers Invalid params when
+    both context parameters are given ("executionContextName is mutually exclusive with
+    executionContextId", checked first) and for an id with no context ("Cannot find execution
+    context with given executionContextId"); neither the binding name nor the context name is
+    judged. A record by id is installed in that context only and is not persisted. A record
+    without id is persisted (`globalBindings`, or `contextBindings[executionContextName]`) and
+    installed in every live context it reaches (every context, or the contexts whose
+    `humanReadableName` is the name).
+  - `addBinding(context, name)` installs nothing when `m_activeBindings[name]` already holds
+    the context; otherwise it sets the global to a new binding function and adds the context to
+    `m_activeBindings[name]`.
+  - `bindingCallback` throws "Invalid arguments: should be exactly one string." unless
+    `info.Length() == 1 && info[0]->IsString()`; `bindingCalled` notifies only while
+    `m_activeBindings` has the name.
+  - `removeBinding(name)` drops the persisted records and `m_activeBindings[name]`, and leaves
+    the global function.
+  - `addBindings(context)` installs, in each new context, the global records and the records
+    of its name.
+  - The main world's context name is `""` (`Runtime.executionContextCreated`, `name`).
+* JSON-RPC 2.0 5.1: -32602 is "Invalid params" (a missing or mistyped parameter included).
+* Playwright 1.61.1 `BindingsController` (`bindingsControllerSource`): `addBinding(name)` sets
+  `globalThis[name]` to a function that takes `seq = ++data.lastSeq` (`lastSeq` starts at 0 on
+  every `addBinding`), keeps `{resolve, reject}` under `seq`, and calls
+  `globalThis.__playwright__binding__(JSON.stringify({name, seq, serializedArgs}))`;
+  `removeBinding(name)` drops the record and runs `delete globalThis[name]`;
+  `deliverBindingResult({name, seq, ...})` settles and deletes the callback of `seq` (and
+  throws a `TypeError` when there is none). `PageBinding.createInitScript` installs the
+  controller; `crPage` sends `Runtime.addBinding({name: "__playwright__binding__"})`.
+* Playwright `serializeAsCallArgument` (`utilityScriptSerializers`): strings, booleans and
+  numbers other than NaN, Infinity, -Infinity and -0 are sent as themselves; `undefined` and
+  symbols as `{v: "undefined"}`, `null` as `{v: "null"}`, the four special numbers as
+  `{v: "NaN"}`, `{v: "Infinity"}`, `{v: "-Infinity"}`, `{v: "-0"}`; a bigint as `{bi}`, an
+  array as `{a, id}`, an object as `{o, id}`; a function is not serialized (`undefined`, which
+  `JSON.stringify` writes as `null` in the array). `parseEvaluationResultValue` on the client
+  inverts each form.
+
+Deliberate readings:
+* Names (binding names and world names) are codes (`Nat`); world name 0 is `""`, the main
+  world's. Every string is a valid binding name, the empty one included.
+* The page model is the main world: what page script sees. `slot n` is what the main world's
+  global `n` holds as far as bindings go: nothing (`none`), a V8 binding function (`cdp`) or a
+  controller function (`exposed`); the last install wins. `sub n` is "`m_activeBindings` has
+  `n`" (the client is subscribed), `inMain n` is "`m_activeBindings[n]` holds the main
+  context", `keep n` is "a persisted record of `n` reaches a new main world". Other worlds
+  (Playwright and Puppeteer utility worlds) are not page script: `other` says whether a live
+  context other than the main one receives the record.
+* `__playwright__binding__` (the carrier) is a parameter. Exposing the carrier itself is
+  refused (every exposed call would then call itself).
+* A page call to `n` carries its argument count and whether its first argument is a string.
+  `notBinding` hands the call back to the engine's ordinary call path; the routes that throw
+  are `invalidArgs` (V8's message) and `noCarrier` (a `TypeError`: the carrier is not a
+  function). An exposed call takes its `seq` and is outstanding before the carrier is called,
+  as in the controller, whether or not the carrier then throws or is unsubscribed.
+* The page-side promise of an exposed call is out of scope (the engine has no promises); its
+  `(name, seq)` record is in scope: `deliverBindingResult` succeeds exactly for an outstanding
+  pair, once. `Runtime.disable` (which drops the persisted records) is out of scope.
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production
+calls; `MoliProofs.lean` proves each equal to its function here. The maps (`sub`, `inMain`,
+`keep`, `slot`, `seq`, `pending`) stay in Rust and are updated exactly as `addBinding`,
+`removeBinding`, `expose`, `unexpose`, `newDocument`, `afterCall` and `deliver` below.
+* `binding_add_decision(well_typed: bool, has_ctx_id: bool, ctx_found: bool, ctx_is_main:
+  bool, has_ctx_name: bool, ctx_name_is_main: bool, already_in_main: bool) -> u8` is
+  `addCode` (`addCode_spec`): 0 accept and install in the main world, 1 accept without a main
+  world install, 2 malformed, 3 exclusive, 4 unknown context.
+* `binding_call_route(slot: u8, argc: u32, first_is_string: bool, subscribed: bool,
+  carrier_slot: u8, carrier_subscribed: bool) -> u8` is `routeCode` with `Slot.code` and
+  `Route.code` (`routeCode_spec`); a call with more than `u32::MAX` arguments is passed as
+  `u32::MAX`, which routes as any count other than 1.
+* `binding_arg_form(kind: u8) -> u8` is `argFormCode` with `JsKind.code` and `Form.code`
+  (`argFormCode_spec`).
+-/
+
+namespace Binding
+
+/-! ### Scopes and contexts -/
+
+/-- Where a `Runtime.addBinding` record puts its function. -/
+inductive Scope where
+  /-- No context parameter: every context of the target, including later ones. -/
+  | all
+  /-- `executionContextName`: the contexts with this name, including later ones. -/
+  | named (world : Nat)
+  /-- `executionContextId`: that one context. -/
+  | context (id : Nat)
+
+/-- An execution context: its id and its name. -/
+structure Ctx where
+  id : Nat
+  name : Nat
+
+/-- The main world: its context name is `""` (code 0). -/
+def mainCtx (mainId : Nat) : Ctx := ⟨mainId, 0⟩
+
+/-- Whether a record reaches a context. -/
+def visible : Scope → Ctx → Bool
+  | .all, _ => true
+  | .named w, c => decide (w = c.name)
+  | .context i, c => decide (i = c.id)
+
+/-- Whether a record is persisted for the main world of every later document: a global record
+    or a record by the main world's name. A record by id is not persisted. -/
+def keepsMain : Scope → Bool
+  | .all => true
+  | .named w => decide (w = 0)
+  | .context _ => false
+
+/-! ### `Runtime.addBinding` parameters -/
+
+/-- The parameters of one `Runtime.addBinding`: whether every present parameter has its
+    declared type (`name` a string, present; `executionContextId` an integer;
+    `executionContextName` a string), and the two optional context parameters. -/
+structure AddParams where
+  wellTyped : Bool
+  ctxId : Option Nat
+  ctxName : Option Nat
+
+/-- The answer to `Runtime.addBinding`. Every refusal is -32602 Invalid params. -/
+inductive AddOutcome where
+  | accept (s : Scope)
+  | malformed
+  | exclusive
+  | unknownContext
+
+/-- V8's order: parameter types, then exclusivity, then the context id. `known` says which
+    context ids are live on the target. -/
+def addDecision (known : Nat → Bool) (p : AddParams) : AddOutcome :=
+  match p.wellTyped, p.ctxId, p.ctxName with
+  | false, _, _ => .malformed
+  | true, some _, some _ => .exclusive
+  | true, some i, none =>
+      match known i with
+      | true => .accept (.context i)
+      | false => .unknownContext
+  | true, none, some w => .accept (.named w)
+  | true, none, none => .accept .all
+
+/-- Whether an accepted record installs a function in the main world now: it reaches the main
+    world and the main context does not already have the name active. -/
+def installCode (reachesMain alreadyInMain : Bool) : Nat :=
+  match reachesMain, alreadyInMain with
+  | true, false => 0
+  | true, true => 1
+  | false, _ => 1
+
+/-- `binding_add_decision`. -/
+def addCode (wellTyped hasId found isMain hasName nameIsMain alreadyInMain : Bool) : Nat :=
+  match wellTyped, hasId, hasName with
+  | false, _, _ => 2
+  | true, true, true => 3
+  | true, true, false =>
+      match found with
+      | false => 4
+      | true => installCode isMain alreadyInMain
+  | true, false, true => installCode nameIsMain alreadyInMain
+  | true, false, false => installCode true alreadyInMain
+
+/-- The kernel's answer for an outcome, judged against the main world. -/
+def addOutcomeCode (mainId : Nat) (alreadyInMain : Bool) : AddOutcome → Nat
+  | .accept s => installCode (visible s (mainCtx mainId)) alreadyInMain
+  | .malformed => 2
+  | .exclusive => 3
+  | .unknownContext => 4
+
+/-- The kernel inputs read off the parameters: whether the id names a live context, whether
+    it is the main world's, and whether the name is the main world's (`""`). -/
+def idFound (known : Nat → Bool) : Option Nat → Bool
+  | some i => known i
+  | none => false
+
+def idIsMain (mainId : Nat) : Option Nat → Bool
+  | some i => decide (i = mainId)
+  | none => false
+
+def nameIsMain : Option Nat → Bool
+  | some w => decide (w = 0)
+  | none => false
+
+/-! ### The page -/
+
+/-- `upd f n v` is `f` with `n` mapped to `v`. -/
+def upd {α : Type} (f : Nat → α) (n : Nat) (v : α) : Nat → α :=
+  fun m => if m = n then v else f m
+
+theorem upd_same {α : Type} (f : Nat → α) (n : Nat) (v : α) : upd f n v n = v :=
+  if_pos rfl
+
+theorem upd_other {α : Type} (f : Nat → α) {n m : Nat} (v : α) (h : m ≠ n) :
+    upd f n v m = f m :=
+  if_neg h
+
+/-- What the main world's global `n` holds, as far as bindings go. -/
+inductive Slot where
+  | none
+  | cdp
+  | exposed
+
+/-- The bindings of one page. -/
+structure Page where
+  /-- `m_activeBindings` has the name: calls to its V8 functions are notified. -/
+  sub : Nat → Bool
+  /-- `m_activeBindings[name]` holds the main context. -/
+  inMain : Nat → Bool
+  /-- A persisted record of the name reaches the main world of a new document. -/
+  keep : Nat → Bool
+  /-- The main world's global functions. -/
+  slot : Nat → Slot
+  /-- The controller's `lastSeq` of each exposed name. -/
+  seq : Nat → Nat
+  /-- The controller's outstanding calls `(name, seq)`. -/
+  pending : Nat → Nat → Bool
+
+/-- `Runtime.addBinding` accepted with scope `s`; `other` says whether a live context other
+    than the main one receives it. The main world gets a new function only when the scope
+    reaches it and its context does not already have the name active. -/
+def addBinding (mainId : Nat) (other : Bool) (p : Page) (n : Nat) (s : Scope) : Page :=
+  { sub := upd p.sub n (p.sub n || visible s (mainCtx mainId) || other)
+    inMain := upd p.inMain n (p.inMain n || visible s (mainCtx mainId))
+    keep := upd p.keep n (p.keep n || keepsMain s)
+    slot :=
+      match visible s (mainCtx mainId), p.inMain n with
+      | true, false => upd p.slot n .cdp
+      | true, true => p.slot
+      | false, _ => p.slot
+    seq := p.seq
+    pending := p.pending }
+
+/-- `Runtime.removeBinding`: the subscription and the records go, the function stays. -/
+def removeBinding (p : Page) (n : Nat) : Page :=
+  { sub := upd p.sub n false, inMain := upd p.inMain n false, keep := upd p.keep n false,
+    slot := p.slot, seq := p.seq, pending := p.pending }
+
+/-- The controller's `addBinding(n)`: a fresh function and a fresh record (`lastSeq = 0`, no
+    outstanding call). Exposing the carrier is refused. -/
+def expose (carrier : Nat) (p : Page) (n : Nat) : Option Page :=
+  match decide (n = carrier) with
+  | true => none
+  | false =>
+      some { sub := p.sub, inMain := p.inMain, keep := p.keep, slot := upd p.slot n .exposed,
+             seq := upd p.seq n 0, pending := upd p.pending n (fun _ => false) }
+
+/-- The controller's `removeBinding(n)`: `delete globalThis[n]` and the record goes. The
+    agent's state is not the controller's to touch. -/
+def unexpose (p : Page) (n : Nat) : Page :=
+  { sub := p.sub, inMain := p.inMain, keep := p.keep, slot := upd p.slot n .none, seq := p.seq,
+    pending := upd p.pending n (fun _ => false) }
+
+/-- What a new document's main world holds for a name. -/
+def reinstall (keep : Bool) : Slot :=
+  match keep with
+  | true => .cdp
+  | false => .none
+
+/-- A new document (navigation, reload, `setContent`): a new main context and global object.
+    The persisted records are installed (`addBindings`); controller functions and their
+    records are gone until the controller exposes them again. -/
+def newDocument (p : Page) : Page :=
+  { sub := fun n => p.sub n || p.keep n, inMain := p.keep, keep := p.keep,
+    slot := fun n => reinstall (p.keep n), seq := fun _ => 0, pending := fun _ _ => false }
+
+/-- `typeof n` is `"function"`. -/
+def isFunction (p : Page) (n : Nat) : Bool :=
+  match p.slot n with
+  | .none => false
+  | .cdp => true
+  | .exposed => true
+
+/-! ### Calls -/
+
+/-- Where one page call goes. -/
+inductive Route where
+  /-- Not a binding: the engine's ordinary call path. -/
+  | notBinding
+  /-- `Runtime.bindingCalled {name: n, payload: <the string>}`. -/
+  | emit
+  /-- A binding function with no subscription: returns `undefined`, no notification. -/
+  | silent
+  /-- Throws "Invalid arguments: should be exactly one string." -/
+  | invalidArgs
+  /-- `Runtime.bindingCalled {name: carrier, payload: {name: n, seq, serializedArgs}}`. -/
+  | wire
+  /-- An exposed call whose carrier has no subscription: outstanding, no notification. -/
+  | wireSilent
+  /-- An exposed call with no carrier function: throws a `TypeError`. -/
+  | noCarrier
+
+/-- A call to a V8 binding function. -/
+def cdpRoute (argc : Nat) (firstStr subscribed : Bool) : Route :=
+  match decide (argc = 1) && firstStr with
+  | true =>
+      match subscribed with
+      | true => .emit
+      | false => .silent
+  | false => .invalidArgs
+
+/-- A call to a controller function: the controller calls the carrier with one string. -/
+def wireRoute (carrierSlot : Slot) (carrierSubscribed : Bool) : Route :=
+  match carrierSlot, carrierSubscribed with
+  | .cdp, true => .wire
+  | .cdp, false => .wireSilent
+  | .none, _ => .noCarrier
+  | .exposed, _ => .noCarrier
+
+def routeOf (slot : Slot) (argc : Nat) (firstStr subscribed : Bool) (carrierSlot : Slot)
+    (carrierSubscribed : Bool) : Route :=
+  match slot with
+  | .none => .notBinding
+  | .cdp => cdpRoute argc firstStr subscribed
+  | .exposed => wireRoute carrierSlot carrierSubscribed
+
+/-- Where page code's call `n(args)` goes. -/
+def route (carrier : Nat) (p : Page) (n argc : Nat) (firstStr : Bool) : Route :=
+  routeOf (p.slot n) argc firstStr (p.sub n) (p.slot carrier) (p.sub carrier)
+
+/-- An exposed call: the next `seq`, outstanding. -/
+def callStep (p : Page) (n : Nat) : Page :=
+  { sub := p.sub, inMain := p.inMain, keep := p.keep, slot := p.slot,
+    seq := upd p.seq n (p.seq n + 1),
+    pending := upd p.pending n (upd (p.pending n) (p.seq n + 1) true) }
+
+/-- The page after a call to `n`. -/
+def afterCall (p : Page) (n : Nat) : Page :=
+  match p.slot n with
+  | .exposed => callStep p n
+  | .none => p
+  | .cdp => p
+
+/-- The `Runtime.bindingCalled` a call produces: on `n` itself with the one string argument
+    as payload (`direct`), or on the carrier with the wire message of `n` and `seq`. -/
+inductive Event where
+  | direct (name : Nat)
+  | wire (name seq : Nat)
+
+def eventOf (n s : Nat) : Route → Option Event
+  | .notBinding => none
+  | .emit => some (.direct n)
+  | .silent => none
+  | .invalidArgs => none
+  | .wire => some (.wire n s)
+  | .wireSilent => none
+  | .noCarrier => none
+
+def emitted (carrier : Nat) (p : Page) (n argc : Nat) (firstStr : Bool) : Option Event :=
+  eventOf n (p.seq n + 1) (route carrier p n argc firstStr)
+
+/-- Whether the call throws in the page. -/
+def Route.throws : Route → Bool
+  | .notBinding => false
+  | .emit => false
+  | .silent => false
+  | .invalidArgs => true
+  | .wire => false
+  | .wireSilent => false
+  | .noCarrier => true
+
+/-- The controller's `deliverBindingResult({name: n, seq: s, ...})`: settles an outstanding
+    call once; anything else is a `TypeError` (`none`). -/
+def deliver (p : Page) (n s : Nat) : Option Page :=
+  match p.pending n s with
+  | true =>
+      some { sub := p.sub, inMain := p.inMain, keep := p.keep, slot := p.slot, seq := p.seq,
+             pending := upd p.pending n (upd (p.pending n) s false) }
+  | false => none
+
+/-- Every outstanding call of a name has a `seq` already taken. -/
+def Fresh (p : Page) : Prop :=
+  ∀ n s, p.pending n s = true → s ≤ p.seq n
+
+/-- `k` calls to `n`. -/
+def callTimes (p : Page) (n : Nat) : Nat → Page
+  | 0 => p
+  | k + 1 => afterCall (callTimes p n k) n
+
+/-! ### Call arguments of an exposed function -/
+
+/-- The JavaScript value kinds an exposed call can pass. -/
+inductive JsKind where
+  | undef
+  | null
+  | bool
+  /-- A finite number other than `-0`. -/
+  | num
+  | nan
+  | posInf
+  | negInf
+  | negZero
+  | str
+  | bigint
+  | symbol
+  | array
+  | object
+  | function
+
+/-- The wire form of one argument in `serializedArgs`. -/
+inductive Form where
+  | rawString
+  | rawNumber
+  | rawBool
+  | vUndefined
+  | vNull
+  | vNaN
+  | vInfinity
+  | vNegInfinity
+  | vNegZero
+  | bigint
+  | array
+  | object
+  | jsonNull
+
+/-- `serializeAsCallArgument`, by kind (arrays and objects recurse on their elements). -/
+def argForm : JsKind → Form
+  | .undef => .vUndefined
+  | .null => .vNull
+  | .bool => .rawBool
+  | .num => .rawNumber
+  | .nan => .vNaN
+  | .posInf => .vInfinity
+  | .negInf => .vNegInfinity
+  | .negZero => .vNegZero
+  | .str => .rawString
+  | .bigint => .bigint
+  | .symbol => .vUndefined
+  | .array => .array
+  | .object => .object
+  | .function => .jsonNull
+
+/-! ### Codes for the kernels -/
+
+def Slot.code : Slot → Nat
+  | .none => 0
+  | .cdp => 1
+  | .exposed => 2
+
+/-- Any code other than 1 and 2 is no binding. -/
+def Slot.ofCode : Nat → Slot
+  | 1 => .cdp
+  | 2 => .exposed
+  | _ => .none
+
+def Route.code : Route → Nat
+  | .notBinding => 0
+  | .emit => 1
+  | .silent => 2
+  | .invalidArgs => 3
+  | .wire => 4
+  | .wireSilent => 5
+  | .noCarrier => 6
+
+/-- `binding_call_route`. -/
+def routeCode (slot argc : Nat) (firstStr subscribed : Bool) (carrierSlot : Nat)
+    (carrierSubscribed : Bool) : Nat :=
+  (routeOf (Slot.ofCode slot) argc firstStr subscribed (Slot.ofCode carrierSlot)
+    carrierSubscribed).code
+
+def JsKind.code : JsKind → Nat
+  | .undef => 0
+  | .null => 1
+  | .bool => 2
+  | .num => 3
+  | .nan => 4
+  | .posInf => 5
+  | .negInf => 6
+  | .negZero => 7
+  | .str => 8
+  | .bigint => 9
+  | .symbol => 10
+  | .array => 11
+  | .object => 12
+  | .function => 13
+
+/-- Codes from 14 up are not kinds; they read as `undefined`. -/
+def JsKind.ofCode : Nat → JsKind
+  | 0 => .undef
+  | 1 => .null
+  | 2 => .bool
+  | 3 => .num
+  | 4 => .nan
+  | 5 => .posInf
+  | 6 => .negInf
+  | 7 => .negZero
+  | 8 => .str
+  | 9 => .bigint
+  | 10 => .symbol
+  | 11 => .array
+  | 12 => .object
+  | 13 => .function
+  | _ => .undef
+
+def Form.code : Form → Nat
+  | .rawString => 0
+  | .rawNumber => 1
+  | .rawBool => 2
+  | .vUndefined => 3
+  | .vNull => 4
+  | .vNaN => 5
+  | .vInfinity => 6
+  | .vNegInfinity => 7
+  | .vNegZero => 8
+  | .bigint => 9
+  | .array => 10
+  | .object => 11
+  | .jsonNull => 12
+
+/-- `binding_arg_form`. -/
+def argFormCode (kind : Nat) : Nat :=
+  (argForm (JsKind.ofCode kind)).code
+
+/-! ### The kernels' codes are the functions above -/
+
+theorem Slot.ofCode_code : ∀ s : Slot, Slot.ofCode s.code = s
+  | .none => rfl
+  | .cdp => rfl
+  | .exposed => rfl
+
+theorem JsKind.ofCode_code : ∀ k : JsKind, JsKind.ofCode k.code = k
+  | .undef => rfl
+  | .null => rfl
+  | .bool => rfl
+  | .num => rfl
+  | .nan => rfl
+  | .posInf => rfl
+  | .negInf => rfl
+  | .negZero => rfl
+  | .str => rfl
+  | .bigint => rfl
+  | .symbol => rfl
+  | .array => rfl
+  | .object => rfl
+  | .function => rfl
+
+theorem routeCode_spec (carrier : Nat) (p : Page) (n argc : Nat) (firstStr : Bool) :
+    routeCode (p.slot n).code argc firstStr (p.sub n) (p.slot carrier).code (p.sub carrier) =
+      (route carrier p n argc firstStr).code := by
+  show (routeOf (Slot.ofCode (p.slot n).code) argc firstStr (p.sub n)
+    (Slot.ofCode (p.slot carrier).code) (p.sub carrier)).code = _
+  rw [Slot.ofCode_code, Slot.ofCode_code]
+  rfl
+
+theorem argFormCode_spec (k : JsKind) : argFormCode k.code = (argForm k).code := by
+  show (argForm (JsKind.ofCode k.code)).code = _
+  rw [JsKind.ofCode_code]
+
+theorem addCode_spec (known : Nat → Bool) (mainId : Nat) (alreadyInMain : Bool)
+    (p : AddParams) :
+    addCode p.wellTyped p.ctxId.isSome (idFound known p.ctxId) (idIsMain mainId p.ctxId)
+      p.ctxName.isSome (nameIsMain p.ctxName) alreadyInMain =
+      addOutcomeCode mainId alreadyInMain (addDecision known p) := by
+  cases p with
+  | mk wt ci cn =>
+    cases wt with
+    | false => rfl
+    | true =>
+      cases ci with
+      | some i =>
+        cases cn with
+        | some w => rfl
+        | none =>
+          show (match known i with
+              | false => 4
+              | true => installCode (decide (i = mainId)) alreadyInMain) =
+            addOutcomeCode mainId alreadyInMain (match known i with
+              | true => .accept (.context i)
+              | false => .unknownContext)
+          cases known i <;> rfl
+      | none =>
+        cases cn with
+        | none => rfl
+        | some w => rfl
+
+/-! ### What is impossible: `Runtime.addBinding` parameters -/
+
+/-- Both context parameters are refused. -/
+theorem add_exclusive_refused (known : Nat → Bool) (i w : Nat) :
+    addDecision known ⟨true, some i, some w⟩ = .exclusive := rfl
+
+/-- An unknown context id is refused, never widened to every context. -/
+theorem add_unknown_context_refused (known : Nat → Bool) (i : Nat) (h : known i = false) :
+    addDecision known ⟨true, some i, none⟩ = .unknownContext := by
+  show (match known i with
+    | true => AddOutcome.accept (.context i)
+    | false => .unknownContext) = _
+  rw [h]
+
+/-- A mistyped or missing parameter is refused. -/
+theorem add_malformed_refused (known : Nat → Bool) (ci cn : Option Nat) :
+    addDecision known ⟨false, ci, cn⟩ = .malformed := rfl
+
+/-- With no context parameter the binding is accepted for every context; the name is never
+    judged (`addDecision` does not see it), the empty name included. -/
+theorem add_unscoped_accepted (known : Nat → Bool) :
+    addDecision known ⟨true, none, none⟩ = .accept .all := rfl
+
+/-- A context name is accepted as given; it reaches the main world exactly when it is the
+    main world's name `""`. -/
+theorem add_named_main_iff (known : Nat → Bool) (w mainId : Nat) :
+    addDecision known ⟨true, none, some w⟩ = .accept (.named w) ∧
+      (visible (.named w) (mainCtx mainId) = true ↔ w = 0) :=
+  ⟨rfl, fun h => of_decide_eq_true h, fun h => decide_eq_true h⟩
+
+/-- A context-scoped binding reaches the main world exactly when it names the main context. -/
+theorem add_context_main_iff (i mainId : Nat) :
+    visible (.context i) (mainCtx mainId) = true ↔ i = mainId :=
+  ⟨fun h => of_decide_eq_true h, fun h => decide_eq_true h⟩
+
+/-! ### What is impossible: calls -/
+
+theorem cdpRoute_ne_notBinding (argc : Nat) (firstStr subscribed : Bool) :
+    cdpRoute argc firstStr subscribed ≠ .notBinding := by
+  unfold cdpRoute
+  cases decide (argc = 1) && firstStr with
+  | true =>
+    cases subscribed with
+    | true => exact fun h => Route.noConfusion h
+    | false => exact fun h => Route.noConfusion h
+  | false => exact fun h => Route.noConfusion h
+
+theorem wireRoute_ne_notBinding (carrierSlot : Slot) (carrierSubscribed : Bool) :
+    wireRoute carrierSlot carrierSubscribed ≠ .notBinding := by
+  unfold wireRoute
+  cases carrierSlot with
+  | none => exact fun h => Route.noConfusion h
+  | exposed => exact fun h => Route.noConfusion h
+  | cdp =>
+    cases carrierSubscribed with
+    | true => exact fun h => Route.noConfusion h
+    | false => exact fun h => Route.noConfusion h
+
+/-- `typeof n` and a call to `n` agree: a call reaches a binding route exactly when `n` is
+    function-typed. -/
+theorem route_notBinding_iff (carrier : Nat) (p : Page) (n argc : Nat) (firstStr : Bool) :
+    route carrier p n argc firstStr = .notBinding ↔ isFunction p n = false := by
+  show routeOf (p.slot n) argc firstStr (p.sub n) (p.slot carrier) (p.sub carrier) =
+      .notBinding ↔
+    (match p.slot n with
+      | .none => false
+      | .cdp => true
+      | .exposed => true) = false
+  cases p.slot n with
+  | none => exact ⟨fun _ => rfl, fun _ => rfl⟩
+  | cdp =>
+    exact ⟨fun h => absurd h (cdpRoute_ne_notBinding _ _ _), fun h => Bool.noConfusion h⟩
+  | exposed =>
+    exact ⟨fun h => absurd h (wireRoute_ne_notBinding _ _), fun h => Bool.noConfusion h⟩
+
+theorem eventOf_direct {n s m : Nat} :
+    ∀ {r : Route}, eventOf n s r = some (.direct m) → r = .emit ∧ m = n
+  | .notBinding, h => by cases h
+  | .emit, h => by cases h; exact ⟨rfl, rfl⟩
+  | .silent, h => by cases h
+  | .invalidArgs, h => by cases h
+  | .wire, h => by cases h
+  | .wireSilent, h => by cases h
+  | .noCarrier, h => by cases h
+
+theorem eventOf_wire {n s m t : Nat} :
+    ∀ {r : Route}, eventOf n s r = some (.wire m t) → r = .wire ∧ m = n ∧ t = s
+  | .notBinding, h => by cases h
+  | .emit, h => by cases h
+  | .silent, h => by cases h
+  | .invalidArgs, h => by cases h
+  | .wire, h => by cases h; exact ⟨rfl, rfl, rfl⟩
+  | .wireSilent, h => by cases h
+  | .noCarrier, h => by cases h
+
+theorem cdpRoute_emit {argc : Nat} {firstStr subscribed : Bool}
+    (h : cdpRoute argc firstStr subscribed = .emit) :
+    argc = 1 ∧ firstStr = true ∧ subscribed = true := by
+  unfold cdpRoute at h
+  cases ha : decide (argc = 1) with
+  | false =>
+    rw [ha] at h
+    cases h
+  | true =>
+    rw [ha] at h
+    cases firstStr with
+    | false => cases h
+    | true =>
+      cases subscribed with
+      | false => cases h
+      | true => exact ⟨of_decide_eq_true ha, rfl, rfl⟩
+
+theorem cdpRoute_ne_wire (argc : Nat) (firstStr subscribed : Bool) :
+    cdpRoute argc firstStr subscribed ≠ .wire := by
+  unfold cdpRoute
+  cases decide (argc = 1) && firstStr with
+  | true =>
+    cases subscribed with
+    | true => exact fun h => Route.noConfusion h
+    | false => exact fun h => Route.noConfusion h
+  | false => exact fun h => Route.noConfusion h
+
+theorem wireRoute_wire {carrierSlot : Slot} {carrierSubscribed : Bool}
+    (h : wireRoute carrierSlot carrierSubscribed = .wire) :
+    carrierSlot = .cdp ∧ carrierSubscribed = true := by
+  cases carrierSlot with
+  | none => cases h
+  | exposed => cases h
+  | cdp =>
+    cases carrierSubscribed with
+    | false => cases h
+    | true => exact ⟨rfl, rfl⟩
+
+theorem wireRoute_ne_emit (carrierSlot : Slot) (carrierSubscribed : Bool) :
+    wireRoute carrierSlot carrierSubscribed ≠ .emit := by
+  unfold wireRoute
+  cases carrierSlot with
+  | none => exact fun h => Route.noConfusion h
+  | exposed => exact fun h => Route.noConfusion h
+  | cdp =>
+    cases carrierSubscribed with
+    | true => exact fun h => Route.noConfusion h
+    | false => exact fun h => Route.noConfusion h
+
+/-- A call notifies on its own name only from a subscribed V8 binding function called with
+    exactly one string. -/
+theorem route_emit (carrier : Nat) (p : Page) (n argc : Nat) (firstStr : Bool)
+    (h : route carrier p n argc firstStr = .emit) :
+    p.slot n = .cdp ∧ p.sub n = true ∧ argc = 1 ∧ firstStr = true := by
+  change routeOf (p.slot n) argc firstStr (p.sub n) (p.slot carrier) (p.sub carrier) = .emit
+    at h
+  revert h
+  cases p.slot n with
+  | none => exact fun h => Route.noConfusion h
+  | exposed => exact fun h => absurd h (wireRoute_ne_emit _ _)
+  | cdp =>
+    intro h
+    have hc := cdpRoute_emit h
+    exact ⟨rfl, hc.2.2, hc.1, hc.2.1⟩
+
+/-- A call notifies on the carrier only from a controller function while the carrier is a
+    subscribed V8 binding function. -/
+theorem route_wire (carrier : Nat) (p : Page) (n argc : Nat) (firstStr : Bool)
+    (h : route carrier p n argc firstStr = .wire) :
+    p.slot n = .exposed ∧ p.slot carrier = .cdp ∧ p.sub carrier = true := by
+  change routeOf (p.slot n) argc firstStr (p.sub n) (p.slot carrier) (p.sub carrier) = .wire
+    at h
+  revert h
+  cases p.slot n with
+  | none => exact fun h => Route.noConfusion h
+  | cdp => exact fun h => absurd h (cdpRoute_ne_wire _ _ _)
+  | exposed =>
+    intro h
+    have hc := wireRoute_wire h
+    exact ⟨rfl, hc.1, hc.2⟩
+
+/-- A direct notification is for the called name, a V8 binding function the client is
+    subscribed to, called with exactly one string. -/
+theorem direct_event_requires (carrier : Nat) (p : Page) (n argc m : Nat) (firstStr : Bool)
+    (h : emitted carrier p n argc firstStr = some (.direct m)) :
+    m = n ∧ p.slot n = .cdp ∧ p.sub n = true ∧ argc = 1 ∧ firstStr = true :=
+  have he := eventOf_direct h
+  ⟨he.2, route_emit carrier p n argc firstStr he.1⟩
+
+/-- A V8 binding function called with anything but exactly one string throws, and nothing
+    is notified. -/
+theorem cdp_bad_args_throw (carrier : Nat) (p : Page) (n argc : Nat) (firstStr : Bool)
+    (hs : p.slot n = .cdp) (hbad : ¬ (argc = 1 ∧ firstStr = true)) :
+    route carrier p n argc firstStr = .invalidArgs := by
+  show routeOf (p.slot n) argc firstStr (p.sub n) (p.slot carrier) (p.sub carrier) = _
+  rw [hs]
+  show cdpRoute argc firstStr (p.sub n) = _
+  unfold cdpRoute
+  cases ha : decide (argc = 1) with
+  | false => rfl
+  | true =>
+    cases hf : firstStr with
+    | false => rfl
+    | true => exact absurd ⟨of_decide_eq_true ha, hf⟩ hbad
+
+/-- A call that throws notifies nothing. -/
+theorem throws_no_event (carrier : Nat) (p : Page) (n argc : Nat) (firstStr : Bool)
+    (h : (route carrier p n argc firstStr).throws = true) :
+    emitted carrier p n argc firstStr = none := by
+  unfold emitted
+  revert h
+  cases route carrier p n argc firstStr with
+  | notBinding => exact fun _ => rfl
+  | emit => exact fun h => Bool.noConfusion h
+  | silent => exact fun _ => rfl
+  | invalidArgs => exact fun _ => rfl
+  | wire => exact fun h => Bool.noConfusion h
+  | wireSilent => exact fun _ => rfl
+  | noCarrier => exact fun _ => rfl
+
+/-- An exposed call notifies only through a subscribed carrier function, and its message
+    names the called function and its own `seq`. -/
+theorem wire_event_requires (carrier : Nat) (p : Page) (n argc m s : Nat) (firstStr : Bool)
+    (h : emitted carrier p n argc firstStr = some (.wire m s)) :
+    m = n ∧ s = p.seq n + 1 ∧ p.slot n = .exposed ∧ p.slot carrier = .cdp ∧
+      p.sub carrier = true :=
+  have he := eventOf_wire h
+  have hr := route_wire carrier p n argc firstStr he.1
+  ⟨he.2.1, he.2.2, hr.1, hr.2.1, hr.2.2⟩
+
+/-- An exposed call with no carrier function throws. -/
+theorem wire_without_carrier_throws (carrier : Nat) (p : Page) (n argc : Nat)
+    (firstStr : Bool) (hs : p.slot n = .exposed) (hc : p.slot carrier = .none) :
+    route carrier p n argc firstStr = .noCarrier := by
+  show routeOf (p.slot n) argc firstStr (p.sub n) (p.slot carrier) (p.sub carrier) = _
+  rw [hs, hc]
+  rfl
+
+/-! ### What is impossible: adding and removing -/
+
+/-- A record that reaches the main world, for a name the main context does not have active,
+    installs a V8 function there, subscribed. -/
+theorem addBinding_installs (mainId : Nat) (other : Bool) (p : Page) (n : Nat) (s : Scope)
+    (hv : visible s (mainCtx mainId) = true) (hm : p.inMain n = false) :
+    (addBinding mainId other p n s).slot n = .cdp ∧
+      (addBinding mainId other p n s).sub n = true := by
+  constructor
+  · show (match visible s (mainCtx mainId), p.inMain n with
+      | true, false => upd p.slot n .cdp
+      | true, true => p.slot
+      | false, _ => p.slot) n = .cdp
+    rw [hv, hm]
+    exact upd_same _ _ _
+  · show upd p.sub n (p.sub n || visible s (mainCtx mainId) || other) n = true
+    rw [upd_same, hv, Bool.or_true]
+    cases other <;> rfl
+
+/-- V8 installs nothing in a context that already has the name active: the main world's
+    global is left as it is. -/
+theorem addBinding_no_reinstall (mainId : Nat) (other : Bool) (p : Page) (n : Nat) (s : Scope)
+    (hm : p.inMain n = true) : (addBinding mainId other p n s).slot = p.slot := by
+  show (match visible s (mainCtx mainId), p.inMain n with
+    | true, false => upd p.slot n .cdp
+    | true, true => p.slot
+    | false, _ => p.slot) = p.slot
+  rw [hm]
+  cases visible s (mainCtx mainId) <;> rfl
+
+/-- A record that does not reach the main world (another world's name, another context's id)
+    never changes the main world. -/
+theorem addBinding_hidden (mainId : Nat) (other : Bool) (p : Page) (n : Nat) (s : Scope)
+    (hv : visible s (mainCtx mainId) = false) :
+    (addBinding mainId other p n s).slot = p.slot := by
+  show (match visible s (mainCtx mainId), p.inMain n with
+    | true, false => upd p.slot n .cdp
+    | true, true => p.slot
+    | false, _ => p.slot) = p.slot
+  rw [hv]
+
+/-- `Runtime.removeBinding` never changes what is function-typed. -/
+theorem removeBinding_keeps_function (p : Page) (m n : Nat) :
+    isFunction (removeBinding p m) n = isFunction p n := rfl
+
+/-- `Runtime.removeBinding` never touches a page function, a controller function included. -/
+theorem removeBinding_keeps_slots (p : Page) (m : Nat) : (removeBinding p m).slot = p.slot :=
+  rfl
+
+/-- After `Runtime.removeBinding n`, a well-formed call to the V8 function `n` returns
+    silently: it neither throws nor notifies. -/
+theorem removeBinding_silences (carrier : Nat) (p : Page) (n : Nat) (hs : p.slot n = .cdp) :
+    route carrier (removeBinding p n) n 1 true = .silent := by
+  show routeOf (p.slot n) 1 true (upd p.sub n false n) (p.slot carrier)
+    (upd p.sub n false carrier) = _
+  rw [hs, upd_same]
+  rfl
+
+/-- After `Runtime.removeBinding` of the carrier, no exposed call notifies. -/
+theorem removeBinding_carrier_silences (carrier : Nat) (p : Page) (n argc s : Nat)
+    (firstStr : Bool) :
+    emitted carrier (removeBinding p carrier) n argc firstStr ≠ some (.wire n s) := by
+  intro h
+  have h2 : upd p.sub carrier false carrier = true :=
+    (wire_event_requires carrier (removeBinding p carrier) n argc n s firstStr h).2.2.2.2
+  rw [upd_same] at h2
+  exact Bool.noConfusion h2
+
+/-- Adding a removed binding again installs a new function in the main world. -/
+theorem readd_installs (mainId : Nat) (other : Bool) (p : Page) (n : Nat) :
+    (addBinding mainId other (removeBinding p n) n .all).slot n = .cdp :=
+  (addBinding_installs mainId other (removeBinding p n) n .all rfl (upd_same _ _ _)).1
+
+/-- The controller's `removeBinding(n)` deletes the page function: `n` is no longer
+    function-typed and a call to it is no binding call. -/
+theorem unexpose_removes_function (carrier : Nat) (p : Page) (n argc : Nat) (firstStr : Bool) :
+    isFunction (unexpose p n) n = false ∧
+      route carrier (unexpose p n) n argc firstStr = .notBinding := by
+  have hs : (unexpose p n).slot n = .none := upd_same p.slot n .none
+  have hf : isFunction (unexpose p n) n = false := by
+    show (match (unexpose p n).slot n with
+      | .none => false
+      | .cdp => true
+      | .exposed => true) = false
+    rw [hs]
+  exact ⟨hf, (route_notBinding_iff carrier (unexpose p n) n argc firstStr).mpr hf⟩
+
+/-- The controller never touches the agent's subscriptions or records. -/
+theorem unexpose_keeps_agent (p : Page) (n : Nat) :
+    (unexpose p n).sub = p.sub ∧ (unexpose p n).inMain = p.inMain ∧
+      (unexpose p n).keep = p.keep :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- After the controller's `removeBinding(n)`, no result of `n` can be delivered. -/
+theorem unexpose_no_delivery (p : Page) (n s : Nat) : deliver (unexpose p n) n s = none := by
+  show (match upd p.pending n (fun _ => false) n s with
+    | true => _
+    | false => none) = none
+  rw [upd_same]
+
+/-! ### What is impossible: exposing and numbering -/
+
+/-- The carrier is never exposed. -/
+theorem expose_carrier_refused (carrier : Nat) (p : Page) : expose carrier p carrier = none := by
+  show (match decide (carrier = carrier) with
+    | true => none
+    | false => _) = none
+  rw [decide_eq_true rfl]
+
+/-- Exposing any other name is accepted, whether or not the carrier exists yet: a missing
+    carrier is a `TypeError` of the call (`wire_without_carrier_throws`), not of the expose. -/
+theorem expose_accepts (carrier : Nat) (p : Page) (n : Nat) (h : n ≠ carrier) :
+    (expose carrier p n).isSome = true := by
+  unfold expose
+  rw [decide_eq_false h]
+  rfl
+
+/-- An exposed name is function-typed and its numbering starts again. -/
+theorem expose_fresh (carrier : Nat) (p q : Page) (n : Nat) (h : expose carrier p n = some q) :
+    q.slot n = .exposed ∧ q.seq n = 0 ∧ (∀ s, q.pending n s = false) := by
+  unfold expose at h
+  cases hd : decide (n = carrier) with
+  | true =>
+    rw [hd] at h
+    cases h
+  | false =>
+    rw [hd] at h
+    cases h
+    exact ⟨upd_same _ _ _, upd_same _ _ _, fun s => by
+      show upd p.pending n (fun _ => false) n s = false
+      rw [upd_same]⟩
+
+/-- Exposing a name leaves the carrier function and the agent's state as they were. -/
+theorem expose_keeps_carrier (carrier : Nat) (p q : Page) (n : Nat)
+    (h : expose carrier p n = some q) : q.slot carrier = p.slot carrier ∧ q.sub = p.sub := by
+  unfold expose at h
+  cases hd : decide (n = carrier) with
+  | true =>
+    rw [hd] at h
+    cases h
+  | false =>
+    rw [hd] at h
+    cases h
+    have hne : carrier ≠ n := fun e => Bool.noConfusion ((decide_eq_true e.symm).symm.trans hd)
+    exact ⟨upd_other _ _ hne, rfl⟩
+
+theorem afterCall_exposed (p : Page) (n : Nat) (h : p.slot n = .exposed) :
+    afterCall p n = callStep p n := by
+  unfold afterCall
+  rw [h]
+
+theorem afterCall_other (p : Page) (n : Nat) (h : p.slot n ≠ .exposed) : afterCall p n = p := by
+  unfold afterCall
+  cases hs : p.slot n with
+  | none => rfl
+  | cdp => rfl
+  | exposed => exact absurd hs h
+
+theorem afterCall_slot (p : Page) (n : Nat) : (afterCall p n).slot = p.slot := by
+  cases hs : p.slot n with
+  | exposed => rw [afterCall_exposed p n hs]; rfl
+  | none => rw [afterCall_other p n (fun e => Slot.noConfusion (hs.symm.trans e))]
+  | cdp => rw [afterCall_other p n (fun e => Slot.noConfusion (hs.symm.trans e))]
+
+/-- The `k`-th call to an exposed function since it was exposed is numbered `k`. -/
+theorem seq_counts (carrier : Nat) (p q : Page) (n : Nat) (h : expose carrier p n = some q) :
+    ∀ k, (callTimes q n k).seq n = k ∧ (callTimes q n k).slot n = .exposed
+  | 0 => ⟨(expose_fresh carrier p q n h).2.1, (expose_fresh carrier p q n h).1⟩
+  | k + 1 => by
+    have ih := seq_counts carrier p q n h k
+    show (afterCall (callTimes q n k) n).seq n = k + 1 ∧
+      (afterCall (callTimes q n k) n).slot n = .exposed
+    rw [afterCall_exposed _ n ih.2]
+    refine ⟨?_, ih.2⟩
+    show upd (callTimes q n k).seq n ((callTimes q n k).seq n + 1) n = k + 1
+    rw [upd_same, ih.1]
+
+/-- The wire message of the `(k+1)`-th call since the expose carries `seq = k + 1`. -/
+theorem wire_event_numbered (carrier : Nat) (p q : Page) (n k argc : Nat) (firstStr : Bool)
+    (h : expose carrier p n = some q) (m s : Nat)
+    (he : emitted carrier (callTimes q n k) n argc firstStr = some (.wire m s)) :
+    m = n ∧ s = k + 1 := by
+  have hw := wire_event_requires carrier _ n argc m s firstStr he
+  rw [(seq_counts carrier p q n h k).1] at hw
+  exact ⟨hw.1, hw.2.1⟩
+
+/-! ### What is impossible: outstanding calls -/
+
+theorem fresh_afterCall (p : Page) (n : Nat) (hp : Fresh p) : Fresh (afterCall p n) := by
+  cases hs : p.slot n with
+  | none => rw [afterCall_other p n (fun e => Slot.noConfusion (hs.symm.trans e))]; exact hp
+  | cdp => rw [afterCall_other p n (fun e => Slot.noConfusion (hs.symm.trans e))]; exact hp
+  | exposed =>
+    rw [afterCall_exposed p n hs]
+    intro m s hm
+    show s ≤ upd p.seq n (p.seq n + 1) m
+    change upd p.pending n (upd (p.pending n) (p.seq n + 1) true) m s = true at hm
+    by_cases hmn : m = n
+    · rw [hmn, upd_same] at hm
+      rw [hmn, upd_same]
+      by_cases hsn : s = p.seq n + 1
+      · rw [hsn]
+        exact Nat.le_refl _
+      · rw [upd_other _ _ hsn] at hm
+        exact Nat.le_succ_of_le (hp n s hm)
+    · rw [upd_other _ _ hmn] at hm
+      rw [upd_other _ _ hmn]
+      exact hp m s hm
+
+theorem fresh_deliver (p q : Page) (n s : Nat) (hp : Fresh p) (h : deliver p n s = some q) :
+    Fresh q := by
+  unfold deliver at h
+  cases hd : p.pending n s with
+  | false =>
+    rw [hd] at h
+    cases h
+  | true =>
+    rw [hd] at h
+    cases h
+    intro m t hm
+    change upd p.pending n (upd (p.pending n) s false) m t = true at hm
+    show t ≤ p.seq m
+    by_cases hmn : m = n
+    · rw [hmn, upd_same] at hm
+      rw [hmn]
+      by_cases hts : t = s
+      · rw [hts, upd_same] at hm
+        exact Bool.noConfusion hm
+      · rw [upd_other _ _ hts] at hm
+        exact hp n t hm
+    · rw [upd_other _ _ hmn] at hm
+      exact hp m t hm
+
+theorem fresh_expose (carrier : Nat) (p q : Page) (n : Nat) (hp : Fresh p)
+    (h : expose carrier p n = some q) : Fresh q := by
+  unfold expose at h
+  cases hd : decide (n = carrier) with
+  | true =>
+    rw [hd] at h
+    cases h
+  | false =>
+    rw [hd] at h
+    cases h
+    intro m t hm
+    change upd p.pending n (fun _ => false) m t = true at hm
+    show t ≤ upd p.seq n 0 m
+    by_cases hmn : m = n
+    · rw [hmn, upd_same] at hm
+      exact Bool.noConfusion hm
+    · rw [upd_other _ _ hmn] at hm
+      rw [upd_other _ _ hmn]
+      exact hp m t hm
+
+theorem fresh_unexpose (p : Page) (n : Nat) (hp : Fresh p) : Fresh (unexpose p n) := by
+  intro m t hm
+  change upd p.pending n (fun _ => false) m t = true at hm
+  show t ≤ p.seq m
+  by_cases hmn : m = n
+  · rw [hmn, upd_same] at hm
+    exact Bool.noConfusion hm
+  · rw [upd_other _ _ hmn] at hm
+    exact hp m t hm
+
+theorem fresh_addBinding (mainId : Nat) (other : Bool) (p : Page) (n : Nat) (s : Scope)
+    (hp : Fresh p) : Fresh (addBinding mainId other p n s) := hp
+
+theorem fresh_removeBinding (p : Page) (n : Nat) (hp : Fresh p) : Fresh (removeBinding p n) :=
+  hp
+
+theorem fresh_newDocument (p : Page) : Fresh (newDocument p) :=
+  fun _ _ h => Bool.noConfusion h
+
+/-- An exposed call never takes a `seq` that is still outstanding. -/
+theorem call_seq_not_outstanding (p : Page) (n : Nat) (hp : Fresh p) :
+    p.pending n (p.seq n + 1) = false := by
+  cases h : p.pending n (p.seq n + 1) with
+  | false => rfl
+  | true => exact absurd (hp n _ h) (Nat.not_succ_le_self _)
+
+/-- A result is delivered exactly for an outstanding call. -/
+theorem deliver_some_iff (p : Page) (n s : Nat) :
+    (deliver p n s).isSome = p.pending n s := by
+  unfold deliver
+  cases p.pending n s <;> rfl
+
+/-- A result is never delivered twice. -/
+theorem deliver_once (p q : Page) (n s : Nat) (h : deliver p n s = some q) :
+    deliver q n s = none := by
+  unfold deliver at h
+  cases hd : p.pending n s with
+  | false =>
+    rw [hd] at h
+    cases h
+  | true =>
+    rw [hd] at h
+    cases h
+    show (match upd p.pending n (upd (p.pending n) s false) n s with
+      | true => _
+      | false => none) = none
+    rw [upd_same, upd_same]
+
+/-! ### What is impossible: documents -/
+
+/-- A new document has no controller function until the controller exposes it again. -/
+theorem newDocument_no_exposed (p : Page) (n : Nat) : (newDocument p).slot n ≠ .exposed := by
+  show reinstall (p.keep n) ≠ .exposed
+  cases p.keep n with
+  | true => exact fun h => Slot.noConfusion h
+  | false => exact fun h => Slot.noConfusion h
+
+/-- A persisted binding is a subscribed V8 function in the new document's main world. -/
+theorem newDocument_keeps (p : Page) (n : Nat) (h : p.keep n = true) :
+    (newDocument p).slot n = .cdp ∧ (newDocument p).sub n = true := by
+  constructor
+  · show reinstall (p.keep n) = _
+    rw [h]
+    rfl
+  · show (p.sub n || p.keep n) = true
+    rw [h, Bool.or_true]
+
+/-- Anything not persisted is gone from the new document's main world. -/
+theorem newDocument_drops (p : Page) (n : Nat) (h : p.keep n = false) :
+    (newDocument p).slot n = .none := by
+  show reinstall (p.keep n) = _
+  rw [h]
+  rfl
+
+/-- A removed binding does not come back with a new document. -/
+theorem newDocument_drops_removed (p : Page) (n : Nat) :
+    (newDocument (removeBinding p n)).slot n = .none :=
+  newDocument_drops (removeBinding p n) n (upd_same _ _ _)
+
+/-- A record by context id never reaches a later document. -/
+theorem newDocument_drops_context (mainId : Nat) (other : Bool) (p : Page) (n i : Nat) :
+    (newDocument (addBinding mainId other p n (.context i))).slot n =
+      (newDocument p).slot n := by
+  show reinstall (upd p.keep n (p.keep n || false) n) = reinstall (p.keep n)
+  rw [upd_same, Bool.or_false]
+
+/-- An unscoped binding survives every later document. -/
+theorem newDocument_keeps_unscoped (mainId : Nat) (other : Bool) (p : Page) (n : Nat) :
+    (newDocument (addBinding mainId other p n .all)).slot n = .cdp := by
+  refine (newDocument_keeps _ n ?_).1
+  show upd p.keep n (p.keep n || true) n = true
+  rw [upd_same, Bool.or_true]
+
+/-- A new document numbers exposed calls from the start and has no outstanding call. -/
+theorem newDocument_resets (p : Page) (n s : Nat) :
+    (newDocument p).seq n = 0 ∧ (newDocument p).pending n s = false :=
+  ⟨rfl, rfl⟩
+
+/-! ### What is impossible: arguments -/
+
+/-- Only a string is sent as a JSON string, so the client reads back the same string. -/
+theorem argForm_string_iff (k : JsKind) : argForm k = .rawString ↔ k = .str := by
+  cases k <;> first
+    | exact ⟨fun _ => rfl, fun _ => rfl⟩
+    | exact ⟨fun h => Form.noConfusion h, fun h => JsKind.noConfusion h⟩
+
+/-- Only a finite number other than `-0` is sent as a JSON number. -/
+theorem argForm_number_iff (k : JsKind) : argForm k = .rawNumber ↔ k = .num := by
+  cases k <;> first
+    | exact ⟨fun _ => rfl, fun _ => rfl⟩
+    | exact ⟨fun h => Form.noConfusion h, fun h => JsKind.noConfusion h⟩
+
+/-- Only a boolean is sent as a JSON boolean. -/
+theorem argForm_bool_iff (k : JsKind) : argForm k = .rawBool ↔ k = .bool := by
+  cases k <;> first
+    | exact ⟨fun _ => rfl, fun _ => rfl⟩
+    | exact ⟨fun h => Form.noConfusion h, fun h => JsKind.noConfusion h⟩
+
+/-- The kinds JSON has no value for are tagged, never sent as a string, number or boolean. -/
+theorem argForm_special_tagged :
+    argForm .undef = .vUndefined ∧ argForm .null = .vNull ∧ argForm .nan = .vNaN ∧
+      argForm .posInf = .vInfinity ∧ argForm .negInf = .vNegInfinity ∧
+      argForm .negZero = .vNegZero ∧ argForm .symbol = .vUndefined :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-! ### The Playwright battery, step by step -/
+
+/-- `page.exposeFunction('wfAdd', ...)` then `window.wfAdd("x", "y")`: the carrier is an
+    unscoped binding, `wfAdd` is function-typed, and the first call notifies on the carrier
+    with `seq` 1. -/
+theorem binding_examples (mainId carrier wfAdd : Nat) (other : Bool) (p q : Page)
+    (hc0 : p.inMain carrier = false)
+    (hq : expose carrier (addBinding mainId other p carrier .all) wfAdd = some q) :
+    isFunction q wfAdd = true ∧ emitted carrier q wfAdd 2 true = some (.wire wfAdd 1) := by
+  have hf := expose_fresh carrier _ q wfAdd hq
+  have hk := expose_keeps_carrier carrier _ q wfAdd hq
+  have ha := addBinding_installs mainId other p carrier .all rfl hc0
+  have hc : q.slot carrier = .cdp := hk.1.trans ha.1
+  have hr : q.sub carrier = true := by
+    rw [hk.2]
+    exact ha.2
+  refine ⟨?_, ?_⟩
+  · show (match q.slot wfAdd with
+      | .none => false
+      | .cdp => true
+      | .exposed => true) = true
+    rw [hf.1]
+  · show eventOf wfAdd (q.seq wfAdd + 1) (routeOf (q.slot wfAdd) 2 true (q.sub wfAdd)
+      (q.slot carrier) (q.sub carrier)) = _
+    rw [hf.1, hf.2.1, hc, hr]
+    rfl
+
+end Binding
+
 end MoliSpec
