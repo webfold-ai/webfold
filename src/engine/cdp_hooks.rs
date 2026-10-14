@@ -23,6 +23,11 @@ pub(super) struct PageHooks {
     dialogs: Vec<DialogRequest>,
     bindings: Vec<String>,
     binding_calls: Vec<(String, String)>,
+    /// Functions exposed through Playwright's binding controller (`page.exposeFunction`). A call
+    /// to one is reported in Playwright's wire format on `__playwright__binding__`.
+    playwright_fns: Vec<String>,
+    /// Sequence number of the last Playwright-format binding call on this page.
+    binding_seq: u64,
     /// `window.<name> = value` / `globalThis.<name> = value` assignments.
     globals: std::collections::HashMap<String, Value>, // LOOP-EXEMPT: keyed lookup
     /// The element holding keyboard focus (`document.activeElement`), if any.
@@ -287,9 +292,84 @@ pub(super) fn record_dialog(page: &mut Page, kind: &str, args: &[&str]) -> Value
     }
 }
 
-/// A call to a binding registered with [`Engine::add_binding`]: record `(name, payload)`.
+/// The binding Playwright routes every exposed function through (`Runtime.addBinding`).
+const PLAYWRIGHT_BINDING: &str = "__playwright__binding__";
+
+/// `globalThis['__playwright__binding__controller__'].<method>("<name>")`, the call Playwright
+/// evaluates to expose (`addBinding`) or drop (`removeBinding`) a function. The lifted engine
+/// cannot run Playwright's controller bundle, so the call is read here instead.
+fn controller_call(js: &str) -> Option<(&str, String)> {
+    // Playwright sends the call as an IIFE (init scripts) or as a braced block (cleanup).
+    let s = js.trim().trim_end_matches(';').trim();
+    let s = if let Some(inner) = s.strip_prefix("(() => {") {
+        inner.strip_suffix("})()")?
+    } else if let Some(inner) = s.strip_prefix('{') {
+        inner.strip_suffix('}')?
+    } else {
+        s
+    };
+    let s = s.trim().trim_end_matches(';').trim();
+    let rest = s.strip_prefix("globalThis['__playwright__binding__controller__'].")?;
+    let (method, arg) = rest.split_once('(')?;
+    let name: String = serde_json::from_str(arg.strip_suffix(')')?).ok()?;
+    matches!(method, "addBinding" | "removeBinding").then_some((method, name))
+}
+
+/// Run a Playwright binding-controller call, if `js` is one. `addBinding` makes `<name>` a
+/// function-typed page global whose calls reach the client; `removeBinding` drops it.
+pub(super) fn playwright_controller_call(
+    page: &mut Page,
+    js: &str,
+) -> Option<Result<Value, String>> {
+    let (method, name) = controller_call(js)?;
+    if method == "removeBinding" {
+        page.hooks.playwright_fns.retain(|f| *f != name);
+        page.hooks.bindings.retain(|b| *b != name);
+        return Some(Ok(Value::Null));
+    }
+    if !page.hooks.bindings.iter().any(|b| b == PLAYWRIGHT_BINDING) {
+        return Some(Err(format!(
+            "{PLAYWRIGHT_BINDING} is not registered: Runtime.addBinding must run before exposing a function"
+        )));
+    }
+    if !page.hooks.playwright_fns.contains(&name) {
+        page.hooks.playwright_fns.push(name.clone());
+    }
+    if !page.hooks.bindings.contains(&name) {
+        page.hooks.bindings.push(name);
+    }
+    Some(Ok(Value::Null))
+}
+
+/// Whether `path` (optionally `window.`- or `globalThis.`-qualified) names a registered binding.
+pub(super) fn is_binding(page: &Page, path: &str) -> bool {
+    let name = path
+        .strip_prefix("window.")
+        .or_else(|| path.strip_prefix("globalThis."))
+        .unwrap_or(path);
+    page.hooks.bindings.iter().any(|b| b == name)
+}
+
+/// A call to a binding registered with [`Engine::add_binding`]: record `(name, payload)`. A
+/// Playwright-exposed function is recorded as Playwright's own wire message instead: the
+/// payload is `{name, seq, serializedArgs}` on `__playwright__binding__`, which is what the
+/// client's `PageBinding` dispatch parses. Arguments arrive as the page's strings.
 pub(super) fn record_binding_call(page: &mut Page, name: &str, args: &[&str]) -> Option<Value> {
     let bare = name.strip_prefix("window.").unwrap_or(name);
+    if page.hooks.playwright_fns.iter().any(|f| f == bare) {
+        page.hooks.binding_seq += 1;
+        let serialized: Vec<String> = args.iter().map(|a| resolve_str(page, a)).collect();
+        let payload = serde_json::json!({
+            "name": bare,
+            "seq": page.hooks.binding_seq,
+            "serializedArgs": serialized,
+        })
+        .to_string();
+        page.hooks
+            .binding_calls
+            .push((PLAYWRIGHT_BINDING.to_string(), payload));
+        return Some(Value::Null);
+    }
     if !page.hooks.bindings.iter().any(|b| b == bare) {
         return None;
     }
@@ -396,6 +476,7 @@ impl Engine {
     pub fn remove_binding(&mut self, page_id: u64, name: &str) {
         if let Some(page) = self.pages.get_mut(&page_id) {
             page.hooks.bindings.retain(|b| b != name);
+            page.hooks.playwright_fns.retain(|b| b != name);
         }
     }
 

@@ -38,8 +38,15 @@ if (page) {
     const v = await page.evaluate('window.__wf_init'); need(v === 'ran-first', 'got ' + v); return v;
   });
   await step('exposeFunction (Runtime.addBinding)', async () => {
-    await page.exposeFunction('wfAdd', (a, b) => a + b);
-    const r = await page.evaluate('typeof window.wfAdd'); need(r === 'function', 'typeof ' + r); return r;
+    // The exposed function must be function-typed in the page, and a call from the page must
+    // reach the client's callback (Runtime.bindingCalled -> PageBinding dispatch on the client).
+    const calls = [];
+    await page.exposeFunction('wfAdd', (...args) => { calls.push(args); return args.length; });
+    const r = await page.evaluate('typeof window.wfAdd'); need(r === 'function', 'typeof ' + r);
+    await page.evaluate('window.wfAdd("x", "y")');
+    for (let i = 0; i < 40 && calls.length === 0; i++) await new Promise((res) => setTimeout(res, 50));
+    need(calls.length === 1 && calls[0][0] === 'x' && calls[0][1] === 'y', 'client calls ' + JSON.stringify(calls));
+    return 'function; client got ' + JSON.stringify(calls[0]);
   });
   await step('page.on(console)', async () => {
     const seen = []; page.on('console', (m) => seen.push(m.text()));

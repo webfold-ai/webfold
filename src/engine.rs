@@ -16,7 +16,7 @@ use crate::acquisition::coordinator::{
 use crate::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
 use crate::headless::build_dom_tree;
-use crate::lift::{lift_expression, lift_statement, parse_js, JsExpr, JsStmt};
+use crate::lift::{lift_expression, lift_statement, parse_js, JsExpr, JsStmt, TYPEOF_DOM_PREFIX};
 use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
 use crate::syscall::{register_defaults, SyscallTable};
@@ -414,6 +414,9 @@ impl Engine {
 
     fn evaluate_once(&mut self, page_id: u64, js: &str) -> Result<Value, String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        if let Some(outcome) = cdp_hooks::playwright_controller_call(page, js) {
+            return outcome;
+        }
 
         let stmts = parse_js(js).map_err(|e| format!("parse error: {e}"))?;
         let mut scope = hashtrinity::Table::new();
@@ -892,6 +895,9 @@ fn split_path_property(path: &str) -> Option<(String, String)> {
 }
 
 fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
+    if let Some(target) = path.strip_prefix(TYPEOF_DOM_PREFIX) {
+        return Ok(Value::Str(dom_typeof(page, target)?.to_string()));
+    }
     if let Some(v) = location_dispatch(page, path, &[]) {
         return Ok(v);
     }
@@ -1028,6 +1034,23 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
     }
 
     Ok(Value::Null)
+}
+
+/// `typeof <path>` at run time. A binding registered with `Runtime.addBinding` (or exposed
+/// by Playwright) is a function; otherwise the type of what the path reads, where an unset
+/// path (`Null`) is `undefined`.
+fn dom_typeof(page: &mut Page, target: &str) -> Result<&'static str, String> {
+    if cdp_hooks::is_binding(page, target) {
+        return Ok("function");
+    }
+    Ok(match dom_get(page, target)? {
+        Value::Num(_) => "number",
+        Value::Bool(_) => "boolean",
+        Value::Str(_) => "string",
+        Value::Closure { .. } => "function",
+        Value::Null => "undefined",
+        Value::Record(_) | Value::List(_) | Value::Term(_) => "object",
+    })
 }
 
 fn resolve_dom_val(page: &mut Page, value: &str) -> String {
