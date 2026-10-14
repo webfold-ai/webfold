@@ -4,8 +4,9 @@
 //! `ETag` / `Last-Modified` revalidation, streaming on-disk entries with path
 //! safety, and size-quota eviction.
 //!
-//! Ported from moli's `moli-http-cache` crate. The module is standalone: nothing
-//! in webfold's fetch path calls it yet. The on-disk format follows moli's
+//! Ported from moli's `moli-http-cache` crate. [`CachingFetcher`] puts it on the fetch
+//! path: it wraps any `FetchBackend` (the `webfold index` commands take `--http-cache
+//! <dir>`). The on-disk format follows moli's
 //! version-4 layout (`<key>.entry/meta.json` plus `body.<unique>.bin`).
 //!
 //! Cache writes are best-effort and do not request filesystem durability.
@@ -16,6 +17,7 @@
 
 mod date;
 mod eviction;
+mod fetcher;
 mod fields;
 mod metadata;
 mod path_safety;
@@ -27,6 +29,7 @@ mod vary;
 mod writer;
 
 pub use self::{
+    fetcher::CachingFetcher,
     metadata::{HttpCacheEntryMetadata, HttpCacheVaryHeader},
     policy::{
         cache_expires_at_unix_ms, cacheable_response_parts_policy,

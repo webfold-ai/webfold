@@ -1577,10 +1577,18 @@ fn resolve_seed(seed: &str) -> Result<String, String> {
 }
 
 /// Picks the `FetchBackend` for a resolved seed: `NativeFetcher` for `http(s)://`, the offline
-/// `FileFetchBackend` for `file://` — see `resolve_seed`.
-fn index_backend(seed: &str) -> Arc<dyn webfold::fetch::FetchBackend> {
+/// `FileFetchBackend` for `file://` — see `resolve_seed`. `--http-cache <dir>` puts an
+/// on-disk HTTP cache (`http_cache::CachingFetcher`) in front of the network backend.
+fn index_backend(seed: &str, args: &[String]) -> Arc<dyn webfold::fetch::FetchBackend> {
     if seed.starts_with("http://") || seed.starts_with("https://") {
-        Arc::new(webfold::fetch::native::NativeFetcher::new())
+        let native = Arc::new(webfold::fetch::native::NativeFetcher::new());
+        match arg_val(args, "--http-cache") {
+            Some(dir) => Arc::new(webfold::http_cache::CachingFetcher::new(
+                native,
+                webfold::http_cache::HttpCacheStore::new(dir),
+            )),
+            None => native,
+        }
     } else {
         Arc::new(webfold::fetch::FileFetchBackend)
     }
@@ -1591,7 +1599,7 @@ fn index_cmd(args: &[String]) {
     match sub {
         "crawl" => {
             let Some(seed) = args.get(3) else {
-                eprintln!("webfold index crawl <seed-url> [--max n] [--depth n] [--out file]");
+                eprintln!("webfold index crawl <seed-url> [--max n] [--depth n] [--out file] [--http-cache dir]");
                 std::process::exit(2);
             };
             let seed = resolve_seed(seed).unwrap_or_else(|e| {
@@ -1603,7 +1611,7 @@ fn index_cmd(args: &[String]) {
             let out_path = arg_val(args, "--out");
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let result = rt.block_on(async {
-                let backend = index_backend(&seed);
+                let backend = index_backend(&seed, args);
                 let mut index = webfold::crawl_index::CrawlIndex::new(backend);
                 let fetched = index.crawl(&seed, max, depth).await?;
                 let mut lines = String::new();
@@ -1657,7 +1665,7 @@ fn index_cmd(args: &[String]) {
             let top = arg_usize(args, "--top").unwrap_or(10);
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let result = rt.block_on(async {
-                let backend = index_backend(&seed);
+                let backend = index_backend(&seed, args);
                 let mut index = webfold::crawl_index::CrawlIndex::new(backend);
                 let fetched = index.crawl(&seed, max, depth).await?;
                 let results = index.search(query, top);
@@ -1713,7 +1721,7 @@ fn index_cmd(args: &[String]) {
             };
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let entries = rt.block_on(async {
-                let backend = index_backend(&seed);
+                let backend = index_backend(&seed, args);
                 let mut index = webfold::crawl_index::CrawlIndex::new(backend);
                 index.map(&seed, &opts).await
             });
@@ -1767,7 +1775,7 @@ fn index_cmd(args: &[String]) {
             };
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let entries = rt.block_on(async {
-                let backend = index_backend(&seed);
+                let backend = index_backend(&seed, args);
                 let mut index = webfold::crawl_index::CrawlIndex::new(backend);
                 index.map(&seed, &opts).await
             });

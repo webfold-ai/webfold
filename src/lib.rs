@@ -53,12 +53,12 @@ pub mod dom;
 #[cfg(feature = "native")]
 pub mod engine;
 pub mod fetch;
-pub mod identity;
-pub mod webbotauth;
-// Standalone HTTP cache (ported from moli-http-cache). Not wired into the fetch path yet.
 pub mod fold;
 #[cfg(feature = "native")]
 pub mod headless;
+pub mod identity;
+pub mod webbotauth;
+// HTTP cache (ported from moli-http-cache); `http_cache::CachingFetcher` wraps a FetchBackend.
 #[cfg(feature = "native")]
 pub mod http_cache;
 pub mod layout;
