@@ -37,6 +37,7 @@ fn help_flag_lists_every_wired_subcommand_and_exits_0() {
             "convert",
             "chunk",
             "pdf",
+            "webmcp",
             "search",
             "serp",
             "index crawl",
@@ -267,6 +268,45 @@ fn scrape_file_json_is_single_line_on_stdout() {
     assert_eq!(lines.len(), 1);
     let v: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
     assert!(v["markdown"].as_str().unwrap().contains("Streaming Law"));
+}
+
+#[test]
+fn webmcp_lists_and_plans_declarative_form_tools() {
+    let fixture = "fixtures/cli-examples/webmcp.html";
+    let out = webfold().args(["webmcp", fixture]).output().unwrap();
+    assert!(out.status.success());
+    let listed: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(listed["tools"][0]["name"], "search_products");
+    assert_eq!(listed["tools"][0]["inputSchema"]["required"][0], "q");
+
+    let out = webfold()
+        .args([
+            "webmcp",
+            fixture,
+            "--tool",
+            "search_products",
+            "--input",
+            r#"{"q":"red kettle"}"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let plan: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(plan["submission_url"], "/search?q=red+kettle&sort=price");
+
+    let out = webfold()
+        .args([
+            "webmcp",
+            fixture,
+            "--tool",
+            "search_products",
+            "--input",
+            "{}",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("missing required"));
 }
 
 #[test]

@@ -264,6 +264,8 @@ Core extraction:
   convert <document-file>
   chunk  <html|md|txt|pdf|url> [--size n] [--jsonl]
   pdf    <file.pdf> [--chunk n]
+  webmcp <url|file> [--tool name --input json]
+         list declarative WebMCP form tools, or validate a call into a fill plan
 
 Search & indexing:
   search <query> [--count n] [--backend ddg|bing|ecosia|auto]
@@ -365,6 +367,37 @@ fn main() {
                 })
                 .collect();
             println!("{}", serde_json::json!({"version":1,"nodes":rows}));
+        }
+        "webmcp" => {
+            let source = args.get(2).unwrap_or_else(|| {
+                eprintln!("usage: webfold webmcp <html-file-or-url> [--tool name --input json]");
+                std::process::exit(2)
+            });
+            let (html, base) = read_source(source).unwrap_or_else(|e| {
+                eprintln!("webmcp read error: {e}");
+                std::process::exit(1)
+            });
+            let doc = webfold::headless::build_dom_tree(&html, &base);
+            let output = match arg_val(&args, "--tool") {
+                Some(tool) => {
+                    let input = arg_val(&args, "--input").unwrap_or_else(|| "{}".to_string());
+                    webfold::webmcp::plan_tool_call(&doc, &tool, &input).unwrap_or_else(|e| {
+                        eprintln!("webmcp: {e}");
+                        std::process::exit(1)
+                    })
+                }
+                None => {
+                    let tools: Vec<_> = webfold::webmcp::declarative_tools(&doc)
+                        .into_iter()
+                        .map(|tool| {
+                            serde_json::json!({"name": tool.name,
+                            "description": tool.description, "inputSchema": tool.input_schema})
+                        })
+                        .collect();
+                    serde_json::json!({ "tools": tools })
+                }
+            };
+            println!("{output}");
         }
         "convert" => {
             let source = args.get(2).unwrap_or_else(|| {
