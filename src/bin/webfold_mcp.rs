@@ -1249,7 +1249,8 @@ fn harness_fetch(args: &Value) -> Result<String, String> {
     let respect_robots = opt_bool(args, "respect_robots").unwrap_or(true);
     let rate_limit_ms = opt_u64(args, "rate_limit_ms").unwrap_or(250);
 
-    if respect_robots && !robots_allows(url)? {
+    let proxy = opt_str(args, "proxy").filter(|p| !p.is_empty());
+    if respect_robots && !robots_allows(url, proxy)? {
         return Ok(json!({
             "url": url,
             "policy": {
@@ -2434,7 +2435,10 @@ fn write_cache(url: &str, body: &str) {
     let _ = std::fs::write(cache_path(url), body);
 }
 
-fn robots_allows(url: &str) -> Result<bool, String> {
+/// Whether robots.txt allows `url` on the route the request will take: through `proxy`
+/// when one is given, otherwise direct. Robots.txt is read through the same route, so a
+/// proxied request is judged by the proxy's own view of the origin (RFC 9309 2.3.1.4).
+fn robots_allows(url: &str, proxy: Option<&str>) -> Result<bool, String> {
     let Some(origin) = origin(url) else {
         return Ok(true);
     };
@@ -2442,8 +2446,10 @@ fn robots_allows(url: &str) -> Result<bool, String> {
     let (policy, _) = rt.block_on(async {
         let fetcher = native_backend();
         shared_cache()
-            .policy_for(&origin, |robots_url| async move {
-                fetcher.fetch(&robots_url, &robots_fetch_options()).await
+            .policy_for(&origin, proxy, |robots_url| async move {
+                fetcher
+                    .fetch(&robots_url, &robots_fetch_options(proxy))
+                    .await
             })
             .await
     });
@@ -2473,10 +2479,7 @@ fn rate_limit(url: &str, ms: u64) {
 }
 
 fn origin(url: &str) -> Option<String> {
-    let scheme_end = url.find("://").map(|p| p + 3)?;
-    let rest = &url[scheme_end..];
-    let host_end = rest.find('/').unwrap_or(rest.len());
-    Some(format!("{}{}", &url[..scheme_end], &rest[..host_end]))
+    url.contains("://").then(|| webfold::fetch::origin_key(url))
 }
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {

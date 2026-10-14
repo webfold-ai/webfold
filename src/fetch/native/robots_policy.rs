@@ -1,15 +1,30 @@
 //! The robots.txt policy every consumer applies (RFC 9309).
 //!
-//! One place decides what a robots.txt outcome means and how long it is remembered:
+//! One place decides what a robots.txt outcome means, how long it is remembered, and which
+//! route it describes:
 //!
 //! - 2xx: the body is parsed and its rules apply (RFC 9309 section 2.3.1.1).
-//! - 4xx, including 401 and 403: no restriction (section 2.3.1.3).
+//! - 4xx, including 401 and 403: no restriction (section 2.3.1.3). A proxy's own `407` is
+//!   not the origin's answer, so it is no definitive answer at all.
 //! - 5xx, or no definitive answer (DNS, connect, TLS or timeout failure, a refused
-//!   destination, a redirect chain longer than five hops, a final 1xx or 3xx): every
-//!   URL on the host is disallowed (section 2.3.1.4).
+//!   destination, a redirect chain longer than five hops, a final 1xx or 3xx, a proxied
+//!   transfer that did not complete): every URL on the host is disallowed (section 2.3.1.4).
+//!   A redirect chain longer than five hops is treated as unreachable, which is the stricter
+//!   reading of section 2.3.1.2: that section lets a crawler treat it as unavailable instead,
+//!   which section 2.3.1.3 allows.
 //!
 //! Redirects are followed for at most [`ROBOTS_MAX_REDIRECTS`] hops (section 2.3.1.2).
-//! Every outcome is kept per origin for at most [`ROBOTS_TTL`] (section 2.4).
+//! Every outcome is kept per origin and route for at most [`ROBOTS_TTL`] (section 2.4).
+//!
+//! The route is the proxy a request is sent through, or direct. Unreachable is a property
+//! of the route the crawler used (section 2.3.1.4), so a request sent through a proxy is
+//! judged by robots.txt fetched through that same proxy, and an outcome observed on one
+//! route never judges a request on another. The cache key is the origin together with the
+//! route ([`RobotsCache::policy_for`]).
+//!
+//! The verdict and the gate are the extracted kernels `robots_verdict`, `robots_entry_reusable`
+//! and `robots_permits`, proved against `MoliSpec.robotsVerdict` and `MoliSpec.RobotsGate` in
+//! `proof/MoliProofs.lean`.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -18,7 +33,7 @@ use std::time::{Duration, Instant};
 
 use super::{parse_robots_txt, RobotsRules};
 use crate::fetch::{FetchOptions, FetchResponse};
-use crate::html_extract::algebra::{robots_entry_reusable, robots_verdict};
+use crate::html_extract::algebra::{robots_entry_reusable, robots_permits, robots_verdict};
 
 /// How long one robots.txt outcome is reused for an origin (RFC 9309 section 2.4).
 pub const ROBOTS_TTL: Duration = Duration::from_secs(24 * 60 * 60);
@@ -29,14 +44,17 @@ pub const ROBOTS_MAX_REDIRECTS: u32 = 5;
 /// The User-Agent webfold sends by default and matches robots groups against.
 pub const ROBOTS_USER_AGENT: &str = concat!("webfold/", env!("CARGO_PKG_VERSION"));
 
-/// The options of every robots.txt fetch: redirects followed, no politeness delay of
-/// its own, the default User-Agent.
-pub fn robots_fetch_options() -> FetchOptions {
+/// The options of a robots.txt fetch on `proxy` (`None` for a direct fetch): redirects
+/// followed, no politeness delay of its own, the default User-Agent. The fetch travels the
+/// same route as the request it judges, so a proxied request reads robots.txt through the
+/// same proxy.
+pub fn robots_fetch_options(proxy: Option<&str>) -> FetchOptions {
     FetchOptions {
         follow_redirects: true,
         max_redirects: ROBOTS_MAX_REDIRECTS,
         timeout_ms: 20_000,
         rate_limit_ms: 0,
+        proxy: proxy.map(str::to_string),
         ..Default::default()
     }
 }
@@ -73,13 +91,18 @@ impl RobotsPolicy {
 
     /// Whether `user_agent` may fetch `url` under this policy. A URL that does not
     /// parse has no robots path to check and is allowed under [`Self::Rules`].
+    /// The gate is [`robots_permits`], proved against `MoliSpec.RobotsGate.robotsPermits`.
     pub fn allows_url(&self, user_agent: &str, url: &str) -> bool {
-        match self {
-            Self::Rules(rules) => super::robots_request_target(url)
-                .is_none_or(|target| rules.allows(user_agent, &target)),
-            Self::AllowAll => true,
-            Self::DisallowAll => false,
-        }
+        let (verdict, rules_allow) = match self {
+            Self::Rules(rules) => (
+                0,
+                super::robots_request_target(url)
+                    .is_none_or(|target| rules.allows(user_agent, &target)),
+            ),
+            Self::AllowAll => (1, false),
+            Self::DisallowAll => (2, false),
+        };
+        robots_permits(verdict, rules_allow)
     }
 }
 
@@ -99,15 +122,19 @@ impl RobotsClock for SystemClock {
     }
 }
 
+/// The route an outcome was observed on: `None` for a direct fetch, or the proxy the fetch
+/// was sent through.
+type RouteKey = Option<String>;
+
 struct CachedPolicy {
     stored_at: Instant,
     policy: Arc<RobotsPolicy>,
 }
 
-/// Robots.txt outcomes per origin, each reused for at most [`ROBOTS_TTL`].
+/// Robots.txt outcomes per origin and route, each reused for at most [`ROBOTS_TTL`].
 pub struct RobotsCache<C: RobotsClock = SystemClock> {
     clock: C,
-    entries: Mutex<HashMap<String, CachedPolicy>>,
+    entries: Mutex<HashMap<(String, RouteKey), CachedPolicy>>,
 }
 
 impl RobotsCache<SystemClock> {
@@ -130,12 +157,12 @@ impl<C: RobotsClock> RobotsCache<C> {
         }
     }
 
-    /// The stored outcome for `origin`, if it was stored less than [`ROBOTS_TTL`] ago.
-    /// Complexity: O(1) expected time.
-    pub fn fresh(&self, origin: &str) -> Option<Arc<RobotsPolicy>> {
+    /// The stored outcome for `origin` on `route`, if it was stored less than [`ROBOTS_TTL`]
+    /// ago. Complexity: O(1) expected time.
+    pub fn fresh(&self, origin: &str, route: Option<&str>) -> Option<Arc<RobotsPolicy>> {
         let now = self.clock.now();
         let entries = self.entries.lock().unwrap();
-        let entry = entries.get(origin)?;
+        let entry = entries.get(&Self::key(origin, route))?;
         // Reuse is decided by `robots_entry_reusable`, proved against `MoliSpec.robotsReusable`.
         // `Instant` has no absolute value, so both instants are measured from `stored_at`.
         let elapsed_ms = u64::try_from(now.saturating_duration_since(entry.stored_at).as_millis())
@@ -146,28 +173,38 @@ impl<C: RobotsClock> RobotsCache<C> {
         reusable.then(|| entry.policy.clone())
     }
 
-    /// The policy for `origin`. A fresh stored outcome is returned without calling
-    /// `fetch`. Otherwise `fetch` receives `<origin>/robots.txt`, its result is mapped
-    /// by [`RobotsPolicy::from_fetch`] and stored. The flag is true when `fetch` ran.
-    /// The lock is never held across the await.
-    pub async fn policy_for<F, Fut>(&self, origin: &str, fetch: F) -> (Arc<RobotsPolicy>, bool)
+    /// The policy for `origin` on `route` (`None` for a direct request, or the proxy the
+    /// request travels through). A fresh stored outcome for that origin and route is returned
+    /// without calling `fetch`. Otherwise `fetch` receives `<origin>/robots.txt`, its result
+    /// is mapped by [`RobotsPolicy::from_fetch`] and stored under that origin and route. The
+    /// flag is true when `fetch` ran. The lock is never held across the await.
+    pub async fn policy_for<F, Fut>(
+        &self,
+        origin: &str,
+        route: Option<&str>,
+        fetch: F,
+    ) -> (Arc<RobotsPolicy>, bool)
     where
         F: FnOnce(String) -> Fut,
         Fut: Future<Output = Result<FetchResponse, String>> + Send,
     {
-        if let Some(policy) = self.fresh(origin) {
+        if let Some(policy) = self.fresh(origin, route) {
             return (policy, false);
         }
         let result = fetch(format!("{origin}/robots.txt")).await;
         let policy = Arc::new(RobotsPolicy::from_fetch(result));
         self.entries.lock().unwrap().insert(
-            origin.to_string(),
+            Self::key(origin, route),
             CachedPolicy {
                 stored_at: self.clock.now(),
                 policy: policy.clone(),
             },
         );
         (policy, true)
+    }
+
+    fn key(origin: &str, route: Option<&str>) -> (String, RouteKey) {
+        (origin.to_string(), route.map(str::to_string))
     }
 }
 

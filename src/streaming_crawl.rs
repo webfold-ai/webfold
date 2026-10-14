@@ -737,15 +737,16 @@ pub mod streaming {
                     // transport failures disallow the host.
                     #[cfg(feature = "native")]
                     let robots = {
-                        let (policy, fetched) =
-                            robots_for_task
-                                .policy_for(&host, |robots_url| {
-                                    let backend = backend_for_task.clone();
-                                    async move {
-                                        backend.fetch(&robots_url, &robots_fetch_options()).await
-                                    }
-                                })
-                                .await;
+                        let (policy, fetched) = robots_for_task
+                            .policy_for(&host, None, |robots_url| {
+                                let backend = backend_for_task.clone();
+                                async move {
+                                    backend
+                                        .fetch(&robots_url, &robots_fetch_options(None))
+                                        .await
+                                }
+                            })
+                            .await;
                         if fetched {
                             let mut hs = host_state_for_task.lock().unwrap();
                             hs.entry(host.clone()).or_default().last_fetch_at =
@@ -1049,16 +1050,11 @@ pub mod streaming {
     // Helpers
     // ─────────────────────────────────────────────────────────────────────
 
+    /// The origin of a URL: scheme and authority, with user information, query and
+    /// fragment removed (`crate::fetch::origin_key`). `https://h?x` and `https://h/?x`
+    /// share one origin, and so one per-host lock and one robots.txt outcome.
     fn origin_of(url: &str) -> String {
-        // `scheme_end` already points past "://", so the prefix is the whole
-        // origin up to the path: `scheme_end + host` is what is kept. Formatting
-        // a second "://" here produced keys like "http://://host:port".
-        let scheme_end = url.find("://").map(|i| i + 3).unwrap_or(0);
-        let rest = &url[scheme_end..];
-        // The authority ends at the first '/', '?' or '#', so `https://h?x` and
-        // `https://h/?x` share one origin (and one per-host lock).
-        let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-        format!("{}{}", &url[..scheme_end], &rest[..host_end])
+        crate::fetch::origin_key(url)
     }
 
     /// Decrements the in-flight count when a spawned crawl task ends, on every path.

@@ -472,6 +472,35 @@ pub fn robots_entry_reusable(stored_ms: u64, now_ms: u64, ttl_ms: u64) -> bool {
     }
 }
 
+/// Outcome of one proxied robots.txt transfer (`src/fetch.rs::proxy_fetch`). `complete` is
+/// whether curl exited 0; `http_code` is the parsed `%{http_code}`, or 0 when it is missing or
+/// does not parse. Returns 0 = a response with that status (RFC 9110 15: a three-digit code
+/// 100 to 599, from a complete transfer), 1 = no definitive answer. A `407` is the proxy's own
+/// (RFC 9110 15.5.8), so it is no answer from the origin.
+#[inline]
+pub fn proxy_transfer_outcome(complete: bool, http_code: u32) -> u8 {
+    if complete && http_code >= 100 && http_code <= 599 && http_code != 407 {
+        0
+    } else {
+        1
+    }
+}
+
+/// Whether a robots verdict lets a request through (`src/fetch/native/robots_policy.rs`).
+/// `verdict` uses the `robots_verdict` encoding: 0 = rules, 1 = allow all, 2 and above =
+/// disallow all. `rules_allow` is the parsed rules' answer for the target (true when the URL
+/// has no robots target), and is ignored unless the verdict is 0.
+#[inline]
+pub fn robots_permits(verdict: u8, rules_allow: bool) -> bool {
+    if verdict == 0 {
+        rules_allow
+    } else if verdict == 1 {
+        true
+    } else {
+        false
+    }
+}
+
 /// WebMCP control eligibility (`src/webmcp/schema.rs::parameter_controls`). `kind` is the
 /// `ControlKind` code: 0 to 7 are supported kinds, 8 and up are unsupported. `disabled` is
 /// HTML "actually disabled", including a disabled fieldset ancestor. `readonly` excludes a

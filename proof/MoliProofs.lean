@@ -2140,4 +2140,193 @@ theorem webmcp_choice_kernel_multi (o req : List WebMCP.Text) (vs : List WebMCP.
     exact congrArg ok ms.symm
 
 
+/-! ## Proxied transfers and the robots gate (`MoliSpec.RobotsGate`)
+
+`proxy_transfer_outcome` decides what one proxied robots.txt transfer denotes, and
+`robots_permits` decides whether a verdict lets a request through. Production
+(`src/fetch.rs::proxy_fetch`, `src/fetch/native/robots_policy.rs`) calls both. -/
+
+/-- The kernel's encoding of an outcome: 0 for a response, 1 for no definitive answer,
+    2 for the redirect limit. -/
+def outcomeCode : RobotsOutcome → Std.U8
+  | .response _ => 0#u8
+  | .unreachable => 1#u8
+  | .redirectLimit => 2#u8
+
+/-- The verdict a `robots_permits` encoding denotes: 0 rules, 1 allow all, otherwise
+    disallow all. -/
+def decodeVerdict (v : Std.U8) : RobotsVerdict :=
+  if v = 0#u8 then .rules else if v = 1#u8 then .allowAll else .disallowAll
+
+private theorem u8_one_ne_zero : ¬ (1#u8 = 0#u8) := by decide
+private theorem u8_two_ne_zero : ¬ (2#u8 = 0#u8) := by decide
+private theorem u8_two_ne_one : ¬ (2#u8 = 1#u8) := by decide
+
+private theorem decodeVerdict_of_zero {v : Std.U8} (h : v = 0#u8) :
+    decodeVerdict v = .rules := by
+  unfold decodeVerdict
+  exact if_pos h
+
+private theorem decodeVerdict_of_one {v : Std.U8} (h0 : ¬ v = 0#u8) (h : v = 1#u8) :
+    decodeVerdict v = .allowAll := by
+  unfold decodeVerdict
+  rw [if_neg h0]
+  exact if_pos h
+
+private theorem decodeVerdict_of_other {v : Std.U8} (h0 : ¬ v = 0#u8) (h1 : ¬ v = 1#u8) :
+    decodeVerdict v = .disallowAll := by
+  unfold decodeVerdict
+  rw [if_neg h0, if_neg h1]
+
+/-- The encoding is inverted by `decodeVerdict`. -/
+theorem decodeVerdict_verdictCode (v : RobotsVerdict) : decodeVerdict (verdictCode v) = v := by
+  cases v with
+  | rules => exact decodeVerdict_of_zero rfl
+  | allowAll => exact decodeVerdict_of_one u8_one_ne_zero rfl
+  | disallowAll => exact decodeVerdict_of_other u8_two_ne_zero u8_two_ne_one
+
+private theorem verdictCode_eq_zero {v : RobotsVerdict} (h : verdictCode v = 0#u8) :
+    v = .rules := by
+  cases v with
+  | rules => rfl
+  | allowAll => exact absurd h u8_one_ne_zero
+  | disallowAll => exact absurd h u8_two_ne_zero
+
+private theorem decodeOutcome_zero (s : Std.U32) : decodeOutcome 0#u8 s = .response s.toNat := by
+  unfold decodeOutcome
+  exact if_pos rfl
+
+private theorem decodeOutcome_one (s : Std.U32) : decodeOutcome 1#u8 s = .unreachable := by
+  unfold decodeOutcome
+  rw [if_neg u8_one_ne_zero]
+  exact if_pos rfl
+
+/-- Theorem T1: the extracted `proxy_transfer_outcome` denotes exactly the specification's
+    `transferOutcome`, for every completion flag and every status word. -/
+theorem proxy_transfer_outcome_refines (c : Bool) (code : Std.U32) :
+    proxy_transfer_outcome c code =
+      ok (outcomeCode (RobotsGate.transferOutcome c code.toNat)) := by
+  have e100 : (100#u32 : Std.U32).toNat = 100 := rfl
+  have e407 : (407#u32 : Std.U32).toNat = 407 := rfl
+  have e599 : (599#u32 : Std.U32).toNat = 599 := rfl
+  unfold proxy_transfer_outcome RobotsGate.transferOutcome
+  by_cases hP : c = true ∧ 100 ≤ code.toNat ∧ code.toNat ≤ 599 ∧ code.toNat ≠ 407
+  · obtain ⟨hc, h1, h2, h3⟩ := hP
+    rw [if_pos (⟨hc, h1, h2, h3⟩ : c = true ∧ 100 ≤ code.toNat ∧ code.toNat ≤ 599 ∧ code.toNat ≠ 407),
+      if_pos hc, if_pos ((ge_lit code 100#u32).mpr (e100 ▸ h1)),
+      if_pos ((le_lit code 599#u32).mpr (e599 ▸ h2)),
+      if_pos ((bne_true_iff code 407#u32).mpr
+        (fun e => h3 ((congrArg BitVec.toNat e).trans e407)))]
+    rfl
+  · rw [if_neg hP]
+    show (if c = true then _ else _) = ok 1#u8
+    by_cases hc : c = true
+    · rw [if_pos hc]
+      by_cases h1 : 100 ≤ code.toNat
+      · rw [if_pos ((ge_lit code 100#u32).mpr (e100 ▸ h1))]
+        by_cases h2 : code.toNat ≤ 599
+        · rw [if_pos ((le_lit code 599#u32).mpr (e599 ▸ h2))]
+          by_cases h3 : code.toNat = 407
+          · rw [if_neg (fun hb => (bne_true_iff code 407#u32).mp hb
+              (BitVec.eq_of_toNat_eq (by rw [h3]; exact e407.symm)))]
+          · exact absurd ⟨hc, h1, h2, h3⟩ hP
+        · rw [if_neg (fun h => h2 (e599 ▸ (le_lit code 599#u32).mp h))]
+      · rw [if_neg (fun h => h1 (e100 ▸ (ge_lit code 100#u32).mp h))]
+    · rw [if_neg hc]
+
+/-- Theorem T2: the specification's outcome is recovered from the kernel's encoding of
+    it, so the verdict computed from the kernel's output is the specification's verdict. -/
+theorem proxy_transfer_decodes (c : Bool) (code : Std.U32) :
+    decodeOutcome (outcomeCode (RobotsGate.transferOutcome c code.toNat)) code =
+      RobotsGate.transferOutcome c code.toNat := by
+  unfold RobotsGate.transferOutcome
+  by_cases hP : c = true ∧ 100 ≤ code.toNat ∧ code.toNat ≤ 599 ∧ code.toNat ≠ 407
+  · rw [if_pos hP]
+    exact decodeOutcome_zero code
+  · rw [if_neg hP]
+    exact decodeOutcome_one code
+
+/-- Theorem T3: a robots.txt verdict computed from a proxied transfer grants rules only
+    for a completed 2xx, so no transport invents a permitting answer. -/
+theorem robots_kernel_transfer_never_invents_rules (c : Bool) (code : Std.U32) (o : Std.U8)
+    (ho : proxy_transfer_outcome c code = ok o) (hv : robots_verdict o code = ok 0#u8) :
+    c = true ∧ 200 ≤ code.toNat ∧ code.toNat ≤ 299 := by
+  rw [proxy_transfer_outcome_refines] at ho
+  have ho' := Result.ok.inj ho
+  subst ho'
+  rw [robots_verdict_refines, proxy_transfer_decodes] at hv
+  exact RobotsGate.transfer_rules_only_from_complete_2xx c code.toNat
+    (verdictCode_eq_zero (Result.ok.inj hv))
+
+/-- Theorem T4: a transfer that did not complete is disallowed (with its verdict). -/
+theorem robots_kernel_incomplete_transfer_disallows (code : Std.U32) :
+    proxy_transfer_outcome false code = ok 1#u8 ∧ robots_verdict 1#u8 code = ok 2#u8 := by
+  refine ⟨?_, robots_kernel_unreachable_disallows code⟩
+  rw [proxy_transfer_outcome_refines]
+  have h : RobotsGate.transferOutcome false code.toNat = .unreachable := by
+    unfold RobotsGate.transferOutcome
+    exact if_neg (fun h => Bool.false_ne_true h.1)
+  exact congrArg (fun x => ok (outcomeCode x)) h
+
+/-- Theorem T5: a proxy's own `407` is never an answer from the origin. -/
+theorem robots_kernel_proxy_407_disallows (c : Bool) :
+    proxy_transfer_outcome c 407#u32 = ok 1#u8 := by
+  rw [proxy_transfer_outcome_refines]
+  have h : RobotsGate.transferOutcome c (407#u32).toNat = .unreachable := by
+    unfold RobotsGate.transferOutcome
+    exact if_neg (fun hP => hP.2.2.2 rfl)
+  exact congrArg (fun x => ok (outcomeCode x)) h
+
+/-- Theorem T6: a proxied transfer that reports a server error disallows the origin, for
+    the kernel's encoding of any completion flag. -/
+theorem robots_kernel_transfer_server_error_disallows (c : Bool) (code : Std.U32)
+    (h : 500 ≤ code.toNat) (o : Std.U8) (ho : proxy_transfer_outcome c code = ok o) :
+    robots_verdict o code = ok 2#u8 := by
+  rw [proxy_transfer_outcome_refines] at ho
+  have ho' := Result.ok.inj ho
+  subst ho'
+  rw [robots_verdict_refines, proxy_transfer_decodes]
+  have hd : robotsVerdict (RobotsGate.transferOutcome c code.toNat) = .disallowAll :=
+    RobotsGate.transfer_server_error_disallows c code.toNat h
+  exact congrArg (fun v => ok (verdictCode v)) hd
+
+/-- Theorem G1: the extracted `robots_permits` is the specification's gate, for every
+    verdict code and every answer of the parsed rules. -/
+theorem robots_permits_refines (v : Std.U8) (a : Bool) :
+    robots_permits v a = ok (RobotsGate.robotsPermits (decodeVerdict v) a) := by
+  unfold robots_permits
+  by_cases h0 : v = 0#u8
+  · rw [if_pos h0, decodeVerdict_of_zero h0]
+    rfl
+  · by_cases h1 : v = 1#u8
+    · rw [if_neg h0, if_pos h1, decodeVerdict_of_one h0 h1]
+      rfl
+    · rw [if_neg h0, if_neg h1, decodeVerdict_of_other h0 h1]
+      rfl
+
+/-- Theorem G2: the verdict-and-gate composition, over the extracted kernels, is the
+    specification's gate applied to the specification's verdict of the outcome. -/
+theorem robots_kernel_gate_refines (o : Std.U8) (s : Std.U32) (a : Bool) :
+    (do let v ← robots_verdict o s; robots_permits v a) =
+      ok (RobotsGate.robotsPermits (robotsVerdict (decodeOutcome o s)) a) := by
+  rw [robots_verdict_refines, ok_bind, robots_permits_refines, decodeVerdict_verdictCode]
+
+/-- Theorem G3: a disallow-all verdict blocks every request. -/
+theorem robots_kernel_disallow_blocks (a : Bool) : robots_permits 2#u8 a = ok false := by
+  rw [robots_permits_refines, decodeVerdict_of_other u8_two_ne_zero u8_two_ne_one]
+  rfl
+
+/-- Theorem G4: a server error on the origin's own route blocks every request. -/
+theorem robots_kernel_server_error_blocks (s : Std.U32) (h : 500 ≤ s.toNat) (a : Bool) :
+    (do let v ← robots_verdict 0#u8 s; robots_permits v a) = ok false := by
+  rw [robots_kernel_server_error_disallows s h, ok_bind]
+  exact robots_kernel_disallow_blocks a
+
+/-- Theorem G5: an unreachable route blocks every request. -/
+theorem robots_kernel_unreachable_blocks (s : Std.U32) (a : Bool) :
+    (do let v ← robots_verdict 1#u8 s; robots_permits v a) = ok false := by
+  rw [robots_kernel_unreachable_disallows s, ok_bind]
+  exact robots_kernel_disallow_blocks a
+
+
 end MoliProofs

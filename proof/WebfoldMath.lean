@@ -634,8 +634,35 @@ def robots_entry_reusable
        ok (i < ttl_ms)
   else ok false
 
+/-- [webfold_math::proxy_transfer_outcome]:
+    Source: 'proof/extract_algebra.rs', lines 481:0-487:1
+    Visibility: public -/
+def proxy_transfer_outcome
+  (complete : Bool) (http_code : Std.U32) : Result Std.U8 := do
+  if complete
+  then
+    if http_code >= 100#u32
+    then
+      if http_code <= 599#u32
+      then if http_code != 407#u32
+           then ok 0#u8
+           else ok 1#u8
+      else ok 1#u8
+    else ok 1#u8
+  else ok 1#u8
+
+/-- [webfold_math::robots_permits]:
+    Source: 'proof/extract_algebra.rs', lines 494:0-502:1
+    Visibility: public -/
+def robots_permits (verdict : Std.U8) (rules_allow : Bool) : Result Bool := do
+  if verdict = 0#u8
+  then ok rules_allow
+  else if verdict = 1#u8
+       then ok true
+       else ok false
+
 /-- [webfold_math::webmcp_control_eligible]:
-    Source: 'proof/extract_algebra.rs', lines 480:0-488:1
+    Source: 'proof/extract_algebra.rs', lines 509:0-517:1
     Visibility: public -/
 def webmcp_control_eligible
   (kind : Std.U8) (disabled : Bool) (readonly : Bool) : Result Bool := do
@@ -652,13 +679,13 @@ def webmcp_control_eligible
       else ok true
 
 /-- [webfold_math::webmcp_required_applies]:
-    Source: 'proof/extract_algebra.rs', lines 493:0-495:1
+    Source: 'proof/extract_algebra.rs', lines 522:0-524:1
     Visibility: public -/
 def webmcp_required_applies (kind : Std.U8) : Result Bool := do
   ok (kind <= 4#u8)
 
 /-- [webfold_math::webmcp_entry_accept]:
-    Source: 'proof/extract_algebra.rs', lines 500:0-502:1
+    Source: 'proof/extract_algebra.rs', lines 529:0-531:1
     Visibility: public -/
 def webmcp_entry_accept (known : Bool) (value_ok : Bool) : Result Bool := do
   if known
@@ -666,7 +693,7 @@ def webmcp_entry_accept (known : Bool) (value_ok : Bool) : Result Bool := do
   else ok false
 
 /-- [webfold_math::webmcp_choice_accept]:
-    Source: 'proof/extract_algebra.rs', lines 509:0-515:1
+    Source: 'proof/extract_algebra.rs', lines 538:0-544:1
     Visibility: public -/
 def webmcp_choice_accept
   (multiple : Bool) (count : Std.U64) (distinct : Std.U64)
@@ -684,7 +711,7 @@ def webmcp_choice_accept
        else ok false
 
 /-- [webfold_math::webmcp_value_missing]:
-    Source: 'proof/extract_algebra.rs', lines 521:0-555:1
+    Source: 'proof/extract_algebra.rs', lines 550:0-584:1
     Visibility: public -/
 def webmcp_value_missing
   (shape : Std.U8) (empty : Bool) (checked : Bool) (placeholder : Bool)
@@ -716,7 +743,7 @@ def webmcp_value_missing
                else ok true
 
 /-- [webfold_math::webmcp_required_met]:
-    Source: 'proof/extract_algebra.rs', lines 559:0-573:1
+    Source: 'proof/extract_algebra.rs', lines 588:0-602:1
     Visibility: public -/
 def webmcp_required_met
   (required : Bool) (present : Bool) (missing : Bool) : Result Bool := do
@@ -729,7 +756,7 @@ def webmcp_required_met
   else ok true
 
 /-- [webfold_math::webmcp_submit_allowed]:
-    Source: 'proof/extract_algebra.rs', lines 578:0-580:1
+    Source: 'proof/extract_algebra.rs', lines 607:0-609:1
     Visibility: public -/
 def webmcp_submit_allowed
   (no_validate : Bool) (missing_required : Std.U64) : Result Bool := do

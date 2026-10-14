@@ -455,9 +455,26 @@ impl FetchBackend for FileFetchBackend {
 // Native backend (transport::http_client::Client — pooled, redirects, cookies, retries, system-CA TLS)
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// The origin a robots.txt outcome is keyed by: the scheme and the authority, with user
+/// information removed and nothing after the authority. The authority ends at the first
+/// `/`, `?` or `#`, so `http://h?x=1` and `http://h/` name one origin, and the robots.txt of
+/// `http://u:p@h/` is `http://h/robots.txt` (RFC 9309 2.3: the rules sit at the top-level path
+/// of the authority, with no query, fragment or credentials).
+/// Complexity: O(len(url)) time and O(len(url)) space.
+pub fn origin_key(url: &str) -> String {
+    let scheme_end = url.find("://").map_or(0, |i| i + 3);
+    let rest = &url[scheme_end..];
+    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host_port)| host_port);
+    format!("{}{}", &url[..scheme_end], host_port)
+}
+
 #[cfg(feature = "native")]
 pub mod native {
     use super::*;
+    use crate::html_extract::algebra;
     use crate::stealth::StealthConfig;
     use std::time::Duration;
 
@@ -513,12 +530,10 @@ pub mod native {
             self
         }
 
-        /// Extract the scheme+host domain from a URL.
+        /// The origin of a URL (see [`origin_key`]): the key per-domain politeness and the
+        /// robots.txt outcome are stored under.
         fn domain_for(url: &str) -> String {
-            let scheme_end = url.find("://").map(|i| i + 3).unwrap_or(0);
-            let rest = &url[scheme_end..];
-            let host_end = rest.find('/').unwrap_or(rest.len());
-            format!("{}://{}", &url[..scheme_end], &rest[..host_end])
+            origin_key(url)
         }
 
         /// Wait for the politeness delay to elapse for a domain.
@@ -709,10 +724,14 @@ pub mod native {
             // Politeness: check robots.txt and enforce per-domain delay
             if rate_limit_ms > 0 {
                 let domain = Self::domain_for(url);
+                // The request's route judges it: a proxied request is judged by robots.txt
+                // fetched through the same proxy, and an outcome stored for another route
+                // never applies (RFC 9309 2.3.1.4; `MoliSpec.RobotsGate.robots_gate_route_local`).
+                let route = options.proxy.as_deref();
                 let (policy, _) = self
                     .robots
-                    .policy_for(&domain, |robots_url| async move {
-                        self.fetch_transport(&robots_url, &robots_fetch_options())
+                    .policy_for(&domain, route, |robots_url| async move {
+                        self.fetch_transport(&robots_url, &robots_fetch_options(route))
                             .await
                             .map(|fetched| fetched.response)
                     })
@@ -1514,34 +1533,41 @@ pub mod native {
         };
         // curl writes the whole `--write-out` record to stderr, so the status is the
         // first line of whatever precedes the effective-URI marker. `output.stdout` is
-        // the response body and nothing else, byte for byte.
-        let status = diagnostics
+        // the response body and nothing else, byte for byte. `%{http_code}` is 000 when
+        // no response arrived; a status that does not parse is 0 as well.
+        let http_code = diagnostics
             .lines()
             .next()
-            .and_then(|line| line.parse::<u16>().ok());
-        if let Some(code @ 300..=399) = status {
+            .and_then(|line| line.parse::<u32>().ok())
+            .unwrap_or(0);
+        let complete = output.status.success();
+        // The transfer denotes a response only when curl completed and reported a status
+        // from 100 to 599 that is not the proxy's own 407 (`MoliSpec.RobotsGate.transferOutcome`).
+        if algebra::proxy_transfer_outcome(complete, http_code) != 0 {
+            return Err(if complete {
+                format!(
+                    "refused: the proxy transfer of {url} gave no definitive answer from the origin (http_code {http_code})"
+                )
+            } else {
+                format!("curl exit {}: {}", output.status, diagnostics.trim())
+            });
+        }
+        if (300..=399).contains(&http_code) {
             return Err(format!(
-                "refused: destination {url} answered {code} and the proxy route cannot \
+                "refused: destination {url} answered {http_code} and the proxy route cannot \
                  check a redirect target — fetch it through the hop loop, or pass a \
                  final destination"
             ));
         }
-        if output.status.success() {
-            Ok(FetchedResponse {
-                response: FetchResponse {
-                    status: 200,
-                    headers: vec![],
-                    body: output.stdout,
-                },
-                effective_url,
-            })
-        } else {
-            Err(format!(
-                "curl exit {}: {}",
-                output.status,
-                diagnostics.trim()
-            ))
-        }
+        Ok(FetchedResponse {
+            response: FetchResponse {
+                // The kernel admits only 100 to 599 here, so the narrowing is exact.
+                status: http_code as u16,
+                headers: vec![],
+                body: output.stdout,
+            },
+            effective_url,
+        })
     }
 
     fn chrome_platform_name(platform: &str) -> &str {
