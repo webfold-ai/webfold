@@ -6,12 +6,13 @@
 //! - 2xx: the body is parsed and its rules apply (RFC 9309 section 2.3.1.1).
 //! - 4xx, including 401 and 403: no restriction (section 2.3.1.3). A proxy's own `407` is
 //!   not the origin's answer, so it is no definitive answer at all.
-//! - 5xx, or no definitive answer (DNS, connect, TLS or timeout failure, a refused
-//!   destination, a redirect chain longer than five hops, a final 1xx or 3xx, a proxied
-//!   transfer that did not complete): every URL on the host is disallowed (section 2.3.1.4).
-//!   A redirect chain longer than five hops is treated as unreachable, which is the stricter
-//!   reading of section 2.3.1.2: that section lets a crawler treat it as unavailable instead,
-//!   which section 2.3.1.3 allows.
+//! - 5xx, or unreachable (DNS, connect, TLS or timeout failure, a refused destination, a
+//!   proxied transfer that did not complete, a proxy's own 407): every URL on the host is
+//!   disallowed (section 2.3.1.4).
+//! - More than five redirects: disallowed. This is the stricter reading of section 2.3.1.2,
+//!   which says a crawler MAY treat such a chain as unavailable; section 2.3.1.3 allows that
+//!   reading as well.
+//! - A final 1xx or 3xx: disallowed, because it is no definitive 2xx or 4xx answer.
 //!
 //! Redirects are followed for at most [`ROBOTS_MAX_REDIRECTS`] hops (section 2.3.1.2).
 //! Every outcome is kept per origin and route for at most [`ROBOTS_TTL`] (section 2.4).

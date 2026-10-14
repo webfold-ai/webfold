@@ -362,10 +362,9 @@ fn proxied(proxy: &str) -> FetchOptions {
     }
 }
 
-/// An origin whose address is public (so the hop guard admits it without a lookup) and whose
-/// host the environment's `NO_PROXY` does not list, so curl sends it through the proxy. A
-/// loopback origin would be sent direct: `NO_PROXY` commonly lists `127.0.0.1`. The origin is
-/// never contacted directly: the proxy fixture answers for it.
+/// An origin whose address is public, so the hop guard admits it without a lookup. The proxy
+/// route is pinned in `proxy_fetch` (`--noproxy ""`), so the environment's `NO_PROXY` cannot
+/// send it direct. The origin is never contacted directly: the proxy fixture answers for it.
 const PROXIED_ORIGIN: &str = "http://93.184.216.34";
 
 #[test]

@@ -5,8 +5,11 @@
 //! `private`, or vary on `*` are never stored ([`cacheable_response_parts_policy`]).
 //! A request that carries credentials (`Authorization`, `Proxy-Authorization`, `Cookie`)
 //! bypasses the cache in both directions, so an authenticated response is never replayed
-//! to a later caller without them. `Vary` is matched against the headers actually sent,
-//! including the `User-Agent` set through [`FetchOptions::user_agent`].
+//! to a later caller without them. A request routed through a proxy ([`FetchOptions::proxy`])
+//! bypasses the cache in both directions too: its response is the proxy's view of the URL,
+//! so it is never stored for a direct caller, and a direct caller's stored response is never
+//! served on the proxy route. `Vary` is matched against the headers actually sent, including
+//! the `User-Agent` set through [`FetchOptions::user_agent`].
 
 use std::io::Read as _;
 use std::pin::Pin;
@@ -55,9 +58,12 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
         options: &FetchOptions,
     ) -> Result<FetchResponse, String> {
         let request_headers = sent_request_headers(options);
-        if request_headers
-            .iter()
-            .any(|(name, _)| is_credential_header(name))
+        // A proxied request is answered by the proxy's route, not the origin's direct one, so
+        // neither the stored direct response nor a stored proxied response may stand for it.
+        if options.proxy.is_some()
+            || request_headers
+                .iter()
+                .any(|(name, _)| is_credential_header(name))
         {
             return self.inner.fetch(url, options).await;
         }
@@ -384,6 +390,81 @@ mod tests {
         // And a stored anonymous entry is not served to a credentialed caller.
         assert_eq!(fetcher.fetch(URL, &authed).await.unwrap().body, b"body 3");
         assert_eq!(origin.hits(), 3);
+    }
+
+    /// Answers each request by its route: a direct request gets `direct`, a proxied one gets
+    /// `proxied`. Records the route of every request it sees.
+    struct RouteOrigin {
+        direct: FetchResponse,
+        proxied: FetchResponse,
+        routes: Mutex<Vec<Option<String>>>,
+    }
+
+    impl FetchBackend for RouteOrigin {
+        fn fetch<'a>(
+            &'a self,
+            _url: &'a str,
+            options: &'a FetchOptions,
+        ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
+        {
+            Box::pin(async move {
+                self.routes.lock().unwrap().push(options.proxy.clone());
+                Ok(match &options.proxy {
+                    Some(_) => self.proxied.clone(),
+                    None => self.direct.clone(),
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_proxied_request_never_reuses_a_stored_direct_response() {
+        // A cacheable direct robots.txt (200, `Disallow: /`) is stored first. The proxied
+        // request for the same URL must reach the proxy, not that stored entry.
+        let origin = Arc::new(RouteOrigin {
+            direct: FetchResponse {
+                status: 200,
+                headers: vec![("Cache-Control".into(), "max-age=600".into())],
+                body: b"User-agent: *\nDisallow: /\n".to_vec(),
+            },
+            proxied: FetchResponse {
+                status: 503,
+                headers: vec![],
+                body: b"maintenance".to_vec(),
+            },
+            routes: Mutex::new(Vec::new()),
+        });
+        let fetcher = CachingFetcher::new(origin.clone(), store("route-bypass"));
+        let url = "https://route.test/robots.txt";
+        let direct = fetcher.fetch(url, &FetchOptions::default()).await.unwrap();
+        assert_eq!(direct.status, 200);
+        // The direct entry is stored: a second direct request is served from the cache.
+        fetcher.fetch(url, &FetchOptions::default()).await.unwrap();
+        assert_eq!(
+            origin.routes.lock().unwrap().len(),
+            1,
+            "the direct entry was not stored"
+        );
+        let proxy = "http://proxy.test:3128";
+        let proxied = fetcher
+            .fetch(
+                url,
+                &FetchOptions {
+                    proxy: Some(proxy.to_string()),
+                    ..FetchOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            proxied.status, 503,
+            "the proxy's own answer, not the stored direct 200"
+        );
+        assert_eq!(proxied.body, b"maintenance");
+        assert_eq!(
+            *origin.routes.lock().unwrap(),
+            vec![None, Some(proxy.to_string())]
+        );
     }
 
     #[tokio::test]

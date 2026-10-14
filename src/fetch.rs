@@ -1506,6 +1506,10 @@ pub mod native {
                 "-s",
                 "--max-time",
                 "30",
+                // The named proxy is the route: an environment `NO_PROXY` must not send a
+                // listed host direct while the robots verdict is keyed under this proxy.
+                "--noproxy",
+                "",
                 "-x",
                 proxy,
                 "-A",
