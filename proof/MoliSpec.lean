@@ -2974,4 +2974,996 @@ theorem row_from_24_strips_digest (v : Nat) (m : Material) (digest value enc x :
 
 end CookieImport
 
+/-! ## PDF output: `Page.printToPDF` page ranges and paper geometry (G4)
+
+`src/cdp/dispatch.rs` (`page_print_to_pdf`, `PrintOptions`, `parse_page_ranges`) reads the
+`Page.printToPDF` parameters and `src/pdf_out.rs` (`build_pdf`) writes the pages. This
+section states which pages are printed and on what sheet, and as theorems what must never
+happen: a printed page outside `1..=pageCount`, a page printed twice or out of document
+order, a page that no range names, a request that names no page of the document answered
+with some other page, margins that meet or exceed the sheet, or a scale outside
+`[0.1, 2]`.
+
+Sources, each read as the rule it states:
+* CDP `Page.printToPDF`, `pageRanges`: "Paper ranges to print, one based, e.g., '1-5, 8,
+  11-13'. Pages are printed in the document order, not in the order specified, and no more
+  than once. Defaults to empty string, which implies the entire document is printed. The
+  page numbers are quietly capped to actual page count of the document, and ranges beyond
+  the end of the document are ignored. If this results in no pages to print, an error is
+  reported. It is an error to specify a range with start greater than end."
+* Chromium `components/printing/browser/print_to_pdf/pdf_print_utils.cc`,
+  `TextPageRangesToPageRanges`: items are split on `,` (whitespace trimmed, empty items
+  skipped); `N` is `N-N`, `-M` is `1-M`, `N-` is `N` to `kMaxPage` (`UINT32_MAX`) and `-`
+  is every page; numbers are `uint32`; `from < 1 || from > to` is
+  `kPageRangeSyntaxError`. A request whose ranges select no page of the document fails
+  with `kPageCountExceeded` ("Page range exceeds page count").
+* CDP `paperWidth` / `paperHeight`: "Paper width/height in inches. Defaults to 8.5 / 11
+  inches." `marginTop` (and the other three): "Top margin in inches. Defaults to 1cm (~0.4
+  inches)." `landscape`: "Paper orientation. Defaults to false." `scale`: "Scale of the
+  webpage rendering. Defaults to 1."
+* Chromium `GetPrintPagesParams` (same file): a paper side that is zero or negative, a
+  negative margin, a scale outside `[0.1, 2]` ("scale is outside [0.1 - 2] range") and
+  margins that leave an empty content area ("content area is empty") are invalid
+  parameters; paper inches become points at `kPointsPerInch = 72`; `landscape` turns the
+  sheet, so the width and height swap while each margin keeps its edge.
+* ISO 32000-1 8.3.2.3: default user space has 72 units per inch (the `MediaBox` unit).
+* JSON-RPC 2.0 5.1: -32602 is "Invalid params".
+
+Deliberate readings:
+* An out-of-document page is never moved onto a page of the document: a range is cut at
+  the last page (CDP's "quietly capped"), a range wholly past it contributes nothing, and a
+  request that leaves nothing to print is refused with -32602. Clamping a page number onto
+  the last page (printing page 3 for "7" in a 3-page document) is exactly what is ruled
+  out.
+* Both refusals (a malformed range, and nothing left to print) are -32602 Invalid params.
+* Lengths are judged in micro-inches (µin) and scale in millionths, each the CDP number
+  rounded to the nearest unit; a negative or non-finite number, or one whose micro-point
+  value does not fit in 64 bits, is refused before these rules run. Points are kept as
+  micro-points (µpt): one inch is 72 points, so one µin is exactly 72 µpt. The default
+  margin, 1 cm = 1/2.54 in, is `393701` µin (`default_margin_is_one_cm`).
+* The content-area check is made on the sheet as printed (after `landscape`), and it is
+  strict: margins whose sum equals the side leave an empty content area.
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production
+calls; `MoliProofs.lean` proves each equal to its field function here. The loops (over the
+ranges, over the pages `1..=pageCount`) stay in Rust and are exactly the recursions
+`rangesOk`, `selectFold` and `pickFrom` below:
+* `pdf_range_ok(first: u32, last: u32) -> bool` is `rangeOk`.
+* `pdf_range_step(acc: bool, first: u32, last: u32, page: u32) -> bool` is `selectStep`;
+  `acc` starts as "no ranges were given" (`pageSelected`).
+* `pdf_select_outcome(ranges_ok: bool, selected: u32) -> u8` is `outcomeFields` (0 print,
+  1 syntax error, 2 page count exceeded); `selectPages_fields` equates the composition with
+  `selectPages`.
+* `pdf_scale_ok(scale: u64) -> bool` is `scaleOk` (millionths).
+* `pdf_orient(landscape: bool, width: u64, height: u64) -> (u64, u64)` is `orient`.
+* `pdf_content_extent(side: u64, a: u64, b: u64) -> (bool, u64)` is `contentFields`.
+* `pdf_points(micro_in: u64) -> (bool, u64)` is `pointsFields`.
+  `sheet_fields` equates the composition `sheetFromFields` with `sheetOf`.
+
+The CSS layout box (96 px per inch, divided by the scale) and the cut into pages are float
+layout outside these kernels; they are computed from the accepted `Sheet`, so the page
+count they produce is the `pageCount` the selection is judged against.
+-/
+
+namespace PrintPdf
+
+/-! ### Bool and list facts (no `propext`) -/
+
+theorem and_true_iff : ∀ (a b : Bool), (a && b) = true ↔ a = true ∧ b = true
+  | true, _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩
+  | false, _ => ⟨fun h => Bool.noConfusion h, fun h => Bool.noConfusion h.1⟩
+
+theorem or_true_iff : ∀ (a b : Bool), (a || b) = true ↔ a = true ∨ b = true
+  | true, _ => ⟨fun _ => Or.inl rfl, fun _ => rfl⟩
+  | false, _ => ⟨Or.inr, fun h => h.elim (fun h => Bool.noConfusion h) id⟩
+
+theorem and_comm' : ∀ (a b : Bool), (a && b) = (b && a)
+  | true, true => rfl
+  | true, false => rfl
+  | false, true => rfl
+  | false, false => rfl
+
+theorem bool_eq_of_iff : ∀ {a b : Bool}, (a = true ↔ b = true) → a = b
+  | true, true, _ => rfl
+  | false, false, _ => rfl
+  | true, false, h => Bool.noConfusion (h.mp rfl)
+  | false, true, h => Bool.noConfusion (h.mpr rfl)
+
+theorem isEmpty_true_iff {α : Type} : ∀ (l : List α), l.isEmpty = true ↔ l = []
+  | [] => ⟨fun _ => rfl, fun _ => rfl⟩
+  | _ :: _ => ⟨fun h => Bool.noConfusion h, fun h => nomatch h⟩
+
+theorem mem_append_iff {α : Type} (x : α) : ∀ (a b : List α), x ∈ a ++ b ↔ x ∈ a ∨ x ∈ b
+  | [], _ => ⟨Or.inr, fun h => h.elim (fun h => nomatch h) id⟩
+  | y :: a, b =>
+      ⟨fun h => by
+        have h' : x ∈ y :: (a ++ b) := h
+        cases h' with
+        | head _ => exact Or.inl (List.Mem.head a)
+        | tail _ hm =>
+            cases (mem_append_iff x a b).mp hm with
+            | inl ha => exact Or.inl (List.Mem.tail y ha)
+            | inr hb => exact Or.inr hb,
+      fun h => by
+        show x ∈ y :: (a ++ b)
+        cases h with
+        | inl ha =>
+            cases ha with
+            | head _ => exact List.Mem.head _
+            | tail _ hm => exact List.Mem.tail y ((mem_append_iff x a b).mpr (Or.inl hm))
+        | inr hb => exact List.Mem.tail y ((mem_append_iff x a b).mpr (Or.inr hb))⟩
+
+theorem mem_append_comm {α : Type} {x : α} {a b : List α} (h : x ∈ a ++ b) : x ∈ b ++ a :=
+  (mem_append_iff x b a).mpr ((mem_append_iff x a b).mp h).symm
+
+theorem append_nil_comm {α : Type} : ∀ (a b : List α), a ++ b = [] → b ++ a = []
+  | [], [], _ => rfl
+  | [], _ :: _, h => nomatch h
+  | _ :: _, _, h => nomatch h
+
+theorem eq_nil_of_no_mem {α : Type} : ∀ (l : List α), (∀ x, x ∈ l → False) → l = []
+  | [], _ => rfl
+  | a :: l, h => (h a (List.Mem.head l)).elim
+
+
+/-! ### Page ranges -/
+
+/-- A parsed `pageRanges` item, 1-based and inclusive: `N` is `⟨N, N⟩`, `N-M` is `⟨N, M⟩`,
+    `-M` is `⟨1, M⟩`, `N-` is `⟨N, maxPage⟩` and `-` is `⟨1, maxPage⟩`. A number that is not
+    a `uint32`, or an item that is none of these shapes, is a syntax error before any range
+    exists. -/
+structure PageRange where
+  first : Nat
+  last : Nat
+
+/-- Chromium's `PageRange::kMaxPage`, `UINT32_MAX`: an open end. -/
+def maxPage : Nat := 4294967295
+
+/-- A range is well formed when it starts at page 1 or later and does not end before it
+    starts (`range.from < 1 || range.from > range.to` is the syntax error). -/
+def rangeOk (first last : Nat) : Bool :=
+  decide (1 ≤ first) && decide (first ≤ last)
+
+/-- Every range is well formed. -/
+def rangesOk : List PageRange → Bool
+  | [] => true
+  | r :: rs => rangeOk r.first r.last && rangesOk rs
+
+/-- One range's step in deciding whether `page` is printed: once named, a page stays named. -/
+def selectStep (acc : Bool) (first last page : Nat) : Bool :=
+  acc || (decide (first ≤ page) && decide (page ≤ last))
+
+/-- The fold of `selectStep` over the ranges, in request order. -/
+def selectFold (acc : Bool) (page : Nat) : List PageRange → Bool
+  | [] => acc
+  | r :: rs => selectFold (selectStep acc r.first r.last page) page rs
+
+/-- `page` is printed: every page when no range is given, else when some range names it. -/
+def pageSelected (rs : List PageRange) (page : Nat) : Bool :=
+  selectFold rs.isEmpty page rs
+
+/-- The printed pages among `p, p + 1, ..., p + n - 1`, in document order. -/
+def pickFrom (rs : List PageRange) : Nat → Nat → List Nat
+  | _, 0 => []
+  | p, n + 1 =>
+      if pageSelected rs p = true then p :: pickFrom rs (p + 1) n else pickFrom rs (p + 1) n
+
+/-- What `Page.printToPDF` does with the page ranges of a `pageCount`-page document. -/
+inductive Selection where
+  /-- Print these pages (1-based), in this order. -/
+  | pages (l : List Nat)
+  /-- A range starts at 0 or ends before it starts (`kPageRangeSyntaxError`). -/
+  | syntaxError
+  /-- No page of the document is named (`kPageCountExceeded`). -/
+  | exceedsPageCount
+
+/-- The page selection: a malformed range is refused, then the named pages of the
+    document are printed in document order, once each; if none is left, the request is
+    refused. -/
+def selectPages (rs : List PageRange) (pageCount : Nat) : Selection :=
+  if rangesOk rs = true then
+    match pickFrom rs 1 pageCount with
+    | [] => .exceedsPageCount
+    | p :: l => .pages (p :: l)
+  else .syntaxError
+
+/-- JSON-RPC 2.0 "Invalid params". -/
+def invalidParams : Int := -32602
+
+/-- The CDP error a selection answers with, if any. -/
+def Selection.refusal : Selection → Option Int
+  | .pages _ => none
+  | .syntaxError => some invalidParams
+  | .exceedsPageCount => some invalidParams
+
+/-- The outcome on what the Rust observes after its loops: whether every range is well
+    formed and how many pages were picked. `0` print, `1` syntax error, `2` page count
+    exceeded. -/
+def outcomeFields (ok : Bool) (selected : Nat) : Nat :=
+  match ok with
+  | false => 1
+  | true => if selected = 0 then 2 else 0
+
+/-- The selection an outcome code stands for, with the picked pages. -/
+def decodeSelection : Nat → List Nat → Selection
+  | 0, l => .pages l
+  | 1, _ => .syntaxError
+  | _, _ => .exceedsPageCount
+
+/-! ### Page ranges: what the definitions mean -/
+
+theorem rangeOk_iff (first last : Nat) :
+    rangeOk first last = true ↔ 1 ≤ first ∧ first ≤ last :=
+  (and_true_iff _ _).trans
+    ⟨fun h => ⟨of_decide_eq_true h.1, of_decide_eq_true h.2⟩,
+      fun h => ⟨decide_eq_true h.1, decide_eq_true h.2⟩⟩
+
+theorem rangesOk_iff : ∀ (rs : List PageRange),
+    rangesOk rs = true ↔ ∀ r, r ∈ rs → 1 ≤ r.first ∧ r.first ≤ r.last
+  | [] => ⟨fun _ _ h => (nomatch h), fun _ => rfl⟩
+  | r :: rs =>
+      ⟨fun h x hx => by
+        have h' := (and_true_iff (rangeOk r.first r.last) (rangesOk rs)).mp h
+        cases hx with
+        | head _ => exact (rangeOk_iff _ _).mp h'.1
+        | tail _ hm => exact (rangesOk_iff rs).mp h'.2 x hm,
+      fun h => (and_true_iff (rangeOk r.first r.last) (rangesOk rs)).mpr
+        ⟨(rangeOk_iff _ _).mpr (h r (List.Mem.head rs)),
+          (rangesOk_iff rs).mpr (fun x hx => h x (List.Mem.tail r hx))⟩⟩
+
+theorem rangeOk_false {first last : Nat} (h : rangeOk first last = false) :
+    first = 0 ∨ last < first := by
+  cases first with
+  | zero => exact Or.inl rfl
+  | succ f =>
+      refine Or.inr (Nat.lt_of_not_le (fun hle => ?_))
+      have ht : rangeOk (f + 1) last = true :=
+        (rangeOk_iff _ _).mpr ⟨Nat.succ_le_succ (Nat.zero_le f), hle⟩
+      exact Bool.noConfusion (h.symm.trans ht)
+
+theorem rangesOk_false : ∀ (rs : List PageRange), rangesOk rs = false →
+    ∃ r, r ∈ rs ∧ (r.first = 0 ∨ r.last < r.first)
+  | [], h => Bool.noConfusion h
+  | r :: rs, h => by
+      cases hr : rangeOk r.first r.last with
+      | false => exact ⟨r, List.Mem.head rs, rangeOk_false hr⟩
+      | true =>
+          have e : rangesOk (r :: rs) = (rangeOk r.first r.last && rangesOk rs) := rfl
+          rw [e, hr] at h
+          obtain ⟨x, hx, hb⟩ := rangesOk_false rs h
+          exact ⟨x, List.Mem.tail r hx, hb⟩
+
+theorem selectStep_iff (acc : Bool) (first last page : Nat) :
+    selectStep acc first last page = true ↔ acc = true ∨ (first ≤ page ∧ page ≤ last) :=
+  (or_true_iff _ _).trans
+    ⟨fun h => h.elim Or.inl (fun h =>
+        have h' := (and_true_iff _ _).mp h
+        Or.inr ⟨of_decide_eq_true h'.1, of_decide_eq_true h'.2⟩),
+      fun h => h.elim Or.inl (fun h =>
+        Or.inr ((and_true_iff _ _).mpr ⟨decide_eq_true h.1, decide_eq_true h.2⟩))⟩
+
+theorem selectFold_iff (page : Nat) : ∀ (acc : Bool) (rs : List PageRange),
+    selectFold acc page rs = true ↔
+      acc = true ∨ ∃ r, r ∈ rs ∧ r.first ≤ page ∧ page ≤ r.last
+  | _, [] => ⟨Or.inl, fun h => h.elim id (fun ⟨_, hr, _⟩ => nomatch hr)⟩
+  | acc, r :: rs => by
+      have ih := selectFold_iff page (selectStep acc r.first r.last page) rs
+      have hs := selectStep_iff acc r.first r.last page
+      constructor
+      · intro h
+        cases ih.mp h with
+        | inl hst =>
+            cases hs.mp hst with
+            | inl ha => exact Or.inl ha
+            | inr hr => exact Or.inr ⟨r, List.Mem.head rs, hr⟩
+        | inr hex =>
+            obtain ⟨x, hx, hxr⟩ := hex
+            exact Or.inr ⟨x, List.Mem.tail r hx, hxr⟩
+      · intro h
+        apply ih.mpr
+        cases h with
+        | inl ha => exact Or.inl (hs.mpr (Or.inl ha))
+        | inr hex =>
+            obtain ⟨x, hx, hxr⟩ := hex
+            cases hx with
+            | head _ => exact Or.inl (hs.mpr (Or.inr hxr))
+            | tail _ hm => exact Or.inr ⟨x, hm, hxr⟩
+
+/-- A page is printed exactly when no range is given or some range names it. -/
+theorem pageSelected_iff (rs : List PageRange) (page : Nat) :
+    pageSelected rs page = true ↔ rs = [] ∨ ∃ r, r ∈ rs ∧ r.first ≤ page ∧ page ≤ r.last :=
+  (selectFold_iff page rs.isEmpty rs).trans
+    ⟨fun h => h.elim (fun h => Or.inl ((isEmpty_true_iff rs).mp h)) Or.inr,
+      fun h => h.elim (fun h => Or.inl ((isEmpty_true_iff rs).mpr h)) Or.inr⟩
+
+theorem pickFrom_sound (rs : List PageRange) : ∀ (p n q : Nat), q ∈ pickFrom rs p n →
+    p ≤ q ∧ q < p + n ∧ pageSelected rs q = true
+  | _, 0, _, h => nomatch h
+  | p, n + 1, q, h => by
+      have tail : q ∈ pickFrom rs (p + 1) n →
+          p ≤ q ∧ q < p + (n + 1) ∧ pageSelected rs q = true := fun h' =>
+        have h3 := pickFrom_sound rs (p + 1) n q h'
+        ⟨Nat.le_of_succ_le h3.1,
+          Nat.lt_of_lt_of_le h3.2.1 (Nat.le_of_eq (Nat.add_right_comm p 1 n)), h3.2.2⟩
+      by_cases hs : pageSelected rs p = true
+      · have e : pickFrom rs p (n + 1) = p :: pickFrom rs (p + 1) n := if_pos hs
+        rw [e] at h
+        cases h with
+        | head _ => exact ⟨Nat.le_refl p, Nat.lt_succ_of_le (Nat.le_add_right p n), hs⟩
+        | tail _ h' => exact tail h'
+      · have e : pickFrom rs p (n + 1) = pickFrom rs (p + 1) n := if_neg hs
+        rw [e] at h
+        exact tail h
+
+theorem pickFrom_complete (rs : List PageRange) : ∀ (p n q : Nat), p ≤ q → q < p + n →
+    pageSelected rs q = true → q ∈ pickFrom rs p n
+  | p, 0, _, h1, h2, _ => absurd (Nat.lt_of_le_of_lt h1 h2) (Nat.lt_irrefl p)
+  | p, n + 1, q, h1, h2, hq => by
+      have tail : p + 1 ≤ q → q ∈ pickFrom rs (p + 1) n := fun h =>
+        pickFrom_complete rs (p + 1) n q h
+          (Nat.lt_of_lt_of_le h2 (Nat.le_of_eq (Nat.add_right_comm p n 1))) hq
+      by_cases hs : pageSelected rs p = true
+      · have e : pickFrom rs p (n + 1) = p :: pickFrom rs (p + 1) n := if_pos hs
+        rw [e]
+        cases Nat.eq_or_lt_of_le h1 with
+        | inl he => subst he; exact List.Mem.head _
+        | inr hl => exact List.Mem.tail p (tail hl)
+      · have e : pickFrom rs p (n + 1) = pickFrom rs (p + 1) n := if_neg hs
+        rw [e]
+        cases Nat.eq_or_lt_of_le h1 with
+        | inl he => subst he; exact absurd hq hs
+        | inr hl => exact tail hl
+
+theorem pickFrom_sorted (rs : List PageRange) : ∀ (p n : Nat),
+    (pickFrom rs p n).Pairwise (· < ·)
+  | _, 0 => List.Pairwise.nil
+  | p, n + 1 => by
+      by_cases hs : pageSelected rs p = true
+      · have e : pickFrom rs p (n + 1) = p :: pickFrom rs (p + 1) n := if_pos hs
+        rw [e]
+        exact List.Pairwise.cons (fun q hq => (pickFrom_sound rs (p + 1) n q hq).1)
+          (pickFrom_sorted rs (p + 1) n)
+      · have e : pickFrom rs p (n + 1) = pickFrom rs (p + 1) n := if_neg hs
+        rw [e]
+        exact pickFrom_sorted rs (p + 1) n
+
+theorem pickFrom_congr {rs rs' : List PageRange}
+    (h : ∀ q, pageSelected rs q = pageSelected rs' q) : ∀ (p n : Nat),
+    pickFrom rs p n = pickFrom rs' p n
+  | _, 0 => rfl
+  | p, n + 1 => by
+      show (if pageSelected rs p = true then p :: pickFrom rs (p + 1) n
+          else pickFrom rs (p + 1) n) =
+        (if pageSelected rs' p = true then p :: pickFrom rs' (p + 1) n
+          else pickFrom rs' (p + 1) n)
+      rw [h p, pickFrom_congr h (p + 1) n]
+
+theorem nodup_of_sorted : ∀ (l : List Nat), l.Pairwise (· < ·) → l.Nodup
+  | [], _ => List.Pairwise.nil
+  | a :: l, h => by
+      cases h with
+      | cons h t =>
+          exact List.Pairwise.cons (fun x hx he => Nat.lt_irrefl x (he ▸ h x hx))
+            (nodup_of_sorted l t)
+
+theorem selectPages_pages {rs : List PageRange} {n : Nat} {l : List Nat}
+    (h : selectPages rs n = .pages l) : rangesOk rs = true ∧ pickFrom rs 1 n = l ∧ l ≠ [] := by
+  unfold selectPages at h
+  by_cases hok : rangesOk rs = true
+  · rw [if_pos hok] at h
+    refine ⟨hok, ?_⟩
+    revert h
+    cases pickFrom rs 1 n with
+    | nil => intro h; exact nomatch h
+    | cons p t =>
+        intro h
+        have e : p :: t = l := Selection.pages.inj h
+        exact ⟨e, fun hn => nomatch (e.trans hn)⟩
+  · rw [if_neg hok] at h
+    exact nomatch h
+
+theorem selectPages_exceeds {rs : List PageRange} {n : Nat}
+    (h : selectPages rs n = .exceedsPageCount) :
+    rangesOk rs = true ∧ pickFrom rs 1 n = [] := by
+  unfold selectPages at h
+  by_cases hok : rangesOk rs = true
+  · rw [if_pos hok] at h
+    refine ⟨hok, ?_⟩
+    revert h
+    cases pickFrom rs 1 n with
+    | nil => intro _; rfl
+    | cons p t => intro h; exact nomatch h
+  · rw [if_neg hok] at h
+    exact nomatch h
+
+theorem selectPages_syntax {rs : List PageRange} {n : Nat}
+    (h : selectPages rs n = .syntaxError) : rangesOk rs = false := by
+  unfold selectPages at h
+  cases hok : rangesOk rs with
+  | false => rfl
+  | true =>
+      rw [if_pos hok] at h
+      revert h
+      cases pickFrom rs 1 n with
+      | nil => intro h; exact nomatch h
+      | cons p t => intro h; exact nomatch h
+
+theorem selectPages_of_bad {rs : List PageRange} {n : Nat} (h : rangesOk rs = false) :
+    selectPages rs n = .syntaxError := by
+  unfold selectPages
+  rw [if_neg (fun h' => Bool.noConfusion (h.symm.trans h'))]
+
+theorem selectPages_of_nil {rs : List PageRange} {n : Nat} (hok : rangesOk rs = true)
+    (hnil : pickFrom rs 1 n = []) : selectPages rs n = .exceedsPageCount := by
+  unfold selectPages
+  rw [if_pos hok, hnil]
+
+theorem selectPages_of_mem {rs : List PageRange} {n q : Nat} (hok : rangesOk rs = true)
+    (hq : q ∈ pickFrom rs 1 n) : selectPages rs n = .pages (pickFrom rs 1 n) := by
+  unfold selectPages
+  rw [if_pos hok]
+  revert hq
+  cases pickFrom rs 1 n with
+  | nil => intro hq; exact nomatch hq
+  | cons p t => intro _; rfl
+
+/-- The kernels' composition is the selection: `outcomeFields` over whether every range is
+    well formed and the number of picked pages, decoded with the picked pages. -/
+theorem selectPages_fields (rs : List PageRange) (n : Nat) :
+    selectPages rs n =
+      decodeSelection (outcomeFields (rangesOk rs) (pickFrom rs 1 n).length) (pickFrom rs 1 n) := by
+  cases hok : rangesOk rs with
+  | false => rw [selectPages_of_bad hok]; rfl
+  | true =>
+      unfold selectPages
+      rw [if_pos hok]
+      cases pickFrom rs 1 n with
+      | nil => rfl
+      | cons p t => rfl
+
+/-! ### What is impossible: page ranges -/
+
+/-- Every printed page is a page of the document: never 0, never past the last page. -/
+theorem select_within {rs : List PageRange} {n : Nat} {l : List Nat}
+    (h : selectPages rs n = .pages l) : ∀ p, p ∈ l → 1 ≤ p ∧ p ≤ n := by
+  intro p hp
+  have e := (selectPages_pages h).2.1
+  rw [← e] at hp
+  have h3 := pickFrom_sound rs 1 n p hp
+  exact ⟨h3.1, Nat.le_of_lt_succ (Nat.lt_of_lt_of_le h3.2.1 (Nat.le_of_eq (Nat.add_comm 1 n)))⟩
+
+/-- Pages are printed in document order, each later than the one before. -/
+theorem select_document_order {rs : List PageRange} {n : Nat} {l : List Nat}
+    (h : selectPages rs n = .pages l) : l.Pairwise (· < ·) := by
+  have e := (selectPages_pages h).2.1
+  rw [← e]
+  exact pickFrom_sorted rs 1 n
+
+/-- No page is printed twice. -/
+theorem select_no_duplicates {rs : List PageRange} {n : Nat} {l : List Nat}
+    (h : selectPages rs n = .pages l) : l.Nodup :=
+  nodup_of_sorted l (select_document_order h)
+
+/-- A selection that prints prints at least one page. -/
+theorem select_nonempty {rs : List PageRange} {n : Nat} {l : List Nat}
+    (h : selectPages rs n = .pages l) : l ≠ [] :=
+  (selectPages_pages h).2.2
+
+/-- The printed pages are exactly the document's pages that a range names (all of them when
+    no range is given): a range is cut at the last page, never moved onto it. -/
+theorem select_mem_iff {rs : List PageRange} {n : Nat} {l : List Nat}
+    (h : selectPages rs n = .pages l) (p : Nat) :
+    p ∈ l ↔ 1 ≤ p ∧ p ≤ n ∧ (rs = [] ∨ ∃ r, r ∈ rs ∧ r.first ≤ p ∧ p ≤ r.last) := by
+  have e := (selectPages_pages h).2.1
+  rw [← e]
+  constructor
+  · intro hp
+    have h3 := pickFrom_sound rs 1 n p hp
+    exact ⟨h3.1, Nat.le_of_lt_succ (Nat.lt_of_lt_of_le h3.2.1 (Nat.le_of_eq (Nat.add_comm 1 n))),
+      (pageSelected_iff rs p).mp h3.2.2⟩
+  · intro hp
+    exact pickFrom_complete rs 1 n p hp.1
+      (Nat.lt_of_lt_of_le (Nat.lt_succ_of_le hp.2.1) (Nat.le_of_eq (Nat.add_comm n 1)))
+      ((pageSelected_iff rs p).mpr hp.2.2)
+
+/-- With no ranges, every page of a non-empty document is printed. -/
+theorem select_all_pages (n : Nat) (hn : 1 ≤ n) :
+    ∃ l, selectPages [] n = .pages l ∧ ∀ p, 1 ≤ p → p ≤ n → p ∈ l := by
+  have h1 : 1 ∈ pickFrom [] 1 n :=
+    pickFrom_complete [] 1 n 1 (Nat.le_refl 1)
+      (Nat.lt_of_lt_of_le (Nat.lt_succ_of_le hn) (Nat.le_of_eq (Nat.add_comm n 1)))
+      ((pageSelected_iff [] 1).mpr (Or.inl rfl))
+  have hs := selectPages_of_mem (rs := []) rfl h1
+  exact ⟨_, hs, fun p hp1 hpn => (select_mem_iff hs p).mpr ⟨hp1, hpn, Or.inl rfl⟩⟩
+
+/-- A range that starts at 0 or ends before it starts is refused, whatever else is asked. -/
+theorem select_syntax_error {rs : List PageRange} {r : PageRange} (n : Nat) (hr : r ∈ rs)
+    (hb : r.first = 0 ∨ r.last < r.first) : selectPages rs n = .syntaxError := by
+  cases hok : rangesOk rs with
+  | false => exact selectPages_of_bad hok
+  | true =>
+      have hw := (rangesOk_iff rs).mp hok r hr
+      cases hb with
+      | inl h0 =>
+          have h1 : 1 ≤ r.first := hw.1
+          rw [h0] at h1
+          exact absurd h1 (Nat.not_succ_le_zero 0)
+      | inr hl => exact absurd (Nat.lt_of_lt_of_le hl hw.2) (Nat.lt_irrefl _)
+
+/-- A syntax error has a malformed range behind it. -/
+theorem select_syntax_only_from_bad_range {rs : List PageRange} {n : Nat}
+    (h : selectPages rs n = .syntaxError) :
+    ∃ r, r ∈ rs ∧ (r.first = 0 ∨ r.last < r.first) :=
+  rangesOk_false rs (selectPages_syntax h)
+
+/-- A well-formed request is refused for its page count exactly when every range starts
+    past the last page (or, with no ranges, the document has no page). -/
+theorem select_exceeds_iff (rs : List PageRange) (n : Nat) :
+    selectPages rs n = .exceedsPageCount ↔
+      rangesOk rs = true ∧ (rs = [] → n = 0) ∧ ∀ r, r ∈ rs → n < r.first := by
+  constructor
+  · intro h
+    have ⟨hok, hnil⟩ := selectPages_exceeds h
+    refine ⟨hok, ?_, ?_⟩
+    · intro he
+      cases n with
+      | zero => rfl
+      | succ m =>
+          have h1 : 1 ∈ pickFrom rs 1 (m + 1) :=
+            pickFrom_complete rs 1 (m + 1) 1 (Nat.le_refl 1)
+              (Nat.lt_of_lt_of_le (Nat.succ_lt_succ (Nat.succ_pos m))
+                (Nat.le_of_eq (Nat.add_comm (m + 1) 1))) ((pageSelected_iff rs 1).mpr (Or.inl he))
+          rw [hnil] at h1
+          exact nomatch h1
+    · intro r hr
+      refine Nat.lt_of_not_le (fun hle => ?_)
+      have hw := (rangesOk_iff rs).mp hok r hr
+      have hm : r.first ∈ pickFrom rs 1 n :=
+        pickFrom_complete rs 1 n r.first hw.1
+          (Nat.lt_of_lt_of_le (Nat.lt_succ_of_le hle) (Nat.le_of_eq (Nat.add_comm n 1)))
+          ((pageSelected_iff rs r.first).mpr
+            (Or.inr ⟨r, hr, Nat.le_refl _, hw.2⟩))
+      rw [hnil] at hm
+      exact nomatch hm
+  · intro ⟨hok, hz, hb⟩
+    refine selectPages_of_nil hok (eq_nil_of_no_mem _ (fun q hq => ?_))
+    have h3 := pickFrom_sound rs 1 n q hq
+    have hqn : q ≤ n :=
+      Nat.le_of_lt_succ (Nat.lt_of_lt_of_le h3.2.1 (Nat.le_of_eq (Nat.add_comm 1 n)))
+    cases (pageSelected_iff rs q).mp h3.2.2 with
+    | inl he =>
+        have h0 := hz he
+        rw [h0] at hqn
+        exact Nat.not_succ_le_zero 0 (Nat.le_trans h3.1 hqn)
+    | inr hex =>
+        obtain ⟨r, hr, hrq, _⟩ := hex
+        exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (hb r hr) (Nat.le_trans hrq hqn))
+
+/-- Ranges that all lie past the end of the document are refused, never answered with
+    some other page. -/
+theorem select_beyond_refused {rs : List PageRange} {n : Nat} (hok : rangesOk rs = true)
+    (hne : rs ≠ []) (hb : ∀ r, r ∈ rs → n < r.first) :
+    selectPages rs n = .exceedsPageCount :=
+  (select_exceeds_iff rs n).mpr ⟨hok, fun h => absurd h hne, hb⟩
+
+/-- Every refusal is JSON-RPC "Invalid params" (-32602). -/
+theorem select_refusal_invalid_params (rs : List PageRange) (n : Nat) :
+    (∃ l, selectPages rs n = .pages l) ∨ (selectPages rs n).refusal = some invalidParams := by
+  cases h : selectPages rs n with
+  | pages l => exact Or.inl ⟨l, rfl⟩
+  | syntaxError => exact Or.inr rfl
+  | exceedsPageCount => exact Or.inr rfl
+
+theorem rangesOk_append : ∀ (a b : List PageRange),
+    rangesOk (a ++ b) = (rangesOk a && rangesOk b)
+  | [], _ => rfl
+  | r :: a, b => by
+      show (rangeOk r.first r.last && rangesOk (a ++ b)) =
+        ((rangeOk r.first r.last && rangesOk a) && rangesOk b)
+      rw [rangesOk_append a b]
+      cases rangeOk r.first r.last <;> rfl
+
+theorem pageSelected_append_comm (a b : List PageRange) (q : Nat) :
+    pageSelected (a ++ b) q = pageSelected (b ++ a) q := by
+  have side : ∀ (x y : List PageRange), pageSelected (x ++ y) q = true →
+      pageSelected (y ++ x) q = true := fun x y h =>
+    (pageSelected_iff (y ++ x) q).mpr
+      (((pageSelected_iff (x ++ y) q).mp h).elim
+        (fun he => Or.inl (append_nil_comm x y he))
+        (fun ⟨r, hr, hq⟩ => Or.inr ⟨r, mem_append_comm hr, hq⟩))
+  exact bool_eq_of_iff ⟨side a b, side b a⟩
+
+/-- Pages are printed in document order, not in the order specified: the request order of
+    the ranges does not change the selection. -/
+theorem select_order_independent (a b : List PageRange) (n : Nat) :
+    selectPages (a ++ b) n = selectPages (b ++ a) n := by
+  unfold selectPages
+  rw [rangesOk_append, rangesOk_append, and_comm' (rangesOk a) (rangesOk b),
+    pickFrom_congr (fun q => pageSelected_append_comm a b q) 1 n]
+
+/-- The rules on concrete requests: ranges out of order and overlapping; an open end; a
+    range cut at the last page while another lies past it; a range wholly past the end; a
+    reversed range; page 0; and no ranges. -/
+theorem select_examples :
+    selectPages [⟨5, 5⟩, ⟨1, 3⟩, ⟨2, 2⟩] 10 = .pages [1, 2, 3, 5] ∧
+      selectPages [⟨2, maxPage⟩] 4 = .pages [2, 3, 4] ∧
+      selectPages [⟨2, 7⟩, ⟨9, 9⟩] 3 = .pages [2, 3] ∧
+      selectPages [⟨5, 9⟩] 3 = .exceedsPageCount ∧
+      selectPages [⟨3, 1⟩] 10 = .syntaxError ∧
+      selectPages [⟨0, 2⟩] 10 = .syntaxError ∧
+      selectPages [] 3 = .pages [1, 2, 3] :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+
+/-! ### Paper geometry -/
+
+/-- PDF default user space: 72 units (points) per inch. -/
+def pointsPerInch : Nat := 72
+
+/-- Lengths are micro-inches and points micro-points; the scale is in millionths. -/
+def unitsPerWhole : Nat := 1000000
+
+/-- `scale` 0.1 and 2, in millionths. -/
+def scaleMin : Nat := 100000
+def scaleMax : Nat := 2000000
+
+/-- 2^64: every point value the PDF writer receives fits in 64 bits. -/
+def u64Bound : Nat := 18446744073709551616
+
+/-- 1 cm in micro-inches, rounded to the nearest (`default_margin_is_one_cm`). -/
+def defaultMargin : Nat := 393701
+
+/-- The geometry parameters of `Page.printToPDF`, lengths in micro-inches as sent (the
+    width and height of the paper held in portrait), the scale in millionths. -/
+structure PaperRequest where
+  paperWidth : Nat
+  paperHeight : Nat
+  landscape : Bool
+  marginTop : Nat
+  marginRight : Nat
+  marginBottom : Nat
+  marginLeft : Nat
+  scale : Nat
+
+/-- Every parameter left out: US Letter, portrait, 1 cm margins, scale 1. -/
+def defaultRequest : PaperRequest :=
+  { paperWidth := 8500000, paperHeight := 11000000, landscape := false,
+    marginTop := defaultMargin, marginRight := defaultMargin,
+    marginBottom := defaultMargin, marginLeft := defaultMargin, scale := 1000000 }
+
+/-- The printed sheet, in micro-points: the `MediaBox` size, the margins (each on its named
+    edge of the sheet as printed), the content box and the scale. -/
+structure Sheet where
+  width : Nat
+  height : Nat
+  top : Nat
+  right : Nat
+  bottom : Nat
+  left : Nat
+  contentWidth : Nat
+  contentHeight : Nat
+  scale : Nat
+
+/-- Inches to points: a micro-inch is exactly 72 micro-points. -/
+def toPoints (microIn : Nat) : Nat := microIn * pointsPerInch
+
+/-- The sheet as printed: `landscape` turns the paper, so width and height swap. -/
+def orient (landscape : Bool) (width height : Nat) : Nat × Nat :=
+  match landscape with
+  | false => (width, height)
+  | true => (height, width)
+
+/-- Width and height of the sheet as printed, in micro-inches. -/
+def sideW (r : PaperRequest) : Nat := (orient r.landscape r.paperWidth r.paperHeight).1
+def sideH (r : PaperRequest) : Nat := (orient r.landscape r.paperWidth r.paperHeight).2
+
+/-- The request is printable: scale within `[0.1, 2]`, the margins of each axis leave a
+    non-empty content box on the sheet as printed, and the sheet's points fit in 64 bits. -/
+abbrev sheetOk (r : PaperRequest) : Prop :=
+  scaleMin ≤ r.scale ∧ r.scale ≤ scaleMax ∧
+    r.marginLeft + r.marginRight < sideW r ∧ r.marginTop + r.marginBottom < sideH r ∧
+    toPoints (sideW r) < u64Bound ∧ toPoints (sideH r) < u64Bound
+
+/-- The sheet a printable request is printed on. -/
+def sheetBody (r : PaperRequest) : Sheet :=
+  { width := toPoints (sideW r), height := toPoints (sideH r),
+    top := toPoints r.marginTop, right := toPoints r.marginRight,
+    bottom := toPoints r.marginBottom, left := toPoints r.marginLeft,
+    contentWidth := toPoints (sideW r - (r.marginLeft + r.marginRight)),
+    contentHeight := toPoints (sideH r - (r.marginTop + r.marginBottom)),
+    scale := r.scale }
+
+/-- The sheet, or `none` for a request refused with -32602. -/
+def sheetOf (r : PaperRequest) : Option Sheet :=
+  if sheetOk r then some (sheetBody r) else none
+
+/-! ### Paper geometry: the kernels' fields -/
+
+/-- `scale` is within `[0.1, 2]` (millionths). -/
+def scaleOk (s : Nat) : Bool := decide (scaleMin ≤ s) && decide (s ≤ scaleMax)
+
+/-- The content extent of one axis: `(true, side - (a + b))` when the two margins leave
+    room, else `(false, 0)`. -/
+def contentFields (side a b : Nat) : Bool × Nat :=
+  if a + b < side then (true, side - (a + b)) else (false, 0)
+
+/-- Micro-inches to micro-points, `(false, 0)` when the result does not fit in 64 bits. -/
+def pointsFields (microIn : Nat) : Bool × Nat :=
+  if toPoints microIn < u64Bound then (true, toPoints microIn) else (false, 0)
+
+/-- The sheet as production composes the kernels. -/
+def sheetFromFields (r : PaperRequest) : Option Sheet :=
+  if (scaleOk r.scale && (contentFields (sideW r) r.marginLeft r.marginRight).1 &&
+      (contentFields (sideH r) r.marginTop r.marginBottom).1 &&
+      (pointsFields (sideW r)).1 && (pointsFields (sideH r)).1) = true then
+    some
+      { width := (pointsFields (sideW r)).2, height := (pointsFields (sideH r)).2,
+        top := (pointsFields r.marginTop).2, right := (pointsFields r.marginRight).2,
+        bottom := (pointsFields r.marginBottom).2, left := (pointsFields r.marginLeft).2,
+        contentWidth := (pointsFields (contentFields (sideW r) r.marginLeft r.marginRight).2).2,
+        contentHeight :=
+          (pointsFields (contentFields (sideH r) r.marginTop r.marginBottom).2).2,
+        scale := r.scale }
+  else none
+
+/-! ### Paper geometry: arithmetic -/
+
+theorem toPoints_add (a b : Nat) : toPoints (a + b) = toPoints a + toPoints b := by
+  unfold toPoints
+  rw [Nat.mul_comm, Nat.left_distrib, Nat.mul_comm pointsPerInch a,
+    Nat.mul_comm pointsPerInch b]
+
+theorem toPoints_le {a b : Nat} (h : a ≤ b) : toPoints a ≤ toPoints b :=
+  Nat.mul_le_mul_right pointsPerInch h
+
+theorem toPoints_lt {a b : Nat} (h : a < b) : toPoints a < toPoints b := by
+  have h1 : toPoints (a + 1) ≤ toPoints b := toPoints_le h
+  have e : toPoints (a + 1) = toPoints a + 72 := Nat.succ_mul a pointsPerInch
+  rw [e] at h1
+  exact Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (show 0 < 72 by decide)) h1
+
+theorem toPoints_pos {a : Nat} (h : 0 < a) : 0 < toPoints a := toPoints_lt h
+
+theorem sub_pos_of_lt' {a b : Nat} (h : a < b) : 0 < b - a := by
+  cases hd : b - a with
+  | zero =>
+      have e := Arith.sub_add_cancel b a (Nat.le_of_lt h)
+      rw [hd, Nat.zero_add] at e
+      rw [e] at h
+      exact absurd h (Nat.lt_irrefl _)
+  | succ k => exact Nat.succ_pos k
+
+/-- The content box and the two margins of an axis fill the side exactly. -/
+theorem fill_axis {side a b : Nat} (h : a + b < side) :
+    toPoints a + toPoints (side - (a + b)) + toPoints b = toPoints side := by
+  rw [← toPoints_add, ← toPoints_add, Nat.add_comm a (side - (a + b)), Nat.add_assoc,
+    Arith.sub_add_cancel side (a + b) (Nat.le_of_lt h)]
+
+theorem sheetOf_some {r : PaperRequest} {s : Sheet} (h : sheetOf r = some s) :
+    sheetOk r ∧ sheetBody r = s := by
+  unfold sheetOf at h
+  by_cases hc : sheetOk r
+  · rw [if_pos hc] at h
+    exact ⟨hc, Option.some.inj h⟩
+  · rw [if_neg hc] at h
+    exact nomatch h
+
+theorem sheetOf_none {r : PaperRequest} (h : ¬ sheetOk r) : sheetOf r = none := by
+  unfold sheetOf
+  rw [if_neg h]
+
+/-! ### Paper geometry: the kernels' composition is the sheet -/
+
+theorem scaleOk_iff (s : Nat) : scaleOk s = true ↔ scaleMin ≤ s ∧ s ≤ scaleMax :=
+  (and_true_iff _ _).trans
+    ⟨fun h => ⟨of_decide_eq_true h.1, of_decide_eq_true h.2⟩,
+      fun h => ⟨decide_eq_true h.1, decide_eq_true h.2⟩⟩
+
+theorem contentFields_of_lt {side a b : Nat} (h : a + b < side) :
+    contentFields side a b = (true, side - (a + b)) := if_pos h
+
+theorem contentFields_fst {side a b : Nat} (h : (contentFields side a b).1 = true) :
+    a + b < side := by
+  by_cases hc : a + b < side
+  · exact hc
+  · have e : contentFields side a b = (false, 0) := if_neg hc
+    rw [e] at h
+    exact Bool.noConfusion h
+
+theorem pointsFields_of_lt {x : Nat} (h : toPoints x < u64Bound) :
+    pointsFields x = (true, toPoints x) := if_pos h
+
+theorem pointsFields_fst {x : Nat} (h : (pointsFields x).1 = true) : toPoints x < u64Bound := by
+  by_cases hc : toPoints x < u64Bound
+  · exact hc
+  · have e : pointsFields x = (false, 0) := if_neg hc
+    rw [e] at h
+    exact Bool.noConfusion h
+
+theorem fields_ok {r : PaperRequest}
+    (h : (scaleOk r.scale && (contentFields (sideW r) r.marginLeft r.marginRight).1 &&
+      (contentFields (sideH r) r.marginTop r.marginBottom).1 &&
+      (pointsFields (sideW r)).1 && (pointsFields (sideH r)).1) = true) : sheetOk r := by
+  have h5 := (and_true_iff _ _).mp h
+  have h4 := (and_true_iff _ _).mp h5.1
+  have h3 := (and_true_iff _ _).mp h4.1
+  have h2 := (and_true_iff _ _).mp h3.1
+  have hs := (scaleOk_iff r.scale).mp h2.1
+  exact ⟨hs.1, hs.2, contentFields_fst h2.2, contentFields_fst h3.2, pointsFields_fst h4.2,
+    pointsFields_fst h5.2⟩
+
+/-- The kernels' composition computes the sheet: production's decision path is `sheetOf`. -/
+theorem sheet_fields (r : PaperRequest) : sheetFromFields r = sheetOf r := by
+  unfold sheetFromFields sheetOf
+  by_cases hc : sheetOk r
+  · have ⟨h1, h2, h3, h4, h5, h6⟩ := hc
+    have hfit : ∀ x, x ≤ sideW r → toPoints x < u64Bound := fun x hx =>
+      Nat.lt_of_le_of_lt (toPoints_le hx) h5
+    have hfitH : ∀ x, x ≤ sideH r → toPoints x < u64Bound := fun x hx =>
+      Nat.lt_of_le_of_lt (toPoints_le hx) h6
+    have hl : r.marginLeft ≤ sideW r :=
+      Nat.le_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) h3)
+    have hr : r.marginRight ≤ sideW r :=
+      Nat.le_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_left _ _) h3)
+    have ht : r.marginTop ≤ sideH r :=
+      Nat.le_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) h4)
+    have hb : r.marginBottom ≤ sideH r :=
+      Nat.le_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_left _ _) h4)
+    have hs : scaleOk r.scale = true := (scaleOk_iff r.scale).mpr ⟨h1, h2⟩
+    rw [if_pos hc, hs, contentFields_of_lt h3, contentFields_of_lt h4,
+      pointsFields_of_lt h5, pointsFields_of_lt h6,
+      pointsFields_of_lt (hfit _ hl), pointsFields_of_lt (hfit _ hr),
+      pointsFields_of_lt (hfitH _ ht), pointsFields_of_lt (hfitH _ hb),
+      pointsFields_of_lt (hfit _ (Nat.sub_le _ _)), pointsFields_of_lt (hfitH _ (Nat.sub_le _ _))]
+    rfl
+  · rw [if_neg hc, if_neg (fun h => hc (fields_ok h))]
+
+/-! ### What is impossible: paper geometry -/
+
+/-- One inch is 72 points (`toPoints` of a million micro-inches is 72 million micro-points);
+    US Letter is 612 by 792 points. -/
+theorem points_per_inch :
+    toPoints unitsPerWhole = 72 * unitsPerWhole ∧ toPoints 8500000 = 612 * unitsPerWhole ∧
+      toPoints 11000000 = 792 * unitsPerWhole :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- The default margin is 1 cm = 1/2.54 in, rounded to the nearest micro-inch:
+    `|393701 × 2.54 - 10^6| ≤ 1.27`, i.e. within half a micro-inch. -/
+theorem default_margin_is_one_cm :
+    100000000 ≤ defaultMargin * 254 + 127 ∧ defaultMargin * 254 ≤ 100000000 + 127 :=
+  ⟨by decide, by decide⟩
+
+/-- Every parameter left out prints US Letter (612 × 792 pt) with 1 cm margins at scale 1. -/
+theorem sheet_default :
+    sheetOf defaultRequest =
+      some
+        { width := 612000000, height := 792000000, top := 28346472, right := 28346472,
+          bottom := 28346472, left := 28346472, contentWidth := 555307056,
+          contentHeight := 735307056, scale := 1000000 } := by
+  unfold sheetOf
+  rw [if_pos ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩]
+  rfl
+
+/-- `landscape` is exactly the paper turned: width and height swap, nothing else changes. -/
+theorem sheet_landscape_swaps (r : PaperRequest) :
+    sheetOf { r with landscape := true } =
+      sheetOf
+        { r with landscape := false, paperWidth := r.paperHeight,
+                 paperHeight := r.paperWidth } := rfl
+
+/-- In portrait the sheet is the paper as sent. -/
+theorem sheet_portrait {r : PaperRequest} {s : Sheet} (hl : r.landscape = false)
+    (h : sheetOf r = some s) :
+    s.width = toPoints r.paperWidth ∧ s.height = toPoints r.paperHeight := by
+  have e := (sheetOf_some h).2
+  rw [← e]
+  unfold sheetBody sideW sideH
+  rw [hl]
+  exact ⟨rfl, rfl⟩
+
+/-- In landscape the sheet's width is the paper's height and its height the paper's width. -/
+theorem sheet_landscape {r : PaperRequest} {s : Sheet} (hl : r.landscape = true)
+    (h : sheetOf r = some s) :
+    s.width = toPoints r.paperHeight ∧ s.height = toPoints r.paperWidth := by
+  have e := (sheetOf_some h).2
+  rw [← e]
+  unfold sheetBody sideW sideH
+  rw [hl]
+  exact ⟨rfl, rfl⟩
+
+/-- The scale of a printed sheet is the requested one, within `[0.1, 2]`. -/
+theorem sheet_scale_bounds {r : PaperRequest} {s : Sheet} (h : sheetOf r = some s) :
+    scaleMin ≤ s.scale ∧ s.scale ≤ scaleMax ∧ s.scale = r.scale := by
+  have ⟨hc, e⟩ := sheetOf_some h
+  rw [← e]
+  exact ⟨hc.1, hc.2.1, rfl⟩
+
+/-- A scale outside `[0.1, 2]` is refused. -/
+theorem sheet_refuses_scale {r : PaperRequest} (h : r.scale < scaleMin ∨ scaleMax < r.scale) :
+    sheetOf r = none :=
+  sheetOf_none (fun hc => h.elim
+    (fun h => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le h hc.1))
+    (fun h => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le h hc.2.1)))
+
+/-- The margins of a printed sheet never reach its edges: each axis keeps a content box. -/
+theorem sheet_margins_within {r : PaperRequest} {s : Sheet} (h : sheetOf r = some s) :
+    s.left + s.right < s.width ∧ s.top + s.bottom < s.height := by
+  have ⟨hc, e⟩ := sheetOf_some h
+  rw [← e]
+  show toPoints r.marginLeft + toPoints r.marginRight < toPoints (sideW r) ∧
+    toPoints r.marginTop + toPoints r.marginBottom < toPoints (sideH r)
+  rw [← toPoints_add, ← toPoints_add]
+  exact ⟨toPoints_lt hc.2.2.1, toPoints_lt hc.2.2.2.1⟩
+
+/-- Margins and content box fill each side exactly, and the content box is not empty. -/
+theorem sheet_content_fills {r : PaperRequest} {s : Sheet} (h : sheetOf r = some s) :
+    s.left + s.contentWidth + s.right = s.width ∧
+      s.top + s.contentHeight + s.bottom = s.height ∧
+      0 < s.contentWidth ∧ 0 < s.contentHeight := by
+  have ⟨hc, e⟩ := sheetOf_some h
+  rw [← e]
+  exact ⟨fill_axis hc.2.2.1, fill_axis hc.2.2.2.1, toPoints_pos (sub_pos_of_lt' hc.2.2.1),
+    toPoints_pos (sub_pos_of_lt' hc.2.2.2.1)⟩
+
+/-- Margins that meet or pass the sheet's width or height (as printed) are refused. -/
+theorem sheet_refuses_margins {r : PaperRequest}
+    (h : sideW r ≤ r.marginLeft + r.marginRight ∨ sideH r ≤ r.marginTop + r.marginBottom) :
+    sheetOf r = none :=
+  sheetOf_none (fun hc => h.elim
+    (fun h => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hc.2.2.1 h))
+    (fun h => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hc.2.2.2.1 h)))
+
+/-- A paper side of zero is refused, in either orientation. -/
+theorem sheet_refuses_empty_paper {r : PaperRequest}
+    (h : r.paperWidth = 0 ∨ r.paperHeight = 0) : sheetOf r = none := by
+  apply sheet_refuses_margins
+  unfold sideW sideH
+  cases hl : r.landscape with
+  | false =>
+      cases h with
+      | inl h0 => exact Or.inl (by show r.paperWidth ≤ _; rw [h0]; exact Nat.zero_le _)
+      | inr h0 => exact Or.inr (by show r.paperHeight ≤ _; rw [h0]; exact Nat.zero_le _)
+  | true =>
+      cases h with
+      | inl h0 => exact Or.inr (by show r.paperWidth ≤ _; rw [h0]; exact Nat.zero_le _)
+      | inr h0 => exact Or.inl (by show r.paperHeight ≤ _; rw [h0]; exact Nat.zero_le _)
+
+/-- Every length of a printed sheet fits in 64 bits. -/
+theorem sheet_fits {r : PaperRequest} {s : Sheet} (h : sheetOf r = some s) :
+    s.width < u64Bound ∧ s.height < u64Bound ∧ s.left < u64Bound ∧ s.right < u64Bound ∧
+      s.top < u64Bound ∧ s.bottom < u64Bound := by
+  have hw := sheet_margins_within h
+  have ⟨hc, e⟩ := sheetOf_some h
+  have hW : s.width < u64Bound := by rw [← e]; exact hc.2.2.2.2.1
+  have hH : s.height < u64Bound := by rw [← e]; exact hc.2.2.2.2.2
+  exact ⟨hW, hH,
+    Nat.lt_of_le_of_lt (Nat.le_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hw.1)) hW,
+    Nat.lt_of_le_of_lt (Nat.le_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_left _ _) hw.1)) hW,
+    Nat.lt_of_le_of_lt (Nat.le_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hw.2)) hH,
+    Nat.lt_of_le_of_lt (Nat.le_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_left _ _) hw.2)) hH⟩
+
+/-- The rules on concrete requests: landscape A4 with no margins at scale 2, and the
+    refusals for scale 3, scale 0.05, margins of 5 in on 8.5 in paper, and a zero width. -/
+theorem sheet_examples :
+    sheetOf
+        { paperWidth := 8270000, paperHeight := 11690000, landscape := true,
+          marginTop := 0, marginRight := 0, marginBottom := 0, marginLeft := 0,
+          scale := 2000000 } =
+      some
+        { width := 841680000, height := 595440000, top := 0, right := 0, bottom := 0,
+          left := 0, contentWidth := 841680000, contentHeight := 595440000,
+          scale := 2000000 } ∧
+      sheetOf { defaultRequest with scale := 3000000 } = none ∧
+      sheetOf { defaultRequest with scale := 50000 } = none ∧
+      sheetOf { defaultRequest with marginLeft := 5000000, marginRight := 5000000 } = none ∧
+      sheetOf { defaultRequest with paperWidth := 0 } = none :=
+  ⟨by unfold sheetOf; rw [if_pos ⟨by decide, by decide, by decide, by decide, by decide,
+      by decide⟩]; rfl,
+    sheet_refuses_scale (Or.inr (by decide)),
+    sheet_refuses_scale (Or.inl (by decide)),
+    sheet_refuses_margins (Or.inl (by decide)),
+    sheet_refuses_empty_paper (Or.inl rfl)⟩
+
+end PrintPdf
+
 end MoliSpec
