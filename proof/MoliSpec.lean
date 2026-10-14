@@ -111,6 +111,348 @@ theorem robots_backwards_clock_not_reused (stored now ttl : Nat) (h : now < stor
   intro ⟨hle, _⟩
   exact Nat.lt_irrefl now (Nat.lt_of_lt_of_le h hle)
 
+/-! ## Robots gate wiring: one origin, one route, one outcome (RFC 9309 2.3, 2.3.1, 2.4)
+
+The verdict above judges one robots.txt outcome. This section states which outcome
+judges a page request and how a proxied transfer becomes an outcome, so that the gate in
+`NativeFetcher::fetch_inner` (`src/fetch.rs`), the crawl in `src/streaming_crawl.rs` and
+`robots_allows` in `src/bin/webfold_mcp.rs` can be checked against it.
+
+* RFC 9309 2.3: the rules of a service are at `/robots.txt` in the top-level path of
+  its authority. The robots.txt location of a URL keeps its scheme, host and port and
+  nothing else: no user information, no path, no query, no fragment.
+* RFC 9309 2.3.1.2 and 2.4: the outcome of that fetch is kept for the initial authority
+  (its origin) and reused for at most its lifetime.
+* RFC 9309 2.3.1.4: "unreachable" is a property of the route the crawler used. A request
+  sent through a proxy is judged by robots.txt fetched through that same proxy, and a
+  direct request by robots.txt fetched directly. An outcome observed on one route never
+  judges a request on another: a direct failure must not block a proxied crawl, and a
+  direct success must not open a route whose own fetch failed. The cache key is
+  therefore the origin together with the route.
+* RFC 9110 15: a status code is three digits, 100 to 599. A proxied transfer denotes a
+  response only when it completed and reported such a code; an incomplete transfer
+  (whose truncated body could drop `Disallow` lines), a transfer with no status, or a
+  `407 Proxy Authentication Required` (sent by the proxy, not the origin: RFC 9110
+  15.5.8) is no definitive answer from the origin. A transport never reports a status
+  it did not receive.
+-/
+
+namespace RobotsGate
+
+/-! ### Locations -/
+
+/-- A URL as webfold parses it, each component as its code points. `port` is the
+    effective port (the scheme's default when the URL names none). -/
+structure Url where
+  scheme : List Nat
+  userinfo : Option (List Nat)
+  host : List Nat
+  port : Nat
+  path : List Nat
+  query : Option (List Nat)
+  fragment : Option (List Nat)
+
+/-- `/robots.txt` as code points. -/
+def robotsPath : List Nat := [47, 114, 111, 98, 111, 116, 115, 46, 116, 120, 116]
+
+/-- RFC 9309 2.3: where the rules for `u` are fetched from. -/
+def robotsLocation (u : Url) : Url :=
+  { scheme := u.scheme, userinfo := none, host := u.host, port := u.port,
+    path := robotsPath, query := none, fragment := none }
+
+/-! ### Transfers -/
+
+/-- What one proxied transfer of robots.txt denotes. `complete` is whether the whole
+    response was received (curl exited 0); `code` is the final status the transfer
+    reported (curl's `%{http_code}`, 0 when no response arrived). -/
+def transferOutcome (complete : Bool) (code : Nat) : RobotsOutcome :=
+  if complete = true ∧ 100 ≤ code ∧ code ≤ 599 ∧ code ≠ 407 then .response code
+  else .unreachable
+
+/-! ### The gate -/
+
+/-- Whether an outcome's verdict lets a request through; `allowed` is what the parsed
+    rules of a 2xx answer say about the request target. -/
+def robotsPermits : RobotsVerdict → Bool → Bool
+  | .rules, allowed => allowed
+  | .allowAll, _ => true
+  | .disallowAll, _ => false
+
+/-- The route a request travels: direct, or through the proxy numbered `p`. -/
+inductive Route where
+  | direct
+  | proxy (p : Nat)
+  deriving DecidableEq
+
+/-- One stored robots.txt outcome for an origin, observed on a route at `stored`. -/
+structure RobotsEntry where
+  origin : Nat
+  route : Route
+  stored : Nat
+  outcome : RobotsOutcome
+
+/-- The newest stored entry for `origin` on `route` (newest first). -/
+def entryFor (origin : Nat) (route : Route) : List RobotsEntry → Option RobotsEntry
+  | [] => none
+  | e :: es => if e.origin = origin ∧ e.route = route then some e else entryFor origin route es
+
+/-- The outcome that judges a request to `origin` on `route` at `now`: the stored one
+    for that origin and route while it is reusable, otherwise a fresh fetch of
+    robots.txt on that same route. `observe t r o` is what fetching robots.txt of
+    origin `o` on route `r` at time `t` produces. -/
+def governing (observe : Nat → Route → Nat → RobotsOutcome) (cache : List RobotsEntry)
+    (origin : Nat) (route : Route) (now ttl : Nat) : RobotsOutcome :=
+  match entryFor origin route cache with
+  | some e => if robotsReusable e.stored now ttl then e.outcome else observe now route origin
+  | none => observe now route origin
+
+/-- Whether a page request is sent. `respect` is whether robots.txt is honoured for
+    this request at all. -/
+def robotsGate (respect : Bool) (observe : Nat → Route → Nat → RobotsOutcome)
+    (cache : List RobotsEntry) (origin : Nat) (route : Route) (now ttl : Nat)
+    (allowed : Bool) : Bool :=
+  !respect || robotsPermits (robotsVerdict (governing observe cache origin route now ttl)) allowed
+
+/-- Every stored entry is what its own route answered for its own origin when stored. -/
+def Faithful (observe : Nat → Route → Nat → RobotsOutcome) (cache : List RobotsEntry) : Prop :=
+  ∀ e, e ∈ cache → observe e.stored e.route e.origin = e.outcome
+
+/-! ### What is impossible: locations -/
+
+/-- The robots.txt location is `/robots.txt` with no query, fragment or credentials. -/
+theorem robots_location_fields (u : Url) :
+    (robotsLocation u).path = robotsPath ∧ (robotsLocation u).query = none ∧
+      (robotsLocation u).fragment = none ∧ (robotsLocation u).userinfo = none :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+/-- The location depends only on the origin: a query, fragment, path or credentials
+    on the page URL never change where the rules are read from. -/
+theorem robots_location_origin_only (u v : Url) (hs : u.scheme = v.scheme)
+    (hh : u.host = v.host) (hp : u.port = v.port) :
+    robotsLocation u = robotsLocation v := by
+  show Url.mk u.scheme none u.host u.port robotsPath none none =
+    Url.mk v.scheme none v.host v.port robotsPath none none
+  rw [hs, hh, hp]
+
+/-- The location keeps the origin. -/
+theorem robots_location_same_origin (u : Url) :
+    (robotsLocation u).scheme = u.scheme ∧ (robotsLocation u).host = u.host ∧
+      (robotsLocation u).port = u.port :=
+  ⟨rfl, rfl, rfl⟩
+
+/-! ### What is impossible: transfers -/
+
+/-- An incomplete transfer never permits anything. -/
+theorem transfer_incomplete_disallows (code : Nat) :
+    robotsVerdict (transferOutcome false code) = .disallowAll := by
+  have h : ¬ (false = true ∧ 100 ≤ code ∧ code ≤ 599 ∧ code ≠ 407) :=
+    fun h => Bool.noConfusion h.1
+  show robotsVerdict (if false = true ∧ 100 ≤ code ∧ code ≤ 599 ∧ code ≠ 407
+    then RobotsOutcome.response code else RobotsOutcome.unreachable) = _
+  rw [if_neg h]; rfl
+
+/-- A transfer that reported no status (curl's `000`) never permits anything. -/
+theorem transfer_no_status_disallows (complete : Bool) :
+    robotsVerdict (transferOutcome complete 0) = .disallowAll := by
+  have h : ¬ (complete = true ∧ 100 ≤ 0 ∧ 0 ≤ 599 ∧ 0 ≠ 407) :=
+    fun h => absurd h.2.1 (by decide)
+  show robotsVerdict (if complete = true ∧ 100 ≤ 0 ∧ 0 ≤ 599 ∧ 0 ≠ 407
+    then RobotsOutcome.response 0 else RobotsOutcome.unreachable) = _
+  rw [if_neg h]; rfl
+
+/-- A proxy's own `407` is not the origin's "unavailable": it never allows everything. -/
+theorem transfer_proxy_auth_disallows (complete : Bool) :
+    robotsVerdict (transferOutcome complete 407) = .disallowAll := by
+  have h : ¬ (complete = true ∧ 100 ≤ 407 ∧ 407 ≤ 599 ∧ 407 ≠ 407) :=
+    fun h => h.2.2.2 rfl
+  show robotsVerdict (if complete = true ∧ 100 ≤ 407 ∧ 407 ≤ 599 ∧ 407 ≠ 407
+    then RobotsOutcome.response 407 else RobotsOutcome.unreachable) = _
+  rw [if_neg h]; rfl
+
+/-- A server error reported by a proxied transfer never permits anything. -/
+theorem transfer_server_error_disallows (complete : Bool) (code : Nat) (h5 : 500 ≤ code) :
+    robotsVerdict (transferOutcome complete code) = .disallowAll := by
+  show robotsVerdict (if complete = true ∧ 100 ≤ code ∧ code ≤ 599 ∧ code ≠ 407
+    then RobotsOutcome.response code else RobotsOutcome.unreachable) = _
+  by_cases h : complete = true ∧ 100 ≤ code ∧ code ≤ 599 ∧ code ≠ 407
+  · rw [if_pos h]; exact robots_server_error_disallows code h5
+  · rw [if_neg h]; rfl
+
+/-- A completed transfer with a real status denotes exactly that response. -/
+theorem transfer_complete_response (code : Nat) (h1 : 100 ≤ code) (h2 : code ≤ 599)
+    (h3 : code ≠ 407) : transferOutcome true code = .response code :=
+  if_pos ⟨rfl, h1, h2, h3⟩
+
+/-- Rules are applied to a proxied transfer only when it completed with a 2xx: a
+    transport never invents a success. -/
+theorem transfer_rules_only_from_complete_2xx (complete : Bool) (code : Nat)
+    (h : robotsVerdict (transferOutcome complete code) = .rules) :
+    complete = true ∧ 200 ≤ code ∧ code ≤ 299 := by
+  by_cases hc : complete = true ∧ 100 ≤ code ∧ code ≤ 599 ∧ code ≠ 407
+  · have e : transferOutcome complete code = .response code := if_pos hc
+    rw [e] at h
+    obtain ⟨s, hs, h2⟩ := robots_rules_only_from_2xx _ h
+    injection hs with hs
+    rw [← hs] at h2
+    exact ⟨hc.1, h2⟩
+  · have e : transferOutcome complete code = .unreachable := if_neg hc
+    rw [e] at h; cases h
+
+/-- Everything is allowed from a proxied transfer only when it completed with a 4xx
+    other than the proxy's `407`. -/
+theorem transfer_allow_all_only_from_complete_4xx (complete : Bool) (code : Nat)
+    (h : robotsVerdict (transferOutcome complete code) = .allowAll) :
+    complete = true ∧ 400 ≤ code ∧ code ≤ 499 ∧ code ≠ 407 := by
+  by_cases hc : complete = true ∧ 100 ≤ code ∧ code ≤ 599 ∧ code ≠ 407
+  · have e : transferOutcome complete code = .response code := if_pos hc
+    rw [e] at h
+    obtain ⟨s, hs, h2⟩ := robots_allow_all_only_from_4xx _ h
+    injection hs with hs
+    rw [← hs] at h2
+    exact ⟨hc.1, h2.1, h2.2, hc.2.2.2⟩
+  · have e : transferOutcome complete code = .unreachable := if_neg hc
+    rw [e] at h; cases h
+
+/-! ### What is impossible: the gate -/
+
+/-- A disallow-all verdict lets nothing through, whatever the rules would say. -/
+theorem robots_permits_disallow_all (allowed : Bool) :
+    robotsPermits .disallowAll allowed = false := rfl
+
+/-- A request passes only under allow-all, or under rules that allow it. -/
+theorem robots_permits_cases (v : RobotsVerdict) (allowed : Bool)
+    (h : robotsPermits v allowed = true) :
+    v = .allowAll ∨ (v = .rules ∧ allowed = true) := by
+  cases v with
+  | rules => exact Or.inr ⟨rfl, h⟩
+  | allowAll => exact Or.inl rfl
+  | disallowAll => cases h
+
+theorem entryFor_spec (origin : Nat) (route : Route) :
+    ∀ (cache : List RobotsEntry) (e : RobotsEntry), entryFor origin route cache = some e →
+      e ∈ cache ∧ e.origin = origin ∧ e.route = route
+  | [], _, h => by cases h
+  | x :: xs, e, h => by
+      by_cases hx : x.origin = origin ∧ x.route = route
+      · have h' : some x = some e := (if_pos hx : entryFor origin route (x :: xs) = some x) ▸ h
+        injection h' with h'
+        rw [← h']
+        exact ⟨List.Mem.head xs, hx.1, hx.2⟩
+      · have h' : entryFor origin route xs = some e :=
+          (if_neg hx : entryFor origin route (x :: xs) = entryFor origin route xs) ▸ h
+        obtain ⟨hm, ho, hr⟩ := entryFor_spec origin route xs e h'
+        exact ⟨List.Mem.tail x hm, ho, hr⟩
+
+/-- An entry stored for another route is never looked at. -/
+theorem entryFor_other_route (origin : Nat) (route : Route) (e : RobotsEntry)
+    (cache : List RobotsEntry) (he : e.route ≠ route) :
+    entryFor origin route (e :: cache) = entryFor origin route cache :=
+  if_neg (fun h => he h.2)
+
+/-- The outcome that judges a request was observed on the request's own route, for its
+    own origin, now or within its lifetime. -/
+theorem robots_governing_observed_on_route (observe : Nat → Route → Nat → RobotsOutcome)
+    (cache : List RobotsEntry) (origin : Nat) (route : Route) (now ttl : Nat)
+    (hf : Faithful observe cache) :
+    ∃ t, (t = now ∨ robotsReusable t now ttl) ∧
+      governing observe cache origin route now ttl = observe t route origin := by
+  unfold governing
+  cases h : entryFor origin route cache with
+  | none => exact ⟨now, Or.inl rfl, rfl⟩
+  | some e =>
+      obtain ⟨hm, ho, hr⟩ := entryFor_spec origin route cache e h
+      by_cases hre : robotsReusable e.stored now ttl
+      · refine ⟨e.stored, Or.inr hre, ?_⟩
+        show (if robotsReusable e.stored now ttl then e.outcome
+          else observe now route origin) = _
+        rw [if_pos hre, ← ho, ← hr]
+        exact (hf e hm).symm
+      · refine ⟨now, Or.inl rfl, ?_⟩
+        show (if robotsReusable e.stored now ttl then e.outcome
+          else observe now route origin) = _
+        rw [if_neg hre]
+
+/-- The judging outcome is local to the route: an entry stored for another route, and
+    whatever another route answers, never change it. -/
+theorem governing_route_local (observe observe' : Nat → Route → Nat → RobotsOutcome)
+    (cache : List RobotsEntry) (e : RobotsEntry) (origin : Nat) (route : Route)
+    (now ttl : Nat) (he : e.route ≠ route)
+    (hobs : ∀ t o, observe t route o = observe' t route o) :
+    governing observe (e :: cache) origin route now ttl =
+      governing observe' cache origin route now ttl := by
+  unfold governing
+  rw [entryFor_other_route origin route e cache he]
+  cases entryFor origin route cache with
+  | none => exact hobs now origin
+  | some x =>
+      show (if robotsReusable x.stored now ttl then x.outcome
+          else observe now route origin) =
+        (if robotsReusable x.stored now ttl then x.outcome
+          else observe' now route origin)
+      rw [hobs now origin]
+
+/-- The gate is local to the route. -/
+theorem robots_gate_route_local (respect : Bool)
+    (observe observe' : Nat → Route → Nat → RobotsOutcome) (cache : List RobotsEntry)
+    (e : RobotsEntry) (origin : Nat) (route : Route) (now ttl : Nat) (allowed : Bool)
+    (he : e.route ≠ route) (hobs : ∀ t o, observe t route o = observe' t route o) :
+    robotsGate respect observe (e :: cache) origin route now ttl allowed =
+      robotsGate respect observe' cache origin route now ttl allowed := by
+  unfold robotsGate
+  rw [governing_route_local observe observe' cache e origin route now ttl he hobs]
+
+/-- A route that never gives a permitting answer never lets a request through on that
+    route, whatever any other route answered. -/
+theorem robots_gate_silent_route_blocks (observe : Nat → Route → Nat → RobotsOutcome)
+    (cache : List RobotsEntry) (origin : Nat) (route : Route) (now ttl : Nat)
+    (allowed : Bool) (hf : Faithful observe cache)
+    (hsilent : ∀ t, robotsVerdict (observe t route origin) = .disallowAll) :
+    robotsGate true observe cache origin route now ttl allowed = false := by
+  obtain ⟨t, _, ht⟩ := robots_governing_observed_on_route observe cache origin route now ttl hf
+  unfold robotsGate
+  rw [ht, hsilent t]
+  rfl
+
+theorem robots_verdict_4xx (s : Nat) (h : 400 ≤ s ∧ s ≤ 499) :
+    robotsVerdict (.response s) = .allowAll := by
+  have hr : ¬ (200 ≤ s ∧ s ≤ 299) :=
+    fun h2 => absurd (Nat.le_trans h.1 h2.2) (by decide)
+  show (if 200 ≤ s ∧ s ≤ 299 then RobotsVerdict.rules
+        else if 400 ≤ s ∧ s ≤ 499 then RobotsVerdict.allowAll else RobotsVerdict.disallowAll) = _
+  rw [if_neg hr, if_pos h]
+
+/-- Defect (a) made impossible: an unreachable direct route, even one already stored,
+    never blocks a proxied request whose own robots.txt fetch answered 4xx. -/
+theorem robots_proxy_not_blocked_by_direct_failure
+    (observe : Nat → Route → Nat → RobotsOutcome) (origin p now ttl : Nat)
+    (allowed : Bool) (s : Nat) (h4 : 400 ≤ s ∧ s ≤ 499)
+    (hproxy : observe now (.proxy p) origin = .response s) :
+    robotsGate true observe [⟨origin, .direct, now, .unreachable⟩] origin (.proxy p)
+      now ttl allowed = true := by
+  rw [robots_gate_route_local true observe observe [] ⟨origin, .direct, now, .unreachable⟩
+    origin (.proxy p) now ttl allowed (fun h => Route.noConfusion h) (fun _ _ => rfl)]
+  unfold robotsGate
+  show (!true || robotsPermits (robotsVerdict (observe now (.proxy p) origin)) allowed) = true
+  rw [hproxy, robots_verdict_4xx s h4]
+  rfl
+
+/-- And the converse: a stored direct 4xx never opens a proxied request whose own
+    robots.txt fetch failed. -/
+theorem robots_direct_success_never_opens_proxy
+    (observe : Nat → Route → Nat → RobotsOutcome) (origin p now ttl : Nat)
+    (allowed : Bool) (s : Nat)
+    (hproxy : observe now (.proxy p) origin = .unreachable) :
+    robotsGate true observe [⟨origin, .direct, now, .response s⟩] origin (.proxy p)
+      now ttl allowed = false := by
+  rw [robots_gate_route_local true observe observe [] ⟨origin, .direct, now, .response s⟩
+    origin (.proxy p) now ttl allowed (fun h => Route.noConfusion h) (fun _ _ => rfl)]
+  unfold robotsGate
+  show (!true || robotsPermits (robotsVerdict (observe now (.proxy p) origin)) allowed) = false
+  rw [hproxy]
+  rfl
+
+end RobotsGate
+
 /-! ## HTTP-date (RFC 9110 5.6.7) and freshness (RFC 9111 4.2)
 
 An HTTP-date names an instant in one of three textual forms. The textual forms are
