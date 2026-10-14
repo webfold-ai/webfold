@@ -3289,10 +3289,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "unicode-bidi"
+version = "0.3.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5"
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d245f478577f809a851594d02313b640fb437e0bb33866753cff937863096954"
+
+[[package]]
+name = "unicode-linebreak"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b09c83c3c29d37506a3e260c08c03743a6bb66a9cd432c6934ab501a190571f"
 
 [[package]]
 name = "unsafe-libyaml"
@@ -3495,6 +3507,8 @@ dependencies = [
  "tokio-tungstenite",
  "transcode",
  "transport",
+ "unicode-bidi",
+ "unicode-linebreak",
  "url",
  "uuid",
  "walkdir",
@@ -3868,11 +3882,3 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
-
-[[patch.unused]]
-name = "guardfold"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "modelfold"
-version = "0.1.0"

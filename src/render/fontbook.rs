@@ -232,12 +232,14 @@ impl FontBook {
             .unwrap_or(0) as FaceId
     }
 
-    /// Iterate the code points that are drawn: tabs count as spaces; other control characters
-    /// and zero-width marks are dropped.
+    /// Iterate the code points that are drawn: tabs count as spaces; other control characters,
+    /// zero-width marks and bidi controls are dropped.
     pub fn glyph_chars(text: &str) -> impl Iterator<Item = char> + '_ {
         text.chars().filter_map(|c| match c {
             '\t' => Some(' '),
             '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' | '\u{00AD}' => None,
+            // Bidi marks and embedding/override/isolate controls: never drawn (UAX #9 X9).
+            '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => None,
             c if (c as u32) < 0x20 || c == '\u{7F}' => None,
             c => Some(c),
         })

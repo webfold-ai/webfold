@@ -103,6 +103,7 @@ use crate::dom::{ChildRef, Document};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+mod bidi;
 mod colors;
 mod controls;
 mod cx;

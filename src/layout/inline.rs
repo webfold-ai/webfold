@@ -1,6 +1,8 @@
 //! The inline formatting context: atoms, word wrap, baseline alignment and decorations.
 
+use super::bidi;
 use super::*;
+use std::borrow::Cow;
 
 pub(super) fn atom_size(a: &InlineAtom) -> (i64, i64) {
     match a {
@@ -390,9 +392,9 @@ pub(super) fn layout_inline_rich(
     inh: &Inh,
 ) -> i64 {
     let nowrap = inh.ws == WhiteSpace::NoWrap || inh.ws == WhiteSpace::Pre;
-    let mut lines: Vec<(Vec<&InlineAtom>, i64)> = vec![(Vec::new(), 0)];
+    let mut lines: Vec<(Vec<usize>, i64)> = vec![(Vec::new(), 0)];
     let mut line_w = 0i64;
-    for atom in atoms {
+    for (ai, atom) in atoms.iter().enumerate() {
         if let InlineAtom::Break(h) = atom {
             if let Some(l) = lines.last_mut() {
                 l.1 = *h;
@@ -415,28 +417,45 @@ pub(super) fn layout_inline_rich(
             }
         }
         if let Some(l) = lines.last_mut() {
-            l.0.push(atom);
+            l.0.push(ai);
         }
         line_w += aw;
     }
     let last_idx = lines.len().saturating_sub(1);
+    // UAX #9 over the whole block: one paragraph, left-to-right base direction.
+    let (para_text, ranges) = bidi::paragraph_text(atoms);
+    let info = unicode_bidi::BidiInfo::new(&para_text, Some(unicode_bidi::Level::ltr()));
+    let rtl = info.has_rtl();
     let mut cy = y;
-    for (li, (line, break_h)) in lines.iter().enumerate() {
-        let mut line: Vec<&InlineAtom> = line.clone();
-        while matches!(line.last(), Some(InlineAtom::Space { .. })) {
-            line.pop();
+    for (li, (line_idx, break_h)) in lines.iter().enumerate() {
+        let mut line_idx: Vec<usize> = line_idx.clone();
+        while matches!(
+            line_idx.last().map(|&ai| &atoms[ai]),
+            Some(InlineAtom::Space { .. })
+        ) {
+            line_idx.pop();
         }
-        if line.is_empty() {
+        if line_idx.is_empty() {
             // A blank line produced by a `<br>` (not the empty tail after the last break).
             if li != last_idx {
                 cy += *break_h;
             }
             continue;
         }
+        // The line's atoms in display order (bidi-reordered when the block has right-to-left text).
+        let line: Vec<Cow<InlineAtom>> = match cx.rich {
+            Some(env) if rtl => {
+                bidi::visual_line(atoms, &para_text, &info, &ranges, &line_idx, env)
+            }
+            _ => line_idx
+                .iter()
+                .map(|&ai| Cow::Borrowed(&atoms[ai]))
+                .collect(),
+        };
         let mut asc = 0i64;
         let mut desc = 0i64;
         for a in &line {
-            let (a_asc, a_desc) = match a {
+            let (a_asc, a_desc) = match a.as_ref() {
                 InlineAtom::Word(w) => w.rt.map_or((0, 0), |r| (r.asc, r.desc)),
                 InlineAtom::Space { rt, .. } => rt.map_or((0, 0), |r| (r.asc, r.desc)),
                 InlineAtom::Replaced(r) => {
@@ -451,7 +470,7 @@ pub(super) fn layout_inline_rich(
         }
         let baseline = cy + asc;
         cx.last_baseline = Some(baseline);
-        let natural_w: i64 = line.iter().map(|a| atom_size(a).0).sum();
+        let natural_w: i64 = line.iter().map(|a| atom_size(a.as_ref()).0).sum();
         cx.max_line = cx.max_line.max(natural_w);
         let off = match inh.align {
             Align::Left => 0,
@@ -460,7 +479,7 @@ pub(super) fn layout_inline_rich(
         };
         let mut px = x + off;
         for atom in &line {
-            match atom {
+            match atom.as_ref() {
                 InlineAtom::Word(wd) => {
                     let Some(rt) = wd.rt else { continue };
                     let visible = !matches!(wd.ink, Ink::Rgba(_, 0));
