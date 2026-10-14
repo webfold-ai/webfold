@@ -23,6 +23,15 @@ pub const MAX_PAGES: usize = 10_000;
 /// CSS px to PDF points (96 px per inch, 72 points per inch).
 pub const POINTS_PER_CSS_PX: f64 = 0.75;
 
+/// Page margins in points. The raster is placed inside the box they leave.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Margins {
+    pub top_pt: f64,
+    pub right_pt: f64,
+    pub bottom_pt: f64,
+    pub left_pt: f64,
+}
+
 /// Size of one PDF page in points.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PageSize {
@@ -89,6 +98,32 @@ pub fn build_raster_pdf(
     height: u32,
     page: PageSize,
 ) -> Result<Vec<u8>, PdfError> {
+    build_raster_pdf_with(rgba, width, height, page, Margins::default(), None)
+}
+
+/// As [`build_raster_pdf`], with the raster placed inside `margins` (scaled to the content
+/// box width and sliced by its height) and, when `pages` is given, only those 0-based slices
+/// emitted, in that order. A selected slice past the last page is an error.
+pub fn build_raster_pdf_with(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    paper: PageSize,
+    margins: Margins,
+    pages: Option<&[usize]>,
+) -> Result<Vec<u8>, PdfError> {
+    let content = PageSize {
+        width_pt: paper.width_pt - margins.left_pt - margins.right_pt,
+        height_pt: paper.height_pt - margins.top_pt - margins.bottom_pt,
+    };
+    if !(margins.top_pt >= 0.0
+        && margins.right_pt >= 0.0
+        && margins.bottom_pt >= 0.0
+        && margins.left_pt >= 0.0)
+        || !(content.width_pt > 0.0 && content.height_pt > 0.0)
+    {
+        return Err(PdfError("margins leave no printable area".into()));
+    }
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|n| n.checked_mul(4))
@@ -99,8 +134,24 @@ pub fn build_raster_pdf(
             rgba.len()
         )));
     }
-    let display_h = display_height(width, height, page)?;
-    let n = page_count(width, height, page)?;
+    let display_h = display_height(width, height, content)?;
+    let total = page_count(width, height, content)?;
+    let selected: Vec<usize> = match pages {
+        Some(pages) => {
+            if let Some(&past) = pages.iter().find(|&&i| i >= total) {
+                return Err(PdfError(format!(
+                    "page {} is past the last page ({total})",
+                    past + 1
+                )));
+            }
+            pages.to_vec()
+        }
+        None => (0..total).collect(),
+    };
+    let n = selected.len();
+    if n == 0 {
+        return Err(PdfError("no pages selected".into()));
+    }
 
     let rgb = flatten_over_white(rgba);
     let image = deflate(&rgb)?;
@@ -120,16 +171,21 @@ pub fn build_raster_pdf(
     image_obj.extend_from_slice(b"\nendstream");
     objects.push(image_obj);
 
-    let (pw, ph) = (pdf_number(page.width_pt), pdf_number(page.height_pt));
-    for i in 0..n {
-        // Image bottom edge, in PDF space (origin bottom-left). Slice 0 is the top of the page.
-        let image_bottom = page.height_pt - display_h + i as f64 * page.height_pt;
-        let content = format!(
-            "q\n0 0 {pw} {ph} re W n\n{pw} 0 0 {} 0 {} cm\n/Im0 Do\nQ\n",
+    let (pw, ph) = (pdf_number(paper.width_pt), pdf_number(paper.height_pt));
+    let (cx, cy) = (pdf_number(margins.left_pt), pdf_number(margins.bottom_pt));
+    let (cw, ch) = (pdf_number(content.width_pt), pdf_number(content.height_pt));
+    for (k, &slice) in selected.iter().enumerate() {
+        // Image bottom edge, in PDF space (origin bottom-left), within the content box.
+        // Slice 0 is the top of the document.
+        let image_bottom =
+            margins.bottom_pt + content.height_pt - display_h + slice as f64 * content.height_pt;
+        let stream_body = format!(
+            "q\n{cx} {cy} {cw} {ch} re W n\n{cw} 0 0 {} {cx} {} cm\n/Im0 Do\nQ\n",
             pdf_number(display_h),
             pdf_number(image_bottom),
         );
-        let content_id = 5 + 2 * i;
+        let content = stream_body;
+        let content_id = 5 + 2 * k;
         let page_obj = format!(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw} {ph}] \
              /Resources << /XObject << /Im0 3 0 R >> >> /Contents {content_id} 0 R >>"
@@ -368,5 +424,36 @@ mod tests {
         let tall = (MAX_PAGES as u32) * 2;
         let rgba = vec![255u8; (tall as usize) * 4];
         assert!(build_raster_pdf(&rgba, 1, tall, PageSize::from_viewport_px(1, 1)).is_err());
+    }
+
+    #[test]
+    fn margins_place_slices_and_page_selection_is_bounded() {
+        // 10 px wide, 40 px tall: on a 100x120 pt page with 10 pt margins the content box is
+        // 80x100 pt, the raster displays 320 pt tall, so there are 4 slices.
+        let rgba = vec![255u8; 10 * 40 * 4];
+        let paper = PageSize {
+            width_pt: 100.0,
+            height_pt: 120.0,
+        };
+        let margins = Margins {
+            top_pt: 10.0,
+            right_pt: 10.0,
+            bottom_pt: 10.0,
+            left_pt: 10.0,
+        };
+        let all = build_raster_pdf_with(&rgba, 10, 40, paper, margins, None).unwrap();
+        let text = String::from_utf8_lossy(&all);
+        assert!(text.contains("/Count 4"));
+        assert!(text.contains("/MediaBox [0 0 100 120]"));
+        assert!(text.contains("10 10 80 100 re W n"));
+        let picked = build_raster_pdf_with(&rgba, 10, 40, paper, margins, Some(&[3, 0])).unwrap();
+        assert!(String::from_utf8_lossy(&picked).contains("/Count 2"));
+        assert!(build_raster_pdf_with(&rgba, 10, 40, paper, margins, Some(&[4])).is_err());
+        let squeezed = Margins {
+            left_pt: 60.0,
+            right_pt: 60.0,
+            ..margins
+        };
+        assert!(build_raster_pdf_with(&rgba, 10, 40, paper, squeezed, None).is_err());
     }
 }

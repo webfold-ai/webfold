@@ -1072,10 +1072,18 @@ fn cdp_capability_tables_match_dispatch_arms() {
     }
 }
 
+/// `Page.printToPDF` with `params`, the decoded PDF bytes or the CDP error.
+async fn print_pdf(session: &mut Session, params: Value) -> Result<Vec<u8>, (i64, String)> {
+    let v = dispatch(session, "Page.printToPDF", params).await?;
+    let data = v["data"].as_str().expect("data is a base64 string");
+    Ok(crate::render::images::base64_decode(data))
+}
+
 #[tokio::test]
 async fn cdp_print_to_pdf_returns_base64_pdf_with_one_page_per_viewport() {
-    // 2500 CSS px tall at 1920 wide, scaled to 1440 pt wide: 1875 pt tall, and each page is the
-    // 1920x1080 default viewport (1440x810 pt), so the document needs ceil(1875 / 810) = 3 pages.
+    // Defaults: US Letter (612x792 pt) with 1 cm margins, so the printable box is 740x980 CSS px.
+    // 2500 px of content at 740 px wide displays 1875 pt tall in a 735.3 pt content box, so
+    // the document needs ceil(1875 / 735.3) = 3 pages.
     let mut eng = Engine::new();
     let id = eng.new_page("about:blank");
     eng.set_page_html(
@@ -1088,17 +1096,37 @@ async fn cdp_print_to_pdf_returns_base64_pdf_with_one_page_per_viewport() {
     let (event_tx, _event_rx) = mpsc::unbounded_channel();
     let mut session = Session::new(engine, event_tx);
     session.target_id = Some(id.to_string());
-    let v = dispatch(&mut session, "Page.printToPDF", json!({}))
+    let pdf = print_pdf(&mut session, json!({}))
         .await
         .expect("printToPDF");
-    let data = v["data"].as_str().expect("data is a base64 string");
-    let pdf = crate::render::images::base64_decode(data);
     assert!(pdf.starts_with(b"%PDF-"));
     let text = String::from_utf8_lossy(&pdf);
     assert_eq!(text.matches("/Type /Page ").count(), 3);
     assert!(text.contains("/Count 3"));
-    assert!(text.contains("/MediaBox [0 0 1440 810]"));
+    assert!(text.contains("/MediaBox [0 0 612 792]"));
     assert!(text.rsplit_once("startxref\n").is_some());
+
+    // Landscape A4 with no margins, second page only.
+    let pdf = print_pdf(
+        &mut session,
+        json!({ "paperWidth": 8.27, "paperHeight": 11.69, "landscape": true,
+        "marginTop": 0, "marginBottom": 0, "marginLeft": 0, "marginRight": 0, "pageRanges": "2" }),
+    )
+    .await
+    .expect("landscape A4");
+    let text = String::from_utf8_lossy(&pdf);
+    assert!(text.contains("/Count 1"));
+    assert!(text.contains("/MediaBox [0 0 841.68 595.44]"));
+
+    // A page range past the end and an unsupported option are refused, not ignored.
+    let err = print_pdf(&mut session, json!({ "pageRanges": "9" }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.0, -32602);
+    let err = print_pdf(&mut session, json!({ "displayHeaderFooter": true }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.0, -32602);
 }
 
 #[tokio::test]

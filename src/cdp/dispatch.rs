@@ -127,7 +127,7 @@ pub(super) async fn dispatch(
         "Page.setInterceptFileChooserDialog" => page_set_intercept_file_chooser(session, &params),
         "Runtime.addBinding" => runtime_add_binding(session, &params).await,
         "Runtime.removeBinding" => runtime_remove_binding(session, &params).await,
-        "Page.printToPDF" => page_print_to_pdf(session).await,
+        "Page.printToPDF" => page_print_to_pdf(session, &params).await,
         "Page.getLayoutMetrics" => page_get_layout_metrics(session).await,
         "Page.captureScreenshot" => page_capture_screenshot(session, &params).await,
 
@@ -226,12 +226,18 @@ pub(super) fn emit_execution_context(session: &Session, frame_id: &str, ctx_id: 
     );
 }
 
-/// `Page.printToPDF`: a raster-backed PDF of the whole document (one PDF page per viewport
-/// height), returned as base64 `data`. Print options (paper size, margins, ...) are not honored;
-/// the page size is the layout viewport at 96 px per inch. See `crate::pdf_out`.
-async fn page_print_to_pdf(session: &mut Session) -> Result<Value, (i64, String)> {
+/// `Page.printToPDF`: a raster-backed PDF of the whole document. Honors `paperWidth`,
+/// `paperHeight` (inches, default US Letter), `landscape`, the four margins (inches, default
+/// 1 cm), `scale` (0.1-2) and `pageRanges`: the document is laid out at the printable width
+/// (96 px per inch, divided by `scale`), rasterized and sliced into paper-height pages.
+/// Options this renderer cannot produce are refused with -32602 rather than ignored:
+/// `displayHeaderFooter`, `preferCSSPageSize`, `transferMode: "ReturnAsStream"`,
+/// `generateTaggedPDF` and `generateDocumentOutline`. `printBackground` is accepted, but the
+/// raster always includes backgrounds. See `crate::pdf_out`.
+async fn page_print_to_pdf(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
+    let print = PrintOptions::from_params(params)?;
     let id = target_id(session)?;
-    let (vw, vh) = viewport_size(session, id);
+    let (vw, vh) = print.layout_viewport();
     let media = session.page_state(id).emu.media_features(vw, vh);
     let opts = crate::render::RenderOptions {
         viewport_w: vw.clamp(1, i64::from(u32::MAX)) as u32,
@@ -253,8 +259,197 @@ async fn page_print_to_pdf(session: &mut Session) -> Result<Value, (i64, String)
     // render_page only hands back encoded bytes; decode the PNG to get the RGBA raster back.
     let raster = transcode::png::decode(&shot.bytes)
         .map_err(|e| (-32000, format!("Cannot print to PDF: {e}")))?;
-    let page = crate::pdf_out::PageSize::from_viewport_px(opts.viewport_w, opts.viewport_h);
-    let pdf = crate::pdf_out::build_raster_pdf(&raster.pixels, raster.width, raster.height, page)
-        .map_err(|e| (-32000, e.to_string()))?;
+    let pdf = crate::pdf_out::build_raster_pdf_with(
+        &raster.pixels,
+        raster.width,
+        raster.height,
+        print.paper(),
+        print.margins(),
+        print.page_ranges.as_deref(),
+    )
+    .map_err(|e| {
+        if e.0.contains("past the last page") {
+            (-32602, format!("Page range exceeds page count: {e}"))
+        } else {
+            (-32000, e.to_string())
+        }
+    })?;
     Ok(json!({ "data": crate::render::base64_encode(&pdf) }))
+}
+
+/// `Page.printToPDF` parameters, in inches as CDP sends them.
+#[derive(Debug, Clone, PartialEq)]
+struct PrintOptions {
+    paper_w_in: f64,
+    paper_h_in: f64,
+    /// Top, right, bottom, left.
+    margin_in: [f64; 4],
+    scale: f64,
+    /// 0-based page indices, in request order; `None` prints every page.
+    page_ranges: Option<Vec<usize>>,
+}
+
+impl PrintOptions {
+    fn from_params(params: &Value) -> Result<Self, (i64, String)> {
+        let invalid = |message: String| (-32602, message);
+        let number = |key: &str, default: f64| -> Result<f64, (i64, String)> {
+            match params.get(key) {
+                None | Some(Value::Null) => Ok(default),
+                Some(value) => value
+                    .as_f64()
+                    .filter(|v| v.is_finite())
+                    .ok_or_else(|| (-32602, format!("{key} must be a number"))),
+            }
+        };
+        let flag = |key: &str| params.get(key).and_then(Value::as_bool).unwrap_or(false);
+        for unsupported in [
+            "displayHeaderFooter",
+            "preferCSSPageSize",
+            "generateTaggedPDF",
+            "generateDocumentOutline",
+        ] {
+            if flag(unsupported) {
+                return Err(invalid(format!(
+                    "{unsupported} is not supported by the raster PDF renderer"
+                )));
+            }
+        }
+        if params.get("transferMode").and_then(Value::as_str) == Some("ReturnAsStream") {
+            return Err(invalid(
+                "transferMode ReturnAsStream is not supported; use ReturnAsBase64".to_string(),
+            ));
+        }
+        const CM_IN: f64 = 1.0 / 2.54;
+        let (mut paper_w_in, mut paper_h_in) =
+            (number("paperWidth", 8.5)?, number("paperHeight", 11.0)?);
+        if flag("landscape") {
+            std::mem::swap(&mut paper_w_in, &mut paper_h_in);
+        }
+        let margin_in = [
+            number("marginTop", CM_IN)?,
+            number("marginRight", CM_IN)?,
+            number("marginBottom", CM_IN)?,
+            number("marginLeft", CM_IN)?,
+        ];
+        let scale = number("scale", 1.0)?;
+        if !(0.1..=2.0).contains(&scale) {
+            return Err(invalid("scale is outside [0.1 - 2]".to_string()));
+        }
+        if !(paper_w_in > 0.0 && paper_h_in > 0.0) || margin_in.iter().any(|m| *m < 0.0) {
+            return Err(invalid(
+                "paper size must be positive and margins non-negative".to_string(),
+            ));
+        }
+        if paper_w_in - margin_in[1] - margin_in[3] <= 0.0
+            || paper_h_in - margin_in[0] - margin_in[2] <= 0.0
+        {
+            return Err(invalid("content area is empty".to_string()));
+        }
+        let page_ranges = match params.get("pageRanges").and_then(Value::as_str) {
+            None => None,
+            Some(ranges) if ranges.trim().is_empty() => None,
+            Some(ranges) => Some(parse_page_ranges(ranges).map_err(invalid)?),
+        };
+        Ok(Self {
+            paper_w_in,
+            paper_h_in,
+            margin_in,
+            scale,
+            page_ranges,
+        })
+    }
+
+    /// CSS layout viewport for the printable box: 96 px per inch, divided by `scale`.
+    fn layout_viewport(&self) -> (i64, i64) {
+        let w = (self.paper_w_in - self.margin_in[1] - self.margin_in[3]) * 96.0 / self.scale;
+        let h = (self.paper_h_in - self.margin_in[0] - self.margin_in[2]) * 96.0 / self.scale;
+        (w.round().max(1.0) as i64, h.round().max(1.0) as i64)
+    }
+
+    fn paper(&self) -> crate::pdf_out::PageSize {
+        crate::pdf_out::PageSize {
+            width_pt: self.paper_w_in * 72.0,
+            height_pt: self.paper_h_in * 72.0,
+        }
+    }
+
+    fn margins(&self) -> crate::pdf_out::Margins {
+        crate::pdf_out::Margins {
+            top_pt: self.margin_in[0] * 72.0,
+            right_pt: self.margin_in[1] * 72.0,
+            bottom_pt: self.margin_in[2] * 72.0,
+            left_pt: self.margin_in[3] * 72.0,
+        }
+    }
+}
+
+/// `"1-5, 8, 11-13"` (1-based, inclusive) to 0-based indices in request order.
+fn parse_page_ranges(ranges: &str) -> Result<Vec<usize>, String> {
+    const LIMIT: usize = crate::pdf_out::MAX_PAGES;
+    let syntax = || format!("Page range syntax error: {ranges:?}");
+    let mut pages = Vec::new();
+    for part in ranges.split(',') {
+        let part = part.trim();
+        let (first, last) = match part.split_once('-') {
+            Some((a, b)) => (a.trim(), b.trim()),
+            None => (part, part),
+        };
+        let first: usize = first.parse().map_err(|_| syntax())?;
+        let last: usize = last.parse().map_err(|_| syntax())?;
+        if first == 0 || last < first || last > LIMIT {
+            return Err(syntax());
+        }
+        pages.extend(first - 1..last);
+        if pages.len() > LIMIT {
+            return Err(syntax());
+        }
+    }
+    Ok(pages)
+}
+
+#[cfg(test)]
+mod print_to_pdf_tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_letter_with_one_centimetre_margins() {
+        let print = PrintOptions::from_params(&json!({})).unwrap();
+        assert_eq!((print.paper_w_in, print.paper_h_in), (8.5, 11.0));
+        assert_eq!(print.layout_viewport(), (740, 980));
+        assert!(print.page_ranges.is_none());
+    }
+
+    #[test]
+    fn playwright_defaults_are_accepted_and_landscape_a4_is_honoured() {
+        let playwright = json!({
+            "landscape": false, "displayHeaderFooter": false, "printBackground": false,
+            "scale": 1, "paperWidth": 8.5, "paperHeight": 11,
+            "marginTop": 0, "marginBottom": 0, "marginLeft": 0, "marginRight": 0,
+            "pageRanges": "", "preferCSSPageSize": false
+        });
+        let print = PrintOptions::from_params(&playwright).unwrap();
+        assert_eq!(print.layout_viewport(), (816, 1056));
+        let a4 = json!({ "paperWidth": 8.27, "paperHeight": 11.69, "landscape": true,
+            "marginTop": 0, "marginBottom": 0, "marginLeft": 0, "marginRight": 0, "scale": 2 });
+        let print = PrintOptions::from_params(&a4).unwrap();
+        assert_eq!(print.paper().width_pt, 11.69 * 72.0);
+        assert_eq!(print.layout_viewport(), (561, 397));
+    }
+
+    #[test]
+    fn unsupported_options_and_bad_ranges_are_refused() {
+        for params in [
+            json!({ "displayHeaderFooter": true }),
+            json!({ "preferCSSPageSize": true }),
+            json!({ "transferMode": "ReturnAsStream" }),
+            json!({ "scale": 3 }),
+            json!({ "pageRanges": "3-1" }),
+            json!({ "pageRanges": "0" }),
+            json!({ "marginLeft": 5, "marginRight": 5 }),
+        ] {
+            let err = PrintOptions::from_params(&params).unwrap_err();
+            assert_eq!(err.0, -32602, "{params}");
+        }
+        assert_eq!(parse_page_ranges("1-3, 5").unwrap(), vec![0, 1, 2, 4]);
+    }
 }
