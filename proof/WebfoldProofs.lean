@@ -7,7 +7,7 @@ open WebExtraction
 
 namespace WebfoldProofs
 
-/-- Constructive remainder identity; avoids the axioms in the generic simp lemma. -/
+/-- Constructive remainder identity; avoids the propext-using generic simp lemma. -/
 private theorem mod_of_lt {a b : Nat} (h : a < b) : a % b = a := by
   cases a with
   | zero => rfl
@@ -182,7 +182,7 @@ theorem template_freq_add_assoc_no_overflow (a b c : U32) (h : a.toNat + b.toNat
 Covers three of `normalize`'s four decision points (rank assignment, classification
 precedence, the dedup gate) plus idempotence of the shared case-folding primitive.
 URL-normalize idempotence beyond single bytes is not covered. Theorems S1–S7 are
-constructive: they typecheck against `Constructive` and use no axioms. -/
+constructive: they typecheck against `Constructive` and use no extra assumptions. -/
 
 /-- Theorem S1: SERP Rank Step — An ad result never moves the organic-rank counter.
     Mirrors `normalize`'s `if ad { ad_rank += 1; ... } else { organic_rank += 1; ... }`:
@@ -291,4 +291,280 @@ theorem to_lowercase_ascii_idempotent (b r : Std.U8) (h : to_lowercase_ascii b =
       have upper' : ¬ BitVec.ofNat 8 (b.toNat + 32) ≤ 90#u8 :=
         fun le => absurd (Nat.le_trans big le) (by decide)
       exact (if_pos lower').trans (if_neg upper')
+/-! ## HTTP cache freshness (`src/http_cache/policy.rs`; kernels `cache_entry_stale`,
+`cache_expires_at`)
+
+The expiry instant is computed in milliseconds by the kernel. Callers saturate the
+second-to-millisecond conversion of `max-age` and `Age` before the call. The proofs avoid
+`simp`, `omega` and `rw` with iff lemmas, which introduce `propext`; the audit requires an
+empty set of assumptions. -/
+
+/-- Binding a successful result is function application. The generated `do` blocks reduce
+    through this equation. -/
+private theorem ok_bind {α β : Type} (x : α) (f : α → Result β) :
+    (Bind.bind (ok x) f : Result β) = f x :=
+  rfl
+
+/-- Theorem C1: an entry is stale exactly when validation is forced, when it has no expiry,
+    or when its expiry is at or before now. This is the whole freshness decision. -/
+theorem cache_entry_stale_iff (has : Bool) (expires now : Std.U64) (force : Bool) :
+    cache_entry_stale has expires now force = ok true ↔
+      (force = true ∨ has = false ∨ expires ≤ now) := by
+  cases force
+  · cases has
+    · exact ⟨fun _ => Or.inr (Or.inl rfl), fun _ => rfl⟩
+    · constructor
+      · intro h
+        exact Or.inr (Or.inr (of_decide_eq_true (Result.ok.inj h)))
+      · intro h
+        rcases h with h | h | h
+        · exact absurd h (by decide)
+        · exact absurd h (by decide)
+        · exact congrArg Result.ok (decide_eq_true h)
+  · exact ⟨fun _ => Or.inl rfl, fun _ => rfl⟩
+
+/-- Theorem C2: no entry is fresh past its expiry. At or after the expiry instant, an
+    unforced entry with an expiry is stale. -/
+theorem cache_no_fresh_past_expiry (expires now : Std.U64) (h : expires ≤ now) :
+    cache_entry_stale true expires now false = ok true :=
+  congrArg Result.ok (decide_eq_true h)
+
+/-- Theorem C3: an unforced entry with an expiry is fresh exactly while now precedes the expiry. -/
+theorem cache_fresh_iff_before_expiry (expires now : Std.U64) :
+    cache_entry_stale true expires now false = ok false ↔ now < expires := by
+  constructor
+  · intro h
+    have hn : ¬ expires ≤ now := of_decide_eq_false (Result.ok.inj h)
+    exact BitVec.lt_def.mpr (Nat.lt_of_not_le (fun hle => hn (BitVec.le_def.mpr hle)))
+  · intro h
+    exact congrArg Result.ok
+      (decide_eq_false (fun hle => Nat.not_le_of_lt (BitVec.lt_def.mp h) (BitVec.le_def.mp hle)))
+
+/-- Theorem C4: forced validation makes every entry stale, whatever its expiry. -/
+theorem cache_forced_stale (has : Bool) (expires now : Std.U64) :
+    cache_entry_stale has expires now true = ok true := by
+  cases has <;> rfl
+
+/-- Theorem C5: an entry without an expiry is never reused without validation. -/
+theorem cache_missing_expiry_stale (expires now : Std.U64) (force : Bool) :
+    cache_entry_stale false expires now force = ok true := by
+  cases force <;> rfl
+
+/-- Theorem C6: when `max-age` is present, the `Expires` header is not read. -/
+theorem cache_max_age_overrides_expires (now max_age date age : Std.U64) (has_date : Bool)
+    (has_expires has_expires' : Bool) (expires expires' : Std.U64) :
+    cache_expires_at now true max_age has_expires expires has_date date age =
+      cache_expires_at now true max_age has_expires' expires' has_date date age := by
+  rfl
+
+/-- Theorem C7: `max-age=0` with no `Date` and no `Age` expires at the instant it was
+    stored, whatever `Expires` says. -/
+theorem cache_max_age_zero_expires_now (now : Std.U64) (has_expires : Bool) (expires : Std.U64) :
+    cache_expires_at now true 0#u64 has_expires expires false 0#u64 0#u64 = ok (true, now) := by
+  have hle : now.toNat ≤ 18446744073709551615 := Nat.le_of_lt_succ now.isLt
+  have hroom : (18446744073709551615#u64 - now) =
+      ok (BitVec.ofNat 64 (18446744073709551615 - now.toNat)) := by
+    show Std.checkedSub _ _ = _
+    unfold Std.checkedSub
+    rw [if_pos (show now.toNat ≤ (18446744073709551615#64).toNat from hle)]
+    rfl
+  have hadd : now + 0#u64 = ok now := by
+    show Std.checkedAdd _ _ = _
+    unfold Std.checkedAdd
+    rw [if_pos (show now.toNat + (0#u64).toNat < 2 ^ 64 from now.isLt)]
+    exact congrArg Result.ok (BitVec.eq_of_toNat_eq (mod_of_lt now.isLt))
+  have hz : (0#u64 ≤ BitVec.ofNat 64 (18446744073709551615 - now.toNat)) :=
+    BitVec.le_def.mpr (Nat.zero_le _)
+  have hclamp : cache_clamp_add now 0#u64 = ok now := by
+    unfold cache_clamp_add
+    rw [hroom, ok_bind]
+    try dsimp only
+    rw [if_pos hz, hadd]
+  have hA : ¬ (false = true) := by decide
+  have h1 : cache_apparent_age now false 0#u64 = ok 0#u64 := rfl
+  have h2 : cache_max_u64 0#u64 0#u64 = ok 0#u64 := rfl
+  have h3 : cache_sat_sub 0#u64 0#u64 = ok 0#u64 := rfl
+  unfold cache_expires_at
+  rw [h1, ok_bind, h2, ok_bind, if_neg hA, ok_bind]
+  try dsimp only
+  rw [if_pos (Eq.refl true), ok_bind]
+  try dsimp only
+  rw [if_pos (Eq.refl true), h3, ok_bind, hclamp, ok_bind]
+
+/-- Theorem C8: a `max-age=0` response is stale at every instant at or after it was stored.
+    It is never reused without revalidation. -/
+theorem cache_max_age_zero_stale_later (stored later : Std.U64) (has_expires : Bool)
+    (expires : Std.U64) (h : stored ≤ later) :
+    (do let (has, x) ← cache_expires_at stored true 0#u64 has_expires expires false 0#u64 0#u64
+        cache_entry_stale has x later false) = ok true := by
+  rw [cache_max_age_zero_expires_now]
+  exact cache_no_fresh_past_expiry stored later h
+
+/-! ## WebMCP input validation (`src/webmcp/plan.rs`; kernels `webmcp_coerce_bool`,
+`webmcp_values_unique`)
+
+The kernels receive a classification of the JSON scalar. The classifier is production
+code, and its exhaustive differential tests live in `src/webmcp/plan.rs`. -/
+
+/-- Theorem W1: boolean coercion is total on its domain. Every classification yields one
+    of the three tags 0 (reject), 1 (false) or 2 (true). -/
+theorem webmcp_coerce_total (kind : Std.U8) (b : Bool) (number_class text_class : Std.U8) :
+    webmcp_coerce_bool kind b number_class text_class = ok 0#u8 ∨
+    webmcp_coerce_bool kind b number_class text_class = ok 1#u8 ∨
+    webmcp_coerce_bool kind b number_class text_class = ok 2#u8 := by
+  unfold webmcp_coerce_bool
+  repeat' split
+  all_goals first
+    | exact Or.inl rfl
+    | exact Or.inr (Or.inl rfl)
+    | exact Or.inr (Or.inr rfl)
+
+/-- Theorem W2: a JSON boolean coerces to itself. `true` gives 2 and `false` gives 1. -/
+theorem webmcp_bool_agrees_json (number_class text_class : Std.U8) :
+    webmcp_coerce_bool 0#u8 true number_class text_class = ok 2#u8 ∧
+    webmcp_coerce_bool 0#u8 false number_class text_class = ok 1#u8 :=
+  ⟨rfl, rfl⟩
+
+/-- Theorem W3: the text tokens "true" and "1" coerce to true, and "false" and "0" to false.
+    The classifier maps the case-insensitive spellings onto these two tokens. -/
+theorem webmcp_bool_text_tokens (b : Bool) (number_class : Std.U8) :
+    webmcp_coerce_bool 2#u8 b number_class 1#u8 = ok 2#u8 ∧
+    webmcp_coerce_bool 2#u8 b number_class 2#u8 = ok 1#u8 ∧
+    webmcp_coerce_bool 2#u8 b number_class 0#u8 = ok 0#u8 :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- Theorem W4: numbers coerce only when integral. Zero is false, other integers are true,
+    and a non-integral number is rejected. -/
+theorem webmcp_bool_number_tokens (b : Bool) (text_class : Std.U8) :
+    webmcp_coerce_bool 1#u8 b 1#u8 text_class = ok 1#u8 ∧
+    webmcp_coerce_bool 1#u8 b 2#u8 text_class = ok 2#u8 ∧
+    webmcp_coerce_bool 1#u8 b 0#u8 text_class = ok 0#u8 :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- Theorem W5: every kind outside the scalar tags (3 and above: null, arrays, objects) is
+    rejected. -/
+theorem webmcp_coerce_rejects_non_scalar (kind : Std.U8) (b : Bool)
+    (number_class text_class : Std.U8) (hk : 3 ≤ kind.toNat) :
+    webmcp_coerce_bool kind b number_class text_class = ok 0#u8 := by
+  have h0 : ¬ kind = 0#u8 := by
+    intro h
+    subst h
+    revert hk
+    decide
+  have h1 : ¬ kind = 1#u8 := by
+    intro h
+    subst h
+    revert hk
+    decide
+  have h2 : ¬ kind = 2#u8 := by
+    intro h
+    subst h
+    revert hk
+    decide
+  unfold webmcp_coerce_bool
+  rw [if_neg h0, if_neg h1, if_neg h2]
+
+/-- Membership by structural recursion. The library's decision instance for `a ∈ l` goes
+    through lemmas that depend on `propext`, which the audit does not accept. -/
+def memTest {α : Type} [DecidableEq α] (a : α) : List α → Bool
+  | [] => false
+  | x :: xs => if a = x then true else memTest a xs
+
+private theorem memTest_iff {α : Type} [DecidableEq α] (a : α) (l : List α) :
+    memTest a l = true ↔ a ∈ l := by
+  induction l with
+  | nil => exact ⟨fun h => Bool.noConfusion (show false = true from h), fun h => nomatch h⟩
+  | cons x xs ih =>
+    rcases Decidable.em (a = x) with h | h
+    · have hm : memTest a (x :: xs) = true := if_pos h
+      exact ⟨fun _ => by rw [h]; exact List.Mem.head xs, fun _ => hm⟩
+    · have hm : memTest a (x :: xs) = memTest a xs := if_neg h
+      rw [hm]
+      constructor
+      · exact fun h' => List.Mem.tail x (ih.mp h')
+      · intro hmem
+        cases hmem with
+        | head _ => exact absurd rfl h
+        | tail _ hm' => exact ih.mpr hm'
+
+/-- The number of distinct elements of a list: the set cardinality that `HashSet::len`
+    reports for the scalars of a `values` list. -/
+def distinctCount {α : Type} [DecidableEq α] : List α → Nat
+  | [] => 0
+  | a :: l => if memTest a l = true then distinctCount l else distinctCount l + 1
+
+/-- A nodup cons from its parts, built from the `Pairwise` constructor. -/
+private theorem nodup_cons_intro {α : Type} {a : α} {l : List α} (ha : ¬ a ∈ l)
+    (hl : l.Nodup) : (a :: l).Nodup :=
+  List.Pairwise.cons (fun _ hm h => ha (h ▸ hm)) hl
+
+/-- The parts of a nodup cons, read from the `Pairwise` constructor. -/
+private theorem nodup_cons_elim {α : Type} {a : α} {l : List α} (h : (a :: l).Nodup) :
+    ¬ a ∈ l ∧ l.Nodup := by
+  have h' : List.Pairwise (fun x y => x ≠ y) (a :: l) := h
+  cases h' with
+  | cons hne hl => exact ⟨fun hm => hne a hm rfl, hl⟩
+
+theorem distinctCount_le {α : Type} [DecidableEq α] (l : List α) :
+    distinctCount l ≤ l.length := by
+  induction l with
+  | nil => exact Nat.le_refl 0
+  | cons a l ih =>
+    have e : distinctCount (a :: l) =
+        if memTest a l = true then distinctCount l else distinctCount l + 1 := rfl
+    rcases Decidable.em (memTest a l = true) with ha | ha
+    · rw [e, if_pos ha, List.length_cons]
+      exact Nat.le_succ_of_le ih
+    · rw [e, if_neg ha, List.length_cons]
+      exact Nat.succ_le_succ ih
+
+/-- The distinct count equals the length exactly when the list has no repeated element. -/
+theorem distinctCount_eq_length_iff {α : Type} [DecidableEq α] (l : List α) :
+    distinctCount l = l.length ↔ l.Nodup := by
+  induction l with
+  | nil => exact ⟨fun _ => List.nodup_nil, fun _ => rfl⟩
+  | cons a l ih =>
+    have e : distinctCount (a :: l) =
+        if memTest a l = true then distinctCount l else distinctCount l + 1 := rfl
+    rcases Decidable.em (memTest a l = true) with ha | ha
+    · have hle := distinctCount_le l
+      have ha' : a ∈ l := (memTest_iff a l).mp ha
+      rw [e, if_pos ha, List.length_cons]
+      constructor
+      · intro h
+        have hc : l.length + 1 ≤ l.length := h ▸ hle
+        exact absurd hc (Nat.not_succ_le_self _)
+      · intro h
+        exact absurd ha' (nodup_cons_elim h).1
+    · have ha' : ¬ a ∈ l := fun hm => ha ((memTest_iff a l).mpr hm)
+      rw [e, if_neg ha, List.length_cons]
+      constructor
+      · intro h
+        exact nodup_cons_intro ha' (ih.mp (Nat.succ.inj h))
+      · intro h
+        rw [ih.mpr (nodup_cons_elim h).2]
+
+/-- Theorem W6: `values()` accepts a list exactly when no scalar repeats. The kernel compares
+    the list length with the distinct count, both as u64 values. -/
+theorem webmcp_values_accepts_iff_nodup {α : Type} [DecidableEq α] (l : List α)
+    (hlen : l.length < 2 ^ 64) :
+    webmcp_values_unique (BitVec.ofNat 64 l.length) (BitVec.ofNat 64 (distinctCount l)) =
+      ok true ↔ l.Nodup := by
+  have hdc : distinctCount l < 2 ^ 64 := Nat.lt_of_le_of_lt (distinctCount_le l) hlen
+  have hinj : BitVec.ofNat 64 (distinctCount l) = BitVec.ofNat 64 l.length ↔
+      distinctCount l = l.length := by
+    constructor
+    · intro h
+      have h' : distinctCount l % 2 ^ 64 = l.length % 2 ^ 64 := congrArg BitVec.toNat h
+      rw [mod_of_lt hdc, mod_of_lt hlen] at h'
+      exact h'
+    · intro h
+      rw [h]
+  unfold webmcp_values_unique
+  constructor
+  · intro h
+    exact (distinctCount_eq_length_iff l).mp (hinj.mp (of_decide_eq_true (Result.ok.inj h)))
+  · intro h
+    exact congrArg Result.ok (decide_eq_true (hinj.mpr ((distinctCount_eq_length_iff l).mpr h)))
+
 end WebfoldProofs

@@ -79,7 +79,7 @@ def serp_rank_step
     ok (organic_rank1, ad_rank, organic_rank1)
 
 /-- [webfold_math::serp_classify]:
-    Source: 'proof/extract_algebra.rs', lines 84:0-94:1
+    Source: 'proof/extract_algebra.rs', lines 84:0-99:1
     Visibility: public -/
 def serp_classify
   (roots_empty : Bool) (captcha_marker : Bool) (blocked_marker : Bool)
@@ -101,13 +101,13 @@ def serp_classify
        else ok 3#u8
 
 /-- [webfold_math::serp_dedup_keep]:
-    Source: 'proof/extract_algebra.rs', lines 104:0-106:1
+    Source: 'proof/extract_algebra.rs', lines 109:0-111:1
     Visibility: public -/
 def serp_dedup_keep (already_seen : Bool) : Result Bool := do
   ok (¬ already_seen)
 
 /-- [webfold_math::is_safe_public_ipv4]:
-    Source: 'proof/extract_algebra.rs', lines 111:0-134:1
+    Source: 'proof/extract_algebra.rs', lines 116:0-139:1
     Visibility: public -/
 def is_safe_public_ipv4 (o0 : Std.U8) (o1 : Std.U8) : Result Bool := do
   if o0 = 127#u8
@@ -241,13 +241,13 @@ def is_safe_public_ipv4 (o0 : Std.U8) (o1 : Std.U8) : Result Bool := do
                  else ok true
 
 /-- [webfold_math::mix2_guard_active]:
-    Source: 'proof/extract_algebra.rs', lines 138:0-140:1
+    Source: 'proof/extract_algebra.rs', lines 143:0-145:1
     Visibility: public -/
 def mix2_guard_active (a : Std.U64) (b : Std.U64) : Result Bool := do
   ok (a != b)
 
 /-- [webfold_math::retry_step]:
-    Source: 'proof/extract_algebra.rs', lines 145:0-151:1
+    Source: 'proof/extract_algebra.rs', lines 150:0-156:1
     Visibility: public -/
 def retry_step (remaining : Std.U32) : Result Std.U32 := do
   if remaining > 0#u32
@@ -255,7 +255,7 @@ def retry_step (remaining : Std.U32) : Result Std.U32 := do
   else ok 0#u32
 
 /-- [webfold_math::must_escalate]:
-    Source: 'proof/extract_algebra.rs', lines 156:0-158:1
+    Source: 'proof/extract_algebra.rs', lines 161:0-163:1
     Visibility: public -/
 def must_escalate
   (is_blocked : Bool) (word_count : Std.U32) (min_words : Std.U32) :
@@ -264,5 +264,1143 @@ def must_escalate
   if is_blocked
   then ok true
   else ok (word_count < min_words)
+
+/-- [webfold_math::cache_entry_stale]:
+    Source: 'proof/extract_algebra.rs', lines 170:0-183:1
+    Visibility: public -/
+def cache_entry_stale
+  (has_expiry : Bool) (expires_at_ms : Std.U64) (now_ms : Std.U64)
+  (force_validate : Bool) :
+  Result Bool
+  := do
+  if force_validate
+  then ok true
+  else if has_expiry
+       then ok (now_ms >= expires_at_ms)
+       else ok true
+
+/-- [webfold_math::cache_sat_sub]:
+    Source: 'proof/extract_algebra.rs', lines 188:0-194:1
+    Visibility: public -/
+def cache_sat_sub (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
+  if a > b
+  then a - b
+  else ok 0#u64
+
+/-- [webfold_math::cache_max_u64]:
+    Source: 'proof/extract_algebra.rs', lines 198:0-204:1
+    Visibility: public -/
+def cache_max_u64 (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
+  if a >= b
+  then ok a
+  else ok b
+
+/-- [webfold_math::cache_clamp_add]:
+    Source: 'proof/extract_algebra.rs', lines 208:0-214:1
+    Visibility: public -/
+def cache_clamp_add (now : Std.U64) (f : Std.U64) : Result Std.U64 := do
+  let i ← 18446744073709551615#u64 - now
+  if f <= i
+  then now + f
+  else ok 18446744073709551615#u64
+
+/-- [webfold_math::cache_apparent_age]:
+    Source: 'proof/extract_algebra.rs', lines 219:0-229:1
+    Visibility: public -/
+def cache_apparent_age
+  (now_ms : Std.U64) (has_date : Bool) (date_ms : Std.U64) :
+  Result Std.U64
+  := do
+  if has_date
+  then if now_ms >= date_ms
+       then now_ms - date_ms
+       else ok 0#u64
+  else ok 0#u64
+
+/-- [webfold_math::cache_expires_at]:
+    Source: 'proof/extract_algebra.rs', lines 237:0-261:1
+    Visibility: public -/
+def cache_expires_at
+  (now_ms : Std.U64) (has_max_age : Bool) (max_age_ms : Std.U64)
+  (has_expires : Bool) (expires_ms : Std.U64) (has_date : Bool)
+  (date_ms : Std.U64) (age_ms : Std.U64) :
+  Result (Bool × Std.U64)
+  := do
+  let apparent_age_ms ← cache_apparent_age now_ms has_date date_ms
+  let response_age_ms ← cache_max_u64 apparent_age_ms age_ms
+  let base_ms ← if has_date
+                  then ok date_ms
+                  else ok now_ms
+  let lifetime_ms ←
+    if has_max_age
+    then ok max_age_ms
+    else cache_sat_sub expires_ms base_ms
+  if has_max_age
+  then
+    let freshness_ms ← cache_sat_sub lifetime_ms response_age_ms
+    let i ← cache_clamp_add now_ms freshness_ms
+    ok (true, i)
+  else
+    if has_expires
+    then
+      let freshness_ms ← cache_sat_sub lifetime_ms response_age_ms
+      let i ← cache_clamp_add now_ms freshness_ms
+      ok (true, i)
+    else ok (false, 0#u64)
+
+/-- [webfold_math::is_leap_year]:
+    Source: 'proof/extract_algebra.rs', lines 265:0-267:1
+    Visibility: public -/
+def is_leap_year (year : Std.U32) : Result Bool := do
+  let i ← year % 4#u32
+  if i = 0#u32
+  then
+    let i1 ← year % 100#u32
+    if i1 != 0#u32
+    then ok true
+    else let i2 ← year % 400#u32
+         ok (i2 = 0#u32)
+  else let i1 ← year % 400#u32
+       ok (i1 = 0#u32)
+
+/-- [webfold_math::days_in_month]:
+    Source: 'proof/extract_algebra.rs', lines 271:0-285:1
+    Visibility: public -/
+def days_in_month (year : Std.U32) (month : Std.U32) : Result Std.U32 := do
+  if month = 2#u32
+  then let b ← is_leap_year year
+       if b
+       then ok 29#u32
+       else ok 28#u32
+  else
+    if month = 4#u32
+    then ok 30#u32
+    else
+      if month = 6#u32
+      then ok 30#u32
+      else
+        if month = 9#u32
+        then ok 30#u32
+        else
+          if month = 11#u32
+          then ok 30#u32
+          else
+            if month >= 1#u32
+            then if month <= 12#u32
+                 then ok 31#u32
+                 else ok 0#u32
+            else ok 0#u32
+
+/-- [webfold_math::days_before_month]:
+    Source: 'proof/extract_algebra.rs', lines 289:0-318:1
+    Visibility: public -/
+def days_before_month (year : Std.U32) (month : Std.U32) : Result Std.U32 := do
+  let b ← is_leap_year year
+  let leap ← if b
+               then ok 1#u32
+               else ok 0#u32
+  if month = 1#u32
+  then ok 0#u32
+  else
+    if month = 2#u32
+    then ok 31#u32
+    else
+      if month = 3#u32
+      then 59#u32 + leap
+      else
+        if month = 4#u32
+        then 90#u32 + leap
+        else
+          if month = 5#u32
+          then 120#u32 + leap
+          else
+            if month = 6#u32
+            then 151#u32 + leap
+            else
+              if month = 7#u32
+              then 181#u32 + leap
+              else
+                if month = 8#u32
+                then 212#u32 + leap
+                else
+                  if month = 9#u32
+                  then 243#u32 + leap
+                  else
+                    if month = 10#u32
+                    then 273#u32 + leap
+                    else
+                      if month = 11#u32
+                      then 304#u32 + leap
+                      else if month = 12#u32
+                           then 334#u32 + leap
+                           else ok 0#u32
+
+/-- [webfold_math::days_before_year]:
+    Source: 'proof/extract_algebra.rs', lines 324:0-332:1
+    Visibility: public -/
+def days_before_year (year : Std.U32) : Result Std.U64 := do
+  if year <= 1970#u32
+  then ok 0#u64
+  else
+    let y ← lift (UScalar.cast .U64 year)
+    let p ← y - 1#u64
+    let i ← y - 1970#u64
+    let i1 ← 365#u64 * i
+    let i2 ← p / 4#u64
+    let i3 ← i1 + i2
+    let i4 ← p / 100#u64
+    let i5 ← i3 - i4
+    let i6 ← p / 400#u64
+    let i7 ← i5 + i6
+    i7 - 477#u64
+
+/-- [webfold_math::days_from_civil]:
+    Source: 'proof/extract_algebra.rs', lines 337:0-352:1
+    Visibility: public -/
+def days_from_civil
+  (year : Std.U32) (month : Std.U32) (day : Std.U32) :
+  Result (Bool × Std.U64)
+  := do
+  if year < 1970#u32
+  then ok (false, 0#u64)
+  else
+    if year > 9999#u32
+    then ok (false, 0#u64)
+    else
+      if month < 1#u32
+      then ok (false, 0#u64)
+      else
+        if month > 12#u32
+        then ok (false, 0#u64)
+        else
+          if day < 1#u32
+          then ok (false, 0#u64)
+          else
+            let i ← days_in_month year month
+            if day > i
+            then ok (false, 0#u64)
+            else
+              let i1 ← days_before_year year
+              let i2 ← days_before_month year month
+              let i3 ← lift (UScalar.cast .U64 i2)
+              let i4 ← i1 + i3
+              let i5 ← lift (UScalar.cast .U64 day)
+              let i6 ← i5 - 1#u64
+              let i7 ← i4 + i6
+              ok (true, i7)
+
+/-- [webfold_math::http_date_ms]:
+    Source: 'proof/extract_algebra.rs', lines 358:0-375:1
+    Visibility: public -/
+def http_date_ms
+  (year : Std.U32) (month : Std.U32) (day : Std.U32) (hour : Std.U32)
+  (minute : Std.U32) (second : Std.U32) :
+  Result (Bool × Std.U64)
+  := do
+  let (valid, days) ← days_from_civil year month day
+  if valid
+  then
+    if hour > 23#u32
+    then ok (false, 0#u64)
+    else
+      if minute > 59#u32
+      then ok (false, 0#u64)
+      else
+        if second > 60#u32
+        then ok (false, 0#u64)
+        else
+          let i ← days * 86400#u64
+          let i1 ← lift (UScalar.cast .U64 hour)
+          let i2 ← i1 * 3600#u64
+          let i3 ← i + i2
+          let i4 ← lift (UScalar.cast .U64 minute)
+          let i5 ← i4 * 60#u64
+          let i6 ← i3 + i5
+          let i7 ← lift (UScalar.cast .U64 second)
+          let i8 ← i6 + i7
+          let i9 ← i8 * 1000#u64
+          ok (true, i9)
+  else ok (false, 0#u64)
+
+/-- [webfold_math::rfc850_year]:
+    Source: 'proof/extract_algebra.rs', lines 382:0-400:1
+    Visibility: public -/
+def rfc850_year
+  (two_digits : Std.U32) (now_year : Std.U32) (now_days : Std.U64) :
+  Result (Bool × Std.U32)
+  := do
+  if two_digits > 99#u32
+  then ok (false, 0#u32)
+  else
+    if now_year < 1970#u32
+    then ok (false, 0#u32)
+    else
+      if now_year > 9999#u32
+      then ok (false, 0#u32)
+      else
+        let start ← days_before_year now_year
+        let b ← is_leap_year now_year
+        let length ← if b
+                       then ok 366#u64
+                       else ok 365#u64
+        if now_days < start
+        then ok (false, 0#u32)
+        else
+          let i ← now_days - start
+          if i >= length
+          then ok (false, 0#u32)
+          else
+            let top ← now_year + 50#u32
+            let i1 ← top % 100#u32
+            let base ← top - i1
+            if two_digits <= i1
+            then let i2 ← base + two_digits
+                 ok (true, i2)
+            else
+              let i2 ← base + two_digits
+              let i3 ← i2 - 100#u32
+              ok (true, i3)
+
+/-- [webfold_math::webmcp_coerce_bool]:
+    Source: 'proof/extract_algebra.rs', lines 409:0-435:1
+    Visibility: public -/
+def webmcp_coerce_bool
+  (kind : Std.U8) (boolean_value : Bool) (number_class : Std.U8)
+  (text_class : Std.U8) :
+  Result Std.U8
+  := do
+  if kind = 0#u8
+  then if boolean_value
+       then ok 2#u8
+       else ok 1#u8
+  else
+    if kind = 1#u8
+    then
+      if number_class = 1#u8
+      then ok 1#u8
+      else if number_class = 2#u8
+           then ok 2#u8
+           else ok 0#u8
+    else
+      if kind = 2#u8
+      then
+        if text_class = 1#u8
+        then ok 2#u8
+        else if text_class = 2#u8
+             then ok 1#u8
+             else ok 0#u8
+      else ok 0#u8
+
+/-- [webfold_math::webmcp_values_unique]:
+    Source: 'proof/extract_algebra.rs', lines 441:0-443:1
+    Visibility: public -/
+def webmcp_values_unique
+  (count : Std.U64) (distinct : Std.U64) : Result Bool := do
+  ok (distinct = count)
+
+/-- [webfold_math::robots_verdict]:
+    Source: 'proof/extract_algebra.rs', lines 452:0-462:1
+    Visibility: public -/
+def robots_verdict (outcome : Std.U8) (status : Std.U32) : Result Std.U8 := do
+  if outcome != 0#u8
+  then ok 2#u8
+  else
+    if status >= 200#u32
+    then
+      if status <= 299#u32
+      then ok 0#u8
+      else
+        if status >= 400#u32
+        then if status <= 499#u32
+             then ok 1#u8
+             else ok 2#u8
+        else ok 2#u8
+    else
+      if status >= 400#u32
+      then if status <= 499#u32
+           then ok 1#u8
+           else ok 2#u8
+      else ok 2#u8
+
+/-- [webfold_math::robots_entry_reusable]:
+    Source: 'proof/extract_algebra.rs', lines 467:0-473:1
+    Visibility: public -/
+def robots_entry_reusable
+  (stored_ms : Std.U64) (now_ms : Std.U64) (ttl_ms : Std.U64) :
+  Result Bool
+  := do
+  if now_ms >= stored_ms
+  then let i ← now_ms - stored_ms
+       ok (i < ttl_ms)
+  else ok false
+
+/-- [webfold_math::proxy_transfer_outcome]:
+    Source: 'proof/extract_algebra.rs', lines 481:0-487:1
+    Visibility: public -/
+def proxy_transfer_outcome
+  (complete : Bool) (http_code : Std.U32) : Result Std.U8 := do
+  if complete
+  then
+    if http_code >= 100#u32
+    then
+      if http_code <= 599#u32
+      then if http_code != 407#u32
+           then ok 0#u8
+           else ok 1#u8
+      else ok 1#u8
+    else ok 1#u8
+  else ok 1#u8
+
+/-- [webfold_math::robots_permits]:
+    Source: 'proof/extract_algebra.rs', lines 494:0-502:1
+    Visibility: public -/
+def robots_permits (verdict : Std.U8) (rules_allow : Bool) : Result Bool := do
+  if verdict = 0#u8
+  then ok rules_allow
+  else if verdict = 1#u8
+       then ok true
+       else ok false
+
+/-- [webfold_math::webmcp_control_eligible]:
+    Source: 'proof/extract_algebra.rs', lines 509:0-517:1
+    Visibility: public -/
+def webmcp_control_eligible
+  (kind : Std.U8) (disabled : Bool) (readonly : Bool) : Result Bool := do
+  if kind >= 8#u8
+  then ok false
+  else
+    if disabled
+    then ok false
+    else
+      if readonly
+      then if kind <= 1#u8
+           then ok false
+           else ok true
+      else ok true
+
+/-- [webfold_math::webmcp_required_applies]:
+    Source: 'proof/extract_algebra.rs', lines 522:0-524:1
+    Visibility: public -/
+def webmcp_required_applies (kind : Std.U8) : Result Bool := do
+  ok (kind <= 4#u8)
+
+/-- [webfold_math::webmcp_entry_accept]:
+    Source: 'proof/extract_algebra.rs', lines 529:0-531:1
+    Visibility: public -/
+def webmcp_entry_accept (known : Bool) (value_ok : Bool) : Result Bool := do
+  if known
+  then ok value_ok
+  else ok false
+
+/-- [webfold_math::webmcp_choice_accept]:
+    Source: 'proof/extract_algebra.rs', lines 538:0-544:1
+    Visibility: public -/
+def webmcp_choice_accept
+  (multiple : Bool) (count : Std.U64) (distinct : Std.U64)
+  (offered_hits : Std.U64) :
+  Result Bool
+  := do
+  if multiple
+  then
+    let b ← webmcp_values_unique count distinct
+    if b
+    then ok (offered_hits = count)
+    else ok false
+  else if count = 1#u64
+       then ok (offered_hits = 1#u64)
+       else ok false
+
+/-- [webfold_math::webmcp_value_missing]:
+    Source: 'proof/extract_algebra.rs', lines 550:0-584:1
+    Visibility: public -/
+def webmcp_value_missing
+  (shape : Std.U8) (empty : Bool) (checked : Bool) (placeholder : Bool)
+  (unmet : Std.U64) :
+  Result Bool
+  := do
+  if shape = 0#u8
+  then ok empty
+  else
+    if shape = 1#u8
+    then if checked
+         then ok false
+         else ok true
+    else
+      if shape = 2#u8
+      then if placeholder
+           then ok empty
+           else ok false
+      else
+        if shape = 3#u8
+        then if checked
+             then ok false
+             else ok true
+        else
+          if shape = 4#u8
+          then ok empty
+          else if shape = 5#u8
+               then ok (unmet != 0#u64)
+               else ok true
+
+/-- [webfold_math::webmcp_required_met]:
+    Source: 'proof/extract_algebra.rs', lines 588:0-602:1
+    Visibility: public -/
+def webmcp_required_met
+  (required : Bool) (present : Bool) (missing : Bool) : Result Bool := do
+  if required
+  then if present
+       then if missing
+            then ok false
+            else ok true
+       else ok false
+  else ok true
+
+/-- [webfold_math::webmcp_submit_allowed]:
+    Source: 'proof/extract_algebra.rs', lines 607:0-609:1
+    Visibility: public -/
+def webmcp_submit_allowed
+  (no_validate : Bool) (missing_required : Std.U64) : Result Bool := do
+  if no_validate
+  then ok true
+  else ok (missing_required = 0#u64)
+
+/-- [webfold_math::cookie_layout]:
+    Source: 'proof/extract_algebra.rs', lines 615:0-639:1
+    Visibility: public -/
+def cookie_layout
+  (len : Std.U64) (b0 : Std.U8) (b1 : Std.U8) (b2 : Std.U8) :
+  Result Std.U8
+  := do
+  if len = 0#u64
+  then ok 0#u8
+  else
+    if len < 3#u64
+    then ok 4#u8
+    else
+      if b0 != 118#u8
+      then ok 4#u8
+      else
+        if b1 = 49#u8
+        then
+          if b2 = 48#u8
+          then ok 1#u8
+          else if b2 = 49#u8
+               then ok 2#u8
+               else ok 4#u8
+        else
+          if b1 = 50#u8
+          then if b2 = 48#u8
+               then ok 3#u8
+               else ok 4#u8
+          else ok 4#u8
+
+/-- [webfold_math::cookie_route]:
+    Source: 'proof/extract_algebra.rs', lines 647:0-679:1
+    Visibility: public -/
+def cookie_route
+  (value_empty : Bool) (layout : Std.U8) (material : Std.U8) :
+  Result Std.U8
+  := do
+  if layout = 0#u8
+  then ok 0#u8
+  else
+    if layout > 3#u8
+    then ok 5#u8
+    else
+      if value_empty
+      then
+        if layout = 1#u8
+        then
+          if material = 1#u8
+          then ok 4#u8
+          else
+            if material = 2#u8
+            then ok 1#u8
+            else if material = 3#u8
+                 then ok 3#u8
+                 else ok 5#u8
+        else
+          if layout = 2#u8
+          then if material = 2#u8
+               then ok 2#u8
+               else ok 5#u8
+          else
+            if layout = 3#u8
+            then if material = 1#u8
+                 then ok 4#u8
+                 else ok 5#u8
+            else ok 5#u8
+      else ok 5#u8
+
+/-- [webfold_math::cookie_pkcs7_body_len]:
+    Source: 'proof/extract_algebra.rs', lines 686:0-693:1
+    Visibility: public -/
+def cookie_pkcs7_body_len
+  (len : Std.U64) (last : Std.U8) (run : Std.U64) :
+  Result (Bool × Std.U64)
+  := do
+  let pad ← lift (UScalar.cast .U64 last)
+  if len > 0#u64
+  then
+    let i ← len % 16#u64
+    if i = 0#u64
+    then
+      if last >= 1#u8
+      then
+        if last <= 16#u8
+        then
+          if pad <= len
+          then
+            if pad <= run
+            then let i1 ← len - pad
+                 ok (true, i1)
+            else ok (false, 0#u64)
+          else ok (false, 0#u64)
+        else ok (false, 0#u64)
+      else ok (false, 0#u64)
+    else ok (false, 0#u64)
+  else ok (false, 0#u64)
+
+/-- [webfold_math::cookie_digest_strip]:
+    Source: 'proof/extract_algebra.rs', lines 700:0-715:1
+    Visibility: public -/
+def cookie_digest_strip
+  (version_known : Bool) (version : Std.U64) (len : Std.U64)
+  (digest_match : Bool) :
+  Result (Bool × Std.U64)
+  := do
+  if version_known
+  then
+    if version < 24#u64
+    then ok (true, 0#u64)
+    else
+      if len >= 32#u64
+      then if digest_match
+           then ok (true, 32#u64)
+           else ok (false, 0#u64)
+      else ok (false, 0#u64)
+  else ok (false, 0#u64)
+
+/-- [webfold_math::pdf_range_ok]:
+    Source: 'proof/extract_algebra.rs', lines 720:0-722:1
+    Visibility: public -/
+def pdf_range_ok (first : Std.U32) (last : Std.U32) : Result Bool := do
+  if first >= 1#u32
+  then ok (first <= last)
+  else ok false
+
+/-- [webfold_math::pdf_range_step]:
+    Source: 'proof/extract_algebra.rs', lines 727:0-729:1
+    Visibility: public -/
+def pdf_range_step
+  (acc : Bool) (first : Std.U32) (last : Std.U32) (page : Std.U32) :
+  Result Bool
+  := do
+  if acc
+  then ok true
+  else if first <= page
+       then ok (page <= last)
+       else ok false
+
+/-- [webfold_math::pdf_select_outcome]:
+    Source: 'proof/extract_algebra.rs', lines 734:0-742:1
+    Visibility: public -/
+def pdf_select_outcome
+  (ranges_ok : Bool) (selected : Std.U32) : Result Std.U8 := do
+  if ranges_ok
+  then if selected = 0#u32
+       then ok 2#u8
+       else ok 0#u8
+  else ok 1#u8
+
+/-- [webfold_math::pdf_scale_ok]:
+    Source: 'proof/extract_algebra.rs', lines 746:0-748:1
+    Visibility: public -/
+def pdf_scale_ok (scale : Std.U64) : Result Bool := do
+  if scale >= 100000#u64
+  then ok (scale <= 2000000#u64)
+  else ok false
+
+/-- [webfold_math::pdf_orient]:
+    Source: 'proof/extract_algebra.rs', lines 752:0-758:1
+    Visibility: public -/
+def pdf_orient
+  (landscape : Bool) (width : Std.U64) (height : Std.U64) :
+  Result (Std.U64 × Std.U64)
+  := do
+  if landscape
+  then ok (height, width)
+  else ok (width, height)
+
+/-- [webfold_math::pdf_content_extent]:
+    Source: 'proof/extract_algebra.rs', lines 764:0-770:1
+    Visibility: public -/
+def pdf_content_extent
+  (side : Std.U64) (a : Std.U64) (b : Std.U64) : Result (Bool × Std.U64) := do
+  if a < side
+  then
+    let i ← side - a
+    if b < i
+    then let i1 ← i - b
+         ok (true, i1)
+    else ok (false, 0#u64)
+  else ok (false, 0#u64)
+
+/-- [webfold_math::pdf_points]:
+    Source: 'proof/extract_algebra.rs', lines 776:0-782:1
+    Visibility: public -/
+def pdf_points (micro_in : Std.U64) : Result (Bool × Std.U64) := do
+  if micro_in <= 256204778801521550#u64
+  then let i ← micro_in * 72#u64
+       ok (true, i)
+  else ok (false, 0#u64)
+
+/-- [webfold_math::flex_clamp]:
+    Source: 'proof/extract_algebra.rs', lines 788:0-795:1
+    Visibility: public -/
+def flex_clamp
+  (value : Std.U64) (lo : Std.U64) (has_hi : Bool) (hi : Std.U64) :
+  Result Std.U64
+  := do
+  let capped ←
+    if has_hi
+    then if value > hi
+         then ok hi
+         else ok value
+    else ok value
+  if lo > capped
+  then ok lo
+  else ok capped
+
+/-- [webfold_math::flex_auto_min]:
+    Source: 'proof/extract_algebra.rs', lines 801:0-823:1
+    Visibility: public -/
+def flex_auto_min
+  (content : Std.U64) (has_spec : Bool) (spec : Std.U64) (has_max : Bool)
+  (max : Std.U64) (scroll : Bool) :
+  Result Std.U64
+  := do
+  if scroll
+  then ok 0#u64
+  else
+    let sized ←
+      if has_spec
+      then if content > spec
+           then ok spec
+           else ok content
+      else ok content
+    if has_max
+    then if sized > max
+         then ok max
+         else ok sized
+    else ok sized
+
+/-- [webfold_math::flex_inflexible]:
+    Source: 'proof/extract_algebra.rs', lines 828:0-836:1
+    Visibility: public -/
+def flex_inflexible
+  (grow : Bool) (factor : Std.U32) (base : Std.U64) (hypo : Std.U64) :
+  Result Bool
+  := do
+  if factor = 0#u32
+  then ok true
+  else if grow
+       then ok (hypo < base)
+       else ok (base < hypo)
+
+/-- [webfold_math::flex_free]:
+    Source: 'proof/extract_algebra.rs', lines 841:0-849:1
+    Visibility: public -/
+def flex_free (cap : Std.U64) (used : Std.U64) : Result (Bool × Std.U32) := do
+  let d ← if cap >= used
+            then cap - used
+            else used - cap
+  let m ←
+    if d <= 4294967295#u64
+    then ok (UScalar.cast .U32 d)
+    else ok 4294967295#u32
+  ok (used < cap, m)
+
+/-- [webfold_math::flex_limit_free]:
+    Source: 'proof/extract_algebra.rs', lines 855:0-866:1
+    Visibility: public -/
+def flex_limit_free
+  (rem : Std.U32) (initial : Std.U32) (factor_sum : Std.U64) :
+  Result Std.U32
+  := do
+  if factor_sum < 1000000#u64
+  then
+    let i ← lift (UScalar.cast .U64 initial)
+    let i1 ← i * factor_sum
+    let v ← i1 / 1000000#u64
+    let i2 ← lift (UScalar.cast .U64 rem)
+    if v < i2
+    then ok (UScalar.cast .U32 v)
+    else ok rem
+  else ok rem
+
+/-- [webfold_math::flex_raw_weight]:
+    Source: 'proof/extract_algebra.rs', lines 872:0-878:1
+    Visibility: public -/
+def flex_raw_weight
+  (grow : Bool) (factor : Std.U32) (base : Std.U32) : Result Std.U64 := do
+  if grow
+  then ok (UScalar.cast .U64 factor)
+  else
+    let i ← lift (UScalar.cast .U64 factor)
+    let i1 ← lift (UScalar.cast .U64 base)
+    let i2 ← i * i1
+    i2 / 1000000#u64
+
+/-- [webfold_math::flex_reduce]:
+    Source: 'proof/extract_algebra.rs', lines 883:0-894:1
+    Visibility: public -/
+def flex_reduce
+  (weight : Std.U64) (total : Std.U64) : Result (Bool × Std.U32) := do
+  if weight <= total
+  then
+    let d ←
+      if total <= 4294967295#u64
+      then ok 1#u64
+      else do
+           let i ← total / 4294967296#u64
+           i + 1#u64
+    let i ← weight / d
+    let i1 ← lift (UScalar.cast .U32 i)
+    ok (true, i1)
+  else ok (false, 0#u32)
+
+/-- [webfold_math::flex_share]:
+    Source: 'proof/extract_algebra.rs', lines 901:0-915:1
+    Visibility: public -/
+def flex_share
+  (free : Std.U32) (before : Std.U32) (weight : Std.U32) (total : Std.U32) :
+  Result (Bool × Std.U32)
+  := do
+  let r ← lift (UScalar.cast .U64 free)
+  let p ← lift (UScalar.cast .U64 before)
+  let w ← lift (UScalar.cast .U64 weight)
+  let t ← lift (UScalar.cast .U64 total)
+  let i ← p + w
+  if i <= t
+  then
+    let d ← if t = 0#u64
+              then ok 1#u64
+              else ok t
+    let i1 ← r * i
+    let i2 ← t / 2#u64
+    let i3 ← i1 + i2
+    let hi ← i3 / d
+    let i4 ← r * p
+    let i5 ← i4 + i2
+    let lo ← i5 / d
+    let i6 ← hi - lo
+    let i7 ← lift (UScalar.cast .U32 i6)
+    ok (true, i7)
+  else ok (false, 0#u32)
+
+/-- [webfold_math::flex_target]:
+    Source: 'proof/extract_algebra.rs', lines 922:0-944:1
+    Visibility: public -/
+def flex_target
+  (grow : Bool) (base : Std.U64) (share : Std.U64) (lo : Std.U64)
+  (has_hi : Bool) (hi : Std.U64) :
+  Result (Std.U64 × Std.U64 × Std.U64)
+  := do
+  if grow
+  then
+    let sum ← base + share
+    let c ← flex_clamp sum lo has_hi hi
+    let m ← if c > sum
+              then ok sum
+              else ok c
+    let i ← c - m
+    let i1 ← sum - m
+    ok (c, i, i1)
+  else
+    let s ← if share < base
+              then ok share
+              else ok base
+    let i ← base - s
+    let c ← flex_clamp i lo has_hi hi
+    let ca ← c + share
+    let m ← if ca > base
+              then ok base
+              else ok ca
+    let i1 ← ca - m
+    let i2 ← base - m
+    ok (c, i1, i2)
+
+/-- [webfold_math::flex_freeze]:
+    Source: 'proof/extract_algebra.rs', lines 950:0-958:1
+    Visibility: public -/
+def flex_freeze
+  (sum_min : Std.U64) (sum_max : Std.U64) (vmin : Std.U64) (vmax : Std.U64) :
+  Result Bool
+  := do
+  if sum_min = sum_max
+  then ok true
+  else if sum_max < sum_min
+       then ok (vmin > 0#u64)
+       else ok (vmax > 0#u64)
+
+/-- [webfold_math::flex_px]:
+    Source: 'proof/extract_algebra.rs', lines 963:0-965:1
+    Visibility: public -/
+def flex_px (units : Std.U64) : Result Std.U64 := do
+  let i ← units + 32#u64
+  i / 64#u64
+
+/-- [webfold_math::bidi_level_max]:
+    Source: 'proof/extract_algebra.rs', lines 970:0-976:1
+    Visibility: public -/
+def bidi_level_max (acc : Std.U8) (level : Std.U8) : Result Std.U8 := do
+  if level <= acc
+  then ok acc
+  else ok level
+
+/-- [webfold_math::bidi_level_min]:
+    Source: 'proof/extract_algebra.rs', lines 980:0-986:1
+    Visibility: public -/
+def bidi_level_min (acc : Std.U8) (level : Std.U8) : Result Std.U8 := do
+  if acc <= level
+  then ok acc
+  else ok level
+
+/-- [webfold_math::bidi_lowest_odd]:
+    Source: 'proof/extract_algebra.rs', lines 991:0-997:1
+    Visibility: public -/
+def bidi_lowest_odd (min_level : Std.U8) : Result Std.U8 := do
+  let i ← min_level % 2#u8
+  if i = 1#u8
+  then ok min_level
+  else min_level + 1#u8
+
+/-- [webfold_math::bidi_pass_runs]:
+    Source: 'proof/extract_algebra.rs', lines 1002:0-1004:1
+    Visibility: public -/
+def bidi_pass_runs (lowest_odd : Std.U8) (pass : Std.U8) : Result Bool := do
+  ok (lowest_odd <= pass)
+
+/-- [webfold_math::bidi_in_pass]:
+    Source: 'proof/extract_algebra.rs', lines 1009:0-1011:1
+    Visibility: public -/
+def bidi_in_pass (pass : Std.U8) (level : Std.U8) : Result Bool := do
+  ok (pass <= level)
+
+/-- [webfold_math::bidi_is_rtl]:
+    Source: 'proof/extract_algebra.rs', lines 1016:0-1018:1
+    Visibility: public -/
+def bidi_is_rtl (level : Std.U8) : Result Bool := do
+  let i ← level % 2#u8
+  ok (i = 1#u8)
+
+/-- [webfold_math::ws_wraps]:
+    Source: 'proof/extract_algebra.rs', lines 1024:0-1026:1
+    Visibility: public -/
+def ws_wraps (ws : Std.U8) : Result Bool := do
+  if ws != 1#u8
+  then ok (ws != 2#u8)
+  else ok false
+
+/-- [webfold_math::ws_collapses]:
+    Source: 'proof/extract_algebra.rs', lines 1031:0-1033:1
+    Visibility: public -/
+def ws_collapses (ws : Std.U8) : Result Bool := do
+  if ws != 1#u8
+  then if ws != 3#u8
+       then ok (ws != 5#u8)
+       else ok false
+  else ok false
+
+/-- [webfold_math::ws_end_spaces_hang]:
+    Source: 'proof/extract_algebra.rs', lines 1038:0-1040:1
+    Visibility: public -/
+def ws_end_spaces_hang (ws : Std.U8) : Result Bool := do
+  ok (ws != 5#u8)
+
+/-- [webfold_math::css_doc_white_space]:
+    Source: 'proof/extract_algebra.rs', lines 1046:0-1048:1
+    Visibility: public -/
+def css_doc_white_space (c : Std.U32) : Result Bool := do
+  if c = 32#u32
+  then ok true
+  else
+    if c = 9#u32
+    then ok true
+    else if c = 10#u32
+         then ok true
+         else ok (c = 13#u32)
+
+/-- [webfold_math::soft_wrap]:
+    Source: 'proof/extract_algebra.rs', lines 1053:0-1055:1
+    Visibility: public -/
+def soft_wrap (ws : Std.U8) (uax14 : Bool) : Result Bool := do
+  let b ← ws_wraps ws
+  if b
+  then ok uax14
+  else ok false
+
+/-- [webfold_math::line_seg_step]:
+    Source: 'proof/extract_algebra.rs', lines 1062:0-1074:1
+    Visibility: public -/
+def line_seg_step
+  (w : Std.U64) (hang : Bool) (rest_w : Std.U64) (rest_seen : Bool) :
+  Result (Std.U64 × Bool)
+  := do
+  if rest_seen
+  then
+    let i ← 18446744073709551615#u64 - rest_w
+    if w <= i
+    then let i1 ← w + rest_w
+         ok (i1, true)
+    else ok (18446744073709551615#u64, true)
+  else if hang
+       then ok (0#u64, false)
+       else ok (w, true)
+
+/-- [webfold_math::line_break_before]:
+    Source: 'proof/extract_algebra.rs', lines 1080:0-1094:1
+    Visibility: public -/
+def line_break_before
+  (line_empty : Bool) (opportunity : Bool) (line_w : Std.U64) (seg_w : Std.U64)
+  (avail : Std.U64) :
+  Result Bool
+  := do
+  if line_empty
+  then ok false
+  else
+    if opportunity
+    then
+      let i ← 18446744073709551615#u64 - seg_w
+      if line_w <= i
+      then let i1 ← line_w + seg_w
+           ok (avail < i1)
+      else ok true
+    else ok false
+
+/-- [webfold_math::line_advance]:
+    Source: 'proof/extract_algebra.rs', lines 1099:0-1106:1
+    Visibility: public -/
+def line_advance
+  (broke : Bool) (line_w : Std.U64) (w : Std.U64) : Result Std.U64 := do
+  let base ← if broke
+               then ok 0#u64
+               else ok line_w
+  let i ← 18446744073709551615#u64 - w
+  if base <= i
+  then base + w
+  else ok 18446744073709551615#u64
+
+/-- [webfold_math::binding_add_decision]:
+    Source: 'proof/extract_algebra.rs', lines 1114:0-1146:1
+    Visibility: public -/
+def binding_add_decision
+  (well_typed : Bool) (has_ctx_id : Bool) (ctx_found : Bool)
+  (ctx_is_main : Bool) (has_ctx_name : Bool) (ctx_name_is_main : Bool)
+  (already_in_main : Bool) :
+  Result Std.U8
+  := do
+  if well_typed
+  then
+    if has_ctx_id
+    then
+      if has_ctx_name
+      then ok 3#u8
+      else
+        if ctx_found
+        then
+          if ctx_is_main
+          then if already_in_main
+               then ok 1#u8
+               else ok 0#u8
+          else ok 1#u8
+        else ok 4#u8
+    else
+      if has_ctx_name
+      then
+        if ctx_name_is_main
+        then if already_in_main
+             then ok 1#u8
+             else ok 0#u8
+        else ok 1#u8
+      else if already_in_main
+           then ok 1#u8
+           else ok 0#u8
+  else ok 2#u8
+
+/-- [webfold_math::binding_call_route]:
+    Source: 'proof/extract_algebra.rs', lines 1152:0-1183:1
+    Visibility: public -/
+def binding_call_route
+  (slot : Std.U8) (argc : Std.U32) (first_is_string : Bool) (subscribed : Bool)
+  (carrier_slot : Std.U8) (carrier_subscribed : Bool) :
+  Result Std.U8
+  := do
+  if slot = 1#u8
+  then
+    if argc = 1#u32
+    then
+      if first_is_string
+      then if subscribed
+           then ok 1#u8
+           else ok 2#u8
+      else ok 3#u8
+    else ok 3#u8
+  else
+    if slot = 2#u8
+    then
+      if carrier_slot = 1#u8
+      then if carrier_subscribed
+           then ok 4#u8
+           else ok 5#u8
+      else ok 6#u8
+    else ok 0#u8
+
+/-- [webfold_math::binding_arg_form]:
+    Source: 'proof/extract_algebra.rs', lines 1191:0-1223:1
+    Visibility: public -/
+def binding_arg_form (kind : Std.U8) : Result Std.U8 := do
+  if kind = 0#u8
+  then ok 3#u8
+  else
+    if kind = 1#u8
+    then ok 4#u8
+    else
+      if kind = 2#u8
+      then ok 2#u8
+      else
+        if kind = 3#u8
+        then ok 1#u8
+        else
+          if kind = 4#u8
+          then ok 5#u8
+          else
+            if kind = 5#u8
+            then ok 6#u8
+            else
+              if kind = 6#u8
+              then ok 7#u8
+              else
+                if kind = 7#u8
+                then ok 8#u8
+                else
+                  if kind = 8#u8
+                  then ok 0#u8
+                  else
+                    if kind = 9#u8
+                    then ok 9#u8
+                    else
+                      if kind = 10#u8
+                      then ok 3#u8
+                      else
+                        if kind = 11#u8
+                        then ok 10#u8
+                        else
+                          if kind = 12#u8
+                          then ok 11#u8
+                          else if kind = 13#u8
+                               then ok 12#u8
+                               else ok 3#u8
 
 end webfold_math

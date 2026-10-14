@@ -1,5 +1,5 @@
 #[path = "../proof/extract_algebra.rs"]
-mod algebra;
+pub(crate) mod algebra;
 
 #[cfg(feature = "native")]
 mod booking;

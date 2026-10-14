@@ -232,12 +232,14 @@ impl FontBook {
             .unwrap_or(0) as FaceId
     }
 
-    /// Iterate the code points that are drawn: tabs count as spaces; other control characters
-    /// and zero-width marks are dropped.
+    /// Iterate the code points that are drawn: tabs count as spaces; other control characters,
+    /// zero-width marks and bidi controls are dropped.
     pub fn glyph_chars(text: &str) -> impl Iterator<Item = char> + '_ {
         text.chars().filter_map(|c| match c {
             '\t' => Some(' '),
             '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' | '\u{00AD}' => None,
+            // Bidi marks and embedding/override/isolate controls: never drawn (UAX #9 X9).
+            '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => None,
             c if (c as u32) < 0x20 || c == '\u{7F}' => None,
             c => Some(c),
         })
@@ -488,5 +490,38 @@ mod tests {
         // Degenerate sizes are refused rather than panicking.
         assert!(f.raster_glyph(gid, 0.0, 0.0).is_none());
         assert!(f.raster_glyph(gid, f32::NAN, 0.0).is_none());
+    }
+
+    /// Shaping throughput on the 100 KB corpus (`tests/fixtures/text/shaping-corpus-100k.txt`):
+    /// every line is measured by [`FontBook::advance`], the call layout makes per text run,
+    /// and the glyphs drawn per second are reported. Run with
+    /// `cargo test --release --lib shaping_throughput -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "wall-clock measurement, run explicitly in release"]
+    fn shaping_throughput_on_100kb_corpus() {
+        const CORPUS: &str = include_str!("../../tests/fixtures/text/shaping-corpus-100k.txt");
+        let b = book();
+        let id = b.pick(Family::Sans, false, false);
+        let lines: Vec<&str> = CORPUS.lines().collect();
+        let glyphs_per_pass: usize = lines.iter().map(|l| FontBook::glyph_chars(l).count()).sum();
+        const PASSES: usize = 50;
+        let mut sink = 0.0f32;
+        let t0 = std::time::Instant::now();
+        for _ in 0..PASSES {
+            for l in &lines {
+                sink += b.advance(id, 16.0, l);
+            }
+        }
+        let secs = t0.elapsed().as_secs_f64();
+        assert!(sink.is_finite());
+        let total = (glyphs_per_pass * PASSES) as f64;
+        eprintln!(
+            "shaping: {} bytes corpus, {} glyphs/pass, {} passes, {:.3} s, {:.0} glyphs/s",
+            CORPUS.len(),
+            glyphs_per_pass,
+            PASSES,
+            secs,
+            total / secs
+        );
     }
 }

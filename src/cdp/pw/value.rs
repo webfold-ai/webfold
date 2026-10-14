@@ -35,6 +35,10 @@ pub(super) enum Host {
     ClassList(usize),
     Console,
     Location,
+    /// `navigator`: its own properties are `modelContext`, the rest read through the window.
+    Navigator,
+    /// `navigator.modelContext`: the WebMCP imperative tool registry of the page.
+    ModelContext,
     /// A global namespace or constructor (`Math`, `Object`, `Set`, ...).
     Global(&'static str),
     /// `setupHitTargetInterceptor` result: `stop()` reports the verdict.
@@ -326,6 +330,9 @@ pub(super) struct FuncDef {
     pub body: Body,
     pub arrow: bool,
     pub generator: bool,
+    /// The function's source text as a standalone expression (`function (…) {…}` or an arrow),
+    /// so it can be parsed and called again after the call that created it has ended.
+    pub source: Rc<str>,
 }
 
 #[derive(Debug)]

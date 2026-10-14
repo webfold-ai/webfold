@@ -963,6 +963,12 @@ fn is_void_element(tag: &str) -> bool {
     )
 }
 
+/// The document white space characters of CSS Text 3 section 4 (space, tab, line feed, carriage
+/// return).
+fn is_doc_ws(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r')
+}
+
 /// dup in Node/Element/Document into a generic tag-stack walk.
 ///
 /// HashTrinity faces:
@@ -976,6 +982,12 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
     let mut i = 0;
     // Stack of element indices (the 4th Graph parent chain)
     let mut stack: Vec<usize> = Vec::new();
+    // Document white space seen since the last node was created: it is the space before the next
+    // node (see `Node::space_before`).
+    let mut pending_ws = false;
+    // The whitespace-only text dropped since the last node was created, in source order: it is
+    // the `Node::ws_before` of the next node.
+    let mut pending_text = String::new();
 
     while i < n {
         if b[i] == b'<' {
@@ -1040,6 +1052,9 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                         if is_style || json_ld {
                             let el_idx =
                                 doc.create_element(if json_ld { "script" } else { "style" });
+                            doc.elements[el_idx].node.space_before =
+                                std::mem::take(&mut pending_ws);
+                            doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
                             parse_attributes(&mut doc, el_idx, attr_region);
                             if let Some(&parent_idx) = stack.last() {
                                 doc.append_child(parent_idx, el_idx);
@@ -1074,6 +1089,8 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
             } else {
                 // Open tag — create element
                 let el_idx = doc.create_element(&tag_lower);
+                doc.elements[el_idx].node.space_before = std::mem::take(&mut pending_ws);
+                doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
 
                 // Parse attributes into B Map
                 parse_attributes(&mut doc, el_idx, attr_region);
@@ -1089,6 +1106,16 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 if !self_close && !is_void_element(&tag_lower) {
                     stack.push(el_idx);
                 }
+                // A newline right after the start tag of `pre`, `textarea` or `listing` is not
+                // content (HTML tree construction, "in body" and "in textarea" insertion modes).
+                if !self_close && matches!(tag_lower.as_str(), "pre" | "textarea" | "listing") {
+                    if b.get(i) == Some(&b'\r') {
+                        i += 1;
+                    }
+                    if b.get(i) == Some(&b'\n') {
+                        i += 1;
+                    }
+                }
             }
         } else {
             // Text node
@@ -1097,10 +1124,25 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 i += 1;
             }
             let text = &html[s..i];
-            if !text.trim().is_empty() {
+            // Document white space is the four CSS characters; a no-break space is content.
+            let from_core = text.trim_start_matches(is_doc_ws);
+            let core = from_core.trim_end_matches(is_doc_ws);
+            let leading = from_core.len() != text.len();
+            let trailing = core.len() != from_core.len();
+            let space_before = std::mem::take(&mut pending_ws) || leading;
+            if core.is_empty() {
+                pending_ws = true;
+                pending_text.push_str(text);
+            } else {
+                pending_ws = trailing;
+                let ws_before = std::mem::take(&mut pending_text);
                 if let Some(&parent_idx) = stack.last() {
-                    let decoded = crate::dom::decode_html_entities(text.trim());
+                    let decoded = crate::dom::decode_html_entities(core);
                     let text_idx = doc.create_text_node(&decoded);
+                    doc.nodes[text_idx].space_before = space_before;
+                    doc.nodes[text_idx].ws_before = ws_before;
+                    doc.nodes[text_idx].ws_lead = text[..text.len() - from_core.len()].to_string();
+                    doc.nodes[text_idx].ws_trail = from_core[core.len()..].to_string();
                     doc.append_text_child(parent_idx, text_idx);
                     if parent_idx < doc.elements.len() {
                         if let Some(p) = doc.elements.get_mut(parent_idx) {

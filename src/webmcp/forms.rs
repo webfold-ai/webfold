@@ -60,6 +60,168 @@ pub(crate) fn is_tag(element: &Element, name: &str) -> bool {
     element.tag_name.eq_ignore_ascii_case(name)
 }
 
+/// The `ControlKind` code of a form control (`MoliSpec.WebMCP.ControlKind.code`): 0 for the
+/// text-like inputs, 1 textarea, 2 select, 3 checkbox, 4 radio, 5 hidden, 6 range, 7 color, and 8
+/// for every unsupported input type (file, submit, image, reset, button).
+pub(crate) fn kind_code(element: &Element) -> u8 {
+    if is_tag(element, "textarea") {
+        return 1;
+    }
+    if is_tag(element, "select") {
+        return 2;
+    }
+    if !is_tag(element, "input") {
+        return 8;
+    }
+    match input_type(element) {
+        InputType::Checkbox => 3,
+        InputType::Radio => 4,
+        InputType::Hidden => 5,
+        InputType::Range => 6,
+        InputType::Color => 7,
+        InputType::Unsupported => 8,
+        _ => 0,
+    }
+}
+
+/// A file input. It is never a tool parameter, but `required` takes effect on it at submission.
+pub(crate) fn is_file_input(element: &Element) -> bool {
+    is_tag(element, "input")
+        && element
+            .attr("type")
+            .is_some_and(|kind| kind.eq_ignore_ascii_case("file"))
+}
+
+/// HTML "actually disabled" (`#concept-fe-disabled`): the control's own `disabled` attribute,
+/// or a disabled `fieldset` ancestor unless the control is inside that fieldset's first legend.
+pub(crate) fn is_disabled(doc: &Document, control: usize) -> bool {
+    let Some(element) = doc.elements.get(control) else {
+        return true;
+    };
+    if element.attr("disabled").is_some() {
+        return true;
+    }
+    ancestors(doc, control).into_iter().any(|ancestor| {
+        let Some(fieldset) = doc.elements.get(ancestor) else {
+            return false;
+        };
+        if !is_tag(fieldset, "fieldset") || fieldset.attr("disabled").is_none() {
+            return false;
+        }
+        let first_legend = fieldset.node.children.iter().find_map(|child| match child {
+            ChildRef::Element(idx) => doc
+                .elements
+                .get(*idx)
+                .filter(|el| is_tag(el, "legend"))
+                .map(|_| *idx),
+            ChildRef::Text(_) => None,
+        });
+        !first_legend.is_some_and(|legend| subtree(doc, legend).contains(&control))
+    })
+}
+
+/// An `option` is disabled (`#concept-option-disabled`) by its own attribute or by a disabled
+/// `optgroup` parent.
+pub(crate) fn option_disabled(doc: &Document, option: usize) -> bool {
+    let Some(element) = doc.elements.get(option) else {
+        return true;
+    };
+    if element.attr("disabled").is_some() {
+        return true;
+    }
+    element
+        .node
+        .parent
+        .and_then(|parent| doc.elements.get(parent))
+        .is_some_and(|parent| is_tag(parent, "optgroup") && parent.attr("disabled").is_some())
+}
+
+/// The enabled options of a select, in tree order.
+pub(crate) fn enabled_options(doc: &Document, select: usize) -> Vec<usize> {
+    select_options(doc, select)
+        .into_iter()
+        .filter(|option| !option_disabled(doc, *option))
+        .collect()
+}
+
+/// The values of the enabled options among `options`, in order.
+pub(crate) fn enabled_option_values(doc: &Document, options: &[usize]) -> Vec<String> {
+    options
+        .iter()
+        .filter(|option| !option_disabled(doc, **option))
+        .map(|option| option_value(doc, *option))
+        .collect()
+}
+
+/// The options whose selectedness is true (`#selectedness-setting-algorithm`). A multiple select
+/// keeps every marked option. A single select keeps its first marked option, or else its first
+/// enabled option, which the browser selects by default.
+pub(crate) fn chosen_options(doc: &Document, select: usize) -> Vec<usize> {
+    let options = select_options(doc, select);
+    let multiple = doc
+        .elements
+        .get(select)
+        .is_some_and(|el| el.attr("multiple").is_some());
+    let marked: Vec<usize> = options
+        .iter()
+        .copied()
+        .filter(|option| {
+            doc.elements
+                .get(*option)
+                .is_some_and(|el| el.attr("selected").is_some())
+        })
+        .collect();
+    if multiple {
+        marked
+    } else if let Some(first) = marked.first() {
+        vec![*first]
+    } else {
+        options
+            .into_iter()
+            .find(|option| !option_disabled(doc, *option))
+            .into_iter()
+            .collect()
+    }
+}
+
+/// The placeholder label option of a select: its first option, with value "", a child of the
+/// select, and enabled.
+pub(crate) fn placeholder_option(doc: &Document, select: usize) -> Option<usize> {
+    let first = *select_options(doc, select).first()?;
+    let child_of_select = doc.elements.get(first)?.node.parent == Some(select);
+    (child_of_select && option_value(doc, first).is_empty() && !option_disabled(doc, first))
+        .then_some(first)
+}
+
+/// HTML ASCII whitespace: space, tab, line feed, form feed and carriage return.
+fn trim_ascii_whitespace(text: &str) -> &str {
+    text.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\u{c}' | '\r'))
+}
+
+/// The value a control holds after the value sanitization algorithm
+/// (`#value-sanitization-algorithm`): the text kinds lose their newlines, `url` and `email`
+/// are also trimmed (each address of a multiple email), and textarea values use LF newlines.
+pub(crate) fn sanitize_text(element: &Element, value: &str) -> String {
+    if is_tag(element, "textarea") {
+        return value.replace("\r\n", "\n").replace('\r', "\n");
+    }
+    let stripped: String = value
+        .chars()
+        .filter(|c| !matches!(c, '\r' | '\n'))
+        .collect();
+    match input_type(element) {
+        InputType::Text | InputType::Search | InputType::Password | InputType::Tel => stripped,
+        InputType::Url => trim_ascii_whitespace(&stripped).to_owned(),
+        InputType::Email if element.attr("multiple").is_some() => stripped
+            .split(',')
+            .map(trim_ascii_whitespace)
+            .collect::<Vec<_>>()
+            .join(","),
+        InputType::Email => trim_ascii_whitespace(&stripped).to_owned(),
+        _ => value.to_owned(),
+    }
+}
+
 /// `root` followed by its element descendants, in document order.
 pub(crate) fn subtree(doc: &Document, root: usize) -> Vec<usize> {
     let mut out = Vec::new();

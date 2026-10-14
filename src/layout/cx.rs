@@ -185,8 +185,10 @@ impl<'a> Cx<'a> {
             inline_w: opts.viewport_w,
             propagate_el: None,
             max_line: 0,
+            max_fixed: 0,
+            flex_force: HashMap::new(),
+            measure_root: None,
             last_baseline: None,
-            glue: false,
             ext_stack: Vec::new(),
         };
         if cx.rich.is_some() {

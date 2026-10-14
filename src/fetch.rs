@@ -455,11 +455,31 @@ impl FetchBackend for FileFetchBackend {
 // Native backend (transport::http_client::Client — pooled, redirects, cookies, retries, system-CA TLS)
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// The origin a robots.txt outcome is keyed by: the scheme and the authority, with user
+/// information removed and nothing after the authority. The authority ends at the first
+/// `/`, `?` or `#`, so `http://h?x=1` and `http://h/` name one origin, and the robots.txt of
+/// `http://u:p@h/` is `http://h/robots.txt` (RFC 9309 2.3: the rules sit at the top-level path
+/// of the authority, with no query, fragment or credentials).
+/// Complexity: O(len(url)) time and O(len(url)) space.
+pub fn origin_key(url: &str) -> String {
+    let scheme_end = url.find("://").map_or(0, |i| i + 3);
+    let rest = &url[scheme_end..];
+    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host_port)| host_port);
+    format!("{}{}", &url[..scheme_end], host_port)
+}
+
 #[cfg(feature = "native")]
 pub mod native {
     use super::*;
+    use crate::html_extract::algebra;
     use crate::stealth::StealthConfig;
     use std::time::Duration;
+
+    pub mod robots_policy;
+    use robots_policy::{robots_fetch_options, ROBOTS_USER_AGENT};
 
     /// The native fetch backend — transport's `Client` + per-domain rate limiting + robots.txt politeness.
     ///
@@ -476,8 +496,8 @@ pub mod native {
         host_gates: std::sync::Mutex<
             std::collections::HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>,
         >,
-        /// Parsed robots.txt cache: domain → rules.
-        robots_cache: std::sync::RwLock<std::collections::HashMap<String, RobotsRules>>,
+        /// robots.txt outcomes per origin, shared policy in `robots_policy`.
+        robots: robots_policy::RobotsCache,
         client: transport::http_client::Client,
     }
 
@@ -488,7 +508,7 @@ pub mod native {
                 rate_limit_ms: 0,
                 last_request: std::sync::RwLock::new(std::collections::HashMap::new()),
                 host_gates: std::sync::Mutex::new(std::collections::HashMap::new()),
-                robots_cache: std::sync::RwLock::new(std::collections::HashMap::new()),
+                robots: robots_policy::RobotsCache::new(),
                 client: transport::http_client::Client::builder().build(),
             }
         }
@@ -499,7 +519,7 @@ pub mod native {
                 rate_limit_ms: 0,
                 last_request: std::sync::RwLock::new(std::collections::HashMap::new()),
                 host_gates: std::sync::Mutex::new(std::collections::HashMap::new()),
-                robots_cache: std::sync::RwLock::new(std::collections::HashMap::new()),
+                robots: robots_policy::RobotsCache::new(),
                 client: transport::http_client::Client::builder().build(),
             }
         }
@@ -510,50 +530,10 @@ pub mod native {
             self
         }
 
-        /// Extract the scheme+host domain from a URL.
+        /// The origin of a URL (see [`origin_key`]): the key per-domain politeness and the
+        /// robots.txt outcome are stored under.
         fn domain_for(url: &str) -> String {
-            let scheme_end = url.find("://").map(|i| i + 3).unwrap_or(0);
-            let rest = &url[scheme_end..];
-            let host_end = rest.find('/').unwrap_or(rest.len());
-            format!("{}://{}", &url[..scheme_end], &rest[..host_end])
-        }
-
-        /// Fetch and cache robots.txt for a domain. Silently fails open (unknown = allowed).
-        fn ensure_robots(&self, domain: &str) {
-            {
-                let cache = self.robots_cache.read().unwrap();
-                if cache.contains_key(domain) {
-                    return;
-                }
-            }
-            let robots_url = format!("{}/robots.txt", domain);
-            let rt = tokio::runtime::Handle::current();
-            let resp = match rt.block_on(self.client.get(&robots_url).send()) {
-                Ok(r) => r,
-                Err(_) => return,
-            };
-            if resp.status().as_u16() != 200 {
-                return;
-            }
-            let body = {
-                let bytes = rt.block_on(resp.bytes());
-                String::from_utf8_lossy(&bytes).into_owned()
-            };
-            let rules = parse_robots_txt(&body);
-            let mut cache = self.robots_cache.write().unwrap();
-            cache.insert(domain.to_string(), rules);
-        }
-
-        /// Check robots.txt for a URL as `user_agent` (must be called after ensure_robots).
-        fn is_allowed_by_robots(&self, url: &str, user_agent: &str) -> bool {
-            let domain = Self::domain_for(url);
-            let Some(target) = robots_request_target(url) else {
-                return true;
-            };
-            let cache = self.robots_cache.read().unwrap();
-            cache
-                .get(&domain)
-                .map_or(true, |rules| rules.allows(user_agent, &target))
+            origin_key(url)
         }
 
         /// Wait for the politeness delay to elapse for a domain.
@@ -744,20 +724,36 @@ pub mod native {
             // Politeness: check robots.txt and enforce per-domain delay
             if rate_limit_ms > 0 {
                 let domain = Self::domain_for(url);
-                // ensure_robots sync-blocks on the pooled client; from the
-                // async path that needs block_in_place (Runtime::new is
-                // multi-thread) or Handle::current().block_on panics.
-                let _ = tokio::task::block_in_place(|| self.ensure_robots(&domain));
-                let robots_ua = options
-                    .user_agent
-                    .as_deref()
-                    .unwrap_or(concat!("webfold/", env!("CARGO_PKG_VERSION")));
-                if !self.is_allowed_by_robots(url, robots_ua) {
+                // The request's route judges it: a proxied request is judged by robots.txt
+                // fetched through the same proxy, and an outcome stored for another route
+                // never applies (RFC 9309 2.3.1.4; `MoliSpec.RobotsGate.robots_gate_route_local`).
+                let route = options.proxy.as_deref();
+                let (policy, _) = self
+                    .robots
+                    .policy_for(&domain, route, |robots_url| async move {
+                        self.fetch_transport(&robots_url, &robots_fetch_options(route))
+                            .await
+                            .map(|fetched| fetched.response)
+                    })
+                    .await;
+                let robots_ua = options.user_agent.as_deref().unwrap_or(ROBOTS_USER_AGENT);
+                if !policy.allows_url(robots_ua, url) {
                     return Err(format!("blocked by robots.txt: {url}"));
                 }
                 self.politeness_wait(url).await;
             }
 
+            self.fetch_transport(url, options).await
+        }
+
+        /// The proxy or direct transport for one request, below the robots and
+        /// politeness gate. A robots.txt fetch goes here so it neither re-enters the
+        /// gate nor waits on its own politeness delay.
+        async fn fetch_transport(
+            &self,
+            url: &str,
+            options: &FetchOptions,
+        ) -> Result<FetchedResponse, String> {
             let ua = options
                 .user_agent
                 .clone()
@@ -1268,7 +1264,7 @@ pub mod native {
 
     /// Parsed robots.txt document: one entry per `User-agent` group.
     #[derive(Default, Debug)]
-    pub(crate) struct RobotsRules {
+    pub struct RobotsRules {
         groups: Vec<RobotsGroup>,
     }
 
@@ -1510,6 +1506,10 @@ pub mod native {
                 "-s",
                 "--max-time",
                 "30",
+                // The named proxy is the route: an environment `NO_PROXY` must not send a
+                // listed host direct while the robots verdict is keyed under this proxy.
+                "--noproxy",
+                "",
                 "-x",
                 proxy,
                 "-A",
@@ -1537,34 +1537,41 @@ pub mod native {
         };
         // curl writes the whole `--write-out` record to stderr, so the status is the
         // first line of whatever precedes the effective-URI marker. `output.stdout` is
-        // the response body and nothing else, byte for byte.
-        let status = diagnostics
+        // the response body and nothing else, byte for byte. `%{http_code}` is 000 when
+        // no response arrived; a status that does not parse is 0 as well.
+        let http_code = diagnostics
             .lines()
             .next()
-            .and_then(|line| line.parse::<u16>().ok());
-        if let Some(code @ 300..=399) = status {
+            .and_then(|line| line.parse::<u32>().ok())
+            .unwrap_or(0);
+        let complete = output.status.success();
+        // The transfer denotes a response only when curl completed and reported a status
+        // from 100 to 599 that is not the proxy's own 407 (`MoliSpec.RobotsGate.transferOutcome`).
+        if algebra::proxy_transfer_outcome(complete, http_code) != 0 {
+            return Err(if complete {
+                format!(
+                    "refused: the proxy transfer of {url} gave no definitive answer from the origin (http_code {http_code})"
+                )
+            } else {
+                format!("curl exit {}: {}", output.status, diagnostics.trim())
+            });
+        }
+        if (300..=399).contains(&http_code) {
             return Err(format!(
-                "refused: destination {url} answered {code} and the proxy route cannot \
+                "refused: destination {url} answered {http_code} and the proxy route cannot \
                  check a redirect target — fetch it through the hop loop, or pass a \
                  final destination"
             ));
         }
-        if output.status.success() {
-            Ok(FetchedResponse {
-                response: FetchResponse {
-                    status: 200,
-                    headers: vec![],
-                    body: output.stdout,
-                },
-                effective_url,
-            })
-        } else {
-            Err(format!(
-                "curl exit {}: {}",
-                output.status,
-                diagnostics.trim()
-            ))
-        }
+        Ok(FetchedResponse {
+            response: FetchResponse {
+                // The kernel admits only 100 to 599 here, so the narrowing is exact.
+                status: http_code as u16,
+                headers: vec![],
+                body: output.stdout,
+            },
+            effective_url,
+        })
     }
 
     fn chrome_platform_name(platform: &str) -> &str {

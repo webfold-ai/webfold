@@ -49,8 +49,46 @@ def checkedSub {width : Nat} (a b : BitVec width) : Result (BitVec width) :=
 instance {width : Nat} : HAdd (BitVec width) (BitVec width) (Result (BitVec width)) :=
   ⟨checkedAdd⟩
 
+def checkedMul {width : Nat} (a b : BitVec width) : Result (BitVec width) :=
+  if a.toNat * b.toNat < 2 ^ width then
+    .ok (BitVec.ofNat width (a.toNat * b.toNat))
+  else .fail .integerOverflow
+
+/-- Rust `/` panics on a zero divisor; the quotient of in-range words is in range. -/
+def checkedDiv {width : Nat} (a b : BitVec width) : Result (BitVec width) :=
+  if b.toNat = 0 then .fail .divisionByZero
+  else .ok (BitVec.ofNat width (a.toNat / b.toNat))
+
+/-- Rust `%` panics on a zero divisor; the remainder is below the divisor. -/
+def checkedRem {width : Nat} (a b : BitVec width) : Result (BitVec width) :=
+  if b.toNat = 0 then .fail .divisionByZero
+  else .ok (BitVec.ofNat width (a.toNat % b.toNat))
+
 instance {width : Nat} : HSub (BitVec width) (BitVec width) (Result (BitVec width)) :=
   ⟨checkedSub⟩
+
+instance {width : Nat} : HMul (BitVec width) (BitVec width) (Result (BitVec width)) :=
+  ⟨checkedMul⟩
+
+instance {width : Nat} : HDiv (BitVec width) (BitVec width) (Result (BitVec width)) :=
+  ⟨checkedDiv⟩
+
+instance {width : Nat} : HMod (BitVec width) (BitVec width) (Result (BitVec width)) :=
+  ⟨checkedRem⟩
+
+/-- The unsigned integer types the extraction names in `as` casts. -/
+inductive UScalarTy where
+  | U8 | U32 | U64
+
+/-- The bit width of an unsigned integer type. -/
+abbrev UScalarTy.bits : UScalarTy → Nat
+  | .U8 => 8
+  | .U32 => 32
+  | .U64 => 64
+
+/-- Rust `as` between unsigned integers: the value, truncated to the target width. -/
+def UScalar.cast (ty : UScalarTy) {w : Nat} (x : BitVec w) : BitVec ty.bits :=
+  BitVec.ofNat ty.bits x.toNat
 
 def core.num.U32.wrapping_add (a b : U32) : U32 := BitVec.add a b
 

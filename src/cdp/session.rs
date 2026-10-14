@@ -110,13 +110,13 @@ pub(super) struct PageState {
     /// `(identifier, source)` in registration order.
     pub(super) init_scripts: Vec<(String, String)>,
     pub(super) next_script_id: u64,
-    pub(super) bindings: Vec<String>,
     pub(super) intercept_file_chooser: bool,
     /// How many engine console lines have already been announced as `consoleAPICalled`.
     pub(super) console_seen: usize,
     pub(super) open_dialog: Option<crate::engine::DialogRequest>,
-    /// Live execution contexts of this page: `(id, unique id)`.
-    pub(super) contexts: Vec<(u64, String)>,
+    /// Live execution contexts of this page: `(id, unique id, world name)`; the main world is
+    /// named `""`.
+    pub(super) contexts: Vec<(u64, String, String)>,
     pub(super) main_context: Option<u64>,
     pub(super) exception_seq: u64,
     /// Scroll offset of the viewport in page (CSS pixel) coordinates.

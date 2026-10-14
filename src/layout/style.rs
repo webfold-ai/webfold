@@ -329,9 +329,17 @@ fn parse_margin_token(tok: &str, ctx: Option<&LenCtx>) -> (Option<i64>, bool) {
     if tok.eq_ignore_ascii_case("auto") {
         (Some(0), true)
     } else {
-        (parse_len(tok, ctx), false)
+        // Saturated to `±2^25` px, the range of Chromium's `LayoutUnit` in px, so no margin can
+        // overflow the layout arithmetic that adds it to a position (flex items included).
+        (
+            parse_len(tok, ctx).map(|v| v.clamp(-MARGIN_PX_LIM, MARGIN_PX_LIM)),
+            false,
+        )
     }
 }
+
+/// Largest margin kept, in px (`2^25`, see [`parse_margin_token`]).
+const MARGIN_PX_LIM: i64 = 1 << 25;
 
 /// Expand a 1-4 value box shorthand into `(top, right, bottom, left)` tokens.
 fn expand4<'a>(toks: &[&'a str]) -> Option<(&'a str, &'a str, &'a str, &'a str)> {

@@ -8,6 +8,10 @@ use super::*;
 pub(super) const IMPLEMENTED: &[&str] = &[
     "webfold.getCapabilities",
     "Browser.getVersion",
+    "WebMCP.enable",
+    "WebMCP.disable",
+    "WebMCP.listTools",
+    "WebMCP.invokeTool",
     "Target.setDiscoverTargets",
     "Target.createTarget",
     "Target.closeTarget",
@@ -177,10 +181,10 @@ pub(super) const NOOP: &[&str] = &[
 
 /// Methods webfold names and refuses with -32601. (Every method that is on none of the three
 /// lists is refused the same way; this list records the ones that were named explicitly.)
-/// `Performance`, `Audits` and `WebMCP` were once acknowledged as no-ops; nothing in webfold
-/// implements them, so they are refused rather than reported as succeeding.
-/// `Page.printToPDF` moved to IMPLEMENTED with the raster PDF writer.
-pub(super) const UNSUPPORTED: &[&str] = &["Performance.enable", "Audits.enable", "WebMCP.enable"];
+/// `Performance` and `Audits` were once acknowledged as no-ops; nothing in webfold implements
+/// them, so they are refused rather than reported as succeeding. `WebMCP` moved to IMPLEMENTED
+/// with the page's tools. `Page.printToPDF` moved to IMPLEMENTED with the raster PDF writer.
+pub(super) const UNSUPPORTED: &[&str] = &["Performance.enable", "Audits.enable"];
 
 pub(super) fn is_noop(method: &str) -> bool {
     NOOP.contains(&method)

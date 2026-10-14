@@ -327,6 +327,61 @@ pub(super) fn run(
     (result, effects)
 }
 
+/// Call `source` (a JavaScript function expression written in the page) with `args` in the
+/// page's interpreter, and return its settled result as JSON. A thrown error comes back as
+/// `Name: message`. This is how WebMCP invokes an imperative tool's `execute`.
+pub(crate) fn call_page_function(
+    engine: &mut Engine,
+    page: u64,
+    source: &str,
+    args: &[Value],
+) -> Result<Value, String> {
+    let env = page_env(engine, page);
+    let args: Vec<Js> = args.iter().map(js_from_json).collect();
+    let (outcome, _) = run(engine, env, source, &Js::Undef, &args, &[]);
+    match outcome {
+        Ok(js) => to_plain(&js),
+        Err(Failure::Thrown(name, message)) => Err(format!("{name}: {message}")),
+        Err(Failure::Unsupported(message)) => Err(message),
+    }
+}
+
+/// Run a page's `<script>` text as the body of a function call in the page's interpreter. Its
+/// top-level statements run in that function's scope.
+pub(crate) fn run_page_script(engine: &mut Engine, page: u64, script: &str) -> Result<(), String> {
+    let source = format!("() => {{\n{script}\n}}");
+    call_page_function(engine, page, &source, &[]).map(|_| ())
+}
+
+/// A plain JSON value as an interpreter value: objects and arrays keep their order.
+fn js_from_json(v: &Value) -> Js {
+    match v {
+        Value::Null => Js::Null,
+        Value::Bool(b) => Js::Bool(*b),
+        Value::Number(n) => Js::Num(n.as_f64().unwrap_or(f64::NAN)),
+        Value::String(s) => Js::Str(s.clone()),
+        Value::Array(items) => Js::Array(items.iter().map(js_from_json).collect()),
+        Value::Object(fields) => Js::Object(
+            fields
+                .iter()
+                .map(|(k, x)| (k.clone(), js_from_json(x)))
+                .collect(),
+        ),
+    }
+}
+
+fn page_env(engine: &Engine, page: u64) -> Env {
+    Env {
+        page,
+        viewport: (1280, 720),
+        scroll: (0, 0),
+        media: crate::css::MediaFeatures::default(),
+        url: engine.page_url(page).unwrap_or_default().to_string(),
+        device_scale_factor: 1.0,
+        user_agent: concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string(),
+    }
+}
+
 fn it_to_string(it: &mut Interp<'_>, v: &V) -> String {
     it.to_str(v).unwrap_or_default()
 }

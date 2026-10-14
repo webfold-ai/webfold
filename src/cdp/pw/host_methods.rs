@@ -5,6 +5,9 @@ use super::host::{arg, rect_v};
 use super::value::*;
 use crate::dom::Document;
 use crate::layout::ElementRect;
+use crate::webmcp::ImperativeTool;
+use serde_json::{json, Value as Json};
+use std::rc::Rc;
 
 impl Interp<'_> {
     // ───────────────────────────── methods ─────────────────────────────
@@ -19,7 +22,8 @@ impl Interp<'_> {
         match h {
             Host::Element(i) => self.element_method(*i, this, name, args),
             Host::Document => self.document_method(name, args),
-            Host::Window => self.window_method(name, args),
+            Host::Window | Host::Navigator => self.window_method(name, args),
+            Host::ModelContext => self.model_context_method(name, args),
             Host::Global(g) => {
                 if let Some(v) = self.global_method(g, name, args)? {
                     return Ok(Some(v));
@@ -115,6 +119,87 @@ impl Interp<'_> {
             "toString" => V::str(&cur),
             _ => return Ok(None),
         }))
+    }
+
+    /// `navigator.modelContext`: the WebMCP imperative registry of the page. Each method
+    /// validates its argument, then updates the registry the engine keeps for the page.
+    pub(super) fn model_context_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        match name {
+            "registerTool" => {
+                let tool = self.imperative_tool(&arg(args, 0))?;
+                let result = self.with_registry(|reg| reg.register(tool));
+                self.registry_result(result)?;
+                Ok(Some(V::Undef))
+            }
+            "unregisterTool" => {
+                let tool = self.to_str(&arg(args, 0))?;
+                let result = self.with_registry(|reg| reg.unregister(&tool));
+                self.registry_result(result)?;
+                Ok(Some(V::Undef))
+            }
+            "provideContext" => {
+                let context = arg(args, 0);
+                let listed = self.get_member(&context, "tools")?;
+                let mut tools = Vec::new();
+                for entry in self.iterate(&listed)? {
+                    tools.push(self.imperative_tool(&entry)?);
+                }
+                let result = self.with_registry(|reg| reg.provide(tools));
+                self.registry_result(result)?;
+                Ok(Some(V::Undef))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Run `f` over the page's imperative registry.
+    fn with_registry<T>(
+        &mut self,
+        f: impl FnOnce(&mut crate::webmcp::ImperativeRegistry) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let page = self.env.page;
+        match self.engine.model_context_mut(page) {
+            Some(registry) => f(registry),
+            None => Err("the page has no WebMCP registry".to_string()),
+        }
+    }
+
+    /// A registry refusal is thrown to the page as an `Error`.
+    fn registry_result<T>(&self, result: Result<T, String>) -> R<T> {
+        result.map_err(|message| Ctl::Throw(self.make_error("Error", &message)))
+    }
+
+    /// Build a tool from a `{name, description, inputSchema?, execute}` object. `execute` must be
+    /// a function written in the page, since its source text is what is kept for later calls.
+    fn imperative_tool(&mut self, spec: &V) -> R<ImperativeTool> {
+        let name = self.get_member(spec, "name")?;
+        let V::Str(name) = name else {
+            return self.type_error("tool name must be a string");
+        };
+        let description = self.get_member(spec, "description")?;
+        let V::Str(description) = description else {
+            return self.type_error("tool description must be a string");
+        };
+        let schema = self.get_member(spec, "inputSchema")?;
+        let input_schema: Json = if schema.is_nullish() {
+            json!({"type": "object", "properties": {}})
+        } else {
+            let plain = super::detach(&schema).and_then(|j| super::to_plain(&j));
+            match plain {
+                Ok(value) => value,
+                Err(message) => return self.type_error(&message),
+            }
+        };
+        let execute = self.get_member(spec, "execute")?;
+        let Some(source) = function_source(&execute) else {
+            return self.type_error("execute must be a function written in the page");
+        };
+        Ok(ImperativeTool {
+            name: name.to_string(),
+            description: description.to_string(),
+            input_schema,
+            execute: source,
+        })
     }
 
     pub(super) fn window_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
@@ -465,5 +550,16 @@ impl Interp<'_> {
                 return Ok(None);
             }
         }))
+    }
+}
+
+/// Source text of a closure created by the page, as a standalone function expression.
+fn function_source(v: &V) -> Option<String> {
+    match v {
+        V::Obj(o) => match &*o.kind.borrow() {
+            Kind::Func(closure) => Some(closure.def.source.to_string()),
+            _ => None,
+        },
+        _ => None,
     }
 }

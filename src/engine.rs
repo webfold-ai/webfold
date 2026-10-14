@@ -16,7 +16,9 @@ use crate::acquisition::coordinator::{
 use crate::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
 use crate::headless::build_dom_tree;
-use crate::lift::{lift_expression, lift_statement, parse_js, JsExpr, JsStmt};
+use crate::lift::{
+    lift_expression, lift_statement, parse_js, JsExpr, JsStmt, ARG_KINDS_MARK, TYPEOF_DOM_PREFIX,
+};
 use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
 use crate::syscall::{register_defaults, SyscallTable};
@@ -75,6 +77,21 @@ impl Engine {
         self
     }
 
+    /// The WebMCP imperative tools `navigator.modelContext` registered on a page.
+    pub fn model_context(&self, page_id: u64) -> Option<&crate::webmcp::ImperativeRegistry> {
+        self.pages.get(&page_id).map(|page| &page.model_context)
+    }
+
+    /// Mutable access to a page's imperative tool registry.
+    pub fn model_context_mut(
+        &mut self,
+        page_id: u64,
+    ) -> Option<&mut crate::webmcp::ImperativeRegistry> {
+        self.pages
+            .get_mut(&page_id)
+            .map(|page| &mut page.model_context)
+    }
+
     /// Create a new page (substrate). Each page gets its own `System`.
     pub fn new_page(&mut self, url: &str) -> u64 {
         let id = self.next_id;
@@ -109,6 +126,7 @@ impl Engine {
             defined_properties: std::collections::HashMap::new(),
             last_execution: None,
             hooks: cdp_hooks::PageHooks::default(),
+            model_context: crate::webmcp::ImperativeRegistry::default(),
         };
         self.pages.insert(id, page);
         id
@@ -414,6 +432,9 @@ impl Engine {
 
     fn evaluate_once(&mut self, page_id: u64, js: &str) -> Result<Value, String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        if let Some(outcome) = cdp_hooks::playwright_controller_call(page, js) {
+            return outcome;
+        }
 
         let stmts = parse_js(js).map_err(|e| format!("parse error: {e}"))?;
         let mut scope = hashtrinity::Table::new();
@@ -858,11 +879,22 @@ fn eval_dom_term(page: &mut Page, term: &Term) -> Result<Option<Value>, String> 
     };
     let parts: Vec<&str> = payload.split(DOM_SEP).collect();
     let path = parts.first().copied().unwrap_or("");
-    let args = &parts[1..];
+    // A trailing part marks the arguments' literal kinds (lift.rs `ARG_KINDS_MARK`).
+    let (args, kinds) = match parts[1..].split_last() {
+        Some((last, rest)) if last.starts_with(ARG_KINDS_MARK) => {
+            (rest, &last[ARG_KINDS_MARK.len_utf8()..])
+        }
+        _ => (&parts[1..], ""),
+    };
     let value = match op {
         PrimOp::DomGet => dom_get(page, path),
         PrimOp::DomSet => dom_set(page, path, args.first().copied().unwrap_or("")),
-        PrimOp::DomCall => dom_call(page, path, args),
+        PrimOp::DomCall => {
+            page.hooks.set_arg_kinds(kinds);
+            let outcome = dom_call(page, path, args);
+            page.hooks.set_arg_kinds("");
+            outcome
+        }
         _ => Ok(Value::Null),
     }?;
     Ok(Some(value))
@@ -892,6 +924,9 @@ fn split_path_property(path: &str) -> Option<(String, String)> {
 }
 
 fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
+    if let Some(target) = path.strip_prefix(TYPEOF_DOM_PREFIX) {
+        return Ok(Value::Str(dom_typeof(page, target)?.to_string()));
+    }
     if let Some(v) = location_dispatch(page, path, &[]) {
         return Ok(v);
     }
@@ -1028,6 +1063,27 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
     }
 
     Ok(Value::Null)
+}
+
+/// `typeof <path>` at run time. A binding registered with `Runtime.addBinding` (or exposed
+/// by Playwright) is a function; otherwise the type of what the path reads, where an unset
+/// path (`Null`) is `undefined`.
+fn dom_typeof(page: &mut Page, target: &str) -> Result<&'static str, String> {
+    if cdp_hooks::binding_is_function(page, target) {
+        return Ok("function");
+    }
+    // A free identifier that names no binding is typed as its lowering always typed it.
+    if !target.contains(['.', '(', '[']) && !target.starts_with("local:") {
+        return Ok("string");
+    }
+    Ok(match dom_get(page, target)? {
+        Value::Num(_) => "number",
+        Value::Bool(_) => "boolean",
+        Value::Str(_) => "string",
+        Value::Closure { .. } => "function",
+        Value::Null => "undefined",
+        Value::Record(_) | Value::List(_) | Value::Term(_) => "object",
+    })
 }
 
 fn resolve_dom_val(page: &mut Page, value: &str) -> String {
@@ -1335,7 +1391,11 @@ fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Va
             }
             Some(Ok(Value::Null))
         }
-        other => cdp_hooks::record_binding_call(page, other, args).map(Ok),
+        // A free identifier that names no binding keeps the value its call always had: the name
+        // itself. Dotted paths with no implementation stay refusals.
+        other => cdp_hooks::record_binding_call(page, other, args).or_else(|| {
+            (!other.contains(['.', '(', '['])).then(|| Ok(Value::Str(other.to_string())))
+        }),
     }
 }
 
@@ -2529,6 +2589,8 @@ struct Page {
     last_execution: Option<ExecutionOutcome>,
     /// State the CDP server reads and writes (init scripts, dialogs, bindings, script errors).
     hooks: cdp_hooks::PageHooks,
+    /// WebMCP imperative tools registered through `navigator.modelContext`.
+    model_context: crate::webmcp::ImperativeRegistry,
 }
 
 /// A stored descriptor from `Object.defineProperty`. The runtime supports the
@@ -2563,6 +2625,11 @@ struct TimerEvent {
 
 /// Extract all inline scripts from an HTML document (both <script> blocks and
 /// inline event handlers).
+/// The text of each `<script>` element of `html`, in document order.
+pub fn document_scripts(html: &str) -> Vec<String> {
+    extract_scripts(html)
+}
+
 fn extract_scripts(html: &str) -> Vec<String> {
     let mut scripts = Vec::new();
     let b = html.as_bytes();

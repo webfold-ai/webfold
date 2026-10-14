@@ -270,3 +270,72 @@ pub(super) fn sg_to_value(v: SgValue) -> Value {
         _ => Value::Null,
     }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WebMCP domain: the page's tools (`<form toolname>` and `navigator.modelContext`)
+// ─────────────────────────────────────────────────────────────────────────────
+
+type R = Result<Value, (i64, String)>;
+
+/// Every tool the page exposes, as `{name, description, inputSchema}`: its declarative forms in
+/// document order, then its imperative registrations in registration order.
+async fn webmcp_tools_of(session: &Session, page: u64) -> Vec<Value> {
+    let engine = session.engine.lock().await;
+    let mut tools: Vec<Value> = engine
+        .with_document(page, |doc| {
+            crate::webmcp::declarative_tools(doc)
+                .into_iter()
+                .map(|tool| {
+                    json!({
+                        "name": tool.name,
+                        "description": tool.description,
+                        "inputSchema": tool.input_schema,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    tools.extend(crate::webmcp::list_imperative(&engine, page));
+    tools
+}
+
+/// `WebMCP.enable` records the domain and emits `WebMCP.toolsUpdated` with the page's tools.
+/// `WebMCP.disable` clears the record. Either returns an empty result.
+pub(super) async fn webmcp_enable(session: &mut Session, enable: bool) -> R {
+    if !enable {
+        session.enabled_domains.put("WebMCP".into(), false);
+        return Ok(empty());
+    }
+    session.enabled_domains.mark("WebMCP".into());
+    let page = target_id(session)?;
+    let tools = webmcp_tools_of(session, page).await;
+    session.emit_event("WebMCP.toolsUpdated", json!({"tools": tools}));
+    Ok(empty())
+}
+
+/// `WebMCP.listTools` answers `{tools}` for the current page.
+pub(super) async fn webmcp_list_tools(session: &mut Session) -> R {
+    let page = target_id(session)?;
+    Ok(json!({"tools": webmcp_tools_of(session, page).await}))
+}
+
+/// `WebMCP.invokeTool {toolName, input?, submit?}` runs a tool on the page with the live
+/// engine and returns its result. A declarative form is applied and, unless `submit` is false,
+/// submitted; an imperative tool returns what its `execute` resolved to.
+pub(super) async fn webmcp_invoke_tool(session: &mut Session, params: &Value) -> R {
+    let page = target_id(session)?;
+    let name = params["toolName"]
+        .as_str()
+        .ok_or((-32602, "missing toolName".to_string()))?;
+    let input = params.get("input").cloned().unwrap_or_else(|| json!({}));
+    let submit = params
+        .get("submit")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let outcome = {
+        let mut engine = session.engine.lock().await;
+        crate::webmcp::invoke_tool(&mut engine, page, name, &input.to_string(), submit).await
+    };
+    flush_page_events(session, page).await;
+    outcome.map_err(|message| (-32000, message))
+}

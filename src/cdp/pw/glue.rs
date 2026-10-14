@@ -311,6 +311,15 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
     if is_function != Some(true) {
         return evaluate_expression(session, id, &expression, by_value).await;
     }
+    // `arg => globalThis[controller].deliverBindingResult(arg)`: the reply to an exposed call.
+    if expression.contains("deliverBindingResult") {
+        return deliver_binding(
+            session,
+            id,
+            &args.get(5).map_or(Value::Null, |a| a["value"].clone()),
+        )
+        .await;
+    }
 
     let handles: Vec<Js> = args
         .iter()
@@ -356,6 +365,57 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
         ),
         Err(f) => failure(session, id, f, &url),
     }
+}
+
+/// A field of Playwright's `serializeAsCallArgument` object (`{o: [{k, v}]}`), or of a plain JSON
+/// object. The reply's `name` and `seq` arrive in the first form.
+fn wire_field<'a>(arg: &'a Value, key: &str) -> Option<&'a Value> {
+    match arg.get("o").and_then(Value::as_array) {
+        Some(items) => items
+            .iter()
+            .find(|kv| kv["k"].as_str() == Some(key))
+            .map(|kv| &kv["v"]),
+        None => arg.get(key),
+    }
+}
+
+/// Playwright's `deliverBindingResult({name, seq, result})`: settles the outstanding call `seq` of
+/// the exposed function `name`, once. A call that is not outstanding throws a `TypeError`.
+async fn deliver_binding(session: &mut Session, id: u64, arg: &Value) -> R {
+    let name = wire_field(arg, "name")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let Some(seq) = wire_field(arg, "seq").and_then(Value::as_u64) else {
+        let url = session_url(session, id).await;
+        return failure(
+            session,
+            id,
+            Failure::Thrown(
+                "TypeError".into(),
+                "deliverBindingResult expects {name, seq}".into(),
+            ),
+            &url,
+        );
+    };
+    let delivered = session
+        .engine
+        .lock()
+        .await
+        .deliver_binding_result(id, &name, seq);
+    if delivered {
+        return Ok(json!({"result": {"type": "undefined"}, "exceptionDetails": Value::Null}));
+    }
+    let url = session_url(session, id).await;
+    failure(
+        session,
+        id,
+        Failure::Thrown(
+            "TypeError".into(),
+            format!("no outstanding binding call {name} #{seq}"),
+        ),
+        &url,
+    )
 }
 
 /// A raw expression string (`isFunction` false): the page's own engine evaluates it.

@@ -34,6 +34,8 @@ pub enum Align {
     Right,
 }
 
+/// The `white-space` values (CSS Text 3 section 3). The predicates on a value are the verified
+/// kernels of `proof/extract_algebra.rs`, through their `u8` codes ([`WhiteSpace::code`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WhiteSpace {
     #[default]
@@ -41,6 +43,29 @@ pub enum WhiteSpace {
     Pre,
     PreWrap,
     NoWrap,
+    PreLine,
+    BreakSpaces,
+}
+
+impl WhiteSpace {
+    /// The code the `white-space` kernels take: 0 normal, 1 pre, 2 nowrap, 3 pre-wrap, 4 pre-line,
+    /// 5 break-spaces.
+    pub(super) fn code(self) -> u8 {
+        match self {
+            WhiteSpace::Normal => 0,
+            WhiteSpace::Pre => 1,
+            WhiteSpace::NoWrap => 2,
+            WhiteSpace::PreWrap => 3,
+            WhiteSpace::PreLine => 4,
+            WhiteSpace::BreakSpaces => 5,
+        }
+    }
+
+    /// Whether segment breaks (newlines) are kept as forced line breaks. Only `normal` and
+    /// `nowrap` collapse them into spaces.
+    pub(super) fn keeps_newlines(self) -> bool {
+        !matches!(self, WhiteSpace::Normal | WhiteSpace::NoWrap)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -163,6 +188,8 @@ pub type KeyframeDecls = Vec<(String, String)>;
 #[derive(Debug, Clone, Default)]
 pub struct RichStyle {
     pub display: Option<Display>,
+    /// Flex container and flex item properties (see `flex`).
+    pub flex: super::flex::FlexStyle,
     /// `display: inline-block` (and friends): laid out as one atom in the inline flow.
     pub inline_block: bool,
     /// `vertical-align`: `1` = super, `-1` = sub, `0` = baseline.
@@ -774,6 +801,7 @@ pub(super) fn apply_rich(
 ) {
     let val = val.trim();
     let lower = val.to_ascii_lowercase();
+    super::flex::apply_flex(&mut r.flex, prop, val, ctx);
     let len = |t: &str| len_f32(t, ctx).map(|f| f.round() as i64);
     match prop {
         "vertical-align" => {
@@ -1130,7 +1158,9 @@ pub(super) fn apply_rich(
         "white-space" => {
             r.white_space = match lower.as_str() {
                 "pre" => Some(WhiteSpace::Pre),
-                "pre-wrap" | "pre-line" | "break-spaces" => Some(WhiteSpace::PreWrap),
+                "pre-wrap" => Some(WhiteSpace::PreWrap),
+                "pre-line" => Some(WhiteSpace::PreLine),
+                "break-spaces" => Some(WhiteSpace::BreakSpaces),
                 "nowrap" => Some(WhiteSpace::NoWrap),
                 "normal" => Some(WhiteSpace::Normal),
                 _ => r.white_space,

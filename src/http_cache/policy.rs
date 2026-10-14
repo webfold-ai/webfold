@@ -5,7 +5,9 @@
 
 use url::Url;
 
-use super::date::parse_imf_fixdate_unix_ms;
+use crate::html_extract::algebra::{cache_entry_stale, cache_expires_at};
+
+use super::date::parse_http_date_clamped_unix_ms;
 use super::fields::{
     decode_header_value, headers_to_strings, split_outside_quoted_strings, unquote_parameter_value,
 };
@@ -25,6 +27,10 @@ pub fn response_cache_policy(headers: &[(String, Vec<u8>)]) -> HttpCacheResponse
     let mut expires_header_unix_ms = None;
     let mut date_unix_ms = None;
     let mut age_seconds = 0u64;
+    // RFC 9111 4.2.1: a repeated `max-age` or `Expires` is judged by its first
+    // occurrence; later occurrences are ignored.
+    let mut max_age_seen = false;
+    let mut expires_seen = false;
 
     for (name, value) in headers {
         let value = decode_header_value(value);
@@ -47,10 +53,15 @@ pub fn response_cache_policy(headers: &[(String, Vec<u8>)]) -> HttpCacheResponse
                     store = false;
                 } else if directive_name.eq_ignore_ascii_case("no-cache") {
                     requires_validation = true;
-                } else if directive_name.eq_ignore_ascii_case("max-age") {
-                    if let Some(seconds) = directive_value.and_then(|raw| raw.parse::<u64>().ok()) {
-                        max_age_seconds = Some(seconds);
-                    }
+                } else if directive_name.eq_ignore_ascii_case("max-age") && !max_age_seen {
+                    max_age_seen = true;
+                    // An invalid delta-seconds is not a lifetime: the response is stale
+                    // (RFC 9111 4.2.1 treats invalid freshness information as stale).
+                    max_age_seconds = Some(
+                        directive_value
+                            .and_then(parse_delta_seconds)
+                            .unwrap_or_default(),
+                    );
                 }
             }
         } else if name.eq_ignore_ascii_case("pragma") {
@@ -62,16 +73,18 @@ pub fn response_cache_policy(headers: &[(String, Vec<u8>)]) -> HttpCacheResponse
             {
                 store = false;
             }
-        } else if name.eq_ignore_ascii_case("expires") {
-            if let Some(ms) = parse_imf_fixdate_unix_ms(&value) {
-                expires_header_unix_ms = Some(ms);
-            }
+        } else if name.eq_ignore_ascii_case("expires") && !expires_seen {
+            expires_seen = true;
+            // RFC 9111 5.3: an invalid `Expires` is a date in the past, so the response is
+            // stale at once. A valid date before 1970 is the epoch, which is also in the past.
+            expires_header_unix_ms =
+                Some(parse_http_date_clamped_unix_ms(&value).unwrap_or_default());
         } else if name.eq_ignore_ascii_case("date") {
-            if let Some(ms) = parse_imf_fixdate_unix_ms(&value) {
+            if let Some(ms) = parse_http_date_clamped_unix_ms(&value) {
                 date_unix_ms = Some(ms);
             }
         } else if name.eq_ignore_ascii_case("age") {
-            if let Ok(seconds) = value.trim().parse::<u64>() {
+            if let Some(seconds) = parse_delta_seconds(value.trim()) {
                 age_seconds = seconds;
             }
         }
@@ -137,10 +150,12 @@ fn cached_response_is_stale_at(
     expires_at_unix_ms: Option<u64>,
     force_validate: bool,
 ) -> bool {
-    if force_validate {
-        return true;
-    }
-    expires_at_unix_ms.is_none_or(|expires_at| now_ms >= expires_at)
+    cache_entry_stale(
+        expires_at_unix_ms.is_some(),
+        expires_at_unix_ms.unwrap_or_default(),
+        now_ms,
+        force_validate,
+    )
 }
 
 /// True when a stored entry is still fresh and marked `immutable`, so the
@@ -158,7 +173,7 @@ fn cached_response_is_fresh_immutable_at(
     expires_at_unix_ms: Option<u64>,
 ) -> bool {
     let headers = headers_to_strings(headers);
-    expires_at_unix_ms.is_some_and(|expires_at| now_ms < expires_at)
+    !cached_response_is_stale_at(now_ms, expires_at_unix_ms, false)
         && headers
             .iter()
             .filter(|(name, _)| name.eq_ignore_ascii_case("cache-control"))
@@ -216,17 +231,30 @@ pub fn cache_expires_at_unix_ms(
     date_unix_ms: Option<u64>,
     age_seconds: u64,
 ) -> Option<u64> {
-    if let Some(max_age_seconds) = max_age_seconds {
-        let apparent_age_ms = date_unix_ms
-            .map(|date_ms| now_ms.saturating_sub(date_ms))
-            .unwrap_or_default();
-        let response_age_ms = apparent_age_ms.max(age_seconds.saturating_mul(1000));
-        let freshness_ms = max_age_seconds
-            .saturating_mul(1000)
-            .saturating_sub(response_age_ms);
-        return Some(now_ms.saturating_add(freshness_ms));
+    let (has_expiry, expires_at_ms) = cache_expires_at(
+        now_ms,
+        max_age_seconds.is_some(),
+        max_age_seconds.unwrap_or_default().saturating_mul(1000),
+        expires_header_unix_ms.is_some(),
+        expires_header_unix_ms.unwrap_or_default(),
+        date_unix_ms.is_some(),
+        date_unix_ms.unwrap_or_default(),
+        age_seconds.saturating_mul(1000),
+    );
+    has_expiry.then_some(expires_at_ms)
+}
+
+/// RFC 9111 1.2.1 delta-seconds: `1*DIGIT`, with no sign, and saturated at the largest
+/// word when it does not fit (RFC 9111 1.2.2 allows the largest representable value).
+fn parse_delta_seconds(text: &str) -> Option<u64> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
     }
-    expires_header_unix_ms
+    Some(text.bytes().fold(0u64, |seconds, digit| {
+        seconds
+            .saturating_mul(10)
+            .saturating_add(u64::from(digit - b'0'))
+    }))
 }
 
 /// Current wall-clock time in Unix milliseconds (0 if the clock predates 1970).
@@ -279,11 +307,28 @@ mod tests {
         );
     }
 
+    /// RFC 9111 4.2.1: without `max-age`, the lifetime is `Expires` minus `Date`, and the
+    /// response's age is subtracted from it. Here 60 s of lifetime less 20 s of age
+    /// leaves 40 s from receipt.
     #[test]
     fn cache_freshness_uses_expires_when_max_age_is_absent() {
         assert_eq!(
             cache_expires_at_unix_ms(100_000, None, Some(150_000), Some(90_000), 20),
+            Some(140_000)
+        );
+    }
+
+    /// Without a `Date`, the lifetime is `Expires` minus the receipt time, so an absolute
+    /// `Expires` in the past is stale at receipt.
+    #[test]
+    fn cache_freshness_expires_without_date_is_relative_to_receipt() {
+        assert_eq!(
+            cache_expires_at_unix_ms(100_000, None, Some(150_000), None, 0),
             Some(150_000)
+        );
+        assert_eq!(
+            cache_expires_at_unix_ms(100_000, None, Some(90_000), None, 0),
+            Some(100_000)
         );
     }
 
@@ -378,7 +423,43 @@ mod tests {
         let headers: Vec<(String, Vec<u8>)> =
             vec![("Cache-Control".to_owned(), b"max-age=\"31536000\\".to_vec())];
 
-        assert_eq!(response_cache_policy(&headers).expires_at_unix_ms, None);
+        // An invalid max-age is stale at receipt, never a fresh year.
+        assert!(cached_response_is_stale(
+            response_cache_policy(&headers).expires_at_unix_ms,
+            false
+        ));
+    }
+
+    #[test]
+    fn obsolete_expires_in_the_past_makes_the_entry_stale() {
+        // RFC 850 and asctime Expires are read, not dropped: a past date is stale at receipt.
+        for expires in ["Sunday, 06-Nov-94 08:49:37 GMT", "Sun Nov  6 08:49:37 1994"] {
+            let headers: Vec<(String, Vec<u8>)> =
+                vec![("Expires".to_owned(), expires.as_bytes().to_vec())];
+            let policy = response_cache_policy(&headers);
+            assert!(policy.store, "{expires}");
+            let expires_at = policy.expires_at_unix_ms.expect(expires);
+            assert!(expires_at <= unix_now_ms(), "{expires}");
+            assert!(
+                cached_response_is_stale(policy.expires_at_unix_ms, false),
+                "{expires}"
+            );
+        }
+    }
+
+    #[test]
+    fn obsolete_date_header_counts_toward_max_age_apparent_age() {
+        // A `Date` of 1994 under `max-age=600` is decades old: no lifetime is left.
+        // Dropping the obsolete form would grant the full 600 seconds.
+        let headers: Vec<(String, Vec<u8>)> = vec![
+            ("Cache-Control".to_owned(), b"max-age=600".to_vec()),
+            (
+                "Date".to_owned(),
+                b"Sunday, 06-Nov-94 08:49:37 GMT".to_vec(),
+            ),
+        ];
+        let policy = response_cache_policy(&headers);
+        assert!(cached_response_is_stale(policy.expires_at_unix_ms, false));
     }
 
     #[test]
@@ -387,10 +468,13 @@ mod tests {
             "Expires".to_owned(),
             b"Sun, 06 Nov 1994 08:49:37 GMT".to_vec(),
         )];
-        // Expires in the past: stored, but already stale.
+        // Expires in the past: stored, but already stale at receipt.
         let policy = response_cache_policy(&headers);
         assert!(policy.store);
-        assert_eq!(policy.expires_at_unix_ms, Some(784_111_777_000));
+        assert!(policy
+            .expires_at_unix_ms
+            .is_some_and(|at| at <= unix_now_ms()));
+        assert!(cached_response_is_stale(policy.expires_at_unix_ms, false));
     }
 
     #[test]
@@ -432,5 +516,228 @@ mod tests {
             false
         )
         .is_none());
+    }
+
+    /// Production freshness and expiry match an independent u128 specification over a finite
+    /// domain. The spec uses no saturation: every value here stays far below the u128 limit.
+    #[test]
+    fn cache_freshness_matches_spec_over_finite_domain() {
+        let nows = [0u64, 50, 100, 150];
+        let max_ages = [None, Some(0u64), Some(1), Some(60)];
+        let dates = [None, Some(0u64), Some(40), Some(100), Some(200)];
+        let expires = [None, Some(0u64), Some(70), Some(160)];
+        let ages = [0u64, 1, 30, 100];
+        let mut checked = 0usize;
+        for now in nows {
+            for max_age in max_ages {
+                for date in dates {
+                    for expiry in expires {
+                        for age in ages {
+                            let apparent = match date {
+                                Some(d) if now >= d => u128::from(now - d),
+                                _ => 0,
+                            };
+                            let response_age = apparent.max(u128::from(age) * 1000);
+                            let spec_expiry = match (max_age, expiry) {
+                                (Some(seconds), _) => Some(
+                                    u128::from(now)
+                                        + (u128::from(seconds) * 1000).saturating_sub(response_age),
+                                ),
+                                (None, Some(at)) => {
+                                    let base = date.map_or(u128::from(now), u128::from);
+                                    Some(
+                                        u128::from(now)
+                                            + u128::from(at)
+                                                .saturating_sub(base)
+                                                .saturating_sub(response_age),
+                                    )
+                                }
+                                (None, None) => None,
+                            };
+                            let actual = cache_expires_at_unix_ms(now, max_age, expiry, date, age);
+                            assert_eq!(
+                                actual.map(u128::from),
+                                spec_expiry,
+                                "now={now} max_age={max_age:?} date={date:?} expires={expiry:?} age={age}"
+                            );
+                            for force in [false, true] {
+                                let spec_stale = force
+                                    || match actual {
+                                        None => true,
+                                        Some(at) => u128::from(now) >= u128::from(at),
+                                    };
+                                assert_eq!(
+                                    cached_response_is_stale_at(now, actual, force),
+                                    spec_stale,
+                                    "now={now} expires={actual:?} force={force}"
+                                );
+                                checked += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(checked, 4 * 4 * 5 * 4 * 4 * 2);
+    }
+
+    /// Expiry near the u64 limits saturates instead of wrapping, as the production code did.
+    #[test]
+    fn cache_expiry_saturates_at_the_u64_limit() {
+        assert_eq!(
+            cache_expires_at_unix_ms(u64::MAX - 5, Some(u64::MAX), None, None, 0),
+            Some(u64::MAX)
+        );
+        assert_eq!(
+            cache_expires_at_unix_ms(10, Some(u64::MAX), None, None, 0),
+            Some(u64::MAX)
+        );
+    }
+
+    /// RFC 9111 4.2.1: the first `max-age` decides, whether the duplicates share a header
+    /// line or not, so `max-age=0` first is stale and `max-age=600` first is fresh.
+    #[test]
+    fn first_max_age_occurrence_decides_duplicates() {
+        let stale_first: Vec<(String, Vec<u8>)> = vec![(
+            "Cache-Control".to_owned(),
+            b"max-age=0, max-age=600".to_vec(),
+        )];
+        assert!(cached_response_is_stale(
+            response_cache_policy(&stale_first).expires_at_unix_ms,
+            false
+        ));
+        let stale_first_lines: Vec<(String, Vec<u8>)> = vec![
+            ("Cache-Control".to_owned(), b"max-age=0".to_vec()),
+            ("Cache-Control".to_owned(), b"max-age=600".to_vec()),
+        ];
+        assert!(cached_response_is_stale(
+            response_cache_policy(&stale_first_lines).expires_at_unix_ms,
+            false
+        ));
+        let fresh_first: Vec<(String, Vec<u8>)> = vec![(
+            "Cache-Control".to_owned(),
+            b"max-age=600, max-age=0".to_vec(),
+        )];
+        assert!(!cached_response_is_stale(
+            response_cache_policy(&fresh_first).expires_at_unix_ms,
+            false
+        ));
+    }
+
+    /// RFC 9111 4.2.1 and 5.3: the first `Expires` decides. An invalid one is a past date,
+    /// so it makes the response stale even when a later valid `Expires` is in the future.
+    #[test]
+    fn first_expires_occurrence_decides_and_invalid_expires_is_expired() {
+        let future = b"Fri, 31 Dec 9999 23:59:59 GMT".to_vec();
+        let invalid_then_future: Vec<(String, Vec<u8>)> = vec![
+            ("Expires".to_owned(), b"0".to_vec()),
+            ("Expires".to_owned(), future.clone()),
+        ];
+        assert!(cached_response_is_stale(
+            response_cache_policy(&invalid_then_future).expires_at_unix_ms,
+            false
+        ));
+        let future_then_invalid: Vec<(String, Vec<u8>)> = vec![
+            ("Expires".to_owned(), future),
+            ("Expires".to_owned(), b"0".to_vec()),
+        ];
+        assert!(!cached_response_is_stale(
+            response_cache_policy(&future_then_invalid).expires_at_unix_ms,
+            false
+        ));
+    }
+
+    /// RFC 9111 1.2.1: delta-seconds is `1*DIGIT`. A leading `+` is not a delta-seconds
+    /// value, so `max-age=+600` is an invalid lifetime and the response is stale.
+    #[test]
+    fn max_age_rejects_a_signed_value() {
+        let headers: Vec<(String, Vec<u8>)> =
+            vec![("Cache-Control".to_owned(), b"max-age=+600".to_vec())];
+        assert!(cached_response_is_stale(
+            response_cache_policy(&headers).expires_at_unix_ms,
+            false
+        ));
+    }
+
+    /// RFC 9111 1.2.2: a delta-seconds beyond the largest word saturates, so the lifetime is
+    /// the largest representable expiry instead of being dropped.
+    #[test]
+    fn max_age_saturates_instead_of_dropping_an_overflowing_value() {
+        let headers: Vec<(String, Vec<u8>)> = vec![(
+            "Cache-Control".to_owned(),
+            b"max-age=99999999999999999999".to_vec(),
+        )];
+        assert_eq!(
+            response_cache_policy(&headers).expires_at_unix_ms,
+            Some(u64::MAX)
+        );
+    }
+
+    /// RFC 9111 4.2.3: an `Age` larger than the lifetime makes the response stale. An
+    /// overflowing `Age` saturates to the largest age, not to 0.
+    #[test]
+    fn age_saturates_and_counts_against_the_lifetime() {
+        let overflowing: Vec<(String, Vec<u8>)> = vec![
+            ("Cache-Control".to_owned(), b"max-age=600".to_vec()),
+            ("Age".to_owned(), b"99999999999999999999".to_vec()),
+        ];
+        assert!(cached_response_is_stale(
+            response_cache_policy(&overflowing).expires_at_unix_ms,
+            false
+        ));
+        let signed: Vec<(String, Vec<u8>)> = vec![
+            ("Cache-Control".to_owned(), b"max-age=600".to_vec()),
+            ("Age".to_owned(), b"+5".to_vec()),
+        ];
+        // `+5` is not delta-seconds, so it is not counted and the full 600 s remain.
+        let before = unix_now_ms();
+        let expires_at = response_cache_policy(&signed)
+            .expires_at_unix_ms
+            .expect("max-age is set");
+        assert!(expires_at >= before + 600_000);
+    }
+
+    /// A `max-age` without a valid value is not a lifetime, so the response is stale.
+    #[test]
+    fn invalid_max_age_is_stale() {
+        for value in ["max-age=600x", "max-age", "max-age=\"\""] {
+            let headers: Vec<(String, Vec<u8>)> =
+                vec![("Cache-Control".to_owned(), value.as_bytes().to_vec())];
+            assert!(
+                cached_response_is_stale(response_cache_policy(&headers).expires_at_unix_ms, false),
+                "{value}"
+            );
+        }
+    }
+
+    /// A valid `Date` before 1970 counts as the epoch, so its apparent age is the whole
+    /// clock and no `max-age` lifetime remains. Dropping it would grant the full 600 s.
+    #[test]
+    fn pre_epoch_date_counts_toward_apparent_age() {
+        let headers: Vec<(String, Vec<u8>)> = vec![
+            ("Cache-Control".to_owned(), b"max-age=600".to_vec()),
+            ("Date".to_owned(), b"Wed, 31 Dec 1969 23:59:59 GMT".to_vec()),
+        ];
+        assert!(cached_response_is_stale(
+            response_cache_policy(&headers).expires_at_unix_ms,
+            false
+        ));
+    }
+
+    #[test]
+    fn immutable_freshness_uses_the_proved_staleness_decision() {
+        let immutable: Vec<(String, Vec<u8>)> =
+            vec![("cache-control".to_owned(), b"immutable".to_vec())];
+        assert!(!cached_response_is_fresh_immutable_at(0, &immutable, None));
+        assert!(!cached_response_is_fresh_immutable_at(
+            0,
+            &immutable,
+            Some(0)
+        ));
+        assert!(cached_response_is_fresh_immutable_at(
+            0,
+            &immutable,
+            Some(1)
+        ));
     }
 }

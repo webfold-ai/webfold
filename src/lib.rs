@@ -72,7 +72,7 @@ pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/fl
 #[cfg(feature = "native")]
 pub mod news_crawl; // news crawling: feed/sitemap discovery -> frontier -> fetch -> WARC (the webfold-native news-crawl DAG)
 pub mod node_signature;
-pub mod pdf_out; // raster-backed PDF output for CDP Page.printToPDF (moli-style: one image, one page per viewport)
+pub mod pdf_out; // vector PDF output (embedded fonts, paths, per-op raster) for CDP Page.printToPDF
 pub mod pii;
 pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
 #[cfg(feature = "native")]
