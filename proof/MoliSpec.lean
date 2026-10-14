@@ -1969,4 +1969,1009 @@ theorem webmcp_submit_blocked_by_missing (ms : List Bool) (h : true ∈ ms) :
 
 end WebMCP
 
+/-! ## Chromium cookie decryption (G9)
+
+`src/cookie_import/chrome.rs` reads a Chromium `Cookies` store and
+`src/cookie_import/crypto.rs` opens its encrypted values. This section states, over octet
+lists, which octets the import must return as a cookie value, and as theorems what it must
+never do: accept a PKCS#7 pad of 0 or above 16, remove more than the padding, decrypt a
+value whose tag no key provider writes, read the `value` column of an encrypted row, or
+remove a host digest from a store older than version 24 (or anything but that digest).
+
+Sources, each read as the rule it states:
+* RFC 5652 6.3 (RFC 2315 10.3): with block size `k` the input "shall be padded at the
+  trailing end with k-(lth mod k) octets all having value k-(lth mod k)". Every input is
+  padded, so the decrypted CBC input is whole blocks ending in `p` octets of value `p`,
+  `1 ≤ p ≤ k`; "the padding can be removed unambiguously since ... no padding string is a
+  suffix of another". AES has `k = 16`.
+* Chromium `components/os_crypt/async/common/encryptor.cc`, `Encryptor::DecryptData`: an
+  encrypted value starts with the tag of the key provider that wrote it, the tag is
+  removed and the rest is decrypted with that provider's key; data whose start matches no
+  provider's tag is not decrypted (the call fails). The providers
+  (`components/os_crypt/async/browser/`): `posix_key_provider.cc` tags `v10`, AES-128-CBC
+  with PBKDF2-HMAC-SHA1("peanuts", "saltysalt", 1); `freedesktop_secret_key_provider.cc`
+  tags `v11`, AES-128-CBC from the Secret Service password, one PBKDF2 round;
+  `keychain_key_provider.mm` (macOS) tags `v10`, AES-128-CBC from the Keychain password,
+  1003 rounds; `dpapi_key_provider.cc` (Windows) tags `v10`, AES-256-GCM; the Windows
+  app-bound provider tags `v20`, AES-256-GCM. No provider writes `v11` under AES-256-GCM,
+  `v20` under AES-128-CBC, or `v11` on macOS.
+* `Encryptor::Key::Decrypt` (AES-128-CBC): decrypt with the fixed IV of sixteen spaces and
+  remove the PKCS#7 padding; if that fails, retry with the key PBKDF2-HMAC-SHA1("",
+  "saltysalt", 1) (crbug.com/40055416).
+* Chromium `net/extras/sqlite/sqlite_persistent_cookie_store.cc`,
+  `MakeCookiesFromSQLStatement`: a row whose `value` and `encrypted_value` are both
+  non-empty is not loaded (`kValuesExistInBothEncryptedAndPlaintext`); an empty
+  `encrypted_value` leaves the `value` column as the value; otherwise the decrypted
+  plaintext must start with SHA-256(`host_key`), 32 octets (`kHashFailed` if not), and
+  exactly that prefix is removed. "Version 24 adds a SHA256 hash of the domain value to
+  front of the encrypted_value": `DoMigrateDatabaseSchema` re-encrypts every value of a
+  version 23 store as hash ++ value. A store below version 24 has no hash.
+
+Deliberate readings:
+* Chromium migrates an old store before it loads it; the importer reads the store as it
+  is, so the hash rule is gated on the stored `meta` `version`. A store whose `version` is
+  missing or is not a non-negative integer has no known plaintext layout, so its
+  encrypted values are refused rather than read under a guessed version. Its unencrypted
+  values need no version.
+* The `meta` `version` is read as a natural number below 2^64; a value that is missing,
+  negative, not an integer or too large is "no known version".
+* A failure refuses the value (Chromium skips the row; the importer reports an error).
+  No rule turns a failure into some other value.
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production
+calls; `MoliProofs.lean` proves each equal to its field function here, and the theorems
+below equate the field functions with the rules over octets. The loops (over the
+plaintext's trailing octets, the digest comparison, SHA-256, AES) stay in Rust and feed
+the kernels these fields:
+* `cookie_layout(len: u64, b0: u8, b1: u8, b2: u8) -> u8` is `layoutFields` over the
+  `encrypted_value` length and its first three octets, `0` past the end
+  (`chrome.rs` `split_prefix`); `layout_fields` equates it with `layoutOf`.
+* `cookie_route(value_empty: bool, layout: u8, material: u8) -> u8` is `routeFields`:
+  `layout` a `Layout.code`, `material` a `Material.code` (no key 0, a raw AES-256-GCM key
+  1, Linux CBC 2, macOS CBC 3), the result a `Route.code` (`import_chrome_cookies_with`
+  and `CookieDecryptor::decrypt`).
+* `cookie_pkcs7_body_len(len: u64, last: u8, run: u64) -> (bool, u64)` is `pkcs7Fields`,
+  `(true, n)` for `some n` and `(false, 0)` for `none`, over the decrypted length, its
+  last octet (`0` when empty) and the number of trailing octets equal to it
+  (`crypto.rs` `chromium_cbc_decrypt`); `pkcs7Unpad_iff` equates it with RFC 5652 6.3.
+* `cookie_digest_strip(version_known: bool, version: u64, len: u64, digest_match: bool)
+  -> (bool, u64)` is `digestFields`, `(true, k)` for `some k` and `(false, 0)` for `none`,
+  `digest_match` being whether the plaintext starts with SHA-256(`host_key`)
+  (`chrome.rs` `strip_host_digest`); `host_value_fields` equates it with `hostValue`.
+-/
+
+namespace CookieImport
+
+/-- Octets as naturals. -/
+abbrev Bytes := List Nat
+
+/-! ### List facts proved from the definitions (the core `List` lemmas carry `propext`) -/
+
+theorem length_append : ∀ (a b : Bytes), (a ++ b).length = a.length + b.length
+  | [], b => (Nat.zero_add b.length).symm
+  | _ :: a, b => by
+      show (a ++ b).length + 1 = a.length + 1 + b.length
+      rw [length_append a b, Nat.add_right_comm]
+
+theorem length_replicate (x : Nat) : ∀ (n : Nat), (List.replicate n x).length = n
+  | 0 => rfl
+  | n + 1 => congrArg Nat.succ (length_replicate x n)
+
+theorem take_append : ∀ (a b : Bytes), (a ++ b).take a.length = a
+  | [], _ => rfl
+  | x :: a, b => by
+      show x :: (a ++ b).take a.length = x :: a
+      rw [take_append a b]
+
+theorem drop_append : ∀ (a b : Bytes), (a ++ b).drop a.length = b
+  | [], _ => rfl
+  | _ :: a, b => drop_append a b
+
+theorem add_right_cancel {a b : Nat} (c : Nat) (h : a + c = b + c) : a = b :=
+  Nat.le_antisymm (Arith.le_of_add_le_add_right c (h ▸ Nat.le_refl _))
+    (Arith.le_of_add_le_add_right c (h ▸ Nat.le_refl _))
+
+/-- `[]` tests. -/
+def isNil : Bytes → Bool
+  | [] => true
+  | _ :: _ => false
+
+theorem isNil_false : ∀ {l : Bytes}, l ≠ [] → isNil l = false
+  | [], h => absurd rfl h
+  | _ :: _, _ => rfl
+
+/-! ### PKCS#7 padding (RFC 5652 6.3), block size 16 -/
+
+/-- `l` is `body` padded per RFC 5652 6.3 with block size 16: whole blocks (at least one),
+    ending in a padding string of `p` octets of value `p` with `1 ≤ p ≤ 16`. -/
+def Padded (l body : Bytes) : Prop :=
+  0 < l.length ∧ l.length % 16 = 0 ∧
+    ∃ p, 1 ≤ p ∧ p ≤ 16 ∧ l = body ++ List.replicate p p
+
+/-- The last octet; `0` (never a valid pad) for no octets. -/
+def lastOf : Bytes → Nat
+  | [] => 0
+  | [a] => a
+  | _ :: b :: l => lastOf (b :: l)
+
+/-- The number of trailing octets equal to `p`. -/
+def trailRun (p : Nat) : Bytes → Nat
+  | [] => 0
+  | a :: l =>
+      if trailRun p l = l.length then (if a = p then l.length + 1 else l.length)
+      else trailRun p l
+
+/-- The padding decision on what the Rust observes of the decrypted plaintext: its length
+    `len`, its last octet `last` and the number `run` of trailing octets equal to `last`.
+    The result is the length of the body that remains. -/
+def pkcs7Fields (len last run : Nat) : Option Nat :=
+  if 0 < len ∧ len % 16 = 0 ∧ 1 ≤ last ∧ last ≤ 16 ∧ last ≤ len ∧ last ≤ run then
+    some (len - last)
+  else none
+
+/-- Padding removal: the body when `l` is padded, as decided on its observations. -/
+def pkcs7Unpad (l : Bytes) : Option Bytes :=
+  match pkcs7Fields l.length (lastOf l) (trailRun (lastOf l) l) with
+  | some n => some (l.take n)
+  | none => none
+
+theorem lastOf_append : ∀ (b c : Bytes), c ≠ [] → lastOf (b ++ c) = lastOf c
+  | [], _, _ => rfl
+  | [_], [], h => absurd rfl h
+  | [_], _ :: _, _ => rfl
+  | _ :: b :: l, c, h => lastOf_append (b :: l) c h
+
+theorem lastOf_replicate (p : Nat) : ∀ (n : Nat), lastOf (List.replicate (n + 1) p) = p
+  | 0 => rfl
+  | n + 1 => lastOf_replicate p n
+
+theorem lastOf_padded {b : Bytes} {p : Nat} (hp : 1 ≤ p) :
+    lastOf (b ++ List.replicate p p) = p := by
+  cases p with
+  | zero => exact absurd hp (by decide)
+  | succ q =>
+      rw [lastOf_append b (List.replicate (q + 1) (q + 1))
+        (fun h => nomatch (show (q + 1) :: List.replicate q (q + 1) = [] from h))]
+      exact lastOf_replicate (q + 1) q
+
+theorem trailRun_le (p : Nat) : ∀ (l : Bytes), trailRun p l ≤ l.length
+  | [] => Nat.le_refl 0
+  | a :: l => by
+      show (if trailRun p l = l.length then (if a = p then l.length + 1 else l.length)
+        else trailRun p l) ≤ l.length + 1
+      by_cases h : trailRun p l = l.length
+      · rw [if_pos h]
+        by_cases ha : a = p
+        · rw [if_pos ha]; exact Nat.le_refl _
+        · rw [if_neg ha]; exact Nat.le_succ _
+      · rw [if_neg h]; exact Nat.le_succ_of_le (trailRun_le p l)
+
+theorem trailRun_cons (p a : Nat) (l : Bytes) : trailRun p l ≤ trailRun p (a :: l) := by
+  show trailRun p l ≤ (if trailRun p l = l.length then (if a = p then l.length + 1
+    else l.length) else trailRun p l)
+  by_cases h : trailRun p l = l.length
+  · rw [if_pos h]
+    by_cases ha : a = p
+    · rw [if_pos ha, h]; exact Nat.le_succ _
+    · rw [if_neg ha, h]; exact Nat.le_refl _
+  · rw [if_neg h]; exact Nat.le_refl _
+
+theorem trailRun_append (p : Nat) : ∀ (b c : Bytes), trailRun p c ≤ trailRun p (b ++ c)
+  | [], _ => Nat.le_refl _
+  | a :: b, c => Nat.le_trans (trailRun_append p b c) (trailRun_cons p a (b ++ c))
+
+theorem trailRun_replicate (p : Nat) : ∀ (n : Nat), trailRun p (List.replicate n p) = n
+  | 0 => rfl
+  | n + 1 => by
+      show (if trailRun p (List.replicate n p) = (List.replicate n p).length then
+        (if p = p then (List.replicate n p).length + 1 else (List.replicate n p).length)
+        else trailRun p (List.replicate n p)) = n + 1
+      rw [if_pos ((trailRun_replicate p n).trans (length_replicate p n).symm), if_pos rfl,
+        length_replicate]
+
+/-- The last `k` octets are `p` whenever at least `k` trailing octets equal `p`. -/
+theorem drop_trailRun (p : Nat) : ∀ (l : Bytes) (k : Nat), k ≤ trailRun p l →
+    l.drop (l.length - k) = List.replicate k p
+  | [], k, hk => by
+      have h0 : k = 0 := Nat.eq_zero_of_le_zero hk
+      subst h0; rfl
+  | a :: l, k, hk => by
+      have hrun : trailRun p (a :: l) = (if trailRun p l = l.length then
+          (if a = p then l.length + 1 else l.length) else trailRun p l) := rfl
+      by_cases hle : k ≤ l.length
+      · have hk' : k ≤ trailRun p l := by
+          by_cases h : trailRun p l = l.length
+          · rw [h]; exact hle
+          · rw [hrun, if_neg h] at hk; exact hk
+        have e : (a :: l).length - k = l.length - k + 1 := Arith.succ_sub l.length k hle
+        rw [e]
+        exact drop_trailRun p l k hk'
+      · have hlen : k = l.length + 1 :=
+          Nat.le_antisymm (Nat.le_trans hk (trailRun_le p (a :: l)))
+            (Nat.lt_of_not_le hle)
+        have h : trailRun p l = l.length := by
+          by_cases h : trailRun p l = l.length
+          · exact h
+          · rw [hrun, if_neg h] at hk
+            exact absurd (Nat.le_trans hk (trailRun_le p l)) hle
+        have ha : a = p := by
+          by_cases ha : a = p
+          · exact ha
+          · rw [hrun, if_pos h, if_neg ha] at hk
+            exact absurd hk hle
+        have hl : l.drop (l.length - l.length) = List.replicate l.length p :=
+          drop_trailRun p l l.length (h ▸ Nat.le_refl _)
+        rw [Nat.sub_self] at hl
+        subst hlen
+        rw [ha]
+        show List.drop ((l.length + 1) - (l.length + 1)) (p :: l) = p :: List.replicate l.length p
+        rw [Nat.sub_self]
+        exact congrArg (List.cons p) hl
+
+/-- RFC 5652 6.3: "the padding can be removed unambiguously". -/
+theorem pkcs7_unique {l b b' : Bytes} (h : Padded l b) (h' : Padded l b') : b = b' := by
+  obtain ⟨_, _, p, hp1, _, hl⟩ := h
+  obtain ⟨_, _, p', hp1', _, hl'⟩ := h'
+  have hpp : p = p' := by
+    have e1 : lastOf l = p := hl ▸ lastOf_padded hp1
+    have e2 : lastOf l = p' := hl' ▸ lastOf_padded hp1'
+    exact e1.symm.trans e2
+  subst hpp
+  have hlen : b.length = b'.length := by
+    have e := congrArg List.length (hl.symm.trans hl')
+    rw [length_append, length_append] at e
+    exact add_right_cancel _ e
+  have e := congrArg (List.take b.length) (hl.symm.trans hl')
+  rw [take_append, hlen, take_append] at e
+  exact e
+
+/-- What `pkcs7Unpad` returns is the body of a padded plaintext. -/
+theorem pkcs7Unpad_sound {l b : Bytes} (h : pkcs7Unpad l = some b) : Padded l b := by
+  by_cases hc : 0 < l.length ∧ l.length % 16 = 0 ∧ 1 ≤ lastOf l ∧ lastOf l ≤ 16 ∧
+      lastOf l ≤ l.length ∧ lastOf l ≤ trailRun (lastOf l) l
+  · have e : pkcs7Unpad l = some (l.take (l.length - lastOf l)) := by
+      show (match pkcs7Fields l.length (lastOf l) (trailRun (lastOf l) l) with
+        | some n => some (l.take n) | none => none) = _
+      unfold pkcs7Fields
+      rw [if_pos hc]
+    have hb : l.take (l.length - lastOf l) = b := Option.some.inj (e.symm.trans h)
+    obtain ⟨hpos, hmod, h1, h16, _, hrun⟩ := hc
+    have hd := drop_trailRun (lastOf l) l (lastOf l) hrun
+    have hsplit := List.take_append_drop (l.length - lastOf l) l
+    rw [hb, hd] at hsplit
+    exact ⟨hpos, hmod, lastOf l, h1, h16, hsplit.symm⟩
+  · have e : pkcs7Unpad l = none := by
+      show (match pkcs7Fields l.length (lastOf l) (trailRun (lastOf l) l) with
+        | some n => some (l.take n) | none => none) = _
+      unfold pkcs7Fields
+      rw [if_neg hc]
+    exact nomatch (e.symm.trans h)
+
+/-- Every padded plaintext is accepted, with its body. -/
+theorem pkcs7Unpad_complete {l b : Bytes} (h : Padded l b) : pkcs7Unpad l = some b := by
+  obtain ⟨hpos, hmod, p, hp1, hp16, hl⟩ := h
+  have hlast : lastOf l = p := hl ▸ lastOf_padded hp1
+  have hlen : l.length = b.length + p := by
+    rw [hl, length_append, length_replicate]
+  have hrun : p ≤ trailRun p l := by
+    rw [hl]
+    have := trailRun_append p b (List.replicate p p)
+    rw [trailRun_replicate] at this
+    exact this
+  have hple : p ≤ l.length := by rw [hlen]; exact Nat.le_add_left p b.length
+  show (match pkcs7Fields l.length (lastOf l) (trailRun (lastOf l) l) with
+    | some n => some (l.take n) | none => none) = _
+  rw [hlast]
+  unfold pkcs7Fields
+  rw [if_pos ⟨hpos, hmod, hp1, hp16, hple, hrun⟩]
+  show some (l.take (l.length - p)) = some b
+  rw [hlen, Arith.add_sub_cancel]
+  have e : l.take b.length = b := by
+    have := take_append b (List.replicate p p)
+    rw [← hl] at this
+    exact this
+  rw [e]
+
+/-- `pkcs7Unpad` is exactly RFC 5652 6.3 padding removal. -/
+theorem pkcs7Unpad_iff (l b : Bytes) : pkcs7Unpad l = some b ↔ Padded l b :=
+  ⟨pkcs7Unpad_sound, pkcs7Unpad_complete⟩
+
+/-- The rules on concrete plaintexts: `cookie` padded with ten `0x0a`; a whole padding
+    block; a final octet 0; a final octet 17; and a pad of 2 whose other pad octet is 3. -/
+theorem pkcs7_examples :
+    pkcs7Unpad ([99, 111, 111, 107, 105, 101] ++ List.replicate 10 10) =
+        some [99, 111, 111, 107, 105, 101] ∧
+      pkcs7Unpad (List.replicate 16 16) = some [] ∧
+      pkcs7Unpad (List.replicate 16 0) = none ∧
+      pkcs7Unpad (List.replicate 16 17) = none ∧
+      pkcs7Unpad [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 3, 2] = none ∧
+      pkcs7Unpad (List.replicate 15 1) = none :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-! ### What is impossible: padding -/
+
+/-- A pad octet of 0 is never accepted. -/
+theorem pkcs7_fields_rejects_zero (len run : Nat) : pkcs7Fields len 0 run = none :=
+  if_neg (fun h => absurd h.2.2.1 (by decide))
+
+/-- A pad octet above 16 is never accepted. -/
+theorem pkcs7_fields_rejects_over_16 (len last run : Nat) (h : 16 < last) :
+    pkcs7Fields len last run = none :=
+  if_neg (fun hc => absurd (Nat.lt_of_lt_of_le h hc.2.2.2.1) (Nat.lt_irrefl 16))
+
+/-- A plaintext that is not whole blocks, or is empty, is never accepted. -/
+theorem pkcs7_fields_rejects_partial_block (len last run : Nat) (h : len % 16 ≠ 0) :
+    pkcs7Fields len last run = none :=
+  if_neg (fun hc => h hc.2.1)
+
+theorem pkcs7_fields_rejects_empty (last run : Nat) : pkcs7Fields 0 last run = none :=
+  if_neg (fun hc => absurd hc.1 (Nat.lt_irrefl 0))
+
+/-- A pad longer than the plaintext is never accepted. -/
+theorem pkcs7_fields_rejects_long_pad (len last run : Nat) (h : len < last) :
+    pkcs7Fields len last run = none :=
+  if_neg (fun hc => absurd (Nat.lt_of_lt_of_le h hc.2.2.2.2.1) (Nat.lt_irrefl len))
+
+/-- A padding string with an octet other than its length is never accepted. -/
+theorem pkcs7_fields_rejects_short_run (len last run : Nat) (h : run < last) :
+    pkcs7Fields len last run = none :=
+  if_neg (fun hc => absurd (Nat.lt_of_lt_of_le h hc.2.2.2.2.2) (Nat.lt_irrefl run))
+
+/-- What is removed is the pad, `1` to `16` octets, and never more than the plaintext. -/
+theorem pkcs7_fields_strip (len last run n : Nat) (h : pkcs7Fields len last run = some n) :
+    n + last = len ∧ 1 ≤ last ∧ last ≤ 16 := by
+  by_cases hc : 0 < len ∧ len % 16 = 0 ∧ 1 ≤ last ∧ last ≤ 16 ∧ last ≤ len ∧ last ≤ run
+  · have e : pkcs7Fields len last run = some (len - last) := if_pos hc
+    have hn : len - last = n := Option.some.inj (e.symm.trans h)
+    rw [← hn]
+    exact ⟨Arith.sub_add_cancel len last hc.2.2.2.2.1, hc.2.2.1, hc.2.2.2.1⟩
+  · have e : pkcs7Fields len last run = none := if_neg hc
+    exact nomatch (e.symm.trans h)
+
+/-- On octets: a final octet of 0 is never a valid pad. -/
+theorem pkcs7_rejects_zero_pad (l : Bytes) (h : lastOf l = 0) : pkcs7Unpad l = none := by
+  show (match pkcs7Fields l.length (lastOf l) (trailRun (lastOf l) l) with
+    | some n => some (l.take n) | none => none) = _
+  rw [h, pkcs7_fields_rejects_zero]
+
+/-- On octets: a final octet above 16 is never a valid pad. -/
+theorem pkcs7_rejects_pad_over_16 (l : Bytes) (h : 16 < lastOf l) : pkcs7Unpad l = none := by
+  show (match pkcs7Fields l.length (lastOf l) (trailRun (lastOf l) l) with
+    | some n => some (l.take n) | none => none) = _
+  rw [pkcs7_fields_rejects_over_16 _ _ _ h]
+
+/-- On octets: the body is the plaintext less 1 to 16 trailing octets, never less. -/
+theorem pkcs7_strips_at_most_a_block {l b : Bytes} (h : pkcs7Unpad l = some b) :
+    b.length < l.length ∧ l.length ≤ b.length + 16 := by
+  obtain ⟨_, _, p, hp1, hp16, hl⟩ := pkcs7Unpad_sound h
+  have hlen : l.length = b.length + p := by rw [hl, length_append, length_replicate]
+  rw [hlen]
+  exact ⟨Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.add_le_add_left hp1 _),
+    Nat.add_le_add_left hp16 _⟩
+
+/-- CBC opening (`Encryptor::Key::Decrypt`): `underKey` and `underEmpty` are the raw
+    AES-128-CBC decryptions (IV sixteen spaces) under the provider's key and under the
+    empty-password key. The first that unpads is the plaintext. -/
+def cbcOpen (underKey underEmpty : Bytes) : Option Bytes :=
+  match pkcs7Unpad underKey with
+  | some b => some b
+  | none => pkcs7Unpad underEmpty
+
+/-- A CBC plaintext is always the body of a padded decryption, the provider key's first. -/
+theorem cbcOpen_padded (x y b : Bytes) (h : cbcOpen x y = some b) :
+    Padded x b ∨ ((∀ c, ¬ Padded x c) ∧ Padded y b) := by
+  cases hx : pkcs7Unpad x with
+  | some c =>
+      have e : cbcOpen x y = some c := by
+        show (match pkcs7Unpad x with | some b => some b | none => pkcs7Unpad y) = _
+        rw [hx]
+      rw [Option.some.inj (e.symm.trans h)] at hx
+      exact Or.inl (pkcs7Unpad_sound hx)
+  | none =>
+      have e : cbcOpen x y = pkcs7Unpad y := by
+        show (match pkcs7Unpad x with | some b => some b | none => pkcs7Unpad y) = _
+        rw [hx]
+      refine Or.inr ⟨fun c hc => ?_, pkcs7Unpad_sound (e.symm.trans h)⟩
+      exact nomatch (hx.symm.trans (pkcs7Unpad_complete hc))
+
+/-! ### The version tag (`Encryptor::DecryptData`) -/
+
+/-- What an `encrypted_value` column holds. -/
+inductive Layout where
+  /-- Empty: the row is not encrypted. -/
+  | plain
+  /-- Tag `v10`. -/
+  | v10
+  /-- Tag `v11`. -/
+  | v11
+  /-- Tag `v20`. -/
+  | v20
+  /-- Non-empty without a provider's tag. -/
+  | unknown
+  deriving DecidableEq
+
+/-- The kernel encoding: 0 to 4 in declaration order; every code from 4 up is `unknown`. -/
+def Layout.code : Layout → Nat
+  | .plain => 0 | .v10 => 1 | .v11 => 2 | .v20 => 3 | .unknown => 4
+
+def Layout.ofCode : Nat → Layout
+  | 0 => .plain | 1 => .v10 | 2 => .v11 | 3 => .v20 | _ => .unknown
+
+theorem Layout.ofCode_code : ∀ (l : Layout), Layout.ofCode l.code = l
+  | .plain | .v10 | .v11 | .v20 | .unknown => rfl
+
+/-- The tag of the three leading octets: ASCII `v` = 118, `0` = 48, `1` = 49, `2` = 50. -/
+def tagLayout (a b c : Nat) : Layout :=
+  if a = 118 ∧ b = 49 ∧ c = 48 then .v10
+  else if a = 118 ∧ b = 49 ∧ c = 49 then .v11
+  else if a = 118 ∧ b = 50 ∧ c = 48 then .v20
+  else .unknown
+
+/-- The layout of an `encrypted_value` column. -/
+def layoutOf : Bytes → Layout
+  | [] => .plain
+  | [_] => .unknown
+  | [_, _] => .unknown
+  | a :: b :: c :: _ => tagLayout a b c
+
+/-- The octet at an index, `0` past the end. -/
+def octetAt : Nat → Bytes → Nat
+  | _, [] => 0
+  | 0, a :: _ => a
+  | n + 1, _ :: l => octetAt n l
+
+/-- Kernel form: `len` is the column length and `b0 b1 b2` its first three octets (`0`
+    past the end). The result is a `Layout.code`. -/
+def layoutFields (len b0 b1 b2 : Nat) : Nat :=
+  if len = 0 then 0 else if len < 3 then 4 else (tagLayout b0 b1 b2).code
+
+theorem layout_fields (e : Bytes) :
+    (layoutOf e).code = layoutFields e.length (octetAt 0 e) (octetAt 1 e) (octetAt 2 e) := by
+  match e with
+  | [] => rfl
+  | [_] => rfl
+  | [_, _] => rfl
+  | a :: b :: c :: t =>
+      show (tagLayout a b c).code = (if t.length + 3 = 0 then 0 else if t.length + 3 < 3 then 4
+        else (tagLayout a b c).code)
+      rw [if_neg (fun h => Nat.noConfusion h),
+        if_neg (Nat.not_lt_of_le (Nat.le_add_left 3 t.length))]
+
+/-- Only the empty column is unencrypted. -/
+theorem layout_plain_iff (e : Bytes) : layoutOf e = .plain ↔ e = [] := by
+  constructor
+  · intro h
+    match e, h with
+    | [], _ => rfl
+    | a :: b :: c :: t, h =>
+        have h' : tagLayout a b c = .plain := h
+        unfold tagLayout at h'
+        by_cases h1 : a = 118 ∧ b = 49 ∧ c = 48
+        · rw [if_pos h1] at h'; cases h'
+        · by_cases h2 : a = 118 ∧ b = 49 ∧ c = 49
+          · rw [if_neg h1, if_pos h2] at h'; cases h'
+          · by_cases h3 : a = 118 ∧ b = 50 ∧ c = 48
+            · rw [if_neg h1, if_neg h2, if_pos h3] at h'; cases h'
+            · rw [if_neg h1, if_neg h2, if_neg h3] at h'; cases h'
+  · intro h; rw [h]; rfl
+
+/-- Each tag is exactly its three octets, and the body is what follows them. -/
+theorem layout_tags (t : Bytes) :
+    layoutOf (118 :: 49 :: 48 :: t) = .v10 ∧ layoutOf (118 :: 49 :: 49 :: t) = .v11 ∧
+      layoutOf (118 :: 50 :: 48 :: t) = .v20 :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- A tagged layout is only ever read from a column that starts with its tag. -/
+theorem layout_tagged (e : Bytes) :
+    (layoutOf e = .v10 → ∃ t, e = 118 :: 49 :: 48 :: t) ∧
+    (layoutOf e = .v11 → ∃ t, e = 118 :: 49 :: 49 :: t) ∧
+    (layoutOf e = .v20 → ∃ t, e = 118 :: 50 :: 48 :: t) := by
+  match e with
+  | [] => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h)⟩
+  | [_] => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h)⟩
+  | [_, _] => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h)⟩
+  | a :: b :: c :: t =>
+      have e : layoutOf (a :: b :: c :: t) = tagLayout a b c := rfl
+      rw [e]
+      unfold tagLayout
+      by_cases h1 : a = 118 ∧ b = 49 ∧ c = 48
+      · rw [if_pos h1]
+        obtain ⟨ha, hb, hc⟩ := h1
+        subst ha; subst hb; subst hc
+        exact ⟨fun _ => ⟨t, rfl⟩, (fun h => nomatch h), (fun h => nomatch h)⟩
+      · rw [if_neg h1]
+        by_cases h2 : a = 118 ∧ b = 49 ∧ c = 49
+        · rw [if_pos h2]
+          obtain ⟨ha, hb, hc⟩ := h2
+          subst ha; subst hb; subst hc
+          exact ⟨(fun h => nomatch h), fun _ => ⟨t, rfl⟩, (fun h => nomatch h)⟩
+        · rw [if_neg h2]
+          by_cases h3 : a = 118 ∧ b = 50 ∧ c = 48
+          · rw [if_pos h3]
+            obtain ⟨ha, hb, hc⟩ := h3
+            subst ha; subst hb; subst hc
+            exact ⟨(fun h => nomatch h), (fun h => nomatch h), fun _ => ⟨t, rfl⟩⟩
+          · rw [if_neg h3]
+            exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h)⟩
+
+/-- A non-empty column shorter than a tag carries no tag. -/
+theorem layout_short_unknown (e : Bytes) (h0 : e ≠ []) (h3 : e.length < 3) :
+    layoutOf e = .unknown := by
+  match e, h0, h3 with
+  | [], h0, _ => exact absurd rfl h0
+  | [_], _, _ => rfl
+  | [_, _], _, _ => rfl
+  | _ :: _ :: _ :: t, _, h3 =>
+      exact absurd h3 (Nat.not_lt_of_le (Nat.le_add_left 3 t.length))
+
+/-! ### The key route -/
+
+/-- The key material in hand: none; a caller-supplied AES-256-GCM key (the Windows
+    layouts); or the platform's AES-128-CBC keys on Linux or macOS. -/
+inductive Material where
+  | noKey | gcm | linux | mac
+  deriving DecidableEq
+
+/-- The kernel encoding: 1 `gcm`, 2 `linux`, 3 `mac`; every other code is `noKey`. -/
+def Material.code : Material → Nat
+  | .noKey => 0 | .gcm => 1 | .linux => 2 | .mac => 3
+
+def Material.ofCode : Nat → Material
+  | 1 => .gcm | 2 => .linux | 3 => .mac | _ => .noKey
+
+theorem Material.ofCode_code : ∀ (m : Material), Material.ofCode m.code = m
+  | .noKey | .gcm | .linux | .mac => rfl
+
+/-- How a row's value is obtained. -/
+inductive Route where
+  /-- The `value` column, as stored. -/
+  | valueColumn
+  /-- AES-128-CBC, key PBKDF2-HMAC-SHA1("peanuts", "saltysalt", 1) (Linux `v10`). -/
+  | cbcPeanuts
+  /-- AES-128-CBC, key from the Secret Service password, one round (Linux `v11`). -/
+  | cbcSecretService
+  /-- AES-128-CBC, key from the Keychain password, 1003 rounds (macOS `v10`). -/
+  | cbcKeychain
+  /-- AES-256-GCM with the supplied key (Windows `v10`, `v20`). -/
+  | gcm
+  /-- Refused. -/
+  | reject
+  deriving DecidableEq
+
+/-- The kernel encoding: 0 to 5 in declaration order. -/
+def Route.code : Route → Nat
+  | .valueColumn => 0 | .cbcPeanuts => 1 | .cbcSecretService => 2 | .cbcKeychain => 3
+  | .gcm => 4 | .reject => 5
+
+/-- The key that opens a tagged value: exactly the provider that writes that tag under
+    that material. -/
+def keyRoute (m : Material) (l : Layout) : Route :=
+  match m with
+  | .noKey => .reject
+  | .gcm =>
+      match l with
+      | .v10 => .gcm | .v20 => .gcm | .plain => .reject | .v11 => .reject | .unknown => .reject
+  | .linux =>
+      match l with
+      | .v10 => .cbcPeanuts | .v11 => .cbcSecretService
+      | .plain => .reject | .v20 => .reject | .unknown => .reject
+  | .mac =>
+      match l with
+      | .v10 => .cbcKeychain | .plain => .reject | .v11 => .reject | .v20 => .reject
+      | .unknown => .reject
+
+/-- The route of a row: `valueEmpty` is whether its `value` column is empty. -/
+def route (valueEmpty : Bool) (m : Material) : Layout → Route
+  | .plain => .valueColumn
+  | .unknown => .reject
+  | .v10 => if valueEmpty = true then keyRoute m .v10 else .reject
+  | .v11 => if valueEmpty = true then keyRoute m .v11 else .reject
+  | .v20 => if valueEmpty = true then keyRoute m .v20 else .reject
+
+/-- Kernel form over the codes: a `Route.code`. -/
+def routeFields (valueEmpty : Bool) (layout material : Nat) : Nat :=
+  (route valueEmpty (Material.ofCode material) (Layout.ofCode layout)).code
+
+/-! ### What is impossible: the route -/
+
+/-- A value without a provider's tag is never decrypted nor returned. -/
+theorem route_unknown_rejected (ve : Bool) (m : Material) : route ve m .unknown = .reject :=
+  rfl
+
+/-- The `value` column is read exactly for an unencrypted row: ciphertext is never
+    returned as a value, and an encrypted row's `value` column is never read. -/
+theorem route_value_column_iff (ve : Bool) (m : Material) (l : Layout) :
+    route ve m l = .valueColumn ↔ l = .plain := by
+  constructor
+  · intro h
+    cases l with
+    | plain => rfl
+    | unknown => exact nomatch h
+    | v10 => cases ve <;> cases m <;> exact nomatch h
+    | v11 => cases ve <;> cases m <;> exact nomatch h
+    | v20 => cases ve <;> cases m <;> exact nomatch h
+  · intro h; rw [h]; rfl
+
+/-- A row with both columns non-empty is refused. -/
+theorem route_both_columns_rejected (m : Material) (l : Layout) (h : l ≠ .plain) :
+    route false m l = .reject := by
+  cases l with
+  | plain => exact absurd rfl h
+  | unknown => rfl
+  | v10 => rfl
+  | v11 => rfl
+  | v20 => rfl
+
+/-- Without key material no encrypted value is opened. -/
+theorem route_no_key_rejected (ve : Bool) (l : Layout) (h : l ≠ .plain) :
+    route ve .noKey l = .reject := by
+  cases l with
+  | plain => exact absurd rfl h
+  | unknown => rfl
+  | v10 => cases ve <;> rfl
+  | v11 => cases ve <;> rfl
+  | v20 => cases ve <;> rfl
+
+/-- Each key opens only the tag its provider writes, on its platform, in a row whose
+    `value` column is empty. -/
+theorem route_key_tags (ve : Bool) (m : Material) (l : Layout) :
+    (route ve m l = .cbcPeanuts → m = .linux ∧ l = .v10 ∧ ve = true) ∧
+    (route ve m l = .cbcSecretService → m = .linux ∧ l = .v11 ∧ ve = true) ∧
+    (route ve m l = .cbcKeychain → m = .mac ∧ l = .v10 ∧ ve = true) ∧
+    (route ve m l = .gcm → m = .gcm ∧ (l = .v10 ∨ l = .v20) ∧ ve = true) := by
+  cases l with
+  | plain => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+      (fun h => nomatch h)⟩
+  | unknown => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+      (fun h => nomatch h)⟩
+  | v10 =>
+      cases ve with
+      | false => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+          (fun h => nomatch h)⟩
+      | true =>
+          cases m with
+          | noKey => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+              (fun h => nomatch h)⟩
+          | gcm => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+              fun _ => ⟨rfl, Or.inl rfl, rfl⟩⟩
+          | linux => exact ⟨fun _ => ⟨rfl, rfl, rfl⟩, (fun h => nomatch h),
+              (fun h => nomatch h), (fun h => nomatch h)⟩
+          | mac => exact ⟨(fun h => nomatch h), (fun h => nomatch h), fun _ => ⟨rfl, rfl, rfl⟩,
+              (fun h => nomatch h)⟩
+  | v11 =>
+      cases ve with
+      | false => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+          (fun h => nomatch h)⟩
+      | true =>
+          cases m with
+          | noKey => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+              (fun h => nomatch h)⟩
+          | gcm => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+              (fun h => nomatch h)⟩
+          | linux => exact ⟨(fun h => nomatch h), fun _ => ⟨rfl, rfl, rfl⟩,
+              (fun h => nomatch h), (fun h => nomatch h)⟩
+          | mac => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+              (fun h => nomatch h)⟩
+  | v20 =>
+      cases ve with
+      | false => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+          (fun h => nomatch h)⟩
+      | true =>
+          cases m with
+          | noKey => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+              (fun h => nomatch h)⟩
+          | gcm => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+              fun _ => ⟨rfl, Or.inr rfl, rfl⟩⟩
+          | linux => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+              (fun h => nomatch h)⟩
+          | mac => exact ⟨(fun h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
+              (fun h => nomatch h)⟩
+
+/-- `v11` is never opened with AES-256-GCM, and `v20` never with AES-128-CBC. -/
+theorem route_v11_never_gcm (ve : Bool) (m : Material) : route ve m .v11 ≠ .gcm :=
+  fun h => absurd ((route_key_tags ve m .v11).2.2.2 h).2.1
+    (fun h' => h'.elim (fun e => nomatch e) (fun e => nomatch e))
+
+theorem route_v20_gcm_or_rejected (ve : Bool) (m : Material) :
+    route ve m .v20 = .gcm ∨ route ve m .v20 = .reject := by
+  cases ve with
+  | false => exact Or.inr rfl
+  | true => cases m with
+    | noKey => exact Or.inr rfl
+    | gcm => exact Or.inl rfl
+    | linux => exact Or.inr rfl
+    | mac => exact Or.inr rfl
+
+/-! ### The host digest (store version 24) -/
+
+/-- `some rest` when `l` is `d` followed by `rest`; `none` when `l` does not start with `d`. -/
+def stripPrefix : Bytes → Bytes → Option Bytes
+  | [], l => some l
+  | _ :: _, [] => none
+  | a :: d, b :: l => if a = b then stripPrefix d l else none
+
+theorem stripPrefix_some : ∀ {d l r : Bytes}, stripPrefix d l = some r → l = d ++ r
+  | [], _, _, h => Option.some.inj h
+  | _ :: _, [], _, h => nomatch h
+  | a :: d, b :: l, r, h => by
+      by_cases hab : a = b
+      · have e : stripPrefix (a :: d) (b :: l) = stripPrefix d l := if_pos hab
+        rw [e] at h
+        rw [stripPrefix_some h, hab]
+        rfl
+      · have e : stripPrefix (a :: d) (b :: l) = none := if_neg hab
+        rw [e] at h
+        exact nomatch h
+
+theorem stripPrefix_append : ∀ (d r : Bytes), stripPrefix d (d ++ r) = some r
+  | [], _ => rfl
+  | a :: d, r => by
+      show (if a = a then stripPrefix d (d ++ r) else none) = some r
+      rw [if_pos rfl, stripPrefix_append d r]
+
+/-- Whether `l` starts with `d` (Rust `starts_with`). -/
+def startsWith (d l : Bytes) : Bool :=
+  match stripPrefix d l with
+  | some _ => true
+  | none => false
+
+/-- The value inside a decrypted plaintext. `version` is the store's `meta` `version`,
+    `none` when missing or not a non-negative integer; `digest` is SHA-256(`host_key`). -/
+def hostValue (version : Option Nat) (digest plain : Bytes) : Option Bytes :=
+  match version with
+  | none => none
+  | some v => if v < 24 then some plain else stripPrefix digest plain
+
+/-- Kernel form: `known` and `version` are the `meta` version as read, `len` the
+    plaintext length and `digestMatch` whether it starts with the 32-octet digest. The
+    result is the number of leading octets to remove. -/
+def digestFields (known : Bool) (version len : Nat) (digestMatch : Bool) : Option Nat :=
+  if known = true then
+    if version < 24 then some 0
+    else if 32 ≤ len ∧ digestMatch = true then some 32 else none
+  else none
+
+/-- `hostValue` is `digestFields` of the observations, the removal being `drop`. -/
+theorem host_value_fields (version : Option Nat) (digest plain : Bytes)
+    (hd : digest.length = 32) :
+    hostValue version digest plain =
+      match digestFields version.isSome (version.getD 0) plain.length
+          (startsWith digest plain) with
+      | some k => some (plain.drop k)
+      | none => none := by
+  cases version with
+  | none => rfl
+  | some v =>
+      show (if v < 24 then some plain else stripPrefix digest plain) =
+        match (if true = true then (if v < 24 then some 0 else
+          if 32 ≤ plain.length ∧ startsWith digest plain = true then some 32 else none)
+          else none) with
+        | some k => some (plain.drop k)
+        | none => none
+      rw [if_pos rfl]
+      by_cases hv : v < 24
+      · rw [if_pos hv, if_pos hv]; rfl
+      · rw [if_neg hv, if_neg hv]
+        cases hs : stripPrefix digest plain with
+        | some r =>
+            have hl := stripPrefix_some hs
+            have hm : startsWith digest plain = true := by
+              show (match stripPrefix digest plain with | some _ => true | none => false) = true
+              rw [hs]
+            have hlen : 32 ≤ plain.length := by
+              rw [hl, length_append, hd]; exact Nat.le_add_right 32 r.length
+            rw [if_pos ⟨hlen, hm⟩]
+            show some r = some (plain.drop 32)
+            rw [hl, ← hd, drop_append]
+        | none =>
+            have hm : startsWith digest plain = false := by
+              show (match stripPrefix digest plain with | some _ => true | none => false) = false
+              rw [hs]
+            rw [if_neg (fun h => Bool.noConfusion (h.2.symm.trans hm))]
+
+/-! ### What is impossible: the host digest -/
+
+/-- Below version 24 nothing is removed. -/
+theorem host_value_below_24 (v : Nat) (digest plain : Bytes) (h : v < 24) :
+    hostValue (some v) digest plain = some plain :=
+  if_pos h
+
+/-- With no known version no plaintext is read. -/
+theorem host_value_unknown_version (digest plain : Bytes) :
+    hostValue none digest plain = none := rfl
+
+/-- From version 24 exactly the digest is removed: the plaintext is the digest followed by
+    the value. -/
+theorem host_value_exact (v : Nat) (digest plain r : Bytes) (h24 : 24 ≤ v)
+    (h : hostValue (some v) digest plain = some r) : plain = digest ++ r := by
+  have e : hostValue (some v) digest plain = stripPrefix digest plain :=
+    if_neg (Nat.not_lt_of_le h24)
+  exact stripPrefix_some (e.symm.trans h)
+
+/-- From version 24 a plaintext that does not start with the digest is refused. -/
+theorem host_value_mismatch (v : Nat) (digest plain : Bytes) (h24 : 24 ≤ v)
+    (h : startsWith digest plain = false) : hostValue (some v) digest plain = none := by
+  have e : hostValue (some v) digest plain = stripPrefix digest plain :=
+    if_neg (Nat.not_lt_of_le h24)
+  rw [e]
+  cases hs : stripPrefix digest plain with
+  | none => rfl
+  | some _ =>
+      have : startsWith digest plain = true := by
+        show (match stripPrefix digest plain with | some _ => true | none => false) = true
+        rw [hs]
+      exact Bool.noConfusion (this.symm.trans h)
+
+/-- The rules on concrete stores: version 23 keeps the plaintext; version 24 removes the
+    digest; version 24 refuses a plaintext without it; an unknown version refuses. -/
+theorem host_value_examples (d r : Bytes) :
+    hostValue (some 23) d (d ++ r) = some (d ++ r) ∧
+      hostValue (some 24) d (d ++ r) = some r ∧
+      hostValue (some 24) [7] [8] = none ∧
+      hostValue none d (d ++ r) = none :=
+  ⟨host_value_below_24 23 d (d ++ r) (by decide),
+    (show hostValue (some 24) d (d ++ r) = stripPrefix d (d ++ r) from
+      if_neg (t := some (d ++ r)) (Nat.lt_irrefl 24)).trans (stripPrefix_append d r),
+    rfl, rfl⟩
+
+/-- The kernel form removes nothing below version 24, exactly 32 octets of a long enough
+    matching plaintext from version 24, and nothing at all without a known version. -/
+theorem digest_fields_cases (known : Bool) (v len : Nat) (m : Bool) (s : Nat)
+    (h : digestFields known v len m = some s) :
+    known = true ∧ ((v < 24 ∧ s = 0) ∨ (24 ≤ v ∧ s = 32 ∧ 32 ≤ len ∧ m = true)) := by
+  cases known with
+  | false => exact nomatch h
+  | true =>
+      refine ⟨rfl, ?_⟩
+      have e : digestFields true v len m = (if v < 24 then some 0 else
+          if 32 ≤ len ∧ m = true then some 32 else none) := if_pos rfl
+      rw [e] at h
+      by_cases hv : v < 24
+      · rw [if_pos hv] at h
+        exact Or.inl ⟨hv, (Option.some.inj h).symm⟩
+      · rw [if_neg hv] at h
+        by_cases hm : 32 ≤ len ∧ m = true
+        · rw [if_pos hm] at h
+          exact Or.inr ⟨Nat.le_of_not_lt hv, (Option.some.inj h).symm, hm.1, hm.2⟩
+        · rw [if_neg hm] at h
+          exact nomatch h
+
+/-- The kernel form never removes more than the plaintext. -/
+theorem digest_fields_bounded (known : Bool) (v len : Nat) (m : Bool) (s : Nat)
+    (h : digestFields known v len m = some s) : s ≤ len := by
+  obtain ⟨_, hc⟩ := digest_fields_cases known v len m s h
+  cases hc with
+  | inl h0 => rw [h0.2]; exact Nat.zero_le len
+  | inr h32 => rw [h32.2.1]; exact h32.2.2.1
+
+/-! ### One row -/
+
+/-- The value an opened body yields: its host value, or `none` when opening failed. -/
+def openedValue (version : Option Nat) (digest : Bytes)
+    (opened : Route → Bytes → Option Bytes) (r : Route) (body : Bytes) : Option Bytes :=
+  match opened r body with
+  | some plain => hostValue version digest plain
+  | none => none
+
+/-- The value of one row. `value` and `enc` are its `value` and `encrypted_value` columns,
+    `digest` is SHA-256(`host_key`), and `opened r body` is the plaintext of `body` under
+    route `r` (`cbcOpen` of the raw decryptions for a CBC route, the AES-256-GCM open of a
+    12-octet nonce, ciphertext and 16-octet tag for `gcm`), `none` when it fails. -/
+def rowValue (version : Option Nat) (m : Material) (digest value enc : Bytes)
+    (opened : Route → Bytes → Option Bytes) : Option Bytes :=
+  match route (isNil value) m (layoutOf enc) with
+  | .valueColumn => some value
+  | .reject => none
+  | .cbcPeanuts => openedValue version digest opened .cbcPeanuts (enc.drop 3)
+  | .cbcSecretService => openedValue version digest opened .cbcSecretService (enc.drop 3)
+  | .cbcKeychain => openedValue version digest opened .cbcKeychain (enc.drop 3)
+  | .gcm => openedValue version digest opened .gcm (enc.drop 3)
+
+/-- `rowValue` by its route. -/
+theorem rowValue_route (version : Option Nat) (m : Material) (digest value enc : Bytes)
+    (opened : Route → Bytes → Option Bytes) :
+    rowValue version m digest value enc opened =
+      match route (isNil value) m (layoutOf enc) with
+      | .valueColumn => some value
+      | .reject => none
+      | .cbcPeanuts => openedValue version digest opened .cbcPeanuts (enc.drop 3)
+      | .cbcSecretService => openedValue version digest opened .cbcSecretService (enc.drop 3)
+      | .cbcKeychain => openedValue version digest opened .cbcKeychain (enc.drop 3)
+      | .gcm => openedValue version digest opened .gcm (enc.drop 3) := rfl
+
+/-- An encrypted row's value is the host value of its opened body (tag removed). -/
+theorem row_encrypted (version : Option Nat) (m : Material) (digest value enc x : Bytes)
+    (opened : Route → Bytes → Option Bytes) (he : enc ≠ [])
+    (h : rowValue version m digest value enc opened = some x) :
+    ∃ r plain, route (isNil value) m (layoutOf enc) = r ∧ r ≠ .reject ∧
+      opened r (enc.drop 3) = some plain ∧ hostValue version digest plain = some x := by
+  have hnv : route (isNil value) m (layoutOf enc) ≠ .valueColumn := fun hv =>
+    he ((layout_plain_iff enc).mp ((route_value_column_iff _ _ _).mp hv))
+  have opened_some : ∀ r, r ≠ .reject → openedValue version digest opened r (enc.drop 3) = some x →
+      ∃ plain, opened r (enc.drop 3) = some plain ∧ hostValue version digest plain = some x := by
+    intro r _ ho
+    cases hp : opened r (enc.drop 3) with
+    | none =>
+        have e : openedValue version digest opened r (enc.drop 3) = none := by
+          show (match opened r (enc.drop 3) with
+            | some plain => hostValue version digest plain | none => none) = none
+          rw [hp]
+        exact nomatch (e.symm.trans ho)
+    | some plain =>
+        have e : openedValue version digest opened r (enc.drop 3) =
+            hostValue version digest plain := by
+          show (match opened r (enc.drop 3) with
+            | some plain => hostValue version digest plain | none => none) = _
+          rw [hp]
+        exact ⟨plain, rfl, e.symm.trans ho⟩
+  rw [rowValue_route] at h
+  cases hr : route (isNil value) m (layoutOf enc) with
+  | valueColumn => exact absurd hr hnv
+  | reject => rw [hr] at h; exact nomatch h
+  | cbcPeanuts =>
+      rw [hr] at h
+      obtain ⟨plain, ho, hx⟩ := opened_some .cbcPeanuts (fun e => Route.noConfusion e) h
+      exact ⟨_, plain, rfl, fun e => Route.noConfusion e, ho, hx⟩
+  | cbcSecretService =>
+      rw [hr] at h
+      obtain ⟨plain, ho, hx⟩ := opened_some .cbcSecretService (fun e => Route.noConfusion e) h
+      exact ⟨_, plain, rfl, fun e => Route.noConfusion e, ho, hx⟩
+  | cbcKeychain =>
+      rw [hr] at h
+      obtain ⟨plain, ho, hx⟩ := opened_some .cbcKeychain (fun e => Route.noConfusion e) h
+      exact ⟨_, plain, rfl, fun e => Route.noConfusion e, ho, hx⟩
+  | gcm =>
+      rw [hr] at h
+      obtain ⟨plain, ho, hx⟩ := opened_some .gcm (fun e => Route.noConfusion e) h
+      exact ⟨_, plain, rfl, fun e => Route.noConfusion e, ho, hx⟩
+
+/-! ### What is impossible: one row -/
+
+/-- An unencrypted row is its `value` column, untouched, whatever the version. -/
+theorem row_plain (version : Option Nat) (m : Material) (digest value : Bytes)
+    (opened : Route → Bytes → Option Bytes) :
+    rowValue version m digest value [] opened = some value := rfl
+
+/-- A row with both columns non-empty is refused. -/
+theorem row_both_columns_rejected (version : Option Nat) (m : Material)
+    (digest value enc : Bytes) (opened : Route → Bytes → Option Bytes)
+    (hv : value ≠ []) (he : enc ≠ []) :
+    rowValue version m digest value enc opened = none := by
+  cases h : rowValue version m digest value enc opened with
+  | none => rfl
+  | some x =>
+      obtain ⟨r, _, hr, hj, _, _⟩ := row_encrypted version m digest value enc x opened he h
+      rw [isNil_false hv,
+        route_both_columns_rejected m _ (fun e => he ((layout_plain_iff enc).mp e))] at hr
+      exact absurd hr.symm hj
+
+/-- An encrypted row of a store with no known version is refused. -/
+theorem row_unknown_version_rejected (m : Material) (digest value enc : Bytes)
+    (opened : Route → Bytes → Option Bytes) (he : enc ≠ []) :
+    rowValue none m digest value enc opened = none := by
+  cases h : rowValue none m digest value enc opened with
+  | none => rfl
+  | some x =>
+      obtain ⟨_, _, _, _, _, hx⟩ := row_encrypted none m digest value enc x opened he h
+      exact nomatch hx
+
+/-- Below version 24 an encrypted row's value is its opened plaintext, nothing removed. -/
+theorem row_below_24_untouched (v : Nat) (m : Material) (digest value enc x : Bytes)
+    (opened : Route → Bytes → Option Bytes) (he : enc ≠ []) (h24 : v < 24)
+    (h : rowValue (some v) m digest value enc opened = some x) :
+    opened (route (isNil value) m (layoutOf enc)) (enc.drop 3) = some x := by
+  obtain ⟨r, plain, hr, _, ho, hx⟩ := row_encrypted (some v) m digest value enc x opened he h
+  rw [host_value_below_24 v digest plain h24] at hx
+  rw [hr, ho, hx]
+
+/-- From version 24 an encrypted row's plaintext is the digest followed by the value. -/
+theorem row_from_24_strips_digest (v : Nat) (m : Material) (digest value enc x : Bytes)
+    (opened : Route → Bytes → Option Bytes) (he : enc ≠ []) (h24 : 24 ≤ v)
+    (h : rowValue (some v) m digest value enc opened = some x) :
+    opened (route (isNil value) m (layoutOf enc)) (enc.drop 3) = some (digest ++ x) := by
+  obtain ⟨r, plain, hr, _, ho, hx⟩ := row_encrypted (some v) m digest value enc x opened he h
+  rw [hr, ho, host_value_exact v digest plain x h24 hx]
+
+end CookieImport
+
 end MoliSpec
