@@ -204,11 +204,8 @@ pub(super) fn rich_replaced_atom(
             }
         },
         "button" => {
-            let label = doc
-                .inner_text(el_idx)
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ");
+            let text = doc.inner_text(el_idx);
+            let label = super::inline::split_doc_ws(&text).join(" ");
             iw = text_of(&label) + extra_w;
             ih = line_h + extra_h;
             base = borders[0].0 + pt + run.asc;
@@ -218,11 +215,8 @@ pub(super) fn rich_replaced_atom(
             let mut options: Vec<(String, bool)> = Vec::new();
             doc.walk_children(el_idx, &mut |i, e| {
                 if e.tag_name.eq_ignore_ascii_case("option") {
-                    let t = doc
-                        .inner_text(i)
-                        .split_whitespace()
-                        .collect::<Vec<_>>()
-                        .join(" ");
+                    let text = doc.inner_text(i);
+                    let t = super::inline::split_doc_ws(&text).join(" ");
                     options.push((t, e.attr("selected").is_some()));
                 }
             });

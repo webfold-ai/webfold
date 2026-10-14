@@ -82,12 +82,10 @@
 //!     placement/containing-block resolution); `position: relative` applies
 //!     `top`/`left` as a paint-time offset, which is the one part of the spec
 //!     this subset does implement.
-//!   - The DOM builder (`headless::build_dom_tree`) trims every text node, so
-//!     genuine inter-tag whitespace ("word <b>bold</b> word") is already gone
-//!     by the time it reaches here. `ensure_boundary_space` reinserts a single
-//!     space at every element/text boundary inside inline content to
-//!     compensate — right for ordinary prose, occasionally one space too many
-//!     when a tag is glued to punctuation in the source (`<b>Warning</b>:`).
+//!   - The DOM builder (`headless::build_dom_tree`) trims every text node and
+//!     records the source white space beside it (`Node::space_before`).
+//!     `ensure_boundary_space` puts one space at an element/text boundary only
+//!     where the source had white space there, so `<b>Warning</b>:` has none.
 //!   - No image decoding: an `<img>` with declared `width`/`height` paints a
 //!     sized placeholder box; without declared dimensions it contributes a
 //!     zero-size box rather than an invented one.
@@ -568,8 +566,6 @@ struct Cx<'a> {
     measure_root: Option<usize>,
     /// Baseline of the most recently placed line (absolute y), for inline-block baselines.
     last_baseline: Option<i64>,
-    /// Suppress the boundary space before the next atom (it follows `<sub>`/`<sup>`).
-    glue: bool,
     /// Per-block accumulators of the right/bottom extent of descendant boxes (scrollable
     /// overflow), clamped by `overflow` clips as blocks finish.
     ext_stack: Vec<(i64, i64)>,
@@ -1583,7 +1579,14 @@ fn layout_children(
                     continue;
                 }
                 if let Some(node) = doc.nodes.get(idx) {
-                    push_text(cx, &node.node_value, &tc, None, &mut run);
+                    push_text(
+                        cx,
+                        &source_text(node),
+                        node.space_before,
+                        &tc,
+                        None,
+                        &mut run,
+                    );
                 }
             }
             ChildRef::Element(child_idx) => {
@@ -1636,7 +1639,7 @@ fn layout_children(
                         prev_mb = child_mb;
                     }
                     Display::Replaced => {
-                        ensure_boundary_space(cx, &tc, &mut run);
+                        ensure_boundary_space(cx, &tc, &mut run, child.node.space_before);
                         let a = replaced_atom(cx, child_idx, &ctag, &tc);
                         run.push(a);
                     }
@@ -1646,7 +1649,7 @@ fn layout_children(
                             continue;
                         }
                         if rich_on && cx.resolve(child_idx, content_w, own).rich.inline_block {
-                            ensure_boundary_space(cx, &tc, &mut run);
+                            ensure_boundary_space(cx, &tc, &mut run, child.node.space_before);
                             let a = inline_block_atom(cx, child_idx, &tc);
                             run.push(a);
                             continue;
@@ -1665,14 +1668,7 @@ fn layout_children(
                                 chain: push_box(&tc.chain, child_idx, own.ws),
                             }
                         };
-                        let glued = matches!(ctag.as_str(), "sub" | "sup");
-                        if glued {
-                            // No boundary space on either side of the glued content: the first
-                            // boundary inside it is suppressed, and so is the one after it.
-                            cx.glue = true;
-                        } else {
-                            ensure_boundary_space(cx, &tc, &mut run);
-                        }
+                        ensure_boundary_space(cx, &tc, &mut run, child.node.space_before);
                         collect_inline(
                             cx,
                             &child.node.children,
@@ -1680,7 +1676,6 @@ fn layout_children(
                             Some(child_idx),
                             &mut run,
                         );
-                        cx.glue = glued;
                     }
                 }
             }

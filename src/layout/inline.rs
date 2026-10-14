@@ -22,12 +22,17 @@ pub(super) fn atom_size(a: &InlineAtom) -> (i64, i64) {
     }
 }
 
-/// A tag boundary (element-to-element, text-to-element, element-to-text)
-/// implies a word break in ordinary prose. See the module doc comment for why
-/// this is needed (the DOM builder trims text nodes, discarding genuine
-/// inter-tag whitespace) and its known trade-off.
-pub(super) fn ensure_boundary_space(cx: &mut Cx, tc: &TextCtx, atoms: &mut Vec<InlineAtom>) {
-    if std::mem::take(&mut cx.glue) {
+/// A tag boundary (element-to-element, text-to-element, element-to-text) is a word space only
+/// where the source had document white space there: `space` is that node's
+/// [`Node::space_before`]. `foo<b>bar</b>` has no space, `a <b>b</b>` has one (CSS Text 3
+/// section 4). Nothing is inserted before a space or a forced break.
+pub(super) fn ensure_boundary_space(
+    cx: &mut Cx,
+    tc: &TextCtx,
+    atoms: &mut Vec<InlineAtom>,
+    space: bool,
+) {
+    if !space {
         return;
     }
     if let Some(last) = atoms.last() {
@@ -99,11 +104,33 @@ fn expand_tabs(line: &str) -> String {
     out
 }
 
+/// The source text of a text node: its value with the document white space the DOM builder
+/// trimmed from either end put back.
+pub(super) fn source_text(node: &crate::dom::Node) -> Cow<'_, str> {
+    if node.ws_lead.is_empty() && node.ws_trail.is_empty() {
+        Cow::Borrowed(&node.node_value)
+    } else {
+        Cow::Owned(format!(
+            "{}{}{}",
+            node.ws_lead, node.node_value, node.ws_trail
+        ))
+    }
+}
+
+/// Whether `s` starts with a document white space character (CSS Text 3 section 4).
+fn starts_with_doc_ws(s: &str) -> bool {
+    s.starts_with(|c: char| algebra::css_doc_white_space(c as u32))
+}
+
+/// The atoms of a text node. `text` is its source text ([`source_text`]) and `space_before` its
+/// [`Node::space_before`]. A white-space value that collapses spaces trims them at the line
+/// ends; the others keep the source spaces, which already carry the space before the text.
 /// `owner`: see [`Word::owner`] — the innermost enclosing inline element's index, or `None`
 /// for a block element's own direct text.
 pub(super) fn push_text(
     cx: &mut Cx,
     text: &str,
+    space_before: bool,
     tc: &TextCtx,
     owner: Option<usize>,
     atoms: &mut Vec<InlineAtom>,
@@ -113,7 +140,7 @@ pub(super) fn push_text(
         if words.is_empty() {
             return;
         }
-        ensure_boundary_space(cx, tc, atoms);
+        ensure_boundary_space(cx, tc, atoms, space_before);
         for (i, w) in words.iter().enumerate() {
             if i > 0 {
                 atoms.push(tc.space_atom(cx));
@@ -152,10 +179,13 @@ pub(super) fn push_text(
             if raw.is_empty() {
                 continue;
             }
+            let collapses = algebra::ws_collapses(ws.code());
             if i == 0 {
-                ensure_boundary_space(cx, tc, atoms);
+                // The kept spaces of the source text are the space before it.
+                let kept_in_text = !collapses && starts_with_doc_ws(raw);
+                ensure_boundary_space(cx, tc, atoms, space_before && !kept_in_text);
             }
-            if algebra::ws_collapses(ws.code()) {
+            if collapses {
                 for (k, w) in split_doc_ws(raw).iter().enumerate() {
                     if k > 0 {
                         atoms.push(tc.space_atom(cx));
@@ -172,6 +202,9 @@ pub(super) fn push_text(
                     if k > 0 {
                         atoms.push(tc.space_atom(cx));
                     }
+                    if piece.is_empty() {
+                        continue;
+                    }
                     for sub in wrap_pieces(ws, piece) {
                         atoms.push(word(sub));
                     }
@@ -183,7 +216,7 @@ pub(super) fn push_text(
         if words.is_empty() {
             return;
         }
-        ensure_boundary_space(cx, tc, atoms);
+        ensure_boundary_space(cx, tc, atoms, space_before);
         for (i, w) in words.iter().enumerate() {
             if i > 0 {
                 atoms.push(tc.space_atom(cx));
@@ -233,7 +266,7 @@ pub(super) fn collect_inline(
         match *cref {
             ChildRef::Text(idx) => {
                 if let Some(node) = doc.nodes.get(idx) {
-                    push_text(cx, &node.node_value, tc, owner, atoms);
+                    push_text(cx, &source_text(node), node.space_before, tc, owner, atoms);
                 }
             }
             ChildRef::Element(idx) => {
@@ -245,7 +278,7 @@ pub(super) fn collect_inline(
                 match disp {
                     Display::None => {}
                     Display::Replaced => {
-                        ensure_boundary_space(cx, tc, atoms);
+                        ensure_boundary_space(cx, tc, atoms, el.node.space_before);
                         atoms.push(replaced_atom(cx, idx, &tag, tc));
                     }
                     Display::Block | Display::Inline => {
@@ -256,22 +289,14 @@ pub(super) fn collect_inline(
                         if cx.rich.is_some()
                             && cx.resolve(idx, cx.inline_w, &tc.inh).rich.inline_block
                         {
-                            ensure_boundary_space(cx, tc, atoms);
+                            ensure_boundary_space(cx, tc, atoms, el.node.space_before);
                             let a = inline_block_atom(cx, idx, tc);
                             atoms.push(a);
                             continue;
                         }
                         let child = child_text_ctx(cx, idx, &tag, tc);
-                        let glued = matches!(tag.as_str(), "sub" | "sup");
-                        if glued {
-                            // No boundary space on either side of the glued content: the first
-                            // boundary inside it is suppressed, and so is the one after it.
-                            cx.glue = true;
-                        } else {
-                            ensure_boundary_space(cx, tc, atoms);
-                        }
+                        ensure_boundary_space(cx, tc, atoms, el.node.space_before);
                         collect_inline(cx, &el.node.children, &child, Some(idx), atoms);
-                        cx.glue = glued;
                     }
                 }
             }
@@ -361,7 +386,7 @@ pub(super) fn own_text(doc: &Document, el_idx: usize) -> String {
             }
         }
     }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    split_doc_ws(&out).join(" ")
 }
 
 /// Greedy line-breaking over `atoms` within `content_w`, emitting `PaintOp`s
@@ -387,7 +412,7 @@ pub(super) fn layout_inline_legacy(
     let mut total = 0i64;
     for line in &lines {
         let mut line: Vec<&InlineAtom> = line.clone();
-        while matches!(line.last(), Some(InlineAtom::Space { .. })) {
+        while line.last().is_some_and(|a| hangs_at_line_end(a)) {
             line.pop();
         }
         if line.is_empty() {
@@ -436,6 +461,13 @@ pub(super) fn layout_inline_legacy(
 /// Whether `atom` is a space that collapses (its `white-space` collapses spaces).
 fn is_collapsible_space(atom: &InlineAtom) -> bool {
     matches!(atom, InlineAtom::Space { path, .. } if algebra::ws_collapses(box_ws(path).code()))
+}
+
+/// Whether `atom` is a space that hangs past the end of its line (CSS Text 3 section 4.1.3):
+/// `break-spaces` keeps its spaces as content, every other value hangs them.
+fn hangs_at_line_end(atom: &InlineAtom) -> bool {
+    matches!(atom, InlineAtom::Space { .. })
+        && atom_ws_code(atom).is_some_and(algebra::ws_end_spaces_hang)
 }
 
 /// The lines of `atoms`: the indices of each line's atoms, and the height of the forced break that
@@ -546,15 +578,23 @@ fn run_breaks(run: &[InlineAtom], avail: u64, out: &mut [bool]) {
         }
         if let InlineAtom::Space { .. } = run[i] {
             hang[i] = algebra::ws_end_spaces_hang(atom_ws_code(&run[i]).unwrap_or(0));
-        } else if i > 0 {
+        }
+        if i > 0 {
             let (Some(left), Some(right)) = (atom_path(&run[i - 1]), atom_path(&run[i])) else {
                 continue;
             };
-            let gov = match &run[i - 1] {
-                InlineAtom::Space { path, .. } => box_ws(path),
-                _ => governing_ws(left, right),
+            let after_space = matches!(run[i - 1], InlineAtom::Space { .. });
+            // The box of the space governs the opportunity after it (CSS Text 3 section 5.1).
+            let gov = if after_space {
+                box_ws(left)
+            } else {
+                governing_ws(left, right)
             };
-            let at_opportunity = uax14.binary_search(&starts[i]).is_ok();
+            // `break-spaces` has an opportunity after every preserved space, including between
+            // two spaces, where UAX #14 (LB7) has none (CSS Text 3 section 3). Code 5 is
+            // `break-spaces`.
+            let break_after_space = after_space && gov.code() == 5;
+            let at_opportunity = break_after_space || uax14.binary_search(&starts[i]).is_ok();
             opp[i] = algebra::soft_wrap(gov.code(), at_opportunity);
         }
     }
@@ -599,10 +639,10 @@ pub(super) fn layout_inline_rich(
     let mut cy = y;
     for (li, (line_idx, break_h)) in lines.iter().enumerate() {
         let mut line_idx: Vec<usize> = line_idx.clone();
-        while matches!(
-            line_idx.last().map(|&ai| &atoms[ai]),
-            Some(InlineAtom::Space { .. })
-        ) {
+        while line_idx
+            .last()
+            .is_some_and(|&ai| hangs_at_line_end(&atoms[ai]))
+        {
             line_idx.pop();
         }
         if line_idx.is_empty() {

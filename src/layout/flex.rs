@@ -539,7 +539,14 @@ fn collect_items(
         match *cref {
             ChildRef::Text(idx) => {
                 if let Some(node) = doc.nodes.get(idx) {
-                    push_text(cx, &node.node_value, &tc, None, &mut run);
+                    push_text(
+                        cx,
+                        &source_text(node),
+                        node.space_before,
+                        &tc,
+                        None,
+                        &mut run,
+                    );
                 }
             }
             ChildRef::Element(ci) => {
@@ -605,7 +612,6 @@ fn probe<T>(cx: &mut Cx, f: impl FnOnce(&mut Cx) -> T) -> Probe<T> {
     let saved_fixed = std::mem::replace(&mut cx.max_fixed, 0);
     let saved_w = cx.inline_w;
     let saved_base = cx.last_baseline.take();
-    let saved_glue = cx.glue;
     cx.z_stack.push(Vec::new());
     cx.ext_stack.push((0, 0));
     let out = f(cx);
@@ -617,7 +623,6 @@ fn probe<T>(cx: &mut Cx, f: impl FnOnce(&mut Cx) -> T) -> Probe<T> {
     cx.geo = saved_geo;
     cx.inline_w = saved_w;
     cx.last_baseline = saved_base;
-    cx.glue = saved_glue;
     Probe { out, widest, fixed }
 }
 

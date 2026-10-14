@@ -1194,6 +1194,15 @@ fn flex_shorthand_and_keywords_parse_to_the_spec_defaults() {
 /// Every run of `html` drawn in rich mode at viewport width `w`, in paint order: its left edge,
 /// its baseline and its text.
 fn text_runs(html: &str, w: i64) -> Vec<(i64, i64, String)> {
+    run_geometry(html, w)
+        .into_iter()
+        .map(|(x, _, b, s)| (x, b, s))
+        .collect()
+}
+
+/// Every run of `html` drawn in rich mode at viewport width `w`, in paint order: its left edge,
+/// its advance, its baseline and its text.
+fn run_geometry(html: &str, w: i64) -> Vec<(i64, i64, i64, String)> {
     let book = crate::render::FontBook::bundled().expect("bundled fonts");
     let doc = build_dom_tree(html, "http://t/");
     let env = RichEnv {
@@ -1216,7 +1225,9 @@ fn text_runs(html: &str, w: i64) -> Vec<(i64, i64, String)> {
         .ops
         .iter()
         .filter_map(|op| match op {
-            PaintOp::Run { x, baseline, s, .. } => Some((*x, *baseline, s.clone())),
+            PaintOp::Run {
+                x, w, baseline, s, ..
+            } => Some((*x, *w, *baseline, s.clone())),
             _ => None,
         })
         .collect()
@@ -1345,4 +1356,143 @@ fn leading_collapsible_space_after_a_forced_break_takes_no_room() {
     let after_break = text_runs("<p style=\"white-space:pre-line\">aa\n bb</p>", 800);
     let plain = text_runs("<p>bb</p>", 800);
     assert_eq!(left_of(&after_break, "bb"), left_of(&plain, "bb"));
+}
+
+/// `break-spaces` has an opportunity after every preserved space, so the spaces that do not fit
+/// on the first line wrap, take room at the start of the second line, and `bbbb` follows them
+/// there (CSS Text 3 section 3).
+#[test]
+fn break_spaces_wraps_the_spaces_that_do_not_fit() {
+    let runs = text_runs(
+        "<p style=\"white-space:break-spaces;margin:0\">aaaa        bbbb</p>",
+        50,
+    );
+    assert_ne!(baseline_of(&runs, "aaaa"), baseline_of(&runs, "bbbb"));
+    assert!(
+        left_of(&runs, "bbbb") > 0,
+        "the spaces that do not fit must be content on the second line: {runs:?}"
+    );
+}
+
+/// `pre-wrap` spaces hang at the break, so `bbbb` starts the second line at its left edge.
+#[test]
+fn pre_wrap_hanging_spaces_leave_the_next_word_at_the_line_start() {
+    let runs = text_runs(
+        "<p style=\"white-space:pre-wrap;margin:0\">aaaa        bbbb</p>",
+        50,
+    );
+    assert_ne!(baseline_of(&runs, "aaaa"), baseline_of(&runs, "bbbb"));
+    assert_eq!(left_of(&runs, "bbbb"), left_of(&runs, "aaaa"));
+}
+
+/// The end-of-line spaces of `break-spaces` are content, not hanging spaces: they stay in the line,
+/// so right-aligned text sits left of its edge, while `pre-wrap` hangs them and sits flush right.
+#[test]
+fn break_spaces_trailing_spaces_are_content_at_the_line_end() {
+    let kept = text_runs(
+        "<p style=\"white-space:break-spaces;text-align:right;margin:0\">a   </p>",
+        300,
+    );
+    let hung = text_runs(
+        "<p style=\"white-space:pre-wrap;text-align:right;margin:0\">a   </p>",
+        300,
+    );
+    assert!(
+        left_of(&kept, "a") < left_of(&hung, "a"),
+        "kept {kept:?} hung {hung:?}"
+    );
+}
+
+/// Two inline boxes with an opportunity between them, in a zero-width block, go on separate lines.
+/// The available width is zero, not one: the 1px box fits nothing and breaks before itself.
+#[test]
+fn zero_width_block_breaks_before_a_box_that_fits_nothing() {
+    let html = "<p style=\"width:0px\"><span style=\"display:inline-block;width:0px;height:1px\"></span><span style=\"display:inline-block;width:1px;height:1px\"></span></p>";
+    let rects = rich_rects(html);
+    let y_of = |el: usize| {
+        rects
+            .iter()
+            .find(|r| r.el_idx == el)
+            .map(|r| r.y)
+            .expect("box")
+    };
+    // The paragraph is element 0 and the two boxes are elements 1 and 2 in document order.
+    assert_ne!(y_of(1), y_of(2));
+}
+
+/// A negative available width is zero: the breaks are those of a zero-width line, and nothing
+/// panics.
+#[test]
+fn negative_available_width_breaks_like_zero() {
+    let atom = |w: i64| {
+        InlineAtom::Replaced(ReplacedBox {
+            w,
+            h: 1,
+            kind: ReplacedKind::Image,
+            style: ReplacedStyle::default(),
+            el_idx: None,
+            rich: None,
+            path: BoxChain::default(),
+        })
+    };
+    let atoms = [atom(0), atom(1)];
+    let zero = super::inline::soft_breaks(&atoms, 0);
+    assert_eq!(super::inline::soft_breaks(&atoms, -5), zero);
+    assert_eq!(zero, [false, true]);
+}
+
+/// Without white space in the source, a tag boundary is no word space: `foo<span>bar</span>` draws
+/// `bar` flush against `foo`, as one word.
+#[test]
+fn tag_boundary_without_source_space_draws_no_space() {
+    let runs = run_geometry("<p>foo<span>bar</span></p>", 800);
+    let texts: Vec<&str> = runs.iter().map(|r| r.3.as_str()).collect();
+    assert_eq!(texts, ["foo", "bar"]);
+    let (foo, bar) = (&runs[0], &runs[1]);
+    assert_eq!(bar.0, foo.0 + foo.1);
+    assert_eq!(foo.2, bar.2);
+}
+
+/// The same glued words do not break apart at a narrow width: no opportunity lies between them.
+#[test]
+fn tag_boundary_without_source_space_never_breaks() {
+    let runs = text_runs("<p>foo<span>bar</span></p>", 1);
+    assert_eq!(baseline_of(&runs, "foo"), baseline_of(&runs, "bar"));
+}
+
+/// A source space at a tag boundary is a word space, and it breaks at a narrow width.
+#[test]
+fn tag_boundary_with_source_space_breaks_at_a_narrow_width() {
+    let runs = text_runs("<p>a <span>b</span></p>", 1);
+    assert_ne!(baseline_of(&runs, "a"), baseline_of(&runs, "b"));
+}
+
+/// A space between two tags is kept as a word space, even though the text node holding it is
+/// only white space.
+#[test]
+fn space_between_two_tags_is_kept_at_a_narrow_width() {
+    let runs = text_runs("<p><b>a</b> <i>b</i></p>", 1);
+    assert_ne!(baseline_of(&runs, "a"), baseline_of(&runs, "b"));
+}
+
+/// The source space after a superscript is drawn: `x<sup>2</sup> y` keeps its word space, and
+/// the superscript sits raised on its own baseline.
+#[test]
+fn source_space_after_a_superscript_is_drawn() {
+    let runs = run_geometry("<p>x<sup>2</sup> y</p>", 800);
+    let texts: Vec<&str> = runs.iter().map(|r| r.3.as_str()).collect();
+    assert_eq!(texts, ["x", "2", "y"]);
+    let (sup, y) = (&runs[1], &runs[2]);
+    assert!(y.0 > sup.0 + sup.1, "the source space before `y` is drawn");
+    assert_eq!(runs[0].2, y.2);
+    assert_ne!(sup.2, y.2);
+}
+
+/// A button label collapses its white space the way text does: a no-break space stays inside the
+/// label.
+#[test]
+fn button_label_keeps_its_no_break_space() {
+    let ops = ops_for("<button>10&nbsp;km</button>", 800);
+    let labels: Vec<String> = text_lines(&ops).into_iter().map(|t| t.2).collect();
+    assert!(labels.contains(&"10\u{a0}km".to_string()), "{labels:?}");
 }

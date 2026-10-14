@@ -189,7 +189,6 @@ impl<'a> Cx<'a> {
             flex_force: HashMap::new(),
             measure_root: None,
             last_baseline: None,
-            glue: false,
             ext_stack: Vec::new(),
         };
         if cx.rich.is_some() {
