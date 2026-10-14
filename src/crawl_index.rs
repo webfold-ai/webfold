@@ -31,16 +31,79 @@ pub struct PageNode {
     /// when the source has no WARC capture yet.
     pub archive: Option<crate::citation::ArchiveRef>,
     /// AU-MAP-1 W0: the licence the page was ingested under, when
-    /// the rights layer could resolve one. `None` means the rights
-    /// gate ran and the source is `RefuseUnknown` (the AU-L0
-    /// fail-closed default), or the page came from a source the
-    /// crawl has not yet classified. The W0 spec says "unknown =
-    /// refuse to store content, map facts only"; the empty-markdown
-    /// invariant below is what enforces that on the index path.
+    /// the rights layer could resolve one. The rights gate applies to
+    /// the source contexts it was written for — code and dataset hosts
+    /// (GitHub, GitLab, Kaggle, Hugging Face) and open-data portals,
+    /// including the AU-L0 sources; see [`rights_governed`]. There
+    /// `None` means the licence is unknown and, per the W0 rule
+    /// "unknown = refuse to store content, map facts only", the node
+    /// carries no text. Ordinary web pages are not rights-gated and
+    /// keep `None` with their content.
     pub license: Option<crate::au_l0::source::License>,
 }
 
+/// Hosts whose pages the rights gate governs: code and dataset hosts and open-data
+/// portals (the AU-L0 sources among them). A host matches itself or any subdomain.
+const RIGHTS_GOVERNED_HOSTS: &[&str] = &[
+    "github.com",
+    "githubusercontent.com",
+    "gitlab.com",
+    "kaggle.com",
+    "huggingface.co",
+    "hf.co",
+    "data.gov.au",
+    "data.nsw.gov.au",
+    "open.nsw.gov.au",
+    "data.vic.gov.au",
+    "discover.data.vic.gov.au",
+    "data.qld.gov.au",
+    "data.sa.gov.au",
+    "data.wa.gov.au",
+    "catalogue.data.wa.gov.au",
+    "data.act.gov.au",
+    "data.nt.gov.au",
+    "data.thelist.tas.gov.au",
+    "listdata.thelist.tas.gov.au",
+];
+
+/// Whether `url` belongs to a source context the rights gate governs (see
+/// [`RIGHTS_GOVERNED_HOSTS`]). Other web pages are indexed without the gate.
+pub fn rights_governed(url: &str) -> bool {
+    let Some(rest) = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host)
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    RIGHTS_GOVERNED_HOSTS.iter().any(|governed| {
+        host == *governed
+            || host
+                .strip_suffix(governed)
+                .is_some_and(|prefix| prefix.ends_with('.'))
+    })
+}
+
 impl PageNode {
+    /// The node a crawl stores: rights-gated (no archive, licence unknown, so map
+    /// facts only) when [`rights_governed`] holds for `url`, otherwise
+    /// [`PageNode::from_html`].
+    pub fn from_crawl(url: &str, html: &str) -> Self {
+        if rights_governed(url) {
+            Self::with_rights(url, html, None, None)
+        } else {
+            Self::from_html(url, html)
+        }
+    }
+
     /// Build a page node from raw HTML and its URL. No archive, no
     /// licence — tests and synthetic builders land here.
     pub fn from_html(url: &str, html: &str) -> Self {
@@ -229,7 +292,7 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
             outlinks.sort();
             outlinks.dedup();
 
-            let page = PageNode::from_html(&url, &html);
+            let page = PageNode::from_crawl(&url, &html);
             self.index_page(url.clone(), page);
             self.adj
                 .insert_with(url.clone(), outlinks.clone(), |new, old| {
@@ -1379,6 +1442,40 @@ mod tests {
     /// builders) leaves both new fields as `None`. The existing
     /// callers rely on this default, so the change must not break
     /// them.
+    #[test]
+    fn rights_gate_covers_only_its_source_contexts() {
+        for governed in [
+            "https://github.com/org/repo",
+            "https://raw.githubusercontent.com/org/repo/main/README.md",
+            "https://gitlab.com/group/project",
+            "https://www.kaggle.com/datasets/x/y",
+            "https://huggingface.co/datasets/x",
+            "https://data.gov.au/data/dataset/abn-bulk-extract",
+            "https://www.data.qld.gov.au/dataset/x",
+            "http://user@GitHub.com:443/x",
+        ] {
+            assert!(rights_governed(governed), "{governed} is rights-governed");
+        }
+        for open_web in [
+            "https://example.com/",
+            "https://notgithub.com/x",
+            "https://github.com.evil.example/x",
+            "https://abc.net.au/news",
+            "file:///tmp/x.html",
+        ] {
+            assert!(
+                !rights_governed(open_web),
+                "{open_web} is not rights-governed"
+            );
+        }
+        let html = "<html><body><h1>Dataset</h1><p>rows and columns</p></body></html>";
+        let gated = PageNode::from_crawl("https://github.com/org/repo", html);
+        assert!(gated.markdown.is_empty() && gated.total_terms == 0);
+        assert_eq!(gated.url, "https://github.com/org/repo");
+        let open = PageNode::from_crawl("https://example.com/", html);
+        assert!(open.markdown.contains("rows and columns"));
+    }
+
     #[test]
     fn from_html_leaves_archive_and_licence_as_none() {
         let node = PageNode::from_html(
