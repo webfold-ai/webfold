@@ -4,7 +4,7 @@ Comparison of the Playwright and Puppeteer client batteries used by webfold's CD
 
 ## Read this first: what was and was not run
 
-- **webfold: run 2026-10-14, release build.** Both batteries were run unmodified against `webfold headless serve` using the release binary built from source commit `868f195` (the G6 bindings commit): `target/release/webfold`, sha256 `f389f04aa159f33a81d710c659a8c9a171c3561461b48df8bf00553df36f25bc`, built with `cargo build --release --bin webfold` (CARGO_TARGET_DIR outside the worktree). The Playwright battery, with the `exposeFunction` step, runs 40 / 40 on this build; the full matrix is `node compat/gen_matrix.mjs --bin <that binary> --label after`, recorded in `docs/CDP-CONFORMANCE.md`. The full matrix for the same binary is in `docs/CDP-CONFORMANCE.md`.
+- **webfold: run 2026-10-14, release build.** Both batteries were run unmodified against `webfold headless serve` using the release binary built from source commit `5940886` (the G6 bindings revision): `target/release/webfold`, sha256 `1edc2b006eff16e9713a632a06dfa7ea924f323396222e105c6e1f7f914fb7ff`, built with `cargo build --release --locked --bin webfold` (CARGO_TARGET_DIR outside the worktree). The Playwright battery, with the `exposeFunction` step, runs 40 / 40 on this build; the full matrix is `node compat/gen_matrix.mjs --bin <that binary> --label after`, recorded in `docs/CDP-CONFORMANCE.md`. The full matrix for the same binary is in `docs/CDP-CONFORMANCE.md` (its header records the commit, the sha256 and the profile).
 - **Moli: not re-run here. The Moli column is the result recorded earlier** (Moli 1.1.16, batteries run on the earlier date recorded in the git history of this file). Moli is not available in this container, so it could not be run again for this comparison.
 - **Puppeteer is not a like-for-like total for webfold.** The webfold Puppeteer battery stops at its `newPage` step, because `newPage` sends `Audits.enable`, which this build refuses with JSON-RPC -32601 (see G5 in `docs/DOD-REGISTER.md`). Its remaining operations are not run, so the webfold total is 2 of 3 steps; the Moli total is 15 of 18 operations.
 - **Not run:** the raw `compat/cdp_probe.py` probe (it is in the matrix, not in this table), the trace proxy per-method table (it is in `docs/CDP-CONFORMANCE.md`), and `moli serve --layout`. An attempt at a layout-mode supplementary run was denied by the environment's permission classifier and was not retried.
@@ -119,36 +119,34 @@ moli --version                  # moli 1.1.16
 moli serve --host 127.0.0.1 --port 9222
 ```
 
-webfold build and server (2026-10-14):
+webfold build and server (2026-10-14, source commit `5940886`):
 
 ```sh
-cd /home/user/wfx/compat && npm ci
 CARGO_TARGET_DIR=/home/user/wf-build/target cargo build --release --locked --bin webfold
-cp /home/user/wf-build/target/release/webfold /home/user/wfx/compat-bin/webfold
-/home/user/wfx/compat-bin/webfold headless serve 9334 &
+/home/user/wf-build/target/release/webfold headless serve 9334 &
 cd compat && python3 -m http.server 8099 --bind 127.0.0.1 &
 ```
 
 Batteries against webfold (the same server was used for both):
 
 ```sh
-cd /home/user/wfx/compat/compat
+cd compat
 WS=ws://127.0.0.1:9334 URL=http://127.0.0.1:8099/test.html node parity.mjs
 WS=ws://127.0.0.1:9334 URL=http://127.0.0.1:8099/test.html node puppeteer_parity.mjs
 ```
 
-Full matrix (fresh server and trace proxy per client, writes `docs/CDP-CONFORMANCE.md`):
+Full matrix (fresh server and trace proxy per client, writes `docs/CDP-CONFORMANCE.md`), run from the worktree at `5940886` with `compat/node_modules` linked to the installed `playwright-core`, `puppeteer-core` and `ws`:
 
 ```sh
-cd /home/user/wfx/compat/compat
-node gen_matrix.mjs --bin /home/user/wfx/compat-bin/webfold --profile "release (cargo build --release --locked --bin webfold)" --label after --out-md /home/user/wfx/compat/docs/CDP-CONFORMANCE.md --out-json /home/user/wfx/compat/docs/cdp-conformance.json
+node compat/gen_matrix.mjs --bin /home/user/wf-build/target/release/webfold --profile "release (cargo build --release --locked --bin webfold)" --label after --out-md docs/CDP-CONFORMANCE.md --out-json docs/cdp-conformance.json
 ```
 
 ## Caveats
 
 - The batteries are client-side only. Each row is one client operation's outcome, not a per-method CDP classification. A PASS means the operation completed for that client; it does not establish Chrome parity.
 - Moli's own error messages name `--layout` as the mode needed for coordinate mouse input and screenshots (`Input.dispatchMouseEvent`, `Page.captureScreenshot`). Those rows are FAIL in default mode and were not re-run in layout mode here.
-- The webfold numbers describe source commit `868f195` (the binary's tree); the matrix doc records that commit as its source for the run.
-- The webfold `exposeFunction` PASS is a round trip to the client callback, and the client's `deliverBindingResult` settles the outstanding `(name, seq)` call once. The page-side promise of the call still never settles (the engine has no promises).
+- The webfold numbers describe source commit `5940886` (the binary's tree); the matrix doc records that commit as its source for the run.
+- The webfold `exposeFunction` PASS is a round trip to the client callback. On the real Playwright path the client's `deliverBindingResult` arrives as a serialized object (`{o: [{k, v}]}`), which the server decodes, so the outstanding `(name, seq)` call is settled once: a second delivery, or one for a call never made, is a TypeError. A live Playwright 1.61.1 probe of this build shows both deliveries answered without an exception. The page-side promise of the call still never settles (the engine has no promises).
+- Out of scope of the binding model (`MoliSpec.Binding`): `Runtime.disable` answers -32601 and never resets the binding state; the fake isolated worlds share the engine's globals, so a binding scoped to the utility world is unreachable from a utility-world evaluation (Puppeteer's aria selectors). Both are stated in the matrix notes.
 - The webfold Puppeteer battery does not reach its other operations; they are not run, not passed.
 - `compat/gen_matrix.mjs` drives webfold only: it spawns `<bin> headless serve <port>`, which is a webfold command line.
