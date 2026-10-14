@@ -3,14 +3,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Value};
 
-use crate::actuate::{self, Actuation};
+use crate::actuate::{self, Actuation, HidRequest};
 use crate::agent::{
     ActRequest, ActResponse, ActResult, ActionKind, ActionOffer, ApplicationIdentity,
-    BackendIdentity, Effect, Observation, PageIdentity,
+    BackendIdentity, BurstResponse, BurstStep, Effect, Observation, PageIdentity, Verify,
+    WireError, BURST_MAX_STEPS,
 };
+use crate::audit::AuditLog;
 use crate::error::{ActError, ActErrorCode, Error, Result};
-use crate::node::{Bounds, UiNode};
+use crate::node::{Bounds, NodeRef, UiNode};
 use crate::tree::{ApplicationEntry, Perception};
+use crate::verify::{self, Snapshot};
 
 /// Roles that are scroll targets in real desktop toolkits (and that carry a `Component`
 /// extents). Scrolling one of these needs synthesized wheel events; anything else is not offered
@@ -26,16 +29,25 @@ const SCROLL_ROLES: &[&str] = &[
     "panel",
 ];
 
+/// Roles an agent may drag from: controls whose meaning is a drag (a slider thumb, a splitter, a
+/// reorderable row). A drag is never offered on an arbitrary element.
+const DRAG_ROLES: &[&str] = &[
+    "slider",
+    "scroll bar",
+    "split pane",
+    "list item",
+    "tree item",
+    "table cell",
+    "page tab",
+];
+
 /// Something that can synthesize HID events for the actions AT-SPI2 has no interface for.
-/// Implemented by the layer that owns a `uinput-action` pointer/keyboard; kept as a trait so
-/// this crate never holds a pointer itself and can still be exercised with no uinput at all.
+/// Implemented by the layer that owns a `uinput-action` bridge; kept as a trait so this crate
+/// never holds a pointer itself and can still be exercised with no uinput at all.
 pub trait UinputActuator {
-    /// Returns the mechanism string on success, or a human-readable reason on failure.
-    fn act(
-        &mut self,
-        kind: ActionKind,
-        data: Option<&Value>,
-    ) -> std::result::Result<String, String>;
+    /// Synthesizes one HID action at the geometry the request carries. Returns the mechanism
+    /// string on success, or a human-readable reason on failure.
+    fn act(&mut self, request: &HidRequest) -> std::result::Result<String, String>;
 }
 
 /// Everything learned about one offered handle at observation time. Kept so `act` can check the
@@ -61,6 +73,9 @@ pub struct Guard {
     scope: HashMap<String, String>,
     offers: HashMap<String, Vec<OfferRecord>>,
     ever_offered: HashSet<String>,
+    /// Name fragments of elements this session must never offer an action on. Applied when offers
+    /// are minted, so a denied element stays visible to the agent as unsupported, with the reason.
+    deny: Vec<String>,
 }
 
 impl Guard {
@@ -72,6 +87,7 @@ impl Guard {
             scope: HashMap::new(),
             offers: HashMap::new(),
             ever_offered: HashSet::new(),
+            deny: Vec::new(),
         }
     }
 
@@ -84,6 +100,26 @@ impl Guard {
     /// rather than re-deriving scope from a live observation.
     pub fn allowlist(&self) -> &[String] {
         &self.allowlist
+    }
+
+    /// The name fragments this session refuses to offer actions on, in the order given.
+    pub fn deny(&self) -> &[String] {
+        &self.deny
+    }
+
+    /// Sets the deny list at construction. See [`Guard::denied`] for how it matches.
+    pub fn with_deny(mut self, deny: Vec<String>) -> Self {
+        self.deny = deny;
+        self
+    }
+
+    /// Whether an element with this accessible name is denied by the session's policy. An empty
+    /// fragment matches nothing, so a blank entry cannot deny the whole desktop.
+    pub fn denied(&self, name: &str) -> bool {
+        let lowered = name.to_ascii_lowercase();
+        self.deny
+            .iter()
+            .any(|frag| !frag.is_empty() && lowered.contains(&frag.to_ascii_lowercase()))
     }
 
     pub fn in_allowlist(&self, app_name: &str) -> bool {
@@ -163,6 +199,54 @@ impl OfferRecord {
     }
 }
 
+/// The safety gate's decision, made with no bus. `states` are the element's own states, and
+/// `window_active` is whether its application has an active window: `None` when that could not be
+/// read, which is treated as unsafe. An element with no state data at all skips the showing rule,
+/// as the disabled check does, but a key still needs `focused` to be present, so missing data
+/// fails closed for keystrokes.
+pub fn safety_verdict(
+    kind: ActionKind,
+    states: &[String],
+    window_active: Option<bool>,
+) -> std::result::Result<(), &'static str> {
+    let has = |state: &str| states.iter().any(|s| s == state);
+    // A select addresses an item inside a control the caller already chose, and a popup's items
+    // are legitimately not showing while the popup is closed. The item's own showing state is not a
+    // safety signal for it; the control it came from is. Expand is an observation, never a side
+    // effect, and keeps its own refusal.
+    let showing_matters = !matches!(kind, ActionKind::Select | ActionKind::Expand);
+    if showing_matters && !states.is_empty() && !has("showing") {
+        return Err("the element is not showing on screen");
+    }
+    if !kind.is_hid() {
+        return Ok(());
+    }
+    if kind == ActionKind::Key && !has("focused") {
+        return Err("keys go to the focused widget, and this element is not focused");
+    }
+    match window_active {
+        Some(true) => Ok(()),
+        Some(false) => Err(
+            "the application has no active window, so synthesized input would land in another window",
+        ),
+        None => Err(
+            "the application's window focus could not be read, so synthesized input is not safe to send",
+        ),
+    }
+}
+
+/// A burst carries between one and [`BURST_MAX_STEPS`] actions. Checked before any step runs, so
+/// an oversized burst does nothing rather than doing its first few steps.
+pub fn validate_burst_len(len: usize) -> ActResult<()> {
+    if len == 0 || len > BURST_MAX_STEPS {
+        return Err(ActError::unsupported_action(
+            "burst",
+            format!("a burst takes 1 to {BURST_MAX_STEPS} actions, got {len}"),
+        ));
+    }
+    Ok(())
+}
+
 /// An agent-facing desktop session over the accessibility bus: observe the allowlisted
 /// applications, offer typed actions on what was really observed, and act on exactly one offered
 /// handle at a time with every check made before the side effect happens.
@@ -171,6 +255,7 @@ pub struct DesktopSession {
     guard: Guard,
     depth: usize,
     backend: BackendIdentity,
+    audit: AuditLog,
 }
 
 static SESSION_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -178,7 +263,7 @@ static SESSION_SEQ: AtomicU64 = AtomicU64::new(0);
 impl DesktopSession {
     /// Connects to `org.a11y.Bus` and scopes itself to applications whose name contains one of
     /// `allowlist` (case-insensitive). `uinput_available` is reported verbatim in every
-    /// observation and decides whether `key`/`scroll` offers are supported or explicitly not.
+    /// observation and decides whether `key`/`scroll`/`drag` offers are supported or explicitly not.
     pub async fn connect(
         allowlist: Vec<String>,
         depth: usize,
@@ -196,6 +281,7 @@ impl DesktopSession {
             guard: Guard::new(session_id, allowlist),
             depth: depth.max(1),
             backend,
+            audit: AuditLog::new(),
         })
     }
 
@@ -205,6 +291,18 @@ impl DesktopSession {
 
     pub fn session_id(&self) -> &str {
         &self.guard.session_id
+    }
+
+    /// Refuses to offer actions on any element whose name matches one of `deny`. Set before the
+    /// first observation; a denied element stays visible to the agent, as unsupported with the reason.
+    pub fn with_deny(mut self, deny: Vec<String>) -> Self {
+        self.guard.deny = deny;
+        self
+    }
+
+    /// Every act attempt against this session, in order, with its outcome and any open incidents.
+    pub fn audit(&self) -> &AuditLog {
+        &self.audit
     }
 
     /// A fresh observation of the in-scope applications. Every node that implements an
@@ -327,6 +425,56 @@ impl DesktopSession {
             );
         }
 
+        // setvalue is the same EditableText write as fill, under the name an agent may reach for
+        // when it thinks in terms of a field's value. Offered only where fill is.
+        if caps.editable {
+            offers.push(
+                ActionOffer::supported(
+                    node.handle.clone(),
+                    ActionKind::SetValue,
+                    node.role.clone(),
+                    node.name.clone(),
+                    node.states.clone(),
+                    node.bounds,
+                )
+                .with_params(json!({ "text": "" }))
+                .with_value(caps.text.clone()),
+            );
+        }
+
+        // perform names the element's default action explicitly. It reaches the same Action
+        // interface as click, and reports the action name it used rather than only a index.
+        if let Some(default_name) = caps.click_index().and_then(|i| caps.actions.get(i)) {
+            offers.push(
+                ActionOffer::supported(
+                    node.handle.clone(),
+                    ActionKind::Perform,
+                    node.role.clone(),
+                    node.name.clone(),
+                    node.states.clone(),
+                    node.bounds,
+                )
+                .with_params(json!({ "action_name": default_name })),
+            );
+        }
+
+        // Focus moves keyboard focus onto a focusable element, which is what lets a later key act
+        // reach it. Offered only where the element is focusable, has geometry (geometry is read
+        // from Component, so its presence proves the interface), and is not focused already.
+        if node.states.iter().any(|s| s == "focusable")
+            && node.bounds.is_some()
+            && !node.states.iter().any(|s| s == "focused")
+        {
+            offers.push(ActionOffer::supported(
+                node.handle.clone(),
+                ActionKind::Focus,
+                node.role.clone(),
+                node.name.clone(),
+                node.states.clone(),
+                node.bounds,
+            ));
+        }
+
         for (index, child_name) in &caps.selection_children {
             offers.push(
                 ActionOffer::supported(
@@ -375,7 +523,8 @@ impl DesktopSession {
                 node.name.clone(),
                 node.states.clone(),
                 node.bounds,
-            );
+            )
+            .with_params(json!({ "keys": ["<name>", "..."] }));
             if !supported {
                 offer.supported = false;
                 offer.unsupported_reason = reason.map(str::to_string);
@@ -409,6 +558,33 @@ impl DesktopSession {
             offers.push(offer);
         }
 
+        if DRAG_ROLES.contains(&node.role.as_str()) && node.bounds.is_some() {
+            let (supported, reason) = if self.backend.uinput_available {
+                (true, None)
+            } else {
+                (
+                    false,
+                    Some("drag synthesis needs /dev/uinput, not writable by this process"),
+                )
+            };
+            let mut offer = ActionOffer::supported(
+                node.handle.clone(),
+                ActionKind::Drag,
+                node.role.clone(),
+                node.name.clone(),
+                node.states.clone(),
+                node.bounds,
+            )
+            .with_params(
+                json!({ "to_handle": "handle of a destination element in this observation" }),
+            );
+            if !supported {
+                offer.supported = false;
+                offer.unsupported_reason = reason.map(str::to_string);
+            }
+            offers.push(offer);
+        }
+
         if node.truncated == Some(true) {
             offers.push(ActionOffer::supported(
                 node.handle.clone(),
@@ -420,6 +596,16 @@ impl DesktopSession {
             ));
         }
 
+        if self.guard.denied(&node.name) {
+            for offer in &mut offers {
+                offer.supported = false;
+                offer.unsupported_reason = Some(
+                    "denied by this session's policy: the element name matches a deny fragment"
+                        .to_string(),
+                );
+            }
+        }
+
         offers
     }
 
@@ -427,39 +613,177 @@ impl DesktopSession {
     /// the whole act — guards plus revalidation plus the side effect plus evidence read plus the
     /// post-effect observation. An elapsed budget returns
     /// [`ActErrorCode::ActuationFailed`] with reason "wallclock budget exceeded" rather than
-    /// letting a slow bus call wedge an AI agent in the middle of a decision.
+    /// letting a slow bus call wedge an AI agent in the middle of a decision. The elapsed act is
+    /// recorded as a failed incident, because the side effect may already have happened.
     ///
     /// A budget of `Duration::MAX` is equivalent to [`Self::act`] and is the production default;
     /// ego-lite passes a finite budget.
     pub async fn act_with_wallclock(
         &mut self,
         request: &ActRequest,
-        uinput: Option<&mut dyn UinputActuator>,
+        uinput: Option<&mut (dyn UinputActuator + '_)>,
         budget: std::time::Duration,
     ) -> ActResult<ActResponse> {
         match tokio::time::timeout(budget, self.act(request, uinput)).await {
             Ok(result) => result,
+            Err(_elapsed) => {
+                let err = ActError::actuation_failed(
+                    "wallclock",
+                    format!(
+                        "act exceeded the {budget:?} budget (handle={}, kind={}); it may have taken effect, so re-observe before acting again",
+                        request.handle,
+                        request.action.kind.as_str()
+                    ),
+                );
+                self.audit.record_error(
+                    request.revision,
+                    &request.handle,
+                    request.action.kind,
+                    &err,
+                );
+                Err(err)
+            }
+        }
+    }
+
+    /// Runs a burst under the same wall-clock budget as one act. See [`Self::act_burst`].
+    pub async fn act_burst_with_wallclock(
+        &mut self,
+        requests: &[ActRequest],
+        uinput: Option<&mut (dyn UinputActuator + '_)>,
+        stop_on_failure: bool,
+        budget: std::time::Duration,
+    ) -> ActResult<BurstResponse> {
+        match tokio::time::timeout(budget, self.act_burst(requests, uinput, stop_on_failure)).await
+        {
+            Ok(result) => result,
             Err(_elapsed) => Err(ActError::actuation_failed(
                 "wallclock",
                 format!(
-                    "act exceeded the {budget:?} budget (handle={}, kind={})",
-                    request.handle,
-                    request.action.kind.as_str()
+                    "burst exceeded the {budget:?} budget; steps may have taken effect, so re-observe before acting again"
                 ),
             )),
         }
     }
 
-    /// Acts on exactly one offered handle.
+    /// Acts on exactly one offered handle, then observes the desktop at a new revision.
     ///
     /// Order matters and is deliberate: identity, revision, offer, scope, then the live element's
-    /// own freshness re-check — and only then the side effect. Every refusal below happens with
-    /// nothing actuated, so a rejected act leaves the desktop exactly as it was.
+    /// own freshness re-check — and only then the side effect. Every refusal happens with nothing
+    /// actuated, so a rejected act leaves the desktop exactly as it was.
     pub async fn act(
         &mut self,
         request: &ActRequest,
-        uinput: Option<&mut dyn UinputActuator>,
+        uinput: Option<&mut (dyn UinputActuator + '_)>,
     ) -> ActResult<ActResponse> {
+        let effect = self.perform_step(request, uinput).await?;
+        let observation = self
+            .observe()
+            .await
+            .map_err(|e| ActError::actuation_failed("re-observation", e.to_string()))?;
+        Ok(ActResponse {
+            observation,
+            effect,
+        })
+    }
+
+    /// Runs several acts back to back on one observation, with no observation between them. For
+    /// transient UI that would otherwise be gone before the next round trip.
+    ///
+    /// Every step is pinned to the same revision and passes every per-step check, including the
+    /// live freshness re-check, so a step whose element has changed is refused rather than run
+    /// blind. `stop_on_failure` ends the burst at the first refusal; the steps after it are
+    /// reported `skipped` and never attempted. A single observation is taken at the end.
+    pub async fn act_burst(
+        &mut self,
+        requests: &[ActRequest],
+        mut uinput: Option<&mut (dyn UinputActuator + '_)>,
+        stop_on_failure: bool,
+    ) -> ActResult<BurstResponse> {
+        validate_burst_len(requests.len())?;
+        let mut steps = Vec::with_capacity(requests.len());
+        let mut performed = 0usize;
+        let mut stopped_at = None;
+        for (index, request) in requests.iter().enumerate() {
+            match self.perform_step(request, uinput.as_deref_mut()).await {
+                Ok(effect) => {
+                    performed += 1;
+                    steps.push(BurstStep {
+                        index,
+                        status: "performed".to_string(),
+                        effect: Some(effect),
+                        error: None,
+                    });
+                }
+                Err(err) => {
+                    steps.push(BurstStep {
+                        index,
+                        status: "refused".to_string(),
+                        effect: None,
+                        error: Some(WireError::from(&err)),
+                    });
+                    if stop_on_failure {
+                        stopped_at = Some(index);
+                        break;
+                    }
+                }
+            }
+        }
+        for index in steps.len()..requests.len() {
+            steps.push(BurstStep {
+                index,
+                status: "skipped".to_string(),
+                effect: None,
+                error: None,
+            });
+        }
+        let observation = self
+            .observe()
+            .await
+            .map_err(|e| ActError::actuation_failed("re-observation", e.to_string()))?;
+        Ok(BurstResponse {
+            steps,
+            performed,
+            stopped_at,
+            observation,
+        })
+    }
+
+    /// One act, recorded in the audit trail whatever its outcome. Shared by [`Self::act`] and each
+    /// step of a burst, so every act is audited the same way on every path.
+    async fn perform_step(
+        &mut self,
+        request: &ActRequest,
+        uinput: Option<&mut (dyn UinputActuator + '_)>,
+    ) -> ActResult<Effect> {
+        let result = self.act_inner(request, uinput).await;
+        match &result {
+            Ok(effect) => {
+                self.audit.record_performed(
+                    request.revision,
+                    &request.handle,
+                    request.action.kind,
+                    &effect.mechanism,
+                );
+            }
+            Err(err) => {
+                self.audit.record_error(
+                    request.revision,
+                    &request.handle,
+                    request.action.kind,
+                    err,
+                );
+            }
+        }
+        result
+    }
+
+    /// The checks and the side effect for one act, without the observation that follows an act.
+    async fn act_inner(
+        &mut self,
+        request: &ActRequest,
+        uinput: Option<&mut (dyn UinputActuator + '_)>,
+    ) -> ActResult<Effect> {
         self.guard.check_identity(request)?;
         request.validate_data()?;
         self.guard
@@ -470,26 +794,29 @@ impl DesktopSession {
         // drifted since it was observed. This is the pre-existing IdentityHash check, reused
         // rather than replaced — and it is re-run immediately before the side effect, not once
         // per observation.
-        let node = match self.perception.resolve_for_action(&request.handle).await {
-            Ok(node) => node,
-            Err(Error::StaleRef { handle }) => return Err(ActError::stale_handle(&handle)),
-            Err(Error::UnknownRef(handle)) => return Err(ActError::unknown_handle(&handle)),
-            Err(other) => {
-                return Err(ActError::actuation_failed(
-                    "revalidation",
-                    other.to_string(),
-                ))
-            }
-        };
+        let node = self.revalidate(&request.handle).await?;
 
         if !node.states.is_empty() && !node.states.iter().any(|s| s == "sensitive") {
             return Err(ActError::disabled_element(&request.handle));
         }
+        self.safety_gate(request, &node).await?;
+
+        let kind = request.action.kind;
+        let destination = match kind {
+            ActionKind::Drag => Some(self.drag_destination(request).await?),
+            _ => None,
+        };
+
+        let level = request.action.verify;
+        let before = match level {
+            Verify::Strict => Some(self.snapshot_of(&node.r#ref, &node.states).await),
+            _ => None,
+        };
 
         let performed = match actuate::perform(
             &self.perception,
             &node.r#ref,
-            request.action.kind,
+            kind,
             request.action.data.as_ref(),
             self.backend.uinput_available,
         )
@@ -503,8 +830,14 @@ impl DesktopSession {
                         "this action needs synthesized HID events and the session has no uinput actuator",
                     )
                 })?;
+                let hid = HidRequest {
+                    kind,
+                    data,
+                    from: node.bounds,
+                    to: destination.as_ref().and_then(|d| d.bounds),
+                };
                 let mechanism = actuator
-                    .act(kind, data.as_ref())
+                    .act(&hid)
                     .map_err(|why| ActError::actuation_failed(kind.as_str(), why))?;
                 actuate::Performed {
                     mechanism,
@@ -514,23 +847,108 @@ impl DesktopSession {
             }
         };
 
-        // Evidence is read back from the bus after the effect, never inferred from the act's own
-        // return value, and the returned observation is a fresh one at a new revision.
-        let evidence = self.evidence_for(&request.handle).await;
-        let observation = self
-            .observe()
-            .await
-            .map_err(|e| ActError::actuation_failed("re-observation", e.to_string()))?;
-
-        Ok(ActResponse {
-            observation,
-            effect: Effect {
-                kind: request.action.kind,
-                handle: request.handle.clone(),
-                mechanism: performed.mechanism,
-                evidence,
-            },
+        // The verification read happens only when the caller asked for a check. Evidence is read
+        // back from the bus after the effect, never inferred from the act's own return value.
+        let after = match level {
+            Verify::None => None,
+            _ => self.snapshot_handle(&request.handle).await,
+        };
+        let verification = verify::judge(
+            level,
+            kind,
+            requested_text(request),
+            before.as_ref(),
+            after.as_ref(),
+        );
+        Ok(Effect {
+            kind,
+            handle: request.handle.clone(),
+            mechanism: performed.mechanism,
+            evidence: self.evidence_for(&request.handle).await,
+            verification,
         })
+    }
+
+    /// Re-resolves a handle to its live element, mapping each failure onto the agent taxonomy.
+    async fn revalidate(&self, handle: &str) -> ActResult<UiNode> {
+        match self.perception.resolve_for_action(handle).await {
+            Ok(node) => Ok(node),
+            Err(Error::StaleRef { handle }) => Err(ActError::stale_handle(&handle)),
+            Err(Error::UnknownRef(handle)) => Err(ActError::unknown_handle(&handle)),
+            Err(other) => Err(ActError::actuation_failed(
+                "revalidation",
+                other.to_string(),
+            )),
+        }
+    }
+
+    /// The pre-action safety net. It runs after identity, offer, scope and freshness have passed,
+    /// and before any side effect. It refuses what an accessibility-level check cannot see: an
+    /// element that is not on screen, and synthesized input that would reach something other than
+    /// the element named. Each refusal is a `safety_gate` error with its reason.
+    async fn safety_gate(&self, request: &ActRequest, node: &UiNode) -> ActResult<()> {
+        let kind = request.action.kind;
+        // Only synthesized input cares which window has focus, so only those kinds pay for the
+        // window read. Every other kind passes this argument through as "not applicable".
+        let window = if kind.is_hid() {
+            self.perception
+                .application_has_active_window(&node.r#ref.bus_name)
+                .await
+        } else {
+            Some(true)
+        };
+        safety_verdict(kind, &node.states, window)
+            .map_err(|reason| ActError::safety_gate(&request.handle, reason))
+    }
+
+    /// The destination of a drag: a handle from the same observation, in scope, showing, and with
+    /// on-screen geometry to drop onto. Checked before the drag begins, so a bad destination costs
+    /// nothing.
+    async fn drag_destination(&self, request: &ActRequest) -> ActResult<UiNode> {
+        let to = request
+            .action
+            .data
+            .as_ref()
+            .and_then(|d| d.get("to_handle"))
+            .and_then(|h| h.as_str())
+            .unwrap_or_default();
+        self.guard.check_scope(to)?;
+        let node = self.revalidate(to).await?;
+        if !node.states.is_empty() && !node.states.iter().any(|s| s == "showing") {
+            return Err(ActError::safety_gate(
+                to,
+                "the drag destination is not showing on screen",
+            ));
+        }
+        if node.bounds.is_none() {
+            return Err(ActError::unsupported_action(
+                "drag",
+                format!("{to} has no on-screen bounds to drop onto"),
+            ));
+        }
+        Ok(node)
+    }
+
+    /// The state and readable content of one element, for the before and after of a check.
+    async fn snapshot_of(&self, node: &NodeRef, states: &[String]) -> Snapshot {
+        let caps = actuate::probe(&self.perception, node).await;
+        Snapshot {
+            states: states.to_vec(),
+            text: caps.text,
+            value: caps.value,
+            selection: caps
+                .selection_children
+                .into_iter()
+                .map(|(_, name)| name)
+                .collect(),
+        }
+    }
+
+    /// The same snapshot, taken by handle after an act. `None` when the element no longer resolves,
+    /// which the check reports as unverifiable rather than as a change.
+    async fn snapshot_handle(&self, handle: &str) -> Option<Snapshot> {
+        let node = self.perception.resolve_for_action(handle).await.ok()?;
+        Some(self.snapshot_of(&node.r#ref, &node.states).await)
     }
 
     /// The post-effect read of the acted element: its current role/name/states/geometry and the
@@ -555,6 +973,11 @@ impl DesktopSession {
             "value_now": caps.value,
         })
     }
+}
+
+/// The text an act asked to write, for a readback. `None` for every kind that writes no text.
+fn requested_text(request: &ActRequest) -> Option<&str> {
+    request.action.data.as_ref()?.get("text")?.as_str()
 }
 
 /// Depth-first flattening of an observed subtree into the nodes offers are derived from. The
@@ -628,7 +1051,7 @@ mod tests {
             session_id: "sess-1".into(),
             revision,
             handle: handle.into(),
-            action: Action { kind, data: None },
+            action: Action::new(kind, None),
         }
     }
 
@@ -700,6 +1123,118 @@ mod tests {
         assert!(!g.in_allowlist("thunderbird"));
         let none = Guard::new("s", vec![]);
         assert!(!none.in_allowlist("fixture_window.py"));
+    }
+
+    #[test]
+    fn the_deny_list_matches_case_insensitively_and_a_blank_fragment_denies_nothing() {
+        let g = guard().with_deny(vec!["Quit".to_string()]);
+        assert!(g.denied("Quit Now"));
+        assert!(g.denied("quit"));
+        assert!(!g.denied("Save"));
+        let blank = guard().with_deny(vec![String::new()]);
+        assert!(!blank.denied("anything at all"));
+        assert!(!guard().denied("Quit"), "no deny list denies nothing");
+    }
+
+    fn states(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn an_element_that_is_not_showing_is_refused_for_every_kind() {
+        let hidden = states(&["enabled", "sensitive"]);
+        for kind in [ActionKind::Click, ActionKind::Fill, ActionKind::Scroll] {
+            assert_eq!(
+                safety_verdict(kind, &hidden, Some(true)),
+                Err("the element is not showing on screen"),
+                "{kind:?}"
+            );
+        }
+        assert!(safety_verdict(
+            ActionKind::Click,
+            &states(&["showing", "sensitive"]),
+            Some(true)
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn a_closed_popups_item_can_be_selected_though_it_is_not_showing() {
+        // Live regression: selecting an item of a closed combo box is the supported path, and the
+        // item is legitimately not showing until the popup opens.
+        let closed_item = states(&["enabled", "sensitive", "selectable"]);
+        assert!(safety_verdict(ActionKind::Select, &closed_item, Some(true)).is_ok());
+        assert!(safety_verdict(ActionKind::Click, &closed_item, Some(true)).is_err());
+    }
+
+    #[test]
+    fn missing_state_data_skips_the_showing_rule_but_never_the_focus_rule_for_keys() {
+        assert!(safety_verdict(ActionKind::Click, &[], Some(true)).is_ok());
+        assert!(
+            safety_verdict(ActionKind::Key, &[], Some(true)).is_err(),
+            "a key with no focus evidence must fail closed"
+        );
+    }
+
+    #[test]
+    fn a_key_needs_its_target_focused_and_an_active_window() {
+        let focused = states(&["showing", "focused", "focusable"]);
+        assert!(safety_verdict(ActionKind::Key, &focused, Some(true)).is_ok());
+        let unfocused = states(&["showing", "focusable"]);
+        assert_eq!(
+            safety_verdict(ActionKind::Key, &unfocused, Some(true)),
+            Err("keys go to the focused widget, and this element is not focused")
+        );
+        assert!(safety_verdict(ActionKind::Key, &focused, Some(false)).is_err());
+    }
+
+    #[test]
+    fn a_wheel_or_drag_needs_an_active_window_and_an_unreadable_one_is_unsafe() {
+        let showing = states(&["showing", "scrollable"]);
+        for kind in [ActionKind::Scroll, ActionKind::Drag] {
+            assert!(
+                safety_verdict(kind, &showing, Some(true)).is_ok(),
+                "{kind:?}"
+            );
+            assert!(
+                safety_verdict(kind, &showing, Some(false)).is_err(),
+                "{kind:?}"
+            );
+            assert!(safety_verdict(kind, &showing, None).is_err(), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn an_accessibility_action_does_not_depend_on_which_window_has_focus() {
+        let showing = states(&["showing", "sensitive"]);
+        for kind in [ActionKind::Click, ActionKind::Perform, ActionKind::Fill] {
+            assert!(
+                safety_verdict(kind, &showing, Some(false)).is_ok(),
+                "{kind:?}"
+            );
+            assert!(safety_verdict(kind, &showing, None).is_ok(), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_burst_takes_between_one_and_the_maximum_steps() {
+        assert!(validate_burst_len(0).is_err());
+        assert!(validate_burst_len(1).is_ok());
+        assert!(validate_burst_len(BURST_MAX_STEPS).is_ok());
+        let err = validate_burst_len(BURST_MAX_STEPS + 1).unwrap_err();
+        assert_eq!(err.code, ActErrorCode::UnsupportedAction);
+    }
+
+    #[test]
+    fn requested_text_is_read_only_for_kinds_that_carry_text() {
+        let fill = ActRequest {
+            session_id: "s".into(),
+            revision: 0,
+            handle: "e".into(),
+            action: Action::new(ActionKind::Fill, Some(json!({ "text": "hi" }))),
+        };
+        assert_eq!(requested_text(&fill), Some("hi"));
+        assert_eq!(requested_text(&request(0, "e", ActionKind::Click)), None);
     }
 
     #[test]

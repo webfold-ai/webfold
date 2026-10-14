@@ -456,6 +456,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "atspi-perception",
+ "libc",
  "serde",
  "serde_json",
  "tokio",
@@ -934,8 +935,10 @@ dependencies = [
 name = "uinput-action"
 version = "0.1.0"
 dependencies = [
+ "atspi-perception",
  "evdev",
  "serde",
+ "serde_json",
  "thiserror",
  "tokio",
  "tracing",
@@ -1337,11 +1340,3 @@ dependencies = [
  "syn",
  "winnow",
 ]
-
-[[patch.unused]]
-name = "guardfold"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "modelfold"
-version = "0.1.0"

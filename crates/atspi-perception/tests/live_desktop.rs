@@ -34,7 +34,7 @@
 
 use std::time::Duration;
 
-use atspi_perception::agent::{ActRequest, Action, ActionKind, Observation};
+use atspi_perception::agent::{ActRequest, Action, ActionKind, Observation, Verify};
 use atspi_perception::{ActErrorCode, DesktopSession};
 use serde_json::json;
 
@@ -52,7 +52,12 @@ const ALLOWLIST: &str = "fixture_window.py";
 /// `flock` handles on separate open file descriptions conflict even within a single process, so
 /// taking one exclusively here serialises the test threads directly — and the failure appears on
 /// the test that caused it, not on whichever unlucky neighbour happened to be running.
-fn desktop_gate() -> std::fs::File {
+fn desktop_gate() -> Option<std::fs::File> {
+    // Without the live environment there is no desktop to serialise against, and no lock file to
+    // open: the test that called this will skip, and must not fail on a missing lock.
+    if !live_enabled() {
+        return None;
+    }
     use std::os::unix::io::AsRawFd;
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/1000".to_string());
     let path = std::path::PathBuf::from(runtime).join("atspi-cua-live-suite.lock");
@@ -68,7 +73,7 @@ fn desktop_gate() -> std::fs::File {
     // suite for the next run.
     let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
     assert_eq!(rc, 0, "could not take the live-suite lock");
-    file
+    Some(file)
 }
 
 fn live_enabled() -> bool {
@@ -197,7 +202,7 @@ fn act_request(
         session_id: session_id.to_string(),
         revision,
         handle: handle.to_string(),
-        action: Action { kind, data },
+        action: Action::new(kind, data),
     }
 }
 
@@ -489,15 +494,11 @@ impl RecordingActuator {
 }
 
 impl atspi_perception::UinputActuator for RecordingActuator {
-    fn act(
-        &mut self,
-        kind: ActionKind,
-        data: Option<&serde_json::Value>,
-    ) -> Result<String, String> {
+    fn act(&mut self, request: &atspi_perception::HidRequest) -> Result<String, String> {
         self.calls
             .lock()
             .expect("actuator lock")
-            .push((kind, data.cloned()));
+            .push((request.kind, request.data.clone()));
         Ok("fake-uinput#synthesize".to_string())
     }
 }
@@ -520,28 +521,69 @@ async fn an_action_needing_synthesized_input_is_carried_out_by_the_actuator_and_
     };
     let observation = session.observe().await.expect("observe");
 
-    // With an actuator present, a focusable element's Key offer is genuinely supported.
-    let key_offer = observation
+    // Keys reach only the focused element, so the agent first focuses one. Focus is an
+    // accessibility call, so no actuator is involved yet, and its effect is checked strictly: the
+    // focused state must have appeared on the target.
+    let focus_offer = observation
         .actions
         .iter()
-        .find(|a| a.kind == ActionKind::Key && a.supported)
-        .expect("a supported Key offer when an actuator is available");
-    let before = observation.text.clone();
+        .find(|a| a.kind == ActionKind::Focus && a.supported)
+        .expect("a focusable element is offered Focus");
+    let focus_request = ActRequest {
+        session_id: observation.session_id.clone(),
+        revision: observation.revision,
+        handle: focus_offer.handle.clone(),
+        action: Action {
+            kind: ActionKind::Focus,
+            data: None,
+            verify: Verify::Strict,
+        },
+    };
+    let focused = session
+        .act(&focus_request, None)
+        .await
+        .expect("focus is an accessibility call and must not need an actuator");
+    assert_eq!(
+        focused.effect.mechanism, "org.a11y.atspi.Component#grab_focus",
+        "focus must be carried out by Component.grab_focus"
+    );
+    assert_eq!(
+        focused.effect.verification.passed,
+        Some(true),
+        "a strict focus must show the focused state appear on the target: {:?}",
+        focused.effect.verification
+    );
 
+    // The focused element's Key offer, from the observation the focus act returned.
+    let after_focus = &focused.observation;
+    let key_offer = after_focus
+        .actions
+        .iter()
+        .find(|a| {
+            a.kind == ActionKind::Key && a.supported && a.states.iter().any(|s| s == "focused")
+        })
+        .expect("after focusing, the element is offered Key");
+    let before = after_focus.text.clone();
+
+    // `shift` alone types nothing and changes no widget, so the "nothing else moved" assertion
+    // below still means something; a letter would legitimately alter the focused entry's text.
+    let chord = json!({ "keys": ["shift"] });
     let mut actuator = RecordingActuator::new();
     let response = session
         .act(
             &act_request(
-                &observation.session_id,
-                observation.revision,
+                &after_focus.session_id,
+                after_focus.revision,
                 &key_offer.handle,
                 ActionKind::Key,
-                None,
+                Some(chord.clone()),
             ),
             Some(&mut actuator),
         )
         .await
-        .expect("the actuator is present, so the act must be carried out rather than refused");
+        .expect(
+            "the actuator is present and the target is focused, so the key must be carried out",
+        );
 
     // The mechanism names the actuator. An accessibility interface could not produce this string,
     // so this single assertion is what distinguishes "the actuator did the requested thing" from
@@ -553,7 +595,7 @@ async fn an_action_needing_synthesized_input_is_carried_out_by_the_actuator_and_
     assert_eq!(response.effect.kind, ActionKind::Key);
     assert_eq!(
         actuator.calls(),
-        vec![(ActionKind::Key, None)],
+        vec![(ActionKind::Key, Some(chord))],
         "the actuator must be asked for exactly the action that was chosen"
     );
 
@@ -564,6 +606,193 @@ async fn an_action_needing_synthesized_input_is_carried_out_by_the_actuator_and_
     assert_eq!(
         after.text, before,
         "the requested action must be the only thing that happened"
+    );
+}
+
+/// The safety gate's live negative: a key aimed at an element that does not have focus must be
+/// refused before the actuator is touched, because the keystroke would reach whatever does.
+#[tokio::test]
+async fn a_key_on_an_unfocused_element_is_refused_before_the_actuator_is_touched() {
+    let _gate = desktop_gate();
+    let Some((mut session, _)) = world_with_uinput().await else {
+        return;
+    };
+    let observation = session.observe().await.expect("observe");
+    let unfocused = observation
+        .actions
+        .iter()
+        .find(|a| {
+            a.kind == ActionKind::Key && a.supported && !a.states.iter().any(|s| s == "focused")
+        })
+        .expect("the fixture has a focusable element that is not focused");
+
+    let mut actuator = RecordingActuator::new();
+    let err = session
+        .act(
+            &act_request(
+                &observation.session_id,
+                observation.revision,
+                &unfocused.handle,
+                ActionKind::Key,
+                Some(json!({ "keys": ["shift"] })),
+            ),
+            Some(&mut actuator),
+        )
+        .await
+        .expect_err("a key on an unfocused element must be refused");
+    assert_eq!(err.code, ActErrorCode::SafetyGate, "{err}");
+    assert!(
+        actuator.calls().is_empty(),
+        "a refused key must never reach the actuator"
+    );
+}
+
+/// A deny fragment keeps the element visible but offers it no action, and says why.
+#[tokio::test]
+async fn a_denied_element_is_offered_no_action_and_says_why() {
+    let _gate = desktop_gate();
+    if !live_enabled() {
+        return;
+    }
+    let mut session = DesktopSession::connect(vec![ALLOWLIST.to_string()], 8, false)
+        .await
+        .expect("connect to org.a11y.Bus")
+        .with_deny(vec!["PRESS ME".to_string()]);
+    let observation = session.observe().await.expect("observe");
+
+    let denied: Vec<_> = observation
+        .actions
+        .iter()
+        .filter(|a| a.label == "Press Me")
+        .collect();
+    assert!(
+        !denied.is_empty(),
+        "the fixture's Press Me button should be observed"
+    );
+    for offer in &denied {
+        assert!(
+            !offer.supported,
+            "a denied offer must not be supported: {offer:?}"
+        );
+        assert!(
+            offer
+                .unsupported_reason
+                .as_deref()
+                .is_some_and(|r| r.contains("denied by this session's policy")),
+            "the refusal must name the policy, not a host limitation: {offer:?}"
+        );
+    }
+
+    let handle = denied
+        .iter()
+        .find(|a| a.kind == ActionKind::Click)
+        .expect("Press Me is offered Click")
+        .handle
+        .clone();
+    let err = session
+        .act(
+            &act_request(
+                &observation.session_id,
+                observation.revision,
+                &handle,
+                ActionKind::Click,
+                None,
+            ),
+            None,
+        )
+        .await
+        .expect_err("a denied element must not be acted on");
+    assert_eq!(err.code, ActErrorCode::UnsupportedAction, "{err}");
+}
+
+/// A burst runs its steps on one observation, stops at the first refusal, reports the rest as
+/// skipped, and the audit trail records the refusal as an incident until a later act closes it.
+#[tokio::test]
+async fn a_burst_stops_at_its_first_refusal_and_the_audit_trail_tracks_the_incident() {
+    let _gate = desktop_gate();
+    let Some((mut session, observation)) = world().await else {
+        return;
+    };
+    let disabled = observation
+        .actions
+        .iter()
+        .find(|a| a.kind == ActionKind::Click && a.label == "Disabled Me")
+        .expect("the disabled button is offered")
+        .handle
+        .clone();
+    let press = observation
+        .actions
+        .iter()
+        .find(|a| a.kind == ActionKind::Click && a.supported && a.label == "Press Me")
+        .expect("Press Me is a supported click")
+        .handle
+        .clone();
+
+    let step = |handle: &str| {
+        act_request(
+            &observation.session_id,
+            observation.revision,
+            handle,
+            ActionKind::Click,
+            None,
+        )
+    };
+    let burst = session
+        .act_burst(&[step(&disabled), step(&press)], None, true)
+        .await
+        .expect("a burst of valid shape must run");
+
+    assert_eq!(burst.performed, 0, "the first step is refused");
+    assert_eq!(burst.stopped_at, Some(0));
+    assert_eq!(burst.steps[0].status, "refused");
+    assert_eq!(
+        burst.steps[0].error.as_ref().map(|e| e.code.as_str()),
+        Some("disabled_element")
+    );
+    assert_eq!(
+        burst.steps[1].status, "skipped",
+        "a step after a stop is never attempted"
+    );
+
+    let open = session.audit().open_incidents();
+    assert_eq!(open.len(), 1, "the refusal is an open incident: {open:?}");
+    let incident_seq = open[0].seq;
+
+    // A later performed act closes the incident and names itself as the closer.
+    let press_now = burst
+        .observation
+        .actions
+        .iter()
+        .find(|a| a.kind == ActionKind::Click && a.supported && a.label == "Press Me")
+        .expect("Press Me is still a supported click after the burst")
+        .handle
+        .clone();
+    session
+        .act(
+            &act_request(
+                &burst.observation.session_id,
+                burst.observation.revision,
+                &press_now,
+                ActionKind::Click,
+                None,
+            ),
+            None,
+        )
+        .await
+        .expect("the supported click must be performed");
+
+    assert!(
+        session.audit().open_incidents().is_empty(),
+        "the performed act closes the incident"
+    );
+    let closed = session
+        .audit()
+        .entries()
+        .find(|e| e.seq == incident_seq)
+        .expect("the incident's entry is still in the log");
+    assert!(
+        closed.resolved_by.is_some(),
+        "the closed incident names its closer"
     );
 }
 

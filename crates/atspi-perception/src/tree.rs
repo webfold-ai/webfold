@@ -124,6 +124,20 @@ impl Perception {
             .ok()
     }
 
+    /// `org.a11y.atspi.Component` proxy for one element, or `None` when the proxy cannot even be
+    /// built. As for the other accessors, this proves the address, not the interface.
+    pub async fn component_of(&self, node: &NodeRef) -> Option<ComponentProxy<'_>> {
+        ComponentProxy::builder(self.connection.connection())
+            .destination(node.bus_name.clone())
+            .ok()?
+            .path(node.object_path.clone())
+            .ok()?
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()
+            .await
+            .ok()
+    }
+
     pub async fn connect() -> Result<Self> {
         let connection = atspi::AccessibilityConnection::new().await?;
         Ok(Self {
@@ -175,6 +189,35 @@ impl Perception {
             object_path: object_path.to_string(),
         };
         self.accessible_of(&node).await?.name().await.ok()
+    }
+
+    /// Whether any top-level window of the application on `bus_name` is `active`. This is the
+    /// check that makes synthesized input safe to send: HID events land in whichever window has
+    /// focus, so an application with no active window is one a key or wheel event could miss.
+    /// `None` when the window list cannot be read, which the caller must treat as unsafe.
+    pub async fn application_has_active_window(&self, bus_name: &str) -> Option<bool> {
+        let app = NodeRef {
+            bus_name: bus_name.to_string(),
+            object_path: "/org/a11y/atspi/accessible/root".to_string(),
+        };
+        let proxy = self.accessible_of(&app).await?;
+        let windows = proxy.get_children().await.ok()?;
+        for window in windows {
+            let node = NodeRef {
+                bus_name: window.name.to_string(),
+                object_path: window.path.to_string(),
+            };
+            let Some(window_proxy) = self.accessible_of(&node).await else {
+                continue;
+            };
+            let Ok(states) = window_proxy.get_state().await else {
+                continue;
+            };
+            if states.iter().any(|s| s.to_static_str() == "active") {
+                return Some(true);
+            }
+        }
+        Some(false)
     }
 
     /// Every application currently registered with `at-spi2-registryd`, each with a freshly

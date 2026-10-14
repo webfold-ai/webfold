@@ -98,7 +98,67 @@ fn supported_keys() -> AttributeSet<KeyCode> {
         }
     }
     keys.insert(KeyCode::KEY_LEFTSHIFT);
+    for (_, code) in NAMED_KEYS {
+        keys.insert(*code);
+    }
     keys
+}
+
+/// Named keys a chord may use (`{"keys": ["ctrl", "s"]}`), beyond the characters `type_text`
+/// can produce. Each name is matched case-insensitively; the first spelling of a key is the
+/// canonical one. Every code here is also registered on the virtual device in
+/// [`supported_keys`], because an unregistered code is silently dropped by the kernel.
+const NAMED_KEYS: &[(&str, KeyCode)] = &[
+    ("ctrl", KeyCode::KEY_LEFTCTRL),
+    ("control", KeyCode::KEY_LEFTCTRL),
+    ("shift", KeyCode::KEY_LEFTSHIFT),
+    ("alt", KeyCode::KEY_LEFTALT),
+    ("super", KeyCode::KEY_LEFTMETA),
+    ("meta", KeyCode::KEY_LEFTMETA),
+    ("enter", KeyCode::KEY_ENTER),
+    ("return", KeyCode::KEY_ENTER),
+    ("tab", KeyCode::KEY_TAB),
+    ("esc", KeyCode::KEY_ESC),
+    ("escape", KeyCode::KEY_ESC),
+    ("space", KeyCode::KEY_SPACE),
+    ("backspace", KeyCode::KEY_BACKSPACE),
+    ("delete", KeyCode::KEY_DELETE),
+    ("insert", KeyCode::KEY_INSERT),
+    ("home", KeyCode::KEY_HOME),
+    ("end", KeyCode::KEY_END),
+    ("pageup", KeyCode::KEY_PAGEUP),
+    ("pagedown", KeyCode::KEY_PAGEDOWN),
+    ("up", KeyCode::KEY_UP),
+    ("down", KeyCode::KEY_DOWN),
+    ("left", KeyCode::KEY_LEFT),
+    ("right", KeyCode::KEY_RIGHT),
+    ("f1", KeyCode::KEY_F1),
+    ("f2", KeyCode::KEY_F2),
+    ("f3", KeyCode::KEY_F3),
+    ("f4", KeyCode::KEY_F4),
+    ("f5", KeyCode::KEY_F5),
+    ("f6", KeyCode::KEY_F6),
+    ("f7", KeyCode::KEY_F7),
+    ("f8", KeyCode::KEY_F8),
+    ("f9", KeyCode::KEY_F9),
+    ("f10", KeyCode::KEY_F10),
+    ("f11", KeyCode::KEY_F11),
+    ("f12", KeyCode::KEY_F12),
+];
+
+/// The keycode for one chord key name: a single character (`"s"`, `"7"`) or a [`NAMED_KEYS`]
+/// entry (`"ctrl"`, `"enter"`). `None` for anything else, so an unknown name is a refusal rather
+/// than a guess at what the agent meant.
+pub fn key_for_name(name: &str) -> Option<KeyCode> {
+    let lowered = name.trim().to_ascii_lowercase();
+    let mut chars = lowered.chars();
+    if let (Some(c), None) = (chars.next(), chars.next()) {
+        return key_for_char(c).map(|(code, _)| code);
+    }
+    NAMED_KEYS
+        .iter()
+        .find(|(known, _)| *known == lowered)
+        .map(|(_, code)| *code)
 }
 
 pub struct Keyboard {
@@ -208,5 +268,31 @@ mod tests {
         assert!(keys.contains(KeyCode::KEY_Z));
         assert!(keys.contains(KeyCode::KEY_LEFTSHIFT));
         assert!(keys.contains(KeyCode::KEY_SPACE));
+    }
+
+    #[test]
+    fn every_named_key_is_registered_on_the_device() {
+        // The kernel drops events for a code the device did not declare, so a named key that is
+        // resolvable but unregistered would be a chord that silently does nothing.
+        let keys = supported_keys();
+        for (name, code) in NAMED_KEYS {
+            assert!(
+                keys.contains(*code),
+                "{name} is not registered on the device"
+            );
+        }
+    }
+
+    #[test]
+    fn chord_names_resolve_case_insensitively_and_unknown_names_do_not() {
+        assert_eq!(key_for_name("Ctrl"), Some(KeyCode::KEY_LEFTCTRL));
+        assert_eq!(key_for_name("return"), Some(KeyCode::KEY_ENTER));
+        assert_eq!(key_for_name("F12"), Some(KeyCode::KEY_F12));
+        assert_eq!(key_for_name("s"), Some(KeyCode::KEY_S));
+        assert_eq!(key_for_name("7"), Some(KeyCode::KEY_7));
+        assert_eq!(key_for_name("hyperdrive"), None);
+        assert_eq!(key_for_name(""), None);
+        // A character outside the table is refused, not mapped to something nearby.
+        assert_eq!(key_for_name("+"), None);
     }
 }

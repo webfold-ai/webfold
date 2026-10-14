@@ -310,6 +310,57 @@ const MUTANTS: &[Mutant] = &[
         replacement: "\
         let replace = guard.is_none() || fresh;",
     },
+    Mutant {
+        name: "showing_safety_gate_removed",
+        target: "crates/atspi-perception/src/session.rs",
+        package: "atspi-perception",
+        invariant: "an element that is not showing on screen must be refused by the safety gate before any side effect; only select and expand are exempt",
+        original: "\
+    if showing_matters && !states.is_empty() && !has(\"showing\") {
+        return Err(\"the element is not showing on screen\");
+    }",
+        replacement: "\
+    let _ = showing_matters;
+    if false {
+        return Err(\"the element is not showing on screen\");
+    }",
+    },
+    Mutant {
+        name: "hid_window_focus_gate_removed",
+        target: "crates/atspi-perception/src/session.rs",
+        package: "atspi-perception",
+        invariant: "synthesized input must be refused unless its application has an active window, since it lands in whichever window has focus",
+        original: "\
+    match window_active {
+        Some(true) => Ok(()),",
+        replacement: "\
+    match Some(true) {
+        Some(true) => Ok(()),",
+    },
+    Mutant {
+        name: "key_focus_gate_removed",
+        target: "crates/atspi-perception/src/session.rs",
+        package: "atspi-perception",
+        invariant: "a key must be refused unless its target element has focus, since keystrokes reach the focused widget and not the one named",
+        original: "\
+    if kind == ActionKind::Key && !has(\"focused\") {
+        return Err(\"keys go to the focused widget, and this element is not focused\");
+    }",
+        replacement: "\
+    if false {
+        return Err(\"keys go to the focused widget, and this element is not focused\");
+    }",
+    },
+    Mutant {
+        name: "deny_marking_removed",
+        target: "crates/atspi-perception/src/session.rs",
+        package: "atspi-perception",
+        invariant: "an element whose name matches a session deny fragment must be offered no action, and its refusal must name the policy",
+        original: "\
+        if self.guard.denied(&node.name) {",
+        replacement: "\
+        if false && self.guard.denied(&node.name) {",
+    },
 ];
 
 fn repo_root() -> PathBuf {
