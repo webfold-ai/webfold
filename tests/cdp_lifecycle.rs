@@ -891,6 +891,8 @@ async fn bare_names_are_bindings_for_typeof_and_for_calls() {
     assert_eq!(c.eval_value("typeof wfPing").await, "function");
     assert_eq!(c.eval_value("typeof wfA").await, "function");
     assert_eq!(c.eval_value("typeof window.wfA").await, "function");
+    // `typeof undefined` is the value's own type.
+    assert_eq!(c.eval_value("typeof undefined").await, "undefined");
     // A bare call reaches the binding model: one string notifies, anything else throws.
     c.clear_events();
     let r = c.eval(r#"wfPing("bare")"#).await;

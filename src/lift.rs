@@ -1570,6 +1570,9 @@ fn lift_expr(
                     // `typeof <free identifier>` is decided when the term runs, as a page binding
                     // (`typeof` of a binding is "function", `MoliSpec.Binding.route`).
                     if let JsExpr::Ident(name) = arg.as_ref() {
+                        if name == "undefined" && scope.get(name).is_none() {
+                            return Ok(Term::Str("undefined".to_string()));
+                        }
                         if scope.get(name).is_none() {
                             return Ok(Term::App(
                                 Box::new(Term::Prim(PrimOp::DomGet)),
