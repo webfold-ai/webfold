@@ -49,7 +49,10 @@ pub(super) async fn runtime_evaluate(
 /// document.write(html); document.close();` in the utility world and then waits for the tag
 /// on the console stream and a fresh `load`. The runtime has no `document.write`, so this one
 /// known function is recognised by its source and served by `Page.setDocumentContent`'s path.
-pub(super) fn playwright_set_content_args(expression: &str, arg: Option<&Value>) -> Option<(String, String)> {
+pub(super) fn playwright_set_content_args(
+    expression: &str,
+    arg: Option<&Value>,
+) -> Option<(String, String)> {
     if !(expression.contains("document.open()")
         && expression.contains("document.write(")
         && expression.contains("document.close()"))

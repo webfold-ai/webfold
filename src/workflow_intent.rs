@@ -130,7 +130,9 @@ pub enum CompileError {
 impl std::fmt::Display for CompileError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CompileError::JsonParse(s) => write!(f, "workflow JSON parse error: {}", truncate(s, 200)),
+            CompileError::JsonParse(s) => {
+                write!(f, "workflow JSON parse error: {}", truncate(s, 200))
+            }
         }
     }
 }
@@ -138,7 +140,11 @@ impl std::fmt::Display for CompileError {
 impl std::error::Error for CompileError {}
 
 fn truncate(s: &str, n: usize) -> String {
-    if s.len() <= n { s.to_string() } else { format!("{}…", &s[..n]) }
+    if s.len() <= n {
+        s.to_string()
+    } else {
+        format!("{}…", &s[..n])
+    }
 }
 
 /// Compile a typed `IntentKind` to a webfold-native `Workflow`.
@@ -152,7 +158,9 @@ fn truncate(s: &str, n: usize) -> String {
 pub fn compile(intent: &IntentKind, url: &str) -> Result<Workflow, CompileError> {
     match intent {
         IntentKind::Page => {
-            let steps = vec![WorkflowStep::Goto { url: url.to_string() }];
+            let steps = vec![WorkflowStep::Goto {
+                url: url.to_string(),
+            }];
             let intent_hash = compute_intent_hash(&steps);
             Ok(Workflow { steps, intent_hash })
         }
@@ -167,14 +175,16 @@ pub fn compile(intent: &IntentKind, url: &str) -> Result<Workflow, CompileError>
             // parsed steps.)
             let intent_hash = compute_intent_hash(&parsed.steps);
             let _ = w.workflow_hash; // explicitly ignored — see comment above
-            Ok(Workflow { steps: parsed.steps, intent_hash })
+            Ok(Workflow {
+                steps: parsed.steps,
+                intent_hash,
+            })
         }
     }
 }
 
 fn parse_workflow_json(s: &str) -> Result<WorkflowDef, CompileError> {
-    serde_json::from_str::<WorkflowDef>(s)
-        .map_err(|e| CompileError::JsonParse(e.to_string()))
+    serde_json::from_str::<WorkflowDef>(s).map_err(|e| CompileError::JsonParse(e.to_string()))
 }
 
 /// The hash of a `Vec<WorkflowStep>`. SHA-256 of the canonical
@@ -288,10 +298,15 @@ mod tests {
     use super::*;
     use crate::registry::WorkflowIntent;
 
-    fn url() -> String { "https://a.test/dashboard".to_string() }
+    fn url() -> String {
+        "https://a.test/dashboard".to_string()
+    }
 
     fn dims() -> RunDimensions {
-        RunDimensions { url: url(), ..Default::default() }
+        RunDimensions {
+            url: url(),
+            ..Default::default()
+        }
     }
 
     fn report(workflow: Workflow, success: bool, fail: Vec<String>, at_ms: i64) -> RunReport {
@@ -537,60 +552,59 @@ mod tests {
             for step in &workflow.steps {
                 self.step_count += 1;
                 match step {
-                    WorkflowStep::Goto { url: _ } => {
-                        match http_get(&self.base_url) {
-                            Ok((status, body)) => {
-                                self.current_status = status;
-                                self.current_body = body;
-                            }
-                            Err(e) => {
-                                success = false;
-                                fail_reasons
-                                    .push(format!("goto failed: {e}"));
-                            }
+                    WorkflowStep::Goto { url: _ } => match http_get(&self.base_url) {
+                        Ok((status, body)) => {
+                            self.current_status = status;
+                            self.current_body = body;
                         }
-                    }
-                    WorkflowStep::Observe { selector, timeout_ms: _ } => {
-                        if !self.current_body.to_lowercase()
+                        Err(e) => {
+                            success = false;
+                            fail_reasons.push(format!("goto failed: {e}"));
+                        }
+                    },
+                    WorkflowStep::Observe {
+                        selector,
+                        timeout_ms: _,
+                    } => {
+                        if !self
+                            .current_body
+                            .to_lowercase()
                             .contains(&selector.to_lowercase())
                         {
                             success = false;
-                            fail_reasons.push(format!(
-                                "observe: selector {selector:?} not found in body"
-                            ));
+                            fail_reasons
+                                .push(format!("observe: selector {selector:?} not found in body"));
                         }
                     }
-                    WorkflowStep::Assert { postcondition } => {
-                        match Regex::new(postcondition) {
-                            Ok(re) => {
-                                if !re.is_match(&self.current_body) {
-                                    success = false;
-                                    fail_reasons.push(format!(
-                                        "assert: postcondition {postcondition:?} did not match"
-                                    ));
-                                }
-                            }
-                            Err(e) => {
+                    WorkflowStep::Assert { postcondition } => match Regex::new(postcondition) {
+                        Ok(re) => {
+                            if !re.is_match(&self.current_body) {
                                 success = false;
                                 fail_reasons.push(format!(
-                                    "assert: invalid postcondition regex: {e}"
+                                    "assert: postcondition {postcondition:?} did not match"
                                 ));
                             }
                         }
-                    }
-                    WorkflowStep::Act { selector: _, action: _ } => {
+                        Err(e) => {
+                            success = false;
+                            fail_reasons.push(format!("assert: invalid postcondition regex: {e}"));
+                        }
+                    },
+                    WorkflowStep::Act {
+                        selector: _,
+                        action: _,
+                    } => {
                         success = false;
-                        fail_reasons
-                            .push("act: not_supported_by_loopback".to_string());
+                        fail_reasons.push("act: not_supported_by_loopback".to_string());
                     }
                     WorkflowStep::BoundedRepeat { max: _, body: _ } => {
                         success = false;
-                        fail_reasons.push(
-                            "bounded_repeat: not_supported_by_loopback".to_string(),
-                        );
+                        fail_reasons.push("bounded_repeat: not_supported_by_loopback".to_string());
                     }
                 }
-                if !success { break; }
+                if !success {
+                    break;
+                }
             }
             RunReport {
                 workflow,
@@ -618,15 +632,10 @@ mod tests {
         let (host, port) = authority
             .rsplit_once(':')
             .ok_or_else(|| format!("missing port in {url}"))?;
-        let port: u16 = port
-            .parse()
-            .map_err(|e| format!("invalid port: {e}"))?;
+        let port: u16 = port.parse().map_err(|e| format!("invalid port: {e}"))?;
         use std::net::TcpStream;
-        let mut stream = TcpStream::connect((host, port))
-            .map_err(|e| format!("connect: {e}"))?;
-        let request = format!(
-            "GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
-        );
+        let mut stream = TcpStream::connect((host, port)).map_err(|e| format!("connect: {e}"))?;
+        let request = format!("GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
         stream
             .write_all(request.as_bytes())
             .map_err(|e| format!("write: {e}"))?;
@@ -782,11 +791,12 @@ mod tests {
         // without brackets because the HTML uses `<div
         // data-testid=ready>`.
         let addr = spawn_loopback_executor_server(
-            |_req| (
-                200,
-                "<html><body><div data-testid=ready>metric</div></body></html>"
-                    .to_string(),
-            ),
+            |_req| {
+                (
+                    200,
+                    "<html><body><div data-testid=ready>metric</div></body></html>".to_string(),
+                )
+            },
             1,
         );
         let url = format!("http://{addr}/");
@@ -846,7 +856,10 @@ mod tests {
         let workflow = compile(&intent, &url).unwrap();
         let report = exec.run(workflow);
         assert!(!report.success);
-        assert!(report.fail_reasons.iter().any(|r| r.contains("not_supported_by_loopback")));
+        assert!(report
+            .fail_reasons
+            .iter()
+            .any(|r| r.contains("not_supported_by_loopback")));
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -869,7 +882,9 @@ mod tests {
 
     #[cfg(feature = "native")]
     impl BrowserExecutor {
-        pub fn new() -> Self { Self }
+        pub fn new() -> Self {
+            Self
+        }
 
         /// Run a compiled `Workflow` against a real
         /// `webfold::headless::Browser`. The `Browser` is
@@ -913,12 +928,18 @@ mod tests {
             // BrowserExecutor that takes a Candidate
             // would map the bitmap back to individual flags.
             for flag in [
-                StealthFlag::Canvas, StealthFlag::WebGl,
-                StealthFlag::WebRtc, StealthFlag::Audio,
-                StealthFlag::Navigator, StealthFlag::WebGpu,
-                StealthFlag::Screen, StealthFlag::Battery,
-                StealthFlag::Fonts, StealthFlag::Timezone,
-                StealthFlag::Geolocation, StealthFlag::Performance,
+                StealthFlag::Canvas,
+                StealthFlag::WebGl,
+                StealthFlag::WebRtc,
+                StealthFlag::Audio,
+                StealthFlag::Navigator,
+                StealthFlag::WebGpu,
+                StealthFlag::Screen,
+                StealthFlag::Battery,
+                StealthFlag::Fonts,
+                StealthFlag::Timezone,
+                StealthFlag::Geolocation,
+                StealthFlag::Performance,
                 StealthFlag::ChromeRuntime,
             ] {
                 config = config.stealth_flag(flag);
@@ -943,13 +964,17 @@ mod tests {
                 step_count += 1;
                 match step {
                     WorkflowStep::Goto { url: _ } => {
-                        if let Err(e) = futures_executor_block_on_native(page.goto_async(base_url)) {
+                        if let Err(e) = futures_executor_block_on_native(page.goto_async(base_url))
+                        {
                             success = false;
                             fail_reasons.push(format!("goto failed: {e}"));
                             break;
                         }
                     }
-                    WorkflowStep::Observe { selector, timeout_ms: _ } => {
+                    WorkflowStep::Observe {
+                        selector,
+                        timeout_ms: _,
+                    } => {
                         // The Browser's query_selector does
                         // a CSS-selector parse; that's the
                         // production behavior, not the
@@ -958,9 +983,8 @@ mod tests {
                             Some(_) => { /* observed */ }
                             None => {
                                 success = false;
-                                fail_reasons.push(format!(
-                                    "observe: selector {selector:?} not found"
-                                ));
+                                fail_reasons
+                                    .push(format!("observe: selector {selector:?} not found"));
                                 break;
                             }
                         }
@@ -979,9 +1003,8 @@ mod tests {
                             }
                             Err(e) => {
                                 success = false;
-                                fail_reasons.push(format!(
-                                    "assert: invalid postcondition regex: {e}"
-                                ));
+                                fail_reasons
+                                    .push(format!("assert: invalid postcondition regex: {e}"));
                                 break;
                             }
                         }
@@ -1085,11 +1108,15 @@ mod tests {
                                     _ => {}
                                 }
                             }
-                            if !success { break; }
+                            if !success {
+                                break;
+                            }
                         }
                     }
                 }
-                if !success { break; }
+                if !success {
+                    break;
+                }
             }
 
             RunReport {
@@ -1175,11 +1202,12 @@ mod tests {
                 crate::fetch::hop_guard::DestinationPolicy { loopback: true },
             );
             let addr = spawn_browser_executor_server(
-                |_req| (
-                    200,
-                    "<html><body><div data-testid=ready>metric</div></body></html>"
-                        .to_string(),
-                ),
+                |_req| {
+                    (
+                        200,
+                        "<html><body><div data-testid=ready>metric</div></body></html>".to_string(),
+                    )
+                },
                 1,
             );
             let url = format!("http://{addr}/");
@@ -1214,10 +1242,7 @@ mod tests {
             // non-empty block when no element matches the
             // CSS selector; an empty page bypasses the
             // fallback.
-            let addr = spawn_browser_executor_server(
-                |_req| (200, "<html></html>".to_string()),
-                1,
-            );
+            let addr = spawn_browser_executor_server(|_req| (200, "<html></html>".to_string()), 1);
             let url = format!("http://{addr}/");
             let mut d = RunDimensions::default();
             d.url = url.clone();
@@ -1273,11 +1298,12 @@ mod tests {
                 crate::fetch::hop_guard::DestinationPolicy { loopback: true },
             );
             let addr = spawn_browser_executor_server(
-                |_req| (
-                    200,
-                    "<html><body><div data-testid=ready>metric</div></body></html>"
-                        .to_string(),
-                ),
+                |_req| {
+                    (
+                        200,
+                        "<html><body><div data-testid=ready>metric</div></body></html>".to_string(),
+                    )
+                },
                 1,
             );
             let url = format!("http://{addr}/");

@@ -1,0 +1,108 @@
+// Adapted from lexmount/moli (MIT OR Apache-2.0). Original copyright Moli contributors.
+
+//! Streaming writer for one cache entry body. The body is written to a unique
+//! file first and only published when `finish` renames `meta.json` into place.
+
+use std::{
+    fs::{self, File},
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+
+use anyhow::Result;
+
+use super::{
+    eviction::prune_cache_to_max_bytes,
+    metadata::{read_published_body_file, write_metadata_file, HttpCacheEntryMetadata},
+};
+
+/// Streaming writer for one cache entry body.
+#[derive(Debug)]
+pub struct HttpCacheBodyWriter {
+    pub(crate) entry_dir: PathBuf,
+    pub(crate) root: PathBuf,
+    pub(crate) body_path: PathBuf,
+    pub(crate) body_name: String,
+    pub(crate) file: Option<File>,
+    pub(crate) max_bytes: Option<u64>,
+    pub(crate) body_bytes_written: u64,
+    pub(crate) finished: bool,
+}
+
+impl HttpCacheBodyWriter {
+    /// Appends body bytes to an unpublished body stream. Fails once the
+    /// store's per-store size limit would be exceeded.
+    pub fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if self.body_write_would_exceed_store_limit(bytes.len()) {
+            return Err(io::Error::other(
+                "HTTP cache entry body exceeds configured cache size limit",
+            ));
+        }
+        if let Some(file) = self.file.as_mut() {
+            file.write_all(bytes)?;
+        }
+        self.body_bytes_written = self.body_bytes_written.saturating_add(bytes.len() as u64);
+        Ok(())
+    }
+
+    fn body_write_would_exceed_store_limit(&self, next_bytes: usize) -> bool {
+        self.max_bytes.is_some_and(|max_bytes| {
+            self.body_bytes_written.saturating_add(next_bytes as u64) > max_bytes
+        })
+    }
+
+    /// Publishes the body and metadata. Metadata is renamed last, so readers
+    /// only see entries whose metadata points at a completed body.
+    ///
+    /// Durability is deliberately not requested: cache contents are disposable,
+    /// and `fsync` must not sit on the network response path. A machine crash
+    /// can leave damaged files, which readers tolerate by ignoring or removing them.
+    ///
+    /// Only the previously published body is removed after the metadata commit.
+    /// A directory sweep would be unsafe because another writer may have an
+    /// unpublished body in progress for the same key.
+    pub fn finish(mut self, metadata: HttpCacheEntryMetadata) -> Result<()> {
+        if let Some(mut file) = self.file.take() {
+            file.flush()?;
+        }
+
+        let previous_body_name = read_published_body_file(&self.entry_dir);
+        let metadata = metadata.with_body_file(self.body_name.clone());
+        write_metadata_file(&self.entry_dir, &metadata)?;
+
+        remove_replaced_body_file(
+            &self.entry_dir,
+            previous_body_name.as_deref(),
+            &self.body_name,
+        );
+        if let Some(max_bytes) = self.max_bytes {
+            prune_cache_to_max_bytes(&self.root, max_bytes, &self.entry_dir);
+        }
+
+        self.finished = true;
+        Ok(())
+    }
+}
+
+impl Drop for HttpCacheBodyWriter {
+    fn drop(&mut self) {
+        if !self.finished {
+            let _ = self.file.take();
+            let _ = fs::remove_file(&self.body_path);
+            let _ = fs::remove_dir(&self.entry_dir);
+        }
+    }
+}
+
+fn remove_replaced_body_file(
+    entry_dir: &Path,
+    replaced_body_name: Option<&str>,
+    live_body_name: &str,
+) {
+    let Some(replaced_body_name) = replaced_body_name else {
+        return;
+    };
+    if replaced_body_name != live_body_name {
+        let _ = fs::remove_file(entry_dir.join(replaced_body_name));
+    }
+}

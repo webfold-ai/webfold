@@ -473,7 +473,6 @@ mod tests {
         assert_eq!(out.results[0].rank, 1);
     }
 
-
     // ── captcha classification (the dogfooded Gap #3) ────────────────────────
     //
     // The CLI `search` subcommand falls through DDG → Bing → Ecosia on a

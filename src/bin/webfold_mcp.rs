@@ -54,6 +54,14 @@ fn fetch_runtime() -> &'static tokio::runtime::Runtime {
     })
 }
 
+/// The native backend, behind the HTTP cache when `WEBFOLD_HTTP_CACHE` names a directory.
+fn native_backend() -> Arc<dyn FetchBackend> {
+    webfold::http_cache::with_http_cache(
+        Arc::new(webfold::fetch::native::NativeFetcher::new()),
+        None,
+    )
+}
+
 fn run_fetch<F>(fut: F) -> F::Output
 where
     F: std::future::Future,
@@ -741,9 +749,7 @@ fn fetch_json(args: &Value) -> Result<String, String> {
         // The fetcher picks up the shared process-wide pool via `tokio::runtime::Handle::current()`,
         // which `run_fetch` enters before driving the future. Pooled keepalive connections
         // survive across calls within the same MCP process for the first time.
-        webfold::fetch::native::NativeFetcher::new()
-            .fetch(url, &opts)
-            .await
+        native_backend().fetch(url, &opts).await
     })?;
     let elapsed_ms = started.elapsed().as_millis();
     let html = String::from_utf8_lossy(&resp.body).into_owned();
@@ -1083,7 +1089,7 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
                         let pt = eng.page_text(pid).unwrap_or_default();
                         let ttl = eng
                             .query(pid, "title")
-                            .and_then(|s| if s.is_empty() { None } else { Some(s) })
+                            .filter(|s| !s.is_empty())
                             .unwrap_or_else(|| {
                                 pt.lines()
                                     .find_map(|l| l.strip_prefix("# ").map(str::to_string))
@@ -1402,7 +1408,7 @@ fn web_search_rows(query: &str, timeout: u64) -> Result<Vec<Value>, String> {
     };
     let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
     let resp = rt.block_on(async {
-        let fetcher = webfold::fetch::native::NativeFetcher::new();
+        let fetcher = native_backend();
         fetcher.fetch(&url, &opts).await
     })?;
     if resp.status >= 400 {
@@ -1489,7 +1495,7 @@ fn fetch_dump(url: &str, dump: &str, timeout: u64) -> Result<String, String> {
     };
     let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
     let resp = rt.block_on(async {
-        let fetcher = webfold::fetch::native::NativeFetcher::new();
+        let fetcher = native_backend();
         fetcher.fetch(url, &opts).await
     })?;
     if resp.status >= 400 {
@@ -1579,7 +1585,7 @@ fn markdown_source(source: &str, timeout: u64) -> Result<String, String> {
         };
         let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
         let resp = rt.block_on(async {
-            let fetcher = webfold::fetch::native::NativeFetcher::new();
+            let fetcher = native_backend();
             fetcher.fetch(source, &opts).await
         })?;
         if resp.status >= 400 {
@@ -1652,8 +1658,7 @@ fn index_search(args: &Value) -> Result<String, String> {
     let started = std::time::Instant::now();
     let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
     let (fetched, results) = rt.block_on(async {
-        let fetcher = webfold::fetch::native::NativeFetcher::new();
-        let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
+        let mut index = webfold::crawl_index::CrawlIndex::new(native_backend());
         let fetched = index.crawl(seed, max, depth).await?;
         let results = index.search(query, top);
         Ok::<_, String>((fetched, results))
@@ -1724,8 +1729,7 @@ fn index_map(args: &Value) -> Result<String, String> {
     };
     let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
     let entries = rt.block_on(async {
-        let fetcher = webfold::fetch::native::NativeFetcher::new();
-        let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
+        let mut index = webfold::crawl_index::CrawlIndex::new(native_backend());
         index.map(seed, &opts).await
     });
     let entries_json: Value = serde_json::from_str(&webfold::sitemap::entries_to_json(&entries))
@@ -1892,8 +1896,7 @@ fn crawl_index_records(
 ) -> Result<(Vec<String>, Vec<Value>), String> {
     let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
     rt.block_on(async {
-        let fetcher = webfold::fetch::native::NativeFetcher::new();
-        let mut index = webfold::crawl_index::CrawlIndex::new(Arc::new(fetcher));
+        let mut index = webfold::crawl_index::CrawlIndex::new(native_backend());
         let fetched = index.crawl(seed, max, depth).await?;
         let crawled_at_ms = now_ms() as u64;
         let mut records = Vec::new();
@@ -2435,7 +2438,7 @@ fn robots_allows(url: &str) -> Result<bool, String> {
     let robots = format!("{origin}/robots.txt");
     let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
     let text = rt.block_on(async {
-        let fetcher = webfold::fetch::native::NativeFetcher::new();
+        let fetcher = native_backend();
         let opts = FetchOptions {
             follow_redirects: true,
             max_redirects: 5,

@@ -26,10 +26,10 @@ fn search_url(engine: &str, q: &str) -> String {
 mod acquisition_cli;
 #[path = "cli/document.rs"]
 mod cli_document;
-#[path = "cli/warc.rs"]
-mod cli_warc;
 #[path = "cli/replay.rs"]
 mod cli_replay;
+#[path = "cli/warc.rs"]
+mod cli_warc;
 #[path = "cli/pdf_objstm.rs"]
 mod pdf_objstm;
 use cli_document::{
@@ -39,12 +39,12 @@ use cli_document::{
 };
 use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 
-/// The single source of truth for the subcommand list — printed by `--help`/`-h`/`help`, on a
-/// bare invocation, and referenced (not duplicated) by the top-of-file doc comment. Every
-/// subcommand actually wired into the `match` below MUST appear here, and vice versa: nothing
-/// stale, nothing missing (this is what `webfold --help` was NOT before this audit — `index map`,
-/// `job`, `headless`/`browser`, `social`, `batch`, `warc`, `dump`, and `doctor` were all wired but
-/// undocumented, and this comment claimed `scrape`/`crawl`/`md` were the whole surface).
+// The single source of truth for the subcommand list — printed by `--help`/`-h`/`help`, on a
+// bare invocation, and referenced (not duplicated) by the top-of-file doc comment. Every
+// subcommand actually wired into the `match` below MUST appear here, and vice versa: nothing
+// stale, nothing missing (this is what `webfold --help` was NOT before this audit — `index map`,
+// `job`, `headless`/`browser`, `social`, `batch`, `warc`, `dump`, and `doctor` were all wired but
+// undocumented, and this comment claimed `scrape`/`crawl`/`md` were the whole surface).
 
 /// Generic EPUB walk. Two paths, both with hard requirements on the body shape
 /// and a quiet fall-through on anything that doesn't fit:
@@ -65,6 +65,7 @@ use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 ///        legislation.gov.au convention; the EPUB root is the part before
 ///        `/OEBPS/`, and the file URL is `<root>.epub`);
 ///      - `<iframe src="…*.epub">` (any case).
+///
 ///    We then download the EPUB and run the same walk. This is the
 ///    "page is an EPUB viewer" case — the user typed a viewer URL but
 ///    the body they want lives in the EPUB spine, not in the HTML chrome.
@@ -86,7 +87,7 @@ fn looks_like_epub_body(body: &[u8]) -> bool {
     // anywhere in the first KB. Cheap and unambiguous when present.
     const SIG: &[u8] = b"mimetypeapplication/epub+zip";
     body.get(..1024)
-        .map_or(false, |head| head.windows(SIG.len()).any(|w| w == SIG))
+        .is_some_and(|head| head.windows(SIG.len()).any(|w| w == SIG))
 }
 
 /// Extract the value of an attribute from an HTML tag, case-insensitively, on a
@@ -263,11 +264,13 @@ Core extraction:
   convert <document-file>
   chunk  <html|md|txt|pdf|url> [--size n] [--jsonl]
   pdf    <file.pdf> [--chunk n]
+  webmcp <url|file> [--tool name --input json]
+         list declarative WebMCP form tools, or validate a call into a fill plan
 
 Search & indexing:
   search <query> [--count n] [--backend ddg|bing|ecosia|auto]
   serp   <engine> <html-file> [base-url]
-  index crawl  <seed-url> [--max n] [--depth n] [--out file]
+  index crawl  <seed-url> [--max n] [--depth n] [--out file] [--http-cache dir]
   index search <seed-url> <query> [--max n] [--depth n] [--top n]
   index map    <seed-url> [--max n] [--no-crawl-fallback]
   index resolve <guessed-url> [--max n]  guess a topic URL on an unstable host (ACMA, .gov.au) and get the canonical one
@@ -364,6 +367,37 @@ fn main() {
                 })
                 .collect();
             println!("{}", serde_json::json!({"version":1,"nodes":rows}));
+        }
+        "webmcp" => {
+            let source = args.get(2).unwrap_or_else(|| {
+                eprintln!("usage: webfold webmcp <html-file-or-url> [--tool name --input json]");
+                std::process::exit(2)
+            });
+            let (html, base) = read_source(source).unwrap_or_else(|e| {
+                eprintln!("webmcp read error: {e}");
+                std::process::exit(1)
+            });
+            let doc = webfold::headless::build_dom_tree(&html, &base);
+            let output = match arg_val(&args, "--tool") {
+                Some(tool) => {
+                    let input = arg_val(&args, "--input").unwrap_or_else(|| "{}".to_string());
+                    webfold::webmcp::plan_tool_call(&doc, &tool, &input).unwrap_or_else(|e| {
+                        eprintln!("webmcp: {e}");
+                        std::process::exit(1)
+                    })
+                }
+                None => {
+                    let tools: Vec<_> = webfold::webmcp::declarative_tools(&doc)
+                        .into_iter()
+                        .map(|tool| {
+                            serde_json::json!({"name": tool.name,
+                            "description": tool.description, "inputSchema": tool.input_schema})
+                        })
+                        .collect();
+                    serde_json::json!({ "tools": tools })
+                }
+            };
+            println!("{output}");
         }
         "convert" => {
             let source = args.get(2).unwrap_or_else(|| {
@@ -635,7 +669,7 @@ fn main() {
             // article links -> fetch (politeness-delayed) -> WARC records out.
             let seeds_path = args.get(2).unwrap_or_else(|| {
                 eprintln!(
-                    "usage: webfold news-crawl <seeds-file> [--out news.warc] [--max-pages n] [--delay-ms ms]\n  seeds-file: one feed/sitemap URL per line (RSS 2.0, Atom, sitemap, Google-News sitemap)"
+                    "usage: webfold news-crawl <seeds-file> [--out news.warc] [--max-pages n] [--delay-ms ms] [--http-cache dir]\n  seeds-file: one feed/sitemap URL per line (RSS 2.0, Atom, sitemap, Google-News sitemap)"
                 );
                 std::process::exit(2)
             });
@@ -663,7 +697,10 @@ fn main() {
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let summary = rt
                 .block_on(webfold::news_crawl::crawl(
-                    std::sync::Arc::new(webfold::fetch::native::NativeFetcher::new()),
+                    webfold::http_cache::with_http_cache(
+                        std::sync::Arc::new(webfold::fetch::native::NativeFetcher::new()),
+                        arg_val(&args, "--http-cache"),
+                    ),
                     &seeds,
                     std::path::Path::new(&out),
                     max_pages,
@@ -1085,7 +1122,7 @@ fn main() {
 /// until that integration is available to this binary.
 fn capture_cmd(args: &[String]) {
     let url = args.get(2).cloned().unwrap_or_else(|| {
-        eprintln!("usage: webfold capture <url> -o <out.warc|.warc.gz> [--backend native] [--tlp ...] [--retention-days N] [--no-gzip]");
+        eprintln!("usage: webfold capture <url> -o <out.warc|.warc.gz> [--backend native] [--tlp RED|AMBER|AMBER+STRICT|GREEN] [--retention-days N] [--no-gzip]");
         std::process::exit(2);
     });
     let out = arg_val(args, "-o").unwrap_or_else(|| {
@@ -1093,9 +1130,31 @@ fn capture_cmd(args: &[String]) {
         std::process::exit(2);
     });
     let no_gzip = args.iter().any(|a| a == "--no-gzip");
+    if no_gzip && out.ends_with(".gz") {
+        eprintln!("webfold capture: --no-gzip conflicts with the .gz output path `{out}`; drop one of them");
+        std::process::exit(2);
+    }
     let backend = arg_val(args, "--backend").unwrap_or_else(|| "native".into());
     let tlp = arg_val(args, "--tlp");
-    let retention: Option<u32> = arg_usize(args, "--retention-days").map(|n| n as u32);
+    if let Some(t) = &tlp {
+        if !matches!(t.as_str(), "RED" | "AMBER" | "AMBER+STRICT" | "GREEN") {
+            eprintln!("webfold capture: --tlp `{t}` is not one of RED, AMBER, AMBER+STRICT, GREEN");
+            std::process::exit(2);
+        }
+    }
+    let retention: Option<u32> = match arg_val(args, "--retention-days") {
+        None => None,
+        Some(s) => match s.parse::<u32>() {
+            Ok(n) => Some(n),
+            Err(_) => {
+                eprintln!(
+                    "webfold capture: --retention-days must be a whole number of days from 0 to {}, got `{s}`",
+                    u32::MAX
+                );
+                std::process::exit(2);
+            }
+        },
+    };
     if backend != "native" {
         let reason = if backend == "tor" {
             "Tor is available only through the separate, unverified webfold-integrations opt-in"
@@ -1106,10 +1165,9 @@ fn capture_cmd(args: &[String]) {
         std::process::exit(2);
     }
 
-    let mut options = webfold::fetch::FetchOptions::default();
-    if let Some(label) = &tlp {
-        options.extra_headers = Some(vec![("X-Webfold-TLP".to_string(), label.clone())]);
-    }
+    // TLP travels only in the WARC metadata. It is never added to the request headers, because
+    // the target would see it.
+    let options = webfold::fetch::FetchOptions::default();
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -1290,14 +1348,22 @@ fn verify_cmd(args: &[String]) {
         eprintln!("       (use --timeout-ms N to set per-URL timeout, default 8000)");
         std::process::exit(2);
     }
-    eprintln!("probing {} URLs (parallel={}, timeout_ms={})...", urls.len(), parallel, timeout_ms);
+    eprintln!(
+        "probing {} URLs (parallel={}, timeout_ms={})...",
+        urls.len(),
+        parallel,
+        timeout_ms
+    );
     let results = verify_probe_parallel(urls, parallel, timeout_ms);
     let by_class = summarize(&results);
     eprintln!("\nSummary by class:");
     for (k, v) in by_class {
         eprintln!("  {:<10} {}", k, v);
     }
-    println!("{}", serde_json::to_string(&results).expect("serialize verify results"));
+    println!(
+        "{}",
+        serde_json::to_string(&results).expect("serialize verify results")
+    );
 }
 
 fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) -> serde_json::Value {
@@ -1320,7 +1386,7 @@ fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) ->
     // 30 TLS failures / 13 bot-block 403s the user flagged come from
     // the *curl* path, not from this one.
     let limits = AcquisitionLimits {
-        max_body_bytes: 1_048_576,  // 1 MiB cap on the verify probe (we don't want the body)
+        max_body_bytes: 1_048_576, // 1 MiB cap on the verify probe (we don't want the body)
         deadline_ms: timeout_ms,
         stream_body: false,
     };
@@ -1330,29 +1396,32 @@ fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) ->
         for url in urls {
             let permit = sem.clone().acquire_owned().await.unwrap();
             let fetcher = fetcher.clone();
-            let limits = limits.clone();
+            let limits = limits;
             joins.push(tokio::spawn(async move {
                 let _permit = permit;
                 let t0 = std::time::Instant::now();
                 let opts = webfold::fetch::FetchOptions {
                     follow_redirects: true,
                     max_redirects: 5,
-                    timeout_ms: timeout_ms,
+                    timeout_ms,
                     ..Default::default()
                 };
-                let outcome = tokio::time::timeout(
-                    timeout,
-                    fetcher.acquire(&url, &opts, &limits),
-                )
-                .await;
+                let outcome =
+                    tokio::time::timeout(timeout, fetcher.acquire(&url, &opts, &limits)).await;
                 let ms = t0.elapsed().as_millis() as u64;
                 match outcome {
                     Ok(Ok(env)) => {
-                        let ct = env.response.headers.iter()
+                        let ct = env
+                            .response
+                            .headers
+                            .iter()
                             .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
                             .map(|(_, v)| v.clone())
                             .unwrap_or_default();
-                        let cl = env.response.headers.iter()
+                        let cl = env
+                            .response
+                            .headers
+                            .iter()
                             .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
                             .and_then(|(_, v)| v.parse::<u64>().ok())
                             .unwrap_or(0);
@@ -1417,7 +1486,9 @@ fn collect_urls(args: &[String]) -> Vec<String> {
             if let Ok(content) = std::fs::read_to_string(a) {
                 for line in content.lines() {
                     let line = line.trim();
-                    if line.is_empty() || line.starts_with('#') { continue; }
+                    if line.is_empty() || line.starts_with('#') {
+                        continue;
+                    }
                     urls.push(line.to_string());
                 }
             }
@@ -1434,14 +1505,22 @@ fn classify_error(msg: &str) -> String {
         "tls".into()
     } else if lower.contains("timeout") || lower.contains("timed out") {
         "timeout".into()
-    } else if lower.contains("dns") || lower.contains("name resolve") || lower.contains("no route") {
+    } else if lower.contains("dns") || lower.contains("name resolve") || lower.contains("no route")
+    {
         "dns".into()
-    } else if lower.contains("403") { "forbidden".into() }
-    else if lower.contains("404") { "not-found".into() }
-    else if lower.contains("400") { "bad-request".into() }
-    else if lower.contains("401") { "unauthorized".into() }
-    else if lower.contains("connect") { "connect".into() }
-    else { msg.chars().take(80).collect() }
+    } else if lower.contains("403") {
+        "forbidden".into()
+    } else if lower.contains("404") {
+        "not-found".into()
+    } else if lower.contains("400") {
+        "bad-request".into()
+    } else if lower.contains("401") {
+        "unauthorized".into()
+    } else if lower.contains("connect") {
+        "connect".into()
+    } else {
+        msg.chars().take(80).collect()
+    }
 }
 
 fn summarize(results: &serde_json::Value) -> Vec<(&'static str, usize)> {
@@ -1476,7 +1555,7 @@ fn summarize(results: &serde_json::Value) -> Vec<(&'static str, usize)> {
         };
         *by_class.entry(key).or_insert(0) += 1;
     }
-    by_class.into_iter().map(|(k, v)| (k, v)).collect()
+    by_class.into_iter().collect()
 }
 
 fn verify_diff(new_path: &str, old_path: &str) {
@@ -1534,10 +1613,15 @@ fn resolve_seed(seed: &str) -> Result<String, String> {
 }
 
 /// Picks the `FetchBackend` for a resolved seed: `NativeFetcher` for `http(s)://`, the offline
-/// `FileFetchBackend` for `file://` — see `resolve_seed`.
-fn index_backend(seed: &str) -> Arc<dyn webfold::fetch::FetchBackend> {
+/// `FileFetchBackend` for `file://` — see `resolve_seed`. `--http-cache <dir>` (else
+/// `WEBFOLD_HTTP_CACHE`) puts an on-disk HTTP cache (`http_cache::CachingFetcher`) in front
+/// of the network backend.
+fn index_backend(seed: &str, args: &[String]) -> Arc<dyn webfold::fetch::FetchBackend> {
     if seed.starts_with("http://") || seed.starts_with("https://") {
-        Arc::new(webfold::fetch::native::NativeFetcher::new())
+        webfold::http_cache::with_http_cache(
+            Arc::new(webfold::fetch::native::NativeFetcher::new()),
+            arg_val(args, "--http-cache"),
+        )
     } else {
         Arc::new(webfold::fetch::FileFetchBackend)
     }
@@ -1548,7 +1632,7 @@ fn index_cmd(args: &[String]) {
     match sub {
         "crawl" => {
             let Some(seed) = args.get(3) else {
-                eprintln!("webfold index crawl <seed-url> [--max n] [--depth n] [--out file]");
+                eprintln!("webfold index crawl <seed-url> [--max n] [--depth n] [--out file] [--http-cache dir]");
                 std::process::exit(2);
             };
             let seed = resolve_seed(seed).unwrap_or_else(|e| {
@@ -1560,7 +1644,7 @@ fn index_cmd(args: &[String]) {
             let out_path = arg_val(args, "--out");
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let result = rt.block_on(async {
-                let backend = index_backend(&seed);
+                let backend = index_backend(&seed, args);
                 let mut index = webfold::crawl_index::CrawlIndex::new(backend);
                 let fetched = index.crawl(&seed, max, depth).await?;
                 let mut lines = String::new();
@@ -1614,7 +1698,7 @@ fn index_cmd(args: &[String]) {
             let top = arg_usize(args, "--top").unwrap_or(10);
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let result = rt.block_on(async {
-                let backend = index_backend(&seed);
+                let backend = index_backend(&seed, args);
                 let mut index = webfold::crawl_index::CrawlIndex::new(backend);
                 let fetched = index.crawl(&seed, max, depth).await?;
                 let results = index.search(query, top);
@@ -1670,7 +1754,7 @@ fn index_cmd(args: &[String]) {
             };
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let entries = rt.block_on(async {
-                let backend = index_backend(&seed);
+                let backend = index_backend(&seed, args);
                 let mut index = webfold::crawl_index::CrawlIndex::new(backend);
                 index.map(&seed, &opts).await
             });
@@ -1724,7 +1808,7 @@ fn index_cmd(args: &[String]) {
             };
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let entries = rt.block_on(async {
-                let backend = index_backend(&seed);
+                let backend = index_backend(&seed, args);
                 let mut index = webfold::crawl_index::CrawlIndex::new(backend);
                 index.map(&seed, &opts).await
             });
@@ -1997,7 +2081,15 @@ fn sink_cmd(args: &[String]) {
                 eprintln!("webfold sink iceberg --catalog-uri <uri> --table <name> ...");
                 std::process::exit(2);
             };
-            let props = std::collections::HashMap::new();
+            // Catalog credentials come from the environment, not argv, so they stay out of the
+            // process list and shell history. Iceberg REST reads these property names.
+            let mut props = std::collections::HashMap::new();
+            if let Ok(token) = std::env::var("WEBFOLD_ICEBERG_TOKEN") {
+                props.insert("token".to_owned(), token);
+            }
+            if let Ok(credential) = std::env::var("WEBFOLD_ICEBERG_CREDENTIAL") {
+                props.insert("credential".to_owned(), credential);
+            }
             let cfg = if let Some(tenant) = arg_val(args, "--tenant") {
                 IcebergSinkConfig::for_tenant(catalog_uri, &tenant, table, props)
             } else {

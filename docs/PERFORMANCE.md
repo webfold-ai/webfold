@@ -4,7 +4,7 @@ The current HTML result is in the [README](../README.md), with raw samples and
 commands in the [measurement manifest](../benchmarks/review/h2h/manifest.json).
 The earlier receipt remains in [`proof/verification.json`](../proof/verification.json). Historical
 conversion experiments are in the
-[benchmark repository](https://github.com/Ptyktos/webfold-bench/blob/main/bench/STRUCTURED-CONVERSION.md).
+[benchmark repository](https://github.com/webfold-ai/webfold-bench/blob/main/bench/STRUCTURED-CONVERSION.md).
 Different tracks answer different questions.
 
 | Track | Timed work | Required disclosure |

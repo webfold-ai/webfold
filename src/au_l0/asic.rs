@@ -55,8 +55,8 @@
 
 use std::io::BufRead;
 
-use super::source::{AsicDataset, License, SourceKind, SourceOrigin};
 use super::rights::{SourceClaim, SourceRights};
+use super::source::{AsicDataset, License, SourceKind, SourceOrigin};
 
 // ── size note ────────────────────────────────────────────────────────────
 
@@ -140,7 +140,11 @@ pub enum AsicError {
     /// fields with embedded commas are handled — what's NOT handled is
     /// a row that's just truncated (missing the trailing `\n` before
     /// EOF).
-    InconsistentRow { row: u64, expected: usize, got: usize },
+    InconsistentRow {
+        row: u64,
+        expected: usize,
+        got: usize,
+    },
     /// `AsicReader::stream` was called with a non-positive `which`.
     UnknownDataset,
 }
@@ -249,22 +253,14 @@ impl<'a> AsicReader<'a> {
                     match self.which {
                         AsicDataset::Companies => {
                             let r = build_company_record(&header, &cols, self.origin.clone());
-                            if self
-                                .rights
-                                .check(&r.claim(self.license))
-                                .is_ok()
-                            {
+                            if self.rights.check(&r.claim(self.license)).is_ok() {
                                 on_company(&r);
                                 accepted += 1;
                             }
                         }
                         AsicDataset::BusinessNames => {
                             let r = build_business_name_record(&header, &cols, self.origin.clone());
-                            if self
-                                .rights
-                                .check(&r.claim(self.license))
-                                .is_ok()
-                            {
+                            if self.rights.check(&r.claim(self.license)).is_ok() {
                                 on_business_name(&r);
                                 accepted += 1;
                             }
@@ -333,7 +329,10 @@ fn build_business_name_record(
 fn find_col(header: &[String], cols: &[String], names: &[&str]) -> Option<String> {
     for (i, h) in header.iter().enumerate() {
         if names.iter().any(|n| h.trim() == *n) {
-            return cols.get(i).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+            return cols
+                .get(i)
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty());
         }
     }
     None
@@ -393,7 +392,7 @@ fn parse_csv_line(line: &str) -> Result<Vec<String>, AsicError> {
     // inside an unterminated quoted field, surface that.
     if in_quotes {
         return Err(AsicError::InconsistentRow {
-            row: 0, // row number filled by the caller; 0 = unknown
+            row: 0,              // row number filled by the caller; 0 = unknown
             expected: out.len(), // not really meaningful; bad row path
             got: out.len(),
         });
@@ -450,14 +449,27 @@ BN_NAME,BN_STATUS,BN_REG_DT,BN_RENEW_DT,BN_STATE
 
     #[test]
     fn stream_companies_yields_two_records() {
-        let gate = RefuseUnknown::new().allow(SourceKind::Asic {
-            which: AsicDataset::Companies,
-        }, "data_gov_au", lic());
-        let reader = AsicReader::new(AsicDataset::Companies, lic(), origin(AsicDataset::Companies), &gate);
+        let gate = RefuseUnknown::new().allow(
+            SourceKind::Asic {
+                which: AsicDataset::Companies,
+            },
+            "data_gov_au",
+            lic(),
+        );
+        let reader = AsicReader::new(
+            AsicDataset::Companies,
+            lic(),
+            origin(AsicDataset::Companies),
+            &gate,
+        );
         let mut got: Vec<AsicCompanyRecord> = Vec::new();
         let mut bn: Vec<AsicBusinessNameRecord> = Vec::new();
         let accepted = reader
-            .stream(Cursor::new(COMPANIES_FIXTURE), &mut |r| got.push(r.clone()), &mut |r| bn.push(r.clone()))
+            .stream(
+                Cursor::new(COMPANIES_FIXTURE),
+                &mut |r| got.push(r.clone()),
+                &mut |r| bn.push(r.clone()),
+            )
             .expect("fixture is well-formed");
         assert_eq!(accepted, 2);
         assert_eq!(got.len(), 2);
@@ -469,14 +481,25 @@ BN_NAME,BN_STATUS,BN_REG_DT,BN_RENEW_DT,BN_STATE
 
     #[test]
     fn stream_business_names_yields_two_records() {
-        let gate = RefuseUnknown::new().allow(SourceKind::Asic {
-            which: AsicDataset::BusinessNames,
-        }, "data_gov_au", lic());
-        let reader = AsicReader::new(AsicDataset::BusinessNames, lic(), origin(AsicDataset::BusinessNames), &gate);
+        let gate = RefuseUnknown::new().allow(
+            SourceKind::Asic {
+                which: AsicDataset::BusinessNames,
+            },
+            "data_gov_au",
+            lic(),
+        );
+        let reader = AsicReader::new(
+            AsicDataset::BusinessNames,
+            lic(),
+            origin(AsicDataset::BusinessNames),
+            &gate,
+        );
         let got: Vec<AsicCompanyRecord> = Vec::new();
         let mut bn: Vec<AsicBusinessNameRecord> = Vec::new();
         let accepted = reader
-            .stream(Cursor::new(BN_FIXTURE), &mut |_| {}, &mut |r| bn.push(r.clone()))
+            .stream(Cursor::new(BN_FIXTURE), &mut |_| {}, &mut |r| {
+                bn.push(r.clone())
+            })
             .expect("fixture is well-formed");
         assert_eq!(accepted, 2);
         assert!(got.is_empty());
@@ -494,7 +517,11 @@ BN_NAME,BN_STATUS,BN_REG_DT,BN_RENEW_DT,BN_STATE
         );
         let mut calls = 0u64;
         let accepted = reader
-            .stream(Cursor::new(COMPANIES_FIXTURE), &mut |_| calls += 1, &mut |_| {})
+            .stream(
+                Cursor::new(COMPANIES_FIXTURE),
+                &mut |_| calls += 1,
+                &mut |_| {},
+            )
             .expect("parser runs even when gate refuses");
         assert_eq!(accepted, 0);
         assert_eq!(calls, 0);
@@ -504,7 +531,12 @@ BN_NAME,BN_STATUS,BN_REG_DT,BN_RENEW_DT,BN_STATE
     fn bad_header_returns_a_clear_error() {
         let short_header = "ABN,ACN,CompanyName\n";
         let gate = RefuseUnknown::new();
-        let reader = AsicReader::new(AsicDataset::Companies, lic(), origin(AsicDataset::Companies), &gate);
+        let reader = AsicReader::new(
+            AsicDataset::Companies,
+            lic(),
+            origin(AsicDataset::Companies),
+            &gate,
+        );
         let mut got = 0u64;
         let err = reader
             .stream(Cursor::new(short_header), &mut |_| got += 1, &mut |_| {})
@@ -523,13 +555,24 @@ BN_NAME,BN_STATUS,BN_REG_DT,BN_RENEW_DT,BN_STATE
         // The shorter header schema (rare; helps the test pin the
         // search-any behaviour).
         let shorter = "BusinessName,Status,RegistrationDate,RenewalDate,State\n\"ALPHA\",Registered,2018-01-23,2026-01-23,NSW\n";
-        let gate = RefuseUnknown::new().allow(SourceKind::Asic {
-            which: AsicDataset::BusinessNames,
-        }, "data_gov_au", lic());
-        let reader = AsicReader::new(AsicDataset::BusinessNames, lic(), origin(AsicDataset::BusinessNames), &gate);
+        let gate = RefuseUnknown::new().allow(
+            SourceKind::Asic {
+                which: AsicDataset::BusinessNames,
+            },
+            "data_gov_au",
+            lic(),
+        );
+        let reader = AsicReader::new(
+            AsicDataset::BusinessNames,
+            lic(),
+            origin(AsicDataset::BusinessNames),
+            &gate,
+        );
         let mut bn = Vec::new();
         let accepted = reader
-            .stream(Cursor::new(shorter), &mut |_| {}, &mut |r| bn.push(r.clone()))
+            .stream(Cursor::new(shorter), &mut |_| {}, &mut |r| {
+                bn.push(r.clone())
+            })
             .expect("ok");
         assert_eq!(accepted, 1);
         assert_eq!(bn[0].bn_name, "ALPHA");

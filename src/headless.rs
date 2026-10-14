@@ -153,10 +153,7 @@ impl BrowserConfig {
     /// Set the BotIdentity mode (Web Bot Auth + honest UA). The presence of a
     /// `BotIdentityConfig` here sets the page's user-agent to the contact-URL
     /// form and signs every outbound request. W-7 step 2.
-    pub fn bot_identity(
-        mut self,
-        identity: crate::identity::BotIdentityConfig,
-    ) -> Self {
+    pub fn bot_identity(mut self, identity: crate::identity::BotIdentityConfig) -> Self {
         self.bot_identity = Some(identity);
         self
     }
@@ -568,7 +565,17 @@ pub(crate) async fn fetch_with_stealth_meta_async(
     cookie_header: Option<&str>,
     post_body: Option<&str>,
 ) -> Result<(String, u16, Vec<(String, String)>), String> {
-    fetch_with_options(url, ua, proxy, stealth, bot_identity, cookie_header, post_body, &[]).await
+    fetch_with_options(
+        url,
+        ua,
+        proxy,
+        stealth,
+        bot_identity,
+        cookie_header,
+        post_body,
+        &[],
+    )
+    .await
 }
 
 /// [`fetch_with_stealth_meta_async`] plus caller-supplied request headers. The pinned direct
@@ -650,7 +657,10 @@ async fn fetch_via_transport(
     for (k, v) in extra_headers {
         let lower = k.to_ascii_lowercase();
         // the transport owns framing and identity headers
-        if matches!(lower.as_str(), "host" | "content-length" | "user-agent" | "cookie") {
+        if matches!(
+            lower.as_str(),
+            "host" | "content-length" | "user-agent" | "cookie"
+        ) {
             continue;
         }
         headers.insert(k.as_str(), v.as_str());
@@ -751,11 +761,19 @@ fn fetch_with_curl(
     let mut cmd = std::process::Command::new("curl");
     cmd.args(["-sL", "-i", "--max-time", "30", "-A", ua]);
     if let Some(body) = post_body {
-        cmd.args(["-H", "Content-Type: application/x-www-form-urlencoded", "--data-binary", body]);
+        cmd.args([
+            "-H",
+            "Content-Type: application/x-www-form-urlencoded",
+            "--data-binary",
+            body,
+        ]);
     }
     for (k, v) in extra_headers {
         let lower = k.to_ascii_lowercase();
-        if matches!(lower.as_str(), "host" | "content-length" | "user-agent" | "cookie") {
+        if matches!(
+            lower.as_str(),
+            "host" | "content-length" | "user-agent" | "cookie"
+        ) {
             continue;
         }
         cmd.args(["-H", &format!("{k}: {v}")]);
@@ -1011,9 +1029,17 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 };
                 if let Some(e) = find_byte_range_ci(b, i, end_pat) {
                     let text = &html[i..e];
+                    // JSON-LD is data, not script: it becomes a real `<script>` element with
+                    // its text, so DOM readers (WebMCP `navigation_result`, `querySelector`)
+                    // see it. Executable scripts are still not materialized.
+                    let json_ld = is_script
+                        && std::str::from_utf8(attr_region).is_ok_and(|attrs| {
+                            attrs.to_ascii_lowercase().contains("application/ld+json")
+                        });
                     if !text.trim().is_empty() {
-                        if is_style {
-                            let el_idx = doc.create_element("style");
+                        if is_style || json_ld {
+                            let el_idx =
+                                doc.create_element(if json_ld { "script" } else { "style" });
                             parse_attributes(&mut doc, el_idx, attr_region);
                             if let Some(&parent_idx) = stack.last() {
                                 doc.append_child(parent_idx, el_idx);
@@ -1625,7 +1651,6 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod proxy_target_tests {
     use super::*;
@@ -1658,8 +1683,8 @@ mod proxy_target_tests {
 
     #[test]
     fn browser_config_target_proxy_static_sets_both_fields() {
-        let config = BrowserConfig::default()
-            .target_proxy(ProxyTarget::Static("socks5://p:1080".into()));
+        let config =
+            BrowserConfig::default().target_proxy(ProxyTarget::Static("socks5://p:1080".into()));
         // Resolved URL form: kept for the curl path.
         assert_eq!(config.proxy.as_deref(), Some("socks5://p:1080"));
         // Typed form: kept for the future residential-rotation work.
@@ -1706,7 +1731,8 @@ mod bot_identity_thread_tests {
     fn test_signing_key() -> WebBotAuthKey {
         WebBotAuthKey {
             key: SigningKey::from_seed([0x42u8; 32]),
-            key_directory_url: "https://example.com/.well-known/http-message-signatures-directory".into(),
+            key_directory_url: "https://example.com/.well-known/http-message-signatures-directory"
+                .into(),
         }
     }
 
@@ -1731,7 +1757,10 @@ mod bot_identity_thread_tests {
     fn page_inherits_bot_identity_and_ua() {
         let config = BrowserConfig::default().bot_identity(bot_config());
         let page = Page::new(1, &config);
-        let bi = page.bot_identity.as_ref().expect("Page::new propagates bot_identity");
+        let bi = page
+            .bot_identity
+            .as_ref()
+            .expect("Page::new propagates bot_identity");
         assert_eq!(bi.user_agent(), page.user_agent);
         assert!(page.user_agent.contains("+https://example.com/bots"));
     }
@@ -1754,7 +1783,10 @@ mod bot_identity_thread_tests {
             .stealth(true)
             .bot_identity(bot_config())
             .try_build();
-        assert!(result.is_err(), "mutually exclusive: enabled stealth + bot_identity");
+        assert!(
+            result.is_err(),
+            "mutually exclusive: enabled stealth + bot_identity"
+        );
     }
 
     /// BrowserConfig::try_build succeeds when only bot_identity is set.
@@ -1774,10 +1806,14 @@ mod bot_identity_thread_tests {
     #[test]
     fn sign_produces_rfc_9421_headers() {
         let cfg = bot_config();
-        let signed = cfg.sign("example.com", 1_700_000_000).expect("signing is set");
+        let signed = cfg
+            .sign("example.com", 1_700_000_000)
+            .expect("signing is set");
         // Signature-Agent: `sig1="https://.../.well-known/..."` (label first, then quoted URL)
         assert!(signed.signature_agent.starts_with("sig1=\""));
-        assert!(signed.signature_agent.contains("https://example.com/.well-known/"));
+        assert!(signed
+            .signature_agent
+            .contains("https://example.com/.well-known/"));
         assert!(signed.signature_agent.ends_with("\""));
         // Signature-Input: sig1=(...);created=N;expires=M;keyid="...";alg="ed25519";tag="..."
         assert!(signed.signature_input.starts_with("sig1=("));

@@ -21,6 +21,9 @@ inductive Result (α : Type) where
   | ok (value : α)
   | fail (error : Error)
 
+/-- Aeneas emits `lift` for a let-bound call to a pure (non-failing) function. -/
+def lift {α : Type} (value : α) : Result α := .ok value
+
 instance : Monad Result where
   pure := Result.ok
   bind value next := match value with

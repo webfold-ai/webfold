@@ -123,9 +123,16 @@ impl StealthFlagBitmap {
     pub const NONE: StealthFlagBitmap = StealthFlagBitmap(0);
     pub const ALL: StealthFlagBitmap = StealthFlagBitmap(0x1FFF); // 13 bits, see stealth.rs::StealthFlag
 
-    pub fn contains(self, bit: u32) -> bool { (self.0 >> bit) & 1 == 1 }
-    pub fn flip(mut self, bit: u32) -> Self { self.0 ^= 1 << bit; self }
-    pub fn count(self) -> u32 { self.0.count_ones() }
+    pub fn contains(self, bit: u32) -> bool {
+        (self.0 >> bit) & 1 == 1
+    }
+    pub fn flip(mut self, bit: u32) -> Self {
+        self.0 ^= 1 << bit;
+        self
+    }
+    pub fn count(self) -> u32 {
+        self.0.count_ones()
+    }
 }
 
 /// One observation: a probe of (url, browser_config, proxy_config, intent)
@@ -196,7 +203,9 @@ pub struct SiteEvidence {
 }
 
 impl Default for SiteEvidence {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl SiteEvidence {
@@ -225,12 +234,22 @@ impl SiteEvidence {
             if &r.url_hash != url || &r.browser_config_hash != browser_config_hash {
                 continue;
             }
-            if r.observed_at_ms == 0 { continue; } // skip poison
+            if r.observed_at_ms == 0 {
+                continue;
+            } // skip poison
             trials += 1;
-            if r.success { success += 1; }
-            if r.observed_at_ms > last { last = r.observed_at_ms; }
+            if r.success {
+                success += 1;
+            }
+            if r.observed_at_ms > last {
+                last = r.observed_at_ms;
+            }
         }
-        EvidenceSummary { success_count: success, trial_count: trials, last_tested_at_ms: last }
+        EvidenceSummary {
+            success_count: success,
+            trial_count: trials,
+            last_tested_at_ms: last,
+        }
     }
 
     /// The fraction of distinct `(url, browser_config)` pairs that have
@@ -241,10 +260,16 @@ impl SiteEvidence {
     pub fn cone_fraction(&self, min_trials: u32) -> f64 {
         let mut counts: HashMap<(Hash32, Hash32), u32> = HashMap::new();
         for r in &self.records {
-            if r.observed_at_ms == 0 { continue; }
-            *counts.entry((r.url_hash, r.browser_config_hash)).or_insert(0) += 1;
+            if r.observed_at_ms == 0 {
+                continue;
+            }
+            *counts
+                .entry((r.url_hash, r.browser_config_hash))
+                .or_insert(0) += 1;
         }
-        if counts.is_empty() { return 0.0; }
+        if counts.is_empty() {
+            return 0.0;
+        }
         let qualifying = counts.values().filter(|&&n| n >= min_trials).count() as f64;
         qualifying / counts.len() as f64
     }
@@ -264,7 +289,11 @@ impl SiteEvidence {
             if &r.url_hash != url || &r.browser_config_hash != browser_config_hash {
                 continue;
             }
-            if r.observed_at_ms == 0 { poison.push(r); } else { valid.push(r); }
+            if r.observed_at_ms == 0 {
+                poison.push(r);
+            } else {
+                valid.push(r);
+            }
         }
         GroupPolled { valid, poison }
     }
@@ -277,8 +306,12 @@ impl SiteEvidence {
         self.group_offsets.insert(key, self.records.len());
     }
 
-    pub fn len(&self) -> usize { self.records.len() }
-    pub fn is_empty(&self) -> bool { self.records.is_empty() }
+    pub fn len(&self) -> usize {
+        self.records.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.records.is_empty()
+    }
 }
 
 /// Result of one `group_poll` — valid and poison records, split,
@@ -306,7 +339,9 @@ pub fn hash_bytes(s: &str) -> Hash32 {
 mod tests {
     use super::*;
 
-    fn h(s: &str) -> Hash32 { hash_bytes(s) }
+    fn h(s: &str) -> Hash32 {
+        hash_bytes(s)
+    }
 
     fn entry(url: &str, cfg: &str, success: bool, observed_at_ms: i64) -> SiteEvidenceEntry {
         SiteEvidenceEntry {
@@ -315,7 +350,11 @@ mod tests {
             proxy_config_hash: h("none"),
             intent_hash: h("page"),
             success,
-            fail_reasons: if success { vec![] } else { vec!["blocked".to_string()] },
+            fail_reasons: if success {
+                vec![]
+            } else {
+                vec!["blocked".to_string()]
+            },
             observed_at_ms,
             egress_class: EgressClass::Datacenter,
             headful: false,

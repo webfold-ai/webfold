@@ -93,7 +93,12 @@ pub struct SignedHeaders {
     pub signature: String,
 }
 
-pub fn sign_request(key: &SigningKey, authority: &str, key_directory_url: &str, now_unix: u64) -> SignedHeaders {
+pub fn sign_request(
+    key: &SigningKey,
+    authority: &str,
+    key_directory_url: &str,
+    now_unix: u64,
+) -> SignedHeaders {
     const LABEL: &str = "sig1";
     let signature_agent = format!(r#"{LABEL}="{key_directory_url}""#);
     let created = now_unix;
@@ -204,7 +209,14 @@ mod tests {
             .unwrap();
 
         let pubkey = key.public_key_bytes();
-        assert!(verify(&pubkey, authority, "sig1", dir_url, sig_params_value, sig_b64));
+        assert!(verify(
+            &pubkey,
+            authority,
+            "sig1",
+            dir_url,
+            sig_params_value,
+            sig_b64
+        ));
     }
 
     #[test]
@@ -222,7 +234,14 @@ mod tests {
 
         let pubkey = key.public_key_bytes();
         // Same signature, different claimed authority -> must not verify.
-        assert!(!verify(&pubkey, "evil.example", "sig1", dir_url, sig_params_value, sig_b64));
+        assert!(!verify(
+            &pubkey,
+            "evil.example",
+            "sig1",
+            dir_url,
+            sig_params_value,
+            sig_b64
+        ));
     }
 
     #[test]

@@ -129,10 +129,7 @@ pub enum Error {
     },
     /// The CKAN response did not parse as JSON. Almost always means the
     /// portal fronted a maintenance page or a CDN error.
-    BadJson {
-        url: String,
-        reason: SyntaxError,
-    },
+    BadJson { url: String, reason: SyntaxError },
     /// The JSON parsed but the `success: true` envelope was absent or
     /// `result: null`. Catalogued per-portal to track portal health.
     NotSuccess {
@@ -200,10 +197,7 @@ pub struct PackageSearchPage {
 /// package's [`SourceOrigin::portal`] so the rights check can key on
 /// it. The function is **pure**: it does no I/O and does not consult the
 /// clock, so tests can pin it byte-for-byte against fixtures.
-pub fn parse_package_search(
-    portal: &Portal,
-    body: &str,
-) -> Result<PackageSearchPage, Error> {
+pub fn parse_package_search(portal: &Portal, body: &str) -> Result<PackageSearchPage, Error> {
     let term = parse_surface(Surface::Json, body).map_err(|e| Error::BadJson {
         url: portal.api_prefix.to_string(),
         reason: e,
@@ -219,8 +213,7 @@ pub fn parse_package_search(
     };
     let success = field_bool(&root, "success").unwrap_or(false);
     if !success {
-        let msg = field_str(&root, "error")
-            .or_else(|| field_str(&root, "message"));
+        let msg = field_str(&root, "error").or_else(|| field_str(&root, "message"));
         return Err(Error::NotSuccess {
             url: portal.api_prefix.to_string(),
             message: msg,
@@ -328,8 +321,11 @@ fn build_package(portal: &Portal, pkg_obj: &[(String, Json)]) -> Result<CkanPack
     let origin = SourceOrigin {
         kind: SourceKind::Ckan,
         portal: Some(portal.handle),
-        url: format!("{}{}", portal.api_prefix.trim_end_matches('/'), "/package_show?id=")
-            + &name,
+        url: format!(
+            "{}{}",
+            portal.api_prefix.trim_end_matches('/'),
+            "/package_show?id="
+        ) + &name,
         last_modified: None,
     };
     let pkg = CkanPackage {
@@ -521,7 +517,9 @@ impl CkanHarvester {
         }
         let url = format!(
             "{}package_search?q=*&rows={}&start={}",
-            portal.api_prefix, rows, cursor.next_start()
+            portal.api_prefix,
+            rows,
+            cursor.next_start()
         );
         // polite delay — a per-harvester throttle, not per-portal.
         if !self.rate.is_zero() {
@@ -535,13 +533,10 @@ impl CkanHarvester {
                 transport::http_types::header::ACCEPT,
                 "application/json".to_string(),
             );
-        let resp = req
-            .send()
-            .await
-            .map_err(|e| Error::Transport {
-                url: url.clone(),
-                message: format!("{e}"),
-            })?;
+        let resp = req.send().await.map_err(|e| Error::Transport {
+            url: url.clone(),
+            message: format!("{e}"),
+        })?;
         let status = resp.status().as_u16();
         if status != 200 {
             return Err(Error::Transport {
@@ -550,11 +545,10 @@ impl CkanHarvester {
             });
         }
         let body = resp.bytes().await;
-        let body_str = std::str::from_utf8(&body)
-            .map_err(|e| Error::BadJson {
-                url: url.clone(),
-                reason: SyntaxError::new(format!("utf-8: {e}")),
-            })?;
+        let body_str = std::str::from_utf8(&body).map_err(|e| Error::BadJson {
+            url: url.clone(),
+            reason: SyntaxError::new(format!("utf-8: {e}")),
+        })?;
         // Per-record rights gate — the harvester refuses records with a
         // not-allowed licence here, mirroring [`parse_package_search`]'s
         // drop-on-malformed-arm. The caller (sink) observes zero of
@@ -615,9 +609,7 @@ impl CkanHarvester {
 // ─────────────────────────────────────────────────────────────────────────
 
 fn field<'a>(term: &'a [(String, Json)], key: &str) -> Option<&'a Json> {
-    term.iter()
-        .find(|(k, _)| k == key)
-        .map(|(_, v)| v)
+    term.iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
 fn field_str(term: &[(String, Json)], key: &str) -> Option<String> {
@@ -650,14 +642,12 @@ mod tests {
     /// Look up the registry handle `data_gov_au` for tests; the
     /// registry is `const`, so this is just a borrow.
     fn data_gov_au() -> &'static Portal {
-        CkanHarvester::portal("data_gov_au")
-            .expect("data_gov_au is in the verified registry")
+        CkanHarvester::portal("data_gov_au").expect("data_gov_au is in the verified registry")
     }
 
     #[test]
     fn parses_a_real_data_gov_au_package_search_response() {
-        let page =
-            parse_package_search(data_gov_au(), FIXTURE).expect("fixture is real CKAN");
+        let page = parse_package_search(data_gov_au(), FIXTURE).expect("fixture is real CKAN");
         assert_eq!(page.portal, "data_gov_au");
         assert!(page.count >= 1, "fixture has at least one package");
         assert!(!page.results.is_empty(), "results array isn't empty");
@@ -725,16 +715,14 @@ mod tests {
 
     #[test]
     fn parser_surfaces_a_not_success_envelope() {
-        let body =
-            r#"{"success": false, "error": {"message": "Bad request"}}"#;
+        let body = r#"{"success": false, "error": {"message": "Bad request"}}"#;
         let err = parse_package_search(data_gov_au(), body).unwrap_err();
         assert!(matches!(err, Error::NotSuccess { .. }));
     }
 
     #[test]
     fn parser_rejects_garbage_json() {
-        let err =
-            parse_package_search(data_gov_au(), "this is not json").unwrap_err();
+        let err = parse_package_search(data_gov_au(), "this is not json").unwrap_err();
         assert!(matches!(err, Error::BadJson { .. }));
     }
 

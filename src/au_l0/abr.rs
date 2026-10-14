@@ -61,8 +61,8 @@
 
 use std::io::BufRead;
 
-use super::source::{License, SourceKind, SourceOrigin};
 use super::rights::{SourceClaim, SourceRights};
+use super::source::{License, SourceKind, SourceOrigin};
 
 /// People-gate filter modes. Default is `ExcludeIndividuals` per the
 /// AU-LEGAL Part 1 binding rule. A caller who can demonstrate
@@ -107,7 +107,8 @@ pub mod size_note {
 /// Exact attribution string the ABR Bulk Extract carry per AU-LEGAL
 /// Part 1 (binding 2026-10-10). Required on every sink write + every
 /// UI display of an ABR-derived record.
-pub const ATTRIBUTION: &str = "Contains data from the Australian Business Register (ABR), licensed under CC BY 3.0 AU.";
+pub const ATTRIBUTION: &str =
+    "Contains data from the Australian Business Register (ABR), licensed under CC BY 3.0 AU.";
 
 /// ABR Bulk Extract package-level licence (Creative Commons
 /// Attribution 3.0 Australia). The `[V]` is the data.gov.au CKAN
@@ -228,11 +229,7 @@ pub struct AbrArchiveReader<'a> {
 
 impl<'a> AbrArchiveReader<'a> {
     #[must_use]
-    pub fn new(
-        license: &'a License,
-        origin: SourceOrigin,
-        rights: &'a dyn SourceRights,
-    ) -> Self {
+    pub fn new(license: &'a License, origin: SourceOrigin, rights: &'a dyn SourceRights) -> Self {
         Self {
             license,
             origin,
@@ -269,16 +266,11 @@ impl<'a> AbrArchiveReader<'a> {
         reader: R,
         mut on_record: F,
     ) -> Result<u64, AbrError> {
-        let (records, err) =
-            parse_abr_stream(reader, self.origin.clone(), self.individuals_policy);
+        let (records, err) = parse_abr_stream(reader, self.origin.clone(), self.individuals_policy);
         err?;
         let mut accepted = 0u64;
         for record in records {
-            if self
-                .rights
-                .check(&record.claim(self.license))
-                .is_ok()
-            {
+            if self.rights.check(&record.claim(self.license)).is_ok() {
                 on_record(&record);
                 accepted += 1;
             }
@@ -322,7 +314,10 @@ pub(crate) fn parse_abr_stream<R: BufRead>(
     // doesn't read all of it.
     let mut body = String::new();
     if let Err(e) = reader.read_to_string(&mut body) {
-        return (Vec::new(), Err(AbrError::Malformed(format!("read_to_string: {e}"))));
+        return (
+            Vec::new(),
+            Err(AbrError::Malformed(format!("read_to_string: {e}"))),
+        );
     }
     let bytes = body.as_bytes();
     let mut i = 0usize;
@@ -350,12 +345,18 @@ pub(crate) fn parse_abr_stream<R: BufRead>(
                 j += 1;
             }
             if j >= bytes.len() {
-                return (records, Err(AbrError::Malformed("unterminated <tag".into())));
+                return (
+                    records,
+                    Err(AbrError::Malformed("unterminated <tag".into())),
+                );
             }
             let tag_str = match std::str::from_utf8(&bytes[start..=j]) {
                 Ok(s) => s,
                 Err(e) => {
-                    return (records, Err(AbrError::Malformed(format!("utf-8 in tag: {e}"))));
+                    return (
+                        records,
+                        Err(AbrError::Malformed(format!("utf-8 in tag: {e}"))),
+                    );
                 }
             };
 
@@ -424,7 +425,10 @@ pub(crate) fn parse_abr_stream<R: BufRead>(
                 .unwrap_or(core.len());
             let name = core[..name_end].trim().to_string();
             if name.is_empty() {
-                return (records, Err(AbrError::Malformed("opening tag with empty name".into())));
+                return (
+                    records,
+                    Err(AbrError::Malformed("opening tag with empty name".into())),
+                );
             }
             if name == "ABR" {
                 has_root = true;
@@ -610,8 +614,7 @@ mod tests {
         assert!(!got.is_empty());
         for r in &got {
             assert_eq!(
-                r.attribution,
-                ATTRIBUTION,
+                r.attribution, ATTRIBUTION,
                 "every ABR record must carry the exact attribution string"
             );
             assert!(
@@ -695,7 +698,10 @@ mod tests {
         let reader =
             AbrArchiveReader::new(lic(), origin(), Box::leak(Box::new(RefuseUnknown::new())));
         let err = reader
-            .stream(Cursor::new("<ABR><BulkExtract><RecordID>1</RecordID><ABN>"), |_| {})
+            .stream(
+                Cursor::new("<ABR><BulkExtract><RecordID>1</RecordID><ABN>"),
+                |_| {},
+            )
             .unwrap_err();
         assert!(matches!(err, AbrError::Malformed(_)));
     }
@@ -758,7 +764,10 @@ mod tests {
         let accepted = reader
             .stream(Cursor::new(fixture), |r| got.push(r.clone()))
             .expect("parser runs even when the People-gate filters records");
-        assert_eq!(accepted, 1, "exactly one record survives the People-gate (PRP)");
+        assert_eq!(
+            accepted, 1,
+            "exactly one record survives the People-gate (PRP)"
+        );
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].entity_type, "PRP");
         assert_eq!(got[0].abn, "22222222222");

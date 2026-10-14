@@ -70,10 +70,7 @@ impl Engine {
     /// Set the global BotIdentity config. Pages created from this engine
     /// inherit the config and pass it to the fetch path; existing pages
     /// keep their snapshot (no retroactive change). W-7 step 2.
-    pub fn with_bot_identity(
-        mut self,
-        identity: crate::identity::BotIdentityConfig,
-    ) -> Self {
+    pub fn with_bot_identity(mut self, identity: crate::identity::BotIdentityConfig) -> Self {
         self.bot_identity = Some(identity);
         self
     }
@@ -154,13 +151,17 @@ impl Engine {
         let (stealth, ua, extra, cookie) = {
             let page = self.pages.get(&page_id).ok_or("page not found")?;
             let stealth = page.stealth.clone();
-            let ua = page.hooks.request_ua().map(str::to_string).unwrap_or_else(|| {
-                if stealth.is_enabled() {
-                    stealth.user_agent()
-                } else {
-                    concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string()
-                }
-            });
+            let ua = page
+                .hooks
+                .request_ua()
+                .map(str::to_string)
+                .unwrap_or_else(|| {
+                    if stealth.is_enabled() {
+                        stealth.user_agent()
+                    } else {
+                        concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string()
+                    }
+                });
             (
                 stealth,
                 ua,
@@ -710,21 +711,14 @@ impl Engine {
     /// arena; re-laying-out the page is cheaper than tracking dirty subtrees through the
     /// DOM/syscall hot path. If a higher-volume driver is ever added, swap the call site
     /// for a cached `(document_id, rects)` pair stored on the page after the first layout.
-    pub fn hit_test_anchor_href(
-        &self,
-        page_id: u64,
-        x: i64,
-        y: i64,
-    ) -> Option<String> {
+    pub fn hit_test_anchor_href(&self, page_id: u64, x: i64, y: i64) -> Option<String> {
         let doc = self.pages.get(&page_id)?.document.as_ref()?;
         let (_, rects) =
             crate::layout::layout_page_with_geometry(doc, DEFAULT_VIEWPORT_W, DEFAULT_VIEWPORT_H);
         // Smallest rect first so a child is preferred over its parent when both cover the point.
         let mut hits: Vec<&crate::layout::ElementRect> = rects
             .iter()
-            .filter(|r| {
-                x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
-            })
+            .filter(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)
             .collect();
         hits.sort_by_key(|r| r.w * r.h);
         for r in &hits {
@@ -1072,7 +1066,9 @@ fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
 fn local_scalar(page: &Page, path: &str) -> Option<String> {
     let rest = path.strip_prefix("local:")?;
     let split = rest.find(['.', '[']).unwrap_or(rest.len());
-    let local = page.system.get_local(rest[..split].parse::<usize>().ok()?)?;
+    let local = page
+        .system
+        .get_local(rest[..split].parse::<usize>().ok()?)?;
     match resolve_accessor(local, &rest[split..]) {
         Value::Str(s) => Some(s),
         Value::Num(n) => Some(n.to_string()),
@@ -2475,7 +2471,11 @@ fn walk_to_anchor_href(doc: &crate::dom::Document, el_idx: usize) -> Option<Stri
         let parent = el.node.parent?;
         // ChildRef maps to a Document node; resolve to the enclosing element.
         current = doc.elements.iter().position(|other| {
-            other.node.children.iter().any(|c| matches!(c, crate::dom::ChildRef::Element(e) if *e == parent))
+            other
+                .node
+                .children
+                .iter()
+                .any(|c| matches!(c, crate::dom::ChildRef::Element(e) if *e == parent))
         });
     }
     None

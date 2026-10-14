@@ -124,9 +124,7 @@ fn kernel_published_for(egress: EgressClass) -> Option<String> {
     match egress {
         EgressClass::Datacenter => Some("~6% (kernel: protected sites)".to_string()),
         EgressClass::Isp => Some("low-to-mid 60% (kernel: protected sites)".to_string()),
-        EgressClass::Residential => {
-            Some("low-to-mid 60% (kernel: protected sites)".to_string())
-        }
+        EgressClass::Residential => Some("low-to-mid 60% (kernel: protected sites)".to_string()),
         EgressClass::Mobile => Some("low-to-mid 60% (kernel: protected sites)".to_string()),
     }
 }
@@ -162,7 +160,9 @@ pub fn format_table(rows: &[BenchRow], egress_classes: &[EgressClass]) -> String
     out.push_str("  - EgressClass::Datacenter is the only class\n");
     out.push_str("    the bench ran in this build (");
     for (i, e) in egress_classes.iter().enumerate() {
-        if i > 0 { out.push_str(", "); }
+        if i > 0 {
+            out.push_str(", ");
+        }
         out.push_str(&format!("{e:?}"));
     }
     out.push_str("). The ISP/Residential/Mobile\n");
@@ -220,15 +220,12 @@ mod tests {
     fn bench_with_200s_records_full_success() {
         let mut reg = Registry::new(SiteEvidence::new());
         let probe = scripted_probe_with_200s();
-        let rows = run_bench(
-            &mut reg,
-            &probe,
-            DEFAULT_TARGETS,
-            DEFAULT_EGRESS_CLASSES,
-            1,
-        );
+        let rows = run_bench(&mut reg, &probe, DEFAULT_TARGETS, DEFAULT_EGRESS_CLASSES, 1);
         // 3 targets x 1 egress class = 3 rows
-        assert_eq!(rows.len(), DEFAULT_TARGETS.len() * DEFAULT_EGRESS_CLASSES.len());
+        assert_eq!(
+            rows.len(),
+            DEFAULT_TARGETS.len() * DEFAULT_EGRESS_CLASSES.len()
+        );
         // Every row: 30 trials, 30 successes
         for row in &rows {
             assert_eq!(row.trial_count, 30);
@@ -244,13 +241,7 @@ mod tests {
         // this kind of response produces on protected sites.
         let mut reg = Registry::new(SiteEvidence::new());
         let probe = scripted_probe_with_403_turnstile();
-        let rows = run_bench(
-            &mut reg,
-            &probe,
-            DEFAULT_TARGETS,
-            DEFAULT_EGRESS_CLASSES,
-            1,
-        );
+        let rows = run_bench(&mut reg, &probe, DEFAULT_TARGETS, DEFAULT_EGRESS_CLASSES, 1);
         for row in &rows {
             assert_eq!(row.trial_count, 30);
             assert_eq!(row.success_count, 0);

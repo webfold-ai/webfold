@@ -1,0 +1,21 @@
+import WebfoldDAGMath
+import WebfoldDAGProofs
+open Lean Elab Command
+
+/-! Audit every authored declaration in the standalone DAG proof modules. -/
+run_cmd do
+  let env ← getEnv
+  let modules := #[`WebfoldDAGMath, `WebfoldDAGProofs]
+  let mut names : Array Name := #[]
+  for (actual, _) in env.constants.toList do
+    if let some idx := env.getModuleIdxFor? actual then
+      if modules.contains env.header.moduleNames[idx.toNat]! then
+        if (← findDeclarationRangesCore? actual).isSome then
+          names := names.push actual
+  unless names.size > 0 do
+    throwError "No authored DAG declarations found for axiom audit"
+  for actual in names do
+    let axioms ← collectAxioms actual
+    unless axioms.isEmpty do
+      throwError "DAG axiom audit failed for {actual}: {axioms}"
+  logInfo m!"DAG axiom audit passed for {names.size} authored declarations; axiom cone is empty"

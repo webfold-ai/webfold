@@ -9,7 +9,8 @@ use super::rich::{Align, LineHeight, ListStyle, TextTransform, WhiteSpace};
 pub trait TextMeasure: Sync {
     /// Resolve a CSS `font-family` list + weight + style to an opaque face id.
     fn resolve_face(&self, family: &str, weight: u16, italic: bool) -> u8;
-    /// Advance width of `text` at `px` CSS px (sum of glyph advances; no kerning).
+    /// Advance width of `text` at `px` CSS px: glyph advances plus pair kerning, matching
+    /// where the painter places the glyphs.
     fn advance(&self, face: u8, px: f32, text: &str) -> f32;
     /// `(ascent, descent, line_gap)` in whole CSS px at `px`.
     fn line_metrics(&self, face: u8, px: f32) -> (i64, i64, i64);

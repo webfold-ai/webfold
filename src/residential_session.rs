@@ -37,7 +37,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use super::residential_proxy::{GeoTarget, Provider, resolve};
+use super::residential_proxy::{resolve, GeoTarget, Provider};
 
 /// Default per-session request count before the session auto-retires.
 pub const DEFAULT_MAX_REQUESTS_PER_SESSION: u32 = 100;
@@ -261,10 +261,7 @@ impl SessionManager {
     /// Number of active sessions (Fresh + Active, not Retired).
     /// Exposed for the buyer-side dashboard / observability.
     pub fn active_count(&self) -> usize {
-        self.sessions
-            .values()
-            .filter(|s| s.is_usable())
-            .count()
+        self.sessions.values().filter(|s| s.is_usable()).count()
     }
 
     /// Number of retired sessions pending rotation.
@@ -380,8 +377,12 @@ mod tests {
         let r2 = mgr.acquire(&brd(), &zip_target()).expect("acquire 2");
         match (r1, r2) {
             (
-                AcquireResult::Acquired { session_id: id1, .. },
-                AcquireResult::Acquired { session_id: id2, .. },
+                AcquireResult::Acquired {
+                    session_id: id1, ..
+                },
+                AcquireResult::Acquired {
+                    session_id: id2, ..
+                },
             ) => {
                 assert_eq!(id1, id2, "sticky session should reuse the same id");
             }

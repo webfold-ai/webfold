@@ -239,7 +239,10 @@ mod tests {
     fn brightdata_country_url_has_country_suffix() {
         let target = GeoTarget::Country("US".into());
         let url = resolve(&target, &brd()).expect("brd + country produces url");
-        assert!(url.contains("user-country-"), "expected user-country- in {url}");
+        assert!(
+            url.contains("user-country-"),
+            "expected user-country- in {url}"
+        );
         assert!(url.contains(":pass@"));
         assert!(url.contains("zproxy.lum-superproxy.io:22225"));
     }
@@ -248,7 +251,10 @@ mod tests {
     fn oxylabs_country_url_uses_provider_format() {
         let target = GeoTarget::Country("DE".into());
         let url = resolve(&target, &oxylabs()).expect("oxylabs + country produces url");
-        assert!(url.contains("customer-country-"), "expected customer-country- in {url}");
+        assert!(
+            url.contains("customer-country-"),
+            "expected customer-country- in {url}"
+        );
         assert!(url.contains(":secret@"));
         assert!(url.contains("pr.oxylabs.io:7777"));
     }
@@ -260,7 +266,10 @@ mod tests {
             zip: "10001".into(),
         };
         let url = resolve(&target, &brd()).expect("brd + zip produces url");
-        assert!(url.contains("country="), "expected country= query param in {url}");
+        assert!(
+            url.contains("country="),
+            "expected country= query param in {url}"
+        );
         assert!(url.contains("zip=10001"), "expected zip=10001 in {url}");
     }
 

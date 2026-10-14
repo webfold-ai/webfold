@@ -156,8 +156,16 @@ impl Candidate {
         h.update(stealth_flags.0.to_le_bytes());
         h.update([profile_index]);
         h.update([tls_profile_index]);
-        h.update([web_bot_auth_enabled as u8, warm_profile as u8, headful as u8]);
-        h.update([solver_class as u8, retry_granularity as u8, egress_class as u8]);
+        h.update([
+            web_bot_auth_enabled as u8,
+            warm_profile as u8,
+            headful as u8,
+        ]);
+        h.update([
+            solver_class as u8,
+            retry_granularity as u8,
+            egress_class as u8,
+        ]);
         let out = h.finalize();
         let mut hash = [0u8; 32];
         hash.copy_from_slice(&out);
@@ -272,7 +280,9 @@ pub struct Registry {
 }
 
 impl Registry {
-    pub fn new(evidence: SiteEvidence) -> Self { Self { evidence } }
+    pub fn new(evidence: SiteEvidence) -> Self {
+        Self { evidence }
+    }
 
     /// Build the deterministic, single-variable-delta permutation
     /// set. The set is *not* the full Cartesian product
@@ -403,7 +413,11 @@ impl Registry {
         ));
 
         // 26..=28: egress class ISP / Residential / Mobile
-        for egress in [EgressClass::Isp, EgressClass::Residential, EgressClass::Mobile] {
+        for egress in [
+            EgressClass::Isp,
+            EgressClass::Residential,
+            EgressClass::Mobile,
+        ] {
             out.push(Candidate::new(
                 StealthFlagBitmap::NONE,
                 0,
@@ -440,11 +454,7 @@ impl Registry {
     /// trials and 100% success scores lower than a candidate with
     /// 10 trials and 90% success, because the latter has more
     /// evidence (per the `trial_count / max(trials)` term).
-    pub fn score(
-        &self,
-        candidates: &[Candidate],
-        url_hash: &Hash32,
-    ) -> Vec<Recommendation> {
+    pub fn score(&self, candidates: &[Candidate], url_hash: &Hash32) -> Vec<Recommendation> {
         // First pass: gather summaries so we can compute max_trials.
         let mut summaries: Vec<(usize, EvidenceSummary)> = Vec::with_capacity(candidates.len());
         for (i, c) in candidates.iter().enumerate() {
@@ -546,18 +556,16 @@ impl Registry {
             // (no-op until the egress→country table lands)
             let result = probe.probe(c, &req.url)?;
             let word_count = result.body.split_whitespace().count();
-            let classification = classify_response(
-                result.status,
-                &result.body,
-                &result.headers,
-                word_count,
-            );
+            let classification =
+                classify_response(result.status, &result.body, &result.headers, word_count);
             let (success, fail_reasons) = match classification {
                 BlockClassification::Clean => (true, vec![]),
                 BlockClassification::Empty => (false, vec!["empty".to_string()]),
-                BlockClassification::Blocked { challenge, status, detail } => {
-                    (false, vec![format!("{challenge:?} {status}: {detail}")])
-                }
+                BlockClassification::Blocked {
+                    challenge,
+                    status,
+                    detail,
+                } => (false, vec![format!("{challenge:?} {status}: {detail}")]),
             };
             let observed_at_ms = now_ms();
             let entry = SiteEvidenceEntry {
@@ -652,12 +660,14 @@ impl<B: crate::fetch::FetchBackend + Send + Sync> Probe for TransportProbe<B> {
             max_redirects: 5,
             timeout_ms: 10_000,
             rate_limit_ms: 0,
-            extra_headers: if extra_headers.is_empty() { None } else { Some(extra_headers) },
+            extra_headers: if extra_headers.is_empty() {
+                None
+            } else {
+                Some(extra_headers)
+            },
             effective_url: Some(url.to_string()),
         };
-        let response = futures_executor_block_on(async {
-            self.backend.fetch(url, &options).await
-        });
+        let response = futures_executor_block_on(async { self.backend.fetch(url, &options).await });
         match response {
             Ok(r) => Ok(ProbeResult {
                 status: r.status,
@@ -711,12 +721,16 @@ pub struct BrowserContextProbe;
 
 #[cfg(feature = "native")]
 impl BrowserContextProbe {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 #[cfg(feature = "native")]
 impl Default for BrowserContextProbe {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[cfg(feature = "native")]
@@ -777,7 +791,11 @@ impl Probe for BrowserContextProbe {
         let body = page.html().to_string();
         let status = page.status;
         let headers = page.response_headers.clone();
-        Ok(ProbeResult { status, body, headers })
+        Ok(ProbeResult {
+            status,
+            body,
+            headers,
+        })
     }
 }
 
@@ -829,15 +847,33 @@ mod tests {
         let baseline = &cs[0];
         for c in &cs[1..] {
             let mut diffs = 0u32;
-            if baseline.stealth_flags != c.stealth_flags { diffs += 1; }
-            if baseline.profile_index != c.profile_index { diffs += 1; }
-            if baseline.tls_profile_index != c.tls_profile_index { diffs += 1; }
-            if baseline.web_bot_auth_enabled != c.web_bot_auth_enabled { diffs += 1; }
-            if baseline.warm_profile != c.warm_profile { diffs += 1; }
-            if baseline.solver_class != c.solver_class { diffs += 1; }
-            if baseline.retry_granularity != c.retry_granularity { diffs += 1; }
-            if baseline.egress_class != c.egress_class { diffs += 1; }
-            if baseline.headful != c.headful { diffs += 1; }
+            if baseline.stealth_flags != c.stealth_flags {
+                diffs += 1;
+            }
+            if baseline.profile_index != c.profile_index {
+                diffs += 1;
+            }
+            if baseline.tls_profile_index != c.tls_profile_index {
+                diffs += 1;
+            }
+            if baseline.web_bot_auth_enabled != c.web_bot_auth_enabled {
+                diffs += 1;
+            }
+            if baseline.warm_profile != c.warm_profile {
+                diffs += 1;
+            }
+            if baseline.solver_class != c.solver_class {
+                diffs += 1;
+            }
+            if baseline.retry_granularity != c.retry_granularity {
+                diffs += 1;
+            }
+            if baseline.egress_class != c.egress_class {
+                diffs += 1;
+            }
+            if baseline.headful != c.headful {
+                diffs += 1;
+            }
             assert_eq!(
                 diffs, 1,
                 "candidate differs from baseline in {diffs} dimensions, expected 1"
@@ -916,7 +952,9 @@ mod tests {
         assert!(!recs.is_empty());
         // The follow-up query sees the new evidence.
         let url_hash = crate::site_evidence::hash_bytes("https://probe.test/");
-        let summary = reg.evidence.query(&url_hash, &recs[0].candidate.config_hash);
+        let summary = reg
+            .evidence
+            .query(&url_hash, &recs[0].candidate.config_hash);
         assert_eq!(summary.trial_count, 1);
         assert_eq!(summary.success_count, 1);
     }
@@ -969,14 +1007,18 @@ mod tests {
         let survived_unknown =
             Registry::apply_safety_filters(recs.clone(), DetectedVendor::Unknown);
         assert_eq!(survived_unknown.len(), 2);
-        assert!(survived_unknown.iter().any(|r| r.candidate.solver_class == SolverClass::ExternalExtension));
+        assert!(survived_unknown
+            .iter()
+            .any(|r| r.candidate.solver_class == SolverClass::ExternalExtension));
         // reCAPTCHA v3: the extension is dropped, even with a
         // perfect score, even with 100 trials. The in-band
         // candidate survives.
-        let survived_v3 =
-            Registry::apply_safety_filters(recs, DetectedVendor::RecaptchaV3);
+        let survived_v3 = Registry::apply_safety_filters(recs, DetectedVendor::RecaptchaV3);
         assert_eq!(survived_v3.len(), 1);
-        assert_eq!(survived_v3[0].candidate.solver_class, SolverClass::InBandEngine);
+        assert_eq!(
+            survived_v3[0].candidate.solver_class,
+            SolverClass::InBandEngine
+        );
     }
 
     #[test]
@@ -1019,14 +1061,26 @@ mod tests {
         let url_hash = crate::site_evidence::hash_bytes("https://a.test/");
 
         let c_a = Candidate::new(
-            StealthFlagBitmap::NONE, 0, 0, false, false,
-            SolverClass::None, RetryGranularity::IpAddr,
-            EgressClass::Datacenter, false,
+            StealthFlagBitmap::NONE,
+            0,
+            0,
+            false,
+            false,
+            SolverClass::None,
+            RetryGranularity::IpAddr,
+            EgressClass::Datacenter,
+            false,
         );
         let c_b = Candidate::new(
-            StealthFlagBitmap::NONE.flip(0), 0, 0, false, false,
-            SolverClass::None, RetryGranularity::IpAddr,
-            EgressClass::Datacenter, false,
+            StealthFlagBitmap::NONE.flip(0),
+            0,
+            0,
+            false,
+            false,
+            SolverClass::None,
+            RetryGranularity::IpAddr,
+            EgressClass::Datacenter,
+            false,
         );
 
         // c_a: 3 trials, 2 successes (66.7% success rate)
@@ -1085,15 +1139,18 @@ mod tests {
         // asserts the seam is stable.
         let w1 = WorkflowIntent {
             workflow_hash: None,
-            workflow_definition_json: r#"{"steps":[{"op":"goto","url":"https://a.test/"}]}"#.to_string(),
+            workflow_definition_json: r#"{"steps":[{"op":"goto","url":"https://a.test/"}]}"#
+                .to_string(),
         };
         let w2 = WorkflowIntent {
             workflow_hash: None,
-            workflow_definition_json: r#"{"steps":[{"op":"goto","url":"https://a.test/"}]}"#.to_string(),
+            workflow_definition_json: r#"{"steps":[{"op":"goto","url":"https://a.test/"}]}"#
+                .to_string(),
         };
         let w3 = WorkflowIntent {
             workflow_hash: None,
-            workflow_definition_json: r#"{"steps":[{"op":"goto","url":"https://b.test/"}]}"#.to_string(),
+            workflow_definition_json: r#"{"steps":[{"op":"goto","url":"https://b.test/"}]}"#
+                .to_string(),
         };
         assert_eq!(
             IntentKind::Workflow(w1.clone()).intent_hash(),
@@ -1184,9 +1241,15 @@ mod tests {
             let backend = crate::fetch::native::NativeFetcher::new();
             let probe = TransportProbe::new(backend);
             let candidate = Candidate::new(
-                StealthFlagBitmap::ALL, 0, 0, false, false,
-                SolverClass::None, RetryGranularity::IpAddr,
-                EgressClass::Datacenter, false,
+                StealthFlagBitmap::ALL,
+                0,
+                0,
+                false,
+                false,
+                SolverClass::None,
+                RetryGranularity::IpAddr,
+                EgressClass::Datacenter,
+                false,
             );
             let r = probe.probe(&candidate, &url).expect("probe succeeds");
             assert_eq!(r.status, 200);
@@ -1222,7 +1285,9 @@ mod tests {
                 detected_vendor: DetectedVendor::Unknown,
                 top_k: 5,
             };
-            let _ = reg.resolve_with_probe(&req, &probe).expect("fanout succeeds");
+            let _ = reg
+                .resolve_with_probe(&req, &probe)
+                .expect("fanout succeeds");
             // 30 candidates → 30 evidence entries.
             assert_eq!(reg.evidence.len(), 30);
             // Every candidate's config_hash is distinct and
@@ -1231,7 +1296,11 @@ mod tests {
             let url_hash = crate::site_evidence::hash_bytes(&url);
             for c in &candidates {
                 let s = reg.evidence.query(&url_hash, &c.config_hash);
-                assert_eq!(s.trial_count, 1, "candidate {:?} has 1 trial", c.config_hash);
+                assert_eq!(
+                    s.trial_count, 1,
+                    "candidate {:?} has 1 trial",
+                    c.config_hash
+                );
                 assert_eq!(s.success_count, 1);
             }
         }
@@ -1245,14 +1314,17 @@ mod tests {
             crate::fetch::hop_guard::set_destination_policy(
                 crate::fetch::hop_guard::DestinationPolicy { loopback: true },
             );
-            let addr = spawn_loopback(|_req| {
-                (
-                    403,
-                    "<html><head><title>just a moment</title></head>\
+            let addr = spawn_loopback(
+                |_req| {
+                    (
+                        403,
+                        "<html><head><title>just a moment</title></head>\
                      <body>cf-turnstile</body></html>"
-                        .to_string(),
-                )
-            }, 30);
+                            .to_string(),
+                    )
+                },
+                30,
+            );
             let url = format!("http://{addr}/");
             let backend = crate::fetch::native::NativeFetcher::new();
             let probe = TransportProbe::new(backend);
@@ -1268,7 +1340,9 @@ mod tests {
                 detected_vendor: DetectedVendor::Unknown,
                 top_k: 5,
             };
-            let _ = reg.resolve_with_probe(&req, &probe).expect("fanout succeeds");
+            let _ = reg
+                .resolve_with_probe(&req, &probe)
+                .expect("fanout succeeds");
             // Every candidate got a 403 + turnstile → every entry
             // is `success: false` with a fail_reason naming the
             // challenge.
@@ -1381,9 +1455,15 @@ mod tests {
             let url = format!("http://{addr}/");
             let probe = BrowserContextProbe::new();
             let candidate = Candidate::new(
-                StealthFlagBitmap::ALL, 0, 0, false, false,
-                SolverClass::None, RetryGranularity::IpAddr,
-                EgressClass::Datacenter, false,
+                StealthFlagBitmap::ALL,
+                0,
+                0,
+                false,
+                false,
+                SolverClass::None,
+                RetryGranularity::IpAddr,
+                EgressClass::Datacenter,
+                false,
             );
             let result = probe.probe(&candidate, &url);
             // The Browser's HTTP fetch is what gets the
