@@ -1077,6 +1077,62 @@ fn flex_painted_widths_tile_the_line_when_shares_are_rounded() {
 }
 
 #[test]
+fn flex_three_equal_items_in_100px_leave_no_gap_at_the_second_edge() {
+    // Unit-exact shares 2133,2134,2133 snap to edges 0,33,67,100: widths 33,34,33 that tile the
+    // line (the D4 case with three items; the old per-item rounding left a 1px gap at x = 66).
+    let items: String = (0..3).map(|_| r#"<div style="flex:1"></div>"#).collect();
+    let html =
+        format!(r#"<html><body><div style="display:flex;width:100px">{items}</div></body></html>"#);
+    let rects = rich_rects(&html);
+    let widths: Vec<i64> = (1..=3)
+        .map(|k| rich_box(&rects, &html, "div", k).2)
+        .collect();
+    assert_eq!(widths, vec![33, 34, 33]);
+    let xs: Vec<i64> = (1..=3)
+        .map(|k| rich_box(&rects, &html, "div", k).0)
+        .collect();
+    assert_eq!(xs, vec![8, 41, 75]);
+}
+
+#[test]
+fn flex_shrink_splits_the_overflow_by_base_size_without_residue() {
+    // 200px and 100px bases shrink into 100px in ratio 2:1 (CSS Flexbox 9.7 step 5b), so the
+    // exact sizes are 66.67px and 33.33px, that is 4267 and 2133 units (`flex_examples`). The
+    // snapped edges 0,67,100 give widths 67 and 33.
+    let html = r#"<html><body><div style="display:flex;width:100px"><div style="width:200px;height:20px"></div><div style="width:100px;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 67);
+    assert_eq!(rich_box(&rects, html, "div", 2).2, 33);
+}
+
+#[test]
+fn flex_extreme_margins_saturate_without_overflow_or_lost_sign() {
+    // A margin beyond 2^25px saturates to that bound, as Chromium's LayoutUnit does. The
+    // negative margin still enters the free space: the 200px line holds a 2^25px room, so the
+    // item's border box is 2^25 + 200 px wide and starts 2^25 px left of the container.
+    let html = r#"<html><body><div style="display:flex;width:200px"><div style="flex:1;height:20px;margin-left:-1e30px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    let item = rich_box(&rects, html, "div", 1);
+    assert_eq!(item.0, 8 - (1 << 25), "negative margin kept at the bound");
+    assert_eq!(item.2, (1 << 25) + 200, "outer size is the 200px line");
+    // A huge positive margin cannot overflow either; the item shrinks to its min size.
+    let html2 = r#"<html><body><div style="display:flex;width:200px"><div style="flex:1;height:20px;margin-left:1e30px"></div></div></body></html>"#;
+    let rects2 = rich_rects(html2);
+    assert_eq!(rich_box(&rects2, html2, "div", 1).2, 0);
+}
+
+#[test]
+fn flex_huge_gap_saturates_and_leaves_the_line_unflexed() {
+    // Three items with a 1e8px column gap: the gap saturates at u32::MAX units (67108864px), so
+    // the fixed space exceeds the kernels' domain and the items keep their hypothetical sizes
+    // (0px), while the placement still applies the saturated gap.
+    let html = r#"<html><body><div style="display:flex;width:200px;column-gap:100000000px"><div style="flex:1;height:20px"></div><div style="flex:1;height:20px"></div><div style="flex:1;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 0);
+    assert_eq!(rich_box(&rects, html, "div", 2).0, 8 + 67_108_864);
+}
+
+#[test]
 fn flex_negative_margin_adds_to_the_free_space() {
     // margin-left:-20px: the item's outer size is 200px, so its border box is 220px wide and
     // ends at the container's right edge (the container starts at x = 8).

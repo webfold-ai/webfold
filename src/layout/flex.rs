@@ -390,14 +390,21 @@ impl Item {
         let r = cx.resolve(idx, content_w, own);
         let s = r.style;
         let (mt, mr, mb, ml) = s.margin.resolve((0, 0, 0, 0));
+        let (mt, mr, mb, ml) = (ext_px(mt), ext_px(mr), ext_px(mb), ext_px(ml));
         let (pt, pr, pb, pl) = s.padding.resolve((0, 0, 0, 0));
+        let (pt, pr, pb, pl) = (ext_px(pt), ext_px(pr), ext_px(pb), ext_px(pl));
         let bd = r.rich.resolved_borders(r.own.ink());
-        let (bt, br, bb, bl) = (bd[0].0, bd[1].0, bd[2].0, bd[3].0);
+        let (bt, br, bb, bl) = (
+            ext_px(bd[0].0),
+            ext_px(bd[1].0),
+            ext_px(bd[2].0),
+            ext_px(bd[3].0),
+        );
         let extra_w = pl + pr + bl + br;
         let extra_h = pt + pb + bt + bb;
         let conv = |v: i64, extra: i64| {
             (if s.border_box {
-                (v - extra).max(0)
+                v.saturating_sub(extra).max(0)
             } else {
                 v.max(0)
             }) as f64
@@ -710,6 +717,16 @@ const FLEX_MAX_ITEMS: usize = 262_144;
 /// Layout units per pixel (Chromium `LayoutUnit`: 1/64 px).
 const UNITS: f64 = 64.0;
 
+/// Largest margin, padding or border a flex item keeps, in px: `2^25` px, the range of Chromium's
+/// `LayoutUnit` in layout units. A larger value saturates to this bound, so every outer-size sum
+/// of the flex algorithm stays inside `i64` and `u64` (`MaxItems` items of at most `2^34` units).
+const EXT_PX_LIM: i64 = 1 << 25;
+
+/// A margin, padding or border value saturated into `[-EXT_PX_LIM, EXT_PX_LIM]`.
+fn ext_px(v: i64) -> i64 {
+    v.clamp(-EXT_PX_LIM, EXT_PX_LIM)
+}
+
 /// A length in layout units, saturated into `[0, FREE_CAP]`.
 fn units_of(px: f64) -> u64 {
     (px * UNITS).round().clamp(0.0, FREE_CAP as f64) as u64
@@ -841,11 +858,16 @@ fn flex_round(grow: bool, cap: u64, fixed: u64, initial: u32, slots: &mut [Slot]
 /// container's room (inner main size plus the magnitudes of negative outer extras) and `fixed`
 /// the gaps plus the positive outer extras; `None` room means no item flexes. Returns each
 /// item's final main size: `MoliSpec.Flex.resolveLine`, the loop run with fuel = item count.
+///
+/// A line outside the kernels' domain keeps its hypothetical sizes, as a line of more than
+/// `FLEX_MAX_ITEMS` items does: a room above `FREE_CAP` units, or fixed space above `FREE_CAP`
+/// units (huge negative margins or gaps). `FlexLine.flex_line_binding` covers exactly the lines
+/// this function flexes.
 fn resolve_units(cap: Option<u64>, fixed: u64, items: &[UnitItem]) -> Vec<u64> {
     let Some(cap) = cap else {
         return items.iter().map(|it| clamp_item(it.base, it)).collect();
     };
-    if items.len() > FLEX_MAX_ITEMS {
+    if items.len() > FLEX_MAX_ITEMS || cap > FREE_CAP || fixed > FREE_CAP {
         return items.iter().map(|it| clamp_item(it.base, it)).collect();
     }
     let hypo: Vec<u64> = items.iter().map(|it| clamp_item(it.base, it)).collect();
@@ -946,9 +968,9 @@ fn container_definite_h(cx: &Cx, el_idx: usize, rs: &Resolved) -> Option<f64> {
     let h = s.height?;
     let (pt, _, pb, _) = s.padding.resolve((0, 0, 0, 0));
     let bd = rs.rich.resolved_borders(rs.own.ink());
-    let extra = pt + pb + bd[0].0 + bd[2].0;
+    let extra = ext_px(pt) + ext_px(pb) + ext_px(bd[0].0) + ext_px(bd[2].0);
     Some(if s.border_box {
-        (h - extra).max(0)
+        h.saturating_sub(extra).max(0)
     } else {
         h.max(0)
     } as f64)

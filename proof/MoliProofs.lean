@@ -4410,8 +4410,8 @@ end FlexLine
 
 namespace FlexLine
 
-/-- The bounds production guarantees: every size is a word at most `freeCap`, and the line holds
-    fewer than `2^31` items, so every sum below is a `u64`. -/
+/-- The bounds production guarantees: every size is a word at most `freeCap`. The line length is
+    bounded separately by `MaxItems`, so every sum below is a `u64`. -/
 def ItemsOk (items : List Flex.Item) : Prop :=
   ∀ it, it ∈ items → it.base ≤ 4294967295 ∧ it.lo ≤ 4294967295 ∧
     (∀ h, it.hi = some h → h ≤ 4294967295) ∧ it.grow ≤ 4294967295 ∧ it.shrink ≤ 4294967295
@@ -5214,14 +5214,45 @@ theorem flex_kernel_shrink_overshoot (base share lo : Nat) (hi : Option Nat) (h 
   rw [vTarget_eq false base share lo hi hb hs hl (fun x hx => Nat.lt_of_le_of_lt (hh x hx) (by decide))]
   exact Flex.target_shrink_overshoot lo hi h
 
+/-- The painted widths of consecutive sizes placed from unit position `o`, read through the
+    kernel `vPx`: each width is the kernel's snapped end edge minus its snapped start edge. -/
+def vWidths : Nat → List Nat → List Nat
+  | _, [] => []
+  | o, u :: r => (vPx (o + u) - vPx o) :: vWidths (o + u) r
+
+/-- Kernel-level tiling: the kernel's painted widths add up to the snapped extent, so the painted
+    items tile the line with no gap and no overlap (the induction of `Flex.px_widths_sum`, with
+    every `vPx` rewritten by `vPx_eq`). -/
+theorem vWidths_sum : ∀ (o : Nat) (l : List Nat), o + Flex.sumBy id l + 32 < 2 ^ 64 →
+    Flex.sumBy id (vWidths o l) + vPx o = vPx (o + Flex.sumBy id l)
+  | o, [], _ => by
+      show 0 + vPx o = vPx (o + 0)
+      rw [Nat.zero_add, Nat.add_zero]
+  | o, u :: r, h => by
+      have h' : o + (u + Flex.sumBy id r) + 32 < 2 ^ 64 := h
+      have hO : o + 32 < 2 ^ 64 :=
+        Nat.lt_of_le_of_lt (Nat.add_le_add_right (Nat.le_add_right o (u + Flex.sumBy id r)) 32) h'
+      have hOu : o + u + 32 < 2 ^ 64 :=
+        Nat.lt_of_le_of_lt
+          (Nat.add_le_add_right (Nat.add_le_add_left (Nat.le_add_right u (Flex.sumBy id r)) o) 32) h'
+      have e : o + u + Flex.sumBy id r = o + (u + Flex.sumBy id r) := Nat.add_assoc o u _
+      have h2 : o + u + Flex.sumBy id r + 32 < 2 ^ 64 := by rw [e]; exact h'
+      have ih := vWidths_sum (o + u) r h2
+      have hBA : vPx o ≤ vPx (o + u) := by
+        rw [vPx_eq o hO, vPx_eq (o + u) hOu]
+        exact Flex.pxSnap_mono (Nat.le_add_right o u)
+      show (vPx (o + u) - vPx o + Flex.sumBy id (vWidths (o + u) r)) + vPx o =
+        vPx (o + (u + Flex.sumBy id r))
+      rw [Nat.add_right_comm (vPx (o + u) - vPx o) _ (vPx o), Arith.sub_add_cancel _ _ hBA,
+        Nat.add_comm (vPx (o + u)) _, ih]
+      exact congrArg vPx e
+
 /-- The kernel's snapped widths of consecutive sizes add up to the snapped extent: the painted
-    items tile the line with no gap and no overlap (`Flex.px_widths_sum`). -/
+    items tile the line with no gap and no overlap (`Flex.px_widths_sum`, stated over the
+    kernel's own width list `vWidths`). -/
 theorem flex_kernel_px_tiles (o : Nat) (l : List Nat) (h : o + Flex.sumBy id l + 32 < 2 ^ 64) :
-    Flex.sumBy id (Flex.pxWidths o l) + vPx o = vPx (o + Flex.sumBy id l) := by
-  have ho : o + 32 < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (by rw [Nat.add_right_comm]; exact Nat.le_add_right _ _) h
-  rw [vPx_eq o ho, vPx_eq (o + Flex.sumBy id l) h]
-  exact Flex.px_widths_sum o l
+    Flex.sumBy id (vWidths o l) + vPx o = vPx (o + Flex.sumBy id l) :=
+  vWidths_sum o l h
 
 /-- Each snapped width is within one pixel of its exact size (`Flex.px_width_close`). -/
 theorem flex_kernel_px_width_close (o u : Nat) (h : o + u + 32 < 2 ^ 64) :
@@ -5303,6 +5334,40 @@ theorem flex_shipped_shrink_proportional (cap fixed : Nat) (items : List Flex.It
   rw [mResolveSlots_eq cap fixed items hitems hlen hcap hfixed]
   exact Flex.flex_shrink_proportional cap fixed items
     (by rw [← mGrow_eq cap fixed items hitems hlen hcap hfixed]; exact hg) hfit
+
+end FlexLine
+
+
+namespace FlexLine
+
+/-- The shipped round's shares add up to the round's free space whenever some unfrozen item has
+    a positive weight (`Flex.roundShares_sum_eq`, through `mRoundShares_eq`): the line hands out
+    exactly the space it has, with no residue. -/
+theorem flex_shipped_round_shares_sum (g : Bool) (cap fixed R0 : Nat) (ss : List Flex.Slot)
+    (hss : SlotsOk ss) (hlen : ss.length ≤ MaxItems) (hcap : cap ≤ 4294967295)
+    (hfixed : fixed ≤ 4294967295) (hR0 : R0 ≤ 4294967295) (hT : 0 < Flex.weightTotal g ss) :
+    Flex.sumBy Prod.snd (mRoundShares g cap fixed R0 ss) = Flex.roundFree g cap fixed R0 ss := by
+  rw [mRoundShares_eq g cap fixed R0 ss hss hlen hcap hfixed hR0]
+  exact Flex.roundShares_sum_eq hT
+
+/-- The shipped round never hands out more than its free space (`Flex.roundShares_sum_le`). -/
+theorem flex_shipped_round_shares_le (g : Bool) (cap fixed R0 : Nat) (ss : List Flex.Slot)
+    (hss : SlotsOk ss) (hlen : ss.length ≤ MaxItems) (hcap : cap ≤ 4294967295)
+    (hfixed : fixed ≤ 4294967295) (hR0 : R0 ≤ 4294967295) :
+    Flex.sumBy Prod.snd (mRoundShares g cap fixed R0 ss) ≤ Flex.roundFree g cap fixed R0 ss := by
+  rw [mRoundShares_eq g cap fixed R0 ss hss hlen hcap hfixed hR0]
+  exact Flex.roundShares_sum_le g cap fixed R0 ss
+
+/-- Every shipped round with an unfrozen item freezes at least one item, so the loop of
+    step 5 ends (`Flex.round_progress`, through `mRound_eq`). -/
+theorem flex_shipped_round_progress (g : Bool) (cap fixed R0 : Nat) (ss : List Flex.Slot)
+    (hss : SlotsOk ss) (hlen : ss.length ≤ MaxItems) (hcap : cap ≤ 4294967295)
+    (hfixed : fixed ≤ 4294967295) (hR0 : R0 ≤ 4294967295)
+    (h : Flex.sumBy Flex.Slot.unfrozen ss ≠ 0) :
+    Flex.sumBy Flex.Slot.unfrozen (mRound g cap fixed R0 ss) <
+      Flex.sumBy Flex.Slot.unfrozen ss := by
+  rw [mRound_eq g cap fixed R0 ss hss hlen hcap hfixed hR0]
+  exact Flex.round_progress g cap fixed R0 ss h
 
 end FlexLine
 
