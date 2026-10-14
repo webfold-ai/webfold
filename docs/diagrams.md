@@ -1,6 +1,6 @@
 # webfold — Diagrams
 
-> Mixed status: §1 diagrams a proposed automatically archived ingestion path; §2 is a **proposal**, not a shipped webfold-dag runtime. Webfold has a `WarcWriter`, `ArchiveRef`, and an MCP capture path, but ordinary successful `Webfold::scrape` currently returns extracted Markdown without automatically archiving it. `policy::admit()` is not implemented; current network checks include `net_policy::authorize_with` and `fetch::hop_guard::check_url`.
+> Mixed status: §1 describes current fetch/extraction behavior plus planned archive integration; §2 is a **proposal**, not a shipped webfold-dag runtime. The DAG, WARC capture, and `policy::admit()` calls below are not current product behavior. The current network checks include `net_policy::authorize_with` and `fetch::hop_guard::check_url`; successful `Webfold::scrape` currently extracts and returns Markdown without creating a WARC/ArchiveRef.
 > Owner: webfold product team.
 
 ---
@@ -68,7 +68,7 @@ flowchart LR
 ### Reading rules
 
 - Current request-path checks are `net_policy::authorize_with` and `fetch::hop_guard::check_url`; there is no implemented `policy::admit()` authority.
-- `WarcWriter`, `ArchiveRef`, and MCP capture exist. Automatic integration of `Webfold::scrape` with that capture path, including fail-closed behavior, is planned but not implemented.
+- The WARC writer, ArchiveRef linkage, and fail-closed-on-archive behavior are planned. They are not currently performed by ordinary successful `Webfold::scrape` calls.
 - The `Extractor*` pipeline is pure-string ops (no browser). wasm/Workers support and edge-to-durable-store behavior are not asserted by this diagram without a corresponding implemented path.
 
 ---
