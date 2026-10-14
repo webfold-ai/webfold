@@ -1033,6 +1033,74 @@ fn flex_wrap_breaks_items_into_lines_and_stacks_the_lines() {
 }
 
 #[test]
+fn flex_frozen_items_count_at_their_target_in_the_free_space() {
+    // The frozen item (min-width 100px, flex-grow 0) counts at 100px, leaving 100px of free space;
+    // the factor sum 0.5 takes half of it (CSS Flexbox 9.7 step 4 and 5b): 50px.
+    let html = r#"<html><body><div style="display:flex;width:200px"><div style="flex:0.5 0 0px"></div><div style="flex:0 0 0px;min-width:100px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 50);
+}
+
+#[test]
+fn flex_automatic_minimum_never_exceeds_a_definite_max_width() {
+    // CSS Flexbox 4.5: the content-based minimum is clamped by the definite maximum (50px).
+    let html = r#"<html><body><div style="display:flex;width:300px"><div style="max-width:50px">Supercalifragilisticexpialidocious</div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 50);
+}
+
+#[test]
+fn flex_scroll_container_has_a_zero_automatic_minimum() {
+    // An overflow:hidden item is a scroll container: its automatic minimum is zero, so the
+    // 100px line holds it at 100px instead of its 215px word.
+    let html = r#"<html><body><div style="display:flex;width:100px"><div style="overflow:hidden;flex:0 1 300px">Supercalifragilisticexpialidocious</div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 100);
+}
+
+#[test]
+fn flex_painted_widths_tile_the_line_when_shares_are_rounded() {
+    // Six flex:1 items in 100px: unit-exact shares 1067,1066,1067,1067,1066,1067 snap to pixel
+    // edges 0,17,33,50,67,83,100, so the widths are 17,16,17,17,16,17 with no gap or overlap.
+    let items: String = (0..6).map(|_| r#"<div style="flex:1"></div>"#).collect();
+    let html =
+        format!(r#"<html><body><div style="display:flex;width:100px">{items}</div></body></html>"#);
+    let rects = rich_rects(&html);
+    let widths: Vec<i64> = (1..=6)
+        .map(|k| rich_box(&rects, &html, "div", k).2)
+        .collect();
+    assert_eq!(widths, vec![17, 16, 17, 17, 16, 17]);
+    let xs: Vec<i64> = (1..=6)
+        .map(|k| rich_box(&rects, &html, "div", k).0)
+        .collect();
+    assert_eq!(xs, vec![8, 25, 41, 58, 75, 91]);
+}
+
+#[test]
+fn flex_negative_margin_adds_to_the_free_space() {
+    // margin-left:-20px: the item's outer size is 200px, so its border box is 220px wide and
+    // ends at the container's right edge (the container starts at x = 8).
+    let html = r#"<html><body><div style="display:flex;width:200px"><div style="flex:1;margin-left:-20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    let item = rich_box(&rects, html, "div", 1);
+    assert_eq!((item.0, item.2), (-12, 220));
+}
+
+#[test]
+fn flex_factors_outside_the_css_number_grammar_are_ignored() {
+    // A negative grow is invalid: the earlier 2 stands, so the items split 2:1 (133px, 67px).
+    let html = r#"<html><body><div style="display:flex;width:200px"><div style="flex-grow:2;flex-grow:-1"></div><div style="flex:1"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 133);
+    assert_eq!(rich_box(&rects, html, "div", 2).2, 67);
+    // `inf` is not a CSS number: grow keeps its default 0, so the item stays at its min (10px).
+    let html2 = r#"<html><body><div style="display:flex;width:200px"><div style="flex-grow:inf;min-width:10px"></div><div style="flex:1"></div></div></body></html>"#;
+    let rects2 = rich_rects(html2);
+    assert_eq!(rich_box(&rects2, html2, "div", 1).2, 10);
+    assert_eq!(rich_box(&rects2, html2, "div", 2).2, 190);
+}
+
+#[test]
 fn flex_shorthand_and_keywords_parse_to_the_spec_defaults() {
     let ctx = LenCtx {
         em: 16.0,

@@ -781,6 +781,189 @@ pub fn pdf_points(micro_in: u64) -> (bool, u64) {
     }
 }
 
+/// Flex base-size clamp (`MoliSpec.Flex.clampSize`, CSS 2.1 10.4): `value` limited by the
+/// optional maximum `hi`, then raised to `lo`; the minimum wins when the bounds cross. Also
+/// the step 3 hypothetical size (9.2) and the step 5d clamp (9.7).
+#[inline]
+pub fn flex_clamp(value: u64, lo: u64, has_hi: bool, hi: u64) -> u64 {
+    let capped = if has_hi && value > hi { hi } else { value };
+    if lo > capped {
+        lo
+    } else {
+        capped
+    }
+}
+
+/// Automatic minimum size (`MoliSpec.Flex.autoMin`, CSS Flexbox 4.5): zero for a scroll
+/// container; otherwise the content size, no larger than the specified size when there is one,
+/// and in all cases no larger than a definite maximum.
+#[inline]
+pub fn flex_auto_min(
+    content: u64,
+    has_spec: bool,
+    spec: u64,
+    has_max: bool,
+    max: u64,
+    scroll: bool,
+) -> u64 {
+    if scroll {
+        0
+    } else {
+        let sized = if has_spec && content > spec {
+            spec
+        } else {
+            content
+        };
+        if has_max && sized > max {
+            max
+        } else {
+            sized
+        }
+    }
+}
+
+/// Inflexible item (`MoliSpec.Flex.inflexible`, CSS Flexbox 9.7 step 3): a zero flex factor, or
+/// growing with a base size above the hypothetical size, or shrinking with one below it.
+#[inline]
+pub fn flex_inflexible(grow: bool, factor: u32, base: u64, hypo: u64) -> bool {
+    if factor == 0 {
+        true
+    } else if grow {
+        hypo < base
+    } else {
+        base < hypo
+    }
+}
+
+/// Free space of a line (`MoliSpec.Flex.freeFields`): `(used < cap, |cap - used|)`, the
+/// magnitude saturated at `u32::MAX`. The flag is the grow mode of step 1.
+#[inline]
+pub fn flex_free(cap: u64, used: u64) -> (bool, u32) {
+    let d = if cap >= used { cap - used } else { used - cap };
+    let m = if d <= 4294967295 {
+        d as u32
+    } else {
+        4294967295
+    };
+    (used < cap, m)
+}
+
+/// Step 5b (`MoliSpec.Flex.limitFree`): when the unfrozen flex factors sum to less than one
+/// (`factor_sum` in millionths), the initial free space scaled by that sum, rounded down, if it
+/// is smaller than the remaining free space `rem`; otherwise `rem`.
+#[inline]
+pub fn flex_limit_free(rem: u32, initial: u32, factor_sum: u64) -> u32 {
+    if factor_sum < 1_000_000 {
+        let v = (initial as u64) * factor_sum / 1_000_000;
+        if v < rem as u64 {
+            v as u32
+        } else {
+            rem
+        }
+    } else {
+        rem
+    }
+}
+
+/// Distribution weight of an item (`MoliSpec.Flex.rawWeight`, step 5c): its flex grow factor
+/// when growing; when shrinking, its flex shrink factor times its base size, in units, rounded
+/// down. Factors are millionths.
+#[inline]
+pub fn flex_raw_weight(grow: bool, factor: u32, base: u32) -> u64 {
+    if grow {
+        factor as u64
+    } else {
+        (factor as u64) * (base as u64) / 1_000_000
+    }
+}
+
+/// One weight divided by the divisor of the round's weight total (`MoliSpec.Flex.reduceFields`).
+/// `(false, 0)` when the weight is not part of the total; the quotient always fits `u32`.
+#[inline]
+pub fn flex_reduce(weight: u64, total: u64) -> (bool, u32) {
+    if weight <= total {
+        let d = if total <= 4294967295 {
+            1
+        } else {
+            total / 4294967296 + 1
+        };
+        (true, (weight / d) as u32)
+    } else {
+        (false, 0)
+    }
+}
+
+/// Cumulative-rounded share of the free space (`MoliSpec.Flex.shareFields`): the item whose
+/// weight `weight` follows cumulative weight `before` in a round of total `total` receives
+/// `pre(before + weight) - pre(before)`, with `pre(P) = (free * P + total / 2) / total`.
+/// `(false, 0)` when `before + weight` exceeds the total.
+#[inline]
+pub fn flex_share(free: u32, before: u32, weight: u32, total: u32) -> (bool, u32) {
+    let r = free as u64;
+    let p = before as u64;
+    let w = weight as u64;
+    let t = total as u64;
+    if p + w <= t {
+        // A zero total forces `p + w = 0`, so the divisor `1` leaves both parts at zero.
+        let d = if t == 0 { 1 } else { t };
+        let hi = (r * (p + w) + t / 2) / d;
+        let lo = (r * p + t / 2) / d;
+        (true, (hi - lo) as u32)
+    } else {
+        (false, 0)
+    }
+}
+
+/// Target and violations of one unfrozen item (`MoliSpec.Flex.targetFields`, steps 5c and 5d).
+/// Growing, the target is the clamped `base + share`; shrinking, the clamped `base - share`
+/// (saturating at zero, so a negative target is floored at the min size). Returns
+/// `(target, min violation, max violation)`.
+#[inline]
+pub fn flex_target(
+    grow: bool,
+    base: u64,
+    share: u64,
+    lo: u64,
+    has_hi: bool,
+    hi: u64,
+) -> (u64, u64, u64) {
+    if grow {
+        let sum = base + share;
+        let c = flex_clamp(sum, lo, has_hi, hi);
+        // The saturating differences `c - sum` and `sum - c` both use `min(c, sum)`.
+        let m = if c > sum { sum } else { c };
+        (c, c - m, sum - m)
+    } else {
+        // `base - share` saturates at zero: subtract the smaller of the two.
+        let s = if share < base { share } else { base };
+        let c = flex_clamp(base - s, lo, has_hi, hi);
+        let ca = c + share;
+        let m = if ca > base { base } else { ca };
+        (c, ca - m, base - m)
+    }
+}
+
+/// Step 5e freeze rule (`MoliSpec.Flex.freezeRule`) for one unfrozen item, given the round's
+/// total min violation `sum_min` and max violation `sum_max`: a zero total freezes every item,
+/// a positive total the items with a min violation, a negative total those with a max one.
+#[inline]
+pub fn flex_freeze(sum_min: u64, sum_max: u64, vmin: u64, vmax: u64) -> bool {
+    if sum_min == sum_max {
+        true
+    } else if sum_max < sum_min {
+        vmin > 0
+    } else {
+        vmax > 0
+    }
+}
+
+/// Pixel of a unit edge (`MoliSpec.Flex.pxSnap`): `units` rounded to the nearest pixel of
+/// 64 units, halves up.
+#[inline]
+pub fn flex_px(units: u64) -> u64 {
+    (units + 32) / 64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

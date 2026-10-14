@@ -3324,4 +3324,1986 @@ theorem pdf_kernel_points_inch : pdf_points 1000000#u64 = ok (true, 72000000#u64
   rw [points_exact]
   rfl
 
+
+/-! ## Flex layout: resolving flexible lengths (`src/layout/flex.rs`, CSS Flexbox 9.7) (G1)
+
+`MoliSpec.Flex` states one line's resolution. The kernels of `proof/extract_algebra.rs` that
+production calls are proved equal to their field functions here; the loop of 9.7 step 5 and the
+line are bound to the kernels at the end of the section. Helpers are prefixed `fx_`. -/
+
+/-- The length of a mapped list, by induction (the core lemma routes through `propext`). -/
+private theorem fx_length_map {α β : Type} (f : α → β) : ∀ l : List α, (l.map f).length = l.length
+  | [] => rfl
+  | _ :: r => congrArg Nat.succ (fx_length_map f r)
+
+/-- Word equality as naturals. -/
+private theorem fx_eq_iff {w : Nat} (x y : BitVec w) : x = y ↔ x.toNat = y.toNat :=
+  ⟨fun h => h ▸ rfl, BitVec.eq_of_toNat_eq⟩
+
+/-- A kernel's result depends only on the natural number of a word. -/
+private theorem fx_cong {w : Nat} {α : Type} (F : BitVec w → Result α) {y z : BitVec w}
+    (h : y.toNat = z.toNat) : F y = F z :=
+  congrArg F (BitVec.eq_of_toNat_eq h)
+
+/-- The capped value of an optional maximum, as the kernel's `if` form. -/
+private theorem fx_cap_cont {α : Type} (F : Std.U64 → Result α) (has : Bool) (b x : Std.U64) :
+    (if has = true then (if x > b then F b else F x) else F x) =
+      F (BitVec.ofNat 64 (Flex.capAt (optOf has b) x.toNat)) := by
+  have hx : Flex.capAt (optOf has b) x.toNat < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Flex.capAt_le (optOf has b) x.toNat) x.isLt
+  cases has with
+  | false =>
+      rw [if_neg Bool.false_ne_true]
+      exact fx_cong F (by rw [ofNat_lit 64 _ hx]; rfl)
+  | true =>
+      rw [if_pos rfl]
+      by_cases h : x.toNat ≤ b.toNat
+      · have hg : ¬ x > b := fun g =>
+          Nat.lt_irrefl _ (Nat.lt_of_lt_of_le ((bv_lt_iff b x).mp g) h)
+        rw [if_neg hg]
+        exact fx_cong F (by
+          rw [ofNat_lit 64 _ hx]
+          show x.toNat = (if x.toNat ≤ b.toNat then x.toNat else b.toNat)
+          rw [if_pos h])
+      · have hg : x > b := (bv_lt_iff b x).mpr (Nat.lt_of_not_le h)
+        rw [if_pos hg]
+        exact fx_cong F (by
+          rw [ofNat_lit 64 _ hx]
+          show b.toNat = (if x.toNat ≤ b.toNat then x.toNat else b.toNat)
+          rw [if_neg h])
+
+/-- The `clampSize` pick: the value, or the minimum when the value is below it. -/
+private theorem fx_pick_nat (lo : Std.U64) (c : Nat) (hc : c < 2 ^ 64) :
+    (if lo > BitVec.ofNat 64 c then ok lo else ok (BitVec.ofNat 64 c)) =
+      ok (BitVec.ofNat 64 (if lo.toNat ≤ c then c else lo.toNat)) := by
+  by_cases h : lo.toNat ≤ c
+  · have hg : ¬ lo > BitVec.ofNat 64 c := fun g => by
+      have g' := (bv_lt_iff (BitVec.ofNat 64 c) lo).mp g
+      rw [ofNat_lit 64 c hc] at g'
+      exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le g' h)
+    rw [if_neg hg, if_pos h]
+  · have hg : lo > BitVec.ofNat 64 c :=
+      (bv_lt_iff (BitVec.ofNat 64 c) lo).mpr (by rw [ofNat_lit 64 c hc]; exact Nat.lt_of_not_le h)
+    rw [if_pos hg, if_neg h, ofNat_toNat_eq]
+
+/-- Theorem F1: the extracted `flex_clamp` is `Flex.clampSize` (CSS 2.1 10.4, the minimum wins
+    when the bounds cross), for every input. -/
+theorem flex_clamp_refines (value lo : Std.U64) (has_hi : Bool) (hi : Std.U64) :
+    flex_clamp value lo has_hi hi =
+      ok (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi) value.toNat)) := by
+  unfold flex_clamp
+  refine (fx_cap_cont (fun capped => if lo > capped then ok lo else ok capped) has_hi hi value).trans ?_
+  exact fx_pick_nat lo _ (Nat.lt_of_le_of_lt (Flex.capAt_le (optOf has_hi hi) value.toNat) value.isLt)
+
+/-- Theorem F2: the extracted `flex_auto_min` is `Flex.autoMin` (CSS Flexbox 4.5), for every
+    input: zero for a scroll container, else the capped content size. -/
+theorem flex_auto_min_refines (content : Std.U64) (has_spec : Bool) (spec : Std.U64)
+    (has_max : Bool) (max : Std.U64) (scroll : Bool) :
+    flex_auto_min content has_spec spec has_max max scroll =
+      ok (BitVec.ofNat 64 (Flex.autoMin content.toNat (optOf has_spec spec) (optOf has_max max)
+        scroll)) := by
+  unfold flex_auto_min
+  cases scroll with
+  | true => rfl
+  | false =>
+      refine (fx_cap_cont (fun sized => if has_max = true then
+          (if sized > max then ok max else ok sized) else ok sized) has_spec spec content).trans ?_
+      refine (fx_cap_cont ok has_max max
+        (BitVec.ofNat 64 (Flex.capAt (optOf has_spec spec) content.toNat))).trans ?_
+      exact congrArg ok (congrArg (BitVec.ofNat 64) (congrArg (Flex.capAt (optOf has_max max))
+        (ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Flex.capAt_le (optOf has_spec spec) content.toNat)
+          content.isLt))))
+
+/-- Theorem F3: the extracted `flex_inflexible` is `Flex.inflexible` (CSS Flexbox 9.7 step 3),
+    for every input. -/
+theorem flex_inflexible_refines (grow : Bool) (factor : Std.U32) (base hypo : Std.U64) :
+    flex_inflexible grow factor base hypo =
+      ok (Flex.inflexible grow factor.toNat base.toNat hypo.toNat) := by
+  unfold flex_inflexible Flex.inflexible
+  by_cases hf : factor.toNat = 0
+  · rw [if_pos ((fx_eq_iff factor 0#u32).mpr hf), if_pos hf]
+  · rw [if_neg (fun e => hf ((fx_eq_iff factor 0#u32).mp e)), if_neg hf]
+    cases grow with
+    | true =>
+        rw [if_pos rfl]
+        exact congrArg ok (decide_congr (bv_lt_iff hypo base))
+    | false =>
+        rw [if_neg Bool.false_ne_true]
+        exact congrArg ok (decide_congr (bv_lt_iff base hypo))
+
+/-- The saturated magnitude of a word below `2^64`, passed to the kernel's continuation. -/
+private theorem fx_mag {α : Type} (F : Std.U32 → Result α) (x : Nat) (hx : x < 2 ^ 64) :
+    (if (BitVec.ofNat 64 x : Std.U64) ≤ 4294967295#u64 then
+        F (UScalar.cast .U32 (BitVec.ofNat 64 x)) else F 4294967295#u32) =
+      F (BitVec.ofNat 32 (Flex.satFree x)) := by
+  by_cases hs : x ≤ 4294967295
+  · have hle : (BitVec.ofNat 64 x : Std.U64) ≤ 4294967295#u64 :=
+      (bv_le_iff _ _).mpr (by rw [ofNat_lit 64 x hx, ofNat_lit 64 4294967295 (by decide)]; exact hs)
+    rw [if_pos hle]
+    refine fx_cong F ?_
+    show (BitVec.ofNat 32 (BitVec.ofNat 64 x).toNat).toNat = (BitVec.ofNat 32 (Flex.satFree x)).toNat
+    rw [ofNat_lit 64 x hx, Flex.satFree_of_le hs]
+  · have hgt : ¬ ((BitVec.ofNat 64 x : Std.U64) ≤ 4294967295#u64) := fun e => hs (by
+      have h2 := (bv_le_iff _ _).mp e
+      rw [ofNat_lit 64 x hx, ofNat_lit 64 4294967295 (by decide)] at h2
+      exact h2)
+    have hsat : Flex.satFree x = 4294967295 := by
+      unfold Flex.satFree Flex.freeCap
+      rw [if_neg hs]
+    rw [if_neg hgt, hsat]
+
+/-- Theorem F4: the extracted `flex_free` is `Flex.freeFields` (steps 1, 4 and 5b), for every
+    input: the grow flag and the magnitude, saturated at `u32::MAX`. -/
+theorem flex_free_refines (cap used : Std.U64) :
+    flex_free cap used =
+      ok (decide (used.toNat < cap.toNat),
+        BitVec.ofNat 32 (Flex.satFree (Flex.absDiff cap.toNat used.toNat))) := by
+  unfold flex_free
+  by_cases h : used.toNat ≤ cap.toNat
+  · have g : cap ≥ used := (bv_le_iff used cap).mpr h
+    have hl : cap.toNat - used.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.sub_le _ _) cap.isLt
+    rw [if_pos g, sub_ok cap used h, ok_bind]
+    refine (fx_mag (fun m => ok (decide (used < cap), m)) (cap.toNat - used.toNat) hl).trans ?_
+    rw [Flex.absDiff_of_le h, decide_congr (bv_lt_iff used cap)]
+  · have g : ¬ cap ≥ used := fun e => h ((bv_le_iff used cap).mp e)
+    have h' : cap.toNat ≤ used.toNat := Nat.le_of_lt (Nat.lt_of_not_le h)
+    have hl : used.toNat - cap.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.sub_le _ _) used.isLt
+    rw [if_neg g, sub_ok used cap h', ok_bind]
+    refine (fx_mag (fun m => ok (decide (used < cap), m)) (used.toNat - cap.toNat) hl).trans ?_
+    rw [Flex.absDiff_of_ge h', decide_congr (bv_lt_iff used cap)]
+
+/-- The `u32` to `u64` widening is the identity on values. -/
+private theorem fx_cast64 (x : Std.U32) :
+    (UScalar.cast .U64 x : Std.U64) = BitVec.ofNat 64 x.toNat :=
+  rfl
+
+/-- The `u64` to `u32` narrowing of a word below `2^64` is the word of its value below `2^32`. -/
+private theorem fx_cast32 (x : Nat) (hx : x < 2 ^ 64) :
+    (UScalar.cast .U32 (BitVec.ofNat 64 x) : Std.U32) = BitVec.ofNat 32 x := by
+  show BitVec.ofNat 32 (BitVec.ofNat 64 x).toNat = _
+  rw [ofNat_lit 64 x hx]
+
+/-- Theorem F5: the extracted `flex_limit_free` is `Flex.limitFree` (step 5b), for every input
+    of `u32`, `u32`, `u64`: the product is formed only after the factor sum tests below one. -/
+theorem flex_limit_free_refines (rem initial : Std.U32) (fsum : Std.U64) :
+    flex_limit_free rem initial fsum =
+      ok (BitVec.ofNat 32 (Flex.limitFree rem.toNat initial.toNat fsum.toNat)) := by
+  unfold flex_limit_free Flex.limitFree Flex.factorOne
+  have hI : initial.toNat ≤ 4294967295 := Nat.le_of_lt_succ initial.isLt
+  by_cases hf : fsum.toNat < 1000000
+  · have hg : fsum < 1000000#u64 :=
+      (bv_lt_iff fsum _).mpr (by rw [ofNat_lit 64 1000000 (by decide)]; exact hf)
+    have hP : initial.toNat * fsum.toNat < 2 ^ 64 := by
+      have h1 : initial.toNat * fsum.toNat ≤ 4294967295 * 1000000 :=
+        Nat.le_trans (Nat.mul_le_mul_left _ (Nat.le_of_lt hf)) (Nat.mul_le_mul_right _ hI)
+      exact Nat.lt_of_le_of_lt h1 (by decide)
+    have hI64 : initial.toNat < 2 ^ 64 := Nat.lt_of_le_of_lt hI (by decide)
+    have hmul : (BitVec.ofNat 64 initial.toNat).toNat * fsum.toNat =
+        initial.toNat * fsum.toNat := by
+      rw [ofNat_lit 64 _ hI64]
+    have hq : initial.toNat * fsum.toNat / 1000000 < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (div_le_self' _ 1000000 (by decide)) hP
+    have hR : rem.toNat < 2 ^ 64 := Nat.lt_of_lt_of_le rem.isLt (by decide)
+    rw [if_pos hg]
+    unfold lift
+    rw [fx_cast64 initial, ok_bind, mul_ok (BitVec.ofNat 64 initial.toNat) fsum
+      (by rw [hmul]; exact hP), ok_bind, hmul,
+      div_lit (BitVec.ofNat 64 (initial.toNat * fsum.toNat)) (by decide) (by decide),
+      ok_bind, ofNat_lit 64 _ hP, fx_cast64 rem, ok_bind]
+    rw [if_pos hf]
+    by_cases hq' : initial.toNat * fsum.toNat / 1000000 < rem.toNat
+    · have hlt : (BitVec.ofNat 64 (initial.toNat * fsum.toNat / 1000000) : Std.U64) <
+          BitVec.ofNat 64 rem.toNat :=
+        (bv_lt_iff _ _).mpr (by rw [ofNat_lit 64 _ hq, ofNat_lit 64 _ hR]; exact hq')
+      rw [if_pos hlt, if_pos hq', fx_cast32 _ hq]
+    · have hlt : ¬ (BitVec.ofNat 64 (initial.toNat * fsum.toNat / 1000000) : Std.U64) <
+          BitVec.ofNat 64 rem.toNat := fun e => hq' (by
+        have h2 := (bv_lt_iff _ _).mp e
+        rw [ofNat_lit 64 _ hq, ofNat_lit 64 _ hR] at h2
+        exact h2)
+      rw [if_neg hlt, if_neg hq', ofNat_toNat_eq]
+  · have hgt : ¬ fsum < 1000000#u64 := fun e => hf (by
+      have h2 := (bv_lt_iff _ _).mp e
+      rw [ofNat_lit 64 1000000 (by decide)] at h2
+      exact h2)
+    rw [if_neg hgt, if_neg hf, ofNat_toNat_eq]
+
+/-- Theorem F6: the extracted `flex_raw_weight` is `Flex.rawWeight` (step 5c), for every input:
+    the product of two `u32` values fits `u64`, so the scaled shrink factor is exact. -/
+theorem flex_raw_weight_refines (grow : Bool) (factor base : Std.U32) :
+    flex_raw_weight grow factor base =
+      ok (BitVec.ofNat 64 (Flex.rawWeight grow factor.toNat base.toNat)) := by
+  unfold flex_raw_weight Flex.rawWeight Flex.factorOne
+  cases grow with
+  | true => rfl
+  | false =>
+      rw [if_neg Bool.false_ne_true]
+      unfold lift
+      have hF : factor.toNat < 2 ^ 64 := Nat.lt_of_lt_of_le factor.isLt (by decide)
+      have hB : base.toNat < 2 ^ 64 := Nat.lt_of_lt_of_le base.isLt (by decide)
+      have hFB : factor.toNat * base.toNat < 2 ^ 64 :=
+        Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ factor.isLt)
+          (Nat.le_of_lt_succ base.isLt)) (by decide)
+      have hm : (BitVec.ofNat 64 factor.toNat).toNat * (BitVec.ofNat 64 base.toNat).toNat =
+          factor.toNat * base.toNat := by
+        rw [ofNat_lit 64 _ hF, ofNat_lit 64 _ hB]
+      rw [fx_cast64 factor, ok_bind, fx_cast64 base, ok_bind,
+        mul_ok (BitVec.ofNat 64 factor.toNat) (BitVec.ofNat 64 base.toNat)
+          (by rw [hm]; exact hFB), ok_bind, hm,
+        div_lit (BitVec.ofNat 64 (factor.toNat * base.toNat)) (by decide) (by decide),
+        ofNat_lit 64 _ hFB]
+      rfl
+
+/-- Theorem F7: the extracted `flex_px` is `Flex.pxSnap` (the pixel of a unit edge), for every
+    input below the kernel's bound `u + 32 < 2^64`. -/
+theorem flex_px_refines (u : Std.U64) (h : u.toNat + 32 < 2 ^ 64) :
+    flex_px u = ok (BitVec.ofNat 64 (Flex.pxSnap u.toNat)) := by
+  unfold flex_px Flex.pxSnap
+  rw [add_lit u h, ok_bind, div_lit (BitVec.ofNat 64 (u.toNat + 32)) (by decide) (by decide),
+    ofNat_lit 64 _ h]
+
+/-- Theorem F8: the extracted `flex_freeze` is `Flex.freezeRule` (step 5e), for every input. -/
+theorem flex_freeze_refines (smin smax vmin vmax : Std.U64) :
+    flex_freeze smin smax vmin vmax =
+      ok (Flex.freezeRule smin.toNat smax.toNat vmin.toNat vmax.toNat) := by
+  unfold flex_freeze Flex.freezeRule
+  by_cases h : smin.toNat = smax.toNat
+  · rw [if_pos ((fx_eq_iff smin smax).mpr h), if_pos h]
+  · rw [if_neg (fun e => h ((fx_eq_iff smin smax).mp e)), if_neg h]
+    by_cases h2 : smax.toNat < smin.toNat
+    · rw [if_pos ((bv_lt_iff smax smin).mpr h2), if_pos h2]
+      exact congrArg ok (decide_congr (bv_lt_iff (0#u64) vmin))
+    · rw [if_neg (fun e => h2 ((bv_lt_iff smax smin).mp e)), if_neg h2]
+      exact congrArg ok (decide_congr (bv_lt_iff (0#u64) vmax))
+
+/-- Checked division by a nonzero word, as the quotient of the naturals. -/
+private theorem fx_div {w : Nat} (a b : BitVec w) (h : 0 < b.toNat) :
+    (a / b : Result (BitVec w)) = ok (BitVec.ofNat w (a.toNat / b.toNat)) := by
+  show checkedDiv a b = _
+  unfold checkedDiv
+  have hne : ¬ b.toNat = 0 := fun e => by
+    rw [e] at h
+    exact Nat.lt_irrefl 0 h
+  rw [if_neg hne]
+
+/-- Saturating difference of two words, as the kernel's `if x > y` branch. -/
+private theorem fx_satsub_gt (x y : Std.U64) :
+    (if x > y then x - y else ok 0#u64) = ok (BitVec.ofNat 64 (x.toNat - y.toNat)) := by
+  by_cases h : y.toNat < x.toNat
+  · rw [if_pos ((bv_lt_iff y x).mpr h), sub_ok x y (Nat.le_of_lt h)]
+  · have hg : ¬ x > y := fun g => h ((bv_lt_iff y x).mp g)
+    rw [if_neg hg, Arith.sub_eq_zero_of_le x.toNat y.toNat (Nat.le_of_not_lt h)]
+
+/-- Saturating difference, as the kernel's `if base >= share` branch. -/
+private theorem fx_satsub_ge (x y : Std.U64) :
+    (if x ≥ y then x - y else ok 0#u64) = ok (BitVec.ofNat 64 (x.toNat - y.toNat)) := by
+  by_cases h : y.toNat ≤ x.toNat
+  · rw [if_pos ((bv_le_iff y x).mpr h), sub_ok x y h]
+  · have hg : ¬ x ≥ y := fun g => h ((bv_le_iff y x).mp g)
+    rw [if_neg hg, Arith.sub_eq_zero_of_le x.toNat y.toNat (Nat.le_of_lt (Nat.lt_of_not_le h))]
+
+/-- Theorem F9: the extracted `flex_reduce` is `Flex.reduceFields` (the weight divided by the
+    divisor of the round's total), for every input. -/
+theorem flex_reduce_refines (weight total : Std.U64) :
+    flex_reduce weight total =
+      ok ((Flex.reduceFields weight.toNat total.toNat).1,
+        BitVec.ofNat 32 (Flex.reduceFields weight.toNat total.toNat).2) := by
+  unfold flex_reduce Flex.reduceFields
+  by_cases hw : weight.toNat ≤ total.toNat
+  · have gw : weight ≤ total := (bv_le_iff _ _).mpr hw
+    rw [if_pos gw, if_pos hw]
+    by_cases ht : total.toNat ≤ Flex.freeCap
+    · have gt : total ≤ 4294967295#u64 :=
+        (bv_le_iff _ _).mpr (by rw [ofNat_lit 64 4294967295 (by decide)]; exact ht)
+      have hw1 : weight.toNat / 1 < 2 ^ 64 :=
+        Nat.lt_of_le_of_lt (div_le_self' _ 1 (by decide)) weight.isLt
+      rw [if_pos gt, ok_bind]
+      try dsimp only
+      rw [div_lit (k := 1) weight (by decide) (by decide), ok_bind]
+      unfold lift
+      rw [ok_bind, fx_cast32 _ hw1, Flex.divisor_of_fits ht]
+    · have gt : ¬ total ≤ 4294967295#u64 := fun e => ht (by
+        have h2 := (bv_le_iff _ _).mp e
+        rw [ofNat_lit 64 4294967295 (by decide)] at h2
+        exact h2)
+      have hdiv32 : total.toNat / 4294967296 < 2 ^ 32 :=
+        Nat.lt_of_le_of_lt (Flex.div_le_of_lt_mul (k := 4294967295) (by decide)
+        (Nat.lt_of_lt_of_eq total.isLt (by decide))) (by decide)
+      have hdivlt : total.toNat / 4294967296 < 2 ^ 64 := Nat.lt_of_lt_of_le hdiv32 (by decide)
+      have hD : total.toNat / 4294967296 + 1 < 2 ^ 64 :=
+        Nat.lt_of_le_of_lt (Nat.succ_le_of_lt hdiv32) (by decide)
+      have hDpos : 0 < total.toNat / 4294967296 + 1 := Nat.succ_pos _
+      have hwD : weight.toNat / (total.toNat / 4294967296 + 1) < 2 ^ 64 :=
+        Nat.lt_of_le_of_lt (div_le_self' _ (total.toNat / 4294967296 + 1) (Nat.succ_pos _)) weight.isLt
+      have hc : Flex.freeCap + 1 = 4294967296 := rfl
+      rw [if_neg gt, div_lit (k := 4294967296) total (by decide) (by decide), ok_bind]
+      try dsimp only
+      rw [add_lit (BitVec.ofNat 64 (total.toNat / 4294967296))
+        (by rw [ofNat_lit 64 _ hdivlt]; exact Nat.lt_of_le_of_lt (Nat.succ_le_of_lt hdiv32) (by decide)),
+        ok_bind]
+      try dsimp only
+      rw [ofNat_lit 64 _ hdivlt, fx_div weight (BitVec.ofNat 64 (total.toNat / 4294967296 + 1))
+        (by rw [ofNat_lit 64 _ hD]; exact hDpos), ok_bind, ofNat_lit 64 _ hD]
+      try dsimp only
+      unfold lift
+      rw [ok_bind, fx_cast32 _ hwD]
+      unfold Flex.divisorOf
+      rw [if_neg ht, hc]
+  · have gw : ¬ weight ≤ total := fun e => hw ((bv_le_iff _ _).mp e)
+    rw [if_neg gw, if_neg hw]
+
+
+/-- A cumulative part never exceeds the free space (for any total, a zero total gives zero). -/
+private theorem fx_pre_le_free (R Q T : Nat) (hQ : Q ≤ T) : Flex.pre R Q T ≤ R := by
+  by_cases hT0 : 0 < T
+  · exact Flex.pre_le_of_le hT0 hQ
+  · have hz : T = 0 := Nat.eq_zero_of_le_zero (Nat.le_of_not_lt hT0)
+    unfold Flex.pre
+    rw [if_pos hz]
+    exact Nat.zero_le _
+
+/-- Theorem F10: the extracted `flex_share` is `Flex.shareFields` (9.7 step 5c, cumulative
+    rounding), for every `u32` input, including a zero total and `before + weight > total`. -/
+theorem flex_share_refines (free before weight total : Std.U32) :
+    flex_share free before weight total =
+      ok ((Flex.shareFields free.toNat before.toNat weight.toNat total.toNat).1,
+        BitVec.ofNat 32 (Flex.shareFields free.toNat before.toNat weight.toNat total.toNat).2) := by
+  unfold flex_share Flex.shareFields
+  unfold lift
+  refine (ok_bind _ _).trans ?_
+  refine (ok_bind _ _).trans ?_
+  refine (ok_bind _ _).trans ?_
+  refine (ok_bind _ _).trans ?_
+  rw [fx_cast64 free, fx_cast64 before, fx_cast64 weight, fx_cast64 total]
+  have hR : free.toNat < 2 ^ 32 := free.isLt
+  have hP : before.toNat < 2 ^ 32 := before.isLt
+  have hW : weight.toNat < 2 ^ 32 := weight.isLt
+  have hT : total.toNat < 2 ^ 32 := total.isLt
+  have hR64 : free.toNat < 2 ^ 64 := Nat.lt_of_lt_of_le hR (by decide)
+  have hP64 : before.toNat < 2 ^ 64 := Nat.lt_of_lt_of_le hP (by decide)
+  have hW64 : weight.toNat < 2 ^ 64 := Nat.lt_of_lt_of_le hW (by decide)
+  have hT64 : total.toNat < 2 ^ 64 := Nat.lt_of_lt_of_le hT (by decide)
+  have hPW : before.toNat + weight.toNat < 2 ^ 64 :=
+    Nat.lt_of_lt_of_le (Nat.add_lt_add hP hW) (by decide)
+  rw [add_ok (BitVec.ofNat 64 before.toNat) (BitVec.ofNat 64 weight.toNat)
+    (by rw [ofNat_lit 64 _ hP64, ofNat_lit 64 _ hW64]; exact hPW)]
+  refine (ok_bind _ _).trans ?_
+  rw [ofNat_lit 64 _ hP64, ofNat_lit 64 _ hW64]
+  by_cases hPWT : before.toNat + weight.toNat ≤ total.toNat
+  · have hle : (BitVec.ofNat 64 (before.toNat + weight.toNat) : Std.U64) ≤
+        BitVec.ofNat 64 total.toNat :=
+      (bv_le_iff _ _).mpr (by rw [ofNat_lit 64 _ hPW, ofNat_lit 64 _ hT64]; exact hPWT)
+    rw [if_pos hle, if_pos hPWT]
+    have hQ32 : before.toNat + weight.toNat < 2 ^ 32 := Nat.lt_of_le_of_lt hPWT hT
+    have hdiv : total.toNat / 2 < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (div_le_self' _ 2 (by decide)) hT64
+    have hb1 : free.toNat * (before.toNat + weight.toNat) < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ hR) (Nat.le_of_lt_succ hQ32))
+        (by decide)
+    have hb2 : free.toNat * (before.toNat + weight.toNat) + total.toNat / 2 < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.add_le_add
+        (Nat.mul_le_mul (Nat.le_of_lt_succ hR) (Nat.le_of_lt_succ hQ32))
+        (Nat.le_of_lt_succ (Nat.lt_of_le_of_lt (div_le_self' _ 2 (by decide)) hT))) (by decide)
+    have hb3 : free.toNat * before.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ hR) (Nat.le_of_lt_succ hP))
+        (by decide)
+    have hb4 : free.toNat * before.toNat + total.toNat / 2 < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.add_le_add
+        (Nat.mul_le_mul (Nat.le_of_lt_succ hR) (Nat.le_of_lt_succ hP))
+        (Nat.le_of_lt_succ (Nat.lt_of_le_of_lt (div_le_self' _ 2 (by decide)) hT))) (by decide)
+    have hpre1 : Flex.pre free.toNat (before.toNat + weight.toNat) total.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (fx_pre_le_free _ _ _ hPWT) hR64
+    have hpre0 : Flex.pre free.toNat before.toNat total.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (fx_pre_le_free _ _ _ (Nat.le_trans (Nat.le_add_right _ _) hPWT)) hR64
+    have hmono : Flex.pre free.toNat before.toNat total.toNat ≤
+        Flex.pre free.toNat (before.toNat + weight.toNat) total.toNat :=
+      Flex.pre_mono free.toNat total.toNat (Nat.le_add_right _ _)
+    have hsub : (BitVec.ofNat 64 (Flex.pre free.toNat before.toNat total.toNat)).toNat ≤
+        (BitVec.ofNat 64 (Flex.pre free.toNat (before.toNat + weight.toNat) total.toNat)).toNat := by
+      rw [ofNat_lit 64 _ hpre0, ofNat_lit 64 _ hpre1]
+      exact hmono
+    by_cases hT0 : total.toNat = 0
+    · have hPW0 : before.toNat + weight.toNat = 0 := Nat.le_zero.mp (hT0 ▸ hPWT)
+      have hP0 : before.toNat = 0 :=
+        Nat.le_zero.mp (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_of_eq hPW0))
+      have hz : (BitVec.ofNat 64 total.toNat : Std.U64) = 0#u64 :=
+        (fx_eq_iff _ _).mpr (by rw [ofNat_lit 64 _ hT64]; exact hT0)
+      have hpreHi : (free.toNat * (before.toNat + weight.toNat) + total.toNat / 2) / 1 =
+          Flex.pre free.toNat (before.toNat + weight.toNat) total.toNat := by
+        unfold Flex.pre
+        rw [if_pos hT0, hPW0, hT0, Nat.mul_zero]
+        try rfl
+      have hpreLo : (free.toNat * before.toNat + total.toNat / 2) / 1 =
+          Flex.pre free.toNat before.toNat total.toNat := by
+        unfold Flex.pre
+        rw [if_pos hT0, hP0, hT0, Nat.mul_zero]
+        try rfl
+      rw [if_pos hz]
+      refine (ok_bind _ _).trans ?_
+      rw [mul_ok (BitVec.ofNat 64 free.toNat) (BitVec.ofNat 64 (before.toNat + weight.toNat))
+        (by rw [ofNat_lit 64 _ hR64, ofNat_lit 64 _ hPW]; exact hb1)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hR64, ofNat_lit 64 _ hPW]
+      rw [div_lit (k := 2) (BitVec.ofNat 64 total.toNat) (by decide) (by decide)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hT64]
+      rw [add_ok (BitVec.ofNat 64 (free.toNat * (before.toNat + weight.toNat)))
+        (BitVec.ofNat 64 (total.toNat / 2))
+        (by rw [ofNat_lit 64 _ hb1, ofNat_lit 64 _ hdiv]; exact hb2)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hb1, ofNat_lit 64 _ hdiv]
+      rw [fx_div (BitVec.ofNat 64 (free.toNat * (before.toNat + weight.toNat) + total.toNat / 2))
+        (BitVec.ofNat 64 1) (by decide)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hb2, ofNat_lit 64 1 (by decide), hpreHi]
+      rw [mul_ok (BitVec.ofNat 64 free.toNat) (BitVec.ofNat 64 before.toNat)
+        (by rw [ofNat_lit 64 _ hR64, ofNat_lit 64 _ hP64]; exact hb3)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hR64, ofNat_lit 64 _ hP64]
+      rw [add_ok (BitVec.ofNat 64 (free.toNat * before.toNat))
+        (BitVec.ofNat 64 (total.toNat / 2))
+        (by rw [ofNat_lit 64 _ hb3, ofNat_lit 64 _ hdiv]; exact hb4)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hb3, ofNat_lit 64 _ hdiv]
+      rw [fx_div (BitVec.ofNat 64 (free.toNat * before.toNat + total.toNat / 2))
+        (BitVec.ofNat 64 1) (by decide)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hb4, ofNat_lit 64 1 (by decide), hpreLo]
+      rw [sub_ok (BitVec.ofNat 64 (Flex.pre free.toNat (before.toNat + weight.toNat) total.toNat))
+        (BitVec.ofNat 64 (Flex.pre free.toNat before.toNat total.toNat)) hsub]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hpre1, ofNat_lit 64 _ hpre0]
+      refine (ok_bind _ _).trans ?_
+      rw [fx_cast32 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) hpre1)]
+      try rfl
+    · have htpos : 0 < total.toNat := Nat.pos_of_ne_zero hT0
+      have hz : ¬ ((BitVec.ofNat 64 total.toNat : Std.U64) = 0#u64) := fun e => hT0 (by
+        have h2 := (fx_eq_iff _ _).mp e
+        rw [ofNat_lit 64 _ hT64] at h2
+        exact h2)
+      have hpreHi : (free.toNat * (before.toNat + weight.toNat) + total.toNat / 2) /
+          total.toNat = Flex.pre free.toNat (before.toNat + weight.toNat) total.toNat := by
+        unfold Flex.pre
+        rw [if_neg hT0]
+      have hpreLo : (free.toNat * before.toNat + total.toNat / 2) / total.toNat =
+          Flex.pre free.toNat before.toNat total.toNat := by
+        unfold Flex.pre
+        rw [if_neg hT0]
+      rw [if_neg hz]
+      refine (ok_bind _ _).trans ?_
+      have hb1' := hb1
+      rw [mul_ok (BitVec.ofNat 64 free.toNat) (BitVec.ofNat 64 (before.toNat + weight.toNat))
+        (by rw [ofNat_lit 64 _ hR64, ofNat_lit 64 _ hPW]; exact hb1)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hR64, ofNat_lit 64 _ hPW]
+      rw [div_lit (k := 2) (BitVec.ofNat 64 total.toNat) (by decide) (by decide)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hT64]
+      rw [add_ok (BitVec.ofNat 64 (free.toNat * (before.toNat + weight.toNat)))
+        (BitVec.ofNat 64 (total.toNat / 2))
+        (by rw [ofNat_lit 64 _ hb1, ofNat_lit 64 _ hdiv]; exact hb2)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hb1, ofNat_lit 64 _ hdiv]
+      rw [fx_div (BitVec.ofNat 64 (free.toNat * (before.toNat + weight.toNat) + total.toNat / 2))
+        (BitVec.ofNat 64 total.toNat) (by rw [ofNat_lit 64 _ hT64]; exact htpos)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hb2, ofNat_lit 64 _ hT64, hpreHi]
+      rw [mul_ok (BitVec.ofNat 64 free.toNat) (BitVec.ofNat 64 before.toNat)
+        (by rw [ofNat_lit 64 _ hR64, ofNat_lit 64 _ hP64]; exact hb3)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hR64, ofNat_lit 64 _ hP64]
+      rw [add_ok (BitVec.ofNat 64 (free.toNat * before.toNat))
+        (BitVec.ofNat 64 (total.toNat / 2))
+        (by rw [ofNat_lit 64 _ hb3, ofNat_lit 64 _ hdiv]; exact hb4)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hb3, ofNat_lit 64 _ hdiv]
+      rw [fx_div (BitVec.ofNat 64 (free.toNat * before.toNat + total.toNat / 2))
+        (BitVec.ofNat 64 total.toNat) (by rw [ofNat_lit 64 _ hT64]; exact htpos)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hb4, ofNat_lit 64 _ hT64, hpreLo]
+      rw [sub_ok (BitVec.ofNat 64 (Flex.pre free.toNat (before.toNat + weight.toNat) total.toNat))
+        (BitVec.ofNat 64 (Flex.pre free.toNat before.toNat total.toNat)) hsub]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hpre1, ofNat_lit 64 _ hpre0]
+      refine (ok_bind _ _).trans ?_
+      rw [fx_cast32 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) hpre1)]
+      try rfl
+  · have hle' : ¬ ((BitVec.ofNat 64 (before.toNat + weight.toNat) : Std.U64) ≤
+        BitVec.ofNat 64 total.toNat) := fun e => hPWT (by
+      have h2 := (bv_le_iff _ _).mp e
+      rw [ofNat_lit 64 _ hPW, ofNat_lit 64 _ hT64] at h2
+      exact h2)
+    rw [if_neg hle', if_neg hPWT]
+    try rfl
+
+/-- A clamped value stays below `2^64` when its inputs do. -/
+private theorem fx_clamp_lt (lo v : Nat) (hi : Option Nat) (hlo : lo < 2 ^ 64) (hv : v < 2 ^ 64) :
+    Flex.clampSize lo hi v < 2 ^ 64 := by
+  unfold Flex.clampSize
+  by_cases h : lo ≤ Flex.capAt hi v
+  · rw [if_pos h]
+    exact Nat.lt_of_le_of_lt (Flex.capAt_le hi v) hv
+  · rw [if_neg h]
+    exact hlo
+
+/-- Theorem F11: the extracted `flex_target` is `Flex.targetFields` (steps 5c and 5d), for
+    every input whose checked sums stay below `2^64`: growing, the clamped `base + share` and
+    its violations; shrinking, the clamped saturating `base - share` and its violations, the
+    saturating differences being taken as minima. -/
+theorem flex_target_refines (grow : Bool) (base share lo : Std.U64) (has_hi : Bool) (hi : Std.U64)
+    (hg : grow = true → base.toNat + share.toNat < 2 ^ 64)
+    (hs : grow = false →
+      Flex.clampSize lo.toNat (optOf has_hi hi) (base.toNat - share.toNat) + share.toNat < 2 ^ 64) :
+    flex_target grow base share lo has_hi hi =
+      ok (BitVec.ofNat 64 (Flex.targetFields grow base.toNat share.toNat lo.toNat
+          (optOf has_hi hi)).1,
+        BitVec.ofNat 64 (Flex.targetFields grow base.toNat share.toNat lo.toNat
+          (optOf has_hi hi)).2.1,
+        BitVec.ofNat 64 (Flex.targetFields grow base.toNat share.toNat lo.toNat
+          (optOf has_hi hi)).2.2) := by
+  have hlo : lo.toNat < 2 ^ 64 := Nat.lt_of_lt_of_le lo.isLt (by decide)
+  cases grow with
+  | true =>
+      have hb : base.toNat + share.toNat < 2 ^ 64 := hg rfl
+      unfold flex_target Flex.targetFields
+      try dsimp only
+      rw [if_pos rfl, add_ok base share hb]
+      refine (ok_bind _ _).trans ?_
+      rw [flex_clamp_refines]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 64 _ hb]
+      have hC : Flex.clampSize lo.toNat (optOf has_hi hi) (base.toNat + share.toNat) < 2 ^ 64 :=
+        fx_clamp_lt _ _ _ hlo hb
+      by_cases hcs : base.toNat + share.toNat < Flex.clampSize lo.toNat (optOf has_hi hi)
+          (base.toNat + share.toNat)
+      · rw [if_pos ((bv_lt_iff _ _).mpr (by rw [ofNat_lit 64 _ hb, ofNat_lit 64 _ hC]; exact hcs))]
+        refine (ok_bind _ _).trans ?_
+        rw [sub_ok (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi)
+              (base.toNat + share.toNat)))
+            (BitVec.ofNat 64 (base.toNat + share.toNat))
+            (by rw [ofNat_lit 64 _ hb, ofNat_lit 64 _ hC]; exact Nat.le_of_lt hcs)]
+        refine (ok_bind _ _).trans ?_
+        rw [sub_ok (BitVec.ofNat 64 (base.toNat + share.toNat))
+          (BitVec.ofNat 64 (base.toNat + share.toNat)) (Nat.le_refl _)]
+        refine (ok_bind _ _).trans ?_
+        rw [ofNat_lit 64 _ hC, ofNat_lit 64 _ hb, Nat.sub_self,
+          Arith.sub_eq_zero_of_le (base.toNat + share.toNat)
+            (Flex.clampSize lo.toNat (optOf has_hi hi) (base.toNat + share.toNat)) (Nat.le_of_lt hcs)]
+        rfl
+      · have hle : Flex.clampSize lo.toNat (optOf has_hi hi) (base.toNat + share.toNat) ≤
+            base.toNat + share.toNat := Nat.le_of_not_lt hcs
+        rw [if_neg (fun e => hcs (by
+            have h2 := (bv_lt_iff _ _).mp e
+            rw [ofNat_lit 64 _ hb, ofNat_lit 64 _ hC] at h2
+            exact h2))]
+        refine (ok_bind _ _).trans ?_
+        rw [sub_ok (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi)
+              (base.toNat + share.toNat)))
+            (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi)
+              (base.toNat + share.toNat))) (Nat.le_refl _)]
+        refine (ok_bind _ _).trans ?_
+        rw [sub_ok (BitVec.ofNat 64 (base.toNat + share.toNat))
+          (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi)
+            (base.toNat + share.toNat)))
+          (by rw [ofNat_lit 64 _ hb, ofNat_lit 64 _ hC]; exact hle)]
+        refine (ok_bind _ _).trans ?_
+        rw [ofNat_lit 64 _ hC, ofNat_lit 64 _ hb, Nat.sub_self,
+          Arith.sub_eq_zero_of_le (Flex.clampSize lo.toNat (optOf has_hi hi)
+            (base.toNat + share.toNat)) (base.toNat + share.toNat) hle]
+        rfl
+  | false =>
+      have hs' := hs rfl
+      unfold flex_target Flex.targetFields
+      try dsimp only
+      rw [if_neg Bool.false_ne_true]
+      by_cases hsb : share.toNat < base.toNat
+      · rw [if_pos ((bv_lt_iff share base).mpr hsb)]
+        refine (ok_bind _ _).trans ?_
+        rw [sub_ok base share (Nat.le_of_lt hsb)]
+        refine (ok_bind _ _).trans ?_
+        have hd : base.toNat - share.toNat < 2 ^ 64 :=
+          Nat.lt_of_le_of_lt (Nat.sub_le _ _) base.isLt
+        rw [flex_clamp_refines, ofNat_lit 64 _ hd]
+        refine (ok_bind _ _).trans ?_
+        have hC0 : Flex.clampSize lo.toNat (optOf has_hi hi) (base.toNat - share.toNat) < 2 ^ 64 :=
+          fx_clamp_lt _ _ _ hlo hd
+        rw [add_ok (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi)
+            (base.toNat - share.toNat))) share
+          (by rw [ofNat_lit 64 _ hC0]; exact hs')]
+        refine (ok_bind _ _).trans ?_
+        rw [ofNat_lit 64 _ hC0]
+        by_cases hcab : base.toNat < Flex.clampSize lo.toNat (optOf has_hi hi)
+            (base.toNat - share.toNat) + share.toNat
+        · rw [if_pos ((bv_lt_iff _ _).mpr (by rw [ofNat_lit 64 _ hs']; exact hcab))]
+          refine (ok_bind _ _).trans ?_
+          rw [sub_ok (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi)
+              (base.toNat - share.toNat) + share.toNat)) base
+              (by rw [ofNat_lit 64 _ hs']; exact Nat.le_of_lt hcab)]
+          refine (ok_bind _ _).trans ?_
+          rw [sub_ok base base (Nat.le_refl _)]
+          refine (ok_bind _ _).trans ?_
+          rw [ofNat_lit 64 _ hs', Nat.sub_self, Arith.sub_eq_zero_of_le base.toNat
+            (Flex.clampSize lo.toNat (optOf has_hi hi) (base.toNat - share.toNat) + share.toNat)
+            (Nat.le_of_lt hcab)]
+          rfl
+        · have hcle : Flex.clampSize lo.toNat (optOf has_hi hi) (base.toNat - share.toNat) +
+              share.toNat ≤ base.toNat := Nat.le_of_not_lt hcab
+          rw [if_neg (fun e => hcab (by
+              have h2 := (bv_lt_iff _ _).mp e
+              rw [ofNat_lit 64 _ hs'] at h2
+              exact h2))]
+          refine (ok_bind _ _).trans ?_
+          rw [sub_ok (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi)
+              (base.toNat - share.toNat) + share.toNat))
+              (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi)
+              (base.toNat - share.toNat) + share.toNat)) (Nat.le_refl _)]
+          refine (ok_bind _ _).trans ?_
+          rw [sub_ok base (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi)
+              (base.toNat - share.toNat) + share.toNat))
+            (by rw [ofNat_lit 64 _ hs']; exact hcle)]
+          refine (ok_bind _ _).trans ?_
+          rw [ofNat_lit 64 _ hs', Nat.sub_self, Arith.sub_eq_zero_of_le
+            (Flex.clampSize lo.toNat (optOf has_hi hi) (base.toNat - share.toNat) + share.toNat)
+            base.toNat hcle]
+          rfl
+      · have hbs : base.toNat - share.toNat = 0 :=
+          Arith.sub_eq_zero_of_le _ _ (Nat.le_of_not_lt hsb)
+        rw [if_neg (fun e => hsb ((bv_lt_iff _ _).mp e))]
+        refine (ok_bind _ _).trans ?_
+        rw [sub_ok base base (Nat.le_refl _)]
+        refine (ok_bind _ _).trans ?_
+        have hbb : base.toNat - base.toNat < 2 ^ 64 :=
+          Nat.lt_of_le_of_lt (Nat.sub_le _ _) base.isLt
+        rw [flex_clamp_refines, ofNat_lit 64 _ hbb, Nat.sub_self, hbs]
+        refine (ok_bind _ _).trans ?_
+        rw [hbs] at hs'
+        have hC0 : Flex.clampSize lo.toNat (optOf has_hi hi) 0 < 2 ^ 64 :=
+          fx_clamp_lt _ _ _ hlo (by decide)
+        rw [add_ok (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi) 0)) share
+          (by rw [ofNat_lit 64 _ hC0]; exact hs')]
+        refine (ok_bind _ _).trans ?_
+        rw [ofNat_lit 64 _ hC0]
+        by_cases hcab : base.toNat < Flex.clampSize lo.toNat (optOf has_hi hi) 0 + share.toNat
+        · rw [if_pos ((bv_lt_iff _ _).mpr (by rw [ofNat_lit 64 _ hs']; exact hcab))]
+          refine (ok_bind _ _).trans ?_
+          rw [sub_ok (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi) 0 + share.toNat))
+              base (by rw [ofNat_lit 64 _ hs']; exact Nat.le_of_lt hcab)]
+          refine (ok_bind _ _).trans ?_
+          rw [sub_ok base base (Nat.le_refl _)]
+          refine (ok_bind _ _).trans ?_
+          rw [ofNat_lit 64 _ hs', Nat.sub_self, Arith.sub_eq_zero_of_le base.toNat
+            (Flex.clampSize lo.toNat (optOf has_hi hi) 0 + share.toNat) (Nat.le_of_lt hcab)]
+          rfl
+        · have hcle : Flex.clampSize lo.toNat (optOf has_hi hi) 0 + share.toNat ≤ base.toNat :=
+            Nat.le_of_not_lt hcab
+          rw [if_neg (fun e => hcab (by
+              have h2 := (bv_lt_iff _ _).mp e
+              rw [ofNat_lit 64 _ hs'] at h2
+              exact h2))]
+          refine (ok_bind _ _).trans ?_
+          rw [sub_ok (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi) 0 + share.toNat))
+              (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi) 0 + share.toNat))
+              (Nat.le_refl _)]
+          refine (ok_bind _ _).trans ?_
+          rw [sub_ok base (BitVec.ofNat 64 (Flex.clampSize lo.toNat (optOf has_hi hi) 0 + share.toNat))
+              (by rw [ofNat_lit 64 _ hs']; exact hcle)]
+          refine (ok_bind _ _).trans ?_
+          rw [ofNat_lit 64 _ hs', Nat.sub_self, Arith.sub_eq_zero_of_le
+            (Flex.clampSize lo.toNat (optOf has_hi hi) 0 + share.toNat) base.toNat hcle]
+          rfl
+
+
+/-! ### Kernel consequences (the transfers the G1 line rests on) -/
+
+/-- The kernel's clamp is at least its minimum (CSS 2.1 10.4; `Flex.clamp_ge_lo`). -/
+theorem flex_kernel_clamp_ge_lo (value lo : Std.U64) (has_hi : Bool) (hi r : Std.U64)
+    (h : flex_clamp value lo has_hi hi = ok r) : lo.toNat ≤ r.toNat := by
+  rw [flex_clamp_refines] at h
+  rw [← Result.ok.inj h, ofNat_lit 64 _ (fx_clamp_lt _ _ _ lo.isLt value.isLt)]
+  exact Flex.clamp_ge_lo _ _ _
+
+/-- With a maximum at least the minimum, the kernel's clamp is at most the maximum
+    (`Flex.clamp_le_hi`). -/
+theorem flex_kernel_clamp_le_hi (value lo hi r : Std.U64) (hlh : lo.toNat ≤ hi.toNat)
+    (h : flex_clamp value lo true hi = ok r) : r.toNat ≤ hi.toNat := by
+  rw [flex_clamp_refines] at h
+  rw [← Result.ok.inj h, ofNat_lit 64 _ (fx_clamp_lt _ _ _ lo.isLt value.isLt)]
+  exact Flex.clamp_le_hi _ _ _ hlh
+
+/-- The kernel's automatic minimum never exceeds a definite maximum (`Flex.autoMin_le_max`). -/
+theorem flex_kernel_auto_min_le_max (content spec max r : Std.U64) (has_spec : Bool)
+    (scroll : Bool) (h : flex_auto_min content has_spec spec true max scroll = ok r) :
+    r.toNat ≤ max.toNat := by
+  rw [flex_auto_min_refines] at h
+  have key : Flex.autoMin content.toNat (optOf has_spec spec) (optOf true max) scroll ≤
+      max.toNat := Flex.autoMin_le_max _ _ _ _
+  rw [← Result.ok.inj h, ofNat_lit 64 _ (Nat.lt_of_le_of_lt key max.isLt)]
+  exact key
+
+/-- A scroll container's automatic minimum size is zero (`Flex.autoMin_scroll`). -/
+theorem flex_kernel_auto_min_scroll_zero (content spec max r : Std.U64) (has_spec has_max : Bool)
+    (h : flex_auto_min content has_spec spec has_max max true = ok r) : r = 0#u64 := by
+  rw [flex_auto_min_refines] at h
+  rw [← Result.ok.inj h]
+  rfl
+
+/-- The grow mode is the test `used < cap` (`Flex.free_grow_iff`). -/
+theorem flex_kernel_free_mode (cap used : Std.U64) (g : Bool) (m : Std.U32)
+    (h : flex_free cap used = ok (g, m)) : g = true ↔ used.toNat < cap.toNat := by
+  rw [flex_free_refines] at h
+  have e : decide (used.toNat < cap.toNat) = g := congrArg Prod.fst (Result.ok.inj h)
+  constructor
+  · intro hg
+    rw [← e] at hg
+    exact of_decide_eq_true hg
+  · intro hl
+    rw [← e]
+    exact decide_eq_true hl
+
+/-- Step 5b never hands out more than the remaining free space, and exactly it once the
+    unfrozen factors reach one (`Flex.limitFree_le`, `Flex.limitFree_of_ge`). -/
+theorem flex_kernel_limit_free_le (rem initial : Std.U32) (fsum : Std.U64) (r : Std.U32)
+    (h : flex_limit_free rem initial fsum = ok r) :
+    r.toNat ≤ rem.toNat ∧ (Flex.factorOne ≤ fsum.toNat → r.toNat = rem.toNat) := by
+  rw [flex_limit_free_refines] at h
+  have hr : r.toNat = Flex.limitFree rem.toNat initial.toNat fsum.toNat := by
+    rw [← Result.ok.inj h, ofNat_lit 32 _ (Nat.lt_of_le_of_lt (Flex.limitFree_le _ _ _) rem.isLt)]
+  refine ⟨?_, fun hge => ?_⟩
+  · rw [hr]
+    exact Flex.limitFree_le _ _ _
+  · rw [hr, Flex.limitFree_of_ge hge]
+
+/-- A weight no larger than the round's total is kept, and its quotient fits `u32`
+    (`Flex.reduce_total_fits`). -/
+theorem flex_kernel_reduce_fits (weight total : Std.U64) (r : Std.U32) (hw : weight ≤ total)
+    (h : flex_reduce weight total = ok (true, r)) : r.toNat ≤ 4294967295 := by
+  rw [flex_reduce_refines] at h
+  have hle : weight.toNat ≤ total.toNat := (bv_le_iff _ _).mp hw
+  have e2 : BitVec.ofNat 32 (Flex.reduceFields weight.toNat total.toNat).2 = r :=
+    congrArg Prod.snd (Result.ok.inj h)
+  rw [← e2]
+  exact Nat.le_of_lt_succ (BitVec.isLt _)
+
+/-- Shares are proportional to the weights, within one unit (`Flex.share_proportional`). -/
+theorem flex_kernel_share_proportional (free before weight total s : Std.U32)
+    (hT : 0 < total.toNat) (hfit : before.toNat + weight.toNat ≤ total.toNat)
+    (h : flex_share free before weight total = ok (true, s)) :
+    s.toNat * total.toNat < free.toNat * weight.toNat + total.toNat ∧
+      free.toNat * weight.toNat < s.toNat * total.toNat + total.toNat := by
+  rw [flex_share_refines] at h
+  have hsf : Flex.shareFields free.toNat before.toNat weight.toNat total.toNat =
+      (true, Flex.shareOf free.toNat before.toNat weight.toNat total.toNat) := by
+    unfold Flex.shareFields
+    rw [if_pos hfit]
+  rw [hsf] at h
+  have e2 : BitVec.ofNat 32 (Flex.shareOf free.toNat before.toNat weight.toNat total.toNat) = s :=
+    congrArg Prod.snd (Result.ok.inj h)
+  have hle : Flex.shareOf free.toNat before.toNat weight.toNat total.toNat ≤ free.toNat :=
+    Nat.le_trans (Nat.sub_le _ _) (Flex.pre_le_of_le hT hfit)
+  have hs : s.toNat = Flex.shareOf free.toNat before.toNat weight.toNat total.toNat := by
+    rw [← e2, ofNat_lit 32 _ (Nat.lt_of_le_of_lt hle free.isLt)]
+  rw [hs]
+  exact Flex.share_proportional free.toNat before.toNat weight.toNat hT
+
+/-- A zero flex factor sum of violations freezes every item (`Flex.freeze_zero_total`). -/
+theorem flex_kernel_freeze_zero_total (smin smax vmin vmax : Std.U64) (h : smin.toNat = smax.toNat) :
+    flex_freeze smin smax vmin vmax = ok true := by
+  rw [flex_freeze_refines]
+  rw [Flex.freeze_zero_total _ _ (h)]
+
+/-- A positive total violation freezes the items with a min violation (`Flex.freeze_positive_total`). -/
+theorem flex_kernel_freeze_positive_total (smin smax vmin vmax : Std.U64)
+    (h : smax.toNat < smin.toNat) :
+    flex_freeze smin smax vmin vmax = ok (decide (0 < vmin.toNat)) := by
+  rw [flex_freeze_refines, Flex.freeze_positive_total _ _ h]
+
+/-- A negative total violation freezes the items with a max violation
+    (`Flex.freeze_negative_total`). -/
+theorem flex_kernel_freeze_negative_total (smin smax vmin vmax : Std.U64)
+    (h : smin.toNat < smax.toNat) :
+    flex_freeze smin smax vmin vmax = ok (decide (0 < vmax.toNat)) := by
+  rw [flex_freeze_refines, Flex.freeze_negative_total _ _ h]
+
+
+/-! ## The shipped line over the kernels (`src/layout/flex.rs` `resolve_units`) (G1)
+
+Each kernel is read as its `ok` value in naturals (`FlexLine.v*`); the model `FlexLine.m*` mirrors
+the production loop with those values and the spec's list structure. The binding theorems say
+the model equals `Flex.resolveSlots` and `Flex.resolveLine` under the size bounds production
+guarantees, so the shipped line inherits the spec's properties. -/
+
+namespace FlexLine
+
+/-- The clamp's `ok` value as a natural (`flex_clamp`, read with `has_hi` as `hi.isSome`). -/
+def vClamp (v lo : Nat) (hi : Option Nat) : Nat :=
+  match flex_clamp (BitVec.ofNat 64 v) (BitVec.ofNat 64 lo) hi.isSome
+      (BitVec.ofNat 64 (hi.getD 0)) with
+  | .ok r => r.toNat
+  | .fail _ => 0
+
+/-- The automatic minimum's `ok` value (`flex_auto_min`). -/
+def vAutoMin (content : Nat) (spec max : Option Nat) (scroll : Bool) : Nat :=
+  match flex_auto_min (BitVec.ofNat 64 content) spec.isSome (BitVec.ofNat 64 (spec.getD 0))
+      max.isSome (BitVec.ofNat 64 (max.getD 0)) scroll with
+  | .ok r => r.toNat
+  | .fail _ => 0
+
+/-- The inflexibility test's `ok` value (`flex_inflexible`). -/
+def vInfl (g : Bool) (f base hypo : Nat) : Bool :=
+  match flex_inflexible g (BitVec.ofNat 32 f) (BitVec.ofNat 64 base) (BitVec.ofNat 64 hypo) with
+  | .ok b => b
+  | .fail _ => false
+
+/-- The free space's `ok` value (`flex_free`): the grow flag and the magnitude. -/
+def vFree (cap used : Nat) : Bool × Nat :=
+  match flex_free (BitVec.ofNat 64 cap) (BitVec.ofNat 64 used) with
+  | .ok (b, m) => (b, m.toNat)
+  | .fail _ => (false, 0)
+
+/-- Step 5b's `ok` value (`flex_limit_free`). -/
+def vLimit (rem initial fsum : Nat) : Nat :=
+  match flex_limit_free (BitVec.ofNat 32 rem) (BitVec.ofNat 32 initial) (BitVec.ofNat 64 fsum) with
+  | .ok r => r.toNat
+  | .fail _ => 0
+
+/-- The raw weight's `ok` value (`flex_raw_weight`). -/
+def vRaw (g : Bool) (f base : Nat) : Nat :=
+  match flex_raw_weight g (BitVec.ofNat 32 f) (BitVec.ofNat 32 base) with
+  | .ok r => r.toNat
+  | .fail _ => 0
+
+/-- The reduced weight's `ok` value (`flex_reduce`). -/
+def vReduce (w total : Nat) : Nat :=
+  match flex_reduce (BitVec.ofNat 64 w) (BitVec.ofNat 64 total) with
+  | .ok (_, r) => r.toNat
+  | .fail _ => 0
+
+/-- The share's `ok` value (`flex_share`). -/
+def vShare (R P w T : Nat) : Nat :=
+  match flex_share (BitVec.ofNat 32 R) (BitVec.ofNat 32 P) (BitVec.ofNat 32 w)
+      (BitVec.ofNat 32 T) with
+  | .ok (_, s) => s.toNat
+  | .fail _ => 0
+
+/-- The target and violations' `ok` values (`flex_target`). -/
+def vTarget (g : Bool) (base share lo : Nat) (hi : Option Nat) : Nat × Nat × Nat :=
+  match flex_target g (BitVec.ofNat 64 base) (BitVec.ofNat 64 share) (BitVec.ofNat 64 lo)
+      hi.isSome (BitVec.ofNat 64 (hi.getD 0)) with
+  | .ok (c, a, b) => (c.toNat, a.toNat, b.toNat)
+  | .fail _ => (0, 0, 0)
+
+/-- The freeze rule's `ok` value (`flex_freeze`). -/
+def vFreeze (smin smax vmin vmax : Nat) : Bool :=
+  match flex_freeze (BitVec.ofNat 64 smin) (BitVec.ofNat 64 smax) (BitVec.ofNat 64 vmin)
+      (BitVec.ofNat 64 vmax) with
+  | .ok b => b
+  | .fail _ => false
+
+/-- The pixel of a unit edge (`flex_px`). -/
+def vPx (u : Nat) : Nat :=
+  match flex_px (BitVec.ofNat 64 u) with
+  | .ok r => r.toNat
+  | .fail _ => 0
+
+/-- A bound option as the kernels' `(has, value)` pair reads back: `optOf` of the views. -/
+private theorem fx_optOf_view (hi : Option Nat) (h : ∀ x, hi = some x → x < 2 ^ 64) :
+    optOf hi.isSome (BitVec.ofNat 64 (hi.getD 0)) = hi := by
+  cases hi with
+  | none => rfl
+  | some x =>
+      show (if true = true then some (BitVec.ofNat 64 x).toNat else none) = some x
+      rw [if_pos rfl, ofNat_lit 64 x (h x rfl)]
+
+/-- The clamp view is the spec's clamp under the word bounds. -/
+theorem vClamp_eq (v lo : Nat) (hi : Option Nat) (hv : v < 2 ^ 64) (hlo : lo < 2 ^ 64)
+    (hh : ∀ x, hi = some x → x < 2 ^ 64) : vClamp v lo hi = Flex.clampSize lo hi v := by
+  unfold vClamp
+  rw [flex_clamp_refines]
+  have e : optOf hi.isSome (BitVec.ofNat 64 (hi.getD 0)) = hi := fx_optOf_view hi hh
+  have hc : Flex.clampSize lo hi v < 2 ^ 64 := by
+    unfold Flex.clampSize
+    by_cases h : lo ≤ Flex.capAt hi v
+    · rw [if_pos h]
+      exact Nat.lt_of_le_of_lt (Flex.capAt_le hi v) hv
+    · rw [if_neg h]
+      exact hlo
+  have e2 : (BitVec.ofNat 64 (Flex.clampSize (BitVec.ofNat 64 lo).toNat
+      (optOf hi.isSome (BitVec.ofNat 64 (hi.getD 0))) (BitVec.ofNat 64 v).toNat)).toNat =
+      Flex.clampSize lo hi v := by
+    rw [e, ofNat_lit 64 v hv, ofNat_lit 64 lo hlo]
+    exact ofNat_lit 64 _ hc
+  dsimp only
+  exact e2
+
+end FlexLine
+
+
+namespace FlexLine
+
+/-- The automatic minimum view is the spec's `autoMin` under the word bounds. -/
+theorem vAutoMin_eq (content : Nat) (spec max : Option Nat) (scroll : Bool) (hc : content < 2 ^ 64)
+    (hs : ∀ x, spec = some x → x < 2 ^ 64) (hm : ∀ x, max = some x → x < 2 ^ 64) :
+    vAutoMin content spec max scroll = Flex.autoMin content spec max scroll := by
+  unfold vAutoMin
+  rw [flex_auto_min_refines]
+  dsimp only
+  rw [ofNat_lit 64 content hc, fx_optOf_view spec hs, fx_optOf_view max hm,
+    ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Flex.autoMin_le_content _ _ _ _) hc)]
+
+/-- The inflexibility view is the spec's test under the word bounds. -/
+theorem vInfl_eq (g : Bool) (f base hypo : Nat) (hf : f < 2 ^ 32) (hb : base < 2 ^ 64)
+    (hh : hypo < 2 ^ 64) : vInfl g f base hypo = Flex.inflexible g f base hypo := by
+  unfold vInfl
+  rw [flex_inflexible_refines]
+  dsimp only
+  rw [ofNat_lit 64 base hb, ofNat_lit 64 hypo hh]
+  rw [ofNat_lit 32 f hf]
+
+/-- The free space view is the spec's `freeFields` under the word bounds. -/
+theorem vFree_eq (cap used : Nat) (hc : cap < 2 ^ 64) (hu : used < 2 ^ 64) :
+    vFree cap used = Flex.freeFields cap used := by
+  unfold vFree Flex.freeFields
+  rw [flex_free_refines]
+  dsimp only
+  rw [ofNat_lit 64 cap hc, ofNat_lit 64 used hu,
+    ofNat_lit 32 _ (Nat.lt_of_le_of_lt (Flex.satFree_le_cap _) (by decide))]
+
+/-- The step 5b view is the spec's `limitFree` under the word bounds. -/
+theorem vLimit_eq (rem initial fsum : Nat) (hr : rem < 2 ^ 32) (hi : initial < 2 ^ 32)
+    (hf : fsum < 2 ^ 64) : vLimit rem initial fsum = Flex.limitFree rem initial fsum := by
+  unfold vLimit
+  rw [flex_limit_free_refines]
+  dsimp only
+  rw [ofNat_lit 32 rem hr, ofNat_lit 32 initial hi, ofNat_lit 64 fsum hf,
+    ofNat_lit 32 _ (Nat.lt_of_le_of_lt (Flex.limitFree_le _ _ _) hr)]
+
+/-- A raw weight is below `2^64` when its factor and base are words. -/
+theorem rawWeight_lt (g : Bool) (f base : Nat) (hf : f < 2 ^ 32) (hb : base < 2 ^ 32) :
+    Flex.rawWeight g f base < 2 ^ 64 := by
+  unfold Flex.rawWeight
+  cases g with
+  | true => exact Nat.lt_of_lt_of_le hf (by decide)
+  | false =>
+      have hfb : f * base < 2 ^ 64 :=
+        Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ hf) (Nat.le_of_lt_succ hb))
+          (by decide)
+      exact Nat.lt_of_le_of_lt (div_le_self' _ Flex.factorOne (by unfold Flex.factorOne; decide)) hfb
+
+/-- The raw weight view is the spec's `rawWeight` under the word bounds. -/
+theorem vRaw_eq (g : Bool) (f base : Nat) (hf : f < 2 ^ 32) (hb : base < 2 ^ 32) :
+    vRaw g f base = Flex.rawWeight g f base := by
+  unfold vRaw
+  rw [flex_raw_weight_refines]
+  dsimp only
+  rw [ofNat_lit 32 f hf, ofNat_lit 32 base hb, ofNat_lit 64 _ (rawWeight_lt g f base hf hb)]
+
+/-- A reduced weight is below `2^32` (`Flex.reduce_total_fits`). -/
+theorem reduceFields_snd_lt (w total : Nat) : (Flex.reduceFields w total).2 < 2 ^ 32 := by
+  unfold Flex.reduceFields
+  by_cases h : w ≤ total
+  · rw [if_pos h]
+    exact Nat.lt_of_le_of_lt (Nat.le_trans (Flex.div_mono (Flex.divisorOf total)
+      (Flex.divisor_pos total) h) (Flex.reduce_total_fits total)) (by decide)
+  · rw [if_neg h]
+    exact by decide
+
+/-- The reduce view is the spec's reduced weight under the word bounds. -/
+theorem vReduce_eq (w total : Nat) (hw : w < 2 ^ 64) (ht : total < 2 ^ 64) :
+    vReduce w total = (Flex.reduceFields w total).2 := by
+  unfold vReduce
+  rw [flex_reduce_refines]
+  dsimp only
+  rw [ofNat_lit 64 w hw, ofNat_lit 64 total ht, ofNat_lit 32 _ (reduceFields_snd_lt w total)]
+
+end FlexLine
+
+
+namespace FlexLine
+
+/-- The freeze view is the spec's `freezeRule` under the word bounds. -/
+theorem vFreeze_eq (smin smax vmin vmax : Nat) (h1 : smin < 2 ^ 64) (h2 : smax < 2 ^ 64)
+    (h3 : vmin < 2 ^ 64) (h4 : vmax < 2 ^ 64) :
+    vFreeze smin smax vmin vmax = Flex.freezeRule smin smax vmin vmax := by
+  unfold vFreeze
+  rw [flex_freeze_refines]
+  dsimp only
+  rw [ofNat_lit 64 smin h1, ofNat_lit 64 smax h2, ofNat_lit 64 vmin h3, ofNat_lit 64 vmax h4]
+
+/-- The pixel view is the spec's `pxSnap` below the kernel's bound. -/
+theorem vPx_eq (u : Nat) (h : u + 32 < 2 ^ 64) : vPx u = Flex.pxSnap u := by
+  have hu : u < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.le_add_right u 32) h
+  unfold vPx
+  rw [flex_px_refines (BitVec.ofNat 64 u) (by rw [ofNat_lit 64 u hu]; exact h)]
+  dsimp only
+  rw [ofNat_lit 64 u hu]
+  exact ofNat_lit 64 _ (Nat.lt_of_le_of_lt (div_le_self' _ 64 (by decide)) h)
+
+/-- A clamped value at most `8589934590` when its minimum and value are (no `max`, which the
+    core order lemmas route through `propext`). -/
+theorem clampSize_le_big (lo : Nat) (hi : Option Nat) (v : Nat) (hl : lo ≤ 4294967295)
+    (hv : v ≤ 8589934590) : Flex.clampSize lo hi v ≤ 8589934590 := by
+  unfold Flex.clampSize
+  by_cases h : lo ≤ Flex.capAt hi v
+  · rw [if_pos h]
+    exact Nat.le_trans (Flex.capAt_le hi v) hv
+  · rw [if_neg h]
+    exact Nat.le_trans hl (by decide)
+
+/-- Every component of a target is below `2^64` when the sizes are at most `freeCap`. -/
+theorem targetFields_lt (g : Bool) (base share lo : Nat) (hi : Option Nat)
+    (hb : base ≤ 4294967295) (hs : share ≤ 4294967295) (hl : lo ≤ 4294967295) :
+    (Flex.targetFields g base share lo hi).1 < 2 ^ 64 ∧
+      (Flex.targetFields g base share lo hi).2.1 < 2 ^ 64 ∧
+      (Flex.targetFields g base share lo hi).2.2 < 2 ^ 64 := by
+  have hsum : base + share ≤ 8589934590 := Nat.le_trans (Nat.add_le_add hb hs) (by decide)
+  have h1 : (8589934590 : Nat) < 2 ^ 64 := by decide
+  have h2 : (8589934590 + 4294967295 : Nat) < 2 ^ 64 := by decide
+  have h3 : (4294967295 : Nat) < 2 ^ 64 := by decide
+  cases g with
+  | true =>
+      unfold Flex.targetFields
+      rw [if_pos rfl]
+      have hc := clampSize_le_big lo hi (base + share) hl hsum
+      exact ⟨Nat.lt_of_le_of_lt hc h1,
+        Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.lt_of_le_of_lt hc h1),
+        Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.lt_of_le_of_lt hsum h1)⟩
+  | false =>
+      unfold Flex.targetFields
+      rw [if_neg Bool.false_ne_true]
+      have hc := clampSize_le_big lo hi (base - share) hl
+        (Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans hb (by decide)))
+      exact ⟨Nat.lt_of_le_of_lt hc h1,
+        Nat.lt_of_le_of_lt (Nat.le_trans (Nat.sub_le _ _) (Nat.add_le_add hc hs)) h2,
+        Nat.lt_of_le_of_lt (Nat.le_trans (Nat.sub_le _ _) hb) h3⟩
+
+/-- The target view is the spec's `targetFields` for sizes at most `freeCap`. -/
+theorem vTarget_eq (g : Bool) (base share lo : Nat) (hi : Option Nat) (hb : base ≤ 4294967295)
+    (hs : share ≤ 4294967295) (hl : lo ≤ 4294967295) (hh : ∀ x, hi = some x → x < 2 ^ 64) :
+    vTarget g base share lo hi = Flex.targetFields g base share lo hi := by
+  have hsum : base + share ≤ 8589934590 := Nat.le_trans (Nat.add_le_add hb hs) (by decide)
+  have hbb : base < 2 ^ 64 := Nat.lt_of_le_of_lt hb (by decide)
+  have hss : share < 2 ^ 64 := Nat.lt_of_le_of_lt hs (by decide)
+  have hll : lo < 2 ^ 64 := Nat.lt_of_le_of_lt hl (by decide)
+  have hgrow : g = true → base + share < 2 ^ 64 := fun _ =>
+    Nat.lt_of_le_of_lt hsum (by decide)
+  have hshrink : g = false → Flex.clampSize lo hi (base - share) + share < 2 ^ 64 := fun _ =>
+    Nat.lt_of_le_of_lt (Nat.add_le_add (clampSize_le_big lo hi (base - share) hl
+      (Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans hb (by decide)))) hs) (by decide)
+  unfold vTarget
+  rw [flex_target_refines g (BitVec.ofNat 64 base) (BitVec.ofNat 64 share) (BitVec.ofNat 64 lo)
+    hi.isSome (BitVec.ofNat 64 (hi.getD 0))
+    (fun h => by rw [ofNat_lit 64 base hbb, ofNat_lit 64 share hss]; exact hgrow h)
+    (fun h => by
+      rw [ofNat_lit 64 base hbb, ofNat_lit 64 share hss, fx_optOf_view hi hh,
+        ofNat_lit 64 lo hll]
+      exact hshrink h)]
+  dsimp only
+  have e : optOf hi.isSome (BitVec.ofNat 64 (hi.getD 0)) = hi := fx_optOf_view hi hh
+  obtain ⟨t1, t2, t3⟩ := targetFields_lt g base share lo hi hb hs hl
+  rw [e, ofNat_lit 64 base hbb, ofNat_lit 64 share hss, ofNat_lit 64 lo hll,
+    ofNat_lit 64 _ t1, ofNat_lit 64 _ t2, ofNat_lit 64 _ t3]
+
+end FlexLine
+
+
+namespace FlexLine
+
+/-- The bounds production guarantees: every size is a word at most `freeCap`, and the line holds
+    fewer than `2^31` items, so every sum below is a `u64`. -/
+def ItemsOk (items : List Flex.Item) : Prop :=
+  ∀ it, it ∈ items → it.base ≤ 4294967295 ∧ it.lo ≤ 4294967295 ∧
+    (∀ h, it.hi = some h → h ≤ 4294967295) ∧ it.grow ≤ 4294967295 ∧ it.shrink ≤ 4294967295
+
+/-- The slots' bounds: their items are as above, and their targets are at most `2 * freeCap`
+    (a clamped sum of two sizes). -/
+def SlotsOk (ss : List Flex.Slot) : Prop :=
+  ∀ s, s ∈ ss → s.item.base ≤ 4294967295 ∧ s.item.lo ≤ 4294967295 ∧
+    (∀ h, s.item.hi = some h → h ≤ 4294967295) ∧ s.item.grow ≤ 4294967295 ∧
+    s.item.shrink ≤ 4294967295 ∧ s.target ≤ 8589934590
+
+/-- The raw weight of a slot (`Flex.Slot.rawU`), read through the kernel. -/
+def mRaw (g : Bool) (s : Flex.Slot) : Nat :=
+  if s.frozen then 0 else vRaw g (s.item.factor g) s.item.base
+
+/-- The reduced weight of a slot under the round's total (`flex_reduce`). -/
+def mWeight (g : Bool) (total : Nat) (s : Flex.Slot) : Nat :=
+  vReduce (mRaw g s) total
+
+/-- The cumulative shares of the round, in line order: each slot's share through `flex_share`,
+    with `P` the weight before it. -/
+def mShares (R T total : Nat) (g : Bool) : Nat → List Flex.Slot → List (Flex.Slot × Nat)
+  | _, [] => []
+  | P, s :: r =>
+      (s, vShare R P (mWeight g total s) T) :: mShares R T total g (P + mWeight g total s) r
+
+/-- The shares of one round, as the production loop computes them (9.7 step 5b and 5c). -/
+def mRoundShares (g : Bool) (cap fixed R0 : Nat) (ss : List Flex.Slot) :
+    List (Flex.Slot × Nat) :=
+  let rem := (vFree cap (fixed + Flex.sumBy Flex.Slot.size ss)).2
+  let R := vLimit rem R0 (Flex.sumBy (Flex.Slot.factorU g) ss)
+  let total := Flex.sumBy (mRaw g) ss
+  let T := Flex.sumBy (mWeight g total) ss
+  mShares R T total g 0 ss
+
+/-- The target and violations of an unfrozen slot through `flex_target` (step 5c and 5d); frozen
+    slots contribute nothing. -/
+def mVT (g : Bool) (e : Flex.Slot × Nat) : Nat × Nat × Nat :=
+  if e.1.frozen then (0, 0, 0)
+  else vTarget g e.1.item.base e.2 e.1.item.lo e.1.item.hi
+
+/-- The freeze decision of one slot through `flex_freeze` (step 5e). -/
+def mStep (g : Bool) (smin smax : Nat) (e : Flex.Slot × Nat) : Flex.Slot :=
+  if e.1.frozen then e.1
+  else if vFreeze smin smax (mVT g e).2.1 (mVT g e).2.2 then
+    ⟨e.1.item, true, (mVT g e).1⟩
+  else e.1
+
+/-- One pass of the loop of 9.7 step 5 (`Flex.round`). -/
+def mRound (g : Bool) (cap fixed R0 : Nat) (ss : List Flex.Slot) : List Flex.Slot :=
+  let es := mRoundShares g cap fixed R0 ss
+  let smin := Flex.sumBy (fun e => (mVT g e).2.1) es
+  let smax := Flex.sumBy (fun e => (mVT g e).2.2) es
+  es.map (mStep g smin smax)
+
+/-- The loop with fuel, as the production loop runs it (`Flex.resolve`). -/
+def mResolve (g : Bool) (cap fixed R0 : Nat) : Nat → List Flex.Slot → List Flex.Slot
+  | 0, ss => ss
+  | f + 1, ss =>
+      if Flex.sumBy Flex.Slot.unfrozen ss = 0 then ss
+      else mResolve g cap fixed R0 f (mRound g cap fixed R0 ss)
+
+/-- The grow mode through `flex_free` (step 1, the hypothetical sizes as `flex_clamp`). -/
+def mGrow (cap fixed : Nat) (items : List Flex.Item) : Bool :=
+  (vFree cap (fixed + Flex.sumBy (fun it => vClamp it.base it.lo it.hi) items)).1
+
+/-- The slot of an item after step 3 (`flex_inflexible`). -/
+def mInitSlot (g : Bool) (it : Flex.Item) : Flex.Slot :=
+  if vInfl g (it.factor g) it.base (vClamp it.base it.lo it.hi) then
+    ⟨it, true, vClamp it.base it.lo it.hi⟩
+  else ⟨it, false, it.base⟩
+
+/-- The slots after step 3. -/
+def mInitSlots (cap fixed : Nat) (items : List Flex.Item) : List Flex.Slot :=
+  items.map (mInitSlot (mGrow cap fixed items))
+
+/-- The step 4 free space (`flex_free` of the frozen targets and the flex base sizes). -/
+def mInitial (cap fixed : Nat) (items : List Flex.Item) : Nat :=
+  (vFree cap (fixed + Flex.sumBy Flex.Slot.size (mInitSlots cap fixed items))).2
+
+/-- The resolved slots of a line, as the production loop computes them. -/
+def mResolveSlots (cap fixed : Nat) (items : List Flex.Item) : List Flex.Slot :=
+  mResolve (mGrow cap fixed items) cap fixed (mInitial cap fixed items) items.length
+    (mInitSlots cap fixed items)
+
+/-- The used main size of a resolved slot: its target when frozen, else its clamped base. -/
+def mFinal (s : Flex.Slot) : Nat :=
+  if s.frozen then s.target else vClamp s.item.base s.item.lo s.item.hi
+
+/-- The main sizes of a line as the shipped code computes them. -/
+def mResolveLine (cap fixed : Nat) (items : List Flex.Item) : List Nat :=
+  (mResolveSlots cap fixed items).map mFinal
+
+end FlexLine
+
+
+namespace FlexLine
+
+/-- The share view is the spec's `shareOf` when the slot fits the round's total. -/
+theorem vShare_eq (R P w T : Nat) (hR : R < 2 ^ 32) (hT : T < 2 ^ 32) (hPW : P + w ≤ T) :
+    vShare R P w T = Flex.shareOf R P w T := by
+  have hP : P < 2 ^ 32 := Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_add_right P w) hPW) hT
+  have hw : w < 2 ^ 32 := Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_add_left w P) hPW) hT
+  have hsf : Flex.shareFields R P w T = (true, Flex.shareOf R P w T) := by
+    unfold Flex.shareFields
+    rw [if_pos hPW]
+  have hb : Flex.shareOf R P w T < 2 ^ 32 :=
+    Nat.lt_of_le_of_lt (Nat.le_trans (Nat.sub_le _ _) (fx_pre_le_free R (P + w) T hPW)) hR
+  unfold vShare
+  rw [flex_share_refines]
+  dsimp only
+  rw [ofNat_lit 32 R hR, ofNat_lit 32 P hP, ofNat_lit 32 w hw, ofNat_lit 32 T hT, hsf]
+  dsimp only
+  rw [ofNat_lit 32 _ hb]
+
+/-- The cumulative shares of a round equal `withShares` when every slot fits the total. -/
+theorem mShares_eq (g : Bool) (R T total q : Nat) (hR : R < 2 ^ 32) (hT : T < 2 ^ 32)
+    (ss : List Flex.Slot) (hW : ∀ s, s ∈ ss → mWeight g total s = s.weight g q) :
+    ∀ P, P + Flex.sumBy (fun s => s.weight g q) ss ≤ T →
+      mShares R T total g P ss = Flex.withShares g R T q P ss := by
+  induction ss with
+  | nil => intro P _; rfl
+  | cons s r ih =>
+      intro P hfit
+      have hs : mWeight g total s = s.weight g q := hW s (List.Mem.head r)
+      have hfit' : P + s.weight g q ≤ T := by
+        have h1 : P + (s.weight g q + Flex.sumBy (fun s => s.weight g q) r) ≤ T := hfit
+        rw [← Nat.add_assoc] at h1
+        exact Nat.le_trans (Nat.le_add_right _ _) h1
+      have hrest : P + s.weight g q + Flex.sumBy (fun s => s.weight g q) r ≤ T := by
+        have h1 : P + (s.weight g q + Flex.sumBy (fun s => s.weight g q) r) ≤ T := hfit
+        rw [← Nat.add_assoc] at h1
+        exact h1
+      show (s, vShare R P (mWeight g total s) T) ::
+          mShares R T total g (P + mWeight g total s) r =
+        (s, Flex.shareOf R P (s.weight g q) T) ::
+          Flex.withShares g R T q (P + s.weight g q) r
+      rw [hs, vShare_eq R P (s.weight g q) T hR hT hfit', ih (fun t ht => hW t (List.Mem.tail s ht))
+        (P + s.weight g q) hrest]
+
+/-- A sum of words each at most `c` is at most the length times `c`. -/
+theorem sumBy_le_const {α : Type} (f : α → Nat) (c : Nat) :
+    ∀ l : List α, (∀ a, a ∈ l → f a ≤ c) → Flex.sumBy f l ≤ l.length * c
+  | [], _ => Nat.zero_le _
+  | a :: r, h => by
+      have ha : f a ≤ c := h a (List.Mem.head r)
+      have hr := sumBy_le_const f c r (fun b hb => h b (List.Mem.tail a hb))
+      show f a + Flex.sumBy f r ≤ (r.length + 1) * c
+      rw [Flex.add_mul', Nat.one_mul, Nat.add_comm (r.length * c) c]
+      exact Nat.add_le_add ha hr
+
+/-- A sum of at most `2^31` words, each at most `8589934590`, stays below `2^64`. -/
+theorem sumBy_lt_word {α : Type} (f : α → Nat) (l : List α) (hl : l.length ≤ 2147483648)
+    (hf : ∀ a, a ∈ l → f a ≤ 8589934590) : Flex.sumBy f l < 2 ^ 64 :=
+  Nat.lt_of_le_of_lt (Nat.le_trans (sumBy_le_const f 8589934590 l hf)
+    (Nat.mul_le_mul_right _ hl)) (by decide)
+
+end FlexLine
+
+
+namespace FlexLine
+
+/-- A line holds at most `2^18` items: every `u64` weight sum of the shipped code is then below
+    `2^63`, since each scaled shrink weight is below `2^45`. -/
+def MaxItems : Nat := 262144
+
+theorem factor_le (g : Bool) (s : Flex.Slot) (ss : List Flex.Slot) (hs : s ∈ ss)
+    (hss : SlotsOk ss) : s.item.factor g ≤ 4294967295 := by
+  have h := hss s hs
+  unfold Flex.Item.factor
+  cases g with
+  | true => exact h.2.2.2.1
+  | false => exact h.2.2.2.2.1
+
+theorem factor_lt (g : Bool) (s : Flex.Slot) (ss : List Flex.Slot) (hs : s ∈ ss)
+    (hss : SlotsOk ss) : s.item.factor g < 2 ^ 32 :=
+  Nat.lt_of_le_of_lt (factor_le g s ss hs hss) (by decide)
+
+theorem base_lt (s : Flex.Slot) (ss : List Flex.Slot) (hs : s ∈ ss) (hss : SlotsOk ss) :
+    s.item.base < 2 ^ 32 :=
+  Nat.lt_of_le_of_lt (hss s hs).1 (by decide)
+
+theorem size_le (s : Flex.Slot) (ss : List Flex.Slot) (hs : s ∈ ss) (hss : SlotsOk ss) :
+    Flex.Slot.size s ≤ 8589934590 := by
+  have h := hss s hs
+  unfold Flex.Slot.size
+  by_cases hf : s.frozen = true
+  · rw [if_pos hf]
+    exact h.2.2.2.2.2
+  · rw [if_neg hf]
+    exact Nat.le_trans h.1 (by decide)
+
+theorem factorU_le (g : Bool) (s : Flex.Slot) (ss : List Flex.Slot) (hs : s ∈ ss)
+    (hss : SlotsOk ss) : Flex.Slot.factorU g s ≤ 4294967295 := by
+  unfold Flex.Slot.factorU
+  by_cases hf : s.frozen = true
+  · rw [if_pos hf]
+    exact Nat.zero_le _
+  · rw [if_neg hf]
+    exact factor_le g s ss hs hss
+
+/-- A scaled shrink weight is below `2^45`. -/
+theorem rawWeight_lt45 (g : Bool) (f b : Nat) (hf : f ≤ 4294967295) (hb : b ≤ 4294967295) :
+    Flex.rawWeight g f b < 35184372088832 := by
+  unfold Flex.rawWeight Flex.factorOne
+  cases g with
+  | true => exact Nat.lt_of_le_of_lt hf (by decide)
+  | false =>
+      exact Nat.lt_of_le_of_lt (Flex.div_mono Flex.factorOne (by decide)
+        (Nat.mul_le_mul hf hb)) (by decide)
+
+theorem rawU_le (g : Bool) (s : Flex.Slot) (ss : List Flex.Slot) (hs : s ∈ ss)
+    (hss : SlotsOk ss) : Flex.Slot.rawU g s ≤ 35184372088832 := by
+  unfold Flex.Slot.rawU
+  by_cases hf : s.frozen = true
+  · rw [if_pos hf]
+    exact Nat.zero_le _
+  · rw [if_neg hf]
+    exact Nat.le_of_lt (rawWeight_lt45 g _ _ (factor_le g s ss hs hss)
+      (Nat.le_trans (hss s hs).1 (by decide)))
+
+/-- The raw weight view agrees with `Flex.Slot.rawU` for a slot whose factor and base are words. -/
+theorem mRaw_eq (g : Bool) (s : Flex.Slot) (hf : s.item.factor g < 2 ^ 32)
+    (hb : s.item.base < 2 ^ 32) : mRaw g s = Flex.Slot.rawU g s := by
+  unfold mRaw Flex.Slot.rawU
+  by_cases h : s.frozen = true
+  · rw [if_pos h, if_pos h]
+  · rw [if_neg h, if_neg h, vRaw_eq g _ _ hf hb]
+
+/-- The total weight of a line stays below `2^63` (`MaxItems` items of at most `2^45`). -/
+theorem rawTotal_lt (g : Bool) (ss : List Flex.Slot) (hss : SlotsOk ss)
+    (hlen : ss.length ≤ MaxItems) : Flex.sumBy (Flex.Slot.rawU g) ss < 2 ^ 64 := by
+  have h := sumBy_le_const (Flex.Slot.rawU g) 35184372088832 ss
+    (fun t ht => rawU_le g t ss ht hss)
+  have h2 : ss.length * 35184372088832 ≤ MaxItems * 35184372088832 :=
+    Nat.mul_le_mul_right _ hlen
+  exact Nat.lt_of_le_of_lt (Nat.le_trans h h2) (by unfold MaxItems; decide)
+
+/-- The reduced weight of a slot under the round's total is its weight in the round
+    (`Flex.reduce_calls`, and `Flex.Slot.weight` is zero for a frozen slot). -/
+theorem mWeight_eq (g : Bool) (ss : List Flex.Slot) (s : Flex.Slot) (hs : s ∈ ss)
+    (hss : SlotsOk ss) (hlen : ss.length ≤ MaxItems) :
+    mWeight g (Flex.sumBy (Flex.Slot.rawU g) ss) s = s.weight g (Flex.divisorFor g ss) := by
+  have htot : Flex.sumBy (Flex.Slot.rawU g) ss < 2 ^ 64 := rawTotal_lt g ss hss hlen
+  have hraw : Flex.Slot.rawU g s < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (rawU_le g s ss hs hss) (by decide)
+  unfold mWeight
+  by_cases hf : s.frozen = true
+  · have hm : mRaw g s = 0 := by
+      unfold mRaw
+      rw [if_pos hf]
+    have hz : s.weight g (Flex.divisorFor g ss) = 0 := by
+      unfold Flex.Slot.weight
+      rw [if_pos hf]
+    rw [hm, hz, vReduce_eq 0 _ (by decide) htot]
+    unfold Flex.reduceFields
+    rw [if_pos (Nat.zero_le _)]
+    exact Flex.zero_div' _ (Flex.divisor_pos _)
+  · have hf' : s.frozen = false := Bool.eq_false_iff.mpr hf
+    have hm : mRaw g s = Flex.Slot.rawU g s :=
+      mRaw_eq g s (factor_lt g s ss hs hss) (base_lt s ss hs hss)
+    have hr : Flex.Slot.rawU g s = Flex.rawWeight g (s.item.factor g) s.item.base := by
+      unfold Flex.Slot.rawU
+      rw [if_neg hf]
+    have hc : (Flex.reduceFields (Flex.rawWeight g (s.item.factor g) s.item.base)
+        (Flex.sumBy (Flex.Slot.rawU g) ss)).2 = s.weight g (Flex.divisorFor g ss) :=
+      congrArg Prod.snd (Flex.reduce_calls g hs hf')
+    rw [hm, vReduce_eq (Flex.Slot.rawU g s) _ hraw htot, hr]
+    exact hc
+
+end FlexLine
+
+
+namespace FlexLine
+
+/-- A round's share is at most its remaining free space (the share fits, `Flex.pre_le`). -/
+theorem roundShare_le (g : Bool) (cap fixed R0 : Nat) (ss : List Flex.Slot) (e : Flex.Slot × Nat)
+    (he : e ∈ Flex.roundShares g cap fixed R0 ss) :
+    e.2 ≤ Flex.roundFree g cap fixed R0 ss := by
+  obtain ⟨P, hP⟩ := Flex.roundShares_calls g cap fixed R0 ss e he
+  unfold Flex.shareFields at hP
+  by_cases hfit : P + e.1.weight g (Flex.divisorFor g ss) ≤ Flex.weightTotal g ss
+  · rw [if_pos hfit] at hP
+    have e2 : Flex.shareOf (Flex.roundFree g cap fixed R0 ss) P
+        (e.1.weight g (Flex.divisorFor g ss)) (Flex.weightTotal g ss) = e.2 :=
+      congrArg Prod.snd hP
+    rw [← e2]
+    exact Nat.le_trans (Nat.sub_le _ _) (fx_pre_le_free _ _ _ hfit)
+  · rw [if_neg hfit] at hP
+    exact absurd (congrArg Prod.fst hP) Bool.false_ne_true
+
+/-- The round's shares are bounded by the free space, which is at most `freeCap`. -/
+theorem roundShare_le_free (g : Bool) (cap fixed R0 : Nat) (ss : List Flex.Slot)
+    (e : Flex.Slot × Nat) (he : e ∈ Flex.roundShares g cap fixed R0 ss) :
+    e.2 ≤ 4294967295 :=
+  Nat.le_trans (roundShare_le g cap fixed R0 ss e he) (Flex.round_inputs_fit g cap fixed R0 ss).1
+
+/-- The loop's rounds keep every size within its word bound. -/
+theorem mRoundShares_eq (g : Bool) (cap fixed R0 : Nat) (ss : List Flex.Slot) (hss : SlotsOk ss)
+    (hlen : ss.length ≤ MaxItems) (hcap : cap ≤ 4294967295) (hfixed : fixed ≤ 4294967295)
+    (hR0 : R0 ≤ 4294967295) :
+    mRoundShares g cap fixed R0 ss =
+      Flex.withShares g (Flex.roundFree g cap fixed R0 ss) (Flex.weightTotal g ss)
+        (Flex.divisorFor g ss) 0 ss := by
+  have hsz : Flex.sumBy Flex.Slot.size ss ≤ ss.length * 8589934590 :=
+    sumBy_le_const _ _ ss (fun s hs => size_le s ss hs hss)
+  have hfa : Flex.sumBy (Flex.Slot.factorU g) ss ≤ ss.length * 4294967295 :=
+    sumBy_le_const _ _ ss (fun s hs => factorU_le g s ss hs hss)
+  have hl1 : ss.length * 8589934590 ≤ MaxItems * 8589934590 := Nat.mul_le_mul_right _ hlen
+  have hl2 : ss.length * 4294967295 ≤ MaxItems * 4294967295 := Nat.mul_le_mul_right _ hlen
+  have hsz_lt : fixed + Flex.sumBy Flex.Slot.size ss < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.add_le_add hfixed (Nat.le_trans hsz hl1))
+      (by unfold MaxItems; decide)
+  have hfa_lt : Flex.sumBy (Flex.Slot.factorU g) ss < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.le_trans hfa hl2) (by unfold MaxItems; decide)
+  have hcap64 : cap < 2 ^ 64 := Nat.lt_of_le_of_lt hcap (by decide)
+  have hrem : (Flex.freeFields cap (fixed + Flex.sumBy Flex.Slot.size ss)).2 < 2 ^ 32 := by
+    unfold Flex.freeFields
+    exact Nat.lt_of_le_of_lt (Flex.satFree_le_cap _) (by unfold Flex.freeCap; decide)
+  have hR0_32 : R0 < 2 ^ 32 := Nat.lt_of_le_of_lt hR0 (by decide)
+  unfold mRoundShares
+  dsimp only
+  rw [vFree_eq cap _ hcap64 hsz_lt, vLimit_eq _ R0 _ hrem hR0_32 hfa_lt]
+  have e1 : Flex.sumBy (mRaw g) ss = Flex.sumBy (Flex.Slot.rawU g) ss :=
+    Flex.sumBy_eq_mem (fun s hs => mRaw_eq g s (factor_lt g s ss hs hss) (base_lt s ss hs hss))
+  rw [e1]
+  have e2 : Flex.sumBy (mWeight g (Flex.sumBy (Flex.Slot.rawU g) ss)) ss =
+      Flex.weightTotal g ss := by
+    unfold Flex.weightTotal
+    exact Flex.sumBy_eq_mem (fun s hs => mWeight_eq g ss s hs hss hlen)
+  rw [e2]
+  have hfit := Flex.round_inputs_fit g cap fixed R0 ss
+  exact mShares_eq g _ _ _ _ (Nat.lt_of_le_of_lt (Flex.limitFree_le _ _ _) hrem)
+    (Nat.lt_of_le_of_lt hfit.2 (by unfold Flex.freeCap; decide)) ss
+    (fun s hs => mWeight_eq g ss s hs hss hlen) 0
+    (by rw [Nat.zero_add]; unfold Flex.weightTotal; exact Nat.le_refl _)
+
+/-- The target view of an unfrozen slot is its `Flex.evalT`. -/
+theorem mVT_eq (g : Bool) (e : Flex.Slot × Nat) (hf : e.1.frozen = false)
+    (hs : e.2 ≤ 4294967295) (hb : e.1.item.base ≤ 4294967295) (hl : e.1.item.lo ≤ 4294967295)
+    (hh : ∀ x, e.1.item.hi = some x → x ≤ 4294967295) :
+    mVT g e = Flex.evalT g e := by
+  unfold mVT Flex.evalT
+  rw [hf, if_neg Bool.false_ne_true]
+  exact vTarget_eq g _ _ _ _ hb hs hl (fun x hx => Nat.lt_of_le_of_lt (hh x hx) (by decide))
+
+/-- The min violation of a slot, as the step uses it, is the view's. -/
+theorem mVT_vmin (g : Bool) (e : Flex.Slot × Nat) (hf : e.1.frozen = false)
+    (hs : e.2 ≤ 4294967295) (hb : e.1.item.base ≤ 4294967295) (hl : e.1.item.lo ≤ 4294967295)
+    (hh : ∀ x, e.1.item.hi = some x → x ≤ 4294967295) :
+    (mVT g e).2.1 = Flex.vminOf g e := by
+  rw [mVT_eq g e hf hs hb hl hh]
+  unfold Flex.vminOf
+  rw [hf, if_neg Bool.false_ne_true]
+
+/-- The max violation of a slot, as the step uses it, is the view's. -/
+theorem mVT_vmax (g : Bool) (e : Flex.Slot × Nat) (hf : e.1.frozen = false)
+    (hs : e.2 ≤ 4294967295) (hb : e.1.item.base ≤ 4294967295) (hl : e.1.item.lo ≤ 4294967295)
+    (hh : ∀ x, e.1.item.hi = some x → x ≤ 4294967295) :
+    (mVT g e).2.2 = Flex.vmaxOf g e := by
+  rw [mVT_eq g e hf hs hb hl hh]
+  unfold Flex.vmaxOf
+  rw [hf, if_neg Bool.false_ne_true]
+
+/-- The freeze decision of an unfrozen slot is the spec's `stepSlot`. -/
+theorem mStep_eq (g : Bool) (smin smax : Nat) (e : Flex.Slot × Nat) (hf : e.1.frozen = false)
+    (hs : e.2 ≤ 4294967295) (hb : e.1.item.base ≤ 4294967295) (hl : e.1.item.lo ≤ 4294967295)
+    (hh : ∀ x, e.1.item.hi = some x → x ≤ 4294967295)
+    (h1 : smin < 2 ^ 64) (h2 : smax < 2 ^ 64) (h3 : (Flex.vminOf g e) < 2 ^ 64)
+    (h4 : (Flex.vmaxOf g e) < 2 ^ 64) :
+    mStep g smin smax e = Flex.stepSlot g smin smax e := by
+  unfold mStep Flex.stepSlot
+  rw [mVT_vmin g e hf hs hb hl hh, mVT_vmax g e hf hs hb hl hh, mVT_eq g e hf hs hb hl hh,
+    hf, if_neg Bool.false_ne_true, if_neg Bool.false_ne_true]
+  rw [vFreeze_eq smin smax (Flex.vminOf g e) (Flex.vmaxOf g e) h1 h2 h3 h4]
+
+end FlexLine
+
+
+namespace FlexLine
+
+/-- A slot as the line's invariant reads it: word bounds on the items and a target at most
+    `2 * freeCap`. -/
+def SlotTuple (s : Flex.Slot) : Prop :=
+  s.item.base ≤ 4294967295 ∧ s.item.lo ≤ 4294967295 ∧
+    (∀ h, s.item.hi = some h → h ≤ 4294967295) ∧ s.item.grow ≤ 4294967295 ∧
+    s.item.shrink ≤ 4294967295 ∧ s.target ≤ 8589934590
+
+/-- The components of a target: at most `2 * freeCap`, and the violations at most `3 * freeCap`. -/
+theorem targetFields_le (g : Bool) (base share lo : Nat) (hi : Option Nat)
+    (hb : base ≤ 4294967295) (hs : share ≤ 4294967295) (hl : lo ≤ 4294967295) :
+    (Flex.targetFields g base share lo hi).1 ≤ 8589934590 ∧
+      (Flex.targetFields g base share lo hi).2.1 ≤ 12884901885 ∧
+      (Flex.targetFields g base share lo hi).2.2 ≤ 12884901885 := by
+  have hsum : base + share ≤ 8589934590 := Nat.le_trans (Nat.add_le_add hb hs) (by decide)
+  cases g with
+  | true =>
+      unfold Flex.targetFields
+      rw [if_pos rfl]
+      have hc := clampSize_le_big lo hi (base + share) hl hsum
+      exact ⟨hc, Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans hc (by decide)),
+        Nat.le_trans (Nat.le_trans (Nat.sub_le _ _) hsum) (by decide)⟩
+  | false =>
+      unfold Flex.targetFields
+      rw [if_neg Bool.false_ne_true]
+      have hc := clampSize_le_big lo hi (base - share) hl
+        (Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans hb (by decide)))
+      exact ⟨hc, Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans (Nat.add_le_add hc hs) (by decide)),
+        Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans hb (by decide))⟩
+
+theorem vminOf_le (g : Bool) (e : Flex.Slot × Nat) (hE : SlotTuple e.1) (hs : e.2 ≤ 4294967295) :
+    Flex.vminOf g e ≤ 12884901885 := by
+  unfold Flex.vminOf Flex.evalT
+  by_cases hf : e.1.frozen = true
+  · rw [if_pos hf]
+    exact Nat.zero_le _
+  · rw [if_neg hf]
+    exact (targetFields_le g _ _ _ _ hE.1 hs hE.2.1).2.1
+
+theorem vmaxOf_le (g : Bool) (e : Flex.Slot × Nat) (hE : SlotTuple e.1) (hs : e.2 ≤ 4294967295) :
+    Flex.vmaxOf g e ≤ 12884901885 := by
+  unfold Flex.vmaxOf Flex.evalT
+  by_cases hf : e.1.frozen = true
+  · rw [if_pos hf]
+    exact Nat.zero_le _
+  · rw [if_neg hf]
+    exact (targetFields_le g _ _ _ _ hE.1 hs hE.2.1).2.2
+
+/-- The sums of the violations of a line of at most `MaxItems` slots stay below `2^64`. -/
+theorem sum_vminOf_lt (g : Bool) (es : List (Flex.Slot × Nat)) (hlen : es.length ≤ MaxItems)
+    (h : ∀ e, e ∈ es → Flex.vminOf g e ≤ 12884901885) :
+    Flex.sumBy (Flex.vminOf g) es < 2 ^ 64 :=
+  Nat.lt_of_le_of_lt (Nat.le_trans (sumBy_le_const (Flex.vminOf g) 12884901885 es h)
+    (Nat.mul_le_mul_right _ hlen)) (by unfold MaxItems; decide)
+
+theorem sum_vmaxOf_lt (g : Bool) (es : List (Flex.Slot × Nat)) (hlen : es.length ≤ MaxItems)
+    (h : ∀ e, e ∈ es → Flex.vmaxOf g e ≤ 12884901885) :
+    Flex.sumBy (Flex.vmaxOf g) es < 2 ^ 64 :=
+  Nat.lt_of_le_of_lt (Nat.le_trans (sumBy_le_const (Flex.vmaxOf g) 12884901885 es h)
+    (Nat.mul_le_mul_right _ hlen)) (by unfold MaxItems; decide)
+
+/-- The violations of a slot, read through the view, are the spec's (for every slot). -/
+theorem mVT_vmin' (g : Bool) (e : Flex.Slot × Nat) (hE : SlotTuple e.1) (hs : e.2 ≤ 4294967295) :
+    (mVT g e).2.1 = Flex.vminOf g e := by
+  by_cases hf : e.1.frozen = true
+  · unfold mVT Flex.vminOf
+    rw [if_pos hf, if_pos hf]
+  · exact mVT_vmin g e (Bool.eq_false_iff.mpr hf) hs hE.1 hE.2.1 hE.2.2.1
+
+theorem mVT_vmax' (g : Bool) (e : Flex.Slot × Nat) (hE : SlotTuple e.1) (hs : e.2 ≤ 4294967295) :
+    (mVT g e).2.2 = Flex.vmaxOf g e := by
+  by_cases hf : e.1.frozen = true
+  · unfold mVT Flex.vmaxOf
+    rw [if_pos hf, if_pos hf]
+  · exact mVT_vmax g e (Bool.eq_false_iff.mpr hf) hs hE.1 hE.2.1 hE.2.2.1
+
+/-- Stepping a slot keeps its tuple (its new target is a clamped target). -/
+theorem step_slotTuple (g : Bool) (smin smax : Nat) (e : Flex.Slot × Nat) (hE : SlotTuple e.1)
+    (hs : e.2 ≤ 4294967295) : SlotTuple (Flex.stepSlot g smin smax e) := by
+  unfold Flex.stepSlot
+  by_cases hf : e.1.frozen = true
+  · rw [if_pos hf]
+    exact hE
+  · rw [if_neg hf]
+    by_cases hz : Flex.freezeRule smin smax (Flex.vminOf g e) (Flex.vmaxOf g e) = true
+    · rw [if_pos hz]
+      unfold SlotTuple
+      exact ⟨hE.1, hE.2.1, hE.2.2.1, hE.2.2.2.1, hE.2.2.2.2.1,
+        (targetFields_le g _ _ _ _ hE.1 hs hE.2.1).1⟩
+    · rw [if_neg hz]
+      exact hE
+
+theorem round_length (g : Bool) (cap fixed R0 : Nat) (ss : List Flex.Slot) :
+    (Flex.round g cap fixed R0 ss).length = ss.length := by
+  have h := congrArg List.length (Flex.roundShares_fst g cap fixed R0 ss)
+  rw [fx_length_map] at h
+  unfold Flex.round Flex.roundStep
+  rw [fx_length_map]
+  exact h
+
+/-- A round keeps every slot within its bounds. -/
+theorem round_slotsOk (g : Bool) (cap fixed R0 : Nat) (ss : List Flex.Slot) (hss : SlotsOk ss) :
+    ∀ s, s ∈ Flex.round g cap fixed R0 ss → SlotTuple s := by
+  intro s hs
+  unfold Flex.round Flex.roundStep at hs
+  obtain ⟨e, he, hse⟩ := Flex.exists_of_mem_map _ hs
+  rw [← hse]
+  exact step_slotTuple g _ _ e (hss e.1 (Flex.mem_roundShares he))
+    (roundShare_le_free g cap fixed R0 ss e he)
+
+/-- One round as the production loop computes it equals the spec's `Flex.round`. -/
+theorem mRound_eq (g : Bool) (cap fixed R0 : Nat) (ss : List Flex.Slot) (hss : SlotsOk ss)
+    (hlen : ss.length ≤ MaxItems) (hcap : cap ≤ 4294967295) (hfixed : fixed ≤ 4294967295)
+    (hR0 : R0 ≤ 4294967295) :
+    mRound g cap fixed R0 ss = Flex.round g cap fixed R0 ss := by
+  have hR : mRoundShares g cap fixed R0 ss = Flex.roundShares g cap fixed R0 ss :=
+    mRoundShares_eq g cap fixed R0 ss hss hlen hcap hfixed hR0
+  have hmem : ∀ e, e ∈ Flex.roundShares g cap fixed R0 ss →
+      SlotTuple e.1 ∧ e.2 ≤ 4294967295 := fun e he =>
+    ⟨hss e.1 (Flex.mem_roundShares he), roundShare_le_free g cap fixed R0 ss e he⟩
+  have hlenE : (Flex.roundShares g cap fixed R0 ss).length ≤ MaxItems := by
+    have h := congrArg List.length (Flex.roundShares_fst g cap fixed R0 ss)
+    rw [fx_length_map] at h
+    rw [h]
+    exact hlen
+  unfold mRound Flex.round Flex.roundStep
+  dsimp only
+  rw [hR]
+  have hs1 : Flex.sumBy (fun e => (mVT g e).2.1) (Flex.roundShares g cap fixed R0 ss) =
+      Flex.sumBy (Flex.vminOf g) (Flex.roundShares g cap fixed R0 ss) :=
+    Flex.sumBy_eq_mem (fun e he => mVT_vmin' g e (hmem e he).1 (hmem e he).2)
+  have hs2 : Flex.sumBy (fun e => (mVT g e).2.2) (Flex.roundShares g cap fixed R0 ss) =
+      Flex.sumBy (Flex.vmaxOf g) (Flex.roundShares g cap fixed R0 ss) :=
+    Flex.sumBy_eq_mem (fun e he => mVT_vmax' g e (hmem e he).1 (hmem e he).2)
+  rw [hs1, hs2]
+  have h1 : Flex.sumBy (Flex.vminOf g) (Flex.roundShares g cap fixed R0 ss) < 2 ^ 64 :=
+    sum_vminOf_lt g _ hlenE (fun e he => vminOf_le g e (hmem e he).1 (hmem e he).2)
+  have h2 : Flex.sumBy (Flex.vmaxOf g) (Flex.roundShares g cap fixed R0 ss) < 2 ^ 64 :=
+    sum_vmaxOf_lt g _ hlenE (fun e he => vmaxOf_le g e (hmem e he).1 (hmem e he).2)
+  refine Flex.map_congr_mem ?_
+  intro e he
+  by_cases hf : e.1.frozen = true
+  · unfold mStep Flex.stepSlot
+    rw [if_pos hf, if_pos hf]
+  · have hf' : e.1.frozen = false := Bool.eq_false_iff.mpr hf
+    have hE := (hmem e he).1
+    have hs := (hmem e he).2
+    exact mStep_eq g _ _ e hf' hs hE.1 hE.2.1 hE.2.2.1 h1 h2
+      (Nat.lt_of_le_of_lt (vminOf_le g e hE hs) (by decide))
+      (Nat.lt_of_le_of_lt (vmaxOf_le g e hE hs) (by decide))
+
+/-- The loop with fuel, as the production loop runs it, equals the spec's `Flex.resolve`. -/
+theorem mResolve_eq (g : Bool) (cap fixed R0 : Nat) (hcap : cap ≤ 4294967295)
+    (hfixed : fixed ≤ 4294967295) (hR0 : R0 ≤ 4294967295) :
+    ∀ (f : Nat) (ss : List Flex.Slot), SlotsOk ss → ss.length ≤ MaxItems →
+      mResolve g cap fixed R0 f ss = Flex.resolve g cap fixed R0 f ss := by
+  intro f
+  induction f with
+  | zero => intro ss _ _; rfl
+  | succ f ih =>
+      intro ss hss hlen
+      unfold mResolve Flex.resolve
+      by_cases hz : Flex.sumBy Flex.Slot.unfrozen ss = 0
+      · rw [if_pos hz, if_pos hz]
+      · rw [if_neg hz, if_neg hz, mRound_eq g cap fixed R0 ss hss hlen hcap hfixed hR0]
+        exact ih _ (fun s hs => round_slotsOk g cap fixed R0 ss hss s hs)
+          (by rw [round_length]; exact hlen)
+
+end FlexLine
+
+
+namespace FlexLine
+
+/-- A clamped value at most `freeCap` when its minimum and value are. -/
+theorem clampSize_le_free (lo : Nat) (hi : Option Nat) (v : Nat) (hl : lo ≤ 4294967295)
+    (hv : v ≤ 4294967295) : Flex.clampSize lo hi v ≤ 4294967295 := by
+  unfold Flex.clampSize
+  by_cases h : lo ≤ Flex.capAt hi v
+  · rw [if_pos h]
+    exact Nat.le_trans (Flex.capAt_le hi v) hv
+  · rw [if_neg h]
+    exact hl
+
+/-- The grow mode of the shipped line is the spec's (`flex_free` of the hypothetical sizes). -/
+theorem mGrow_eq (cap fixed : Nat) (items : List Flex.Item) (hitems : ItemsOk items)
+    (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295) (hfixed : fixed ≤ 4294967295) :
+    mGrow cap fixed items = Flex.growMode cap fixed items := by
+  have hs0 : Flex.sumBy (fun it => vClamp it.base it.lo it.hi) items ≤
+      items.length * 4294967295 := by
+    refine sumBy_le_const _ 4294967295 items (fun it hi => ?_)
+    have h := hitems it hi
+    rw [vClamp_eq it.base it.lo it.hi (Nat.lt_of_le_of_lt h.1 (by decide))
+      (Nat.lt_of_le_of_lt h.2.1 (by decide))
+      (fun x hx => Nat.lt_of_le_of_lt (h.2.2.1 x hx) (by decide))]
+    exact clampSize_le_free _ _ _ h.2.1 h.1
+  have hfx : fixed + Flex.sumBy (fun it => vClamp it.base it.lo it.hi) items < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.add_le_add hfixed (Nat.le_trans hs0 (Nat.mul_le_mul_right _ hlen)))
+      (by unfold MaxItems; decide)
+  unfold mGrow Flex.growMode
+  rw [vFree_eq cap _ (Nat.lt_of_le_of_lt hcap (by decide)) hfx]
+  have hsum : Flex.sumBy (fun it => vClamp it.base it.lo it.hi) items =
+      Flex.sumBy Flex.Item.hypo items :=
+    Flex.sumBy_eq_mem (fun it hi => by
+      have h := hitems it hi
+      rw [vClamp_eq it.base it.lo it.hi (Nat.lt_of_le_of_lt h.1 (by decide))
+        (Nat.lt_of_le_of_lt h.2.1 (by decide))
+        (fun x hx => Nat.lt_of_le_of_lt (h.2.2.1 x hx) (by decide))]
+      rfl)
+  rw [hsum]
+
+/-- The slot of an item in the shipped code is the spec's `initSlot`. -/
+theorem mInitSlot_eq (g : Bool) (it : Flex.Item) (hitem : it.base ≤ 4294967295 ∧
+    it.lo ≤ 4294967295 ∧ (∀ h, it.hi = some h → h ≤ 4294967295) ∧
+    it.grow ≤ 4294967295 ∧ it.shrink ≤ 4294967295) :
+    mInitSlot g it = Flex.initSlot g it := by
+  have hclamp : Flex.clampSize it.lo it.hi it.base ≤ 4294967295 :=
+    clampSize_le_free _ _ _ hitem.2.1 hitem.1
+  have hfac : it.factor g < 2 ^ 32 := by
+    unfold Flex.Item.factor
+    cases g with
+    | true => exact Nat.lt_of_le_of_lt hitem.2.2.2.1 (by decide)
+    | false => exact Nat.lt_of_le_of_lt hitem.2.2.2.2 (by decide)
+  unfold mInitSlot Flex.initSlot
+  rw [vClamp_eq it.base it.lo it.hi (Nat.lt_of_le_of_lt hitem.1 (by decide))
+    (Nat.lt_of_le_of_lt hitem.2.1 (by decide))
+    (fun x hx => Nat.lt_of_le_of_lt (hitem.2.2.1 x hx) (by decide)),
+    vInfl_eq g _ _ _ hfac (Nat.lt_of_le_of_lt hitem.1 (by decide))
+      (Nat.lt_of_le_of_lt hclamp (by decide))]
+  rfl
+
+/-- Every slot of the initial line is within the bounds. -/
+theorem initSlot_tuple (g : Bool) (it : Flex.Item) (hitem : it.base ≤ 4294967295 ∧
+    it.lo ≤ 4294967295 ∧ (∀ h, it.hi = some h → h ≤ 4294967295) ∧
+    it.grow ≤ 4294967295 ∧ it.shrink ≤ 4294967295) :
+    SlotTuple (Flex.initSlot g it) := by
+  have hclamp : Flex.clampSize it.lo it.hi it.base ≤ 4294967295 :=
+    clampSize_le_free _ _ _ hitem.2.1 hitem.1
+  unfold Flex.initSlot
+  by_cases h : Flex.inflexible g (it.factor g) it.base it.hypo = true
+  · rw [if_pos h]
+    exact ⟨hitem.1, hitem.2.1, hitem.2.2.1, hitem.2.2.2.1, hitem.2.2.2.2,
+      Nat.le_trans hclamp (by decide)⟩
+  · rw [if_neg h]
+    exact ⟨hitem.1, hitem.2.1, hitem.2.2.1, hitem.2.2.2.1, hitem.2.2.2.2,
+      Nat.le_trans hitem.1 (by decide)⟩
+
+/-- The initial slots of the shipped line equal the spec's `initSlots`. -/
+theorem mInitSlots_eq (cap fixed : Nat) (items : List Flex.Item) (hitems : ItemsOk items)
+    (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295) (hfixed : fixed ≤ 4294967295) :
+    mInitSlots cap fixed items = Flex.initSlots cap fixed items := by
+  unfold mInitSlots Flex.initSlots
+  rw [mGrow_eq cap fixed items hitems hlen hcap hfixed]
+  exact Flex.map_congr_mem (fun it hi => mInitSlot_eq _ it (hitems it hi))
+
+end FlexLine
+
+
+namespace FlexLine
+
+theorem initSlot_size_le (g : Bool) (it : Flex.Item) (hitem : it.base ≤ 4294967295 ∧
+    it.lo ≤ 4294967295 ∧ (∀ h, it.hi = some h → h ≤ 4294967295) ∧
+    it.grow ≤ 4294967295 ∧ it.shrink ≤ 4294967295) :
+    Flex.Slot.size (Flex.initSlot g it) ≤ 4294967295 := by
+  unfold Flex.initSlot
+  by_cases h : Flex.inflexible g (it.factor g) it.base it.hypo = true
+  · rw [if_pos h]
+    show Flex.Item.hypo it ≤ 4294967295
+    unfold Flex.Item.hypo
+    exact clampSize_le_free _ _ _ hitem.2.1 hitem.1
+  · rw [if_neg h]
+    show it.base ≤ 4294967295
+    exact hitem.1
+
+/-- The initial free space of the shipped line is the spec's `initialFree`. -/
+theorem mInitial_eq (cap fixed : Nat) (items : List Flex.Item) (hitems : ItemsOk items)
+    (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295) (hfixed : fixed ≤ 4294967295) :
+    mInitial cap fixed items = Flex.initialFree cap fixed items := by
+  unfold mInitial Flex.initialFree
+  rw [mInitSlots_eq cap fixed items hitems hlen hcap hfixed]
+  have hmem : ∀ s ∈ Flex.initSlots cap fixed items, Flex.Slot.size s ≤ 4294967295 := by
+    intro s hs
+    obtain ⟨it, hit, rfl⟩ := Flex.mem_initSlots hs
+    exact initSlot_size_le _ it (hitems it hit)
+  have hl : (Flex.initSlots cap fixed items).length ≤ MaxItems := by
+    unfold Flex.initSlots
+    rw [fx_length_map]
+    exact hlen
+  have hs0 := sumBy_le_const Flex.Slot.size 4294967295 (Flex.initSlots cap fixed items) hmem
+  have hlt : fixed + Flex.sumBy Flex.Slot.size (Flex.initSlots cap fixed items) < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.add_le_add hfixed (Nat.le_trans hs0 (Nat.mul_le_mul_right _ hl)))
+      (by unfold MaxItems; decide)
+  rw [vFree_eq cap _ (Nat.lt_of_le_of_lt hcap (by decide)) hlt]
+
+/-- The resolved slots of the shipped line are the spec's `resolveSlots`. -/
+theorem mResolveSlots_eq (cap fixed : Nat) (items : List Flex.Item) (hitems : ItemsOk items)
+    (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295) (hfixed : fixed ≤ 4294967295) :
+    mResolveSlots cap fixed items = Flex.resolveSlots cap fixed items := by
+  unfold mResolveSlots Flex.resolveSlots
+  rw [mGrow_eq cap fixed items hitems hlen hcap hfixed,
+    mInitial_eq cap fixed items hitems hlen hcap hfixed,
+    mInitSlots_eq cap fixed items hitems hlen hcap hfixed]
+  have hss : SlotsOk (Flex.initSlots cap fixed items) := by
+    intro s hs
+    obtain ⟨it, hit, rfl⟩ := Flex.mem_initSlots hs
+    exact initSlot_tuple _ it (hitems it hit)
+  have hR0 : Flex.initialFree cap fixed items ≤ 4294967295 := by
+    unfold Flex.initialFree Flex.freeFields
+    exact Nat.le_trans (Flex.satFree_le_cap _) (by unfold Flex.freeCap; decide)
+  have hlenS : (Flex.initSlots cap fixed items).length ≤ MaxItems := by
+    unfold Flex.initSlots
+    rw [fx_length_map]
+    exact hlen
+  exact mResolve_eq (Flex.growMode cap fixed items) cap fixed (Flex.initialFree cap fixed items)
+    hcap hfixed hR0 items.length (Flex.initSlots cap fixed items) hss hlenS
+
+/-- The shipped line's main sizes are the spec's `resolveLine`: the binding. -/
+theorem mResolveLine_eq (cap fixed : Nat) (items : List Flex.Item) (hitems : ItemsOk items)
+    (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295) (hfixed : fixed ≤ 4294967295) :
+    mResolveLine cap fixed items = Flex.resolveLine cap fixed items := by
+  unfold mResolveLine Flex.resolveLine
+  rw [mResolveSlots_eq cap fixed items hitems hlen hcap hfixed]
+  refine Flex.map_congr_mem ?_
+  intro s hs
+  have hit : s.item ∈ items := by
+    have hmap := Flex.resolveSlots_items cap fixed items
+    rw [← hmap]
+    exact Flex.mem_map_of_mem _ hs
+  have hb := hitems s.item hit
+  unfold mFinal Flex.Slot.final
+  by_cases hf : s.frozen = true
+  · rw [if_pos hf, if_pos hf]
+  · rw [if_neg hf, if_neg hf]
+    rw [vClamp_eq s.item.base s.item.lo s.item.hi (Nat.lt_of_le_of_lt hb.1 (by decide))
+      (Nat.lt_of_le_of_lt hb.2.1 (by decide))
+      (fun x hx => Nat.lt_of_le_of_lt (hb.2.2.1 x hx) (by decide))]
+    rfl
+
+/-- The binding (G1): the shipped line equals the spec's `Flex.resolveLine`, for every line of
+    word-bounded items (at most `MaxItems`) in a container whose room and fixed space are
+    words. The loop is `Flex.resolve` with fuel the item count, and each round is `Flex.round`
+    through the kernels. -/
+theorem flex_line_binding (cap fixed : Nat) (items : List Flex.Item) (hitems : ItemsOk items)
+    (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295) (hfixed : fixed ≤ 4294967295) :
+    mResolveLine cap fixed items = Flex.resolveLine cap fixed items :=
+  mResolveLine_eq cap fixed items hitems hlen hcap hfixed
+
+/-- The shipped line never grows past the room (`Flex.flex_grow_never_exceeds_free_space`). -/
+theorem flex_shipped_grow_never_exceeds_free_space (cap fixed : Nat) (items : List Flex.Item)
+    (hitems : ItemsOk items) (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295)
+    (hfixed : fixed ≤ 4294967295) (hg : mGrow cap fixed items = true) :
+    fixed + Flex.sumBy id (mResolveLine cap fixed items) ≤ cap := by
+  rw [flex_line_binding cap fixed items hitems hlen hcap hfixed]
+  exact Flex.flex_grow_never_exceeds_free_space cap fixed items
+    (by rw [← mGrow_eq cap fixed items hitems hlen hcap hfixed]; exact hg)
+
+/-- The shipped line never shrinks below the room (`Flex.flex_shrink_never_exceeds_free_space`). -/
+theorem flex_shipped_shrink_never_exceeds_free_space (cap fixed : Nat) (items : List Flex.Item)
+    (hitems : ItemsOk items) (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295)
+    (hfixed : fixed ≤ 4294967295) (hg : mGrow cap fixed items = false) :
+    cap ≤ fixed + Flex.sumBy id (mResolveLine cap fixed items) := by
+  rw [flex_line_binding cap fixed items hitems hlen hcap hfixed]
+  exact Flex.flex_shrink_never_exceeds_free_space cap fixed items
+    (by rw [← mGrow_eq cap fixed items hitems hlen hcap hfixed]; exact hg)
+
+/-- Every shipped item stays between its used min and a definite max (`Flex.flex_min_max_respected`). -/
+theorem flex_shipped_min_max_respected (cap fixed : Nat) (items : List Flex.Item)
+    (hitems : ItemsOk items) (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295)
+    (hfixed : fixed ≤ 4294967295) :
+    ∀ s, s ∈ mResolveSlots cap fixed items →
+      s.item.lo ≤ s.final ∧ ∀ h, s.item.hi = some h → s.item.lo ≤ h → s.final ≤ h := by
+  intro s hs
+  rw [mResolveSlots_eq cap fixed items hitems hlen hcap hfixed] at hs
+  exact Flex.flex_min_max_respected cap fixed items s hs
+
+end FlexLine
+
+
+namespace FlexLine
+
+/-- Growing, the target and its violations keep the exact identity (`Flex.target_exact_grow`). -/
+theorem flex_kernel_target_exact_grow (base share lo : Nat) (hi : Option Nat)
+    (hb : base ≤ 4294967295) (hs : share ≤ 4294967295) (hl : lo ≤ 4294967295)
+    (hh : ∀ x, hi = some x → x ≤ 4294967295) :
+    (vTarget true base share lo hi).1 + (vTarget true base share lo hi).2.2 =
+      base + share + (vTarget true base share lo hi).2.1 := by
+  rw [vTarget_eq true base share lo hi hb hs hl (fun x hx => Nat.lt_of_le_of_lt (hh x hx) (by decide))]
+  exact Flex.target_exact_grow base share lo hi
+
+/-- Shrinking, the target and its violations keep the exact identity (`Flex.target_exact_shrink`). -/
+theorem flex_kernel_target_exact_shrink (base share lo : Nat) (hi : Option Nat)
+    (hb : base ≤ 4294967295) (hs : share ≤ 4294967295) (hl : lo ≤ 4294967295)
+    (hh : ∀ x, hi = some x → x ≤ 4294967295) :
+    (vTarget false base share lo hi).1 + share + (vTarget false base share lo hi).2.2 =
+      base + (vTarget false base share lo hi).2.1 := by
+  rw [vTarget_eq false base share lo hi hb hs hl (fun x hx => Nat.lt_of_le_of_lt (hh x hx) (by decide))]
+  exact Flex.target_exact_shrink base share lo hi
+
+/-- A target moves in one direction only: one of its violations is zero (`Flex.target_one_sided`). -/
+theorem flex_kernel_target_one_sided (g : Bool) (base share lo : Nat) (hi : Option Nat)
+    (hb : base ≤ 4294967295) (hs : share ≤ 4294967295) (hl : lo ≤ 4294967295)
+    (hh : ∀ x, hi = some x → x ≤ 4294967295) :
+    (vTarget g base share lo hi).2.1 = 0 ∨ (vTarget g base share lo hi).2.2 = 0 := by
+  rw [vTarget_eq g base share lo hi hb hs hl (fun x hx => Nat.lt_of_le_of_lt (hh x hx) (by decide))]
+  exact Flex.target_one_sided g base share lo hi
+
+/-- A target never falls below the used minimum (`Flex.target_ge_lo`). -/
+theorem flex_kernel_target_ge_lo (g : Bool) (base share lo : Nat) (hi : Option Nat)
+    (hb : base ≤ 4294967295) (hs : share ≤ 4294967295) (hl : lo ≤ 4294967295)
+    (hh : ∀ x, hi = some x → x ≤ 4294967295) :
+    lo ≤ (vTarget g base share lo hi).1 := by
+  rw [vTarget_eq g base share lo hi hb hs hl (fun x hx => Nat.lt_of_le_of_lt (hh x hx) (by decide))]
+  exact Flex.target_ge_lo g base share lo hi
+
+/-- Shrinking by at least the base size, the negative target is floored at the min and the whole
+    overshoot is recorded as a min violation (`Flex.target_shrink_overshoot`). -/
+theorem flex_kernel_shrink_overshoot (base share lo : Nat) (hi : Option Nat) (h : base ≤ share)
+    (hb : base ≤ 4294967295) (hs : share ≤ 4294967295) (hl : lo ≤ 4294967295)
+    (hh : ∀ x, hi = some x → x ≤ 4294967295) :
+    vTarget false base share lo hi = (lo, lo + share - base, 0) := by
+  rw [vTarget_eq false base share lo hi hb hs hl (fun x hx => Nat.lt_of_le_of_lt (hh x hx) (by decide))]
+  exact Flex.target_shrink_overshoot lo hi h
+
+/-- The kernel's snapped widths of consecutive sizes add up to the snapped extent: the painted
+    items tile the line with no gap and no overlap (`Flex.px_widths_sum`). -/
+theorem flex_kernel_px_tiles (o : Nat) (l : List Nat) (h : o + Flex.sumBy id l + 32 < 2 ^ 64) :
+    Flex.sumBy id (Flex.pxWidths o l) + vPx o = vPx (o + Flex.sumBy id l) := by
+  have ho : o + 32 < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (by rw [Nat.add_right_comm]; exact Nat.le_add_right _ _) h
+  rw [vPx_eq o ho, vPx_eq (o + Flex.sumBy id l) h]
+  exact Flex.px_widths_sum o l
+
+/-- Each snapped width is within one pixel of its exact size (`Flex.px_width_close`). -/
+theorem flex_kernel_px_width_close (o u : Nat) (h : o + u + 32 < 2 ^ 64) :
+    (vPx (o + u) - vPx o) * 64 < u + 64 ∧ u < (vPx (o + u) - vPx o) * 64 + 64 := by
+  have ho : o + 32 < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (by rw [Nat.add_right_comm]; exact Nat.le_add_right _ _) h
+  rw [vPx_eq o ho, vPx_eq (o + u) h]
+  exact Flex.px_width_close o u
+
+/-- Consecutive shares telescope to the whole free space: two shares of a round whose weights
+    total `T` add up to `R` (`Flex.pre_full`, `Flex.pre_zero`). -/
+theorem flex_kernel_share_telescope (R w1 w2 : Nat) (hT : 0 < w1 + w2) (hR : R < 2 ^ 32)
+    (hw : w1 + w2 < 2 ^ 32) :
+    vShare R 0 w1 (w1 + w2) + vShare R w1 w2 (w1 + w2) = R := by
+  rw [vShare_eq R 0 w1 (w1 + w2) hR hw (by rw [Nat.zero_add]; exact Nat.le_add_right _ _),
+    vShare_eq R w1 w2 (w1 + w2) hR hw (Nat.le_refl _)]
+  unfold Flex.shareOf
+  have hx : Flex.pre R w1 (w1 + w2) ≤ R := Flex.pre_le_of_le hT (Nat.le_add_right _ _)
+  rw [Flex.pre_zero, Nat.zero_add, Nat.sub_zero, Flex.pre_full R hT,
+    Flex.absorb (Flex.pre R w1 (w1 + w2)) R, Arith.sub_eq_zero_of_le _ _ hx, Nat.add_zero]
+
+/-- A shipped line whose grow factors fill the room fills it exactly (`Flex.flex_grow_fills`). -/
+theorem flex_shipped_grow_fills (cap fixed : Nat) (items : List Flex.Item)
+    (hitems : ItemsOk items) (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295)
+    (hfixed : fixed ≤ 4294967295) (hg : mGrow cap fixed items = true)
+    (hgrow : ∀ it, it ∈ items → it.grow = 0 ∨ (Flex.factorOne ≤ it.grow ∧ it.hi = none))
+    (hsome : ∃ it, it ∈ items ∧ it.grow ≠ 0)
+    (hsum : Flex.sumBy Flex.Item.grow items ≤ Flex.freeCap)
+    (hroom : cap ≤ fixed + Flex.freeCap) :
+    fixed + Flex.sumBy id (mResolveLine cap fixed items) = cap := by
+  rw [flex_line_binding cap fixed items hitems hlen hcap hfixed]
+  exact Flex.flex_grow_fills cap fixed items (by rw [← mGrow_eq cap fixed items hitems hlen hcap hfixed]; exact hg)
+    hgrow hsome hsum hroom
+
+/-- A shipped shrinking line fits the room (`Flex.flex_shrink_fits`). -/
+theorem flex_shipped_shrink_fits (cap fixed : Nat) (items : List Flex.Item)
+    (hitems : ItemsOk items) (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295)
+    (hfixed : fixed ≤ 4294967295) (hg : mGrow cap fixed items = false)
+    (hshrink : ∀ it, it ∈ items → it.shrink = 0 ∨ Flex.factorOne ≤ it.shrink)
+    (hroom : fixed + Flex.sumBy (fun it => if it.shrink = 0 then it.hypo else it.lo) items ≤ cap)
+    (hsum : Flex.sumBy (fun it => Flex.rawWeight false it.shrink it.base) items ≤ Flex.freeCap)
+    (hfree : Flex.absDiff cap (fixed + Flex.sumBy Flex.Slot.size (Flex.initSlots cap fixed items))
+      ≤ Flex.freeCap) :
+    fixed + Flex.sumBy id (mResolveLine cap fixed items) = cap := by
+  rw [flex_line_binding cap fixed items hitems hlen hcap hfixed]
+  exact Flex.flex_shrink_fits cap fixed items
+    (by rw [← mGrow_eq cap fixed items hitems hlen hcap hfixed]; exact hg)
+    hshrink hroom hsum hfree
+
+end FlexLine
+
+
+namespace FlexLine
+
+/-- A shipped growing line is proportional to its grow factors (`Flex.flex_grow_proportional`). -/
+theorem flex_shipped_grow_proportional (cap fixed : Nat) (items : List Flex.Item)
+    (hitems : ItemsOk items) (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295)
+    (hfixed : fixed ≤ 4294967295) (hg : mGrow cap fixed items = true)
+    (hgrow : ∀ it, it ∈ items → it.grow = 0 ∨ (it.hi = none ∧ it.lo ≤ it.base)) :
+    mResolveSlots cap fixed items =
+      (Flex.roundShares true cap fixed (Flex.initialFree cap fixed items)
+        (Flex.initSlots cap fixed items)).map
+        (fun e => if e.1.frozen then e.1 else ⟨e.1.item, true, e.1.item.base + e.2⟩) := by
+  rw [mResolveSlots_eq cap fixed items hitems hlen hcap hfixed]
+  exact Flex.flex_grow_proportional cap fixed items
+    (by rw [← mGrow_eq cap fixed items hitems hlen hcap hfixed]; exact hg) hgrow
+
+/-- A shipped shrinking line is proportional to its shrink weights (`Flex.flex_shrink_proportional`). -/
+theorem flex_shipped_shrink_proportional (cap fixed : Nat) (items : List Flex.Item)
+    (hitems : ItemsOk items) (hlen : items.length ≤ MaxItems) (hcap : cap ≤ 4294967295)
+    (hfixed : fixed ≤ 4294967295) (hg : mGrow cap fixed items = false)
+    (hfit : ∀ e, e ∈ Flex.roundShares false cap fixed (Flex.initialFree cap fixed items)
+      (Flex.initSlots cap fixed items) → e.1.frozen = false →
+      e.1.item.hi = none ∧ e.1.item.lo + e.2 ≤ e.1.item.base) :
+    mResolveSlots cap fixed items =
+      (Flex.roundShares false cap fixed (Flex.initialFree cap fixed items)
+        (Flex.initSlots cap fixed items)).map
+        (fun e => if e.1.frozen then e.1 else ⟨e.1.item, true, e.1.item.base - e.2⟩) := by
+  rw [mResolveSlots_eq cap fixed items hitems hlen hcap hfixed]
+  exact Flex.flex_shrink_proportional cap fixed items
+    (by rw [← mGrow_eq cap fixed items hitems hlen hcap hfixed]; exact hg) hfit
+
+end FlexLine
+
 end MoliProofs

@@ -18,6 +18,10 @@
 
 use super::style::len_f32;
 use super::*;
+use crate::html_extract::algebra::{
+    flex_auto_min, flex_clamp, flex_free, flex_freeze, flex_inflexible, flex_limit_free, flex_px,
+    flex_raw_weight, flex_reduce, flex_share, flex_target,
+};
 
 /// Available width used for max-content measurements. Wide enough that no real line wraps, and
 /// recognised by [`layout_flex`] as "no definite main size", so a flex container measured this
@@ -220,13 +224,13 @@ pub(super) fn apply_flex(fl: &mut FlexStyle, prop: &str, val: &str, ctx: &LenCtx
             }
         }
         "flex-grow" => {
-            if let Ok(n) = v.parse::<f32>() {
-                fl.grow = n.max(0.0);
+            if let Some(n) = flex_factor_of(&v) {
+                fl.grow = n;
             }
         }
         "flex-shrink" => {
-            if let Ok(n) = v.parse::<f32>() {
-                fl.shrink = n.max(0.0);
+            if let Some(n) = flex_factor_of(&v) {
+                fl.shrink = n;
             }
         }
         "flex-basis" => {
@@ -279,12 +283,15 @@ fn apply_flex_shorthand(fl: &mut FlexStyle, v: &str, ctx: &LenCtx) {
     let mut shrink = None;
     let mut basis = None;
     for t in v.split_whitespace() {
-        if let Ok(n) = t.parse::<f32>() {
+        if let Some(n) = flex_factor_of(t) {
             if grow.is_none() {
-                grow = Some(n.max(0.0));
+                grow = Some(n);
             } else if shrink.is_none() {
-                shrink = Some(n.max(0.0));
+                shrink = Some(n);
             }
+        } else if t.parse::<f32>().is_ok() {
+            // A number that is not a valid factor (negative, `inf`, `NaN`) invalidates the value.
+            return;
         } else if let Some(b) = basis_of(t, ctx) {
             basis = Some(b);
         } else {
@@ -341,6 +348,13 @@ struct Item {
     cross: f64,
     /// `true` when `cross` came from a declared size, so `stretch` does not override it.
     cross_fixed: bool,
+    /// Flex base size, used min and max main sizes and the resolved main size, in units.
+    base_u: u64,
+    lo_u: u64,
+    hi_u: Option<u64>,
+    target_u: u64,
+    /// A scroll container (any non-`visible` overflow): its automatic minimum size is zero.
+    scroll: bool,
 }
 
 impl Item {
@@ -364,6 +378,11 @@ impl Item {
             target: 0.0,
             cross: 0.0,
             cross_fixed: false,
+            base_u: 0,
+            lo_u: 0,
+            hi_u: None,
+            target_u: 0,
+            scroll: false,
         }
     }
 
@@ -393,6 +412,8 @@ impl Item {
         it.max_w = s.max_width.map(|v| conv(v, extra_w));
         it.min_h = s.min_height.map(|v| conv(v, extra_h));
         it.max_h = s.max_height.map(|v| conv(v, extra_h));
+        it.scroll = r.rich.overflow_x != super::rich::Overflow::Visible
+            || r.rich.overflow_y != super::rich::Overflow::Visible;
         it
     }
 
@@ -403,8 +424,21 @@ impl Item {
         ((self.margin[a] + self.margin[b] + self.pad[a] + self.pad[b]) as f64).max(0.0)
     }
 
+    /// Margin plus padding along the main axis in units, signed: a negative margin shrinks the
+    /// outer size (CSS outer-size arithmetic).
+    fn ext_u(&self, row: bool) -> i64 {
+        let (a, b) = if row { (1, 3) } else { (0, 2) };
+        (self.margin[a] + self.margin[b] + self.pad[a] + self.pad[b]) * 64
+    }
+
+    /// The main-axis start side (left for a row, top for a column) in units.
+    fn ext_start_u(&self, row: bool) -> i64 {
+        let s = if row { 3 } else { 0 };
+        (self.margin[s] + self.pad[s]) * 64
+    }
+
     fn ext_main(&self, row: bool) -> f64 {
-        self.ext(row, true)
+        self.ext_u(row) as f64 / UNITS
     }
 
     fn ext_cross(&self, row: bool) -> f64 {
@@ -665,108 +699,215 @@ fn content_main(cx: &mut Cx, it: &Item, own: &Inh, row: bool, avail: i64) -> f64
 // The algorithm
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// The flexible-length resolution of CSS Flexbox 9.7 for one line. `inner` is the container's
-/// main size, or `None` when it is indefinite (then no item grows or shrinks).
-fn resolve_line(items: &mut [Item], line: &[usize], inner: Option<f64>, gap: f64, row: bool) {
-    let Some(inner) = inner else {
-        for &i in line {
-            items[i].target = items[i].hypo;
-        }
-        return;
-    };
-    let n = line.len();
-    let gaps = gap * n.saturating_sub(1) as f64;
-    let outer_hypo: f64 = line
-        .iter()
-        .map(|&i| items[i].hypo + items[i].ext_main(row))
-        .sum();
-    let grow_mode = outer_hypo + gaps < inner;
-    let initial_free = inner
-        - gaps
-        - line
+/// Largest layout size the flex kernels take (`MoliSpec.Flex.freeCap`, `u32::MAX` units).
+const FREE_CAP: u64 = 4_294_967_295;
+
+/// Most items a line may hold and still be flexed: `FlexLine.MaxItems` in `proof/MoliProofs.lean`,
+/// the bound under which every `u64` weight sum of the kernels stays below `2^63`. Longer lines
+/// keep their hypothetical sizes.
+const FLEX_MAX_ITEMS: usize = 262_144;
+
+/// Layout units per pixel (Chromium `LayoutUnit`: 1/64 px).
+const UNITS: f64 = 64.0;
+
+/// A length in layout units, saturated into `[0, FREE_CAP]`.
+fn units_of(px: f64) -> u64 {
+    (px * UNITS).round().clamp(0.0, FREE_CAP as f64) as u64
+}
+
+/// A signed px value in layout units, rounded to the nearest unit.
+fn signed_units(px: f64) -> i64 {
+    (px * UNITS).round() as i64
+}
+
+/// One item of a line in layout units, as the kernels take it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct UnitItem {
+    base: u64,
+    lo: u64,
+    hi: Option<u64>,
+    grow: u32,
+    shrink: u32,
+}
+
+/// Flex factor in millionths, saturated into `u32`.
+fn factor_units(f: f32) -> u32 {
+    (f as f64 * 1e6).round().clamp(0.0, u32::MAX as f64) as u32
+}
+
+/// The clamp of a value to an item's `[lo, hi]` (`flex_clamp`).
+fn clamp_item(v: u64, it: &UnitItem) -> u64 {
+    flex_clamp(v, it.lo, it.hi.is_some(), it.hi.unwrap_or(0))
+}
+
+/// One item during the loop of 9.7 step 5 (`MoliSpec.Flex.Slot`).
+#[derive(Clone, Copy, Debug)]
+struct Slot {
+    item: UnitItem,
+    frozen: bool,
+    target: u64,
+}
+
+/// The item's flex factor in use: grow when growing, shrink otherwise.
+fn factor_of(grow: bool, it: &UnitItem) -> u32 {
+    if grow {
+        it.grow
+    } else {
+        it.shrink
+    }
+}
+
+/// The size an item takes in the free-space sums of 9.7 steps 4 and 5b.
+fn slot_size(s: &Slot) -> u64 {
+    if s.frozen {
+        s.target
+    } else {
+        s.item.base
+    }
+}
+
+/// One pass of the loop of 9.7 step 5 over the unfrozen items, with the kernels in the order of
+/// `MoliSpec.Flex.round`: remaining free space, weights, cumulative shares, targets, freezing.
+fn flex_round(grow: bool, cap: u64, fixed: u64, initial: u32, slots: &mut [Slot]) {
+    let size_sum: u64 = slots.iter().map(slot_size).sum();
+    let remaining = flex_limit_free(
+        flex_free(cap, fixed + size_sum).1,
+        initial,
+        slots
             .iter()
-            .map(|&i| items[i].base + items[i].ext_main(row))
-            .sum::<f64>();
-    let factor = |it: &Item| -> f64 {
-        if grow_mode {
-            it.fl.grow as f64
-        } else {
-            it.fl.shrink as f64
-        }
-    };
-    let mut frozen = vec![false; n];
-    for (k, &i) in line.iter().enumerate() {
-        let (f, base, hypo) = (factor(&items[i]), items[i].base, items[i].hypo);
-        if f == 0.0 || (grow_mode && base > hypo) || (!grow_mode && base < hypo) {
-            items[i].target = hypo;
-            frozen[k] = true;
-        } else {
-            items[i].target = base;
-        }
-    }
-    while frozen.iter().any(|f| !f) {
-        let mut remaining = inner - gaps;
-        for (k, &i) in line.iter().enumerate() {
-            let it = &items[i];
-            let size = if frozen[k] { it.target } else { it.base };
-            remaining -= size + it.ext_main(row);
-        }
-        let (mut sum_factor, mut sum_grow, mut sum_scaled) = (0.0, 0.0, 0.0);
-        for (k, &i) in line.iter().enumerate() {
-            if !frozen[k] {
-                let it = &items[i];
-                sum_factor += factor(it);
-                sum_grow += it.fl.grow as f64;
-                sum_scaled += it.fl.shrink as f64 * it.base;
-            }
-        }
-        if sum_factor < 1.0 {
-            let v = initial_free * sum_factor;
-            if v.abs() < remaining.abs() {
-                remaining = v;
-            }
-        }
-        let mut clamped = vec![0.0f64; n];
-        let mut violation = vec![0.0f64; n];
-        let mut total = 0.0;
-        for (k, &i) in line.iter().enumerate() {
-            if frozen[k] {
-                continue;
-            }
-            let it = &items[i];
-            let t = if grow_mode {
-                if sum_grow > 0.0 {
-                    it.base + remaining * it.fl.grow as f64 / sum_grow
+            .map(|s| {
+                if s.frozen {
+                    0
                 } else {
-                    it.base
+                    u64::from(factor_of(grow, &s.item))
                 }
-            } else if sum_scaled > 0.0 {
-                it.base + remaining * (it.fl.shrink as f64 * it.base) / sum_scaled
+            })
+            .sum(),
+    );
+    let raw: Vec<u64> = slots
+        .iter()
+        .map(|s| {
+            if s.frozen {
+                0
             } else {
-                it.base
-            };
-            let c = clamp_px(t, Some(it.lo), it.hi);
-            clamped[k] = c;
-            violation[k] = c - t;
-            total += violation[k];
-        }
-        for (k, &i) in line.iter().enumerate() {
-            if frozen[k] {
-                continue;
+                flex_raw_weight(grow, factor_of(grow, &s.item), s.item.base as u32)
             }
-            let freeze = if total > 0.0 {
-                violation[k] > 0.0
-            } else if total < 0.0 {
-                violation[k] < 0.0
+        })
+        .collect();
+    let total: u64 = raw.iter().sum();
+    let weights: Vec<u64> = raw
+        .iter()
+        .map(|&r| flex_reduce(r, total).1 as u64)
+        .collect();
+    let weight_total: u64 = weights.iter().sum();
+    let mut before = 0u64;
+    let shares: Vec<u64> = weights
+        .iter()
+        .map(|&w| {
+            let share = flex_share(remaining, before as u32, w as u32, weight_total as u32).1;
+            before += w;
+            share as u64
+        })
+        .collect();
+    let targets: Vec<(u64, u64, u64)> = slots
+        .iter()
+        .zip(&shares)
+        .map(|(s, &share)| {
+            if s.frozen {
+                (0, 0, 0)
             } else {
-                true
-            };
-            if freeze {
-                items[i].target = clamped[k];
-                frozen[k] = true;
+                flex_target(
+                    grow,
+                    s.item.base,
+                    share,
+                    s.item.lo,
+                    s.item.hi.is_some(),
+                    s.item.hi.unwrap_or(0),
+                )
             }
+        })
+        .collect();
+    let sum_min: u64 = targets.iter().map(|t| t.1).sum();
+    let sum_max: u64 = targets.iter().map(|t| t.2).sum();
+    for (s, &(c, vmin, vmax)) in slots.iter_mut().zip(&targets) {
+        if !s.frozen && flex_freeze(sum_min, sum_max, vmin, vmax) {
+            s.frozen = true;
+            s.target = c;
         }
     }
+}
+
+/// The flexible-length resolution of CSS Flexbox 9.7 for one line, in layout units. `cap` is the
+/// container's room (inner main size plus the magnitudes of negative outer extras) and `fixed`
+/// the gaps plus the positive outer extras; `None` room means no item flexes. Returns each
+/// item's final main size: `MoliSpec.Flex.resolveLine`, the loop run with fuel = item count.
+fn resolve_units(cap: Option<u64>, fixed: u64, items: &[UnitItem]) -> Vec<u64> {
+    let Some(cap) = cap else {
+        return items.iter().map(|it| clamp_item(it.base, it)).collect();
+    };
+    if items.len() > FLEX_MAX_ITEMS {
+        return items.iter().map(|it| clamp_item(it.base, it)).collect();
+    }
+    let hypo: Vec<u64> = items.iter().map(|it| clamp_item(it.base, it)).collect();
+    let (grow, _) = flex_free(cap, fixed + hypo.iter().sum::<u64>());
+    let mut slots: Vec<Slot> = items
+        .iter()
+        .zip(&hypo)
+        .map(|(it, &h)| {
+            if flex_inflexible(grow, factor_of(grow, it), it.base, h) {
+                Slot {
+                    item: *it,
+                    frozen: true,
+                    target: h,
+                }
+            } else {
+                Slot {
+                    item: *it,
+                    frozen: false,
+                    target: it.base,
+                }
+            }
+        })
+        .collect();
+    let initial = flex_free(cap, fixed + slots.iter().map(slot_size).sum::<u64>()).1;
+    for _ in 0..items.len() {
+        if slots.iter().all(|s| s.frozen) {
+            break;
+        }
+        flex_round(grow, cap, fixed, initial, &mut slots);
+    }
+    slots
+        .iter()
+        .map(|s| {
+            if s.frozen {
+                s.target
+            } else {
+                clamp_item(s.item.base, &s.item)
+            }
+        })
+        .collect()
+}
+
+/// Pixel of a unit edge relative to the line origin: the snapped edge (`flex_px`), with the
+/// origin shifted by `shift` units (a multiple of 64, so the shift is exact).
+fn snap_edge(units: i64, shift: i64) -> i64 {
+    flex_px((units + shift) as u64) as i64 - shift / 64
+}
+
+/// A CSS `<number>` usable as a flex factor: finite and not negative. Anything else (a sign,
+/// `inf`, `NaN`, a malformed token) is an invalid value and leaves the declaration unapplied.
+fn flex_factor_of(v: &str) -> Option<f32> {
+    let t = v.trim();
+    let body = t.strip_prefix('+').unwrap_or(t);
+    let starts_ok = body.starts_with(|c: char| c.is_ascii_digit() || c == '.');
+    let chars_ok = body
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
+    if !(starts_ok && chars_ok) {
+        return None;
+    }
+    let n: f32 = body.parse().ok()?;
+    (n.is_finite() && n >= 0.0).then_some(n)
 }
 
 /// Main-axis offsets of one line for `justify-content`: the leading offset and the space added
@@ -864,7 +1005,9 @@ pub(super) fn layout_flex(
         }
     }
 
-    // 2. Flex base size, hypothetical size and the clamp range along the main axis.
+    // 2. Flex base size, hypothetical size and the clamp range along the main axis. The used
+    //    minimum of an item without `min-*` is the automatic minimum size (CSS Flexbox 4.5),
+    //    in units, through the kernel.
     for i in 0..n {
         let basis = match items[i].fl.basis {
             Basis::Len(FlexLen::Px(v)) => Some(v as f64),
@@ -876,26 +1019,35 @@ pub(super) fn layout_flex(
             Some(v) => v.max(0.0),
             None => content_main(cx, &items[i], own, row, content_w),
         };
-        let lo = match items[i].min_main(row) {
-            Some(m) => m,
+        let lo_u = match items[i].min_main(row) {
+            Some(m) => units_of(m),
             None => {
                 let minc = if row {
                     intrinsic(cx, &items[i], own).0
                 } else {
                     content_main(cx, &items[i], own, row, content_w)
                 };
-                match items[i].fixed_main(row) {
-                    Some(f) => f.min(minc),
-                    None => minc,
-                }
+                let spec = items[i].fixed_main(row);
+                let max = items[i].max_main(row);
+                flex_auto_min(
+                    units_of(minc),
+                    spec.is_some(),
+                    spec.map_or(0, units_of),
+                    max.is_some(),
+                    max.map_or(0, units_of),
+                    items[i].scroll,
+                )
             }
         };
         let hi = items[i].max_main(row);
         let it = &mut items[i];
         it.base = base;
-        it.lo = lo;
+        it.base_u = units_of(base);
+        it.lo_u = lo_u;
+        it.hi_u = hi.map(units_of);
+        it.lo = lo_u as f64 / UNITS;
         it.hi = hi;
-        it.hypo = clamp_px(base, Some(lo), hi);
+        it.hypo = clamp_px(base, Some(it.lo), hi);
     }
 
     // 3. Break the items into lines (9.3).
@@ -920,9 +1072,37 @@ pub(super) fn layout_flex(
     }
     lines.push(cur);
 
-    // 4. Resolve the flexible lengths of each line (9.7).
+    // 4. Resolve the flexible lengths of each line (9.7), in units: the room absorbs the
+    //    negative outer extras and the fixed space holds the gaps and the positive ones.
+    let gap_u = units_of(main_gap);
     for line in &lines {
-        resolve_line(&mut items, line, main_inner, main_gap, row);
+        let mut neg = 0u64;
+        let mut pos = 0u64;
+        for &i in line {
+            let s = items[i].ext_u(row);
+            if s >= 0 {
+                pos += s as u64;
+            } else {
+                neg += s.unsigned_abs();
+            }
+        }
+        let cap = main_inner.map(|m| units_of(m) + neg);
+        let fixed = gap_u * line.len().saturating_sub(1) as u64 + pos;
+        let input: Vec<UnitItem> = line
+            .iter()
+            .map(|&i| UnitItem {
+                base: items[i].base_u,
+                lo: items[i].lo_u,
+                hi: items[i].hi_u,
+                grow: factor_units(items[i].fl.grow),
+                shrink: factor_units(items[i].fl.shrink),
+            })
+            .collect();
+        let sizes = resolve_units(cap, fixed, &input);
+        for (k, &i) in line.iter().enumerate() {
+            items[i].target_u = sizes[k];
+            items[i].target = sizes[k] as f64 / UNITS;
+        }
     }
 
     // 5. Cross sizes and line cross sizes (9.4).
@@ -1002,17 +1182,20 @@ pub(super) fn layout_flex(
         .unwrap_or(line_cross.iter().sum::<f64>() + cross_gap * (k_lines.saturating_sub(1)) as f64);
 
     // 7. Place each line: justify-content on the main axis, align on the cross axis (9.5, 9.6).
+    //    Main-axis edges are unit positions from the line origin; each painted edge is the
+    //    pixel of that unit edge (`flex_px`), so the painted items tile the line.
     let mut main_extent = 0.0f64;
     for (k, line) in lines.iter().enumerate() {
         let l_cross = line_cross[k];
-        let outer_sum: f64 = line
+        let gap_units = gap_u as i64 * line.len().saturating_sub(1) as i64;
+        let outer_sum_u: i64 = line
             .iter()
-            .map(|&i| items[i].target + items[i].ext_main(row))
-            .sum::<f64>()
-            + main_gap * line.len().saturating_sub(1) as f64;
-        main_extent = main_extent.max(outer_sum);
-        let main_len = main_inner.unwrap_or(outer_sum);
-        let free = main_len - outer_sum;
+            .map(|&i| items[i].target_u as i64 + items[i].ext_u(row))
+            .sum::<i64>()
+            + gap_units;
+        main_extent = main_extent.max(outer_sum_u as f64 / UNITS);
+        let main_len_u: i64 = main_inner.map_or(outer_sum_u, |m| units_of(m) as i64);
+        let free_u = main_len_u - outer_sum_u;
         let autos: usize = if row {
             line.iter()
                 .map(|&i| items[i].auto_lr.0 as usize + items[i].auto_lr.1 as usize)
@@ -1020,31 +1203,68 @@ pub(super) fn layout_flex(
         } else {
             0
         };
-        let (auto_amt, j_start, j_between) = if autos > 0 && free > 0.0 {
-            (free / autos as f64, 0.0, 0.0)
+        let (auto_amt_u, j_start_u, j_between_u) = if autos > 0 && free_u > 0 {
+            (free_u / autos as i64, 0, 0)
         } else {
-            let (s, b) = justify_offsets(fl.justify, free, line.len());
-            (0.0, s, b)
+            let (s, b) = justify_offsets(fl.justify, free_u as f64 / UNITS, line.len());
+            (0, signed_units(s), signed_units(b))
         };
-        let mut p = j_start;
+        // Outer start of each item in logical order, from the line origin.
+        let mut cursor = j_start_u;
+        let mut outer_starts: Vec<i64> = Vec::with_capacity(line.len());
         for &i in line {
+            outer_starts.push(cursor);
             let it = &items[i];
             let (al, ar) = if row {
                 (
-                    if it.auto_lr.0 { auto_amt } else { 0.0 },
-                    if it.auto_lr.1 { auto_amt } else { 0.0 },
+                    if it.auto_lr.0 { auto_amt_u } else { 0 },
+                    if it.auto_lr.1 { auto_amt_u } else { 0 },
                 )
             } else {
-                (0.0, 0.0)
+                (0, 0)
             };
-            let size = it.target + it.ext_main(row) + al + ar;
-            let mb_start = p;
-            p += size + j_between + main_gap;
-            let main_phys = if fl.reverse {
-                main_origin + main_len - mb_start - size
+            let outer = it.target_u as i64 + it.ext_u(row) + al + ar;
+            cursor += outer + j_between_u + gap_u as i64;
+        }
+        // Physical outer starts (mirrored for reverse), then the snapping origin shift that
+        // keeps every edge non-negative.
+        let mut placed: Vec<(i64, i64, i64)> = Vec::with_capacity(line.len());
+        for (idx, &i) in line.iter().enumerate() {
+            let it = &items[i];
+            let (al, ar) = if row {
+                (
+                    if it.auto_lr.0 { auto_amt_u } else { 0 },
+                    if it.auto_lr.1 { auto_amt_u } else { 0 },
+                )
             } else {
-                main_origin + mb_start
+                (0, 0)
             };
+            let outer = it.target_u as i64 + it.ext_u(row) + al + ar;
+            let logical = outer_starts[idx];
+            let outer_start = if fl.reverse {
+                main_len_u - logical - outer
+            } else {
+                logical
+            };
+            let content_start = outer_start + al + it.ext_start_u(row);
+            placed.push((outer_start, al, content_start));
+        }
+        let min_edge = placed
+            .iter()
+            .map(|p| p.0.min(p.2))
+            .min()
+            .unwrap_or(0)
+            .min(0);
+        let shift = (-min_edge + 63) / 64 * 64;
+        for (idx, &i) in line.iter().enumerate() {
+            let it = &items[i];
+            let (outer_start, al, content_start) = placed[idx];
+            let content_end = content_start + it.target_u as i64;
+            let main_origin_px = main_origin as i64;
+            let origin_px = main_origin_px + snap_edge(outer_start + al, shift);
+            let start_px = main_origin_px + snap_edge(content_start, shift);
+            let end_px = main_origin_px + snap_edge(content_end, shift);
+            let fw_px = end_px - start_px;
             let stretch_it = stretch(it) && !it.cross_fixed;
             let cross_content = if stretch_it {
                 (l_cross - it.ext_cross(row)).max(0.0)
@@ -1067,27 +1287,33 @@ pub(super) fn layout_flex(
             } else {
                 line_top + off
             };
-            let (px, py, fw, fh) = if row {
-                (main_phys + al, cross_phys, it.target, cross_content)
+            // Forced content size: the main extent (painted from snapped edges) and the cross
+            // extent, on the axis each one belongs to.
+            let (fw, fh) = if row {
+                (fw_px, cross_content.round() as i64)
             } else {
-                (cross_phys, main_phys, cross_content, it.target)
+                (cross_content.round() as i64, fw_px)
             };
             let force_h = if row && !(stretch_it || it.cross_fixed) {
                 None
             } else {
-                Some(fh.round() as i64)
+                Some(fh)
             };
-            let (px, py) = (px.round() as i64, py.round() as i64);
+            let (px, py) = if row {
+                (origin_px, cross_phys.round() as i64)
+            } else {
+                (cross_phys.round() as i64, origin_px)
+            };
             match &it.kind {
                 Kind::Boxed(idx) => {
                     let idx = *idx;
-                    let force = (Some(fw.round() as i64), force_h);
+                    let force = (Some(fw), force_h);
                     with_force(cx, idx, force, |cx| {
                         layout_block(cx, idx, px, py, content_w, own)
                     });
                 }
                 Kind::Run(atoms) => {
-                    layout_inline_rich(cx, atoms, px, py, fw.round() as i64, own);
+                    layout_inline_rich(cx, atoms, px, py, fw, own);
                 }
             }
         }

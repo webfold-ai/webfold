@@ -955,4 +955,200 @@ def pdf_points (micro_in : Std.U64) : Result (Bool × Std.U64) := do
        ok (true, i)
   else ok (false, 0#u64)
 
+/-- [webfold_math::flex_clamp]:
+    Source: 'proof/extract_algebra.rs', lines 788:0-795:1
+    Visibility: public -/
+def flex_clamp
+  (value : Std.U64) (lo : Std.U64) (has_hi : Bool) (hi : Std.U64) :
+  Result Std.U64
+  := do
+  let capped ←
+    if has_hi
+    then if value > hi
+         then ok hi
+         else ok value
+    else ok value
+  if lo > capped
+  then ok lo
+  else ok capped
+
+/-- [webfold_math::flex_auto_min]:
+    Source: 'proof/extract_algebra.rs', lines 801:0-823:1
+    Visibility: public -/
+def flex_auto_min
+  (content : Std.U64) (has_spec : Bool) (spec : Std.U64) (has_max : Bool)
+  (max : Std.U64) (scroll : Bool) :
+  Result Std.U64
+  := do
+  if scroll
+  then ok 0#u64
+  else
+    let sized ←
+      if has_spec
+      then if content > spec
+           then ok spec
+           else ok content
+      else ok content
+    if has_max
+    then if sized > max
+         then ok max
+         else ok sized
+    else ok sized
+
+/-- [webfold_math::flex_inflexible]:
+    Source: 'proof/extract_algebra.rs', lines 828:0-836:1
+    Visibility: public -/
+def flex_inflexible
+  (grow : Bool) (factor : Std.U32) (base : Std.U64) (hypo : Std.U64) :
+  Result Bool
+  := do
+  if factor = 0#u32
+  then ok true
+  else if grow
+       then ok (hypo < base)
+       else ok (base < hypo)
+
+/-- [webfold_math::flex_free]:
+    Source: 'proof/extract_algebra.rs', lines 841:0-849:1
+    Visibility: public -/
+def flex_free (cap : Std.U64) (used : Std.U64) : Result (Bool × Std.U32) := do
+  let d ← if cap >= used
+            then cap - used
+            else used - cap
+  let m ←
+    if d <= 4294967295#u64
+    then ok (UScalar.cast .U32 d)
+    else ok 4294967295#u32
+  ok (used < cap, m)
+
+/-- [webfold_math::flex_limit_free]:
+    Source: 'proof/extract_algebra.rs', lines 855:0-866:1
+    Visibility: public -/
+def flex_limit_free
+  (rem : Std.U32) (initial : Std.U32) (factor_sum : Std.U64) :
+  Result Std.U32
+  := do
+  if factor_sum < 1000000#u64
+  then
+    let i ← lift (UScalar.cast .U64 initial)
+    let i1 ← i * factor_sum
+    let v ← i1 / 1000000#u64
+    let i2 ← lift (UScalar.cast .U64 rem)
+    if v < i2
+    then ok (UScalar.cast .U32 v)
+    else ok rem
+  else ok rem
+
+/-- [webfold_math::flex_raw_weight]:
+    Source: 'proof/extract_algebra.rs', lines 872:0-878:1
+    Visibility: public -/
+def flex_raw_weight
+  (grow : Bool) (factor : Std.U32) (base : Std.U32) : Result Std.U64 := do
+  if grow
+  then ok (UScalar.cast .U64 factor)
+  else
+    let i ← lift (UScalar.cast .U64 factor)
+    let i1 ← lift (UScalar.cast .U64 base)
+    let i2 ← i * i1
+    i2 / 1000000#u64
+
+/-- [webfold_math::flex_reduce]:
+    Source: 'proof/extract_algebra.rs', lines 883:0-894:1
+    Visibility: public -/
+def flex_reduce
+  (weight : Std.U64) (total : Std.U64) : Result (Bool × Std.U32) := do
+  if weight <= total
+  then
+    let d ←
+      if total <= 4294967295#u64
+      then ok 1#u64
+      else do
+           let i ← total / 4294967296#u64
+           i + 1#u64
+    let i ← weight / d
+    let i1 ← lift (UScalar.cast .U32 i)
+    ok (true, i1)
+  else ok (false, 0#u32)
+
+/-- [webfold_math::flex_share]:
+    Source: 'proof/extract_algebra.rs', lines 901:0-915:1
+    Visibility: public -/
+def flex_share
+  (free : Std.U32) (before : Std.U32) (weight : Std.U32) (total : Std.U32) :
+  Result (Bool × Std.U32)
+  := do
+  let r ← lift (UScalar.cast .U64 free)
+  let p ← lift (UScalar.cast .U64 before)
+  let w ← lift (UScalar.cast .U64 weight)
+  let t ← lift (UScalar.cast .U64 total)
+  let i ← p + w
+  if i <= t
+  then
+    let d ← if t = 0#u64
+              then ok 1#u64
+              else ok t
+    let i1 ← r * i
+    let i2 ← t / 2#u64
+    let i3 ← i1 + i2
+    let hi ← i3 / d
+    let i4 ← r * p
+    let i5 ← i4 + i2
+    let lo ← i5 / d
+    let i6 ← hi - lo
+    let i7 ← lift (UScalar.cast .U32 i6)
+    ok (true, i7)
+  else ok (false, 0#u32)
+
+/-- [webfold_math::flex_target]:
+    Source: 'proof/extract_algebra.rs', lines 922:0-944:1
+    Visibility: public -/
+def flex_target
+  (grow : Bool) (base : Std.U64) (share : Std.U64) (lo : Std.U64)
+  (has_hi : Bool) (hi : Std.U64) :
+  Result (Std.U64 × Std.U64 × Std.U64)
+  := do
+  if grow
+  then
+    let sum ← base + share
+    let c ← flex_clamp sum lo has_hi hi
+    let m ← if c > sum
+              then ok sum
+              else ok c
+    let i ← c - m
+    let i1 ← sum - m
+    ok (c, i, i1)
+  else
+    let s ← if share < base
+              then ok share
+              else ok base
+    let i ← base - s
+    let c ← flex_clamp i lo has_hi hi
+    let ca ← c + share
+    let m ← if ca > base
+              then ok base
+              else ok ca
+    let i1 ← ca - m
+    let i2 ← base - m
+    ok (c, i1, i2)
+
+/-- [webfold_math::flex_freeze]:
+    Source: 'proof/extract_algebra.rs', lines 950:0-958:1
+    Visibility: public -/
+def flex_freeze
+  (sum_min : Std.U64) (sum_max : Std.U64) (vmin : Std.U64) (vmax : Std.U64) :
+  Result Bool
+  := do
+  if sum_min = sum_max
+  then ok true
+  else if sum_max < sum_min
+       then ok (vmin > 0#u64)
+       else ok (vmax > 0#u64)
+
+/-- [webfold_math::flex_px]:
+    Source: 'proof/extract_algebra.rs', lines 963:0-965:1
+    Visibility: public -/
+def flex_px (units : Std.U64) : Result Std.U64 := do
+  let i ← units + 32#u64
+  i / 64#u64
+
 end webfold_math
