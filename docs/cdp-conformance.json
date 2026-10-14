@@ -1,10 +1,10 @@
 {
   "meta": {
     "label": "after",
-    "date": "2026-10-14T06:56:31.750Z",
-    "binary": "/home/user/wfx/compat-bin/webfold",
-    "binary_sha256": "b0e4ff8b301bc0c28d60797c09cc084d7e0c9ae6e30eb5328b5923193da254f9",
-    "source_commit": "3ab3d9b638a52c04afb62c64196dcf22865a2a51",
+    "date": "2026-10-14T22:41:02.721Z",
+    "binary": "/home/user/wf-build/target/release/webfold",
+    "binary_sha256": "f389f04aa159f33a81d710c659a8c9a171c3561461b48df8bf00553df36f25bc",
+    "source_commit": "868f195477cd7ac50ffb124b21c82401ba126825",
     "clients": {
       "playwright-core": "1.61.1",
       "puppeteer-core": "25.13.0",
@@ -44,8 +44,8 @@
     }
   ],
   "tally": {
-    "PASS": 44,
-    "UNSUPPORTED": 3,
+    "PASS": 45,
+    "UNSUPPORTED": 2,
     "NO-OP-ACKNOWLEDGED": 6
   },
   "rows": [
@@ -467,11 +467,11 @@
     },
     {
       "method": "WebMCP.enable",
-      "status": "UNSUPPORTED",
+      "status": "PASS",
       "calls": 1,
-      "ok": 0,
-      "errors": 1,
-      "note": "server answered -32601 (method not found)"
+      "ok": 1,
+      "errors": 0,
+      "note": "returned a result"
     }
   ],
   "events": {
@@ -494,7 +494,8 @@
     "Runtime.executionContextDestroyed": 5,
     "Target.detachedFromTarget": 2,
     "Target.targetDestroyed": 2,
-    "Target.targetCreated": 1
+    "Target.targetCreated": 1,
+    "WebMCP.toolsUpdated": 1
   },
   "clients": {
     "playwright": {
@@ -682,7 +683,7 @@
         {
           "n": "screenshot bytes",
           "s": "PASS",
-          "d": "21276 bytes"
+          "d": "21125 bytes"
         },
         {
           "n": "newContext isolates cookies",
@@ -733,9 +734,9 @@
     }
   },
   "capabilities": {
-    "implemented": 117,
+    "implemented": 121,
     "noop": 41,
-    "unsupported": 3,
+    "unsupported": 2,
     "wildcard": false
   }
 }
