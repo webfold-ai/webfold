@@ -188,6 +188,11 @@ impl Font {
         })
     }
 
+    /// The whole TrueType file this font was parsed from (embedded verbatim by the PDF writer).
+    pub fn data(&self) -> &'static [u8] {
+        self.data
+    }
+
     pub fn units_per_em(&self) -> u16 {
         self.units_per_em
     }
