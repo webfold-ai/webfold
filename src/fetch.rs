@@ -461,6 +461,9 @@ pub mod native {
     use crate::stealth::StealthConfig;
     use std::time::Duration;
 
+    pub mod robots_policy;
+    use robots_policy::{robots_fetch_options, ROBOTS_USER_AGENT};
+
     /// The native fetch backend — transport's `Client` + per-domain rate limiting + robots.txt politeness.
     ///
     /// The only bespoke pieces left vs. a plain HTTP client are the stealth browser header set
@@ -476,8 +479,8 @@ pub mod native {
         host_gates: std::sync::Mutex<
             std::collections::HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>,
         >,
-        /// Parsed robots.txt cache: domain → rules.
-        robots_cache: std::sync::RwLock<std::collections::HashMap<String, RobotsRules>>,
+        /// robots.txt outcomes per origin, shared policy in `robots_policy`.
+        robots: robots_policy::RobotsCache,
         client: transport::http_client::Client,
     }
 
@@ -488,7 +491,7 @@ pub mod native {
                 rate_limit_ms: 0,
                 last_request: std::sync::RwLock::new(std::collections::HashMap::new()),
                 host_gates: std::sync::Mutex::new(std::collections::HashMap::new()),
-                robots_cache: std::sync::RwLock::new(std::collections::HashMap::new()),
+                robots: robots_policy::RobotsCache::new(),
                 client: transport::http_client::Client::builder().build(),
             }
         }
@@ -499,7 +502,7 @@ pub mod native {
                 rate_limit_ms: 0,
                 last_request: std::sync::RwLock::new(std::collections::HashMap::new()),
                 host_gates: std::sync::Mutex::new(std::collections::HashMap::new()),
-                robots_cache: std::sync::RwLock::new(std::collections::HashMap::new()),
+                robots: robots_policy::RobotsCache::new(),
                 client: transport::http_client::Client::builder().build(),
             }
         }
@@ -516,44 +519,6 @@ pub mod native {
             let rest = &url[scheme_end..];
             let host_end = rest.find('/').unwrap_or(rest.len());
             format!("{}://{}", &url[..scheme_end], &rest[..host_end])
-        }
-
-        /// Fetch and cache robots.txt for a domain. Silently fails open (unknown = allowed).
-        fn ensure_robots(&self, domain: &str) {
-            {
-                let cache = self.robots_cache.read().unwrap();
-                if cache.contains_key(domain) {
-                    return;
-                }
-            }
-            let robots_url = format!("{}/robots.txt", domain);
-            let rt = tokio::runtime::Handle::current();
-            let resp = match rt.block_on(self.client.get(&robots_url).send()) {
-                Ok(r) => r,
-                Err(_) => return,
-            };
-            if resp.status().as_u16() != 200 {
-                return;
-            }
-            let body = {
-                let bytes = rt.block_on(resp.bytes());
-                String::from_utf8_lossy(&bytes).into_owned()
-            };
-            let rules = parse_robots_txt(&body);
-            let mut cache = self.robots_cache.write().unwrap();
-            cache.insert(domain.to_string(), rules);
-        }
-
-        /// Check robots.txt for a URL as `user_agent` (must be called after ensure_robots).
-        fn is_allowed_by_robots(&self, url: &str, user_agent: &str) -> bool {
-            let domain = Self::domain_for(url);
-            let Some(target) = robots_request_target(url) else {
-                return true;
-            };
-            let cache = self.robots_cache.read().unwrap();
-            cache
-                .get(&domain)
-                .map_or(true, |rules| rules.allows(user_agent, &target))
         }
 
         /// Wait for the politeness delay to elapse for a domain.
@@ -744,20 +709,32 @@ pub mod native {
             // Politeness: check robots.txt and enforce per-domain delay
             if rate_limit_ms > 0 {
                 let domain = Self::domain_for(url);
-                // ensure_robots sync-blocks on the pooled client; from the
-                // async path that needs block_in_place (Runtime::new is
-                // multi-thread) or Handle::current().block_on panics.
-                let _ = tokio::task::block_in_place(|| self.ensure_robots(&domain));
-                let robots_ua = options
-                    .user_agent
-                    .as_deref()
-                    .unwrap_or(concat!("webfold/", env!("CARGO_PKG_VERSION")));
-                if !self.is_allowed_by_robots(url, robots_ua) {
+                let (policy, _) = self
+                    .robots
+                    .policy_for(&domain, |robots_url| async move {
+                        self.fetch_transport(&robots_url, &robots_fetch_options())
+                            .await
+                            .map(|fetched| fetched.response)
+                    })
+                    .await;
+                let robots_ua = options.user_agent.as_deref().unwrap_or(ROBOTS_USER_AGENT);
+                if !policy.allows_url(robots_ua, url) {
                     return Err(format!("blocked by robots.txt: {url}"));
                 }
                 self.politeness_wait(url).await;
             }
 
+            self.fetch_transport(url, options).await
+        }
+
+        /// The proxy or direct transport for one request, below the robots and
+        /// politeness gate. A robots.txt fetch goes here so it neither re-enters the
+        /// gate nor waits on its own politeness delay.
+        async fn fetch_transport(
+            &self,
+            url: &str,
+            options: &FetchOptions,
+        ) -> Result<FetchedResponse, String> {
             let ua = options
                 .user_agent
                 .clone()
@@ -1268,7 +1245,7 @@ pub mod native {
 
     /// Parsed robots.txt document: one entry per `User-agent` group.
     #[derive(Default, Debug)]
-    pub(crate) struct RobotsRules {
+    pub struct RobotsRules {
         groups: Vec<RobotsGroup>,
     }
 

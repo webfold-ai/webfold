@@ -9,6 +9,8 @@
 
 #[cfg(feature = "native")]
 pub mod streaming {
+    #[cfg(feature = "native")]
+    use crate::fetch::native::robots_policy::{robots_fetch_options, ROBOTS_USER_AGENT};
     use crate::fetch::{FetchBackend, FetchOptions};
     use crate::{links, resolve, to_blocks};
     use std::collections::HashMap;
@@ -492,18 +494,12 @@ pub mod streaming {
         /// crawl-delay as the backoff"). Until this instant has
         /// passed, no request to the host is sent.
         pub backoff_until: Option<std::time::Instant>,
-        /// The host's parsed `robots.txt`, fetched once through the crawl's own backend
-        /// before the host's first page. `None` until then.
-        #[cfg(feature = "native")]
-        pub(crate) robots: Option<std::sync::Arc<crate::fetch::native::RobotsRules>>,
     }
 
     impl Default for HostState {
         fn default() -> Self {
             Self {
                 disallow_paths: std::collections::HashSet::new(),
-                #[cfg(feature = "native")]
-                robots: None,
                 last_fetch_at: None,
                 backoff_until: None,
             }
@@ -631,6 +627,10 @@ pub mod streaming {
         let metrics_clone = metrics.clone();
         let backend_clone = backend.clone();
         let host_state_clone = host_state.clone();
+        // robots.txt outcomes of this crawl, one per origin, kept for the RFC 9309 TTL.
+        #[cfg(feature = "native")]
+        let robots_clone =
+            std::sync::Arc::new(crate::fetch::native::robots_policy::RobotsCache::new());
         let seen_clone = seen.clone();
         let queue_clone = queue.clone();
         let user_agent = config.user_agent.clone();
@@ -702,6 +702,8 @@ pub mod streaming {
                 let tx_for_task = tx_clone.clone();
                 let metrics_for_task = metrics_clone.clone();
                 let host_state_for_task = host_state_clone.clone();
+                #[cfg(feature = "native")]
+                let robots_for_task = robots_clone.clone();
                 let seen_for_task = seen_clone.clone();
                 let queue_for_task = queue_clone.clone();
                 let backend_for_task = backend_clone.clone();
@@ -729,50 +731,30 @@ pub mod streaming {
                     // dropped before any `.await`, otherwise the
                     // spawned future is not `Send` (std::sync guards
                     // are not Send across await points).
-                    // robots.txt is fetched once per host, through this crawl's backend,
-                    // while the per-host lock is held. Fails open (no rules) like
-                    // `NativeFetcher::ensure_robots`.
+                    // robots.txt is fetched once per origin, through this crawl's backend,
+                    // while the per-host lock is held. Its outcome follows the shared
+                    // RFC 9309 policy (`robots_policy`): 2xx parses, 4xx allows, 5xx and
+                    // transport failures disallow the host.
                     #[cfg(feature = "native")]
                     let robots = {
-                        let cached = host_state_for_task
-                            .lock()
-                            .unwrap()
-                            .get(&host)
-                            .and_then(|entry| entry.robots.clone());
-                        match cached {
-                            Some(rules) => rules,
-                            None => {
-                                let robots_opts = FetchOptions {
-                                    follow_redirects: true,
-                                    max_redirects: 5,
-                                    timeout_ms: 20_000,
-                                    rate_limit_ms: 0,
-                                    user_agent: None,
-                                    ..Default::default()
-                                };
-                                let body = match backend_for_task
-                                    .fetch(&format!("{host}/robots.txt"), &robots_opts)
-                                    .await
-                                {
-                                    Ok(resp) if resp.status == 200 => {
-                                        String::from_utf8_lossy(&resp.body).into_owned()
+                        let (policy, fetched) =
+                            robots_for_task
+                                .policy_for(&host, |robots_url| {
+                                    let backend = backend_for_task.clone();
+                                    async move {
+                                        backend.fetch(&robots_url, &robots_fetch_options()).await
                                     }
-                                    _ => String::new(),
-                                };
-                                let rules = std::sync::Arc::new(
-                                    crate::fetch::native::parse_robots_txt(&body),
-                                );
-                                let mut hs = host_state_for_task.lock().unwrap();
-                                let entry = hs.entry(host.clone()).or_default();
-                                entry.robots = Some(rules.clone());
-                                entry.last_fetch_at = Some(std::time::Instant::now());
-                                rules
-                            }
+                                })
+                                .await;
+                        if fetched {
+                            let mut hs = host_state_for_task.lock().unwrap();
+                            hs.entry(host.clone()).or_default().last_fetch_at =
+                                Some(std::time::Instant::now());
                         }
+                        policy
                     };
                     #[cfg(feature = "native")]
-                    let robots_allowed = crate::fetch::native::robots_request_target(&url)
-                        .is_none_or(|target| robots.allows(ROBOTS_USER_AGENT, &target));
+                    let robots_allowed = robots.allows_url(ROBOTS_USER_AGENT, &url);
                     #[cfg(not(feature = "native"))]
                     let robots_allowed = true;
 
@@ -1078,11 +1060,6 @@ pub mod streaming {
         let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         format!("{}{}", &url[..scheme_end], &rest[..host_end])
     }
-
-    /// The User-Agent the crawl sends on the direct transport, and the robots group it
-    /// is matched against.
-    #[cfg(feature = "native")]
-    const ROBOTS_USER_AGENT: &str = concat!("webfold/", env!("CARGO_PKG_VERSION"));
 
     /// Decrements the in-flight count when a spawned crawl task ends, on every path.
     struct InFlight(std::sync::Arc<std::sync::atomic::AtomicUsize>);
