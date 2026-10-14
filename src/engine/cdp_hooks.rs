@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::html_extract::algebra;
+use crate::lift::ArgNode;
 
 /// A `alert` / `confirm` / `prompt` call made by page code. The runtime is synchronous, so the
 /// call returns immediately with the dismissed default (`undefined` / `false` / `null`); the
@@ -43,6 +44,8 @@ pub(super) struct PageHooks {
     response_body: String,
     /// The literal kind of each argument of the DOM call being dispatched (see `ARG_KINDS_MARK`).
     arg_kinds: String,
+    /// The structure of each argument of the DOM call being dispatched (see `ARG_NODES_MARK`).
+    arg_nodes: Vec<ArgNode>,
     /// Emulated environment (viewport, media, locale, geolocation, ...).
     env: PageEnv,
 }
@@ -199,9 +202,10 @@ pub(super) fn geolocation_call(page: &mut Page, args: &[&str]) -> Value {
 }
 
 impl PageHooks {
-    /// Records the literal kinds of the DOM call about to be dispatched.
-    pub(super) fn set_arg_kinds(&mut self, kinds: &str) {
+    /// Records the literal kinds and the structures of the DOM call about to be dispatched.
+    pub(super) fn set_call_args(&mut self, kinds: &str, nodes: Vec<ArgNode>) {
         self.arg_kinds = kinds.to_string();
+        self.arg_nodes = nodes;
     }
 
     /// A new document starts with no page-set globals (init scripts and the document's own
@@ -563,26 +567,137 @@ pub(super) fn playwright_controller_call(
     })
 }
 
-/// The payload a value of the page carries, with its JavaScript kind.
-enum ArgPayload {
-    Nothing,
-    Text(String),
-    Number(f64),
+/// A value of the page as the binding protocol sees it: its `MoliSpec.Binding.JsKind` and the
+/// payload its wire form needs.
+#[derive(Clone, Debug, PartialEq)]
+enum JsVal {
+    Undefined,
+    Null,
     Bool(bool),
-    Value(Value),
+    /// A finite number other than -0.
+    Num(f64),
+    NaN,
+    PosInf,
+    NegInf,
+    NegZero,
+    Str(String),
+    Function,
+    Object(Vec<(String, JsVal)>),
+    Array(Vec<JsVal>),
 }
 
-/// The kind of a page value (`MoliSpec.Binding.JsKind`), with the payload its wire form needs.
-fn value_kind(v: &Value) -> (u8, ArgPayload) {
+/// The `JsKind` code of a value (`MoliSpec.Binding.JsKind`).
+fn kind_code(v: &JsVal) -> u8 {
     match v {
-        Value::Num(n) => (KIND_NUMBER, ArgPayload::Number(*n as f64)),
-        Value::Bool(b) => (KIND_BOOL, ArgPayload::Bool(*b)),
-        Value::Str(s) => (KIND_STRING, ArgPayload::Text(s.clone())),
-        Value::Closure { .. } => (KIND_FUNCTION, ArgPayload::Nothing),
-        Value::Record(_) => (KIND_OBJECT, ArgPayload::Value(v.clone())),
-        Value::List(_) => (KIND_ARRAY, ArgPayload::Value(v.clone())),
-        Value::Null | Value::Term(_) => (KIND_UNDEFINED, ArgPayload::Nothing),
+        JsVal::Undefined => KIND_UNDEFINED,
+        JsVal::Null => KIND_NULL,
+        JsVal::Bool(_) => KIND_BOOL,
+        JsVal::Num(_) => KIND_NUMBER,
+        JsVal::NaN => KIND_NAN,
+        JsVal::PosInf => KIND_POS_INF,
+        JsVal::NegInf => KIND_NEG_INF,
+        JsVal::NegZero => KIND_NEG_ZERO,
+        JsVal::Str(_) => KIND_STRING,
+        JsVal::Function => KIND_FUNCTION,
+        JsVal::Object(_) => KIND_OBJECT,
+        JsVal::Array(_) => KIND_ARRAY,
     }
+}
+
+/// A JavaScript number, in the kind its value falls under.
+fn number(f: f64) -> JsVal {
+    if f.is_nan() {
+        JsVal::NaN
+    } else if f.is_infinite() {
+        if f > 0.0 {
+            JsVal::PosInf
+        } else {
+            JsVal::NegInf
+        }
+    } else if f == 0.0 && f.is_sign_negative() {
+        JsVal::NegZero
+    } else {
+        JsVal::Num(f)
+    }
+}
+
+/// The number a number literal's text names (`lift.rs` `ArgNode::Num`).
+fn number_text(text: &str) -> JsVal {
+    match text {
+        "NaN" => JsVal::NaN,
+        "Infinity" => JsVal::PosInf,
+        "-Infinity" => JsVal::NegInf,
+        _ => text.parse::<f64>().map_or(JsVal::NaN, number),
+    }
+}
+
+/// The value a page global or a bound local holds, as the binding protocol reads it.
+fn from_value(v: &Value) -> JsVal {
+    match v {
+        Value::Num(n) => number(*n as f64),
+        Value::Bool(b) => JsVal::Bool(*b),
+        Value::Str(s) => JsVal::Str(s.clone()),
+        Value::Closure { .. } => JsVal::Function,
+        Value::Record(fields) => JsVal::Object(
+            fields
+                .iter()
+                .map(|(k, item)| (k.clone(), from_value(item)))
+                .collect(),
+        ),
+        Value::List(items) => JsVal::Array(items.iter().map(from_value).collect()),
+        Value::Null | Value::Term(_) => JsVal::Undefined,
+    }
+}
+
+/// `ToString` of a value, for a string concatenation.
+fn to_text(v: &JsVal) -> Result<String, String> {
+    Ok(match v {
+        JsVal::Undefined => "undefined".to_string(),
+        JsVal::Null => "null".to_string(),
+        JsVal::Bool(b) => b.to_string(),
+        JsVal::Num(n) => n.to_string(),
+        JsVal::NaN => "NaN".to_string(),
+        JsVal::PosInf => "Infinity".to_string(),
+        JsVal::NegInf => "-Infinity".to_string(),
+        JsVal::NegZero => "0".to_string(),
+        JsVal::Str(s) => s.clone(),
+        JsVal::Object(_) => "[object Object]".to_string(),
+        JsVal::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                JsVal::Undefined | JsVal::Null => Ok(String::new()),
+                other => to_text(other),
+            })
+            .collect::<Result<Vec<_>, String>>()?
+            .join(","),
+        JsVal::Function => {
+            return Err("TypeError: a function cannot be a binding argument's operand".to_string())
+        }
+    })
+}
+
+/// `ToNumber` of a value that is not a string, object or array (see [`add`]).
+fn to_number(v: &JsVal) -> f64 {
+    match v {
+        JsVal::Undefined => f64::NAN,
+        JsVal::Null => 0.0,
+        JsVal::Bool(b) => f64::from(u8::from(*b)),
+        JsVal::Num(n) => *n,
+        JsVal::PosInf => f64::INFINITY,
+        JsVal::NegInf => f64::NEG_INFINITY,
+        JsVal::NegZero => -0.0,
+        _ => f64::NAN,
+    }
+}
+
+/// `a + b`: a string concatenation when either side is a string, an object or an array, numeric
+/// addition otherwise.
+fn add(a: JsVal, b: JsVal) -> Result<JsVal, String> {
+    let stringy = |v: &JsVal| matches!(v, JsVal::Str(_) | JsVal::Object(_) | JsVal::Array(_));
+    if stringy(&a) || stringy(&b) {
+        return Ok(JsVal::Str(format!("{}{}", to_text(&a)?, to_text(&b)?)));
+    }
+    Ok(number(to_number(&a) + to_number(&b)))
 }
 
 /// The value of a bound `local:N[.field]` reference.
@@ -595,36 +710,25 @@ fn local_value(page: &Page, path: &str) -> Option<Value> {
     Some(resolve_accessor(local, &rest[split..]))
 }
 
-/// The kind and payload of a call argument. A string literal (`letter` `s`) is a string whatever
-/// its text. Otherwise the kind is read from the argument's text: a literal, a bound local or a
-/// page global; an unknown identifier is `undefined`.
-fn classify_arg(page: &Page, raw: &str, letter: char) -> (u8, ArgPayload) {
-    if letter == 's' {
-        return (KIND_STRING, ArgPayload::Text(raw.to_string()));
-    }
-    // The literal kinds of the call's text (`lift.rs` `literal_kind`) decide these before the text.
-    match letter {
-        'u' => return (KIND_UNDEFINED, ArgPayload::Nothing),
-        'z' => return (KIND_NULL, ArgPayload::Nothing),
-        _ => {}
-    }
+/// The value a call argument's text names: a string literal, a bound local, a literal, or a page
+/// global. An unknown name is `undefined`.
+fn classify_text(page: &Page, raw: &str) -> JsVal {
     let text = raw.trim();
     if text.starts_with('"') || text.starts_with('\'') {
-        return (KIND_STRING, ArgPayload::Text(resolve_str(page, text)));
+        return JsVal::Str(resolve_str(page, text));
     }
     if text.starts_with("local:") {
-        return local_value(page, text)
-            .map_or((KIND_UNDEFINED, ArgPayload::Nothing), |v| value_kind(&v));
+        return local_value(page, text).map_or(JsVal::Undefined, |v| from_value(&v));
     }
     match text {
-        "undefined" => return (KIND_UNDEFINED, ArgPayload::Nothing),
-        "null" => return (KIND_NULL, ArgPayload::Nothing),
-        "true" => return (KIND_BOOL, ArgPayload::Bool(true)),
-        "false" => return (KIND_BOOL, ArgPayload::Bool(false)),
-        "NaN" => return (KIND_NAN, ArgPayload::Nothing),
-        "Infinity" => return (KIND_POS_INF, ArgPayload::Nothing),
-        "-Infinity" => return (KIND_NEG_INF, ArgPayload::Nothing),
-        "-0" => return (KIND_NEG_ZERO, ArgPayload::Nothing),
+        "undefined" => return JsVal::Undefined,
+        "null" => return JsVal::Null,
+        "true" => return JsVal::Bool(true),
+        "false" => return JsVal::Bool(false),
+        "NaN" => return JsVal::NaN,
+        "Infinity" => return JsVal::PosInf,
+        "-Infinity" => return JsVal::NegInf,
+        "-0" => return JsVal::NegZero,
         _ => {}
     }
     let numeric = text.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
@@ -633,40 +737,65 @@ fn classify_arg(page: &Page, raw: &str, letter: char) -> (u8, ArgPayload) {
             .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
     if numeric {
         if let Ok(n) = text.parse::<f64>() {
-            if n.is_infinite() {
-                return if n > 0.0 {
-                    (KIND_POS_INF, ArgPayload::Nothing)
-                } else {
-                    (KIND_NEG_INF, ArgPayload::Nothing)
-                };
-            }
-            if n == 0.0 && text.starts_with('-') {
-                return (KIND_NEG_ZERO, ArgPayload::Nothing);
-            }
-            return (KIND_NUMBER, ArgPayload::Number(n));
+            return number(n);
         }
     }
-    global_get(page, text).map_or((KIND_UNDEFINED, ArgPayload::Nothing), |v| value_kind(&v))
+    global_get(page, text).map_or(JsVal::Undefined, |v| from_value(&v))
+}
+
+/// An argument without a structure: its text, read by its literal kind (`lift.rs` `literal_kind`).
+/// A refused argument (`r`) is never routed, so it reads as `undefined`.
+fn classify_plain(page: &Page, raw: &str, letter: char) -> JsVal {
+    match letter {
+        's' => JsVal::Str(raw.to_string()),
+        'u' | 'r' => JsVal::Undefined,
+        'z' => JsVal::Null,
+        _ => classify_text(page, raw),
+    }
+}
+
+/// The value of an argument's structure (`lift.rs` `ArgNode`), evaluated as the page would.
+fn eval_node(page: &Page, node: &ArgNode) -> Result<JsVal, String> {
+    Ok(match node {
+        ArgNode::Str(s) => JsVal::Str(s.clone()),
+        ArgNode::Num(text) => number_text(text),
+        ArgNode::Bool(b) => JsVal::Bool(*b),
+        ArgNode::Null => JsVal::Null,
+        ArgNode::Undefined => JsVal::Undefined,
+        ArgNode::Function => JsVal::Function,
+        ArgNode::Text(text) => classify_text(page, text),
+        ArgNode::Add(a, b) => add(eval_node(page, a)?, eval_node(page, b)?)?,
+        ArgNode::Object(entries) => JsVal::Object(
+            entries
+                .iter()
+                .map(|(k, v)| Ok((k.clone(), eval_node(page, v)?)))
+                .collect::<Result<Vec<_>, String>>()?,
+        ),
+        ArgNode::Array(items) => JsVal::Array(
+            items
+                .iter()
+                .map(|item| eval_node(page, item))
+                .collect::<Result<Vec<_>, String>>()?,
+        ),
+    })
 }
 
 /// Playwright's `serializeAsCallArgument` of one value, in the form the kernel `binding_arg_form`
 /// names. Arrays and objects take their ids in visiting order from `last_id`, as Playwright's
 /// serializer does (an id is taken before the members are visited).
-fn serialize_kind(kind: u8, payload: ArgPayload, last_id: &mut u64) -> Json {
-    match algebra::binding_arg_form(kind) {
-        0 => Json::String(match payload {
-            ArgPayload::Text(s) => s,
+fn serialize(v: &JsVal, last_id: &mut u64) -> Json {
+    match algebra::binding_arg_form(kind_code(v)) {
+        0 => Json::String(match v {
+            JsVal::Str(s) => s.clone(),
             _ => String::new(),
         }),
-        1 => match payload {
+        1 => match v {
             // A whole number is sent as an integer, as Playwright's JSON.stringify does.
-            ArgPayload::Number(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => Json::from(n as i64),
-            ArgPayload::Number(n) => {
-                serde_json::Number::from_f64(n).map_or(Json::Null, Json::Number)
-            }
+            JsVal::Num(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => Json::from(*n as i64),
+            JsVal::Num(n) => serde_json::Number::from_f64(*n).map_or(Json::Null, Json::Number),
             _ => Json::Null,
         },
-        2 => Json::Bool(matches!(payload, ArgPayload::Bool(true))),
+        2 => Json::Bool(matches!(v, JsVal::Bool(true))),
         3 => serde_json::json!({"v": "undefined"}),
         4 => serde_json::json!({"v": "null"}),
         5 => serde_json::json!({"v": "NaN"}),
@@ -676,29 +805,24 @@ fn serialize_kind(kind: u8, payload: ArgPayload, last_id: &mut u64) -> Json {
         10 => {
             *last_id += 1;
             let id = *last_id;
-            let items = match payload {
-                ArgPayload::Value(Value::List(items)) => items,
-                _ => Vec::new(),
+            let items = match v {
+                JsVal::Array(items) => items.as_slice(),
+                _ => &[],
             };
-            let mut a = Vec::with_capacity(items.len());
-            for item in items {
-                let (k, p) = value_kind(&item);
-                a.push(serialize_kind(k, p, last_id));
-            }
+            let a: Vec<Json> = items.iter().map(|item| serialize(item, last_id)).collect();
             serde_json::json!({"a": a, "id": id})
         }
         11 => {
             *last_id += 1;
             let id = *last_id;
-            let fields = match payload {
-                ArgPayload::Value(Value::Record(fields)) => fields,
-                _ => Vec::new(),
+            let fields = match v {
+                JsVal::Object(fields) => fields.as_slice(),
+                _ => &[],
             };
-            let mut o = Vec::with_capacity(fields.len());
-            for (key, item) in fields {
-                let (k, p) = value_kind(&item);
-                o.push(serde_json::json!({"k": key, "v": serialize_kind(k, p, last_id)}));
-            }
+            let o: Vec<Json> = fields
+                .iter()
+                .map(|(key, item)| serde_json::json!({"k": key, "v": serialize(item, last_id)}))
+                .collect();
             serde_json::json!({"o": o, "id": id})
         }
         // A bigint is never a page value here, and a function is not serialized (`null`).
@@ -718,21 +842,37 @@ pub(super) fn record_binding_call(
     args: &[&str],
 ) -> Option<Result<Value, String>> {
     let name = binding_name(path).to_string();
-    let kinds = page.hooks.arg_kinds.clone();
-    let classified: Vec<(u8, ArgPayload)> = args
+    // Not a binding: the ordinary call path (`route` is 0 exactly when the name has no slot).
+    if page.hooks.binding.route(&name, 0, false) == 0 {
+        return None;
+    }
+    let letters = page.hooks.arg_kinds.clone();
+    let nodes = page.hooks.arg_nodes.clone();
+    let values: Result<Vec<JsVal>, String> = args
         .iter()
         .enumerate()
-        .map(|(i, a)| classify_arg(page, a, kinds.chars().nth(i).unwrap_or('x')))
+        .map(|(i, a)| match nodes.get(i) {
+            Some(node) => eval_node(page, node),
+            None => Ok(classify_plain(
+                page,
+                a,
+                letters.chars().nth(i).unwrap_or('x'),
+            )),
+        })
         .collect();
-    let first_is_string = classified.first().is_some_and(|(k, _)| *k == KIND_STRING);
+    let values = match values {
+        Ok(values) => values,
+        Err(e) => return Some(Err(e)),
+    };
+    let first_is_string = matches!(values.first(), Some(JsVal::Str(_)));
     match page
         .hooks
         .binding
-        .route(&name, classified.len(), first_is_string)
+        .route(&name, values.len(), first_is_string)
     {
         1 => {
-            let payload = match classified.into_iter().next() {
-                Some((_, ArgPayload::Text(s))) => s,
+            let payload = match values.into_iter().next() {
+                Some(JsVal::Str(s)) => s,
                 _ => String::new(),
             };
             page.hooks.binding_calls.push((name, payload));
@@ -744,10 +884,7 @@ pub(super) fn record_binding_call(
         )),
         4 => {
             // Each argument is serialized with its own id counter, as Playwright does.
-            let serialized: Vec<Json> = classified
-                .into_iter()
-                .map(|(k, p)| serialize_kind(k, p, &mut 0))
-                .collect();
+            let serialized: Vec<Json> = values.iter().map(|v| serialize(v, &mut 0)).collect();
             let seq = page.hooks.binding.call(&name);
             let payload = serde_json::json!({
                 "name": name,
