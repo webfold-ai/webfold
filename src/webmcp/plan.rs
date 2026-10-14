@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::dom::Document;
+use crate::html_extract::algebra::{webmcp_coerce_bool, webmcp_values_unique};
 
 use super::forms::{
     accepts_value, checkable_values, input_type, is_tag, option_values, select_options, InputType,
@@ -41,16 +42,44 @@ fn scalar(value: &Value) -> Option<String> {
     }
 }
 
+/// Boolean coercion. The decision table is `webmcp_coerce_bool` in the proof kernel; this
+/// function only classifies the JSON scalar for it.
 fn boolean(value: &Value) -> Option<bool> {
-    match value {
-        Value::Bool(value) => Some(*value),
-        Value::Number(value) => Some(number::integer(value)? != 0),
-        Value::String(value) if value.eq_ignore_ascii_case("true") || value == "1" => Some(true),
-        Value::String(value) if value.eq_ignore_ascii_case("false") || value == "0" => Some(false),
+    let (kind, boolean_value, number_class, text_class) = match value {
+        Value::Bool(value) => (0, *value, 0, 0),
+        Value::Number(value) => (1, false, classify_number(value), 0),
+        Value::String(value) => (2, false, 0, classify_text(value)),
+        _ => (3, false, 0, 0),
+    };
+    match webmcp_coerce_bool(kind, boolean_value, number_class, text_class) {
+        1 => Some(false),
+        2 => Some(true),
         _ => None,
     }
 }
 
+/// 0 for a non-integral number (rejected), 1 for integral zero, 2 for any other integer.
+fn classify_number(value: &serde_json::Number) -> u8 {
+    match number::integer(value) {
+        None => 0,
+        Some(0) => 1,
+        Some(_) => 2,
+    }
+}
+
+/// 1 for "true" (any case) or "1", 2 for "false" (any case) or "0", 0 otherwise.
+fn classify_text(value: &str) -> u8 {
+    if value.eq_ignore_ascii_case("true") || value == "1" {
+        1
+    } else if value.eq_ignore_ascii_case("false") || value == "0" {
+        2
+    } else {
+        0
+    }
+}
+
+/// A list of scalars, accepted only when no scalar repeats. The rule is
+/// `webmcp_values_unique` in the proof kernel; the set is the distinct scalars.
 fn values(value: &Value) -> Option<Vec<String>> {
     let values = value
         .as_array()?
@@ -58,7 +87,7 @@ fn values(value: &Value) -> Option<Vec<String>> {
         .map(scalar)
         .collect::<Option<Vec<_>>>()?;
     let unique = values.iter().collect::<HashSet<_>>();
-    (unique.len() == values.len()).then_some(values)
+    webmcp_values_unique(values.len() as u64, unique.len() as u64).then_some(values)
 }
 
 /// A JSON object that keeps its keys in source order. A repeated key keeps its first
@@ -173,4 +202,116 @@ pub fn prepare_fill(
         }
     }
     Some(plan)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Independent statement of the boolean rule: integral i32 numbers (0 is false), the
+    /// strings "true" and "1" (true), "false" and "0" (false) in any case, nothing else.
+    fn spec_boolean(value: &Value) -> Option<bool> {
+        match value {
+            Value::Bool(value) => Some(*value),
+            Value::Number(number) => {
+                let as_f64 = number.as_f64()?;
+                let integral = as_f64.fract() == 0.0
+                    && as_f64 >= f64::from(i32::MIN)
+                    && as_f64 <= f64::from(i32::MAX);
+                integral.then_some(as_f64 != 0.0)
+            }
+            Value::String(text) => match text.to_ascii_lowercase().as_str() {
+                "true" | "1" => Some(true),
+                "false" | "0" => Some(false),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn boolean_coercion_matches_spec_over_json_domain() {
+        let texts = [
+            "true",
+            "false",
+            "null",
+            "0",
+            "1",
+            "-1",
+            "2",
+            "0.0",
+            "1.5",
+            "-0.5",
+            "2147483647",
+            "2147483648",
+            "-2147483649",
+            "[]",
+            "[true]",
+            "{}",
+            "{\"a\":1}",
+            "\"true\"",
+            "\"TRUE\"",
+            "\"True\"",
+            "\"1\"",
+            "\"0\"",
+            "\"False\"",
+            "\"FALSE\"",
+            "\"yes\"",
+            "\"\"",
+            "\" 1\"",
+            "\"tru\"",
+        ];
+        for text in texts {
+            let value: Value = serde_json::from_str(text).unwrap();
+            assert_eq!(boolean(&value), spec_boolean(&value), "{text}");
+        }
+    }
+
+    #[test]
+    fn values_accepts_a_list_exactly_when_its_scalars_are_distinct() {
+        // Scalars stringify to a, b, 1, 1, true, true: `1` vs "1" and `true` vs "true" collide.
+        let alphabet = [
+            json!("a"),
+            json!("b"),
+            json!(1),
+            json!("1"),
+            json!(true),
+            json!("true"),
+        ];
+        let mut checked = 0usize;
+        for len in 0..=3u32 {
+            for index in 0..alphabet.len().pow(len) {
+                let mut rest = index;
+                let items: Vec<Value> = (0..len)
+                    .map(|_| {
+                        let item = alphabet[rest % alphabet.len()].clone();
+                        rest /= alphabet.len();
+                        item
+                    })
+                    .collect();
+                let scalars: Vec<String> = items
+                    .iter()
+                    .map(|item| match item {
+                        Value::String(text) => text.clone(),
+                        other => other.to_string(),
+                    })
+                    .collect();
+                let mut seen = HashSet::new();
+                let distinct = scalars.iter().all(|scalar| seen.insert(scalar.clone()));
+                let accepted = values(&Value::Array(items));
+                assert_eq!(accepted.is_some(), distinct, "{scalars:?}");
+                if let Some(accepted) = accepted {
+                    assert_eq!(accepted, scalars);
+                }
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 1 + 6 + 36 + 216);
+        assert!(values(&json!("a")).is_none(), "a non-list is rejected");
+        assert!(
+            values(&json!([null])).is_none(),
+            "a non-scalar item is rejected"
+        );
+    }
 }
