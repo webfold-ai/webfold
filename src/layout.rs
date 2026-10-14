@@ -34,8 +34,9 @@
 //!     divide the containing block's leftover horizontal space between
 //!     whichever side(s) are `auto` — both auto splits it evenly (real
 //!     centering), one auto pushes the box to the opposite edge. This is the
-//!     same block-width algorithm a real browser uses (CSS 2.1 §10.3.3); it
-//!     is deliberately *not* `display: flex`, and there is still no vertical
+//!     same block-width algorithm a real browser uses (CSS 2.1 §10.3.3). It
+//!     applies to normal-flow blocks only: the children of a flex container
+//!     are sized and placed by `flex.rs`. There is still no vertical
 //!     centering (real CSS doesn't give normal-flow blocks that either — auto
 //!     top/bottom margins compute to `0`). Without an explicit `width` a
 //!     block already fills the containing block, so per the same algorithm
@@ -106,6 +107,7 @@ use std::rc::Rc;
 mod colors;
 mod controls;
 mod cx;
+mod flex;
 mod inline;
 mod ops;
 mod rich;
@@ -553,6 +555,15 @@ struct Cx<'a> {
     propagate_el: Option<usize>,
     /// Widest line placed since the counter was last reset (shrink-to-fit measurement).
     max_line: i64,
+    /// Right edge of the widest box with a declared or forced width, relative to the origin of
+    /// the measurement (see `flex::probe`).
+    max_fixed: i64,
+    /// Forced content size `(width, height)` of flex items and flex containers, keyed by
+    /// element (see `flex::with_force`).
+    flex_force: HashMap<usize, (Option<i64>, Option<i64>)>,
+    /// The box being measured by `flex::probe_item`. Its own width does not count toward its
+    /// intrinsic size, only the widths of its descendants do.
+    measure_root: Option<usize>,
     /// Baseline of the most recently placed line (absolute y), for inline-block baselines.
     last_baseline: Option<i64>,
     /// Suppress the boundary space before the next atom (it follows `<sub>`/`<sup>`).
@@ -776,6 +787,8 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
     let style = rs.style;
     let rstyle = &rs.rich;
     let is_root = doc.document_element == Some(el_idx);
+    // Size forced by the flex algorithm for this box (see `flex::layout_flex`).
+    let forced = cx.flex_force.get(&el_idx).copied();
 
     let (pt, pr, pb, pl);
     let (bt, br, bb, bl);
@@ -804,7 +817,10 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
     // explicit `width`, since padding/border are now known and needed to work out how much
     // horizontal space is actually left over in the containing block (`avail_w`) once the box's
     // own width/border/padding are accounted for.
-    if style.width.is_some() && (style.margin_left_auto || style.margin_right_auto) {
+    if forced.is_none()
+        && style.width.is_some()
+        && (style.margin_left_auto || style.margin_right_auto)
+    {
         let cw = apply_axis(
             style.width,
             style.min_width,
@@ -828,14 +844,17 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
 
     let content_x = x + ml + bl + pl;
     let content_y = y + mt + bt + pt;
-    let content_w = apply_axis(
-        style.width,
-        style.min_width,
-        style.max_width,
-        extra_w,
-        style.border_box,
-        (avail_w - ml - mr - extra_w).max(0),
-    );
+    let content_w = match forced.and_then(|f| f.0) {
+        Some(w) => w,
+        None => apply_axis(
+            style.width,
+            style.min_width,
+            style.max_width,
+            extra_w,
+            style.border_box,
+            (avail_w - ml - mr - extra_w).max(0),
+        ),
+    };
 
     // Rich-only structure: stacking context, containing-block frame, lists, clip, opacity.
     let position = rstyle.position;
@@ -937,6 +956,8 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
                 radius: 0,
             });
             1
+        } else if rich_on && rs.rich.flex.container {
+            flex::layout_flex(cx, el_idx, content_x, content_y, child_w(sb), &rs)
         } else {
             layout_children(
                 cx,
@@ -964,7 +985,9 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
     // `height` keeps its historical "at least this tall" meaning for block boxes; `min-height`
     // raises and `max-height` caps the result (CSS 2.1 §10.7: min wins over max). A clipping
     // box (`overflow` not visible) takes a declared height exactly.
-    let content_h = if clips && (style.height.is_some() || style.max_height.is_some()) {
+    let content_h = if let Some(h) = forced.and_then(|f| f.1) {
+        h
+    } else if clips && (style.height.is_some() || style.max_height.is_some()) {
         declared_h(natural_h)
     } else {
         let conv = |v: i64| {
@@ -1146,6 +1169,11 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
     // the pre-shift layout footprint, since a11y geometry checks (target size, focus-obscured
     // overlap) care about where the element visually IS, not where flow would have put it.
     merge_rect(&mut cx.geo, el_idx, box_x + dx, box_y + dy, bw, bh);
+    if (style.width.is_some() || forced.is_some_and(|f| f.0.is_some()))
+        && cx.measure_root != Some(el_idx)
+    {
+        cx.max_fixed = cx.max_fixed.max(box_x + bw);
+    }
     // Scrollable overflow: descendants' extents (clipped by this box's `overflow`) plus its own
     // border box. `position: fixed` boxes do not scroll with the page.
     let (mut cr, mut cb) = cx.ext_stack.pop().unwrap_or((0, 0));
