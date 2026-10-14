@@ -909,3 +909,46 @@ fn style_and_script_close_tags_do_not_pop_their_parent() {
             .contains(&ChildRef::Element(body)));
     }
 }
+
+/// The text and baseline of each run `html` paints, in the order the layout emits them, from the
+/// real rich layout with the bundled faces (the path `render_page` takes), in a `w` px viewport.
+/// Runs must not overlap and must advance left to right.
+pub(crate) fn drawn_runs_at(html: &str, w: i64) -> Vec<(String, i64)> {
+    let book = crate::render::FontBook::bundled().expect("bundled fonts");
+    let doc = build_dom_tree(html, "http://t/");
+    let env = RichEnv {
+        text: book,
+        images: &NoImageSizes,
+        animation: AnimationMode::Settled,
+        scrollbar_w: 0,
+        caret: false,
+    };
+    let layout = layout_with(
+        &doc,
+        &LayoutOptions {
+            viewport_w: w,
+            viewport_h: 600,
+            rich: Some(&env),
+            extra_sheet: None,
+        },
+    );
+    let runs: Vec<(i64, i64, i64, String)> = layout
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            PaintOp::Run {
+                x, w, baseline, s, ..
+            } => Some((*x, *w, *baseline, s.clone())),
+            _ => None,
+        })
+        .collect();
+    // Runs on one line never overlap and advance left to right; runs on different lines are
+    // stacked, so they are not compared.
+    for pair in runs.windows(2).filter(|p| p[0].2 == p[1].2) {
+        assert!(
+            pair[0].0 + pair[0].1 <= pair[1].0,
+            "runs overlap or run backwards: {pair:?}"
+        );
+    }
+    runs.into_iter().map(|(_, _, b, s)| (s, b)).collect()
+}
