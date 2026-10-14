@@ -265,4 +265,88 @@ def must_escalate
   then ok true
   else ok (word_count < min_words)
 
+/-- [webfold_math::cache_entry_stale]:
+    Source: 'proof/extract_algebra.rs', lines 170:0-183:1
+    Visibility: public -/
+def cache_entry_stale
+  (has_expiry : Bool) (expires_at_ms : Std.U64) (now_ms : Std.U64)
+  (force_validate : Bool) :
+  Result Bool
+  := do
+  if force_validate
+  then ok true
+  else
+    if has_expiry
+    then ok (now_ms >= expires_at_ms)
+    else ok true
+
+/-- [webfold_math::cache_expires_at]:
+    Source: 'proof/extract_algebra.rs', lines 192:0-227:1
+    Visibility: public -/
+def cache_expires_at
+  (now_ms : Std.U64) (has_max_age : Bool) (max_age_ms : Std.U64)
+  (has_expires : Bool) (expires_ms : Std.U64) (has_date : Bool)
+  (date_ms : Std.U64) (age_ms : Std.U64) :
+  Result (Bool × Std.U64)
+  := do
+  if has_max_age
+  then
+    let apparent_age_ms ←
+      if has_date ∧ date_ms ≤ now_ms
+      then now_ms - date_ms
+      else ok 0#u64
+    let response_age_ms ←
+      if apparent_age_ms ≥ age_ms
+      then ok apparent_age_ms
+      else ok age_ms
+    let freshness_ms ←
+      if max_age_ms > response_age_ms
+      then max_age_ms - response_age_ms
+      else ok 0#u64
+    let room ← 18446744073709551615#u64 - now_ms
+    let expires_at_ms ←
+      if freshness_ms ≤ room
+      then now_ms + freshness_ms
+      else ok 18446744073709551615#u64
+    ok (true, expires_at_ms)
+  else ok (has_expires, expires_ms)
+
+/-- [webfold_math::webmcp_coerce_bool]:
+    Source: 'proof/extract_algebra.rs', lines 236:0-262:1
+    Visibility: public -/
+def webmcp_coerce_bool
+  (kind : Std.U8) (boolean_value : Bool) (number_class : Std.U8)
+  (text_class : Std.U8) :
+  Result Std.U8
+  := do
+  if kind = 0#u8
+  then
+    if boolean_value
+    then ok 2#u8
+    else ok 1#u8
+  else if kind = 1#u8
+       then
+         if number_class = 1#u8
+         then ok 1#u8
+         else
+           if number_class = 2#u8
+           then ok 2#u8
+           else ok 0#u8
+       else
+         if kind = 2#u8
+         then
+           if text_class = 1#u8
+           then ok 2#u8
+           else
+             if text_class = 2#u8
+             then ok 1#u8
+             else ok 0#u8
+         else ok 0#u8
+
+/-- [webfold_math::webmcp_values_unique]:
+    Source: 'proof/extract_algebra.rs', lines 268:0-270:1
+    Visibility: public -/
+def webmcp_values_unique (count : Std.U64) (distinct : Std.U64) : Result Bool := do
+  ok (distinct = count)
+
 end webfold_math
