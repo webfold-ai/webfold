@@ -964,6 +964,147 @@ pub fn flex_px(units: u64) -> u64 {
     (units + 32) / 64
 }
 
+/// Text (UAX #9 rule L2) highest-level scan step (`MoliSpec.Text.maxStep`): the larger of the
+/// running maximum and the next level. Production folds it over a line's kept levels.
+#[inline]
+pub fn bidi_level_max(acc: u8, level: u8) -> u8 {
+    if level <= acc {
+        acc
+    } else {
+        level
+    }
+}
+
+/// Text (UAX #9 rule L2) lowest-level scan step (`MoliSpec.Text.minStep`).
+#[inline]
+pub fn bidi_level_min(acc: u8, level: u8) -> u8 {
+    if acc <= level {
+        acc
+    } else {
+        level
+    }
+}
+
+/// Lowest odd level at or above the line's minimum (`MoliSpec.Text.lowestOdd`). An even
+/// minimum is at most 254, so the checked addition never overflows.
+#[inline]
+pub fn bidi_lowest_odd(min_level: u8) -> u8 {
+    if min_level % 2 == 1 {
+        min_level
+    } else {
+        min_level + 1
+    }
+}
+
+/// Whether pass `pass` of rule L2 runs on a line whose lowest odd level is `lowest_odd`
+/// (`MoliSpec.Text.passRuns`): the passes run from the highest level down to that level.
+#[inline]
+pub fn bidi_pass_runs(lowest_odd: u8, pass: u8) -> bool {
+    lowest_odd <= pass
+}
+
+/// Whether pass `pass` reverses an entry at `level` (`MoliSpec.Text.inPass`): rule L2 reverses
+/// every run at that level or higher.
+#[inline]
+pub fn bidi_in_pass(pass: u8, level: u8) -> bool {
+    pass <= level
+}
+
+/// Right-to-left level (`MoliSpec.Text.isRtl`): odd levels. A line with no such level is
+/// drawn in logical order (rule L2 is the identity there).
+#[inline]
+pub fn bidi_is_rtl(level: u8) -> bool {
+    level % 2 == 1
+}
+
+/// Whether a `white-space` value wraps lines (`MoliSpec.Text.WhiteSpace.wraps`, CSS Text 3
+/// section 3). Codes: 0 normal, 1 pre, 2 nowrap, 3 pre-wrap, 4 pre-line, 5 break-spaces; any
+/// other code is the initial value, normal. Only `pre` and `nowrap` do not wrap.
+#[inline]
+pub fn ws_wraps(ws: u8) -> bool {
+    ws != 1 && ws != 2
+}
+
+/// Whether spaces and tabs collapse under a `white-space` value (`WhiteSpace.collapses`). Only
+/// `pre`, `pre-wrap` and `break-spaces` preserve them; an unknown code is normal.
+#[inline]
+pub fn ws_collapses(ws: u8) -> bool {
+    ws != 1 && ws != 3 && ws != 5
+}
+
+/// Whether a preserved space at the end of a line hangs (`WhiteSpace.endSpacesHang`). Only
+/// `break-spaces` keeps them as content that wraps.
+#[inline]
+pub fn ws_end_spaces_hang(ws: u8) -> bool {
+    ws != 5
+}
+
+/// Document white space (`MoliSpec.Text.docWhiteSpace`, CSS Text 3 section 4): U+0020 space,
+/// U+0009 tab, U+000A and U+000D segment breaks. Non-breaking and other Unicode spaces are not
+/// white space here.
+#[inline]
+pub fn css_doc_white_space(c: u32) -> bool {
+    c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D
+}
+
+/// Soft wrap opportunity (`MoliSpec.Text.softWrap`): UAX #14 allows a break here, and the
+/// `white-space` value governing the point wraps lines (CSS Text 3 section 5.1).
+#[inline]
+pub fn soft_wrap(ws: u8, uax14: bool) -> bool {
+    ws_wraps(ws) && uax14
+}
+
+/// One step of the right-to-left scan of a line segment (`MoliSpec.Text.segStepSat`, widths
+/// saturated at `u64::MAX`). `rest` is the content width of the atoms after this one in the
+/// segment and whether any of them does not hang. A hanging atom with nothing after it in the
+/// segment takes no room.
+#[inline]
+pub fn line_seg_step(w: u64, hang: bool, rest_w: u64, rest_seen: bool) -> (u64, bool) {
+    if rest_seen {
+        if w <= 18446744073709551615 - rest_w {
+            (w + rest_w, true)
+        } else {
+            (18446744073709551615, true)
+        }
+    } else if hang {
+        (0, false)
+    } else {
+        (w, true)
+    }
+}
+
+/// The break decision before an atom (`MoliSpec.Text.breakBefore`, exact): break when the line
+/// already holds something, the atom starts a segment (`opportunity`), and the segment does not
+/// fit in the room left on the line. An overflowing sum is larger than any `avail`, so it breaks.
+#[inline]
+pub fn line_break_before(
+    line_empty: bool,
+    opportunity: bool,
+    line_w: u64,
+    seg_w: u64,
+    avail: u64,
+) -> bool {
+    if line_empty || !opportunity {
+        false
+    } else if line_w <= 18446744073709551615 - seg_w {
+        avail < line_w + seg_w
+    } else {
+        true
+    }
+}
+
+/// The line width after an atom (`MoliSpec.Text.advance`, saturated at `u64::MAX`): a break
+/// restarts the line at zero, then the atom's advance is added.
+#[inline]
+pub fn line_advance(broke: bool, line_w: u64, w: u64) -> u64 {
+    let base = if broke { 0 } else { line_w };
+    if base <= 18446744073709551615 - w {
+        base + w
+    } else {
+        18446744073709551615
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

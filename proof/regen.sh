@@ -52,6 +52,20 @@ echo "== extracting constructive Webfold kernel =="
     --start-from crate::flex_clamp --start-from crate::flex_auto_min --start-from crate::flex_inflexible --start-from crate::flex_free \
     --start-from crate::flex_limit_free --start-from crate::flex_raw_weight --start-from crate::flex_reduce --start-from crate::flex_share \
     --start-from crate::flex_target --start-from crate::flex_freeze --start-from crate::flex_px \
+    --start-from crate::bidi_level_max \
+    --start-from crate::bidi_level_min \
+    --start-from crate::bidi_lowest_odd \
+    --start-from crate::bidi_pass_runs \
+    --start-from crate::bidi_in_pass \
+    --start-from crate::bidi_is_rtl \
+    --start-from crate::ws_wraps \
+    --start-from crate::ws_collapses \
+    --start-from crate::ws_end_spaces_hang \
+    --start-from crate::css_doc_white_space \
+    --start-from crate::soft_wrap \
+    --start-from crate::line_seg_step \
+    --start-from crate::line_break_before \
+    --start-from crate::line_advance \
     -- --crate-type lib --crate-name webfold_math "$PROOF_DIR/extract_algebra.rs"
 "$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar \
     "$TMP/webfold_math.llbc"
@@ -66,7 +80,7 @@ raw = path.read_text()
 assert raw.count('public import Aeneas') == 1
 assert raw.count('open Aeneas Aeneas.Std Result ControlFlow Error') == 1
 body = raw.split('namespace webfold_math\n', 1)[1]
-expected = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at cache_sat_sub cache_max_u64 cache_clamp_add cache_apparent_age webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable proxy_transfer_outcome robots_permits is_leap_year days_in_month days_before_month days_before_year days_from_civil http_date_ms rfc850_year webmcp_control_eligible webmcp_required_applies webmcp_entry_accept webmcp_choice_accept webmcp_value_missing webmcp_required_met webmcp_submit_allowed cookie_layout cookie_route cookie_pkcs7_body_len cookie_digest_strip pdf_range_ok pdf_range_step pdf_select_outcome pdf_scale_ok pdf_orient pdf_content_extent pdf_points flex_clamp flex_auto_min flex_inflexible flex_free flex_limit_free flex_raw_weight flex_reduce flex_share flex_target flex_freeze flex_px'.split())
+expected = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at cache_sat_sub cache_max_u64 cache_clamp_add cache_apparent_age webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable proxy_transfer_outcome robots_permits is_leap_year days_in_month days_before_month days_before_year days_from_civil http_date_ms rfc850_year webmcp_control_eligible webmcp_required_applies webmcp_entry_accept webmcp_choice_accept webmcp_value_missing webmcp_required_met webmcp_submit_allowed cookie_layout cookie_route cookie_pkcs7_body_len cookie_digest_strip pdf_range_ok pdf_range_step pdf_select_outcome pdf_scale_ok pdf_orient pdf_content_extent pdf_points flex_clamp flex_auto_min flex_inflexible flex_free flex_limit_free flex_raw_weight flex_reduce flex_share flex_target flex_freeze flex_px bidi_level_max bidi_level_min bidi_lowest_odd bidi_pass_runs bidi_in_pass bidi_is_rtl ws_wraps ws_collapses ws_end_spaces_hang css_doc_white_space soft_wrap line_seg_step line_break_before line_advance'.split())
 assert set(re.findall(r'^def (\w+)', body, re.M)) == expected, 'Kernel surface changed; review required'
 assert not re.search(r'\b(sorry|axiom|opaque|unsafe|partial_fixpoint|noncomputable)\b|Result\.div', body), 'Unsupported extraction'
 adapted = raw.replace('public import Aeneas', 'public import Constructive').replace(

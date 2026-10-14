@@ -1151,4 +1151,145 @@ def flex_px (units : Std.U64) : Result Std.U64 := do
   let i ← units + 32#u64
   i / 64#u64
 
+/-- [webfold_math::bidi_level_max]:
+    Source: 'proof/extract_algebra.rs', lines 970:0-976:1
+    Visibility: public -/
+def bidi_level_max (acc : Std.U8) (level : Std.U8) : Result Std.U8 := do
+  if level <= acc
+  then ok acc
+  else ok level
+
+/-- [webfold_math::bidi_level_min]:
+    Source: 'proof/extract_algebra.rs', lines 980:0-986:1
+    Visibility: public -/
+def bidi_level_min (acc : Std.U8) (level : Std.U8) : Result Std.U8 := do
+  if acc <= level
+  then ok acc
+  else ok level
+
+/-- [webfold_math::bidi_lowest_odd]:
+    Source: 'proof/extract_algebra.rs', lines 991:0-997:1
+    Visibility: public -/
+def bidi_lowest_odd (min_level : Std.U8) : Result Std.U8 := do
+  let i ← min_level % 2#u8
+  if i = 1#u8
+  then ok min_level
+  else min_level + 1#u8
+
+/-- [webfold_math::bidi_pass_runs]:
+    Source: 'proof/extract_algebra.rs', lines 1002:0-1004:1
+    Visibility: public -/
+def bidi_pass_runs (lowest_odd : Std.U8) (pass : Std.U8) : Result Bool := do
+  ok (lowest_odd <= pass)
+
+/-- [webfold_math::bidi_in_pass]:
+    Source: 'proof/extract_algebra.rs', lines 1009:0-1011:1
+    Visibility: public -/
+def bidi_in_pass (pass : Std.U8) (level : Std.U8) : Result Bool := do
+  ok (pass <= level)
+
+/-- [webfold_math::bidi_is_rtl]:
+    Source: 'proof/extract_algebra.rs', lines 1016:0-1018:1
+    Visibility: public -/
+def bidi_is_rtl (level : Std.U8) : Result Bool := do
+  let i ← level % 2#u8
+  ok (i = 1#u8)
+
+/-- [webfold_math::ws_wraps]:
+    Source: 'proof/extract_algebra.rs', lines 1024:0-1026:1
+    Visibility: public -/
+def ws_wraps (ws : Std.U8) : Result Bool := do
+  if ws != 1#u8
+  then ok (ws != 2#u8)
+  else ok false
+
+/-- [webfold_math::ws_collapses]:
+    Source: 'proof/extract_algebra.rs', lines 1031:0-1033:1
+    Visibility: public -/
+def ws_collapses (ws : Std.U8) : Result Bool := do
+  if ws != 1#u8
+  then if ws != 3#u8
+       then ok (ws != 5#u8)
+       else ok false
+  else ok false
+
+/-- [webfold_math::ws_end_spaces_hang]:
+    Source: 'proof/extract_algebra.rs', lines 1038:0-1040:1
+    Visibility: public -/
+def ws_end_spaces_hang (ws : Std.U8) : Result Bool := do
+  ok (ws != 5#u8)
+
+/-- [webfold_math::css_doc_white_space]:
+    Source: 'proof/extract_algebra.rs', lines 1046:0-1048:1
+    Visibility: public -/
+def css_doc_white_space (c : Std.U32) : Result Bool := do
+  if c = 32#u32
+  then ok true
+  else
+    if c = 9#u32
+    then ok true
+    else if c = 10#u32
+         then ok true
+         else ok (c = 13#u32)
+
+/-- [webfold_math::soft_wrap]:
+    Source: 'proof/extract_algebra.rs', lines 1053:0-1055:1
+    Visibility: public -/
+def soft_wrap (ws : Std.U8) (uax14 : Bool) : Result Bool := do
+  let b ← ws_wraps ws
+  if b
+  then ok uax14
+  else ok false
+
+/-- [webfold_math::line_seg_step]:
+    Source: 'proof/extract_algebra.rs', lines 1062:0-1074:1
+    Visibility: public -/
+def line_seg_step
+  (w : Std.U64) (hang : Bool) (rest_w : Std.U64) (rest_seen : Bool) :
+  Result (Std.U64 × Bool)
+  := do
+  if rest_seen
+  then
+    let i ← 18446744073709551615#u64 - rest_w
+    if w <= i
+    then let i1 ← w + rest_w
+         ok (i1, true)
+    else ok (18446744073709551615#u64, true)
+  else if hang
+       then ok (0#u64, false)
+       else ok (w, true)
+
+/-- [webfold_math::line_break_before]:
+    Source: 'proof/extract_algebra.rs', lines 1080:0-1094:1
+    Visibility: public -/
+def line_break_before
+  (line_empty : Bool) (opportunity : Bool) (line_w : Std.U64) (seg_w : Std.U64)
+  (avail : Std.U64) :
+  Result Bool
+  := do
+  if line_empty
+  then ok false
+  else
+    if opportunity
+    then
+      let i ← 18446744073709551615#u64 - seg_w
+      if line_w <= i
+      then let i1 ← line_w + seg_w
+           ok (avail < i1)
+      else ok true
+    else ok false
+
+/-- [webfold_math::line_advance]:
+    Source: 'proof/extract_algebra.rs', lines 1099:0-1106:1
+    Visibility: public -/
+def line_advance
+  (broke : Bool) (line_w : Std.U64) (w : Std.U64) : Result Std.U64 := do
+  let base ← if broke
+               then ok 0#u64
+               else ok line_w
+  let i ← 18446744073709551615#u64 - w
+  if base <= i
+  then base + w
+  else ok 18446744073709551615#u64
+
 end webfold_math

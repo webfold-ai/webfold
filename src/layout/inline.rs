@@ -3,6 +3,7 @@
 use super::bidi;
 use super::linebreak;
 use super::*;
+use crate::html_extract::algebra;
 use std::borrow::Cow;
 
 pub(super) fn atom_size(a: &InlineAtom) -> (i64, i64) {
@@ -42,6 +43,7 @@ pub(super) fn ensure_boundary_space(cx: &mut Cx, tc: &TextCtx, atoms: &mut Vec<I
                     scale,
                     rt: None,
                     ink: tc.ink,
+                    path: tc.chain.clone(),
                 });
             }
         }
@@ -51,11 +53,50 @@ pub(super) fn ensure_boundary_space(cx: &mut Cx, tc: &TextCtx, atoms: &mut Vec<I
 /// The pieces a word of wrapping text is cut into: its UAX #14 break opportunities, so the line
 /// breaker can wrap inside it. Text that does not wrap stays one piece.
 fn wrap_pieces(ws: WhiteSpace, word: &str) -> Vec<&str> {
-    if ws == WhiteSpace::NoWrap {
-        vec![word]
-    } else {
+    if algebra::ws_wraps(ws.code()) {
         linebreak::break_pieces(word)
+    } else {
+        vec![word]
     }
+}
+
+/// The words of `text` cut at its document white space (`css_doc_white_space`: U+0020, U+0009,
+/// U+000A, U+000D; no-break spaces and the other Unicode spaces are not white space here). Empty
+/// pieces are dropped.
+pub(super) fn split_doc_ws(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start: Option<usize> = None;
+    for (i, c) in text.char_indices() {
+        if algebra::css_doc_white_space(c as u32) {
+            if let Some(s) = start.take() {
+                out.push(&text[s..i]);
+            }
+        } else if start.is_none() {
+            start = Some(i);
+        }
+    }
+    if let Some(s) = start {
+        out.push(&text[s..]);
+    }
+    out
+}
+
+/// The tabs of preserved white space advance to the next multiple of eight columns (CSS Text 3
+/// `tab-size: 8`), with the columns counted from the start of the line of text.
+fn expand_tabs(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut col = 0usize;
+    for c in line.chars() {
+        if c == '\t' {
+            let n = 8 - col % 8;
+            out.extend(std::iter::repeat_n(' ', n));
+            col += n;
+        } else {
+            out.push(c);
+            col += 1;
+        }
+    }
+    out
 }
 
 /// `owner`: see [`Word::owner`] — the innermost enclosing inline element's index, or `None`
@@ -68,7 +109,7 @@ pub(super) fn push_text(
     atoms: &mut Vec<InlineAtom>,
 ) {
     let Some(env) = cx.rich else {
-        let words: Vec<&str> = text.split_whitespace().collect();
+        let words: Vec<&str> = split_doc_ws(text);
         if words.is_empty() {
             return;
         }
@@ -83,6 +124,7 @@ pub(super) fn push_text(
                 scale: tc.scale,
                 owner,
                 rt: None,
+                path: tc.chain.clone(),
             }));
         }
         return;
@@ -96,46 +138,58 @@ pub(super) fn push_text(
             scale: 0,
             owner,
             rt: Some(measure_run(env, &tc.inh, s)),
+            path: tc.chain.clone(),
         })
     };
-    match tc.inh.ws {
-        WhiteSpace::Pre | WhiteSpace::PreWrap => {
-            let expanded = t.replace('\t', "    ");
-            for (i, line) in expanded.split('\n').enumerate() {
-                if i > 0 {
-                    atoms.push(tc.break_atom(cx));
-                } else if !line.is_empty() {
-                    ensure_boundary_space(cx, tc, atoms);
-                }
-                if tc.inh.ws == WhiteSpace::Pre {
-                    if !line.is_empty() {
-                        atoms.push(word(line));
+    let ws = tc.inh.ws;
+    if ws.keeps_newlines() {
+        // Each line between segment breaks: `pre-line` collapses its spaces and tabs, the other
+        // values keep them as space atoms (tabs advance to tab stops first).
+        for (i, raw) in t.split('\n').enumerate() {
+            if i > 0 {
+                atoms.push(tc.break_atom(cx));
+            }
+            if raw.is_empty() {
+                continue;
+            }
+            if i == 0 {
+                ensure_boundary_space(cx, tc, atoms);
+            }
+            if algebra::ws_collapses(ws.code()) {
+                for (k, w) in split_doc_ws(raw).iter().enumerate() {
+                    if k > 0 {
+                        atoms.push(tc.space_atom(cx));
                     }
-                } else {
-                    for (k, piece) in line.split(' ').enumerate() {
-                        if k > 0 {
-                            atoms.push(tc.space_atom(cx));
-                        }
-                        for sub in linebreak::break_pieces(piece) {
-                            atoms.push(word(sub));
-                        }
+                    for piece in wrap_pieces(ws, w) {
+                        atoms.push(word(piece));
+                    }
+                }
+            } else if ws == WhiteSpace::Pre {
+                atoms.push(word(&expand_tabs(raw)));
+            } else {
+                let line = expand_tabs(raw);
+                for (k, piece) in line.split(' ').enumerate() {
+                    if k > 0 {
+                        atoms.push(tc.space_atom(cx));
+                    }
+                    for sub in wrap_pieces(ws, piece) {
+                        atoms.push(word(sub));
                     }
                 }
             }
         }
-        _ => {
-            let words: Vec<&str> = t.split_whitespace().collect();
-            if words.is_empty() {
-                return;
+    } else {
+        let words: Vec<&str> = split_doc_ws(&t);
+        if words.is_empty() {
+            return;
+        }
+        ensure_boundary_space(cx, tc, atoms);
+        for (i, w) in words.iter().enumerate() {
+            if i > 0 {
+                atoms.push(tc.space_atom(cx));
             }
-            ensure_boundary_space(cx, tc, atoms);
-            for (i, w) in words.iter().enumerate() {
-                if i > 0 {
-                    atoms.push(tc.space_atom(cx));
-                }
-                for piece in wrap_pieces(tc.inh.ws, w) {
-                    atoms.push(word(piece));
-                }
+            for piece in wrap_pieces(ws, w) {
+                atoms.push(word(piece));
             }
         }
     }
@@ -149,12 +203,14 @@ pub(super) fn child_text_ctx(cx: &mut Cx, idx: usize, tag: &str, tc: &TextCtx) -
             inh: r.own.clone(),
             ink: r.own.ink(),
             scale: 0,
+            chain: push_box(&tc.chain, idx, r.own.ws),
         }
     } else {
         TextCtx {
             inh: tc.inh.clone(),
             ink: if tag == "a" { Ink::Link } else { tc.ink },
             scale: tc.scale,
+            chain: push_box(&tc.chain, idx, tc.inh.ws),
         }
     }
 }
@@ -208,7 +264,9 @@ pub(super) fn collect_inline(
                         let child = child_text_ctx(cx, idx, &tag, tc);
                         let glued = matches!(tag.as_str(), "sub" | "sup");
                         if glued {
-                            cx.glue = false;
+                            // No boundary space on either side of the glued content: the first
+                            // boundary inside it is suppressed, and so is the one after it.
+                            cx.glue = true;
                         } else {
                             ensure_boundary_space(cx, tc, atoms);
                         }
@@ -235,6 +293,7 @@ pub(super) fn replaced_atom(cx: &mut Cx, el_idx: usize, tag: &str, tc: &TextCtx)
             style: ReplacedStyle::default(),
             el_idx: None,
             rich: None,
+            path: tc.chain.clone(),
         });
     };
     let box_h = GLYPH_HEIGHT_UNITS * scale + LINE_GAP;
@@ -253,6 +312,7 @@ pub(super) fn replaced_atom(cx: &mut Cx, el_idx: usize, tag: &str, tc: &TextCtx)
             style,
             el_idx: Some(el_idx),
             rich: None,
+            path: tc.chain.clone(),
         })
     };
     match tag {
@@ -317,32 +377,11 @@ pub(super) fn layout_inline_legacy(
     ops: &mut Vec<PaintOp>,
     geo: &mut HashMap<usize, ElementRect>,
 ) -> i64 {
-    let mut lines: Vec<Vec<&InlineAtom>> = vec![Vec::new()];
-    let mut line_w = 0i64;
-    for atom in atoms {
-        if let InlineAtom::Break(_) = atom {
-            lines.push(Vec::new());
-            line_w = 0;
-            continue;
-        }
-        let (aw, _) = atom_size(atom);
-        let is_space = matches!(atom, InlineAtom::Space { .. });
-        let cur_empty = lines.last().is_none_or(|l| l.is_empty());
-        if cur_empty && is_space {
-            continue; // no leading space on a fresh line
-        }
-        if line_w + aw > content_w.max(1) && !cur_empty {
-            lines.push(Vec::new());
-            line_w = 0;
-            if is_space {
-                continue; // no leading space on the new line either
-            }
-        }
-        if let Some(l) = lines.last_mut() {
-            l.push(atom);
-        }
-        line_w += aw;
-    }
+    let breaks = soft_breaks(atoms, content_w);
+    let lines: Vec<Vec<&InlineAtom>> = split_lines(atoms, &breaks)
+        .into_iter()
+        .map(|(idx, _)| idx.into_iter().map(|i| &atoms[i]).collect())
+        .collect();
 
     let mut cy = y;
     let mut total = 0i64;
@@ -394,6 +433,152 @@ pub(super) fn layout_inline_legacy(
     total
 }
 
+/// Whether `atom` is a space that collapses (its `white-space` collapses spaces).
+fn is_collapsible_space(atom: &InlineAtom) -> bool {
+    matches!(atom, InlineAtom::Space { path, .. } if algebra::ws_collapses(box_ws(path).code()))
+}
+
+/// The lines of `atoms`: the indices of each line's atoms, and the height of the forced break that
+/// ends it (0 when a soft break or the end of the paragraph does). A line ends before each forced
+/// break and before each soft break; a collapsible space that would open a line is dropped.
+fn split_lines(atoms: &[InlineAtom], breaks: &[bool]) -> Vec<(Vec<usize>, i64)> {
+    let mut lines: Vec<(Vec<usize>, i64)> = vec![(Vec::new(), 0)];
+    for (ai, atom) in atoms.iter().enumerate() {
+        if let InlineAtom::Break(h) = atom {
+            if let Some(l) = lines.last_mut() {
+                l.1 = *h;
+            }
+            lines.push((Vec::new(), 0));
+            continue;
+        }
+        if breaks[ai] && lines.last().is_some_and(|l| !l.0.is_empty()) {
+            lines.push((Vec::new(), 0));
+        }
+        if is_collapsible_space(atom) && lines.last().is_some_and(|l| l.0.is_empty()) {
+            continue;
+        }
+        if let Some(l) = lines.last_mut() {
+            l.0.push(ai);
+        }
+    }
+    lines
+}
+
+/// The `white-space` of the box an atom sits in, as the kernels' code.
+fn atom_ws_code(atom: &InlineAtom) -> Option<u8> {
+    let chain = match atom {
+        InlineAtom::Word(w) => &w.path,
+        InlineAtom::Space { path, .. } => path,
+        InlineAtom::Replaced(r) => &r.path,
+        InlineAtom::Box(b) => &b.path,
+        InlineAtom::Break(_) => return None,
+    };
+    Some(box_ws(chain).code())
+}
+
+/// The boxes of an atom, for the opportunity governed by two atoms' common box. `None` for a
+/// forced break.
+fn atom_path(atom: &InlineAtom) -> Option<&BoxChain> {
+    match atom {
+        InlineAtom::Word(w) => Some(&w.path),
+        InlineAtom::Space { path, .. } => Some(path),
+        InlineAtom::Replaced(r) => Some(&r.path),
+        InlineAtom::Box(b) => Some(&b.path),
+        InlineAtom::Break(_) => None,
+    }
+}
+
+/// The soft break decisions of `atoms` (the atoms of one block, in logical order) on lines `avail`
+/// wide (never below zero). Entry `i` is true where a new line starts before atom `i`. Forced
+/// breaks sit between the runs that are decided separately, and are never true themselves.
+///
+/// Each atom gets an opportunity before it and a hang flag. A space has no opportunity before it
+/// (UAX #14 LB7) and hangs unless its `white-space` is `break-spaces`. Otherwise UAX #14 decides
+/// whether a break is allowed at the atom's start, and the `white-space` of the box that governs
+/// it decides whether a soft wrap happens there: the box of the space before it, after a space,
+/// else the innermost box holding both atoms (CSS Text 3 section 5.1). Segment widths come from
+/// the right-to-left scan of `line_seg_step`, the decisions from the left-to-right one of
+/// `line_break_before` and `line_advance` (first fit).
+pub(super) fn soft_breaks(atoms: &[InlineAtom], avail: i64) -> Vec<bool> {
+    let avail = avail.max(0) as u64;
+    let mut out = vec![false; atoms.len()];
+    let mut start = 0;
+    while start < atoms.len() {
+        if matches!(atoms[start], InlineAtom::Break(_)) {
+            start += 1;
+            continue;
+        }
+        let end = atoms[start..]
+            .iter()
+            .position(|a| matches!(a, InlineAtom::Break(_)))
+            .map_or(atoms.len(), |p| start + p);
+        run_breaks(&atoms[start..end], avail, &mut out[start..end]);
+        start = end;
+    }
+    out
+}
+
+/// [`soft_breaks`] for one run of atoms with no forced break in it.
+fn run_breaks(run: &[InlineAtom], avail: u64, out: &mut [bool]) {
+    let n = run.len();
+    // The logical text of the run, for UAX #14: a space is U+0020, every atomic inline the
+    // object replacement character, which UAX #14 breaks on both sides (LB20).
+    let mut text = String::new();
+    let mut starts = Vec::with_capacity(n);
+    for atom in run {
+        starts.push(text.len());
+        match atom {
+            InlineAtom::Word(w) => text.push_str(&w.s),
+            InlineAtom::Space { .. } => text.push(' '),
+            _ => text.push('\u{FFFC}'),
+        }
+    }
+    let uax14 = linebreak::break_positions(&text);
+    let mut opp = vec![false; n];
+    let mut hang = vec![false; n];
+    let mut width = vec![0u64; n];
+    for i in 0..n {
+        width[i] = atom_size(&run[i]).0.max(0) as u64;
+        // A collapsible space that opens the line is removed, so it takes no room (see
+        // `split_lines`).
+        if i == 0 && is_collapsible_space(&run[0]) {
+            width[0] = 0;
+        }
+        if let InlineAtom::Space { .. } = run[i] {
+            hang[i] = algebra::ws_end_spaces_hang(atom_ws_code(&run[i]).unwrap_or(0));
+        } else if i > 0 {
+            let (Some(left), Some(right)) = (atom_path(&run[i - 1]), atom_path(&run[i])) else {
+                continue;
+            };
+            let gov = match &run[i - 1] {
+                InlineAtom::Space { path, .. } => box_ws(path),
+                _ => governing_ws(left, right),
+            };
+            let at_opportunity = uax14.binary_search(&starts[i]).is_ok();
+            opp[i] = algebra::soft_wrap(gov.code(), at_opportunity);
+        }
+    }
+    // Right to left: the width of the segment that starts at each atom.
+    let mut seg = vec![(0u64, false); n];
+    for i in (0..n).rev() {
+        let rest = if i + 1 < n && !opp[i + 1] {
+            seg[i + 1]
+        } else {
+            (0, false)
+        };
+        seg[i] = algebra::line_seg_step(width[i], hang[i], rest.0, rest.1);
+    }
+    // Left to right: first fit.
+    let mut line_empty = true;
+    let mut line_w = 0u64;
+    for i in 0..n {
+        let broke = algebra::line_break_before(line_empty, opp[i], line_w, seg[i].0, avail);
+        out[i] = broke;
+        line_w = algebra::line_advance(broke, line_w, width[i]);
+        line_empty = false;
+    }
+}
+
 /// Rich-mode inline formatting: greedy wrap, baseline alignment, `text-align`, underline /
 /// line-through rects. Blank lines made by `<br><br>` keep their height.
 pub(super) fn layout_inline_rich(
@@ -404,41 +589,13 @@ pub(super) fn layout_inline_rich(
     content_w: i64,
     inh: &Inh,
 ) -> i64 {
-    let nowrap = inh.ws == WhiteSpace::NoWrap || inh.ws == WhiteSpace::Pre;
-    let mut lines: Vec<(Vec<usize>, i64)> = vec![(Vec::new(), 0)];
-    let mut line_w = 0i64;
-    for (ai, atom) in atoms.iter().enumerate() {
-        if let InlineAtom::Break(h) = atom {
-            if let Some(l) = lines.last_mut() {
-                l.1 = *h;
-            }
-            lines.push((Vec::new(), 0));
-            line_w = 0;
-            continue;
-        }
-        let (aw, _) = atom_size(atom);
-        let is_space = matches!(atom, InlineAtom::Space { .. });
-        let cur_empty = lines.last().is_none_or(|l| l.0.is_empty());
-        if cur_empty && is_space && inh.ws != WhiteSpace::PreWrap {
-            continue;
-        }
-        if !nowrap && line_w + aw > content_w.max(1) && !cur_empty {
-            lines.push((Vec::new(), 0));
-            line_w = 0;
-            if is_space {
-                continue;
-            }
-        }
-        if let Some(l) = lines.last_mut() {
-            l.0.push(ai);
-        }
-        line_w += aw;
-    }
+    let breaks = soft_breaks(atoms, content_w);
+    let lines = split_lines(atoms, &breaks);
     let last_idx = lines.len().saturating_sub(1);
     // UAX #9 over the whole block: one paragraph, left-to-right base direction.
     let (para_text, ranges) = bidi::paragraph_text(atoms);
     let info = unicode_bidi::BidiInfo::new(&para_text, Some(unicode_bidi::Level::ltr()));
-    let rtl = info.has_rtl();
+    let rtl = info.levels.iter().any(|l| algebra::bidi_is_rtl(l.number()));
     let mut cy = y;
     for (li, (line_idx, break_h)) in lines.iter().enumerate() {
         let mut line_idx: Vec<usize> = line_idx.clone();
@@ -730,5 +887,6 @@ pub(super) fn inline_block_atom(cx: &mut Cx, idx: usize, tc: &TextCtx) -> Inline
         base_off: base.unwrap_or(h),
         ops,
         rects,
+        path: tc.chain.clone(),
     }))
 }

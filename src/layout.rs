@@ -598,6 +598,38 @@ struct Word {
     owner: Option<usize>,
     /// Rich-mode measurements; `None` in legacy mode.
     rt: Option<RunInfo>,
+    /// The boxes the word sits in, for the `white-space` that governs its opportunities.
+    path: BoxChain,
+}
+
+/// The `white-space` of each box around an inline atom, from the block outward, each with the
+/// element it belongs to. A soft wrap opportunity takes the value of the innermost box holding
+/// both characters on either side of it (CSS Text 3 section 5.1), so each atom keeps its chain.
+pub(super) type BoxChain = Rc<Vec<(usize, WhiteSpace)>>;
+
+/// The `white-space` of the box that contains an atom (the innermost one of its chain).
+pub(super) fn box_ws(chain: &BoxChain) -> WhiteSpace {
+    chain.last().map_or(WhiteSpace::Normal, |&(_, ws)| ws)
+}
+
+/// The `white-space` that governs the opportunity between two atoms: the innermost box both sit
+/// in, which is the common prefix of their chains.
+pub(super) fn governing_ws(left: &BoxChain, right: &BoxChain) -> WhiteSpace {
+    let mut ws = WhiteSpace::Normal;
+    for (l, r) in left.iter().zip(right.iter()) {
+        if l.0 != r.0 {
+            break;
+        }
+        ws = l.1;
+    }
+    ws
+}
+
+/// `chain` with the box of element `el`, whose `white-space` is `ws`, pushed innermost.
+pub(super) fn push_box(chain: &BoxChain, el: usize, ws: WhiteSpace) -> BoxChain {
+    let mut v: Vec<(usize, WhiteSpace)> = chain.as_ref().clone();
+    v.push((el, ws));
+    Rc::new(v)
 }
 
 #[derive(Debug, Clone)]
@@ -607,6 +639,9 @@ enum InlineAtom {
         scale: i64,
         rt: Option<RunInfo>,
         ink: Ink,
+        /// The boxes the space sits in: its own box gives `white-space` for the opportunity
+        /// after it.
+        path: BoxChain,
     },
     /// A forced line break; the payload is the rich-mode height of a blank line it ends.
     Break(i64),
@@ -624,6 +659,8 @@ struct BoxAtom {
     base_off: i64,
     ops: Vec<PaintOp>,
     rects: Vec<ElementRect>,
+    /// The boxes the atomic inline sits in.
+    path: BoxChain,
 }
 
 #[derive(Debug, Clone)]
@@ -638,6 +675,8 @@ struct ReplacedBox {
     el_idx: Option<usize>,
     /// Rich mode: how this box paints and where its baseline sits.
     rich: Option<controls::RichReplaced>,
+    /// The boxes the replaced element sits in.
+    path: BoxChain,
 }
 
 #[derive(Debug, Clone)]
@@ -679,6 +718,8 @@ struct TextCtx {
     inh: Inh,
     ink: Ink,
     scale: i64,
+    /// The boxes the text sits in (see [`BoxChain`]).
+    chain: BoxChain,
 }
 
 impl TextCtx {
@@ -688,11 +729,13 @@ impl TextCtx {
                 scale: 0,
                 rt: Some(measure_run(env, &self.inh, " ")),
                 ink: self.inh.ink(),
+                path: self.chain.clone(),
             },
             None => InlineAtom::Space {
                 scale: self.scale,
                 rt: None,
                 ink: self.ink,
+                path: self.chain.clone(),
             },
         }
     }
@@ -1478,6 +1521,7 @@ fn layout_children(
             effective_ink(Ink::Text, text_color)
         },
         scale: self_scale,
+        chain: Rc::new(vec![(el_idx, own.ws)]),
     };
     let closed_details = rich_on && tag == "details" && el.attr("open").is_none();
     let is_row = rich_on && tag == "tr";
@@ -1618,11 +1662,14 @@ fn layout_children(
                                     effective_ink(Ink::Text, text_color)
                                 },
                                 scale: self_scale,
+                                chain: push_box(&tc.chain, child_idx, own.ws),
                             }
                         };
                         let glued = matches!(ctag.as_str(), "sub" | "sup");
                         if glued {
-                            cx.glue = false;
+                            // No boundary space on either side of the glued content: the first
+                            // boundary inside it is suppressed, and so is the one after it.
+                            cx.glue = true;
                         } else {
                             ensure_boundary_space(cx, &tc, &mut run);
                         }

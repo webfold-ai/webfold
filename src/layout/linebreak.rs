@@ -17,13 +17,7 @@ pub(super) fn break_pieces(word: &str) -> Vec<&str> {
     if word.is_empty() {
         return Vec::new();
     }
-    let mut breaks: Vec<usize> = linebreaks(word)
-        .map(|(pos, _)| pos)
-        .filter(|&pos| pos < word.len())
-        .collect();
-    breaks.extend(context_breaks(word));
-    breaks.sort_unstable();
-    breaks.dedup();
+    let breaks = break_positions(word);
     let mut out = Vec::with_capacity(breaks.len() + 1);
     let mut start = 0;
     for pos in breaks {
@@ -34,6 +28,24 @@ pub(super) fn break_pieces(word: &str) -> Vec<&str> {
     }
     out.push(&word[start..]);
     out
+}
+
+/// The UAX #14 break opportunities of `text`, as byte offsets in increasing order: the offsets
+/// where a line may begin, strictly inside the text. The pair table of `unicode-linebreak` gives
+/// most of them, [`context_breaks`] the rest.
+pub(super) fn break_positions(text: &str) -> Vec<usize> {
+    let mut breaks: Vec<usize> = linebreaks(text)
+        .map(|(pos, _)| pos)
+        .filter(|&pos| pos > 0 && pos < text.len())
+        .collect();
+    breaks.extend(
+        context_breaks(text)
+            .into_iter()
+            .filter(|&pos| pos > 0 && pos < text.len()),
+    );
+    breaks.sort_unstable();
+    breaks.dedup();
+    breaks
 }
 
 /// The break opportunities the pair table of `unicode-linebreak` does not give, from the two

@@ -4,14 +4,16 @@
 //! [`Word`]'s text, a space, and `U+FFFC` for an atomic inline. `unicode-bidi` resolves the
 //! paragraph once (UAX #9 rules P2-P3, X1-X10, W1-W7, N0-N2, I1-I2) with the left-to-right base
 //! direction, since this engine does not read `direction` or `dir`. Each line is then put in
-//! display order by [`line_order`] (rules L1 and L2). A word whose characters fall in more than
-//! one visual run, or in a reversed run, is split into one word per run, each drawn left to
-//! right, so the atoms of a line come out in display order.
+//! display order by [`line_order`] (rules L1 and L2): rule L1 is applied here, and rule L2 is the
+//! loop of [`visual_order`] over the verified kernels of `proof/extract_algebra.rs`. A word whose
+//! characters fall in more than one visual run, or in a reversed run, is split into one word per
+//! run, each drawn left to right, so the atoms of a line come out in display order.
 //!
 //! Not applied: rule L3 (combining marks) and rule L4 (mirrored brackets in right-to-left runs).
 //! The bundled faces carry no mirroring data and no mark-positioning lookups.
 
 use super::*;
+use crate::html_extract::algebra;
 use std::borrow::Cow;
 use std::ops::Range;
 use unicode_bidi::{BidiClass, BidiInfo, Level};
@@ -32,6 +34,56 @@ pub(super) fn paragraph_text(atoms: &[InlineAtom]) -> (String, Vec<Range<usize>>
         ranges.push(start..text.len());
     }
     (text, ranges)
+}
+
+/// Rule L2 over the resolved levels of one line, through the verified kernels: the passes run from
+/// the highest level down to the lowest odd level, each reversing every maximal run of entries at
+/// that level or higher (`MoliSpec.Text.passes`, `revRuns`). A line with no right-to-left level is
+/// drawn in logical order, the identity (`MoliSpec.Text.l2_no_rtl_identity`). Returns, from the left
+/// on screen, the index into `levels` of the character drawn there.
+fn visual_order(levels: &[u8]) -> Vec<usize> {
+    if !levels.iter().any(|&l| algebra::bidi_is_rtl(l)) {
+        return (0..levels.len()).collect();
+    }
+    // The highest and lowest levels: a scan from the first level (`MoliSpec.Text.maxLevel`).
+    let mut max = 0u8;
+    let mut min = 0u8;
+    if let Some((&first, rest)) = levels.split_first() {
+        max = first;
+        min = first;
+        for &l in rest {
+            max = algebra::bidi_level_max(max, l);
+            min = algebra::bidi_level_min(min, l);
+        }
+    }
+    let lo = algebra::bidi_lowest_odd(min);
+    let mut order: Vec<(u8, usize)> = levels.iter().copied().zip(0..).collect();
+    let mut k = max;
+    while k >= 1 && algebra::bidi_pass_runs(lo, k) {
+        reverse_runs(&mut order, k);
+        k -= 1;
+    }
+    order.into_iter().map(|(_, i)| i).collect()
+}
+
+/// One pass of rule L2 (`MoliSpec.Text.revRuns`): every maximal run of entries at level `k` or
+/// higher is reversed in place, and the other entries keep their place.
+fn reverse_runs(order: &mut Vec<(u8, usize)>, k: u8) {
+    let mut out = Vec::with_capacity(order.len());
+    let mut i = 0;
+    while i < order.len() {
+        if algebra::bidi_in_pass(k, order[i].0) {
+            let start = i;
+            while i < order.len() && algebra::bidi_in_pass(k, order[i].0) {
+                i += 1;
+            }
+            out.extend(order[start..i].iter().rev().copied());
+        } else {
+            out.push(order[i]);
+            i += 1;
+        }
+    }
+    *order = out;
 }
 
 /// Rules L1 and L2 for the characters of `span`, a byte range of the paragraph `text`.
@@ -97,8 +149,8 @@ pub(super) fn line_order(
             )
         })
         .collect();
-    let kept_levels: Vec<Level> = kept.iter().map(|&i| levels[i]).collect();
-    let order = BidiInfo::reorder_visual(&kept_levels)
+    let kept_levels: Vec<u8> = kept.iter().map(|&i| levels[i].number()).collect();
+    let order = visual_order(&kept_levels)
         .into_iter()
         .map(|k| kept[k])
         .collect();
@@ -174,6 +226,7 @@ fn finish_run<'a>(
         scale: run.word.scale,
         owner: run.word.owner,
         rt,
+        path: run.word.path.clone(),
     }))
 }
 
@@ -204,7 +257,7 @@ pub(super) fn visual_line<'a>(
     }
     let (levels, order) = line_order(info, text, span);
     debug_assert_eq!(levels.len(), chars.len());
-    if !unicode_bidi::level::has_rtl(&levels) {
+    if !levels.iter().any(|l| algebra::bidi_is_rtl(l.number())) {
         return identity();
     }
     let mut out: Vec<Cow<'a, InlineAtom>> = Vec::with_capacity(line.len());

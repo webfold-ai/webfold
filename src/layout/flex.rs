@@ -523,6 +523,7 @@ fn collect_items(
         inh: own.clone(),
         ink: own.ink(),
         scale: 0,
+        chain: std::rc::Rc::new(vec![(el_idx, own.ws)]),
     };
     let mut items: Vec<Item> = Vec::new();
     let mut run: Vec<InlineAtom> = Vec::new();

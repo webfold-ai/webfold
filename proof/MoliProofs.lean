@@ -5371,4 +5371,1076 @@ theorem flex_shipped_round_progress (g : Bool) (cap fixed R0 : Nat) (ss : List F
 
 end FlexLine
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- TEXT-SECTION-BEGIN
+
+/-! ## Text: bidi reordering (UAX #9 rule L2) and line breaking (UAX #14, CSS Text 3)
+
+Each text kernel of `proof/extract_algebra.rs` is shown to compute the `MoliSpec.Text`
+function it refines. Widths are `u64`; the `MoliSpec.Text.sat` saturation at `2^64 - 1` is
+exactly where `line_seg_step` and `line_advance` saturate. -/
+
+
+/-- Membership in a mapped list, without the `propext` of `List.mem_map`. -/
+private theorem tx_mem_map {α β : Type} (f : α → β) :
+    ∀ (l : List α) (y : β), y ∈ l.map f → ∃ x, x ∈ l ∧ f x = y
+  | [], _, h => by cases h
+  | x :: xs, y, h => by
+      cases h with
+      | head _ => exact ⟨x, .head xs, rfl⟩
+      | tail _ h' =>
+          obtain ⟨z, hz, hfz⟩ := tx_mem_map f xs y h'
+          exact ⟨z, .tail x hz, hfz⟩
+
+/-- The length of a mapped list, without the `propext` of `List.length_map`. -/
+private theorem tx_length_map {α β : Type} (f : α → β) : ∀ (l : List α),
+    (l.map f).length = l.length
+  | [] => rfl
+  | _ :: xs => congrArg Nat.succ (tx_length_map f xs)
+
+/-- `map` over an append, without the `propext` of `List.map_append`. -/
+private theorem tx_map_append {α β : Type} (f : α → β) : ∀ (a b : List α),
+    (a ++ b).map f = a.map f ++ b.map f
+  | [], _ => rfl
+  | x :: xs, b => congrArg (List.cons (f x)) (tx_map_append f xs b)
+
+/-- A residue mod 2 fits a byte. -/
+private theorem tx_mod2_lt (x : Nat) : x % 2 < 2 ^ 8 :=
+  Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (by decide)
+
+/-- A word whose natural number is `x.toNat` is `x`. -/
+private theorem tx_ofNat_toNat {w : Nat} (x : BitVec w) : BitVec.ofNat w x.toNat = x :=
+  BitVec.eq_of_toNat_eq (by rw [ofNat_lit w x.toNat x.isLt])
+
+/-- `Nat.ble` decides `≤`, without `propext`. -/
+private theorem tx_ble_eq_decide (a b : Nat) : Nat.ble a b = decide (a ≤ b) :=
+  bool_eq_decide ⟨Nat.le_of_ble_eq_true, Nat.ble_eq_true_of_le⟩
+
+/-- `Nat.blt` decides `<`, without `propext`. -/
+private theorem tx_blt_eq_decide (a b : Nat) : Nat.blt a b = decide (a < b) :=
+  bool_eq_decide ⟨Nat.le_of_ble_eq_true, Nat.ble_eq_true_of_le⟩
+
+/-- `Nat.beq` relates a number to itself, by induction (the core lemma carries `propext`). -/
+private theorem tx_beq_self : ∀ (n : Nat), Nat.beq n n = true
+  | 0 => rfl
+  | k + 1 => tx_beq_self k
+
+/-- `Nat.beq` decides `=`, without `propext`. -/
+private theorem tx_beq_eq_decide (a b : Nat) : Nat.beq a b = decide (a = b) :=
+  bool_eq_decide ⟨Nat.eq_of_beq_eq_true, fun h => by subst h; exact tx_beq_self a⟩
+
+/-- A word equals the literal `k` exactly when its natural number is `k`. -/
+private theorem tx_eq_lit_iff {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) :
+    x = BitVec.ofNat w k ↔ x.toNat = k :=
+  ⟨fun e => by rw [e, ofNat_lit w k hk], bv_eq_of x hk⟩
+
+/-- `x != k` for a literal `k` in range, as the proposition `x.toNat ≠ k`. -/
+private theorem tx_bne_iff {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) :
+    (x != BitVec.ofNat w k) = true ↔ x.toNat ≠ k :=
+  (bne_true_iff x _).trans
+    ⟨fun h e => h ((tx_eq_lit_iff x hk).mpr e), fun h e => h ((tx_eq_lit_iff x hk).mp e)⟩
+
+/-- `x == k` for a literal `k` in range, as the proposition `x.toNat = k`. -/
+private theorem tx_beq_lit_true {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) :
+    (x == BitVec.ofNat w k) = true ↔ x.toNat = k := by
+  show decide (x = BitVec.ofNat w k) = true ↔ _
+  exact ⟨fun h => (tx_eq_lit_iff x hk).mp (of_decide_eq_true h),
+    fun h => decide_eq_true ((tx_eq_lit_iff x hk).mpr h)⟩
+
+/-- Rule L2 highest-level step: `bidi_level_max` is `MoliSpec.Text.maxStep`. -/
+theorem bidi_level_max_refines (acc level : Std.U8) :
+    bidi_level_max acc level =
+      ok (BitVec.ofNat 8 (MoliSpec.Text.maxStep acc.toNat level.toNat)) := by
+  unfold bidi_level_max MoliSpec.Text.maxStep
+  cases hb : Nat.ble level.toNat acc.toNat with
+  | true =>
+      have h : level ≤ acc := (bv_le_iff level acc).mpr (Nat.le_of_ble_eq_true hb)
+      rw [if_pos h]
+      show ok acc = ok (BitVec.ofNat 8 acc.toNat)
+      rw [tx_ofNat_toNat]
+  | false =>
+      have h : ¬ level ≤ acc := fun e =>
+        absurd (Nat.ble_eq_true_of_le ((bv_le_iff level acc).mp e)) (by rw [hb]; decide)
+      rw [if_neg h]
+      show ok level = ok (BitVec.ofNat 8 level.toNat)
+      rw [tx_ofNat_toNat]
+
+/-- Rule L2 lowest-level step: `bidi_level_min` is `MoliSpec.Text.minStep`. -/
+theorem bidi_level_min_refines (acc level : Std.U8) :
+    bidi_level_min acc level =
+      ok (BitVec.ofNat 8 (MoliSpec.Text.minStep acc.toNat level.toNat)) := by
+  unfold bidi_level_min MoliSpec.Text.minStep
+  cases hb : Nat.ble acc.toNat level.toNat with
+  | true =>
+      have h : acc ≤ level := (bv_le_iff acc level).mpr (Nat.le_of_ble_eq_true hb)
+      rw [if_pos h]
+      show ok acc = ok (BitVec.ofNat 8 acc.toNat)
+      rw [tx_ofNat_toNat]
+  | false =>
+      have h : ¬ acc ≤ level := fun e =>
+        absurd (Nat.ble_eq_true_of_le ((bv_le_iff acc level).mp e)) (by rw [hb]; decide)
+      rw [if_neg h]
+      show ok level = ok (BitVec.ofNat 8 level.toNat)
+      rw [tx_ofNat_toNat]
+
+/-- The lowest odd level: `bidi_lowest_odd` is `MoliSpec.Text.lowestOdd`, and the even branch
+    never overflows, since an even byte is at most 254. -/
+theorem bidi_lowest_odd_refines (m : Std.U8) :
+    bidi_lowest_odd m = ok (BitVec.ofNat 8 (MoliSpec.Text.lowestOdd m.toNat)) := by
+  unfold bidi_lowest_odd
+  rw [rem_lit m (by decide) (by decide), ok_bind]
+  unfold MoliSpec.Text.lowestOdd MoliSpec.Text.isRtl
+  rw [tx_beq_eq_decide]
+  by_cases h1 : m.toNat % 2 = 1
+  · have e : BitVec.ofNat 8 (m.toNat % 2) = 1#u8 := (ofNat_eq_iff (tx_mod2_lt _) (by decide)).mpr h1
+    rw [if_pos e, decide_eq_true h1]
+    show ok m = ok (BitVec.ofNat 8 m.toNat)
+    rw [tx_ofNat_toNat]
+  · have e : ¬ BitVec.ofNat 8 (m.toNat % 2) = 1#u8 := fun q =>
+      h1 ((ofNat_eq_iff (tx_mod2_lt _) (by decide)).mp q)
+    have hne : m.toNat ≠ 255 := fun q => h1 (by rw [q])
+    have hlt : m.toNat < 255 := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ m.isLt) hne
+    have hb : m.toNat + 1 < 2 ^ 8 := Nat.lt_of_lt_of_le (Nat.succ_lt_succ hlt) (by decide)
+    rw [if_neg e, add_lit m hb, decide_eq_false h1]
+    rfl
+
+/-- Rule L2 pass gate: `bidi_pass_runs` is `MoliSpec.Text.passRuns`. -/
+theorem bidi_pass_runs_refines (lo k : Std.U8) :
+    bidi_pass_runs lo k = ok (MoliSpec.Text.passRuns lo.toNat k.toNat) := by
+  unfold bidi_pass_runs MoliSpec.Text.passRuns
+  rw [tx_ble_eq_decide]
+  exact congrArg ok (decide_congr (bv_le_iff lo k))
+
+/-- Rule L2 membership: `bidi_in_pass` is `MoliSpec.Text.inPass`. -/
+theorem bidi_in_pass_refines (pass level : Std.U8) :
+    bidi_in_pass pass level = ok (MoliSpec.Text.inPass pass.toNat level.toNat) := by
+  unfold bidi_in_pass MoliSpec.Text.inPass
+  rw [tx_ble_eq_decide]
+  exact congrArg ok (decide_congr (bv_le_iff pass level))
+
+/-- Right-to-left levels: `bidi_is_rtl` is `MoliSpec.Text.isRtl`. -/
+theorem bidi_is_rtl_refines (level : Std.U8) :
+    bidi_is_rtl level = ok (MoliSpec.Text.isRtl level.toNat) := by
+  unfold bidi_is_rtl MoliSpec.Text.isRtl
+  rw [rem_lit level (by decide) (by decide), ok_bind, tx_beq_eq_decide]
+  exact congrArg ok (decide_congr (ofNat_eq_iff (tx_mod2_lt _) (by decide)))
+
+/-- The `white-space` code table: `WhiteSpace.ofCode n` wraps exactly when `n` is neither `pre`
+    (1) nor `nowrap` (2). -/
+private theorem wraps_ofCode (n : Nat) :
+    (MoliSpec.Text.WhiteSpace.ofCode n).wraps = decide (n ≠ 1 ∧ n ≠ 2) := by
+  match n with
+  | 0 => rfl
+  | 1 => rfl
+  | 2 => rfl
+  | 3 => rfl
+  | 4 => rfl
+  | 5 => rfl
+  | k + 6 => rfl
+
+/-- `white-space` collapses for `WhiteSpace.ofCode n` exactly when `n` is not 1, 3 or 5. -/
+private theorem collapses_ofCode (n : Nat) :
+    (MoliSpec.Text.WhiteSpace.ofCode n).collapses = decide (n ≠ 1 ∧ n ≠ 3 ∧ n ≠ 5) := by
+  match n with
+  | 0 => rfl
+  | 1 => rfl
+  | 2 => rfl
+  | 3 => rfl
+  | 4 => rfl
+  | 5 => rfl
+  | k + 6 => rfl
+
+/-- `break-spaces` (code 5) is the only value whose end-of-line spaces do not hang. -/
+private theorem hang_ofCode (n : Nat) :
+    (MoliSpec.Text.WhiteSpace.ofCode n).endSpacesHang = decide (n ≠ 5) := by
+  match n with
+  | 0 => rfl
+  | 1 => rfl
+  | 2 => rfl
+  | 3 => rfl
+  | 4 => rfl
+  | 5 => rfl
+  | k + 6 => rfl
+
+/-- The wrap kernel: `ws_wraps` is `(WhiteSpace.ofCode ws).wraps`. -/
+theorem ws_wraps_refines (ws : Std.U8) :
+    ws_wraps ws = ok (MoliSpec.Text.WhiteSpace.ofCode ws.toNat).wraps := by
+  rw [wraps_ofCode]
+  unfold ws_wraps
+  by_cases h1 : ws.toNat = 1
+  · rw [if_neg (fun q => (tx_bne_iff (k := 1) ws (by decide)).mp q h1),
+      decide_eq_false (fun q => q.1 h1)]
+  · rw [if_pos ((tx_bne_iff (k := 1) ws (by decide)).mpr h1)]
+    exact congrArg ok (bool_eq_decide ⟨fun q => ⟨h1, (tx_bne_iff (k := 2) ws (by decide)).mp q⟩,
+      fun q => (tx_bne_iff (k := 2) ws (by decide)).mpr q.2⟩)
+
+/-- The collapse kernel: `ws_collapses` is `(WhiteSpace.ofCode ws).collapses`. -/
+theorem ws_collapses_refines (ws : Std.U8) :
+    ws_collapses ws = ok (MoliSpec.Text.WhiteSpace.ofCode ws.toNat).collapses := by
+  rw [collapses_ofCode]
+  unfold ws_collapses
+  by_cases h1 : ws.toNat = 1
+  · rw [if_neg (fun q => (tx_bne_iff (k := 1) ws (by decide)).mp q h1),
+      decide_eq_false (fun q => q.1 h1)]
+  · rw [if_pos ((tx_bne_iff (k := 1) ws (by decide)).mpr h1)]
+    by_cases h3 : ws.toNat = 3
+    · rw [if_neg (fun q => (tx_bne_iff (k := 3) ws (by decide)).mp q h3),
+        decide_eq_false (fun q => q.2.1 h3)]
+    · rw [if_pos ((tx_bne_iff (k := 3) ws (by decide)).mpr h3)]
+      exact congrArg ok (bool_eq_decide ⟨fun q => ⟨h1, h3, (tx_bne_iff (k := 5) ws (by decide)).mp q⟩,
+        fun q => (tx_bne_iff (k := 5) ws (by decide)).mpr q.2.2⟩)
+
+/-- The hang kernel: `ws_end_spaces_hang` is `(WhiteSpace.ofCode ws).endSpacesHang`. -/
+theorem ws_end_spaces_hang_refines (ws : Std.U8) :
+    ws_end_spaces_hang ws = ok (MoliSpec.Text.WhiteSpace.ofCode ws.toNat).endSpacesHang := by
+  rw [hang_ofCode]
+  unfold ws_end_spaces_hang
+  exact congrArg ok (bool_eq_decide ⟨fun q => (tx_bne_iff (k := 5) ws (by decide)).mp q,
+    fun q => (tx_bne_iff (k := 5) ws (by decide)).mpr q⟩)
+
+/-- The document white-space kernel: `css_doc_white_space` is `MoliSpec.Text.docWhiteSpace`. -/
+theorem css_doc_white_space_refines (c : Std.U32) :
+    css_doc_white_space c = ok (MoliSpec.Text.docWhiteSpace c.toNat) := by
+  unfold css_doc_white_space MoliSpec.Text.docWhiteSpace
+  rw [tx_beq_eq_decide, tx_beq_eq_decide, tx_beq_eq_decide, tx_beq_eq_decide]
+  by_cases h1 : c.toNat = 32
+  · rw [if_pos ((tx_eq_lit_iff (k := 32) c (by decide)).mpr h1), decide_eq_true h1]
+    rfl
+  · rw [if_neg (fun q => h1 ((tx_eq_lit_iff (k := 32) c (by decide)).mp q)), decide_eq_false h1]
+    by_cases h2 : c.toNat = 9
+    · rw [if_pos ((tx_eq_lit_iff (k := 9) c (by decide)).mpr h2), decide_eq_true h2]
+      rfl
+    · rw [if_neg (fun q => h2 ((tx_eq_lit_iff (k := 9) c (by decide)).mp q)), decide_eq_false h2]
+      by_cases h3 : c.toNat = 10
+      · rw [if_pos ((tx_eq_lit_iff (k := 10) c (by decide)).mpr h3), decide_eq_true h3]
+        rfl
+      · rw [if_neg (fun q => h3 ((tx_eq_lit_iff (k := 10) c (by decide)).mp q)),
+          decide_eq_false h3]
+        exact congrArg ok (decide_congr (tx_eq_lit_iff (k := 13) c (by decide)))
+
+/-- The opportunity kernel: `soft_wrap` is `softWrap` of the governing `white-space`. -/
+theorem soft_wrap_refines (ws : Std.U8) (u : Bool) :
+    soft_wrap ws u = ok (MoliSpec.Text.softWrap (MoliSpec.Text.WhiteSpace.ofCode ws.toNat) u) := by
+  unfold soft_wrap MoliSpec.Text.softWrap
+  rw [ws_wraps_refines, ok_bind]
+  generalize (MoliSpec.Text.WhiteSpace.ofCode ws.toNat).wraps = b
+  cases b <;> cases u <;> rfl
+
+/-- A width fits a 64-bit word below `2^64 - 1`, or equals it. -/
+private theorem tx_le_max (x : Std.U64) : x.toNat ≤ 2 ^ 64 - 1 :=
+  Nat.le_pred_of_lt x.isLt
+
+/-- The saturated add of two widths, as `line_seg_step` and `line_advance` compute it: the
+    checked room `MAX - b`, then the sum or `MAX`. This is `MoliSpec.Text.sat (2^64-1)` of the
+    exact sum. -/
+private theorem tx_sat_add (a b : Std.U64) :
+    ((18446744073709551615#u64 - b) >>= fun i =>
+        if a ≤ i then a + b else ok 18446744073709551615#u64 : Result Std.U64) =
+      ok (BitVec.ofNat 64 (MoliSpec.Text.sat (2 ^ 64 - 1) (a.toNat + b.toNat))) := by
+  have hb : b.toNat ≤ 18446744073709551615 := Nat.le_of_lt_succ b.isLt
+  have hroom := sub_ok (BitVec.ofNat 64 18446744073709551615) b hb
+  rw [ofNat_lit 64 18446744073709551615 (by decide)] at hroom
+  rw [hroom, ok_bind]
+  by_cases hf : a.toNat ≤ 18446744073709551615 - b.toNat
+  · have hle : a ≤ BitVec.ofNat 64 (18446744073709551615 - b.toNat) :=
+   (bv_le_iff _ _).mpr (by rw [ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))]; exact hf)
+    have hsum : a.toNat + b.toNat ≤ 2 ^ 64 - 1 := by
+      have h := Nat.add_le_add_right hf b.toNat
+      rw [sub_add_cancel' _ _ hb] at h
+      exact h
+    have hlt : a.toNat + b.toNat < 2 ^ 64 := Nat.lt_of_le_of_lt hsum (by decide)
+    rw [if_pos hle, add_ok a b hlt, MoliSpec.Text.sat_of_le hsum]
+  · have hle : ¬ a ≤ BitVec.ofNat 64 (18446744073709551615 - b.toNat) := fun q => by
+      have h := (bv_le_iff a _).mp q
+      rw [ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))] at h
+      exact hf h
+    have hgt : 2 ^ 64 - 1 < a.toNat + b.toNat := by
+      have h := (sub_lt_iff hb).mp (Nat.lt_of_not_le hf)
+      rw [Nat.add_comm b.toNat a.toNat] at h
+      exact h
+    rw [if_neg hle, MoliSpec.Text.sat_of_gt hgt]
+
+/-- The seg step: `line_seg_step` is `MoliSpec.Text.segStepSat (2^64-1)`, for every input. -/
+theorem line_seg_step_refines (w : Std.U64) (hang : Bool) (rw : Std.U64) (rs : Bool) :
+    line_seg_step w hang rw rs =
+      ok (BitVec.ofNat 64 (MoliSpec.Text.segStepSat (2 ^ 64 - 1) w.toNat hang (rw.toNat, rs)).1,
+        (MoliSpec.Text.segStepSat (2 ^ 64 - 1) w.toNat hang (rw.toNat, rs)).2) := by
+  unfold line_seg_step
+  cases rs with
+  | true =>
+      rw [if_pos rfl]
+      have hb : rw.toNat ≤ 18446744073709551615 := Nat.le_of_lt_succ rw.isLt
+      have hroom := sub_ok (BitVec.ofNat 64 18446744073709551615) rw hb
+      rw [ofNat_lit 64 18446744073709551615 (by decide)] at hroom
+      rw [hroom, ok_bind]
+      by_cases hf : w.toNat ≤ 18446744073709551615 - rw.toNat
+      · have hle : w ≤ BitVec.ofNat 64 (18446744073709551615 - rw.toNat) :=
+   (bv_le_iff _ _).mpr (by rw [ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))]; exact hf)
+        have hsum : w.toNat + rw.toNat ≤ 2 ^ 64 - 1 := by
+          have h := Nat.add_le_add_right hf rw.toNat
+          rw [sub_add_cancel' _ _ hb] at h
+          exact h
+        have hlt : w.toNat + rw.toNat < 2 ^ 64 := Nat.lt_of_le_of_lt hsum (by decide)
+        rw [if_pos hle, add_ok w rw hlt, ok_bind]
+        show ok (BitVec.ofNat 64 (w.toNat + rw.toNat), true) =
+          ok (BitVec.ofNat 64 (MoliSpec.Text.sat (2 ^ 64 - 1) (w.toNat + rw.toNat)), true)
+        rw [MoliSpec.Text.sat_of_le hsum]
+      · have hle : ¬ w ≤ BitVec.ofNat 64 (18446744073709551615 - rw.toNat) := fun q => by
+          have h := (bv_le_iff w _).mp q
+          rw [ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))] at h
+          exact hf h
+        have hgt : 2 ^ 64 - 1 < w.toNat + rw.toNat := by
+          have h := (sub_lt_iff hb).mp (Nat.lt_of_not_le hf)
+          rw [Nat.add_comm rw.toNat w.toNat] at h
+          exact h
+        rw [if_neg hle]
+        show ok (18446744073709551615#u64, true) =
+          ok (BitVec.ofNat 64 (MoliSpec.Text.sat (2 ^ 64 - 1) (w.toNat + rw.toNat)), true)
+        rw [MoliSpec.Text.sat_of_gt hgt]
+  | false =>
+      rw [if_neg (by decide)]
+      cases hang with
+      | true =>
+          rw [if_pos rfl]
+          rfl
+      | false =>
+          rw [if_neg (by decide)]
+          show ok (w, true) = ok (BitVec.ofNat 64 (MoliSpec.Text.sat (2 ^ 64 - 1) w.toNat), true)
+          rw [MoliSpec.Text.sat_of_le (tx_le_max w), tx_ofNat_toNat]
+
+/-- The break decision: `line_break_before` is `MoliSpec.Text.breakBefore`, exactly (no
+    precondition): an overflowing sum counts as larger than any `avail`. -/
+theorem line_break_before_refines (e o : Bool) (lw sw avail : Std.U64) :
+    line_break_before e o lw sw avail =
+      ok (MoliSpec.Text.breakBefore e o lw.toNat sw.toNat avail.toNat) := by
+  unfold line_break_before
+  cases e with
+  | true =>
+      rw [if_pos rfl]
+      rfl
+  | false =>
+      rw [if_neg (by decide)]
+      cases o with
+      | false =>
+          rw [if_neg (by decide)]
+          rfl
+      | true =>
+          rw [if_pos rfl]
+          have hb : sw.toNat ≤ 18446744073709551615 := Nat.le_of_lt_succ sw.isLt
+          have hroom := sub_ok (BitVec.ofNat 64 18446744073709551615) sw hb
+          rw [ofNat_lit 64 18446744073709551615 (by decide)] at hroom
+          rw [hroom, ok_bind]
+          show (if lw ≤ BitVec.ofNat 64 (18446744073709551615 - sw.toNat)
+              then (do let i1 ← lw + sw; ok (decide (avail < i1)))
+              else ok true : Result Bool) = ok (MoliSpec.Text.breakBefore false true lw.toNat
+              sw.toNat avail.toNat)
+          unfold MoliSpec.Text.breakBefore
+          rw [tx_blt_eq_decide]
+          show (if lw ≤ BitVec.ofNat 64 (18446744073709551615 - sw.toNat)
+              then (do let i1 ← lw + sw; ok (decide (avail < i1)))
+              else ok true : Result Bool) = ok (decide (avail.toNat < lw.toNat + sw.toNat))
+          by_cases hf : lw.toNat ≤ 18446744073709551615 - sw.toNat
+          · have hle : lw ≤ BitVec.ofNat 64 (18446744073709551615 - sw.toNat) :=
+   (bv_le_iff _ _).mpr (by rw [ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))]; exact hf)
+            have hsum : lw.toNat + sw.toNat ≤ 2 ^ 64 - 1 := by
+              have h := Nat.add_le_add_right hf sw.toNat
+              rw [sub_add_cancel' _ _ hb] at h
+              exact h
+            have hlt : lw.toNat + sw.toNat < 2 ^ 64 := Nat.lt_of_le_of_lt hsum (by decide)
+            rw [if_pos hle, add_ok lw sw hlt, ok_bind]
+            exact congrArg ok (decide_congr (lt_lit_right avail hlt))
+          · have hle : ¬ lw ≤ BitVec.ofNat 64 (18446744073709551615 - sw.toNat) := fun q => by
+              have h := (bv_le_iff lw _).mp q
+              rw [ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))] at h
+              exact hf h
+            have hgt : 2 ^ 64 - 1 < lw.toNat + sw.toNat := by
+              have h := (sub_lt_iff hb).mp (Nat.lt_of_not_le hf)
+              rw [Nat.add_comm sw.toNat lw.toNat] at h
+              exact h
+            rw [if_neg hle]
+            exact congrArg ok (decide_eq_true (Nat.lt_of_le_of_lt (tx_le_max avail) hgt)).symm
+
+/-- The advance: `line_advance` is `MoliSpec.Text.sat (2^64-1)` of `MoliSpec.Text.advance`. -/
+theorem line_advance_refines (broke : Bool) (lw w : Std.U64) :
+    line_advance broke lw w =
+      ok (BitVec.ofNat 64 (MoliSpec.Text.sat (2 ^ 64 - 1) (MoliSpec.Text.advance broke lw.toNat
+        w.toNat))) := by
+  unfold line_advance
+  cases broke with
+  | true =>
+      rw [if_pos rfl, ok_bind]
+      show ((18446744073709551615#u64 - w) >>= fun i =>
+          if (0#u64) ≤ i then 0#u64 + w else ok 18446744073709551615#u64 : Result Std.U64) = _
+      rw [tx_sat_add]
+      rfl
+  | false =>
+      rw [if_neg (by decide), ok_bind]
+      show ((18446744073709551615#u64 - w) >>= fun i =>
+          if lw ≤ i then lw + w else ok 18446744073709551615#u64 : Result Std.U64) = _
+      rw [tx_sat_add]
+      rfl
+
+
+/-! ### Kernel properties (CSS Text 3 section 5.1, UAX #14, the `white-space` table) -/
+
+/-- `nowrap` and `pre` never offer a soft wrap opportunity, whatever UAX #14 allows
+    (`MoliSpec.Text.no_wrap_no_opportunity`). -/
+theorem ws_kernel_nowrap_pre_never_wrap (u : Bool) :
+    soft_wrap 1#u8 u = ok false ∧ soft_wrap 2#u8 u = ok false := by
+  constructor
+  · rw [soft_wrap_refines]
+    cases u <;> rfl
+  · rw [soft_wrap_refines]
+    cases u <;> rfl
+
+/-- Where a `white-space` value wraps, the kernel's opportunities are exactly those of UAX #14
+    (`MoliSpec.Text.wrap_opportunity_uax14`). -/
+theorem soft_wrap_kernel_uax14_when_wrapping (ws : Std.U8) (u : Bool)
+    (h : ws_wraps ws = ok true) : soft_wrap ws u = ok u := by
+  rw [ws_wraps_refines] at h
+  have hw : (MoliSpec.Text.WhiteSpace.ofCode ws.toNat).wraps = true := Result.ok.inj h
+  rw [soft_wrap_refines, MoliSpec.Text.wrap_opportunity_uax14 _ u hw]
+
+/-- No-break spaces (U+00A0, U+2007, U+202F), U+3000 and form feed are not document white
+    space, and the ASCII white space characters are (`MoliSpec.Text.nbsp_not_white_space`,
+    `MoliSpec.Text.docWhiteSpace_cases`). -/
+theorem css_kernel_nbsp_not_white_space :
+    css_doc_white_space 0xA0 = ok false ∧ css_doc_white_space 0x2007 = ok false ∧
+    css_doc_white_space 0x202F = ok false ∧ css_doc_white_space 0x3000 = ok false ∧
+    css_doc_white_space 0x0C = ok false ∧ css_doc_white_space 0x20 = ok true ∧
+    css_doc_white_space 0x09 = ok true ∧ css_doc_white_space 0x0A = ok true ∧
+    css_doc_white_space 0x0D = ok true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    (rw [css_doc_white_space_refines]; rfl)
+
+/-- `pre-line` collapses spaces and tabs; `pre-wrap` and `break-spaces` preserve them, and
+    `break-spaces` keeps its end-of-line spaces as content (`MoliSpec.Text.pre_line_collapses`). -/
+theorem ws_kernel_pre_line_collapses :
+    ws_collapses 4#u8 = ok true ∧ ws_collapses 3#u8 = ok false ∧
+    ws_collapses 5#u8 = ok false ∧ ws_end_spaces_hang 5#u8 = ok false := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [ws_collapses_refines]; rfl
+  · rw [ws_collapses_refines]; rfl
+  · rw [ws_collapses_refines]; rfl
+  · rw [ws_end_spaces_hang_refines]; rfl
+
+/-- On a non-empty line at an opportunity, the kernel breaks exactly when the segment does not
+    fit beside the line (`MoliSpec.Text.breakBefore_iff`). -/
+theorem line_kernel_break_iff_overflow (lw sw avail : Std.U64) :
+    line_break_before false true lw sw avail = ok true ↔ avail.toNat < lw.toNat + sw.toNat := by
+  rw [line_break_before_refines]
+  exact (ok_eq_iff).trans (MoliSpec.Text.breakBefore_iff true lw.toNat sw.toNat avail.toNat rfl)
+
+/-- Without an opportunity before an atom, the kernel never breaks there. -/
+theorem line_kernel_never_breaks_without_opportunity (e : Bool) (lw sw avail : Std.U64) :
+    line_break_before e false lw sw avail = ok false := by
+  rw [line_break_before_refines]
+  cases e <;> rfl
+
+/-- The first atom of a line never breaks: the line is empty, so no break is taken. -/
+theorem line_kernel_never_breaks_empty_line (o : Bool) (lw sw avail : Std.U64) :
+    line_break_before true o lw sw avail = ok false := by
+  rw [line_break_before_refines]
+  cases o <;> rfl
+
+/-! ### Rule L2 as the shipped loop runs it
+
+The shipped code (`src/layout/bidi.rs`) scans the line's levels with `bidi_level_max` and
+`bidi_level_min`, takes `bidi_lowest_odd`, and then runs the passes from the highest level down
+while `bidi_pass_runs` holds, each pass reversing the maximal runs that `bidi_in_pass` marks.
+The models below follow that loop with the kernel calls themselves. -/
+
+namespace TextBidi
+
+/-- The highest-level scan: `bidi_level_max` folded over the levels after the first. -/
+def scanMax : Std.U8 → List Std.U8 → Result Std.U8
+  | m, [] => ok m
+  | m, y :: ys => do
+      let m' ← bidi_level_max m y
+      scanMax m' ys
+
+/-- The shipped highest level of a line (0 for an empty line). -/
+def shipMax : List Std.U8 → Result Std.U8
+  | [] => ok 0#u8
+  | x :: xs => scanMax x xs
+
+/-- The lowest-level scan: `bidi_level_min` folded over the levels after the first. -/
+def scanMin : Std.U8 → List Std.U8 → Result Std.U8
+  | m, [] => ok m
+  | m, y :: ys => do
+      let m' ← bidi_level_min m y
+      scanMin m' ys
+
+/-- The shipped lowest level of a line (0 for an empty line). -/
+def shipMin : List Std.U8 → Result Std.U8
+  | [] => ok 0#u8
+  | x :: xs => scanMin x xs
+
+/-- The entries of a line: the resolved level and the logical index of each character. -/
+def indexedU : Nat → List Std.U8 → List (Std.U8 × Nat)
+  | _, [] => []
+  | i, x :: xs => (x, i) :: indexedU (i + 1) xs
+
+/-- Reversal of the runs of one pass, with the run test given by a kernel result (the loop of
+    `src/layout/bidi.rs`, the same shape as `MoliSpec.Text.revRuns`). -/
+def revRunsR {α : Type} (p : α → Result Bool) (acc : List α) : List α → Result (List α)
+  | [] => ok acc
+  | x :: xs => do
+      let b ← p x
+      if b then revRunsR p (x :: acc) xs
+      else do
+        let r ← revRunsR p [] xs
+        ok (acc ++ x :: r)
+
+/-- One pass of the shipped loop at level `k`: reverse each run of entries that
+    `bidi_in_pass` marks. -/
+def shipPass (k : Std.U8) (l : List (Std.U8 × Nat)) : Result (List (Std.U8 × Nat)) :=
+  revRunsR (fun e => bidi_in_pass k e.1) [] l
+
+/-- The shipped pass loop: the passes from level `hi` down to the lowest odd level, each taken
+    while `bidi_pass_runs` holds (`while k >= 1 && bidi_pass_runs(lo, k) { ...; k -= 1 }`, with
+    the level `k` counting down from `hi`). -/
+def shipPasses (lo : Std.U8) : Nat → List (Std.U8 × Nat) → Result (List (Std.U8 × Nat))
+  | 0, l => ok l
+  | hi + 1, l => do
+      let r ← bidi_pass_runs lo (BitVec.ofNat 8 (hi + 1))
+      if r then do
+        let l' ← shipPass (BitVec.ofNat 8 (hi + 1)) l
+        shipPasses lo hi l'
+      else ok l
+
+/-- The shipped rule L2 of one line: the logical indices in visual order, from the levels in
+    logical order (after rule L1). -/
+def shipL2 (levels : List Std.U8) : Result (List Nat) := do
+  let mx ← shipMax levels
+  let mn ← shipMin levels
+  let lo ← bidi_lowest_odd mn
+  let l ← shipPasses lo mx.toNat (indexedU 0 levels)
+  ok (l.map Prod.snd)
+
+/-- An entry as the specification's pair of natural numbers. -/
+def toP (e : Std.U8 × Nat) : Nat × Nat := (e.1.toNat, e.2)
+
+/-- A scan step of two bytes is a byte. -/
+private theorem maxStep_lt {m y : Nat} (hm : m < 2 ^ 8) (hy : y < 2 ^ 8) :
+    MoliSpec.Text.maxStep m y < 2 ^ 8 := by
+  unfold MoliSpec.Text.maxStep
+  cases hb : Nat.ble y m with
+  | true => exact hm
+  | false => exact hy
+
+private theorem minStep_lt {m y : Nat} (hm : m < 2 ^ 8) (hy : y < 2 ^ 8) :
+    MoliSpec.Text.minStep m y < 2 ^ 8 := by
+  unfold MoliSpec.Text.minStep
+  cases hb : Nat.ble m y with
+  | true => exact hm
+  | false => exact hy
+
+/-- The lowest odd level of a byte is a byte: an even one is at most 254. -/
+private theorem lowestOdd_lt {m : Nat} (hm : m < 2 ^ 8) : MoliSpec.Text.lowestOdd m < 2 ^ 8 := by
+  unfold MoliSpec.Text.lowestOdd MoliSpec.Text.isRtl
+  cases hb : Nat.beq (m % 2) 1 with
+  | true => exact hm
+  | false =>
+      have hne : m ≠ 255 := fun q => by
+        subst q
+        exact absurd hb (by decide)
+      have h255 : m < 255 := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hm) hne
+      exact Nat.lt_of_le_of_lt (Nat.succ_le_of_lt h255) (by decide)
+
+/-- The naturals of a list of bytes are below `2^8`. -/
+private theorem toNat_mem_lt (xs : List Std.U8) :
+    ∀ y, y ∈ xs.map (fun x => x.toNat) → y < 2 ^ 8 := by
+  intro y hy
+  obtain ⟨x, _, hfx⟩ := tx_mem_map _ xs y hy
+  rw [← hfx]
+  exact x.isLt
+
+private theorem maxFrom_lt (m : Nat) : ∀ (ys : List Nat), m < 2 ^ 8 →
+    (∀ y, y ∈ ys → y < 2 ^ 8) → MoliSpec.Text.maxFrom m ys < 2 ^ 8
+  | [], hm, _ => hm
+  | y :: ys, hm, hy =>
+      maxFrom_lt (MoliSpec.Text.maxStep m y) ys (maxStep_lt hm (hy y (.head ys)))
+        (fun z hz => hy z (.tail y hz))
+
+private theorem minFrom_lt (m : Nat) : ∀ (ys : List Nat), m < 2 ^ 8 →
+    (∀ y, y ∈ ys → y < 2 ^ 8) → MoliSpec.Text.minFrom m ys < 2 ^ 8
+  | [], hm, _ => hm
+  | y :: ys, hm, hy =>
+      minFrom_lt (MoliSpec.Text.minStep m y) ys (minStep_lt hm (hy y (.head ys)))
+        (fun z hz => hy z (.tail y hz))
+
+/-- The highest level of a line is a byte. -/
+private theorem maxLevel_lt (levels : List Std.U8) :
+    MoliSpec.Text.maxLevel (levels.map (fun x => x.toNat)) < 2 ^ 8 := by
+  cases levels with
+  | nil => exact (by decide : (0 : Nat) < 2 ^ 8)
+  | cons x xs => exact maxFrom_lt _ _ x.isLt (toNat_mem_lt xs)
+
+/-- The lowest level of a line is a byte. -/
+private theorem minLevel_lt (levels : List Std.U8) :
+    MoliSpec.Text.minLevel (levels.map (fun x => x.toNat)) < 2 ^ 8 := by
+  cases levels with
+  | nil => exact (by decide : (0 : Nat) < 2 ^ 8)
+  | cons x xs => exact minFrom_lt _ _ x.isLt (toNat_mem_lt xs)
+
+/-- The highest-level scan computes `maxFrom` of the levels, as a byte. -/
+theorem scanMax_eq : ∀ (m : Std.U8) (ys : List Std.U8),
+    scanMax m ys = ok (BitVec.ofNat 8 (MoliSpec.Text.maxFrom m.toNat (ys.map (fun x => x.toNat))))
+  | m, [] => by
+      show ok m = ok (BitVec.ofNat 8 m.toNat)
+      rw [tx_ofNat_toNat]
+  | m, y :: ys => by
+      show (bidi_level_max m y >>= fun m' => scanMax m' ys) = _
+      rw [bidi_level_max_refines, ok_bind, scanMax_eq _ ys,
+        ofNat_lit 8 _ (maxStep_lt m.isLt y.isLt)]
+      rfl
+
+/-- The lowest-level scan computes `minFrom` of the levels, as a byte. -/
+theorem scanMin_eq : ∀ (m : Std.U8) (ys : List Std.U8),
+    scanMin m ys = ok (BitVec.ofNat 8 (MoliSpec.Text.minFrom m.toNat (ys.map (fun x => x.toNat))))
+  | m, [] => by
+      show ok m = ok (BitVec.ofNat 8 m.toNat)
+      rw [tx_ofNat_toNat]
+  | m, y :: ys => by
+      show (bidi_level_min m y >>= fun m' => scanMin m' ys) = _
+      rw [bidi_level_min_refines, ok_bind, scanMin_eq _ ys,
+        ofNat_lit 8 _ (minStep_lt m.isLt y.isLt)]
+      rfl
+
+theorem shipMax_eq (levels : List Std.U8) :
+    shipMax levels =
+      ok (BitVec.ofNat 8 (MoliSpec.Text.maxLevel (levels.map (fun x => x.toNat)))) := by
+  cases levels with
+  | nil => rfl
+  | cons x xs => exact scanMax_eq x xs
+
+theorem shipMin_eq (levels : List Std.U8) :
+    shipMin levels =
+      ok (BitVec.ofNat 8 (MoliSpec.Text.minLevel (levels.map (fun x => x.toNat)))) := by
+  cases levels with
+  | nil => rfl
+  | cons x xs => exact scanMin_eq x xs
+
+/-- The shipped reversal computes the specification's `revRuns`, for a test given by kernel
+    results that agree with the specification's test. -/
+theorem revRunsR_ok {α : Type} (p : α → Result Bool) (q : α → Bool) (hp : ∀ x, p x = ok (q x)) :
+    ∀ (l acc : List α), revRunsR p acc l = ok (MoliSpec.Text.revRuns q acc l)
+  | [], _ => rfl
+  | x :: xs, acc => by
+      show (p x >>= fun b => if b = true then revRunsR p (x :: acc) xs
+        else (revRunsR p [] xs >>= fun r => ok (acc ++ x :: r))) = _
+      rw [hp x, ok_bind]
+      cases hq : q x with
+      | true =>
+          rw [if_pos rfl, MoliSpec.Text.revRuns_in q acc x xs hq]
+          exact revRunsR_ok p q hp xs (x :: acc)
+      | false =>
+          rw [if_neg (by decide), revRunsR_ok p q hp xs [], ok_bind,
+            MoliSpec.Text.revRuns_out q acc x xs hq]
+
+/-- Mapping a reversal through `f` is the reversal of the mapped list, when the two tests agree
+    through `f`. -/
+theorem revRuns_map {α β : Type} (f : α → β) (pA : α → Bool) (pB : β → Bool)
+    (h : ∀ x, pA x = pB (f x)) : ∀ (l acc : List α),
+    (MoliSpec.Text.revRuns pA acc l).map f = MoliSpec.Text.revRuns pB (acc.map f) (l.map f)
+  | [], _ => rfl
+  | x :: xs, acc => by
+      cases hx : pA x with
+      | true =>
+          have hB : pB (f x) = true := by rw [← h x, hx]
+          rw [MoliSpec.Text.revRuns_in pA acc x xs hx, revRuns_map f pA pB h xs (x :: acc),
+            List.map_cons, List.map_cons, MoliSpec.Text.revRuns_in pB (acc.map f) (f x)
+              (xs.map f) hB]
+          try rfl
+      | false =>
+          have hB : pB (f x) = false := by rw [← h x, hx]
+          rw [MoliSpec.Text.revRuns_out pA acc x xs hx, tx_map_append, List.map_cons,
+            revRuns_map f pA pB h xs [], List.map_nil, List.map_cons,
+            MoliSpec.Text.revRuns_out pB (acc.map f) (f x) (xs.map f) hB]
+          try rfl
+
+/-- The shipped pass at level `k`: the reversal of the runs at `k` or higher. -/
+theorem shipPass_spec (k : Std.U8) (l : List (Std.U8 × Nat)) :
+    shipPass k l =
+      ok (MoliSpec.Text.revRuns (fun e => MoliSpec.Text.inPass k.toNat e.1.toNat) [] l) := by
+  unfold shipPass
+  exact revRunsR_ok (fun e => bidi_in_pass k e.1) (fun e => MoliSpec.Text.inPass k.toNat e.1.toNat)
+    (fun e => bidi_in_pass_refines k e.1) l []
+
+/-- The shipped pass, on the specification's entries, is `MoliSpec.Text.pass`. -/
+theorem shipPass_map (k : Std.U8) (l : List (Std.U8 × Nat)) :
+    (MoliSpec.Text.revRuns (fun e => MoliSpec.Text.inPass k.toNat e.1.toNat) [] l).map toP =
+      MoliSpec.Text.pass k.toNat (l.map toP) :=
+  revRuns_map toP _ (fun p => MoliSpec.Text.inPass k.toNat p.1) (fun _ => rfl) l []
+
+/-- The shipped pass loop computes the specification's `passes` on the mapped entries. -/
+theorem shipPasses_spec (lo : Std.U8) : ∀ (n : Nat) (l : List (Std.U8 × Nat)), n < 2 ^ 8 →
+    ∃ L', shipPasses lo n l = ok L' ∧
+      L'.map toP = MoliSpec.Text.passes lo.toNat n (l.map toP)
+  | 0, l, _ => ⟨l, rfl, rfl⟩
+  | n + 1, l, hn => by
+      have hk : (BitVec.ofNat 8 (n + 1)).toNat = n + 1 := ofNat_lit 8 (n + 1) hn
+      have hstep : shipPasses lo (n + 1) l =
+          (bidi_pass_runs lo (BitVec.ofNat 8 (n + 1)) >>= fun r =>
+            if r = true then (shipPass (BitVec.ofNat 8 (n + 1)) l >>= fun l' =>
+              shipPasses lo n l') else ok l) := rfl
+      rw [hstep, bidi_pass_runs_refines, ok_bind, hk]
+      cases hpr : MoliSpec.Text.passRuns lo.toNat (n + 1) with
+      | true =>
+          rw [if_pos rfl, shipPass_spec, ok_bind]
+          obtain ⟨L', hL, hm⟩ := shipPasses_spec lo n
+            (MoliSpec.Text.revRuns (fun e => MoliSpec.Text.inPass (BitVec.ofNat 8 (n + 1)).toNat
+              e.1.toNat) [] l) (Nat.lt_trans (Nat.lt_succ_self n) hn)
+          refine ⟨L', hL, ?_⟩
+          rw [hm, shipPass_map, hk]
+          show MoliSpec.Text.passes lo.toNat n (MoliSpec.Text.pass (n + 1) (l.map toP)) =
+            cond (MoliSpec.Text.passRuns lo.toNat (n + 1))
+              (MoliSpec.Text.passes lo.toNat n (MoliSpec.Text.pass (n + 1) (l.map toP)))
+              (l.map toP)
+          rw [hpr]
+          rfl
+      | false =>
+          rw [if_neg (by decide)]
+          refine ⟨l, rfl, ?_⟩
+          show l.map toP = cond (MoliSpec.Text.passRuns lo.toNat (n + 1))
+            (MoliSpec.Text.passes lo.toNat n (MoliSpec.Text.pass (n + 1) (l.map toP)))
+            (l.map toP)
+          rw [hpr]
+          rfl
+
+
+/-- Projecting the second component through `toP` (without the `propext` of `List.map_map`). -/
+private theorem tx_map_snd_toP : ∀ (L : List (Std.U8 × Nat)),
+    (L.map toP).map Prod.snd = L.map Prod.snd
+  | [] => rfl
+  | e :: es => congrArg (List.cons e.2) (tx_map_snd_toP es)
+
+/-- The indexed entries of the shipped loop, as the specification's indexed pairs. -/
+private theorem indexedU_map : ∀ (i : Nat) (l : List Std.U8),
+    (indexedU i l).map toP = MoliSpec.Text.indexed i (l.map (fun x => x.toNat))
+  | _, [] => rfl
+  | i, x :: xs => by
+      rw [indexedU, List.map_cons, indexedU_map (i + 1) xs]
+      rfl
+
+/-- Rule L2, as the shipped code computes it, is the specification's `l2Order` on the levels, for
+    every line (`MoliSpec.Text.l2Order`, UAX #9 rule L2). -/
+theorem bidi_l2_binding (levels : List Std.U8) :
+    shipL2 levels = ok (MoliSpec.Text.l2Order (levels.map (fun x => x.toNat))) := by
+  have hmin := minLevel_lt levels
+  have hmax := maxLevel_lt levels
+  unfold shipL2
+  rw [shipMax_eq, ok_bind, shipMin_eq, ok_bind, bidi_lowest_odd_refines, ok_bind,
+    ofNat_lit 8 _ hmin, ofNat_lit 8 _ hmax]
+  obtain ⟨L', hL, hm⟩ := shipPasses_spec
+    (BitVec.ofNat 8 (MoliSpec.Text.lowestOdd (MoliSpec.Text.minLevel (levels.map (fun x => x.toNat)))))
+    (MoliSpec.Text.maxLevel (levels.map (fun x => x.toNat))) (indexedU 0 levels) hmax
+  rw [hL, ok_bind]
+  refine congrArg ok ?_
+  rw [ofNat_lit 8 _ (lowestOdd_lt hmin)] at hm
+  have hsnd : L'.map Prod.snd = (L'.map toP).map Prod.snd := (tx_map_snd_toP L').symm
+  rw [hsnd, hm, MoliSpec.Text.l2Order, indexedU_map]
+
+/-- The shipped visual order is a permutation of the logical indices. -/
+theorem bidi_shipped_l2_perm (levels : List Std.U8) (L : List Nat) (h : shipL2 levels = ok L) :
+    List.Perm L (List.range' 0 levels.length) := by
+  rw [bidi_l2_binding] at h
+  rw [← Result.ok.inj h]
+  have hp := MoliSpec.Text.l2_perm (levels.map (fun x => x.toNat))
+  rw [tx_length_map] at hp
+  exact hp
+
+/-- A line with no right-to-left level is drawn in logical order: the identity shortcut is rule
+    L2 (`MoliSpec.Text.l2_no_rtl_identity`). -/
+theorem bidi_shipped_all_even_identity (levels : List Std.U8)
+    (h : ∀ x, x ∈ levels → bidi_is_rtl x = ok false) :
+    shipL2 levels = ok (List.range' 0 levels.length) := by
+  rw [bidi_l2_binding]
+  have hrtl : ∀ x, x ∈ levels.map (fun x => x.toNat) → MoliSpec.Text.isRtl x = false := by
+    intro x hx
+    obtain ⟨u, hu, hfu⟩ := tx_mem_map _ levels x hx
+    subst hfu
+    exact Result.ok.inj ((bidi_is_rtl_refines u).symm.trans (h u hu))
+  rw [MoliSpec.Text.l2_no_rtl_identity _ hrtl, tx_length_map]
+
+end TextBidi
+
+/-! ### Line breaking as the shipped code runs it
+
+The shipped layout (`src/layout/inline.rs`) computes each atom's segment width with a
+right-to-left scan (`line_seg_step`), then makes one decision per atom from left to right
+(`line_break_before`, `line_advance`). The models below are those two scans, built from the
+kernels, and they equal the first-fit breaker of `MoliSpec.Text` with saturated widths. -/
+
+namespace TextLine
+
+/-- An atom of an inline formatting context as the layout holds it: its advance, the soft wrap
+    opportunity before it, and whether it is a hanging space. -/
+structure ShipAtom where
+  w : Std.U64
+  opp : Bool
+  hang : Bool
+
+/-- The specification's atom of a shipped atom. -/
+def toSpec (a : ShipAtom) : MoliSpec.Text.Atom := ⟨a.w.toNat, a.opp, a.hang⟩
+
+/-- A shipped segment width, as the specification's pair of a natural number and a flag. -/
+def toPS (s : Std.U64 × Bool) : Nat × Bool := (s.1.toNat, s.2)
+
+/-- The state the segment before an atom reads from the one after it: nothing when the next atom
+    opens a segment, otherwise that atom's segment. -/
+def restOf : List ShipAtom → List (Std.U64 × Bool) → Std.U64 × Bool
+  | [], _ => (0#u64, false)
+  | _ :: _, [] => (0#u64, false)
+  | b :: _, s :: _ => if b.opp then (0#u64, false) else s
+
+/-- The right-to-left segment scan of the shipped layout: one `line_seg_step` per atom, from the
+    last atom to the first. Entry `i` of the result is the segment width state of atom `i`. -/
+def shipSegs : List ShipAtom → Result (List (Std.U64 × Bool))
+  | [] => ok []
+  | a :: as => do
+      let rs ← shipSegs as
+      let s ← line_seg_step a.w a.hang (restOf as rs).1 (restOf as rs).2
+      ok (s :: rs)
+
+/-- The forward decisions of the shipped layout: each atom takes `line_break_before` with the
+    width of its segment, then the line advances by `line_advance`. -/
+def shipFill (avail : Std.U64) :
+    Bool → Std.U64 → List (ShipAtom × (Std.U64 × Bool)) → Result (List Bool)
+  | _, _, [] => ok []
+  | e, lw, (a, s) :: ps => do
+      let b ← line_break_before e a.opp lw s.1 avail
+      let lw' ← line_advance b lw a.w
+      let bs ← shipFill avail false lw' ps
+      ok (b :: bs)
+
+/-- The line breaks of a paragraph in the shipped layout. -/
+def shipBreaks (avail : Std.U64) (atoms : List ShipAtom) : Result (List Bool) := do
+  let segs ← shipSegs atoms
+  shipFill avail true 0 (atoms.zip segs)
+
+/-- The segment states of the specification, one for each suffix of the atoms. -/
+def specSegs : List MoliSpec.Text.Atom → List (Nat × Bool)
+  | [] => []
+  | a :: as => MoliSpec.Text.segStateSat (2 ^ 64 - 1) (a :: as) :: specSegs as
+
+/-- The shipped entries agree with the specification's suffix states: the width of each
+    shipped segment is the saturated width of the specification's segment. -/
+def Corr : List (ShipAtom × (Std.U64 × Bool)) → List MoliSpec.Text.Atom → Prop
+  | [], [] => True
+  | [], _ :: _ => False
+  | _ :: _, [] => False
+  | (a, s) :: ps, x :: xs =>
+      toSpec a = x ∧ s.1.toNat = (MoliSpec.Text.segStateSat (2 ^ 64 - 1) (x :: xs)).1 ∧
+        Corr ps xs
+
+/-- The shipped `restOf` is the specification's continuation state. -/
+private theorem restOf_spec : ∀ (as : List ShipAtom) (S : List (Std.U64 × Bool)),
+    S.map toPS = specSegs (as.map toSpec) →
+      toPS (restOf as S) = MoliSpec.Text.contStateSat (2 ^ 64 - 1) (as.map toSpec)
+  | [], _, _ => rfl
+  | b :: bs, [], h => by
+      exact absurd h (by intro e; cases e)
+  | b :: bs, s0 :: S', h => by
+      have h' : toPS s0 :: S'.map toPS =
+          MoliSpec.Text.segStateSat (2 ^ 64 - 1) (toSpec b :: bs.map toSpec) ::
+            specSegs (bs.map toSpec) := h
+      have h0 : toPS s0 = MoliSpec.Text.segStateSat (2 ^ 64 - 1) (toSpec b :: bs.map toSpec) :=
+        (List.cons.inj h').1
+      show toPS (if b.opp then (0#u64, false) else s0) = cond b.opp (0, false)
+        (MoliSpec.Text.segStateSat (2 ^ 64 - 1) (toSpec b :: bs.map toSpec))
+      cases hbo : b.opp with
+      | true => rw [if_pos rfl]; rfl
+      | false =>
+          rw [if_neg (by decide), h0]
+          rfl
+
+end TextLine
+
+namespace TextLine
+
+/-- A saturated width, read back from its word, is the saturated width. -/
+private theorem tx_toNat_sat (x : Nat) :
+    (BitVec.ofNat 64 (MoliSpec.Text.sat (2 ^ 64 - 1) x)).toNat =
+      MoliSpec.Text.sat (2 ^ 64 - 1) x :=
+  ofNat_lit 64 _ (Nat.lt_of_le_of_lt (MoliSpec.Text.sat_le _ _) (by decide))
+
+/-- The first component of a segment step is a saturated width, below `2^64`. -/
+private theorem seg_fst_lt (w : Nat) (hang : Bool) (r : Nat × Bool) :
+    (MoliSpec.Text.segStepSat (2 ^ 64 - 1) w hang r).1 < 2 ^ 64 := by
+  obtain ⟨n, seen⟩ := r
+  cases seen with
+  | true =>
+      exact Nat.lt_of_le_of_lt (MoliSpec.Text.sat_le _ _) (by decide)
+  | false =>
+      cases hang with
+      | true => exact Nat.lt_of_le_of_lt (Nat.zero_le (2 ^ 64 - 1)) (by decide)
+      | false => exact Nat.lt_of_le_of_lt (MoliSpec.Text.sat_le _ _) (by decide)
+
+/-- The shipped segment scan agrees with the specification's suffix states. -/
+private theorem shipSegs_spec : ∀ (atoms : List ShipAtom), ∃ S, shipSegs atoms = ok S ∧
+    S.map toPS = specSegs (atoms.map toSpec)
+  | [] => ⟨[], rfl, rfl⟩
+  | a :: as => by
+      obtain ⟨S, hS, hm⟩ := shipSegs_spec as
+      have hrest := restOf_spec as S hm
+      have hrest' : ((restOf as S).1.toNat, (restOf as S).2) =
+          MoliSpec.Text.contStateSat (2 ^ 64 - 1) (as.map toSpec) := hrest
+      have hstep := line_seg_step_refines a.w a.hang (restOf as S).1 (restOf as S).2
+      refine ⟨(BitVec.ofNat 64 (MoliSpec.Text.segStepSat (2 ^ 64 - 1) a.w.toNat a.hang
+        ((restOf as S).1.toNat, (restOf as S).2)).1,
+        (MoliSpec.Text.segStepSat (2 ^ 64 - 1) a.w.toNat a.hang
+          ((restOf as S).1.toNat, (restOf as S).2)).2) :: S, ?_, ?_⟩
+      · show (shipSegs as >>= fun rs => line_seg_step a.w a.hang (restOf as rs).1
+          (restOf as rs).2 >>= fun s => ok (s :: rs)) = _
+        rw [hS, ok_bind, hstep, ok_bind]
+      · have hsv : toPS ((BitVec.ofNat 64 (MoliSpec.Text.segStepSat (2 ^ 64 - 1) a.w.toNat a.hang
+            ((restOf as S).1.toNat, (restOf as S).2)).1,
+            (MoliSpec.Text.segStepSat (2 ^ 64 - 1) a.w.toNat a.hang
+              ((restOf as S).1.toNat, (restOf as S).2)).2)) =
+            MoliSpec.Text.segStateSat (2 ^ 64 - 1) (toSpec a :: as.map toSpec) := by
+          show ((BitVec.ofNat 64 (MoliSpec.Text.segStepSat (2 ^ 64 - 1) a.w.toNat a.hang
+              ((restOf as S).1.toNat, (restOf as S).2)).1).toNat,
+            (MoliSpec.Text.segStepSat (2 ^ 64 - 1) a.w.toNat a.hang
+              ((restOf as S).1.toNat, (restOf as S).2)).2) = _
+          rw [ofNat_lit 64 _ (seg_fst_lt a.w.toNat a.hang ((restOf as S).1.toNat, (restOf as S).2)),
+            hrest']
+          rfl
+        rw [List.map_cons, hm, hsv]
+        rfl
+
+/-- The shipped entries carry the specification's segment widths for their own suffixes. -/
+private theorem corr_zip : ∀ (atoms : List ShipAtom) (S : List (Std.U64 × Bool)),
+    S.map toPS = specSegs (atoms.map toSpec) → Corr (atoms.zip S) (atoms.map toSpec)
+  | [], _, _ => trivial
+  | _ :: _, [], h => by
+      exact absurd h (by intro e; cases e)
+  | a :: as, s :: S', h => by
+      have h' : toPS s :: S'.map toPS =
+          MoliSpec.Text.segStateSat (2 ^ 64 - 1) (toSpec a :: as.map toSpec) ::
+            specSegs (as.map toSpec) := h
+      obtain ⟨h1, h2⟩ := List.cons.inj h'
+      exact ⟨rfl, congrArg Prod.fst h1, corr_zip as S' h2⟩
+
+/-- The forward decisions of the shipped layout are the saturated first-fit decisions. -/
+private theorem shipFill_spec (avail : Std.U64) :
+    ∀ (ps : List (ShipAtom × (Std.U64 × Bool))) (xs : List MoliSpec.Text.Atom),
+      Corr ps xs → ∀ (e : Bool) (lw : Std.U64),
+        shipFill avail e lw ps = ok (MoliSpec.Text.fillSat (2 ^ 64 - 1) avail.toNat e lw.toNat xs)
+  | [], [], _, _, _ => rfl
+  | (a, s) :: ps, x :: xs, h, e, lw => by
+      obtain ⟨hx, hs, hc⟩ := h
+      subst hx
+      rw [shipFill, line_break_before_refines, ok_bind, hs]
+      rw [line_advance_refines, ok_bind]
+      rw [shipFill_spec avail ps xs hc false _, ok_bind, tx_toNat_sat]
+      rfl
+
+/-- The shipped line breaks are the specification's saturated fill, for every width. -/
+theorem line_fill_binding (atoms : List ShipAtom) (avail : Std.U64) :
+    shipBreaks avail atoms =
+      ok (MoliSpec.Text.fillSat (2 ^ 64 - 1) avail.toNat true 0 (atoms.map toSpec)) := by
+  obtain ⟨S, hS, hm⟩ := shipSegs_spec atoms
+  unfold shipBreaks
+  rw [hS, ok_bind]
+  exact shipFill_spec avail (atoms.zip S) (atoms.map toSpec) (corr_zip atoms S hm) true 0
+
+/-- The saturated fill never breaks where the specification's breaker has no opportunity. -/
+private theorem fillSat_breaks_at (M avail : Nat) : ∀ (atoms : List MoliSpec.Text.Atom)
+    (e : Bool) (lw : Nat),
+    MoliSpec.Text.BreaksAt atoms (MoliSpec.Text.fillSat M avail e lw atoms)
+  | [], _, _ => rfl
+  | _ :: as, _, _ =>
+      ⟨fun h => MoliSpec.Text.breakBefore_opp h, fillSat_breaks_at M avail as _ _⟩
+
+/-- Saturation changes nothing while the whole paragraph fits below the saturation point. -/
+private theorem fillSat_eq_fill_of_le (M avail : Nat) : ∀ (atoms : List MoliSpec.Text.Atom)
+    (e : Bool) (lw : Nat), lw + MoliSpec.Text.sumW atoms ≤ M →
+    MoliSpec.Text.fillSat M avail e lw atoms = MoliSpec.Text.fill avail e lw atoms
+  | [], _, _, _ => rfl
+  | a :: as, e, lw, h => by
+      have hsum : MoliSpec.Text.sumW (a :: as) = a.w + MoliSpec.Text.sumW as := rfl
+      have hseg : MoliSpec.Text.segContent (a :: as) ≤ M :=
+        Nat.le_trans (MoliSpec.Text.segContent_le _)
+          (Nat.le_trans (Nat.le_add_left _ lw) h)
+      have hadv : ∀ b : Bool, MoliSpec.Text.advance b lw a.w ≤ lw + a.w := by
+        intro b
+        cases b with
+        | true => exact Nat.add_le_add_right (Nat.zero_le lw) a.w
+        | false => exact Nat.le_refl _
+      have hw : a.w ≤ MoliSpec.Text.sumW (a :: as) := by
+        rw [hsum]
+        exact Nat.le_add_right _ _
+      have hle : lw + a.w ≤ M := Nat.le_trans (Nat.add_le_add_left hw lw) h
+      have hkey : ∀ b : Bool, MoliSpec.Text.advance b lw a.w + MoliSpec.Text.sumW as ≤ M := by
+        intro b
+        have h1 : MoliSpec.Text.advance b lw a.w + MoliSpec.Text.sumW as ≤
+            lw + a.w + MoliSpec.Text.sumW as := Nat.add_le_add_right (hadv b) _
+        have h2 : lw + a.w + MoliSpec.Text.sumW as = lw + MoliSpec.Text.sumW (a :: as) := by
+          rw [hsum, Nat.add_assoc]
+        rw [h2] at h1
+        exact Nat.le_trans h1 h
+      have hsat : ∀ b : Bool, MoliSpec.Text.sat M (MoliSpec.Text.advance b lw a.w) =
+          MoliSpec.Text.advance b lw a.w := fun b =>
+        MoliSpec.Text.sat_of_le (Nat.le_trans (hadv b) hle)
+      show MoliSpec.Text.breakBefore e a.opp lw (MoliSpec.Text.segStateSat M (a :: as)).1 avail ::
+          MoliSpec.Text.fillSat M avail false (MoliSpec.Text.sat M
+            (MoliSpec.Text.advance (MoliSpec.Text.breakBefore e a.opp lw
+              (MoliSpec.Text.segStateSat M (a :: as)).1 avail) lw a.w)) as =
+        MoliSpec.Text.breakBefore e a.opp lw (MoliSpec.Text.segContent (a :: as)) avail ::
+          MoliSpec.Text.fill avail false (MoliSpec.Text.advance (MoliSpec.Text.breakBefore e a.opp
+            lw (MoliSpec.Text.segContent (a :: as)) avail) lw a.w) as
+      rw [MoliSpec.Text.segStateSat_content, MoliSpec.Text.sat_of_le hseg, hsat,
+        fillSat_eq_fill_of_le M avail as false _ (hkey _)]
+
+/-- The saturated fill keeps every break at a soft wrap opportunity. -/
+theorem line_shipped_breaks_at_opportunities (atoms : List ShipAtom) (avail : Std.U64)
+    (bs : List Bool) (h : shipBreaks avail atoms = ok bs) :
+    MoliSpec.Text.BreaksAt (atoms.map toSpec) bs := by
+  rw [line_fill_binding] at h
+  rw [← Result.ok.inj h]
+  exact fillSat_breaks_at _ _ _ _ _
+
+/-- The first atom of a paragraph never breaks. -/
+theorem line_shipped_first_never_breaks (a : ShipAtom) (as : List ShipAtom) (avail : Std.U64)
+    (bs : List Bool) (h : shipBreaks avail (a :: as) = ok bs) : ∃ rest, bs = false :: rest := by
+  rw [line_fill_binding] at h
+  have hb := Result.ok.inj h
+  subst hb
+  exact ⟨_, rfl⟩
+
+/-- A paragraph whose total width is within the available width is never broken. -/
+theorem line_shipped_fits_no_break (atoms : List ShipAtom) (avail : Std.U64) (bs : List Bool)
+    (h : shipBreaks avail atoms = ok bs)
+    (hfit : MoliSpec.Text.sumW (atoms.map toSpec) ≤ avail.toNat) :
+    MoliSpec.Text.allFalse bs := by
+  rw [line_fill_binding] at h
+  have hM : 0 + MoliSpec.Text.sumW (atoms.map toSpec) ≤ 2 ^ 64 - 1 := by
+    rw [Nat.zero_add]
+    exact Nat.le_trans hfit (Nat.le_pred_of_lt avail.isLt)
+  rw [← Result.ok.inj h, fillSat_eq_fill_of_le _ _ _ true 0 hM]
+  exact MoliSpec.Text.fill_fits_no_break avail.toNat _ true 0 (by rw [Nat.zero_add]; exact hfit)
+
+/-- Where the saturation point is not reached, the shipped breaks are `breakLines`. -/
+theorem line_fill_breakLines (atoms : List ShipAtom) (avail : Std.U64)
+    (h : avail.toNat < 2 ^ 64 - 1) :
+    shipBreaks avail atoms = ok (MoliSpec.Text.breakLines avail.toNat (atoms.map toSpec)) := by
+  rw [line_fill_binding, MoliSpec.Text.breakLines_sat h]
+
+end TextLine
+-- TEXT-SECTION-END
+
 end MoliProofs

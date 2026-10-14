@@ -588,7 +588,7 @@ pub fn decode_html_entities(s: &str) -> String {
             "gt" => Some(">".into()),
             "quot" => Some("\"".into()),
             "apos" => Some("'".into()),
-            "nbsp" => Some(" ".into()),
+            "nbsp" => Some("\u{a0}".into()),
             "mdash" => Some("\u{2014}".into()),
             "ndash" => Some("\u{2013}".into()),
             "hellip" => Some("\u{2026}".into()),

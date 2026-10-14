@@ -9,8 +9,8 @@ use super::ops::{BorderStyle, Color, Ink, PaintOp};
 use super::rich::ObjectFit;
 use super::text::{measure_run, Inh, RunInfo};
 use super::{
-    box_background_ops, box_radius, control_size_with, resolve_url, Cx, Display, InlineAtom,
-    ReplacedBox, ReplacedKind, ReplacedStyle, Resolved, TextCtx,
+    box_background_ops, box_radius, control_size_with, resolve_url, BoxChain, Cx, Display,
+    InlineAtom, ReplacedBox, ReplacedKind, ReplacedStyle, Resolved, TextCtx,
 };
 use std::rc::Rc;
 
@@ -66,7 +66,7 @@ pub(super) struct RichReplaced {
     pub disabled: bool,
 }
 
-fn zero_atom(el_idx: usize) -> InlineAtom {
+fn zero_atom(el_idx: usize, path: &BoxChain) -> InlineAtom {
     InlineAtom::Replaced(ReplacedBox {
         w: 0,
         h: 0,
@@ -74,6 +74,7 @@ fn zero_atom(el_idx: usize) -> InlineAtom {
         style: ReplacedStyle::default(),
         el_idx: Some(el_idx),
         rich: None,
+        path: path.clone(),
     })
 }
 
@@ -91,15 +92,15 @@ pub(super) fn rich_replaced_atom(
     tc: &TextCtx,
 ) -> InlineAtom {
     let Some(env) = cx.rich else {
-        return zero_atom(el_idx);
+        return zero_atom(el_idx, &tc.chain);
     };
     let doc = cx.doc;
     let Some(el) = doc.elements.get(el_idx) else {
-        return zero_atom(el_idx);
+        return zero_atom(el_idx, &tc.chain);
     };
     let res = cx.resolve(el_idx, cx.inline_w, &tc.inh);
     if res.display == Display::None {
-        return zero_atom(el_idx);
+        return zero_atom(el_idx, &tc.chain);
     }
     let own: &Inh = &res.own;
     let run = measure_run(env, own, " ");
@@ -120,7 +121,7 @@ pub(super) fn rich_replaced_atom(
     let (iw, ih, kind, base): (i64, i64, RichKind, i64);
     match tag {
         "input" => match ty.as_str() {
-            "hidden" => return zero_atom(el_idx),
+            "hidden" => return zero_atom(el_idx, &tc.chain),
             "checkbox" | "radio" => {
                 let checked = el.attr("checked").is_some();
                 iw = 13;
@@ -335,6 +336,7 @@ pub(super) fn rich_replaced_atom(
         kind: ReplacedKind::Image,
         style: ReplacedStyle::default(),
         el_idx: Some(el_idx),
+        path: tc.chain.clone(),
         rich: Some(RichReplaced {
             res,
             kind,

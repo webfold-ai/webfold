@@ -1186,3 +1186,163 @@ fn flex_shorthand_and_keywords_parse_to_the_spec_defaults() {
     let col = parse(&[("flex-flow", "column wrap")]);
     assert!(!col.row && col.wrap == flex::Wrap::Yes);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Text: white space and line breaking (UAX #14, CSS Text 3), see `inline.rs` and `bidi.rs`
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Every run of `html` drawn in rich mode at viewport width `w`, in paint order: its left edge,
+/// its baseline and its text.
+fn text_runs(html: &str, w: i64) -> Vec<(i64, i64, String)> {
+    let book = crate::render::FontBook::bundled().expect("bundled fonts");
+    let doc = build_dom_tree(html, "http://t/");
+    let env = RichEnv {
+        text: book,
+        images: &NoImageSizes,
+        animation: AnimationMode::Settled,
+        scrollbar_w: 0,
+        caret: false,
+    };
+    let layout = layout_with(
+        &doc,
+        &LayoutOptions {
+            viewport_w: w,
+            viewport_h: 600,
+            rich: Some(&env),
+            extra_sheet: None,
+        },
+    );
+    layout
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            PaintOp::Run { x, baseline, s, .. } => Some((*x, *baseline, s.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The baseline of the run whose text is `word`, which must be drawn once.
+fn baseline_of(runs: &[(i64, i64, String)], word: &str) -> i64 {
+    let hits: Vec<i64> = runs.iter().filter(|r| r.2 == word).map(|r| r.1).collect();
+    assert_eq!(
+        hits.len(),
+        1,
+        "`{word}` drawn {} times in {runs:?}",
+        hits.len()
+    );
+    hits[0]
+}
+
+/// The left edge of the run whose text is `word`, which must be drawn once.
+fn left_of(runs: &[(i64, i64, String)], word: &str) -> i64 {
+    let hits: Vec<i64> = runs.iter().filter(|r| r.2 == word).map(|r| r.0).collect();
+    assert_eq!(
+        hits.len(),
+        1,
+        "`{word}` drawn {} times in {runs:?}",
+        hits.len()
+    );
+    hits[0]
+}
+
+/// A no-break space is not white space: `10&nbsp;km` is one word at any width, so it is never
+/// split across lines and its no-break space is kept (CSS Text 3 section 4, UAX #14 GL).
+#[test]
+fn no_break_space_stays_inside_its_word_at_any_width() {
+    let runs = text_runs("<p>10&nbsp;km</p>", 1);
+    let texts: Vec<&str> = runs.iter().map(|r| r.2.as_str()).collect();
+    assert_eq!(texts, ["10\u{a0}km"]);
+}
+
+/// A subscript has no opportunity against the text it is glued to (UAX #14 LB23, NU x AL): the
+/// base and the trailing letter stay on one line at any width.
+#[test]
+fn glued_subscript_is_not_split_from_its_base() {
+    let runs = text_runs("<p>H<sub>2</sub>O</p>", 1);
+    assert_eq!(baseline_of(&runs, "H"), baseline_of(&runs, "O"));
+}
+
+/// A `nowrap` span inside a wrapping block keeps its words on one line: its own white space
+/// governs the opportunities inside it, while the block still wraps before the span.
+#[test]
+fn nowrap_span_inside_a_wrapping_block_does_not_wrap() {
+    let runs = text_runs(
+        "<p>aa <span style=\"white-space:nowrap\">bb cc dd</span></p>",
+        50,
+    );
+    let line = baseline_of(&runs, "bb");
+    assert_eq!(line, baseline_of(&runs, "cc"));
+    assert_eq!(line, baseline_of(&runs, "dd"));
+    assert_ne!(
+        baseline_of(&runs, "aa"),
+        line,
+        "the block wraps before the span"
+    );
+}
+
+/// A `normal` span inside a `nowrap` block wraps: the value of the box holding the space governs
+/// the opportunity after it.
+#[test]
+fn normal_span_inside_a_nowrap_block_still_wraps() {
+    let runs = text_runs(
+        "<p style=\"white-space:nowrap\">aa <span style=\"white-space:normal\">bb cc dd</span></p>",
+        50,
+    );
+    assert_ne!(baseline_of(&runs, "bb"), baseline_of(&runs, "cc"));
+}
+
+/// `pre-line` collapses the spaces of a line and keeps its newline as a forced break.
+#[test]
+fn pre_line_collapses_spaces_and_keeps_newlines() {
+    let runs = text_runs("<p style=\"white-space:pre-line\">a    b\nc</p>", 800);
+    let texts: Vec<&str> = runs.iter().map(|r| r.2.as_str()).collect();
+    assert_eq!(texts, ["a", "b", "c"]);
+    assert_eq!(baseline_of(&runs, "a"), baseline_of(&runs, "b"));
+    assert_ne!(baseline_of(&runs, "b"), baseline_of(&runs, "c"));
+    let collapsed = text_runs("<p>a b</p>", 800);
+    assert_eq!(
+        left_of(&runs, "b") - left_of(&runs, "a"),
+        left_of(&collapsed, "b") - left_of(&collapsed, "a")
+    );
+}
+
+/// `pre-wrap` keeps every space, and a tab advances to the next multiple of eight columns: the
+/// `b` of `a<tab>b` sits where the `b` of `a` and seven spaces and `b` sits.
+#[test]
+fn pre_wrap_keeps_spaces_and_tabs_advance_to_tab_stops() {
+    let spaced = text_runs("<p style=\"white-space:pre-wrap\">a       b</p>", 800);
+    let tabbed = text_runs("<p style=\"white-space:pre-wrap\">a\tb</p>", 800);
+    assert_eq!(left_of(&tabbed, "b"), left_of(&spaced, "b"));
+    let collapsed = text_runs("<p>a b</p>", 800);
+    assert!(
+        left_of(&spaced, "b") > left_of(&collapsed, "b"),
+        "spaces are kept"
+    );
+}
+
+/// `break-spaces` keeps its spaces as content, like `pre-wrap` does on a line that fits.
+#[test]
+fn break_spaces_keeps_its_spaces_like_pre_wrap() {
+    let broken = text_runs("<p style=\"white-space:break-spaces\">a   b</p>", 800);
+    let wrapped = text_runs("<p style=\"white-space:pre-wrap\">a   b</p>", 800);
+    assert_eq!(left_of(&broken, "b"), left_of(&wrapped, "b"));
+}
+
+/// A zero or negative available width is zero, not one: each word with room for nothing goes on a
+/// line of its own, and nothing panics.
+#[test]
+fn zero_width_block_breaks_every_word_onto_its_own_line() {
+    let runs = text_runs("<p style=\"width:0px\">aa bb</p>", 800);
+    assert_ne!(baseline_of(&runs, "aa"), baseline_of(&runs, "bb"));
+}
+
+/// A collapsible space that opens a line is removed, so it takes no room in the line it opens: a
+/// word after a forced break starts flush left, and the first word of the next line still fits
+/// beside its own space.
+#[test]
+fn leading_collapsible_space_after_a_forced_break_takes_no_room() {
+    let after_break = text_runs("<p style=\"white-space:pre-line\">aa\n bb</p>", 800);
+    let plain = text_runs("<p>bb</p>", 800);
+    assert_eq!(left_of(&after_break, "bb"), left_of(&plain, "bb"));
+}
