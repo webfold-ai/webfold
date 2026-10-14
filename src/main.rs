@@ -28,6 +28,8 @@ mod acquisition_cli;
 mod cli_document;
 #[path = "cli/replay.rs"]
 mod cli_replay;
+#[path = "cli/gain.rs"]
+mod cli_gain;
 #[path = "cli/warc.rs"]
 mod cli_warc;
 #[path = "cli/pdf_objstm.rs"]
@@ -917,6 +919,7 @@ fn main() {
             }
         }
         "replay" => cli_replay::run_replay(&args),
+        "gain" => std::process::exit(cli_gain::run_gain(&args)),
         "dump" => {
             let (Some(warc), Some(out)) = (args.get(2), args.get(3)) else {
                 eprintln!("usage: webfold dump <warc-file> <out-file> [--max n]");
