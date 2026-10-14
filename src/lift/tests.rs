@@ -278,3 +278,28 @@ fn r12_local_assignment_is_refused_instead_of_returning_the_value() {
     assert_eq!(lift_js("x = 5 + 3").unwrap(), lift_js("5 + 3").unwrap());
     assert!(lift_js("let x = 1; x").is_ok());
 }
+
+#[test]
+fn argument_nodes_round_trip_and_malformed_text_is_refused() {
+    let nodes = vec![
+        ArgNode::Add(
+            Box::new(ArgNode::Str("a:b,c".to_string())),
+            Box::new(ArgNode::Num("-0".to_string())),
+        ),
+        ArgNode::Object(vec![
+            ("k".to_string(), ArgNode::Text("local:3.field".to_string())),
+            ("".to_string(), ArgNode::Array(vec![ArgNode::Undefined, ArgNode::Function])),
+        ]),
+        ArgNode::Bool(false),
+        ArgNode::Null,
+    ];
+    let text = encode_args(&nodes).expect("plain strings encode");
+    assert_eq!(decode_args(&text, nodes.len()), Some(nodes));
+    // A string holding a separator cannot be encoded: the call is refused, never split.
+    assert_eq!(encode_args(&[ArgNode::Str("x\u{1f}y".to_string())]), None);
+    // Truncated, over-long and unknown text is refused.
+    assert_eq!(decode_args("s9:short", 1), None);
+    assert_eq!(decode_args("z", 2), None);
+    assert_eq!(decode_args("zz", 1), None);
+    assert_eq!(decode_args("?", 1), None);
+}
