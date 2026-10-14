@@ -22,6 +22,7 @@
 //! holds only the ops whose bounds meet its band; clip and opacity markers are always kept so
 //! the nesting stays balanced.
 
+use crate::html_extract::algebra;
 use crate::layout::{BorderStyle, Color, PaintOp};
 use crate::render::page::PrintLayout;
 use crate::render::paint::{ink_rgba, PaintConfig, Painter, TextPositioning};
@@ -75,7 +76,8 @@ impl fmt::Display for PdfError {
 impl std::error::Error for PdfError {}
 
 /// What the page set looks like: paper, margins, print scale and the selected 0-based pages
-/// (`None` = all, in order).
+/// (`None` = all). `build_pdf` prints them in the order given, which must be ascending and
+/// without duplicates; [`select_pages`] makes that selection.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PdfGeometry {
     pub paper: PageSize,
@@ -144,6 +146,26 @@ pub fn page_count(content_height: u32, geo: &PdfGeometry) -> Result<usize, PdfEr
     Ok(n as usize)
 }
 
+/// The 0-based pages of a `total`-page document a request prints, in document order, once each
+/// (`MoliSpec.PrintPdf.selectPages`). The page `p` (1-based) is printed when some range names
+/// it, and every page is printed when no range is given. Each step is `pdf_range_step`, so the
+/// result is ascending, duplicate-free and inside `0..total` by construction.
+pub fn select_pages(ranges: &[(u32, u32)], total: usize) -> Vec<usize> {
+    let mut picked = Vec::new();
+    for page in 1..=total {
+        // `total` is at most MAX_PAGES, so the page number fits in u32.
+        let page = page as u32;
+        let mut named = ranges.is_empty();
+        for &(first, last) in ranges {
+            named = algebra::pdf_range_step(named, first, last, page);
+        }
+        if named {
+            picked.push(page as usize - 1);
+        }
+    }
+    picked
+}
+
 /// Build a PDF from a laid-out document. Text and rules are vector, images and other
 /// raster-only ops are rasterised per op, and the result is serialised with a valid xref.
 pub fn build_pdf(
@@ -161,6 +183,11 @@ pub fn build_pdf(
                     "page {} is past the last page ({total})",
                     past + 1
                 )));
+            }
+            if !pages.windows(2).all(|w| w[0] < w[1]) {
+                return Err(PdfError(
+                    "pages must be in document order, each once".into(),
+                ));
             }
             pages.clone()
         }

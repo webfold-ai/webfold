@@ -45,6 +45,10 @@ echo "== extracting constructive Webfold kernel =="
     --start-from crate::cookie_pkcs7_body_len --start-from crate::cookie_digest_strip \
     --start-from crate::webmcp_control_eligible --start-from crate::webmcp_required_applies --start-from crate::webmcp_entry_accept \
     --start-from crate::webmcp_choice_accept --start-from crate::webmcp_value_missing --start-from crate::webmcp_required_met --start-from crate::webmcp_submit_allowed \
+    --start-from crate::pdf_range_ok --start-from crate::pdf_range_step \
+    --start-from crate::pdf_select_outcome --start-from crate::pdf_scale_ok \
+    --start-from crate::pdf_orient --start-from crate::pdf_content_extent \
+    --start-from crate::pdf_points \
     -- --crate-type lib --crate-name webfold_math "$PROOF_DIR/extract_algebra.rs"
 "$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar \
     "$TMP/webfold_math.llbc"
@@ -59,7 +63,7 @@ raw = path.read_text()
 assert raw.count('public import Aeneas') == 1
 assert raw.count('open Aeneas Aeneas.Std Result ControlFlow Error') == 1
 body = raw.split('namespace webfold_math\n', 1)[1]
-expected = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at cache_sat_sub cache_max_u64 cache_clamp_add cache_apparent_age webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable proxy_transfer_outcome robots_permits is_leap_year days_in_month days_before_month days_before_year days_from_civil http_date_ms rfc850_year webmcp_control_eligible webmcp_required_applies webmcp_entry_accept webmcp_choice_accept webmcp_value_missing webmcp_required_met webmcp_submit_allowed cookie_layout cookie_route cookie_pkcs7_body_len cookie_digest_strip'.split())
+expected = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at cache_sat_sub cache_max_u64 cache_clamp_add cache_apparent_age webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable proxy_transfer_outcome robots_permits is_leap_year days_in_month days_before_month days_before_year days_from_civil http_date_ms rfc850_year webmcp_control_eligible webmcp_required_applies webmcp_entry_accept webmcp_choice_accept webmcp_value_missing webmcp_required_met webmcp_submit_allowed cookie_layout cookie_route cookie_pkcs7_body_len cookie_digest_strip pdf_range_ok pdf_range_step pdf_select_outcome pdf_scale_ok pdf_orient pdf_content_extent pdf_points'.split())
 assert set(re.findall(r'^def (\w+)', body, re.M)) == expected, 'Kernel surface changed; review required'
 assert not re.search(r'\b(sorry|axiom|opaque|unsafe|partial_fixpoint|noncomputable)\b|Result\.div', body), 'Unsupported extraction'
 adapted = raw.replace('public import Aeneas', 'public import Constructive').replace(

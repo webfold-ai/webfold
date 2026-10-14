@@ -714,6 +714,73 @@ pub fn cookie_digest_strip(
     }
 }
 
+/// One parsed page range is well formed (`MoliSpec.PrintPdf.rangeOk`): it starts at page 1 or
+/// later and does not end before it starts (`src/cdp/dispatch.rs` `from_params`).
+#[inline]
+pub fn pdf_range_ok(first: u32, last: u32) -> bool {
+    first >= 1 && first <= last
+}
+
+/// One range's step in deciding whether `page` is printed (`MoliSpec.PrintPdf.selectStep`):
+/// once named, a page stays named (`src/pdf_out.rs` `select_pages`).
+#[inline]
+pub fn pdf_range_step(acc: bool, first: u32, last: u32, page: u32) -> bool {
+    acc || (first <= page && page <= last)
+}
+
+/// Outcome of the page selection (`MoliSpec.PrintPdf.outcomeFields`): `1` syntax error,
+/// `2` no page of the document is named, `0` print the `selected` pages.
+#[inline]
+pub fn pdf_select_outcome(ranges_ok: bool, selected: u32) -> u8 {
+    if !ranges_ok {
+        1
+    } else if selected == 0 {
+        2
+    } else {
+        0
+    }
+}
+
+/// `scale`, in millionths, is within `[0.1, 2]` (`MoliSpec.PrintPdf.scaleOk`).
+#[inline]
+pub fn pdf_scale_ok(scale: u64) -> bool {
+    scale >= 100_000 && scale <= 2_000_000
+}
+
+/// The sheet as printed (`MoliSpec.PrintPdf.orient`): landscape swaps width and height.
+#[inline]
+pub fn pdf_orient(landscape: bool, width: u64, height: u64) -> (u64, u64) {
+    if landscape {
+        (height, width)
+    } else {
+        (width, height)
+    }
+}
+
+/// The content extent of one axis (`MoliSpec.PrintPdf.contentFields`): `(true, side - (a + b))`
+/// when the margins leave room, else `(false, 0)`. Written as `a < side && b < side - a`, which
+/// is `a + b < side` without forming the sum, so nothing overflows.
+#[inline]
+pub fn pdf_content_extent(side: u64, a: u64, b: u64) -> (bool, u64) {
+    if a < side && b < side - a {
+        (true, side - a - b)
+    } else {
+        (false, 0)
+    }
+}
+
+/// Micro-inches to micro-points (`MoliSpec.PrintPdf.pointsFields`): a micro-inch is 72
+/// micro-points. `(false, 0)` when the result does not fit in 64 bits, that is when
+/// `micro_in * 72 >= 2^64`, i.e. `micro_in > 256204778801521550 = (2^64 - 1) / 72`.
+#[inline]
+pub fn pdf_points(micro_in: u64) -> (bool, u64) {
+    if micro_in <= 256_204_778_801_521_550 {
+        (true, micro_in * 72)
+    } else {
+        (false, 0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

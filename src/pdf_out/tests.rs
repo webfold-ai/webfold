@@ -397,11 +397,18 @@ fn margins_and_page_selection_are_honoured() {
     assert!(page_contents(&pdf)[0].contains("10 10 80 100 re W n"));
 
     let picked = PdfGeometry {
-        pages: Some(vec![2, 0]),
+        pages: Some(vec![0, 2]),
         ..all.clone()
     };
     let pdf = build_pdf(&lay, &NoImages, &picked).unwrap();
     assert!(String::from_utf8_lossy(&pdf).contains("/Count 2"));
+    // Printed in document order: the request order is not kept.
+    let reversed = PdfGeometry {
+        pages: Some(vec![2, 0]),
+        ..all.clone()
+    };
+    let err = build_pdf(&lay, &NoImages, &reversed).unwrap_err();
+    assert!(err.0.contains("document order"), "{err}");
     let past = PdfGeometry {
         pages: Some(vec![3]),
         ..all.clone()
@@ -441,4 +448,23 @@ fn rejects_bad_input() {
     let lay = layout(Vec::new(), 10, tall);
     assert!(page_count(tall, &geo(1.0, 1.0)).is_err());
     assert!(build_pdf(&lay, &NoImages, &geo(1.0, 1.0)).is_err());
+}
+
+#[test]
+fn selection_is_document_order_once_and_clipped_to_the_document() {
+    // Defect D1: the request order and repeats do not change what prints.
+    assert_eq!(select_pages(&[(3, 3), (1, 1), (1, 1)], 5), vec![0, 2]);
+    // Defect D2: a range past the end is cut at the last page.
+    assert_eq!(select_pages(&[(1, 5)], 3), vec![0, 1, 2]);
+    // The spec's examples (`MoliSpec.PrintPdf.select_examples`).
+    assert_eq!(
+        select_pages(&[(5, 5), (1, 3), (2, 2)], 10),
+        vec![0, 1, 2, 4]
+    );
+    assert_eq!(select_pages(&[(2, u32::MAX)], 4), vec![1, 2, 3]);
+    assert_eq!(select_pages(&[(2, 7), (9, 9)], 3), vec![1, 2]);
+    assert_eq!(select_pages(&[(5, 9)], 3), Vec::<usize>::new());
+    assert_eq!(select_pages(&[], 3), vec![0, 1, 2]);
+    // Defect D3: a range end above MAX_PAGES is fine on a one-page document.
+    assert_eq!(select_pages(&[(1, 20_000)], 1), vec![0]);
 }

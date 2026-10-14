@@ -881,4 +881,78 @@ def cookie_digest_strip
       else ok (false, 0#u64)
   else ok (false, 0#u64)
 
+/-- [webfold_math::pdf_range_ok]:
+    Source: 'proof/extract_algebra.rs', lines 720:0-722:1
+    Visibility: public -/
+def pdf_range_ok (first : Std.U32) (last : Std.U32) : Result Bool := do
+  if first >= 1#u32
+  then ok (first <= last)
+  else ok false
+
+/-- [webfold_math::pdf_range_step]:
+    Source: 'proof/extract_algebra.rs', lines 727:0-729:1
+    Visibility: public -/
+def pdf_range_step
+  (acc : Bool) (first : Std.U32) (last : Std.U32) (page : Std.U32) :
+  Result Bool
+  := do
+  if acc
+  then ok true
+  else if first <= page
+       then ok (page <= last)
+       else ok false
+
+/-- [webfold_math::pdf_select_outcome]:
+    Source: 'proof/extract_algebra.rs', lines 734:0-742:1
+    Visibility: public -/
+def pdf_select_outcome
+  (ranges_ok : Bool) (selected : Std.U32) : Result Std.U8 := do
+  if ranges_ok
+  then if selected = 0#u32
+       then ok 2#u8
+       else ok 0#u8
+  else ok 1#u8
+
+/-- [webfold_math::pdf_scale_ok]:
+    Source: 'proof/extract_algebra.rs', lines 746:0-748:1
+    Visibility: public -/
+def pdf_scale_ok (scale : Std.U64) : Result Bool := do
+  if scale >= 100000#u64
+  then ok (scale <= 2000000#u64)
+  else ok false
+
+/-- [webfold_math::pdf_orient]:
+    Source: 'proof/extract_algebra.rs', lines 752:0-758:1
+    Visibility: public -/
+def pdf_orient
+  (landscape : Bool) (width : Std.U64) (height : Std.U64) :
+  Result (Std.U64 × Std.U64)
+  := do
+  if landscape
+  then ok (height, width)
+  else ok (width, height)
+
+/-- [webfold_math::pdf_content_extent]:
+    Source: 'proof/extract_algebra.rs', lines 764:0-770:1
+    Visibility: public -/
+def pdf_content_extent
+  (side : Std.U64) (a : Std.U64) (b : Std.U64) : Result (Bool × Std.U64) := do
+  if a < side
+  then
+    let i ← side - a
+    if b < i
+    then let i1 ← i - b
+         ok (true, i1)
+    else ok (false, 0#u64)
+  else ok (false, 0#u64)
+
+/-- [webfold_math::pdf_points]:
+    Source: 'proof/extract_algebra.rs', lines 776:0-782:1
+    Visibility: public -/
+def pdf_points (micro_in : Std.U64) : Result (Bool × Std.U64) := do
+  if micro_in <= 256204778801521550#u64
+  then let i ← micro_in * 72#u64
+       ok (true, i)
+  else ok (false, 0#u64)
+
 end webfold_math

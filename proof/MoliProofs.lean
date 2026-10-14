@@ -3009,4 +3009,319 @@ theorem cookie_kernel_layout_short_unknown (n : Std.U64) (a b c : Std.U8)
   unfold CookieImport.layoutFields
   rw [if_neg hz, if_pos h2] <;> rfl
 
+
+/-! ## Page ranges and paper geometry (`src/cdp/dispatch.rs`, `src/pdf_out.rs`)
+
+The kernels in `proof/extract_algebra.rs` decide the page selection and the sheet that
+`Page.printToPDF` prints; `MoliSpec.PrintPdf` states what they must decide. Binder names
+that would shadow the `ok` constructor are written `rok`, `c` and `k` here. -/
+
+/-- A boolean equal to the truth of a proposition, as a `decide`. -/
+private theorem bool_eq_decide {b : Bool} {p : Prop} [Decidable p] (h : b = true ↔ p) :
+    b = decide p :=
+  PrintPdf.bool_eq_of_iff ⟨fun e => decide_eq_true (h.mp e),
+    fun e => h.mpr (of_decide_eq_true e)⟩
+
+/-- Equivalent propositions decide to equal booleans. -/
+private theorem decide_congr {p q : Prop} [Decidable p] [Decidable q] (h : p ↔ q) :
+    decide p = decide q :=
+  PrintPdf.bool_eq_of_iff ⟨fun e => decide_eq_true (h.mp (of_decide_eq_true e)),
+    fun e => decide_eq_true (h.mpr (of_decide_eq_true e))⟩
+
+/-- Results `ok a` and `ok b` are equal exactly when `a` and `b` are. -/
+private theorem ok_eq_iff {α : Type} {a b : α} : (ok a : Result α) = ok b ↔ a = b :=
+  ⟨Result.ok.inj, congrArg ok⟩
+
+/-- `n - s + s = n` cancelled through a sum: `a + (side - a) = side` when `a ≤ side`. -/
+private theorem add_sub_self' {a side : Nat} (h : a ≤ side) : a + (side - a) = side :=
+  (Nat.add_comm a (side - a)).trans (sub_add_cancel' side a h)
+
+/-- For `a ≤ side`: `b < side - a` exactly when `a + b < side`, without `propext`. -/
+private theorem lt_sub_iff' {a b side : Nat} (h : a ≤ side) : b < side - a ↔ a + b < side := by
+  have e : a + (side - a) = side := add_sub_self' h
+  constructor
+  · intro hlt
+    have hh : a + b < a + (side - a) := Nat.add_lt_add_left hlt a
+    rw [e] at hh
+    exact hh
+  · intro hlt
+    have hh : a + b < a + (side - a) := by rw [e]; exact hlt
+    exact Nat.lt_of_add_lt_add_left hh
+
+/-- `n - m - k = n - (m + k)`, by induction on `k`, without the `propext` of `Nat.sub_sub`. -/
+private theorem sub_sub' : ∀ (n m k : Nat), n - m - k = n - (m + k)
+  | _, _, 0 => rfl
+  | n, m, k + 1 => congrArg Nat.pred (sub_sub' n m k)
+
+/-- The fill identity: `a + (side - (a + b)) + b = side` when `a + b < side`. -/
+private theorem fill_nat {a b side : Nat} (h : a + b < side) :
+    a + (side - (a + b)) + b = side := by
+  rw [Nat.add_right_comm, Nat.add_comm (a + b) _]
+  exact sub_add_cancel' side (a + b) (Nat.le_of_lt h)
+
+/-- Theorem G1: the extracted `pdf_range_ok` is `PrintPdf.rangeOk`, for every input. -/
+theorem pdf_range_ok_refines (f l : Std.U32) :
+    pdf_range_ok f l = ok (PrintPdf.rangeOk f.toNat l.toNat) := by
+  have key : PrintPdf.rangeOk f.toNat l.toNat = decide (1 ≤ f.toNat ∧ f.toNat ≤ l.toNat) :=
+    bool_eq_decide (PrintPdf.rangeOk_iff _ _)
+  rw [key]
+  unfold pdf_range_ok
+  by_cases h1 : 1 ≤ f.toNat
+  · have g1 : f ≥ 1#u32 := (lit_le_iff f (by decide)).mpr h1
+    rw [if_pos g1]
+    exact congrArg ok (decide_congr ⟨fun h => ⟨h1, (bv_le_iff f l).mp h⟩,
+      fun h => (bv_le_iff f l).mpr h.2⟩)
+  · have g1 : ¬ f ≥ 1#u32 := fun h => h1 ((lit_le_iff f (by decide)).mp h)
+    rw [if_neg g1]
+    exact congrArg ok (decide_eq_false (fun h => h1 h.1)).symm
+
+/-- Theorem G2: the extracted `pdf_range_step` is `PrintPdf.selectStep`, for every input. -/
+theorem pdf_range_step_refines (acc : Bool) (f l p : Std.U32) :
+    pdf_range_step acc f l p = ok (PrintPdf.selectStep acc f.toNat l.toNat p.toNat) := by
+  unfold pdf_range_step PrintPdf.selectStep
+  cases acc with
+  | true => rfl
+  | false =>
+      rw [if_neg Bool.false_ne_true]
+      by_cases hfp : f.toNat ≤ p.toNat
+      · have g : f ≤ p := (bv_le_iff f p).mpr hfp
+        rw [if_pos g]
+        rw [decide_eq_true hfp]
+        exact congrArg ok (decide_congr (bv_le_iff p l))
+      · have ng : ¬ f ≤ p := fun h => hfp ((bv_le_iff f p).mp h)
+        rw [if_neg ng, decide_eq_false hfp]
+        rfl
+
+/-- Theorem G3: the extracted `pdf_select_outcome` is `PrintPdf.outcomeFields`, for every
+    input. -/
+theorem pdf_select_outcome_refines (rok : Bool) (n : Std.U32) :
+    ∃ r, pdf_select_outcome rok n = ok r ∧ r.toNat = PrintPdf.outcomeFields rok n.toNat := by
+  cases rok with
+  | false => exact ⟨1#u8, rfl, rfl⟩
+  | true =>
+      unfold pdf_select_outcome PrintPdf.outcomeFields
+      by_cases h0 : n.toNat = 0
+      · have g : n = 0#u32 := (lit_eq n (by decide)).mpr h0
+        refine ⟨2#u8, ?_, ?_⟩
+        · rw [if_pos rfl, if_pos g]
+        · rw [if_pos h0]; rfl
+      · have ng : ¬ n = 0#u32 := fun e => h0 ((lit_eq n (by decide)).mp e)
+        refine ⟨0#u8, ?_, ?_⟩
+        · rw [if_pos rfl, if_neg ng]
+        · rw [if_neg h0]; rfl
+
+/-- Theorem G4: the extracted `pdf_scale_ok` is `PrintPdf.scaleOk`, for every input. -/
+theorem pdf_scale_ok_refines (s : Std.U64) :
+    pdf_scale_ok s = ok (PrintPdf.scaleOk s.toNat) := by
+  have key : PrintPdf.scaleOk s.toNat = decide (100000 ≤ s.toNat ∧ s.toNat ≤ 2000000) :=
+    bool_eq_decide (PrintPdf.scaleOk_iff _)
+  rw [key]
+  unfold pdf_scale_ok
+  by_cases h1 : 100000 ≤ s.toNat
+  · have g1 : s ≥ 100000#u64 := (lit_le_iff s (by decide)).mpr h1
+    rw [if_pos g1]
+    exact congrArg ok (decide_congr ⟨fun h => ⟨h1, (le_lit_iff s (by decide)).mp h⟩,
+      fun h => (le_lit_iff s (by decide)).mpr h.2⟩)
+  · have g1 : ¬ s ≥ 100000#u64 := fun h => h1 ((lit_le_iff s (by decide)).mp h)
+    rw [if_neg g1]
+    exact congrArg ok (decide_eq_false (fun h => h1 h.1)).symm
+
+/-- Theorem G5: the extracted `pdf_orient` is `PrintPdf.orient`, for every input. -/
+theorem pdf_orient_refines (l : Bool) (w h : Std.U64) :
+    ∃ a b, pdf_orient l w h = ok (a, b) ∧
+      (a.toNat, b.toNat) = PrintPdf.orient l w.toNat h.toNat := by
+  cases l with
+  | false => exact ⟨w, h, rfl, rfl⟩
+  | true => exact ⟨h, w, rfl, rfl⟩
+
+/-- The content extent, exactly: the kernel computes `contentFields` on the nose. -/
+private theorem content_exact (side a b : Std.U64) :
+    pdf_content_extent side a b = ok (if a.toNat + b.toNat < side.toNat then
+      (true, BitVec.ofNat 64 (side.toNat - (a.toNat + b.toNat))) else (false, 0#u64)) := by
+  unfold pdf_content_extent
+  by_cases h1 : a.toNat < side.toNat
+  · have g1 : a < side := (bv_lt_iff a side).mpr h1
+    rw [if_pos g1]
+    have hsub : side - a = ok (BitVec.ofNat 64 (side.toNat - a.toNat)) :=
+      sub_ok side a (Nat.le_of_lt h1)
+    have hi : (BitVec.ofNat 64 (side.toNat - a.toNat)).toNat = side.toNat - a.toNat :=
+      ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) side.isLt)
+    rw [hsub, ok_bind]
+    by_cases h2 : a.toNat + b.toNat < side.toNat
+    · have hb : b.toNat < side.toNat - a.toNat := (lt_sub_iff' (Nat.le_of_lt h1)).mpr h2
+      have gb : b < BitVec.ofNat 64 (side.toNat - a.toNat) :=
+        (bv_lt_iff b _).mpr (by rw [hi]; exact hb)
+      rw [if_pos gb]
+      have hsub2 : BitVec.ofNat 64 (side.toNat - a.toNat) - b =
+          ok (BitVec.ofNat 64 ((BitVec.ofNat 64 (side.toNat - a.toNat)).toNat - b.toNat)) :=
+        sub_ok _ b (by rw [hi]; exact Nat.le_of_lt hb)
+      rw [hsub2, ok_bind, if_pos h2, hi, sub_sub']
+    · have ngb : ¬ b < BitVec.ofNat 64 (side.toNat - a.toNat) :=
+        fun e => h2 ((lt_sub_iff' (Nat.le_of_lt h1)).mp (by
+          have := (bv_lt_iff b _).mp e
+          rw [hi] at this
+          exact this))
+      rw [if_neg ngb, if_neg h2]
+  · have g1 : ¬ a < side := fun e => h1 ((bv_lt_iff a side).mp e)
+    rw [if_neg g1, if_neg (fun h2 => h1 (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) h2))]
+
+/-- Theorem G6: the extracted `pdf_content_extent` is `PrintPdf.contentFields`, for every
+    input. -/
+theorem pdf_content_extent_refines (side a b : Std.U64) :
+    ∃ k c, pdf_content_extent side a b = ok (k, c) ∧
+      (k, c.toNat) = PrintPdf.contentFields side.toNat a.toNat b.toNat := by
+  unfold PrintPdf.contentFields
+  by_cases h2 : a.toNat + b.toNat < side.toNat
+  · refine ⟨true, BitVec.ofNat 64 (side.toNat - (a.toNat + b.toNat)), ?_, ?_⟩
+    · rw [content_exact, if_pos h2]
+    · rw [if_pos h2, ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) side.isLt)]
+  · refine ⟨false, 0#u64, ?_, ?_⟩
+    · rw [content_exact, if_neg h2]
+    · rw [if_neg h2]; rfl
+
+/-- The point conversion, exactly: `(true, 72 * micro_in)` below `2^64`, else `(false, 0)`. -/
+private theorem points_exact (x : Std.U64) :
+    pdf_points x = ok (if x.toNat * 72 < 18446744073709551616 then
+      (true, BitVec.ofNat 64 (x.toNat * 72)) else (false, 0#u64)) := by
+  unfold pdf_points
+  by_cases h1 : x.toNat ≤ 256204778801521550
+  · have g1 : x ≤ 256204778801521550#u64 := (le_lit_iff x (by decide)).mpr h1
+    rw [if_pos g1]
+    have bd : x.toNat * 72 < 18446744073709551616 :=
+      Nat.lt_of_le_of_lt (Nat.mul_le_mul_right 72 h1) (by decide)
+    rw [mul_lit x (by decide) (Nat.lt_of_lt_of_le bd (by decide)), ok_bind, if_pos bd]
+  · have g1 : ¬ x ≤ 256204778801521550#u64 := fun e => h1 ((le_lit_iff x (by decide)).mp e)
+    rw [if_neg g1]
+    have hc : 256204778801521551 ≤ x.toNat := Nat.lt_of_not_le h1
+    have big : 18446744073709551616 ≤ x.toNat * 72 :=
+      Nat.le_trans (by decide) (Nat.mul_le_mul_right 72 hc)
+    rw [if_neg (fun hlt => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hlt big))]
+
+/-- Theorem G7: the extracted `pdf_points` is `PrintPdf.pointsFields`, for every input. -/
+theorem pdf_points_refines (x : Std.U64) :
+    ∃ c y, pdf_points x = ok (c, y) ∧ (c, y.toNat) = PrintPdf.pointsFields x.toNat := by
+  unfold PrintPdf.pointsFields PrintPdf.toPoints PrintPdf.pointsPerInch PrintPdf.u64Bound
+  by_cases h : x.toNat * 72 < 18446744073709551616
+  · refine ⟨true, BitVec.ofNat 64 (x.toNat * 72), ?_, ?_⟩
+    · rw [points_exact, if_pos h]
+    · rw [if_pos h, ofNat_lit 64 _ (Nat.lt_of_lt_of_le h (by decide))]
+  · refine ⟨false, 0#u64, ?_, ?_⟩
+    · rw [points_exact, if_neg h]
+    · rw [if_neg h]; rfl
+
+/-- The kernel's refusal of a zero first page: `1 <= 0` fails. -/
+theorem pdf_kernel_range_zero_rejected (l : Std.U32) : pdf_range_ok 0#u32 l = ok false := by
+  rw [pdf_range_ok_refines]
+  rfl
+
+/-- A range ending before it starts is refused. -/
+theorem pdf_kernel_range_reversed_rejected (f l : Std.U32) (h : l.toNat < f.toNat) :
+    pdf_range_ok f l = ok false := by
+  rw [pdf_range_ok_refines]
+  have hr : PrintPdf.rangeOk f.toNat l.toNat = false := by
+    cases hb : PrintPdf.rangeOk f.toNat l.toNat with
+    | false => rfl
+    | true => exact absurd ((PrintPdf.rangeOk_iff _ _).mp hb).2 (Nat.not_le.mpr h)
+  rw [hr]
+
+/-- A page once named stays named as the ranges are folded. -/
+theorem pdf_kernel_step_keeps_selected (f l p : Std.U32) :
+    pdf_range_step true f l p = ok true := by
+  rw [pdf_range_step_refines]
+  rfl
+
+/-- One range names a page exactly when the page lies within it. -/
+theorem pdf_kernel_step_hit_iff (f l p : Std.U32) :
+    pdf_range_step false f l p = ok true ↔ f.toNat ≤ p.toNat ∧ p.toNat ≤ l.toNat := by
+  rw [pdf_range_step_refines]
+  exact ok_eq_iff.trans ((PrintPdf.selectStep_iff false _ _ _).trans
+    ⟨fun h => h.elim (fun e => absurd e Bool.false_ne_true) id, Or.inr⟩)
+
+/-- A syntax error is code `1` whatever the document. -/
+theorem pdf_kernel_outcome_syntax (n : Std.U32) : pdf_select_outcome false n = ok 1#u8 := rfl
+
+/-- No page named is code `2`: the request is refused. -/
+theorem pdf_kernel_outcome_nothing_selected_refused :
+    pdf_select_outcome true 0#u32 = ok 2#u8 := by
+  unfold pdf_select_outcome
+  rfl
+
+/-- Some page named prints: code `0`. -/
+theorem pdf_kernel_outcome_prints (n : Std.U32) (h : 0 < n.toNat) :
+    pdf_select_outcome true n = ok 0#u8 := by
+  have ng : ¬ n = 0#u32 := fun e => by
+    subst e
+    exact absurd h (by decide)
+  unfold pdf_select_outcome
+  rw [if_pos rfl, if_neg ng]
+
+/-- `scale` is accepted exactly within `[0.1, 2]`. -/
+theorem pdf_kernel_scale_bounds (s : Std.U64) :
+    pdf_scale_ok s = ok true ↔ 100000 ≤ s.toNat ∧ s.toNat ≤ 2000000 := by
+  rw [pdf_scale_ok_refines]
+  exact ok_eq_iff.trans (PrintPdf.scaleOk_iff _)
+
+/-- A scale outside `[0.1, 2]` is refused. -/
+theorem pdf_kernel_scale_out_of_range_refused (s : Std.U64)
+    (h : s.toNat < 100000 ∨ 2000000 < s.toNat) : pdf_scale_ok s = ok false := by
+  rw [pdf_scale_ok_refines]
+  have hf : PrintPdf.scaleOk s.toNat = false := by
+    cases hb : PrintPdf.scaleOk s.toNat with
+    | false => rfl
+    | true =>
+        have hh := (PrintPdf.scaleOk_iff _).mp hb
+        rcases h with h | h
+        · exact absurd hh.1 (Nat.not_le.mpr h)
+        · exact absurd hh.2 (Nat.not_le.mpr h)
+  rw [hf]
+
+/-- Landscape swaps width and height; portrait keeps them. -/
+theorem pdf_kernel_landscape_swaps (w h : Std.U64) :
+    pdf_orient true w h = ok (h, w) ∧ pdf_orient false w h = ok (w, h) :=
+  ⟨rfl, rfl⟩
+
+/-- A content extent that is returned lies strictly inside the side: the two margins and the
+    content fill it, and the content is not empty. -/
+theorem pdf_kernel_content_never_reaches_edge (side a b c : Std.U64)
+    (h : pdf_content_extent side a b = ok (true, c)) :
+    a.toNat + b.toNat < side.toNat ∧ a.toNat + c.toNat + b.toNat = side.toNat ∧
+      0 < c.toNat := by
+  rw [content_exact] at h
+  by_cases h2 : a.toNat + b.toNat < side.toNat
+  · rw [if_pos h2] at h
+    have ec : BitVec.ofNat 64 (side.toNat - (a.toNat + b.toNat)) = c :=
+      congrArg Prod.snd (Result.ok.inj h)
+    have hc : c.toNat = side.toNat - (a.toNat + b.toNat) := by
+      rw [← ec]
+      exact ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) side.isLt)
+    refine ⟨h2, ?_, ?_⟩
+    · rw [hc]
+      exact fill_nat h2
+    · rw [hc]
+      exact PrintPdf.sub_pos_of_lt' h2
+  · rw [if_neg h2] at h
+    exact absurd (congrArg Prod.fst (Result.ok.inj h) : false = true) Bool.false_ne_true
+
+/-- Margins that leave no room are refused: the content extent is `(false, 0)`. -/
+theorem pdf_kernel_margins_refused (side a b : Std.U64) (h : side.toNat ≤ a.toNat + b.toNat) :
+    pdf_content_extent side a b = ok (false, 0#u64) := by
+  rw [content_exact, if_neg (fun hlt => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hlt h))]
+
+/-- A point value that fits is exactly `72` times the micro-inch value. -/
+theorem pdf_kernel_points_exact (x y : Std.U64) (h : pdf_points x = ok (true, y)) :
+    y.toNat = x.toNat * 72 := by
+  rw [points_exact] at h
+  by_cases hb : x.toNat * 72 < 18446744073709551616
+  · rw [if_pos hb] at h
+    have ey : BitVec.ofNat 64 (x.toNat * 72) = y := congrArg Prod.snd (Result.ok.inj h)
+    rw [← ey]
+    exact ofNat_lit 64 _ (Nat.lt_of_lt_of_le hb (by decide))
+  · rw [if_neg hb] at h
+    exact absurd (congrArg Prod.fst (Result.ok.inj h) : false = true) Bool.false_ne_true
+
+/-- One inch (`1000000` micro-inches) is `72000000` micro-points. -/
+theorem pdf_kernel_points_inch : pdf_points 1000000#u64 = ok (true, 72000000#u64) := by
+  rw [points_exact]
+  rfl
+
 end MoliProofs

@@ -1543,3 +1543,86 @@ async fn cdp_webmcp_disable_is_acknowledged() {
         .await
         .expect("WebMCP.disable answers");
 }
+
+/// The three-page document of the page-count tests: 2500 CSS px at the default 740 px width.
+async fn three_page_session() -> Session {
+    let mut eng = Engine::new();
+    let id = eng.new_page("about:blank");
+    eng.set_page_html(
+        id,
+        "<body style='margin:0'><div style='height:2500px;background:#c03'>x</div></body>",
+        "https://print.test/",
+    )
+    .unwrap();
+    let engine = Arc::new(Mutex::new(eng));
+    let (event_tx, _event_rx) = mpsc::unbounded_channel();
+    let mut session = Session::new(engine, event_tx);
+    session.target_id = Some(id.to_string());
+    session
+}
+
+#[tokio::test]
+async fn cdp_print_to_pdf_selects_pages_as_the_proven_kernels_do() {
+    let mut session = three_page_session().await;
+    let count = |pdf: &[u8]| String::from_utf8_lossy(pdf).matches("/Type /Page ").count();
+
+    // D2: a range past the end is cut at the last page, not refused.
+    let pdf = print_pdf(&mut session, json!({ "pageRanges": "1-5" }))
+        .await
+        .expect("1-5 on three pages");
+    assert_eq!(count(&pdf), 3);
+    // D1: repeats and request order do not print a page twice or out of order.
+    let pdf = print_pdf(&mut session, json!({ "pageRanges": "3,1,1" }))
+        .await
+        .expect("3,1,1");
+    assert_eq!(count(&pdf), 2);
+    // D4: open ends, empty items and a trailing comma are accepted.
+    let pdf = print_pdf(&mut session, json!({ "pageRanges": "1,,3," }))
+        .await
+        .expect("1,,3,");
+    assert_eq!(count(&pdf), 2);
+    let pdf = print_pdf(&mut session, json!({ "pageRanges": "2-" }))
+        .await
+        .expect("2-");
+    assert_eq!(count(&pdf), 2);
+    // D3: an end above MAX_PAGES is a valid u32 and is capped at the page count.
+    let pdf = print_pdf(&mut session, json!({ "pageRanges": "1-20000" }))
+        .await
+        .expect("1-20000");
+    assert_eq!(count(&pdf), 3);
+    // A range that names no page is refused with -32602 (code 2), a syntax error too.
+    let err = print_pdf(&mut session, json!({ "pageRanges": "9" }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.0, -32602);
+    assert!(err.1.contains("exceeds page count"), "{}", err.1);
+    let err = print_pdf(&mut session, json!({ "pageRanges": "3-1" }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.0, -32602);
+    assert!(err.1.contains("syntax error"), "{}", err.1);
+}
+
+#[tokio::test]
+async fn cdp_print_to_pdf_refuses_wrong_types_and_unbounded_lengths() {
+    let mut session = three_page_session().await;
+    // D8: a number pageRanges and a string landscape are invalid params, not defaults.
+    for params in [
+        json!({ "pageRanges": 3 }),
+        json!({ "landscape": "true" }),
+        json!({ "printBackground": "yes" }),
+    ] {
+        let err = print_pdf(&mut session, params.clone()).await.unwrap_err();
+        assert_eq!(err.0, -32602, "{params}");
+    }
+    // D6: a sheet whose points do not fit in 64 bits is refused, not written with 300 digits.
+    let err = print_pdf(&mut session, json!({ "paperWidth": 1e300 }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.0, -32602);
+    // The scale bounds are checked on the millionths the kernel decides.
+    let err = print_pdf(&mut session, json!({ "scale": 2.5 }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.0, -32602);
+}
