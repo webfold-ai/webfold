@@ -472,6 +472,113 @@ pub fn robots_entry_reusable(stored_ms: u64, now_ms: u64, ttl_ms: u64) -> bool {
     }
 }
 
+/// WebMCP control eligibility (`src/webmcp/schema.rs::parameter_controls`). `kind` is the
+/// `ControlKind` code: 0 to 7 are supported kinds, 8 and up are unsupported. `disabled` is
+/// HTML "actually disabled", including a disabled fieldset ancestor. `readonly` excludes a
+/// control only where `readonly` takes effect, which is the text-like and textarea kinds (0, 1).
+#[inline]
+pub fn webmcp_control_eligible(kind: u8, disabled: bool, readonly: bool) -> bool {
+    if kind >= 8 || disabled {
+        false
+    } else if readonly && kind <= 1 {
+        false
+    } else {
+        true
+    }
+}
+
+/// Whether `required` takes effect on a control of this kind (`schema.rs::input_schema`):
+/// the text-like, textarea, select, checkbox and radio kinds (0 to 4).
+#[inline]
+pub fn webmcp_required_applies(kind: u8) -> bool {
+    kind <= 4
+}
+
+/// A supplied argument is accepted when its parameter exists and the parameter allows its
+/// shape (`src/webmcp/plan.rs::prepare_fill`, once per input member).
+#[inline]
+pub fn webmcp_entry_accept(known: bool, value_ok: bool) -> bool {
+    known && value_ok
+}
+
+/// Choice rule (`src/webmcp/plan.rs::prepare_fill`). `count` values were given,
+/// `distinct` of them are distinct and `offered_hits` of them are members of the enabled
+/// choices. A multiple choice needs no repeats (`webmcp_values_unique`) and every value
+/// offered; a single choice needs exactly one value, offered.
+#[inline]
+pub fn webmcp_choice_accept(multiple: bool, count: u64, distinct: u64, offered_hits: u64) -> bool {
+    if multiple {
+        webmcp_values_unique(count, distinct) && offered_hits == count
+    } else {
+        count == 1 && offered_hits == 1
+    }
+}
+
+/// Whether a parameter's control, after the planned update, is suffering from being missing
+/// (`src/webmcp/tools.rs::prepare_call`). `shape` is the parameter shape code: 0 text, 1 flag,
+/// 2 single select, 3 radio, 4 multiple select, 5 checkbox group; other codes are missing.
+#[inline]
+pub fn webmcp_value_missing(
+    shape: u8,
+    empty: bool,
+    checked: bool,
+    placeholder: bool,
+    unmet: u64,
+) -> bool {
+    if shape == 0 {
+        empty
+    } else if shape == 1 {
+        if checked {
+            false
+        } else {
+            true
+        }
+    } else if shape == 2 {
+        if placeholder {
+            empty
+        } else {
+            false
+        }
+    } else if shape == 3 {
+        if checked {
+            false
+        } else {
+            true
+        }
+    } else if shape == 4 {
+        empty
+    } else if shape == 5 {
+        unmet != 0
+    } else {
+        true
+    }
+}
+
+/// Required-parameter rule (`src/webmcp/tools.rs::prepare_call`, once per parameter).
+#[inline]
+pub fn webmcp_required_met(required: bool, present: bool, missing: bool) -> bool {
+    if required {
+        if present {
+            if missing {
+                false
+            } else {
+                true
+            }
+        } else {
+            false
+        }
+    } else {
+        true
+    }
+}
+
+/// Submission gate (`src/webmcp/execute.rs::invoke_declarative`). A form submits when it has
+/// `novalidate` or no enabled control in it is suffering from being missing.
+#[inline]
+pub fn webmcp_submit_allowed(no_validate: bool, missing_required: u64) -> bool {
+    no_validate || missing_required == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

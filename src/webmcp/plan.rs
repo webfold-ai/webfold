@@ -10,11 +10,12 @@ use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::dom::Document;
-use crate::html_extract::algebra::{webmcp_coerce_bool, webmcp_values_unique};
+use crate::dom::{Document, Element};
+use crate::html_extract::algebra::{webmcp_choice_accept, webmcp_coerce_bool, webmcp_entry_accept};
 
 use super::forms::{
-    accepts_value, checkable_values, input_type, is_tag, option_values, select_options, InputType,
+    accepts_value, checkable_values, enabled_option_values, input_type, is_tag, sanitize_text,
+    select_options, InputType,
 };
 use super::number;
 use super::schema::{parameter_element, ParameterControls};
@@ -78,16 +79,35 @@ fn classify_text(value: &str) -> u8 {
     }
 }
 
-/// A list of scalars, accepted only when no scalar repeats. The rule is
-/// `webmcp_values_unique` in the proof kernel; the set is the distinct scalars.
+/// A JSON array of scalars, as the list of their strings. Whether the list is an acceptable
+/// choice is decided by [`choice_accepted`].
 fn values(value: &Value) -> Option<Vec<String>> {
-    let values = value
-        .as_array()?
+    value.as_array()?.iter().map(scalar).collect()
+}
+
+/// The chosen values of a choice: an array of scalars for a multiple choice, one scalar otherwise.
+fn choice_values(value: &Value, multiple: bool) -> Option<Vec<String>> {
+    if multiple {
+        values(value)
+    } else {
+        scalar(value).map(|value| vec![value])
+    }
+}
+
+/// Whether the given values are an acceptable choice. `webmcp_choice_accept` takes the number of
+/// values, the number of distinct values among them and the number that are offered.
+fn choice_accepted(multiple: bool, selected: &[String], offered: &[String]) -> bool {
+    let distinct = selected.iter().collect::<HashSet<_>>().len();
+    let hits = selected
         .iter()
-        .map(scalar)
-        .collect::<Option<Vec<_>>>()?;
-    let unique = values.iter().collect::<HashSet<_>>();
-    webmcp_values_unique(values.len() as u64, unique.len() as u64).then_some(values)
+        .filter(|value| offered.contains(*value))
+        .count();
+    webmcp_choice_accept(
+        multiple,
+        selected.len() as u64,
+        distinct as u64,
+        hits as u64,
+    )
 }
 
 /// A JSON object that keeps its keys in source order. A repeated key keeps its first
@@ -125,10 +145,81 @@ impl<'de> Deserialize<'de> for OrderedObject {
     }
 }
 
+/// The fills for one supplied argument, and whether the parameter's shape accepts its value.
+/// A rejected value yields no fills.
+fn entry_fills(
+    doc: &Document,
+    group: &[usize],
+    element: &Element,
+    value: &Value,
+) -> (Vec<Fill>, bool) {
+    let first = group[0];
+    if is_tag(element, "select") {
+        let multiple = element.attr("multiple").is_some();
+        let Some(selected) = choice_values(value, multiple) else {
+            return (Vec::new(), false);
+        };
+        let offered = enabled_option_values(doc, &select_options(doc, first));
+        if !choice_accepted(multiple, &selected, &offered) {
+            return (Vec::new(), false);
+        }
+        // Earlier fields dispatch author events before this field is filled, so keep the
+        // values rather than option handles that those events may replace.
+        (vec![Fill::Select(first, selected)], true)
+    } else if is_tag(element, "input")
+        && input_type(element) == InputType::Checkbox
+        && group.len() == 1
+    {
+        match boolean(value) {
+            Some(checked) => (vec![Fill::Checked(first, checked)], true),
+            None => (Vec::new(), false),
+        }
+    } else if is_tag(element, "input")
+        && matches!(input_type(element), InputType::Checkbox | InputType::Radio)
+    {
+        let radio = input_type(element) == InputType::Radio;
+        let Some(selected) = choice_values(value, !radio) else {
+            return (Vec::new(), false);
+        };
+        let offered = checkable_values(doc, group);
+        if !choice_accepted(!radio, &selected, &offered) {
+            return (Vec::new(), false);
+        }
+        let selected = Arc::new(selected.into_iter().collect::<HashSet<_>>());
+        let fills = group
+            .iter()
+            .copied()
+            .map(|handle| Fill::Checkable {
+                handle,
+                selected: selected.clone(),
+                radio,
+            })
+            .collect();
+        (fills, true)
+    } else {
+        let Some(raw) = scalar(value) else {
+            return (Vec::new(), false);
+        };
+        let value = sanitize_text(element, &raw);
+        let accepted = if is_tag(element, "input") {
+            let kind = input_type(element);
+            let numeric = matches!(kind, InputType::Number | InputType::Range);
+            !(numeric && value.is_empty()) && (value.is_empty() || accepts_value(kind, &value))
+        } else {
+            true
+        };
+        if !accepted {
+            return (Vec::new(), false);
+        }
+        (vec![Fill::Value(first, value)], true)
+    }
+}
+
 /// Validate all arguments without mutating the DOM.
 ///
 /// Unknown parameters and invalid choices reject the entire fill plan. Returns `None`
-/// when the input is not a JSON object or any field fails validation.
+/// when the input is not a JSON object or any field fails validation. Every argument's
+/// verdict goes through `webmcp_entry_accept`.
 pub fn prepare_fill(
     doc: &Document,
     parameters: &ParameterControls,
@@ -140,66 +231,17 @@ pub fn prepare_fill(
         let group = parameters
             .iter()
             .find(|(group, _)| group == name)
-            .map(|(_, controls)| controls.as_slice())?;
-        let element = parameter_element(doc, group)?;
-        let first = group[0];
-        if is_tag(element, "select") {
-            let multiple = element.attr("multiple").is_some();
-            let selected = if multiple {
-                values(value)?
-            } else {
-                vec![scalar(value)?]
-            };
-            let options = select_options(doc, first);
-            let choices = option_values(doc, &options);
-            if selected.iter().any(|value| !choices.contains(value)) {
-                return None;
-            }
-            // Earlier fields dispatch author events before this field is filled, so keep the
-            // values rather than option handles that those events may replace.
-            plan.push(Fill::Select(first, selected));
-        } else if is_tag(element, "input")
-            && input_type(element) == InputType::Checkbox
-            && group.len() == 1
-        {
-            plan.push(Fill::Checked(first, boolean(value)?));
-        } else if is_tag(element, "input")
-            && matches!(input_type(element), InputType::Checkbox | InputType::Radio)
-        {
-            let kind = input_type(element);
-            let selected = if kind == InputType::Checkbox {
-                values(value)?
-            } else {
-                vec![scalar(value)?]
-            };
-            let choices = checkable_values(doc, group);
-            if selected.iter().any(|value| !choices.contains(value)) {
-                return None;
-            }
-            let selected = Arc::new(selected.into_iter().collect::<HashSet<_>>());
-            plan.extend(group.iter().copied().map(|handle| Fill::Checkable {
-                handle,
-                selected: selected.clone(),
-                radio: kind == InputType::Radio,
-            }));
-        } else {
-            let value = scalar(value)?;
-            if is_tag(element, "input") {
-                let kind = input_type(element);
-                let numeric = matches!(kind, InputType::Number | InputType::Range);
-                if (numeric && value.is_empty())
-                    || (!value.is_empty() && !accepts_value(kind, &value))
-                {
-                    return None;
-                }
-            }
-            let value = if is_tag(element, "textarea") {
-                value.replace("\r\n", "\n").replace('\r', "\n")
-            } else {
-                value
-            };
-            plan.push(Fill::Value(first, value));
+            .map(|(_, controls)| controls.as_slice());
+        let element = group.and_then(|group| parameter_element(doc, group).map(|el| (group, el)));
+        let known = element.is_some();
+        let (fills, value_ok) = match element {
+            Some((group, element)) => entry_fills(doc, group, element, value),
+            None => (Vec::new(), false),
+        };
+        if !webmcp_entry_accept(known, value_ok) {
+            return None;
         }
+        plan.extend(fills);
     }
     Some(plan)
 }
@@ -269,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn values_accepts_a_list_exactly_when_its_scalars_are_distinct() {
+    fn choices_accept_exactly_when_their_scalars_are_distinct() {
         // Scalars stringify to a, b, 1, 1, true, true: `1` vs "1" and `true` vs "true" collide.
         let alphabet = [
             json!("a"),
@@ -299,11 +341,14 @@ mod tests {
                     .collect();
                 let mut seen = HashSet::new();
                 let distinct = scalars.iter().all(|scalar| seen.insert(scalar.clone()));
-                let accepted = values(&Value::Array(items));
-                assert_eq!(accepted.is_some(), distinct, "{scalars:?}");
-                if let Some(accepted) = accepted {
-                    assert_eq!(accepted, scalars);
-                }
+                let listed = values(&Value::Array(items)).expect("a list of scalars");
+                assert_eq!(listed, scalars);
+                // Every value is offered, so only repetition can refuse the choice.
+                assert_eq!(
+                    choice_accepted(true, &listed, &listed),
+                    distinct,
+                    "{scalars:?}"
+                );
                 checked += 1;
             }
         }

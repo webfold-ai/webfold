@@ -634,4 +634,107 @@ def robots_entry_reusable
        ok (i < ttl_ms)
   else ok false
 
+/-- [webfold_math::webmcp_control_eligible]:
+    Source: 'proof/extract_algebra.rs', lines 480:0-488:1
+    Visibility: public -/
+def webmcp_control_eligible
+  (kind : Std.U8) (disabled : Bool) (readonly : Bool) : Result Bool := do
+  if kind >= 8#u8
+  then ok false
+  else
+    if disabled
+    then ok false
+    else
+      if readonly
+      then if kind <= 1#u8
+           then ok false
+           else ok true
+      else ok true
+
+/-- [webfold_math::webmcp_required_applies]:
+    Source: 'proof/extract_algebra.rs', lines 493:0-495:1
+    Visibility: public -/
+def webmcp_required_applies (kind : Std.U8) : Result Bool := do
+  ok (kind <= 4#u8)
+
+/-- [webfold_math::webmcp_entry_accept]:
+    Source: 'proof/extract_algebra.rs', lines 500:0-502:1
+    Visibility: public -/
+def webmcp_entry_accept (known : Bool) (value_ok : Bool) : Result Bool := do
+  if known
+  then ok value_ok
+  else ok false
+
+/-- [webfold_math::webmcp_choice_accept]:
+    Source: 'proof/extract_algebra.rs', lines 509:0-515:1
+    Visibility: public -/
+def webmcp_choice_accept
+  (multiple : Bool) (count : Std.U64) (distinct : Std.U64)
+  (offered_hits : Std.U64) :
+  Result Bool
+  := do
+  if multiple
+  then
+    let b ← webmcp_values_unique count distinct
+    if b
+    then ok (offered_hits = count)
+    else ok false
+  else if count = 1#u64
+       then ok (offered_hits = 1#u64)
+       else ok false
+
+/-- [webfold_math::webmcp_value_missing]:
+    Source: 'proof/extract_algebra.rs', lines 521:0-555:1
+    Visibility: public -/
+def webmcp_value_missing
+  (shape : Std.U8) (empty : Bool) (checked : Bool) (placeholder : Bool)
+  (unmet : Std.U64) :
+  Result Bool
+  := do
+  if shape = 0#u8
+  then ok empty
+  else
+    if shape = 1#u8
+    then if checked
+         then ok false
+         else ok true
+    else
+      if shape = 2#u8
+      then if placeholder
+           then ok empty
+           else ok false
+      else
+        if shape = 3#u8
+        then if checked
+             then ok false
+             else ok true
+        else
+          if shape = 4#u8
+          then ok empty
+          else if shape = 5#u8
+               then ok (unmet != 0#u64)
+               else ok true
+
+/-- [webfold_math::webmcp_required_met]:
+    Source: 'proof/extract_algebra.rs', lines 559:0-573:1
+    Visibility: public -/
+def webmcp_required_met
+  (required : Bool) (present : Bool) (missing : Bool) : Result Bool := do
+  if required
+  then if present
+       then if missing
+            then ok false
+            else ok true
+       else ok false
+  else ok true
+
+/-- [webfold_math::webmcp_submit_allowed]:
+    Source: 'proof/extract_algebra.rs', lines 578:0-580:1
+    Visibility: public -/
+def webmcp_submit_allowed
+  (no_validate : Bool) (missing_required : Std.U64) : Result Bool := do
+  if no_validate
+  then ok true
+  else ok (missing_required = 0#u64)
+
 end webfold_math

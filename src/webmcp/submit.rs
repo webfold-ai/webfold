@@ -5,7 +5,8 @@
 use crate::dom::Document;
 
 use super::forms::{
-    input_type, is_tag, option_values, select_options, subtree, text_content, InputType,
+    chosen_options, input_type, is_disabled, is_tag, option_disabled, option_value, option_values,
+    select_options, subtree, text_content, InputType,
 };
 use super::Fill;
 
@@ -32,12 +33,17 @@ pub(crate) fn apply_fill(doc: &mut Document, fill: &Fill) -> Option<usize> {
         Fill::Select(handle, chosen) => {
             let options = select_options(doc, *handle);
             let values = option_values(doc, &options);
+            let disabled: Vec<bool> = options
+                .iter()
+                .map(|option| option_disabled(doc, *option))
+                .collect();
             let mut changed = false;
-            // A single-select keeps only the first matching option; a multiple-select keeps all.
+            // A disabled option cannot be picked. A single-select keeps only the first matching
+            // enabled option; a multiple-select keeps all of them.
             let multiple = doc.elements.get(*handle)?.attr("multiple").is_some();
             let mut claimed = false;
-            for (option, value) in options.iter().zip(&values) {
-                let wanted = chosen.contains(value) && (multiple || !claimed);
+            for ((option, value), disabled) in options.iter().zip(&values).zip(&disabled) {
+                let wanted = chosen.contains(value) && !disabled && (multiple || !claimed);
                 if wanted {
                     claimed = true;
                 }
@@ -73,24 +79,16 @@ pub(crate) fn form_entries(doc: &Document, form: usize) -> Vec<(String, String)>
         let Some(name) = element.attr("name").filter(|name| !name.is_empty()) else {
             continue;
         };
-        if element.attr("disabled").is_some() {
+        if is_disabled(doc, idx) {
             continue;
         }
         if is_tag(element, "select") {
-            let options = select_options(doc, idx);
-            let values = option_values(doc, &options);
-            let marked: Vec<String> = options
-                .iter()
-                .zip(&values)
-                .filter(|(option, _)| doc.elements[**option].attr("selected").is_some())
-                .map(|(_, value)| value.clone())
-                .collect();
-            let chosen = if marked.is_empty() && element.attr("multiple").is_none() {
-                values.first().cloned().into_iter().collect()
-            } else {
-                marked
-            };
-            pairs.extend(chosen.into_iter().map(|value| (name.to_string(), value)));
+            // Disabled options are not in the entry list.
+            for option in chosen_options(doc, idx) {
+                if !option_disabled(doc, option) {
+                    pairs.push((name.to_string(), option_value(doc, option)));
+                }
+            }
         } else if is_tag(element, "textarea") {
             let value = element
                 .attr("value")

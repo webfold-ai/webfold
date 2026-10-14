@@ -7,9 +7,12 @@
 use serde_json::{json, Value};
 
 use crate::dom::Document;
+use crate::html_extract::algebra::{webmcp_required_met, webmcp_value_missing};
 
 use super::forms::{is_tag, subtree};
-use super::submit::{form_entries, submission_url};
+use super::schema::parameter_element;
+use super::submit::{apply_fill, form_entries, submission_url};
+use super::validity::{observe, parameter_required, submission_allowed};
 use super::{input_schema, is_valid_tool_name, labels_for, parameter_controls, prepare_fill, Fill};
 
 /// One declarative tool found on a page.
@@ -94,17 +97,29 @@ pub(crate) fn prepare_call(doc: &Document, tool: &str, input: &str) -> Result<Pl
     let parameters = parameter_controls(doc, found.form);
     let fills = prepare_fill(doc, &parameters, input)
         .ok_or_else(|| format!("input does not satisfy the {tool:?} form"))?;
-    // A browser blocks submission while a required control is empty, so a call that
-    // leaves one out is refused here rather than planned.
+    // A browser blocks submission while a required control is missing, so a call that leaves a
+    // required parameter out, or leaves it missing after the update, is refused here. The
+    // observations are read from the planned state, on a scratch copy.
+    let mut planned = doc.clone();
+    for fill in &fills {
+        apply_fill(&mut planned, fill);
+    }
     let given: Value = serde_json::from_str(input).unwrap_or(Value::Null);
-    if let Some(required) = found.input_schema["required"].as_array() {
-        for name in required.iter().filter_map(Value::as_str) {
-            let present = given
-                .get(name)
-                .is_some_and(|value| !value.is_null() && value != "" && value != &json!([]));
-            if !present {
-                return Err(format!("input to {tool:?} is missing required {name:?}"));
-            }
+    for (name, controls) in &parameters {
+        // A group whose shape no parameter takes is not a parameter; submission judges it.
+        let Some(element) = parameter_element(&planned, controls) else {
+            continue;
+        };
+        if !parameter_required(doc, controls) {
+            continue;
+        }
+        let present = given.get(name).is_some();
+        let missing = present && {
+            let o = observe(&planned, controls, element);
+            webmcp_value_missing(o.shape, o.empty, o.checked, o.placeholder, o.unmet)
+        };
+        if !webmcp_required_met(true, present, missing) {
+            return Err(format!("input to {tool:?} is missing required {name:?}"));
         }
     }
     let form = &doc.elements[found.form];
@@ -141,7 +156,12 @@ pub fn plan_tool_call(doc: &Document, tool: &str, input: &str) -> Result<Value, 
         // copy so the caller's document is not touched.
         let mut scratch = doc.clone();
         for fill in &call.fills {
-            super::submit::apply_fill(&mut scratch, fill);
+            apply_fill(&mut scratch, fill);
+        }
+        if !submission_allowed(&scratch, call.form) {
+            return Err(format!(
+                "{tool:?} form is not submitted: a required control is missing"
+            ));
         }
         let entries = form_entries(&scratch, call.form);
         result["submission_url"] = json!(submission_url(&call.action, &entries));

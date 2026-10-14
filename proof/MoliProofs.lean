@@ -1794,4 +1794,350 @@ theorem cache_kernel_expires_counts_age :
   rw [cache_expires_true]
   rfl
 
+/-! ## WebMCP plan acceptance (`src/webmcp`; kernels in `proof/extract_algebra.rs`)
+
+Each kernel takes the observations production makes. A word's `toNat` is the `.val` of
+the specification, and `MoliSpec.WebMCP` states what each decision means. -/
+
+private theorem and_false' (x : Bool) : (x && false) = false := by
+  cases x <;> rfl
+
+private theorem bv_decide_eq {w : Nat} (x y : BitVec w) :
+    decide (x = y) = decide (x.toNat = y.toNat) := by
+  by_cases e : x = y
+  · rw [decide_eq_true e, decide_eq_true (congrArg BitVec.toNat e)]
+  · rw [decide_eq_false e, decide_eq_false (fun h => e (BitVec.eq_of_toNat_eq h))]
+
+private theorem decide_lt_lit {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) :
+    decide (x < BitVec.ofNat w k) = decide (x.toNat < k) := by
+  have e : (x < BitVec.ofNat w k) ↔ x.toNat < k :=
+    (bv_lt_iff x (BitVec.ofNat w k)).trans (by rw [ofNat_lit w k hk])
+  by_cases h : x < BitVec.ofNat w k
+  · rw [decide_eq_true h, decide_eq_true (e.mp h)]
+  · rw [decide_eq_false h, decide_eq_false (fun h2 => h (e.mpr h2))]
+
+private theorem decide_le_lit {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) :
+    decide (x ≤ BitVec.ofNat w k) = decide (x.toNat ≤ k) := by
+  have e : (x ≤ BitVec.ofNat w k) ↔ x.toNat ≤ k :=
+    (bv_le_iff x (BitVec.ofNat w k)).trans (by rw [ofNat_lit w k hk])
+  by_cases h : x ≤ BitVec.ofNat w k
+  · rw [decide_eq_true h, decide_eq_true (e.mp h)]
+  · rw [decide_eq_false h, decide_eq_false (fun h2 => h (e.mpr h2))]
+
+/-- A supported kind is a code below 8 (`ControlKind.ofCode` maps 8 and up to unsupported). -/
+private theorem ofCode_supported : ∀ n : Nat,
+    WebMCP.kindSupported (WebMCP.ControlKind.ofCode n) = decide (n < 8)
+  | 0 => rfl
+  | 1 => rfl
+  | 2 => rfl
+  | 3 => rfl
+  | 4 => rfl
+  | 5 => rfl
+  | 6 => rfl
+  | 7 => rfl
+  | k + 8 => Eq.trans rfl (decide_eq_false (Nat.not_lt.mpr (Nat.le_add_left 8 k))).symm
+
+/-- `readonly` applies to codes 0 and 1 only. -/
+private theorem ofCode_readonly : ∀ n : Nat,
+    WebMCP.readonlyApplies (WebMCP.ControlKind.ofCode n) = decide (n ≤ 1)
+  | 0 => rfl
+  | 1 => rfl
+  | 2 => rfl
+  | 3 => rfl
+  | 4 => rfl
+  | 5 => rfl
+  | 6 => rfl
+  | 7 => rfl
+  | k + 8 => Eq.trans rfl
+      (decide_eq_false (Nat.not_le.mpr (Nat.lt_of_lt_of_le (by decide) (Nat.le_add_left 8 k)))).symm
+
+/-- `required` applies to codes 0 to 4 only. -/
+private theorem ofCode_required : ∀ n : Nat,
+    WebMCP.requiredApplies (WebMCP.ControlKind.ofCode n) = decide (n ≤ 4)
+  | 0 => rfl
+  | 1 => rfl
+  | 2 => rfl
+  | 3 => rfl
+  | 4 => rfl
+  | 5 => rfl
+  | 6 => rfl
+  | 7 => rfl
+  | k + 8 => Eq.trans rfl
+      (decide_eq_false (Nat.not_le.mpr (Nat.lt_of_lt_of_le (by decide) (Nat.le_add_left 8 k)))).symm
+
+/-- A word compared with a literal, as naturals: the literal is at most the word. -/
+private theorem lit_le_iff {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) :
+    BitVec.ofNat w k ≤ x ↔ k ≤ x.toNat :=
+  (bv_le_iff (BitVec.ofNat w k) x).trans (by rw [ofNat_lit w k hk])
+
+/-- A word at most a literal, as naturals. -/
+private theorem le_lit_iff {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) :
+    x ≤ BitVec.ofNat w k ↔ x.toNat ≤ k :=
+  (bv_le_iff x (BitVec.ofNat w k)).trans (by rw [ofNat_lit w k hk])
+
+/-- Theorem K1: the extracted `webmcp_control_eligible` is `eligible`, for every input. -/
+theorem webmcp_control_eligible_refines (k : Std.U8) (d r req : Bool) :
+    webmcp_control_eligible k d r = ok (WebMCP.eligible
+      { kind := WebMCP.ControlKind.ofCode k.toNat, disabled := d, readonly := r,
+        required := req }) := by
+  have hs := ofCode_supported k.toNat
+  have hr := ofCode_readonly k.toNat
+  unfold webmcp_control_eligible
+  unfold WebMCP.eligible
+  show _ = ok (WebMCP.kindSupported (WebMCP.ControlKind.ofCode k.toNat) && !d &&
+    !(r && WebMCP.readonlyApplies (WebMCP.ControlKind.ofCode k.toNat)))
+  rw [hs, hr]
+  by_cases hk8 : k ≥ 8#u8
+  · have f8 : decide (k.toNat < 8) = false :=
+      decide_eq_false (fun h => Nat.not_le.mpr h ((lit_le_iff k (by decide)).mp hk8))
+    rw [if_pos hk8, f8]
+    rfl
+  · have t8 : decide (k.toNat < 8) = true :=
+      decide_eq_true (Nat.not_le.mp (fun h => hk8 ((lit_le_iff k (by decide)).mpr h)))
+    rw [if_neg hk8, t8]
+    by_cases hk1 : k ≤ 1#u8
+    · rw [decide_eq_true ((le_lit_iff k (by decide)).mp hk1)]
+      cases d <;> cases r <;> (try rw [if_pos hk1]) <;> rfl
+    · rw [decide_eq_false (fun h => hk1 ((le_lit_iff k (by decide)).mpr h))]
+      cases d <;> cases r <;> (try rw [if_neg hk1]) <;> rfl
+
+/-- Theorem K2: the extracted `webmcp_required_applies` is `requiredApplies`. -/
+theorem webmcp_required_applies_refines (k : Std.U8) :
+    webmcp_required_applies k = ok (WebMCP.requiredApplies (WebMCP.ControlKind.ofCode k.toNat)) := by
+  unfold webmcp_required_applies
+  rw [ofCode_required, decide_le_lit k (by decide)]
+
+/-- Theorem K3: the extracted `webmcp_entry_accept` is `entryFields`. -/
+theorem webmcp_entry_accept_refines (known valueOk : Bool) :
+    webmcp_entry_accept known valueOk = ok (WebMCP.entryFields known valueOk) := by
+  cases known <;> cases valueOk <;> rfl
+
+/-- Theorem K4: the extracted `webmcp_choice_accept` is `choiceFields` over the counts. -/
+theorem webmcp_choice_accept_refines (m : Bool) (c d h : Std.U64) :
+    webmcp_choice_accept m c d h = ok (WebMCP.choiceFields m c.toNat d.toNat h.toNat) := by
+  unfold webmcp_choice_accept webmcp_values_unique WebMCP.choiceFields
+  cases m
+  · show (if c = 1#u64 then ok (decide (h = 1#u64)) else ok false) =
+      ok (decide (c.toNat = 1) && decide (h.toNat = 1))
+    rw [bv_decide_eq h 1#u64]
+    by_cases hc : c = 1#u64
+    · have e1 : decide (c.toNat = 1) = true := decide_eq_true (congrArg BitVec.toNat hc)
+      rw [if_pos hc, e1]
+      rfl
+    · have e1 : decide (c.toNat = 1) = false :=
+        decide_eq_false (fun e => hc (BitVec.eq_of_toNat_eq (e.trans rfl)))
+      rw [if_neg hc, e1]
+      rfl
+  · show (let b := decide (d = c); if b = true then ok (decide (h = c)) else ok false) =
+      ok (decide (d.toNat = c.toNat) && decide (h.toNat = c.toNat))
+    rw [bv_decide_eq d c, bv_decide_eq h c]
+    cases decide (d.toNat = c.toNat) <;> rfl
+
+/-- Theorem K5: the extracted `webmcp_value_missing` is `missingFields`, for every input. -/
+private theorem missingFields_tail (n : Nat) (e c p : Bool) (u : Nat) (h : 6 ≤ n) :
+    WebMCP.missingFields n e c p u = true := by
+  match n, h with
+  | 0, h => exact absurd h (by decide)
+  | 1, h => exact absurd h (by decide)
+  | 2, h => exact absurd h (by decide)
+  | 3, h => exact absurd h (by decide)
+  | 4, h => exact absurd h (by decide)
+  | 5, h => exact absurd h (by decide)
+  | k + 6, _ => rfl
+
+private theorem shape_cases (n : Nat) (h : n < 6) :
+    n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 :=
+  (by decide : ∀ n, n < 6 → n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5) n h
+
+private theorem bne_zero_eq (u : Std.U64) : (u != 0#u64) = !decide (u.toNat = 0) := by
+  show (!decide (u = 0#u64)) = _
+  rw [bv_decide_eq u 0#u64]
+  rfl
+
+theorem webmcp_value_missing_refines (s : Std.U8) (e c p : Bool) (u : Std.U64) :
+    webmcp_value_missing s e c p u = ok (WebMCP.missingFields s.toNat e c p u.toNat) := by
+  unfold webmcp_value_missing
+  rcases Nat.lt_or_ge s.toNat 6 with hs | hs
+  · rcases shape_cases s.toNat hs with h | h | h | h | h | h
+    · have q : s = 0#u8 := BitVec.eq_of_toNat_eq (h.trans rfl)
+      subst q
+      rfl
+    · have q : s = 1#u8 := BitVec.eq_of_toNat_eq (h.trans rfl)
+      subst q
+      cases c <;> rfl
+    · have q : s = 2#u8 := BitVec.eq_of_toNat_eq (h.trans rfl)
+      subst q
+      cases p <;> rfl
+    · have q : s = 3#u8 := BitVec.eq_of_toNat_eq (h.trans rfl)
+      subst q
+      cases c <;> rfl
+    · have q : s = 4#u8 := BitVec.eq_of_toNat_eq (h.trans rfl)
+      subst q
+      rfl
+    · have q : s = 5#u8 := BitVec.eq_of_toNat_eq (h.trans rfl)
+      subst q
+      show ok (u != 0#u64) = ok (!decide (u.toNat = 0))
+      rw [bne_zero_eq]
+  · have n0 : ¬ s = 0#u8 := fun q => by rw [q] at hs; exact absurd hs (by decide)
+    have n1 : ¬ s = 1#u8 := fun q => by rw [q] at hs; exact absurd hs (by decide)
+    have n2 : ¬ s = 2#u8 := fun q => by rw [q] at hs; exact absurd hs (by decide)
+    have n3 : ¬ s = 3#u8 := fun q => by rw [q] at hs; exact absurd hs (by decide)
+    have n4 : ¬ s = 4#u8 := fun q => by rw [q] at hs; exact absurd hs (by decide)
+    have n5 : ¬ s = 5#u8 := fun q => by rw [q] at hs; exact absurd hs (by decide)
+    rw [if_neg n0, if_neg n1, if_neg n2, if_neg n3, if_neg n4, if_neg n5,
+      missingFields_tail _ _ _ _ _ hs]
+
+/-- Theorem K6: the extracted `webmcp_required_met` is `requiredMet`. -/
+theorem webmcp_required_met_refines (r p m : Bool) :
+    webmcp_required_met r p m = ok (WebMCP.requiredMet r p m) := by
+  cases r <;> cases p <;> cases m <;> rfl
+
+/-- Theorem K7: the extracted `webmcp_submit_allowed` is `submitFields`. -/
+theorem webmcp_submit_allowed_refines (nv : Bool) (n : Std.U64) :
+    webmcp_submit_allowed nv n = ok (WebMCP.submitFields nv n.toNat) := by
+  unfold webmcp_submit_allowed WebMCP.submitFields
+  cases nv
+  · show ok (decide (n = 0#u64)) = ok (false || decide (n.toNat = 0))
+    rw [bv_decide_eq n 0#u64]
+    rfl
+  · rfl
+
+/-! ### Rejections the kernels make
+
+Each statement is an instance of the refinement theorems above, read as the plan decision. -/
+
+/-- An argument naming no parameter is rejected (`entryFields false`). -/
+theorem webmcp_kernel_unknown_rejected (v : Bool) : webmcp_entry_accept false v = ok false :=
+  rfl
+
+/-- An offered-value failure rejects a multiple choice, and a single choice must be offered. -/
+theorem webmcp_kernel_unoffered_rejected (c d h : Std.U64) :
+    (h.toNat ≠ c.toNat → webmcp_choice_accept true c d h = ok false) ∧
+    (h.toNat ≠ 1 → webmcp_choice_accept false c d h = ok false) := by
+  constructor
+  · intro hne
+    rw [webmcp_choice_accept_refines]
+    show ok (decide (d.toNat = c.toNat) && decide (h.toNat = c.toNat)) = ok false
+    rw [decide_eq_false hne, and_false']
+  · intro hne
+    rw [webmcp_choice_accept_refines]
+    show ok (decide (c.toNat = 1) && decide (h.toNat = 1)) = ok false
+    rw [decide_eq_false hne, and_false']
+
+/-- A repeated value rejects a multiple choice. -/
+theorem webmcp_kernel_duplicate_rejected (c d h : Std.U64) (hne : d.toNat ≠ c.toNat) :
+    webmcp_choice_accept true c d h = ok false := by
+  rw [webmcp_choice_accept_refines]
+  show ok (decide (d.toNat = c.toNat) && decide (h.toNat = c.toNat)) = ok false
+  rw [decide_eq_false hne]
+  rfl
+
+/-- A required lone checkbox left unchecked is missing, so the required rule rejects it. -/
+theorem webmcp_kernel_required_flag_unchecked_rejected (e p : Bool) (u : Std.U64) :
+    webmcp_value_missing 1#u8 e false p u = ok true ∧
+      webmcp_required_met true true true = ok false := by
+  constructor
+  · rw [webmcp_value_missing_refines]
+    rfl
+  · rfl
+
+/-- An absent required parameter is rejected whatever its missing observation. -/
+theorem webmcp_kernel_required_absent_rejected (m : Bool) :
+    webmcp_required_met true false m = ok false :=
+  rfl
+
+/-- A required checkbox group with an unchecked required member is missing. -/
+theorem webmcp_kernel_checkbox_unmet_rejected (e c p : Bool) (u : Std.U64) (h : u.toNat ≠ 0) :
+    webmcp_value_missing 5#u8 e c p u = ok true := by
+  rw [webmcp_value_missing_refines]
+  show ok (!decide (u.toNat = 0)) = ok true
+  rw [decide_eq_false h]
+  rfl
+
+/-- A required select whose placeholder is chosen is missing. -/
+theorem webmcp_kernel_placeholder_missing (c : Bool) (u : Std.U64) :
+    webmcp_value_missing 2#u8 true c true u = ok true := by
+  rw [webmcp_value_missing_refines]
+  rfl
+
+/-- A disabled control is never eligible. -/
+theorem webmcp_kernel_disabled_ineligible (k : Std.U8) (r : Bool) :
+    webmcp_control_eligible k true r = ok false := by
+  unfold webmcp_control_eligible
+  split <;> rfl
+
+/-- `required` does not apply to hidden, range, color or unsupported controls. -/
+theorem webmcp_kernel_required_inapplicable :
+    (webmcp_required_applies 5#u8 = ok false ∧ webmcp_required_applies 6#u8 = ok false ∧
+      webmcp_required_applies 7#u8 = ok false) ∧
+    (∀ k : Std.U8, 8 ≤ k.toNat → webmcp_required_applies k = ok false) := by
+  refine ⟨⟨rfl, rfl, rfl⟩, ?_⟩
+  intro k hk
+  rw [webmcp_required_applies_refines, ofCode_required,
+    decide_eq_false (Nat.not_le.mpr (Nat.lt_of_lt_of_le (by decide) hk))]
+
+/-- `readonly` excludes no kind it does not apply to: codes 2 to 7 stay eligible. -/
+theorem webmcp_kernel_readonly_inert (k : Std.U8) (lo : 2 ≤ k.toNat) (hi : k.toNat ≤ 7) :
+    webmcp_control_eligible k false true = ok true := by
+  rw [webmcp_control_eligible_refines k false true false]
+  have hs : WebMCP.kindSupported (WebMCP.ControlKind.ofCode k.toNat) = true := by
+    rw [ofCode_supported, decide_eq_true (Nat.lt_of_le_of_lt hi (by decide))]
+  have hr : WebMCP.readonlyApplies (WebMCP.ControlKind.ofCode k.toNat) = false := by
+    rw [ofCode_readonly, decide_eq_false (Nat.not_le.mpr (Nat.lt_of_lt_of_le (by decide) lo))]
+  rw [WebMCP.webmcp_readonly_inert _ rfl hr hs]
+
+/-- A submission with a missing required control is refused while validation is on. -/
+theorem webmcp_kernel_submit_blocked (n : Std.U64) (h : n.toNat ≠ 0) :
+    webmcp_submit_allowed false n = ok false := by
+  rw [webmcp_submit_allowed_refines]
+  show ok (false || decide (n.toNat = 0)) = ok false
+  rw [decide_eq_false h]
+  rfl
+
+/-- The single-choice kernel decides membership in the enabled choices. -/
+theorem webmcp_choice_kernel_single (o : List WebMCP.Text) (t : WebMCP.Text) :
+    webmcp_choice_accept false 1#u64 1#u64 (BitVec.ofNat 64 (WebMCP.hits o [t])) =
+      ok (WebMCP.memB t o) := by
+  have hl : [t].length ≤ 1 := Nat.le_refl 1
+  have hlt : WebMCP.hits o [t] < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.le_trans (WebMCP.hits_le o [t]) hl) (by decide)
+  rw [webmcp_choice_accept_refines, ofNat_lit 64 _ hlt, WebMCP.choice_single_fields o t]
+  rfl
+
+/-- The single-choice kernel decides the select and radio rules of `argOk`. -/
+theorem webmcp_choice_kernel_single_arg (o : List WebMCP.Text) (ph : Bool)
+    (t : WebMCP.Text) (b : Option Bool) :
+    webmcp_choice_accept false 1#u64 1#u64 (BitVec.ofNat 64 (WebMCP.hits o [t])) =
+        ok (WebMCP.argOk (.select o ph) (.scalar t b)) ∧
+    webmcp_choice_accept false 1#u64 1#u64 (BitVec.ofNat 64 (WebMCP.hits o [t])) =
+        ok (WebMCP.argOk (.radio o) (.scalar t b)) := by
+  rw [webmcp_choice_kernel_single o t]
+  exact ⟨rfl, rfl⟩
+
+/-- The multiple-choice kernel decides membership and uniqueness for a select and a
+    checkbox group. -/
+theorem webmcp_choice_kernel_multi (o req : List WebMCP.Text) (vs : List WebMCP.Text)
+    (hvs : vs.length < 2 ^ 64) :
+    webmcp_choice_accept true (BitVec.ofNat 64 vs.length)
+        (BitVec.ofNat 64 (WebMCP.distinctCount vs)) (BitVec.ofNat 64 (WebMCP.hits o vs)) =
+      ok (WebMCP.argOk (.multiSelect o) (.array vs)) ∧
+    webmcp_choice_accept true (BitVec.ofNat 64 vs.length)
+        (BitVec.ofNat 64 (WebMCP.distinctCount vs)) (BitVec.ofNat 64 (WebMCP.hits o vs)) =
+      ok (WebMCP.argOk (.checkboxes o req) (.array vs)) := by
+  have hd : WebMCP.distinctCount vs < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (WebMCP.distinctCount_le vs) hvs
+  have hh : WebMCP.hits o vs < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (WebMCP.hits_le o vs) hvs
+  have key : webmcp_choice_accept true (BitVec.ofNat 64 vs.length)
+      (BitVec.ofNat 64 (WebMCP.distinctCount vs)) (BitVec.ofNat 64 (WebMCP.hits o vs)) =
+      ok (WebMCP.choiceFields true vs.length (WebMCP.distinctCount vs) (WebMCP.hits o vs)) := by
+    rw [webmcp_choice_accept_refines, ofNat_lit 64 _ hvs, ofNat_lit 64 _ hd, ofNat_lit 64 _ hh]
+  have ms := WebMCP.choice_multi_fields o vs
+  refine ⟨?_, ?_⟩
+  · rw [key]
+    exact congrArg ok ms.symm
+  · rw [key]
+    exact congrArg ok ms.symm
+
+
 end MoliProofs

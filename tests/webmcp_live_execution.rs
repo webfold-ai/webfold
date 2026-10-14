@@ -271,3 +271,85 @@ async fn a_missing_required_parameter_is_refused_before_anything_changes() {
     assert!(error.contains("missing required \"q\""), "{error}");
     assert_eq!(log.lock().unwrap().len(), before, "nothing was submitted");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_form_with_a_missing_required_control_is_not_submitted_live() {
+    // Two same-named required inputs are no parameter, so only submission can judge them.
+    let page_html = r#"<html><body>
+      <form toolname="note" tooldescription="Leave a note" action="/note" method="get">
+        <input name="q"><input name="d" required><input name="d" required>
+      </form>
+    </body></html>"#;
+    let (base, log) = serve(Arc::new(move |_m: &str, _p: &str| (200, page_html.into())));
+    let mut engine = Engine::new();
+    let page = open(&mut engine, &format!("{base}/")).await;
+    let before = log.lock().unwrap().len();
+
+    let error = invoke_declarative(&mut engine, page, "note", r#"{"q":"z"}"#, true)
+        .await
+        .expect_err("a required control is missing");
+
+    assert!(error.contains("not submitted"), "{error}");
+    assert_eq!(log.lock().unwrap().len(), before, "nothing was submitted");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sanitized_values_are_what_the_page_holds_and_what_is_submitted() {
+    let (base, log) = serve(Arc::new(|_m: &str, path: &str| {
+        if path.starts_with("/search") {
+            (200, "<html><body><main>Results</main></body></html>".into())
+        } else {
+            (200, SEARCH_PAGE.into())
+        }
+    }));
+    let mut engine = Engine::new();
+
+    // Held: the control keeps the sanitized value (newlines stripped).
+    let page = open(&mut engine, &format!("{base}/catalogue")).await;
+    invoke_declarative(
+        &mut engine,
+        page,
+        "search_products",
+        r#"{"q":"tea\nkettle"}"#,
+        false,
+    )
+    .await
+    .expect("invoke");
+    assert_eq!(
+        engine
+            .evaluate_async(
+                page,
+                r##"document.querySelector("#q").getAttribute("value")"##
+            )
+            .await
+            .unwrap(),
+        Value::Str("teakettle".to_string())
+    );
+
+    // Submitted: the same sanitized value is in the query string.
+    let page = open(&mut engine, &format!("{base}/catalogue")).await;
+    let result = invoke_declarative(
+        &mut engine,
+        page,
+        "search_products",
+        r#"{"q":"tea\nkettle"}"#,
+        true,
+    )
+    .await
+    .expect("invoke");
+    assert!(
+        result["url"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("q=teakettle"),
+        "{result}"
+    );
+    let requests = log.lock().unwrap();
+    assert!(
+        requests
+            .iter()
+            .any(|r| r.request_line.starts_with("GET /search?q=teakettle&")),
+        "{:?}",
+        requests.iter().map(|r| &r.request_line).collect::<Vec<_>>()
+    );
+}

@@ -12,6 +12,7 @@ use crate::engine::Engine;
 use super::imperative::invoke_imperative;
 use super::submit::{apply_fill, form_body, form_entries, submission_url};
 use super::tools::{declarative_tools, prepare_call};
+use super::validity::submission_allowed;
 
 /// Invoke the WebMCP tool `tool` on `page`: a declarative tool named by a `<form toolname>` runs
 /// through [`invoke_declarative`] and honours `submit`; otherwise the page's imperative tool
@@ -91,9 +92,22 @@ pub async fn invoke_declarative(
         return Ok(finish(engine, page, result));
     }
 
-    let entries = engine
-        .with_document(page, |doc| form_entries(doc, call.form))
+    // Submission waits for the constraint validation the browser would run: a required control
+    // that is missing after the updates and their events blocks the form unless it is novalidate.
+    let (entries, allowed) = engine
+        .with_document(page, |doc| {
+            (
+                form_entries(doc, call.form),
+                submission_allowed(doc, call.form),
+            )
+        })
         .ok_or("page has no document")?;
+    if !allowed {
+        return Err(format!(
+            "{:?} form is not submitted: a required control is missing",
+            call.tool
+        ));
+    }
     let markdown = match call.method.as_str() {
         "GET" => {
             let url = submission_url(&call.action, &entries);
