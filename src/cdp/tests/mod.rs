@@ -974,12 +974,13 @@ async fn cdp_unsupported_list_answers_method_not_found() {
     }
 }
 
-/// `Performance.enable`, `Audits.enable` and `WebMCP.enable` used to answer `{}` while doing
-/// nothing. They now answer -32601 (named in the unsupported list, not the no-op allowlist).
+/// `Performance.enable` and `Audits.enable` used to answer `{}` while doing nothing. They now
+/// answer -32601 (named in the unsupported list, not the no-op allowlist). `WebMCP.enable` is
+/// no longer refused: it is implemented (see `cdp_webmcp_*`).
 #[tokio::test]
 async fn cdp_silent_success_domains_are_refused_not_acknowledged() {
     let mut session = fresh_session();
-    for m in ["Performance.enable", "Audits.enable", "WebMCP.enable"] {
+    for m in ["Performance.enable", "Audits.enable"] {
         assert!(!caps::NOOP.contains(&m), "{m} still on the no-op allowlist");
         assert!(
             caps::UNSUPPORTED.contains(&m),
@@ -1000,9 +1001,12 @@ async fn cdp_capabilities_report_lists_refused_domains_as_unsupported() {
         .await
         .unwrap();
     let has = |class: &str, m: &str| v[class].as_array().unwrap().iter().any(|x| x == m);
-    for m in ["Performance.enable", "Audits.enable", "WebMCP.enable"] {
+    for m in ["Performance.enable", "Audits.enable"] {
         assert!(has("unsupported", m), "{m} not reported unsupported");
         assert!(!has("noop", m), "{m} still reported as noop");
+    }
+    for m in ["WebMCP.enable", "WebMCP.listTools", "WebMCP.invokeTool"] {
+        assert!(has("implemented", m), "{m} not reported implemented");
     }
 }
 
@@ -1311,4 +1315,115 @@ fn cdp_in_page_function_surface_matches_the_native_implementations() {
     assert!(report["inPageFunctions"]["notSupported"]
         .as_array()
         .is_some_and(|a| !a.is_empty()));
+}
+
+// ─── WebMCP: the page's declarative and imperative tools over CDP ───────────
+
+const WEBMCP_PAGE: &str = r#"<html><body>
+    <form toolname="search" tooldescription="Search" action="/search" method="get">
+      <input id="q" name="q" required>
+    </form></body></html>"#;
+
+/// A session on a page with one declarative form and one imperative tool (`greet`), registered
+/// through the page's `navigator.modelContext` the way a page script would.
+fn webmcp_session() -> (Session, mpsc::UnboundedReceiver<Value>) {
+    let (event_tx, event_rx) = mpsc::unbounded_channel();
+    let mut eng = Engine::new();
+    let id = eng.new_page("https://shop.test/");
+    eng.set_page_html(id, WEBMCP_PAGE, "https://shop.test/")
+        .expect("page html");
+    crate::cdp::call_page_function(
+        &mut eng,
+        id,
+        r#"() => { navigator.modelContext.registerTool({name: "greet", description: "Greet",
+            execute: async (input) => "hi " + input.who}) }"#,
+        &[],
+    )
+    .expect("register");
+    let mut session = Session::new(Arc::new(Mutex::new(eng)), event_tx);
+    session.target_id = Some(id.to_string());
+    (session, event_rx)
+}
+
+#[tokio::test]
+async fn cdp_webmcp_enable_emits_the_page_tools() {
+    let (mut session, mut events) = webmcp_session();
+    dispatch(&mut session, "WebMCP.enable", json!({}))
+        .await
+        .expect("WebMCP.enable is implemented");
+
+    let update = std::iter::from_fn(|| events.try_recv().ok())
+        .find(|msg| msg["method"] == "WebMCP.toolsUpdated")
+        .expect("WebMCP.toolsUpdated is emitted on enable");
+    let names: Vec<&str> = update["params"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert_eq!(names, ["search", "greet"]);
+    assert_eq!(
+        update["params"]["tools"][0]["inputSchema"]["required"],
+        json!(["q"])
+    );
+}
+
+#[tokio::test]
+async fn cdp_webmcp_list_and_invoke_an_imperative_tool() {
+    let (mut session, _events) = webmcp_session();
+    let listed = dispatch(&mut session, "WebMCP.listTools", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(listed["tools"][1]["name"], "greet");
+
+    let invoked = dispatch(
+        &mut session,
+        "WebMCP.invokeTool",
+        json!({"toolName": "greet", "input": {"who": "ada"}}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(invoked["kind"], "imperative");
+    assert_eq!(invoked["result"], "hi ada");
+}
+
+#[tokio::test]
+async fn cdp_webmcp_invokes_a_declarative_form_without_submitting_when_asked() {
+    let (mut session, _events) = webmcp_session();
+    let applied = dispatch(
+        &mut session,
+        "WebMCP.invokeTool",
+        json!({"toolName": "search", "input": {"q": "kettle"}, "submit": false}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(applied["submitted"], false);
+    assert_eq!(applied["tool"], "search");
+}
+
+#[tokio::test]
+async fn cdp_webmcp_refuses_an_unknown_tool_and_a_missing_name() {
+    let (mut session, _events) = webmcp_session();
+    let (code, msg) = dispatch(
+        &mut session,
+        "WebMCP.invokeTool",
+        json!({"toolName": "nope", "input": {}}),
+    )
+    .await
+    .expect_err("unknown tool");
+    assert_eq!(code, -32000);
+    assert!(msg.contains("no"), "{msg}");
+
+    let (code, _) = dispatch(&mut session, "WebMCP.invokeTool", json!({"input": {}}))
+        .await
+        .expect_err("missing toolName");
+    assert_eq!(code, -32602);
+}
+
+#[tokio::test]
+async fn cdp_webmcp_disable_is_acknowledged() {
+    let (mut session, _events) = webmcp_session();
+    dispatch(&mut session, "WebMCP.disable", json!({}))
+        .await
+        .expect("WebMCP.disable answers");
 }

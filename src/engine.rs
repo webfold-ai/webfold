@@ -75,6 +75,21 @@ impl Engine {
         self
     }
 
+    /// The WebMCP imperative tools `navigator.modelContext` registered on a page.
+    pub fn model_context(&self, page_id: u64) -> Option<&crate::webmcp::ImperativeRegistry> {
+        self.pages.get(&page_id).map(|page| &page.model_context)
+    }
+
+    /// Mutable access to a page's imperative tool registry.
+    pub fn model_context_mut(
+        &mut self,
+        page_id: u64,
+    ) -> Option<&mut crate::webmcp::ImperativeRegistry> {
+        self.pages
+            .get_mut(&page_id)
+            .map(|page| &mut page.model_context)
+    }
+
     /// Create a new page (substrate). Each page gets its own `System`.
     pub fn new_page(&mut self, url: &str) -> u64 {
         let id = self.next_id;
@@ -109,6 +124,7 @@ impl Engine {
             defined_properties: std::collections::HashMap::new(),
             last_execution: None,
             hooks: cdp_hooks::PageHooks::default(),
+            model_context: crate::webmcp::ImperativeRegistry::default(),
         };
         self.pages.insert(id, page);
         id
@@ -2552,6 +2568,8 @@ struct Page {
     last_execution: Option<ExecutionOutcome>,
     /// State the CDP server reads and writes (init scripts, dialogs, bindings, script errors).
     hooks: cdp_hooks::PageHooks,
+    /// WebMCP imperative tools registered through `navigator.modelContext`.
+    model_context: crate::webmcp::ImperativeRegistry,
 }
 
 /// A stored descriptor from `Object.defineProperty`. The runtime supports the
@@ -2586,6 +2604,11 @@ struct TimerEvent {
 
 /// Extract all inline scripts from an HTML document (both <script> blocks and
 /// inline event handlers).
+/// The text of each `<script>` element of `html`, in document order.
+pub fn document_scripts(html: &str) -> Vec<String> {
+    extract_scripts(html)
+}
+
 fn extract_scripts(html: &str) -> Vec<String> {
     let mut scripts = Vec::new();
     let b = html.as_bytes();

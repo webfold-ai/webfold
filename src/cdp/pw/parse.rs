@@ -6,6 +6,8 @@ use std::rc::Rc;
 
 pub(super) struct Parser {
     toks: Vec<Token>,
+    /// The source characters the tokens' offsets index into.
+    src: Vec<char>,
     pos: usize,
     depth: usize,
 }
@@ -62,9 +64,20 @@ impl Parser {
     fn new(src: &str) -> P<Self> {
         Ok(Parser {
             toks: tokenize(src)?,
+            src: src.chars().collect(),
             pos: 0,
             depth: 0,
         })
+    }
+
+    /// The source text from token `first` through the last consumed token.
+    fn source_from(&self, first: usize) -> Rc<str> {
+        let start = self.toks[first].start;
+        let end = self.toks[self.pos.saturating_sub(1).max(first)].end;
+        self.src[start..end.max(start)]
+            .iter()
+            .collect::<String>()
+            .into()
     }
 
     fn peek(&self) -> &Tok {
@@ -216,7 +229,7 @@ impl Parser {
             }
             "async" if matches!(self.peek_at(1), Tok::Ident(s) if s == "function") => {
                 self.pos += 1;
-                let f = self.function(false)?;
+                let f = self.function(true)?;
                 match &f.name {
                     Some(n) => Ok(Stmt::FuncDecl(n.clone(), f)),
                     None => Err("function declaration needs a name".into()),
@@ -519,7 +532,12 @@ impl Parser {
         Ok((params, rest))
     }
 
-    fn function(&mut self, _is_async: bool) -> P<Rc<FuncDef>> {
+    fn function(&mut self, is_async: bool) -> P<Rc<FuncDef>> {
+        let first = if is_async {
+            self.pos.saturating_sub(1)
+        } else {
+            self.pos
+        };
         if !self.eat_kw("function") {
             return Err("expected `function`".into());
         }
@@ -531,6 +549,7 @@ impl Parser {
         };
         let (params, rest) = self.params()?;
         let body = Body::Block(self.block()?);
+        let source = self.source_from(first);
         Ok(Rc::new(FuncDef {
             name,
             params,
@@ -538,6 +557,7 @@ impl Parser {
             body,
             arrow: false,
             generator,
+            source,
         }))
     }
 
@@ -565,13 +585,19 @@ impl Parser {
         false
     }
 
-    fn arrow_body(&mut self, params: Vec<(Pat, Option<Expr>)>, rest: Option<Pat>) -> P<Expr> {
+    fn arrow_body(
+        &mut self,
+        first: usize,
+        params: Vec<(Pat, Option<Expr>)>,
+        rest: Option<Pat>,
+    ) -> P<Expr> {
         self.expect("=>")?;
         let body = if self.is("{") {
             Body::Block(self.block()?)
         } else {
             Body::Expr(self.assignment()?)
         };
+        let source = self.source_from(first);
         Ok(Expr::Func(Rc::new(FuncDef {
             name: None,
             params,
@@ -579,6 +605,7 @@ impl Parser {
             body,
             arrow: true,
             generator: false,
+            source,
         })))
     }
 
@@ -604,19 +631,20 @@ impl Parser {
     }
 
     fn assignment_inner(&mut self) -> P<Expr> {
-        // arrow functions
+        // arrow functions; an arrow's source starts at its first token (`async`, a name or `(`)
+        let first = self.pos;
         if self.is_kw("async") && !self.toks[self.pos + 1].nl_before {
             match self.peek_at(1) {
                 Tok::Ident(k) if k != "function" && matches!(self.peek_at(2), Tok::Punct("=>")) => {
                     self.pos += 1;
                     let n = self.ident()?;
-                    return self.arrow_body(vec![(Pat::Ident(n), None)], None);
+                    return self.arrow_body(first, vec![(Pat::Ident(n), None)], None);
                 }
                 Tok::Punct("(") => {
                     self.pos += 1;
                     if self.arrow_ahead() {
                         let (p, r) = self.params()?;
-                        return self.arrow_body(p, r);
+                        return self.arrow_body(first, p, r);
                     }
                     self.pos -= 1;
                 }
@@ -626,12 +654,12 @@ impl Parser {
         if let Tok::Ident(n) = self.peek().clone() {
             if matches!(self.peek_at(1), Tok::Punct("=>")) {
                 self.pos += 1;
-                return self.arrow_body(vec![(Pat::Ident(n.into()), None)], None);
+                return self.arrow_body(first, vec![(Pat::Ident(n.into()), None)], None);
             }
         }
         if self.is("(") && self.arrow_ahead() {
             let (p, r) = self.params()?;
-            return self.arrow_body(p, r);
+            return self.arrow_body(first, p, r);
         }
         let left = self.conditional()?;
         if let Tok::Punct(op) = self.peek().clone() {
@@ -977,8 +1005,11 @@ impl Parser {
                 if self.eat(":") {
                     props.push(PropDef::KeyValue(key, self.assignment()?));
                 } else if self.is("(") {
+                    // a method's source is its parameter list and body, as a function expression
+                    let first = self.pos;
                     let (params, rest) = self.params()?;
                     let body = Body::Block(self.block()?);
+                    let source: Rc<str> = format!("function {}", self.source_from(first)).into();
                     // methods do not bind their own name inside the body
                     let name = None;
                     props.push(PropDef::KeyValue(
@@ -990,6 +1021,7 @@ impl Parser {
                             body,
                             arrow: false,
                             generator: false,
+                            source,
                         })),
                     ));
                 } else if let Some(n) = shorthand {
