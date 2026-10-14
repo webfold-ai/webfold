@@ -4,15 +4,21 @@
 //! Reads the browser's SQLite cookie store through a copy, so the live database is never opened
 //! in place and a running browser is not disturbed. Returns plain cookie records.
 //!
-//! Scope of this port: cookies only. Chrome encrypted values are decrypted only when the caller
-//! supplies the raw AES-256 key. The platform key lookups (Linux `peanuts`/keyring, Windows DPAPI
-//! over `Local State`, macOS Keychain) and AES-128-CBC values return errors. Local storage and
-//! IndexedDB are not ported.
+//! Scope of this port: cookies only. Chrome encrypted values decrypt in three ways:
+//! - AES-128-CBC `v10`/`v11` with the Linux (`peanuts`, Secret Service via `secret-tool`) or macOS
+//!   (Keychain via `security`) password, through [`import_chrome_cookies_for_platform`];
+//! - AES-256-GCM `v10`/`v11`/`v20` with a caller-supplied raw key, through
+//!   [`import_chrome_cookies`].
+//!
+//! Windows DPAPI over `Local State` and the v20 app-bound key are not acquired; they return errors.
+//! Local storage and IndexedDB are not ported.
 
 #![cfg(feature = "native")]
 
 mod chrome;
+mod crypto;
 mod firefox;
+mod keyring;
 
 use std::{
     fs,
@@ -25,8 +31,12 @@ use std::{
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OpenFlags};
 
-pub use chrome::import_chrome_cookies;
+pub use chrome::{
+    import_chrome_cookies, import_chrome_cookies_for_platform, import_chrome_cookies_with,
+    CbcPlatform, ChromeKeyMaterial,
+};
 pub use firefox::import_firefox_cookies;
+pub use keyring::{ChromiumBrowser, KeyringPassword, MacKeychain, SecretTool};
 
 /// One imported cookie. Field names and meanings match `cdp::cookies::Cookie` (the webfold jar's
 /// record). That type is `pub(super)` inside `cdp`, so it cannot be named from here; convert
