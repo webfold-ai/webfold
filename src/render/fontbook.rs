@@ -21,8 +21,9 @@
 //!   "tofu"), never as a fallback to a host font.
 //! * **Shaping limits:** one code point = one glyph, advance from `hmtx`, plus pair kerning
 //!   (GPOS `kern` feature or legacy `kern` table, whichever the face carries). No ligatures, no
-//!   complex scripts, no bidi, no combining-mark placement. The bundled faces carry neither
-//!   kerning table (they were subset without GPOS/kern), so bundled text is unkerned.
+//!   complex scripts, no bidi, no combining-mark placement. The bundled sans and serif faces
+//!   keep Liberation's GPOS `kern` lookups (applied to the advance only); the mono faces have
+//!   none, as a monospace face should not.
 
 use super::font::{Font, FontError};
 
@@ -388,29 +389,53 @@ mod tests {
     }
 
     #[test]
-    fn bundled_text_without_kerning_data_is_measured_unchanged() {
+    fn bundled_faces_carry_liberation_kerning() {
+        // Pair values from the legacy `kern` tables of the Liberation 2.1.5 sources (read
+        // with fontTools), which the subsets' GPOS `kern` lookups must reproduce.
+        // Faces are ordered sans, serif, mono × regular, bold, italic, bold italic.
+        const PAIRS: [(char, char); 6] = [
+            ('A', 'V'),
+            ('T', 'o'),
+            ('W', 'a'),
+            ('Y', 'o'),
+            ('V', 'A'),
+            ('A', 'A'),
+        ];
+        const EXPECTED: [[i16; 6]; 8] = [
+            [-152, -227, -76, -188, -152, 0],
+            [-152, -152, -76, -152, -152, 0],
+            [-113, -188, -37, -113, -113, 0],
+            [-152, -76, -37, -76, -152, 0],
+            [-264, -143, -164, -205, -264, 0],
+            [-264, -188, -113, -227, -264, 0],
+            [-102, -188, -188, -188, -152, 0],
+            [-152, -188, -152, -227, -152, 0],
+        ];
         let b = book();
-        let text = "AV To Wa Yo Hello, world! \u{201C}quoted\u{201D} 0123";
         for id in 0..12u8 {
-            for px in [10.0f32, 16.0, 37.5] {
-                assert_eq!(
-                    b.advance(id, px, text),
-                    unkerned_sum(b, id, px, text),
-                    "face {id} at {px}px"
-                );
-            }
             let f = &b.face(id).unwrap().font;
-            for (l, r) in [('A', 'V'), ('T', 'o'), ('W', 'a'), ('Y', 'o')] {
-                assert_eq!(f.pair_adjust_units(f.glyph_index(l), f.glyph_index(r)), 0);
-            }
+            let got: Vec<i16> = PAIRS
+                .iter()
+                .map(|(l, r)| f.pair_adjust_units(f.glyph_index(*l), f.glyph_index(*r)))
+                .collect();
+            let want = EXPECTED
+                .get(usize::from(id))
+                .map_or(&[0i16; 6][..], |row| &row[..]);
+            assert_eq!(got, want, "face {id}");
         }
+        // Monospace faces are never kerned, so their advance is the per-glyph sum.
+        let text = "AV To Wa Yo Hello, world!";
+        for id in 8..12u8 {
+            assert_eq!(b.advance(id, 16.0, text), unkerned_sum(b, id, 16.0, text));
+        }
+        assert!(b.advance(0, 16.0, text) < unkerned_sum(b, 0, 16.0, text));
     }
 
     #[test]
     fn kerned_pair_shrinks_advance_and_unkerned_pair_does_not() {
         // Liberation Sans kerns AV by -152/2048 em; the same value is put in a synthetic kern
-        // table over the bundled glyphs, since the bundled faces themselves carry no kerning.
-        let base: &'static [u8] = include_bytes!("../../assets/fonts/webfold-sans-regular.ttf");
+        // table over the bundled glyphs with their own kerning removed, so it is the only source.
+        let base = crate::render::font::tests::unkerned_sans_bytes();
         let probe = Font::parse(base).unwrap();
         let (a, v) = (probe.glyph_index('A'), probe.glyph_index('V'));
         let kern = crate::render::font::tests::kern_table(&[(a, v, -152)]);

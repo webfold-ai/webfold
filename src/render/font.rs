@@ -993,15 +993,17 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn bundled_sans_has_no_kerning_tables() {
+    fn bundled_sans_kerns_from_its_gpos_table() {
         let f = sans();
         let (a, v) = (f.glyph_index('A'), f.glyph_index('V'));
-        assert!(f.kern.is_none() && f.gpos.is_none());
-        assert_eq!(f.pair_adjust_units(a, v), 0);
+        assert!(f.gpos.is_some() && !f.gpos_kern_lookups.is_empty());
+        // Liberation Sans 2.1.5: AV -152 and To -227 units of 2048.
+        assert_eq!(f.pair_adjust_units(a, v), -152);
         assert_eq!(
             f.pair_adjust_units(f.glyph_index('T'), f.glyph_index('o')),
-            0
+            -227
         );
+        assert_eq!(f.pair_adjust_units(a, a), 0);
     }
 
     #[test]
@@ -1014,7 +1016,7 @@ pub(crate) mod tests {
             base.glyph_index('o'),
         );
         let kern = kern_table(&[(a, v, -152), (t, o, -120)]);
-        let f = Font::parse(with_table(&bundled_sans_bytes(), b"kern", &kern)).unwrap();
+        let f = Font::parse(with_table(unkerned_sans_bytes(), b"kern", &kern)).unwrap();
         assert_eq!(f.pair_adjust_units(a, v), -152, "AV is kerned");
         assert_eq!(f.pair_adjust_units(t, o), -120, "To is kerned");
         assert_eq!(f.pair_adjust_units(v, a), 0, "pairs are ordered");
@@ -1027,7 +1029,7 @@ pub(crate) mod tests {
         let base = sans();
         let (a, v) = (base.glyph_index('A'), base.glyph_index('V'));
         let gpos = gpos_kern(2, &pairpos1(a, v, -150));
-        let f = Font::parse(with_table(&bundled_sans_bytes(), b"GPOS", &gpos)).unwrap();
+        let f = Font::parse(with_table(unkerned_sans_bytes(), b"GPOS", &gpos)).unwrap();
         assert_eq!(f.pair_adjust_units(a, v), -150);
         assert_eq!(f.pair_adjust_units(a, a), 0);
         assert_eq!(f.pair_adjust_units(v, a), 0);
@@ -1042,7 +1044,7 @@ pub(crate) mod tests {
             base.glyph_index('W'),
         );
         let gpos = gpos_kern(2, &pairpos2(a, v, -150));
-        let f = Font::parse(with_table(&bundled_sans_bytes(), b"GPOS", &gpos)).unwrap();
+        let f = Font::parse(with_table(unkerned_sans_bytes(), b"GPOS", &gpos)).unwrap();
         assert_eq!(f.pair_adjust_units(a, v), -150);
         assert_eq!(f.pair_adjust_units(a, w), 0, "W is in class 0");
         assert_eq!(f.pair_adjust_units(v, a), 0);
@@ -1053,7 +1055,7 @@ pub(crate) mod tests {
         let base = sans();
         let (a, v) = (base.glyph_index('A'), base.glyph_index('V'));
         let gpos = gpos_kern(9, &extension(&pairpos1(a, v, -90)));
-        let f = Font::parse(with_table(&bundled_sans_bytes(), b"GPOS", &gpos)).unwrap();
+        let f = Font::parse(with_table(unkerned_sans_bytes(), b"GPOS", &gpos)).unwrap();
         assert_eq!(f.pair_adjust_units(a, v), -90);
     }
 
@@ -1061,7 +1063,7 @@ pub(crate) mod tests {
     fn gpos_takes_precedence_over_legacy_kern() {
         let base = sans();
         let (a, v) = (base.glyph_index('A'), base.glyph_index('V'));
-        let with_kern = with_table(bundled_sans_bytes(), b"kern", &kern_table(&[(a, v, -10)]));
+        let with_kern = with_table(unkerned_sans_bytes(), b"kern", &kern_table(&[(a, v, -10)]));
         let gpos = gpos_kern(2, &pairpos1(a, v, -150));
         let f = Font::parse(with_table(with_kern, b"GPOS", &gpos)).unwrap();
         assert_eq!(f.pair_adjust_units(a, v), -150);
@@ -1075,18 +1077,26 @@ pub(crate) mod tests {
         for cut in 0..good.len() {
             let mut bad = good[..cut].to_vec();
             bad.extend(std::iter::repeat_n(0xFFu8, 8));
-            let f = Font::parse(with_table(&bundled_sans_bytes(), b"GPOS", &bad)).unwrap();
+            let f = Font::parse(with_table(unkerned_sans_bytes(), b"GPOS", &bad)).unwrap();
             let _ = f.pair_adjust_units(a, v);
         }
         let k = kern_table(&[(a, v, -152)]);
         for cut in 0..k.len() {
-            let f = Font::parse(with_table(&bundled_sans_bytes(), b"kern", &k[..cut])).unwrap();
+            let f = Font::parse(with_table(unkerned_sans_bytes(), b"kern", &k[..cut])).unwrap();
             let _ = f.pair_adjust_units(a, v);
         }
     }
 
     pub(crate) fn bundled_sans_bytes() -> &'static [u8] {
         include_bytes!("../../assets/fonts/webfold-sans-regular.ttf")
+    }
+
+    /// The bundled sans with its own kerning tables (`GPOS`, `GDEF`, `kern`) removed, so a
+    /// test can install synthetic kerning data as the only source.
+    pub(crate) fn unkerned_sans_bytes() -> &'static [u8] {
+        rebuild(bundled_sans_bytes(), |tables| {
+            tables.retain(|(tag, _)| !matches!(tag, b"GPOS" | b"GDEF" | b"kern"));
+        })
     }
 
     fn push16(out: &mut Vec<u8>, v: u16) {
@@ -1202,7 +1212,17 @@ pub(crate) mod tests {
     }
 
     /// A copy of the sfnt `base` with one more table `tag` = `body`, leaked as `'static`.
+    /// `base` with `tag` added, replacing any table of the same tag.
     pub(crate) fn with_table(base: &[u8], tag: &[u8; 4], body: &[u8]) -> &'static [u8] {
+        rebuild(base, |tables| {
+            tables.retain(|(t, _)| t != tag);
+            tables.push((*tag, body.to_vec()));
+        })
+    }
+
+    /// Re-serialise `base`'s table directory after `edit` changes its tables.
+    #[allow(clippy::type_complexity)]
+    fn rebuild(base: &[u8], edit: impl FnOnce(&mut Vec<([u8; 4], Vec<u8>)>)) -> &'static [u8] {
         let n = be16(base, 4).unwrap() as usize;
         let mut tables: Vec<([u8; 4], Vec<u8>)> = Vec::new();
         for i in 0..n {
@@ -1213,7 +1233,7 @@ pub(crate) mod tests {
             let len = be32(base, r + 12).unwrap() as usize;
             tables.push((t, base[off..off + len].to_vec()));
         }
-        tables.push((*tag, body.to_vec()));
+        edit(&mut tables);
         let mut out = base[..4].to_vec();
         push16(&mut out, tables.len() as u16);
         out.extend_from_slice(&[0u8; 6]);
