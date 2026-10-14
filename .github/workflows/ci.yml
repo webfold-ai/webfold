@@ -48,6 +48,9 @@ jobs:
           tool-cache: true
           swap-storage: false
 
+      - name: Link webfold-bench evidence (benchmarks/ and bench/)
+        run: ./tools/webfold/link_bench.sh
+
       - name: Materialize byte-pinned review evidence
         run: python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
 

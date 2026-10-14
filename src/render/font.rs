@@ -8,9 +8,11 @@
 //! results may differ in the last ulp between libc versions) is used anywhere on the paint path.
 //!
 //! Supported: `head`, `hhea`, `maxp`, `hmtx`, `cmap` (formats 4 and 12), `loca`, `glyf` (simple
-//! and composite glyphs, offset arguments only). Not supported, by design: hinting, `kern`/
-//! `GPOS` kerning, `GSUB` shaping or ligatures, bidi, vertical metrics, colour glyphs, variable
-//! fonts, CFF outlines. A parse failure is a typed [`FontError`], never a panic.
+//! and composite glyphs, offset arguments only), pair kerning from the legacy `kern` table
+//! (format 0, horizontal) and from GPOS `kern`-feature PairPos lookups (formats 1 and 2, plain
+//! and extension-wrapped). Not supported, by design: hinting, `GSUB` shaping or ligatures, bidi,
+//! vertical metrics, colour glyphs, variable fonts, CFF outlines. A parse failure is a typed
+//! [`FontError`], never a panic; malformed optional kerning data is ignored (no kerning).
 
 /// Why a font could not be parsed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +65,12 @@ pub struct Font {
     glyf_len: usize,
     cmap_sub: usize,
     cmap_format: u16,
+    /// The legacy `kern` table, when present.
+    kern: Option<&'static [u8]>,
+    /// The GPOS table, when present.
+    gpos: Option<&'static [u8]>,
+    /// Lookup-table offsets (relative to the GPOS table) of the `kern` feature's lookups.
+    gpos_kern_lookups: Vec<usize>,
 }
 
 fn be16(d: &[u8], o: usize) -> Option<u16> {
@@ -151,7 +159,18 @@ impl Font {
             }
         }
         let (_, cmap_sub, cmap_format) = best.ok_or(FontError::Unsupported("no Unicode cmap"))?;
+        // Kerning tables are optional; a missing or corrupt one simply means no kerning.
+        let kern = find(b"kern", "kern")
+            .ok()
+            .and_then(|(o, l)| data.get(o..o + l));
+        let gpos = find(b"GPOS", "GPOS")
+            .ok()
+            .and_then(|(o, l)| data.get(o..o + l));
+        let gpos_kern_lookups = gpos.map_or_else(Vec::new, gpos_kern_lookup_tables);
         Ok(Font {
+            kern,
+            gpos,
+            gpos_kern_lookups,
             data,
             units_per_em,
             ascent,
@@ -266,6 +285,23 @@ impl Font {
         }
         let i = gid.min(self.num_hmetrics - 1) as usize;
         be16(self.data, self.hmtx + i * 4).unwrap_or(0)
+    }
+
+    /// Kerning adjustment in font units for the adjacent pair `left`, `right` (glyph ids, in
+    /// text order): negative tightens the pair. `0` when the font has no pair for them.
+    ///
+    /// When the font has GPOS `kern` lookups they are the only source (as in HarfBuzz and
+    /// browsers); otherwise the legacy `kern` table is used.
+    pub fn pair_adjust_units(&self, left: u16, right: u16) -> i16 {
+        if !self.gpos_kern_lookups.is_empty() {
+            if let Some(g) = self.gpos {
+                return gpos_pair_value(g, &self.gpos_kern_lookups, left, right).unwrap_or(0);
+            }
+        }
+        match self.kern {
+            Some(t) => legacy_kern_value(t, left, right).unwrap_or(0),
+            None => 0,
+        }
     }
 
     fn glyph_slice(&self, gid: u16) -> Option<&'static [u8]> {
@@ -486,6 +522,236 @@ impl Font {
     }
 }
 
+/// Legacy `kern` table (Microsoft layout): `version u16 = 0, nTables u16`, then subtables with
+/// `version, length, coverage` headers. Only horizontal, non-cross-stream format 0 subtables are
+/// read; the first subtable holding the pair decides it.
+fn legacy_kern_value(t: &[u8], left: u16, right: u16) -> Option<i16> {
+    if be16(t, 0)? != 0 {
+        return None;
+    }
+    let n = be16(t, 2)? as usize;
+    let mut p = 4usize;
+    for _ in 0..n {
+        let len = be16(t, p + 2)? as usize;
+        if len < 6 {
+            return None;
+        }
+        let coverage = be16(t, p + 4)?;
+        let sub = t.get(p..p.checked_add(len)?)?;
+        if coverage >> 8 == 0 && coverage & 1 != 0 && coverage & 4 == 0 {
+            if let Some(v) = kern_format0_pair(sub, left, right) {
+                return Some(v);
+            }
+        }
+        p += len;
+    }
+    None
+}
+
+/// Format 0 subtable body: `nPairs, searchRange, entrySelector, rangeShift`, then sorted
+/// `(left, right, value)` triples at byte 14. Binary search on `(left << 16) | right`.
+fn kern_format0_pair(sub: &[u8], left: u16, right: u16) -> Option<i16> {
+    let n = be16(sub, 6)? as usize;
+    let key = (left as u32) << 16 | right as u32;
+    let (mut lo, mut hi) = (0usize, n);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let o = 14 + mid * 6;
+        let k = (be16(sub, o)? as u32) << 16 | be16(sub, o + 2)? as u32;
+        match k.cmp(&key) {
+            std::cmp::Ordering::Less => lo = mid + 1,
+            std::cmp::Ordering::Greater => hi = mid,
+            std::cmp::Ordering::Equal => return be16s(sub, o + 4),
+        }
+    }
+    None
+}
+
+/// Lookup-table offsets (relative to the GPOS table) of every lookup the `kern` feature names.
+/// A malformed header yields no lookups (no GPOS kerning), never a panic.
+fn gpos_kern_lookup_tables(g: &[u8]) -> Vec<usize> {
+    gpos_kern_lookups_checked(g).unwrap_or_default()
+}
+
+fn gpos_kern_lookups_checked(g: &[u8]) -> Option<Vec<usize>> {
+    let fl = be16(g, 6)? as usize;
+    let ll = be16(g, 8)? as usize;
+    let mut indices: Vec<usize> = Vec::new();
+    for i in 0..be16(g, fl)? as usize {
+        let rec = fl + 2 + i * 6;
+        if g.get(rec..rec + 4)? == b"kern" {
+            let ft = fl + be16(g, rec + 4)? as usize;
+            for j in 0..be16(g, ft + 2)? as usize {
+                let idx = be16(g, ft + 4 + j * 2)? as usize;
+                if !indices.contains(&idx) {
+                    indices.push(idx);
+                }
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(indices.len());
+    for idx in indices {
+        out.push(ll + be16(g, ll + 2 + idx * 2)? as usize);
+    }
+    Some(out)
+}
+
+/// The first PairPos adjustment for `(left, right)` across the given GPOS lookups, in order.
+fn gpos_pair_value(g: &[u8], lookups: &[usize], left: u16, right: u16) -> Option<i16> {
+    for &lk in lookups {
+        let ltype = be16(g, lk)?;
+        let count = be16(g, lk + 4)? as usize;
+        for s in 0..count {
+            let mut so = lk + be16(g, lk + 6 + s * 2)? as usize;
+            let mut ty = ltype;
+            if ltype == 9 {
+                // Extension subtable: the real type and a 32-bit offset from the extension.
+                ty = be16(g, so + 2)?;
+                so += be32(g, so + 4)? as usize;
+            }
+            if ty != 2 {
+                continue;
+            }
+            if let Some(v) = pair_pos_value(g, so, left, right) {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
+/// Bytes used by a value record for `format` (one `u16` per set bit).
+fn value_record_size(format: u16) -> usize {
+    2 * format.count_ones() as usize
+}
+
+/// The XAdvance of a value record at `o` (only the advance is used for kerning).
+fn value_x_advance(g: &[u8], o: usize, format: u16) -> Option<i16> {
+    if format & 4 == 0 {
+        return Some(0);
+    }
+    // XPlacement and YPlacement, when present, come before XAdvance.
+    be16s(g, o + 2 * (format & 3).count_ones() as usize)
+}
+
+/// Index of `gid` in a Coverage table, `None` when it is not covered.
+fn coverage_index(g: &[u8], cov: usize, gid: u16) -> Option<usize> {
+    let n = be16(g, cov + 2)? as usize;
+    match be16(g, cov)? {
+        1 => {
+            let (mut lo, mut hi) = (0usize, n);
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                let v = be16(g, cov + 4 + mid * 2)?;
+                match v.cmp(&gid) {
+                    std::cmp::Ordering::Less => lo = mid + 1,
+                    std::cmp::Ordering::Greater => hi = mid,
+                    std::cmp::Ordering::Equal => return Some(mid),
+                }
+            }
+            None
+        }
+        2 => {
+            let (mut lo, mut hi) = (0usize, n);
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                let r = cov + 4 + mid * 6;
+                let (start, end) = (be16(g, r)?, be16(g, r + 2)?);
+                if gid < start {
+                    hi = mid;
+                } else if gid > end {
+                    lo = mid + 1;
+                } else {
+                    return Some(be16(g, r + 4)? as usize + (gid - start) as usize);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// The class of `gid` in a ClassDef table; glyphs not listed are class 0.
+fn class_of(g: &[u8], cd: usize, gid: u16) -> usize {
+    let class = || -> Option<usize> {
+        match be16(g, cd)? {
+            1 => {
+                let start = be16(g, cd + 2)?;
+                let count = be16(g, cd + 4)?;
+                if gid < start || gid - start >= count {
+                    return Some(0);
+                }
+                Some(be16(g, cd + 6 + (gid - start) as usize * 2)? as usize)
+            }
+            2 => {
+                let n = be16(g, cd + 2)? as usize;
+                let (mut lo, mut hi) = (0usize, n);
+                while lo < hi {
+                    let mid = (lo + hi) / 2;
+                    let r = cd + 4 + mid * 6;
+                    let (start, end) = (be16(g, r)?, be16(g, r + 2)?);
+                    if gid < start {
+                        hi = mid;
+                    } else if gid > end {
+                        lo = mid + 1;
+                    } else {
+                        return Some(be16(g, r + 4)? as usize);
+                    }
+                }
+                Some(0)
+            }
+            _ => None,
+        }
+    };
+    class().unwrap_or(0)
+}
+
+/// One PairPos subtable (format 1: explicit pair sets; format 2: class pairs). `Some` when the
+/// first glyph is covered and the subtable holds a record for the pair (value may be 0).
+fn pair_pos_value(g: &[u8], so: usize, left: u16, right: u16) -> Option<i16> {
+    let format = be16(g, so)?;
+    let cov = so + be16(g, so + 2)? as usize;
+    let vf1 = be16(g, so + 4)?;
+    let vf2 = be16(g, so + 6)?;
+    let (s1, s2) = (value_record_size(vf1), value_record_size(vf2));
+    let idx = coverage_index(g, cov, left)?;
+    match format {
+        1 => {
+            if idx >= be16(g, so + 8)? as usize {
+                return None;
+            }
+            let ps = so + be16(g, so + 10 + idx * 2)? as usize;
+            let n = be16(g, ps)? as usize;
+            let rec = 2 + s1 + s2;
+            let (mut lo, mut hi) = (0usize, n);
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                let r = ps + 2 + mid * rec;
+                match be16(g, r)?.cmp(&right) {
+                    std::cmp::Ordering::Less => lo = mid + 1,
+                    std::cmp::Ordering::Greater => hi = mid,
+                    std::cmp::Ordering::Equal => return value_x_advance(g, r + 2, vf1),
+                }
+            }
+            None
+        }
+        2 => {
+            let cd1 = so + be16(g, so + 8)? as usize;
+            let cd2 = so + be16(g, so + 10)? as usize;
+            let c1_count = be16(g, so + 12)? as usize;
+            let c2_count = be16(g, so + 14)? as usize;
+            let c1 = class_of(g, cd1, left);
+            let c2 = class_of(g, cd2, right);
+            if c1 >= c1_count || c2 >= c2_count {
+                return None;
+            }
+            let rec = so + 16 + (c1 * c2_count + c2) * (s1 + s2);
+            value_x_advance(g, rec, vf1)
+        }
+        _ => None,
+    }
+}
+
 /// An 8-bit coverage mask positioned relative to the glyph origin (baseline, pen x).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GlyphMask {
@@ -661,7 +927,7 @@ impl Accum {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -719,5 +985,273 @@ mod tests {
         assert_eq!(m[0], 128);
         assert_eq!(m[1], 255);
         assert_eq!(m[2], 0);
+    }
+
+    fn sans() -> Font {
+        let data: &'static [u8] = include_bytes!("../../assets/fonts/webfold-sans-regular.ttf");
+        Font::parse(data).expect("bundled sans parses")
+    }
+
+    #[test]
+    fn bundled_sans_kerns_from_its_gpos_table() {
+        let f = sans();
+        let (a, v) = (f.glyph_index('A'), f.glyph_index('V'));
+        assert!(f.gpos.is_some() && !f.gpos_kern_lookups.is_empty());
+        // Liberation Sans 2.1.5: AV -152 and To -227 units of 2048.
+        assert_eq!(f.pair_adjust_units(a, v), -152);
+        assert_eq!(
+            f.pair_adjust_units(f.glyph_index('T'), f.glyph_index('o')),
+            -227
+        );
+        assert_eq!(f.pair_adjust_units(a, a), 0);
+    }
+
+    #[test]
+    fn legacy_kern_format0_pairs_are_read_and_others_are_zero() {
+        let base = sans();
+        let (a, v, t, o) = (
+            base.glyph_index('A'),
+            base.glyph_index('V'),
+            base.glyph_index('T'),
+            base.glyph_index('o'),
+        );
+        let kern = kern_table(&[(a, v, -152), (t, o, -120)]);
+        let f = Font::parse(with_table(unkerned_sans_bytes(), b"kern", &kern)).unwrap();
+        assert_eq!(f.pair_adjust_units(a, v), -152, "AV is kerned");
+        assert_eq!(f.pair_adjust_units(t, o), -120, "To is kerned");
+        assert_eq!(f.pair_adjust_units(v, a), 0, "pairs are ordered");
+        assert_eq!(f.pair_adjust_units(a, o), 0, "unlisted pair is zero");
+        assert_eq!(f.pair_adjust_units(a, a), 0);
+    }
+
+    #[test]
+    fn gpos_pair_pos_format1_is_read() {
+        let base = sans();
+        let (a, v) = (base.glyph_index('A'), base.glyph_index('V'));
+        let gpos = gpos_kern(2, &pairpos1(a, v, -150));
+        let f = Font::parse(with_table(unkerned_sans_bytes(), b"GPOS", &gpos)).unwrap();
+        assert_eq!(f.pair_adjust_units(a, v), -150);
+        assert_eq!(f.pair_adjust_units(a, a), 0);
+        assert_eq!(f.pair_adjust_units(v, a), 0);
+    }
+
+    #[test]
+    fn gpos_pair_pos_format2_class_pairs_are_read() {
+        let base = sans();
+        let (a, v, w) = (
+            base.glyph_index('A'),
+            base.glyph_index('V'),
+            base.glyph_index('W'),
+        );
+        let gpos = gpos_kern(2, &pairpos2(a, v, -150));
+        let f = Font::parse(with_table(unkerned_sans_bytes(), b"GPOS", &gpos)).unwrap();
+        assert_eq!(f.pair_adjust_units(a, v), -150);
+        assert_eq!(f.pair_adjust_units(a, w), 0, "W is in class 0");
+        assert_eq!(f.pair_adjust_units(v, a), 0);
+    }
+
+    #[test]
+    fn gpos_extension_lookup_is_unwrapped() {
+        let base = sans();
+        let (a, v) = (base.glyph_index('A'), base.glyph_index('V'));
+        let gpos = gpos_kern(9, &extension(&pairpos1(a, v, -90)));
+        let f = Font::parse(with_table(unkerned_sans_bytes(), b"GPOS", &gpos)).unwrap();
+        assert_eq!(f.pair_adjust_units(a, v), -90);
+    }
+
+    #[test]
+    fn gpos_takes_precedence_over_legacy_kern() {
+        let base = sans();
+        let (a, v) = (base.glyph_index('A'), base.glyph_index('V'));
+        let with_kern = with_table(unkerned_sans_bytes(), b"kern", &kern_table(&[(a, v, -10)]));
+        let gpos = gpos_kern(2, &pairpos1(a, v, -150));
+        let f = Font::parse(with_table(with_kern, b"GPOS", &gpos)).unwrap();
+        assert_eq!(f.pair_adjust_units(a, v), -150);
+    }
+
+    #[test]
+    fn corrupt_kerning_data_is_ignored_never_a_panic() {
+        let base = sans();
+        let (a, v) = (base.glyph_index('A'), base.glyph_index('V'));
+        let good = gpos_kern(2, &pairpos2(a, v, -150));
+        for cut in 0..good.len() {
+            let mut bad = good[..cut].to_vec();
+            bad.extend(std::iter::repeat_n(0xFFu8, 8));
+            let f = Font::parse(with_table(unkerned_sans_bytes(), b"GPOS", &bad)).unwrap();
+            let _ = f.pair_adjust_units(a, v);
+        }
+        let k = kern_table(&[(a, v, -152)]);
+        for cut in 0..k.len() {
+            let f = Font::parse(with_table(unkerned_sans_bytes(), b"kern", &k[..cut])).unwrap();
+            let _ = f.pair_adjust_units(a, v);
+        }
+    }
+
+    pub(crate) fn bundled_sans_bytes() -> &'static [u8] {
+        include_bytes!("../../assets/fonts/webfold-sans-regular.ttf")
+    }
+
+    /// The bundled sans with its own kerning tables (`GPOS`, `GDEF`, `kern`) removed, so a
+    /// test can install synthetic kerning data as the only source.
+    pub(crate) fn unkerned_sans_bytes() -> &'static [u8] {
+        rebuild(bundled_sans_bytes(), |tables| {
+            tables.retain(|(tag, _)| !matches!(tag, b"GPOS" | b"GDEF" | b"kern"));
+        })
+    }
+
+    fn push16(out: &mut Vec<u8>, v: u16) {
+        out.extend_from_slice(&v.to_be_bytes());
+    }
+
+    /// A legacy `kern` table with one horizontal format 0 subtable holding `pairs`.
+    pub(crate) fn kern_table(pairs: &[(u16, u16, i16)]) -> Vec<u8> {
+        let mut sorted = pairs.to_vec();
+        sorted.sort_by_key(|p| ((p.0 as u32) << 16) | p.1 as u32);
+        let mut out = Vec::new();
+        push16(&mut out, 0); // version
+        push16(&mut out, 1); // nTables
+        let len = 14 + sorted.len() * 6;
+        push16(&mut out, 0); // subtable version
+        push16(&mut out, len as u16);
+        push16(&mut out, 0x0001); // coverage: format 0, horizontal
+        push16(&mut out, sorted.len() as u16);
+        push16(&mut out, 0); // searchRange
+        push16(&mut out, 0); // entrySelector
+        push16(&mut out, 0); // rangeShift
+        for (l, r, v) in sorted {
+            push16(&mut out, l);
+            push16(&mut out, r);
+            push16(&mut out, v as u16);
+        }
+        out
+    }
+
+    /// A GPOS table: one `kern` feature, one lookup of `lookup_type` holding `sub`.
+    pub(crate) fn gpos_kern(lookup_type: u16, sub: &[u8]) -> Vec<u8> {
+        let mut g = Vec::new();
+        g.extend_from_slice(&0x0001_0000u32.to_be_bytes()); // version
+        push16(&mut g, 0); // scriptList (unused)
+        push16(&mut g, 10); // featureList
+        push16(&mut g, 24); // lookupList
+                            // FeatureList at 10: one record, feature table 8 bytes further on.
+        push16(&mut g, 1);
+        g.extend_from_slice(b"kern");
+        push16(&mut g, 8);
+        // Feature table at 18: no params, lookup 0.
+        push16(&mut g, 0);
+        push16(&mut g, 1);
+        push16(&mut g, 0);
+        // LookupList at 24: one lookup, 4 bytes further on.
+        push16(&mut g, 1);
+        push16(&mut g, 4);
+        // Lookup at 28: type, flag, one subtable 8 bytes further on.
+        push16(&mut g, lookup_type);
+        push16(&mut g, 0);
+        push16(&mut g, 1);
+        push16(&mut g, 8);
+        assert_eq!(g.len(), 36);
+        g.extend_from_slice(sub);
+        g
+    }
+
+    /// PairPos format 1 with one pair set holding `(right, value)` for `left`.
+    pub(crate) fn pairpos1(left: u16, right: u16, value: i16) -> Vec<u8> {
+        let mut s = Vec::new();
+        push16(&mut s, 1); // posFormat
+        push16(&mut s, 12); // coverage offset
+        push16(&mut s, 0x0004); // valueFormat1: XAdvance
+        push16(&mut s, 0); // valueFormat2
+        push16(&mut s, 1); // pairSetCount
+        push16(&mut s, 18); // pairSetOffsets[0]
+        push16(&mut s, 1); // coverage format 1 at 12
+        push16(&mut s, 1);
+        push16(&mut s, left);
+        push16(&mut s, 1); // pair set at 18: pairValueCount, then (second glyph, value1)
+        push16(&mut s, right);
+        push16(&mut s, value as u16);
+        s
+    }
+
+    /// PairPos format 2: `left` in class 1, `right` in class 1, all other glyphs class 0.
+    fn pairpos2(left: u16, right: u16, value: i16) -> Vec<u8> {
+        let mut s = Vec::new();
+        push16(&mut s, 2); // posFormat
+        push16(&mut s, 24); // coverage offset
+        push16(&mut s, 0x0004); // valueFormat1: XAdvance
+        push16(&mut s, 0); // valueFormat2
+        push16(&mut s, 30); // classDef1 offset
+        push16(&mut s, 38); // classDef2 offset
+        push16(&mut s, 2); // class1Count
+        push16(&mut s, 2); // class2Count
+                           // Records [c1][c2] at 16: (0,0) (0,1) (1,0) (1,1).
+        for v in [0, 0, 0, value] {
+            push16(&mut s, v as u16);
+        }
+        push16(&mut s, 1); // coverage format 1 at 24
+        push16(&mut s, 1);
+        push16(&mut s, left);
+        push16(&mut s, 1); // classDef1 format 1 at 30
+        push16(&mut s, left);
+        push16(&mut s, 1);
+        push16(&mut s, 1);
+        push16(&mut s, 1); // classDef2 format 1 at 38
+        push16(&mut s, right);
+        push16(&mut s, 1);
+        push16(&mut s, 1);
+        s
+    }
+
+    /// Wrap a subtable in an extension (type 9) subtable.
+    fn extension(inner: &[u8]) -> Vec<u8> {
+        let mut s = Vec::new();
+        push16(&mut s, 1); // posFormat
+        push16(&mut s, 2); // extensionLookupType: PairPos
+        s.extend_from_slice(&8u32.to_be_bytes()); // offset from the extension subtable
+        s.extend_from_slice(inner);
+        s
+    }
+
+    /// A copy of the sfnt `base` with one more table `tag` = `body`, leaked as `'static`.
+    /// `base` with `tag` added, replacing any table of the same tag.
+    pub(crate) fn with_table(base: &[u8], tag: &[u8; 4], body: &[u8]) -> &'static [u8] {
+        rebuild(base, |tables| {
+            tables.retain(|(t, _)| t != tag);
+            tables.push((*tag, body.to_vec()));
+        })
+    }
+
+    /// Re-serialise `base`'s table directory after `edit` changes its tables.
+    #[allow(clippy::type_complexity)]
+    fn rebuild(base: &[u8], edit: impl FnOnce(&mut Vec<([u8; 4], Vec<u8>)>)) -> &'static [u8] {
+        let n = be16(base, 4).unwrap() as usize;
+        let mut tables: Vec<([u8; 4], Vec<u8>)> = Vec::new();
+        for i in 0..n {
+            let r = 12 + i * 16;
+            let mut t = [0u8; 4];
+            t.copy_from_slice(&base[r..r + 4]);
+            let off = be32(base, r + 8).unwrap() as usize;
+            let len = be32(base, r + 12).unwrap() as usize;
+            tables.push((t, base[off..off + len].to_vec()));
+        }
+        edit(&mut tables);
+        let mut out = base[..4].to_vec();
+        push16(&mut out, tables.len() as u16);
+        out.extend_from_slice(&[0u8; 6]);
+        let dir_end = 12 + tables.len() * 16;
+        let mut dir = Vec::new();
+        let mut data = Vec::new();
+        for (t, b) in &tables {
+            dir.extend_from_slice(t);
+            dir.extend_from_slice(&0u32.to_be_bytes());
+            dir.extend_from_slice(&((dir_end + data.len()) as u32).to_be_bytes());
+            dir.extend_from_slice(&(b.len() as u32).to_be_bytes());
+            data.extend_from_slice(b);
+            while data.len() % 4 != 0 {
+                data.push(0);
+            }
+        }
+        out.extend_from_slice(&dir);
+        out.extend_from_slice(&data);
+        Box::leak(out.into_boxed_slice())
     }
 }

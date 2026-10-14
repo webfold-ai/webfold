@@ -43,3 +43,7 @@ webfold-dag/proof/.lake/packages/
 
 # Tool build/output artifacts
 webfold-dag/tools/target/
+# webfold-bench checkout and its links (tools/webfold/link_bench.sh)
+/.webfold-bench/
+/benchmarks
+/bench

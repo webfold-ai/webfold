@@ -19,8 +19,11 @@
 //! * **Coverage** is Basic Latin, Latin-1, a few Latin Extended-A letters and common
 //!   punctuation/arrows. Anything else renders as the font's `.notdef` box (deterministic
 //!   "tofu"), never as a fallback to a host font.
-//! * **Shaping limits:** one code point = one glyph, advance from `hmtx`. No kerning, no
-//!   ligatures, no complex scripts, no bidi, no combining-mark placement.
+//! * **Shaping limits:** one code point = one glyph, advance from `hmtx`, plus pair kerning
+//!   (GPOS `kern` feature or legacy `kern` table, whichever the face carries). No ligatures, no
+//!   complex scripts, no bidi, no combining-mark placement. The bundled sans and serif faces
+//!   keep Liberation's GPOS `kern` lookups (applied to the advance only); the mono faces have
+//!   none, as a monospace face should not.
 
 use super::font::{Font, FontError};
 
@@ -240,17 +243,22 @@ impl FontBook {
         })
     }
 
-    /// Advance width of `text` in CSS px at `px`, as the sum of per-glyph advances (no
-    /// kerning).
+    /// Advance width of `text` in CSS px at `px`: the sum of per-glyph advances from `hmtx`,
+    /// each adjacent pair adjusted by its kerning value (zero for fonts with no kerning data).
     pub fn advance(&self, id: FaceId, px: f32, text: &str) -> f32 {
         let Some(face) = self.face(id) else {
             return 0.0;
         };
         let upem = face.font.units_per_em() as f32;
         let mut total = 0.0f32;
+        let mut prev: Option<u16> = None;
         for ch in Self::glyph_chars(text) {
             let gid = face.font.glyph_index(ch);
+            if let Some(p) = prev {
+                total += face.font.pair_adjust_units(p, gid) as f32 * px / upem;
+            }
             total += face.font.advance_units(gid) as f32 * px / upem;
+            prev = Some(gid);
         }
         total
     }
@@ -366,6 +374,92 @@ mod tests {
     fn control_characters_are_not_drawn_and_tabs_are_spaces() {
         let drawn: String = FontBook::glyph_chars("a\tb\u{0}\u{200B}c\n").collect();
         assert_eq!(drawn, "a bc");
+    }
+
+    /// The advance the pre-kerning code computed: per-glyph `hmtx` sum, nothing else.
+    fn unkerned_sum(b: &FontBook, id: FaceId, px: f32, text: &str) -> f32 {
+        let face = b.face(id).unwrap();
+        let upem = face.font.units_per_em() as f32;
+        let mut total = 0.0f32;
+        for ch in FontBook::glyph_chars(text) {
+            let gid = face.font.glyph_index(ch);
+            total += face.font.advance_units(gid) as f32 * px / upem;
+        }
+        total
+    }
+
+    #[test]
+    fn bundled_faces_carry_liberation_kerning() {
+        // Pair values from the legacy `kern` tables of the Liberation 2.1.5 sources (read
+        // with fontTools), which the subsets' GPOS `kern` lookups must reproduce.
+        // Faces are ordered sans, serif, mono × regular, bold, italic, bold italic.
+        const PAIRS: [(char, char); 6] = [
+            ('A', 'V'),
+            ('T', 'o'),
+            ('W', 'a'),
+            ('Y', 'o'),
+            ('V', 'A'),
+            ('A', 'A'),
+        ];
+        const EXPECTED: [[i16; 6]; 8] = [
+            [-152, -227, -76, -188, -152, 0],
+            [-152, -152, -76, -152, -152, 0],
+            [-113, -188, -37, -113, -113, 0],
+            [-152, -76, -37, -76, -152, 0],
+            [-264, -143, -164, -205, -264, 0],
+            [-264, -188, -113, -227, -264, 0],
+            [-102, -188, -188, -188, -152, 0],
+            [-152, -188, -152, -227, -152, 0],
+        ];
+        let b = book();
+        for id in 0..12u8 {
+            let f = &b.face(id).unwrap().font;
+            let got: Vec<i16> = PAIRS
+                .iter()
+                .map(|(l, r)| f.pair_adjust_units(f.glyph_index(*l), f.glyph_index(*r)))
+                .collect();
+            let want = EXPECTED
+                .get(usize::from(id))
+                .map_or(&[0i16; 6][..], |row| &row[..]);
+            assert_eq!(got, want, "face {id}");
+        }
+        // Monospace faces are never kerned, so their advance is the per-glyph sum.
+        let text = "AV To Wa Yo Hello, world!";
+        for id in 8..12u8 {
+            assert_eq!(b.advance(id, 16.0, text), unkerned_sum(b, id, 16.0, text));
+        }
+        assert!(b.advance(0, 16.0, text) < unkerned_sum(b, 0, 16.0, text));
+    }
+
+    #[test]
+    fn kerned_pair_shrinks_advance_and_unkerned_pair_does_not() {
+        // Liberation Sans kerns AV by -152/2048 em; the same value is put in a synthetic kern
+        // table over the bundled glyphs with their own kerning removed, so it is the only source.
+        let base = crate::render::font::tests::unkerned_sans_bytes();
+        let probe = Font::parse(base).unwrap();
+        let (a, v) = (probe.glyph_index('A'), probe.glyph_index('V'));
+        let kern = crate::render::font::tests::kern_table(&[(a, v, -152)]);
+        let data = crate::render::font::tests::with_table(base, b"kern", &kern);
+        let b = FontBook::from_faces(&[(Family::Sans, false, false, data)]).unwrap();
+
+        let px = 16.0f32;
+        let plain = b.advance(0, px, "A") + b.advance(0, px, "V");
+        let kerned = b.advance(0, px, "AV");
+        let expected_shift = -152.0 * px / 2048.0;
+        assert!(
+            (kerned - (plain + expected_shift)).abs() < 1e-4,
+            "AV {kerned} vs {plain} + {expected_shift}"
+        );
+        assert!(kerned < plain);
+        // Unkerned pairs and the reversed order are unchanged.
+        assert_eq!(
+            b.advance(0, px, "VA"),
+            b.advance(0, px, "V") + b.advance(0, px, "A")
+        );
+        assert_eq!(b.advance(0, px, "AA"), b.advance(0, px, "A") * 2.0);
+        // "AVAV" has two AV pairs (the VA pair is unkerned), so its kern shift is applied twice.
+        let quad = b.advance(0, px, "AVAV");
+        assert!((quad - 2.0 * kerned).abs() < 1e-3, "AVAV {quad}");
     }
 
     #[test]

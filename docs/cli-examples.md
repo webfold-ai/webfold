@@ -142,6 +142,30 @@ expands bounded direct `/ObjStm` objects; it does not implement general xref-str
 The CLI regression checks both `pdf` and `convert` for the title and body text in
 `tests/cli_ergonomics.rs::pdf_extracts_text_from_real_pdf_fixture`.
 
+## 7a. WebMCP declarative tools (`webmcp`)
+
+A `<form toolname="…" tooldescription="…">` is a WebMCP declarative tool. `webmcp` lists the
+page's tools with input schemas generated from the form controls; `--tool` and `--input` validate
+a call and print the control updates and, for a `GET` form, the URL a browser would submit to,
+untouched controls included at their defaults. Nothing is submitted.
+
+```
+$ webfold webmcp fixtures/cli-examples/webmcp.html
+```
+```json
+{"tools":[{"description":"Search the catalogue","inputSchema":{"properties":{"q":{"description":"Search term","type":"string"},"sort":{"anyOf":[{"const":"price","title":"Price","type":"string"},{"const":"new","title":"Newest","type":"string"}],"enum":["price","new"],"type":"string"}},"required":["q"],"type":"object"},"name":"search_products"}]}
+```
+```
+$ webfold webmcp fixtures/cli-examples/webmcp.html --tool search_products --input '{"q":"red kettle"}'
+```
+```json
+{"action":"/search","fills":[{"control":"q","value":"red kettle"}],"method":"GET","submission_url":"/search?q=red+kettle&sort=price","tool":"search_products"}
+```
+An input that names an unknown parameter, picks a value the form does not offer, or leaves out a
+required one exits 1 with the reason on stderr. The same two operations are the `webmcp_tools`
+and `webmcp_plan` tools of `webfold-mcp`, which fetch the URL first. Covered by
+`tests/cli_ergonomics.rs::webmcp_lists_and_plans_declarative_form_tools`.
+
 ## 8. Sink to JSONL / Parquet
 
 ```

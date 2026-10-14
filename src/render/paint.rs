@@ -443,8 +443,14 @@ impl<'a> Painter<'a> {
         let base = (self.dy(baseline)).round() as i32;
         let mut pen = self.dx(x);
         let upem = f.font.units_per_em() as f32;
+        let mut prev: Option<u16> = None;
         for ch in FontBook::glyph_chars(s) {
             let gid = f.font.glyph_index(ch);
+            if let Some(p) = prev {
+                // Kerning moves this glyph relative to the previous one (same as `advance`).
+                pen += f.font.pair_adjust_units(p, gid) as f32 * dev_px / upem;
+            }
+            prev = Some(gid);
             let adv = f.font.advance_units(gid) as f32 * dev_px / upem + ls as f32 * scale;
             let (ix, phase) = match self.cfg.positioning {
                 TextPositioning::WholePixel => ((pen + 0.5).floor() as i32, 0u8),

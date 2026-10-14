@@ -42,13 +42,18 @@ fn main() {
     let superdocuments = toml_pinned_rev(&cargo_toml, "superdocuments")
         .unwrap_or_else(|| "rev not found in Cargo.toml".to_string());
 
-    // Prefer the explicit transport pin; calamine is identified by its resolved lock entry.
-    let transport = toml_pinned_rev(&cargo_toml, "transport")
-        .or_else(|| lock_resolved_rev(&cargo_lock, "transport"))
-        .unwrap_or_else(|| "unresolved (no Cargo.lock entry)".to_string());
-    let calamine = lock_resolved_rev(&cargo_lock, "calamine")
-        .map(|r| format!("{r} (unpinned in Cargo.toml — tracks default branch)"))
-        .unwrap_or_else(|| "unresolved (no Cargo.lock entry)".to_string());
+    // transport and calamine are pinned to explicit `rev = "..."` values in Cargo.toml, so read
+    // them there. The lockfile is only the fallback for a dependency Cargo.toml does not pin.
+    let transport = toml_pinned_rev(&cargo_toml, "transport").unwrap_or_else(|| {
+        lock_resolved_rev(&cargo_lock, "transport")
+            .map(|r| format!("{r} (unpinned in Cargo.toml — tracks default branch)"))
+            .unwrap_or_else(|| "unresolved (no Cargo.lock entry)".to_string())
+    });
+    let calamine = toml_pinned_rev(&cargo_toml, "calamine").unwrap_or_else(|| {
+        lock_resolved_rev(&cargo_lock, "calamine")
+            .map(|r| format!("{r} (unpinned in Cargo.toml — tracks default branch)"))
+            .unwrap_or_else(|| "unresolved (no Cargo.lock entry)".to_string())
+    });
 
     // The invariant the hashtrinity Cargo.toml comment states in prose ("one hashtrinity for the
     // whole graph: the exact SourceId transport and superdocuments pin") as a cheap, build-time,

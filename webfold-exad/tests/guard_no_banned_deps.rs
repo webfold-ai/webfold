@@ -124,7 +124,7 @@ fn package_rename(line: &str) -> Option<String> {
         let before_ok = rest[..pos]
             .chars()
             .next_back()
-            .map_or(true, |c| !(c.is_alphanumeric() || c == '_' || c == '-'));
+            .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '-'));
         let after = rest[pos + "package".len()..].trim_start();
         if before_ok {
             if let Some(after_eq) = after.strip_prefix('=') {
@@ -162,9 +162,7 @@ fn walk_rs_files(root: &Path) -> Vec<PathBuf> {
                 .unwrap_or_else(|e| panic!("file_type for {}: {e}", path.display()));
             if ft.is_dir() {
                 stack.push(path);
-            } else if ft.is_file()
-                && path.extension().and_then(|s| s.to_str()) == Some("rs")
-            {
+            } else if ft.is_file() && path.extension().and_then(|s| s.to_str()) == Some("rs") {
                 out.push(path);
             }
         }

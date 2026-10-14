@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Browser Sandbox Data Flow: bench request to evidence",
+    "output": "bench-request-dataflow.html",
+    "viewBox": [920, 440],
+    "quality_profile": "showcase"
+  },
+  "stages": [
+    { "label": "Driver" },
+    { "label": "Adapter" },
+    { "label": "Engine" },
+    { "label": "Evidence" }
+  ],
+  "nodes": [
+    { "id": "bench", "type": "frontend", "label": "ComputeSDK Bench", "sublabel": "1 provider, 2 iterations", "stage": 0, "row": 0, "tag": "driver" },
+    { "id": "adapter", "type": "cloud", "label": "@computesdk/webfold", "sublabel": "BrowserProvider (TS)", "stage": 1, "row": 0, "tag": "session" },
+    { "id": "cdp", "type": "cloud", "label": "webfold cdp", "sublabel": "ws://127.0.0.1:port", "stage": 1, "row": 1, "tag": "CDP" },
+    { "id": "registry", "type": "backend", "label": "registry::resolve", "sublabel": "30-candidate fanout", "stage": 2, "row": 0, "tag": "R-2" },
+    { "id": "probe", "type": "backend", "label": "Probe::probe", "sublabel": "Scripted/Transport/Browser", "stage": 2, "row": 1, "tag": "R-4/R-8" },
+    { "id": "evidence", "type": "database", "label": "site_evidence", "sublabel": "Log<SiteEvidenceEntry>", "stage": 3, "row": 0, "tag": "R-1" },
+    { "id": "bench_bin", "type": "backend", "label": "registry-bench", "sublabel": "kernel-aligned table", "stage": 3, "row": 1, "tag": "CLI" }
+  ],
+  "flows": [
+    { "id": "bench-session-create", "from": "bench", "to": "adapter", "label": "session.create", "classification": "TS call", "variant": "emphasis" },
+    { "id": "adapter-spawn", "from": "adapter", "to": "cdp", "label": "spawn", "classification": "subprocess", "variant": "default", "labelDy": 25 },
+    { "id": "cdp-navigate", "from": "cdp", "to": "probe", "label": "navigate", "classification": "headless", "variant": "default" },
+    { "id": "registry-fanout", "from": "registry", "to": "probe", "label": "fanout", "classification": "resolve_with_probe", "variant": "emphasis", "labelDy": 25 },
+    { "id": "registry-record", "from": "registry", "to": "evidence", "label": "record / query", "classification": "rollup", "variant": "emphasis" },
+    { "id": "evidence-bench", "from": "evidence", "to": "bench_bin", "label": "rollup", "classification": "BenchRow", "variant": "dashed", "labelDy": 25 }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Primary request path", "items": ["bench -> @computesdk/webfold -> webfold cdp -> Browser", "Registry::resolve fans out 30 candidates, classifies each, writes to site_evidence", "Recommendation is top-K by score = success_rate x trial_count / max_trials"] },
+    { "dot": "emerald", "title": "Evidence ledger", "items": ["site_evidence is content-addressed by (url, browser_config_hash, intent_hash)", "Poison records (observed_at_ms == 0) are filtered from query and rollup", "Kernel-aligned seven-dimension schema: egress, headful, wba, warm, retry, solver, framework"] },
+    { "dot": "rose", "title": "Honest boundaries", "items": ["Web Bot Auth signing is per-destination, NOT a default (kernel: net negative on Cloudflare)", "Solver class is never ExternalExtension on a reCAPTCHA v3 target (kernel: 0% vs 93%)", "Datacenter egress is measured; ISP/Residential/Mobile require proxy config and label as not-run"] }
+  ]
+}

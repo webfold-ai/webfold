@@ -51,7 +51,7 @@ pub(super) fn read_source_with_timeout(
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);
             return Err(std::io::Error::other(format!(
-                "curl failed fetching {src} (exit {}): {} — check the URL is reachable and well-formed (needs a scheme, host, and no typos)",
+                "curl failed fetching {src} (exit {}): {} — check the URL is reachable and well-formed (needs a scheme, host, and follow redirect, no typos)",
                 out.status.code().map_or_else(|| "signal".to_string(), |c| c.to_string()),
                 stderr.trim()
             )));
@@ -62,6 +62,61 @@ pub(super) fn read_source_with_timeout(
         ))
     } else {
         std::fs::read_to_string(src).map(|s| (s, format!("file://{src}"))).map_err(|e| {
+            std::io::Error::new(
+                e.kind(),
+                format!(
+                    "could not read file {src:?}: {e} — check the path exists and is readable, or pass a URL starting with http:// or https:// instead"
+                ),
+            )
+        })
+    }
+}
+
+/// Same fetch as `read_source_with_timeout` but returns the raw bytes
+/// instead of a lossy UTF-8 string. Used by the EPUB walker: an EPUB
+/// is a ZIP container of binary XHTML, and `String::from_utf8_lossy`
+/// would inject U+FFFD replacement characters anywhere a byte
+/// sequence is not valid UTF-8 (most of the archive), corrupting the
+/// ZIP so the reader cannot reopen it. The HTML render path is
+/// unchanged — it still gets the lossy string it always has, which is
+/// the right shape for HTML.
+pub(super) fn read_source_bytes_with_timeout(
+    src: &str,
+    timeout: &str,
+) -> std::io::Result<(Vec<u8>, String)> {
+    if src.starts_with("http://") || src.starts_with("https://") {
+        let out = std::process::Command::new("curl")
+            .args([
+                "-sL",
+                "--max-time",
+                timeout,
+                "-A",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
+                src,
+            ])
+            .output()
+            .map_err(|e| {
+                std::io::Error::new(
+                    e.kind(),
+                    format!(
+                        "could not run curl to fetch {src}: {e} — is curl installed and on PATH?"
+                    ),
+                )
+            })?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            return Err(std::io::Error::other(format!(
+                "curl failed fetching {src} (exit {}): {}",
+                out.status
+                    .code()
+                    .map_or_else(|| "signal".to_string(), |c| c.to_string()),
+                stderr.trim()
+            )));
+        }
+        Ok((out.stdout, src.to_string()))
+    } else {
+        let path = src.strip_prefix("file://").unwrap_or(src);
+        std::fs::read(path).map(|b| (b, format!("file://{src}"))).map_err(|e| {
             std::io::Error::new(
                 e.kind(),
                 format!(

@@ -307,9 +307,9 @@ This doc is referenced by:
 - [Apeiron cell implementation](https://github.com/Ptyktos/apeiron) (verify against the pinned revision before relying on this primitive).
 ---
 
-## 6. Vector face architecture (Matryoshka + binary quant + lookup + clusters)
+## 6. Vector face architecture (proposed; not implemented in webfold-dag)
 
-The `vector face` of iotaDB is shaped by https://exa.ai/blog/building-web-scale-vector-db — Exa's web-scale vector database. webfold-dag ports the algorithm (not the code) and uses the trichotomy channels to cancel the dense arm in O(1) per cluster.
+This design target is informed by [Exa's web-scale vector DB article](https://exa.ai/blog/building-web-scale-vector-db), but webfold-dag has no implemented dense-arm executor, validated cluster upper bound, or measured cancellation behavior. O(1) cancellation is not claimed.
 
 ```mermaid
 flowchart TD
@@ -320,16 +320,16 @@ flowchart TD
         CL["cluster<br/>(100,000 centroids<br/>sharded by row/column faces)"]
     end
 
-    subgraph Query["vector query (run-time)"]
+    subgraph Query["proposed vector query (run-time)"]
         Q1["query embedding -> 256 dim (Matryoshka prefix)<br/>float, uncompressed"]
         Q2["subvector lookup table<br/>16 entries for length-4 subvectors<br/>fits in CPU registers"]
         Q3["per cluster: dot-product scan<br/>via lookup table (16 mul + add / subvector)"]
-        Q4["trichotomy cancel check<br/>cluster upper bound vs running top-k"]
+        Q4["unimplemented: safe cancellation requires<br/>aggregate remaining-score upper bound"]
     end
 
-    subgraph Rerank["rerank (run-time, after batch)"]
-        R1["fetch uncompressed (4096-dim) reranker scores<br/>per candidate"]
-        R2["filter via iotaDB inverted indexes<br/>(date range, domain, keyword)"]
+    subgraph Rerank["rerank (run-time, after candidate scan)"]
+        F["metadata filter via inverted indexes<br/>(date range, domain, keyword)"]
+        R1["fetch uncompressed (4096-dim) reranker scores<br/>per eligible candidate"]
     end
 
     M1 --> M2 --> M3 --> CL
@@ -337,10 +337,10 @@ flowchart TD
 
     Q1 --> Q2 --> Q3
     Q3 --> Q4
-    Q4 -.drops fast -> skip subvectors.. Q3
+    Q4 -. proposed pruning only .-> Q3
 
+    F --> Q3
     Q3 --> R1
-    R1 --> R2
 
     classDef ingest fill:#dde,stroke:#335,color:#000
     classDef query fill:#fed,stroke:#a40,color:#000
@@ -348,87 +348,22 @@ flowchart TD
     classDef trich fill:#fdf,stroke:#a3a,color:#000
     class M1,M2,M3,CL ingest
     class Q1,Q2,Q3 query
-    class R1,R2 rerank
+    class F,R1 rerank
     class Q4 trich
 ```
 
 ### Reading rules
 
-- The vector face MUST store Matryoshka-truncated embeddings (first 256 dim of a 4096-dim vector); raw 4096-dim vectors are a regression.
-- The vector face MUST binary-quantize each dim (1 bit); float storage is a regression (per Exa: 16x memory reduction, 1000x throughput via clustering).
-- Per cluster: the dense arm MUST run the lookup-table dot-product scan with subvectors of length 4 or 8; full dot-product over the cluster is a regression.
-- The dense arm MUST be cancellable via the trichotomy two-channel cell: cluster upper bound vs running top-k, one branch-free max.
-- The face MUST expose inverted indexes for metadata filters (date, domain, keyword) and run the scan only over documents matching the filter; graph-based filters (HNSW-style) are a regression.
-- After the initial ANN scan, the dense arm MUST rerank against uncompressed (4096-dim) embeddings; rerank on quantized vectors is a regression.
-- The dense arm, when applied to the Canon DAG (per §4), MUST lower to a face call on the iotaDB vector face (which fronts the binary-quantized + clustered layout); bypassing the face to do float dot-product is a regression.
+- Matryoshka truncation, binary quantization, lookup-table scans, and clustering are proposed design options, not requirements on the current iotaDB vector face.
+- If metadata filtering is part of a future query, apply it before candidate generation and reranking; post-filtering a completed top-k can discard valid eligible results.
+- Safe early cancellation remains unimplemented. A correct cutoff must use a proven aggregate upper bound over every unfinished contribution; a cluster score or raw arm score alone is not sufficient.
+- Full-precision reranking is a proposed quality/speed tradeoff. No dimensions, centroid counts, throughput, recall, or performance claims are validated here.
 
 ### Cross-references (extended)
 
 - https://exa.ai/blog/building-web-scale-vector-db (the architecture this section ports)
 - https://exa.ai/blog/composing-a-search-engine (the Canon DAG that calls this face)
 - https://exa.ai/blog/bm25-optimization (the BM25 frequency-grouped postings that pair with this vector layout for hybrid retrieval)
-- apeiron/src/cell.rs:55-65 (the trichotomy channels that make the per-cluster cancel check O(1))
+- [Apeiron](https://github.com/Ptyktos/apeiron) (external algorithm reference; no webfold-dag cancellation implementation is claimed).
 
 ---
-
-## 6. Vector face architecture (Matryoshka + binary quant + lookup + clusters)
-
-The `vector face` of iotaDB is shaped by https://exa.ai/blog/building-web-scale-vector-db — Exa's web-scale vector database. webfold-dag ports the algorithm (not the code) and uses the trichotomy channels to cancel the dense arm in O(1) per cluster.
-
-```mermaid
-flowchart TD
-    subgraph Ingest["vector ingest (build-time)"]
-        M1["4096-dim raw<br/>document embedding"]
-        M2["Matryoshka truncate to 256 dim<br/>(nested representations are valid embeddings)"]
-        M3["binary quantize<br/>each dim to 1 bit<br/>256 bits = 32 bytes per vector"]
-        CL["cluster<br/>(100,000 centroids<br/>sharded by row/column faces)"]
-    end
-
-    subgraph Query["vector query (run-time)"]
-        Q1["query embedding -> 256 dim (Matryoshka prefix)<br/>float, uncompressed"]
-        Q2["subvector lookup table<br/>16 entries for length-4 subvectors<br/>fits in CPU registers"]
-        Q3["per cluster: dot-product scan<br/>via lookup table (16 mul + add / subvector)"]
-        Q4["trichotomy cancel check<br/>cluster upper bound vs running top-k"]
-    end
-
-    subgraph Rerank["rerank (run-time, after batch)"]
-        R1["fetch uncompressed (4096-dim) reranker scores<br/>per candidate"]
-        R2["filter via iotaDB inverted indexes<br/>(date range, domain, keyword)"]
-    end
-
-    M1 --> M2 --> M3 --> CL
-    CL --> Q3
-
-    Q1 --> Q2 --> Q3
-    Q3 --> Q4
-    Q4 -.drops fast -> skip subvectors.. Q3
-
-    Q3 --> R1
-    R1 --> R2
-
-    classDef ingest fill:#dde,stroke:#335,color:#000
-    classDef query fill:#fed,stroke:#a40,color:#000
-    classDef rerank fill:#def,stroke:#37a,color:#000
-    classDef trich fill:#fdf,stroke:#a3a,color:#000
-    class M1,M2,M3,CL ingest
-    class Q1,Q2,Q3 query
-    class R1,R2 rerank
-    class Q4 trich
-```
-
-### Reading rules
-
-- The vector face MUST store Matryoshka-truncated embeddings (first 256 dim of a 4096-dim vector); raw 4096-dim vectors are a regression.
-- The vector face MUST binary-quantize each dim (1 bit); float storage is a regression (per Exa: 16x memory reduction, 1000x throughput via clustering).
-- Per cluster: the dense arm MUST run the lookup-table dot-product scan with subvectors of length 4 or 8; full dot-product over the cluster is a regression.
-- The dense arm MUST be cancellable via the trichotomy two-channel cell: cluster upper bound vs running top-k, one branch-free max.
-- The face MUST expose inverted indexes for metadata filters (date, domain, keyword) and run the scan only over documents matching the filter; graph-based filters (HNSW-style) are a regression.
-- After the initial ANN scan, the dense arm MUST rerank against uncompressed (4096-dim) embeddings; rerank on quantized vectors is a regression.
-- The dense arm, when applied to the Canon DAG (per §4), MUST lower to a face call on the iotaDB vector face (which fronts the binary-quantized + clustered layout); bypassing the face to do float dot-product is a regression.
-
-### Cross-references (extended)
-
-- https://exa.ai/blog/building-web-scale-vector-db (the architecture this section ports)
-- https://exa.ai/blog/composing-a-search-engine (the Canon DAG that calls this face)
-- https://exa.ai/blog/bm25-optimization (the BM25 frequency-grouped postings that pair with this vector layout for hybrid retrieval)
-- apeiron/src/cell.rs:55-65 (the trichotomy channels that make the per-cluster cancel check O(1))

@@ -100,10 +100,26 @@ pub(super) fn env_get(page: &Page, path: &str) -> Option<Value> {
         "devicePixelRatio" => num_value(env.dpr()),
         "scrollX" | "pageXOffset" => Value::Num(env.scroll_x),
         "scrollY" | "pageYOffset" => Value::Num(env.scroll_y),
-        "screen.width" => Value::Num(if env.screen_width > 0 { env.screen_width } else { w }),
-        "screen.height" => Value::Num(if env.screen_height > 0 { env.screen_height } else { h }),
-        "screen.availWidth" => Value::Num(if env.screen_width > 0 { env.screen_width } else { w }),
-        "screen.availHeight" => Value::Num(if env.screen_height > 0 { env.screen_height } else { h }),
+        "screen.width" => Value::Num(if env.screen_width > 0 {
+            env.screen_width
+        } else {
+            w
+        }),
+        "screen.height" => Value::Num(if env.screen_height > 0 {
+            env.screen_height
+        } else {
+            h
+        }),
+        "screen.availWidth" => Value::Num(if env.screen_width > 0 {
+            env.screen_width
+        } else {
+            w
+        }),
+        "screen.availHeight" => Value::Num(if env.screen_height > 0 {
+            env.screen_height
+        } else {
+            h
+        }),
         "navigator.language" => Value::Str(env.locale.clone()?),
         "navigator.languages" => {
             let l = env.locale.clone()?;

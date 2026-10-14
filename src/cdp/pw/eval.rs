@@ -1,0 +1,1076 @@
+//! Tree-walking evaluator for the interpreted JavaScript subset.
+
+use super::value::*;
+use crate::engine::Engine;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+pub(super) struct Scope {
+    vars: RefCell<HashMap<Rc<str>, V>>,
+    parent: Option<ScopeRef>,
+}
+
+pub(super) type ScopeRef = Rc<Scope>;
+
+pub(super) enum Ctl {
+    Throw(V),
+    Return(V),
+    Break,
+    Continue,
+    /// Syntax or a host feature the interpreter does not implement. Never a silent success.
+    Unsupported(String),
+}
+
+pub(super) type R<T = V> = Result<T, Ctl>;
+
+/// Page-level facts the host objects need, gathered before the script runs.
+pub(in crate::cdp) struct Env {
+    pub(in crate::cdp) page: u64,
+    pub(in crate::cdp) viewport: (i64, i64),
+    pub(in crate::cdp) scroll: (i64, i64),
+    pub(in crate::cdp) media: crate::css::MediaFeatures,
+    pub(in crate::cdp) url: String,
+    pub(in crate::cdp) device_scale_factor: f64,
+    pub(in crate::cdp) user_agent: String,
+}
+
+pub(super) struct Interp<'a> {
+    pub engine: &'a mut Engine,
+    pub env: Env,
+    pub global: ScopeRef,
+    steps: u64,
+    depth: usize,
+    /// Rich layout, computed on first use and dropped when the document changes.
+    pub layout: Option<(Vec<crate::layout::ElementRect>, (i64, i64))>,
+    /// Scroll offset the script asked for (written back to the page state by the caller).
+    pub scroll_request: Option<(i64, i64)>,
+    /// Element whose whole value the script selected (`input.select()`); written back to the page.
+    pub selection_request: Option<Option<usize>>,
+    yield_stack: Vec<Vec<V>>,
+}
+
+const MAX_STEPS: u64 = 3_000_000;
+const MAX_CALL_DEPTH: usize = 120;
+
+impl Scope {
+    pub(super) fn new(parent: Option<ScopeRef>) -> ScopeRef {
+        Rc::new(Scope {
+            vars: RefCell::new(HashMap::new()),
+            parent,
+        })
+    }
+
+    pub(super) fn declare(&self, name: &str, v: V) {
+        self.vars.borrow_mut().insert(Rc::from(name), v);
+    }
+
+    fn lookup(&self, name: &str) -> Option<V> {
+        if let Some(v) = self.vars.borrow().get(name) {
+            return Some(v.clone());
+        }
+        self.parent.as_ref().and_then(|p| p.lookup(name))
+    }
+
+    fn assign(&self, name: &str, v: V) -> bool {
+        if let Some(slot) = self.vars.borrow_mut().get_mut(name) {
+            *slot = v;
+            return true;
+        }
+        match &self.parent {
+            Some(p) => p.assign(name, v),
+            None => false,
+        }
+    }
+}
+
+pub(super) fn throw<T>(interp: &Interp<'_>, name: &str, msg: &str) -> R<T> {
+    Err(Ctl::Throw(interp.make_error(name, msg)))
+}
+
+impl<'a> Interp<'a> {
+    pub(super) fn new(engine: &'a mut Engine, env: Env) -> Self {
+        let global = Scope::new(None);
+        Interp {
+            engine,
+            env,
+            global,
+            steps: 0,
+            depth: 0,
+            layout: None,
+            scroll_request: None,
+            selection_request: None,
+            yield_stack: Vec::new(),
+        }
+    }
+
+    pub(super) fn make_error(&self, name: &str, msg: &str) -> V {
+        let o = Obj::new(Kind::Error);
+        let v = V::Obj(o);
+        v.set_own("name", V::str(name));
+        v.set_own("message", V::str(msg));
+        v.set_own("stack", V::str(&format!("{name}: {msg}")));
+        v
+    }
+
+    pub(super) fn type_error<T>(&self, msg: &str) -> R<T> {
+        throw(self, "TypeError", msg)
+    }
+
+    fn tick(&mut self) -> R<()> {
+        self.steps += 1;
+        if self.steps > MAX_STEPS {
+            return throw(self, "Error", "script exceeded the interpreter step budget");
+        }
+        Ok(())
+    }
+
+    // ─────────────────────────────── bindings ───────────────────────────────
+
+    pub(super) fn bind_pat(&mut self, pat: &Pat, v: V, scope: &ScopeRef, declare: bool) -> R<()> {
+        match pat {
+            Pat::Ident(n) => {
+                if declare || !scope.assign(n, v.clone()) {
+                    scope.declare(n, v);
+                }
+                Ok(())
+            }
+            Pat::Target(e) => self.assign_target(e, v, scope),
+            Pat::Object(props, rest) => {
+                if v.is_nullish() {
+                    return self.type_error("Cannot destructure a nullish value");
+                }
+                let mut used: Vec<String> = Vec::new();
+                for p in props {
+                    let key = match &p.key {
+                        PropKey::Name(n) => n.to_string(),
+                        PropKey::Computed(e) => {
+                            let k = self.eval(e, scope)?;
+                            self.to_str(&k)?
+                        }
+                    };
+                    let mut val = self.get_member(&v, &key)?;
+                    if matches!(val, V::Undef) {
+                        if let Some(d) = &p.default {
+                            val = self.eval(d, scope)?;
+                        }
+                    }
+                    used.push(key);
+                    self.bind_pat(&p.pat, val, scope, declare)?;
+                }
+                if let Some(r) = rest {
+                    let out = V::object(vec![]);
+                    for (k, val) in self.own_entries(&v) {
+                        if !used.contains(&k) {
+                            out.set_own(&k, val);
+                        }
+                    }
+                    scope.declare(r, out);
+                }
+                Ok(())
+            }
+            Pat::Array(elems, rest) => {
+                let items = self.iterate(&v)?;
+                for (i, el) in elems.iter().enumerate() {
+                    let Some((p, d)) = el else { continue };
+                    let mut val = items.get(i).cloned().unwrap_or(V::Undef);
+                    if matches!(val, V::Undef) {
+                        if let Some(d) = d {
+                            val = self.eval(d, scope)?;
+                        }
+                    }
+                    self.bind_pat(p, val, scope, declare)?;
+                }
+                if let Some(r) = rest {
+                    let tail = items.get(elems.len()..).unwrap_or(&[]).to_vec();
+                    self.bind_pat(r, V::array(tail), scope, declare)?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn assign_target(&mut self, target: &Expr, v: V, scope: &ScopeRef) -> R<()> {
+        match target {
+            Expr::Ident(n) => {
+                if !scope.assign(n, v.clone()) {
+                    self.global.declare(n, v);
+                }
+                Ok(())
+            }
+            Expr::Member {
+                obj,
+                prop,
+                computed,
+                ..
+            } => {
+                let o = self.eval(obj, scope)?;
+                let key = self.member_key(prop, *computed, scope)?;
+                self.set_member(&o, &key, v)
+            }
+            _ => Err(Ctl::Unsupported("assignment target".into())),
+        }
+    }
+
+    fn member_key(&mut self, prop: &Expr, computed: bool, scope: &ScopeRef) -> R<String> {
+        if !computed {
+            if let Expr::Str(s) = prop {
+                return Ok(s.to_string());
+            }
+        }
+        let k = self.eval(prop, scope)?;
+        self.to_str(&k)
+    }
+
+    // ─────────────────────────────── statements ───────────────────────────────
+
+    fn hoist(&mut self, stmts: &[Stmt], scope: &ScopeRef) {
+        for s in stmts {
+            if let Stmt::FuncDecl(n, def) = s {
+                let f = self.make_closure(def.clone(), scope);
+                scope.declare(n, f);
+            }
+        }
+    }
+
+    pub(super) fn exec_block(&mut self, stmts: &[Stmt], scope: &ScopeRef) -> R<()> {
+        self.hoist(stmts, scope);
+        for s in stmts {
+            self.exec(s, scope)?;
+        }
+        Ok(())
+    }
+
+    fn exec(&mut self, s: &Stmt, scope: &ScopeRef) -> R<()> {
+        self.tick()?;
+        match s {
+            Stmt::Var(decls) => {
+                for (pat, init) in decls {
+                    let v = match init {
+                        Some(e) => self.eval(e, scope)?,
+                        None => V::Undef,
+                    };
+                    self.bind_pat(pat, v, scope, true)?;
+                }
+                Ok(())
+            }
+            Stmt::Expr(e) => self.eval(e, scope).map(|_| ()),
+            Stmt::If(c, t, e) => {
+                if self.eval(c, scope)?.truthy() {
+                    self.exec(t, scope)
+                } else if let Some(e) = e {
+                    self.exec(e, scope)
+                } else {
+                    Ok(())
+                }
+            }
+            Stmt::Block(b) => self.exec_block(b, &Scope::new(Some(scope.clone()))),
+            Stmt::For {
+                init,
+                test,
+                update,
+                body,
+            } => {
+                let inner = Scope::new(Some(scope.clone()));
+                if let Some(i) = init {
+                    self.exec(i, &inner)?;
+                }
+                loop {
+                    if let Some(t) = test {
+                        if !self.eval(t, &inner)?.truthy() {
+                            break;
+                        }
+                    }
+                    match self.exec(body, &inner) {
+                        Ok(()) | Err(Ctl::Continue) => {}
+                        Err(Ctl::Break) => break,
+                        Err(e) => return Err(e),
+                    }
+                    if let Some(u) = update {
+                        self.eval(u, &inner)?;
+                    }
+                }
+                Ok(())
+            }
+            Stmt::ForOf {
+                pat,
+                iter,
+                body,
+                is_in,
+            } => {
+                let it = self.eval(iter, scope)?;
+                let items = if *is_in {
+                    self.own_entries(&it)
+                        .into_iter()
+                        .map(|(k, _)| V::str(&k))
+                        .collect()
+                } else {
+                    self.iterate(&it)?
+                };
+                for item in items {
+                    let inner = Scope::new(Some(scope.clone()));
+                    self.bind_pat(pat, item, &inner, true)?;
+                    match self.exec(body, &inner) {
+                        Ok(()) | Err(Ctl::Continue) => {}
+                        Err(Ctl::Break) => break,
+                        Err(e) => return Err(e),
+                    }
+                }
+                Ok(())
+            }
+            Stmt::While(c, body) => {
+                while self.eval(c, scope)?.truthy() {
+                    match self.exec(body, scope) {
+                        Ok(()) | Err(Ctl::Continue) => {}
+                        Err(Ctl::Break) => break,
+                        Err(e) => return Err(e),
+                    }
+                }
+                Ok(())
+            }
+            Stmt::DoWhile(body, c) => {
+                loop {
+                    match self.exec(body, scope) {
+                        Ok(()) | Err(Ctl::Continue) => {}
+                        Err(Ctl::Break) => break,
+                        Err(e) => return Err(e),
+                    }
+                    if !self.eval(c, scope)?.truthy() {
+                        break;
+                    }
+                }
+                Ok(())
+            }
+            Stmt::Return(e) => {
+                let v = match e {
+                    Some(e) => self.eval(e, scope)?,
+                    None => V::Undef,
+                };
+                Err(Ctl::Return(v))
+            }
+            Stmt::Break => Err(Ctl::Break),
+            Stmt::Continue => Err(Ctl::Continue),
+            Stmt::Throw(e) => {
+                let v = self.eval(e, scope)?;
+                Err(Ctl::Throw(v))
+            }
+            Stmt::Try {
+                block,
+                param,
+                handler,
+                finalizer,
+            } => {
+                let mut result = self.exec_block(block, &Scope::new(Some(scope.clone())));
+                if let (Err(Ctl::Throw(exc)), Some(h)) = (&result, handler) {
+                    let inner = Scope::new(Some(scope.clone()));
+                    if let Some(p) = param {
+                        self.bind_pat(p, exc.clone(), &inner, true)?;
+                    }
+                    result = self.exec_block(h, &inner);
+                }
+                if let Some(f) = finalizer {
+                    self.exec_block(f, &Scope::new(Some(scope.clone())))?;
+                }
+                result
+            }
+            Stmt::Switch(d, cases) => {
+                let disc = self.eval(d, scope)?;
+                let inner = Scope::new(Some(scope.clone()));
+                let mut matched = None;
+                for (i, (test, _)) in cases.iter().enumerate() {
+                    if let Some(t) = test {
+                        let tv = self.eval(t, &inner)?;
+                        if strict_eq(&disc, &tv) {
+                            matched = Some(i);
+                            break;
+                        }
+                    }
+                }
+                let start = matched.or_else(|| cases.iter().position(|(t, _)| t.is_none()));
+                if let Some(start) = start {
+                    for (_, body) in &cases[start..] {
+                        match self.exec_block(body, &inner) {
+                            Ok(()) => {}
+                            Err(Ctl::Break) => return Ok(()),
+                            Err(e) => return Err(e),
+                        }
+                    }
+                }
+                Ok(())
+            }
+            Stmt::FuncDecl(..) | Stmt::Empty => Ok(()),
+        }
+    }
+
+    // ─────────────────────────────── functions ───────────────────────────────
+
+    pub(super) fn make_closure(&self, def: Rc<FuncDef>, scope: &ScopeRef) -> V {
+        let this = scope.lookup("this").unwrap_or(V::Undef);
+        V::Obj(Obj::new(Kind::Func(Closure {
+            def,
+            scope: scope.clone(),
+            this,
+        })))
+    }
+
+    pub(super) fn call(&mut self, f: &V, this: V, args: Vec<V>) -> R {
+        let V::Obj(o) = f else {
+            return self.type_error("value is not a function");
+        };
+        enum Target {
+            Closure(Rc<FuncDef>, ScopeRef, V),
+            Bound(V, Rc<str>),
+            Global(&'static str),
+            Other,
+        }
+        let target = match &*o.kind.borrow() {
+            Kind::Func(c) => Target::Closure(c.def.clone(), c.scope.clone(), c.this.clone()),
+            Kind::Bound(t, n) => Target::Bound(t.clone(), n.clone()),
+            Kind::Host(Host::Global(g)) => Target::Global(g),
+            _ => Target::Other,
+        };
+        match target {
+            Target::Closure(def, cscope, cthis) => {
+                self.call_closure(&def, &cscope, cthis, (f, this), args)
+            }
+            Target::Bound(t, n) => self.call_method(&t, &n, args),
+            Target::Global(g) => self.call_global(g, args),
+            Target::Other => self.type_error("value is not a function"),
+        }
+    }
+
+    fn call_closure(
+        &mut self,
+        def: &Rc<FuncDef>,
+        cscope: &ScopeRef,
+        captured_this: V,
+        callee_this: (&V, V),
+        args: Vec<V>,
+    ) -> R {
+        self.depth += 1;
+        if self.depth > MAX_CALL_DEPTH {
+            self.depth -= 1;
+            return throw(self, "RangeError", "Maximum call stack size exceeded");
+        }
+        let r = self.call_closure_inner(def, cscope, captured_this, callee_this, args);
+        self.depth -= 1;
+        r
+    }
+
+    fn call_closure_inner(
+        &mut self,
+        def: &Rc<FuncDef>,
+        cscope: &ScopeRef,
+        captured_this: V,
+        (callee, this): (&V, V),
+        args: Vec<V>,
+    ) -> R {
+        let scope = Scope::new(Some(cscope.clone()));
+        scope.declare("this", if def.arrow { captured_this } else { this });
+        if !def.arrow {
+            scope.declare("arguments", V::array(args.clone()));
+        }
+        if let Some(n) = def.name.as_ref().filter(|_| !def.arrow) {
+            // a named function expression sees its own name; parameters and locals declared
+            // below shadow it
+            scope.declare(n, callee.clone());
+        }
+        for (i, (pat, default)) in def.params.iter().enumerate() {
+            let mut v = args.get(i).cloned().unwrap_or(V::Undef);
+            if matches!(v, V::Undef) {
+                if let Some(d) = default {
+                    v = self.eval(d, &scope)?;
+                }
+            }
+            self.bind_pat(pat, v, &scope, true)?;
+        }
+        if let Some(r) = &def.rest {
+            let tail = args.get(def.params.len()..).unwrap_or(&[]).to_vec();
+            self.bind_pat(r, V::array(tail), &scope, true)?;
+        }
+        if def.generator {
+            // Generators run eagerly: every yielded value is collected, then handed out one
+            // `next()` at a time. Enough for finite generators (what the clients send).
+            self.yield_stack.push(Vec::new());
+            let ran = match &def.body {
+                Body::Expr(e) => self.eval(e, &scope).map(|_| ()),
+                Body::Block(b) => match self.exec_block(b, &scope) {
+                    Ok(()) | Err(Ctl::Return(_)) => Ok(()),
+                    Err(e) => Err(e),
+                },
+            };
+            let items = self.yield_stack.pop().unwrap_or_default();
+            ran?;
+            return Ok(V::object(vec![
+                ("__gen_items", V::array(items)),
+                ("__gen_pos", V::Num(0.0)),
+            ]));
+        }
+        match &def.body {
+            Body::Expr(e) => self.eval(e, &scope),
+            Body::Block(b) => match self.exec_block(b, &scope) {
+                Ok(()) => Ok(V::Undef),
+                Err(Ctl::Return(v)) => Ok(v),
+                Err(e) => Err(e),
+            },
+        }
+    }
+
+    fn eval_args(&mut self, items: &[ArrayItem], scope: &ScopeRef) -> R<Vec<V>> {
+        let mut out = Vec::new();
+        for it in items {
+            match it {
+                ArrayItem::Item(e) => out.push(self.eval(e, scope)?),
+                ArrayItem::Spread(e) => {
+                    let v = self.eval(e, scope)?;
+                    out.extend(self.iterate(&v)?);
+                    self.array_len(out.len() as f64)?;
+                }
+                ArrayItem::Hole => out.push(V::Undef),
+            }
+        }
+        Ok(out)
+    }
+
+    // ─────────────────────────────── expressions ───────────────────────────────
+
+    pub(super) fn eval(&mut self, e: &Expr, scope: &ScopeRef) -> R {
+        self.tick()?;
+        match e {
+            Expr::Num(n) => Ok(V::Num(*n)),
+            Expr::Str(s) => Ok(V::Str(s.clone())),
+            Expr::Bool(b) => Ok(V::Bool(*b)),
+            Expr::Null => Ok(V::Null),
+            Expr::Undefined => Ok(V::Undef),
+            Expr::This => Ok(scope.lookup("this").unwrap_or(V::Undef)),
+            Expr::Ident(n) => self.lookup_ident(n, scope),
+            Expr::Template(strs, exprs) => {
+                let mut out = String::new();
+                for (i, s) in strs.iter().enumerate() {
+                    out.push_str(s);
+                    if let Some(x) = exprs.get(i) {
+                        let v = self.eval(x, scope)?;
+                        out.push_str(&self.to_str(&v)?);
+                    }
+                }
+                Ok(V::str(&out))
+            }
+            Expr::Regex(src, flags) => self.make_regex(src, flags),
+            Expr::Array(items) => Ok(V::array(self.eval_args(items, scope)?)),
+            Expr::Object(props) => {
+                let o = V::object(vec![]);
+                for p in props {
+                    match p {
+                        PropDef::KeyValue(k, ve) => {
+                            let key = match k {
+                                PropKey::Name(n) => n.to_string(),
+                                PropKey::Computed(e) => {
+                                    let kv = self.eval(e, scope)?;
+                                    self.to_str(&kv)?
+                                }
+                            };
+                            let v = self.eval(ve, scope)?;
+                            o.set_own(&key, v);
+                        }
+                        PropDef::Spread(se) => {
+                            let sv = self.eval(se, scope)?;
+                            for (k, v) in self.own_entries(&sv) {
+                                o.set_own(&k, v);
+                            }
+                        }
+                    }
+                }
+                Ok(o)
+            }
+            Expr::Func(def) => Ok(self.make_closure(def.clone(), scope)),
+            Expr::Unary(op, x) => self.eval_unary(op, x, scope),
+            Expr::Update {
+                inc,
+                prefix,
+                target,
+            } => {
+                let old = self.eval(target, scope)?;
+                let n = self.to_num(&old)?;
+                let new = if *inc { n + 1.0 } else { n - 1.0 };
+                self.assign_target(target, V::Num(new), scope)?;
+                Ok(V::Num(if *prefix { new } else { n }))
+            }
+            Expr::Binary(op, l, r) => {
+                let a = self.eval(l, scope)?;
+                let b = self.eval(r, scope)?;
+                self.binary(op, &a, &b)
+            }
+            Expr::Logical(op, l, r) => {
+                let a = self.eval(l, scope)?;
+                let short = match *op {
+                    "&&" => !a.truthy(),
+                    "||" => a.truthy(),
+                    _ => !a.is_nullish(),
+                };
+                if short {
+                    Ok(a)
+                } else {
+                    self.eval(r, scope)
+                }
+            }
+            Expr::Assign { op, target, value } => self.eval_assign(op, target, value, scope),
+            Expr::Cond(c, a, b) => {
+                if self.eval(c, scope)?.truthy() {
+                    self.eval(a, scope)
+                } else {
+                    self.eval(b, scope)
+                }
+            }
+            Expr::Call {
+                callee,
+                args,
+                optional,
+            } => self.eval_call(callee, args, *optional, scope),
+            Expr::New(callee, args) => {
+                let c = self.eval(callee, scope)?;
+                let argv = self.eval_args(args, scope)?;
+                self.construct(&c, argv)
+            }
+            Expr::Member {
+                obj,
+                prop,
+                computed,
+                optional,
+            } => {
+                let o = self.eval(obj, scope)?;
+                if *optional && o.is_nullish() {
+                    return Ok(V::Undef);
+                }
+                let key = self.member_key(prop, *computed, scope)?;
+                self.get_member(&o, &key)
+            }
+            Expr::Seq(v) => {
+                let mut last = V::Undef;
+                for x in v {
+                    last = self.eval(x, scope)?;
+                }
+                Ok(last)
+            }
+            Expr::Await(x) => {
+                let v = self.eval(x, scope)?;
+                self.settle_r(v)
+            }
+            Expr::Yield(arg, delegate) => {
+                let v = match arg {
+                    Some(a) => self.eval(a, scope)?,
+                    None => V::Undef,
+                };
+                let items = if *delegate {
+                    self.iterate(&v)?
+                } else {
+                    vec![v]
+                };
+                match self.yield_stack.last_mut() {
+                    Some(top) => top.extend(items),
+                    None => return Err(Ctl::Unsupported("yield outside a generator".into())),
+                }
+                Ok(V::Undef)
+            }
+        }
+    }
+
+    /// Await `v`: a rejected promise throws; one that is still pending can never settle because
+    /// the interpreter has no event loop.
+    pub(super) fn settle_r(&self, v: V) -> R {
+        if let V::Obj(o) = &v {
+            if let Kind::Promise(inner) = &*o.kind.borrow() {
+                return match v.own("__state") {
+                    Some(V::Str(st)) if &*st == "pending" => Err(Ctl::Unsupported(
+                        "a promise that never settles synchronously (the interpreter has no event loop)".into(),
+                    )),
+                    Some(V::Str(st)) if &*st == "rejected" => Err(Ctl::Throw(inner.clone())),
+                    _ => Ok(inner.clone()),
+                };
+            }
+        }
+        Ok(v)
+    }
+
+    /// Promises are always settled in this synchronous interpreter.
+    pub(super) fn settle(&self, v: V) -> V {
+        if let V::Obj(o) = &v {
+            if let Kind::Promise(inner) = &*o.kind.borrow() {
+                return inner.clone();
+            }
+        }
+        v
+    }
+
+    fn lookup_ident(&mut self, n: &str, scope: &ScopeRef) -> R {
+        if let Some(v) = scope.lookup(n) {
+            return Ok(v);
+        }
+        self.global_ident(n)
+    }
+
+    fn eval_unary(&mut self, op: &str, x: &Expr, scope: &ScopeRef) -> R {
+        if op == "typeof" {
+            if let Expr::Ident(n) = x {
+                return match scope
+                    .lookup(n)
+                    .map(Ok)
+                    .unwrap_or_else(|| self.global_ident(n))
+                {
+                    Ok(v) => Ok(V::str(v.type_of())),
+                    Err(_) => Ok(V::str("undefined")),
+                };
+            }
+        }
+        if op == "delete" {
+            if let Expr::Member {
+                obj,
+                prop,
+                computed,
+                ..
+            } = x
+            {
+                let o = self.eval(obj, scope)?;
+                let key = self.member_key(prop, *computed, scope)?;
+                if let V::Obj(ob) = &o {
+                    ob.props.borrow_mut().retain(|(k, _)| **k != *key);
+                }
+            }
+            return Ok(V::Bool(true));
+        }
+        let v = self.eval(x, scope)?;
+        Ok(match op {
+            "!" => V::Bool(!v.truthy()),
+            "-" => V::Num(-self.to_num(&v)?),
+            "+" => V::Num(self.to_num(&v)?),
+            "~" => V::Num(!(self.to_num(&v)? as i64 as i32) as f64),
+            "typeof" => V::str(v.type_of()),
+            "void" => V::Undef,
+            _ => return Err(Ctl::Unsupported(format!("unary {op}"))),
+        })
+    }
+
+    fn eval_assign(&mut self, op: &str, target: &Pat, value: &Expr, scope: &ScopeRef) -> R {
+        if op == "=" {
+            let v = self.eval(value, scope)?;
+            self.bind_pat(target, v.clone(), scope, false)?;
+            return Ok(v);
+        }
+        let (Pat::Ident(_) | Pat::Target(_)) = target else {
+            return Err(Ctl::Unsupported("compound destructuring assignment".into()));
+        };
+        let cur_expr = match target {
+            Pat::Ident(n) => Expr::Ident(n.clone()),
+            Pat::Target(e) => e.clone(),
+            _ => return Err(Ctl::Unsupported("assignment".into())),
+        };
+        let cur = self.eval(&cur_expr, scope)?;
+        let new = match op {
+            "&&=" => {
+                if !cur.truthy() {
+                    return Ok(cur);
+                }
+                self.eval(value, scope)?
+            }
+            "||=" => {
+                if cur.truthy() {
+                    return Ok(cur);
+                }
+                self.eval(value, scope)?
+            }
+            "??=" => {
+                if !cur.is_nullish() {
+                    return Ok(cur);
+                }
+                self.eval(value, scope)?
+            }
+            _ => {
+                let rhs = self.eval(value, scope)?;
+                let bin = &op[..op.len() - 1];
+                let bin_static: &'static str = match bin {
+                    "+" => "+",
+                    "-" => "-",
+                    "*" => "*",
+                    "/" => "/",
+                    "%" => "%",
+                    "**" => "**",
+                    "<<" => "<<",
+                    ">>" => ">>",
+                    ">>>" => ">>>",
+                    "&" => "&",
+                    "|" => "|",
+                    "^" => "^",
+                    _ => return Err(Ctl::Unsupported(format!("operator {op}"))),
+                };
+                self.binary(bin_static, &cur, &rhs)?
+            }
+        };
+        self.bind_pat(target, new.clone(), scope, false)?;
+        Ok(new)
+    }
+
+    fn eval_call(
+        &mut self,
+        callee: &Expr,
+        args: &[ArrayItem],
+        optional: bool,
+        scope: &ScopeRef,
+    ) -> R {
+        if let Expr::Member {
+            obj,
+            prop,
+            computed,
+            optional: opt_member,
+        } = callee
+        {
+            let this = self.eval(obj, scope)?;
+            if *opt_member && this.is_nullish() {
+                return Ok(V::Undef);
+            }
+            let key = self.member_key(prop, *computed, scope)?;
+            let argv = self.eval_args(args, scope)?;
+            if this.is_nullish() {
+                return self.type_error(&format!(
+                    "Cannot read properties of {} (reading '{key}')",
+                    if matches!(this, V::Null) {
+                        "null"
+                    } else {
+                        "undefined"
+                    }
+                ));
+            }
+            return self.call_method(&this, &key, argv);
+        }
+        let f = self.eval(callee, scope)?;
+        if optional && f.is_nullish() {
+            return Ok(V::Undef);
+        }
+        let argv = self.eval_args(args, scope)?;
+        if !f.is_function() {
+            let name = match callee {
+                Expr::Ident(n) => n.to_string(),
+                _ => "expression".to_string(),
+            };
+            return self.type_error(&format!("{name} is not a function"));
+        }
+        self.call(&f, V::Undef, argv)
+    }
+
+    pub(super) fn call_method(&mut self, this: &V, name: &str, args: Vec<V>) -> R {
+        if let Some(f) = this.own(name) {
+            if f.is_function() {
+                return self.call(&f, this.clone(), args);
+            }
+        }
+        match self.builtin_method(this, name, &args)? {
+            Some(v) => Ok(v),
+            None => self.type_error(&format!("{name} is not a function")),
+        }
+    }
+
+    // ─────────────────────────────── operators ───────────────────────────────
+
+    pub(super) fn to_num(&mut self, v: &V) -> R<f64> {
+        Ok(match v {
+            V::Undef => f64::NAN,
+            V::Null => 0.0,
+            V::Bool(b) => f64::from(u8::from(*b)),
+            V::Num(n) => *n,
+            V::Str(s) => to_number_str(s),
+            V::Obj(_) => {
+                let s = self.to_str(v)?;
+                to_number_str(&s)
+            }
+        })
+    }
+
+    pub(super) fn to_str(&mut self, v: &V) -> R<String> {
+        Ok(match v {
+            V::Undef => "undefined".into(),
+            V::Null => "null".into(),
+            V::Bool(b) => b.to_string(),
+            V::Num(n) => num_to_string(*n),
+            V::Str(s) => s.to_string(),
+            V::Obj(o) => {
+                enum K {
+                    Arr(Vec<V>),
+                    Err,
+                    Host(Host),
+                    Other,
+                }
+                let k = match &*o.kind.borrow() {
+                    Kind::Array(a) => K::Arr(a.clone()),
+                    Kind::Error => K::Err,
+                    Kind::Host(h) => K::Host(h.clone()),
+                    _ => K::Other,
+                };
+                match k {
+                    K::Arr(items) => {
+                        let mut parts = Vec::new();
+                        for i in &items {
+                            parts.push(if i.is_nullish() {
+                                String::new()
+                            } else {
+                                self.to_str(i)?
+                            });
+                        }
+                        parts.join(",")
+                    }
+                    K::Err => {
+                        let name = v
+                            .own("name")
+                            .map(|n| self.to_str(&n))
+                            .transpose()?
+                            .unwrap_or_default();
+                        let msg = v
+                            .own("message")
+                            .map(|n| self.to_str(&n))
+                            .transpose()?
+                            .unwrap_or_default();
+                        if msg.is_empty() {
+                            name
+                        } else {
+                            format!("{name}: {msg}")
+                        }
+                    }
+                    K::Host(h) => self.host_to_string(&h),
+                    K::Other => "[object Object]".into(),
+                }
+            }
+        })
+    }
+
+    pub(super) fn binary(&mut self, op: &str, a: &V, b: &V) -> R {
+        Ok(match op {
+            "+" => {
+                let strish = |v: &V| matches!(v, V::Str(_) | V::Obj(_));
+                if strish(a) || strish(b) {
+                    let (x, y) = (self.to_str(a)?, self.to_str(b)?);
+                    self.check_string_len(x.len() + y.len())?;
+                    V::str(&(x + &y))
+                } else {
+                    V::Num(self.to_num(a)? + self.to_num(b)?)
+                }
+            }
+            "-" => V::Num(self.to_num(a)? - self.to_num(b)?),
+            "*" => V::Num(self.to_num(a)? * self.to_num(b)?),
+            "/" => V::Num(self.to_num(a)? / self.to_num(b)?),
+            "%" => V::Num(self.to_num(a)? % self.to_num(b)?),
+            "**" => V::Num(self.to_num(a)?.powf(self.to_num(b)?)),
+            "&" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as i32) & (self.to_num(b)? as i64 as i32),
+            )),
+            "|" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as i32) | (self.to_num(b)? as i64 as i32),
+            )),
+            "^" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as i32) ^ (self.to_num(b)? as i64 as i32),
+            )),
+            "<<" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as i32).wrapping_shl(self.to_num(b)? as u32 & 31),
+            )),
+            ">>" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as i32) >> (self.to_num(b)? as u32 & 31),
+            )),
+            ">>>" => V::Num(f64::from(
+                (self.to_num(a)? as i64 as u32) >> (self.to_num(b)? as u32 & 31),
+            )),
+            "===" => V::Bool(strict_eq(a, b)),
+            "!==" => V::Bool(!strict_eq(a, b)),
+            "==" => V::Bool(self.loose_eq(a, b)?),
+            "!=" => V::Bool(!self.loose_eq(a, b)?),
+            "<" | ">" | "<=" | ">=" => {
+                if let (V::Str(x), V::Str(y)) = (a, b) {
+                    V::Bool(match op {
+                        "<" => x < y,
+                        ">" => x > y,
+                        "<=" => x <= y,
+                        _ => x >= y,
+                    })
+                } else {
+                    let (x, y) = (self.to_num(a)?, self.to_num(b)?);
+                    V::Bool(match op {
+                        "<" => x < y,
+                        ">" => x > y,
+                        "<=" => x <= y,
+                        _ => x >= y,
+                    })
+                }
+            }
+            "instanceof" => V::Bool(self.instance_of(a, b)),
+            "in" => {
+                let key = self.to_str(a)?;
+                V::Bool(match b {
+                    V::Obj(_) => {
+                        b.own(&key).is_some()
+                            || b.array_items()
+                                .is_some_and(|i| key.parse::<usize>().is_ok_and(|n| n < i.len()))
+                            || !matches!(self.get_member(b, &key)?, V::Undef)
+                    }
+                    _ => return self.type_error("Cannot use 'in' operator on a primitive"),
+                })
+            }
+            _ => return Err(Ctl::Unsupported(format!("operator {op}"))),
+        })
+    }
+
+    fn loose_eq(&mut self, a: &V, b: &V) -> R<bool> {
+        Ok(match (a, b) {
+            (V::Undef | V::Null, V::Undef | V::Null) => true,
+            (V::Undef | V::Null, _) | (_, V::Undef | V::Null) => false,
+            (V::Obj(_), V::Obj(_)) => strict_eq(a, b),
+            (V::Str(_), V::Str(_)) => strict_eq(a, b),
+            (V::Obj(_), _) | (_, V::Obj(_)) => {
+                let (x, y) = (self.to_str(a)?, self.to_str(b)?);
+                x == y
+            }
+            _ => self.to_num(a)? == self.to_num(b)?,
+        })
+    }
+
+    pub(super) fn own_entries(&mut self, v: &V) -> Vec<(String, V)> {
+        let mut out = Vec::new();
+        if let V::Obj(o) = v {
+            if let Kind::Array(a) = &*o.kind.borrow() {
+                for (i, x) in a.iter().enumerate() {
+                    out.push((i.to_string(), x.clone()));
+                }
+            }
+            for (k, x) in o.props.borrow().iter() {
+                out.push((k.to_string(), x.clone()));
+            }
+        } else if let V::Str(s) = v {
+            for (i, c) in s.chars().enumerate() {
+                out.push((i.to_string(), V::str(&c.to_string())));
+            }
+        }
+        out
+    }
+
+    /// The values `for...of` / spread / destructuring iterate.
+    pub(super) fn iterate(&mut self, v: &V) -> R<Vec<V>> {
+        match v {
+            V::Str(s) => Ok(s.chars().map(|c| V::str(&c.to_string())).collect()),
+            V::Obj(o) => {
+                enum It {
+                    List(Vec<V>),
+                    Pairs(Vec<(V, V)>),
+                    Host(Host),
+                    No,
+                }
+                let it = match &*o.kind.borrow() {
+                    Kind::Array(a) | Kind::Set(a) => It::List(a.clone()),
+                    Kind::Map(m) => It::Pairs(m.clone()),
+                    Kind::Host(h) => It::Host(h.clone()),
+                    _ => It::No,
+                };
+                match it {
+                    It::List(l) => Ok(l),
+                    It::Pairs(p) => Ok(p.into_iter().map(|(k, x)| V::array(vec![k, x])).collect()),
+                    It::Host(h) => self.host_iterate(&h),
+                    It::No => self.type_error("value is not iterable"),
+                }
+            }
+            _ => self.type_error("value is not iterable"),
+        }
+    }
+}

@@ -48,6 +48,7 @@ mod inspect;
 mod lifecycle;
 mod network;
 mod page;
+mod pw;
 mod runtime;
 mod session;
 mod target;

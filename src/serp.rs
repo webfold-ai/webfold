@@ -472,4 +472,68 @@ mod tests {
         assert_eq!(out.results[0].url, "http://example.test/a");
         assert_eq!(out.results[0].rank, 1);
     }
+
+    // ── captcha classification (the dogfooded Gap #3) ────────────────────────
+    //
+    // The CLI `search` subcommand falls through DDG → Bing → Ecosia on a
+    // captcha result. The classification itself is the gate; these tests pin
+    // the markers so a regression in the parser cannot silently make the
+    // captcha chain false-positive (results when it should be captcha) or
+    // false-negative (captcha when results are present).
+
+    #[test]
+    fn ddg_anomaly_bot_check_is_captcha() {
+        // What DDG actually returns on the second call from the same IP in a
+        // short window: an "Anomaly detected" page with the bots-use-DDG-too
+        // boilerplate. Captcha, no result cards.
+        let html = r#"<html><body>
+            <h1>Unfortunately, bots use DuckDuckGo too.</h1>
+            <p>Our system has detected unusual traffic from your IP address.</p>
+            <p>To continue, please complete the following captcha.</p>
+        </body></html>"#;
+        let out = normalize("duckduckgo", html, "https://ddg.test").unwrap();
+        assert_eq!(out.classification, "captcha");
+        assert_eq!(out.error.as_deref(), Some("captcha detected"));
+        assert!(out.results.is_empty());
+    }
+
+    #[test]
+    fn bing_robot_check_is_captcha() {
+        // Bing's "verify that you are not a robot" challenge.
+        let html = r#"<html><body>
+            <h1>Please verify that you are not a robot</h1>
+            <p>Enter the characters you see below to continue.</p>
+        </body></html>"#;
+        let out = normalize("bing", html, "https://bing.test").unwrap();
+        assert_eq!(out.classification, "captcha");
+        assert!(out.results.is_empty());
+    }
+
+    #[test]
+    fn common_captcha_marker_trips_ecosia() {
+        // Ecosia has no engine-specific marker table; the common
+        // `cf-turnstile` string is enough to flip it to captcha.
+        let html = r#"<html><body>
+            <div class="cf-turnstile" data-sitekey="x"></div>
+            <h1>Please complete the security check.</h1>
+        </body></html>"#;
+        let out = normalize("ecosia", html, "https://ecosia.test").unwrap();
+        assert_eq!(out.classification, "captcha");
+    }
+
+    #[test]
+    fn ddg_article_about_captcha_is_not_a_captcha() {
+        // Regression guard: the captcha marker is content-aware, not a
+        // substring match. An organic result whose text MENTIONS captcha
+        // must still be classified as results.
+        let html = r#"<html><body>
+            <article data-testid="result">
+                <h2><a href="https://article.test">How CAPTCHA works</a></h2>
+                <div class="result__snippet">CAPTCHA explained for normal humans.</div>
+            </article>
+        </body></html>"#;
+        let out = normalize("duckduckgo", html, "https://ddg.test").unwrap();
+        assert_eq!(out.classification, "results");
+        assert_eq!(out.results[0].url, "https://article.test");
+    }
 }
