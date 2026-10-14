@@ -5,7 +5,7 @@
 
 use url::Url;
 
-use super::date::parse_imf_fixdate_unix_ms;
+use super::date::parse_http_date_unix_ms;
 use super::fields::{
     decode_header_value, headers_to_strings, split_outside_quoted_strings, unquote_parameter_value,
 };
@@ -63,11 +63,11 @@ pub fn response_cache_policy(headers: &[(String, Vec<u8>)]) -> HttpCacheResponse
                 store = false;
             }
         } else if name.eq_ignore_ascii_case("expires") {
-            if let Some(ms) = parse_imf_fixdate_unix_ms(&value) {
+            if let Some(ms) = parse_http_date_unix_ms(&value) {
                 expires_header_unix_ms = Some(ms);
             }
         } else if name.eq_ignore_ascii_case("date") {
-            if let Some(ms) = parse_imf_fixdate_unix_ms(&value) {
+            if let Some(ms) = parse_http_date_unix_ms(&value) {
                 date_unix_ms = Some(ms);
             }
         } else if name.eq_ignore_ascii_case("age") {
@@ -379,6 +379,41 @@ mod tests {
             vec![("Cache-Control".to_owned(), b"max-age=\"31536000\\".to_vec())];
 
         assert_eq!(response_cache_policy(&headers).expires_at_unix_ms, None);
+    }
+
+    #[test]
+    fn obsolete_expires_in_the_past_makes_the_entry_stale() {
+        // RFC 850 and asctime Expires are read, not dropped: a past date is stale.
+        for expires in ["Sunday, 06-Nov-94 08:49:37 GMT", "Sun Nov  6 08:49:37 1994"] {
+            let headers: Vec<(String, Vec<u8>)> =
+                vec![("Expires".to_owned(), expires.as_bytes().to_vec())];
+            let policy = response_cache_policy(&headers);
+            assert!(policy.store, "{expires}");
+            assert_eq!(
+                policy.expires_at_unix_ms,
+                Some(784_111_777_000),
+                "{expires}"
+            );
+            assert!(
+                cached_response_is_stale(policy.expires_at_unix_ms, false),
+                "{expires}"
+            );
+        }
+    }
+
+    #[test]
+    fn obsolete_date_header_counts_toward_max_age_apparent_age() {
+        // A `Date` of 1994 under `max-age=600` is decades old: no lifetime is left.
+        // Dropping the obsolete form would grant the full 600 seconds.
+        let headers: Vec<(String, Vec<u8>)> = vec![
+            ("Cache-Control".to_owned(), b"max-age=600".to_vec()),
+            (
+                "Date".to_owned(),
+                b"Sunday, 06-Nov-94 08:49:37 GMT".to_vec(),
+            ),
+        ];
+        let policy = response_cache_policy(&headers);
+        assert!(cached_response_is_stale(policy.expires_at_unix_ms, false));
     }
 
     #[test]
