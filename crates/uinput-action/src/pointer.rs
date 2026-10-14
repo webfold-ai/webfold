@@ -71,6 +71,10 @@ impl Pointer {
         let mut axes = AttributeSet::<RelativeAxisCode>::new();
         axes.insert(RelativeAxisCode::REL_X);
         axes.insert(RelativeAxisCode::REL_Y);
+        // The kernel drops events on an axis the device did not advertise, so the wheel axes that
+        // `scroll` emits must be registered here, or a scroll is reported performed and never lands.
+        axes.insert(RelativeAxisCode::REL_WHEEL_HI_RES);
+        axes.insert(RelativeAxisCode::REL_HWHEEL_HI_RES);
 
         let device = VirtualDevice::builder()?
             .name("AT-SPI2-cua virtual pointer")
