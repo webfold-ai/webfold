@@ -99,12 +99,14 @@ impl Origin {
                 wire.extend_from_slice(b"\r\n\r\n");
                 let body_bytes_written = reply.body.len();
                 wire.extend_from_slice(&reply.body);
-                let _ = stream.write_all(&wire);
-                let _ = stream.flush();
+                // Record before writing: the client may read the response and query
+                // the log at once, so the exchange must already exist when it can.
                 recorder.lock().unwrap().exchanges.push(Exchange {
                     head: request,
                     body_bytes_written,
                 });
+                let _ = stream.write_all(&wire);
+                let _ = stream.flush();
             }
         });
         Self { base, log }

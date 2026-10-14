@@ -279,8 +279,46 @@ def cache_entry_stale
        then ok (now_ms >= expires_at_ms)
        else ok true
 
+/-- [webfold_math::cache_sat_sub]:
+    Source: 'proof/extract_algebra.rs', lines 188:0-194:1
+    Visibility: public -/
+def cache_sat_sub (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
+  if a > b
+  then a - b
+  else ok 0#u64
+
+/-- [webfold_math::cache_max_u64]:
+    Source: 'proof/extract_algebra.rs', lines 198:0-204:1
+    Visibility: public -/
+def cache_max_u64 (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
+  if a >= b
+  then ok a
+  else ok b
+
+/-- [webfold_math::cache_clamp_add]:
+    Source: 'proof/extract_algebra.rs', lines 208:0-214:1
+    Visibility: public -/
+def cache_clamp_add (now : Std.U64) (f : Std.U64) : Result Std.U64 := do
+  let i ← 18446744073709551615#u64 - now
+  if f <= i
+  then now + f
+  else ok 18446744073709551615#u64
+
+/-- [webfold_math::cache_apparent_age]:
+    Source: 'proof/extract_algebra.rs', lines 219:0-229:1
+    Visibility: public -/
+def cache_apparent_age
+  (now_ms : Std.U64) (has_date : Bool) (date_ms : Std.U64) :
+  Result Std.U64
+  := do
+  if has_date
+  then if now_ms >= date_ms
+       then now_ms - date_ms
+       else ok 0#u64
+  else ok 0#u64
+
 /-- [webfold_math::cache_expires_at]:
-    Source: 'proof/extract_algebra.rs', lines 192:0-227:1
+    Source: 'proof/extract_algebra.rs', lines 237:0-261:1
     Visibility: public -/
 def cache_expires_at
   (now_ms : Std.U64) (has_max_age : Bool) (max_age_ms : Std.U64)
@@ -288,31 +326,243 @@ def cache_expires_at
   (date_ms : Std.U64) (age_ms : Std.U64) :
   Result (Bool × Std.U64)
   := do
+  let apparent_age_ms ← cache_apparent_age now_ms has_date date_ms
+  let response_age_ms ← cache_max_u64 apparent_age_ms age_ms
+  let base_ms ← if has_date
+                  then ok date_ms
+                  else ok now_ms
+  let lifetime_ms ←
+    if has_max_age
+    then ok max_age_ms
+    else cache_sat_sub expires_ms base_ms
   if has_max_age
   then
-    let apparent_age_ms ←
-      if has_date
-      then if now_ms >= date_ms
-           then now_ms - date_ms
-           else ok 0#u64
-      else ok 0#u64
-    let response_age_ms ←
-      if apparent_age_ms >= age_ms
-      then ok apparent_age_ms
-      else ok age_ms
-    let freshness_ms ←
-      if max_age_ms > response_age_ms
-      then max_age_ms - response_age_ms
-      else ok 0#u64
-    let i ← 18446744073709551615#u64 - now_ms
-    if freshness_ms <= i
-    then let expires_at_ms ← now_ms + freshness_ms
-         ok (true, expires_at_ms)
-    else ok (true, 18446744073709551615#u64)
-  else ok (has_expires, expires_ms)
+    let freshness_ms ← cache_sat_sub lifetime_ms response_age_ms
+    let i ← cache_clamp_add now_ms freshness_ms
+    ok (true, i)
+  else
+    if has_expires
+    then
+      let freshness_ms ← cache_sat_sub lifetime_ms response_age_ms
+      let i ← cache_clamp_add now_ms freshness_ms
+      ok (true, i)
+    else ok (false, 0#u64)
+
+/-- [webfold_math::is_leap_year]:
+    Source: 'proof/extract_algebra.rs', lines 265:0-267:1
+    Visibility: public -/
+def is_leap_year (year : Std.U32) : Result Bool := do
+  let i ← year % 4#u32
+  if i = 0#u32
+  then
+    let i1 ← year % 100#u32
+    if i1 != 0#u32
+    then ok true
+    else let i2 ← year % 400#u32
+         ok (i2 = 0#u32)
+  else let i1 ← year % 400#u32
+       ok (i1 = 0#u32)
+
+/-- [webfold_math::days_in_month]:
+    Source: 'proof/extract_algebra.rs', lines 271:0-285:1
+    Visibility: public -/
+def days_in_month (year : Std.U32) (month : Std.U32) : Result Std.U32 := do
+  if month = 2#u32
+  then let b ← is_leap_year year
+       if b
+       then ok 29#u32
+       else ok 28#u32
+  else
+    if month = 4#u32
+    then ok 30#u32
+    else
+      if month = 6#u32
+      then ok 30#u32
+      else
+        if month = 9#u32
+        then ok 30#u32
+        else
+          if month = 11#u32
+          then ok 30#u32
+          else
+            if month >= 1#u32
+            then if month <= 12#u32
+                 then ok 31#u32
+                 else ok 0#u32
+            else ok 0#u32
+
+/-- [webfold_math::days_before_month]:
+    Source: 'proof/extract_algebra.rs', lines 289:0-318:1
+    Visibility: public -/
+def days_before_month (year : Std.U32) (month : Std.U32) : Result Std.U32 := do
+  let b ← is_leap_year year
+  let leap ← if b
+               then ok 1#u32
+               else ok 0#u32
+  if month = 1#u32
+  then ok 0#u32
+  else
+    if month = 2#u32
+    then ok 31#u32
+    else
+      if month = 3#u32
+      then 59#u32 + leap
+      else
+        if month = 4#u32
+        then 90#u32 + leap
+        else
+          if month = 5#u32
+          then 120#u32 + leap
+          else
+            if month = 6#u32
+            then 151#u32 + leap
+            else
+              if month = 7#u32
+              then 181#u32 + leap
+              else
+                if month = 8#u32
+                then 212#u32 + leap
+                else
+                  if month = 9#u32
+                  then 243#u32 + leap
+                  else
+                    if month = 10#u32
+                    then 273#u32 + leap
+                    else
+                      if month = 11#u32
+                      then 304#u32 + leap
+                      else if month = 12#u32
+                           then 334#u32 + leap
+                           else ok 0#u32
+
+/-- [webfold_math::days_before_year]:
+    Source: 'proof/extract_algebra.rs', lines 324:0-332:1
+    Visibility: public -/
+def days_before_year (year : Std.U32) : Result Std.U64 := do
+  if year <= 1970#u32
+  then ok 0#u64
+  else
+    let y ← lift (UScalar.cast .U64 year)
+    let p ← y - 1#u64
+    let i ← y - 1970#u64
+    let i1 ← 365#u64 * i
+    let i2 ← p / 4#u64
+    let i3 ← i1 + i2
+    let i4 ← p / 100#u64
+    let i5 ← i3 - i4
+    let i6 ← p / 400#u64
+    let i7 ← i5 + i6
+    i7 - 477#u64
+
+/-- [webfold_math::days_from_civil]:
+    Source: 'proof/extract_algebra.rs', lines 337:0-352:1
+    Visibility: public -/
+def days_from_civil
+  (year : Std.U32) (month : Std.U32) (day : Std.U32) :
+  Result (Bool × Std.U64)
+  := do
+  if year < 1970#u32
+  then ok (false, 0#u64)
+  else
+    if year > 9999#u32
+    then ok (false, 0#u64)
+    else
+      if month < 1#u32
+      then ok (false, 0#u64)
+      else
+        if month > 12#u32
+        then ok (false, 0#u64)
+        else
+          if day < 1#u32
+          then ok (false, 0#u64)
+          else
+            let i ← days_in_month year month
+            if day > i
+            then ok (false, 0#u64)
+            else
+              let i1 ← days_before_year year
+              let i2 ← days_before_month year month
+              let i3 ← lift (UScalar.cast .U64 i2)
+              let i4 ← i1 + i3
+              let i5 ← lift (UScalar.cast .U64 day)
+              let i6 ← i5 - 1#u64
+              let i7 ← i4 + i6
+              ok (true, i7)
+
+/-- [webfold_math::http_date_ms]:
+    Source: 'proof/extract_algebra.rs', lines 358:0-375:1
+    Visibility: public -/
+def http_date_ms
+  (year : Std.U32) (month : Std.U32) (day : Std.U32) (hour : Std.U32)
+  (minute : Std.U32) (second : Std.U32) :
+  Result (Bool × Std.U64)
+  := do
+  let (valid, days) ← days_from_civil year month day
+  if valid
+  then
+    if hour > 23#u32
+    then ok (false, 0#u64)
+    else
+      if minute > 59#u32
+      then ok (false, 0#u64)
+      else
+        if second > 60#u32
+        then ok (false, 0#u64)
+        else
+          let i ← days * 86400#u64
+          let i1 ← lift (UScalar.cast .U64 hour)
+          let i2 ← i1 * 3600#u64
+          let i3 ← i + i2
+          let i4 ← lift (UScalar.cast .U64 minute)
+          let i5 ← i4 * 60#u64
+          let i6 ← i3 + i5
+          let i7 ← lift (UScalar.cast .U64 second)
+          let i8 ← i6 + i7
+          let i9 ← i8 * 1000#u64
+          ok (true, i9)
+  else ok (false, 0#u64)
+
+/-- [webfold_math::rfc850_year]:
+    Source: 'proof/extract_algebra.rs', lines 382:0-400:1
+    Visibility: public -/
+def rfc850_year
+  (two_digits : Std.U32) (now_year : Std.U32) (now_days : Std.U64) :
+  Result (Bool × Std.U32)
+  := do
+  if two_digits > 99#u32
+  then ok (false, 0#u32)
+  else
+    if now_year < 1970#u32
+    then ok (false, 0#u32)
+    else
+      if now_year > 9999#u32
+      then ok (false, 0#u32)
+      else
+        let start ← days_before_year now_year
+        let b ← is_leap_year now_year
+        let length ← if b
+                       then ok 366#u64
+                       else ok 365#u64
+        if now_days < start
+        then ok (false, 0#u32)
+        else
+          let i ← now_days - start
+          if i >= length
+          then ok (false, 0#u32)
+          else
+            let top ← now_year + 50#u32
+            let i1 ← top % 100#u32
+            let base ← top - i1
+            if two_digits <= i1
+            then let i2 ← base + two_digits
+                 ok (true, i2)
+            else
+              let i2 ← base + two_digits
+              let i3 ← i2 - 100#u32
+              ok (true, i3)
 
 /-- [webfold_math::webmcp_coerce_bool]:
-    Source: 'proof/extract_algebra.rs', lines 236:0-262:1
+    Source: 'proof/extract_algebra.rs', lines 409:0-435:1
     Visibility: public -/
 def webmcp_coerce_bool
   (kind : Std.U8) (boolean_value : Bool) (number_class : Std.U8)
@@ -342,14 +592,14 @@ def webmcp_coerce_bool
       else ok 0#u8
 
 /-- [webfold_math::webmcp_values_unique]:
-    Source: 'proof/extract_algebra.rs', lines 268:0-270:1
+    Source: 'proof/extract_algebra.rs', lines 441:0-443:1
     Visibility: public -/
 def webmcp_values_unique
   (count : Std.U64) (distinct : Std.U64) : Result Bool := do
   ok (distinct = count)
 
 /-- [webfold_math::robots_verdict]:
-    Source: 'proof/extract_algebra.rs', lines 279:0-289:1
+    Source: 'proof/extract_algebra.rs', lines 452:0-462:1
     Visibility: public -/
 def robots_verdict (outcome : Std.U8) (status : Std.U32) : Result Std.U8 := do
   if outcome != 0#u8
@@ -373,7 +623,7 @@ def robots_verdict (outcome : Std.U8) (status : Std.U32) : Result Std.U8 := do
       else ok 2#u8
 
 /-- [webfold_math::robots_entry_reusable]:
-    Source: 'proof/extract_algebra.rs', lines 294:0-300:1
+    Source: 'proof/extract_algebra.rs', lines 467:0-473:1
     Visibility: public -/
 def robots_entry_reusable
   (stored_ms : Std.U64) (now_ms : Std.U64) (ttl_ms : Std.U64) :

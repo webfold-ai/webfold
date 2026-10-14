@@ -7,7 +7,7 @@ open WebExtraction
 
 namespace WebfoldProofs
 
-/-- Constructive remainder identity; avoids the axioms in the generic simp lemma. -/
+/-- Constructive remainder identity; avoids the propext-using generic simp lemma. -/
 private theorem mod_of_lt {a b : Nat} (h : a < b) : a % b = a := by
   cases a with
   | zero => rfl
@@ -182,7 +182,7 @@ theorem template_freq_add_assoc_no_overflow (a b c : U32) (h : a.toNat + b.toNat
 Covers three of `normalize`'s four decision points (rank assignment, classification
 precedence, the dedup gate) plus idempotence of the shared case-folding primitive.
 URL-normalize idempotence beyond single bytes is not covered. Theorems S1–S7 are
-constructive: they typecheck against `Constructive` and use no axioms. -/
+constructive: they typecheck against `Constructive` and use no extra assumptions. -/
 
 /-- Theorem S1: SERP Rank Step — An ad result never moves the organic-rank counter.
     Mirrors `normalize`'s `if ad { ad_rank += 1; ... } else { organic_rank += 1; ... }`:
@@ -297,7 +297,7 @@ theorem to_lowercase_ascii_idempotent (b r : Std.U8) (h : to_lowercase_ascii b =
 The expiry instant is computed in milliseconds by the kernel. Callers saturate the
 second-to-millisecond conversion of `max-age` and `Age` before the call. The proofs avoid
 `simp`, `omega` and `rw` with iff lemmas, which introduce `propext`; the audit requires an
-empty axiom set. -/
+empty set of assumptions. -/
 
 /-- Binding a successful result is function application. The generated `do` blocks reduce
     through this equation. -/
@@ -375,19 +375,21 @@ theorem cache_max_age_zero_expires_now (now : Std.U64) (has_expires : Bool) (exp
     exact congrArg Result.ok (BitVec.eq_of_toNat_eq (mod_of_lt now.isLt))
   have hz : (0#u64 ≤ BitVec.ofNat 64 (18446744073709551615 - now.toNat)) :=
     BitVec.le_def.mpr (Nat.zero_le _)
+  have hclamp : cache_clamp_add now 0#u64 = ok now := by
+    unfold cache_clamp_add
+    rw [hroom, ok_bind]
+    try dsimp only
+    rw [if_pos hz, hadd]
   have hA : ¬ (false = true) := by decide
-  have hB : ¬ (0#u64 > 0#u64) := fun h => Nat.lt_irrefl _ (BitVec.lt_def.mp h)
-  have hC : (0#u64 ≥ 0#u64) := BitVec.le_def.mpr (Nat.le_refl _)
+  have h1 : cache_apparent_age now false 0#u64 = ok 0#u64 := rfl
+  have h2 : cache_max_u64 0#u64 0#u64 = ok 0#u64 := rfl
+  have h3 : cache_sat_sub 0#u64 0#u64 = ok 0#u64 := rfl
   unfold cache_expires_at
-  rw [if_pos (Eq.refl true), if_neg hA, ok_bind]
+  rw [h1, ok_bind, h2, ok_bind, if_neg hA, ok_bind]
   try dsimp only
-  rw [if_pos hC, ok_bind]
+  rw [if_pos (Eq.refl true), ok_bind]
   try dsimp only
-  rw [if_neg hB, ok_bind]
-  try dsimp only
-  rw [hroom, ok_bind]
-  try dsimp only
-  rw [if_pos hz, hadd, ok_bind]
+  rw [if_pos (Eq.refl true), h3, ok_bind, hclamp, ok_bind]
 
 /-- Theorem C8: a `max-age=0` response is stale at every instant at or after it was stored.
     It is never reused without revalidation. -/

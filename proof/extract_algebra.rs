@@ -182,12 +182,57 @@ pub fn cache_entry_stale(
     }
 }
 
+/// Saturating difference: `a - b` when `a > b`, otherwise 0 (the RFC 9111 4.2 clamp of a
+/// lifetime that has already passed).
+#[inline]
+pub fn cache_sat_sub(a: u64, b: u64) -> u64 {
+    if a > b {
+        a - b
+    } else {
+        0
+    }
+}
+
+/// The larger of two words.
+#[inline]
+pub fn cache_max_u64(a: u64, b: u64) -> u64 {
+    if a >= b {
+        a
+    } else {
+        b
+    }
+}
+
+/// `now + f`, saturated at u64::MAX. The room `u64::MAX - now` never underflows.
+#[inline]
+pub fn cache_clamp_add(now: u64, f: u64) -> u64 {
+    if f <= 18446744073709551615 - now {
+        now + f
+    } else {
+        18446744073709551615
+    }
+}
+
+/// Apparent age from the `Date` header (`src/http_cache/policy.rs`): `now - date` when the
+/// header is present and the clock is not behind it, otherwise 0.
+#[inline]
+pub fn cache_apparent_age(now_ms: u64, has_date: bool, date_ms: u64) -> u64 {
+    if has_date {
+        if now_ms >= date_ms {
+            now_ms - date_ms
+        } else {
+            0
+        }
+    } else {
+        0
+    }
+}
+
 /// Expiry instant (`src/http_cache/policy.rs::cache_expires_at_unix_ms`). Returns
-/// `(has_expiry, expires_at_ms)`. A `max-age` lifetime wins over `Expires`, which is then
-/// not read. Otherwise the lifetime is reduced by the response age, the larger of the
-/// apparent age (`now - Date`, zero when the header is absent or the clock is behind it)
-/// and the `Age` header. The caller passes lifetimes already in milliseconds, saturated
-/// at u64::MAX; the additions here are guarded so they never overflow.
+/// `(has_expiry, expires_at_ms)`. The lifetime is `max-age` when present, otherwise
+/// `Expires` minus the `Date` (minus the receipt time when there is no `Date`), saturating
+/// at 0. The response age is the larger of the apparent age and the `Age` header; it is
+/// subtracted from the lifetime, and the expiry saturates at u64::MAX.
 #[inline]
 pub fn cache_expires_at(
     now_ms: u64,
@@ -199,30 +244,158 @@ pub fn cache_expires_at(
     date_ms: u64,
     age_ms: u64,
 ) -> (bool, u64) {
-    if has_max_age {
-        let apparent_age_ms = if has_date && now_ms >= date_ms {
-            now_ms - date_ms
-        } else {
-            0
-        };
-        let response_age_ms = if apparent_age_ms >= age_ms {
-            apparent_age_ms
-        } else {
-            age_ms
-        };
-        let freshness_ms = if max_age_ms > response_age_ms {
-            max_age_ms - response_age_ms
-        } else {
-            0
-        };
-        let expires_at_ms = if freshness_ms <= 18446744073709551615 - now_ms {
-            now_ms + freshness_ms
-        } else {
-            18446744073709551615
-        };
-        (true, expires_at_ms)
+    let apparent_age_ms = cache_apparent_age(now_ms, has_date, date_ms);
+    let response_age_ms = cache_max_u64(apparent_age_ms, age_ms);
+    let base_ms = if has_date { date_ms } else { now_ms };
+    let lifetime_ms = if has_max_age {
+        max_age_ms
     } else {
-        (has_expires, expires_ms)
+        cache_sat_sub(expires_ms, base_ms)
+    };
+    if has_max_age || has_expires {
+        let freshness_ms = cache_sat_sub(lifetime_ms, response_age_ms);
+        (true, cache_clamp_add(now_ms, freshness_ms))
+    } else {
+        (false, 0)
+    }
+}
+
+/// Gregorian leap-year rule (`src/http_cache/date.rs`, RFC 9110 5.6.7 calendar).
+#[inline]
+pub fn is_leap_year(year: u32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+/// Days in `month` of `year`; 0 when `month` names no month.
+#[inline]
+pub fn days_in_month(year: u32, month: u32) -> u32 {
+    if month == 2 {
+        if is_leap_year(year) {
+            29
+        } else {
+            28
+        }
+    } else if month == 4 || month == 6 || month == 9 || month == 11 {
+        30
+    } else if month >= 1 && month <= 12 {
+        31
+    } else {
+        0
+    }
+}
+
+/// Days of `year` before the first day of `month`.
+#[inline]
+pub fn days_before_month(year: u32, month: u32) -> u32 {
+    let leap = if is_leap_year(year) { 1 } else { 0 };
+    if month == 1 {
+        0
+    } else if month == 2 {
+        31
+    } else if month == 3 {
+        59 + leap
+    } else if month == 4 {
+        90 + leap
+    } else if month == 5 {
+        120 + leap
+    } else if month == 6 {
+        151 + leap
+    } else if month == 7 {
+        181 + leap
+    } else if month == 8 {
+        212 + leap
+    } else if month == 9 {
+        243 + leap
+    } else if month == 10 {
+        273 + leap
+    } else if month == 11 {
+        304 + leap
+    } else if month == 12 {
+        334 + leap
+    } else {
+        0
+    }
+}
+
+/// Days from 1970-01-01 to 1 January of `year`, in closed form (the leap-year count
+/// `p/4 - p/100 + p/400` over `p = year - 1`, shifted by the 477 days that cancel the
+/// 1969 count). Zero for `year <= 1970`.
+#[inline]
+pub fn days_before_year(year: u32) -> u64 {
+    if year <= 1970 {
+        0
+    } else {
+        let y = year as u64;
+        let p = y - 1;
+        365 * (y - 1970) + p / 4 - p / 100 + p / 400 - 477
+    }
+}
+
+/// Days from 1970-01-01 to the given civil date. `(false, 0)` when the date is not a real
+/// day in 1970 to 9999.
+#[inline]
+pub fn days_from_civil(year: u32, month: u32, day: u32) -> (bool, u64) {
+    if year < 1970
+        || year > 9999
+        || month < 1
+        || month > 12
+        || day < 1
+        || day > days_in_month(year, month)
+    {
+        (false, 0)
+    } else {
+        (
+            true,
+            days_before_year(year) + days_before_month(year, month) as u64 + (day as u64 - 1),
+        )
+    }
+}
+
+/// Unix milliseconds of an HTTP-date's fields (`src/http_cache/date.rs::unix_ms_from_fields`).
+/// `(false, 0)` when the calendar fields or the time of day (leap second 60 allowed) are
+/// not valid, or when the date is before 1970.
+#[inline]
+pub fn http_date_ms(
+    year: u32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    second: u32,
+) -> (bool, u64) {
+    let (valid, days) = days_from_civil(year, month, day);
+    if !valid || hour > 23 || minute > 59 || second > 60 {
+        (false, 0)
+    } else {
+        (
+            true,
+            (days * 86_400 + hour as u64 * 3_600 + minute as u64 * 60 + second as u64) * 1_000,
+        )
+    }
+}
+
+/// RFC 9110 5.6.7 two-digit year of an RFC 850 date (`src/http_cache/date.rs::rfc850_year`).
+/// The resolved year is the most recent year with those last two digits that is not more
+/// than 50 years after `now_year`. `now_year` must be the civil year containing `now_days`
+/// (days since 1970-01-01), which the kernel checks; otherwise `(false, 0)`.
+#[inline]
+pub fn rfc850_year(two_digits: u32, now_year: u32, now_days: u64) -> (bool, u32) {
+    if two_digits > 99 || now_year < 1970 || now_year > 9999 {
+        (false, 0)
+    } else {
+        let start = days_before_year(now_year);
+        let length: u64 = if is_leap_year(now_year) { 366 } else { 365 };
+        if now_days < start || now_days - start >= length {
+            (false, 0)
+        } else {
+            let top = now_year + 50;
+            let base = top - top % 100;
+            if two_digits <= top % 100 {
+                (true, base + two_digits)
+            } else {
+                (true, base + two_digits - 100)
+            }
+        }
     }
 }
 

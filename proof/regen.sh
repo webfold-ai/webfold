@@ -35,8 +35,11 @@ echo "== extracting constructive Webfold kernel =="
     --start-from crate::serp_rank_step --start-from crate::serp_classify \
     --start-from crate::serp_dedup_keep \
     --start-from crate::cache_entry_stale --start-from crate::cache_expires_at \
+    --start-from crate::cache_sat_sub --start-from crate::cache_max_u64 \
+    --start-from crate::cache_clamp_add --start-from crate::cache_apparent_age \
     --start-from crate::webmcp_coerce_bool --start-from crate::webmcp_values_unique \
     --start-from crate::robots_verdict --start-from crate::robots_entry_reusable \
+    --start-from crate::is_leap_year --start-from crate::days_in_month --start-from crate::days_before_month --start-from crate::days_before_year --start-from crate::days_from_civil --start-from crate::http_date_ms --start-from crate::rfc850_year \
     -- --crate-type lib --crate-name webfold_math "$PROOF_DIR/extract_algebra.rs"
 "$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar \
     "$TMP/webfold_math.llbc"
@@ -51,7 +54,7 @@ raw = path.read_text()
 assert raw.count('public import Aeneas') == 1
 assert raw.count('open Aeneas Aeneas.Std Result ControlFlow Error') == 1
 body = raw.split('namespace webfold_math\n', 1)[1]
-expected = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable'.split())
+expected = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at cache_sat_sub cache_max_u64 cache_clamp_add cache_apparent_age webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable is_leap_year days_in_month days_before_month days_before_year days_from_civil http_date_ms rfc850_year'.split())
 assert set(re.findall(r'^def (\w+)', body, re.M)) == expected, 'Kernel surface changed; review required'
 assert not re.search(r'\b(sorry|axiom|opaque|unsafe|partial_fixpoint|noncomputable)\b|Result\.div', body), 'Unsupported extraction'
 adapted = raw.replace('public import Aeneas', 'public import Constructive').replace(
