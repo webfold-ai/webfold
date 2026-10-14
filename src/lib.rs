@@ -40,6 +40,7 @@ pub mod citation; // content-addressed Statement over the existing WARC/ArchiveR
 pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | computed | exhausted
 pub mod cookie_import; // Chrome/Firefox cookie-store import (SQLite copy read, AES-256-GCM for Chrome v10 with a supplied key)
 pub mod crawl_index;
+pub mod postings; // Inverted index (postings) — the public API over CrawlIndex's per-corpus term → (doc, term-freq) map
 pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichotomy hybrid retrieval (PR #12 in the super-stack sequence)
 // BotIdentity mode — Web Bot Auth (RFC 9421 HTTP Message Signatures) + BotIdentityConfig.
 // Per the W-7 white-space move in web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md:
