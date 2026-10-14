@@ -256,43 +256,12 @@ mod tests {
     /// Every vector of the Unicode 16.0.0 `BidiCharacterTest.txt`, run through the same
     /// [`line_order`] the layout uses: the resolved levels (rule L1 applied) and the visual order
     /// (rule L2) of every character that rule X9 does not remove.
-    /// The text of each run `html` paints, in the order the layout emits them, from the real
-    /// rich layout with the bundled faces (the path `render_page` takes). Runs must not overlap
-    /// and must advance left to right.
-    fn drawn_runs(html: &str) -> Vec<String> {
-        let book = crate::render::FontBook::bundled().expect("bundled fonts");
-        let doc = crate::headless::build_dom_tree(html, "http://t/");
-        let env = RichEnv {
-            text: book,
-            images: &NoImageSizes,
-            animation: AnimationMode::Settled,
-            scrollbar_w: 0,
-            caret: false,
-        };
-        let layout = layout_with(
-            &doc,
-            &LayoutOptions {
-                viewport_w: 800,
-                viewport_h: 600,
-                rich: Some(&env),
-                extra_sheet: None,
-            },
-        );
-        let runs: Vec<(i64, i64, String)> = layout
-            .ops
-            .iter()
-            .filter_map(|op| match op {
-                PaintOp::Run { x, w, s, .. } => Some((*x, *w, s.clone())),
-                _ => None,
-            })
-            .collect();
-        for pair in runs.windows(2) {
-            assert!(
-                pair[0].0 + pair[0].1 <= pair[1].0,
-                "runs overlap or run backwards: {pair:?}"
-            );
-        }
-        runs.into_iter().map(|(_, _, s)| s).collect()
+    /// The text of each run that `html` paints at the viewport width used by the tests.
+    fn drawn_text(html: &str) -> Vec<String> {
+        crate::layout::tests::drawn_runs_at(html, 800)
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect()
     }
 
     /// A right-to-left word between left-to-right words is drawn in display order: its glyphs
@@ -300,7 +269,7 @@ mod tests {
     #[test]
     fn rtl_word_between_ltr_words_is_drawn_in_display_order() {
         assert_eq!(
-            drawn_runs("<p>abc \u{5d0}\u{5d1}\u{5d2} def</p>"),
+            drawn_text("<p>abc \u{5d0}\u{5d1}\u{5d2} def</p>"),
             ["abc", "\u{5d2}\u{5d1}\u{5d0}", "def"]
         );
     }
@@ -309,7 +278,7 @@ mod tests {
     #[test]
     fn rtl_words_around_ltr_word_each_reverse_in_place() {
         assert_eq!(
-            drawn_runs("<p>\u{5d0}\u{5d1} cd \u{5d2}\u{5d3}</p>"),
+            drawn_text("<p>\u{5d0}\u{5d1} cd \u{5d2}\u{5d3}</p>"),
             ["\u{5d1}\u{5d0}", "cd", "\u{5d3}\u{5d2}"]
         );
     }
@@ -319,7 +288,7 @@ mod tests {
     #[test]
     fn override_control_splits_word_into_display_order_runs() {
         assert_eq!(
-            drawn_runs("<p>x\u{202e}abc\u{202c}y</p>"),
+            drawn_text("<p>x\u{202e}abc\u{202c}y</p>"),
             ["x", "cba", "y"]
         );
     }
@@ -328,7 +297,7 @@ mod tests {
     #[test]
     fn ltr_text_keeps_one_run_per_word() {
         assert_eq!(
-            drawn_runs("<p>hello brave world</p>"),
+            drawn_text("<p>hello brave world</p>"),
             ["hello", "brave", "world"]
         );
     }

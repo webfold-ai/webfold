@@ -1,6 +1,7 @@
 //! The inline formatting context: atoms, word wrap, baseline alignment and decorations.
 
 use super::bidi;
+use super::linebreak;
 use super::*;
 use std::borrow::Cow;
 
@@ -44,6 +45,16 @@ pub(super) fn ensure_boundary_space(cx: &mut Cx, tc: &TextCtx, atoms: &mut Vec<I
                 });
             }
         }
+    }
+}
+
+/// The pieces a word of wrapping text is cut into: its UAX #14 break opportunities, so the line
+/// breaker can wrap inside it. Text that does not wrap stays one piece.
+fn wrap_pieces(ws: WhiteSpace, word: &str) -> Vec<&str> {
+    if ws == WhiteSpace::NoWrap {
+        vec![word]
+    } else {
+        linebreak::break_pieces(word)
     }
 }
 
@@ -105,8 +116,8 @@ pub(super) fn push_text(
                         if k > 0 {
                             atoms.push(tc.space_atom(cx));
                         }
-                        if !piece.is_empty() {
-                            atoms.push(word(piece));
+                        for sub in linebreak::break_pieces(piece) {
+                            atoms.push(word(sub));
                         }
                     }
                 }
@@ -122,7 +133,9 @@ pub(super) fn push_text(
                 if i > 0 {
                     atoms.push(tc.space_atom(cx));
                 }
-                atoms.push(word(w));
+                for piece in wrap_pieces(tc.inh.ws, w) {
+                    atoms.push(word(piece));
+                }
             }
         }
     }

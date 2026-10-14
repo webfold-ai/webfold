@@ -108,6 +108,7 @@ mod colors;
 mod controls;
 mod cx;
 mod inline;
+mod linebreak;
 mod ops;
 mod rich;
 mod style;
