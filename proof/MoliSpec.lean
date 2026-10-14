@@ -743,4 +743,888 @@ theorem stale_without_lifetime (now : Nat) (force : Bool) : isStale none now for
 
 theorem stale_when_forced (e : Option Nat) (now : Nat) : isStale e now true = true := rfl
 
+/-! ## WebMCP declarative tool calls (HTML forms; WebMCP declarative API)
+
+A `<form toolname>` is a tool. Its parameters are the form's eligible controls grouped by
+name (`src/webmcp/schema.rs`); a call is a JSON object, and `src/webmcp/tools.rs`
+(`prepare_call`) with `src/webmcp/plan.rs` (`prepare_fill`) decides whether it is planned
+and then applied (`src/webmcp/execute.rs`). This section states, over a model of the form,
+which calls may be planned, and then what a planned call can never be: one that omits a
+required parameter or leaves it missing, picks a value its control does not offer, names
+a parameter the form does not have, or repeats a value of a multi-valued parameter.
+
+The definitions follow the HTML Living Standard (anchors on html.spec.whatwg.org):
+* `#attr-input-required`, `#attr-input-readonly` and the per-type "do not apply" lists
+  of `#the-input-element`: `required` applies to text-like, numeric and temporal inputs,
+  checkboxes, radio buttons, `select` and `textarea`, and not to hidden, range or color
+  inputs; `readonly` applies only to text-like, numeric and temporal inputs and
+  `textarea`. A readonly control is not editable by the user; `readonly` on any other
+  control has no effect.
+* `#concept-fe-disabled`: a control is disabled by its own `disabled` attribute or by a
+  disabled `fieldset` ancestor (outside that fieldset's first `legend`). A disabled
+  control is not editable and is never in the form's entry list
+  (`#constructing-the-form-data-set`).
+* `#concept-option-disabled`: an `option` is disabled by its own attribute or a disabled
+  `optgroup` parent. The user cannot pick it and the entry list skips it, so it is not
+  offered.
+* `#suffering-from-being-missing`, per control: a text-like control or `textarea` whose
+  value is empty; an unchecked checkbox; a radio group with no checked member; a `select`
+  with no selected option, or whose only selected option is its placeholder label
+  option (`#placeholder-label-option`). Each checkbox is required on its own, so a
+  checkbox group is missing while any of its required members is unchecked.
+* `#value-sanitization-algorithm`: the value a text-like control holds is the sanitized
+  value; whether it is empty is judged after sanitization.
+* JSON Schema (draft 2020-12, 10.3.2.3 `required`): a parameter listed as required must
+  be present in the call. The advertised `required` list is the parameters on which
+  `required` takes effect.
+
+The input is a JSON object (RFC 8259 4): its member names are taken as distinct, the
+later of two equal names winning, as `OrderedObject` reads it. A string is modelled as
+its code points, `[]` being the empty string.
+-/
+
+namespace WebMCP
+
+/-- A string as its code points; `[]` is the empty string. -/
+abbrev Text := List Nat
+
+/-! ### Bool and list helpers, each with its `Prop` meaning (no `propext`) -/
+
+theorem band_left : ∀ {a b : Bool}, (a && b) = true → a = true
+  | true, _, _ => rfl
+  | false, _, h => h
+
+theorem band_right : ∀ {a b : Bool}, (a && b) = true → b = true
+  | true, _, h => h
+  | false, _, h => Bool.noConfusion h
+
+theorem band_intro : ∀ {a b : Bool}, a = true → b = true → (a && b) = true
+  | true, true, _, _ => rfl
+
+theorem bnot_true : ∀ {a : Bool}, (!a) = true → a = false
+  | false, _ => rfl
+  | true, h => Bool.noConfusion h
+
+/-- Every element satisfies `p`. -/
+def allOf {α : Type} (p : α → Bool) : List α → Bool
+  | [] => true
+  | a :: l => p a && allOf p l
+
+theorem allOf_mem {α : Type} {p : α → Bool} :
+    ∀ {l : List α}, allOf p l = true → ∀ x, x ∈ l → p x = true
+  | [], _, _, hx => nomatch hx
+  | _ :: _, h, x, hx => by
+      cases hx with
+      | head _ => exact band_left h
+      | tail _ hm => exact allOf_mem (band_right h) x hm
+
+theorem allOf_intro {α : Type} {p : α → Bool} :
+    ∀ {l : List α}, (∀ x, x ∈ l → p x = true) → allOf p l = true
+  | [], _ => rfl
+  | a :: l, h => band_intro (h a (List.Mem.head l))
+      (allOf_intro (fun x hx => h x (List.Mem.tail a hx)))
+
+/-- Boolean membership. -/
+def memB (a : Text) : List Text → Bool
+  | [] => false
+  | b :: l => if a = b then true else memB a l
+
+theorem memB_iff (a : Text) : ∀ (l : List Text), memB a l = true ↔ a ∈ l
+  | [] => ⟨fun h => Bool.noConfusion h, fun h => nomatch h⟩
+  | b :: l => by
+      rcases Decidable.em (a = b) with h | h
+      · have hm : memB a (b :: l) = true := if_pos h
+        exact ⟨fun _ => h ▸ List.Mem.head l, fun _ => hm⟩
+      · have hm : memB a (b :: l) = memB a l := if_neg h
+        rw [hm]
+        constructor
+        · exact fun h' => List.Mem.tail b ((memB_iff a l).mp h')
+        · intro hmem
+          cases hmem with
+          | head _ => exact absurd rfl h
+          | tail _ hm' => exact (memB_iff a l).mpr hm'
+
+/-- Boolean duplicate-freedom. -/
+def nodupB : List Text → Bool
+  | [] => true
+  | a :: l => !memB a l && nodupB l
+
+theorem nodupB_nodup : ∀ {l : List Text}, nodupB l = true → l.Nodup
+  | [], _ => List.Pairwise.nil
+  | a :: l, h => by
+      have ha : memB a l = false := bnot_true (band_left h)
+      refine List.Pairwise.cons (fun x hx hax => ?_) (nodupB_nodup (band_right h))
+      rw [← hax] at hx
+      have : memB a l = true := (memB_iff a l).mpr hx
+      rw [ha] at this
+      exact Bool.noConfusion this
+
+/-- `[]` tests. -/
+def isEmpty {α : Type} : List α → Bool
+  | [] => true
+  | _ :: _ => false
+
+theorem isEmpty_false {α : Type} : ∀ {l : List α}, isEmpty l = false → l ≠ []
+  | [], h, _ => Bool.noConfusion h
+  | _ :: _, _, h => nomatch h
+
+/-- The number of elements of `l` that are members of `o`. -/
+def hits (o : List Text) : List Text → Nat
+  | [] => 0
+  | a :: l => if memB a o = true then hits o l + 1 else hits o l
+
+theorem hits_le (o : List Text) : ∀ (l : List Text), hits o l ≤ l.length
+  | [] => Nat.le_refl 0
+  | a :: l => by
+      rcases Decidable.em (memB a o = true) with h | h
+      · show (if memB a o = true then hits o l + 1 else hits o l) ≤ l.length + 1
+        rw [if_pos h]; exact Nat.succ_le_succ (hits_le o l)
+      · show (if memB a o = true then hits o l + 1 else hits o l) ≤ l.length + 1
+        rw [if_neg h]; exact Nat.le_succ_of_le (hits_le o l)
+
+/-- All of `l` is offered exactly when every element hits. -/
+theorem hits_eq_length_iff (o : List Text) :
+    ∀ (l : List Text), hits o l = l.length ↔ allOf (fun v => memB v o) l = true
+  | [] => ⟨fun _ => rfl, fun _ => rfl⟩
+  | a :: l => by
+      rcases Decidable.em (memB a o = true) with h | h
+      · have e : hits o (a :: l) = hits o l + 1 := if_pos h
+        rw [e]
+        constructor
+        · intro he
+          exact band_intro h ((hits_eq_length_iff o l).mp (Nat.succ.inj he))
+        · intro ha
+          exact congrArg Nat.succ ((hits_eq_length_iff o l).mpr (band_right ha))
+      · have e : hits o (a :: l) = hits o l := if_neg h
+        rw [e]
+        constructor
+        · intro he
+          have hc : (a :: l).length ≤ l.length := he ▸ hits_le o l
+          exact absurd hc (Nat.not_succ_le_self _)
+        · intro ha
+          exact absurd (band_left ha) h
+
+/-- The number of distinct elements (the size of the set `HashSet` builds). -/
+def distinctCount : List Text → Nat
+  | [] => 0
+  | a :: l => if memB a l = true then distinctCount l else distinctCount l + 1
+
+theorem distinctCount_le : ∀ (l : List Text), distinctCount l ≤ l.length
+  | [] => Nat.le_refl 0
+  | a :: l => by
+      rcases Decidable.em (memB a l = true) with h | h
+      · show (if memB a l = true then distinctCount l else distinctCount l + 1) ≤ l.length + 1
+        rw [if_pos h]; exact Nat.le_succ_of_le (distinctCount_le l)
+      · show (if memB a l = true then distinctCount l else distinctCount l + 1) ≤ l.length + 1
+        rw [if_neg h]; exact Nat.succ_le_succ (distinctCount_le l)
+
+/-- No repeats exactly when the distinct count is the length. -/
+theorem distinctCount_eq_length_iff :
+    ∀ (l : List Text), distinctCount l = l.length ↔ nodupB l = true
+  | [] => ⟨fun _ => rfl, fun _ => rfl⟩
+  | a :: l => by
+      rcases Decidable.em (memB a l = true) with h | h
+      · have e : distinctCount (a :: l) = distinctCount l := if_pos h
+        have en : nodupB (a :: l) = (!memB a l && nodupB l) := rfl
+        rw [e, en, h]
+        constructor
+        · intro he
+          have hc : (a :: l).length ≤ l.length := he ▸ distinctCount_le l
+          exact absurd hc (Nat.not_succ_le_self _)
+        · intro hf
+          exact Bool.noConfusion hf
+      · have e : distinctCount (a :: l) = distinctCount l + 1 := if_neg h
+        have hf : memB a l = false := by
+          cases hm : memB a l with
+          | false => rfl
+          | true => exact absurd hm h
+        have en : nodupB (a :: l) = (!memB a l && nodupB l) := rfl
+        rw [e, en, hf]
+        constructor
+        · intro he
+          exact (distinctCount_eq_length_iff l).mp (Nat.succ.inj he)
+        · intro hn
+          exact congrArg Nat.succ ((distinctCount_eq_length_iff l).mpr hn)
+
+/-! ### Controls and offered values -/
+
+/-- The control kinds a parameter can be made of. `textLike` is every input whose value
+    is text: text, search, url, tel, email, password, number, date, month, week, time
+    and datetime-local. `unsupported` is file, submit, image, reset and button. -/
+inductive ControlKind where
+  | textLike | textarea | select | checkbox | radio | hidden | range | color | unsupported
+  deriving DecidableEq
+
+/-- The kernel encoding: 0 to 8 in declaration order; every code from 8 up is
+    `unsupported`. -/
+def ControlKind.code : ControlKind → Nat
+  | .textLike => 0 | .textarea => 1 | .select => 2 | .checkbox => 3 | .radio => 4
+  | .hidden => 5 | .range => 6 | .color => 7 | .unsupported => 8
+
+def ControlKind.ofCode : Nat → ControlKind
+  | 0 => .textLike | 1 => .textarea | 2 => .select | 3 => .checkbox | 4 => .radio
+  | 5 => .hidden | 6 => .range | 7 => .color | _ => .unsupported
+
+theorem ControlKind.ofCode_code : ∀ (k : ControlKind), ControlKind.ofCode k.code = k
+  | .textLike | .textarea | .select | .checkbox | .radio | .hidden | .range | .color
+  | .unsupported => rfl
+
+/-- `required` takes effect on a parameter control of this kind (`#attr-input-required`,
+    the per-type lists). A required file input, never a parameter, still counts at
+    submission (`submitAllowed`). -/
+def requiredApplies : ControlKind → Bool
+  | .textLike | .textarea | .select | .checkbox | .radio => true
+  | .hidden | .range | .color | .unsupported => false
+
+/-- `readonly` takes effect on this kind (`#attr-input-readonly`). -/
+def readonlyApplies : ControlKind → Bool
+  | .textLike | .textarea => true
+  | .select | .checkbox | .radio | .hidden | .range | .color | .unsupported => false
+
+/-- A kind that can be a parameter. -/
+def kindSupported : ControlKind → Bool
+  | .textLike | .textarea | .select | .checkbox | .radio | .hidden | .range | .color => true
+  | .unsupported => false
+
+/-- One named form control. -/
+structure Control where
+  kind : ControlKind
+  /-- Disabled by its own attribute or by a disabled `fieldset` ancestor
+      (`#concept-fe-disabled`). -/
+  disabled : Bool
+  /-- Carries the `readonly` attribute. -/
+  readonly : Bool
+  /-- Carries the `required` attribute. -/
+  required : Bool
+
+/-- A control a tool may set: a supported kind, not disabled, and not readonly where
+    readonly takes effect. -/
+def eligible (c : Control) : Bool :=
+  kindSupported c.kind && !c.disabled && !(c.readonly && readonlyApplies c.kind)
+
+/-- `required` takes effect on this control. -/
+def requiredOn (c : Control) : Bool := c.required && requiredApplies c.kind
+
+/-- A parameter is required when `required` takes effect on one of its controls. -/
+def groupRequired : List Control → Bool
+  | [] => false
+  | c :: cs => requiredOn c || groupRequired cs
+
+/-- An `option` (or a checkable member) and whether it is disabled
+    (`#concept-option-disabled`: its own attribute or a disabled `optgroup` parent). -/
+structure Choice where
+  value : Text
+  disabled : Bool
+
+/-- The values a control offers: those of its enabled choices, in order. -/
+def offered : List Choice → List Text
+  | [] => []
+  | c :: cs => if c.disabled = true then offered cs else c.value :: offered cs
+
+/-! ### Parameters, arguments and the plan decision -/
+
+/-- The shape of one parameter. `text` carries the control's value acceptance (the
+    values its type allows, `accepts_value`; out of this section's scope) and its value
+    sanitization (`#value-sanitization-algorithm`; for `textarea`, newline
+    normalization), which gives the value the control holds;
+    `select` carries whether the select has an enabled placeholder label option;
+    `checkboxes` carries the values of its members on which `required` takes effect. -/
+inductive Shape where
+  /-- A text-like input or `textarea`. -/
+  | text (accepts : Text → Bool) (sanitize : Text → Text)
+  /-- A lone checkbox: a boolean. -/
+  | flag
+  /-- A single `select`. -/
+  | select (offered : List Text) (placeholder : Bool)
+  /-- A radio group. -/
+  | radio (offered : List Text)
+  /-- A `select multiple`. -/
+  | multiSelect (offered : List Text)
+  /-- Two or more checkboxes sharing a name. -/
+  | checkboxes (offered : List Text) (requiredValues : List Text)
+
+/-- The kernel encoding of a shape. -/
+def Shape.code : Shape → Nat
+  | .text _ _ => 0 | .flag => 1 | .select _ _ => 2 | .radio _ => 3
+  | .multiSelect _ => 4 | .checkboxes _ _ => 5
+
+/-- One parameter of a tool. `required` is `groupRequired` of its controls. -/
+structure Param where
+  name : Text
+  shape : Shape
+  required : Bool
+
+/-- One argument of a call. A JSON scalar is its submitted text together with its boolean
+    coercion (theorems W1 to W5: `none` when it has none); a JSON array of scalars is its
+    texts; anything else (null, an object, an array holding a non-scalar) is `other`. -/
+inductive Arg where
+  | scalar (text : Text) (asBool : Option Bool)
+  | array (items : List Text)
+  | other
+
+/-- A scalar argument judged by `f`; an array or another value is not a scalar. -/
+def onScalar (f : Text → Option Bool → Bool) (otherwise : Bool) : Arg → Bool
+  | .scalar t b => f t b
+  | .array _ => otherwise
+  | .other => otherwise
+
+/-- An array argument judged by `f`; a scalar or another value is not an array. -/
+def onArray (f : List Text → Bool) (otherwise : Bool) : Arg → Bool
+  | .scalar _ _ => otherwise
+  | .array vs => f vs
+  | .other => otherwise
+
+/-- The scalar has a boolean coercion. -/
+def coerces : Option Bool → Bool
+  | some _ => true
+  | none => false
+
+/-- The scalar coerces to `true`. -/
+def coercesTrue : Option Bool → Bool
+  | some true => true
+  | some false => false
+  | none => false
+
+/-- The argument is a value the parameter allows. A choice is allowed only when its
+    control offers it; a multi-valued parameter only when no value repeats. -/
+def argOk : Shape → Arg → Bool
+  | .text accepts _ => onScalar (fun t _ => accepts t) false
+  | .flag => onScalar (fun _ b => coerces b) false
+  | .select o _ => onScalar (fun t _ => memB t o) false
+  | .radio o => onScalar (fun t _ => memB t o) false
+  | .multiSelect o => onArray (fun vs => nodupB vs && allOf (fun v => memB v o) vs) false
+  | .checkboxes o _ => onArray (fun vs => nodupB vs && allOf (fun v => memB v o) vs) false
+
+/-- The number of `required` members left unchecked. -/
+def unmet (req vs : List Text) : Nat := req.length - hits vs req
+
+/-- Whether the control, set to the argument, is suffering from being missing
+    (`#suffering-from-being-missing`). A text control holds the sanitized value; a single
+    select selects the first offered option with the chosen value, which is the
+    placeholder label option exactly when there is an enabled one and the value is
+    empty; a radio group checks the members with the chosen value. -/
+def missing : Shape → Arg → Bool
+  | .text _ sanitize => onScalar (fun t _ => isEmpty (sanitize t)) true
+  | .flag => onScalar (fun _ b => !coercesTrue b) true
+  | .select _ placeholder => onScalar (fun t _ => placeholder && isEmpty t) true
+  | .radio o => onScalar (fun t _ => !memB t o) true
+  | .multiSelect _ => onArray (fun vs => isEmpty vs) true
+  | .checkboxes _ req => onArray (fun vs => !decide (unmet req vs = 0)) true
+
+/-- Required-parameter rule: a required parameter is present and not missing. -/
+def requiredMet (required present isMissing : Bool) : Bool :=
+  !required || (present && !isMissing)
+
+def lookupParam (k : Text) : List Param → Option Param
+  | [] => none
+  | p :: ps => if p.name = k then some p else lookupParam k ps
+
+def lookupArg (k : Text) : List (Text × Arg) → Option Arg
+  | [] => none
+  | e :: es => if e.1 = k then some e.2 else lookupArg k es
+
+/-- One supplied argument: it names a parameter and that parameter allows it. -/
+def entryOk (params : List Param) (e : Text × Arg) : Bool :=
+  match lookupParam e.1 params with
+  | none => false
+  | some p => argOk p.shape e.2
+
+/-- One parameter's required rule against the call. -/
+def requiredOk (input : List (Text × Arg)) (p : Param) : Bool :=
+  match lookupArg p.name input with
+  | none => requiredMet p.required false true
+  | some a => requiredMet p.required true (missing p.shape a)
+
+/-- A call is planned exactly when every argument is allowed by the parameter it names
+    and every required parameter is present and not missing. -/
+def planAccepts (params : List Param) (input : List (Text × Arg)) : Bool :=
+  allOf (entryOk params) input && allOf (requiredOk input) params
+
+/-! ### Kernel-shaped statements of the same rules
+
+Each production decision is a loop-free kernel over the fields below; `MoliProofs.lean`
+proves each kernel equal to its field function, and the theorems here equate the field
+functions with the definitions above. The loops (over controls, options, arguments and
+parameters) stay in Rust and feed the kernels these fields:
+
+* `webmcp_control_eligible(kind: u8, disabled: bool, readonly: bool) -> bool` is
+  `eligible` with `kind` decoded by `ControlKind.ofCode` (`schema.rs`
+  `parameter_controls`; `disabled` includes a disabled `fieldset` ancestor).
+* `webmcp_required_applies(kind: u8) -> bool` is `requiredApplies (ofCode kind)`
+  (`input_schema`'s `required` list).
+* `webmcp_entry_accept(known: bool, value_ok: bool) -> bool` is `entryFields`
+  (`prepare_fill`, once per argument).
+* `webmcp_choice_accept(multiple: bool, count: u64, distinct: u64, offered_hits: u64)
+  -> bool` is `choiceFields`; `offered_hits` counts given values among the enabled
+  choices (`prepare_fill`, select and checkable-group branches). It decides repeats
+  through `webmcp_values_unique` (theorem W6).
+* `webmcp_value_missing(shape: u8, empty: bool, checked: bool, placeholder: bool,
+  unmet: u64) -> bool` is `missingFields` with `shape` the `Shape.code`.
+* `webmcp_required_met(required: bool, present: bool, missing: bool) -> bool` is
+  `requiredMet` (`prepare_call`, once per parameter).
+* `webmcp_submit_allowed(no_validate: bool, missing_required: u64) -> bool` is
+  `submitFields` (`execute.rs`, after the updates and their events). -/
+
+/-- The choice rule over counts: `count` values were given, `distinct` of them distinct,
+    `offeredHits` of them offered. A single choice is one offered value. -/
+def choiceFields (multiple : Bool) (count distinct offeredHits : Nat) : Bool :=
+  if multiple = true then decide (distinct = count) && decide (offeredHits = count)
+  else decide (count = 1) && decide (offeredHits = 1)
+
+/-- The missing rule over observations of the control after the call: `empty` (the text,
+    the chosen select value or the multi-select list is empty), `checked` (the checkbox,
+    or some radio of the group, is checked), `placeholder` (the select has an enabled
+    placeholder label option) and `unmetCount` (required checkboxes left unchecked).
+    Codes outside 0 to 5 are missing. -/
+def missingFields (shape : Nat) (empty checked placeholder : Bool) (unmetCount : Nat) : Bool :=
+  match shape with
+  | 0 => empty
+  | 1 => !checked
+  | 2 => placeholder && empty
+  | 3 => !checked
+  | 4 => empty
+  | 5 => !decide (unmetCount = 0)
+  | _ => true
+
+/-- The supplied-argument rule: a known parameter that allows the value. -/
+def entryFields (known valueOk : Bool) : Bool := known && valueOk
+
+theorem choice_single_fields (o : List Text) (t : Text) :
+    memB t o = choiceFields false 1 1 (hits o [t]) := by
+  rcases Decidable.em (memB t o = true) with h | h
+  · have e : hits o [t] = 1 := if_pos h
+    rw [e, h]; rfl
+  · have e : hits o [t] = 0 := if_neg h
+    have hf : memB t o = false := by
+      cases hm : memB t o with
+      | false => rfl
+      | true => exact absurd hm h
+    rw [e, hf]; rfl
+
+theorem choice_multi_fields (o vs : List Text) :
+    (nodupB vs && allOf (fun v => memB v o) vs) =
+      choiceFields true vs.length (distinctCount vs) (hits o vs) := by
+  show _ = (decide (distinctCount vs = vs.length) && decide (hits o vs = vs.length))
+  cases hn : nodupB vs with
+  | true =>
+      rw [decide_eq_true ((distinctCount_eq_length_iff vs).mpr hn)]
+      cases ha : allOf (fun v => memB v o) vs with
+      | true => rw [decide_eq_true ((hits_eq_length_iff o vs).mpr ha)]
+      | false =>
+          rw [decide_eq_false (fun he => Bool.noConfusion
+            (((hits_eq_length_iff o vs).mp he).symm.trans ha))]
+  | false =>
+      rw [decide_eq_false (fun he => Bool.noConfusion
+        (((distinctCount_eq_length_iff vs).mp he).symm.trans hn))]
+      rfl
+
+/-- `argOk` on a choice shape is `choiceFields` of the counts production computes. -/
+theorem argOk_choice_fields (s : Shape) (a : Arg) :
+    (∀ o ph t b, s = .select o ph → a = .scalar t b →
+      argOk s a = choiceFields false 1 1 (hits o [t])) ∧
+    (∀ o t b, s = .radio o → a = .scalar t b →
+      argOk s a = choiceFields false 1 1 (hits o [t])) ∧
+    (∀ o vs, s = .multiSelect o → a = .array vs →
+      argOk s a = choiceFields true vs.length (distinctCount vs) (hits o vs)) ∧
+    (∀ o req vs, s = .checkboxes o req → a = .array vs →
+      argOk s a = choiceFields true vs.length (distinctCount vs) (hits o vs)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro o ph t b hs ha; subst hs; subst ha; exact choice_single_fields o t
+  · intro o t b hs ha; subst hs; subst ha; exact choice_single_fields o t
+  · intro o vs hs ha; subst hs; subst ha; exact choice_multi_fields o vs
+  · intro o req vs hs ha; subst hs; subst ha; exact choice_multi_fields o vs
+
+/-- `missing` is `missingFields` of the observations production makes. -/
+theorem missing_fields (s : Shape) (a : Arg) :
+    (∀ acc san t b, s = .text acc san → a = .scalar t b →
+      missing s a = missingFields 0 (isEmpty (san t)) false false 0) ∧
+    (∀ t b, s = .flag → a = .scalar t b →
+      missing s a = missingFields 1 false (coercesTrue b) false 0) ∧
+    (∀ o ph t b, s = .select o ph → a = .scalar t b →
+      missing s a = missingFields 2 (isEmpty t) false ph 0) ∧
+    (∀ o t b, s = .radio o → a = .scalar t b →
+      missing s a = missingFields 3 false (memB t o) false 0) ∧
+    (∀ o vs, s = .multiSelect o → a = .array vs →
+      missing s a = missingFields 4 (isEmpty vs) false false 0) ∧
+    (∀ o req vs, s = .checkboxes o req → a = .array vs →
+      missing s a = missingFields 5 false false false (unmet req vs)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro acc san t b hs ha; subst hs; subst ha; rfl
+  · intro t b hs ha; subst hs; subst ha; rfl
+  · intro o ph t b hs ha; subst hs; subst ha; rfl
+  · intro o t b hs ha; subst hs; subst ha; rfl
+  · intro o vs hs ha; subst hs; subst ha; rfl
+  · intro o req vs hs ha; subst hs; subst ha; rfl
+
+/-- `entryOk` is `entryFields` of whether the name is known and the value allowed. -/
+theorem entry_fields (params : List Param) (k : Text) (a : Arg) :
+    entryOk params (k, a) = match lookupParam k params with
+      | none => entryFields false false
+      | some p => entryFields true (argOk p.shape a) := by
+  unfold entryOk
+  cases lookupParam k params with
+  | none => rfl
+  | some p => show argOk p.shape a = (true && argOk p.shape a); rfl
+
+/-! ### Lookup facts -/
+
+theorem lookupParam_some {k : Text} {p : Param} :
+    ∀ {ps : List Param}, lookupParam k ps = some p → p ∈ ps ∧ p.name = k
+  | [], h => nomatch h
+  | q :: qs, h => by
+      rcases Decidable.em (q.name = k) with hq | hq
+      · have e : lookupParam k (q :: qs) = some q := if_pos hq
+        rw [e] at h
+        rw [← Option.some.inj h]
+        exact ⟨List.Mem.head qs, hq⟩
+      · have e : lookupParam k (q :: qs) = lookupParam k qs := if_neg hq
+        rw [e] at h
+        have r := lookupParam_some h
+        exact ⟨List.Mem.tail q r.1, r.2⟩
+
+theorem lookupArg_mem {k : Text} {a : Arg} :
+    ∀ {es : List (Text × Arg)}, lookupArg k es = some a → (k, a) ∈ es
+  | [], h => nomatch h
+  | e :: es, h => by
+      rcases Decidable.em (e.1 = k) with he | he
+      · have r : lookupArg k (e :: es) = some e.2 := if_pos he
+        rw [r] at h
+        have hk : e = (k, a) := by
+          cases e with
+          | mk x y => cases he; cases Option.some.inj h; rfl
+        rw [← hk]
+        exact List.Mem.head es
+      · have r : lookupArg k (e :: es) = lookupArg k es := if_neg he
+        rw [r] at h
+        exact List.Mem.tail e (lookupArg_mem h)
+
+/-! ### What is impossible -/
+
+/-- An accepted call names only parameters the tool has, and each argument is allowed
+    by the parameter it names. -/
+theorem webmcp_accepted_names_known (params : List Param) (input : List (Text × Arg))
+    (h : planAccepts params input = true) (k : Text) (a : Arg) (hin : (k, a) ∈ input) :
+    ∃ p, lookupParam k params = some p ∧ p ∈ params ∧ p.name = k ∧
+      argOk p.shape a = true := by
+  have he := allOf_mem (band_left h) (k, a) hin
+  unfold entryOk at he
+  cases hl : lookupParam k params with
+  | none => rw [hl] at he; exact Bool.noConfusion he
+  | some p =>
+      rw [hl] at he
+      exact ⟨p, rfl, (lookupParam_some hl).1, (lookupParam_some hl).2, he⟩
+
+/-- An argument naming no parameter is never accepted. -/
+theorem webmcp_unknown_rejected (params : List Param) (input : List (Text × Arg))
+    (k : Text) (a : Arg) (hin : (k, a) ∈ input) (hk : lookupParam k params = none) :
+    planAccepts params input = false := by
+  cases h : planAccepts params input with
+  | false => rfl
+  | true =>
+      have ⟨p, hp, _⟩ := webmcp_accepted_names_known params input h k a hin
+      rw [hk] at hp
+      exact nomatch hp
+
+/-- An accepted call never omits a required parameter, and never leaves one missing:
+    the argument for it is present, allowed and not missing. -/
+theorem webmcp_accepted_required_present (params : List Param) (input : List (Text × Arg))
+    (h : planAccepts params input = true) (p : Param) (hp : p ∈ params)
+    (hname : lookupParam p.name params = some p) (hreq : p.required = true) :
+    ∃ a, lookupArg p.name input = some a ∧ argOk p.shape a = true ∧
+      missing p.shape a = false := by
+  have hr := allOf_mem (band_right h) p hp
+  unfold requiredOk at hr
+  cases hl : lookupArg p.name input with
+  | none =>
+      rw [hl] at hr
+      have : (!p.required || (false && !true)) = true := hr
+      rw [hreq] at this
+      exact Bool.noConfusion this
+  | some a =>
+      rw [hl] at hr
+      have hr' : (!p.required || (true && !missing p.shape a)) = true := hr
+      rw [hreq] at hr'
+      have hm : missing p.shape a = false := bnot_true hr'
+      have ⟨q, hq, _, _, hok⟩ :=
+        webmcp_accepted_names_known params input h p.name a (lookupArg_mem hl)
+      rw [hname] at hq
+      cases Option.some.inj hq
+      exact ⟨a, rfl, hok, hm⟩
+
+/-- A single select is set only to a value it offers. -/
+theorem webmcp_select_offered (o : List Text) (ph : Bool) (a : Arg)
+    (h : argOk (.select o ph) a = true) : ∃ t b, a = .scalar t b ∧ t ∈ o := by
+  cases a with
+  | scalar t b => exact ⟨t, b, rfl, (memB_iff t o).mp h⟩
+  | array _ => exact Bool.noConfusion h
+  | other => exact Bool.noConfusion h
+
+/-- A radio group is set only to a value one of its members offers. -/
+theorem webmcp_radio_offered (o : List Text) (a : Arg)
+    (h : argOk (.radio o) a = true) : ∃ t b, a = .scalar t b ∧ t ∈ o := by
+  cases a with
+  | scalar t b => exact ⟨t, b, rfl, (memB_iff t o).mp h⟩
+  | array _ => exact Bool.noConfusion h
+  | other => exact Bool.noConfusion h
+
+/-- A multiple select is set only to offered values, none repeated. -/
+theorem webmcp_multiselect_offered_nodup (o : List Text) (a : Arg)
+    (h : argOk (.multiSelect o) a = true) :
+    ∃ vs, a = .array vs ∧ vs.Nodup ∧ ∀ v, v ∈ vs → v ∈ o := by
+  cases a with
+  | array vs =>
+      exact ⟨vs, rfl, nodupB_nodup (band_left h),
+        fun v hv => (memB_iff v o).mp (allOf_mem (band_right h) v hv)⟩
+  | scalar _ _ => exact Bool.noConfusion h
+  | other => exact Bool.noConfusion h
+
+/-- A checkbox group is set only to offered values, none repeated. -/
+theorem webmcp_checkboxes_offered_nodup (o req : List Text) (a : Arg)
+    (h : argOk (.checkboxes o req) a = true) :
+    ∃ vs, a = .array vs ∧ vs.Nodup ∧ ∀ v, v ∈ vs → v ∈ o := by
+  cases a with
+  | array vs =>
+      exact ⟨vs, rfl, nodupB_nodup (band_left h),
+        fun v hv => (memB_iff v o).mp (allOf_mem (band_right h) v hv)⟩
+  | scalar _ _ => exact Bool.noConfusion h
+  | other => exact Bool.noConfusion h
+
+/-- A required lone checkbox is never left unchecked: only a value coercing to `true`
+    satisfies it. -/
+theorem webmcp_required_flag_checked (a : Arg) (h : missing .flag a = false) :
+    ∃ t, a = .scalar t (some true) := by
+  cases a with
+  | scalar t b =>
+      cases b with
+      | none => exact Bool.noConfusion h
+      | some v =>
+          cases v with
+          | true => exact ⟨t, rfl⟩
+          | false => exact Bool.noConfusion h
+  | array _ => exact Bool.noConfusion h
+  | other => exact Bool.noConfusion h
+
+/-- A required text control never holds an empty (sanitized) value. -/
+theorem webmcp_required_text_nonempty (acc : Text → Bool) (san : Text → Text) (a : Arg)
+    (h : missing (.text acc san) a = false) : ∃ t b, a = .scalar t b ∧ san t ≠ [] := by
+  cases a with
+  | scalar t b => exact ⟨t, b, rfl, isEmpty_false h⟩
+  | array _ => exact Bool.noConfusion h
+  | other => exact Bool.noConfusion h
+
+/-- A required select with an enabled placeholder label option is never left on it. -/
+theorem webmcp_required_select_not_placeholder (o : List Text) (a : Arg)
+    (h : missing (.select o true) a = false) : ∃ t b, a = .scalar t b ∧ t ≠ [] := by
+  cases a with
+  | scalar t b => exact ⟨t, b, rfl, isEmpty_false h⟩
+  | array _ => exact Bool.noConfusion h
+  | other => exact Bool.noConfusion h
+
+/-- A required radio group always ends with a checked member. -/
+theorem webmcp_required_radio_checked (o : List Text) (a : Arg)
+    (h : missing (.radio o) a = false) : ∃ t b, a = .scalar t b ∧ t ∈ o := by
+  cases a with
+  | scalar t b =>
+      refine ⟨t, b, rfl, (memB_iff t o).mp ?_⟩
+      cases hm : memB t o with
+      | true => rfl
+      | false =>
+          have : missing (.radio o) (.scalar t b) = !memB t o := rfl
+          rw [this, hm] at h
+          exact Bool.noConfusion h
+  | array _ => exact Bool.noConfusion h
+  | other => exact Bool.noConfusion h
+
+/-- A required multiple select is never left with nothing selected. -/
+theorem webmcp_required_multiselect_nonempty (o : List Text) (a : Arg)
+    (h : missing (.multiSelect o) a = false) : ∃ vs, a = .array vs ∧ vs ≠ [] := by
+  cases a with
+  | array vs => exact ⟨vs, rfl, isEmpty_false h⟩
+  | scalar _ _ => exact Bool.noConfusion h
+  | other => exact Bool.noConfusion h
+
+theorem unmet_zero_cover (vs : List Text) :
+    ∀ (req : List Text), unmet req vs = 0 → ∀ r, r ∈ req → r ∈ vs := by
+  intro req h r hr
+  have hle : req.length ≤ hits vs req := by
+    rcases Nat.le_total req.length (hits vs req) with c | c
+    · exact c
+    · have e := Arith.sub_add_cancel req.length (hits vs req) c
+      have h' : req.length - hits vs req = 0 := h
+      rw [h', Nat.zero_add] at e
+      rw [e]; exact Nat.le_refl _
+  have heq : hits vs req = req.length := Nat.le_antisymm (hits_le vs req) hle
+  exact (memB_iff r vs).mp (allOf_mem ((hits_eq_length_iff vs req).mp heq) r hr)
+
+/-- A checkbox group is never left with a required member unchecked. -/
+theorem webmcp_required_checkboxes_cover (o req : List Text) (a : Arg)
+    (h : missing (.checkboxes o req) a = false) :
+    ∃ vs, a = .array vs ∧ ∀ r, r ∈ req → r ∈ vs := by
+  cases a with
+  | array vs =>
+      refine ⟨vs, rfl, unmet_zero_cover vs req ?_⟩
+      cases hu : unmet req vs with
+      | zero => rfl
+      | succ n =>
+          have : missing (.checkboxes o req) (.array vs) = !decide (unmet req vs = 0) := rfl
+          rw [this, hu] at h
+          exact Bool.noConfusion h
+  | scalar _ _ => exact Bool.noConfusion h
+  | other => exact Bool.noConfusion h
+
+/-- An offered value is the value of an enabled choice: a disabled option is never
+    offered. -/
+theorem webmcp_offered_enabled :
+    ∀ (cs : List Choice) (v : Text), v ∈ offered cs →
+      ∃ c, c ∈ cs ∧ c.value = v ∧ c.disabled = false
+  | [], _, hv => nomatch hv
+  | c :: cs, v, hv => by
+      cases hd : c.disabled with
+      | true =>
+          have e : offered (c :: cs) = offered cs := if_pos hd
+          rw [e] at hv
+          have ⟨d, hd', hv', hdis⟩ := webmcp_offered_enabled cs v hv
+          exact ⟨d, List.Mem.tail c hd', hv', hdis⟩
+      | false =>
+          have e : offered (c :: cs) = c.value :: offered cs :=
+            if_neg (fun h => Bool.noConfusion (hd.symm.trans h))
+          rw [e] at hv
+          cases hv with
+          | head _ => exact ⟨c, List.Mem.head cs, rfl, hd⟩
+          | tail _ hm =>
+              have ⟨d, hd', hv', hdis⟩ := webmcp_offered_enabled cs v hm
+              exact ⟨d, List.Mem.tail c hd', hv', hdis⟩
+
+/-- An eligible control is enabled, of a supported kind, and not readonly where
+    readonly takes effect. -/
+theorem webmcp_eligible_enabled (c : Control) (h : eligible c = true) :
+    c.disabled = false ∧ kindSupported c.kind = true ∧
+      (readonlyApplies c.kind = true → c.readonly = false) := by
+  have h1 := band_left h
+  have hro := bnot_true (band_right h)
+  refine ⟨bnot_true (band_right h1), band_left h1, fun hr => ?_⟩
+  cases hc : c.readonly with
+  | false => rfl
+  | true =>
+      have : (c.readonly && readonlyApplies c.kind) = true := by rw [hc, hr]; rfl
+      rw [this] at hro
+      exact Bool.noConfusion hro
+
+/-- `readonly` excludes no control it does not apply to: an enabled checkbox, radio,
+    select, hidden, range or color control is eligible whatever its `readonly`. -/
+theorem webmcp_readonly_inert (c : Control) (hd : c.disabled = false)
+    (hk : readonlyApplies c.kind = false) (hs : kindSupported c.kind = true) :
+    eligible c = true := by
+  unfold eligible
+  rw [hd, hk, hs]
+  cases c.readonly <;> rfl
+
+/-- `required` never takes effect on a hidden, range, color or unsupported control. -/
+theorem webmcp_required_inapplicable (c : Control)
+    (hk : c.kind = .hidden ∨ c.kind = .range ∨ c.kind = .color ∨ c.kind = .unsupported) :
+    requiredOn c = false := by
+  unfold requiredOn
+  rcases hk with hk | hk | hk | hk <;> rw [hk] <;> cases c.required <;> rfl
+
+/-- The rule at work on a search form: a term (required), a single select with an
+    enabled placeholder offering `a` and `b`, a required lone checkbox, a checkbox group
+    whose member `y` is required. The values are code points. -/
+theorem webmcp_plan_examples :
+    let params : List Param :=
+      [⟨[113], .text (fun _ => true) id, true⟩,
+       ⟨[115], .select [[97], [98]] true, true⟩,
+       ⟨[99], .flag, true⟩,
+       ⟨[103], .checkboxes [[120], [121]] [[121]], true⟩]
+    planAccepts params
+        [([113], .scalar [107] none), ([115], .scalar [98] none),
+         ([99], .scalar [116] (some true)), ([103], .array [[121], [120]])] = true ∧
+    -- the required checkbox left unchecked
+    planAccepts params
+        [([113], .scalar [107] none), ([115], .scalar [98] none),
+         ([99], .scalar [102] (some false)), ([103], .array [[121]])] = false ∧
+    -- the required member of the group left unchecked
+    planAccepts params
+        [([113], .scalar [107] none), ([115], .scalar [98] none),
+         ([99], .scalar [116] (some true)), ([103], .array [[120]])] = false ∧
+    -- an unoffered choice
+    planAccepts params
+        [([113], .scalar [107] none), ([115], .scalar [122] none),
+         ([99], .scalar [116] (some true)), ([103], .array [[121]])] = false ∧
+    -- a repeated value
+    planAccepts params
+        [([113], .scalar [107] none), ([115], .scalar [97] none),
+         ([99], .scalar [116] (some true)), ([103], .array [[121], [121]])] = false ∧
+    -- an unknown parameter
+    planAccepts params
+        [([113], .scalar [107] none), ([115], .scalar [97] none),
+         ([99], .scalar [116] (some true)), ([103], .array [[121]]),
+         ([110], .scalar [] none)] = false ∧
+    -- the required term omitted
+    planAccepts params
+        [([115], .scalar [97] none), ([99], .scalar [116] (some true)),
+         ([103], .array [[121]])] = false := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-! ### Submission
+
+HTML `#concept-form-submit`: unless the form has `novalidate` (or the submitter
+`formnovalidate`), a form is submitted only when interactive constraint validation
+passes, which it does not while any control is suffering from being missing. The state
+judged is the form's state at submission, after the call's updates and every author
+`input`/`change` handler they fired, and every enabled control counts, whether or not
+it is a tool parameter. -/
+
+/-- The number of `true` entries. -/
+def countTrue : List Bool → Nat
+  | [] => 0
+  | b :: bs => if b = true then countTrue bs + 1 else countTrue bs
+
+/-- Submission is allowed when validation is off or no control is missing; `missing`
+    lists, for each enabled control on which `required` takes effect, whether it is
+    suffering from being missing at submission. -/
+def submitAllowed (noValidate : Bool) (missingRequired : List Bool) : Bool :=
+  noValidate || allOf (fun m => !m) missingRequired
+
+/-- The same rule over the count production makes. -/
+def submitFields (noValidate : Bool) (missingCount : Nat) : Bool :=
+  noValidate || decide (missingCount = 0)
+
+theorem countTrue_zero_iff :
+    ∀ (ms : List Bool), countTrue ms = 0 ↔ allOf (fun m => !m) ms = true
+  | [] => ⟨fun _ => rfl, fun _ => rfl⟩
+  | b :: bs => by
+      cases b with
+      | true =>
+          have e : countTrue (true :: bs) = countTrue bs + 1 := if_pos rfl
+          rw [e]
+          exact ⟨fun h => Nat.noConfusion h, fun h => Bool.noConfusion h⟩
+      | false =>
+          have e : countTrue (false :: bs) = countTrue bs :=
+            if_neg (fun h => Bool.noConfusion h)
+          rw [e]
+          exact countTrue_zero_iff bs
+
+theorem submit_fields (noValidate : Bool) (ms : List Bool) :
+    submitAllowed noValidate ms = submitFields noValidate (countTrue ms) := by
+  cases noValidate with
+  | true => rfl
+  | false =>
+      show allOf (fun m => !m) ms = decide (countTrue ms = 0)
+      cases h : allOf (fun m => !m) ms with
+      | true => rw [decide_eq_true ((countTrue_zero_iff ms).mpr h)]
+      | false =>
+          rw [decide_eq_false (fun hz => Bool.noConfusion
+            (((countTrue_zero_iff ms).mp hz).symm.trans h))]
+
+/-- A form with a missing required control is never submitted while validation is on. -/
+theorem webmcp_submit_blocked_by_missing (ms : List Bool) (h : true ∈ ms) :
+    submitAllowed false ms = false := by
+  cases hs : submitAllowed false ms with
+  | false => rfl
+  | true =>
+      have hall : allOf (fun m => !m) ms = true := hs
+      exact Bool.noConfusion (allOf_mem hall true h)
+
+end WebMCP
+
 end MoliSpec
