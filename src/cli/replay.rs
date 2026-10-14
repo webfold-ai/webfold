@@ -44,6 +44,10 @@ pub(super) fn run_replay(args: &[String]) {
         eprintln!("replay: parse WARC {warc_path:?}: {e}");
         std::process::exit(1);
     });
+    // The audit view is what the agent saw: response (and resource) records. Request,
+    // warcinfo and metadata records carry no page to extract.
+    let records: Vec<webfold::warc::ReadRecord> =
+        records.into_iter().filter(is_page_record).collect();
     let total = records.len().min(max);
 
     let mut html = String::with_capacity(64 * 1024 + total * 8 * 1024);
@@ -86,7 +90,7 @@ pub(super) fn run_replay(args: &[String]) {
     html.push_str("<div class=\"toc\"><strong>Index</strong><ol>\n");
     for (i, rec) in records.iter().take(max).enumerate() {
         let url = rec.target_uri.clone();
-        let status = parse_status(&rec.headers);
+        let status = record_status(rec);
         let body_len = rec.body.len();
         html.push_str(&format!(
             "<li><a href=\"#rec-{i}\">{url}</a> <span class=\"meta\">(HTTP {status}, {body_len} bytes body)</span></li>\n",
@@ -192,40 +196,123 @@ fn decompress_if_gzipped(raw: Vec<u8>, path: &str) -> Vec<u8> {
     raw
 }
 
-/// Pull the HTTP status line out of the WARC record's headers list.
-/// WARC responses don't carry a single status field; the status line
-/// is reconstructed from the protocol metadata or omitted when missing.
+/// True for the records replay renders: `response` and `resource`, and legacy records
+/// with no `WARC-Type`.
+fn is_page_record(rec: &webfold::warc::ReadRecord) -> bool {
+    let kind = rec.warc_type.trim();
+    kind.is_empty()
+        || kind.eq_ignore_ascii_case("response")
+        || kind.eq_ignore_ascii_case("resource")
+}
+
+/// The record's HTTP status: the status line of an `application/http` block (the shape
+/// `warc::WarcWriter` writes), else the status header of an older body-only capture.
+/// 0 when neither is present.
+fn record_status(rec: &webfold::warc::ReadRecord) -> u16 {
+    rec.http
+        .as_ref()
+        .and_then(webfold::warc::HttpHead::status)
+        .unwrap_or_else(|| parse_status(&rec.headers))
+}
+
+/// The status a body-only capture recorded in `Webfold-Http-Status` (or the older
+/// `X-Webfold-Http-Status`); 0 when absent or unparsable.
 fn parse_status(headers: &[(String, String)]) -> u16 {
-    for (k, v) in headers {
-        if k.eq_ignore_ascii_case("WARC-Identified-Content-Type") {
-            // not a status; skip
-        }
-        if k.eq_ignore_ascii_case("X-Webfold-Http-Status") {
-            if let Ok(n) = v.parse::<u16>() {
-                return n;
-            }
-        }
+    webfold_header(headers, "Http-Status")
+        .trim()
+        .parse()
+        .unwrap_or(0)
+}
+
+/// The response's own `Content-Type`: from the HTTP head when the record is an HTTP block
+/// (the WARC header there says `application/http`), else the WARC `Content-Type`.
+fn record_content_type(rec: &webfold::warc::ReadRecord) -> String {
+    match &rec.http {
+        Some(head) => head.header("Content-Type").unwrap_or_default().to_string(),
+        None => header_value(&rec.headers, "Content-Type").unwrap_or_default(),
     }
-    0
+}
+
+/// Decompressed payloads are capped so a hostile record cannot exhaust memory.
+const DECODED_LIMIT: u64 = 64 * 1024 * 1024;
+
+/// The payload as the page's bytes. The writer stores a `Content-Encoding` body exactly as
+/// received, so gzip and deflate are undone here before extraction; another coding (br,
+/// zstd) or a body that fails to decode is returned as stored, with a note saying so.
+fn decoded_payload(
+    rec: &webfold::warc::ReadRecord,
+) -> (std::borrow::Cow<'_, [u8]>, Option<String>) {
+    let coding = rec
+        .http
+        .as_ref()
+        .and_then(|head| head.header("Content-Encoding"))
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| !value.is_empty() && value != "identity");
+    let Some(coding) = coding else {
+        return (std::borrow::Cow::Borrowed(&rec.body), None);
+    };
+    let mut out = Vec::new();
+    let decoded = match coding.as_str() {
+        "gzip" | "x-gzip" => flate2::read::MultiGzDecoder::new(&rec.body[..])
+            .take(DECODED_LIMIT)
+            .read_to_end(&mut out),
+        // `deflate` is zlib-wrapped by the spec; some servers send raw deflate.
+        "deflate" => flate2::read::ZlibDecoder::new(&rec.body[..])
+            .take(DECODED_LIMIT)
+            .read_to_end(&mut out)
+            .or_else(|_| {
+                out.clear();
+                flate2::read::DeflateDecoder::new(&rec.body[..])
+                    .take(DECODED_LIMIT)
+                    .read_to_end(&mut out)
+            }),
+        _ => {
+            return (
+                std::borrow::Cow::Borrowed(&rec.body),
+                Some(format!("body is {coding}-encoded; shown as stored")),
+            )
+        }
+    };
+    match decoded {
+        Ok(_) => (
+            std::borrow::Cow::Owned(out),
+            Some(format!("decoded from {coding}")),
+        ),
+        Err(e) => (
+            std::borrow::Cow::Borrowed(&rec.body),
+            Some(format!(
+                "{coding} body did not decode ({e}); shown as stored"
+            )),
+        ),
+    }
+}
+
+/// The longest prefix of `text` of at most `limit` bytes that ends on a char boundary.
+fn char_prefix(text: &str, limit: usize) -> &str {
+    let mut end = limit.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
 }
 
 fn format_record(i: usize, rec: &webfold::warc::ReadRecord, full_html: bool) -> String {
     let url = rec.target_uri.clone();
-    let status = parse_status(&rec.headers);
-    let body = &rec.body;
+    let status = record_status(rec);
+    let (body, coding_note) = decoded_payload(rec);
     let body_len = body.len();
 
     // Canonical extraction through webfold's own pipeline — the same
     // to_blocks/render pair the WARC was written with. This is the
     // "DOM snapshot" half of the join.
-    let body_str = String::from_utf8_lossy(body);
+    let body_str = String::from_utf8_lossy(&body);
     let blocks = to_blocks(&body_str, &url);
     let (md, kept, dropped) = render(&blocks, None, 1);
 
     // WARC metadata: collect a few select headers we know about
     let warc_type = header_value(&rec.headers, "WARC-Type").unwrap_or_default();
     let warc_date = header_value(&rec.headers, "WARC-Date").unwrap_or_default();
-    let content_type = header_value(&rec.headers, "Content-Type").unwrap_or_default();
+    let content_type = record_content_type(rec);
     let backend = webfold_header(&rec.headers, "Backend");
     let tlp = webfold_header(&rec.headers, "TLP");
     let body_sha = webfold_header(&rec.headers, "Body-SHA256-B64");
@@ -268,6 +355,9 @@ fn format_record(i: usize, rec: &webfold::warc::ReadRecord, full_html: bool) -> 
     if !tlp.is_empty() {
         s.push_str(&format!("<span>TLP: {t}</span>", t = html_escape(&tlp)));
     }
+    if let Some(note) = &coding_note {
+        s.push_str(&format!("<span>{n}</span>", n = html_escape(note)));
+    }
     if !body_sha.is_empty() {
         s.push_str(&format!(
             "<span>body-sha256: {h}</span>",
@@ -294,7 +384,7 @@ fn format_record(i: usize, rec: &webfold::warc::ReadRecord, full_html: bool) -> 
     } else {
         body_len.min(RAW_HTML_LIMIT)
     };
-    let raw_html = &body_str[..raw_html_limit.min(body_str.len())];
+    let raw_html = char_prefix(&body_str, raw_html_limit);
     let truncated = raw_html_limit < body_len;
     s.push_str("<details>\n");
     s.push_str(&format!(
@@ -384,6 +474,84 @@ mod tests {
     fn parse_status_zero_when_missing() {
         let h: Vec<(String, String)> = vec![("Content-Type".into(), "text/html".into())];
         assert_eq!(parse_status(&h), 0);
+    }
+
+    #[test]
+    fn writer_output_replays_its_status_and_content_type() {
+        // `exchange.golden.warc` is `WarcWriter` output: a request record, then a 200
+        // `application/http` response whose status lives in the HTTP status line.
+        let records = webfold::warc::read_all(
+            &include_bytes!("../../fixtures/warc/exchange.golden.warc")[..],
+        )
+        .unwrap();
+        assert_eq!(records.len(), 2);
+        let pages: Vec<_> = records.into_iter().filter(is_page_record).collect();
+        assert_eq!(pages.len(), 1, "the request record is not a page");
+        let rec = &pages[0];
+        assert_eq!(record_status(rec), 200);
+        assert_eq!(record_content_type(rec), "text/html; charset=utf-8");
+        let html = format_record(0, rec, false);
+        assert!(html.contains("HTTP 200"), "status missing");
+        assert!(html.contains("text/html; charset=utf-8"));
+        assert!(!html.contains("application/http"));
+    }
+
+    fn http_record(headers: &[(&str, &str)], body: Vec<u8>) -> webfold::warc::ReadRecord {
+        webfold::warc::ReadRecord {
+            warc_type: "response".into(),
+            target_uri: "https://example.com/".into(),
+            headers: vec![(
+                "Content-Type".into(),
+                "application/http; msgtype=response".into(),
+            )],
+            body,
+            version: "1.1".into(),
+            http: Some(webfold::warc::HttpHead {
+                start: webfold::warc::HttpStart::Response {
+                    version: "HTTP/1.1".into(),
+                    status: 404,
+                    reason: "Not Found".into(),
+                },
+                headers: headers
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+            }),
+            head: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn gzip_encoded_payloads_are_decoded_before_extraction() {
+        let page = b"<html><body><main><h1>Compressed heading</h1><p>Body text that is long enough to keep.</p></main></body></html>";
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(page).unwrap();
+        let rec = http_record(
+            &[("Content-Type", "text/html"), ("Content-Encoding", "gzip")],
+            enc.finish().unwrap(),
+        );
+        let html = format_record(0, &rec, false);
+        assert!(html.contains("HTTP 404"));
+        assert!(html.contains("decoded from gzip"));
+        assert!(html.contains("Compressed heading"), "{html}");
+
+        let rec = http_record(&[("Content-Encoding", "br")], b"\x1b\x00".to_vec());
+        assert!(format_record(0, &rec, false).contains("br-encoded; shown as stored"));
+    }
+
+    #[test]
+    fn raw_html_preview_cuts_on_a_char_boundary() {
+        // 51200 is not a multiple of 3, so a byte cut there would split a euro sign.
+        let body = "\u{20AC}".repeat(20_000).into_bytes();
+        let rec = http_record(&[("Content-Type", "text/html")], body);
+        let html = format_record(0, &rec, false);
+        assert!(html.contains("truncated from 60000"));
+    }
+
+    #[test]
+    fn parse_status_from_webfold_http_status() {
+        let h: Vec<(String, String)> = vec![("Webfold-Http-Status".into(), "301".into())];
+        assert_eq!(parse_status(&h), 301);
     }
 
     #[test]
