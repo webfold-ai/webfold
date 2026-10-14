@@ -36,6 +36,7 @@ echo "== extracting constructive Webfold kernel =="
     --start-from crate::serp_dedup_keep \
     --start-from crate::cache_entry_stale --start-from crate::cache_expires_at \
     --start-from crate::webmcp_coerce_bool --start-from crate::webmcp_values_unique \
+    --start-from crate::robots_verdict --start-from crate::robots_entry_reusable \
     -- --crate-type lib --crate-name webfold_math "$PROOF_DIR/extract_algebra.rs"
 "$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar \
     "$TMP/webfold_math.llbc"
@@ -50,7 +51,7 @@ raw = path.read_text()
 assert raw.count('public import Aeneas') == 1
 assert raw.count('open Aeneas Aeneas.Std Result ControlFlow Error') == 1
 body = raw.split('namespace webfold_math\n', 1)[1]
-expected = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at webmcp_coerce_bool webmcp_values_unique'.split())
+expected = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable'.split())
 assert set(re.findall(r'^def (\w+)', body, re.M)) == expected, 'Kernel surface changed; review required'
 assert not re.search(r'\b(sorry|axiom|opaque|unsafe|partial_fixpoint|noncomputable)\b|Result\.div', body), 'Unsupported extraction'
 adapted = raw.replace('public import Aeneas', 'public import Constructive').replace(

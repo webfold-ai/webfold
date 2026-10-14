@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use super::{parse_robots_txt, RobotsRules};
 use crate::fetch::{FetchOptions, FetchResponse};
+use crate::html_extract::algebra::{robots_entry_reusable, robots_verdict};
 
 /// How long one robots.txt outcome is reused for an origin (RFC 9309 section 2.4).
 pub const ROBOTS_TTL: Duration = Duration::from_secs(24 * 60 * 60);
@@ -54,16 +55,19 @@ pub enum RobotsPolicy {
 impl RobotsPolicy {
     /// Maps one robots.txt fetch result to its policy. `Err` is a transport failure.
     /// Complexity: O(B) time and O(R) space for a B-byte body with R parsed rules.
+    /// The verdict is [`robots_verdict`], the extracted kernel proved against
+    /// `MoliSpec.robotsVerdict` in `proof/MoliProofs.lean`.
     pub fn from_fetch(result: Result<FetchResponse, String>) -> Self {
-        match result {
-            Ok(response) => match response.status {
-                200..=299 => {
-                    Self::Rules(parse_robots_txt(&String::from_utf8_lossy(&response.body)))
-                }
-                400..=499 => Self::AllowAll,
-                _ => Self::DisallowAll,
-            },
-            Err(_) => Self::DisallowAll,
+        let (outcome, status) = match &result {
+            Ok(response) => (0, u32::from(response.status)),
+            Err(_) => (1, 0),
+        };
+        match (robots_verdict(outcome, status), result) {
+            (0, Ok(response)) => {
+                Self::Rules(parse_robots_txt(&String::from_utf8_lossy(&response.body)))
+            }
+            (1, _) => Self::AllowAll,
+            _ => Self::DisallowAll,
         }
     }
 
@@ -132,7 +136,14 @@ impl<C: RobotsClock> RobotsCache<C> {
         let now = self.clock.now();
         let entries = self.entries.lock().unwrap();
         let entry = entries.get(origin)?;
-        (now.saturating_duration_since(entry.stored_at) < ROBOTS_TTL).then(|| entry.policy.clone())
+        // Reuse is decided by `robots_entry_reusable`, proved against `MoliSpec.robotsReusable`.
+        // `Instant` has no absolute value, so both instants are measured from `stored_at`.
+        let elapsed_ms = u64::try_from(now.saturating_duration_since(entry.stored_at).as_millis())
+            .unwrap_or(u64::MAX);
+        let backwards = now < entry.stored_at;
+        let reusable =
+            !backwards && robots_entry_reusable(0, elapsed_ms, ROBOTS_TTL.as_millis() as u64);
+        reusable.then(|| entry.policy.clone())
     }
 
     /// The policy for `origin`. A fresh stored outcome is returned without calling

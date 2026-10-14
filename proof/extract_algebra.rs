@@ -269,6 +269,36 @@ pub fn webmcp_values_unique(count: u64, distinct: u64) -> bool {
     distinct == count
 }
 
+/// RFC 9309 verdict for one robots.txt fetch (`src/fetch/native/robots_policy.rs`).
+/// `outcome`: 0 = an HTTP response with `status`, 1 = no definitive answer (DNS, connect,
+/// TLS, timeout, refused destination), 2 = the redirect limit was exceeded.
+/// Returns 0 = apply the parsed rules (2xx), 1 = allow all (4xx), 2 = disallow all.
+/// Every 5xx, every other status and every non-response outcome disallows (2.3.1.4);
+/// exceeding the redirect limit is treated as unreachable, the stricter reading of 2.3.1.2.
+#[inline]
+pub fn robots_verdict(outcome: u8, status: u32) -> u8 {
+    if outcome != 0 {
+        2
+    } else if status >= 200 && status <= 299 {
+        0
+    } else if status >= 400 && status <= 499 {
+        1
+    } else {
+        2
+    }
+}
+
+/// Whether a robots.txt outcome stored at `stored_ms` may be reused at `now_ms` with a
+/// lifetime of `ttl_ms` (RFC 9309 2.4). A clock that moved backwards is not trusted.
+#[inline]
+pub fn robots_entry_reusable(stored_ms: u64, now_ms: u64, ttl_ms: u64) -> bool {
+    if now_ms >= stored_ms {
+        now_ms - stored_ms < ttl_ms
+    } else {
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
