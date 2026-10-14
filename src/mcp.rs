@@ -141,133 +141,8 @@ fn serde_json_value_to_json_value(v: &serde_json::Value) -> JsonValue {
     }
 }
 
-fn parse_value(s: &str) -> Option<JsonValue> {
-    let s = s.trim();
-    if s == "null" {
-        return Some(JsonValue::Null);
-    }
-    if s == "true" {
-        return Some(JsonValue::Bool(true));
-    }
-    if s == "false" {
-        return Some(JsonValue::Bool(false));
-    }
-    if s.starts_with('"') {
-        let end = s[1..].find('"')? + 1;
-        let inner = &s[1..end];
-        let unescaped: String = inner
-            .replace("\\\"", "\"")
-            .replace("\\\\", "\\")
-            .replace("\\n", "\n")
-            .replace("\\t", "\t");
-        return Some(JsonValue::String(unescaped));
-    }
-    if s.starts_with('[') {
-        let mut depth = 0;
-        let mut items = Vec::new();
-        let content = &s[1..s.len() - 1];
-        let mut start = 0;
-        for (i, c) in content.char_indices() {
-            match c {
-                '[' | '{' => depth += 1,
-                ']' | '}' => depth -= 1,
-                ',' if depth == 0 => {
-                    let item = content[start..i].trim();
-                    if !item.is_empty() {
-                        items.push(parse_value(item)?);
-                    }
-                    start = i + 1;
-                }
-                _ => {}
-            }
-        }
-        let last = content[start..].trim();
-        if !last.is_empty() {
-            items.push(parse_value(last)?);
-        }
-        return Some(JsonValue::Array(items));
-    }
-    if s.starts_with('{') {
-        let mut fields = Vec::new();
-        let content = &s[1..s.len() - 1];
-        let mut depth = 0;
-        let mut start = 0;
-        let mut in_string = false;
-        let mut escaped = false;
-        for (i, c) in content.char_indices() {
-            if escaped {
-                escaped = false;
-                continue;
-            }
-            match c {
-                '"' => {
-                    in_string = !in_string;
-                }
-                '\\' if in_string => {
-                    escaped = true;
-                }
-                '{' | '[' => depth += 1,
-                '}' | ']' => depth -= 1,
-                ':' if !in_string && depth == 0 => {
-                    let key_raw = content[start..i].trim();
-                    if key_raw.starts_with('"') {
-                        let key_end = key_raw[1..].find('"')? + 1;
-                        let key = &key_raw[1..key_end];
-                        let val_start = i + 1;
-                        let mut val_depth = 0;
-                        let mut val_in_str = false;
-                        let mut val_escaped = false;
-                        let mut val_end = start;
-                        for (j, vc) in content[val_start..].char_indices() {
-                            if val_escaped {
-                                val_escaped = false;
-                                continue;
-                            }
-                            match vc {
-                                '"' => val_in_str = !val_in_str,
-                                '\\' if val_in_str => val_escaped = true,
-                                '{' | '[' if !val_in_str => val_depth += 1,
-                                '}' | ']' if !val_in_str => {
-                                    if val_depth == 0 {
-                                        val_end = val_start + j;
-                                        break;
-                                    }
-                                    val_depth -= 1;
-                                }
-                                ',' if !val_in_str && val_depth == 0 => {
-                                    val_end = val_start + j;
-                                    break;
-                                }
-                                _ => {}
-                            }
-                        }
-                        if val_end == start {
-                            val_end = content.len();
-                        }
-                        let val_raw = content[val_start..val_end].trim();
-                        if let Some(val) = parse_value(val_raw) {
-                            fields.push((key.to_string(), val));
-                        }
-                        start = val_end + 1;
-                    }
-                }
-                _ => {}
-            }
-        }
-        return Some(JsonValue::Object(fields));
-    }
-    if s.chars()
-        .all(|c| c.is_ascii_digit() || c == '.' || c == '-')
-    {
-        if let Ok(n) = s.parse::<f64>() {
-            return Some(JsonValue::Number(n));
-        }
-    }
-    None
-}
-
 fn parse_request(line: &str) -> Option<JsonRpcRequest> {
-    let v = parse_value(line.trim())?;
+    let v = serde_json_value_to_json_value(&serde_json::from_str(line.trim()).ok()?);
     let jsonrpc = v.get("jsonrpc")?.as_str()?.to_string();
     let method = v.get("method")?.as_str()?.to_string();
     let id = v.get("id").cloned();
@@ -283,19 +158,26 @@ fn parse_request(line: &str) -> Option<JsonRpcRequest> {
 fn json_error(code: i32, message: &str, id: Option<JsonValue>) -> String {
     let id_str = match id {
         Some(JsonValue::Number(n)) => format!("{}", n.round() as i64),
-        Some(JsonValue::String(s)) => format!(r#""{}""#, s),
+        Some(JsonValue::String(s)) => json_string(&s),
         _ => "null".to_string(),
     };
     format!(
-        r#"{{"jsonrpc":"2.0","error":{{"code":{},"message":"{}"}},"id":{}}}"#,
-        code, message, id_str
+        r#"{{"jsonrpc":"2.0","error":{{"code":{},"message":{}}},"id":{}}}"#,
+        code,
+        json_string(message),
+        id_str
     )
+}
+
+/// A JSON string literal for `s`, with every character JSON requires escaped.
+fn json_string(s: &str) -> String {
+    serde_json::to_string(s).expect("a string always serializes")
 }
 
 fn json_result(result: &JsonValue, id: Option<JsonValue>) -> String {
     let id_str = match id {
         Some(JsonValue::Number(n)) => format!("{}", n.round() as i64),
-        Some(JsonValue::String(s)) => format!(r#""{}""#, s),
+        Some(JsonValue::String(s)) => json_string(&s),
         _ => "null".to_string(),
     };
     let result_str = json_value_to_string(result);
@@ -317,14 +199,7 @@ fn json_value_to_string(v: &JsonValue) -> String {
                 format!("{}", n)
             }
         }
-        JsonValue::String(s) => {
-            let escaped = s
-                .replace('\\', "\\\\")
-                .replace('"', "\\\"")
-                .replace('\n', "\\n")
-                .replace('\t', "\\t");
-            format!(r#""{}""#, escaped)
-        }
+        JsonValue::String(s) => json_string(s),
         JsonValue::Array(arr) => {
             let items: Vec<String> = arr.iter().map(json_value_to_string).collect();
             format!("[{}]", items.join(","))
@@ -332,7 +207,7 @@ fn json_value_to_string(v: &JsonValue) -> String {
         JsonValue::Object(fields) => {
             let pairs: Vec<String> = fields
                 .iter()
-                .map(|(k, v)| format!(r#""{}":{}"#, k, json_value_to_string(v)))
+                .map(|(k, v)| format!("{}:{}", json_string(k), json_value_to_string(v)))
                 .collect();
             format!("{{{}}}", pairs.join(","))
         }
@@ -350,6 +225,16 @@ struct ToolDef {
 }
 
 const TOOLS: &[ToolDef] = &[
+    ToolDef {
+        name: "webmcp_tools",
+        description: "Fetch a page and list its declarative WebMCP tools: every <form toolname=...> with its name, description and a JSON Schema for its inputs generated from the form controls.",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The page URL"}},"required":["url"]}"#,
+    },
+    ToolDef {
+        name: "webmcp_plan",
+        description: "Validate an invocation of a page's declarative WebMCP tool against its form and return the control updates in order; for a GET form also the submission URL. Nothing is submitted.",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The page URL"},"tool":{"type":"string","description":"The tool name from webmcp_tools"},"input":{"type":"object","description":"Arguments matching the tool's input schema"}},"required":["url","tool","input"]}"#,
+    },
     ToolDef {
         name: "seo_analyze",
         description: "Fetch a URL and return a full structured SEO analysis: title, meta description, headings, OG tags, Twitter cards, JSON-LD schema, word count, link counts, emails, phone numbers, social handles, and quality signals.",
@@ -502,8 +387,9 @@ fn list_tools_result() -> JsonValue {
 
 fn error_result(code: i32, message: &str) -> String {
     format!(
-        r#"{{"jsonrpc":"2.0","error":{{"code":{},"message":"{}"}},"id":null}}"#,
-        code, message
+        r#"{{"jsonrpc":"2.0","error":{{"code":{},"message":{}}},"id":null}}"#,
+        code,
+        json_string(message)
     )
 }
 
@@ -672,6 +558,43 @@ async fn handle_tool(
     stdout: Arc<Mutex<dyn IoWrite + Send>>,
 ) -> Result<JsonValue, String> {
     match name {
+        "webmcp_tools" | "webmcp_plan" => {
+            let url = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or("missing url")?;
+            let opts = FetchOptions {
+                follow_redirects: true,
+                max_redirects: 10,
+                timeout_ms: 30000,
+                ..Default::default()
+            };
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
+            let html = String::from_utf8_lossy(&resp.body).into_owned();
+            let doc = crate::headless::build_dom_tree(&html, url);
+            let value = if name == "webmcp_tools" {
+                let tools: Vec<serde_json::Value> = crate::webmcp::declarative_tools(&doc)
+                    .into_iter()
+                    .map(|tool| {
+                        serde_json::json!({
+                            "name": tool.name,
+                            "description": tool.description,
+                            "inputSchema": tool.input_schema,
+                        })
+                    })
+                    .collect();
+                serde_json::json!({ "url": url, "tools": tools })
+            } else {
+                let tool = args
+                    .get("tool")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing tool")?;
+                let input = args.get("input").ok_or("missing input")?;
+                crate::webmcp::plan_tool_call(&doc, tool, &json_value_to_string(input))?
+            };
+            Ok(serde_json_value_to_json_value(&value))
+        }
+
         "seo_analyze" => {
             let url = args
                 .get("url")

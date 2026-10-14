@@ -1,8 +1,10 @@
 // Adapted from lexmount/moli (MIT OR Apache-2.0). Original copyright Moli contributors.
 
 //! WebMCP algorithms over webfold's native DOM: form-control discovery, input-schema
-//! generation, fill-plan validation (`prepare_fill`), navigation-result extraction and
-//! tool-name validation.
+//! generation, fill-plan validation (`prepare_fill`), navigation-result extraction,
+//! tool-name validation, and declarative tool discovery (`declarative_tools`,
+//! `plan_tool_call`). The MCP server exposes them as `webmcp_tools` and `webmcp_plan`;
+//! the CLI as `webfold webmcp`.
 //!
 //! The browser owns label ownership, HTML pattern validation, invocation lifetimes and
 //! applying updates. Callers supply the label and pattern hooks where those are needed.
@@ -13,11 +15,13 @@ mod number;
 mod plan;
 mod result;
 mod schema;
+mod tools;
 
 pub use forms::labels_for;
 pub use plan::{prepare_fill, Fill};
 pub use result::navigation_result;
 pub use schema::{input_schema, parameter_controls, ParameterControls};
+pub use tools::{declarative_tools, plan_tool_call, DeclarativeTool};
 
 /// Chromium's shared name restriction for imperative and declarative tools:
 /// 1 to 128 bytes of ASCII letters, digits, `_`, `-` and `.`.
