@@ -279,9 +279,14 @@ Named so they can be closed, not left implicit.
   applies, and from scoring against poppler. A separate single-pass run of `webfold pdf` over a wider
   23-file corpus returned text for all 23 with tesseract installed (grade `measured`, one pass,
   text-returned only, not scored for accuracy).
-- **Open question:** the 2026-09-27 report is inconsistent on the ASCII85 fixture (its native row
-  says the native path read it, its OCR row says native failed). Native is empty on that fixture
-  now. Not yet bisected.
+- **Regression, confirmed from the code:** no ASCII85 decoder exists anywhere in the pinned tree.
+  `git grep` finds none in transcode `f855e42` (whole tree) or in superdocuments `786e8bd` (`src/`).
+  The 2026-09-27 report credited Transcode `d8dc8ea` with parsing ASCII85 natively, and that commit
+  is not in the GitHub mirror (it cannot be fetched), so the earlier decoder is gone from what we
+  pin. The only superdocuments reference to the fixture is a test that calls
+  `extract_file_with_ocr`, so it passes through OCR and cannot fail on the native path. Whether the
+  decoder was dropped in the mirror move or never reached the mirror cannot be settled without that
+  commit.
 - **Defect found on the way:** with tesseract missing, `webfold pdf` reports
   `pdf error reading "<file>": No such file or directory` for a file that exists. The OS error is
   the OCR fallback failing to start `tesseract`; the message blames the PDF.
@@ -293,8 +298,11 @@ Named so they can be closed, not left implicit.
      so it can be argued with). The mixed fixture has its own bound, at most 0.098.
   3. The harness reports a native-hit count per run, and a drop in it fails the gate.
   4. A missing OCR binary produces an error that names the binary, not the PDF.
-  5. ASCII85 and ASCIIHex decoding are covered by a test that goes red if the filter is disabled.
-  6. The 2026-09-27 versus now ASCII85 difference is bisected and explained.
+  5. ASCII85 and ASCIIHex decoders exist in the codec crate (transcode) and are wired into the PDF
+     parser. A native-path test, with OCR disabled, reads `reportlab-ascii85.pdf` and goes red if the
+     filter is removed. The existing OCR-routed test does not count.
+  6. The original `d8dc8ea` decoder is recovered from the internal history if it is available, and
+     the new decoder is checked against it on the fixture.
 - **Harness:** `spbench/webfold-structured/run.sh ocr --fixtures <superdocuments>/tests/fixtures
   --warmup 1 --samples 3 --iterations 2`; the native-hit count and per-fixture CER are in its JSON.
 - **Performance gate:** median wall for a native hit stays at or under 1 ms (currently about
@@ -303,6 +311,29 @@ Named so they can be closed, not left implicit.
   Aeneas extraction with a Lean theorem that decoding inverts encoding and that output length is
   bounded by input length. Blocked on the apeiron extraction building (G15), so this line is OPEN.
 - **Owner:** `Ptyktos/superdocuments` (`src/pdf/`), then the pin in webfold.
+
+## G19. Single-page extraction precision (WCXB)
+
+- **Evidence, grade `measured`:** webfold `md` on the Web Content eXtraction Benchmark (WCXB), scored
+  with the benchmark's own `evaluate.py`. Development set (1,497 pages) F1 0.779, precision 0.721,
+  recall 0.927; held-out test set (511 pages) F1 0.815. Forum pages are the weakest type (dev F1
+  0.473, against 0.585 for Trafilatura), and about a third of the benchmark's `without` snippets
+  (boilerplate that must be absent) leak through. Conditions, per-type table and limits are in
+  `webfold-bench/bench/wcxb/README.md`.
+- **Scope limit:** WCXB has about one page per domain, so webfold's cross-page template fold cannot
+  engage. This is the single-page configuration, not the crawl configuration.
+- **DoD:**
+  1. Development F1 is at least 0.791 and test F1 at least 0.833, the published Trafilatura figures.
+     That is a bar we picked, stated so it can be argued with.
+  2. Forum development F1 is at least 0.585.
+  3. No regression on the 52 asserted Firecrawl html-extractor fixtures or `tests/firecrawl_compat.rs`.
+  4. Recall does not fall below 0.90 on either split, so precision is not bought with lost content.
+- **Harness:** the commands in `webfold-bench/bench/wcxb/README.md`.
+- **Performance gate:** median per-page `md` time stays at or under 10 ms in that harness (currently
+  5.9 ms), and the 5 MB document gate in `AGENTS.md` pillar 5 still holds.
+- **Formal:** any new block-classification predicate is extracted through Charon and Aeneas with a
+  Lean theorem. Blocked on G15, so this line is OPEN.
+- **Owner:** webfold (`src/html_extract/`).
 
 ## Order of work
 
