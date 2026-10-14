@@ -3966,4 +3966,2468 @@ theorem sheet_examples :
 
 end PrintPdf
 
+/-! ## Flex layout: resolving flexible lengths (CSS Flexbox 9.7) (G1)
+
+`src/layout/flex.rs` (`resolve_line`, `layout_flex`, `Item::boxed`, `apply_flex`) sizes the
+items of each flex line. This section states what one line's resolution must compute, in
+integer layout units, and as theorems what must never happen: an item that ends below its used
+min main size (so below zero) or above a max main size that is not below its min, a growing
+line pushed past its room (a grow that exceeds the free space), a shrinking line left
+overflowing when shrinking can make it fit, a share of the free space that is not proportional
+to its flex grow factor (growing) or to its flex shrink factor times its flex base size
+(shrinking) to within one unit, an automatic minimum size above a definite max size, and
+painted widths that leave gaps or overlaps.
+
+Sources, each read as the rule it states:
+* CSS Flexbox 9.7 "Resolving Flexible Lengths", steps 1 to 6: the used flex factor (grow when
+  the outer hypothetical sizes sum to less than the inner main size, shrink otherwise); the
+  inflexible items frozen at their hypothetical main size (flex factor zero; growing with a
+  flex base size above the hypothetical size; shrinking with one below it); the initial free
+  space ("For frozen items, use their outer target main size; for other items, use their
+  outer flex base size"); 5b ("If the sum of the unfrozen flex items' flex factors is less
+  than one, multiply the initial free space by this sum. If the magnitude of this value is
+  less than the magnitude of the remaining free space, use this as the remaining free space");
+  5c (growing: a fraction of the remaining free space proportional to the flex grow factor;
+  shrinking: "multiply its flex shrink factor by its inner flex base size ... Set the item's
+  target main size to its flex base size minus a fraction of the absolute value of the
+  remaining free space proportional to the ratio. Note this may result in a negative inner
+  main size; it will be corrected in the next step"); 5d ("Clamp each non-frozen item's target
+  main size by its used min and max main sizes and floor its content-box size at zero"); 5e
+  (zero total violation freezes all items, positive the min violations, negative the max
+  violations).
+* CSS Flexbox 9.2 step 3: "The hypothetical main size is the item's flex base size clamped
+  according to its used min and max main sizes (and flooring the content box size at zero)."
+* CSS Flexbox 4.5: "the used value of a main axis automatic minimum size on a flex item that
+  is not a scroll container is a content-based minimum size; for scroll containers the
+  automatic minimum size is zero"; the content-based minimum size is the smaller of the
+  specified size suggestion and the content size suggestion, "In all cases, the size is
+  clamped by the maximum main size if it's definite."
+* CSS 2.1 10.4: when the min and max conflict, the min wins.
+* CSS Box Alignment 3 8 (gaps): gutters are fixed space between adjacent items.
+* Chromium `LayoutUnit`: lengths in 1/64 px (`kFixedPointDenominator = 64`).
+
+Deliberate readings:
+* Lengths are layout units of 1/64 px, flex factors millionths (`factorOne` is a factor of
+  one). The flex factors' CSS numbers are rounded to the nearest millionth.
+* A line is given by its room `cap`, the container's inner main size plus the magnitude of
+  every negative outer contribution (a negative margin), and its fixed space `fixed`, the gaps
+  plus every positive margin, border and padding along the main axis; the free space is then
+  `cap - fixed - Σ sizes`, signs kept, so negative margins are honoured.
+* CSS distributes real numbers; here the remaining free space `R` is distributed by cumulative
+  rounding in line order: the items up to cumulative weight `P` of a total `T` receive
+  `round(R * P / T)` (halves up, `pre`), and each item the difference of consecutive cumulative
+  parts (`shareOf`). The shares add up to `R` exactly (`roundShares_sum_eq`) and each is within
+  one unit of `R * w / T` (`share_proportional`). Chromium rounds each item's share on its own
+  (`LayoutUnit::FromFloatRound`); the two differ by less than one unit per item.
+* The 5b product and the scaled flex shrink factor are rounded down to whole units.
+* The magnitude of the free space is saturated at `freeCap` (`2^32 - 1` units, about
+  67,108,863 px). A round whose weights total more than `freeCap` divides every weight by
+  one common divisor (`divisorOf`), which is one whenever the total fits; the exactness
+  theorems state the bounds under which no saturation or division happens.
+* A line is painted on whole pixels by snapping edges, not sizes: the edge at unit `u` is
+  pixel `round(u / 64)`, halves up (`pxSnap`), and an item's painted width is the difference of
+  its snapped edges, so the painted widths add up to the snapped line (`px_widths_sum`) and
+  each is within one pixel of its size (`px_width_close`).
+* The loop of step 5 runs at most once per item: every pass freezes at least one item
+  (`round_progress`, `resolve_freezes_all`).
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production
+calls; `MoliProofs.lean` proves each equal to its field function here. The loops (over the
+items of a line, and the passes of step 5) stay in Rust and are exactly the recursions
+`initSlots`, `withShares`, `roundStep` and `resolve` below. `Option` bounds are passed as a
+flag and a value; lengths are `u64` units, at most `freeCap`.
+* `flex_clamp(value: u64, lo: u64, has_hi: bool, hi: u64) -> u64` is `clampSize`.
+* `flex_auto_min(content: u64, has_spec: bool, spec: u64, has_max: bool, max: u64,
+  scroll: bool) -> u64` is `autoMin`.
+* `flex_inflexible(grow: bool, factor: u32, base: u64, hypo: u64) -> bool` is `inflexible`.
+* `flex_free(cap: u64, used: u64) -> (bool, u32)` is `freeFields` (step 1 with the
+  hypothetical sizes, steps 4 and 5b with the frozen targets and flex base sizes).
+* `flex_limit_free(rem: u32, initial: u32, factor_sum: u64) -> u32` is `limitFree`.
+* `flex_raw_weight(grow: bool, factor: u32, base: u32) -> u64` is `rawWeight`.
+* `flex_reduce(weight: u64, total: u64) -> (bool, u32)` is `reduceFields`.
+* `flex_share(free: u32, before: u32, weight: u32, total: u32) -> (bool, u32)` is
+  `shareFields`.
+* `flex_target(grow: bool, base: u64, share: u64, lo: u64, has_hi: bool, hi: u64)
+  -> (u64, u64, u64)` is `targetFields`.
+* `flex_freeze(sum_min: u64, sum_max: u64, vmin: u64, vmax: u64) -> bool` is `freezeRule`.
+* `flex_px(units: u64) -> u64` is `pxSnap`.
+-/
+
+namespace Flex
+
+/-! ### Arithmetic facts (no `propext`) -/
+
+theorem absorb (a b : Nat) : a + (b - a) = b + (a - b) := by
+  cases Nat.le_total a b with
+  | inl h =>
+      rw [Arith.sub_eq_zero_of_le a b h, Nat.add_zero, Nat.add_comm]
+      exact Arith.sub_add_cancel b a h
+  | inr h =>
+      rw [Arith.sub_eq_zero_of_le b a h, Nat.add_zero, Nat.add_comm b]
+      exact (Arith.sub_add_cancel a b h).symm
+
+theorem one_sided (a b : Nat) : a - b = 0 ∨ b - a = 0 := by
+  cases Nat.le_total a b with
+  | inl h => exact Or.inl (Arith.sub_eq_zero_of_le a b h)
+  | inr h => exact Or.inr (Arith.sub_eq_zero_of_le b a h)
+
+theorem le_of_add_le_add_left' {a b : Nat} (c : Nat) (h : c + a ≤ c + b) : a ≤ b := by
+  rw [Nat.add_comm c a, Nat.add_comm c b] at h
+  exact Arith.le_of_add_le_add_right c h
+
+theorem div_mul_le' (x q : Nat) (hq : 0 < q) : x / q * q ≤ x := by
+  have h := Arith.div_add_mod x q hq
+  rw [Nat.mul_comm]
+  have h2 : q * (x / q) ≤ q * (x / q) + x % q := Nat.le_add_right _ _
+  rw [h] at h2
+  exact h2
+
+theorem lt_div_succ_mul (x q : Nat) (hq : 0 < q) : x < (x / q + 1) * q := by
+  have h := Arith.div_add_mod x q hq
+  have hm : x % q < q := Nat.mod_lt x hq
+  have h2 : q * (x / q) + x % q < q * (x / q) + q := Nat.add_lt_add_left hm _
+  rw [h] at h2
+  rw [Nat.mul_comm, Nat.mul_add, Nat.mul_one]
+  exact h2
+
+theorem le_div_of_mul_le {k q x : Nat} (hq : 0 < q) (h : k * q ≤ x) : k ≤ x / q := by
+  apply Nat.le_of_not_lt
+  intro hlt
+  have h1 : (x / q + 1) * q ≤ k * q := Nat.mul_le_mul_right q hlt
+  exact Nat.lt_irrefl x (Nat.lt_of_lt_of_le (lt_div_succ_mul x q hq) (Nat.le_trans h1 h))
+
+theorem div_le_of_lt_mul {k q x : Nat} (hq : 0 < q) (h : x < (k + 1) * q) : x / q ≤ k := by
+  apply Nat.le_of_not_lt
+  intro hlt
+  have h1 : (k + 1) * q ≤ x / q * q := Nat.mul_le_mul_right q hlt
+  exact Nat.lt_irrefl x (Nat.lt_of_lt_of_le h (Nat.le_trans h1 (div_mul_le' x q hq)))
+
+theorem div_unique {k q x : Nat} (hq : 0 < q) (h1 : k * q ≤ x) (h2 : x < (k + 1) * q) :
+    x / q = k :=
+  Nat.le_antisymm (div_le_of_lt_mul hq h2) (le_div_of_mul_le hq h1)
+
+theorem div_mono {a b : Nat} (q : Nat) (hq : 0 < q) (h : a ≤ b) : a / q ≤ b / q :=
+  le_div_of_mul_le hq (Nat.le_trans (div_mul_le' a q hq) h)
+
+theorem half_lt (T : Nat) (hT : 0 < T) : T / 2 < T := by
+  apply Nat.lt_of_not_le
+  intro h
+  have h1 : T * 2 ≤ T / 2 * 2 := Nat.mul_le_mul_right 2 h
+  have h2 : T * 2 ≤ T := Nat.le_trans h1 (div_mul_le' T 2 (by decide))
+  have h3 : T * 2 = T + T := by rw [Nat.mul_succ, Nat.mul_one]
+  rw [h3] at h2
+  have h4 : T + T ≤ T + 0 := h2
+  have h5 : T ≤ 0 := le_of_add_le_add_left' T h4
+  exact Nat.lt_irrefl 0 (Nat.lt_of_lt_of_le hT h5)
+
+theorem add_mul' (x y q : Nat) : (x + y) * q = x * q + y * q := by
+  rw [Nat.mul_comm, Nat.mul_add, Nat.mul_comm q x, Nat.mul_comm q y]
+
+theorem div_one' (w : Nat) : w / 1 = w :=
+  div_unique (by decide) (Nat.le_of_eq (Nat.mul_one w)) (by rw [Nat.mul_one]; exact Nat.lt_succ_self w)
+
+theorem div_add_le (a b q : Nat) (hq : 0 < q) : a / q + b / q ≤ (a + b) / q := by
+  apply le_div_of_mul_le hq
+  rw [add_mul']
+  exact Nat.add_le_add (div_mul_le' a q hq) (div_mul_le' b q hq)
+
+/-! ### Units and bounds -/
+
+/-- Flex factors (`flex-grow`, `flex-shrink`) are carried in millionths: `1` is `1000000`. -/
+def factorOne : Nat := 1000000
+
+/-- The largest free space, distribution weight or weight total a kernel takes (`u32::MAX`). -/
+def freeCap : Nat := 4294967295
+
+/-! ### Min and max (CSS 2.1 10.4; CSS Flexbox 9.7 step 5d) -/
+
+/-- `v` limited by an optional maximum. -/
+def capAt (hi : Option Nat) (v : Nat) : Nat :=
+  match hi with
+  | none => v
+  | some h => if v ≤ h then v else h
+
+/-- `v` clamped to `[lo, hi]`; when the bounds cross, the minimum wins (CSS 2.1 10.4). -/
+def clampSize (lo : Nat) (hi : Option Nat) (v : Nat) : Nat :=
+  if lo ≤ capAt hi v then capAt hi v else lo
+
+theorem capAt_le (hi : Option Nat) (v : Nat) : capAt hi v ≤ v := by
+  cases hi with
+  | none => exact Nat.le_refl v
+  | some h =>
+      show (if v ≤ h then v else h) ≤ v
+      by_cases hv : v ≤ h
+      · rw [if_pos hv]; exact Nat.le_refl v
+      · rw [if_neg hv]; exact Nat.le_of_lt (Nat.lt_of_not_le hv)
+
+theorem capAt_le_some (h v : Nat) : capAt (some h) v ≤ h := by
+  show (if v ≤ h then v else h) ≤ h
+  by_cases hv : v ≤ h
+  · rw [if_pos hv]; exact hv
+  · rw [if_neg hv]; exact Nat.le_refl h
+
+theorem capAt_mono (hi : Option Nat) {v w : Nat} (hvw : v ≤ w) : capAt hi v ≤ capAt hi w := by
+  cases hi with
+  | none => exact hvw
+  | some h =>
+      show (if v ≤ h then v else h) ≤ (if w ≤ h then w else h)
+      by_cases hw : w ≤ h
+      · rw [if_pos hw, if_pos (Nat.le_trans hvw hw)]; exact hvw
+      · rw [if_neg hw]
+        by_cases hv : v ≤ h
+        · rw [if_pos hv]; exact hv
+        · rw [if_neg hv]; exact Nat.le_refl h
+
+theorem clamp_ge_lo (lo : Nat) (hi : Option Nat) (v : Nat) : lo ≤ clampSize lo hi v := by
+  unfold clampSize
+  by_cases h : lo ≤ capAt hi v
+  · rw [if_pos h]; exact h
+  · rw [if_neg h]; exact Nat.le_refl lo
+
+theorem clamp_le_hi (lo h v : Nat) (hlo : lo ≤ h) : clampSize lo (some h) v ≤ h := by
+  unfold clampSize
+  by_cases hc : lo ≤ capAt (some h) v
+  · rw [if_pos hc]; exact capAt_le_some h v
+  · rw [if_neg hc]; exact hlo
+
+theorem clamp_mono (lo : Nat) (hi : Option Nat) {v w : Nat} (hvw : v ≤ w) :
+    clampSize lo hi v ≤ clampSize lo hi w := by
+  have hc := capAt_mono hi hvw
+  unfold clampSize
+  by_cases hw : lo ≤ capAt hi w
+  · rw [if_pos hw]
+    by_cases hv : lo ≤ capAt hi v
+    · rw [if_pos hv]; exact hc
+    · rw [if_neg hv]; exact hw
+  · rw [if_neg hw, if_neg (fun hv => hw (Nat.le_trans hv hc))]
+    exact Nat.le_refl lo
+
+/-- Clamping raises a value only to the minimum. -/
+theorem clamp_raise (lo : Nat) (hi : Option Nat) (v : Nat) (h : v < clampSize lo hi v) :
+    clampSize lo hi v = lo := by
+  revert h
+  unfold clampSize
+  by_cases hc : lo ≤ capAt hi v
+  · rw [if_pos hc]
+    intro h
+    exact absurd (capAt_le hi v) (Nat.not_le_of_gt h)
+  · rw [if_neg hc]; intro _; rfl
+
+/-- Clamping lowers a value only to a maximum below it, which then also governs every larger
+    value. -/
+theorem clamp_lower (lo : Nat) (hi : Option Nat) {v w : Nat} (h : clampSize lo hi v < v)
+    (hvw : v ≤ w) : clampSize lo hi w = clampSize lo hi v := by
+  have hcap : capAt hi v < v := by
+    revert h
+    unfold clampSize
+    by_cases hc : lo ≤ capAt hi v
+    · rw [if_pos hc]; exact id
+    · rw [if_neg hc]
+      intro h
+      exact Nat.lt_trans (Nat.lt_of_not_le hc) h
+  have heq : capAt hi w = capAt hi v := by
+    cases hi with
+    | none => exact absurd hcap (Nat.lt_irrefl v)
+    | some hh =>
+        show (if w ≤ hh then w else hh) = (if v ≤ hh then v else hh)
+        by_cases hv : v ≤ hh
+        · have e : capAt (some hh) v = v := by
+            show (if v ≤ hh then v else hh) = v
+            rw [if_pos hv]
+          rw [e] at hcap
+          exact absurd hcap (Nat.lt_irrefl v)
+        · have hw : ¬ w ≤ hh := fun hw => hv (Nat.le_trans hvw hw)
+          rw [if_neg hv, if_neg hw]
+  unfold clampSize
+  rw [heq]
+
+theorem clamp_zero (lo : Nat) (hi : Option Nat) : clampSize lo hi 0 = lo := by
+  have h0 : capAt hi 0 = 0 := Nat.eq_zero_of_le_zero (capAt_le hi 0)
+  unfold clampSize
+  rw [h0]
+  by_cases hl : lo ≤ 0
+  · rw [if_pos hl]; exact (Nat.eq_zero_of_le_zero hl).symm
+  · rw [if_neg hl]
+
+theorem clamp_id {lo v : Nat} (h : lo ≤ v) : clampSize lo none v = v := by
+  show (if lo ≤ v then v else lo) = v
+  rw [if_pos h]
+
+/-! ### The automatic minimum size (CSS Flexbox 4.5) -/
+
+/-- The used value of `min-width: auto` (main axis) of a flex item: zero for a scroll
+    container; otherwise the content size suggestion (`content`, the min-content main size),
+    made no larger than the specified size suggestion (`spec`, a definite preferred main size)
+    when there is one, and in all cases clamped by a definite maximum main size (`max`). -/
+def autoMin (content : Nat) (spec max : Option Nat) (scroll : Bool) : Nat :=
+  if scroll then 0 else capAt max (capAt spec content)
+
+theorem autoMin_scroll (content : Nat) (spec max : Option Nat) :
+    autoMin content spec max true = 0 := rfl
+
+theorem autoMin_le_max (content : Nat) (spec : Option Nat) (h : Nat) (scroll : Bool) :
+    autoMin content spec (some h) scroll ≤ h := by
+  cases scroll with
+  | true => exact Nat.zero_le h
+  | false => exact capAt_le_some h _
+
+theorem autoMin_le_content (content : Nat) (spec max : Option Nat) (scroll : Bool) :
+    autoMin content spec max scroll ≤ content := by
+  cases scroll with
+  | true => exact Nat.zero_le _
+  | false => exact Nat.le_trans (capAt_le max _) (capAt_le spec content)
+
+theorem autoMin_le_spec (content : Nat) (s : Nat) (max : Option Nat) (scroll : Bool) :
+    autoMin content (some s) max scroll ≤ s := by
+  cases scroll with
+  | true => exact Nat.zero_le _
+  | false => exact Nat.le_trans (capAt_le max _) (capAt_le_some s content)
+
+/-! ### Free space (CSS Flexbox 9.7 steps 1, 4 and 5b) -/
+
+/-- `|a - b|`. -/
+def absDiff (a b : Nat) : Nat := (a - b) + (b - a)
+
+/-- A magnitude held in a kernel's `u32`: saturated at `freeCap`. -/
+def satFree (x : Nat) : Nat := if x ≤ freeCap then x else freeCap
+
+/-- The free space of a line whose items and fixed space use `used` of `cap`: whether it is
+    positive (the grow factor is used), and its magnitude, saturated at `freeCap`. -/
+def freeFields (cap used : Nat) : Bool × Nat :=
+  (decide (used < cap), satFree (absDiff cap used))
+
+theorem absDiff_of_le {a b : Nat} (h : b ≤ a) : absDiff a b = a - b := by
+  unfold absDiff; rw [Arith.sub_eq_zero_of_le b a h, Nat.add_zero]
+
+theorem absDiff_of_ge {a b : Nat} (h : a ≤ b) : absDiff a b = b - a := by
+  unfold absDiff; rw [Arith.sub_eq_zero_of_le a b h, Nat.zero_add]
+
+theorem satFree_le (x : Nat) : satFree x ≤ x := by
+  unfold satFree
+  by_cases h : x ≤ freeCap
+  · rw [if_pos h]; exact Nat.le_refl x
+  · rw [if_neg h]; exact Nat.le_of_lt (Nat.lt_of_not_le h)
+
+theorem satFree_le_cap (x : Nat) : satFree x ≤ freeCap := by
+  unfold satFree
+  by_cases h : x ≤ freeCap
+  · rw [if_pos h]; exact h
+  · rw [if_neg h]; exact Nat.le_refl _
+
+theorem satFree_of_le {x : Nat} (h : x ≤ freeCap) : satFree x = x := by
+  unfold satFree; rw [if_pos h]
+
+theorem free_grow_iff (cap used : Nat) : (freeFields cap used).1 = true ↔ used < cap :=
+  ⟨of_decide_eq_true, decide_eq_true⟩
+
+/-- CSS Flexbox 9.7 step 5b: when the unfrozen items' flex factors sum to less than one,
+    only that fraction of the initial free space is distributed, if it is smaller. -/
+def limitFree (rem initial fsum : Nat) : Nat :=
+  if fsum < factorOne then
+    (if initial * fsum / factorOne < rem then initial * fsum / factorOne else rem)
+  else rem
+
+theorem limitFree_le (rem initial fsum : Nat) : limitFree rem initial fsum ≤ rem := by
+  unfold limitFree
+  by_cases hf : fsum < factorOne
+  · rw [if_pos hf]
+    by_cases hv : initial * fsum / factorOne < rem
+    · rw [if_pos hv]; exact Nat.le_of_lt hv
+    · rw [if_neg hv]; exact Nat.le_refl rem
+  · rw [if_neg hf]; exact Nat.le_refl rem
+
+theorem limitFree_of_ge {rem initial fsum : Nat} (h : factorOne ≤ fsum) :
+    limitFree rem initial fsum = rem := by
+  unfold limitFree; rw [if_neg (Nat.not_lt_of_le h)]
+
+/-! ### Distribution weights -/
+
+/-- The weight an item's share of the free space is proportional to (CSS Flexbox 9.7 step
+    5c): its flex grow factor; or, shrinking, its scaled flex shrink factor, the flex shrink
+    factor times the inner flex base size (in units, rounded down). -/
+def rawWeight (grow : Bool) (factor base : Nat) : Nat :=
+  if grow then factor else factor * base / factorOne
+
+/-- The common divisor that brings a weight total into a kernel's `u32`: one whenever the
+    total already fits. -/
+def divisorOf (total : Nat) : Nat :=
+  if total ≤ freeCap then 1 else total / (freeCap + 1) + 1
+
+/-- One weight divided by the divisor of the line's total (`ok` is false when the weight is
+    not part of that total). -/
+def reduceFields (w total : Nat) : Bool × Nat :=
+  if w ≤ total then (true, w / divisorOf total) else (false, 0)
+
+theorem divisor_pos (total : Nat) : 0 < divisorOf total := by
+  unfold divisorOf
+  by_cases h : total ≤ freeCap
+  · rw [if_pos h]; decide
+  · rw [if_neg h]; exact Nat.succ_pos _
+
+theorem divisor_of_fits {total : Nat} (h : total ≤ freeCap) : divisorOf total = 1 := by
+  unfold divisorOf; rw [if_pos h]
+
+theorem reduce_total_fits (total : Nat) : total / divisorOf total ≤ freeCap := by
+  unfold divisorOf
+  by_cases h : total ≤ freeCap
+  · rw [if_pos h, div_one']; exact h
+  · rw [if_neg h]
+    apply div_le_of_lt_mul (Nat.succ_pos _)
+    have hl := lt_div_succ_mul total (freeCap + 1) (Nat.succ_pos _)
+    rw [Nat.mul_comm]
+    exact hl
+
+theorem rawWeight_shrink_pos {factor base : Nat} (hf : factorOne ≤ factor) (hb : 0 < base) :
+    0 < rawWeight false factor base := by
+  show 0 < factor * base / factorOne
+  apply le_div_of_mul_le (by decide)
+  rw [Nat.one_mul]
+  exact Nat.le_trans hf (Nat.le_trans (Nat.le_of_eq (Nat.mul_one factor).symm)
+    (Nat.mul_le_mul_left factor hb))
+
+/-! ### Shares: cumulative rounding -/
+
+/-- The part of the free space `R` that the weights up to cumulative weight `P` (of a total
+    `T`) receive: `R * P / T` rounded to the nearest unit, halves up. Zero when `T` is zero. -/
+def pre (R P T : Nat) : Nat := if T = 0 then 0 else (R * P + T / 2) / T
+
+/-- The share of the item whose weight `w` follows cumulative weight `P`: the difference of
+    the rounded cumulative parts, so that consecutive shares add up exactly. -/
+def shareOf (R P w T : Nat) : Nat := pre R (P + w) T - pre R P T
+
+/-- The share kernel's fields: `ok` is false when `P + w` exceeds the total. -/
+def shareFields (R P w T : Nat) : Bool × Nat :=
+  if P + w ≤ T then (true, shareOf R P w T) else (false, 0)
+
+theorem pre_bounds {T : Nat} (R P : Nat) (hT : 0 < T) :
+    pre R P T * T ≤ R * P + T / 2 ∧ R * P + T / 2 < pre R P T * T + T := by
+  unfold pre; rw [if_neg (Nat.ne_of_gt hT)]
+  refine ⟨div_mul_le' _ T hT, ?_⟩
+  have h := lt_div_succ_mul (R * P + T / 2) T hT
+  rw [add_mul', Nat.one_mul] at h
+  exact h
+
+theorem pre_mono (R T : Nat) {P P' : Nat} (h : P ≤ P') : pre R P T ≤ pre R P' T := by
+  unfold pre
+  by_cases hT : T = 0
+  · rw [if_pos hT, if_pos hT]; exact Nat.le_refl 0
+  · rw [if_neg hT, if_neg hT]
+    exact div_mono T (Nat.pos_of_ne_zero hT)
+      (Nat.add_le_add_right (Nat.mul_le_mul_left R h) _)
+
+theorem pre_full (R : Nat) {T : Nat} (hT : 0 < T) : pre R T T = R := by
+  unfold pre; rw [if_neg (Nat.ne_of_gt hT)]
+  apply div_unique hT (Nat.le_add_right _ _)
+  rw [add_mul', Nat.one_mul]
+  exact Nat.add_lt_add_left (half_lt T hT) _
+
+theorem pre_zero (R T : Nat) : pre R 0 T = 0 := by
+  unfold pre
+  by_cases hT : T = 0
+  · rw [if_pos hT]
+  · rw [if_neg hT, Nat.mul_zero, Nat.zero_add]
+    have hp := Nat.pos_of_ne_zero hT
+    apply div_unique hp (by rw [Nat.zero_mul]; exact Nat.zero_le _)
+    rw [Nat.zero_add, Nat.one_mul]
+    exact half_lt T hp
+
+theorem pre_le_of_le {R P T : Nat} (hT : 0 < T) (h : P ≤ T) : pre R P T ≤ R := by
+  have := pre_mono R T h
+  rw [pre_full R hT] at this
+  exact this
+
+theorem shareOf_zero (R P T : Nat) : shareOf R P 0 T = 0 := by
+  unfold shareOf; rw [Nat.add_zero, Nat.sub_self]
+
+theorem share_fields_ok {R P w T : Nat} (h : P + w ≤ T) :
+    shareFields R P w T = (true, shareOf R P w T) := by
+  unfold shareFields; rw [if_pos h]
+
+theorem shareOf_add (R T : Nat) {P w : Nat} :
+    shareOf R P w T + pre R P T = pre R (P + w) T :=
+  Arith.sub_add_cancel _ _ (pre_mono R T (Nat.le_add_right P w))
+
+/-- The rounding rule: each share is within one unit of the exact proportional share
+    `R * w / T`, from either side. -/
+theorem share_proportional {T : Nat} (R P w : Nat) (hT : 0 < T) :
+    shareOf R P w T * T < R * w + T ∧ R * w < shareOf R P w T * T + T := by
+  have hA := pre_bounds R (P + w) hT
+  have hB := pre_bounds R P hT
+  have hsum : shareOf R P w T * T + pre R P T * T = pre R (P + w) T * T := by
+    rw [← add_mul', shareOf_add]
+  rw [Nat.mul_add] at hA
+  constructor
+  · have h1 : shareOf R P w T * T + pre R P T * T ≤ R * w + (R * P + T / 2) := by
+      rw [hsum, Nat.add_left_comm, ← Nat.add_assoc]
+      exact hA.1
+    have h2 : R * w + (R * P + T / 2) < R * w + (pre R P T * T + T) :=
+      Nat.add_lt_add_left hB.2 _
+    have h3 : R * w + (pre R P T * T + T) = R * w + T + pre R P T * T := by
+      rw [Nat.add_comm (pre R P T * T) T, Nat.add_assoc]
+    rw [h3] at h2
+    exact Nat.lt_of_add_lt_add_right (Nat.lt_of_le_of_lt h1 h2)
+  · have h1 : R * w + (R * P + T / 2) < shareOf R P w T * T + pre R P T * T + T := by
+      rw [hsum, Nat.add_left_comm, ← Nat.add_assoc]
+      exact hA.2
+    have h2 : shareOf R P w T * T + pre R P T * T + T ≤
+        shareOf R P w T * T + (R * P + T / 2) + T :=
+      Nat.add_le_add_right (Nat.add_le_add_left hB.1 _) _
+    have h3 : shareOf R P w T * T + (R * P + T / 2) + T =
+        shareOf R P w T * T + T + (R * P + T / 2) := Nat.add_right_comm _ _ _
+    rw [h3] at h2
+    exact Nat.lt_of_add_lt_add_right (Nat.lt_of_lt_of_le h1 h2)
+
+/-! ### Targets, violations, freezing -/
+
+/-- CSS Flexbox 9.7 steps 5c and 5d for one unfrozen item with flex base size `base` and share
+    `share`: the clamped target main size and its min and max violations. Growing, the
+    unclamped target is `base + share`; shrinking it is `base - share`, which may be negative
+    (the CSS text: "this may result in a negative inner main size; it will be corrected in the
+    next step"), so its violations are measured against `base` exactly:
+    `c + share + vmax = base + vmin` (`target_exact_shrink`). -/
+def targetFields (grow : Bool) (base share lo : Nat) (hi : Option Nat) : Nat × Nat × Nat :=
+  if grow then
+    (clampSize lo hi (base + share), clampSize lo hi (base + share) - (base + share),
+      (base + share) - clampSize lo hi (base + share))
+  else
+    (clampSize lo hi (base - share), (clampSize lo hi (base - share) + share) - base,
+      base - (clampSize lo hi (base - share) + share))
+
+theorem target_exact_grow (base share lo : Nat) (hi : Option Nat) :
+    (targetFields true base share lo hi).1 + (targetFields true base share lo hi).2.2 =
+      base + share + (targetFields true base share lo hi).2.1 :=
+  absorb _ _
+
+theorem target_exact_shrink (base share lo : Nat) (hi : Option Nat) :
+    (targetFields false base share lo hi).1 + share + (targetFields false base share lo hi).2.2 =
+      base + (targetFields false base share lo hi).2.1 :=
+  absorb _ _
+
+theorem target_one_sided (grow : Bool) (base share lo : Nat) (hi : Option Nat) :
+    (targetFields grow base share lo hi).2.1 = 0 ∨ (targetFields grow base share lo hi).2.2 = 0 := by
+  cases grow with
+  | true => exact one_sided _ _
+  | false => exact one_sided _ _
+
+theorem target_ge_lo (grow : Bool) (base share lo : Nat) (hi : Option Nat) :
+    lo ≤ (targetFields grow base share lo hi).1 := by
+  cases grow with
+  | true => exact clamp_ge_lo lo hi _
+  | false => exact clamp_ge_lo lo hi _
+
+/-- Shrinking by at least the flex base size: the negative unclamped target is floored at the
+    min size, and the min violation records the whole overshoot, so the step 5e total sees it. -/
+theorem target_shrink_overshoot {base share : Nat} (lo : Nat) (hi : Option Nat)
+    (h : base ≤ share) : targetFields false base share lo hi = (lo, lo + share - base, 0) := by
+  show (clampSize lo hi (base - share), (clampSize lo hi (base - share) + share) - base,
+    base - (clampSize lo hi (base - share) + share)) = _
+  rw [Arith.sub_eq_zero_of_le base share h, clamp_zero,
+    Arith.sub_eq_zero_of_le base (lo + share) (Nat.le_trans h (Nat.le_add_left share lo))]
+
+/-- CSS Flexbox 9.7 step 5e for one item, given the line's total min violation `smin` and max
+    violation `smax`: zero total freezes every item, a positive total the items with a min
+    violation, a negative total the items with a max violation. -/
+def freezeRule (smin smax vmin vmax : Nat) : Bool :=
+  if smin = smax then true else if smax < smin then decide (0 < vmin) else decide (0 < vmax)
+
+theorem freeze_zero_total {smin smax : Nat} (vmin vmax : Nat) (h : smin = smax) :
+    freezeRule smin smax vmin vmax = true := by
+  unfold freezeRule; rw [if_pos h]
+
+theorem freeze_positive_total {smin smax : Nat} (vmin vmax : Nat) (h : smax < smin) :
+    freezeRule smin smax vmin vmax = decide (0 < vmin) := by
+  unfold freezeRule; rw [if_neg (Nat.ne_of_gt h), if_pos h]
+
+theorem freeze_negative_total {smin smax : Nat} (vmin vmax : Nat) (h : smin < smax) :
+    freezeRule smin smax vmin vmax = decide (0 < vmax) := by
+  unfold freezeRule; rw [if_neg (Nat.ne_of_lt h), if_neg (Nat.lt_asymm h)]
+
+/-- CSS Flexbox 9.7 step 3: an item is inflexible, and frozen at its hypothetical main size,
+    when its flex factor is zero, or when growing and its flex base size exceeds its
+    hypothetical main size, or when shrinking and it is below it. -/
+def inflexible (grow : Bool) (factor base hypo : Nat) : Bool :=
+  if factor = 0 then true else if grow then decide (hypo < base) else decide (base < hypo)
+
+/-! ### Pixel snapping -/
+
+/-- Lengths are layout units of 1/64 px (Chromium `LayoutUnit`); a painted edge is the unit
+    position rounded to the nearest pixel, halves up. -/
+def pxSnap (u : Nat) : Nat := (u + 32) / 64
+
+theorem pxSnap_bounds (u : Nat) : pxSnap u * 64 ≤ u + 32 ∧ u + 32 < pxSnap u * 64 + 64 := by
+  refine ⟨div_mul_le' _ 64 (by decide), ?_⟩
+  have h := lt_div_succ_mul (u + 32) 64 (by decide)
+  rw [add_mul', Nat.one_mul] at h
+  exact h
+
+theorem pxSnap_mono {u v : Nat} (h : u ≤ v) : pxSnap u ≤ pxSnap v :=
+  div_mono 64 (by decide) (Nat.add_le_add_right h 32)
+
+/-! ### Sums over lists -/
+
+/-- `Σ f` over a list. -/
+def sumBy {α : Type} (f : α → Nat) : List α → Nat
+  | [] => 0
+  | a :: r => f a + sumBy f r
+
+theorem sumBy_add {α : Type} (f g : α → Nat) :
+    ∀ l : List α, sumBy (fun a => f a + g a) l = sumBy f l + sumBy g l
+  | [] => rfl
+  | a :: r => by
+      show f a + g a + sumBy (fun a => f a + g a) r = f a + sumBy f r + (g a + sumBy g r)
+      rw [sumBy_add f g r, Nat.add_assoc, Nat.add_left_comm (g a), ← Nat.add_assoc]
+
+theorem sumBy_le_mem {α : Type} {f g : α → Nat} :
+    ∀ {l : List α}, (∀ a, a ∈ l → f a ≤ g a) → sumBy f l ≤ sumBy g l
+  | [], _ => Nat.le_refl 0
+  | a :: r, h =>
+      Nat.add_le_add (h a (List.Mem.head r))
+        (sumBy_le_mem (fun b hb => h b (List.Mem.tail a hb)))
+
+theorem sumBy_eq_mem {α : Type} {f g : α → Nat} :
+    ∀ {l : List α}, (∀ a, a ∈ l → f a = g a) → sumBy f l = sumBy g l
+  | [], _ => rfl
+  | a :: r, h => by
+      show f a + sumBy f r = g a + sumBy g r
+      rw [h a (List.Mem.head r), sumBy_eq_mem (fun b hb => h b (List.Mem.tail a hb))]
+
+theorem mem_le_sumBy {α : Type} (f : α → Nat) {a : α} :
+    ∀ {l : List α}, a ∈ l → f a ≤ sumBy f l
+  | b :: r, h => by
+      cases h with
+      | head _ => exact Nat.le_add_right _ _
+      | tail _ hm => exact Nat.le_trans (mem_le_sumBy f hm) (Nat.le_add_left _ _)
+
+theorem exists_pos_of_sumBy_pos {α : Type} (f : α → Nat) :
+    ∀ {l : List α}, 0 < sumBy f l → ∃ a, a ∈ l ∧ 0 < f a
+  | [], h => absurd h (Nat.lt_irrefl 0)
+  | a :: r, h => by
+      cases Nat.eq_zero_or_pos (f a) with
+      | inl h0 =>
+          have h' : 0 < sumBy f r := by
+            have e : sumBy f (a :: r) = f a + sumBy f r := rfl
+            rw [e, h0, Nat.zero_add] at h
+            exact h
+          match exists_pos_of_sumBy_pos f h' with
+          | ⟨b, hb, hp⟩ => exact ⟨b, List.Mem.tail a hb, hp⟩
+      | inr hp => exact ⟨a, List.Mem.head r, hp⟩
+
+theorem sumBy_lt_mem {α : Type} {f g : α → Nat} :
+    ∀ {l : List α}, (∀ a, a ∈ l → f a ≤ g a) → ∀ {b : α}, b ∈ l → f b < g b →
+      sumBy f l < sumBy g l
+  | a :: r, h, b, hb, hlt => by
+      have hr : sumBy f r ≤ sumBy g r := sumBy_le_mem (fun c hc => h c (List.Mem.tail a hc))
+      cases hb with
+      | head _ => exact Nat.add_lt_add_of_lt_of_le hlt hr
+      | tail _ hm =>
+          exact Nat.add_lt_add_of_le_of_lt (h a (List.Mem.head r))
+            (sumBy_lt_mem (fun c hc => h c (List.Mem.tail a hc)) hm hlt)
+
+theorem sumBy_map {α β : Type} (f : β → Nat) (h : α → β) :
+    ∀ l : List α, sumBy f (l.map h) = sumBy (fun a => f (h a)) l
+  | [] => rfl
+  | a :: r => by
+      show f (h a) + sumBy f (r.map h) = f (h a) + sumBy (fun a => f (h a)) r
+      rw [sumBy_map f h r]
+
+theorem mem_map_of_mem {α β : Type} (h : α → β) {a : α} :
+    ∀ {l : List α}, a ∈ l → h a ∈ l.map h
+  | b :: r, hm => by
+      cases hm with
+      | head _ => exact List.Mem.head _
+      | tail _ hm' => exact List.Mem.tail _ (mem_map_of_mem h hm')
+
+theorem exists_of_mem_map {α β : Type} (h : α → β) {b : β} :
+    ∀ {l : List α}, b ∈ l.map h → ∃ a, a ∈ l ∧ h a = b
+  | a :: r, hm => by
+      cases hm with
+      | head _ => exact ⟨a, List.Mem.head r, rfl⟩
+      | tail _ hm' =>
+          match exists_of_mem_map h hm' with
+          | ⟨c, hc, he⟩ => exact ⟨c, List.Mem.tail a hc, he⟩
+
+theorem sumBy_div_le {α : Type} (f : α → Nat) (q : Nat) (hq : 0 < q) :
+    ∀ l : List α, sumBy (fun a => f a / q) l ≤ sumBy f l / q
+  | [] => Nat.zero_le _
+  | _ :: r =>
+      Nat.le_trans (Nat.add_le_add_left (sumBy_div_le f q hq r) _) (div_add_le _ _ q hq)
+
+theorem eq_zero_of_sumBy_zero {α : Type} (f : α → Nat) {a : α} :
+    ∀ {l : List α}, sumBy f l = 0 → a ∈ l → f a = 0
+  | _, h, hm => Nat.eq_zero_of_le_zero (by rw [← h]; exact mem_le_sumBy f hm)
+
+theorem one_ne_zero' : (1 : Nat) ≠ 0 := fun h => Nat.noConfusion h
+
+theorem ne_true_of_eq_false {b : Bool} (h : b = false) : ¬ b = true :=
+  fun h' => Bool.noConfusion (h.symm.trans h')
+
+/-! ### One line (CSS Flexbox 9.7) -/
+
+/-- A flex item of one line, in layout units: its flex base size, its used min and max main
+    sizes (content box; `lo` is the resolved `min-*`, see `autoMin`), and its flex grow and
+    flex shrink factors in millionths. -/
+structure Item where
+  base : Nat
+  lo : Nat
+  hi : Option Nat
+  grow : Nat
+  shrink : Nat
+
+/-- The hypothetical main size: the flex base size clamped by the used min and max main
+    sizes. -/
+def Item.hypo (it : Item) : Nat := clampSize it.lo it.hi it.base
+
+/-- The flex factor in use: the grow factor when the line grows, the shrink factor
+    otherwise. -/
+def Item.factor (g : Bool) (it : Item) : Nat := if g then it.grow else it.shrink
+
+/-- An item during the loop of 9.7 step 5: frozen or not, and its target main size once
+    frozen. -/
+structure Slot where
+  item : Item
+  frozen : Bool
+  target : Nat
+
+namespace Slot
+
+/-- The size an item takes in the free-space sums of 9.7 steps 4 and 5b: its target main size
+    if frozen, otherwise its flex base size. -/
+def size (s : Slot) : Nat := if s.frozen then s.target else s.item.base
+
+/-- The size an item ends with: its target main size if frozen, otherwise its hypothetical
+    main size. Once every item is frozen (`resolve_freezes_all`) it is the target. -/
+def final (s : Slot) : Nat := if s.frozen then s.target else s.item.hypo
+
+/-- The least size an item can still end with: its target if frozen, otherwise its used min
+    main size. -/
+def floor (s : Slot) : Nat := if s.frozen then s.target else s.item.lo
+
+/-- One for an unfrozen item. -/
+def unfrozen (s : Slot) : Nat := if s.frozen then 0 else 1
+
+/-- The flex factor of an unfrozen item (step 5b sums these). -/
+def factorU (g : Bool) (s : Slot) : Nat := if s.frozen then 0 else s.item.factor g
+
+/-- The distribution weight of an unfrozen item, before reduction. -/
+def rawU (g : Bool) (s : Slot) : Nat :=
+  if s.frozen then 0 else rawWeight g (s.item.factor g) s.item.base
+
+/-- The distribution weight of an unfrozen item, divided by the line's divisor `q`. -/
+def weight (g : Bool) (q : Nat) (s : Slot) : Nat :=
+  if s.frozen then 0 else rawWeight g (s.item.factor g) s.item.base / q
+
+end Slot
+
+/-- Each slot paired with its share of the free space `R`: shares are cumulative-rounded over
+    the weights in line order, `P` being the weight before the slot. Frozen slots weigh zero,
+    so their share is zero (`withShares_frozen`). -/
+def withShares (g : Bool) (R T q : Nat) : Nat → List Slot → List (Slot × Nat)
+  | _, [] => []
+  | P, s :: r => (s, shareOf R P (s.weight g q) T) :: withShares g R T q (P + s.weight g q) r
+
+/-- Target and violations of a slot given its share. -/
+def evalT (g : Bool) (e : Slot × Nat) : Nat × Nat × Nat :=
+  targetFields g e.1.item.base e.2 e.1.item.lo e.1.item.hi
+
+def vminOf (g : Bool) (e : Slot × Nat) : Nat := if e.1.frozen then 0 else (evalT g e).2.1
+
+def vmaxOf (g : Bool) (e : Slot × Nat) : Nat := if e.1.frozen then 0 else (evalT g e).2.2
+
+/-- The share an unfrozen slot gains (growing). -/
+def upOf (g : Bool) (e : Slot × Nat) : Nat := if e.1.frozen then 0 else if g then e.2 else 0
+
+/-- The share an unfrozen slot loses (shrinking). -/
+def dnOf (g : Bool) (e : Slot × Nat) : Nat := if e.1.frozen then 0 else if g then 0 else e.2
+
+/-- 9.7 step 5e for one slot: an unfrozen slot that the rule freezes takes its clamped
+    target. -/
+def stepSlot (g : Bool) (smin smax : Nat) (e : Slot × Nat) : Slot :=
+  if e.1.frozen then e.1
+  else if freezeRule smin smax (vminOf g e) (vmaxOf g e) then ⟨e.1.item, true, (evalT g e).1⟩
+  else e.1
+
+/-- 9.7 step 5b: the remaining free space (magnitude), limited by the unfrozen flex factors
+    when they sum to less than one. `R0` is the initial free space of step 4. -/
+def roundFree (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) : Nat :=
+  limitFree (freeFields cap (fixed + sumBy Slot.size ss)).2 R0 (sumBy (Slot.factorU g) ss)
+
+/-- The divisor that brings this round's weight total into `u32` (one when it fits). -/
+def divisorFor (g : Bool) (ss : List Slot) : Nat := divisorOf (sumBy (Slot.rawU g) ss)
+
+/-- This round's (reduced) weight total. -/
+def weightTotal (g : Bool) (ss : List Slot) : Nat := sumBy (Slot.weight g (divisorFor g ss)) ss
+
+/-- 9.7 step 5c: every slot with its share of the remaining free space. -/
+def roundShares (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) : List (Slot × Nat) :=
+  withShares g (roundFree g cap fixed R0 ss) (weightTotal g ss) (divisorFor g ss) 0 ss
+
+/-- 9.7 steps 5d and 5e: clamp, total the violations, freeze. -/
+def roundStep (g : Bool) (es : List (Slot × Nat)) : List Slot :=
+  es.map (stepSlot g (sumBy (vminOf g) es) (sumBy (vmaxOf g) es))
+
+/-- One pass of the loop of 9.7 step 5. -/
+def round (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) : List Slot :=
+  roundStep g (roundShares g cap fixed R0 ss)
+
+/-- The loop of 9.7 step 5 with `fuel` passes: it stops when every item is frozen, which
+    `fuel` = the number of items guarantees (`resolve_freezes_all`). -/
+def resolve (g : Bool) (cap fixed R0 : Nat) : Nat → List Slot → List Slot
+  | 0, ss => ss
+  | f + 1, ss =>
+      if sumBy Slot.unfrozen ss = 0 then ss else resolve g cap fixed R0 f (round g cap fixed R0 ss)
+
+/-- 9.7 steps 2 and 3: every item starts at its flex base size; inflexible items freeze at
+    their hypothetical main size. -/
+def initSlot (g : Bool) (it : Item) : Slot :=
+  if inflexible g (it.factor g) it.base it.hypo then ⟨it, true, it.hypo⟩ else ⟨it, false, it.base⟩
+
+/-- 9.7 step 1: the line grows when its items' hypothetical sizes and its fixed space are
+    less than its room. -/
+def growMode (cap fixed : Nat) (items : List Item) : Bool :=
+  (freeFields cap (fixed + sumBy Item.hypo items)).1
+
+/-- The slots after step 3. -/
+def initSlots (cap fixed : Nat) (items : List Item) : List Slot :=
+  items.map (initSlot (growMode cap fixed items))
+
+/-- 9.7 step 4: the initial free space (magnitude), with frozen items at their target and the
+    others at their flex base size. -/
+def initialFree (cap fixed : Nat) (items : List Item) : Nat :=
+  (freeFields cap (fixed + sumBy Slot.size (initSlots cap fixed items))).2
+
+/-- The resolved line: one slot per item, in line order. -/
+def resolveSlots (cap fixed : Nat) (items : List Item) : List Slot :=
+  resolve (growMode cap fixed items) cap fixed (initialFree cap fixed items) items.length
+    (initSlots cap fixed items)
+
+/-- 9.7 step 6: the used main sizes of the line's items, in line order. -/
+def resolveLine (cap fixed : Nat) (items : List Item) : List Nat :=
+  (resolveSlots cap fixed items).map Slot.final
+
+/-! ### The loop: bookkeeping -/
+
+theorem withShares_fst (g : Bool) (R T q : Nat) :
+    ∀ (P : Nat) (ss : List Slot), (withShares g R T q P ss).map Prod.fst = ss
+  | _, [] => rfl
+  | P, s :: r => by
+      show s :: (withShares g R T q (P + s.weight g q) r).map Prod.fst = s :: r
+      rw [withShares_fst g R T q _ r]
+
+theorem withShares_mem (g : Bool) (R T q : Nat) :
+    ∀ {P : Nat} {ss : List Slot} {e : Slot × Nat}, e ∈ withShares g R T q P ss →
+      ∃ P', e.2 = shareOf R P' (e.1.weight g q) T
+  | P, s :: r, e, hm => by
+      cases hm with
+      | head _ => exact ⟨P, rfl⟩
+      | tail _ hm' => exact withShares_mem g R T q hm'
+
+theorem withShares_frozen {g : Bool} {R T q P : Nat} {ss : List Slot} {e : Slot × Nat}
+    (hm : e ∈ withShares g R T q P ss) (hf : e.1.frozen = true) : e.2 = 0 := by
+  match withShares_mem g R T q hm with
+  | ⟨P', h⟩ =>
+      have hw : e.1.weight g q = 0 := by unfold Slot.weight; rw [if_pos hf]
+      rw [h, hw, shareOf_zero]
+
+theorem withShares_sum (g : Bool) (R T q : Nat) :
+    ∀ (P : Nat) (ss : List Slot), sumBy Prod.snd (withShares g R T q P ss) + pre R P T =
+      pre R (P + sumBy (Slot.weight g q) ss) T
+  | P, [] => by show 0 + pre R P T = pre R (P + 0) T; rw [Nat.zero_add, Nat.add_zero]
+  | P, s :: r => by
+      show shareOf R P (s.weight g q) T + sumBy Prod.snd (withShares g R T q (P + s.weight g q) r)
+          + pre R P T = pre R (P + (s.weight g q + sumBy (Slot.weight g q) r)) T
+      rw [Nat.add_right_comm, shareOf_add, Nat.add_comm, withShares_sum g R T q _ r,
+        Nat.add_assoc]
+
+theorem sumBy_fst {f : Slot → Nat} {es : List (Slot × Nat)} {ss : List Slot}
+    (h : es.map Prod.fst = ss) : sumBy (fun e => f e.1) es = sumBy f ss := by
+  rw [← h, sumBy_map]
+
+theorem roundShares_fst (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    (roundShares g cap fixed R0 ss).map Prod.fst = ss :=
+  withShares_fst _ _ _ _ _ _
+
+theorem roundShares_sum (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    sumBy Prod.snd (roundShares g cap fixed R0 ss) =
+      pre (roundFree g cap fixed R0 ss) (weightTotal g ss) (weightTotal g ss) := by
+  have h := withShares_sum g (roundFree g cap fixed R0 ss) (weightTotal g ss) (divisorFor g ss)
+    0 ss
+  rw [pre_zero, Nat.add_zero, Nat.zero_add] at h
+  exact h
+
+theorem roundShares_sum_le (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    sumBy Prod.snd (roundShares g cap fixed R0 ss) ≤ roundFree g cap fixed R0 ss := by
+  rw [roundShares_sum]
+  cases Nat.eq_zero_or_pos (weightTotal g ss) with
+  | inl h0 => rw [h0]; unfold pre; rw [if_pos rfl]; exact Nat.zero_le _
+  | inr hp => rw [pre_full _ hp]; exact Nat.le_refl _
+
+theorem roundShares_sum_eq {g : Bool} {cap fixed R0 : Nat} {ss : List Slot}
+    (hT : 0 < weightTotal g ss) :
+    sumBy Prod.snd (roundShares g cap fixed R0 ss) = roundFree g cap fixed R0 ss := by
+  rw [roundShares_sum, pre_full _ hT]
+
+theorem up_dn_sum (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    sumBy (upOf g) (roundShares g cap fixed R0 ss) + sumBy (dnOf g) (roundShares g cap fixed R0 ss)
+      = sumBy Prod.snd (roundShares g cap fixed R0 ss) := by
+  rw [← sumBy_add]
+  apply sumBy_eq_mem
+  intro e he
+  unfold upOf dnOf
+  cases hf : e.1.frozen with
+  | true =>
+      rw [if_pos rfl, if_pos rfl]
+      exact (withShares_frozen he hf).symm
+  | false =>
+      rw [if_neg Bool.false_ne_true, if_neg Bool.false_ne_true]
+      cases g with
+      | true => rfl
+      | false => exact Nat.zero_add _
+
+theorem step_frozen {g : Bool} {a b : Nat} {e : Slot × Nat} (hf : e.1.frozen = true) :
+    stepSlot g a b e = e.1 := by
+  unfold stepSlot; rw [if_pos hf]
+
+theorem step_freeze {g : Bool} {a b : Nat} {e : Slot × Nat} (hf : e.1.frozen = false)
+    (hz : freezeRule a b (vminOf g e) (vmaxOf g e) = true) :
+    stepSlot g a b e = ⟨e.1.item, true, (evalT g e).1⟩ := by
+  unfold stepSlot; rw [if_neg (ne_true_of_eq_false hf), if_pos hz]
+
+theorem step_keep {g : Bool} {a b : Nat} {e : Slot × Nat} (hf : e.1.frozen = false)
+    (hz : freezeRule a b (vminOf g e) (vmaxOf g e) = false) : stepSlot g a b e = e.1 := by
+  unfold stepSlot; rw [if_neg (ne_true_of_eq_false hf), if_neg (ne_true_of_eq_false hz)]
+
+theorem step_item (g : Bool) (a b : Nat) (e : Slot × Nat) : (stepSlot g a b e).item = e.1.item := by
+  unfold stepSlot
+  by_cases hf : e.1.frozen = true
+  · rw [if_pos hf]
+  · rw [if_neg hf]
+    by_cases hz : freezeRule a b (vminOf g e) (vmaxOf g e) = true
+    · rw [if_pos hz]
+    · rw [if_neg hz]
+
+/-- The accounting identity of one unfrozen slot: its clamped target, plus what it lost and
+    its max violation, equals its flex base size plus what it gained and its min violation. -/
+theorem slot_exact (g : Bool) {e : Slot × Nat} (hf : e.1.frozen = false) :
+    (evalT g e).1 + dnOf g e + vmaxOf g e = e.1.item.base + upOf g e + vminOf g e := by
+  unfold dnOf upOf vminOf vmaxOf
+  rw [if_neg (ne_true_of_eq_false hf), if_neg (ne_true_of_eq_false hf),
+    if_neg (ne_true_of_eq_false hf), if_neg (ne_true_of_eq_false hf)]
+  cases g with
+  | true =>
+      show (evalT true e).1 + 0 + (evalT true e).2.2 = e.1.item.base + e.2 + (evalT true e).2.1
+      rw [Nat.add_zero]
+      exact target_exact_grow _ _ _ _
+  | false =>
+      show (evalT false e).1 + e.2 + (evalT false e).2.2 = e.1.item.base + 0 + (evalT false e).2.1
+      rw [Nat.add_zero]
+      exact target_exact_shrink _ _ _ _
+
+/-! ### The loop: one slot -/
+
+theorem lt_of_sub_pos' {a b : Nat} (h : 0 < a - b) : b < a :=
+  Nat.lt_of_not_le (fun hab => by rw [Arith.sub_eq_zero_of_le a b hab] at h; exact Nat.lt_irrefl 0 h)
+
+theorem sub_pos_of_lt' {a b : Nat} (h : b < a) : 0 < a - b := by
+  have e := Arith.sub_add_cancel a b (Nat.le_of_lt h)
+  cases Nat.eq_zero_or_pos (a - b) with
+  | inl h0 => rw [h0, Nat.zero_add] at e; rw [e] at h; exact absurd h (Nat.lt_irrefl _)
+  | inr hp => exact hp
+
+theorem Slot.final_frozen {s : Slot} (h : s.frozen = true) : s.final = s.target := by
+  unfold Slot.final; rw [if_pos h]
+
+theorem Slot.size_frozen {s : Slot} (h : s.frozen = true) : s.size = s.target := by
+  unfold Slot.size; rw [if_pos h]
+
+theorem Slot.floor_frozen {s : Slot} (h : s.frozen = true) : s.floor = s.target := by
+  unfold Slot.floor; rw [if_pos h]
+
+theorem Slot.final_open {s : Slot} (h : s.frozen = false) : s.final = s.item.hypo := by
+  unfold Slot.final; rw [if_neg (ne_true_of_eq_false h)]
+
+theorem Slot.size_open {s : Slot} (h : s.frozen = false) : s.size = s.item.base := by
+  unfold Slot.size; rw [if_neg (ne_true_of_eq_false h)]
+
+theorem Slot.floor_open {s : Slot} (h : s.frozen = false) : s.floor = s.item.lo := by
+  unfold Slot.floor; rw [if_neg (ne_true_of_eq_false h)]
+
+theorem vmin_frozen {g : Bool} {e : Slot × Nat} (h : e.1.frozen = true) : vminOf g e = 0 := by
+  unfold vminOf; rw [if_pos h]
+
+theorem vmax_frozen {g : Bool} {e : Slot × Nat} (h : e.1.frozen = true) : vmaxOf g e = 0 := by
+  unfold vmaxOf; rw [if_pos h]
+
+theorem up_frozen {g : Bool} {e : Slot × Nat} (h : e.1.frozen = true) : upOf g e = 0 := by
+  unfold upOf; rw [if_pos h]
+
+theorem dn_frozen {g : Bool} {e : Slot × Nat} (h : e.1.frozen = true) : dnOf g e = 0 := by
+  unfold dnOf; rw [if_pos h]
+
+theorem vmin_open {g : Bool} {e : Slot × Nat} (h : e.1.frozen = false) :
+    vminOf g e = (evalT g e).2.1 := by
+  unfold vminOf; rw [if_neg (ne_true_of_eq_false h)]
+
+theorem vmax_open {g : Bool} {e : Slot × Nat} (h : e.1.frozen = false) :
+    vmaxOf g e = (evalT g e).2.2 := by
+  unfold vmaxOf; rw [if_neg (ne_true_of_eq_false h)]
+
+theorem up_grow {e : Slot × Nat} (h : e.1.frozen = false) : upOf true e = e.2 := by
+  unfold upOf; rw [if_neg (ne_true_of_eq_false h)]; rfl
+
+theorem dn_grow (e : Slot × Nat) : dnOf true e = 0 := by
+  unfold dnOf
+  by_cases h : e.1.frozen = true
+  · rw [if_pos h]
+  · rw [if_neg h]; rfl
+
+theorem up_shrink (e : Slot × Nat) : upOf false e = 0 := by
+  unfold upOf
+  by_cases h : e.1.frozen = true
+  · rw [if_pos h]
+  · rw [if_neg h]; rfl
+
+theorem dn_shrink {e : Slot × Nat} (h : e.1.frozen = false) : dnOf false e = e.2 := by
+  unfold dnOf; rw [if_neg (ne_true_of_eq_false h)]; rfl
+
+theorem step_frozen_cases {g : Bool} {a b : Nat} {e : Slot × Nat} (h : e.1.frozen = false) :
+    (freezeRule a b (vminOf g e) (vmaxOf g e) = true ∧
+      stepSlot g a b e = ⟨e.1.item, true, (evalT g e).1⟩) ∨
+    (freezeRule a b (vminOf g e) (vmaxOf g e) = false ∧ stepSlot g a b e = e.1) := by
+  cases hz : freezeRule a b (vminOf g e) (vmaxOf g e) with
+  | true => exact Or.inl ⟨rfl, step_freeze h hz⟩
+  | false => exact Or.inr ⟨rfl, step_keep h hz⟩
+
+/-- A slot frozen after the round satisfies the accounting identity with its new target. -/
+theorem pt_after_frozen (g : Bool) (a b : Nat) (e : Slot × Nat)
+    (h : (stepSlot g a b e).frozen = true) :
+    (stepSlot g a b e).target + dnOf g e + vmaxOf g e = e.1.size + upOf g e + vminOf g e := by
+  cases hf : e.1.frozen with
+  | true =>
+      rw [step_frozen hf, Slot.size_frozen hf, dn_frozen hf, vmax_frozen hf, up_frozen hf,
+        vmin_frozen hf]
+  | false =>
+      cases step_frozen_cases (a := a) (b := b) (g := g) hf with
+      | inl hz =>
+          rw [hz.2, Slot.size_open hf]
+          exact slot_exact g hf
+      | inr hz =>
+          rw [hz.2] at h
+          rw [hf] at h
+          exact Bool.noConfusion h
+
+/-- Growing: the target an unfrozen slot reaches is at least its hypothetical size. -/
+theorem grow_target_ge (e : Slot × Nat) :
+    e.1.item.hypo ≤ (evalT true e).1 :=
+  clamp_mono _ _ (Nat.le_add_right _ _)
+
+/-- Shrinking: the target an unfrozen slot reaches is at most its hypothetical size. -/
+theorem shrink_target_le (e : Slot × Nat) : (evalT false e).1 ≤ e.1.item.hypo :=
+  clamp_mono _ _ (Nat.sub_le _ _)
+
+/-- Growing, a min violation clamps to the used min main size, which is the hypothetical
+    size. -/
+theorem grow_min_violation {e : Slot × Nat} (h : 0 < (evalT true e).2.1) :
+    (evalT true e).1 = e.1.item.lo :=
+  clamp_raise _ _ _ (lt_of_sub_pos' h)
+
+/-- Shrinking, a min violation clamps to the used min main size. -/
+theorem shrink_min_violation {e : Slot × Nat} (h : 0 < (evalT false e).2.1) :
+    (evalT false e).1 = e.1.item.lo := by
+  have hlt : e.1.item.base < (evalT false e).1 + e.2 := lt_of_sub_pos' h
+  cases Nat.le_total e.2 e.1.item.base with
+  | inl hle =>
+      apply clamp_raise
+      apply Nat.lt_of_add_lt_add_right (n := e.2)
+      rw [Arith.sub_add_cancel _ _ hle]
+      exact hlt
+  | inr hge =>
+      have h0 : e.1.item.base - e.2 = 0 := Arith.sub_eq_zero_of_le _ _ hge
+      show clampSize e.1.item.lo e.1.item.hi (e.1.item.base - e.2) = e.1.item.lo
+      rw [h0]
+      exact clamp_zero _ _
+
+/-- Shrinking, a max violation clamps to the hypothetical size. -/
+theorem shrink_max_violation {e : Slot × Nat} (h : 0 < (evalT false e).2.2) :
+    (evalT false e).1 = e.1.item.hypo := by
+  have hlt : (evalT false e).1 + e.2 < e.1.item.base := lt_of_sub_pos' h
+  have hle : e.2 ≤ e.1.item.base :=
+    Nat.le_trans (Nat.le_add_left _ _) (Nat.le_of_lt hlt)
+  have hc : (evalT false e).1 < e.1.item.base - e.2 := by
+    apply Nat.lt_of_add_lt_add_right (n := e.2)
+    rw [Arith.sub_add_cancel _ _ hle]
+    exact hlt
+  exact (clamp_lower _ _ hc (Nat.sub_le _ _)).symm
+
+/-! ### The loop: one round -/
+
+theorem add3_shuffle (a b c x y z : Nat) : a + x + (b + y) + (c + z) = a + b + c + (x + y + z) := by
+  rw [Nat.add_assoc a x, Nat.add_left_comm x b y, ← Nat.add_assoc a b, Nat.add_assoc (a + b),
+    Nat.add_assoc (a + b), Nat.add_left_comm (x + y) c z, ← Nat.add_assoc (a + b) c,
+    Nat.add_assoc x y z]
+
+theorem sumBy_le3 {α : Type} {f g h f' g' h' : α → Nat} :
+    ∀ {l : List α}, (∀ a, a ∈ l → f a + g a + h a ≤ f' a + g' a + h' a) →
+      sumBy f l + sumBy g l + sumBy h l ≤ sumBy f' l + sumBy g' l + sumBy h' l
+  | [], _ => Nat.le_refl 0
+  | a :: r, hp => by
+      show f a + sumBy f r + (g a + sumBy g r) + (h a + sumBy h r) ≤
+        f' a + sumBy f' r + (g' a + sumBy g' r) + (h' a + sumBy h' r)
+      rw [add3_shuffle, add3_shuffle]
+      exact Nat.add_le_add (hp a (List.Mem.head r))
+        (sumBy_le3 (fun b hb => hp b (List.Mem.tail a hb)))
+
+theorem sumBy_eq3 {α : Type} {f g h f' g' h' : α → Nat} {l : List α}
+    (hp : ∀ a, a ∈ l → f a + g a + h a = f' a + g' a + h' a) :
+    sumBy f l + sumBy g l + sumBy h l = sumBy f' l + sumBy g' l + sumBy h' l :=
+  Nat.le_antisymm (sumBy_le3 (fun a ha => Nat.le_of_eq (hp a ha)))
+    (sumBy_le3 (fun a ha => Nat.le_of_eq (hp a ha).symm))
+
+theorem mem_roundShares {g : Bool} {cap fixed R0 : Nat} {ss : List Slot} {e : Slot × Nat}
+    (he : e ∈ roundShares g cap fixed R0 ss) : e.1 ∈ ss := by
+  have h := mem_map_of_mem Prod.fst he
+  rw [roundShares_fst] at h
+  exact h
+
+theorem roundFree_le_abs (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    roundFree g cap fixed R0 ss ≤ absDiff cap (fixed + sumBy Slot.size ss) :=
+  Nat.le_trans (limitFree_le _ _ _) (satFree_le _)
+
+theorem room_grow {cap X R : Nat} (hX : X ≤ cap) (hR : R ≤ absDiff cap X) : X + R ≤ cap := by
+  rw [absDiff_of_le hX] at hR
+  have h := Nat.add_le_add_left hR X
+  rw [Nat.add_comm X (cap - X), Arith.sub_add_cancel cap X hX] at h
+  exact h
+
+theorem room_shrink {cap X R : Nat} (hX : cap ≤ X) (hR : R ≤ absDiff cap X) : cap + R ≤ X := by
+  rw [absDiff_of_ge hX] at hR
+  have h := Nat.add_le_add_left hR cap
+  rw [Nat.add_comm cap (X - cap), Arith.sub_add_cancel X cap hX] at h
+  exact h
+
+theorem up_le_free (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    sumBy (upOf g) (roundShares g cap fixed R0 ss) ≤ roundFree g cap fixed R0 ss :=
+  Nat.le_trans (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_of_eq (up_dn_sum g cap fixed R0 ss)))
+    (roundShares_sum_le _ _ _ _ _)
+
+theorem dn_le_free (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    sumBy (dnOf g) (roundShares g cap fixed R0 ss) ≤ roundFree g cap fixed R0 ss :=
+  Nat.le_trans (Nat.le_trans (Nat.le_add_left _ _) (Nat.le_of_eq (up_dn_sum g cap fixed R0 ss)))
+    (roundShares_sum_le _ _ _ _ _)
+
+/-- Growing: the new final size, plus the slot's max violation, is at most its old size plus
+    its gain and its min violation. -/
+theorem grow_pt (a b : Nat) (e : Slot × Nat) :
+    (stepSlot true a b e).final + dnOf true e + vmaxOf true e ≤
+      e.1.size + upOf true e + vminOf true e := by
+  cases hf : e.1.frozen with
+  | true =>
+      rw [step_frozen hf, Slot.size_frozen hf, Slot.final_frozen hf, dn_frozen hf,
+        vmax_frozen hf, up_frozen hf, vmin_frozen hf]
+      exact Nat.le_refl _
+  | false =>
+      cases step_frozen_cases (a := a) (b := b) (g := true) hf with
+      | inl hz =>
+          have h := pt_after_frozen true a b e (by rw [hz.2])
+          rw [Slot.final_frozen (by rw [hz.2])]
+          exact Nat.le_of_eq h
+      | inr hz =>
+          rw [hz.2, Slot.final_open hf, Slot.size_open hf, ← slot_exact true hf]
+          exact Nat.add_le_add_right (Nat.add_le_add_right (grow_target_ge e) _) _
+
+/-- Growing with a positive total violation: no final size increases. -/
+theorem grow_pt_pos {a b : Nat} (hlt : b < a) (e : Slot × Nat) :
+    (stepSlot true a b e).final ≤ e.1.final := by
+  cases hf : e.1.frozen with
+  | true => rw [step_frozen hf]; exact Nat.le_refl _
+  | false =>
+      cases step_frozen_cases (a := a) (b := b) (g := true) hf with
+      | inl hz =>
+          rw [hz.2, Slot.final_open hf]
+          have hv : 0 < vminOf true e := by
+            have h1 := hz.1
+            rw [freeze_positive_total _ _ hlt] at h1
+            exact of_decide_eq_true h1
+          rw [vmin_open hf] at hv
+          show (evalT true e).1 ≤ e.1.item.hypo
+          rw [grow_min_violation hv]
+          exact clamp_ge_lo _ _ _
+      | inr hz => rw [hz.2]; exact Nat.le_refl _
+
+/-- Shrinking: the old size, plus the slot's min violation, is at most its new final size plus
+    its loss and its max violation. -/
+theorem shrink_pt (a b : Nat) (e : Slot × Nat) :
+    e.1.size + upOf false e + vminOf false e ≤
+      (stepSlot false a b e).final + dnOf false e + vmaxOf false e := by
+  cases hf : e.1.frozen with
+  | true =>
+      rw [step_frozen hf, Slot.size_frozen hf, Slot.final_frozen hf, dn_frozen hf,
+        vmax_frozen hf, up_frozen hf, vmin_frozen hf]
+      exact Nat.le_refl _
+  | false =>
+      cases step_frozen_cases (a := a) (b := b) (g := false) hf with
+      | inl hz =>
+          have h := pt_after_frozen false a b e (by rw [hz.2])
+          rw [Slot.final_frozen (by rw [hz.2])]
+          exact Nat.le_of_eq h.symm
+      | inr hz =>
+          rw [hz.2, Slot.final_open hf, Slot.size_open hf, ← slot_exact false hf]
+          exact Nat.add_le_add_right (Nat.add_le_add_right (shrink_target_le e) _) _
+
+/-- Shrinking with a negative total violation: no final size changes. -/
+theorem shrink_pt_neg {a b : Nat} (hlt : a < b) (e : Slot × Nat) :
+    (stepSlot false a b e).final = e.1.final := by
+  cases hf : e.1.frozen with
+  | true => rw [step_frozen hf]
+  | false =>
+      cases step_frozen_cases (a := a) (b := b) (g := false) hf with
+      | inl hz =>
+          rw [hz.2, Slot.final_open hf]
+          have hv : 0 < vmaxOf false e := by
+            have h1 := hz.1
+            rw [freeze_negative_total _ _ hlt] at h1
+            exact of_decide_eq_true h1
+          rw [vmax_open hf] at hv
+          exact shrink_max_violation hv
+      | inr hz => rw [hz.2]
+
+/-- Shrinking: the new floor, plus loss and max violation, is at most the old size plus the
+    min violation. -/
+theorem floor_pt (a b : Nat) (e : Slot × Nat) :
+    (stepSlot false a b e).floor + dnOf false e + vmaxOf false e ≤
+      e.1.size + upOf false e + vminOf false e := by
+  cases hf : e.1.frozen with
+  | true =>
+      rw [step_frozen hf, Slot.size_frozen hf, Slot.floor_frozen hf, dn_frozen hf,
+        vmax_frozen hf, up_frozen hf, vmin_frozen hf]
+      exact Nat.le_refl _
+  | false =>
+      cases step_frozen_cases (a := a) (b := b) (g := false) hf with
+      | inl hz =>
+          have h := pt_after_frozen false a b e (by rw [hz.2])
+          rw [Slot.floor_frozen (by rw [hz.2])]
+          exact Nat.le_of_eq h
+      | inr hz =>
+          rw [hz.2, Slot.floor_open hf, Slot.size_open hf, ← slot_exact false hf]
+          exact Nat.add_le_add_right (Nat.add_le_add_right (target_ge_lo _ _ _ _ _) _) _
+
+/-- Shrinking with a positive total violation: no floor changes. -/
+theorem floor_pt_pos {a b : Nat} (hlt : b < a) (e : Slot × Nat) :
+    (stepSlot false a b e).floor = e.1.floor := by
+  cases hf : e.1.frozen with
+  | true => rw [step_frozen hf]
+  | false =>
+      cases step_frozen_cases (a := a) (b := b) (g := false) hf with
+      | inl hz =>
+          rw [hz.2, Slot.floor_open hf]
+          have hv : 0 < vminOf false e := by
+            have h1 := hz.1
+            rw [freeze_positive_total _ _ hlt] at h1
+            exact of_decide_eq_true h1
+          rw [vmin_open hf] at hv
+          exact shrink_min_violation hv
+      | inr hz => rw [hz.2]
+
+theorem round_sum (f : Slot → Nat) (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    sumBy f (round g cap fixed R0 ss) =
+      sumBy (fun e => f (stepSlot g (sumBy (vminOf g) (roundShares g cap fixed R0 ss))
+        (sumBy (vmaxOf g) (roundShares g cap fixed R0 ss)) e)) (roundShares g cap fixed R0 ss) :=
+  sumBy_map _ _ _
+
+theorem used_le_final_grow {ss : List Slot}
+    (hshape : ∀ s, s ∈ ss → s.frozen = false → s.item.base ≤ s.item.hypo) :
+    sumBy Slot.size ss ≤ sumBy Slot.final ss :=
+  sumBy_le_mem (fun s hs => by
+    cases hf : s.frozen with
+    | true => rw [Slot.size_frozen hf, Slot.final_frozen hf]; exact Nat.le_refl _
+    | false => rw [Slot.size_open hf, Slot.final_open hf]; exact hshape s hs hf)
+
+theorem final_le_used_shrink {ss : List Slot}
+    (hshape : ∀ s, s ∈ ss → s.frozen = false → s.item.hypo ≤ s.item.base) :
+    sumBy Slot.final ss ≤ sumBy Slot.size ss :=
+  sumBy_le_mem (fun s hs => by
+    cases hf : s.frozen with
+    | true => rw [Slot.size_frozen hf, Slot.final_frozen hf]; exact Nat.le_refl _
+    | false => rw [Slot.size_open hf, Slot.final_open hf]; exact hshape s hs hf)
+
+/-- One round of a growing line never takes the line past its room. -/
+theorem round_grow_bound {cap fixed R0 : Nat} {ss : List Slot}
+    (hshape : ∀ s, s ∈ ss → s.frozen = false → s.item.base ≤ s.item.hypo)
+    (hb : fixed + sumBy Slot.final ss ≤ cap) :
+    fixed + sumBy Slot.final (round true cap fixed R0 ss) ≤ cap := by
+  have hroom : fixed + sumBy Slot.size ss + roundFree true cap fixed R0 ss ≤ cap :=
+    room_grow (Nat.le_trans (Nat.add_le_add_left (used_le_final_grow hshape) fixed) hb)
+      (roundFree_le_abs _ _ _ _ _)
+  have hup := up_le_free true cap fixed R0 ss
+  have hsz : sumBy (fun e => e.1.size) (roundShares true cap fixed R0 ss) = sumBy Slot.size ss :=
+    sumBy_fst (roundShares_fst _ _ _ _ _)
+  have hfin : sumBy (fun e => e.1.final) (roundShares true cap fixed R0 ss) =
+      sumBy Slot.final ss := sumBy_fst (roundShares_fst _ _ _ _ _)
+  rw [round_sum]
+  generalize roundShares true cap fixed R0 ss = es at hup hsz hfin
+  cases Nat.lt_or_ge (sumBy (vmaxOf true) es) (sumBy (vminOf true) es) with
+  | inl hlt =>
+      have h := sumBy_le_mem (l := es) (fun e _ => grow_pt_pos hlt e)
+      rw [hfin] at h
+      exact Nat.le_trans (Nat.add_le_add_left h fixed) hb
+  | inr hge =>
+      have h := sumBy_le3 (l := es) (fun e _ =>
+        grow_pt (sumBy (vminOf true) es) (sumBy (vmaxOf true) es) e)
+      rw [hsz] at h
+      have h2 : sumBy (fun e => (stepSlot true (sumBy (vminOf true) es)
+            (sumBy (vmaxOf true) es) e).final) es + sumBy (vmaxOf true) es ≤
+          sumBy Slot.size ss + sumBy (upOf true) es + sumBy (vmaxOf true) es :=
+        Nat.le_trans (Nat.add_le_add_right (Nat.le_add_right _ _) _)
+          (Nat.le_trans h (Nat.add_le_add_left hge _))
+      have h3 := Arith.le_of_add_le_add_right _ h2
+      have h4 := Nat.add_le_add_left (Nat.le_trans h3 (Nat.add_le_add_left hup _)) fixed
+      rw [← Nat.add_assoc] at h4
+      exact Nat.le_trans h4 hroom
+
+/-- One round of a shrinking line never leaves the line short of its room. -/
+theorem round_shrink_bound {cap fixed R0 : Nat} {ss : List Slot}
+    (hshape : ∀ s, s ∈ ss → s.frozen = false → s.item.hypo ≤ s.item.base)
+    (hb : cap ≤ fixed + sumBy Slot.final ss) :
+    cap ≤ fixed + sumBy Slot.final (round false cap fixed R0 ss) := by
+  have hroom : cap + roundFree false cap fixed R0 ss ≤ fixed + sumBy Slot.size ss :=
+    room_shrink (Nat.le_trans hb (Nat.add_le_add_left (final_le_used_shrink hshape) fixed))
+      (roundFree_le_abs _ _ _ _ _)
+  have hdn := dn_le_free false cap fixed R0 ss
+  have hsz : sumBy (fun e => e.1.size) (roundShares false cap fixed R0 ss) = sumBy Slot.size ss :=
+    sumBy_fst (roundShares_fst _ _ _ _ _)
+  have hfin : sumBy (fun e => e.1.final) (roundShares false cap fixed R0 ss) =
+      sumBy Slot.final ss := sumBy_fst (roundShares_fst _ _ _ _ _)
+  rw [round_sum]
+  generalize roundShares false cap fixed R0 ss = es at hdn hsz hfin
+  cases Nat.lt_or_ge (sumBy (vminOf false) es) (sumBy (vmaxOf false) es) with
+  | inl hlt =>
+      have h := sumBy_eq_mem (l := es) (fun e _ => shrink_pt_neg hlt e)
+      rw [hfin] at h
+      rw [h]
+      exact hb
+  | inr hge =>
+      have h := sumBy_le3 (l := es) (fun e _ =>
+        shrink_pt (sumBy (vminOf false) es) (sumBy (vmaxOf false) es) e)
+      rw [hsz] at h
+      have h2 : sumBy Slot.size ss + sumBy (vmaxOf false) es ≤
+          sumBy (fun e => (stepSlot false (sumBy (vminOf false) es)
+            (sumBy (vmaxOf false) es) e).final) es + sumBy (dnOf false) es +
+            sumBy (vmaxOf false) es :=
+        Nat.le_trans (Nat.add_le_add (Nat.le_add_right _ _) hge) h
+      have h3 := Arith.le_of_add_le_add_right _ h2
+      have h4 : cap + roundFree false cap fixed R0 ss ≤
+          fixed + sumBy (fun e => (stepSlot false (sumBy (vminOf false) es)
+            (sumBy (vmaxOf false) es) e).final) es + roundFree false cap fixed R0 ss := by
+        refine Nat.le_trans hroom ?_
+        rw [Nat.add_assoc]
+        exact Nat.add_le_add_left (Nat.le_trans h3 (Nat.add_le_add_left hdn _)) fixed
+      exact Arith.le_of_add_le_add_right _ h4
+
+/-! ### The loop: what a round keeps -/
+
+theorem sumBy_zero {α : Type} : ∀ l : List α, sumBy (fun _ => 0) l = 0
+  | [] => rfl
+  | _ :: r => by show 0 + sumBy (fun _ => 0) r = 0; rw [sumBy_zero r]
+
+theorem mem_round {g : Bool} {cap fixed R0 : Nat} {ss : List Slot} {s' : Slot}
+    (h : s' ∈ round g cap fixed R0 ss) :
+    ∃ e, e ∈ roundShares g cap fixed R0 ss ∧
+      s' = stepSlot g (sumBy (vminOf g) (roundShares g cap fixed R0 ss))
+        (sumBy (vmaxOf g) (roundShares g cap fixed R0 ss)) e :=
+  match exists_of_mem_map _ h with
+  | ⟨e, he, hs⟩ => ⟨e, he, hs.symm⟩
+
+/-- A slot after a round is a slot before it, frozen or not, or a slot it froze at its
+    clamped target. -/
+theorem round_slot {g : Bool} {cap fixed R0 : Nat} {ss : List Slot} {s' : Slot}
+    (h : s' ∈ round g cap fixed R0 ss) :
+    s' ∈ ss ∨ ∃ e, e ∈ roundShares g cap fixed R0 ss ∧ e.1.frozen = false ∧
+      s' = ⟨e.1.item, true, (evalT g e).1⟩ := by
+  match mem_round h with
+  | ⟨e, he, hs⟩ =>
+      cases hf : e.1.frozen with
+      | true => rw [hs, step_frozen hf]; exact Or.inl (mem_roundShares he)
+      | false =>
+          cases step_frozen_cases (a := sumBy (vminOf g) (roundShares g cap fixed R0 ss))
+              (b := sumBy (vmaxOf g) (roundShares g cap fixed R0 ss)) (g := g) hf with
+          | inl hz => rw [hs, hz.2]; exact Or.inr ⟨e, he, hf, rfl⟩
+          | inr hz => rw [hs, hz.2]; exact Or.inl (mem_roundShares he)
+
+/-- An unfrozen slot after a round was unfrozen, unchanged, before it. -/
+theorem round_open {g : Bool} {cap fixed R0 : Nat} {ss : List Slot} {s' : Slot}
+    (h : s' ∈ round g cap fixed R0 ss) (hf : s'.frozen = false) : s' ∈ ss := by
+  cases round_slot h with
+  | inl hs => exact hs
+  | inr hx =>
+      match hx with
+      | ⟨_, _, _, hs⟩ => rw [hs] at hf; exact Bool.noConfusion hf
+
+theorem round_sum_item (f : Item → Nat) (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    sumBy (fun s => f s.item) (round g cap fixed R0 ss) = sumBy (fun s => f s.item) ss := by
+  rw [round_sum]
+  have h : ∀ e, e ∈ roundShares g cap fixed R0 ss →
+      (fun e => f (stepSlot g (sumBy (vminOf g) (roundShares g cap fixed R0 ss))
+        (sumBy (vmaxOf g) (roundShares g cap fixed R0 ss)) e).item) e = (fun e => f e.1.item) e :=
+    fun e _ => by show f (stepSlot _ _ _ e).item = f e.1.item; rw [step_item]
+  rw [sumBy_eq_mem h]
+  exact sumBy_fst (f := fun s => f s.item) (roundShares_fst _ _ _ _ _)
+
+theorem map_item_round (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    (round g cap fixed R0 ss).map Slot.item = ss.map Slot.item := by
+  have h2 : ∀ (es : List (Slot × Nat)) (a b : Nat),
+      (es.map (stepSlot g a b)).map Slot.item = (es.map Prod.fst).map Slot.item := by
+    intro es a b
+    induction es with
+    | nil => rfl
+    | cons e r ih =>
+        show (stepSlot g a b e).item :: (r.map (stepSlot g a b)).map Slot.item =
+          e.1.item :: (r.map Prod.fst).map Slot.item
+        rw [step_item, ih]
+  show ((roundShares g cap fixed R0 ss).map _).map Slot.item = _
+  rw [h2, roundShares_fst]
+
+/-- A round only freezes: the number of unfrozen slots never grows, and it falls by at least
+    one while some slot is unfrozen (every branch of step 5e freezes at least one item). -/
+theorem round_progress (g : Bool) (cap fixed R0 : Nat) (ss : List Slot)
+    (h : sumBy Slot.unfrozen ss ≠ 0) :
+    sumBy Slot.unfrozen (round g cap fixed R0 ss) < sumBy Slot.unfrozen ss := by
+  have hu : sumBy (fun e => e.1.unfrozen) (roundShares g cap fixed R0 ss) =
+      sumBy Slot.unfrozen ss := sumBy_fst (roundShares_fst _ _ _ _ _)
+  rw [round_sum, ← hu]
+  generalize hes : roundShares g cap fixed R0 ss = es at hu
+  have hle : ∀ e, e ∈ es → (stepSlot g (sumBy (vminOf g) es) (sumBy (vmaxOf g) es) e).unfrozen ≤
+      e.1.unfrozen := by
+    intro e _
+    cases hf : e.1.frozen with
+    | true => rw [step_frozen hf]; exact Nat.le_refl _
+    | false =>
+        cases step_frozen_cases (a := sumBy (vminOf g) es) (b := sumBy (vmaxOf g) es) (g := g)
+            hf with
+        | inl hz => rw [hz.2]; exact Nat.zero_le _
+        | inr hz => rw [hz.2]; exact Nat.le_refl _
+  have hfreeze : ∀ e, e ∈ es → e.1.frozen = false →
+      freezeRule (sumBy (vminOf g) es) (sumBy (vmaxOf g) es) (vminOf g e) (vmaxOf g e) = true →
+      (stepSlot g (sumBy (vminOf g) es) (sumBy (vmaxOf g) es) e).unfrozen < e.1.unfrozen := by
+    intro e _ hf hz
+    rw [step_freeze hf hz]
+    unfold Slot.unfrozen
+    rw [if_neg (ne_true_of_eq_false hf)]
+    exact Nat.lt_succ_self 0
+  have hpos : 0 < sumBy (fun e => e.1.unfrozen) es := by rw [hu]; exact Nat.pos_of_ne_zero h
+  cases Nat.lt_trichotomy (sumBy (vminOf g) es) (sumBy (vmaxOf g) es) with
+  | inl hlt =>
+      match exists_pos_of_sumBy_pos _ (Nat.lt_of_le_of_lt (Nat.zero_le _) hlt) with
+      | ⟨e, he, hv⟩ =>
+          cases hf : e.1.frozen with
+          | true => rw [vmax_frozen hf] at hv; exact absurd hv (Nat.lt_irrefl 0)
+          | false =>
+              apply sumBy_lt_mem hle he
+              apply hfreeze e he hf
+              rw [freeze_negative_total _ _ hlt]
+              exact decide_eq_true hv
+  | inr hge =>
+      cases hge with
+      | inl heq =>
+          match exists_pos_of_sumBy_pos _ hpos with
+          | ⟨e, he, hv⟩ =>
+              cases hf : e.1.frozen with
+              | true =>
+                  unfold Slot.unfrozen at hv; rw [if_pos hf] at hv
+                  exact absurd hv (Nat.lt_irrefl 0)
+              | false => exact sumBy_lt_mem hle he (hfreeze e he hf (freeze_zero_total _ _ heq))
+      | inr hlt =>
+          match exists_pos_of_sumBy_pos _ (Nat.lt_of_le_of_lt (Nat.zero_le _) hlt) with
+          | ⟨e, he, hv⟩ =>
+              cases hf : e.1.frozen with
+              | true => rw [vmin_frozen hf] at hv; exact absurd hv (Nat.lt_irrefl 0)
+              | false =>
+                  apply sumBy_lt_mem hle he
+                  apply hfreeze e he hf
+                  rw [freeze_positive_total _ _ hlt]
+                  exact decide_eq_true hv
+
+/-! ### The loop: running it -/
+
+theorem resolve_done (g : Bool) (cap fixed R0 : Nat) :
+    ∀ (n : Nat) (ss : List Slot), sumBy Slot.unfrozen ss = 0 → resolve g cap fixed R0 n ss = ss
+  | 0, _, _ => rfl
+  | _ + 1, ss, h => by
+      show (if sumBy Slot.unfrozen ss = 0 then ss else _) = ss
+      rw [if_pos h]
+
+theorem resolve_induct (g : Bool) (cap fixed R0 : Nat) (P : List Slot → Prop)
+    (hstep : ∀ ss, P ss → sumBy Slot.unfrozen ss ≠ 0 → P (round g cap fixed R0 ss)) :
+    ∀ (n : Nat) (ss : List Slot), P ss → P (resolve g cap fixed R0 n ss)
+  | 0, _, h => h
+  | n + 1, ss, h => by
+      show P (if sumBy Slot.unfrozen ss = 0 then ss else resolve g cap fixed R0 n
+        (round g cap fixed R0 ss))
+      by_cases h0 : sumBy Slot.unfrozen ss = 0
+      · rw [if_pos h0]; exact h
+      · rw [if_neg h0]; exact resolve_induct g cap fixed R0 P hstep n _ (hstep ss h h0)
+
+/-- The loop ends with every item frozen when it may run once per unfrozen item. -/
+theorem resolve_freezes (g : Bool) (cap fixed R0 : Nat) :
+    ∀ (n : Nat) (ss : List Slot), sumBy Slot.unfrozen ss ≤ n →
+      sumBy Slot.unfrozen (resolve g cap fixed R0 n ss) = 0
+  | 0, _, h => Nat.eq_zero_of_le_zero h
+  | n + 1, ss, h => by
+      by_cases h0 : sumBy Slot.unfrozen ss = 0
+      · rw [resolve_done g cap fixed R0 _ ss h0]; exact h0
+      · show sumBy Slot.unfrozen (if sumBy Slot.unfrozen ss = 0 then ss else
+          resolve g cap fixed R0 n (round g cap fixed R0 ss)) = 0
+        rw [if_neg h0]
+        apply resolve_freezes g cap fixed R0 n
+        exact Nat.le_of_lt_succ (Nat.lt_of_lt_of_le (round_progress g cap fixed R0 ss h0) h)
+
+theorem unfrozen_le_one (s : Slot) : s.unfrozen ≤ 1 := by
+  unfold Slot.unfrozen
+  by_cases h : s.frozen = true
+  · rw [if_pos h]; exact Nat.zero_le 1
+  · rw [if_neg h]; exact Nat.le_refl 1
+
+theorem sumBy_le_length {α : Type} (f : α → Nat) (h : ∀ a, f a ≤ 1) :
+    ∀ l : List α, sumBy f l ≤ l.length
+  | [] => Nat.le_refl 0
+  | a :: r => by
+      show f a + sumBy f r ≤ r.length + 1
+      rw [Nat.add_comm]
+      exact Nat.add_le_add (sumBy_le_length f h r) (h a)
+
+theorem sumBy_initSlots (f : Slot → Nat) (cap fixed : Nat) (items : List Item) :
+    sumBy f (initSlots cap fixed items) =
+      sumBy (fun it => f (initSlot (growMode cap fixed items) it)) items :=
+  sumBy_map _ _ _
+
+theorem map_item_initSlots (cap fixed : Nat) (items : List Item) :
+    (initSlots cap fixed items).map Slot.item = items := by
+  have h : ∀ (g : Bool) (l : List Item), (l.map (initSlot g)).map Slot.item = l := by
+    intro g l
+    induction l with
+    | nil => rfl
+    | cons it r ih =>
+        show (initSlot g it).item :: (r.map (initSlot g)).map Slot.item = it :: r
+        rw [ih]
+        have hi : (initSlot g it).item = it := by
+          unfold initSlot
+          by_cases hx : inflexible g (it.factor g) it.base it.hypo = true
+          · rw [if_pos hx]
+          · rw [if_neg hx]
+        rw [hi]
+  exact h _ items
+
+/-- Every item is frozen when the loop ends (9.7 step 5a): it runs at most once per item. -/
+theorem resolve_freezes_all (cap fixed : Nat) (items : List Item) :
+    sumBy Slot.unfrozen (resolveSlots cap fixed items) = 0 := by
+  apply resolve_freezes
+  have hl : ∀ l : List Slot, (l.map Slot.item).length = l.length := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons _ r ih => show (r.map Slot.item).length + 1 = r.length + 1; rw [ih]
+  have h1 := sumBy_le_length _ unfrozen_le_one (initSlots cap fixed items)
+  have h2 : (initSlots cap fixed items).length = items.length := by
+    rw [← hl, map_item_initSlots]
+  rw [h2] at h1
+  exact h1
+
+/-- One used main size per item, in line order. -/
+theorem resolveSlots_items (cap fixed : Nat) (items : List Item) :
+    (resolveSlots cap fixed items).map Slot.item = items := by
+  have h := resolve_induct (growMode cap fixed items) cap fixed (initialFree cap fixed items)
+    (fun ss => ss.map Slot.item = items)
+    (fun ss hss _ => by show (round _ _ _ _ ss).map Slot.item = items; rw [map_item_round]; exact hss)
+    items.length (initSlots cap fixed items) (map_item_initSlots cap fixed items)
+  exact h
+
+/-! ### The loop: the start (9.7 steps 1 to 4) -/
+
+theorem growMode_iff (cap fixed : Nat) (items : List Item) :
+    growMode cap fixed items = true ↔ fixed + sumBy Item.hypo items < cap :=
+  free_grow_iff _ _
+
+theorem inflexible_false {g : Bool} {f b h : Nat} (hx : inflexible g f b h = false) :
+    f ≠ 0 ∧ (g = true → b ≤ h) ∧ (g = false → h ≤ b) := by
+  unfold inflexible at hx
+  by_cases hf : f = 0
+  · rw [if_pos hf] at hx; exact Bool.noConfusion hx
+  · rw [if_neg hf] at hx
+    refine ⟨hf, ?_, ?_⟩
+    · intro hg
+      rw [hg] at hx
+      exact Nat.le_of_not_lt (of_decide_eq_false hx)
+    · intro hg
+      rw [hg] at hx
+      exact Nat.le_of_not_lt (of_decide_eq_false hx)
+
+theorem initSlot_cases (g : Bool) (it : Item) :
+    (inflexible g (it.factor g) it.base it.hypo = true ∧ initSlot g it = ⟨it, true, it.hypo⟩) ∨
+    (inflexible g (it.factor g) it.base it.hypo = false ∧ initSlot g it = ⟨it, false, it.base⟩) := by
+  cases hx : inflexible g (it.factor g) it.base it.hypo with
+  | true => left; refine ⟨rfl, ?_⟩; unfold initSlot; rw [if_pos hx]
+  | false => right; refine ⟨rfl, ?_⟩; unfold initSlot; rw [if_neg (ne_true_of_eq_false hx)]
+
+theorem initSlot_final (g : Bool) (it : Item) : (initSlot g it).final = it.hypo := by
+  cases initSlot_cases g it with
+  | inl h => rw [h.2]; rfl
+  | inr h => rw [h.2]; rfl
+
+theorem initSlot_open {g : Bool} {it : Item} (h : (initSlot g it).frozen = false) :
+    it.factor g ≠ 0 ∧ (g = true → it.base ≤ it.hypo) ∧ (g = false → it.hypo ≤ it.base) := by
+  cases initSlot_cases g it with
+  | inl hx => rw [hx.2] at h; exact Bool.noConfusion h
+  | inr hx => exact inflexible_false hx.1
+
+theorem mem_initSlots {cap fixed : Nat} {items : List Item} {s : Slot}
+    (h : s ∈ initSlots cap fixed items) :
+    ∃ it, it ∈ items ∧ s = initSlot (growMode cap fixed items) it :=
+  match exists_of_mem_map _ h with
+  | ⟨it, hit, he⟩ => ⟨it, hit, he.symm⟩
+
+theorem init_open {cap fixed : Nat} {items : List Item} {s : Slot}
+    (hs : s ∈ initSlots cap fixed items) (hf : s.frozen = false) :
+    s.item ∈ items ∧ s.item.factor (growMode cap fixed items) ≠ 0 ∧
+      (growMode cap fixed items = true → s.item.base ≤ s.item.hypo) ∧
+      (growMode cap fixed items = false → s.item.hypo ≤ s.item.base) := by
+  match mem_initSlots hs with
+  | ⟨it, hit, he⟩ =>
+      rw [he] at hf ⊢
+      have hi : (initSlot (growMode cap fixed items) it).item = it := by
+        cases initSlot_cases (growMode cap fixed items) it with
+        | inl hx => rw [hx.2]
+        | inr hx => rw [hx.2]
+      rw [hi]
+      exact ⟨hit, initSlot_open hf⟩
+
+theorem init_final_sum (cap fixed : Nat) (items : List Item) :
+    sumBy Slot.final (initSlots cap fixed items) = sumBy Item.hypo items := by
+  rw [sumBy_initSlots]
+  exact sumBy_eq_mem (fun it _ => initSlot_final _ it)
+
+/-! ### What the loop ends with -/
+
+/-- Every frozen target is a clamped value, so it lies within the used min and max sizes. -/
+theorem round_final_clamped {g : Bool} {cap fixed R0 : Nat} {ss : List Slot}
+    (h : ∀ s, s ∈ ss → ∃ v, s.final = clampSize s.item.lo s.item.hi v) :
+    ∀ s, s ∈ round g cap fixed R0 ss → ∃ v, s.final = clampSize s.item.lo s.item.hi v := by
+  intro s' hs'
+  cases round_slot hs' with
+  | inl hs => exact h s' hs
+  | inr hx =>
+      match hx with
+      | ⟨e, _, _, he⟩ =>
+          rw [he]
+          cases g with
+          | true => exact ⟨e.1.item.base + e.2, rfl⟩
+          | false => exact ⟨e.1.item.base - e.2, rfl⟩
+
+/-- No item ends below its used min main size (so never below zero), and none ends above a
+    max main size that is not below its min size (CSS 2.1 10.4: the min wins when they
+    cross). -/
+theorem flex_min_max_respected (cap fixed : Nat) (items : List Item) :
+    ∀ s, s ∈ resolveSlots cap fixed items →
+      s.item.lo ≤ s.final ∧ ∀ h, s.item.hi = some h → s.item.lo ≤ h → s.final ≤ h := by
+  have hinv := resolve_induct (growMode cap fixed items) cap fixed (initialFree cap fixed items)
+    (fun ss => ∀ s, s ∈ ss → ∃ v, s.final = clampSize s.item.lo s.item.hi v)
+    (fun _ hss _ => round_final_clamped hss) items.length (initSlots cap fixed items)
+    (fun s hs => match mem_initSlots hs with
+      | ⟨it, _, he⟩ => by
+          rw [he, initSlot_final]
+          have hi : (initSlot (growMode cap fixed items) it).item = it := by
+            cases initSlot_cases (growMode cap fixed items) it with
+            | inl hx => rw [hx.2]
+            | inr hx => rw [hx.2]
+          rw [hi]
+          exact ⟨it.base, rfl⟩)
+  intro s hs
+  match hinv s hs with
+  | ⟨v, hv⟩ =>
+      rw [hv]
+      refine ⟨clamp_ge_lo _ _ _, ?_⟩
+      intro h hh hlo
+      rw [hh]
+      exact clamp_le_hi _ _ _ hlo
+
+/-- The used main sizes: once the loop ends every item is frozen, so the final size is the
+    target main size of step 6. -/
+theorem final_is_target (cap fixed : Nat) (items : List Item) :
+    ∀ s, s ∈ resolveSlots cap fixed items → s.frozen = true ∧ s.final = s.target := by
+  intro s hs
+  have h0 := eq_zero_of_sumBy_zero Slot.unfrozen (resolve_freezes_all cap fixed items) hs
+  cases hf : s.frozen with
+  | true => exact ⟨rfl, Slot.final_frozen hf⟩
+  | false =>
+      unfold Slot.unfrozen at h0
+      rw [if_neg (ne_true_of_eq_false hf)] at h0
+      exact absurd h0 one_ne_zero'
+
+theorem resolveLine_sum (cap fixed : Nat) (items : List Item) :
+    sumBy id (resolveLine cap fixed items) = sumBy Slot.final (resolveSlots cap fixed items) :=
+  sumBy_map _ _ _
+
+/-- A growing line never grows past its room: positive free space is never over-distributed. -/
+theorem flex_grow_never_exceeds_free_space (cap fixed : Nat) (items : List Item)
+    (hg : growMode cap fixed items = true) :
+    fixed + sumBy id (resolveLine cap fixed items) ≤ cap := by
+  rw [resolveLine_sum]
+  have hinv := resolve_induct true cap fixed (initialFree cap fixed items)
+    (fun ss => (∀ s, s ∈ ss → s.frozen = false → s.item.base ≤ s.item.hypo) ∧
+      fixed + sumBy Slot.final ss ≤ cap)
+    (fun ss hss _ => ⟨fun s hs hf => hss.1 s (round_open hs hf) hf,
+      round_grow_bound hss.1 hss.2⟩)
+    items.length (initSlots cap fixed items)
+    ⟨fun s hs hf => (init_open hs hf).2.2.1 hg,
+      by rw [init_final_sum]; exact Nat.le_of_lt ((growMode_iff _ _ _).mp hg)⟩
+  unfold resolveSlots
+  rw [hg]
+  exact hinv.2
+
+/-- A shrinking line never shrinks below its room: negative free space is never
+    over-distributed. -/
+theorem flex_shrink_never_exceeds_free_space (cap fixed : Nat) (items : List Item)
+    (hg : growMode cap fixed items = false) :
+    cap ≤ fixed + sumBy id (resolveLine cap fixed items) := by
+  rw [resolveLine_sum]
+  have hmode : cap ≤ fixed + sumBy Item.hypo items :=
+    Nat.le_of_not_lt (fun h => by rw [(growMode_iff _ _ _).mpr h] at hg; exact Bool.noConfusion hg)
+  have hinv := resolve_induct false cap fixed (initialFree cap fixed items)
+    (fun ss => (∀ s, s ∈ ss → s.frozen = false → s.item.hypo ≤ s.item.base) ∧
+      cap ≤ fixed + sumBy Slot.final ss)
+    (fun ss hss _ => ⟨fun s hs hf => hss.1 s (round_open hs hf) hf,
+      round_shrink_bound hss.1 hss.2⟩)
+    items.length (initSlots cap fixed items)
+    ⟨fun s hs hf => (init_open hs hf).2.2.2 hg, by rw [init_final_sum]; exact hmode⟩
+  unfold resolveSlots
+  rw [hg]
+  exact hinv.2
+
+/-! ### Exact fill -/
+
+theorem roundFree_exact {g : Bool} {cap fixed R0 : Nat} {ss : List Slot}
+    (hf : factorOne ≤ sumBy (Slot.factorU g) ss)
+    (ha : absDiff cap (fixed + sumBy Slot.size ss) ≤ freeCap) :
+    roundFree g cap fixed R0 ss = absDiff cap (fixed + sumBy Slot.size ss) := by
+  show limitFree (satFree (absDiff cap (fixed + sumBy Slot.size ss))) R0 _ = _
+  rw [limitFree_of_ge hf, satFree_of_le ha]
+
+theorem sumBy_up_shrink (es : List (Slot × Nat)) : sumBy (upOf false) es = 0 := by
+  have h := sumBy_eq_mem (l := es) (g := fun _ => 0) (fun e _ => up_shrink e)
+  rw [h]
+  exact sumBy_zero es
+
+theorem sumBy_dn_grow (es : List (Slot × Nat)) : sumBy (dnOf true) es = 0 := by
+  have h := sumBy_eq_mem (l := es) (g := fun _ => 0) (fun e _ => dn_grow e)
+  rw [h]
+  exact sumBy_zero es
+
+theorem exists_open {ss : List Slot} (h : sumBy Slot.unfrozen ss ≠ 0) :
+    ∃ s, s ∈ ss ∧ s.frozen = false :=
+  match exists_pos_of_sumBy_pos _ (Nat.pos_of_ne_zero h) with
+  | ⟨s, hs, hp⟩ => by
+      cases hf : s.frozen with
+      | true =>
+          unfold Slot.unfrozen at hp; rw [if_pos hf] at hp
+          exact absurd hp (Nat.lt_irrefl 0)
+      | false => exact ⟨s, hs, hf⟩
+
+theorem factor_sum_ge {g : Bool} {ss : List Slot} {s : Slot} (hs : s ∈ ss)
+    (hf : s.frozen = false) (hD : factorOne ≤ s.item.factor g) :
+    factorOne ≤ sumBy (Slot.factorU g) ss := by
+  have h := mem_le_sumBy (Slot.factorU g) hs
+  unfold Slot.factorU at h
+  rw [if_neg (ne_true_of_eq_false hf)] at h
+  exact Nat.le_trans hD h
+
+theorem divisorFor_one {g : Bool} {ss : List Slot}
+    (h : sumBy (Slot.rawU g) ss ≤ freeCap) : divisorFor g ss = 1 :=
+  divisor_of_fits h
+
+theorem rawU_le (g : Bool) (s : Slot) :
+    s.rawU g ≤ rawWeight g (s.item.factor g) s.item.base := by
+  unfold Slot.rawU
+  by_cases hf : s.frozen = true
+  · rw [if_pos hf]; exact Nat.zero_le _
+  · rw [if_neg hf]; exact Nat.le_refl _
+
+theorem weight_one {g : Bool} {s : Slot} (hf : s.frozen = false) :
+    s.weight g 1 = rawWeight g (s.item.factor g) s.item.base := by
+  unfold Slot.weight; rw [if_neg (ne_true_of_eq_false hf), div_one']
+
+theorem clamp_ge_none (lo v : Nat) : v ≤ clampSize lo none v := by
+  show v ≤ (if lo ≤ v then v else lo)
+  by_cases h : lo ≤ v
+  · rw [if_pos h]; exact Nat.le_refl v
+  · rw [if_neg h]; exact Nat.le_of_lt (Nat.lt_of_not_le h)
+
+theorem round_shrink_floor {cap fixed R0 : Nat} {ss : List Slot}
+    (hfloor : fixed + sumBy Slot.floor ss ≤ cap)
+    (hexact : cap + sumBy (dnOf false) (roundShares false cap fixed R0 ss) =
+      fixed + sumBy Slot.size ss) :
+    fixed + sumBy Slot.floor (round false cap fixed R0 ss) ≤ cap := by
+  have hsz := sumBy_fst (f := Slot.size) (roundShares_fst false cap fixed R0 ss)
+  have hfl := sumBy_fst (f := Slot.floor) (roundShares_fst false cap fixed R0 ss)
+  have hup := sumBy_up_shrink (roundShares false cap fixed R0 ss)
+  rw [round_sum]
+  generalize roundShares false cap fixed R0 ss = es at hexact hsz hfl hup
+  cases Nat.lt_or_ge (sumBy (vmaxOf false) es) (sumBy (vminOf false) es) with
+  | inl hlt =>
+      have h := sumBy_eq_mem (l := es) (fun e _ => floor_pt_pos hlt e)
+      rw [hfl] at h
+      rw [h]
+      exact hfloor
+  | inr hge =>
+      have h := sumBy_le3 (l := es) (fun e _ =>
+        floor_pt (sumBy (vminOf false) es) (sumBy (vmaxOf false) es) e)
+      rw [hsz, hup, Nat.add_zero] at h
+      have h3 := Arith.le_of_add_le_add_right _ (Nat.le_trans h (Nat.add_le_add_left hge _))
+      have h4 : fixed + sumBy (fun e => (stepSlot false (sumBy (vminOf false) es)
+            (sumBy (vmaxOf false) es) e).floor) es + sumBy (dnOf false) es ≤
+          cap + sumBy (dnOf false) es := by
+        rw [Nat.add_assoc, hexact]
+        exact Nat.add_le_add_left h3 fixed
+      exact Arith.le_of_add_le_add_right _ h4
+
+theorem round_grow_fill {cap fixed R0 : Nat} {ss : List Slot}
+    (hshape : ∀ s, s ∈ ss → s.frozen = false → s.item.base ≤ s.item.hypo)
+    (hnohi : ∀ s, s ∈ ss → s.frozen = false → s.item.hi = none)
+    (hb : fixed + sumBy Slot.final ss ≤ cap)
+    (hexact : fixed + sumBy Slot.size ss +
+      sumBy (upOf true) (roundShares true cap fixed R0 ss) = cap)
+    (hall : sumBy Slot.unfrozen (round true cap fixed R0 ss) = 0) :
+    fixed + sumBy Slot.final (round true cap fixed R0 ss) = cap := by
+  have hbound := round_grow_bound (R0 := R0) hshape hb
+  have hfz : ∀ e, e ∈ roundShares true cap fixed R0 ss →
+      (stepSlot true (sumBy (vminOf true) (roundShares true cap fixed R0 ss))
+        (sumBy (vmaxOf true) (roundShares true cap fixed R0 ss)) e).frozen = true := by
+    intro e he
+    have h0 := eq_zero_of_sumBy_zero Slot.unfrozen hall (mem_map_of_mem _ he)
+    unfold Slot.unfrozen at h0
+    by_cases hf : (stepSlot true (sumBy (vminOf true) (roundShares true cap fixed R0 ss))
+        (sumBy (vmaxOf true) (roundShares true cap fixed R0 ss)) e).frozen = true
+    · exact hf
+    · rw [if_neg hf] at h0; exact absurd h0 one_ne_zero'
+  have hvmax : ∀ e, e ∈ roundShares true cap fixed R0 ss → vmaxOf true e = 0 := by
+    intro e he
+    cases hf : e.1.frozen with
+    | true => exact vmax_frozen hf
+    | false =>
+        rw [vmax_open hf]
+        show e.1.item.base + e.2 - clampSize e.1.item.lo e.1.item.hi (e.1.item.base + e.2) = 0
+        rw [hnohi e.1 (mem_roundShares he) hf]
+        exact Arith.sub_eq_zero_of_le _ _ (clamp_ge_none _ _)
+  have hsz := sumBy_fst (f := Slot.size) (roundShares_fst true cap fixed R0 ss)
+  have hdn := sumBy_dn_grow (roundShares true cap fixed R0 ss)
+  rw [round_sum] at hbound ⊢
+  generalize roundShares true cap fixed R0 ss = es at hexact hfz hvmax hsz hdn hbound
+  have hvm : sumBy (vmaxOf true) es = 0 := by
+    rw [sumBy_eq_mem (g := fun _ => 0) hvmax]; exact sumBy_zero es
+  have heq := sumBy_eq3 (l := es)
+    (f := fun e => (stepSlot true (sumBy (vminOf true) es) (sumBy (vmaxOf true) es) e).final)
+    (g := dnOf true) (h := vmaxOf true) (f' := fun e => e.1.size) (g' := upOf true)
+    (h' := vminOf true) (fun e he => by
+      show (stepSlot true (sumBy (vminOf true) es) (sumBy (vmaxOf true) es) e).final +
+          dnOf true e + vmaxOf true e = e.1.size + upOf true e + vminOf true e
+      rw [Slot.final_frozen (hfz e he)]
+      exact pt_after_frozen true _ _ e (hfz e he))
+  rw [hdn, Nat.add_zero, hsz] at heq
+  generalize sumBy (fun e => (stepSlot true (sumBy (vminOf true) es)
+    (sumBy (vmaxOf true) es) e).final) es = A at heq hbound ⊢
+  rw [hvm, Nat.add_zero] at heq
+  apply Nat.le_antisymm hbound
+  rw [heq, ← Nat.add_assoc, ← Nat.add_assoc, hexact]
+  exact Nat.le_add_right _ _
+
+/-- A growing line fills its room exactly when it can: some item grows, every growing item
+    has a flex grow factor of at least one and no max main size, the grow factors total at
+    most `freeCap` millionths and the room fits `freeCap` units. Rounding never leaves a unit
+    undistributed (`roundShares_sum_eq`). -/
+theorem flex_grow_fills (cap fixed : Nat) (items : List Item)
+    (hg : growMode cap fixed items = true)
+    (hitems : ∀ it, it ∈ items → it.grow = 0 ∨ (factorOne ≤ it.grow ∧ it.hi = none))
+    (hsome : ∃ it, it ∈ items ∧ it.grow ≠ 0)
+    (hsum : sumBy Item.grow items ≤ freeCap)
+    (hcap : cap ≤ fixed + freeCap) :
+    fixed + sumBy id (resolveLine cap fixed items) = cap := by
+  rw [resolveLine_sum]
+  let P : List Slot → Prop := fun ss =>
+    (∀ s, s ∈ ss → s.frozen = false → s.item.base ≤ s.item.hypo) ∧
+    (∀ s, s ∈ ss → s.frozen = false → factorOne ≤ s.item.grow ∧ s.item.hi = none) ∧
+    fixed + sumBy Slot.final ss ≤ cap ∧
+    sumBy (fun s => s.item.grow) ss ≤ freeCap ∧
+    (sumBy Slot.unfrozen ss = 0 → fixed + sumBy Slot.final ss = cap)
+  have hstep : ∀ ss, P ss → sumBy Slot.unfrozen ss ≠ 0 →
+      P (round true cap fixed (initialFree cap fixed items) ss) := by
+    intro ss hss h0
+    match hss with
+    | ⟨hshape, hflex, hb, hgs, _⟩ =>
+    match exists_open h0 with
+    | ⟨s0, hs0, hf0⟩ =>
+    have hfs : factorOne ≤ sumBy (Slot.factorU true) ss :=
+      factor_sum_ge hs0 hf0 (hflex s0 hs0 hf0).1
+    have hX : fixed + sumBy Slot.size ss ≤ cap :=
+      Nat.le_trans (Nat.add_le_add_left (used_le_final_grow hshape) fixed) hb
+    have habs : absDiff cap (fixed + sumBy Slot.size ss) ≤ freeCap := by
+      rw [absDiff_of_le hX]
+      apply Arith.sub_le_of_le_add
+      refine Nat.le_trans hcap ?_
+      rw [Nat.add_comm fixed freeCap]
+      exact Nat.add_le_add_left (Nat.le_add_right fixed _) _
+    have hR := roundFree_exact (R0 := initialFree cap fixed items) hfs habs
+    have hraw : sumBy (Slot.rawU true) ss ≤ freeCap :=
+      Nat.le_trans (sumBy_le_mem (fun s _ => rawU_le true s)) hgs
+    have hT : 0 < weightTotal true ss := by
+      unfold weightTotal
+      rw [divisorFor_one hraw]
+      have hw := mem_le_sumBy (Slot.weight true 1) hs0
+      rw [weight_one hf0] at hw
+      exact Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le (by decide) (hflex s0 hs0 hf0).1) hw
+    have hup : sumBy (upOf true) (roundShares true cap fixed (initialFree cap fixed items) ss) =
+        roundFree true cap fixed (initialFree cap fixed items) ss := by
+      have h1 := up_dn_sum true cap fixed (initialFree cap fixed items) ss
+      rw [sumBy_dn_grow, Nat.add_zero, roundShares_sum_eq hT] at h1
+      exact h1
+    have hexact : fixed + sumBy Slot.size ss +
+        sumBy (upOf true) (roundShares true cap fixed (initialFree cap fixed items) ss) = cap := by
+      rw [hup, hR, absDiff_of_le hX, Nat.add_comm]
+      exact Arith.sub_add_cancel _ _ hX
+    exact ⟨fun s hs hf => hshape s (round_open hs hf) hf,
+      fun s hs hf => hflex s (round_open hs hf) hf,
+      round_grow_bound hshape hb,
+      by rw [round_sum_item (fun it => it.grow)]; exact hgs,
+      round_grow_fill hshape (fun s hs hf => (hflex s hs hf).2) hb hexact⟩
+  have hinit : P (initSlots cap fixed items) := by
+    refine ⟨fun s hs hf => (init_open hs hf).2.2.1 hg, ?_, ?_, ?_, ?_⟩
+    · intro s hs hf
+      have ho := init_open hs hf
+      have hne : s.item.grow ≠ 0 := by
+        have h := ho.2.1
+        rw [hg] at h
+        exact h
+      cases hitems s.item ho.1 with
+      | inl h0 => exact absurd h0 hne
+      | inr h => exact h
+    · rw [init_final_sum]; exact Nat.le_of_lt ((growMode_iff _ _ _).mp hg)
+    · rw [sumBy_initSlots]
+      have h : ∀ it, it ∈ items → (initSlot (growMode cap fixed items) it).item.grow = it.grow := by
+        intro it _
+        cases initSlot_cases (growMode cap fixed items) it with
+        | inl hx => rw [hx.2]
+        | inr hx => rw [hx.2]
+      rw [sumBy_eq_mem h]
+      exact hsum
+    · intro h0
+      match hsome with
+      | ⟨it, hit, hne⟩ =>
+          have hm : initSlot (growMode cap fixed items) it ∈ initSlots cap fixed items :=
+            mem_map_of_mem _ hit
+          have hopen : (initSlot (growMode cap fixed items) it).frozen = false := by
+            cases initSlot_cases (growMode cap fixed items) it with
+            | inr hx => rw [hx.2]
+            | inl hx =>
+                have hx1 := hx.1
+                rw [hg] at hx1
+                unfold inflexible at hx1
+                have hf : it.factor true = it.grow := rfl
+                rw [hf, if_neg hne] at hx1
+                have hlt := of_decide_eq_true hx1
+                cases hitems it hit with
+                | inl h0' => exact absurd h0' hne
+                | inr hh =>
+                    have : it.base ≤ it.hypo := by
+                      unfold Item.hypo; rw [hh.2]; exact clamp_ge_none _ _
+                    exact absurd hlt (Nat.not_lt_of_le this)
+          have hz := eq_zero_of_sumBy_zero Slot.unfrozen h0 hm
+          unfold Slot.unfrozen at hz
+          rw [if_neg (ne_true_of_eq_false hopen)] at hz
+          exact absurd hz one_ne_zero'
+  have hfin := resolve_induct true cap fixed (initialFree cap fixed items) P hstep items.length
+    (initSlots cap fixed items) hinit
+  have hall := resolve_freezes_all cap fixed items
+  unfold resolveSlots at hall ⊢
+  rw [hg] at hall ⊢
+  exact hfin.2.2.2.2 hall
+
+theorem shrink_size_le (a b : Nat) {e : Slot × Nat}
+    (hshape : e.1.frozen = false → e.1.item.hypo ≤ e.1.item.base) :
+    (stepSlot false a b e).size ≤ e.1.size := by
+  cases hf : e.1.frozen with
+  | true => rw [step_frozen hf]; exact Nat.le_refl _
+  | false =>
+      cases step_frozen_cases (a := a) (b := b) (g := false) hf with
+      | inl hz =>
+          rw [hz.2, Slot.size_open hf]
+          show (evalT false e).1 ≤ e.1.item.base
+          exact Nat.le_trans (shrink_target_le e) (hshape hf)
+      | inr hz => rw [hz.2]; exact Nat.le_refl _
+
+theorem initSlot_floor_shrink (it : Item) :
+    (initSlot false it).floor = if it.shrink = 0 then it.hypo else it.lo := by
+  cases initSlot_cases false it with
+  | inl hx =>
+      rw [hx.2]
+      show it.hypo = _
+      by_cases h0 : it.shrink = 0
+      · rw [if_pos h0]
+      · rw [if_neg h0]
+        have h1 := hx.1
+        unfold inflexible at h1
+        have hf : it.factor false = it.shrink := rfl
+        rw [hf, if_neg h0, if_neg Bool.false_ne_true] at h1
+        exact clamp_raise _ _ _ (of_decide_eq_true h1)
+  | inr hx =>
+      rw [hx.2]
+      show it.lo = _
+      have hne : it.shrink ≠ 0 := (inflexible_false hx.1).1
+      rw [if_neg hne]
+
+/-- A shrinking line fits its room exactly whenever shrinking can make it fit: when the
+    inflexible items at their hypothetical sizes and the flexible ones at their used min main
+    sizes fit, every flexible item has a flex shrink factor of at least one, the scaled shrink
+    factors total at most `freeCap` and the initial free space fits `freeCap` units, the line
+    neither overflows nor falls short. -/
+theorem flex_shrink_fits (cap fixed : Nat) (items : List Item)
+    (hg : growMode cap fixed items = false)
+    (hitems : ∀ it, it ∈ items → it.shrink = 0 ∨ factorOne ≤ it.shrink)
+    (hroom : fixed + sumBy (fun it => if it.shrink = 0 then it.hypo else it.lo) items ≤ cap)
+    (hsum : sumBy (fun it => rawWeight false it.shrink it.base) items ≤ freeCap)
+    (hfree : absDiff cap (fixed + sumBy Slot.size (initSlots cap fixed items)) ≤ freeCap) :
+    fixed + sumBy id (resolveLine cap fixed items) = cap := by
+  rw [resolveLine_sum]
+  let Q : List Slot → Prop := fun ss =>
+    (∀ s, s ∈ ss → s.frozen = false → s.item.hypo ≤ s.item.base) ∧
+    (∀ s, s ∈ ss → s.frozen = false → factorOne ≤ s.item.shrink) ∧
+    cap ≤ fixed + sumBy Slot.final ss ∧
+    fixed + sumBy Slot.floor ss ≤ cap ∧
+    fixed + sumBy Slot.size ss ≤ cap + freeCap ∧
+    sumBy (fun s => rawWeight false s.item.shrink s.item.base) ss ≤ freeCap
+  have hstep : ∀ ss, Q ss → sumBy Slot.unfrozen ss ≠ 0 →
+      Q (round false cap fixed (initialFree cap fixed items) ss) := by
+    intro ss hss h0
+    match hss with
+    | ⟨hshape, hflex, hc, hd, he, hf⟩ =>
+    match exists_open h0 with
+    | ⟨s0, hs0, hf0⟩ =>
+    have hfs : factorOne ≤ sumBy (Slot.factorU false) ss :=
+      factor_sum_ge hs0 hf0 (hflex s0 hs0 hf0)
+    have hcX : cap ≤ fixed + sumBy Slot.size ss :=
+      Nat.le_trans hc (Nat.add_le_add_left (final_le_used_shrink hshape) fixed)
+    have habs : absDiff cap (fixed + sumBy Slot.size ss) ≤ freeCap := by
+      rw [absDiff_of_ge hcX]
+      apply Arith.sub_le_of_le_add
+      rw [Nat.add_comm freeCap cap]
+      exact he
+    have hR := roundFree_exact (R0 := initialFree cap fixed items) hfs habs
+    rw [absDiff_of_ge hcX] at hR
+    have hraw : sumBy (Slot.rawU false) ss ≤ freeCap :=
+      Nat.le_trans (sumBy_le_mem (fun s _ => rawU_le false s)) hf
+    have hsnd : sumBy Prod.snd (roundShares false cap fixed (initialFree cap fixed items) ss) =
+        roundFree false cap fixed (initialFree cap fixed items) ss := by
+      cases Nat.eq_zero_or_pos (weightTotal false ss) with
+      | inr hT => exact roundShares_sum_eq hT
+      | inl hT =>
+          rw [roundShares_sum, hT]
+          have hz : pre (roundFree false cap fixed (initialFree cap fixed items) ss) 0 0 = 0 := by
+            unfold pre; rw [if_pos rfl]
+          rw [hz]
+          have hbase : ∀ s, s ∈ ss → s.frozen = false → s.item.base = 0 := by
+            intro s hs hfs'
+            have hw := eq_zero_of_sumBy_zero _ hT hs
+            unfold weightTotal at hw
+            rw [divisorFor_one hraw, weight_one hfs'] at hw
+            cases Nat.eq_zero_or_pos s.item.base with
+            | inl hb0 => exact hb0
+            | inr hbp =>
+                have hpos := rawWeight_shrink_pos (hflex s hs hfs') hbp
+                exact absurd hw (Nat.ne_of_gt hpos)
+          have hfin : sumBy Slot.final ss = sumBy Slot.size ss := sumBy_eq_mem (fun s hs => by
+            cases hfs' : s.frozen with
+            | true => rw [Slot.final_frozen hfs', Slot.size_frozen hfs']
+            | false =>
+                rw [Slot.final_open hfs', Slot.size_open hfs', hbase s hs hfs']
+                exact Nat.eq_zero_of_le_zero
+                  (by rw [← hbase s hs hfs']; exact hshape s hs hfs'))
+          have hflo : sumBy Slot.floor ss = sumBy Slot.size ss := sumBy_eq_mem (fun s hs => by
+            cases hfs' : s.frozen with
+            | true => rw [Slot.floor_frozen hfs', Slot.size_frozen hfs']
+            | false =>
+                rw [Slot.floor_open hfs', Slot.size_open hfs', hbase s hs hfs']
+                apply Nat.eq_zero_of_le_zero
+                have h1 := Nat.le_trans (clamp_ge_lo s.item.lo s.item.hi s.item.base)
+                  (hshape s hs hfs')
+                rw [hbase s hs hfs'] at h1
+                exact h1)
+          rw [hfin] at hc
+          rw [hflo] at hd
+          rw [hR, Nat.le_antisymm hd hc, Nat.sub_self]
+    have hdn : sumBy (dnOf false) (roundShares false cap fixed (initialFree cap fixed items) ss) =
+        roundFree false cap fixed (initialFree cap fixed items) ss := by
+      have h1 := up_dn_sum false cap fixed (initialFree cap fixed items) ss
+      rw [sumBy_up_shrink, Nat.zero_add, hsnd] at h1
+      exact h1
+    have hexact : cap + sumBy (dnOf false)
+        (roundShares false cap fixed (initialFree cap fixed items) ss) =
+        fixed + sumBy Slot.size ss := by
+      rw [hdn, hR, Nat.add_comm]
+      exact Arith.sub_add_cancel _ _ hcX
+    have hsize : sumBy Slot.size (round false cap fixed (initialFree cap fixed items) ss) ≤
+        sumBy Slot.size ss := by
+      rw [round_sum, ← sumBy_fst (f := Slot.size) (roundShares_fst false cap fixed
+        (initialFree cap fixed items) ss)]
+      exact sumBy_le_mem (fun e hm => shrink_size_le _ _ (fun hfe =>
+        hshape e.1 (mem_roundShares hm) hfe))
+    exact ⟨fun s hs hfs' => hshape s (round_open hs hfs') hfs',
+      fun s hs hfs' => hflex s (round_open hs hfs') hfs',
+      round_shrink_bound hshape hc,
+      round_shrink_floor hd hexact,
+      Nat.le_trans (Nat.add_le_add_left hsize fixed) he,
+      by rw [round_sum_item (fun it => rawWeight false it.shrink it.base)]; exact hf⟩
+  have hshape0 : ∀ s, s ∈ initSlots cap fixed items → s.frozen = false →
+      s.item.hypo ≤ s.item.base := fun s hs hf => (init_open hs hf).2.2.2 hg
+  have hinit : Q (initSlots cap fixed items) := by
+    have hmode : cap ≤ fixed + sumBy Item.hypo items :=
+      Nat.le_of_not_lt (fun h => by
+        rw [(growMode_iff _ _ _).mpr h] at hg; exact Bool.noConfusion hg)
+    refine ⟨hshape0, ?_, ?_, ?_, ?_, ?_⟩
+    · intro s hs hf
+      have ho := init_open hs hf
+      have hne : s.item.shrink ≠ 0 := by
+        have h := ho.2.1
+        rw [hg] at h
+        exact h
+      cases hitems s.item ho.1 with
+      | inl h0 => exact absurd h0 hne
+      | inr h => exact h
+    · rw [init_final_sum]; exact hmode
+    · refine Nat.le_trans ?_ hroom
+      apply Nat.add_le_add_left
+      rw [sumBy_initSlots, hg]
+      exact Nat.le_of_eq (sumBy_eq_mem (fun it _ => initSlot_floor_shrink it))
+    · have hcX : cap ≤ fixed + sumBy Slot.size (initSlots cap fixed items) := by
+        refine Nat.le_trans hmode (Nat.add_le_add_left ?_ fixed)
+        rw [← init_final_sum cap fixed items]
+        exact final_le_used_shrink hshape0
+      rw [absDiff_of_ge hcX] at hfree
+      have h := Nat.add_le_add_right hfree cap
+      rw [Arith.sub_add_cancel _ _ hcX, Nat.add_comm freeCap] at h
+      exact h
+    · rw [sumBy_initSlots]
+      have h : ∀ it, it ∈ items → rawWeight false (initSlot (growMode cap fixed items) it).item.shrink
+          (initSlot (growMode cap fixed items) it).item.base = rawWeight false it.shrink it.base := by
+        intro it _
+        cases initSlot_cases (growMode cap fixed items) it with
+        | inl hx => rw [hx.2]
+        | inr hx => rw [hx.2]
+      rw [sumBy_eq_mem h]
+      exact hsum
+  have hfin := resolve_induct false cap fixed (initialFree cap fixed items) Q hstep items.length
+    (initSlots cap fixed items) hinit
+  have hall := resolve_freezes_all cap fixed items
+  unfold resolveSlots at hall ⊢
+  rw [hg] at hall ⊢
+  match hfin with
+  | ⟨_, _, hc, hd, _, _⟩ =>
+      have hff : sumBy Slot.floor (resolve false cap fixed (initialFree cap fixed items)
+          items.length (initSlots cap fixed items)) =
+          sumBy Slot.final (resolve false cap fixed (initialFree cap fixed items)
+          items.length (initSlots cap fixed items)) := sumBy_eq_mem (fun s hs => by
+        have h0 := eq_zero_of_sumBy_zero Slot.unfrozen hall hs
+        cases hfs : s.frozen with
+        | true => rw [Slot.floor_frozen hfs, Slot.final_frozen hfs]
+        | false =>
+            unfold Slot.unfrozen at h0
+            rw [if_neg (ne_true_of_eq_false hfs)] at h0
+            exact absurd h0 one_ne_zero')
+      rw [hff] at hd
+      exact Nat.le_antisymm hd hc
+
+/-! ### Proportional distribution -/
+
+theorem map_congr_mem {α β : Type} {f h : α → β} :
+    ∀ {l : List α}, (∀ a, a ∈ l → f a = h a) → l.map f = l.map h
+  | [], _ => rfl
+  | a :: r, hp => by
+      show f a :: r.map f = h a :: r.map h
+      rw [hp a (List.Mem.head r), map_congr_mem (fun b hb => hp b (List.Mem.tail a hb))]
+
+theorem map_fst_eq {es : List (Slot × Nat)} {ss : List Slot} (h : es.map Prod.fst = ss)
+    {f : Slot × Nat → Slot} (hf : ∀ e, e ∈ es → f e = e.1) : es.map f = ss := by
+  rw [← h]
+  exact map_congr_mem hf
+
+/-- When the first round clamps nothing, the loop ends with it: every unfrozen item is frozen
+    at its flex base size plus (growing) or minus (shrinking) its share. -/
+theorem resolve_one_round {g : Bool} {cap fixed R0 n : Nat} {ss : List Slot}
+    (hn : sumBy Slot.unfrozen ss ≤ n)
+    (hv : ∀ e, e ∈ roundShares g cap fixed R0 ss → vminOf g e = 0 ∧ vmaxOf g e = 0) :
+    resolve g cap fixed R0 n ss = (roundShares g cap fixed R0 ss).map (stepSlot g 0 0) := by
+  by_cases h0 : sumBy Slot.unfrozen ss = 0
+  · rw [resolve_done g cap fixed R0 n ss h0]
+    apply (map_fst_eq (roundShares_fst g cap fixed R0 ss) _).symm
+    intro e he
+    have hz := eq_zero_of_sumBy_zero Slot.unfrozen h0 (mem_roundShares he)
+    cases hf : e.1.frozen with
+    | true => exact step_frozen hf
+    | false =>
+        unfold Slot.unfrozen at hz
+        rw [if_neg (ne_true_of_eq_false hf)] at hz
+        exact absurd hz one_ne_zero'
+  · have hsmin : sumBy (vminOf g) (roundShares g cap fixed R0 ss) = 0 := by
+      rw [sumBy_eq_mem (g := fun _ => 0) (fun e he => (hv e he).1)]; exact sumBy_zero _
+    have hsmax : sumBy (vmaxOf g) (roundShares g cap fixed R0 ss) = 0 := by
+      rw [sumBy_eq_mem (g := fun _ => 0) (fun e he => (hv e he).2)]; exact sumBy_zero _
+    have hround : round g cap fixed R0 ss = (roundShares g cap fixed R0 ss).map (stepSlot g 0 0) := by
+      show (roundShares g cap fixed R0 ss).map (stepSlot g (sumBy (vminOf g)
+        (roundShares g cap fixed R0 ss)) (sumBy (vmaxOf g) (roundShares g cap fixed R0 ss))) = _
+      rw [hsmin, hsmax]
+    have hdone : sumBy Slot.unfrozen ((roundShares g cap fixed R0 ss).map (stepSlot g 0 0)) = 0 := by
+      rw [sumBy_map]
+      rw [sumBy_eq_mem (g := fun _ => 0) (fun e _ => by
+        show (stepSlot g 0 0 e).unfrozen = 0
+        cases hf : e.1.frozen with
+        | true =>
+            rw [step_frozen hf]; unfold Slot.unfrozen; rw [if_pos hf]
+        | false =>
+            rw [step_freeze hf (freeze_zero_total _ _ rfl)]
+            rfl)]
+      exact sumBy_zero _
+    cases n with
+    | zero => exact absurd (Nat.eq_zero_of_le_zero hn) h0
+    | succ n' =>
+        show (if sumBy Slot.unfrozen ss = 0 then ss else
+          resolve g cap fixed R0 n' (round g cap fixed R0 ss)) = _
+        rw [if_neg h0, hround]
+        exact resolve_done g cap fixed R0 n' _ hdone
+
+theorem initSlots_count (cap fixed : Nat) (items : List Item) :
+    sumBy Slot.unfrozen (initSlots cap fixed items) ≤ items.length := by
+  rw [sumBy_initSlots]
+  exact sumBy_le_length _ (fun it => unfrozen_le_one _) items
+
+/-- Growing with no item's clamp in the way (every growing item has no max main size and a
+    flex base size at least its min main size), each growing item ends at its flex base size
+    plus its share of the free space: shares are proportional to the flex grow factors
+    (`round_share_proportional`, `weight_grow`) and add up to the free space exactly
+    (`roundShares_sum_eq`). -/
+theorem flex_grow_proportional (cap fixed : Nat) (items : List Item)
+    (hg : growMode cap fixed items = true)
+    (hitems : ∀ it, it ∈ items → it.grow = 0 ∨ (it.hi = none ∧ it.lo ≤ it.base)) :
+    resolveSlots cap fixed items =
+      (roundShares true cap fixed (initialFree cap fixed items) (initSlots cap fixed items)).map
+        (fun e => if e.1.frozen then e.1 else ⟨e.1.item, true, e.1.item.base + e.2⟩) := by
+  have hev : ∀ e, e ∈ roundShares true cap fixed (initialFree cap fixed items)
+      (initSlots cap fixed items) → e.1.frozen = false → (evalT true e).1 = e.1.item.base + e.2 := by
+    intro e he hf
+    have ho := init_open (mem_roundShares he) hf
+    have hne : e.1.item.grow ≠ 0 := by have h := ho.2.1; rw [hg] at h; exact h
+    cases hitems e.1.item ho.1 with
+    | inl h0 => exact absurd h0 hne
+    | inr hh =>
+        show clampSize e.1.item.lo e.1.item.hi (e.1.item.base + e.2) = _
+        rw [hh.1]
+        exact clamp_id (Nat.le_trans hh.2 (Nat.le_add_right _ _))
+  unfold resolveSlots
+  rw [hg]
+  rw [resolve_one_round (initSlots_count cap fixed items) (fun e he => by
+    cases hf : e.1.frozen with
+    | true => exact ⟨vmin_frozen hf, vmax_frozen hf⟩
+    | false =>
+        rw [vmin_open hf, vmax_open hf]
+        show (evalT true e).1 - (e.1.item.base + e.2) = 0 ∧ e.1.item.base + e.2 - (evalT true e).1 = 0
+        rw [hev e he hf, Nat.sub_self]
+        exact ⟨rfl, rfl⟩)]
+  apply map_congr_mem
+  intro e he
+  cases hf : e.1.frozen with
+  | true => rw [step_frozen hf, if_pos rfl]
+  | false =>
+      rw [step_freeze hf (freeze_zero_total _ _ rfl), if_neg Bool.false_ne_true, hev e he hf]
+
+/-- Shrinking with no item's clamp in the way (every shrinking item has no max main size and
+    loses no more than its flex base size above its min main size), each shrinking item ends
+    at its flex base size minus its share: shares are proportional to the scaled flex shrink
+    factors, flex shrink factor times flex base size (`round_share_proportional`,
+    `weight_shrink`). -/
+theorem flex_shrink_proportional (cap fixed : Nat) (items : List Item)
+    (hg : growMode cap fixed items = false)
+    (hfit : ∀ e, e ∈ roundShares false cap fixed (initialFree cap fixed items)
+      (initSlots cap fixed items) → e.1.frozen = false →
+      e.1.item.hi = none ∧ e.1.item.lo + e.2 ≤ e.1.item.base) :
+    resolveSlots cap fixed items =
+      (roundShares false cap fixed (initialFree cap fixed items) (initSlots cap fixed items)).map
+        (fun e => if e.1.frozen then e.1 else ⟨e.1.item, true, e.1.item.base - e.2⟩) := by
+  have hev : ∀ e, e ∈ roundShares false cap fixed (initialFree cap fixed items)
+      (initSlots cap fixed items) → e.1.frozen = false →
+      (evalT false e).1 = e.1.item.base - e.2 ∧ (evalT false e).1 + e.2 = e.1.item.base := by
+    intro e he hf
+    have hh := hfit e he hf
+    have hle : e.2 ≤ e.1.item.base := Nat.le_trans (Nat.le_add_left _ _) hh.2
+    have hlo : e.1.item.lo ≤ e.1.item.base - e.2 := by
+      apply Arith.le_of_add_le_add_right e.2
+      rw [Arith.sub_add_cancel _ _ hle]
+      exact hh.2
+    have hc : (evalT false e).1 = e.1.item.base - e.2 := by
+      show clampSize e.1.item.lo e.1.item.hi (e.1.item.base - e.2) = _
+      rw [hh.1]
+      exact clamp_id hlo
+    refine ⟨hc, ?_⟩
+    rw [hc]
+    exact Arith.sub_add_cancel _ _ hle
+  unfold resolveSlots
+  rw [hg]
+  rw [resolve_one_round (initSlots_count cap fixed items) (fun e he => by
+    cases hf : e.1.frozen with
+    | true => exact ⟨vmin_frozen hf, vmax_frozen hf⟩
+    | false =>
+        rw [vmin_open hf, vmax_open hf]
+        show (evalT false e).1 + e.2 - e.1.item.base = 0 ∧
+          e.1.item.base - ((evalT false e).1 + e.2) = 0
+        rw [(hev e he hf).2, Nat.sub_self]
+        exact ⟨rfl, rfl⟩)]
+  apply map_congr_mem
+  intro e he
+  cases hf : e.1.frozen with
+  | true => rw [step_frozen hf, if_pos rfl]
+  | false =>
+      rw [step_freeze hf (freeze_zero_total _ _ rfl), if_neg Bool.false_ne_true,
+        (hev e he hf).1]
+
+/-! ### What each round asks of the kernels -/
+
+theorem withShares_calls (g : Bool) (R T q : Nat) :
+    ∀ (P : Nat) (ss : List Slot), P + sumBy (Slot.weight g q) ss ≤ T →
+      ∀ e, e ∈ withShares g R T q P ss →
+        ∃ P', P' + e.1.weight g q ≤ T ∧ e.2 = shareOf R P' (e.1.weight g q) T
+  | P, s :: r, h, e, hm => by
+      have hP : P + s.weight g q + sumBy (Slot.weight g q) r ≤ T := by
+        rw [Nat.add_assoc]; exact h
+      cases hm with
+      | head _ => exact ⟨P, Nat.le_trans (Nat.le_add_right _ _) hP, rfl⟩
+      | tail _ hm' => exact withShares_calls g R T q _ r hP e hm'
+
+/-- Every share of a round is what the share kernel returns for a cumulative weight `P` with
+    `P + w ≤ T`: the kernel's guard always holds. -/
+theorem roundShares_calls (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    ∀ e, e ∈ roundShares g cap fixed R0 ss → ∃ P,
+      shareFields (roundFree g cap fixed R0 ss) P (e.1.weight g (divisorFor g ss))
+        (weightTotal g ss) = (true, e.2) := by
+  intro e he
+  match withShares_calls g (roundFree g cap fixed R0 ss) (weightTotal g ss) (divisorFor g ss) 0 ss
+      (by rw [Nat.zero_add]; exact Nat.le_refl _) e he with
+  | ⟨P, hP, hs⟩ => exact ⟨P, by rw [share_fields_ok hP, hs]⟩
+
+/-- Each share is within one unit of the exact proportional share `R * w / T`. -/
+theorem round_share_proportional (g : Bool) (cap fixed R0 : Nat) (ss : List Slot)
+    (hT : 0 < weightTotal g ss) :
+    ∀ e, e ∈ roundShares g cap fixed R0 ss →
+      e.2 * weightTotal g ss <
+          roundFree g cap fixed R0 ss * e.1.weight g (divisorFor g ss) + weightTotal g ss ∧
+      roundFree g cap fixed R0 ss * e.1.weight g (divisorFor g ss) <
+          e.2 * weightTotal g ss + weightTotal g ss := by
+  intro e he
+  match withShares_mem g _ _ _ he with
+  | ⟨P, hs⟩ => rw [hs]; exact share_proportional _ P _ hT
+
+theorem zero_div' (q : Nat) (hq : 0 < q) : 0 / q = 0 :=
+  div_unique hq (Nat.le_of_eq (Nat.zero_mul q)) (by rw [Nat.zero_add, Nat.one_mul]; exact hq)
+
+/-- The kernels' inputs fit `u32`: the round's free space and its weight total. -/
+theorem round_inputs_fit (g : Bool) (cap fixed R0 : Nat) (ss : List Slot) :
+    roundFree g cap fixed R0 ss ≤ freeCap ∧ weightTotal g ss ≤ freeCap := by
+  refine ⟨Nat.le_trans (limitFree_le _ _ _) (satFree_le_cap _), ?_⟩
+  unfold weightTotal divisorFor
+  have hq := divisor_pos (sumBy (Slot.rawU g) ss)
+  have h : ∀ (q : Nat), 0 < q → ∀ s, s ∈ ss → s.weight g q = s.rawU g / q := by
+    intro q hq' s _
+    by_cases hf : s.frozen = true
+    · have h1 : s.weight g q = 0 := by unfold Slot.weight; rw [if_pos hf]
+      have h2 : s.rawU g = 0 := by unfold Slot.rawU; rw [if_pos hf]
+      rw [h1, h2, zero_div' _ hq']
+    · have h1 : s.weight g q = rawWeight g (s.item.factor g) s.item.base / q := by
+        unfold Slot.weight; rw [if_neg hf]
+      have h2 : s.rawU g = rawWeight g (s.item.factor g) s.item.base := by
+        unfold Slot.rawU; rw [if_neg hf]
+      rw [h1, h2]
+  rw [sumBy_eq_mem (h _ hq)]
+  exact Nat.le_trans (sumBy_div_le _ _ hq ss) (reduce_total_fits _)
+
+/-- The reduction kernel's guard holds for every unfrozen item and returns its weight. -/
+theorem reduce_calls (g : Bool) {ss : List Slot} {s : Slot} (hs : s ∈ ss)
+    (hf : s.frozen = false) :
+    reduceFields (rawWeight g (s.item.factor g) s.item.base) (sumBy (Slot.rawU g) ss) =
+      (true, s.weight g (divisorFor g ss)) := by
+  have hle : rawWeight g (s.item.factor g) s.item.base ≤ sumBy (Slot.rawU g) ss := by
+    have h := mem_le_sumBy (Slot.rawU g) hs
+    unfold Slot.rawU at h
+    rw [if_neg (ne_true_of_eq_false hf)] at h
+    exact h
+  unfold reduceFields Slot.weight divisorFor
+  rw [if_pos hle, if_neg (ne_true_of_eq_false hf)]
+
+/-- Growing, an item's weight is its flex grow factor whenever the line's weights fit. -/
+theorem weight_grow {ss : List Slot} {s : Slot} (hfit : sumBy (Slot.rawU true) ss ≤ freeCap)
+    (hf : s.frozen = false) : s.weight true (divisorFor true ss) = s.item.grow := by
+  rw [divisorFor_one hfit, weight_one hf]
+  rfl
+
+/-- Shrinking, an item's weight is its scaled flex shrink factor, flex shrink factor times
+    inner flex base size, whenever the line's weights fit. -/
+theorem weight_shrink {ss : List Slot} {s : Slot} (hfit : sumBy (Slot.rawU false) ss ≤ freeCap)
+    (hf : s.frozen = false) :
+    s.weight false (divisorFor false ss) = s.item.shrink * s.item.base / factorOne := by
+  rw [divisorFor_one hfit, weight_one hf]
+  rfl
+
+/-! ### Painting: snapped edges tile the line -/
+
+/-- The painted widths of consecutive sizes placed from unit position `o`: each is the
+    difference of its snapped edges. -/
+def pxWidths : Nat → List Nat → List Nat
+  | _, [] => []
+  | o, u :: r => (pxSnap (o + u) - pxSnap o) :: pxWidths (o + u) r
+
+theorem pxSnap_pre (u : Nat) : pxSnap u = pre 1 u 64 := by
+  unfold pxSnap pre
+  rw [if_neg (by decide), Nat.one_mul]
+
+/-- Painted widths add up to the snapped extent: no pixel gap, no pixel overlap. -/
+theorem px_widths_sum : ∀ (o : Nat) (l : List Nat),
+    sumBy id (pxWidths o l) + pxSnap o = pxSnap (o + sumBy id l)
+  | o, [] => by show 0 + pxSnap o = pxSnap (o + 0); rw [Nat.zero_add, Nat.add_zero]
+  | o, u :: r => by
+      show pxSnap (o + u) - pxSnap o + sumBy id (pxWidths (o + u) r) + pxSnap o =
+        pxSnap (o + (u + sumBy id r))
+      rw [Nat.add_right_comm, Arith.sub_add_cancel _ _ (pxSnap_mono (Nat.le_add_right o u)),
+        Nat.add_comm, px_widths_sum (o + u) r, Nat.add_assoc]
+
+/-- Each painted width is within one pixel of its exact size (`u / 64` px). -/
+theorem px_width_close (o u : Nat) :
+    (pxSnap (o + u) - pxSnap o) * 64 < u + 64 ∧ u < (pxSnap (o + u) - pxSnap o) * 64 + 64 := by
+  have h := share_proportional (T := 64) 1 o u (by decide)
+  unfold shareOf at h
+  rw [← pxSnap_pre, ← pxSnap_pre, Nat.one_mul] at h
+  exact h
+
+/-! ### Examples (units of 1/64 px) -/
+
+/-- Six `flex: 1` items in a 100px line: the shares add up to the line exactly (1067 + 1066 +
+    1067 + 1067 + 1066 + 1067 = 6400 units), and the painted widths tile its 100 pixels. A
+    `flex: 0.5` item beside an inflexible item whose min size makes its hypothetical size 100px,
+    in a 200px line, gets half of the 100px of initial free space (step 4 counts the frozen item
+    at its hypothetical size): 50px. A 200px and a 100px item shrinking into 100px lose
+    200px in proportion 2:1. -/
+theorem flex_examples :
+    resolveLine 6400 0 [⟨0, 0, none, 1000000, 1000000⟩, ⟨0, 0, none, 1000000, 1000000⟩,
+      ⟨0, 0, none, 1000000, 1000000⟩, ⟨0, 0, none, 1000000, 1000000⟩,
+      ⟨0, 0, none, 1000000, 1000000⟩, ⟨0, 0, none, 1000000, 1000000⟩] =
+      [1067, 1066, 1067, 1067, 1066, 1067] ∧
+    pxWidths 0 [1067, 1066, 1067, 1067, 1066, 1067] = [17, 16, 17, 17, 16, 17] ∧
+    resolveLine 12800 0 [⟨0, 0, none, 500000, 1000000⟩, ⟨0, 6400, none, 0, 1000000⟩] =
+      [3200, 6400] ∧
+    resolveLine 6400 0 [⟨12800, 0, none, 0, 1000000⟩, ⟨6400, 0, none, 0, 1000000⟩] =
+      [4267, 2133] ∧
+    autoMin 9600 none (some 3200) false = 3200 ∧
+    autoMin 9600 none none true = 0 :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+end Flex
+
 end MoliSpec
