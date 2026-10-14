@@ -6430,4 +6430,959 @@ theorem flex_examples :
 
 end Flex
 
+/-! ## Text: bidi reordering (UAX #9 rule L2) and line breaking (UAX #14, CSS Text 3) (G2)
+
+`src/layout/bidi.rs` (`line_order`, `visual_line`) puts each line of a block in display order;
+`src/layout/inline.rs` (`push_text`, `wrap_pieces`, `layout_inline_rich`,
+`layout_inline_legacy`) cuts text into atoms and breaks lines; `src/layout/linebreak.rs`
+(`break_pieces`) finds the UAX #14 opportunities inside a word. The crates stay trusted and are
+checked by the Unicode conformance files (`unicode-bidi` resolves the paragraph, rules P2 to
+I2; `unicode-linebreak` holds the UAX #14 pair table). This section states what webfold
+computes itself, and as theorems what must never happen: a line whose characters are not each
+drawn exactly once, a left-to-right line (all levels even) drawn in any order but the logical
+one, a no-break space that collapses or ends a word, a soft wrap opportunity under `nowrap` or
+`pre`, a break where there is no soft wrap opportunity (inside a word), an empty line, a break
+while the next segment still fits (first fit), a segment set on a line it overflows while a
+break is allowed before it, a break in a paragraph that fits, and a decision that saturated
+`u64` widths change.
+
+Sources, each read as the rule it states:
+* UAX #9 (Unicode 16.0.0) 3.4 rule L2: "From the highest level found in the text to the lowest
+  odd level on each line, including intermediate levels not actually present in the text,
+  reverse any contiguous sequence of characters that are at that level or higher." Rule L1
+  fixes the levels first; rule X9 removes the embedding controls, which take no part in L2.
+* UAX #14 (Unicode 15.0.0): LB7 (`× SP`), LB12 (`GL ×`) and LB12a (`[^SP BA HY] × GL`): no
+  break before a space, nor around a no-break space (U+00A0, U+2007, U+202F are class GL);
+  LB18 (`SP ÷`): a break after spaces.
+* CSS Text 3 section 3, the table of `white-space`: "Wrap lines" (no for `pre` and `nowrap`),
+  "Spaces and tabs" (collapse for `normal`, `nowrap`, `pre-line`; preserve for `pre`,
+  `pre-wrap`, `break-spaces`), "Spaces at end of line" (`break-spaces` keeps them; the others
+  remove or hang them).
+* CSS Text 3 section 4: "document white space characters" are "spaces (U+0020), tabs (U+0009),
+  and segment breaks (such as line feeds, U+000A)"; only they are processed by `white-space`.
+  Section 4.1.3: collapsible spaces at the end of a line are removed, preserved ones hang.
+* CSS Text 3 section 5: "Wrapping is only performed at an allowed break point, called a soft
+  wrap opportunity"; 5.1: "For soft wrap opportunities created by characters that disappear
+  at the line break (e.g. U+0020 SPACE), properties on the box directly containing that
+  character control the line breaking at that opportunity. For soft wrap opportunities
+  defined by the boundary between two characters or atomic inlines, the white-space property
+  on the nearest common ancestor of the two characters controls breaking."
+* CSS Text 3 section 5.5, `overflow-wrap: normal` (the initial value; webfold reads neither
+  `overflow-wrap` nor `word-break`): "Lines may break only at allowed break points", so a
+  segment wider than the line overflows it instead of being broken.
+
+Deliberate readings:
+* Levels are natural numbers (at most 126 in UAX #9; `u8` in the kernels), given for the
+  characters of one line that rule X9 keeps, after rule L1, in logical order.
+* Line breaking is first fit, as Chromium's line breaker: a line takes segments while the next
+  one fits beside what it holds. A paragraph is the run of atoms between two forced breaks;
+  collapsible spaces at the start of a line are removed before the breaker sees the atoms.
+* An atom carries its advance, whether a soft wrap opportunity precedes it (UAX #14 at that
+  point, gated by `softWrap` with the governing `white-space`), and whether it is a space that
+  hangs at the end of a line. A segment is an atom with an opportunity before it and the atoms
+  up to the next opportunity; it fits when its width without its trailing hanging spaces fits.
+  Spaces inside a line count toward the width of the segments after them (`advance`).
+* Every collapsible or preserved space that ends a word has an opportunity after it (LB18);
+  LB14 to LB17, which forbid some breaks after spaces, are not applied. CSS Text 3 section 5.1
+  makes only the classes WJ, ZW, GL and ZWJ mandatory ("line breaking behavior defined for the
+  WJ, ZW, GL, and ZWJ Unicode line breaking classes in [UAX14] must be honored"); GL is kept.
+* Widths are `u64` layout units in the kernels. The segment widths and line widths are
+  saturated at `2^64 - 1` (`sat`); on any line narrower than that, saturation never changes a
+  decision (`breakLines_sat`).
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production
+calls; `MoliProofs.lean` proves each equal to its function here. The loops (the scans of a
+line's levels, the passes of rule L2 and the runs each pass reverses; the right-to-left scan
+of segment widths and the left-to-right scan of decisions) stay in Rust and are exactly the
+recursions `maxFrom`, `minFrom`, `passes`, `revRuns`, `contStateSat`, `segStateSat` and
+`fillSat` below. `white-space` values are passed as `WhiteSpace.code`.
+* `bidi_level_max(acc: u8, level: u8) -> u8` is `maxStep`.
+* `bidi_level_min(acc: u8, level: u8) -> u8` is `minStep`.
+* `bidi_lowest_odd(min_level: u8) -> u8` is `lowestOdd`.
+* `bidi_pass_runs(lowest_odd: u8, pass: u8) -> bool` is `passRuns`.
+* `bidi_in_pass(pass: u8, level: u8) -> bool` is `inPass`.
+* `bidi_is_rtl(level: u8) -> bool` is `isRtl`.
+* `ws_wraps(ws: u8) -> bool`, `ws_collapses(ws: u8) -> bool` and
+  `ws_end_spaces_hang(ws: u8) -> bool` are `WhiteSpace.wraps`, `WhiteSpace.collapses` and
+  `WhiteSpace.endSpacesHang` of `WhiteSpace.ofCode ws`.
+* `css_doc_white_space(c: u32) -> bool` is `docWhiteSpace`.
+* `soft_wrap(ws: u8, uax14: bool) -> bool` is `softWrap (WhiteSpace.ofCode ws)`.
+* `line_seg_step(w: u64, hang: bool, rest_w: u64, rest_seen: bool) -> (u64, bool)` is
+  `segStepSat (2^64 - 1)`.
+* `line_break_before(line_empty: bool, opportunity: bool, line_w: u64, seg_w: u64,
+  avail: u64) -> bool` is `breakBefore` (an overflowing sum does not fit).
+* `line_advance(broke: bool, line_w: u64, w: u64) -> u64` is `sat (2^64 - 1) ∘ advance`.
+-/
+
+namespace Text
+
+/-! ### List facts (no `propext`) -/
+
+theorem app_nil {α : Type} : ∀ (l : List α), l ++ [] = l
+  | [] => rfl
+  | a :: l => congrArg (List.cons a) (app_nil l)
+
+theorem app_assoc {α : Type} : ∀ (a b c : List α), a ++ b ++ c = a ++ (b ++ c)
+  | [], _, _ => rfl
+  | x :: a, b, c => congrArg (List.cons x) (app_assoc a b c)
+
+theorem perm_refl {α : Type} : ∀ (l : List α), List.Perm l l
+  | [] => .nil
+  | a :: l => .cons a (perm_refl l)
+
+theorem perm_middle {α : Type} (a : α) :
+    ∀ (l₁ l₂ : List α), List.Perm (a :: (l₁ ++ l₂)) (l₁ ++ a :: l₂)
+  | [], _ => perm_refl _
+  | b :: l₁, l₂ => .trans (.swap b a _) (.cons b (perm_middle a l₁ l₂))
+
+theorem perm_append_left {α : Type} {a b : List α} (h : List.Perm a b) :
+    ∀ (l : List α), List.Perm (l ++ a) (l ++ b)
+  | [] => h
+  | x :: l => .cons x (perm_append_left h l)
+
+theorem perm_map {α β : Type} (f : α → β) {l₁ l₂ : List α} (h : List.Perm l₁ l₂) :
+    List.Perm (l₁.map f) (l₂.map f) := by
+  induction h with
+  | nil => exact .nil
+  | cons x _ ih => exact .cons (f x) ih
+  | swap x y l => exact .swap (f x) (f y) (l.map f)
+  | trans _ _ ih₁ ih₂ => exact .trans ih₁ ih₂
+
+/-- `reverseAux a l` is `a` reversed, then `l`. -/
+theorem reverseAux_eq {α : Type} :
+    ∀ (a l : List α), List.reverseAux a l = List.reverseAux a [] ++ l
+  | [], _ => rfl
+  | x :: a, l => by
+      show List.reverseAux a (x :: l) = List.reverseAux a [x] ++ l
+      rw [reverseAux_eq a (x :: l), reverseAux_eq a [x], app_assoc]
+      rfl
+
+/-- Every element of a list satisfies `Q`. -/
+def All {α : Type} (Q : α → Prop) : List α → Prop
+  | [] => True
+  | x :: xs => Q x ∧ All Q xs
+
+theorem all_append {α : Type} {Q : α → Prop} :
+    ∀ {a b : List α}, All Q a → All Q b → All Q (a ++ b)
+  | [], _, _, hb => hb
+  | _ :: _, _, ⟨hx, ha⟩, hb => ⟨hx, all_append ha hb⟩
+
+theorem all_of_mem {α : Type} {Q : α → Prop} :
+    ∀ (l : List α), (∀ x, x ∈ l → Q x) → All Q l
+  | [], _ => True.intro
+  | x :: l, h => ⟨h x (.head l), all_of_mem l (fun y hy => h y (.tail x hy))⟩
+
+/-! ### Rule L2: reversing runs -/
+
+/-- One pass of rule L2 over a line: every maximal run of consecutive entries satisfying `p`
+    is reversed in place, the other entries keep their place. `acc` holds the part of the
+    current run already read, reversed. -/
+def revRuns {α : Type} (p : α → Bool) (acc : List α) : List α → List α
+  | [] => acc
+  | x :: xs => cond (p x) (revRuns p (x :: acc) xs) (acc ++ x :: revRuns p [] xs)
+
+theorem revRuns_nil {α : Type} (p : α → Bool) (acc : List α) : revRuns p acc [] = acc := rfl
+
+theorem revRuns_in {α : Type} (p : α → Bool) (acc : List α) (x : α) (xs : List α)
+    (h : p x = true) : revRuns p acc (x :: xs) = revRuns p (x :: acc) xs := by
+  show cond (p x) _ _ = _
+  rw [h]
+  rfl
+
+theorem revRuns_out {α : Type} (p : α → Bool) (acc : List α) (x : α) (xs : List α)
+    (h : p x = false) : revRuns p acc (x :: xs) = acc ++ x :: revRuns p [] xs := by
+  show cond (p x) _ _ = _
+  rw [h]
+  rfl
+
+/-- A pass only moves entries. -/
+theorem revRuns_perm {α : Type} (p : α → Bool) :
+    ∀ (l acc : List α), List.Perm (revRuns p acc l) (acc ++ l)
+  | [], acc => (congrArg (List.Perm acc) (app_nil acc)).mpr (perm_refl acc)
+  | x :: xs, acc => by
+      cases hx : p x with
+      | true =>
+          rw [revRuns_in p acc x xs hx]
+          exact .trans (revRuns_perm p xs (x :: acc)) (perm_middle x acc xs)
+      | false =>
+          rw [revRuns_out p acc x xs hx]
+          exact perm_append_left (.cons x (revRuns_perm p xs [])) acc
+
+/-- A pass keeps every property its entries share. -/
+theorem revRuns_all {α : Type} (p : α → Bool) {Q : α → Prop} :
+    ∀ (l acc : List α), All Q acc → All Q l → All Q (revRuns p acc l)
+  | [], _, ha, _ => ha
+  | x :: xs, acc, ha, ⟨hx, hl⟩ => by
+      cases h : p x with
+      | true => rw [revRuns_in p acc x xs h]; exact revRuns_all p xs (x :: acc) ⟨hx, ha⟩ hl
+      | false =>
+          rw [revRuns_out p acc x xs h]
+          exact all_append ha ⟨hx, revRuns_all p xs [] True.intro hl⟩
+
+/-- Reading a run that continues the current one. -/
+theorem revRuns_run {α : Type} (p : α → Bool) :
+    ∀ (r ys acc : List α), All (fun x => p x = true) r →
+      revRuns p acc (r ++ ys) = revRuns p (List.reverseAux r acc) ys
+  | [], _, _, _ => rfl
+  | x :: r, ys, acc, ⟨hx, hr⟩ => by
+      show revRuns p acc (x :: (r ++ ys)) = _
+      rw [revRuns_in p acc x _ hx]
+      exact revRuns_run p r ys (x :: acc) hr
+
+theorem revRuns_twice_acc {α : Type} (p : α → Bool) :
+    ∀ (xs acc : List α), All (fun x => p x = true) acc →
+      revRuns p [] (revRuns p acc xs) = List.reverseAux acc xs
+  | [], acc, ha => by
+      rw [revRuns_nil]
+      have h := revRuns_run p acc [] [] ha
+      rw [app_nil] at h
+      exact h
+  | x :: xs, acc, ha => by
+      cases hx : p x with
+      | true =>
+          rw [revRuns_in p acc x xs hx]
+          exact revRuns_twice_acc p xs (x :: acc) ⟨hx, ha⟩
+      | false =>
+          rw [revRuns_out p acc x xs hx, revRuns_run p acc _ [] ha, revRuns_out p _ x _ hx,
+            revRuns_twice_acc p xs [] True.intro, reverseAux_eq acc (x :: xs)]
+          rfl
+
+/-- A pass undoes itself. -/
+theorem revRuns_twice {α : Type} (p : α → Bool) (l : List α) :
+    revRuns p [] (revRuns p [] l) = l :=
+  revRuns_twice_acc p l [] True.intro
+
+/-- Two passes whose run tests agree on every entry are the same pass. -/
+theorem revRuns_congr {α : Type} (p q : α → Bool) :
+    ∀ (l acc : List α), All (fun x => p x = q x) l → revRuns p acc l = revRuns q acc l
+  | [], _, _ => rfl
+  | x :: xs, acc, ⟨hx, hl⟩ => by
+      show cond (p x) _ _ = cond (q x) _ _
+      rw [hx, revRuns_congr p q xs (x :: acc) hl, revRuns_congr p q xs [] hl]
+
+
+/-! ### Rule L2 over resolved levels -/
+
+/-- The characters of a line as (resolved level, logical index) pairs, from index `i`. -/
+def indexed (i : Nat) : List Nat → List (Nat × Nat)
+  | [] => []
+  | x :: xs => (x, i) :: indexed (i + 1) xs
+
+/-- One step of the highest-level scan. -/
+def maxStep (m y : Nat) : Nat := cond (Nat.ble y m) m y
+
+/-- One step of the lowest-level scan. -/
+def minStep (m y : Nat) : Nat := cond (Nat.ble m y) m y
+
+/-- Whether a level is right-to-left (odd). -/
+def isRtl (level : Nat) : Bool := Nat.beq (level % 2) 1
+
+/-- Whether pass `k` reverses a character at `level` (rule L2: "at that level or higher"). -/
+def inPass (k level : Nat) : Bool := Nat.ble k level
+
+/-- Whether pass `k` runs on a line whose lowest odd level is `lo`. -/
+def passRuns (lo k : Nat) : Bool := Nat.ble lo k
+
+/-- The pass for level `k`: reverse every maximal run of characters at level `k` or higher. -/
+def pass (k : Nat) (l : List (Nat × Nat)) : List (Nat × Nat) :=
+  revRuns (fun x => inPass k x.1) [] l
+
+/-- The passes for levels `hi`, `hi - 1`, ..., down to `lo`, highest first (none when
+    `hi < lo`). There is no pass for level 0: `lo` is odd, so at least 1. -/
+def passes (lo : Nat) : Nat → List (Nat × Nat) → List (Nat × Nat)
+  | 0, l => l
+  | hi + 1, l => cond (passRuns lo (hi + 1)) (passes lo hi (pass (hi + 1) l)) l
+
+/-- The larger of `m` and the levels of `l`. -/
+def maxFrom (m : Nat) : List Nat → Nat
+  | [] => m
+  | y :: ys => maxFrom (maxStep m y) ys
+
+/-- The smaller of `m` and the levels of `l`. -/
+def minFrom (m : Nat) : List Nat → Nat
+  | [] => m
+  | y :: ys => minFrom (minStep m y) ys
+
+/-- The highest level of a line (0 for an empty line). -/
+def maxLevel : List Nat → Nat
+  | [] => 0
+  | x :: xs => maxFrom x xs
+
+/-- The lowest level of a line (0 for an empty line). -/
+def minLevel : List Nat → Nat
+  | [] => 0
+  | x :: xs => minFrom x xs
+
+/-- The lowest odd level at or above `m`. -/
+def lowestOdd (m : Nat) : Nat := cond (isRtl m) m (m + 1)
+
+/-- UAX #9 rule L2: the visual order of a line, given the resolved level of each of its
+    characters (after rule L1) in logical order. Entry `j` of the result is the logical index
+    of the character drawn `j`-th from the left. -/
+def l2Order (levels : List Nat) : List Nat :=
+  (passes (lowestOdd (minLevel levels)) (maxLevel levels) (indexed 0 levels)).map Prod.snd
+
+theorem indexed_snd : ∀ (i : Nat) (l : List Nat), (indexed i l).map Prod.snd = List.range' i l.length
+  | _, [] => rfl
+  | i, _ :: xs => congrArg (List.cons i) (indexed_snd (i + 1) xs)
+
+theorem passes_perm (lo : Nat) : ∀ (hi : Nat) (l : List (Nat × Nat)), List.Perm (passes lo hi l) l
+  | 0, l => perm_refl l
+  | hi + 1, l => by
+      show List.Perm (cond (passRuns lo (hi + 1)) _ _) l
+      cases passRuns lo (hi + 1) with
+      | true => exact .trans (passes_perm lo hi _) (revRuns_perm _ l [])
+      | false => exact perm_refl l
+
+/-- Rule L2 is a permutation: every character of the line is drawn exactly once. -/
+theorem l2_perm (levels : List Nat) : List.Perm (l2Order levels) (List.range' 0 levels.length) := by
+  have h := perm_map Prod.snd (passes_perm (lowestOdd (minLevel levels)) (maxLevel levels)
+    (indexed 0 levels))
+  rw [indexed_snd] at h
+  exact h
+
+/-! #### Even levels: the identity -/
+
+theorem two_mul_ne_odd : ∀ (a b : Nat), 2 * a ≠ 2 * b + 1
+  | 0, b, h => Nat.noConfusion (show Nat.succ (2 * b) = Nat.zero from h.symm)
+  | a + 1, 0, h => by
+      rw [Nat.mul_succ] at h
+      exact Nat.noConfusion (Nat.succ.inj h)
+  | a + 1, b + 1, h => by
+      rw [Nat.mul_succ, Nat.mul_succ] at h
+      exact two_mul_ne_odd a b (Nat.succ.inj (Nat.succ.inj h))
+
+theorem even_of_mod (e : Nat) (h : e % 2 = 0) : e = 2 * (e / 2) := by
+  have hd := Arith.div_add_mod e 2 (by decide)
+  rw [h, Nat.add_zero] at hd
+  exact hd.symm
+
+theorem ble_false_of_lt {a b : Nat} (h : b < a) : Nat.ble a b = false := by
+  cases hb : Nat.ble a b with
+  | false => rfl
+  | true => exact absurd (Nat.lt_of_lt_of_le h (Nat.le_of_ble_eq_true hb)) (Nat.lt_irrefl b)
+
+/-- On an even level, the passes for an odd level and the even level above it agree. -/
+theorem ble_odd_even (k e : Nat) (he : e % 2 = 0) :
+    Nat.ble (2 * k + 1) e = Nat.ble (2 * k + 1 + 1) e := by
+  cases Nat.lt_or_ge e (2 * k + 1 + 1) with
+  | inl hlt =>
+      rw [ble_false_of_lt hlt]
+      cases Nat.lt_or_ge e (2 * k + 1) with
+      | inl h2 => exact ble_false_of_lt h2
+      | inr h2 =>
+          have heq : e = 2 * k + 1 := Nat.le_antisymm (Nat.le_of_lt_succ hlt) h2
+          rw [even_of_mod e he] at heq
+          exact absurd heq (two_mul_ne_odd _ _)
+  | inr hge =>
+      rw [Nat.ble_eq_true_of_le hge,
+        Nat.ble_eq_true_of_le (Nat.le_trans (Nat.le_succ (2 * k + 1)) hge)]
+
+def EvenLevels (l : List (Nat × Nat)) : Prop := All (fun x : Nat × Nat => x.1 % 2 = 0) l
+
+theorem pass_pair_cancel (k : Nat) (l : List (Nat × Nat)) (h : EvenLevels l) :
+    pass (2 * k + 1) (pass (2 * k + 1 + 1) l) = l := by
+  have hE : EvenLevels (pass (2 * k + 1 + 1) l) := revRuns_all _ l [] True.intro h
+  have hc : ∀ m : List (Nat × Nat), EvenLevels m →
+      All (fun x : Nat × Nat => inPass (2 * k + 1) x.1 = inPass (2 * k + 1 + 1) x.1) m := by
+    intro m
+    induction m with
+    | nil => intro _; exact True.intro
+    | cons x xs ih => intro ⟨hx, hxs⟩; exact ⟨ble_odd_even k x.1 hx, ih hxs⟩
+  show revRuns _ [] (pass (2 * k + 1 + 1) l) = l
+  rw [revRuns_congr _ _ _ [] (hc _ hE)]
+  exact revRuns_twice _ l
+
+theorem passes_even_identity (b : Nat) :
+    ∀ (a : Nat) (l : List (Nat × Nat)), EvenLevels l → passes (2 * b + 1) (2 * a) l = l
+  | 0, _, _ => rfl
+  | a + 1, l, h => by
+      rw [Nat.mul_succ]
+      show cond (passRuns (2 * b + 1) (2 * a + 1 + 1)) _ l = l
+      cases h1 : passRuns (2 * b + 1) (2 * a + 1 + 1) with
+      | false => rfl
+      | true =>
+          show cond (passRuns (2 * b + 1) (2 * a + 1)) _ _ = l
+          cases h2 : passRuns (2 * b + 1) (2 * a + 1) with
+          | true =>
+              show passes _ (2 * a) (pass (2 * a + 1) (pass (2 * a + 1 + 1) l)) = l
+              rw [pass_pair_cancel a l h]
+              exact passes_even_identity b a l h
+          | false =>
+              exfalso
+              have hle := Nat.le_of_ble_eq_true h1
+              cases Nat.lt_or_ge (2 * a + 1) (2 * b + 1) with
+              | inl hlt =>
+                  have heq : 2 * b + 1 = 2 * (a + 1) :=
+                    Nat.le_antisymm hle (Nat.succ_le_of_lt hlt)
+                  exact two_mul_ne_odd (a + 1) b heq.symm
+              | inr hge =>
+                  have h3 : passRuns (2 * b + 1) (2 * a + 1) = true := Nat.ble_eq_true_of_le hge
+                  rw [h2] at h3
+                  exact Bool.noConfusion h3
+
+theorem maxFrom_even (m : Nat) (hm : m % 2 = 0) :
+    ∀ (l : List Nat), All (fun x => x % 2 = 0) l → maxFrom m l % 2 = 0 := by
+  intro l
+  induction l generalizing m with
+  | nil => intro _; exact hm
+  | cons y ys ih =>
+      intro ⟨hy, hys⟩
+      show maxFrom (cond (Nat.ble y m) m y) ys % 2 = 0
+      cases Nat.ble y m with
+      | true => exact ih m hm hys
+      | false => exact ih y hy hys
+
+theorem minFrom_even (m : Nat) (hm : m % 2 = 0) :
+    ∀ (l : List Nat), All (fun x => x % 2 = 0) l → minFrom m l % 2 = 0 := by
+  intro l
+  induction l generalizing m with
+  | nil => intro _; exact hm
+  | cons y ys ih =>
+      intro ⟨hy, hys⟩
+      show minFrom (cond (Nat.ble m y) m y) ys % 2 = 0
+      cases Nat.ble m y with
+      | true => exact ih m hm hys
+      | false => exact ih y hy hys
+
+theorem indexed_even : ∀ (i : Nat) (l : List Nat), All (fun x => x % 2 = 0) l →
+    EvenLevels (indexed i l)
+  | _, [], _ => True.intro
+  | i, _ :: xs, ⟨hx, hxs⟩ => ⟨hx, indexed_even (i + 1) xs hxs⟩
+
+/-- Rule L2 is the identity on a line whose levels are all even (left to right): the
+    reversals of each odd level and the even level above it cancel. -/
+theorem l2_all_even_identity (levels : List Nat) (h : ∀ x, x ∈ levels → x % 2 = 0) :
+    l2Order levels = List.range' 0 levels.length := by
+  have hall := all_of_mem levels h
+  have hmax : maxLevel levels % 2 = 0 := by
+    cases levels with
+    | nil => rfl
+    | cons x xs => exact maxFrom_even x hall.1 xs hall.2
+  have hmin : minLevel levels % 2 = 0 := by
+    cases levels with
+    | nil => rfl
+    | cons x xs => exact minFrom_even x hall.1 xs hall.2
+  have hlo : lowestOdd (minLevel levels) = 2 * (minLevel levels / 2) + 1 := by
+    unfold lowestOdd isRtl
+    rw [hmin]
+    show minLevel levels + 1 = _
+    rw [← even_of_mod _ hmin]
+  unfold l2Order
+  rw [hlo, even_of_mod _ hmax,
+    passes_even_identity _ _ _ (indexed_even 0 levels hall), indexed_snd]
+
+theorem isRtl_false_even (x : Nat) (h : isRtl x = false) : x % 2 = 0 := by
+  have hlt : x % 2 < 2 := Nat.mod_lt x (by decide)
+  cases Nat.lt_or_ge (x % 2) 1 with
+  | inl h0 => exact Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ h0)
+  | inr h1 =>
+      have heq : x % 2 = 1 := Nat.le_antisymm (Nat.le_of_lt_succ hlt) h1
+      unfold isRtl at h
+      rw [heq] at h
+      exact Bool.noConfusion h
+
+/-- The shortcut for a line with no right-to-left level: drawing it in logical order is
+    rule L2. -/
+theorem l2_no_rtl_identity (levels : List Nat) (h : ∀ x, x ∈ levels → isRtl x = false) :
+    l2Order levels = List.range' 0 levels.length :=
+  l2_all_even_identity levels (fun x hx => isRtl_false_even x (h x hx))
+
+/-- UAX #9 3.4 examples: a right-to-left run inside left-to-right text is reversed; a
+    left-to-right number (level 2) inside a right-to-left run keeps its own order while the run
+    around it is reversed; a right-to-left paragraph of levels 1 is reversed whole. -/
+theorem l2_examples :
+    l2Order [0, 0, 1, 1, 1, 0] = [0, 1, 4, 3, 2, 5] ∧
+    l2Order [0, 1, 2, 2, 1, 0] = [0, 4, 2, 3, 1, 5] ∧
+    l2Order [1, 1, 1] = [2, 1, 0] ∧
+    l2Order [2, 2, 2] = [0, 1, 2] ∧
+    l2Order [] = [] :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+
+/-! ### White space (CSS Text 3 section 3 and 4.1) -/
+
+/-- The values of `white-space` (CSS Text 3 section 3). -/
+inductive WhiteSpace where
+  | normal | pre | nowrap | preWrap | preLine | breakSpaces
+
+/-- The `u8` code the kernels take. -/
+def WhiteSpace.code : WhiteSpace → Nat
+  | .normal => 0 | .pre => 1 | .nowrap => 2 | .preWrap => 3 | .preLine => 4 | .breakSpaces => 5
+
+/-- "Wrap lines" column of the table of CSS Text 3 section 3. -/
+def WhiteSpace.wraps : WhiteSpace → Bool
+  | .normal => true | .pre => false | .nowrap => false
+  | .preWrap => true | .preLine => true | .breakSpaces => true
+
+/-- "Spaces and tabs" column: whether they collapse. -/
+def WhiteSpace.collapses : WhiteSpace → Bool
+  | .normal => true | .pre => false | .nowrap => true
+  | .preWrap => false | .preLine => true | .breakSpaces => false
+
+/-- "Spaces at end of line" column: whether preserved spaces at the end of a line hang (or, when
+    they collapse, are removed: either way they take no room on the line). Only `break-spaces`
+    keeps them as ordinary content that wraps. -/
+def WhiteSpace.endSpacesHang : WhiteSpace → Bool
+  | .normal => true | .pre => true | .nowrap => true
+  | .preWrap => true | .preLine => true | .breakSpaces => false
+
+/-- The `white-space` value a kernel code names; an unknown code is the initial value. -/
+def WhiteSpace.ofCode : Nat → WhiteSpace
+  | 1 => .pre | 2 => .nowrap | 3 => .preWrap | 4 => .preLine | 5 => .breakSpaces
+  | _ => .normal
+
+theorem WhiteSpace.ofCode_code : ∀ ws : WhiteSpace, WhiteSpace.ofCode ws.code = ws
+  | .normal => rfl | .pre => rfl | .nowrap => rfl
+  | .preWrap => rfl | .preLine => rfl | .breakSpaces => rfl
+
+/-- CSS Text 3 section 4: the document white space characters, the only ones `white-space`
+    processing collapses or turns into space atoms: U+0020 SPACE, U+0009 TAB, and the segment
+    breaks U+000A and U+000D. -/
+def docWhiteSpace (c : Nat) : Bool :=
+  Nat.beq c 0x20 || Nat.beq c 0x09 || Nat.beq c 0x0A || Nat.beq c 0x0D
+
+/-- A soft wrap opportunity exists where UAX #14 allows a break and the `white-space` value
+    that governs that point (CSS Text 3 section 5.1: the box containing a character that
+    disappears at the break, such as a space; otherwise the nearest common ancestor of the two
+    characters) wraps lines. -/
+def softWrap (ws : WhiteSpace) (uax14 : Bool) : Bool := ws.wraps && uax14
+
+/-- No-break spaces are not white space: U+00A0 NO-BREAK SPACE, U+2007 FIGURE SPACE and
+    U+202F NARROW NO-BREAK SPACE never collapse, never become a space atom, and so never end a
+    word (UAX #14 class GL). Nor does U+3000 IDEOGRAPHIC SPACE or U+000C FORM FEED. -/
+theorem nbsp_not_white_space :
+    docWhiteSpace 0xA0 = false ∧ docWhiteSpace 0x2007 = false ∧
+    docWhiteSpace 0x202F = false ∧ docWhiteSpace 0x3000 = false ∧
+    docWhiteSpace 0x0C = false := ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+theorem docWhiteSpace_cases :
+    docWhiteSpace 0x20 = true ∧ docWhiteSpace 0x09 = true ∧
+    docWhiteSpace 0x0A = true ∧ docWhiteSpace 0x0D = true := ⟨rfl, rfl, rfl, rfl⟩
+
+/-- `nowrap` and `pre` never yield a soft wrap opportunity, whatever UAX #14 allows. -/
+theorem no_wrap_no_opportunity (uax14 : Bool) :
+    softWrap .nowrap uax14 = false ∧ softWrap .pre uax14 = false := ⟨rfl, rfl⟩
+
+/-- Where lines wrap, the opportunities are exactly those of UAX #14. -/
+theorem wrap_opportunity_uax14 (ws : WhiteSpace) (uax14 : Bool) (h : ws.wraps = true) :
+    softWrap ws uax14 = uax14 := by
+  unfold softWrap
+  rw [h]
+  rfl
+
+/-- `pre-line` collapses spaces and tabs; `pre-wrap` and `break-spaces` preserve them. -/
+theorem pre_line_collapses :
+    WhiteSpace.preLine.collapses = true ∧ WhiteSpace.preWrap.collapses = false ∧
+    WhiteSpace.breakSpaces.collapses = false ∧ WhiteSpace.breakSpaces.endSpacesHang = false :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+/-! ### Line breaking: first fit over soft wrap opportunities -/
+
+/-- An atom of an inline formatting context, in logical order: a piece of a word, a space, or
+    an atomic inline. `w` is its advance, `opp` whether there is a soft wrap opportunity
+    between it and the atom before it, `hang` whether it is a space that hangs (takes no room)
+    at the end of a line. -/
+structure Atom where
+  w : Nat
+  opp : Bool
+  hang : Bool
+
+def sumW : List Atom → Nat
+  | [] => 0
+  | a :: as => a.w + sumW as
+
+/-- The atoms after the head of a segment that still belong to it: up to the next
+    opportunity. -/
+def contOf : List Atom → List Atom
+  | [] => []
+  | a :: as => cond a.opp [] (a :: contOf as)
+
+/-- The segment that starts at the head of the list: the head, then every atom up to the next
+    soft wrap opportunity. A line breaks only between segments. -/
+def segOf : List Atom → List Atom
+  | [] => []
+  | a :: as => a :: contOf as
+
+/-- A segment without its trailing hanging spaces. -/
+def trimEnd : List Atom → List Atom
+  | [] => []
+  | a :: as => match trimEnd as with
+    | [] => cond a.hang [] [a]
+    | b :: bs => a :: b :: bs
+
+/-- The room the segment starting at the head of the list takes when a line ends after it:
+    its width without its trailing hanging spaces. -/
+def segContent (l : List Atom) : Nat := sumW (trimEnd (segOf l))
+
+/-- The decision before an atom: break when the line already holds something, the atom starts
+    a segment (an opportunity precedes it), and that segment's content does not fit in the room
+    left on the line. -/
+def breakBefore (lineEmpty opp : Bool) (lineW segW avail : Nat) : Bool :=
+  !lineEmpty && opp && Nat.blt avail (lineW + segW)
+
+/-- The width of the line after an atom of width `w`, given the decision before it. -/
+def advance (broke : Bool) (lineW w : Nat) : Nat := cond broke 0 lineW + w
+
+/-- First-fit line breaking: one decision per atom, `true` where a new line starts. `lineEmpty`
+    and `lineW` describe the line so far. -/
+def fill (avail : Nat) : Bool → Nat → List Atom → List Bool
+  | _, _, [] => []
+  | e, lineW, a :: as =>
+      let b := breakBefore e a.opp lineW (segContent (a :: as)) avail
+      b :: fill avail false (advance b lineW a.w) as
+
+/-- The breaks of a paragraph (a run of atoms between forced breaks) on lines `avail` wide. -/
+def breakLines (avail : Nat) (atoms : List Atom) : List Bool := fill avail true 0 atoms
+
+/-! #### What is impossible -/
+
+/-- Each decision belongs to an atom, and a break precedes only an atom that follows a soft
+    wrap opportunity. -/
+def BreaksAt : List Atom → List Bool → Prop
+  | [], bs => bs = []
+  | _ :: _, [] => False
+  | a :: as, b :: bs => (b = true → a.opp = true) ∧ BreaksAt as bs
+
+theorem breakBefore_opp {e o : Bool} {lineW segW avail : Nat}
+    (h : breakBefore e o lineW segW avail = true) : o = true := by
+  cases o with
+  | true => rfl
+  | false => cases e <;> exact Bool.noConfusion h
+
+theorem breakBefore_nonempty {o : Bool} {lineW segW avail : Nat} :
+    breakBefore true o lineW segW avail = false := rfl
+
+/-- A word is never broken: every break falls at a soft wrap opportunity, never between two
+    atoms of one segment (the pieces of a word with no UAX #14 opportunity between them, or a
+    word and the atoms glued to it). -/
+theorem fill_breaks_at_opportunities (avail : Nat) :
+    ∀ (atoms : List Atom) (e : Bool) (lineW : Nat), BreaksAt atoms (fill avail e lineW atoms)
+  | [], _, _ => rfl
+  | _ :: as, _, _ => ⟨breakBefore_opp, fill_breaks_at_opportunities avail as _ _⟩
+
+/-- The first atom of a paragraph never breaks: no line is empty, and a segment wider than the
+    line is set on a line of its own, overflowing it, instead of being broken. -/
+theorem fill_first_never_breaks (avail : Nat) (a : Atom) (as : List Atom) :
+    breakLines avail (a :: as) = false :: fill avail false a.w as := by
+  show breakBefore true a.opp 0 _ avail :: fill avail false (advance false 0 a.w) as = _
+  rw [breakBefore_nonempty]
+  show false :: fill avail false (0 + a.w) as = false :: fill avail false a.w as
+  rw [Nat.zero_add]
+
+/-- A break happens before a segment exactly when the line holds something and the segment
+    does not fit beside it: no line is broken while the next segment fits (first fit), and no
+    segment is set on a line it overflows while a break is allowed before it. -/
+theorem breakBefore_iff (opp : Bool) (lineW segW avail : Nat) (ho : opp = true) :
+    (breakBefore false opp lineW segW avail = true ↔ avail < lineW + segW) := by
+  subst ho
+  show Nat.blt avail (lineW + segW) = true ↔ _
+  exact ⟨Nat.le_of_ble_eq_true, Nat.ble_eq_true_of_le⟩
+
+theorem fill_length (avail : Nat) :
+    ∀ (atoms : List Atom) (e : Bool) (lineW : Nat), (fill avail e lineW atoms).length = atoms.length
+  | [], _, _ => rfl
+  | _ :: as, _, _ => congrArg Nat.succ (fill_length avail as _ _)
+
+theorem contOf_le : ∀ (l : List Atom), sumW (contOf l) ≤ sumW l
+  | [] => Nat.le_refl 0
+  | a :: as => by
+      show sumW (cond a.opp [] (a :: contOf as)) ≤ a.w + sumW as
+      cases a.opp with
+      | true => exact Nat.zero_le _
+      | false => exact Nat.add_le_add_left (contOf_le as) a.w
+
+theorem trimEnd_le : ∀ (l : List Atom), sumW (trimEnd l) ≤ sumW l
+  | [] => Nat.le_refl 0
+  | a :: as => by
+      show sumW (match trimEnd as with
+        | [] => cond a.hang [] [a]
+        | b :: bs => a :: b :: bs) ≤ a.w + sumW as
+      have ih := trimEnd_le as
+      revert ih
+      cases trimEnd as with
+      | nil =>
+          intro _
+          cases a.hang with
+          | true => exact Nat.zero_le _
+          | false => exact Nat.add_le_add_left (Nat.zero_le _) a.w
+      | cons b bs => intro ih; exact Nat.add_le_add_left ih a.w
+
+theorem segContent_le (l : List Atom) : segContent l ≤ sumW l := by
+  unfold segContent
+  refine Nat.le_trans (trimEnd_le _) ?_
+  cases l with
+  | nil => exact Nat.le_refl 0
+  | cons a as => exact Nat.add_le_add_left (contOf_le as) a.w
+
+def allFalse : List Bool → Prop
+  | [] => True
+  | b :: bs => b = false ∧ allFalse bs
+
+/-- A paragraph that fits on the line is never broken. -/
+theorem fill_fits_no_break (avail : Nat) :
+    ∀ (atoms : List Atom) (e : Bool) (lineW : Nat), lineW + sumW atoms ≤ avail →
+      allFalse (fill avail e lineW atoms)
+  | [], _, _, _ => True.intro
+  | a :: as, e, lineW, h => by
+      have hseg : lineW + segContent (a :: as) ≤ avail :=
+        Nat.le_trans (Nat.add_le_add_left (segContent_le _) lineW) h
+      have hb : breakBefore e a.opp lineW (segContent (a :: as)) avail = false := by
+        cases hb : breakBefore e a.opp lineW (segContent (a :: as)) avail with
+        | false => rfl
+        | true =>
+            have ho := breakBefore_opp hb
+            cases e with
+            | true => exact absurd hb (by rw [breakBefore_nonempty]; exact Bool.noConfusion)
+            | false =>
+                have hlt := (breakBefore_iff a.opp _ _ _ ho).mp hb
+                exact absurd (Nat.lt_of_lt_of_le hlt hseg) (Nat.lt_irrefl avail)
+      show breakBefore e a.opp lineW (segContent (a :: as)) avail = false ∧
+        allFalse (fill avail false (advance (breakBefore e a.opp lineW
+          (segContent (a :: as)) avail) lineW a.w) as)
+      rw [hb]
+      refine ⟨rfl, fill_fits_no_break avail as false _ ?_⟩
+      show lineW + a.w + sumW as ≤ avail
+      rw [Nat.add_assoc]
+      exact h
+
+
+/-- No segment that follows an opportunity is set on a line it overflows: when there is no
+    break before it on a line that holds something, it fits beside what the line holds. -/
+theorem segment_fits_without_break (lineW segW avail : Nat)
+    (h : breakBefore false true lineW segW avail = false) : lineW + segW ≤ avail := by
+  cases Nat.lt_or_ge avail (lineW + segW) with
+  | inl hlt =>
+      have hb := (breakBefore_iff true lineW segW avail rfl).mpr hlt
+      rw [h] at hb
+      exact Bool.noConfusion hb
+  | inr hge => exact hge
+
+/-- Examples, widths in pixels: on a 10px line, `aaaa bbbb cccc` (4px words, 1px spaces) breaks
+    before `cccc`; the pieces `ab` + `cd` of one word with no opportunity between them, after a
+    line holding 8px, go together to the next line instead of being split; a 15px word alone
+    overflows its line without a break; and the trailing space of a segment takes no room when
+    deciding whether the segment fits. -/
+theorem fill_examples :
+    breakLines 10 [⟨4, false, false⟩, ⟨1, false, true⟩, ⟨4, true, false⟩, ⟨1, false, true⟩,
+      ⟨4, true, false⟩] = [false, false, false, false, true] ∧
+    breakLines 10 [⟨7, false, false⟩, ⟨1, false, true⟩, ⟨1, true, false⟩,
+      ⟨1, false, false⟩] = [false, false, false, false] ∧
+    breakLines 10 [⟨7, false, false⟩, ⟨1, false, true⟩, ⟨2, true, false⟩,
+      ⟨2, false, false⟩] = [false, false, true, false] ∧
+    breakLines 10 [⟨15, false, false⟩] = [false] ∧
+    breakLines 10 [⟨4, false, false⟩, ⟨1, false, true⟩, ⟨5, true, false⟩,
+      ⟨1, false, true⟩] = [false, false, false, false] :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-! #### The segment width, right to left -/
+
+/-- One step of the right-to-left scan of a segment: `rest` is the content width of the atoms
+    after this one in the segment and whether they hold any atom that does not hang. -/
+def segStep (w : Nat) (hang : Bool) (rest : Nat × Bool) : Nat × Bool :=
+  cond rest.2 (w + rest.1, true) (cond hang (0, false) (w, true))
+
+/-- The scan over the atoms after the head of a segment, stopping at the next opportunity. -/
+def contState : List Atom → Nat × Bool
+  | [] => (0, false)
+  | b :: bs => cond b.opp (0, false) (segStep b.w b.hang (contState bs))
+
+/-- The scan of the segment that starts at the head of the list. -/
+def segState : List Atom → Nat × Bool
+  | [] => (0, false)
+  | a :: as => segStep a.w a.hang (contState as)
+
+/-- What the scan computes for a run of atoms: its width without trailing hanging spaces, and
+    whether anything is left once they are dropped. -/
+def stateOf (l : List Atom) : Nat × Bool :=
+  (sumW (trimEnd l), match trimEnd l with | [] => false | _ :: _ => true)
+
+theorem stateOf_cons (a : Atom) (l : List Atom) :
+    stateOf (a :: l) = segStep a.w a.hang (stateOf l) := by
+  unfold stateOf
+  show (sumW (match trimEnd l with
+      | [] => cond a.hang [] [a]
+      | b :: bs => a :: b :: bs),
+    match (match trimEnd l with
+      | [] => cond a.hang [] [a]
+      | b :: bs => a :: b :: bs) with | [] => false | _ :: _ => true) = _
+  cases trimEnd l with
+  | nil => cases a.hang <;> rfl
+  | cons b bs => rfl
+
+theorem contState_eq : ∀ (l : List Atom), contState l = stateOf (contOf l)
+  | [] => rfl
+  | b :: bs => by
+      show cond b.opp (0, false) (segStep b.w b.hang (contState bs)) =
+        stateOf (cond b.opp [] (b :: contOf bs))
+      cases b.opp with
+      | true => rfl
+      | false =>
+          show segStep b.w b.hang (contState bs) = stateOf (b :: contOf bs)
+          rw [stateOf_cons, contState_eq bs]
+
+/-- The right-to-left scan computes the segment width the breaker needs. -/
+theorem segState_content (l : List Atom) : (segState l).1 = segContent l := by
+  cases l with
+  | nil => rfl
+  | cons a as =>
+      show (segStep a.w a.hang (contState as)).1 = sumW (trimEnd (a :: contOf as))
+      rw [contState_eq, ← stateOf_cons]
+      rfl
+
+/-! #### Widths in `u64`: saturation never changes a decision -/
+
+/-- `x` saturated at `M` (the kernels use `M = 2^64 - 1`). -/
+def sat (M x : Nat) : Nat := cond (Nat.ble x M) x M
+
+theorem sat_of_le {M x : Nat} (h : x ≤ M) : sat M x = x := by
+  unfold sat
+  rw [Nat.ble_eq_true_of_le h]
+  rfl
+
+theorem sat_of_gt {M x : Nat} (h : M < x) : sat M x = M := by
+  unfold sat
+  rw [ble_false_of_lt h]
+  rfl
+
+theorem sat_le (M x : Nat) : sat M x ≤ M := by
+  cases Nat.lt_or_ge M x with
+  | inl h => rw [sat_of_gt h]; exact Nat.le_refl M
+  | inr h => rw [sat_of_le h]; exact h
+
+theorem sat_add_sat (M a b : Nat) : sat M (sat M a + b) = sat M (a + b) := by
+  cases Nat.lt_or_ge M a with
+  | inr h => rw [sat_of_le h]
+  | inl h =>
+      rw [sat_of_gt h, sat_of_gt (Nat.lt_of_lt_of_le h (Nat.le_add_right a b))]
+      cases Nat.lt_or_ge M (M + b) with
+      | inl h2 => exact sat_of_gt h2
+      | inr h2 =>
+          rw [sat_of_le h2]
+          exact Nat.le_antisymm h2 (Nat.le_add_right M b)
+
+theorem sat_add_sat' (M a b : Nat) : sat M (a + sat M b) = sat M (a + b) := by
+  rw [Nat.add_comm a, Nat.add_comm a, sat_add_sat]
+
+theorem blt_sat {M A : Nat} (hA : A < M) (L s : Nat) :
+    Nat.blt A (sat M L + sat M s) = Nat.blt A (L + s) := by
+  cases Nat.lt_or_ge M L with
+  | inl hL =>
+      have h1 : A < sat M L + sat M s := by
+        rw [sat_of_gt hL]; exact Nat.lt_of_lt_of_le hA (Nat.le_add_right M _)
+      have h2 : A < L + s :=
+        Nat.lt_of_lt_of_le (Nat.lt_trans hA hL) (Nat.le_add_right L s)
+      show Nat.ble (A + 1) _ = Nat.ble (A + 1) _
+      rw [Nat.ble_eq_true_of_le h1, Nat.ble_eq_true_of_le h2]
+  | inr hL =>
+      rw [sat_of_le hL]
+      cases Nat.lt_or_ge M s with
+      | inl hs =>
+          have h1 : A < L + sat M s := by
+            rw [sat_of_gt hs]; exact Nat.lt_of_lt_of_le hA (Nat.le_add_left M L)
+          have h2 : A < L + s :=
+            Nat.lt_of_lt_of_le (Nat.lt_trans hA hs) (Nat.le_add_left s L)
+          show Nat.ble (A + 1) _ = Nat.ble (A + 1) _
+          rw [Nat.ble_eq_true_of_le h1, Nat.ble_eq_true_of_le h2]
+      | inr hs => rw [sat_of_le hs]
+
+/-- Saturated widths decide exactly as the true widths, on any line narrower than `M`. -/
+theorem breakBefore_sat {M avail : Nat} (h : avail < M) (e o : Bool) (L s : Nat) :
+    breakBefore e o (sat M L) (sat M s) avail = breakBefore e o L s avail := by
+  unfold breakBefore
+  rw [blt_sat h]
+
+/-- The scan step with saturating additions. -/
+def segStepSat (M w : Nat) (hang : Bool) (rest : Nat × Bool) : Nat × Bool :=
+  cond rest.2 (sat M (w + rest.1), true) (cond hang (0, false) (sat M w, true))
+
+def contStateSat (M : Nat) : List Atom → Nat × Bool
+  | [] => (0, false)
+  | b :: bs => cond b.opp (0, false) (segStepSat M b.w b.hang (contStateSat M bs))
+
+def segStateSat (M : Nat) : List Atom → Nat × Bool
+  | [] => (0, false)
+  | a :: as => segStepSat M a.w a.hang (contStateSat M as)
+
+theorem segStepSat_eq (M w : Nat) (hang : Bool) (r : Nat × Bool) :
+    segStepSat M w hang (sat M r.1, r.2) = (sat M (segStep w hang r).1, (segStep w hang r).2) := by
+  obtain ⟨n, seen⟩ := r
+  cases seen with
+  | true =>
+      show (sat M (w + sat M n), true) = (sat M (w + n), true)
+      rw [sat_add_sat']
+  | false =>
+      cases hang with
+      | true =>
+          show ((0 : Nat), false) = (sat M 0, false)
+          rw [sat_of_le (Nat.zero_le M)]
+      | false => rfl
+
+theorem contStateSat_eq (M : Nat) : ∀ (l : List Atom),
+    contStateSat M l = (sat M (contState l).1, (contState l).2)
+  | [] => by
+      show ((0 : Nat), false) = (sat M 0, false)
+      rw [sat_of_le (Nat.zero_le M)]
+  | b :: bs => by
+      show cond b.opp (0, false) (segStepSat M b.w b.hang (contStateSat M bs)) =
+        (sat M (cond b.opp (0, false) (segStep b.w b.hang (contState bs))).1,
+         (cond b.opp (0, false) (segStep b.w b.hang (contState bs))).2)
+      cases b.opp with
+      | true =>
+          show ((0 : Nat), false) = (sat M 0, false)
+          rw [sat_of_le (Nat.zero_le M)]
+      | false =>
+          show segStepSat M b.w b.hang (contStateSat M bs) = _
+          rw [contStateSat_eq M bs, segStepSat_eq]
+          rfl
+
+/-- The saturated scan computes the saturated segment width. -/
+theorem segStateSat_content (M : Nat) (l : List Atom) :
+    (segStateSat M l).1 = sat M (segContent l) := by
+  rw [← segState_content]
+  cases l with
+  | nil => exact (sat_of_le (Nat.zero_le M)).symm
+  | cons a as =>
+      show (segStepSat M a.w a.hang (contStateSat M as)).1 = sat M (segStep a.w a.hang (contState as)).1
+      rw [contStateSat_eq, segStepSat_eq]
+
+/-- The breaker as shipped: segment widths from the saturated scan, line widths saturated. -/
+def fillSat (M avail : Nat) : Bool → Nat → List Atom → List Bool
+  | _, _, [] => []
+  | e, lineW, a :: as =>
+      let b := breakBefore e a.opp lineW (segStateSat M (a :: as)).1 avail
+      b :: fillSat M avail false (sat M (advance b lineW a.w)) as
+
+theorem fillSat_eq {M avail : Nat} (h : avail < M) :
+    ∀ (atoms : List Atom) (e : Bool) (lineW : Nat),
+      fillSat M avail e (sat M lineW) atoms = fill avail e lineW atoms
+  | [], _, _ => rfl
+  | a :: as, e, lineW => by
+      show breakBefore e a.opp (sat M lineW) (segStateSat M (a :: as)).1 avail ::
+          fillSat M avail false (sat M (advance (breakBefore e a.opp (sat M lineW)
+            (segStateSat M (a :: as)).1 avail) (sat M lineW) a.w)) as =
+        breakBefore e a.opp lineW (segContent (a :: as)) avail ::
+          fill avail false (advance (breakBefore e a.opp lineW (segContent (a :: as)) avail)
+            lineW a.w) as
+      rw [segStateSat_content, breakBefore_sat h]
+      cases breakBefore e a.opp lineW (segContent (a :: as)) avail with
+      | true =>
+          show _ :: fillSat M avail false (sat M (0 + a.w)) as = _ :: fill avail false (0 + a.w) as
+          rw [fillSat_eq h as false]
+      | false =>
+          show _ :: fillSat M avail false (sat M (sat M lineW + a.w)) as =
+            _ :: fill avail false (lineW + a.w) as
+          rw [sat_add_sat, fillSat_eq h as false]
+
+/-- On a line narrower than `M`, the saturated breaker breaks exactly where `breakLines`
+    does. -/
+theorem breakLines_sat {M avail : Nat} (h : avail < M) (atoms : List Atom) :
+    fillSat M avail true 0 atoms = breakLines avail atoms := by
+  have h0 : sat M 0 = 0 := sat_of_le (Nat.zero_le M)
+  have := fillSat_eq h atoms true 0
+  rw [h0] at this
+  exact this
+
+end Text
+
 end MoliSpec
