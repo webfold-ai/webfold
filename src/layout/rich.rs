@@ -163,6 +163,8 @@ pub type KeyframeDecls = Vec<(String, String)>;
 #[derive(Debug, Clone, Default)]
 pub struct RichStyle {
     pub display: Option<Display>,
+    /// Flex container and flex item properties (see `flex`).
+    pub flex: super::flex::FlexStyle,
     /// `display: inline-block` (and friends): laid out as one atom in the inline flow.
     pub inline_block: bool,
     /// `vertical-align`: `1` = super, `-1` = sub, `0` = baseline.
@@ -774,6 +776,7 @@ pub(super) fn apply_rich(
 ) {
     let val = val.trim();
     let lower = val.to_ascii_lowercase();
+    super::flex::apply_flex(&mut r.flex, prop, val, ctx);
     let len = |t: &str| len_f32(t, ctx).map(|f| f.round() as i64);
     match prop {
         "vertical-align" => {

@@ -4,7 +4,8 @@
 and paint code. **Claim scope: stable webfold-rendered regression** — the same document, options
 and image bytes give the same PNG bytes, in-process, across threads, and (by construction, see
 below) across hosts. It is *not* a claim of matching Chrome, and nothing here is a browser
-engine: no flexbox/grid/floats/tables-as-tables, no JavaScript layout, no web fonts.
+engine: no grid/floats/tables-as-tables, no JavaScript layout, no web fonts. Flexbox is laid out
+in rich mode (see below).
 
 Evidence grades follow `AGENTS.md` §3. `tested` = an automated test ran and passed on this
 tree; `anchor` = a design argument, not a proof.
@@ -92,9 +93,16 @@ password, checkbox, radio, range, button, select, textarea), `<img>`/`background
 (PNG, JPEG, GIF first frame, WebP **lossless**, SVG subset; `background-size/position/repeat`,
 `object-fit`), inline `<svg>`, `display: inline-block` (shrink-to-fit), `<tr>` as an equal-width
 row, `<details>` closed state, sibling margin collapsing, `%`/`em`/`rem`/`vw`/`vh` lengths,
-`min-/max-` sizes, `box-sizing`.
+`min-/max-` sizes, `box-sizing`, `display: flex` and `inline-flex` (`src/layout/flex.rs`, rich
+mode only): row and column with `-reverse`, `flex-wrap` (including `wrap-reverse`), `flex-flow`,
+`justify-content`, `align-items`/`align-self`/`align-content`, `flex-grow`/`flex-shrink`/
+`flex-basis`/`flex`, `order`, `gap`/`row-gap`/`column-gap`. Simplifications: `baseline` alignment
+behaves as `flex-start`, `auto` margins are honoured on the main axis of rows only, and intrinsic
+sizes come from the measured content (text widths and boxes with a declared width), not from a
+separate intrinsic-size pass. The fixtures in `tests/layout_reference/` gate this against Chromium
+within 0.5px (`cargo run --example layout_reference`).
 
-Known gaps (each is a visible difference from a browser): flexbox, grid, floats, real table
+Known gaps (each is a visible difference from a browser): grid, floats, real table
 layout (columns are equal-width per row), `calc()`, CSS variables, `@media`, pseudo-classes and
 pseudo-elements (`css.rs` scope), `!important` precedence, elliptical or per-corner radii,
 `background-size` on gradients, kerning/ligatures/complex scripts/bidi, WebP lossy/animated,

@@ -952,3 +952,113 @@ pub(crate) fn drawn_runs_at(html: &str, w: i64) -> Vec<(String, i64)> {
     }
     runs.into_iter().map(|(_, _, b, s)| (s, b)).collect()
 }
+// ─────────────────────────────────────────────────────────────────────────────
+// Flexbox (rich mode): see `flex.rs`
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Border boxes of every element of `html`, laid out in rich mode at 800x600.
+fn rich_rects(html: &str) -> Vec<ElementRect> {
+    let doc = build_dom_tree(html, "http://test/");
+    let book = crate::render::FontBook::bundled().expect("bundled fonts");
+    let env = RichEnv {
+        text: book,
+        images: &NoImageSizes,
+        animation: AnimationMode::default(),
+        scrollbar_w: 0,
+        caret: false,
+    };
+    layout_with(
+        &doc,
+        &LayoutOptions {
+            viewport_w: 800,
+            viewport_h: 600,
+            rich: Some(&env),
+            extra_sheet: None,
+        },
+    )
+    .rects
+}
+
+/// `(x, y, w, h)` of the `n`th element of `tag` in document order.
+fn rich_box(rects: &[ElementRect], doc_html: &str, tag: &str, n: usize) -> (i64, i64, i64, i64) {
+    let doc = build_dom_tree(doc_html, "http://test/");
+    let idx = doc.get_elements_by_tag_name(tag)[n];
+    let r = rects
+        .iter()
+        .find(|r| r.el_idx == idx)
+        .unwrap_or_else(|| panic!("no rect for <{tag}> #{n}"));
+    (r.x, r.y, r.w, r.h)
+}
+
+#[test]
+fn flex_justify_center_offsets_the_items_by_the_free_space() {
+    // Container at x = 8 (body margin), 300px wide, items 60px and 80px: 160px free, 80px each side.
+    let html = r#"<html><body><div style="display:flex;justify-content:center;width:300px"><div style="width:60px;height:20px"></div><div style="width:80px;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    let a = rich_box(&rects, html, "div", 1);
+    let b = rich_box(&rects, html, "div", 2);
+    assert_eq!((a.0, a.2), (88, 60), "first item {a:?}");
+    assert_eq!((b.0, b.2), (148, 80), "second item {b:?}");
+}
+
+#[test]
+fn flex_grow_shares_the_free_space_in_proportion_to_the_factors() {
+    let html = r#"<html><body><div style="display:flex;width:300px"><div style="flex:1;height:20px"></div><div style="flex:2;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 100);
+    assert_eq!(rich_box(&rects, html, "div", 2).2, 200);
+}
+
+#[test]
+fn flex_shrink_scales_equal_bases_down_to_the_container() {
+    let html = r#"<html><body><div style="display:flex;width:300px"><div style="width:200px;height:20px"></div><div style="width:200px;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 150);
+    assert_eq!(rich_box(&rects, html, "div", 2).2, 150);
+}
+
+#[test]
+fn flex_wrap_breaks_items_into_lines_and_stacks_the_lines() {
+    // 250px holds two 100px items per line: two lines, the second 20px lower.
+    let html = r#"<html><body><div style="display:flex;flex-wrap:wrap;width:250px"><div style="width:100px;height:20px"></div><div style="width:100px;height:20px"></div><div style="width:100px;height:20px"></div><div style="width:100px;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    let third = rich_box(&rects, html, "div", 3);
+    let fourth = rich_box(&rects, html, "div", 4);
+    assert_eq!((third.0, third.1), (8, 28), "third item starts line two");
+    assert_eq!(
+        (fourth.0, fourth.1),
+        (108, 28),
+        "fourth item follows it on line two"
+    );
+}
+
+#[test]
+fn flex_shorthand_and_keywords_parse_to_the_spec_defaults() {
+    let ctx = LenCtx {
+        em: 16.0,
+        rem: 16.0,
+        vw: 800.0,
+        vh: 600.0,
+        pct_base: Some(300.0),
+    };
+    let parse = |decls: &[(&str, &str)]| {
+        let mut fl = flex::FlexStyle::default();
+        for (p, v) in decls {
+            flex::apply_flex(&mut fl, p, v, &ctx);
+        }
+        fl
+    };
+    let one = parse(&[("flex", "2")]);
+    assert_eq!((one.grow, one.shrink), (2.0, 1.0));
+    assert_eq!(one.basis, flex::Basis::Len(flex::FlexLen::Pct(0.0)));
+    let none = parse(&[("flex", "none")]);
+    assert_eq!(
+        (none.grow, none.shrink, none.basis),
+        (0.0, 0.0, flex::Basis::Auto)
+    );
+    let basis = parse(&[("flex", "100px")]);
+    assert_eq!((basis.grow, basis.shrink), (1.0, 1.0));
+    assert_eq!(basis.basis, flex::Basis::Len(flex::FlexLen::Px(100.0)));
+    let col = parse(&[("flex-flow", "column wrap")]);
+    assert!(!col.row && col.wrap == flex::Wrap::Yes);
+}
