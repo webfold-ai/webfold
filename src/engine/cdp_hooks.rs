@@ -4,6 +4,7 @@
 //! (event names, ids, sessions) lives in `src/cdp/`.
 
 use super::*;
+use crate::html_extract::algebra;
 
 /// A `alert` / `confirm` / `prompt` call made by page code. The runtime is synchronous, so the
 /// call returns immediately with the dismissed default (`undefined` / `false` / `null`); the
@@ -21,13 +22,11 @@ pub(super) struct PageHooks {
     init_scripts: Vec<String>,
     script_errors: Vec<String>,
     dialogs: Vec<DialogRequest>,
-    bindings: Vec<String>,
+    /// `Runtime.bindingCalled` events not yet announced: `(name, payload)`.
     binding_calls: Vec<(String, String)>,
-    /// Functions exposed through Playwright's binding controller (`page.exposeFunction`). A call
-    /// to one is reported in Playwright's wire format on `__playwright__binding__`.
-    playwright_fns: Vec<String>,
-    /// Sequence number of the last Playwright-format binding call on this page.
-    binding_seq: u64,
+    /// The page's binding model (`MoliSpec.Binding.Page`): subscriptions, persisted records, the
+    /// main world's binding slots, and the controller's sequence numbers and outstanding calls.
+    binding: BindingModel,
     /// `window.<name> = value` / `globalThis.<name> = value` assignments.
     globals: std::collections::HashMap<String, Value>, // LOOP-EXEMPT: keyed lookup
     /// The element holding keyboard focus (`document.activeElement`), if any.
@@ -42,6 +41,8 @@ pub(super) struct PageHooks {
     ua_override: Option<String>,
     /// Body of the last document response, as received.
     response_body: String,
+    /// The literal kind of each argument of the DOM call being dispatched (see `ARG_KINDS_MARK`).
+    arg_kinds: String,
     /// Emulated environment (viewport, media, locale, geolocation, ...).
     env: PageEnv,
 }
@@ -198,11 +199,17 @@ pub(super) fn geolocation_call(page: &mut Page, args: &[&str]) -> Value {
 }
 
 impl PageHooks {
+    /// Records the literal kinds of the DOM call about to be dispatched.
+    pub(super) fn set_arg_kinds(&mut self, kinds: &str) {
+        self.arg_kinds = kinds.to_string();
+    }
+
     /// A new document starts with no page-set globals (init scripts and the document's own
     /// scripts set them again).
     pub(super) fn reset_document(&mut self) {
         self.globals.clear();
         self.focused = None;
+        self.binding.new_document();
     }
 
     pub(super) fn request_headers(&self) -> &[(String, String)] {
@@ -295,10 +302,182 @@ pub(super) fn record_dialog(page: &mut Page, kind: &str, args: &[&str]) -> Value
 /// The binding Playwright routes every exposed function through (`Runtime.addBinding`).
 const PLAYWRIGHT_BINDING: &str = "__playwright__binding__";
 
-/// `globalThis['__playwright__binding__controller__'].<method>("<name>")`, the call Playwright
-/// evaluates to expose (`addBinding`) or drop (`removeBinding`) a function. The lifted engine
-/// cannot run Playwright's controller bundle, so the call is read here instead.
-fn controller_call(js: &str) -> Option<(&str, String)> {
+/// The `JsKind` codes of `MoliSpec.Binding` that the page's values map to.
+const KIND_UNDEFINED: u8 = 0;
+const KIND_NULL: u8 = 1;
+const KIND_BOOL: u8 = 2;
+const KIND_NUMBER: u8 = 3;
+const KIND_NAN: u8 = 4;
+const KIND_POS_INF: u8 = 5;
+const KIND_NEG_INF: u8 = 6;
+const KIND_NEG_ZERO: u8 = 7;
+const KIND_STRING: u8 = 8;
+const KIND_ARRAY: u8 = 11;
+const KIND_OBJECT: u8 = 12;
+const KIND_FUNCTION: u8 = 13;
+
+type Json = serde_json::Value;
+
+/// What the main world's global `n` holds, as far as bindings go (`MoliSpec.Binding.Slot`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Slot {
+    #[default]
+    Empty,
+    /// A V8 binding function: calls notify the client while the name is subscribed.
+    Cdp,
+    /// A Playwright controller function: calls are sent to the carrier.
+    Exposed,
+}
+
+impl Slot {
+    fn code(self) -> u8 {
+        match self {
+            Slot::Empty => 0,
+            Slot::Cdp => 1,
+            Slot::Exposed => 2,
+        }
+    }
+}
+
+/// One name's state on the page (`MoliSpec.Binding.Page` at that name).
+#[derive(Clone, Debug, Default)]
+pub(super) struct NameState {
+    /// `m_activeBindings` has the name: calls to its V8 function notify the client.
+    sub: bool,
+    /// `m_activeBindings[name]` holds the main context.
+    in_main: bool,
+    /// A persisted record of the name reaches the main world of every new document.
+    keep: bool,
+    /// What the main world's global holds.
+    slot: Slot,
+    /// The controller's `lastSeq` for an exposed name (0 at every expose and new document).
+    seq: u64,
+    /// The controller's outstanding calls of the name, by sequence number.
+    pending: std::collections::BTreeSet<u64>,
+}
+
+/// The page's bindings by name. The transitions are those of `MoliSpec.Binding`; the decisions
+/// that select them are the kernels of `proof/extract_algebra.rs`, called from the protocol layer
+/// and from [`BindingModel::route`].
+#[derive(Default)]
+pub(super) struct BindingModel {
+    names: std::collections::HashMap<String, NameState>, // LOOP-EXEMPT: keyed lookup
+}
+
+impl BindingModel {
+    fn sub(&self, name: &str) -> bool {
+        self.names.get(name).is_some_and(|r| r.sub)
+    }
+
+    fn slot(&self, name: &str) -> Slot {
+        self.names.get(name).map_or(Slot::Empty, |r| r.slot)
+    }
+
+    /// `inMain name`: the main context already has the name active.
+    pub(super) fn in_main(&self, name: &str) -> bool {
+        self.names.get(name).is_some_and(|r| r.in_main)
+    }
+
+    /// `Runtime.addBinding` accepted (`MoliSpec.Binding.addBinding`).
+    fn add(
+        &mut self,
+        name: &str,
+        reaches_main: bool,
+        other: bool,
+        keeps_main: bool,
+        install: bool,
+    ) {
+        let r = self.names.entry(name.to_string()).or_default();
+        r.sub |= reaches_main || other;
+        r.in_main |= reaches_main;
+        r.keep |= keeps_main;
+        if install {
+            r.slot = Slot::Cdp;
+        }
+    }
+
+    /// `Runtime.removeBinding`: the subscription and the persisted record go, the function stays.
+    fn remove(&mut self, name: &str) {
+        if let Some(r) = self.names.get_mut(name) {
+            r.sub = false;
+            r.in_main = false;
+            r.keep = false;
+        }
+    }
+
+    /// The controller's `addBinding(name)`: a fresh function and a fresh record.
+    fn expose(&mut self, name: &str) {
+        let r = self.names.entry(name.to_string()).or_default();
+        r.slot = Slot::Exposed;
+        r.seq = 0;
+        r.pending.clear();
+    }
+
+    /// The controller's `removeBinding(name)`: `delete globalThis[name]` and its record. The
+    /// agent's subscription and persisted records are not the controller's to touch.
+    fn unexpose(&mut self, name: &str) {
+        let r = self.names.entry(name.to_string()).or_default();
+        r.slot = Slot::Empty;
+        r.pending.clear();
+    }
+
+    /// An exposed call: the next sequence number, outstanding until delivered.
+    fn call(&mut self, name: &str) -> u64 {
+        let r = self.names.entry(name.to_string()).or_default();
+        r.seq += 1;
+        r.pending.insert(r.seq);
+        r.seq
+    }
+
+    /// The controller's `deliverBindingResult`: settles an outstanding call exactly once.
+    fn deliver(&mut self, name: &str, seq: u64) -> bool {
+        self.names
+            .get_mut(name)
+            .is_some_and(|r| r.pending.remove(&seq))
+    }
+
+    /// A new document (`MoliSpec.Binding.newDocument`): persisted records become V8 functions
+    /// again; controller functions, their sequence numbers and outstanding calls are gone.
+    fn new_document(&mut self) {
+        for r in self.names.values_mut() {
+            r.sub = r.sub || r.keep;
+            r.in_main = r.keep;
+            r.slot = if r.keep { Slot::Cdp } else { Slot::Empty };
+            r.seq = 0;
+            r.pending.clear();
+        }
+    }
+
+    /// Where a call to `name` goes, by the kernel `binding_call_route` (0 = not a binding).
+    fn route(&self, name: &str, argc: usize, first_is_string: bool) -> u8 {
+        algebra::binding_call_route(
+            self.slot(name).code(),
+            u32::try_from(argc).unwrap_or(u32::MAX),
+            first_is_string,
+            self.sub(name),
+            self.slot(PLAYWRIGHT_BINDING).code(),
+            self.sub(PLAYWRIGHT_BINDING),
+        )
+    }
+}
+
+/// The binding name a call path names: `n`, `window.n` or `globalThis.n`.
+fn binding_name(path: &str) -> &str {
+    path.strip_prefix("window.")
+        .or_else(|| path.strip_prefix("globalThis."))
+        .unwrap_or(path)
+}
+
+/// Whether `typeof <path>` is `"function"` for a binding (the route is not `notBinding`).
+pub(super) fn binding_is_function(page: &Page, path: &str) -> bool {
+    page.hooks.binding.route(binding_name(path), 0, false) != 0
+}
+
+/// `globalThis['__playwright__binding__controller__'].<method>(<argument>)`, the call Playwright
+/// evaluates to expose (`addBinding`), drop (`removeBinding`) or answer (`deliverBindingResult`)
+/// a function. The lifted engine cannot run Playwright's controller bundle, so the call is read
+/// here instead. Returns the method and the argument text.
+fn controller_call(js: &str) -> Option<(&str, &str)> {
     // Playwright sends the call as an IIFE (init scripts) or as a braced block (cleanup).
     let s = js.trim().trim_end_matches(';').trim();
     let s = if let Some(inner) = s.strip_prefix("(() => {") {
@@ -311,74 +490,299 @@ fn controller_call(js: &str) -> Option<(&str, String)> {
     let s = s.trim().trim_end_matches(';').trim();
     let rest = s.strip_prefix("globalThis['__playwright__binding__controller__'].")?;
     let (method, arg) = rest.split_once('(')?;
-    let name: String = serde_json::from_str(arg.strip_suffix(')')?).ok()?;
-    matches!(method, "addBinding" | "removeBinding").then_some((method, name))
+    let arg = arg.strip_suffix(')')?.trim();
+    matches!(
+        method,
+        "addBinding" | "removeBinding" | "deliverBindingResult"
+    )
+    .then_some((method, arg))
 }
 
-/// Run a Playwright binding-controller call, if `js` is one. `addBinding` makes `<name>` a
-/// function-typed page global whose calls reach the client; `removeBinding` drops it.
+/// `"name"`, or `"name", needsHandle` (Playwright 1.5x passes the flag).
+fn parse_binding_args(arg: &str) -> Option<(String, bool)> {
+    if let Ok(name) = serde_json::from_str::<String>(arg) {
+        return Some((name, false));
+    }
+    let (name, flag) = arg.rsplit_once(',')?;
+    let name: String = serde_json::from_str(name.trim()).ok()?;
+    match flag.trim() {
+        "false" => Some((name, false)),
+        "true" => Some((name, true)),
+        _ => None,
+    }
+}
+
+/// `deliverBindingResult({name, seq, ...})`: settles the outstanding call once.
+fn deliver_result(page: &mut Page, name: &str, seq: u64) -> Result<Value, String> {
+    if page.hooks.binding.deliver(name, seq) {
+        Ok(Value::Null)
+    } else {
+        Err(format!(
+            "TypeError: no outstanding binding call {name} #{seq}"
+        ))
+    }
+}
+
+/// Run a Playwright binding-controller call, if `js` is one. `addBinding` makes `<name>` an
+/// exposed page function, `removeBinding` drops it, and `deliverBindingResult` settles one of its
+/// calls.
 pub(super) fn playwright_controller_call(
     page: &mut Page,
     js: &str,
 ) -> Option<Result<Value, String>> {
-    let (method, name) = controller_call(js)?;
-    if method == "removeBinding" {
-        page.hooks.playwright_fns.retain(|f| *f != name);
-        page.hooks.bindings.retain(|b| *b != name);
-        return Some(Ok(Value::Null));
-    }
-    if !page.hooks.bindings.iter().any(|b| b == PLAYWRIGHT_BINDING) {
-        return Some(Err(format!(
-            "{PLAYWRIGHT_BINDING} is not registered: Runtime.addBinding must run before exposing a function"
-        )));
-    }
-    if !page.hooks.playwright_fns.contains(&name) {
-        page.hooks.playwright_fns.push(name.clone());
-    }
-    if !page.hooks.bindings.contains(&name) {
-        page.hooks.bindings.push(name);
-    }
-    Some(Ok(Value::Null))
+    let (method, arg) = controller_call(js)?;
+    Some(match method {
+        "addBinding" => match parse_binding_args(arg) {
+            Some((name, _)) if name == PLAYWRIGHT_BINDING => Err(format!(
+                "{PLAYWRIGHT_BINDING} cannot be exposed: every exposed call would call itself"
+            )),
+            Some((_, true)) => Err("addBinding with needsHandle is not supported".to_string()),
+            Some((name, false)) => {
+                page.hooks.binding.expose(&name);
+                Ok(Value::Null)
+            }
+            None => Err("addBinding expects a name".to_string()),
+        },
+        "removeBinding" => match parse_binding_args(arg) {
+            Some((name, _)) => {
+                page.hooks.binding.unexpose(&name);
+                Ok(Value::Null)
+            }
+            None => Err("removeBinding expects a name".to_string()),
+        },
+        _ => match serde_json::from_str::<Json>(arg) {
+            Ok(v) => match (v["name"].as_str(), v["seq"].as_u64()) {
+                (Some(name), Some(seq)) => {
+                    let name = name.to_string();
+                    deliver_result(page, &name, seq)
+                }
+                _ => Err("deliverBindingResult expects {name, seq}".to_string()),
+            },
+            Err(_) => Err("deliverBindingResult expects {name, seq}".to_string()),
+        },
+    })
 }
 
-/// Whether `path` (optionally `window.`- or `globalThis.`-qualified) names a registered binding.
-pub(super) fn is_binding(page: &Page, path: &str) -> bool {
-    let name = path
-        .strip_prefix("window.")
-        .or_else(|| path.strip_prefix("globalThis."))
-        .unwrap_or(path);
-    page.hooks.bindings.iter().any(|b| b == name)
+/// `deliverBindingResult` with its argument already bound as a page value (`{name, seq, ...}`).
+pub(super) fn deliver_binding_result_value(page: &mut Page, arg: &Value) -> Result<Value, String> {
+    let field = |key: &str| match arg {
+        Value::Record(fields) => fields
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.clone()),
+        _ => None,
+    };
+    match (field("name"), field("seq")) {
+        (Some(Value::Str(name)), Some(Value::Num(seq))) if seq >= 0 => {
+            deliver_result(page, &name, seq as u64)
+        }
+        _ => Err("deliverBindingResult expects {name, seq}".to_string()),
+    }
 }
 
-/// A call to a binding registered with [`Engine::add_binding`]: record `(name, payload)`. A
-/// Playwright-exposed function is recorded as Playwright's own wire message instead: the
-/// payload is `{name, seq, serializedArgs}` on `__playwright__binding__`, which is what the
-/// client's `PageBinding` dispatch parses. Arguments arrive as the page's strings.
-pub(super) fn record_binding_call(page: &mut Page, name: &str, args: &[&str]) -> Option<Value> {
-    let bare = name.strip_prefix("window.").unwrap_or(name);
-    if page.hooks.playwright_fns.iter().any(|f| f == bare) {
-        page.hooks.binding_seq += 1;
-        let serialized: Vec<String> = args.iter().map(|a| resolve_str(page, a)).collect();
-        let payload = serde_json::json!({
-            "name": bare,
-            "seq": page.hooks.binding_seq,
-            "serializedArgs": serialized,
-        })
-        .to_string();
-        page.hooks
-            .binding_calls
-            .push((PLAYWRIGHT_BINDING.to_string(), payload));
-        return Some(Value::Null);
+/// The payload a value of the page carries, with its JavaScript kind.
+enum ArgPayload {
+    Nothing,
+    Text(String),
+    Number(f64),
+    Bool(bool),
+    Value(Value),
+}
+
+/// The kind of a page value (`MoliSpec.Binding.JsKind`), with the payload its wire form needs.
+fn value_kind(v: &Value) -> (u8, ArgPayload) {
+    match v {
+        Value::Num(n) => (KIND_NUMBER, ArgPayload::Number(*n as f64)),
+        Value::Bool(b) => (KIND_BOOL, ArgPayload::Bool(*b)),
+        Value::Str(s) => (KIND_STRING, ArgPayload::Text(s.clone())),
+        Value::Closure { .. } => (KIND_FUNCTION, ArgPayload::Nothing),
+        Value::Record(_) => (KIND_OBJECT, ArgPayload::Value(v.clone())),
+        Value::List(_) => (KIND_ARRAY, ArgPayload::Value(v.clone())),
+        Value::Null | Value::Term(_) => (KIND_UNDEFINED, ArgPayload::Nothing),
     }
-    if !page.hooks.bindings.iter().any(|b| b == bare) {
-        return None;
+}
+
+/// The value of a bound `local:N[.field]` reference.
+fn local_value(page: &Page, path: &str) -> Option<Value> {
+    let rest = path.strip_prefix("local:")?;
+    let split = rest.find(['.', '[']).unwrap_or(rest.len());
+    let local = page
+        .system
+        .get_local(rest[..split].parse::<usize>().ok()?)?;
+    Some(resolve_accessor(local, &rest[split..]))
+}
+
+/// The kind and payload of a call argument. A string literal (`letter` `s`) is a string whatever
+/// its text. Otherwise the kind is read from the argument's text: a literal, a bound local or a
+/// page global; an unknown identifier is `undefined`.
+fn classify_arg(page: &Page, raw: &str, letter: char) -> (u8, ArgPayload) {
+    if letter == 's' {
+        return (KIND_STRING, ArgPayload::Text(raw.to_string()));
     }
-    let payload = args
-        .first()
-        .map(|s| resolve_str(page, s))
-        .unwrap_or_default();
-    page.hooks.binding_calls.push((bare.to_string(), payload));
-    Some(Value::Null)
+    let text = raw.trim();
+    if text.starts_with('"') || text.starts_with('\'') {
+        return (KIND_STRING, ArgPayload::Text(resolve_str(page, text)));
+    }
+    if text.starts_with("local:") {
+        return local_value(page, text)
+            .map_or((KIND_UNDEFINED, ArgPayload::Nothing), |v| value_kind(&v));
+    }
+    match text {
+        "undefined" => return (KIND_UNDEFINED, ArgPayload::Nothing),
+        "null" => return (KIND_NULL, ArgPayload::Nothing),
+        "true" => return (KIND_BOOL, ArgPayload::Bool(true)),
+        "false" => return (KIND_BOOL, ArgPayload::Bool(false)),
+        "NaN" => return (KIND_NAN, ArgPayload::Nothing),
+        "Infinity" => return (KIND_POS_INF, ArgPayload::Nothing),
+        "-Infinity" => return (KIND_NEG_INF, ArgPayload::Nothing),
+        "-0" => return (KIND_NEG_ZERO, ArgPayload::Nothing),
+        _ => {}
+    }
+    let numeric = text.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+        && text
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
+    if numeric {
+        if let Ok(n) = text.parse::<f64>() {
+            if n.is_infinite() {
+                return if n > 0.0 {
+                    (KIND_POS_INF, ArgPayload::Nothing)
+                } else {
+                    (KIND_NEG_INF, ArgPayload::Nothing)
+                };
+            }
+            if n == 0.0 && text.starts_with('-') {
+                return (KIND_NEG_ZERO, ArgPayload::Nothing);
+            }
+            return (KIND_NUMBER, ArgPayload::Number(n));
+        }
+    }
+    global_get(page, text).map_or((KIND_UNDEFINED, ArgPayload::Nothing), |v| value_kind(&v))
+}
+
+/// Playwright's `serializeAsCallArgument` of one value, in the form the kernel `binding_arg_form`
+/// names. Arrays and objects take their ids in visiting order from `last_id`, as Playwright's
+/// serializer does (an id is taken before the members are visited).
+fn serialize_kind(kind: u8, payload: ArgPayload, last_id: &mut u64) -> Json {
+    match algebra::binding_arg_form(kind) {
+        0 => Json::String(match payload {
+            ArgPayload::Text(s) => s,
+            _ => String::new(),
+        }),
+        1 => match payload {
+            // A whole number is sent as an integer, as Playwright's JSON.stringify does.
+            ArgPayload::Number(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => Json::from(n as i64),
+            ArgPayload::Number(n) => {
+                serde_json::Number::from_f64(n).map_or(Json::Null, Json::Number)
+            }
+            _ => Json::Null,
+        },
+        2 => Json::Bool(matches!(payload, ArgPayload::Bool(true))),
+        3 => serde_json::json!({"v": "undefined"}),
+        4 => serde_json::json!({"v": "null"}),
+        5 => serde_json::json!({"v": "NaN"}),
+        6 => serde_json::json!({"v": "Infinity"}),
+        7 => serde_json::json!({"v": "-Infinity"}),
+        8 => serde_json::json!({"v": "-0"}),
+        10 => {
+            *last_id += 1;
+            let id = *last_id;
+            let items = match payload {
+                ArgPayload::Value(Value::List(items)) => items,
+                _ => Vec::new(),
+            };
+            let mut a = Vec::with_capacity(items.len());
+            for item in items {
+                let (k, p) = value_kind(&item);
+                a.push(serialize_kind(k, p, last_id));
+            }
+            serde_json::json!({"a": a, "id": id})
+        }
+        11 => {
+            *last_id += 1;
+            let id = *last_id;
+            let fields = match payload {
+                ArgPayload::Value(Value::Record(fields)) => fields,
+                _ => Vec::new(),
+            };
+            let mut o = Vec::with_capacity(fields.len());
+            for (key, item) in fields {
+                let (k, p) = value_kind(&item);
+                o.push(serde_json::json!({"k": key, "v": serialize_kind(k, p, last_id)}));
+            }
+            serde_json::json!({"o": o, "id": id})
+        }
+        // A bigint is never a page value here, and a function is not serialized (`null`).
+        _ => Json::Null,
+    }
+}
+
+/// A call to a binding name made by page code, routed by the kernel (`MoliSpec.Binding.route`).
+/// `Some` is the call's outcome (a thrown message is an `Err`); `None` hands the call back to the
+/// engine's ordinary call path. A V8 binding notifies with its one string argument. An exposed
+/// function is numbered per name and sent to the carrier as Playwright's wire message
+/// `{name, seq, serializedArgs}`; the call stays outstanding until delivered, even when the
+/// carrier is missing and the call throws.
+pub(super) fn record_binding_call(
+    page: &mut Page,
+    path: &str,
+    args: &[&str],
+) -> Option<Result<Value, String>> {
+    let name = binding_name(path).to_string();
+    let kinds = page.hooks.arg_kinds.clone();
+    let classified: Vec<(u8, ArgPayload)> = args
+        .iter()
+        .enumerate()
+        .map(|(i, a)| classify_arg(page, a, kinds.chars().nth(i).unwrap_or('x')))
+        .collect();
+    let first_is_string = classified.first().is_some_and(|(k, _)| *k == KIND_STRING);
+    match page
+        .hooks
+        .binding
+        .route(&name, classified.len(), first_is_string)
+    {
+        1 => {
+            let payload = match classified.into_iter().next() {
+                Some((_, ArgPayload::Text(s))) => s,
+                _ => String::new(),
+            };
+            page.hooks.binding_calls.push((name, payload));
+            Some(Ok(Value::Null))
+        }
+        2 => Some(Ok(Value::Null)),
+        3 => Some(Err(
+            "Invalid arguments: should be exactly one string.".to_string()
+        )),
+        4 => {
+            // Each argument is serialized with its own id counter, as Playwright does.
+            let serialized: Vec<Json> = classified
+                .into_iter()
+                .map(|(k, p)| serialize_kind(k, p, &mut 0))
+                .collect();
+            let seq = page.hooks.binding.call(&name);
+            let payload = serde_json::json!({
+                "name": name,
+                "seq": seq,
+                "serializedArgs": serialized,
+            })
+            .to_string();
+            page.hooks
+                .binding_calls
+                .push((PLAYWRIGHT_BINDING.to_string(), payload));
+            Some(Ok(Value::Null))
+        }
+        5 => {
+            page.hooks.binding.call(&name);
+            Some(Ok(Value::Null))
+        }
+        6 => {
+            page.hooks.binding.call(&name);
+            Some(Err(format!(
+                "TypeError: {PLAYWRIGHT_BINDING} is not a function"
+            )))
+        }
+        _ => None,
+    }
 }
 
 impl Engine {
@@ -463,20 +867,45 @@ impl Engine {
         pump_runtime_async(page).await
     }
 
-    /// Register a binding name: page code calling `window.<name>(payload)` is recorded.
-    pub fn add_binding(&mut self, page_id: u64, name: &str) -> Result<(), String> {
-        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
-        if !page.hooks.bindings.iter().any(|b| b == name) {
-            page.hooks.bindings.push(name.to_string());
-        }
-        Ok(())
+    /// Whether the main world already has `name` active (`inMain name`).
+    pub fn binding_in_main(&self, page_id: u64, name: &str) -> bool {
+        self.pages
+            .get(&page_id)
+            .is_some_and(|p| p.hooks.binding.in_main(name))
     }
 
-    /// Remove a binding registered by [`Engine::add_binding`].
+    /// `Runtime.addBinding` was accepted (`MoliSpec.Binding.addBinding`): the subscription grows
+    /// when the scope reaches the main world or another live context (`other`), the main world
+    /// records the name when it reaches it, and the persisted record when the scope keeps one.
+    /// `install` is the decision code 0: the main world gets a V8 binding function now.
+    pub fn add_binding_accepted(
+        &mut self,
+        page_id: u64,
+        name: &str,
+        reaches_main: bool,
+        other: bool,
+        keeps_main: bool,
+        install: bool,
+    ) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks
+                .binding
+                .add(name, reaches_main, other, keeps_main, install);
+        }
+    }
+
+    /// Playwright's `deliverBindingResult` for `(name, seq)`: `true` when that call was
+    /// outstanding (and is now settled), `false` when there is none.
+    pub fn deliver_binding_result(&mut self, page_id: u64, name: &str, seq: u64) -> bool {
+        self.pages
+            .get_mut(&page_id)
+            .is_some_and(|p| p.hooks.binding.deliver(name, seq))
+    }
+
+    /// `Runtime.removeBinding`: the subscription and the persisted record go; the function stays.
     pub fn remove_binding(&mut self, page_id: u64, name: &str) {
         if let Some(page) = self.pages.get_mut(&page_id) {
-            page.hooks.bindings.retain(|b| b != name);
-            page.hooks.playwright_fns.retain(|b| b != name);
+            page.hooks.binding.remove(name);
         }
     }
 
@@ -791,5 +1220,116 @@ impl Engine {
         if let Some(page) = self.pages.get_mut(&page_id) {
             page.hooks.env = env;
         }
+    }
+}
+
+#[cfg(test)]
+mod binding_model_tests {
+    use super::*;
+
+    #[test]
+    fn controller_removal_keeps_the_agent_subscription() {
+        // The controller's removeBinding drops the page function, not the agent's subscription.
+        let mut m = BindingModel::default();
+        m.add("wfV", true, false, true, true);
+        m.expose("wfV");
+        m.unexpose("wfV");
+        assert!(m.sub("wfV"));
+        assert!(m.in_main("wfV"));
+        assert_eq!(m.slot("wfV"), Slot::Empty);
+    }
+
+    #[test]
+    fn a_v8_binding_is_routed_by_its_subscription() {
+        let mut m = BindingModel::default();
+        m.add("wfV", true, false, false, true);
+        // Subscribed and one string: emit (1). Not subscribed: silent (2). Other: invalid (3).
+        assert_eq!(m.route("wfV", 1, true), 1);
+        m.remove("wfV");
+        assert_eq!(m.route("wfV", 1, true), 2);
+        assert_eq!(m.route("wfV", 2, true), 3);
+        assert_eq!(m.route("wfV", 1, false), 3);
+        // The function stays after removal: typeof is still a function (route is not 0).
+        assert_ne!(m.route("wfV", 0, false), 0);
+        assert_eq!(m.slot("wfV"), Slot::Cdp);
+        // A name that is nothing is not a binding.
+        assert_eq!(m.route("nothing", 1, true), 0);
+    }
+
+    #[test]
+    fn exposed_calls_number_per_name_and_deliver_once() {
+        let mut m = BindingModel::default();
+        // The carrier is a persisted V8 binding, so calls to exposed names reach it.
+        m.add(PLAYWRIGHT_BINDING, true, false, true, true);
+        m.expose("wfA");
+        m.expose("wfB");
+        assert_eq!(m.route("wfA", 1, true), 4);
+        assert_eq!(m.call("wfA"), 1);
+        assert_eq!(m.call("wfA"), 2);
+        assert_eq!(m.call("wfB"), 1);
+        assert!(m.deliver("wfA", 2));
+        assert!(!m.deliver("wfA", 2));
+        assert!(m.deliver("wfA", 1));
+        assert!(!m.deliver("wfA", 3));
+        // A new expose restarts the count and clears outstanding calls.
+        m.call("wfB");
+        m.expose("wfB");
+        assert_eq!(m.call("wfB"), 1);
+    }
+
+    #[test]
+    fn a_missing_carrier_throws_for_exposed_calls() {
+        let mut m = BindingModel::default();
+        m.expose("wfA");
+        // The carrier has no function: the call is routed to noCarrier (6), not refused at expose.
+        assert_eq!(m.route("wfA", 1, true), 6);
+        m.add(PLAYWRIGHT_BINDING, true, false, true, true);
+        assert_eq!(m.route("wfA", 1, true), 4);
+    }
+
+    #[test]
+    fn a_new_document_keeps_persisted_records_and_drops_the_rest() {
+        let mut m = BindingModel::default();
+        m.add("persisted", true, false, true, true);
+        m.add("scoped", false, true, false, false);
+        m.expose("exposed");
+        m.call("exposed");
+        m.new_document();
+        assert_eq!(m.slot("persisted"), Slot::Cdp);
+        assert_eq!(m.slot("exposed"), Slot::Empty);
+        assert_eq!(m.slot("scoped"), Slot::Empty);
+        assert!(m.sub("scoped"));
+        assert!(!m.deliver("exposed", 1));
+        m.expose("exposed");
+        assert_eq!(m.call("exposed"), 1);
+    }
+
+    #[test]
+    fn remove_clears_subscription_and_record_only() {
+        let mut m = BindingModel::default();
+        m.add("wfP", true, false, true, true);
+        m.remove("wfP");
+        assert!(!m.sub("wfP"));
+        assert!(!m.in_main("wfP"));
+        assert_eq!(m.slot("wfP"), Slot::Cdp);
+        m.new_document();
+        assert_eq!(m.slot("wfP"), Slot::Empty);
+    }
+
+    #[test]
+    fn controller_arguments_parse_with_or_without_needs_handle() {
+        assert_eq!(
+            parse_binding_args("\"wfA\""),
+            Some(("wfA".to_string(), false))
+        );
+        assert_eq!(
+            parse_binding_args("\"wfA\", false"),
+            Some(("wfA".to_string(), false))
+        );
+        assert_eq!(
+            parse_binding_args("\"wfA\", true"),
+            Some(("wfA".to_string(), true))
+        );
+        assert_eq!(parse_binding_args("wfA"), None);
     }
 }

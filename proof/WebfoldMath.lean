@@ -1292,4 +1292,115 @@ def line_advance
   then base + w
   else ok 18446744073709551615#u64
 
+/-- [webfold_math::binding_add_decision]:
+    Source: 'proof/extract_algebra.rs', lines 1114:0-1146:1
+    Visibility: public -/
+def binding_add_decision
+  (well_typed : Bool) (has_ctx_id : Bool) (ctx_found : Bool)
+  (ctx_is_main : Bool) (has_ctx_name : Bool) (ctx_name_is_main : Bool)
+  (already_in_main : Bool) :
+  Result Std.U8
+  := do
+  if well_typed
+  then
+    if has_ctx_id
+    then
+      if has_ctx_name
+      then ok 3#u8
+      else
+        if ctx_found
+        then
+          if ctx_is_main
+          then if already_in_main
+               then ok 1#u8
+               else ok 0#u8
+          else ok 1#u8
+        else ok 4#u8
+    else
+      if has_ctx_name
+      then
+        if ctx_name_is_main
+        then if already_in_main
+             then ok 1#u8
+             else ok 0#u8
+        else ok 1#u8
+      else if already_in_main
+           then ok 1#u8
+           else ok 0#u8
+  else ok 2#u8
+
+/-- [webfold_math::binding_call_route]:
+    Source: 'proof/extract_algebra.rs', lines 1152:0-1183:1
+    Visibility: public -/
+def binding_call_route
+  (slot : Std.U8) (argc : Std.U32) (first_is_string : Bool) (subscribed : Bool)
+  (carrier_slot : Std.U8) (carrier_subscribed : Bool) :
+  Result Std.U8
+  := do
+  if slot = 1#u8
+  then
+    if argc = 1#u32
+    then
+      if first_is_string
+      then if subscribed
+           then ok 1#u8
+           else ok 2#u8
+      else ok 3#u8
+    else ok 3#u8
+  else
+    if slot = 2#u8
+    then
+      if carrier_slot = 1#u8
+      then if carrier_subscribed
+           then ok 4#u8
+           else ok 5#u8
+      else ok 6#u8
+    else ok 0#u8
+
+/-- [webfold_math::binding_arg_form]:
+    Source: 'proof/extract_algebra.rs', lines 1191:0-1223:1
+    Visibility: public -/
+def binding_arg_form (kind : Std.U8) : Result Std.U8 := do
+  if kind = 0#u8
+  then ok 3#u8
+  else
+    if kind = 1#u8
+    then ok 4#u8
+    else
+      if kind = 2#u8
+      then ok 2#u8
+      else
+        if kind = 3#u8
+        then ok 1#u8
+        else
+          if kind = 4#u8
+          then ok 5#u8
+          else
+            if kind = 5#u8
+            then ok 6#u8
+            else
+              if kind = 6#u8
+              then ok 7#u8
+              else
+                if kind = 7#u8
+                then ok 8#u8
+                else
+                  if kind = 8#u8
+                  then ok 0#u8
+                  else
+                    if kind = 9#u8
+                    then ok 9#u8
+                    else
+                      if kind = 10#u8
+                      then ok 3#u8
+                      else
+                        if kind = 11#u8
+                        then ok 10#u8
+                        else
+                          if kind = 12#u8
+                          then ok 11#u8
+                          else if kind = 13#u8
+                               then ok 12#u8
+                               else ok 3#u8
+
 end webfold_math

@@ -234,7 +234,7 @@ async fn retire_target(session: &mut Session, id: u64) {
         .remove(&id)
         .map(|st| st.contexts)
         .unwrap_or_default();
-    for (ctx_id, unique) in contexts {
+    for (ctx_id, unique, _) in contexts {
         session.emit_event_for(
             Some(&tid),
             "Runtime.executionContextDestroyed",

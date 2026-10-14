@@ -12,6 +12,24 @@
 use crate::substrate::{PrimOp, Term};
 
 const DOM_SEP: &str = "\x1f";
+
+/// Marks the trailing part of a DOM call payload: one letter per argument giving its literal kind
+/// (see [`literal_kind`]). It is not an argument; the engine strips it before the call.
+pub const ARG_KINDS_MARK: char = '\u{1e}';
+
+/// The literal kind of a call argument: `s` a string literal, `n` a number, `b` a boolean, `z`
+/// null, `u` undefined; any other argument is `x` and its kind is read from its value.
+fn literal_kind(expr: &JsExpr) -> char {
+    match expr {
+        JsExpr::Str(_) => 's',
+        JsExpr::Num(_) => 'n',
+        JsExpr::Bool(_) => 'b',
+        JsExpr::Null => 'z',
+        JsExpr::Ident(s) if s == "undefined" => 'u',
+        JsExpr::Group(e) => literal_kind(e),
+        _ => 'x',
+    }
+}
 /// Prefix of a `DomGet` payload meaning `typeof <path>`, resolved when the term runs.
 pub(crate) const TYPEOF_DOM_PREFIX: &str = "typeof ";
 
@@ -1429,6 +1447,11 @@ fn lift_expr(
                         .collect::<Option<Vec<_>>>()
                         .ok_or_else(|| "unsupported DOM call argument".to_string())?;
                     parts.extend(arguments);
+                    // The literal kind of each argument, one letter per argument.
+                    parts.push(format!(
+                        "{ARG_KINDS_MARK}{}",
+                        args.iter().map(literal_kind).collect::<String>()
+                    ));
                     return Ok(Term::App(
                         Box::new(Term::Prim(PrimOp::DomCall)),
                         Box::new(Term::Str(parts.join(DOM_SEP))),
@@ -1945,6 +1968,7 @@ fn is_dom_path(path: &str) -> bool {
             | "screen"
             | "location"
             | "window"
+            | "globalThis"
             | "chrome"
             | "history"
             | "localStorage"

@@ -16,7 +16,9 @@ use crate::acquisition::coordinator::{
 use crate::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
 use crate::headless::build_dom_tree;
-use crate::lift::{lift_expression, lift_statement, parse_js, JsExpr, JsStmt, TYPEOF_DOM_PREFIX};
+use crate::lift::{
+    lift_expression, lift_statement, parse_js, JsExpr, JsStmt, ARG_KINDS_MARK, TYPEOF_DOM_PREFIX,
+};
 use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
 use crate::syscall::{register_defaults, SyscallTable};
@@ -877,11 +879,22 @@ fn eval_dom_term(page: &mut Page, term: &Term) -> Result<Option<Value>, String> 
     };
     let parts: Vec<&str> = payload.split(DOM_SEP).collect();
     let path = parts.first().copied().unwrap_or("");
-    let args = &parts[1..];
+    // A trailing part marks the arguments' literal kinds (lift.rs `ARG_KINDS_MARK`).
+    let (args, kinds) = match parts[1..].split_last() {
+        Some((last, rest)) if last.starts_with(ARG_KINDS_MARK) => {
+            (rest, &last[ARG_KINDS_MARK.len_utf8()..])
+        }
+        _ => (&parts[1..], ""),
+    };
     let value = match op {
         PrimOp::DomGet => dom_get(page, path),
         PrimOp::DomSet => dom_set(page, path, args.first().copied().unwrap_or("")),
-        PrimOp::DomCall => dom_call(page, path, args),
+        PrimOp::DomCall => {
+            page.hooks.set_arg_kinds(kinds);
+            let outcome = dom_call(page, path, args);
+            page.hooks.set_arg_kinds("");
+            outcome
+        }
         _ => Ok(Value::Null),
     }?;
     Ok(Some(value))
@@ -1056,7 +1069,7 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
 /// by Playwright) is a function; otherwise the type of what the path reads, where an unset
 /// path (`Null`) is `undefined`.
 fn dom_typeof(page: &mut Page, target: &str) -> Result<&'static str, String> {
-    if cdp_hooks::is_binding(page, target) {
+    if cdp_hooks::binding_is_function(page, target) {
         return Ok("function");
     }
     Ok(match dom_get(page, target)? {
@@ -1374,7 +1387,7 @@ fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Va
             }
             Some(Ok(Value::Null))
         }
-        other => cdp_hooks::record_binding_call(page, other, args).map(Ok),
+        other => cdp_hooks::record_binding_call(page, other, args),
     }
 }
 

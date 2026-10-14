@@ -1105,6 +1105,123 @@ pub fn line_advance(broke: bool, line_w: u64, w: u64) -> u64 {
     }
 }
 
+/// `Runtime.addBinding` decision, in V8's order: parameter types, then exclusivity, then the
+/// context id. Outcomes: 0 accept and install a V8 function in the main world now; 1 accept with
+/// no main-world install (the scope does not reach it, or the main context already has the name
+/// active); 2 malformed parameters (-32602); 3 executionContextId with executionContextName
+/// (-32602); 4 unknown executionContextId (-32602). `already_in_main` is `inMain(name)`.
+#[inline]
+pub fn binding_add_decision(
+    well_typed: bool,
+    has_ctx_id: bool,
+    ctx_found: bool,
+    ctx_is_main: bool,
+    has_ctx_name: bool,
+    ctx_name_is_main: bool,
+    already_in_main: bool,
+) -> u8 {
+    if !well_typed {
+        2
+    } else if has_ctx_id && has_ctx_name {
+        3
+    } else if has_ctx_id && !ctx_found {
+        4
+    } else if has_ctx_id {
+        if ctx_is_main && !already_in_main {
+            0
+        } else {
+            1
+        }
+    } else if has_ctx_name {
+        if ctx_name_is_main && !already_in_main {
+            0
+        } else {
+            1
+        }
+    } else if !already_in_main {
+        0
+    } else {
+        1
+    }
+}
+
+/// Where one page call goes. Slot codes: 0 none, 1 V8 binding function, 2 controller-exposed
+/// function (any other code is none). Route codes: 0 not a binding, 1 emit, 2 silent, 3 invalid
+/// arguments, 4 wire, 5 wire silent, 6 no carrier.
+#[inline]
+pub fn binding_call_route(
+    slot: u8,
+    argc: u32,
+    first_is_string: bool,
+    subscribed: bool,
+    carrier_slot: u8,
+    carrier_subscribed: bool,
+) -> u8 {
+    if slot == 1 {
+        if argc == 1 && first_is_string {
+            if subscribed {
+                1
+            } else {
+                2
+            }
+        } else {
+            3
+        }
+    } else if slot == 2 {
+        if carrier_slot == 1 {
+            if carrier_subscribed {
+                4
+            } else {
+                5
+            }
+        } else {
+            6
+        }
+    } else {
+        0
+    }
+}
+
+/// Playwright's `serializeAsCallArgument` form by JavaScript value kind. Kind codes: 0 undefined,
+/// 1 null, 2 boolean, 3 finite number other than -0, 4 NaN, 5 +Infinity, 6 -Infinity, 7 -0,
+/// 8 string, 9 bigint, 10 symbol, 11 array, 12 object, 13 function; codes from 14 up read as
+/// undefined. Form codes: 0 raw string, 1 raw number, 2 raw boolean, 3 undefined, 4 null,
+/// 5 NaN, 6 Infinity, 7 -Infinity, 8 -0, 9 bigint, 10 array, 11 object, 12 JSON null.
+#[inline]
+pub fn binding_arg_form(kind: u8) -> u8 {
+    if kind == 0 {
+        3
+    } else if kind == 1 {
+        4
+    } else if kind == 2 {
+        2
+    } else if kind == 3 {
+        1
+    } else if kind == 4 {
+        5
+    } else if kind == 5 {
+        6
+    } else if kind == 6 {
+        7
+    } else if kind == 7 {
+        8
+    } else if kind == 8 {
+        0
+    } else if kind == 9 {
+        9
+    } else if kind == 10 {
+        3
+    } else if kind == 11 {
+        10
+    } else if kind == 12 {
+        11
+    } else if kind == 13 {
+        12
+    } else {
+        3
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

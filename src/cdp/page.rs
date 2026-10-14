@@ -197,10 +197,11 @@ pub(super) fn page_create_isolated_world(
     }
     let ctx_id = session.next_node_id();
     if let Ok(pid) = frame_id.parse::<u64>() {
-        session
-            .page_state(pid)
-            .contexts
-            .push((ctx_id, format!("wf-ctx-{frame_id}-{ctx_id}")));
+        session.page_state(pid).contexts.push((
+            ctx_id,
+            format!("wf-ctx-{frame_id}-{ctx_id}"),
+            world_name.clone(),
+        ));
     }
     emit_isolated_context(session, &frame_id, &world_name, ctx_id);
     Ok(json!({ "executionContextId": ctx_id }))

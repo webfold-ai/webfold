@@ -6443,4 +6443,493 @@ theorem line_fill_breakLines (atoms : List ShipAtom) (avail : Std.U64)
 end TextLine
 -- TEXT-SECTION-END
 
+/-! ## CDP bindings (G6): `Runtime.addBinding`, `Runtime.bindingCalled` routing, exposed arguments
+
+The three kernels of `proof/extract_algebra.rs` (`binding_add_decision`, `binding_call_route`,
+`binding_arg_form`) equal the codes of `MoliSpec.Binding` (`addCode`, `routeCode`, `argFormCode`).
+The `binding_kernel_*` theorems read each kernel outcome off that specification. -/
+
+private theorem bnd_below_fourteen (n : Nat) (hn : n < 14) :
+    n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 8 ∨ n = 9 ∨
+      n = 10 ∨ n = 11 ∨ n = 12 ∨ n = 13 := by
+  match n, hn with
+  | 0, _ => exact (Or.inl rfl)
+  | 1, _ => exact (Or.inr (Or.inl rfl))
+  | 2, _ => exact (Or.inr (Or.inr (Or.inl rfl)))
+  | 3, _ => exact (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+  | 4, _ => exact (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
+  | 5, _ => exact (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))
+  | 6, _ => exact (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))
+  | 7, _ => exact (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))))
+  | 8, _ => exact (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))))
+  | 9, _ => exact (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))))))
+  | 10, _ => exact (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))))))
+  | 11, _ => exact (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))))))))
+  | 12, _ => exact (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))))))))
+  | 13, _ => exact (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))))))))))
+  | k + 14, h => exact absurd h (Nat.not_lt.mpr (Nat.le_add_left 14 k))
+
+private theorem bnd_argForm_big : ∀ n : Nat, 14 ≤ n → MoliSpec.Binding.argFormCode n = 3
+  | 0, h => absurd h (by decide)
+  | 1, h => absurd h (by decide)
+  | 2, h => absurd h (by decide)
+  | 3, h => absurd h (by decide)
+  | 4, h => absurd h (by decide)
+  | 5, h => absurd h (by decide)
+  | 6, h => absurd h (by decide)
+  | 7, h => absurd h (by decide)
+  | 8, h => absurd h (by decide)
+  | 9, h => absurd h (by decide)
+  | 10, h => absurd h (by decide)
+  | 11, h => absurd h (by decide)
+  | 12, h => absurd h (by decide)
+  | 13, h => absurd h (by decide)
+  | k + 14, _ => rfl
+
+/-- The three codes the specification reads off `argFormCode`: string 0, number 1, bool 2. -/
+private theorem bnd_argForm_char (n : Nat) :
+    (MoliSpec.Binding.argFormCode n = 0 ↔ n = 8) ∧
+      (MoliSpec.Binding.argFormCode n = 1 ↔ n = 3) ∧
+      (MoliSpec.Binding.argFormCode n = 2 ↔ n = 2) := by
+  match n with
+  | 0 => exact ⟨by decide, by decide, by decide⟩
+  | 1 => exact ⟨by decide, by decide, by decide⟩
+  | 2 => exact ⟨by decide, by decide, by decide⟩
+  | 3 => exact ⟨by decide, by decide, by decide⟩
+  | 4 => exact ⟨by decide, by decide, by decide⟩
+  | 5 => exact ⟨by decide, by decide, by decide⟩
+  | 6 => exact ⟨by decide, by decide, by decide⟩
+  | 7 => exact ⟨by decide, by decide, by decide⟩
+  | 8 => exact ⟨by decide, by decide, by decide⟩
+  | 9 => exact ⟨by decide, by decide, by decide⟩
+  | 10 => exact ⟨by decide, by decide, by decide⟩
+  | 11 => exact ⟨by decide, by decide, by decide⟩
+  | 12 => exact ⟨by decide, by decide, by decide⟩
+  | 13 => exact ⟨by decide, by decide, by decide⟩
+  | k + 14 =>
+      rw [bnd_argForm_big (k + 14) (Nat.le_add_left 14 k)]
+      have hk : ∀ c, c < 14 → k + 14 ≠ c := fun c hc =>
+        Nat.ne_of_gt (Nat.lt_of_lt_of_le hc (Nat.le_add_left 14 k))
+      exact ⟨⟨fun h => absurd h (by decide), fun h => absurd h (hk 8 (by decide))⟩,
+        ⟨fun h => absurd h (by decide), fun h => absurd h (hk 3 (by decide))⟩,
+        ⟨fun h => absurd h (by decide), fun h => absurd h (hk 2 (by decide))⟩⟩
+
+private theorem bnd_nat_three (s : Nat) : s = 1 ∨ s = 2 ∨ (s ≠ 1 ∧ s ≠ 2) := by
+  by_cases h1 : s = 1
+  · exact Or.inl h1
+  by_cases h2 : s = 2
+  · exact Or.inr (Or.inl h2)
+  exact Or.inr (Or.inr ⟨h1, h2⟩)
+
+private theorem bnd_slot_code_lt (s : MoliSpec.Binding.Slot) : s.code < 256 := by
+  cases s <;> decide
+
+private theorem bnd_route_code_lt (r : MoliSpec.Binding.Route) : r.code < 256 := by
+  cases r <;> decide
+
+private theorem bnd_form_code_lt (f : MoliSpec.Binding.Form) : f.code < 256 := by
+  cases f <;> decide
+
+private theorem bnd_routeCode_lt (s a : Nat) (f sb : Bool) (c : Nat) (cb : Bool) :
+    MoliSpec.Binding.routeCode s a f sb c cb < 256 := by
+  unfold MoliSpec.Binding.routeCode
+  exact bnd_route_code_lt _
+
+private theorem bnd_formCode_lt (n : Nat) : MoliSpec.Binding.argFormCode n < 256 := by
+  unfold MoliSpec.Binding.argFormCode
+  exact bnd_form_code_lt _
+
+private theorem bnd_u8_eq_iff (x c : Nat) (hx : x < 256) (hc : c < 256) :
+    BitVec.ofNat 8 x = BitVec.ofNat 8 c ↔ x = c :=
+  ofNat_eq_iff hx hc
+
+private theorem bnd_ok_iff {α : Type} (a b : α) :
+    (Result.ok a : Result α) = Result.ok b ↔ a = b :=
+  ⟨fun h => Result.ok.inj h, fun h => congrArg Result.ok h⟩
+
+/-! ### `Runtime.addBinding` -/
+
+/-- `binding_add_decision` is `addCode`. -/
+theorem binding_add_decision_refines (wt hi found isMain hn nameIsMain already : Bool) :
+    binding_add_decision wt hi found isMain hn nameIsMain already =
+      ok (BitVec.ofNat 8 (MoliSpec.Binding.addCode wt hi found isMain hn nameIsMain already)) := by
+  cases wt <;> cases hi <;> cases found <;> cases isMain <;> cases hn <;> cases nameIsMain <;>
+    cases already <;> rfl
+
+private theorem bnd_addCode_lt (wt hi found isMain hn nameIsMain already : Bool) :
+    MoliSpec.Binding.addCode wt hi found isMain hn nameIsMain already < 256 := by
+  cases wt <;> cases hi <;> cases found <;> cases isMain <;> cases hn <;> cases nameIsMain <;>
+    cases already <;> decide
+
+private theorem bnd_addCode_true_ne (wt hi found isMain hn nameIsMain : Bool) :
+    MoliSpec.Binding.addCode wt hi found isMain hn nameIsMain true ≠ 0 := by
+  cases wt <;> cases hi <;> cases found <;> cases isMain <;> cases hn <;> cases nameIsMain <;>
+    decide
+
+/-- Both context parameters are refused (-32602), whatever the other inputs. -/
+theorem binding_kernel_exclusive_refused (found isMain nameIsMain already : Bool) :
+    binding_add_decision true true found isMain true nameIsMain already = ok 3#u8 := by
+  rw [binding_add_decision_refines] <;> rfl
+
+/-- An unknown `executionContextId` is refused (-32602). -/
+theorem binding_kernel_unknown_context_refused (isMain nameIsMain already : Bool) :
+    binding_add_decision true true false isMain false nameIsMain already = ok 4#u8 := by
+  rw [binding_add_decision_refines] <;> rfl
+
+/-- Parameters of the wrong type are refused (-32602). -/
+theorem binding_kernel_malformed_refused (hi found isMain hn nameIsMain already : Bool) :
+    binding_add_decision false hi found isMain hn nameIsMain already = ok 2#u8 := by
+  rw [binding_add_decision_refines] <;> rfl
+
+/-- A name that is not the main world's name leaves the main world unchanged. -/
+theorem binding_kernel_named_other_world_not_main (found isMain already : Bool) :
+    binding_add_decision true false found isMain true false already = ok 1#u8 := by
+  rw [binding_add_decision_refines]
+  cases already <;> rfl
+
+/-- An accepted `addBinding` never installs a main-world function when the name is active. -/
+theorem binding_kernel_no_reinstall (wt hi found isMain hn nameIsMain : Bool) :
+    binding_add_decision wt hi found isMain hn nameIsMain true ≠ ok 0#u8 := by
+  rw [binding_add_decision_refines]
+  intro h
+  have he := (ofNat_eq_iff (bnd_addCode_lt wt hi found isMain hn nameIsMain true) (by decide)).mp
+    (Result.ok.inj h)
+  exact bnd_addCode_true_ne wt hi found isMain hn nameIsMain he
+
+/-! ### `Runtime.bindingCalled` routing -/
+
+private theorem bnd_route1 (a : Nat) (f sb : Bool) (cs : Nat) (b3 : Bool) :
+    MoliSpec.Binding.routeCode 1 a f sb cs b3 = (MoliSpec.Binding.cdpRoute a f sb).code := rfl
+
+private theorem bnd_route2 (a : Nat) (f sb : Bool) (cs : Nat) (b3 : Bool) :
+    MoliSpec.Binding.routeCode 2 a f sb cs b3 =
+      (MoliSpec.Binding.wireRoute (MoliSpec.Binding.Slot.ofCode cs) b3).code := rfl
+
+private theorem bnd_ofCode_none (s : Nat) (h1 : s ≠ 1) (h2 : s ≠ 2) :
+    MoliSpec.Binding.Slot.ofCode s = .none := by
+  match s with
+  | 0 => rfl
+  | 1 => exact absurd rfl h1
+  | 2 => exact absurd rfl h2
+  | k + 3 => rfl
+
+private theorem bnd_ofCode_cdp (n : Nat) (h : MoliSpec.Binding.Slot.ofCode n = .cdp) : n = 1 := by
+  match n, h with
+  | 0, h => cases h
+  | 1, _ => rfl
+  | 2, h => cases h
+  | k + 3, h => cases h
+
+private theorem bnd_ne_one_of_none (s : Nat) (h : MoliSpec.Binding.Slot.ofCode s = .none) :
+    s ≠ 1 := fun e => by
+  subst e
+  exact MoliSpec.Binding.Slot.noConfusion h
+
+private theorem bnd_ne_two_of_none (s : Nat) (h : MoliSpec.Binding.Slot.ofCode s = .none) :
+    s ≠ 2 := fun e => by
+  subst e
+  exact MoliSpec.Binding.Slot.noConfusion h
+
+private theorem bnd_routeCode_none (s a : Nat) (f sb : Bool) (cs : Nat) (csb : Bool)
+    (h1 : s ≠ 1) (h2 : s ≠ 2) : MoliSpec.Binding.routeCode s a f sb cs csb = 0 := by
+  unfold MoliSpec.Binding.routeCode
+  rw [bnd_ofCode_none s h1 h2]
+  rfl
+
+/-- A call to a V8 binding function with an argument count other than one: invalid arguments. -/
+private theorem bnd_cdp_bad (a : Nat) (h : a ≠ 1) (f sb : Bool) (cs : Nat) (b3 : Bool) :
+    MoliSpec.Binding.routeCode 1 a f sb cs b3 = 3 := by
+  rw [bnd_route1]
+  unfold MoliSpec.Binding.cdpRoute
+  rw [decide_eq_false h]
+  cases f <;> rfl
+
+private theorem bnd_cdp_false (a : Nat) (sb : Bool) (cs : Nat) (b3 : Bool) :
+    MoliSpec.Binding.routeCode 1 a false sb cs b3 = 3 := by
+  rw [bnd_route1]
+  unfold MoliSpec.Binding.cdpRoute
+  generalize decide (a = 1) = d
+  cases d <;> rfl
+
+private theorem bnd_cdp_le3 (a : Nat) (f sb : Bool) :
+    (MoliSpec.Binding.cdpRoute a f sb).code ≤ 3 := by
+  unfold MoliSpec.Binding.cdpRoute
+  generalize decide (a = 1) = d
+  cases d <;> cases f <;> cases sb <;> decide
+
+private theorem bnd_code_zero_notBinding (r : MoliSpec.Binding.Route) (h : r.code = 0) :
+    r = .notBinding := by
+  cases r <;> first | rfl | exact absurd h (by decide)
+
+private theorem bnd_cdp_nz (a : Nat) (f sb : Bool) (h : (MoliSpec.Binding.cdpRoute a f sb).code = 0) :
+    False :=
+  MoliSpec.Binding.cdpRoute_ne_notBinding a f sb (bnd_code_zero_notBinding _ h)
+
+private theorem bnd_wire_nz (x : MoliSpec.Binding.Slot) (cb : Bool)
+    (h : (MoliSpec.Binding.wireRoute x cb).code = 0) : False :=
+  MoliSpec.Binding.wireRoute_ne_notBinding x cb (bnd_code_zero_notBinding _ h)
+
+private theorem bnd_wire_ne_one (x : MoliSpec.Binding.Slot) (cb : Bool) :
+    (MoliSpec.Binding.wireRoute x cb).code ≠ 1 := by
+  cases x <;> cases cb <;> decide
+
+private theorem bnd_wire_nocarrier (x : MoliSpec.Binding.Slot) (cb : Bool) (h : x ≠ .cdp) :
+    (MoliSpec.Binding.wireRoute x cb).code = 6 := by
+  cases x <;> first | rfl | exact absurd rfl h
+
+private theorem bnd_ofCode_ne_cdp (n : Nat) (h : n ≠ 1) :
+    MoliSpec.Binding.Slot.ofCode n ≠ .cdp :=
+  fun e => h (bnd_ofCode_cdp n e)
+
+/-- `binding_call_route` is `routeCode` on the decoded slots (`routeCode_spec`). -/
+theorem binding_call_route_refines (slot : Std.U8) (argc : Std.U32) (b1 b2 : Bool)
+    (cs : Std.U8) (b3 : Bool) :
+    binding_call_route slot argc b1 b2 cs b3 =
+      ok (BitVec.ofNat 8 (MoliSpec.Binding.routeCode slot.toNat argc.toNat b1 b2 cs.toNat b3)) := by
+  unfold binding_call_route
+  rcases bnd_nat_three slot.toNat with hs | hs | ⟨hs1, hs2⟩
+  · have e : slot = 1#u8 := (lit_eq slot (by decide)).mpr hs
+    rw [if_pos e, hs]
+    by_cases ha : argc = 1#u32
+    · have ha' : argc.toNat = 1 := (lit_eq argc (by decide)).mp ha
+      rw [if_pos ha, ha']
+      cases b1 <;> cases b2 <;> rfl
+    · have ha' : argc.toNat ≠ 1 := fun e' => ha ((lit_eq argc (by decide)).mpr e')
+      rw [if_neg ha, bnd_cdp_bad argc.toNat ha' b1 b2 cs.toNat b3] <;> rfl
+  · have e : slot = 2#u8 := (lit_eq slot (by decide)).mpr hs
+    have ne : ¬ slot = 1#u8 := fun h => by
+      have h' := (lit_eq slot (by decide)).mp h
+      rw [hs] at h'
+      exact absurd h' (by decide)
+    rw [if_neg ne, if_pos e, hs, bnd_route2]
+    by_cases hc : cs = 1#u8
+    · have hc' : cs.toNat = 1 := (lit_eq cs (by decide)).mp hc
+      rw [if_pos hc, hc']
+      cases b3 <;> rfl
+    · have hc' : cs.toNat ≠ 1 := fun e' => hc ((lit_eq cs (by decide)).mpr e')
+      rw [if_neg hc, bnd_wire_nocarrier _ b3 (bnd_ofCode_ne_cdp cs.toNat hc')] <;> rfl
+  · have ne1 : ¬ slot = 1#u8 := fun h => hs1 ((lit_eq slot (by decide)).mp h)
+    have ne2 : ¬ slot = 2#u8 := fun h => hs2 ((lit_eq slot (by decide)).mp h)
+    rw [if_neg ne1, if_neg ne2,
+      bnd_routeCode_none slot.toNat argc.toNat b1 b2 cs.toNat b3 hs1 hs2] <;> rfl
+
+/-- `binding_arg_form` is `argFormCode`. -/
+theorem binding_arg_form_refines (kind : Std.U8) :
+    binding_arg_form kind = ok (BitVec.ofNat 8 (MoliSpec.Binding.argFormCode kind.toNat)) := by
+  unfold binding_arg_form
+  by_cases h0 : kind = 0#u8
+  · rw [if_pos h0, (lit_eq kind (by decide)).mp h0] <;> rfl
+  rw [if_neg h0]
+  by_cases h1 : kind = 1#u8
+  · rw [if_pos h1, (lit_eq kind (by decide)).mp h1] <;> rfl
+  rw [if_neg h1]
+  by_cases h2 : kind = 2#u8
+  · rw [if_pos h2, (lit_eq kind (by decide)).mp h2] <;> rfl
+  rw [if_neg h2]
+  by_cases h3 : kind = 3#u8
+  · rw [if_pos h3, (lit_eq kind (by decide)).mp h3] <;> rfl
+  rw [if_neg h3]
+  by_cases h4 : kind = 4#u8
+  · rw [if_pos h4, (lit_eq kind (by decide)).mp h4] <;> rfl
+  rw [if_neg h4]
+  by_cases h5 : kind = 5#u8
+  · rw [if_pos h5, (lit_eq kind (by decide)).mp h5] <;> rfl
+  rw [if_neg h5]
+  by_cases h6 : kind = 6#u8
+  · rw [if_pos h6, (lit_eq kind (by decide)).mp h6] <;> rfl
+  rw [if_neg h6]
+  by_cases h7 : kind = 7#u8
+  · rw [if_pos h7, (lit_eq kind (by decide)).mp h7] <;> rfl
+  rw [if_neg h7]
+  by_cases h8 : kind = 8#u8
+  · rw [if_pos h8, (lit_eq kind (by decide)).mp h8] <;> rfl
+  rw [if_neg h8]
+  by_cases h9 : kind = 9#u8
+  · rw [if_pos h9, (lit_eq kind (by decide)).mp h9] <;> rfl
+  rw [if_neg h9]
+  by_cases h10 : kind = 10#u8
+  · rw [if_pos h10, (lit_eq kind (by decide)).mp h10] <;> rfl
+  rw [if_neg h10]
+  by_cases h11 : kind = 11#u8
+  · rw [if_pos h11, (lit_eq kind (by decide)).mp h11] <;> rfl
+  rw [if_neg h11]
+  by_cases h12 : kind = 12#u8
+  · rw [if_pos h12, (lit_eq kind (by decide)).mp h12] <;> rfl
+  rw [if_neg h12]
+  by_cases h13 : kind = 13#u8
+  · rw [if_pos h13, (lit_eq kind (by decide)).mp h13] <;> rfl
+  rw [if_neg h13]
+  have hb : 14 ≤ kind.toNat := by
+    apply Nat.not_lt.mp
+    intro hlt
+    rcases bnd_below_fourteen kind.toNat hlt with e | e | e | e | e | e | e | e | e | e | e | e | e | e <;>
+      first
+      | exact h0 ((lit_eq kind (by decide)).mpr e)
+      | exact h1 ((lit_eq kind (by decide)).mpr e)
+      | exact h2 ((lit_eq kind (by decide)).mpr e)
+      | exact h3 ((lit_eq kind (by decide)).mpr e)
+      | exact h4 ((lit_eq kind (by decide)).mpr e)
+      | exact h5 ((lit_eq kind (by decide)).mpr e)
+      | exact h6 ((lit_eq kind (by decide)).mpr e)
+      | exact h7 ((lit_eq kind (by decide)).mpr e)
+      | exact h8 ((lit_eq kind (by decide)).mpr e)
+      | exact h9 ((lit_eq kind (by decide)).mpr e)
+      | exact h10 ((lit_eq kind (by decide)).mpr e)
+      | exact h11 ((lit_eq kind (by decide)).mpr e)
+      | exact h12 ((lit_eq kind (by decide)).mpr e)
+      | exact h13 ((lit_eq kind (by decide)).mpr e)
+  rw [bnd_argForm_big kind.toNat hb] <;> rfl
+
+/-- A call to a binding slot routes to the V8 binding, notifies only when subscribed (exactly one
+    string argument), and throws otherwise. -/
+theorem binding_kernel_route_binding (carrier n : Nat) (p : MoliSpec.Binding.Page)
+    (argc : Std.U32) (fs : Bool) :
+    binding_call_route (BitVec.ofNat 8 (p.slot n).code) argc fs (p.sub n)
+        (BitVec.ofNat 8 (p.slot carrier).code) (p.sub carrier) =
+      ok (BitVec.ofNat 8 (MoliSpec.Binding.route carrier p n argc.toNat fs).code) := by
+  rw [binding_call_route_refines, ofNat_lit 8 (p.slot n).code (bnd_slot_code_lt _),
+    ofNat_lit 8 (p.slot carrier).code (bnd_slot_code_lt _), MoliSpec.Binding.routeCode_spec]
+
+/-- Exactly the one-string call of a V8 binding function is routed to it (code 1 or 2). -/
+private theorem bnd_cdp_emit (a : Nat) (f sb : Bool)
+    (h : (MoliSpec.Binding.cdpRoute a f sb).code = 1) : a = 1 ∧ f = true ∧ sb = true := by
+  unfold MoliSpec.Binding.cdpRoute at h
+  by_cases ha : a = 1
+  · have hd : decide (a = 1) = true := decide_eq_true ha
+    rw [hd] at h
+    cases f <;> cases sb <;> first | exact ⟨ha, rfl, rfl⟩ | exact absurd h (by decide)
+  · have hd : decide (a = 1) = false := decide_eq_false ha
+    rw [hd] at h
+    cases f <;> cases sb <;> exact absurd h (by decide)
+
+private theorem bnd_emit_nat (s a : Nat) (f sb : Bool) (c : Nat) (cb : Bool)
+    (h : MoliSpec.Binding.routeCode s a f sb c cb = 1) : s = 1 ∧ a = 1 ∧ f = true ∧ sb = true := by
+  rcases bnd_nat_three s with hs | hs | ⟨hs1, hs2⟩
+  · subst hs
+    rw [bnd_route1] at h
+    obtain ⟨ha, hf, hsb⟩ := bnd_cdp_emit a f sb h
+    exact ⟨rfl, ha, hf, hsb⟩
+  · subst hs
+    rw [bnd_route2] at h
+    exact absurd h (bnd_wire_ne_one _ _)
+  · rw [bnd_routeCode_none s a f sb c cb hs1 hs2] at h
+    exact absurd h (by decide)
+
+/-- Result 1 (emit) requires the V8 binding, subscribed, one argument and a string. -/
+theorem binding_kernel_emit_requires (slot : Std.U8) (argc : Std.U32) (fs sb : Bool)
+    (cs : Std.U8) (cb : Bool)
+    (h : binding_call_route slot argc fs sb cs cb = ok 1#u8) :
+    slot = 1#u8 ∧ sb = true ∧ argc = 1#u32 ∧ fs = true := by
+  rw [binding_call_route_refines] at h
+  have hn := (ofNat_eq_iff (bnd_routeCode_lt _ _ _ _ _ _) (by decide)).mp (Result.ok.inj h)
+  obtain ⟨hs, ha, hf, hsb⟩ := bnd_emit_nat _ _ _ _ _ _ hn
+  exact ⟨(lit_eq slot (by decide)).mpr hs, hsb, (lit_eq argc (by decide)).mpr ha, hf⟩
+
+private theorem bnd_wire_four (x : MoliSpec.Binding.Slot) (cb : Bool)
+    (h : (MoliSpec.Binding.wireRoute x cb).code = 4) : x = .cdp ∧ cb = true := by
+  cases x <;> cases cb <;> first | exact ⟨rfl, rfl⟩ | exact absurd h (by decide)
+
+private theorem bnd_wire_nat (s a : Nat) (f sb : Bool) (c : Nat) (cb : Bool)
+    (h : MoliSpec.Binding.routeCode s a f sb c cb = 4) :
+    s = 2 ∧ c = 1 ∧ cb = true := by
+  rcases bnd_nat_three s with hs | hs | ⟨hs1, hs2⟩
+  · subst hs
+    rw [bnd_route1] at h
+    have hle := bnd_cdp_le3 a f sb
+    rw [h] at hle
+    exact absurd hle (by decide)
+  · subst hs
+    rw [bnd_route2] at h
+    obtain ⟨hx, hcb⟩ := bnd_wire_four _ cb h
+    exact ⟨rfl, bnd_ofCode_cdp c hx, hcb⟩
+  · rw [bnd_routeCode_none s a f sb c cb hs1 hs2] at h
+    exact absurd h (by decide)
+
+/-- Result 4 (wire) requires an exposed function, a subscribed V8 carrier. -/
+theorem binding_kernel_wire_requires (slot : Std.U8) (argc : Std.U32) (fs sb : Bool)
+    (cs : Std.U8) (cb : Bool)
+    (h : binding_call_route slot argc fs sb cs cb = ok 4#u8) :
+    slot = 2#u8 ∧ cs = 1#u8 ∧ cb = true := by
+  rw [binding_call_route_refines] at h
+  have hn := (ofNat_eq_iff (bnd_routeCode_lt _ _ _ _ _ _) (by decide)).mp (Result.ok.inj h)
+  obtain ⟨hs, hc, hcb⟩ := bnd_wire_nat _ _ _ _ _ _ hn
+  exact ⟨(lit_eq slot (by decide)).mpr hs, (lit_eq cs (by decide)).mpr hc, hcb⟩
+
+/-- A subscribed V8 binding call of one string notifies; unsubscribed it returns silently. -/
+theorem binding_kernel_unsubscribed_silent (cs : Std.U8) (cb : Bool) :
+    binding_call_route 1#u8 1#u32 true false cs cb = ok 2#u8 := by
+  rw [binding_call_route_refines] <;> rfl
+
+/-- An exposed call whose carrier is not a function throws (code 6). -/
+theorem binding_kernel_no_carrier_throws (cs : Std.U8)
+    (hcs : MoliSpec.Binding.Slot.ofCode cs.toNat = .none) (argc : Std.U32) (fs sb cb : Bool) :
+    binding_call_route 2#u8 argc fs sb cs cb = ok 6#u8 := by
+  rw [binding_call_route_refines]
+  have h2 : (2#u8 : Std.U8).toNat = 2 := rfl
+  have hnc : MoliSpec.Binding.Slot.ofCode cs.toNat ≠ .cdp := by
+    rw [hcs]
+    exact fun h => MoliSpec.Binding.Slot.noConfusion h
+  rw [h2, bnd_route2, bnd_wire_nocarrier _ cb hnc] <;> rfl
+
+/-- The kernel answers 0 (no binding) exactly for a slot that decodes to none. -/
+theorem binding_kernel_typeof_agrees (slot : Std.U8) (argc : Std.U32) (fs sb : Bool)
+    (cs : Std.U8) (cb : Bool) :
+    binding_call_route slot argc fs sb cs cb = ok 0#u8 ↔
+      MoliSpec.Binding.Slot.ofCode slot.toNat = .none := by
+  rw [binding_call_route_refines]
+  constructor
+  · intro h
+    have hn := (ofNat_eq_iff (bnd_routeCode_lt _ _ _ _ _ _) (by decide)).mp (Result.ok.inj h)
+    rcases bnd_nat_three slot.toNat with hs | hs | ⟨hs1, hs2⟩
+    · exfalso
+      rw [hs, bnd_route1] at hn
+      exact bnd_cdp_nz argc.toNat fs sb hn
+    · exfalso
+      rw [hs, bnd_route2] at hn
+      exact bnd_wire_nz _ cb hn
+    · exact bnd_ofCode_none _ hs1 hs2
+  · intro h
+    rw [bnd_routeCode_none slot.toNat argc.toNat fs sb cs.toNat cb
+      (bnd_ne_one_of_none _ h) (bnd_ne_two_of_none _ h)] <;> rfl
+
+/-- A V8 binding call that is not exactly one string throws (code 3), whatever else holds. -/
+theorem binding_kernel_bad_args_throw (argc : Std.U32) (fs sb : Bool) (cs : Std.U8) (cb : Bool)
+    (h : argc ≠ 1#u32 ∨ fs = false) :
+    binding_call_route 1#u8 argc fs sb cs cb = ok 3#u8 := by
+  rw [binding_call_route_refines]
+  have h1 : (1#u8 : Std.U8).toNat = 1 := rfl
+  rw [h1]
+  rcases h with h | h
+  · have h' : argc.toNat ≠ 1 := fun e => h ((lit_eq argc (by decide)).mpr e)
+    rw [bnd_cdp_bad argc.toNat h' fs sb cs.toNat cb] <;> rfl
+  · subst h
+    rw [bnd_cdp_false argc.toNat sb cs.toNat cb] <;> rfl
+
+/-! ### Exposed-call argument forms -/
+
+/-- The string, number and boolean kinds have the raw forms 0, 1 and 2, and nothing else does. -/
+theorem binding_kernel_arg_string_raw_iff (k : Std.U8) :
+    (binding_arg_form k = ok 0#u8 ↔ k = 8#u8) ∧ (binding_arg_form k = ok 1#u8 ↔ k = 3#u8) ∧
+      (binding_arg_form k = ok 2#u8 ↔ k = 2#u8) := by
+  rw [binding_arg_form_refines]
+  have hlt := bnd_formCode_lt k.toNat
+  have hk := bnd_argForm_char k.toNat
+  exact ⟨(bnd_ok_iff _ _).trans ((bnd_u8_eq_iff _ 0 hlt (by decide)).trans
+      (hk.1.trans (lit_eq k (by decide)).symm)),
+    (bnd_ok_iff _ _).trans ((bnd_u8_eq_iff _ 1 hlt (by decide)).trans
+      (hk.2.1.trans (lit_eq k (by decide)).symm)),
+    (bnd_ok_iff _ _).trans ((bnd_u8_eq_iff _ 2 hlt (by decide)).trans
+      (hk.2.2.trans (lit_eq k (by decide)).symm))⟩
+
+/-- Special values are v-tagged: undefined, symbol, null, NaN, the infinities and -0. -/
+theorem binding_kernel_arg_special_tagged :
+    binding_arg_form 0#u8 = ok 3#u8 ∧ binding_arg_form 1#u8 = ok 4#u8 ∧
+      binding_arg_form 4#u8 = ok 5#u8 ∧ binding_arg_form 5#u8 = ok 6#u8 ∧
+      binding_arg_form 6#u8 = ok 7#u8 ∧ binding_arg_form 7#u8 = ok 8#u8 ∧
+      binding_arg_form 10#u8 = ok 3#u8 :=
+  ⟨by rw [binding_arg_form_refines] <;> rfl, by rw [binding_arg_form_refines] <;> rfl,
+    by rw [binding_arg_form_refines] <;> rfl, by rw [binding_arg_form_refines] <;> rfl,
+    by rw [binding_arg_form_refines] <;> rfl, by rw [binding_arg_form_refines] <;> rfl,
+    by rw [binding_arg_form_refines] <;> rfl⟩
+
 end MoliProofs

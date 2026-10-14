@@ -60,15 +60,17 @@ impl Session {
         let ctx_id = self.next_node_id();
         let unique = format!("wf-ctx-{frame_id}-{ctx_id}");
         let st = self.page_state(id);
-        st.contexts.push((ctx_id, unique));
+        st.contexts.push((ctx_id, unique, String::new()));
         st.main_context = Some(ctx_id);
         emit_execution_context(self, frame_id, ctx_id, origin);
         let worlds = self.isolated_worlds.clone();
         for wn in worlds {
             let wctx = self.next_node_id();
-            self.page_state(id)
-                .contexts
-                .push((wctx, format!("wf-ctx-{frame_id}-{wctx}")));
+            self.page_state(id).contexts.push((
+                wctx,
+                format!("wf-ctx-{frame_id}-{wctx}"),
+                wn.clone(),
+            ));
             emit_isolated_context(self, frame_id, &wn, wctx);
         }
     }
@@ -401,20 +403,78 @@ pub(super) async fn runtime_add_binding(
     session: &mut Session,
     params: &Value,
 ) -> Result<Value, (i64, String)> {
-    let name = params["name"]
-        .as_str()
-        .filter(|n| !n.is_empty())
-        .ok_or((-32602, "missing name".to_string()))?
-        .to_string();
+    // A missing or null parameter is absent; a present one must have its declared type.
+    let name = params["name"].as_str().map(str::to_string);
+    let ctx_id_value = params.get("executionContextId").filter(|v| !v.is_null());
+    let ctx_name_value = params.get("executionContextName").filter(|v| !v.is_null());
+    let well_typed = name.is_some()
+        && ctx_id_value.is_none_or(|v| v.is_i64() || v.is_u64())
+        && ctx_name_value.is_none_or(|v| v.is_string());
     let id = target_id(session)?;
-    {
-        let mut engine = session.engine.lock().await;
-        engine.add_binding(id, &name).map_err(|e| (-32000, e))?;
+    let (main, live) = {
+        let st = session.page_state(id);
+        (st.main_context, st.contexts.clone())
+    };
+    let ctx_id = ctx_id_value.and_then(Value::as_u64);
+    let ctx_name = ctx_name_value.and_then(Value::as_str).map(str::to_string);
+    let has_id = ctx_id_value.is_some();
+    let has_name = ctx_name_value.is_some();
+    let ctx_is_main = has_id && ctx_id == main;
+    let ctx_found = ctx_is_main || ctx_id.is_some_and(|i| live.iter().any(|(c, _, _)| *c == i));
+    let name_is_main = ctx_name.as_deref() == Some("");
+    let name_str = name.clone().unwrap_or_default();
+    let already = session.engine.lock().await.binding_in_main(id, &name_str);
+    let code = crate::html_extract::algebra::binding_add_decision(
+        well_typed,
+        has_id,
+        ctx_found,
+        ctx_is_main,
+        has_name,
+        name_is_main,
+        already,
+    );
+    match code {
+        2 => return Err((-32602, "Invalid parameters".to_string())),
+        3 => {
+            return Err((
+                -32602,
+                "executionContextName is mutually exclusive with executionContextId".to_string(),
+            ))
+        }
+        4 => {
+            return Err((
+                -32602,
+                "Cannot find execution context with given executionContextId".to_string(),
+            ))
+        }
+        _ => {}
     }
-    let st = session.page_state(id);
-    if !st.bindings.contains(&name) {
-        st.bindings.push(name);
-    }
+    // The scope's reach (`visible`) and the live contexts other than the main one it reaches.
+    let other_than_main = |c: &(u64, String, String)| Some(c.0) != main;
+    let reaches_main = if has_id {
+        ctx_is_main
+    } else if has_name {
+        name_is_main
+    } else {
+        true
+    };
+    let keeps_main = !has_id && (!has_name || name_is_main);
+    let other = if has_id {
+        ctx_found && !ctx_is_main
+    } else if has_name {
+        live.iter()
+            .any(|c| other_than_main(c) && Some(c.2.as_str()) == ctx_name.as_deref())
+    } else {
+        live.iter().any(other_than_main)
+    };
+    session.engine.lock().await.add_binding_accepted(
+        id,
+        &name_str,
+        reaches_main,
+        other,
+        keeps_main,
+        code == 0,
+    );
     Ok(empty())
 }
 
@@ -428,6 +488,5 @@ pub(super) async fn runtime_remove_binding(
         .to_string();
     let id = target_id(session)?;
     session.engine.lock().await.remove_binding(id, &name);
-    session.page_state(id).bindings.retain(|b| *b != name);
     Ok(empty())
 }
