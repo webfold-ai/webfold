@@ -210,26 +210,25 @@ Lean, and a Lake package proves refinement. The pipeline is documented in
   3. Proofs build with `lake build` exit 0.
 - **Owner:** apeiron (pipeline) and webfold (kernels). Blocked on toolchain install (see G17).
 
-## G16. Performance gates and the poppler baseline
+## G16. Performance gates and the PDF baseline
 
-- **Status: IN PROGRESS.** The harness exists (`webfold-bench/bench/pdf-vs-poppler`, reachable from
-  `spbench/webfold-structured/run.sh pdf`). The first run over 23 unique PDFs is recorded in
-  `webfold-bench/bench/results/pdf-vs-poppler-2026-10-12.json`. It shows superdocuments cannot yet
-  be compared on speed, because its output is wrong for most of the corpus; see G18. The speed
-  figures from that run are not a result.
-
-- **Evidence:** no performance gate has been re-run after this branch's changes. `spbench`
-  (`Ptyktos/spbench`) is a persona-driven benchmark runner. `superdocuments-bench` holds conversion
-  and latency benches. The poppler tools (`pdfinfo`, `pdftotext`, `pdftoppm`) are installed here.
+- **Status: IN PROGRESS.** The harness is `webfold-bench/bench/ocr-vs-incumbents` (run it with
+  `spbench/webfold-structured/run.sh ocr`). It scores each tool against ground-truth text (CER).
+  The 2026-10-14 re-run on the shipped superdocuments pin is in
+  `webfold-bench/bench/results/ocr-vs-incumbents-2026-10-14.md`. The earlier `pdf-vs-poppler`
+  harness (PR 22) is withdrawn: it called a bare library function instead of webfold's PDF route and
+  scored agreement with poppler, which is wrong on rotated and scanned input.
+- **Evidence (8 fixtures, shipped route = native parser, then OCR fallback):** CER 0.000 to 0.119 on
+  all 8. `pdftotext` is worse on rotated (0.678), fuzzy scan (0.628), mixed (0.212), two-column
+  (0.240), and returns no text for the image-only scan.
 - **DoD:**
-  1. The existing gates in `docs/PERFORMANCE.md` pass on the branch, measured with the same
-     commands before and after.
-  2. Throughput, latency and memory are measured for PDF text extraction: superdocuments versus
-     `pdftotext` on the same corpus, with the corpus and commands recorded.
-  3. The harness is wired into `spbench` as a persona task so it runs in the same way as other
-     benches.
-- **Harness:** `spbench` plus the `superdocuments-bench` corpus; `pdftotext` is the poppler baseline.
-- **Owner:** spbench (runner), superdocuments-bench (corpus), superdocuments (system under test).
+  1. The gates in `docs/PERFORMANCE.md` pass on the branch, measured with the same commands before
+     and after.
+  2. Throughput, latency and memory are reported for PDF text extraction against `pdftotext` on a
+     corpus that includes large real-world PDFs, not only the 8 small fixtures.
+  3. The harness runs from a clean checkout. Today it needs sibling checkouts and a developer-path
+     patch, so the 2026-10-14 run used a scratch `Cargo.toml` (recorded in the results note).
+- **Owner:** webfold-bench (harness), spbench (runner), superdocuments (system under test).
 
 ## G17. Toolchain and dependency gaps
 
@@ -249,35 +248,33 @@ Named so they can be closed, not left implicit.
 - **caretaker:** the release-management control plane named in `deny.toml`. No caretaker tool or
   skill is available in this session.
 
-## G18. Superdocuments PDF text extraction is incorrect
+## G18. Native PDF parser hands born-digital files to OCR
 
-- **Evidence (`webfold-bench/bench/results/pdf-vs-poppler-2026-10-12.json`, 23 unique PDFs):**
-  - 5 files fail with `PDF has no readable catalog`: `paper.pdf` (two copies), `research-agent-loop.pdf`,
-    `webfold-benchmarks.pdf`, `doc.pdf`.
-  - 6 files return empty text: `smoke.pdf` (one line of text, poppler returns 154 characters),
-    `two-column.pdf` (poppler returns 1066), `reportlab-ascii85.pdf`, `borderless-table.pdf`,
-    `scanned-fuzzy.pdf`, `scanned-text.pdf`.
-  - 12 files return text. poppler returns text for 22 of 23; the one empty file is image-only.
-  - The public function `superdocuments::pdf::extract_file` is documented as handling "born-digital
-    text PDFs and FlateDecode content streams", so these failures are defects against its own
-    contract, not out-of-scope inputs.
+- **Evidence (webfold-bench `ocr-vs-incumbents-2026-10-14`, 8 fixtures):** the native parser reads 2
+  of 8 files (invoice, rotated text) in about 0.1 ms. The other 6 fall to the OCR fallback at
+  1.0 to 2.6 s. Three of those are born-digital text that `pdftotext` reads in about 18 ms:
+  `reportlab-ascii85.pdf` (an `[/ASCII85Decode /FlateDecode]` filter chain), `borderless-table.pdf`
+  and `two-column.pdf`. Output is still correct (CER 0.000, 0.000, 0.027), so this is a latency and
+  cost gap, not an accuracy gap.
+- **Withdrawn claim:** an earlier version of this entry said superdocuments failed on 5 PDFs with
+  "no readable catalog" and returned empty text on 6. That came from calling
+  `superdocuments::pdf::extract_file` directly, which skips the object-stream expansion webfold's CLI
+  applies, and from scoring against poppler. Through `webfold pdf`, all 23 files in the wider corpus
+  return text once tesseract is installed.
+- **Open question:** the 2026-09-27 report is inconsistent on the ASCII85 fixture (its native row
+  says the native path read it, its OCR row says native failed). Native is empty on that fixture
+  now. Not yet bisected.
+- **Defect found on the way:** with tesseract missing, `webfold pdf` reports
+  `pdf error reading "<file>": No such file or directory` for a file that exists. The OS error is
+  the OCR fallback failing to start `tesseract`; the message blames the PDF.
 - **DoD:**
-  1. Every file in the corpus that poppler extracts non-empty text from is extracted by
-     superdocuments with word-level agreement of at least 0.95 (`word_jaccard_agreement`), or the
-     difference is explained per file in a recorded note.
-  2. Cross-reference streams and object streams (`/ObjStm`, `/XRef`) are parsed without an
-     external process. `doc.pdf` and the three `paper` and `webfold-benchmarks` files are the
-     regression set.
-  3. Output for `smoke.pdf` is the 154-character line set poppler produces.
-  4. Parser fuzz target: no panic and no hang on the corpus with bit flips (existing
-     `catch_unwind` must not be the only guard).
-  5. Only after 1 to 4 hold, the speed comparison in G16 is reported, with the same agreement gate.
-- **Harness:** `webfold-bench/bench/pdf-vs-poppler`, rerun after each superdocuments change.
-- **Performance gate:** throughput and latency are recorded only for files that pass DoD 1.
-- **Formal:** the xref and object-stream offset arithmetic is a candidate for Charon and Aeneas
-  extraction (G15); until then this line is OPEN.
-- **Owner:** `Ptyktos/superdocuments` (`src/pdf/parser/`). Webfold consumes it, so the fix lands
-  there first, then the pin in webfold is bumped.
+  1. The native parser reads every born-digital fixture in the harness (ASCII85 chain, borderless
+     table, two-column) with CER no worse than the OCR result, so none of them reach OCR.
+  2. The harness reports a native-hit count per run, and a drop in it fails the gate.
+  3. A missing OCR binary produces an error that names the binary, not the PDF.
+  4. ASCII85 and ASCIIHex decoding are covered by a test that goes red if the filter is disabled.
+  5. The 2026-09-27 versus now ASCII85 difference is bisected and explained.
+- **Owner:** `Ptyktos/superdocuments` (`src/pdf/`), then the pin in webfold.
 
 ## Order of work
 
