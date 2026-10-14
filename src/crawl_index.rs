@@ -617,6 +617,27 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
         self.postings.values().map(Vec::len).sum()
     }
 
+    /// Project the internal postings map to the public
+    /// [`crate::postings::Postings`] shape. This is the bridge for
+    /// sangdb, modelfold, and ptyktos-api: those crates consume
+    /// the stable public API without depending on
+    /// `CrawlIndex`'s internal HashMap<String, Vec<(u32, u32)>>.
+    ///
+    /// The `doc_id` mapping is the page's `slot` (the internal
+    /// u32 index into `page_slots` / `page_lite`). The buyer's
+    /// downstream crate can resolve slot → URL via the
+    /// `iter_pages()` iterator.
+    pub fn postings(&self) -> crate::postings::Postings {
+        use crate::postings::Postings;
+        let mut out = Postings::new();
+        for (term, postings) in &self.postings {
+            for (slot, tf) in postings {
+                out.insert(term, *slot as u64, *tf);
+            }
+        }
+        out
+    }
+
     /// Number of pages currently indexed.
     pub fn len(&self) -> usize {
         self.pages.len()
