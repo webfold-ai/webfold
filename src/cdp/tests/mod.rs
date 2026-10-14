@@ -1133,6 +1133,122 @@ async fn cdp_print_to_pdf_returns_base64_pdf_with_one_page_per_viewport() {
     assert_eq!(err.0, -32602);
 }
 
+/// Throughput of `Page.printToPDF` on one fixed multi-page document, in pages per second
+/// (median of five timed runs after one warm-up). Run with:
+/// `cargo test --release --lib cdp_print_to_pdf_throughput -- --ignored --nocapture`.
+/// DoD round trip for `Page.printToPDF`: the real CDP path writes a PDF, then the poppler tools
+/// (`pdfinfo`, `pdftotext`) and `qpdf --check` read it back. Needs `poppler-utils` and `qpdf` on
+/// PATH, so it is run explicitly: `cargo test --lib cdp_print_to_pdf_round_trip -- --ignored`.
+#[tokio::test]
+#[ignore = "needs pdfinfo, pdftotext and qpdf on PATH"]
+async fn cdp_print_to_pdf_round_trip_through_pdfinfo_pdftotext_and_qpdf() {
+    let mut eng = Engine::new();
+    let id = eng.new_page("about:blank");
+    eng.set_page_html(
+        id,
+        "<body style='margin:0;font-family:serif'>\
+         <h1>Quarterly Report</h1>\
+         <p>Revenue grew by twelve percent across every region this quarter.</p>\
+         <table style='border-collapse:collapse'><tr>\
+         <td style='border:1px solid #333;padding:6px'>Region North</td>\
+         <td style='border:2px dashed #900;background:#fde;padding:6px'>Region South</td>\
+         </tr></table>\
+         <div style='height:2400px;background:linear-gradient(#fff,#39c)'></div>\
+         <p>Closing remarks on page three.</p></body>",
+        "https://round-trip.test/",
+    )
+    .unwrap();
+    let engine = Arc::new(Mutex::new(eng));
+    let (event_tx, _event_rx) = mpsc::unbounded_channel();
+    let mut session = Session::new(engine, event_tx);
+    session.target_id = Some(id.to_string());
+    let pdf = print_pdf(&mut session, json!({}))
+        .await
+        .expect("printToPDF");
+    let dir = std::env::temp_dir().join(format!("webfold-pdf-rt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("out.pdf");
+    std::fs::write(&path, &pdf).unwrap();
+    let run = |tool: &str, args: &[&str]| {
+        let out = std::process::Command::new(tool)
+            .args(args)
+            .output()
+            .unwrap_or_else(|e| panic!("{tool} must be on PATH: {e}"));
+        assert!(
+            out.status.success(),
+            "{tool} {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let p = path.to_str().unwrap();
+
+    let info = run("pdfinfo", &[p]);
+    let field = |key: &str| {
+        info.lines()
+            .find_map(|l| l.strip_prefix(key))
+            .map(|v| v.trim().to_string())
+            .unwrap_or_else(|| panic!("pdfinfo has no {key:?}: {info}"))
+    };
+    assert_eq!(field("Pages:"), "3");
+    assert_eq!(field("Page size:"), "612 x 792 pts (letter)");
+    assert_eq!(field("PDF version:"), "1.7");
+
+    let text = run("pdftotext", &[p, "-"]);
+    assert!(text.contains("Quarterly Report"), "{text}");
+    assert!(text.contains("Revenue grew by twelve percent"), "{text}");
+    assert!(text.contains("Region South"), "{text}");
+    assert!(text.contains("Closing remarks on page three."), "{text}");
+
+    run("qpdf", &["--check", p]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+#[ignore = "timing benchmark; run explicitly in release"]
+async fn cdp_print_to_pdf_throughput() {
+    let mut body = String::from("<body style='margin:0;font-family:serif'>");
+    for i in 0..60 {
+        body.push_str(&format!(
+            "<h2>Section {i}</h2><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do \
+             eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, \
+             quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</p>\
+             <table border='1' style='border-collapse:collapse;width:100%'><tr>\
+             <td style='border:1px solid #333;padding:4px'>cell {i}a</td>\
+             <td style='border:2px dashed #900;background:#fde'>cell {i}b</td></tr></table>"
+        ));
+    }
+    body.push_str("</body>");
+    let mut eng = Engine::new();
+    let id = eng.new_page("about:blank");
+    eng.set_page_html(id, &body, "https://bench.test/").unwrap();
+    let engine = Arc::new(Mutex::new(eng));
+    let (event_tx, _event_rx) = mpsc::unbounded_channel();
+    let mut session = Session::new(engine, event_tx);
+    session.target_id = Some(id.to_string());
+    let pages = {
+        let pdf = print_pdf(&mut session, json!({}))
+            .await
+            .expect("printToPDF");
+        String::from_utf8_lossy(&pdf)
+            .matches("/Type /Page ")
+            .count()
+    };
+    let mut rates = Vec::new();
+    for _ in 0..5 {
+        let t = std::time::Instant::now();
+        print_pdf(&mut session, json!({}))
+            .await
+            .expect("printToPDF");
+        rates.push(pages as f64 / t.elapsed().as_secs_f64());
+    }
+    rates.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    println!(
+        "printToPDF throughput: {pages} pages, median {:.1} pages/s",
+        rates[2]
+    );
+}
+
 #[tokio::test]
 async fn cdp_capabilities_method_reports_three_classes() {
     let mut session = fresh_session();

@@ -232,54 +232,49 @@ pub(super) fn emit_execution_context(session: &Session, frame_id: &str, ctx_id: 
     );
 }
 
-/// `Page.printToPDF`: a raster-backed PDF of the whole document. Honors `paperWidth`,
-/// `paperHeight` (inches, default US Letter), `landscape`, the four margins (inches, default
-/// 1 cm), `scale` (0.1-2) and `pageRanges`: the document is laid out at the printable width
-/// (96 px per inch, divided by `scale`), rasterized and sliced into paper-height pages.
+/// `Page.printToPDF`: a PDF of the whole document, vector text and rules with embedded fonts,
+/// raster only for images and other ops the painter draws (see `crate::pdf_out`). Honors
+/// `paperWidth`, `paperHeight` (inches, default US Letter), `landscape`, the four margins
+/// (inches, default 1 cm), `scale` (0.1-2) and `pageRanges`: the document is laid out at the
+/// printable width (96 px per inch, divided by `scale`) and cut into paper-height pages.
 /// Options this renderer cannot produce are refused with -32602 rather than ignored:
 /// `displayHeaderFooter`, `preferCSSPageSize`, `transferMode: "ReturnAsStream"`,
 /// `generateTaggedPDF` and `generateDocumentOutline`. `printBackground` is accepted, but the
-/// raster always includes backgrounds. See `crate::pdf_out`.
+/// background is always included.
 async fn page_print_to_pdf(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
     let print = PrintOptions::from_params(params)?;
     let id = target_id(session)?;
     let (vw, vh) = print.layout_viewport();
     let media = session.page_state(id).emu.media_features(vw, vh);
-    let opts = crate::render::RenderOptions {
-        viewport_w: vw.clamp(1, i64::from(u32::MAX)) as u32,
-        viewport_h: vh.clamp(1, i64::from(u32::MAX)) as u32,
-        full_page: true,
-        format: crate::render::ScreenshotFormat::Png,
-        ..Default::default()
-    };
-    let shot = session
+    let layout = session
         .engine
         .lock()
         .await
         .with_document(id, |doc| {
             let doc = emulation::with_media_applied(doc, &media);
-            crate::render::render_page(&doc, None, &opts)
+            crate::render::page::layout_for_print(
+                &doc,
+                &crate::render::NoImages,
+                vw.clamp(1, i64::from(u32::MAX)) as u32,
+                vh.clamp(1, i64::from(u32::MAX)) as u32,
+            )
         })
         .ok_or((-32000, "no document".to_string()))?
         .map_err(|e| (-32000, format!("Cannot print to PDF: {e}")))?;
-    // render_page only hands back encoded bytes; decode the PNG to get the RGBA raster back.
-    let raster = transcode::png::decode(&shot.bytes)
-        .map_err(|e| (-32000, format!("Cannot print to PDF: {e}")))?;
-    let pdf = crate::pdf_out::build_raster_pdf_with(
-        &raster.pixels,
-        raster.width,
-        raster.height,
-        print.paper(),
-        print.margins(),
-        print.page_ranges.as_deref(),
-    )
-    .map_err(|e| {
-        if e.0.contains("past the last page") {
-            (-32602, format!("Page range exceeds page count: {e}"))
-        } else {
-            (-32000, e.to_string())
-        }
-    })?;
+    let geometry = crate::pdf_out::PdfGeometry {
+        paper: print.paper(),
+        margins: print.margins(),
+        scale: print.scale,
+        pages: print.page_ranges.clone(),
+    };
+    let pdf =
+        crate::pdf_out::build_pdf(&layout, &crate::render::NoImages, &geometry).map_err(|e| {
+            if e.0.contains("past the last page") {
+                (-32602, format!("Page range exceeds page count: {e}"))
+            } else {
+                (-32000, e.to_string())
+            }
+        })?;
     Ok(json!({ "data": crate::render::base64_encode(&pdf) }))
 }
 
