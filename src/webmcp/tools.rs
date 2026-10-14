@@ -110,15 +110,13 @@ pub(crate) fn prepare_call(doc: &Document, tool: &str, input: &str) -> Result<Pl
         let Some(element) = parameter_element(&planned, controls) else {
             continue;
         };
-        if !parameter_required(doc, controls) {
-            continue;
-        }
+        let required = parameter_required(doc, controls);
         let present = given.get(name).is_some();
         let missing = present && {
             let o = observe(&planned, controls, element);
             webmcp_value_missing(o.shape, o.empty, o.checked, o.placeholder, o.unmet)
         };
-        if !webmcp_required_met(true, present, missing) {
+        if !webmcp_required_met(required, present, missing) {
             return Err(format!("input to {tool:?} is missing required {name:?}"));
         }
     }

@@ -6,7 +6,7 @@ use crate::dom::Document;
 
 use super::forms::{
     chosen_options, input_type, is_disabled, is_tag, option_disabled, option_value, option_values,
-    select_options, subtree, text_content, InputType,
+    sanitize_text, select_options, subtree, text_content, InputType,
 };
 use super::Fill;
 
@@ -100,7 +100,8 @@ pub(crate) fn form_entries(doc: &Document, form: usize) -> Vec<(String, String)>
             if matches!(kind, InputType::Unsupported) {
                 continue;
             }
-            let value = element.attr("value").unwrap_or_default();
+            // The value a browser holds is the sanitized one (set when the attribute is set).
+            let value = sanitize_text(element, element.attr("value").unwrap_or_default());
             if matches!(kind, InputType::Checkbox | InputType::Radio) {
                 if element.attr("checked").is_some() {
                     pairs.push((

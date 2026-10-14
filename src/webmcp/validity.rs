@@ -10,7 +10,7 @@ use crate::html_extract::algebra::{webmcp_required_applies, webmcp_submit_allowe
 
 use super::forms::{
     chosen_options, input_type, is_disabled, is_file_input, is_tag, kind_code, option_value,
-    placeholder_option, subtree, text_content, InputType,
+    placeholder_option, sanitize_text, subtree, text_content, InputType,
 };
 
 /// Shape codes of `webmcp_value_missing` (`MoliSpec.WebMCP.Shape.code`).
@@ -119,6 +119,11 @@ fn suffering_from_being_missing(doc: &Document, form: usize, control: usize) -> 
     if !is_control || element.attr("required").is_none() || is_disabled(doc, control) {
         return false;
     }
+    // A readonly text-like input or textarea is barred from constraint validation, so `required`
+    // never makes it missing (readonly applies to the kinds 0 and 1 of `webmcp_control_eligible`).
+    if element.attr("readonly").is_some() && kind_code(element) <= 1 {
+        return false;
+    }
     if is_file_input(element) {
         return true;
     }
@@ -165,12 +170,14 @@ pub(crate) fn submission_allowed(doc: &Document, form: usize) -> bool {
     webmcp_submit_allowed(no_validate, missing_required_controls(doc, form))
 }
 
-/// The value a control holds: its `value` attribute, or for a textarea its text.
+/// The value a control holds: its `value` attribute, or for a textarea its text. An input's
+/// value is the sanitized one, as a browser holds it.
 pub(crate) fn current_value(doc: &Document, idx: usize) -> String {
     let Some(element) = doc.elements.get(idx) else {
         return String::new();
     };
     match element.attr("value") {
+        Some(value) if is_tag(element, "input") => sanitize_text(element, value),
         Some(value) => value.to_owned(),
         None if is_tag(element, "textarea") => text_content(doc, idx),
         None => String::new(),
@@ -213,6 +220,7 @@ fn select_placeholder(doc: &Document, select: usize) -> bool {
 mod tests {
     use serde_json::{json, Value};
 
+    use super::*;
     use crate::headless::build_dom_tree;
     use crate::webmcp::{declarative_tools, plan_tool_call};
 
@@ -391,5 +399,61 @@ mod tests {
         assert!(schema(&form)["properties"].get("q").is_some());
         let accepted = plan(&form, r#"{"q":"z"}"#).unwrap();
         assert_eq!(accepted["submission_url"], json!("https://shop.test/f?q=z"));
+    }
+
+    fn form_index(doc: &Document) -> usize {
+        let root = doc.document_element.expect("a document element");
+        subtree(doc, root)
+            .into_iter()
+            .find(|idx| is_tag(&doc.elements[*idx], "form"))
+            .expect("a form")
+    }
+
+    #[test]
+    fn readonly_text_and_textarea_are_barred_from_constraint_validation() {
+        let doc = build_dom_tree(
+            &page(
+                "",
+                r#"<input name="q"><input name="d" readonly required>
+                   <textarea name="t" readonly required></textarea>
+                   <select name="u" readonly required><option value="">Pick</option><option value="a">A</option></select>"#,
+            ),
+            "https://shop.test/",
+        );
+        // Only the select is missing: readonly does not apply to it, so `required` still does.
+        assert_eq!(missing_required_controls(&doc, form_index(&doc)), 1);
+    }
+
+    #[test]
+    fn readonly_required_controls_do_not_block_a_plan() {
+        let form = page(
+            "",
+            r#"<input name="q"><input name="d" readonly required>
+               <textarea name="t" readonly required></textarea>"#,
+        );
+        let accepted = plan(&form, r#"{"q":"z"}"#).unwrap();
+        assert_eq!(
+            accepted["submission_url"],
+            json!("https://shop.test/f?q=z&d=&t=")
+        );
+    }
+
+    #[test]
+    fn an_untouched_input_is_judged_and_submitted_sanitized() {
+        // The value attribute holds a newline; the browser's held value is sanitized to "".
+        let doc = build_dom_tree(
+            &page(
+                "",
+                r#"<input name="q"><input name="d" required value="&#10;"><input name="d" required>"#,
+            ),
+            "https://shop.test/",
+        );
+        assert_eq!(missing_required_controls(&doc, form_index(&doc)), 2);
+        let untouched = build_dom_tree(
+            &page("", r#"<input name="q"><input name="d" value="&#10;a">"#),
+            "https://shop.test/",
+        );
+        let plan = plan_tool_call(&untouched, "f", r#"{"q":"z"}"#).unwrap();
+        assert_eq!(plan["submission_url"], json!("https://shop.test/f?q=z&d=a"));
     }
 }

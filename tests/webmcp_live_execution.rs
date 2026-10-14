@@ -353,3 +353,84 @@ async fn sanitized_values_are_what_the_page_holds_and_what_is_submitted() {
         requests.iter().map(|r| &r.request_line).collect::<Vec<_>>()
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn readonly_required_controls_do_not_block_submission_live() {
+    // A readonly required textarea and text input are barred from constraint validation, so the
+    // form submits; both are still in the entry list with their (empty) values.
+    let page_html = r#"<html><body>
+      <form toolname="note" tooldescription="Leave a note" action="/note" method="get">
+        <input name="q"><input name="d" readonly required>
+        <textarea name="t" readonly required></textarea>
+      </form>
+    </body></html>"#;
+    let (base, log) = serve(Arc::new(move |_m: &str, _p: &str| (200, page_html.into())));
+    let mut engine = Engine::new();
+    let page = open(&mut engine, &format!("{base}/")).await;
+
+    let result = invoke_declarative(&mut engine, page, "note", r#"{"q":"z"}"#, true)
+        .await
+        .expect("readonly controls do not block submission");
+
+    assert_eq!(result["submitted"], true);
+    let received = log.lock().unwrap().clone();
+    assert_eq!(
+        received
+            .last()
+            .expect("a request reached the server")
+            .request_line,
+        "GET /note?q=z&d=&t= HTTP/1.1"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_author_handler_that_clears_a_required_field_blocks_submission_live() {
+    // The author's input handler clears the required field after the update's events, so the
+    // form as it stands at submission is missing a required control and is not submitted.
+    let page_html = r##"<html><body>
+      <form toolname="note" tooldescription="Leave a note" action="/note" method="get">
+        <input id="q" name="q" required>
+      </form>
+      <script>document.querySelector("#q").addEventListener("input", function(){ document.querySelector("#q").setAttribute("value", "") })</script>
+    </body></html>"##;
+    let (base, log) = serve(Arc::new(move |_m: &str, _p: &str| (200, page_html.into())));
+    let mut engine = Engine::new();
+    let page = open(&mut engine, &format!("{base}/")).await;
+    let before = log.lock().unwrap().len();
+
+    let error = invoke_declarative(&mut engine, page, "note", r#"{"q":"z"}"#, true)
+        .await
+        .expect_err("the handler left the required field empty");
+
+    assert!(error.contains("not submitted"), "{error}");
+    assert_eq!(log.lock().unwrap().len(), before, "nothing was submitted");
+    assert_eq!(
+        engine
+            .evaluate_async(
+                page,
+                r##"document.querySelector("#q").getAttribute("value")"##
+            )
+            .await
+            .unwrap(),
+        Value::Str(String::new())
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_author_handler_that_clears_a_field_is_not_an_error_without_submit_live() {
+    let page_html = r##"<html><body>
+      <form toolname="note" tooldescription="Leave a note" action="/note" method="get">
+        <input id="q" name="q" required>
+      </form>
+      <script>document.querySelector("#q").addEventListener("input", function(){ document.querySelector("#q").setAttribute("value", "") })</script>
+    </body></html>"##;
+    let (base, _log) = serve(Arc::new(move |_m: &str, _p: &str| (200, page_html.into())));
+    let mut engine = Engine::new();
+    let page = open(&mut engine, &format!("{base}/")).await;
+
+    let result = invoke_declarative(&mut engine, page, "note", r#"{"q":"z"}"#, false)
+        .await
+        .expect("applying without submitting is allowed");
+
+    assert_eq!(result["submitted"], false);
+}
