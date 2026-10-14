@@ -46,6 +46,12 @@ pub(super) async fn dispatch(
         "Emulation.setGeolocationOverride" => set_geolocation_override(session, &params).await,
         "Browser.getVersion" => Ok(browser_version()),
 
+        // WebMCP (runtime.rs): the page's declarative and imperative tools
+        "WebMCP.enable" => webmcp_enable(session, true).await,
+        "WebMCP.disable" => webmcp_enable(session, false).await,
+        "WebMCP.listTools" => webmcp_list_tools(session).await,
+        "WebMCP.invokeTool" => webmcp_invoke_tool(session, &params).await,
+
         // Target
         "Target.setDiscoverTargets" => set_discover_targets(session, &params).await,
         "Target.createTarget" => target_create(session, params).await,
