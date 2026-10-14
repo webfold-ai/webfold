@@ -109,7 +109,7 @@ matches; the element stays visible, marked unsupported with the reason.
 to back on one observation, for transient UI where a round trip per step would
 miss the moment. Every step is pinned to the same revision and passes every
 per-step check, including live re-identification, so a step whose element has
-changed is refused rather than run blind. Steps stop at the first refusal by
+changed is refused rather than run blind. Steps stop at the first refusal or failure by
 default; the rest are reported `skipped`. Ego-lite charges a burst against its
 budgets once per step.
 
@@ -179,7 +179,7 @@ AT-SPI bus stack on each distro.
 
 ## Status
 
-Shipped in this revision: the nine-tool MCP surface; the same observe and act
+Shipped in this revision: the seven-tool MCP surface (three read-only tools for the tree, and observe, act, burst and session log for the desktop session; the legacy `click_element` and `type_text`, which bypassed the session's policy, are gone); the same observe and act
 contract on the adapter and ego-lite; every action kind bound on every face;
 uinput wired on every face through one bridge; verification levels; the
 safety gate; deny fragments; bursts; the audit trail with incidents.

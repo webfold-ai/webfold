@@ -73,7 +73,7 @@ impl UinputBridge {
         let (dy, dx) = (axis_value("delta_y"), axis_value("delta_x"));
         // The wheel must be over the element it is meant for, so the pointer moves first.
         self.pointer
-            .move_to(x, y)
+            .move_to_absolute(x, y)
             .map_err(|e| format!("moving the pointer failed: {e}"))?;
         if dy != 0 {
             self.pointer

@@ -8,7 +8,7 @@ use atspi_perception::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
-use uinput_action::{Button, UinputBridge};
+use uinput_action::UinputBridge;
 
 /// How many of the newest audit entries `session_log` returns. The full log is bounded at
 /// [`AUDIT_CAPACITY`] inside the session; this keeps one tool response a readable size.
@@ -121,9 +121,9 @@ fn no_session() -> ToolOutcome {
 /// only ever done by an act, and every other path takes one of them.
 pub struct Toolbox {
     perception: Perception,
-    /// Opened at construction when `/dev/uinput` is writable, and absent otherwise. The legacy
-    /// `click_element` and `type_text` tools and the session's `key`/`scroll`/`drag` acts all
-    /// share it. An unavailable mechanism is reported per tool, where an agent can act on it,
+    /// Opened at construction when `/dev/uinput` is writable, and absent otherwise. Only the
+    /// session's `key`/`scroll`/`drag` acts use it: the MCP face has no other path that synthesizes
+    /// input, so every synthesized event passes the session's policy and gates. An unavailable mechanism is reported per tool, where an agent can act on it,
     /// rather than stopping the server; the accessibility-only tools need no HID synthesis.
     uinput: Mutex<Option<UinputBridge>>,
     /// The one desktop session the server currently holds. Created by `observe_desktop`, keyed by
@@ -168,8 +168,6 @@ impl Toolbox {
             "get_ui_tree" => self.get_ui_tree(arguments).await?,
             "find_elements" => self.find_elements(arguments).await?,
             "expand_element" => self.expand_element(arguments).await?,
-            "click_element" => self.click_element(arguments).await?,
-            "type_text" => self.type_text(arguments).await?,
             "observe_desktop" => self.observe_desktop(arguments).await?,
             "act_on_desktop" => self.act_on_desktop(arguments).await?,
             "act_burst" => self.act_burst(arguments).await?,
@@ -221,59 +219,6 @@ impl Toolbox {
             Ok(node) => Ok(ToolOutcome::Ok(serde_json::to_value(node)?)),
             Err(e) => ToolOutcome::from_perception_error(e),
         }
-    }
-
-    async fn click_element(&self, args: Value) -> Result<ToolOutcome> {
-        let handle = args
-            .get("handle")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow!("missing handle"))?;
-        let button = match args
-            .get("button")
-            .and_then(|v| v.as_str())
-            .unwrap_or("left")
-        {
-            "right" => Button::Right,
-            "middle" => Button::Middle,
-            _ => Button::Left,
-        };
-
-        let node = match self.perception.resolve_for_action(handle).await {
-            Ok(node) => node,
-            Err(e) => return ToolOutcome::from_perception_error(e),
-        };
-        let Some(bounds) = node.bounds else {
-            return Ok(ToolOutcome::Error {
-                code: "no_bounds",
-                message: format!("{handle} has no on-screen bounds (not a Component)"),
-                hint: "this element can't be clicked by coordinate — it may need a different interaction".to_string(),
-            });
-        };
-        let (cx, cy) = bounds.center();
-
-        let mut uinput = self.uinput.lock().await;
-        let bridge = uinput.as_mut().ok_or_else(|| {
-            anyhow!("uinput_unavailable: /dev/uinput is not writable by this process")
-        })?;
-        bridge.pointer.click_at(cx, cy, button)?;
-        Ok(ToolOutcome::Ok(
-            json!({ "clicked": handle, "at": [cx, cy] }),
-        ))
-    }
-
-    async fn type_text(&self, args: Value) -> Result<ToolOutcome> {
-        let text = args
-            .get("text")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow!("missing text"))?;
-        let mut uinput = self.uinput.lock().await;
-        let bridge = uinput.as_mut().ok_or_else(|| {
-            anyhow!("uinput_unavailable: /dev/uinput is not writable by this process")
-        })?;
-        bridge.keyboard.type_text(text)?;
-        Ok(ToolOutcome::Ok(
-            json!({ "typed_chars": text.chars().count() }),
-        ))
     }
 
     /// Observe the allowlisted applications and mint a session. Every handle in the response is
@@ -457,27 +402,6 @@ pub fn descriptors() -> Value {
             }
         },
         {
-            "name": "click_element",
-            "description": "Click the center of an AT-SPI node identified by handle. Synthesizes a real input event via /dev/uinput. Re-validates the handle against the element's live role/name/bounds first and fails closed (error_code stale_ref/unknown_ref) if anything has changed since the handle was observed.",
-            "inputSchema": {
-                "type": "object",
-                "required": ["handle"],
-                "properties": {
-                    "handle": { "type": "string" },
-                    "button": { "type": "string", "enum": ["left", "right", "middle"], "default": "left" }
-                }
-            }
-        },
-        {
-            "name": "type_text",
-            "description": "Type a UTF-8 string into the focused element via synthesized keyboard events.",
-            "inputSchema": {
-                "type": "object",
-                "required": ["text"],
-                "properties": { "text": { "type": "string" } }
-            }
-        },
-        {
             "name": "observe_desktop",
             "description": "Observe the allowlisted desktop applications over AT-SPI2 and return the shared-contract Observation: backend identity, session_id, revision, page identity, flattened text, and one typed ActionOffer per observed element (click/fill/setvalue/select/perform/key/scroll/drag/expand) with an opaque handle, role, label, value/state, real geometry when the object implements Component, and supported/unsupported_reason. An application that is not on the allowlist is never observed. Elements whose name matches a `deny` fragment are offered no action, each marked unsupported with the reason. Handles are session-scoped and revision-pinned: re-observing advances the revision and invalidates the previous handles. Called again with the same allowlist and deny list it refreshes the session; new_session=true starts a distinct one.",
             "inputSchema": {
@@ -526,7 +450,7 @@ pub fn descriptors() -> Value {
         },
         {
             "name": "act_burst",
-            "description": "Run up to 8 acts back to back on ONE observation, with no re-observation between them, for transient UI where a round trip per step would miss the moment. Every step is pinned to the same revision and passes every per-step check, including live re-identification, so a step whose element changed is refused rather than run blind. Steps stop at the first refusal unless stop_on_failure is false; later steps are reported skipped. Returns each step's status (performed | refused | skipped), its effect or error, and one fresh observation at the end. Prefer act_on_desktop unless the steps genuinely must not wait for each other.",
+            "description": "Run up to 8 acts back to back on ONE observation, with no re-observation between them, for transient UI where a round trip per step would miss the moment. Every step is pinned to the same revision and passes every per-step check, including live re-identification, so a step whose element changed is refused rather than run blind. Steps stop at the first refusal unless stop_on_failure is false; later steps are reported skipped. Returns each step's status (performed | refused | failed | skipped), its effect or error — refused means stopped before any side effect, failed means the actuator failed and may have acted — and one fresh observation at the end. Prefer act_on_desktop unless the steps genuinely must not wait for each other.",
             "inputSchema": {
                 "type": "object",
                 "required": ["session_id", "revision", "actions"],
@@ -568,10 +492,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn descriptors_lists_nine_tools_with_required_fields() {
+    fn descriptors_lists_seven_tools_with_required_fields() {
         let v = descriptors();
         let arr = v.as_array().expect("descriptors is array");
-        assert_eq!(arr.len(), 9);
+        assert_eq!(arr.len(), 7);
 
         let mut names: Vec<&str> = arr.iter().map(|t| t["name"].as_str().unwrap()).collect();
         names.sort();
@@ -580,13 +504,11 @@ mod tests {
             [
                 "act_burst",
                 "act_on_desktop",
-                "click_element",
                 "expand_element",
                 "find_elements",
                 "get_ui_tree",
                 "observe_desktop",
                 "session_log",
-                "type_text"
             ]
         );
 
@@ -684,19 +606,6 @@ mod tests {
             deny_from(&json!({ "deny": ["Quit", "  ", "", 3] })),
             vec!["Quit".to_string()]
         );
-    }
-
-    #[test]
-    fn click_element_schema_requires_handle() {
-        let v = descriptors();
-        let click = v
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|t| t["name"] == "click_element")
-            .unwrap();
-        let req = click["inputSchema"]["required"].as_array().unwrap();
-        assert!(req.iter().any(|r| r == "handle"));
     }
 
     #[test]

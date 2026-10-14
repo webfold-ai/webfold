@@ -67,8 +67,7 @@ impl IdentityHash {
 #[derive(Debug, Clone, Serialize)]
 pub struct UiNode {
     /// Opaque, staleness-checked handle minted by the [`crate::registry::RefRegistry`] at
-    /// observation time. This — not `r#ref` — is what a caller passes back to `click_element`
-    /// or `expand_element`; it is what gets re-validated against a fresh [`IdentityHash`]
+    /// observation time. This — not `r#ref` — is what a caller passes back to `expand_element`; it is what gets re-validated against a fresh [`IdentityHash`]
     /// before any action is allowed to use it.
     pub handle: String,
     /// The raw D-Bus address this handle currently resolves to. Kept for the crate's own

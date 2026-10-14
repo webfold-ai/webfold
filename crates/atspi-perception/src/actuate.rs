@@ -31,6 +31,9 @@ pub struct NodeCaps {
     pub has_selection: bool,
     /// Selection children as `(child_index, name)` — the real index space of `Selection.select_child`.
     pub selection_children: Vec<(i32, String)>,
+    /// The names of the children `IsChildSelected` reports as selected. This, not every child, is
+    /// what a selection changes, so it is what a before/after snapshot must compare.
+    pub selected_children: Vec<String>,
     pub value: Option<f64>,
     pub value_range: Option<(f64, f64)>,
     pub text: Option<String>,
@@ -117,6 +120,7 @@ pub async fn probe(perception: &Perception, node: &NodeRef) -> NodeCaps {
     }
     if has_selection {
         caps.has_selection = true;
+        let selection = perception.selection_of(node).await;
         for i in 0..child_count {
             let Ok(child) = proxy.get_child_at_index(i).await else {
                 continue;
@@ -128,6 +132,11 @@ pub async fn probe(perception: &Perception, node: &NodeRef) -> NodeCaps {
                 .node_name_at(&child.name.to_string(), &child.path.to_string())
                 .await
                 .unwrap_or_default();
+            if let Some(selection) = &selection {
+                if selection.is_child_selected(i).await.unwrap_or(false) {
+                    caps.selected_children.push(name.clone());
+                }
+            }
             caps.selection_children.push((i, name));
         }
     }

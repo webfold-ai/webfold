@@ -312,18 +312,44 @@ async fn select_changes_the_combo_box_selection() {
     let Some((mut session, observation)) = world().await else {
         return;
     };
-    // The menu exposes one Select offer per option, each carrying the child_index the `Selection`
-    // interface itself indexes by.
-    let option = observation
+    // The options live in the combo box's popup menu, which is closed. A closed popup is not
+    // showing, and it is the container a select acts on, so the safety gate holds the selection
+    // until the popup is open. Opening the combo box is the ordinary way to make the options real.
+    let combo = observation
         .actions
         .iter()
-        .find(|a| a.kind == ActionKind::Select && a.value.as_deref() == Some("gamma"))
-        .expect("a Select offer for the third option");
-    let response = session
+        .find(|a| a.kind == ActionKind::Click && a.supported && a.role == "combo box")
+        .expect("the combo box is offered Click")
+        .handle
+        .clone();
+    let opened = session
         .act(
             &act_request(
                 &observation.session_id,
                 observation.revision,
+                &combo,
+                ActionKind::Click,
+                None,
+            ),
+            None,
+        )
+        .await
+        .expect("opening the combo box");
+    let option = opened
+        .observation
+        .actions
+        .iter()
+        .find(|a| {
+            a.kind == ActionKind::Select
+                && a.value.as_deref() == Some("gamma")
+                && a.states.iter().any(|s| s == "showing")
+        })
+        .expect("with the popup open, its third option is showing and offered Select");
+    let response = session
+        .act(
+            &act_request(
+                &opened.observation.session_id,
+                opened.observation.revision,
                 &option.handle,
                 ActionKind::Select,
                 Some(json!({ "child_index": 2 })),
@@ -341,6 +367,35 @@ async fn select_changes_the_combo_box_selection() {
         "combo box selection did not change; text was:\n{}",
         response.observation.text
     );
+}
+
+/// The closed popup's options are real Select offers, but the safety gate holds them: the popup
+/// container is not showing, and a select acts on that container.
+#[tokio::test]
+async fn a_closed_popups_options_are_held_by_the_safety_gate() {
+    let _gate = desktop_gate();
+    let Some((mut session, observation)) = world().await else {
+        return;
+    };
+    let option = observation
+        .actions
+        .iter()
+        .find(|a| a.kind == ActionKind::Select && a.value.as_deref() == Some("gamma"))
+        .expect("the closed popup's third option is offered Select");
+    let err = session
+        .act(
+            &act_request(
+                &observation.session_id,
+                observation.revision,
+                &option.handle,
+                ActionKind::Select,
+                Some(json!({ "child_index": 2 })),
+            ),
+            None,
+        )
+        .await
+        .expect_err("a select on a closed popup must be refused");
+    assert_eq!(err.code, ActErrorCode::SafetyGate, "{err}");
 }
 
 #[tokio::test]

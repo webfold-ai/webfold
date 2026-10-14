@@ -15,6 +15,12 @@ use crate::node::{Bounds, NodeRef, UiNode};
 use crate::tree::{ApplicationEntry, Perception};
 use crate::verify::{self, Snapshot};
 
+/// How many times a check reads an element for its effect to show, and how long it waits between
+/// reads. The product bounds the extra wait at about half a second, and only for checks that asked
+/// for one.
+const SETTLE_ATTEMPTS: u32 = 10;
+const SETTLE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
+
 /// Roles that are scroll targets in real desktop toolkits (and that carry a `Component`
 /// extents). Scrolling one of these needs synthesized wheel events; anything else is not offered
 /// a scroll, because inventing a scroll target the user cannot see would be a fabricated
@@ -72,6 +78,9 @@ pub struct Guard {
     /// bus name -> application name, filled at observation time for in-scope applications only.
     scope: HashMap<String, String>,
     offers: HashMap<String, Vec<OfferRecord>>,
+    /// handle -> the element's address as observed. Read after an act through the address rather
+    /// than the identity fingerprint, which an act may legitimately change (see `states_at`).
+    node_refs: HashMap<String, NodeRef>,
     ever_offered: HashSet<String>,
     /// Name fragments of elements this session must never offer an action on. Applied when offers
     /// are minted, so a denied element stays visible to the agent as unsupported, with the reason.
@@ -86,6 +95,7 @@ impl Guard {
             allowlist,
             scope: HashMap::new(),
             offers: HashMap::new(),
+            node_refs: HashMap::new(),
             ever_offered: HashSet::new(),
             deny: Vec::new(),
         }
@@ -171,6 +181,11 @@ impl Guard {
     /// A handle from a real observation is still not enough: it must resolve into an application
     /// this session was pointed at. This is the check that makes it impossible for a live test to
     /// drive the user's own windows.
+    /// The address an observed handle was minted for, if this observation offered it.
+    pub fn node_ref(&self, handle: &str) -> Option<&NodeRef> {
+        self.node_refs.get(handle)
+    }
+
     pub fn check_scope(&self, handle: &str) -> ActResult<()> {
         let Some(records) = self.offers.get(handle) else {
             return Err(ActError::unknown_handle(handle));
@@ -210,11 +225,10 @@ pub fn safety_verdict(
     window_active: Option<bool>,
 ) -> std::result::Result<(), &'static str> {
     let has = |state: &str| states.iter().any(|s| s == state);
-    // A select addresses an item inside a control the caller already chose, and a popup's items
-    // are legitimately not showing while the popup is closed. The item's own showing state is not a
-    // safety signal for it; the control it came from is. Expand is an observation, never a side
-    // effect, and keeps its own refusal.
-    let showing_matters = !matches!(kind, ActionKind::Select | ActionKind::Expand);
+    // The offer's node is the container that is acted on, for select as for every other kind, so its
+    // own showing state is the safety signal. Expand is an observation, never a side effect, and
+    // keeps its own refusal.
+    let showing_matters = kind != ActionKind::Expand;
     if showing_matters && !states.is_empty() && !has("showing") {
         return Err("the element is not showing on screen");
     }
@@ -312,6 +326,7 @@ impl DesktopSession {
     pub async fn observe(&mut self) -> Result<Observation> {
         self.guard.scope.clear();
         self.guard.offers.clear();
+        self.guard.node_refs.clear();
         self.guard.revision += 1;
 
         let apps = self.perception.applications().await?;
@@ -338,6 +353,9 @@ impl DesktopSession {
             };
             for node in flatten(&tree) {
                 text.push_str(&format!("{} {:?}\n", node.role, node.name));
+                self.guard
+                    .node_refs
+                    .insert(node.handle.clone(), node.r#ref.clone());
                 let offers = self.offer_for(node).await;
                 for offer in offers {
                     self.guard.record_offer(
@@ -657,12 +675,27 @@ impl DesktopSession {
         match tokio::time::timeout(budget, self.act_burst(requests, uinput, stop_on_failure)).await
         {
             Ok(result) => result,
-            Err(_elapsed) => Err(ActError::actuation_failed(
-                "wallclock",
-                format!(
-                    "burst exceeded the {budget:?} budget; steps may have taken effect, so re-observe before acting again"
-                ),
-            )),
+            Err(_elapsed) => {
+                // The future was dropped at an unknown point, so any step may have reached its side
+                // effect before its audit entry was written. Every step is therefore recorded as a
+                // failed incident. A step that never ran is then closed by the next performed act,
+                // which is the honest record: its outcome was not observed.
+                let err = ActError::actuation_failed(
+                    "wallclock",
+                    format!(
+                        "burst exceeded the {budget:?} budget; steps may have taken effect, so re-observe before acting again"
+                    ),
+                );
+                for request in requests {
+                    self.audit.record_error(
+                        request.revision,
+                        &request.handle,
+                        request.action.kind,
+                        &err,
+                    );
+                }
+                Err(err)
+            }
         }
     }
 
@@ -692,7 +725,7 @@ impl DesktopSession {
     ///
     /// Every step is pinned to the same revision and passes every per-step check, including the
     /// live freshness re-check, so a step whose element has changed is refused rather than run
-    /// blind. `stop_on_failure` ends the burst at the first refusal; the steps after it are
+    /// blind. `stop_on_failure` ends the burst at the first refusal or failure; the steps after it are
     /// reported `skipped` and never attempted. A single observation is taken at the end.
     pub async fn act_burst(
         &mut self,
@@ -716,9 +749,14 @@ impl DesktopSession {
                     });
                 }
                 Err(err) => {
+                    // A refusal stopped the step before any side effect; a failure may have had one.
+                    let status = match err.code {
+                        ActErrorCode::ActuationFailed => "failed",
+                        _ => "refused",
+                    };
                     steps.push(BurstStep {
                         index,
-                        status: "refused".to_string(),
+                        status: status.to_string(),
                         effect: None,
                         error: Some(WireError::from(&err)),
                     });
@@ -851,7 +889,13 @@ impl DesktopSession {
         // back from the bus after the effect, never inferred from the act's own return value.
         let after = match level {
             Verify::None => None,
-            _ => self.snapshot_handle(&request.handle).await,
+            _ => match self.guard.node_ref(&request.handle).cloned() {
+                Some(node_ref) => {
+                    self.settle_after(&node_ref, before.as_ref(), requested_text(request))
+                        .await
+                }
+                None => None,
+            },
         };
         let verification = verify::judge(
             level,
@@ -891,9 +935,7 @@ impl DesktopSession {
         // Only synthesized input cares which window has focus, so only those kinds pay for the
         // window read. Every other kind passes this argument through as "not applicable".
         let window = if kind.is_hid() {
-            self.perception
-                .application_has_active_window(&node.r#ref.bus_name)
-                .await
+            self.perception.top_level_window_active(&node.r#ref).await
         } else {
             Some(true)
         };
@@ -926,6 +968,14 @@ impl DesktopSession {
                 format!("{to} has no on-screen bounds to drop onto"),
             ));
         }
+        // A denied element stays observable and unactionable, and dropping onto it is an action on
+        // it. The source was checked at offer time; the destination is checked here.
+        if self.guard.denied(&node.name) {
+            return Err(ActError::safety_gate(
+                to,
+                "the drag destination matches a deny fragment of this session",
+            ));
+        }
         Ok(node)
     }
 
@@ -936,19 +986,39 @@ impl DesktopSession {
             states: states.to_vec(),
             text: caps.text,
             value: caps.value,
-            selection: caps
-                .selection_children
-                .into_iter()
-                .map(|(_, name)| name)
-                .collect(),
+            selection: caps.selected_children,
         }
     }
 
-    /// The same snapshot, taken by handle after an act. `None` when the element no longer resolves,
-    /// which the check reports as unverifiable rather than as a change.
-    async fn snapshot_handle(&self, handle: &str) -> Option<Snapshot> {
-        let node = self.perception.resolve_for_action(handle).await.ok()?;
-        Some(self.snapshot_of(&node.r#ref, &node.states).await)
+    /// The element after an act, read live through its address. A check that is looking for an
+    /// effect keeps reading, for a short bounded time, until the effect shows: a toolkit can reflect
+    /// a state change after the method that caused it has already returned, so one read taken at
+    /// that instant can still show the old state. An element that genuinely did not change is still
+    /// reported unchanged once the bound runs out.
+    async fn settle_after(
+        &self,
+        node_ref: &NodeRef,
+        before: Option<&Snapshot>,
+        requested: Option<&str>,
+    ) -> Option<Snapshot> {
+        let mut last = None;
+        for attempt in 0..SETTLE_ATTEMPTS {
+            if attempt > 0 {
+                tokio::time::sleep(SETTLE_INTERVAL).await;
+            }
+            let states = self.perception.states_at(node_ref).await?;
+            let snapshot = self.snapshot_of(node_ref, &states).await;
+            let effect_shown = match (before, requested) {
+                (_, Some(wanted)) => snapshot.text.as_deref() == Some(wanted),
+                (Some(before), None) => *before != snapshot,
+                (None, None) => true,
+            };
+            last = Some(snapshot);
+            if effect_shown {
+                break;
+            }
+        }
+        last
     }
 
     /// The post-effect read of the acted element: its current role/name/states/geometry and the
@@ -1159,12 +1229,13 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_popups_item_can_be_selected_though_it_is_not_showing() {
-        // Live regression: selecting an item of a closed combo box is the supported path, and the
-        // item is legitimately not showing until the popup opens.
-        let closed_item = states(&["enabled", "sensitive", "selectable"]);
-        assert!(safety_verdict(ActionKind::Select, &closed_item, Some(true)).is_ok());
-        assert!(safety_verdict(ActionKind::Click, &closed_item, Some(true)).is_err());
+    fn select_is_gated_on_its_container_being_showing_like_any_other_act() {
+        // The Select offer is minted on the container that implements Selection, and that container
+        // is what gets acted on, so an off-screen container must be refused.
+        let hidden = states(&["enabled", "sensitive", "selectable"]);
+        assert!(safety_verdict(ActionKind::Select, &hidden, Some(true)).is_err());
+        let shown = states(&["enabled", "sensitive", "showing"]);
+        assert!(safety_verdict(ActionKind::Select, &shown, Some(true)).is_ok());
     }
 
     #[test]

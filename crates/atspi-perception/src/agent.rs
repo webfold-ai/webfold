@@ -246,9 +246,19 @@ pub struct Action {
     pub kind: ActionKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<Value>,
-    /// How hard the act checks its own effect. Absent on the wire means [`Verify::Final`].
-    #[serde(default)]
+    /// How hard the act checks its own effect. Absent or `null` on the wire means [`Verify::Final`].
+    #[serde(default, deserialize_with = "verify_or_default")]
     pub verify: Verify,
+}
+
+/// Reads a verification level, treating an explicit `null` as the default. Serde's `default` only
+/// covers an absent key, so without this the faces that deserialize an act directly would refuse
+/// `"verify": null` that the shared burst parser accepts.
+fn verify_or_default<'de, D>(deserializer: D) -> Result<Verify, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<Verify>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 impl Action {
@@ -328,7 +338,8 @@ impl ActRequest {
                 if [dy, dx]
                     .iter()
                     .flatten()
-                    .any(|n| n.abs() > SCROLL_MAX_NOTCHES)
+                    // unsigned_abs: i64::abs overflows on i64::MIN, which untrusted JSON can send.
+                    .any(|n| n.unsigned_abs() > SCROLL_MAX_NOTCHES as u64)
                 {
                     return Err(ActError::unsupported_action(
                         "scroll",
@@ -382,11 +393,12 @@ impl ActRequest {
                     .as_ref()
                     .and_then(|d| d.get("text"))
                     .and_then(|t| t.as_str())
-                    .is_some_and(|t| !t.is_empty());
+                    .is_some();
+                // Empty is allowed: setting a field to "" is how a caller clears it.
                 if !ok {
                     return Err(ActError::unsupported_action(
                         "setvalue",
-                        "setvalue requires data.text (non-empty string)",
+                        "setvalue requires data.text (a string; \"\" clears the field)",
                     ));
                 }
                 Ok(())
@@ -467,7 +479,8 @@ impl From<&ActError> for WireError {
     }
 }
 
-/// One step of a burst. `status` is `performed`, `refused` or `skipped`; a step after a stop is
+/// One step of a burst. `status` is `performed`, `refused` (stopped before any side effect),
+/// `failed` (the actuator failed, so a side effect may have happened) or `skipped`; a step after a stop is
 /// `skipped` and was never attempted.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BurstStep {
@@ -657,7 +670,7 @@ mod tests {
     }
 
     #[test]
-    fn setvalue_requires_non_empty_text_like_fill_does() {
+    fn setvalue_takes_any_string_so_that_an_empty_value_can_clear_a_field() {
         assert!(
             request_of(ActionKind::SetValue, Some(json!({ "text": "x" })))
                 .validate_data()
@@ -666,8 +679,24 @@ mod tests {
         assert!(
             request_of(ActionKind::SetValue, Some(json!({ "text": "" })))
                 .validate_data()
-                .is_err()
+                .is_ok(),
+            "clearing a field is setvalue with an empty string"
         );
+        assert!(request_of(ActionKind::SetValue, Some(json!({ "text": 3 })))
+            .validate_data()
+            .is_err());
+    }
+
+    #[test]
+    fn scroll_refuses_i64_min_instead_of_overflowing_on_it() {
+        for n in [i64::MIN, i64::MAX] {
+            assert!(
+                request_of(ActionKind::Scroll, Some(json!({ "delta_y": n })))
+                    .validate_data()
+                    .is_err(),
+                "{n} must be refused"
+            );
+        }
     }
 
     #[test]
@@ -686,6 +715,13 @@ mod tests {
     fn verify_defaults_to_final_and_parses_from_the_wire() {
         let action: Action = serde_json::from_value(json!({ "kind": "click" })).unwrap();
         assert_eq!(action.verify, Verify::Final);
+        let null: Action =
+            serde_json::from_value(json!({ "kind": "click", "verify": null })).unwrap();
+        assert_eq!(
+            null.verify,
+            Verify::Final,
+            "null means the default on every face"
+        );
         for (wire, level) in [
             ("none", Verify::None),
             ("final", Verify::Final),
