@@ -43,6 +43,9 @@ struct JournalLine<'a> {
 /// An append-only journal of audit records, one JSON object per line.
 pub struct AuditJournal {
     sink: Box<dyn JournalSink>,
+    /// Set when a write failed, so the sink may hold a partial line with no newline after it.
+    /// The next append starts with a newline so its record is not joined onto that partial line.
+    needs_separator: bool,
 }
 
 impl std::fmt::Debug for AuditJournal {
@@ -67,7 +70,10 @@ impl AuditJournal {
     /// A journal that writes to `sink`. The file-backed journal is [`Self::open`]; this is how a
     /// test substitutes a sink that fails.
     pub fn with_sink(sink: Box<dyn JournalSink>) -> Self {
-        Self { sink }
+        Self {
+            sink,
+            needs_separator: false,
+        }
     }
 
     /// Writes `record`, tagged with `session_id`, as exactly one JSON line and makes it durable
@@ -81,8 +87,19 @@ impl AuditJournal {
         let mut line = serde_json::to_string(&line)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         line.push('\n');
-        self.sink.write_all(line.as_bytes())?;
-        self.sink.make_durable()
+        if self.needs_separator {
+            // Still set if this write fails, so the separator is retried on the next append.
+            self.sink.write_all(b"\n")?;
+            self.needs_separator = false;
+        }
+        let written = self
+            .sink
+            .write_all(line.as_bytes())
+            .and_then(|()| self.sink.make_durable());
+        if written.is_err() {
+            self.needs_separator = true;
+        }
+        written
     }
 }
 
@@ -240,6 +257,50 @@ mod tests {
         let mut journal = AuditJournal::with_sink(Box::new(FailingSink));
         let err = journal.append("sess-a", &sample_entry(0)).unwrap_err();
         assert_eq!(err.to_string(), "injected");
+    }
+
+    /// A sink whose first write stores a fixed partial prefix and then fails, as a short write
+    /// followed by an I/O error would. Later writes succeed and keep their bytes.
+    struct PartialThenOkSink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>, bool);
+
+    impl Write for PartialThenOkSink {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let mut bytes = self.0.lock().unwrap();
+            if self.1 {
+                self.1 = false;
+                bytes.extend_from_slice(b"{\"session\":\"sess-a\",\"se");
+                return Err(io::Error::other("injected partial"));
+            }
+            bytes.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl JournalSink for PartialThenOkSink {
+        fn make_durable(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_record_after_a_failed_write_starts_on_its_own_line() {
+        let bytes = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut journal = AuditJournal::with_sink(Box::new(PartialThenOkSink(bytes.clone(), true)));
+        assert!(journal.append("sess-a", &sample_entry(0)).is_err());
+        journal.append("sess-a", &sample_entry(1)).unwrap();
+
+        let text = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
+        let lines: Vec<&str> = text.split('\n').filter(|l| !l.is_empty()).collect();
+        assert_eq!(lines.len(), 2);
+        assert!(serde_json::from_str::<serde_json::Value>(lines[0]).is_err());
+        let value: serde_json::Value = serde_json::from_str(lines[1]).unwrap();
+        assert_eq!(value["session"], "sess-a");
+        assert_eq!(value["seq"], 1);
+        assert_eq!(value["handle"], "e1");
     }
 
     #[test]

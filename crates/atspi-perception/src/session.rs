@@ -297,21 +297,29 @@ fn burst_should_stop(stop_on_failure: bool, journal_failed: bool) -> bool {
     stop_on_failure || journal_failed
 }
 
-/// The requests of a timed-out burst whose handle has no performed entry at or after `start_seq`.
-/// Those steps were not observed to act, so their outcome is recorded as failed. A step that
-/// performed before the budget ran out already has its performed record.
+/// The requests of a timed-out burst that were not matched by a performed entry at or after
+/// `start_seq`. Each performed entry covers one request with the same handle, so a burst `[A, A]`
+/// with one performed `A` leaves the second `A` unperformed. Those steps were not observed to act,
+/// so their outcome is recorded as failed.
 fn unperformed_requests<'a>(
     entries: impl Iterator<Item = &'a AuditEntry>,
     start_seq: u64,
     requests: &'a [ActRequest],
 ) -> Vec<&'a ActRequest> {
-    let entries: Vec<&AuditEntry> = entries.collect();
+    let mut performed: HashMap<&'a str, usize> = HashMap::new();
+    for e in entries {
+        if e.seq >= start_seq && e.outcome == Outcome::Performed {
+            *performed.entry(e.handle.as_str()).or_insert(0) += 1;
+        }
+    }
     requests
         .iter()
-        .filter(|request| {
-            !entries.iter().any(|e| {
-                e.seq >= start_seq && e.outcome == Outcome::Performed && e.handle == request.handle
-            })
+        .filter(|request| match performed.get_mut(request.handle.as_str()) {
+            Some(count) if *count > 0 => {
+                *count -= 1;
+                false
+            }
+            _ => true,
         })
         .collect()
 }
@@ -1462,6 +1470,19 @@ mod tests {
         let pending = unperformed_requests(entries.iter(), 2, &requests);
         let handles: Vec<&str> = pending.iter().map(|r| r.handle.as_str()).collect();
         assert_eq!(handles, vec!["e0", "e2"]);
+    }
+
+    #[test]
+    fn a_repeated_handle_with_one_performed_entry_leaves_one_unperformed_request() {
+        let requests = [
+            request(1, "e0", ActionKind::Click),
+            request(1, "e0", ActionKind::Click),
+        ];
+        let entries = [outcome_entry(2, "e0", Outcome::Performed)];
+        let pending = unperformed_requests(entries.iter(), 2, &requests);
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].handle, "e0");
+        assert!(std::ptr::eq(pending[0], &requests[1]));
     }
 
     #[test]
