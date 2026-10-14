@@ -764,4 +764,121 @@ def webmcp_submit_allowed
   then ok true
   else ok (missing_required = 0#u64)
 
+/-- [webfold_math::cookie_layout]:
+    Source: 'proof/extract_algebra.rs', lines 615:0-639:1
+    Visibility: public -/
+def cookie_layout
+  (len : Std.U64) (b0 : Std.U8) (b1 : Std.U8) (b2 : Std.U8) :
+  Result Std.U8
+  := do
+  if len = 0#u64
+  then ok 0#u8
+  else
+    if len < 3#u64
+    then ok 4#u8
+    else
+      if b0 != 118#u8
+      then ok 4#u8
+      else
+        if b1 = 49#u8
+        then
+          if b2 = 48#u8
+          then ok 1#u8
+          else if b2 = 49#u8
+               then ok 2#u8
+               else ok 4#u8
+        else
+          if b1 = 50#u8
+          then if b2 = 48#u8
+               then ok 3#u8
+               else ok 4#u8
+          else ok 4#u8
+
+/-- [webfold_math::cookie_route]:
+    Source: 'proof/extract_algebra.rs', lines 647:0-679:1
+    Visibility: public -/
+def cookie_route
+  (value_empty : Bool) (layout : Std.U8) (material : Std.U8) :
+  Result Std.U8
+  := do
+  if layout = 0#u8
+  then ok 0#u8
+  else
+    if layout > 3#u8
+    then ok 5#u8
+    else
+      if value_empty
+      then
+        if layout = 1#u8
+        then
+          if material = 1#u8
+          then ok 4#u8
+          else
+            if material = 2#u8
+            then ok 1#u8
+            else if material = 3#u8
+                 then ok 3#u8
+                 else ok 5#u8
+        else
+          if layout = 2#u8
+          then if material = 2#u8
+               then ok 2#u8
+               else ok 5#u8
+          else
+            if layout = 3#u8
+            then if material = 1#u8
+                 then ok 4#u8
+                 else ok 5#u8
+            else ok 5#u8
+      else ok 5#u8
+
+/-- [webfold_math::cookie_pkcs7_body_len]:
+    Source: 'proof/extract_algebra.rs', lines 686:0-693:1
+    Visibility: public -/
+def cookie_pkcs7_body_len
+  (len : Std.U64) (last : Std.U8) (run : Std.U64) :
+  Result (Bool × Std.U64)
+  := do
+  let pad ← lift (UScalar.cast .U64 last)
+  if len > 0#u64
+  then
+    let i ← len % 16#u64
+    if i = 0#u64
+    then
+      if last >= 1#u8
+      then
+        if last <= 16#u8
+        then
+          if pad <= len
+          then
+            if pad <= run
+            then let i1 ← len - pad
+                 ok (true, i1)
+            else ok (false, 0#u64)
+          else ok (false, 0#u64)
+        else ok (false, 0#u64)
+      else ok (false, 0#u64)
+    else ok (false, 0#u64)
+  else ok (false, 0#u64)
+
+/-- [webfold_math::cookie_digest_strip]:
+    Source: 'proof/extract_algebra.rs', lines 700:0-715:1
+    Visibility: public -/
+def cookie_digest_strip
+  (version_known : Bool) (version : Std.U64) (len : Std.U64)
+  (digest_match : Bool) :
+  Result (Bool × Std.U64)
+  := do
+  if version_known
+  then
+    if version < 24#u64
+    then ok (true, 0#u64)
+    else
+      if len >= 32#u64
+      then if digest_match
+           then ok (true, 32#u64)
+           else ok (false, 0#u64)
+      else ok (false, 0#u64)
+  else ok (false, 0#u64)
+
 end webfold_math

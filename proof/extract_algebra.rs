@@ -608,6 +608,112 @@ pub fn webmcp_submit_allowed(no_validate: bool, missing_required: u64) -> bool {
     no_validate || missing_required == 0
 }
 
+/// Chromium cookie layout (`src/cookie_import/chrome.rs` `split_prefix`): the tag of an
+/// `encrypted_value`. `len` is the column length; `b0`, `b1`, `b2` are its first three octets
+/// (`0` past the end). Codes: 0 plain (empty column), 1 `v10`, 2 `v11`, 3 `v20`, 4 unknown.
+#[inline]
+pub fn cookie_layout(len: u64, b0: u8, b1: u8, b2: u8) -> u8 {
+    if len == 0 {
+        0
+    } else if len < 3 {
+        4
+    } else if b0 != 118 {
+        4
+    } else if b1 == 49 {
+        if b2 == 48 {
+            1
+        } else if b2 == 49 {
+            2
+        } else {
+            4
+        }
+    } else if b1 == 50 {
+        if b2 == 48 {
+            3
+        } else {
+            4
+        }
+    } else {
+        4
+    }
+}
+
+/// Cookie value route (`src/cookie_import/chrome.rs` `CookieDecryptor::decrypt`). `value_empty`
+/// is whether the row's `value` column is empty; `layout` is a [`cookie_layout`] code and
+/// `material` the key material in hand (0 none, 1 raw AES-256-GCM key, 2 Linux CBC keys,
+/// 3 macOS CBC keys). Routes: 0 `value` column, 1 CBC peanuts, 2 CBC Secret Service,
+/// 3 CBC Keychain, 4 AES-256-GCM, 5 reject.
+#[inline]
+pub fn cookie_route(value_empty: bool, layout: u8, material: u8) -> u8 {
+    if layout == 0 {
+        0
+    } else if layout > 3 {
+        5
+    } else if !value_empty {
+        5
+    } else if layout == 1 {
+        if material == 1 {
+            4
+        } else if material == 2 {
+            1
+        } else if material == 3 {
+            3
+        } else {
+            5
+        }
+    } else if layout == 2 {
+        if material == 2 {
+            2
+        } else {
+            5
+        }
+    } else if layout == 3 {
+        if material == 1 {
+            4
+        } else {
+            5
+        }
+    } else {
+        5
+    }
+}
+
+/// PKCS#7 body length (`src/cookie_import/crypto.rs` `chromium_cbc_decrypt`). `len` is the
+/// decrypted length, `last` its last octet (`0` when empty) and `run` the number of trailing
+/// octets equal to `last`. Returns `(true, n)` with the body length `n` when the padding is
+/// valid, else `(false, 0)`.
+#[inline]
+pub fn cookie_pkcs7_body_len(len: u64, last: u8, run: u64) -> (bool, u64) {
+    let pad = last as u64;
+    if len > 0 && len % 16 == 0 && last >= 1 && last <= 16 && pad <= len && pad <= run {
+        (true, len - pad)
+    } else {
+        (false, 0)
+    }
+}
+
+/// Host digest removal (`src/cookie_import/chrome.rs` `strip_host_digest`). `version_known`
+/// and `version` are the store's `meta` version (`version` ignored when unknown); `len` is the
+/// plaintext length and `digest_match` whether it starts with SHA-256(host_key). Returns
+/// `(true, k)` with the number `k` of leading octets to remove, else `(false, 0)`.
+#[inline]
+pub fn cookie_digest_strip(
+    version_known: bool,
+    version: u64,
+    len: u64,
+    digest_match: bool,
+) -> (bool, u64) {
+    if !version_known {
+        (false, 0)
+    } else if version < 24 {
+        (true, 0)
+    } else if len >= 32 && digest_match {
+        (true, 32)
+    } else {
+        (false, 0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

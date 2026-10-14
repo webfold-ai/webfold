@@ -2329,4 +2329,684 @@ theorem robots_kernel_unreachable_blocks (s : Std.U32) (a : Bool) :
   exact robots_kernel_disallow_blocks a
 
 
+/-! ## Chromium cookie decryption (G9): the kernels of `src/cookie_import/`
+
+Each kernel is in `proof/extract_algebra.rs`; `MoliSpec.CookieImport` states what it must
+return. The proofs unfold the extracted code, decide each branch on the words' natural
+numbers, and close each leaf by evaluation. -/
+
+
+private theorem lit_eq {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) :
+    x = BitVec.ofNat w k ↔ x.toNat = k := by
+  constructor
+  · intro h
+    rw [h, ofNat_lit w k hk]
+  · intro h
+    exact BitVec.eq_of_toNat_eq (by rw [h, ofNat_lit w k hk])
+
+private theorem layout_ge4 : ∀ n : Nat, 4 ≤ n → CookieImport.Layout.ofCode n = .unknown
+  | 0, h => absurd h (by decide)
+  | 1, h => absurd h (by decide)
+  | 2, h => absurd h (by decide)
+  | 3, h => absurd h (by decide)
+  | _ + 4, _ => rfl
+
+private theorem material_other : ∀ n : Nat, n ≠ 1 → n ≠ 2 → n ≠ 3 →
+    CookieImport.Material.ofCode n = .noKey
+  | 0, _, _, _ => rfl
+  | 1, h, _, _ => absurd rfl h
+  | 2, _, h, _ => absurd rfl h
+  | 3, _, _, h => absurd rfl h
+  | _ + 4, _, _, _ => rfl
+
+private theorem below_four : ∀ n : Nat, n < 4 → n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 :=
+  (by decide : ∀ n : Nat, n < 4 → n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3)
+
+/-- The tag code of the three octets, with its conditions on naturals. -/
+private theorem tag_code (a b c : Nat) :
+    (CookieImport.tagLayout a b c).code = if a = 118 ∧ b = 49 ∧ c = 48 then 1
+      else if a = 118 ∧ b = 49 ∧ c = 49 then 2
+      else if a = 118 ∧ b = 50 ∧ c = 48 then 3 else 4 := by
+  unfold CookieImport.tagLayout
+  by_cases h1 : a = 118 ∧ b = 49 ∧ c = 48
+  · rw [if_pos h1, if_pos h1]
+    rfl
+  · rw [if_neg h1, if_neg h1]
+    by_cases h2 : a = 118 ∧ b = 49 ∧ c = 49
+    · rw [if_pos h2, if_pos h2]
+      rfl
+    · rw [if_neg h2, if_neg h2]
+      by_cases h3 : a = 118 ∧ b = 50 ∧ c = 48
+      · rw [if_pos h3, if_pos h3]
+        rfl
+      · rw [if_neg h3, if_neg h3]
+        rfl
+
+/-- Theorem C1: the extracted `cookie_layout` is `layoutFields` over the column length and
+    its first three octets, for every input. -/
+theorem cookie_layout_refines (n : Std.U64) (a b c : Std.U8) :
+    cookie_layout n a b c =
+      ok (BitVec.ofNat 8 (CookieImport.layoutFields n.toNat a.toNat b.toNat c.toNat)) := by
+  unfold cookie_layout CookieImport.layoutFields
+  by_cases h0 : n.toNat = 0
+  · rw [if_pos ((lit_eq n (by decide)).mpr h0), if_pos h0]
+  · have n0 : ¬ (n = 0#u64) := fun e => h0 ((lit_eq n (by decide)).mp e)
+    rw [if_neg n0, if_neg h0]
+    by_cases h3 : n.toNat < 3
+    · rw [if_pos ((lt_lit_right n (by decide)).mpr h3), if_pos h3]
+    · have n3 : ¬ (n < 3#u64) := fun e => h3 ((lt_lit_right n (by decide)).mp e)
+      rw [if_neg n3, if_neg h3, tag_code]
+      by_cases ha : a.toNat = 118
+      · have na : ¬ ((a != 118#u8) = true) :=
+          fun e => (bne_true_iff a 118#u8).mp e ((lit_eq a (by decide)).mpr ha)
+        rw [if_neg na]
+        by_cases hb : b.toNat = 49
+        · have eb : b = 49#u8 := (lit_eq b (by decide)).mpr hb
+          rw [if_pos eb]
+          by_cases hc : c.toNat = 48
+          · have ec : c = 48#u8 := (lit_eq c (by decide)).mpr hc
+            rw [if_pos ec]
+            have p1 : a.toNat = 118 ∧ b.toNat = 49 ∧ c.toNat = 48 := ⟨ha, hb, hc⟩
+            rw [if_pos p1]
+          · have nc : ¬ (c = 48#u8) := fun e => hc ((lit_eq c (by decide)).mp e)
+            rw [if_neg nc]
+            have p1 : ¬ (a.toNat = 118 ∧ b.toNat = 49 ∧ c.toNat = 48) :=
+              fun p => hc p.2.2
+            by_cases hc2 : c.toNat = 49
+            · have ec2 : c = 49#u8 := (lit_eq c (by decide)).mpr hc2
+              rw [if_pos ec2, if_neg p1, if_pos (And.intro ha (And.intro hb hc2))]
+            · have nc2 : ¬ (c = 49#u8) := fun e => hc2 ((lit_eq c (by decide)).mp e)
+              have p2 : ¬ (a.toNat = 118 ∧ b.toNat = 49 ∧ c.toNat = 49) :=
+                fun p => hc2 p.2.2
+              have p3 : ¬ (a.toNat = 118 ∧ b.toNat = 50 ∧ c.toNat = 48) :=
+                fun p => absurd (hb.symm.trans p.2.1) (by decide)
+              rw [if_neg nc2, if_neg p1, if_neg p2, if_neg p3]
+        · have nb : ¬ (b = 49#u8) := fun e => hb ((lit_eq b (by decide)).mp e)
+          rw [if_neg nb]
+          have p1 : ¬ (a.toNat = 118 ∧ b.toNat = 49 ∧ c.toNat = 48) :=
+            fun p => hb p.2.1
+          have p2 : ¬ (a.toNat = 118 ∧ b.toNat = 49 ∧ c.toNat = 49) :=
+            fun p => hb p.2.1
+          by_cases hb50 : b.toNat = 50
+          · have eb50 : b = 50#u8 := (lit_eq b (by decide)).mpr hb50
+            rw [if_pos eb50]
+            by_cases hc : c.toNat = 48
+            · have ec : c = 48#u8 := (lit_eq c (by decide)).mpr hc
+              rw [if_pos ec, if_neg p1, if_neg p2,
+                if_pos (And.intro ha (And.intro hb50 hc))]
+            · have nc : ¬ (c = 48#u8) := fun e => hc ((lit_eq c (by decide)).mp e)
+              have p3 : ¬ (a.toNat = 118 ∧ b.toNat = 50 ∧ c.toNat = 48) :=
+                fun p => hc p.2.2
+              rw [if_neg nc, if_neg p1, if_neg p2, if_neg p3]
+          · have nb50 : ¬ (b = 50#u8) := fun e => hb50 ((lit_eq b (by decide)).mp e)
+            have p3 : ¬ (a.toNat = 118 ∧ b.toNat = 50 ∧ c.toNat = 48) :=
+              fun p => hb50 p.2.1
+            rw [if_neg nb50, if_neg p1, if_neg p2, if_neg p3]
+      · have na : (a != 118#u8) = true :=
+          (bne_true_iff a 118#u8).mpr (fun e => ha ((lit_eq a (by decide)).mp e))
+        rw [if_pos na]
+        have p1 : ¬ (a.toNat = 118 ∧ b.toNat = 49 ∧ c.toNat = 48) := fun p => ha p.1
+        have p2 : ¬ (a.toNat = 118 ∧ b.toNat = 49 ∧ c.toNat = 49) := fun p => ha p.1
+        have p3 : ¬ (a.toNat = 118 ∧ b.toNat = 50 ∧ c.toNat = 48) := fun p => ha p.1
+        rw [if_neg p1, if_neg p2, if_neg p3]
+
+/-- Theorem C2: the extracted `cookie_route` is `routeFields`, for every input. -/
+theorem cookie_route_refines (ve : Bool) (l m : Std.U8) :
+    cookie_route ve l m =
+      ok (BitVec.ofNat 8 (CookieImport.routeFields ve l.toNat m.toNat)) := by
+  unfold cookie_route CookieImport.routeFields
+  by_cases hl0 : l = 0#u8
+  · have e0 : l.toNat = 0 := (lit_eq l (by decide)).mp hl0
+    rw [if_pos hl0, e0] <;> rfl
+  rw [if_neg hl0]
+  by_cases hgt : 3 < l.toNat
+  · have g : l > 3#u8 := (lt_lit_left l (by decide)).mpr hgt
+    rw [if_pos g, layout_ge4 l.toNat hgt] <;> rfl
+  have ng : ¬ (l > 3#u8) := fun h => hgt ((lt_lit_left l (by decide)).mp h)
+  rw [if_neg ng]
+  have hlt : l.toNat < 4 := Nat.lt_of_le_of_lt (Nat.not_lt.mp hgt) (by decide)
+  rcases below_four l.toNat hlt with h | h | h | h
+  · exact absurd ((lit_eq l (by decide)).mpr h) hl0
+  · have q : l = 1#u8 := (lit_eq l (by decide)).mpr h
+    rw [h]
+    cases ve
+    · rfl
+    · rw [if_pos q]
+      by_cases hm1 : m = 1#u8
+      · rw [if_pos hm1, (lit_eq m (by decide)).mp hm1] <;> rfl
+      · by_cases hm2 : m = 2#u8
+        · rw [if_neg hm1, if_pos hm2, (lit_eq m (by decide)).mp hm2] <;> rfl
+        · by_cases hm3 : m = 3#u8
+          · rw [if_neg hm1, if_neg hm2, if_pos hm3, (lit_eq m (by decide)).mp hm3] <;> rfl
+          · have k1 : m.toNat ≠ 1 := fun e => hm1 ((lit_eq m (by decide)).mpr e)
+            have k2 : m.toNat ≠ 2 := fun e => hm2 ((lit_eq m (by decide)).mpr e)
+            have k3 : m.toNat ≠ 3 := fun e => hm3 ((lit_eq m (by decide)).mpr e)
+            rw [if_neg hm1, if_neg hm2, if_neg hm3, material_other m.toNat k1 k2 k3] <;> rfl
+  · have q : l = 2#u8 := (lit_eq l (by decide)).mpr h
+    have nq1 : ¬ (l = 1#u8) := fun e => absurd (e.symm.trans q) (by decide)
+    rw [h]
+    cases ve
+    · rfl
+    · rw [if_neg nq1, if_pos q]
+      by_cases hm2 : m = 2#u8
+      · rw [if_pos hm2, (lit_eq m (by decide)).mp hm2] <;> rfl
+      · have k2 : m.toNat ≠ 2 := fun e => hm2 ((lit_eq m (by decide)).mpr e)
+        rw [if_neg hm2]
+        by_cases hm1 : m = 1#u8
+        · rw [(lit_eq m (by decide)).mp hm1] <;> rfl
+        · by_cases hm3 : m = 3#u8
+          · rw [(lit_eq m (by decide)).mp hm3] <;> rfl
+          · have k1 : m.toNat ≠ 1 := fun e => hm1 ((lit_eq m (by decide)).mpr e)
+            have k3 : m.toNat ≠ 3 := fun e => hm3 ((lit_eq m (by decide)).mpr e)
+            rw [material_other m.toNat k1 k2 k3] <;> rfl
+  · have q : l = 3#u8 := (lit_eq l (by decide)).mpr h
+    have nq1 : ¬ (l = 1#u8) := fun e => absurd (e.symm.trans q) (by decide)
+    have nq2 : ¬ (l = 2#u8) := fun e => absurd (e.symm.trans q) (by decide)
+    rw [h]
+    cases ve
+    · rfl
+    · rw [if_neg nq1, if_neg nq2, if_pos q]
+      by_cases hm1 : m = 1#u8
+      · rw [if_pos hm1, (lit_eq m (by decide)).mp hm1] <;> rfl
+      · rw [if_neg hm1]
+        by_cases hm2 : m = 2#u8
+        · rw [(lit_eq m (by decide)).mp hm2] <;> rfl
+        · by_cases hm3 : m = 3#u8
+          · rw [(lit_eq m (by decide)).mp hm3] <;> rfl
+          · have k1 : m.toNat ≠ 1 := fun e => hm1 ((lit_eq m (by decide)).mpr e)
+            have k2 : m.toNat ≠ 2 := fun e => hm2 ((lit_eq m (by decide)).mpr e)
+            have k3 : m.toNat ≠ 3 := fun e => hm3 ((lit_eq m (by decide)).mpr e)
+            rw [material_other m.toNat k1 k2 k3] <;> rfl
+
+/-- Theorem C3: the extracted `cookie_pkcs7_body_len` is `pkcs7Fields`, for every input. -/
+theorem cookie_pkcs7_body_len_refines (n : Std.U64) (p : Std.U8) (r : Std.U64) :
+    cookie_pkcs7_body_len n p r = ok (match CookieImport.pkcs7Fields n.toNat p.toNat r.toNat with
+      | none => (false, 0#u64)
+      | some k => (true, BitVec.ofNat 64 k)) := by
+  unfold cookie_pkcs7_body_len CookieImport.pkcs7Fields
+  rw [show (lift (UScalar.cast .U64 p) : Result (BitVec 64)) = ok (BitVec.ofNat 64 p.toNat) from rfl,
+    ok_bind]
+  have pb : p.toNat < 2 ^ 64 := Nat.lt_of_lt_of_le p.isLt (by decide)
+  by_cases h1 : 0 < n.toNat
+  · have g1 : n > 0#u64 := (lt_lit_left n (by decide)).mpr h1
+    rw [if_pos g1, rem_lit (k := 16) n (by decide) (by decide), ok_bind]
+    have bd : n.toNat % 16 < 2 ^ 64 := Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (by decide)
+    by_cases h2 : n.toNat % 16 = 0
+    · have g2 : BitVec.ofNat 64 (n.toNat % 16) = 0#u64 := (ofNat_eq_iff bd (by decide)).mpr h2
+      rw [if_pos g2]
+      by_cases h3 : 1 ≤ p.toNat
+      · have g3 : p ≥ 1#u8 := (lit_le_iff p (by decide)).mpr h3
+        rw [if_pos g3]
+        by_cases h4 : p.toNat ≤ 16
+        · have g4 : p ≤ 16#u8 := (le_lit_iff p (by decide)).mpr h4
+          rw [if_pos g4]
+          by_cases h5 : p.toNat ≤ n.toNat
+          · have g5 : BitVec.ofNat 64 p.toNat ≤ n := (lit_le_iff n pb).mpr h5
+            rw [if_pos g5]
+            by_cases h6 : p.toNat ≤ r.toNat
+            · have g6 : BitVec.ofNat 64 p.toNat ≤ r := (lit_le_iff r pb).mpr h6
+              have hC : 0 < n.toNat ∧ n.toNat % 16 = 0 ∧ 1 ≤ p.toNat ∧ p.toNat ≤ 16 ∧
+                  p.toNat ≤ n.toNat ∧ p.toNat ≤ r.toNat := ⟨h1, h2, h3, h4, h5, h6⟩
+              rw [if_pos g6, sub_lit n h5, ok_bind, if_pos hC] <;> rfl
+            · have ng6 : ¬ (BitVec.ofNat 64 p.toNat ≤ r) := fun e => h6 ((lit_le_iff r pb).mp e)
+              have nC : ¬ (0 < n.toNat ∧ n.toNat % 16 = 0 ∧ 1 ≤ p.toNat ∧ p.toNat ≤ 16 ∧
+                  p.toNat ≤ n.toNat ∧ p.toNat ≤ r.toNat) := fun c => h6 c.2.2.2.2.2
+              rw [if_neg ng6, if_neg nC] <;> rfl
+          · have ng5 : ¬ (BitVec.ofNat 64 p.toNat ≤ n) := fun e => h5 ((lit_le_iff n pb).mp e)
+            have nC : ¬ (0 < n.toNat ∧ n.toNat % 16 = 0 ∧ 1 ≤ p.toNat ∧ p.toNat ≤ 16 ∧
+                p.toNat ≤ n.toNat ∧ p.toNat ≤ r.toNat) := fun c => h5 c.2.2.2.2.1
+            rw [if_neg ng5, if_neg nC] <;> rfl
+        · have ng4 : ¬ (p ≤ 16#u8) := fun e => h4 ((le_lit_iff p (by decide)).mp e)
+          have nC : ¬ (0 < n.toNat ∧ n.toNat % 16 = 0 ∧ 1 ≤ p.toNat ∧ p.toNat ≤ 16 ∧
+              p.toNat ≤ n.toNat ∧ p.toNat ≤ r.toNat) := fun c => h4 c.2.2.2.1
+          rw [if_neg ng4, if_neg nC] <;> rfl
+      · have ng3 : ¬ (p ≥ 1#u8) := fun e => h3 ((lit_le_iff p (by decide)).mp e)
+        have nC : ¬ (0 < n.toNat ∧ n.toNat % 16 = 0 ∧ 1 ≤ p.toNat ∧ p.toNat ≤ 16 ∧
+            p.toNat ≤ n.toNat ∧ p.toNat ≤ r.toNat) := fun c => h3 c.2.2.1
+        rw [if_neg ng3, if_neg nC] <;> rfl
+    · have ng2 : ¬ (BitVec.ofNat 64 (n.toNat % 16) = 0#u64) :=
+        fun e => h2 ((ofNat_eq_iff bd (by decide)).mp e)
+      have nC : ¬ (0 < n.toNat ∧ n.toNat % 16 = 0 ∧ 1 ≤ p.toNat ∧ p.toNat ≤ 16 ∧
+          p.toNat ≤ n.toNat ∧ p.toNat ≤ r.toNat) := fun c => h2 c.2.1
+      rw [if_neg ng2, if_neg nC] <;> rfl
+  · have ng1 : ¬ (n > 0#u64) := fun e => h1 ((lt_lit_left n (by decide)).mp e)
+    have nC : ¬ (0 < n.toNat ∧ n.toNat % 16 = 0 ∧ 1 ≤ p.toNat ∧ p.toNat ≤ 16 ∧
+        p.toNat ≤ n.toNat ∧ p.toNat ≤ r.toNat) := fun c => h1 c.1
+    rw [if_neg ng1, if_neg nC] <;> rfl
+
+/-- Theorem C4: the extracted `cookie_digest_strip` is `digestFields`, for every input. -/
+theorem cookie_digest_strip_refines (known : Bool) (v n : Std.U64) (dm : Bool) :
+    cookie_digest_strip known v n dm = ok (match CookieImport.digestFields known v.toNat n.toNat dm with
+      | none => (false, 0#u64)
+      | some k => (true, BitVec.ofNat 64 k)) := by
+  unfold cookie_digest_strip CookieImport.digestFields
+  cases known
+  · rfl
+  · rw [if_pos rfl]
+    by_cases hv : v.toNat < 24
+    · have gv : v < 24#u64 := (lt_lit_right v (by decide)).mpr hv
+      rw [if_pos gv, if_pos hv] <;> rfl
+    · have nv : ¬ (v < 24#u64) := fun e => hv ((lt_lit_right v (by decide)).mp e)
+      rw [if_neg nv, if_neg hv]
+      by_cases hl : 32 ≤ n.toNat
+      · have gl : n ≥ 32#u64 := (lit_le_iff n (by decide)).mpr hl
+        rw [if_pos gl]
+        by_cases hd : dm = true
+        · have both : 32 ≤ n.toNat ∧ dm = true := ⟨hl, hd⟩
+          rw [if_pos hd, if_pos both] <;> rfl
+        · have nboth : ¬ (32 ≤ n.toNat ∧ dm = true) := fun c => hd c.2
+          rw [if_neg hd, if_neg nboth] <;> rfl
+      · have ngl : ¬ (n ≥ 32#u64) := fun e => hl ((lit_le_iff n (by decide)).mp e)
+        have nboth : ¬ (32 ≤ n.toNat ∧ dm = true) := fun c => hl c.1
+        rw [if_neg ngl, if_neg nboth] <;> rfl
+
+/-! ### The helpers the kernel statements share -/
+
+private theorem route_code_lt (r : CookieImport.Route) : r.code < 2 ^ 8 := by
+  cases r <;> decide
+
+private theorem routeFields_lt (ve : Bool) (l m : Nat) :
+    CookieImport.routeFields ve l m < 2 ^ 8 :=
+  route_code_lt _
+
+private theorem route_code_zero (r : CookieImport.Route) (h : r.code = 0) :
+    r = .valueColumn := by
+  cases r <;> first | rfl | exact absurd h (by decide)
+
+private theorem route_code_one (r : CookieImport.Route) (h : r.code = 1) :
+    r = .cbcPeanuts := by
+  cases r <;> first | rfl | exact absurd h (by decide)
+
+private theorem route_code_two (r : CookieImport.Route) (h : r.code = 2) :
+    r = .cbcSecretService := by
+  cases r <;> first | rfl | exact absurd h (by decide)
+
+private theorem route_code_three (r : CookieImport.Route) (h : r.code = 3) :
+    r = .cbcKeychain := by
+  cases r <;> first | rfl | exact absurd h (by decide)
+
+private theorem route_code_four (r : CookieImport.Route) (h : r.code = 4) :
+    r = .gcm := by
+  cases r <;> first | rfl | exact absurd h (by decide)
+
+private theorem material_inv_linux : ∀ n : Nat, CookieImport.Material.ofCode n = .linux → n = 2
+  | 0, h => absurd h (by decide)
+  | 1, h => absurd h (by decide)
+  | 2, _ => rfl
+  | 3, h => absurd h (by decide)
+  | k + 4, h => nomatch (show CookieImport.Material.noKey = .linux from h)
+
+private theorem material_inv_mac : ∀ n : Nat, CookieImport.Material.ofCode n = .mac → n = 3
+  | 0, h => absurd h (by decide)
+  | 1, h => absurd h (by decide)
+  | 2, h => absurd h (by decide)
+  | 3, _ => rfl
+  | k + 4, h => nomatch (show CookieImport.Material.noKey = .mac from h)
+
+private theorem material_inv_gcm : ∀ n : Nat, CookieImport.Material.ofCode n = .gcm → n = 1
+  | 0, h => absurd h (by decide)
+  | 1, _ => rfl
+  | 2, h => absurd h (by decide)
+  | 3, h => absurd h (by decide)
+  | k + 4, h => nomatch (show CookieImport.Material.noKey = .gcm from h)
+
+private theorem layout_inv_v10 : ∀ n : Nat, CookieImport.Layout.ofCode n = .v10 → n = 1
+  | 0, h => absurd h (by decide)
+  | 1, _ => rfl
+  | 2, h => absurd h (by decide)
+  | 3, h => absurd h (by decide)
+  | k + 4, h => absurd ((layout_ge4 (k + 4) (Nat.le_add_left 4 k)).symm.trans h) (by decide)
+
+private theorem layout_inv_v11 : ∀ n : Nat, CookieImport.Layout.ofCode n = .v11 → n = 2
+  | 0, h => absurd h (by decide)
+  | 1, h => absurd h (by decide)
+  | 2, _ => rfl
+  | 3, h => absurd h (by decide)
+  | k + 4, h => absurd ((layout_ge4 (k + 4) (Nat.le_add_left 4 k)).symm.trans h) (by decide)
+
+private theorem layout_inv_v20 : ∀ n : Nat, CookieImport.Layout.ofCode n = .v20 → n = 3
+  | 0, h => absurd h (by decide)
+  | 1, h => absurd h (by decide)
+  | 2, h => absurd h (by decide)
+  | 3, _ => rfl
+  | k + 4, h => absurd ((layout_ge4 (k + 4) (Nat.le_add_left 4 k)).symm.trans h) (by decide)
+
+private theorem layout_inv_plain : ∀ n : Nat, CookieImport.Layout.ofCode n = .plain → n = 0
+  | 0, _ => rfl
+  | 1, h => absurd h (by decide)
+  | 2, h => absurd h (by decide)
+  | 3, h => absurd h (by decide)
+  | k + 4, h => absurd ((layout_ge4 (k + 4) (Nat.le_add_left 4 k)).symm.trans h) (by decide)
+
+/-- A non-empty layout index is `1`, `2`, `3`, or at least `4`. -/
+private theorem route_layout_cases (l : Std.U8) (h0 : l ≠ 0#u8) :
+    4 ≤ l.toNat ∨ l.toNat = 1 ∨ l.toNat = 2 ∨ l.toNat = 3 := by
+  have hn : l.toNat ≠ 0 := fun e => h0 ((lit_eq l (by decide)).mpr e)
+  by_cases hg : 3 < l.toNat
+  · exact Or.inl hg
+  · have hlt : l.toNat < 4 := Nat.lt_of_le_of_lt (Nat.not_lt.mp hg) (by decide)
+    rcases below_four l.toNat hlt with h | h | h | h
+    · exact absurd h hn
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr (Or.inl h))
+    · exact Or.inr (Or.inr (Or.inr h))
+
+/-- The route code of a result, as the natural the kernel returns. -/
+private theorem route_code_of (ve : Bool) (l m : Std.U8) (c : Nat) (hc : c < 2 ^ 8)
+    (h : cookie_route ve l m = ok (BitVec.ofNat 8 c)) :
+    (CookieImport.route ve (CookieImport.Material.ofCode m.toNat)
+      (CookieImport.Layout.ofCode l.toNat)).code = c := by
+  rw [cookie_route_refines] at h
+  exact (ofNat_eq_iff (routeFields_lt ve l.toNat m.toNat) hc).mp (Result.ok.inj h)
+
+/-- The layout of an empty column is plain, and the padding of a non-empty list is at most
+    its last octet. -/
+private theorem lastOf_lt : ∀ l : List Nat, (∀ x ∈ l, x < 256) →
+    CookieImport.lastOf l < 256
+  | [], _ => by decide
+  | [a], h => h a (List.mem_singleton_self a)
+  | a :: b :: l, h => lastOf_lt (b :: l) (fun x hx => h x (List.mem_cons_of_mem a hx))
+
+/-- A padded list's body and last octet add up to its length. -/
+private theorem padded_length {l b : List Nat} (h : CookieImport.Padded l b) :
+    b.length + CookieImport.lastOf l = l.length := by
+  obtain ⟨_, _, p, hp1, _, hl⟩ := h
+  have hlast : CookieImport.lastOf l = p := by
+    rw [hl]
+    exact CookieImport.lastOf_padded hp1
+  have hlen : l.length = b.length + p := by
+    rw [hl, CookieImport.length_append, CookieImport.length_replicate]
+  rw [hlast, hlen]
+
+/-- A successful unpadding has a valid pad length. -/
+private theorem unpad_fields {l b : List Nat} (h : CookieImport.pkcs7Unpad l = some b) :
+    ∃ n, CookieImport.pkcs7Fields l.length (CookieImport.lastOf l)
+      (CookieImport.trailRun (CookieImport.lastOf l) l) = some n := by
+  unfold CookieImport.pkcs7Unpad at h
+  generalize hf : CookieImport.pkcs7Fields l.length (CookieImport.lastOf l)
+    (CookieImport.trailRun (CookieImport.lastOf l) l) = o at h
+  cases o with
+  | none =>
+      have e : (none : Option (List Nat)) = some b := h
+      exact nomatch e
+  | some n => exact ⟨n, rfl⟩
+
+/-- A kernel result of `(true, k)` is the pad length it came from. -/
+private theorem pkcs7_some {n r k : Std.U64} {p : Std.U8}
+    (h : cookie_pkcs7_body_len n p r = ok (true, k)) :
+    ∃ m, CookieImport.pkcs7Fields n.toNat p.toNat r.toNat = some m ∧ k = BitVec.ofNat 64 m := by
+  rw [cookie_pkcs7_body_len_refines] at h
+  have hm := Result.ok.inj h
+  generalize hf : CookieImport.pkcs7Fields n.toNat p.toNat r.toNat = o at hm
+  cases o with
+  | none =>
+      have e : (false, (0#u64 : Std.U64)) = (true, k) := hm
+      have e2 : false = true := congrArg Prod.fst e
+      exact absurd e2 (by decide)
+  | some m =>
+      have e : (true, BitVec.ofNat 64 m) = (true, k) := hm
+      exact ⟨m, rfl, (congrArg Prod.snd e).symm⟩
+
+/-- A kernel result of `(true, k)` for the digest is the removal it came from. -/
+private theorem digest_some {known : Bool} {v n k : Std.U64} {dm : Bool}
+    (h : cookie_digest_strip known v n dm = ok (true, k)) :
+    ∃ s, CookieImport.digestFields known v.toNat n.toNat dm = some s ∧ k = BitVec.ofNat 64 s := by
+  rw [cookie_digest_strip_refines] at h
+  have hm := Result.ok.inj h
+  generalize hf : CookieImport.digestFields known v.toNat n.toNat dm = o at hm
+  cases o with
+  | none =>
+      have e : (false, (0#u64 : Std.U64)) = (true, k) := hm
+      have e2 : false = true := congrArg Prod.fst e
+      exact absurd e2 (by decide)
+  | some s =>
+      have e : (true, BitVec.ofNat 64 s) = (true, k) := hm
+      exact ⟨s, rfl, (congrArg Prod.snd e).symm⟩
+
+/-! ### The kernel statements -/
+
+/-- A pad octet of 0 is never accepted: the kernel refuses every such plaintext. -/
+theorem cookie_kernel_pad_zero_rejected (n r : Std.U64) :
+    cookie_pkcs7_body_len n 0#u8 r = ok (false, 0#u64) := by
+  rw [cookie_pkcs7_body_len_refines]
+  show ok (match CookieImport.pkcs7Fields n.toNat 0 r.toNat with
+    | none => (false, 0#u64) | some k => (true, BitVec.ofNat 64 k)) = _
+  rw [CookieImport.pkcs7_fields_rejects_zero] <;> rfl
+
+/-- A pad octet above 16 is never accepted. -/
+theorem cookie_kernel_pad_over_16_rejected (n r : Std.U64) (p : Std.U8) (h : 16 < p.toNat) :
+    cookie_pkcs7_body_len n p r = ok (false, 0#u64) := by
+  rw [cookie_pkcs7_body_len_refines,
+    CookieImport.pkcs7_fields_rejects_over_16 n.toNat p.toNat r.toNat h] <;> rfl
+
+/-- A plaintext that is not whole blocks is never accepted. -/
+theorem cookie_kernel_pkcs7_partial_block_rejected (n : Std.U64) (p : Std.U8) (r : Std.U64)
+    (h : n.toNat % 16 ≠ 0) : cookie_pkcs7_body_len n p r = ok (false, 0#u64) := by
+  rw [cookie_pkcs7_body_len_refines,
+    CookieImport.pkcs7_fields_rejects_partial_block n.toNat p.toNat r.toNat h] <;> rfl
+
+/-- A padding string with an octet other than its length is never accepted. -/
+theorem cookie_kernel_pkcs7_short_run_rejected (n : Std.U64) (p : Std.U8) (r : Std.U64)
+    (h : r.toNat < p.toNat) : cookie_pkcs7_body_len n p r = ok (false, 0#u64) := by
+  rw [cookie_pkcs7_body_len_refines,
+    CookieImport.pkcs7_fields_rejects_short_run n.toNat p.toNat r.toNat h] <;> rfl
+
+/-- An accepted pad removes one to sixteen octets, never more than the plaintext. -/
+theorem cookie_kernel_pkcs7_strip_bounded (n : Std.U64) (p : Std.U8) (r k : Std.U64)
+    (h : cookie_pkcs7_body_len n p r = ok (true, k)) :
+    k.toNat + p.toNat = n.toNat ∧ 1 ≤ p.toNat ∧ p.toNat ≤ 16 := by
+  obtain ⟨m, hf, hk⟩ := pkcs7_some h
+  obtain ⟨hs, hp1, hp16⟩ := CookieImport.pkcs7_fields_strip n.toNat p.toNat r.toNat m hf
+  have hmn : m ≤ n.toNat := by
+    rw [← hs]
+    exact Nat.le_add_right _ _
+  have hmb : m < 2 ^ 64 := Nat.lt_of_le_of_lt hmn n.isLt
+  have hkm : k.toNat = m := by
+    rw [hk, ofNat_lit 64 m hmb]
+  exact ⟨by rw [hkm]; exact hs, hp1, hp16⟩
+
+/-- The kernel accepts exactly the RFC 5652 6.3 padding of a plaintext, and returns its
+    body length. -/
+theorem cookie_kernel_pkcs7_bytes (l : List Nat) (hl : l.length < 2 ^ 64)
+    (hb : ∀ x ∈ l, x < 256) (k : Std.U64) :
+    cookie_pkcs7_body_len (BitVec.ofNat 64 l.length) (BitVec.ofNat 8 (CookieImport.lastOf l))
+      (BitVec.ofNat 64 (CookieImport.trailRun (CookieImport.lastOf l) l)) = ok (true, k) ↔
+    ∃ b, CookieImport.Padded l b ∧ b.length = k.toNat := by
+  have hlast8 : CookieImport.lastOf l < 2 ^ 8 := lastOf_lt l hb
+  have htr : CookieImport.trailRun (CookieImport.lastOf l) l ≤ l.length :=
+    CookieImport.trailRun_le _ l
+  have htr64 : CookieImport.trailRun (CookieImport.lastOf l) l < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt htr hl
+  rw [cookie_pkcs7_body_len_refines, ofNat_lit 64 _ hl, ofNat_lit 8 _ hlast8,
+    ofNat_lit 64 _ htr64]
+  constructor
+  · intro h
+    have hm := Result.ok.inj h
+    generalize hf : CookieImport.pkcs7Fields l.length (CookieImport.lastOf l)
+      (CookieImport.trailRun (CookieImport.lastOf l) l) = o at hm
+    cases o with
+    | none =>
+        have e : (false, (0#u64 : Std.U64)) = (true, k) := hm
+        have e2 : false = true := congrArg Prod.fst e
+        exact absurd e2 (by decide)
+    | some n =>
+        have e : (true, BitVec.ofNat 64 n) = (true, k) := hm
+        have hk : BitVec.ofNat 64 n = k := congrArg Prod.snd e
+        have hsn := (CookieImport.pkcs7_fields_strip _ _ _ n hf).1
+        have hu : CookieImport.pkcs7Unpad l = some (l.take n) := by
+          unfold CookieImport.pkcs7Unpad
+          rw [hf]
+        have hpad := CookieImport.pkcs7Unpad_sound hu
+        have hbl := padded_length hpad
+        have hlen : (l.take n).length = n :=
+          CookieImport.add_right_cancel _ (hbl.trans hsn.symm)
+        have hn64 : n < 2 ^ 64 := Nat.lt_of_le_of_lt (by rw [← hsn]; exact Nat.le_add_right _ _) hl
+        refine ⟨l.take n, hpad, ?_⟩
+        rw [← hk, ofNat_lit 64 n hn64]
+        exact hlen
+  · rintro ⟨b, hpad, hbk⟩
+    have hu : CookieImport.pkcs7Unpad l = some b := CookieImport.pkcs7Unpad_complete hpad
+    obtain ⟨n, hf⟩ := unpad_fields hu
+    have hsn := (CookieImport.pkcs7_fields_strip _ _ _ n hf).1
+    have hbl := padded_length hpad
+    have hbn : b.length = n := CookieImport.add_right_cancel _ (hbl.trans hsn.symm)
+    have hn64 : n < 2 ^ 64 := Nat.lt_of_le_of_lt (by rw [← hsn]; exact Nat.le_add_right _ _) hl
+    have hkn : k = BitVec.ofNat 64 n :=
+      BitVec.eq_of_toNat_eq (by rw [ofNat_lit 64 n hn64]; exact hbk.symm.trans hbn)
+    rw [hf, hkn]
+
+/-- A digest removal below version 24 never removes a digest: the value is returned whole. -/
+theorem cookie_kernel_digest_never_below_24 (v n : Std.U64) (dm : Bool) (h : v.toNat < 24) :
+    cookie_digest_strip true v n dm = ok (true, 0#u64) := by
+  rw [cookie_digest_strip_refines]
+  have e : CookieImport.digestFields true v.toNat n.toNat dm = some 0 := by
+    unfold CookieImport.digestFields
+    rw [if_pos (rfl : true = true), if_pos h]
+  rw [e] <;> rfl
+
+/-- A store whose version is unknown is refused: no removal is ever made. -/
+theorem cookie_kernel_digest_unknown_version_rejected (v n : Std.U64) (dm : Bool) :
+    cookie_digest_strip false v n dm = ok (false, 0#u64) := by
+  rw [cookie_digest_strip_refines] <;> rfl
+
+/-- A removal is exactly the digest at version 24 and later, and nothing below. -/
+theorem cookie_kernel_digest_exact (known : Bool) (v n k : Std.U64) (dm : Bool)
+    (h : cookie_digest_strip known v n dm = ok (true, k)) :
+    (k = 0#u64 ∧ v.toNat < 24) ∨ (k = 32#u64 ∧ 24 ≤ v.toNat ∧ 32 ≤ n.toNat ∧ dm = true) := by
+  obtain ⟨s, hf, hk⟩ := digest_some h
+  obtain ⟨_, hc⟩ := CookieImport.digest_fields_cases known v.toNat n.toNat dm s hf
+  rcases hc with ⟨hv, hs0⟩ | ⟨hv, hs32, hn, hdm⟩
+  · exact Or.inl ⟨by rw [hk, hs0], hv⟩
+  · exact Or.inr ⟨by rw [hk, hs32], hv, hn, hdm⟩
+
+/-- The removal never exceeds the plaintext. -/
+theorem cookie_kernel_digest_bounded (known : Bool) (v n k : Std.U64) (dm : Bool)
+    (h : cookie_digest_strip known v n dm = ok (true, k)) : k.toNat ≤ n.toNat := by
+  obtain ⟨s, hf, hk⟩ := digest_some h
+  have hb := CookieImport.digest_fields_bounded known v.toNat n.toNat dm s hf
+  have hsb : s < 2 ^ 64 := Nat.lt_of_le_of_lt hb n.isLt
+  rw [hk, ofNat_lit 64 s hsb]
+  exact hb
+
+/-- An encrypted column whose length is at least 4 is not a known layout: it is refused. -/
+theorem cookie_kernel_route_unknown_rejected (ve : Bool) (l m : Std.U8) (h : 4 ≤ l.toNat) :
+    cookie_route ve l m = ok 5#u8 := by
+  rw [cookie_route_refines]
+  unfold CookieImport.routeFields
+  rw [layout_ge4 l.toNat h] <;> rfl
+
+/-- A row with both columns non-empty is refused by every route. -/
+theorem cookie_kernel_route_both_columns_rejected (l m : Std.U8) (h : l ≠ 0#u8) :
+    cookie_route false l m = ok 5#u8 := by
+  rw [cookie_route_refines]
+  unfold CookieImport.routeFields
+  rcases route_layout_cases l h with h4 | h1 | h1 | h1
+  · rw [layout_ge4 l.toNat h4] <;> rfl
+  · rw [h1] <;> rfl
+  · rw [h1] <;> rfl
+  · rw [h1] <;> rfl
+
+/-- Without key material no encrypted value is opened. -/
+theorem cookie_kernel_route_no_key_rejected (ve : Bool) (l : Std.U8) (h : l ≠ 0#u8) :
+    cookie_route ve l 0#u8 = ok 5#u8 := by
+  rw [cookie_route_refines]
+  unfold CookieImport.routeFields
+  rcases route_layout_cases l h with h4 | h1 | h1 | h1
+  · rw [layout_ge4 l.toNat h4] <;> rfl
+  · rw [h1] <;> cases ve <;> rfl
+  · rw [h1] <;> cases ve <;> rfl
+  · rw [h1] <;> cases ve <;> rfl
+
+/-- Only an empty `encrypted_value` is read from the `value` column, so the result 0 forces
+    the layout to be plain, and the layout plain forces an empty column. -/
+theorem cookie_kernel_route_value_column_only_plain (ve : Bool) (l m : Std.U8)
+    (h : cookie_route ve l m = ok 0#u8) : l = 0#u8 := by
+  have hc := route_code_of ve l m 0 (by decide) h
+  have hv := route_code_zero _ hc
+  have hpl := (CookieImport.route_value_column_iff ve _ _).mp hv
+  exact (lit_eq l (by decide)).mpr (layout_inv_plain l.toNat hpl)
+
+/-- The v11 layout is never opened with AES-256-GCM. -/
+theorem cookie_kernel_route_v11_never_gcm (ve : Bool) (m : Std.U8) :
+    cookie_route ve 2#u8 m ≠ ok 4#u8 := by
+  intro h
+  have hc := route_code_of ve 2#u8 m 4 (by decide) h
+  have l2 : CookieImport.Layout.ofCode (2#u8 : Std.U8).toNat = .v11 := rfl
+  rw [l2] at hc
+  exact CookieImport.route_v11_never_gcm ve _ (route_code_four _ hc)
+
+/-- The v20 layout is only ever opened with AES-256-GCM, or refused. -/
+theorem cookie_kernel_route_v20_never_cbc (ve : Bool) (m : Std.U8) :
+    cookie_route ve 3#u8 m = ok 4#u8 ∨ cookie_route ve 3#u8 m = ok 5#u8 := by
+  rw [cookie_route_refines]
+  unfold CookieImport.routeFields
+  have l3 : CookieImport.Layout.ofCode (3#u8 : Std.U8).toNat = .v20 := rfl
+  rw [l3]
+  rcases CookieImport.route_v20_gcm_or_rejected ve (CookieImport.Material.ofCode m.toNat) with h | h
+  · rw [h]
+    exact Or.inl rfl
+  · rw [h]
+    exact Or.inr rfl
+
+/-- Each key opens only the tag its provider writes, on its platform, in a row whose `value`
+    column is empty. -/
+theorem cookie_kernel_route_key_tags (ve : Bool) (l m : Std.U8) :
+    (cookie_route ve l m = ok 1#u8 → m = 2#u8 ∧ l = 1#u8 ∧ ve = true) ∧
+    (cookie_route ve l m = ok 2#u8 → m = 2#u8 ∧ l = 2#u8 ∧ ve = true) ∧
+    (cookie_route ve l m = ok 3#u8 → m = 3#u8 ∧ l = 1#u8 ∧ ve = true) ∧
+    (cookie_route ve l m = ok 4#u8 → m = 1#u8 ∧ (l = 1#u8 ∨ l = 3#u8) ∧ ve = true) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · obtain ⟨hM, hL, hv⟩ := (CookieImport.route_key_tags ve _ _).1
+      (route_code_one _ (route_code_of ve l m 1 (by decide) h))
+    exact ⟨(lit_eq m (by decide)).mpr (material_inv_linux _ hM),
+      (lit_eq l (by decide)).mpr (layout_inv_v10 _ hL), hv⟩
+  · obtain ⟨hM, hL, hv⟩ := (CookieImport.route_key_tags ve _ _).2.1
+      (route_code_two _ (route_code_of ve l m 2 (by decide) h))
+    exact ⟨(lit_eq m (by decide)).mpr (material_inv_linux _ hM),
+      (lit_eq l (by decide)).mpr (layout_inv_v11 _ hL), hv⟩
+  · obtain ⟨hM, hL, hv⟩ := (CookieImport.route_key_tags ve _ _).2.2.1
+      (route_code_three _ (route_code_of ve l m 3 (by decide) h))
+    exact ⟨(lit_eq m (by decide)).mpr (material_inv_mac _ hM),
+      (lit_eq l (by decide)).mpr (layout_inv_v10 _ hL), hv⟩
+  · obtain ⟨hM, hL, hv⟩ := (CookieImport.route_key_tags ve _ _).2.2.2
+      (route_code_four _ (route_code_of ve l m 4 (by decide) h))
+    refine ⟨(lit_eq m (by decide)).mpr (material_inv_gcm _ hM), ?_, hv⟩
+    rcases hL with hL | hL
+    · exact Or.inl ((lit_eq l (by decide)).mpr (layout_inv_v10 _ hL))
+    · exact Or.inr ((lit_eq l (by decide)).mpr (layout_inv_v20 _ hL))
+
+/-- A tagged layout reads from its tag: the columns' first three octets. -/
+theorem cookie_kernel_layout_tags (n : Std.U64) (h : 3 ≤ n.toNat) :
+    cookie_layout n 118#u8 49#u8 48#u8 = ok 1#u8 ∧
+    cookie_layout n 118#u8 49#u8 49#u8 = ok 2#u8 ∧
+    cookie_layout n 118#u8 50#u8 48#u8 = ok 3#u8 := by
+  have hz : ¬ n.toNat = 0 := fun e => by
+    rw [e] at h
+    exact absurd h (by decide)
+  have hlt : ¬ n.toNat < 3 := fun e => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le e h)
+  refine ⟨?_, ?_, ?_⟩
+  · rw [cookie_layout_refines]
+    unfold CookieImport.layoutFields
+    rw [if_neg hz, if_neg hlt] <;> rfl
+  · rw [cookie_layout_refines]
+    unfold CookieImport.layoutFields
+    rw [if_neg hz, if_neg hlt] <;> rfl
+  · rw [cookie_layout_refines]
+    unfold CookieImport.layoutFields
+    rw [if_neg hz, if_neg hlt] <;> rfl
+
+/-- An empty column is plain: the layout code is `0` whatever its octets. -/
+theorem cookie_kernel_layout_empty (a b c : Std.U8) : cookie_layout 0#u64 a b c = ok 0#u8 := by
+  rw [cookie_layout_refines] <;> rfl
+
+/-- A column of one or two octets carries no tag. -/
+theorem cookie_kernel_layout_short_unknown (n : Std.U64) (a b c : Std.U8)
+    (h1 : 0 < n.toNat) (h2 : n.toNat < 3) : cookie_layout n a b c = ok 4#u8 := by
+  have hz : ¬ n.toNat = 0 := fun e => by
+    rw [e] at h1
+    exact Nat.lt_irrefl 0 h1
+  rw [cookie_layout_refines]
+  unfold CookieImport.layoutFields
+  rw [if_neg hz, if_pos h2] <;> rfl
+
 end MoliProofs

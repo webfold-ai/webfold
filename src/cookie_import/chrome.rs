@@ -5,8 +5,9 @@
 //! - `v10`/`v11` AES-128-CBC (Linux and macOS): key from PBKDF2-HMAC-SHA1 over the peanuts
 //!   password (Linux `v10`), the Secret Service or Keychain Safe Storage password, see
 //!   [`ChromeKeyMaterial::Cbc`].
-//! - `v10`/`v11`/`v20` AES-256-GCM: only with a caller-supplied raw 32-byte key, see
-//!   [`ChromeKeyMaterial::Aes256Gcm`]. The `v20` app-bound key itself is not acquired here.
+//! - `v10`/`v20` AES-256-GCM: only with a caller-supplied raw 32-byte key, see
+//!   [`ChromeKeyMaterial::Aes256Gcm`]. No provider writes `v11` under GCM, so `v11` is refused
+//!   there. The `v20` app-bound key itself is not acquired here.
 
 use std::path::Path;
 
@@ -21,6 +22,7 @@ use super::crypto::{
 };
 use super::keyring::{ChromiumBrowser, KeyringPassword, MacKeychain, SecretTool};
 use super::{same_site_name, ImportedCookie, SqliteSnapshot};
+use crate::html_extract::algebra::{cookie_digest_strip, cookie_layout, cookie_route};
 
 /// Microseconds from 1601-01-01 (Chrome's epoch) to the Unix epoch.
 const CHROME_EPOCH_OFFSET_MICROS: i64 = 11_644_473_600_000_000;
@@ -111,13 +113,7 @@ pub fn import_chrome_cookies_with(
         })?;
     let snapshot = SqliteSnapshot::open(&source, "Chrome Cookies")?;
     let connection: &Connection = snapshot.connection();
-    let schema_version = connection
-        .query_row("SELECT value FROM meta WHERE key = 'version'", [], |row| {
-            row.get::<_, String>(0)
-        })
-        .ok()
-        .and_then(|value| value.parse::<i64>().ok())
-        .unwrap_or(0);
+    let schema_version = meta_version(connection);
     let mut statement = connection
         .prepare(
             "SELECT host_key,name,value,encrypted_value,path,expires_utc,is_secure,is_httponly,samesite \
@@ -141,18 +137,14 @@ pub fn import_chrome_cookies_with(
     let mut cookies = Vec::new();
     for row in rows {
         let row = row?;
-        let value = if row.encrypted_value.is_empty() {
-            row.value.clone()
-        } else {
-            decryptor
-                .decrypt(&row.encrypted_value, &row.host)
-                .with_context(|| {
-                    format!(
-                        "failed to decrypt Chrome cookie `{}` for `{}`",
-                        row.name, row.host
-                    )
-                })?
-        };
+        let value = decryptor
+            .value(&row.value, &row.encrypted_value, &row.host)
+            .with_context(|| {
+                format!(
+                    "failed to decrypt Chrome cookie `{}` for `{}`",
+                    row.name, row.host
+                )
+            })?;
         cookies.push(ImportedCookie {
             domain: row.host.to_ascii_lowercase(),
             name: row.name,
@@ -165,6 +157,25 @@ pub fn import_chrome_cookies_with(
         });
     }
     Ok(cookies)
+}
+
+/// The store's `meta` `version` as a natural number below 2^64. `None` when the table or key is
+/// missing, or the value is not a non-negative integer that fits (no known layout).
+fn meta_version(connection: &Connection) -> Option<u64> {
+    let value: rusqlite::types::Value = connection
+        .query_row("SELECT value FROM meta WHERE key = 'version'", [], |row| {
+            row.get(0)
+        })
+        .ok()?;
+    let text = match value {
+        rusqlite::types::Value::Text(text) => text,
+        rusqlite::types::Value::Integer(number) => number.to_string(),
+        _ => return None,
+    };
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse::<u64>().ok()
 }
 
 struct ChromeCookieRow {
@@ -187,122 +198,165 @@ pub(super) fn chrome_expiry_secs(expires_utc: i64) -> f64 {
     (expires_utc - CHROME_EPOCH_OFFSET_MICROS) as f64 / 1_000_000.0
 }
 
-/// Decrypts a store's encrypted values. The `v10` and `v11` CBC keys are derived once, on the
-/// first value that needs them, so a store with no encrypted values never touches the keyring.
+/// Route codes of [`cookie_route`]: `0` value column, `1` CBC peanuts, `2` CBC Secret Service,
+/// `3` CBC Keychain, `4` AES-256-GCM, `5` reject.
+const ROUTE_VALUE: u8 = 0;
+const ROUTE_CBC_PEANUTS: u8 = 1;
+const ROUTE_CBC_SECRET_SERVICE: u8 = 2;
+const ROUTE_CBC_KEYCHAIN: u8 = 3;
+const ROUTE_GCM: u8 = 4;
+
+/// Decrypts a store's encrypted values. Each CBC key is derived once, on the first value that
+/// needs it, so a store with no encrypted values never touches the keyring.
 struct CookieDecryptor<'a> {
     material: Option<ChromeKeyMaterial<'a>>,
-    schema_version: i64,
-    cbc_v10: Option<[u8; 16]>,
-    cbc_v11: Option<[u8; 16]>,
+    /// The store's `meta` version, `None` when unknown. Encrypted rows need a known version.
+    schema_version: Option<u64>,
+    /// Derived CBC keys indexed by route code (1 to 3).
+    cbc_keys: [Option<[u8; 16]>; 4],
 }
 
 impl<'a> CookieDecryptor<'a> {
-    fn new(material: Option<ChromeKeyMaterial<'a>>, schema_version: i64) -> Self {
+    fn new(material: Option<ChromeKeyMaterial<'a>>, schema_version: Option<u64>) -> Self {
         Self {
             material,
             schema_version,
-            cbc_v10: None,
-            cbc_v11: None,
+            cbc_keys: [None; 4],
         }
     }
 
-    fn decrypt(&mut self, encrypted: &[u8], host: &str) -> Result<String> {
-        let (prefix, body) = split_prefix(encrypted)?;
-        let plaintext = match self.material {
-            None => bail!(
-                "Chrome cookie is encrypted and no key was supplied. Pass the raw 32-byte \
-                 AES-256 key, or use the platform lookup (Linux `secret-tool` / macOS Keychain)."
-            ),
-            Some(ChromeKeyMaterial::Aes256Gcm(key)) => gcm_open(prefix, body, key)?,
+    /// The material code of [`cookie_route`]: 0 none, 1 AES-256-GCM, 2 Linux CBC, 3 macOS CBC.
+    fn material_code(&self) -> u8 {
+        match self.material {
+            None => 0,
+            Some(ChromeKeyMaterial::Aes256Gcm(_)) => 1,
             Some(ChromeKeyMaterial::Cbc {
-                store,
-                browser,
-                platform,
-            }) => {
-                if prefix == *b"v20" {
-                    bail!(
-                        "v20 app-bound encryption needs a caller-supplied AES-256-GCM key; \
-                         the app-bound key is not acquired by this crate"
-                    );
-                }
-                let is_v11 = prefix == *b"v11";
-                let slot = if is_v11 {
-                    &mut self.cbc_v11
-                } else {
-                    &mut self.cbc_v10
-                };
-                if slot.is_none() {
-                    *slot = Some(derive_cbc_key(store, browser, platform, is_v11)?);
-                }
-                let key = slot.expect("key was just derived");
+                platform: CbcPlatform::Linux,
+                ..
+            }) => 2,
+            Some(ChromeKeyMaterial::Cbc {
+                platform: CbcPlatform::MacOs,
+                ..
+            }) => 3,
+        }
+    }
+
+    /// The value of one row, from its `value` and `encrypted_value` columns.
+    fn value(&mut self, value: &str, encrypted: &[u8], host: &str) -> Result<String> {
+        let layout = cookie_layout(
+            encrypted.len() as u64,
+            octet(encrypted, 0),
+            octet(encrypted, 1),
+            octet(encrypted, 2),
+        );
+        let route = cookie_route(value.is_empty(), layout, self.material_code());
+        if route == ROUTE_VALUE {
+            return Ok(value.to_owned());
+        }
+        let body = encrypted.get(3..).unwrap_or_default();
+        let plaintext = match (route, self.material) {
+            (ROUTE_GCM, Some(ChromeKeyMaterial::Aes256Gcm(key))) => {
+                gcm_open(layout_label(layout), body, key)?
+            }
+            (
+                ROUTE_CBC_PEANUTS | ROUTE_CBC_SECRET_SERVICE | ROUTE_CBC_KEYCHAIN,
+                Some(ChromeKeyMaterial::Cbc { store, browser, .. }),
+            ) => {
+                let key = self.cbc_key(route, store, browser)?;
                 chromium_cbc_decrypt(&key, body)?
             }
+            _ => bail!(self.refusal(value, encrypted, layout)),
         };
-        let plaintext = strip_host_digest(&plaintext, host, self.schema_version)?;
-        String::from_utf8(plaintext.to_vec()).context("decrypted cookie value is not UTF-8")
+        self.strip_host_digest(&plaintext, host)
+    }
+
+    /// The CBC key of `route`, derived on first use from the platform's password.
+    fn cbc_key(
+        &mut self,
+        route: u8,
+        store: &dyn KeyringPassword,
+        browser: ChromiumBrowser,
+    ) -> Result<[u8; 16]> {
+        let slot = usize::from(route);
+        if let Some(key) = self.cbc_keys[slot] {
+            return Ok(key);
+        }
+        let key = match route {
+            ROUTE_CBC_PEANUTS => chromium_aes128_key(LINUX_V10_PASSWORD, LINUX_ITERATIONS),
+            ROUTE_CBC_SECRET_SERVICE => {
+                chromium_aes128_key(&store.safe_storage_password(browser)?, LINUX_ITERATIONS)
+            }
+            _ => chromium_aes128_key(&store.safe_storage_password(browser)?, MACOS_ITERATIONS),
+        };
+        self.cbc_keys[slot] = Some(key);
+        Ok(key)
+    }
+
+    /// Remove the host digest (store version 24 and later) through [`cookie_digest_strip`].
+    fn strip_host_digest(&self, plaintext: &[u8], host: &str) -> Result<String> {
+        let digest = Sha256::digest(host.as_bytes());
+        let (stripped, removed) = cookie_digest_strip(
+            self.schema_version.is_some(),
+            self.schema_version.unwrap_or(0),
+            plaintext.len() as u64,
+            plaintext.starts_with(digest.as_slice()),
+        );
+        if !stripped {
+            bail!("decrypted cookie host digest does not match, or the store version is unknown");
+        }
+        let rest = plaintext
+            .get(removed as usize..)
+            .ok_or_else(|| anyhow!("decrypted cookie is shorter than its host digest"))?;
+        String::from_utf8(rest.to_vec()).context("decrypted cookie value is not UTF-8")
+    }
+
+    /// Why a row cannot be opened with the key material in hand.
+    fn refusal(&self, value: &str, encrypted: &[u8], layout: u8) -> String {
+        if self.material.is_none() {
+            return "Chrome cookie is encrypted and no key was supplied. Pass the raw 32-byte \
+                    AES-256 key, or use the platform lookup (Linux `secret-tool` / macOS Keychain)."
+                .to_owned();
+        }
+        if !value.is_empty() {
+            return "Chrome cookie has both a value and an encrypted_value; Chromium does not \
+                    load such a row"
+                .to_owned();
+        }
+        match layout {
+            2 if self.material_code() == 1 => {
+                "v11 values are AES-128-CBC from the keyring; no AES-256-GCM key opens them"
+                    .to_owned()
+            }
+            2 => "a macOS Chrome cookie store has no v11 values; only v10 is defined there"
+                .to_owned(),
+            3 => "v20 app-bound encryption needs a caller-supplied AES-256-GCM key; the app-bound \
+                  key is not acquired by this crate"
+                .to_owned(),
+            _ if encrypted.len() < 3 => {
+                "encrypted cookie value is shorter than its version prefix".to_owned()
+            }
+            _ => "unsupported encrypted cookie prefix".to_owned(),
+        }
     }
 }
 
-/// Split the 3-byte version prefix. Only `v10`, `v11` and `v20` are known layouts.
-fn split_prefix(encrypted: &[u8]) -> Result<([u8; 3], &[u8])> {
-    let prefix: [u8; 3] = encrypted
-        .get(..3)
-        .and_then(|bytes| bytes.try_into().ok())
-        .ok_or_else(|| anyhow!("encrypted cookie value is shorter than its version prefix"))?;
-    match &prefix {
-        b"v10" | b"v11" | b"v20" => Ok((prefix, &encrypted[3..])),
-        _ => bail!("unsupported encrypted cookie prefix"),
-    }
+/// Byte `index` of `bytes`, `0` past the end (the kernel's `b0`, `b1`, `b2`).
+fn octet(bytes: &[u8], index: usize) -> u8 {
+    bytes.get(index).copied().unwrap_or(0)
 }
 
-/// The CBC key for `v10` (or `v11` when `v11`) on `platform`.
-fn derive_cbc_key(
-    store: &dyn KeyringPassword,
-    browser: ChromiumBrowser,
-    platform: CbcPlatform,
-    is_v11: bool,
-) -> Result<[u8; 16]> {
-    match (platform, is_v11) {
-        (CbcPlatform::Linux, false) => {
-            Ok(chromium_aes128_key(LINUX_V10_PASSWORD, LINUX_ITERATIONS))
-        }
-        (CbcPlatform::Linux, true) => {
-            let password = store.safe_storage_password(browser)?;
-            Ok(chromium_aes128_key(&password, LINUX_ITERATIONS))
-        }
-        (CbcPlatform::MacOs, false) => {
-            let password = store.safe_storage_password(browser)?;
-            Ok(chromium_aes128_key(&password, MACOS_ITERATIONS))
-        }
-        (CbcPlatform::MacOs, true) => {
-            bail!("a macOS Chrome cookie store has no v11 values; only v10 is defined there")
-        }
+/// The version label of a [`cookie_layout`] code, for messages.
+fn layout_label(layout: u8) -> &'static str {
+    match layout {
+        1 => "v10",
+        2 => "v11",
+        3 => "v20",
+        _ => "encrypted",
     }
-}
-
-/// Decrypt one `v10`/`v11` value with a caller-supplied raw AES-256-GCM key, then (schema >= 24)
-/// strip the 32-byte SHA-256 of the host that Chrome prepends to the plaintext.
-pub(super) fn decrypt_cookie_value(
-    encrypted: &[u8],
-    key: Option<&[u8]>,
-    host: &str,
-    schema_version: i64,
-) -> Result<String> {
-    let (prefix, body) = split_prefix(encrypted)?;
-    let key = key.ok_or_else(|| {
-        anyhow!(
-            "Chrome cookie is encrypted and no key was supplied. Pass the raw 32-byte AES-256 \
-             key, or use the platform lookup (Linux `secret-tool` / macOS Keychain)."
-        )
-    })?;
-    let plaintext = gcm_open(prefix, body, key)?;
-    let plaintext = strip_host_digest(&plaintext, host, schema_version)?;
-    String::from_utf8(plaintext.to_vec()).context("decrypted cookie value is not UTF-8")
 }
 
 /// AES-256-GCM open of a GCM-layout body: a 12-byte nonce, then ciphertext and a 16-byte tag.
-fn gcm_open(prefix: [u8; 3], body: &[u8], key: &[u8]) -> Result<Vec<u8>> {
-    let prefix = String::from_utf8_lossy(&prefix).into_owned();
+fn gcm_open(label: &str, body: &[u8], key: &[u8]) -> Result<Vec<u8>> {
     if key.len() != 32 {
         bail!(
             "Chrome cookie key must be 32 bytes for AES-256-GCM; got {} bytes. A 16-byte \
@@ -320,17 +374,6 @@ fn gcm_open(prefix: [u8; 3], body: &[u8], key: &[u8]) -> Result<Vec<u8>> {
     let mut buffer = body[12..].to_vec();
     let plaintext = aead
         .open_in_place(nonce, Aad::empty(), &mut buffer)
-        .map_err(|_| anyhow!("{prefix} value: AES-GCM authentication failed"))?;
+        .map_err(|_| anyhow!("{label} value: AES-GCM authentication failed"))?;
     Ok(plaintext.to_vec())
-}
-
-/// Chrome schema >= 24 prefixes each plaintext with SHA-256(host_key). Verify and strip it.
-fn strip_host_digest<'p>(plaintext: &'p [u8], host: &str, schema_version: i64) -> Result<&'p [u8]> {
-    if schema_version < 24 {
-        return Ok(plaintext);
-    }
-    let digest = Sha256::digest(host.as_bytes());
-    plaintext
-        .strip_prefix(digest.as_slice())
-        .ok_or_else(|| anyhow!("decrypted cookie host digest does not match"))
 }

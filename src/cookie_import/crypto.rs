@@ -8,6 +8,8 @@
 
 use aes::Aes128;
 use anyhow::{anyhow, bail, Result};
+
+use crate::html_extract::algebra::cookie_pkcs7_body_len;
 use cbc::cipher::{block_padding::NoPadding, BlockDecryptMut, KeyIvInit};
 
 /// Chromium's IV for the CBC scheme: sixteen spaces.
@@ -24,6 +26,9 @@ pub(super) const LINUX_ITERATIONS: u32 = 1;
 
 /// PBKDF2 iteration count on macOS (1003 rounds).
 pub(super) const MACOS_ITERATIONS: u32 = 1003;
+
+/// PBKDF2 iteration count of the empty-password fallback key (one round).
+const EMPTY_KEY_ITERATIONS: u32 = 1;
 
 /// Derive the 16-byte AES-128 key Chromium uses for the CBC scheme from `password`.
 pub(super) fn chromium_aes128_key(password: &[u8], iterations: u32) -> [u8; 16] {
@@ -56,22 +61,35 @@ pub(super) fn aes128_cbc_decrypt_raw(
     Ok(plain.to_vec())
 }
 
-/// Decrypt a Chromium CBC value: AES-128-CBC with the fixed IV, then strip PKCS#7 padding.
+/// Decrypt a Chromium CBC value under the provider's key, as `Encryptor::Key::Decrypt` does:
+/// the body is the provider key's plaintext once its PKCS#7 padding validates. When it does not,
+/// the same ciphertext is decrypted under the empty-password key (crbug.com/40055416) and that
+/// plaintext's padding must validate instead. Each attempt's padding is decided by
+/// [`cookie_pkcs7_body_len`].
 pub(super) fn chromium_cbc_decrypt(key: &[u8; 16], data: &[u8]) -> Result<Vec<u8>> {
-    let mut plain = aes128_cbc_decrypt_raw(key, &CHROMIUM_CBC_IV, data)?;
-    let pad = usize::from(*plain.last().ok_or_else(|| anyhow!("empty CBC plaintext"))?);
-    if pad == 0 || pad > 16 || pad > plain.len() {
-        bail!("invalid PKCS#7 padding length {pad}");
+    let under_key = aes128_cbc_decrypt_raw(key, &CHROMIUM_CBC_IV, data)?;
+    if let Some(body) = pkcs7_body(under_key) {
+        return Ok(body);
     }
-    let body_len = plain.len() - pad;
-    if !plain[body_len..]
-        .iter()
-        .all(|&byte| usize::from(byte) == pad)
-    {
-        bail!("invalid PKCS#7 padding bytes");
+    let empty_key = chromium_aes128_key(b"", EMPTY_KEY_ITERATIONS);
+    let under_empty = aes128_cbc_decrypt_raw(&empty_key, &CHROMIUM_CBC_IV, data)?;
+    pkcs7_body(under_empty).ok_or_else(|| {
+        anyhow!("invalid PKCS#7 padding under the provider key and under the empty-password key")
+    })
+}
+
+/// The body of `plain` with its PKCS#7 padding removed, or `None` when the padding is invalid.
+/// The length decision is [`cookie_pkcs7_body_len`]: the last octet is the pad, and `run` counts
+/// the trailing octets equal to it.
+fn pkcs7_body(mut plain: Vec<u8>) -> Option<Vec<u8>> {
+    let last = plain.last().copied().unwrap_or(0);
+    let run = plain.iter().rev().take_while(|&&byte| byte == last).count() as u64;
+    let (valid, body_len) = cookie_pkcs7_body_len(plain.len() as u64, last, run);
+    if !valid {
+        return None;
     }
-    plain.truncate(body_len);
-    Ok(plain)
+    plain.truncate(body_len as usize);
+    Some(plain)
 }
 
 #[cfg(test)]
@@ -162,6 +180,28 @@ mod tests {
             .unwrap()
             .to_vec();
         assert_eq!(chromium_cbc_decrypt(&key, &ciphertext).unwrap(), b"cookie");
+    }
+
+    #[test]
+    fn chromium_cbc_rejects_pad_above_sixteen_and_short_runs() {
+        let key = chromium_aes128_key(b"pw", 1);
+        let iv = [b' '; 16];
+        // Final octet 17: above the block size, never valid.
+        let mut above = b"abcdefghijklmno".to_vec();
+        above.push(17);
+        // Final octet 3 with only one octet of value 3 before it: a short run, never valid.
+        let mut short = b"abcdefghijklm".to_vec();
+        short.extend_from_slice(&[2, 3, 3]);
+        for block in [above, short] {
+            let mut buffer = block.clone();
+            let encryptor = cbc::Encryptor::<Aes128>::new((&key).into(), (&iv).into());
+            let ciphertext = encryptor
+                .encrypt_padded_mut::<NoPadding>(&mut buffer, 16)
+                .unwrap()
+                .to_vec();
+            let error = format!("{:#}", chromium_cbc_decrypt(&key, &ciphertext).unwrap_err());
+            assert!(error.contains("PKCS#7"), "{error}");
+        }
     }
 
     #[test]

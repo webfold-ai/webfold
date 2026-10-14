@@ -203,41 +203,6 @@ fn chrome_encrypted_value_without_key_is_a_clear_error() -> anyhow::Result<()> {
 }
 
 #[test]
-fn chrome_aes128_cbc_key_is_reported_unsupported() {
-    let encrypted = encrypt_v10(&KEY, [3; 12], "a.test", "x", false);
-    let error = format!(
-        "{:#}",
-        chrome::decrypt_cookie_value(&encrypted, Some(&[1_u8; 16][..]), "a.test", 0).unwrap_err()
-    );
-    assert!(error.contains("AES-128-CBC"), "{error}");
-}
-
-#[test]
-fn chrome_host_digest_mismatch_is_rejected() {
-    let encrypted = encrypt_v10(&KEY, [4; 12], "other.test", "x", true);
-    let error = format!(
-        "{:#}",
-        chrome::decrypt_cookie_value(&encrypted, Some(&KEY[..]), "a.test", 24).unwrap_err()
-    );
-    assert!(error.contains("digest"), "{error}");
-}
-
-#[test]
-fn chrome_v20_prefix_is_rejected() {
-    let error = format!(
-        "{:#}",
-        chrome::decrypt_cookie_value(
-            b"v20xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-            Some(&KEY[..]),
-            "a.test",
-            0
-        )
-        .unwrap_err()
-    );
-    assert!(error.contains("v20"), "{error}");
-}
-
-#[test]
 fn chrome_expiry_converts_from_1601_microseconds() {
     assert_eq!(chrome::chrome_expiry_secs(0), -1.0);
     assert_eq!(chrome::chrome_expiry_secs(11_644_473_601_000_000), 1.0);
@@ -478,23 +443,6 @@ fn macos_v10_key_derivation_uses_1003_rounds_and_decrypts_a_fixture() -> anyhow:
 
 /// NIST / McGrew AES-256-GCM test case 14: zero key, zero nonce, 16 zero bytes of plaintext.
 #[test]
-fn v20_gcm_layout_decrypts_with_a_caller_supplied_key_test_vector() -> anyhow::Result<()> {
-    let ciphertext = hex_bytes("cea7403d4d606b6e074ec5d3baf39d18");
-    let tag = hex_bytes("d0d1c8a799996bf0265b98b5d48ab919");
-    let mut value = b"v20".to_vec();
-    value.extend_from_slice(&[0_u8; 12]);
-    value.extend_from_slice(&ciphertext);
-    value.extend_from_slice(&tag);
-    let plaintext = chrome::decrypt_cookie_value(&value, Some(&[0_u8; 32][..]), "a.test", 0)?;
-    assert_eq!(plaintext, "\0".repeat(16));
-    // A flipped tag bit must fail authentication, not decrypt.
-    let mut forged = value.clone();
-    *forged.last_mut().unwrap() ^= 1;
-    assert!(chrome::decrypt_cookie_value(&forged, Some(&[0_u8; 32][..]), "a.test", 0).is_err());
-    Ok(())
-}
-
-#[test]
 fn v20_without_a_gcm_key_is_refused_on_the_platform_path() -> anyhow::Result<()> {
     let dir = ScratchDir::new("test-v20-platform")?;
     chrome_store_with_rows(
@@ -516,6 +464,228 @@ fn v20_without_a_gcm_key_is_refused_on_the_platform_path() -> anyhow::Result<()>
     );
     assert!(error.contains("v20 app-bound"), "{error}");
     Ok(())
+}
+
+/// Insert one row with explicit `value` and `encrypted_value` columns.
+fn store_with_raw_row(
+    dir: &Path,
+    version: &str,
+    host: &str,
+    name: &str,
+    value: &str,
+    encrypted: &[u8],
+) {
+    let connection = chrome_profile(dir, version).expect("profile");
+    connection
+        .execute(
+            "INSERT INTO cookies VALUES (?1, ?2, ?3, ?4, '/', 0, 0, 0, -1)",
+            params![host, name, value, encrypted],
+        )
+        .expect("insert");
+}
+
+#[test]
+fn chrome_gcm_key_of_wrong_length_names_the_cbc_key() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-chrome-gcm-16")?;
+    let value = encrypt_v10(&KEY, [3; 12], "a.test", "x", false);
+    store_with_raw_row(&dir.0, "0", "a.test", "enc", "", &value);
+    let error = format!(
+        "{:#}",
+        import_chrome_cookies(&dir.0, Some(&[1_u8; 16][..])).unwrap_err()
+    );
+    assert!(error.contains("AES-128-CBC"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn chrome_host_digest_mismatch_is_rejected() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-chrome-digest")?;
+    let value = encrypt_v10(&KEY, [4; 12], "other.test", "x", true);
+    store_with_raw_row(&dir.0, "24", "a.test", "enc", "", &value);
+    let error = format!(
+        "{:#}",
+        import_chrome_cookies(&dir.0, Some(&KEY[..])).unwrap_err()
+    );
+    assert!(error.contains("digest"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn chrome_store_from_version_24_refuses_a_plaintext_shorter_than_the_digest() -> anyhow::Result<()>
+{
+    let dir = ScratchDir::new("test-chrome-short-digest")?;
+    let value = encrypt_v10(&KEY, [9; 12], "a.test", "ab", false);
+    store_with_raw_row(&dir.0, "24", "a.test", "short", "", &value);
+    let error = format!(
+        "{:#}",
+        import_chrome_cookies(&dir.0, Some(&KEY[..])).unwrap_err()
+    );
+    assert!(error.contains("digest"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn chrome_store_below_version_24_keeps_the_plaintext_whole() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-chrome-v23")?;
+    let value = encrypt_v10(&KEY, [8; 12], "a.test", "whole", false);
+    store_with_raw_row(&dir.0, "23", "a.test", "old", "", &value);
+    let cookies = import_chrome_cookies(&dir.0, Some(&KEY[..]))?;
+    assert_eq!(cookies[0].value, "whole");
+    Ok(())
+}
+
+#[test]
+fn chrome_v20_forged_value_fails_gcm_authentication() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-chrome-v20-forged")?;
+    store_with_raw_row(
+        &dir.0,
+        "0",
+        "a.test",
+        "enc",
+        "",
+        b"v20xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    );
+    let error = format!(
+        "{:#}",
+        import_chrome_cookies(&dir.0, Some(&KEY[..])).unwrap_err()
+    );
+    assert!(error.contains("v20"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn chrome_row_with_both_columns_is_refused() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-chrome-both")?;
+    let value = encrypt_v10(&KEY, [5; 12], "a.test", "x", true);
+    store_with_raw_row(&dir.0, "24", "a.test", "both", "plain", &value);
+    let error = format!(
+        "{:#}",
+        import_chrome_cookies(&dir.0, Some(&KEY[..])).unwrap_err()
+    );
+    assert!(
+        error.contains("both a value and an encrypted_value"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn chrome_unknown_store_version_refuses_encrypted_rows_and_reads_plain_ones() -> anyhow::Result<()>
+{
+    let dir = ScratchDir::new("test-chrome-unknown-version")?;
+    let value = encrypt_v10(&KEY, [6; 12], "a.test", "x", true);
+    store_with_raw_row(&dir.0, "not-a-number", "a.test", "enc", "", &value);
+    let error = format!(
+        "{:#}",
+        import_chrome_cookies(&dir.0, Some(&KEY[..])).unwrap_err()
+    );
+    assert!(error.contains("version is unknown"), "{error}");
+    let plain = ScratchDir::new("test-chrome-unknown-version-plain")?;
+    store_with_raw_row(&plain.0, "not-a-number", "a.test", "plain", "stored", b"");
+    let cookies = import_chrome_cookies(&plain.0, Some(&KEY[..]))?;
+    assert_eq!(cookies[0].value, "stored");
+    Ok(())
+}
+
+#[test]
+fn chrome_v11_under_gcm_is_refused_even_though_the_key_is_present() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-chrome-v11-gcm")?;
+    let mut value = encrypt_v10(&KEY, [7; 12], "a.test", "x", false);
+    value[1] = b'1';
+    value[2] = b'1';
+    store_with_raw_row(&dir.0, "0", "a.test", "v11", "", &value);
+    let error = format!(
+        "{:#}",
+        import_chrome_cookies(&dir.0, Some(&KEY[..])).unwrap_err()
+    );
+    assert!(error.contains("v11 values are AES-128-CBC"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn v20_gcm_layout_decrypts_with_a_caller_supplied_key_test_vector() -> anyhow::Result<()> {
+    // NIST / McGrew AES-256-GCM test case 14: zero key, zero nonce, 16 zero bytes of plaintext.
+    let ciphertext = hex_bytes("cea7403d4d606b6e074ec5d3baf39d18");
+    let tag = hex_bytes("d0d1c8a799996bf0265b98b5d48ab919");
+    let mut value = b"v20".to_vec();
+    value.extend_from_slice(&[0_u8; 12]);
+    value.extend_from_slice(&ciphertext);
+    value.extend_from_slice(&tag);
+    let dir = ScratchDir::new("test-v20-vector")?;
+    store_with_raw_row(&dir.0, "0", "a.test", "vector", "", &value);
+    let cookies = import_chrome_cookies(&dir.0, Some(&[0_u8; 32][..]))?;
+    assert_eq!(cookies[0].value, "\0".repeat(16));
+    // A flipped tag bit must fail authentication, not decrypt.
+    let mut forged = value.clone();
+    *forged.last_mut().unwrap() ^= 1;
+    let forged_dir = ScratchDir::new("test-v20-forged-tag")?;
+    store_with_raw_row(&forged_dir.0, "0", "a.test", "forged", "", &forged);
+    assert!(import_chrome_cookies(&forged_dir.0, Some(&[0_u8; 32][..])).is_err());
+    Ok(())
+}
+
+#[test]
+fn linux_v10_value_sealed_under_the_empty_password_key_is_read_by_the_fallback(
+) -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-linux-empty-key")?;
+    let empty = chromium_aes128_key(b"", 1);
+    chrome_store_with_rows(
+        &dir.0,
+        "24",
+        &[(
+            ".example.com",
+            "fallback",
+            encrypt_cbc(b"v10", &empty, ".example.com", "empty-key"),
+        )],
+    );
+    let cookies = import_chrome_cookies_with(
+        &dir.0,
+        Some(ChromeKeyMaterial::Cbc {
+            store: &NoKeyring,
+            browser: ChromiumBrowser::Chrome,
+            platform: CbcPlatform::Linux,
+        }),
+    )?;
+    assert_eq!(cookies[0].value, "empty-key");
+    Ok(())
+}
+
+#[test]
+fn linux_cbc_value_without_valid_padding_under_either_key_is_refused() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-linux-bad-pad")?;
+    let key = chromium_aes128_key(LINUX_V10_PASSWORD, LINUX_ITERATIONS);
+    // The final octet is 0, which is never valid padding under the provider key.
+    let encrypted = encrypt_raw_cbc(b"v10", &key, b"aaaaaaaaaaaaaaa\0");
+    chrome_store_with_rows(&dir.0, "0", &[("a.test", "bad", encrypted)]);
+    let error = format!(
+        "{:#}",
+        import_chrome_cookies_with(
+            &dir.0,
+            Some(ChromeKeyMaterial::Cbc {
+                store: &NoKeyring,
+                browser: ChromiumBrowser::Chrome,
+                platform: CbcPlatform::Linux,
+            }),
+        )
+        .unwrap_err()
+    );
+    assert!(error.contains("PKCS#7 padding"), "{error}");
+    Ok(())
+}
+
+/// Encrypt `plaintext`, a whole number of blocks with no padding added, as a Chromium CBC value.
+fn encrypt_raw_cbc(prefix: &[u8; 3], key: &[u8; 16], plaintext: &[u8]) -> Vec<u8> {
+    let mut data = plaintext.to_vec();
+    let length = data.len();
+    let iv = [b' '; 16];
+    let encryptor = cbc::Encryptor::<Aes128>::new(key.into(), (&iv).into());
+    let ciphertext = encryptor
+        .encrypt_padded_mut::<NoPadding>(&mut data, length)
+        .expect("encrypt")
+        .to_vec();
+    let mut out = prefix.to_vec();
+    out.extend_from_slice(&ciphertext);
+    out
 }
 
 fn hex_bytes(text: &str) -> Vec<u8> {
