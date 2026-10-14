@@ -563,23 +563,6 @@ pub(super) fn playwright_controller_call(
     })
 }
 
-/// `deliverBindingResult` with its argument already bound as a page value (`{name, seq, ...}`).
-pub(super) fn deliver_binding_result_value(page: &mut Page, arg: &Value) -> Result<Value, String> {
-    let field = |key: &str| match arg {
-        Value::Record(fields) => fields
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone()),
-        _ => None,
-    };
-    match (field("name"), field("seq")) {
-        (Some(Value::Str(name)), Some(Value::Num(seq))) if seq >= 0 => {
-            deliver_result(page, &name, seq as u64)
-        }
-        _ => Err("deliverBindingResult expects {name, seq}".to_string()),
-    }
-}
-
 /// The payload a value of the page carries, with its JavaScript kind.
 enum ArgPayload {
     Nothing,
@@ -618,6 +601,12 @@ fn local_value(page: &Page, path: &str) -> Option<Value> {
 fn classify_arg(page: &Page, raw: &str, letter: char) -> (u8, ArgPayload) {
     if letter == 's' {
         return (KIND_STRING, ArgPayload::Text(raw.to_string()));
+    }
+    // The literal kinds of the call's text (`lift.rs` `literal_kind`) decide these before the text.
+    match letter {
+        'u' => return (KIND_UNDEFINED, ArgPayload::Nothing),
+        'z' => return (KIND_NULL, ArgPayload::Nothing),
+        _ => {}
     }
     let text = raw.trim();
     if text.starts_with('"') || text.starts_with('\'') {

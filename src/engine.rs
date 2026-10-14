@@ -1072,6 +1072,10 @@ fn dom_typeof(page: &mut Page, target: &str) -> Result<&'static str, String> {
     if cdp_hooks::binding_is_function(page, target) {
         return Ok("function");
     }
+    // A free identifier that names no binding is typed as its lowering always typed it.
+    if !target.contains(['.', '(', '[']) && !target.starts_with("local:") {
+        return Ok("string");
+    }
     Ok(match dom_get(page, target)? {
         Value::Num(_) => "number",
         Value::Bool(_) => "boolean",
@@ -1387,7 +1391,11 @@ fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Va
             }
             Some(Ok(Value::Null))
         }
-        other => cdp_hooks::record_binding_call(page, other, args),
+        // A free identifier that names no binding keeps the value its call always had: the name
+        // itself. Dotted paths with no implementation stay refusals.
+        other => cdp_hooks::record_binding_call(page, other, args).or_else(|| {
+            (!other.contains(['.', '(', '['])).then(|| Ok(Value::Str(other.to_string())))
+        }),
     }
 }
 

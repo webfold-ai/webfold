@@ -1086,9 +1086,15 @@ impl<'a> Parser<'a> {
                     self.advance();
                     JsExpr::Bool(false)
                 }
-                "null" | "undefined" => {
+                "null" => {
                     self.advance();
                     JsExpr::Null
+                }
+                // `undefined` is the identifier (`literal_kind` `u`), kept apart from `null` so a
+                // call argument can be sent as `undefined`.
+                "undefined" => {
+                    self.advance();
+                    JsExpr::Ident("undefined".to_string())
                 }
                 "this" => {
                     self.advance();
@@ -1384,6 +1390,9 @@ fn lift_expr(
         JsExpr::Ident(name) => {
             if let Some(&idx) = scope.get(name) {
                 Ok(Term::Var(idx))
+            } else if name == "undefined" {
+                // The value `undefined` lowers as it always did, to the same term as `null`.
+                Ok(Term::Num(0))
             } else {
                 // Unknown identifier — emit as a string (for DOM APIs etc.)
                 Ok(Term::Str(name.clone()))
@@ -1440,22 +1449,25 @@ fn lift_expr(
             let callee_t = lift_expr(callee, scope, next)?;
             if let Some(path) = dom_path_scoped(callee, scope) {
                 if is_dom_path(&path) || is_host_path(&path) {
-                    let mut parts = vec![path];
                     let arguments = args
                         .iter()
                         .map(|arg| dom_arg_scoped(arg, scope))
                         .collect::<Option<Vec<_>>>()
                         .ok_or_else(|| "unsupported DOM call argument".to_string())?;
-                    parts.extend(arguments);
-                    // The literal kind of each argument, one letter per argument.
-                    parts.push(format!(
-                        "{ARG_KINDS_MARK}{}",
-                        args.iter().map(literal_kind).collect::<String>()
-                    ));
-                    return Ok(Term::App(
-                        Box::new(Term::Prim(PrimOp::DomCall)),
-                        Box::new(Term::Str(parts.join(DOM_SEP))),
-                    ));
+                    return Ok(dom_call_term(path, arguments, args));
+                }
+                // A call to a free identifier may be a page binding (`Runtime.addBinding`, or a
+                // function Playwright exposed). Routed as a DOM call, the engine decides at run
+                // time (`MoliSpec.Binding.route`). Arguments that do not lower as DOM arguments keep
+                // the ordinary call path.
+                if matches!(callee.as_ref(), JsExpr::Ident(name) if scope.get(name).is_none()) {
+                    if let Some(arguments) = args
+                        .iter()
+                        .map(|arg| dom_arg_scoped(arg, scope))
+                        .collect::<Option<Vec<_>>>()
+                    {
+                        return Ok(dom_call_term(path, arguments, args));
+                    }
                 }
             }
 
@@ -1555,6 +1567,16 @@ fn lift_expr(
                     ))
                 }
                 UnaryOp::TypeOf => {
+                    // `typeof <free identifier>` is decided when the term runs, as a page binding
+                    // (`typeof` of a binding is "function", `MoliSpec.Binding.route`).
+                    if let JsExpr::Ident(name) = arg.as_ref() {
+                        if scope.get(name).is_none() {
+                            return Ok(Term::App(
+                                Box::new(Term::Prim(PrimOp::DomGet)),
+                                Box::new(Term::Str(format!("{TYPEOF_DOM_PREFIX}{name}"))),
+                            ));
+                        }
+                    }
                     // `typeof <dom path>` is decided when the term runs: a page binding or a
                     // global that is not set yet cannot be told apart at lift time.
                     if let Term::App(f, x) = &arg_t {
@@ -1710,14 +1732,32 @@ fn literal_arg(expr: &JsExpr) -> Option<String> {
         JsExpr::Num(n) => Some(n.to_string()),
         JsExpr::Bool(b) => Some(if *b { "true" } else { "false" }.to_string()),
         JsExpr::Null => Some("null".to_string()),
+        // The text of `undefined` stays `null`; its kind is the argument's literal kind.
+        JsExpr::Ident(s) if s == "undefined" => Some("null".to_string()),
         JsExpr::Ident(s) => Some(s.clone()),
         JsExpr::Group(e) => literal_arg(e),
         _ => None,
     }
 }
 
+/// The `DomCall` term of a call: the callee path, the lowered arguments, then the literal kind of
+/// each argument (one letter per argument, after [`ARG_KINDS_MARK`]).
+fn dom_call_term(path: String, arguments: Vec<String>, args: &[JsExpr]) -> Term {
+    let mut parts = vec![path];
+    parts.extend(arguments);
+    parts.push(format!(
+        "{ARG_KINDS_MARK}{}",
+        args.iter().map(literal_kind).collect::<String>()
+    ));
+    Term::App(
+        Box::new(Term::Prim(PrimOp::DomCall)),
+        Box::new(Term::Str(parts.join(DOM_SEP))),
+    )
+}
+
 fn dom_arg_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> Option<String> {
     match expr {
+        JsExpr::Ident(s) if s == "undefined" && scope.get(s).is_none() => Some("null".to_string()),
         JsExpr::Ident(s) => scope
             .get(s)
             .map(|idx| format!("local:{idx}"))
@@ -1735,6 +1775,18 @@ fn dom_arg_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> O
         // serializable argument so a call such as pushState({}, "", url)
         // reaches the engine instead of failing during lifting.
         JsExpr::Object(_) | JsExpr::Array(_) => js_expr_source(expr),
+        // A negative literal keeps its sign in the text: `-0` is a value of its own, and
+        // `-Infinity` is a name.
+        JsExpr::Unary {
+            op: UnaryOp::Neg,
+            arg,
+        } => match arg.as_ref() {
+            JsExpr::Num(n) => Some(format!("-{n}")),
+            JsExpr::Ident(s) if s == "Infinity" && scope.get(s).is_none() => {
+                Some("-Infinity".to_string())
+            }
+            _ => None,
+        },
         JsExpr::Group(e) => dom_arg_scoped(e, scope),
         // member/index access as a call arg (e.g. `info.parsed`) → its `local:`/dom path,
         // so the callee can resolve the bound record (not a debug string of the AST).

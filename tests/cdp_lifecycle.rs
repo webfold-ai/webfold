@@ -793,3 +793,159 @@ async fn init_script_globals_are_visible_to_page_code_and_reset_per_document() {
         .unwrap();
     assert!(c.eval_value("window.__wf_init").await.is_null());
 }
+
+/// `UtilityScript.evaluate(isFunction, returnByValue, expression, argCount, ...args)` as Playwright
+/// 1.61.1 sends it through `Runtime.callFunctionOn`, with the reply argument serialized as
+/// `serializeAsCallArgument` writes it.
+async fn utility_script_call(c: &mut Cdp, expression: &str, arg: Value) -> Value {
+    let arguments = vec![
+        json!({"objectId": "wf-utilityScript"}),
+        json!({"value": true}),
+        json!({"value": false}),
+        json!({"value": expression}),
+        json!({"value": 1}),
+        json!({"value": arg}),
+    ];
+    c.page(
+        "Runtime.callFunctionOn",
+        json!({
+            "functionDeclaration": "(utilityScript, ...args) => utilityScript.evaluate(...args)",
+            "objectId": "wf-utilityScript",
+            "arguments": arguments,
+            "returnByValue": true,
+            "awaitPromise": true,
+            "userGesture": true,
+        }),
+    )
+    .await
+    .expect("callFunctionOn")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn playwright_delivery_settles_the_outstanding_call_once() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    expose(&mut c, "wfAdd", false).await;
+    c.clear_events();
+    c.eval(r#"window.wfAdd(2, 3)"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    let wire: Value =
+        serde_json::from_str(calls[0]["params"]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(wire["name"], "wfAdd");
+    assert_eq!(wire["seq"], 1);
+    // Playwright's reply: `arg => globalThis[controller].deliverBindingResult(arg)` with the
+    // argument `{name, seq, result}` serialized as an object (`{o: [{k, v}]}`).
+    let reply = |seq: u64| {
+        json!({"o": [
+            {"k": "name", "v": "wfAdd"},
+            {"k": "seq", "v": seq},
+            {"k": "result", "v": 5},
+        ], "id": 1})
+    };
+    let expression =
+        "arg => globalThis['__playwright__binding__controller__'].deliverBindingResult(arg)";
+    let first = utility_script_call(&mut c, expression, reply(1)).await;
+    assert!(
+        first["exceptionDetails"].is_null(),
+        "first delivery: {first}"
+    );
+    // The call is settled: a second delivery of the same call, and one for a call never made,
+    // both throw.
+    let second = utility_script_call(&mut c, expression, reply(1)).await;
+    assert!(
+        !second["exceptionDetails"].is_null(),
+        "second delivery: {second}"
+    );
+    let never = utility_script_call(&mut c, expression, reply(9)).await;
+    assert!(!never["exceptionDetails"].is_null(), "unmade call: {never}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bare_names_are_bindings_for_typeof_and_for_calls() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    c.page("Runtime.addBinding", json!({"name": "wfPing"}))
+        .await
+        .unwrap();
+    expose(&mut c, "wfA", false).await;
+    // `typeof <bare name>` agrees with the qualified form.
+    assert_eq!(c.eval_value("typeof wfPing").await, "function");
+    assert_eq!(c.eval_value("typeof wfA").await, "function");
+    assert_eq!(c.eval_value("typeof window.wfA").await, "function");
+    // A bare call reaches the binding model: one string notifies, anything else throws.
+    c.clear_events();
+    let r = c.eval(r#"wfPing("bare")"#).await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    assert_eq!(calls[0]["params"]["name"], "wfPing");
+    assert_eq!(calls[0]["params"]["payload"], "bare");
+    let r = c.eval(r#"wfPing("a", "b")"#).await;
+    assert!(!r["exceptionDetails"].is_null(), "{r}");
+    assert_eq!(c.events_named("Runtime.bindingCalled").len(), 1);
+    // A bare exposed call is numbered and sent to the carrier with its kinds.
+    c.clear_events();
+    c.eval(r#"wfA(1, "s")"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    let wire: Value =
+        serde_json::from_str(calls[0]["params"]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(wire["name"], "wfA");
+    assert_eq!(wire["seq"], 1);
+    assert_eq!(wire["serializedArgs"], json!([1, "s"]));
+    // Removing a V8 binding keeps the function and silences its calls.
+    c.page("Runtime.removeBinding", json!({"name": "wfPing"}))
+        .await
+        .unwrap();
+    assert_eq!(c.eval_value("typeof wfPing").await, "function");
+    c.clear_events();
+    let r = c.eval(r#"wfPing("after")"#).await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    assert!(c.events_named("Runtime.bindingCalled").is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn undefined_and_null_arguments_keep_their_kinds() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    expose(&mut c, "wfU", false).await;
+    c.clear_events();
+    c.eval(r#"wfU(undefined, null, -0, "x")"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    let wire: Value =
+        serde_json::from_str(calls[0]["params"]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        wire["serializedArgs"],
+        json!([{"v": "undefined"}, {"v": "null"}, {"v": "-0"}, "x"]),
+        "{wire}"
+    );
+}
