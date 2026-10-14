@@ -260,3 +260,267 @@ fn chrome_wal_only_rows_are_visible() -> anyhow::Result<()> {
     drop(writer);
     Ok(())
 }
+
+// ---- Platform key derivation (Linux peanuts/keyring, macOS Keychain) and AES-128-CBC values. ----
+
+use std::{ffi::OsString, path::PathBuf};
+
+use aes::Aes128;
+use cbc::cipher::{block_padding::NoPadding, BlockEncryptMut, KeyIvInit};
+
+use super::{
+    chrome::{CbcPlatform, ChromeKeyMaterial},
+    crypto::{chromium_aes128_key, LINUX_ITERATIONS, LINUX_V10_PASSWORD, MACOS_ITERATIONS},
+    import_chrome_cookies_with, ChromiumBrowser, KeyringPassword, SecretTool,
+};
+
+/// Keyring stand-in that fails if asked. Used to prove a store needs no keyring lookup when it
+/// has no `v11` value.
+struct NoKeyring;
+
+impl KeyringPassword for NoKeyring {
+    fn safe_storage_password(&self, _browser: ChromiumBrowser) -> anyhow::Result<Vec<u8>> {
+        anyhow::bail!("keyring must not be consulted for this store")
+    }
+}
+
+/// Encrypt a Chromium CBC value: `prefix` + AES-128-CBC(PKCS#7, IV = spaces) of
+/// SHA-256(host) (schema >= 24) followed by `plaintext`.
+fn encrypt_cbc(prefix: &[u8; 3], key: &[u8; 16], host: &str, plaintext: &str) -> Vec<u8> {
+    let mut data = Sha256::digest(host.as_bytes()).to_vec();
+    data.extend_from_slice(plaintext.as_bytes());
+    let pad = 16 - data.len() % 16;
+    data.extend(std::iter::repeat(pad as u8).take(pad));
+    let length = data.len();
+    // The IV is spelled out here, not taken from the crate, so the fixture pins Chromium's value.
+    let iv = [b' '; 16];
+    let encryptor = cbc::Encryptor::<Aes128>::new(key.into(), (&iv).into());
+    let ciphertext = encryptor
+        .encrypt_padded_mut::<NoPadding>(&mut data, length)
+        .expect("encrypt")
+        .to_vec();
+    let mut out = prefix.to_vec();
+    out.extend_from_slice(&ciphertext);
+    out
+}
+
+fn chrome_store_with_rows(dir: &Path, version: &str, rows: &[(&str, &str, Vec<u8>)]) {
+    let connection = chrome_profile(dir, version).expect("profile");
+    for (host, name, encrypted) in rows {
+        connection
+            .execute(
+                "INSERT INTO cookies VALUES (?1, ?2, '', ?3, '/', 0, 0, 0, -1)",
+                params![host, name, encrypted],
+            )
+            .expect("insert");
+    }
+}
+
+/// Write a `secret-tool` shell script into `dir` that runs `body` and make it executable.
+fn fake_secret_tool(dir: &Path, body: &str) -> OsString {
+    use std::os::unix::fs::PermissionsExt;
+    let path: PathBuf = dir.join("secret-tool");
+    fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write fake secret-tool");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
+    dir.as_os_str().to_owned()
+}
+
+#[test]
+fn linux_v10_fixture_decrypts_end_to_end_with_peanuts_and_no_keyring() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-linux-v10")?;
+    let key = chromium_aes128_key(LINUX_V10_PASSWORD, LINUX_ITERATIONS);
+    let rows = [
+        (
+            ".example.com",
+            "session",
+            encrypt_cbc(b"v10", &key, ".example.com", "abc123"),
+        ),
+        (
+            "a.test",
+            "theme",
+            encrypt_cbc(b"v10", &key, "a.test", "dark"),
+        ),
+    ];
+    chrome_store_with_rows(&dir.0, "24", &rows);
+    let cookies = import_chrome_cookies_with(
+        &dir.0,
+        Some(ChromeKeyMaterial::Cbc {
+            store: &NoKeyring,
+            browser: ChromiumBrowser::Chrome,
+            platform: CbcPlatform::Linux,
+        }),
+    )?;
+    assert_eq!(cookies.len(), 2);
+    assert_eq!(cookies[0].name, "session");
+    assert_eq!(cookies[0].value, "abc123");
+    assert_eq!(cookies[0].domain, ".example.com");
+    assert_eq!(cookies[1].value, "dark");
+    Ok(())
+}
+
+#[test]
+fn linux_v11_fixture_decrypts_with_the_keyring_password_from_secret_tool() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-linux-v11")?;
+    let bin = ScratchDir::new("test-linux-v11-bin")?;
+    // Answers only `lookup application chrome`; the trailing newline is what secret-tool prints.
+    let path = fake_secret_tool(
+        &bin.0,
+        r#"[ "$1" = lookup ] && [ "$2" = application ] && [ "$3" = chrome ] || exit 3
+printf 'fixture-keyring-pw\n'"#,
+    );
+    let key = chromium_aes128_key(b"fixture-keyring-pw", LINUX_ITERATIONS);
+    let rows = [(
+        ".example.com",
+        "token",
+        encrypt_cbc(b"v11", &key, ".example.com", "keyring-value"),
+    )];
+    chrome_store_with_rows(&dir.0, "24", &rows);
+    let store = SecretTool::with_search_path(path);
+    let cookies = import_chrome_cookies_with(
+        &dir.0,
+        Some(ChromeKeyMaterial::Cbc {
+            store: &store,
+            browser: ChromiumBrowser::Chrome,
+            platform: CbcPlatform::Linux,
+        }),
+    )?;
+    assert_eq!(cookies.len(), 1);
+    assert_eq!(cookies[0].value, "keyring-value");
+    Ok(())
+}
+
+#[test]
+fn secret_tool_without_the_entry_is_a_clear_error() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-linux-noentry")?;
+    let bin = ScratchDir::new("test-linux-noentry-bin")?;
+    let path = fake_secret_tool(&bin.0, "exit 1");
+    let key = chromium_aes128_key(b"x", LINUX_ITERATIONS);
+    chrome_store_with_rows(
+        &dir.0,
+        "24",
+        &[("a.test", "v", encrypt_cbc(b"v11", &key, "a.test", "x"))],
+    );
+    let store = SecretTool::with_search_path(path);
+    let error = format!(
+        "{:#}",
+        import_chrome_cookies_with(
+            &dir.0,
+            Some(ChromeKeyMaterial::Cbc {
+                store: &store,
+                browser: ChromiumBrowser::Chrome,
+                platform: CbcPlatform::Linux,
+            }),
+        )
+        .unwrap_err()
+    );
+    assert!(error.contains("Chrome Safe Storage"), "{error}");
+    assert!(
+        error.contains("`a.test`") || error.contains("cookie `v`"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn missing_secret_tool_binary_is_reported_by_name() -> anyhow::Result<()> {
+    let bin = ScratchDir::new("test-linux-nobinary")?;
+    let store = SecretTool::with_search_path(bin.0.as_os_str().to_owned());
+    let error = format!(
+        "{:#}",
+        store
+            .safe_storage_password(ChromiumBrowser::Chromium)
+            .unwrap_err()
+    );
+    assert!(error.contains("secret-tool"), "{error}");
+    assert!(error.contains("Chromium Safe Storage"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn macos_v10_key_derivation_uses_1003_rounds_and_decrypts_a_fixture() -> anyhow::Result<()> {
+    // Independent PBKDF2-HMAC-SHA1 reference: hashlib.pbkdf2_hmac("sha1", pw, "saltysalt", 1003, 16).
+    let key = chromium_aes128_key(b"fixture-mac-pw", MACOS_ITERATIONS);
+    assert_eq!(
+        key.to_vec(),
+        (0..32)
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&"db23bd7873828a635c50beda89ff1882"[i..i + 2], 16).unwrap())
+            .collect::<Vec<u8>>()
+    );
+    struct FixtureKeychain;
+    impl KeyringPassword for FixtureKeychain {
+        fn safe_storage_password(&self, browser: ChromiumBrowser) -> anyhow::Result<Vec<u8>> {
+            assert_eq!(browser, ChromiumBrowser::Chromium);
+            Ok(b"fixture-mac-pw".to_vec())
+        }
+    }
+    let dir = ScratchDir::new("test-macos-v10")?;
+    chrome_store_with_rows(
+        &dir.0,
+        "24",
+        &[(
+            "m.test",
+            "mac",
+            encrypt_cbc(b"v10", &key, "m.test", "keychain-value"),
+        )],
+    );
+    let cookies = import_chrome_cookies_with(
+        &dir.0,
+        Some(ChromeKeyMaterial::Cbc {
+            store: &FixtureKeychain,
+            browser: ChromiumBrowser::Chromium,
+            platform: CbcPlatform::MacOs,
+        }),
+    )?;
+    assert_eq!(cookies[0].value, "keychain-value");
+    Ok(())
+}
+
+/// NIST / McGrew AES-256-GCM test case 14: zero key, zero nonce, 16 zero bytes of plaintext.
+#[test]
+fn v20_gcm_layout_decrypts_with_a_caller_supplied_key_test_vector() -> anyhow::Result<()> {
+    let ciphertext = hex_bytes("cea7403d4d606b6e074ec5d3baf39d18");
+    let tag = hex_bytes("d0d1c8a799996bf0265b98b5d48ab919");
+    let mut value = b"v20".to_vec();
+    value.extend_from_slice(&[0_u8; 12]);
+    value.extend_from_slice(&ciphertext);
+    value.extend_from_slice(&tag);
+    let plaintext = chrome::decrypt_cookie_value(&value, Some(&[0_u8; 32][..]), "a.test", 0)?;
+    assert_eq!(plaintext, "\0".repeat(16));
+    // A flipped tag bit must fail authentication, not decrypt.
+    let mut forged = value.clone();
+    *forged.last_mut().unwrap() ^= 1;
+    assert!(chrome::decrypt_cookie_value(&forged, Some(&[0_u8; 32][..]), "a.test", 0).is_err());
+    Ok(())
+}
+
+#[test]
+fn v20_without_a_gcm_key_is_refused_on_the_platform_path() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-v20-platform")?;
+    chrome_store_with_rows(
+        &dir.0,
+        "24",
+        &[("a.test", "app", b"v20 0123456789abcdefghijklmnop".to_vec())],
+    );
+    let error = format!(
+        "{:#}",
+        import_chrome_cookies_with(
+            &dir.0,
+            Some(ChromeKeyMaterial::Cbc {
+                store: &NoKeyring,
+                browser: ChromiumBrowser::Chrome,
+                platform: CbcPlatform::Linux,
+            }),
+        )
+        .unwrap_err()
+    );
+    assert!(error.contains("v20 app-bound"), "{error}");
+    Ok(())
+}
+
+fn hex_bytes(text: &str) -> Vec<u8> {
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).expect("hex"))
+        .collect()
+}
