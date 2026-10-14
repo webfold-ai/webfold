@@ -299,13 +299,16 @@ const PLAYWRIGHT_BINDING: &str = "__playwright__binding__";
 /// evaluates to expose (`addBinding`) or drop (`removeBinding`) a function. The lifted engine
 /// cannot run Playwright's controller bundle, so the call is read here instead.
 fn controller_call(js: &str) -> Option<(&str, String)> {
-    let s = js
-        .trim()
-        .trim_end_matches(';')
-        .trim()
-        .trim_end_matches('}')
-        .trim();
-    let s = s.strip_prefix('{').unwrap_or(s).trim();
+    // Playwright sends the call as an IIFE (init scripts) or as a braced block (cleanup).
+    let s = js.trim().trim_end_matches(';').trim();
+    let s = if let Some(inner) = s.strip_prefix("(() => {") {
+        inner.strip_suffix("})()")?
+    } else if let Some(inner) = s.strip_prefix('{') {
+        inner.strip_suffix('}')?
+    } else {
+        s
+    };
+    let s = s.trim().trim_end_matches(';').trim();
     let rest = s.strip_prefix("globalThis['__playwright__binding__controller__'].")?;
     let (method, arg) = rest.split_once('(')?;
     let name: String = serde_json::from_str(arg.strip_suffix(')')?).ok()?;

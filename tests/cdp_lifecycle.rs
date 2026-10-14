@@ -336,8 +336,9 @@ async fn binding_is_a_function_and_exposed_calls_reach_the_client_in_wire_format
         "function"
     );
     assert_eq!(c.eval_value("typeof window.wfAdd").await, "undefined");
+    // Playwright evaluates the registration as an IIFE (see its `initScript`).
     let r = c
-        .eval(r#"globalThis['__playwright__binding__controller__'].addBinding("wfAdd")"#)
+        .eval("(() => {\n  globalThis['__playwright__binding__controller__'].addBinding(\"wfAdd\")\n})();")
         .await;
     assert!(r["exceptionDetails"].is_null(), "{r}");
     assert_eq!(c.eval_value("typeof window.wfAdd").await, "function");
