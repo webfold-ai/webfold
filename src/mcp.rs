@@ -236,6 +236,11 @@ const TOOLS: &[ToolDef] = &[
         input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The page URL"},"tool":{"type":"string","description":"The tool name from webmcp_tools"},"input":{"type":"object","description":"Arguments matching the tool's input schema"}},"required":["url","tool","input"]}"#,
     },
     ToolDef {
+        name: "webmcp_invoke",
+        description: "Open a page and invoke one of its declarative WebMCP tools on a live engine page: the controls are updated, input and change events fire in the page's script runtime, and a GET form navigates to its submission URL or a POST form sends its urlencoded body. Returns the resulting page. Set submit to false to update the controls without submitting.",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The page URL"},"tool":{"type":"string","description":"The tool name from webmcp_tools"},"input":{"type":"object","description":"Arguments matching the tool's input schema"},"submit":{"type":"boolean","description":"Submit the form after applying the controls (default true)"}},"required":["url","tool","input"]}"#,
+    },
+    ToolDef {
         name: "seo_analyze",
         description: "Fetch a URL and return a full structured SEO analysis: title, meta description, headings, OG tags, Twitter cards, JSON-LD schema, word count, link counts, emails, phone numbers, social handles, and quality signals.",
         input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to analyze"}},"required":["url"]}"#,
@@ -592,6 +597,42 @@ async fn handle_tool(
                 let input = args.get("input").ok_or("missing input")?;
                 crate::webmcp::plan_tool_call(&doc, tool, &json_value_to_string(input))?
             };
+            Ok(serde_json_value_to_json_value(&value))
+        }
+
+        "webmcp_invoke" => {
+            let url = args
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or("missing url")?;
+            let tool = args
+                .get("tool")
+                .and_then(|v| v.as_str())
+                .ok_or("missing tool")?;
+            let input = args.get("input").ok_or("missing input")?;
+            let submit = args.get("submit").and_then(|v| v.as_bool()).unwrap_or(true);
+            let opts = FetchOptions {
+                follow_redirects: true,
+                max_redirects: 10,
+                timeout_ms: 30000,
+                ..Default::default()
+            };
+            let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
+            let html = String::from_utf8_lossy(&resp.body).into_owned();
+            // The page is loaded into the engine that runs its scripts and submits its forms.
+            let mut engine = crate::engine::Engine::new();
+            let page = engine.new_page(url);
+            engine
+                .commit_document(page, url, &html, resp.status, resp.headers.clone())
+                .await?;
+            let value = crate::webmcp::invoke_declarative(
+                &mut engine,
+                page,
+                tool,
+                &json_value_to_string(input),
+                submit,
+            )
+            .await?;
             Ok(serde_json_value_to_json_value(&value))
         }
 

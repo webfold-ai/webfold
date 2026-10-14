@@ -1,13 +1,15 @@
 //! Declarative WebMCP tools: a `<form toolname="…" tooldescription="…">` exposes the form
 //! as a tool whose input schema is generated from its controls. [`declarative_tools`]
 //! discovers them on a parsed page; [`plan_tool_call`] validates an invocation against the
-//! form and returns the control updates plus, for a GET form, the submission URL.
+//! form and returns the control updates plus, for a GET form, the submission URL. The live
+//! execution path (`execute.rs`) applies the same [`PlannedCall`] to a page and submits it.
 
 use serde_json::{json, Value};
 
 use crate::dom::Document;
 
-use super::forms::{is_tag, option_values, select_options, subtree, text_content};
+use super::forms::{is_tag, subtree};
+use super::submit::{form_entries, submission_url};
 use super::{input_schema, is_valid_tool_name, labels_for, parameter_controls, prepare_fill, Fill};
 
 /// One declarative tool found on a page.
@@ -19,6 +21,18 @@ pub struct DeclarativeTool {
     pub input_schema: Value,
     /// The form, as an index into `Document::elements`.
     pub form: usize,
+}
+
+/// A validated invocation of a declarative tool: the form it targets, its method and resolved
+/// action, and the control updates in order. Nothing has been applied when this is returned.
+#[derive(Debug)]
+pub(crate) struct PlannedCall {
+    pub tool: String,
+    pub form: usize,
+    /// `GET`, `POST` or `DIALOG`.
+    pub method: String,
+    pub action: String,
+    pub fills: Vec<Fill>,
 }
 
 /// HTML `pattern` attributes are anchored whole-value matches; one this regex engine
@@ -70,17 +84,15 @@ pub fn declarative_tools(doc: &Document) -> Vec<DeclarativeTool> {
     tools
 }
 
-/// Validate `input` (a JSON object) against the named tool's form. On success returns
-/// `{"tool", "method", "action", "fills": [...], "submission_url"?}`: the control updates
-/// in order, and for a `GET` form the URL the browser would navigate to. Nothing is
-/// submitted. An unknown tool or an input the form rejects is an error.
-pub fn plan_tool_call(doc: &Document, tool: &str, input: &str) -> Result<Value, String> {
+/// Validate `input` against the named tool's form: the tool must exist, the input must
+/// satisfy the form's controls, and every required parameter must be present.
+pub(crate) fn prepare_call(doc: &Document, tool: &str, input: &str) -> Result<PlannedCall, String> {
     let found = declarative_tools(doc)
         .into_iter()
         .find(|candidate| candidate.name == tool)
         .ok_or_else(|| format!("no declarative tool named {tool:?} on this page"))?;
     let parameters = parameter_controls(doc, found.form);
-    let plan = prepare_fill(doc, &parameters, input)
+    let fills = prepare_fill(doc, &parameters, input)
         .ok_or_else(|| format!("input does not satisfy the {tool:?} form"))?;
     // A browser blocks submission while a required control is empty, so a call that
     // leaves one out is refused here rather than planned.
@@ -95,41 +107,6 @@ pub fn plan_tool_call(doc: &Document, tool: &str, input: &str) -> Result<Value, 
             }
         }
     }
-    let control_name = |handle: usize| {
-        doc.elements
-            .get(handle)
-            .and_then(|element| element.attr("name"))
-            .unwrap_or_default()
-            .to_string()
-    };
-    let fills: Vec<Value> = plan
-        .iter()
-        .map(|fill| match fill {
-            Fill::Value(handle, value) => {
-                json!({"control": control_name(*handle), "value": value})
-            }
-            Fill::Checked(handle, checked) => {
-                json!({"control": control_name(*handle), "checked": checked})
-            }
-            Fill::Select(handle, values) => {
-                json!({"control": control_name(*handle), "selected": values})
-            }
-            Fill::Checkable {
-                handle,
-                selected,
-                radio,
-            } => {
-                let value = doc
-                    .elements
-                    .get(*handle)
-                    .and_then(|e| e.attr("value"))
-                    .unwrap_or("on")
-                    .to_string();
-                let checked = selected.contains(&value);
-                json!({"control": control_name(*handle), "value": value, "checked": checked, "radio": radio})
-            }
-        })
-        .collect();
     let form = &doc.elements[found.form];
     let method = form
         .attr("method")
@@ -137,119 +114,73 @@ pub fn plan_tool_call(doc: &Document, tool: &str, input: &str) -> Result<Value, 
         .filter(|method| method == "POST" || method == "DIALOG")
         .unwrap_or_else(|| "GET".to_string());
     let action = crate::html_extract::resolve(&doc.base_uri, form.attr("action").unwrap_or(""));
+    Ok(PlannedCall {
+        tool: found.name,
+        form: found.form,
+        method,
+        action,
+        fills,
+    })
+}
+
+/// Validate `input` (a JSON object) against the named tool's form. On success returns
+/// `{"tool", "method", "action", "fills": [...], "submission_url"?}`: the control updates
+/// in order, and for a `GET` form the URL the browser would navigate to. Nothing is
+/// submitted. An unknown tool or an input the form rejects is an error.
+pub fn plan_tool_call(doc: &Document, tool: &str, input: &str) -> Result<Value, String> {
+    let call = prepare_call(doc, tool, input)?;
+    let fills: Vec<Value> = call.fills.iter().map(|fill| fill_json(doc, fill)).collect();
     let mut result = json!({
-        "tool": found.name,
-        "method": method,
-        "action": action,
+        "tool": call.tool,
+        "method": call.method,
+        "action": call.action,
         "fills": fills,
     });
-    if method == "GET" {
-        let query = form_data_set(doc, found.form, &plan)
-            .iter()
-            .map(|(name, value)| format!("{}={}", form_encode(name), form_encode(value)))
-            .collect::<Vec<_>>()
-            .join("&");
-        let base = action.split('#').next().unwrap_or(&action);
-        let base = base.split('?').next().unwrap_or(base);
-        result["submission_url"] = json!(format!("{base}?{query}"));
+    if call.method == "GET" {
+        // The URL is built from the form as it would be after the updates, read off a scratch
+        // copy so the caller's document is not touched.
+        let mut scratch = doc.clone();
+        for fill in &call.fills {
+            super::submit::apply_fill(&mut scratch, fill);
+        }
+        let entries = form_entries(&scratch, call.form);
+        result["submission_url"] = json!(submission_url(&call.action, &entries));
     }
     Ok(result)
 }
 
-/// The (name, value) pairs a browser submits for `form` after `plan` is applied, in
-/// document order: every named, enabled control, with untouched ones at their defaults.
-/// Buttons and file inputs are left out, as for a submission with no submitter.
-fn form_data_set(doc: &Document, form: usize, plan: &[Fill]) -> Vec<(String, String)> {
-    let mut pairs = Vec::new();
-    for idx in subtree(doc, form).into_iter().skip(1) {
-        let Some(element) = doc.elements.get(idx) else {
-            continue;
-        };
-        let Some(name) = element.attr("name").filter(|name| !name.is_empty()) else {
-            continue;
-        };
-        if element.attr("disabled").is_some() {
-            continue;
+/// The JSON form of one control update, naming the control by its `name` attribute.
+fn fill_json(doc: &Document, fill: &Fill) -> Value {
+    let control_name = |handle: usize| {
+        doc.elements
+            .get(handle)
+            .and_then(|element| element.attr("name"))
+            .unwrap_or_default()
+            .to_string()
+    };
+    match fill {
+        Fill::Value(handle, value) => json!({"control": control_name(*handle), "value": value}),
+        Fill::Checked(handle, checked) => {
+            json!({"control": control_name(*handle), "checked": checked})
         }
-        let fill = plan.iter().rev().find(|fill| match fill {
-            Fill::Value(handle, _) | Fill::Checked(handle, _) | Fill::Select(handle, _) => {
-                *handle == idx
-            }
-            Fill::Checkable { handle, .. } => *handle == idx,
-        });
-        if is_tag(element, "select") {
-            let options = select_options(doc, idx);
-            let values = option_values(doc, &options);
-            let selected: Vec<String> = match fill {
-                Some(Fill::Select(_, chosen)) => chosen.clone(),
-                _ => {
-                    let marked: Vec<String> = options
-                        .iter()
-                        .zip(&values)
-                        .filter(|(option, _)| doc.elements[**option].attr("selected").is_some())
-                        .map(|(_, value)| value.clone())
-                        .collect();
-                    if marked.is_empty() && element.attr("multiple").is_none() {
-                        values.first().cloned().into_iter().collect()
-                    } else {
-                        marked
-                    }
-                }
-            };
-            pairs.extend(selected.into_iter().map(|value| (name.to_string(), value)));
-        } else if is_tag(element, "textarea") {
-            let value = match fill {
-                Some(Fill::Value(_, value)) => value.clone(),
-                _ => text_content(doc, idx),
-            };
-            pairs.push((name.to_string(), value));
-        } else if is_tag(element, "input") {
-            let kind = element.attr("type").unwrap_or("text").to_ascii_lowercase();
-            if matches!(
-                kind.as_str(),
-                "submit" | "image" | "button" | "reset" | "file"
-            ) {
-                continue;
-            }
-            let value = element.attr("value").unwrap_or_default();
-            if kind == "checkbox" || kind == "radio" {
-                let checked = match fill {
-                    Some(Fill::Checked(_, checked)) => *checked,
-                    Some(Fill::Checkable { selected, .. }) => {
-                        selected.contains(element.attr("value").unwrap_or("on"))
-                    }
-                    _ => element.attr("checked").is_some(),
-                };
-                if checked {
-                    pairs.push((
-                        name.to_string(),
-                        element.attr("value").unwrap_or("on").to_string(),
-                    ));
-                }
-                continue;
-            }
-            let value = match fill {
-                Some(Fill::Value(_, value)) => value.clone(),
-                _ => value.to_string(),
-            };
-            pairs.push((name.to_string(), value));
+        Fill::Select(handle, values) => {
+            json!({"control": control_name(*handle), "selected": values})
+        }
+        Fill::Checkable {
+            handle,
+            selected,
+            radio,
+        } => {
+            let value = doc
+                .elements
+                .get(*handle)
+                .and_then(|e| e.attr("value"))
+                .unwrap_or("on")
+                .to_string();
+            let checked = selected.contains(&value);
+            json!({"control": control_name(*handle), "value": value, "checked": checked, "radio": radio})
         }
     }
-    pairs
-}
-
-/// `application/x-www-form-urlencoded` encoding of one name or value.
-fn form_encode(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        match byte {
-            b' ' => out.push('+'),
-            b'*' | b'-' | b'.' | b'_' => out.push(byte as char),
-            byte if byte.is_ascii_alphanumeric() => out.push(byte as char),
-            byte => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
 }
 
 #[cfg(test)]

@@ -10,13 +10,16 @@
 //! applying updates. Callers supply the label and pattern hooks where those are needed.
 //! Controls are addressed by their index into `Document::elements`.
 
+mod execute;
 mod forms;
 mod number;
 mod plan;
 mod result;
 mod schema;
+mod submit;
 mod tools;
 
+pub use execute::invoke_declarative;
 pub use forms::labels_for;
 pub use plan::{prepare_fill, Fill};
 pub use result::navigation_result;
