@@ -1029,9 +1029,17 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 };
                 if let Some(e) = find_byte_range_ci(b, i, end_pat) {
                     let text = &html[i..e];
+                    // JSON-LD is data, not script: it becomes a real `<script>` element with
+                    // its text, so DOM readers (WebMCP `navigation_result`, `querySelector`)
+                    // see it. Executable scripts are still not materialized.
+                    let json_ld = is_script
+                        && std::str::from_utf8(attr_region).is_ok_and(|attrs| {
+                            attrs.to_ascii_lowercase().contains("application/ld+json")
+                        });
                     if !text.trim().is_empty() {
-                        if is_style {
-                            let el_idx = doc.create_element("style");
+                        if is_style || json_ld {
+                            let el_idx =
+                                doc.create_element(if json_ld { "script" } else { "style" });
                             parse_attributes(&mut doc, el_idx, attr_region);
                             if let Some(&parent_idx) = stack.last() {
                                 doc.append_child(parent_idx, el_idx);

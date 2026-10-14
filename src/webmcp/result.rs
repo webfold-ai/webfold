@@ -31,11 +31,26 @@ mod tests {
     use crate::dom::Document;
     use serde_json::json;
 
+    /// Through the real parser: JSON-LD scripts reach the DOM; executable ones do not.
+    #[test]
+    fn parsed_documents_expose_json_ld() {
+        let doc = crate::headless::build_dom_tree(
+            "<html><head><script type=\"application/ld+json\">{\"@type\":\"Article\"}</script>\
+             <script>var hidden = 1;</script></head><body><p>x</p></body></html>",
+            "http://test/",
+        );
+        let root = doc.document_element.expect("document element");
+        let out: serde_json::Value =
+            serde_json::from_str(&navigation_result(&doc, root)).expect("result is JSON");
+        assert_eq!(out, json!([{"@type": "Article"}]));
+        let scripts = doc.elements.iter().filter(|e| is_tag(e, "script")).count();
+        assert_eq!(scripts, 1, "only the JSON-LD script is materialized");
+    }
+
     #[test]
     fn json_ld_scripts_are_collected_in_document_order() {
-        // `headless::build_dom_tree` does not materialize <script> elements (their raw text
-        // is stored on the parent's `inner_html`), so this fixture builds the script nodes
-        // through the Document API instead.
+        // Built through the Document API to cover script types and comment handling the
+        // parser test above does not.
         let mut doc = Document::new("http://test/");
         let html = doc.create_element("html");
         doc.document_element = Some(html);
