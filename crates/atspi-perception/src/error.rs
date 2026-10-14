@@ -55,6 +55,9 @@ pub enum ActErrorCode {
     /// refused it: the element is not on screen, or synthesized input would reach a different
     /// element or window than the one named.
     SafetyGate,
+    /// The audit journal could not record the attempt, so the act was refused before any side
+    /// effect. Nothing was done on the desktop.
+    JournalUnavailable,
 }
 
 impl ActErrorCode {
@@ -69,6 +72,7 @@ impl ActErrorCode {
             ActErrorCode::OutOfScope => "out_of_scope",
             ActErrorCode::ActuationFailed => "actuation_failed",
             ActErrorCode::SafetyGate => "safety_gate",
+            ActErrorCode::JournalUnavailable => "journal_unavailable",
         }
     }
 
@@ -86,6 +90,7 @@ impl ActErrorCode {
             "out_of_scope" => ActErrorCode::OutOfScope,
             "actuation_failed" => ActErrorCode::ActuationFailed,
             "safety_gate" => ActErrorCode::SafetyGate,
+            "journal_unavailable" => ActErrorCode::JournalUnavailable,
             _ => return None,
         })
     }
@@ -175,6 +180,14 @@ impl ActError {
         )
     }
 
+    pub fn journal_unavailable(detail: impl std::fmt::Display) -> Self {
+        Self::new(
+            ActErrorCode::JournalUnavailable,
+            format!("the audit journal could not record this act, so nothing was done: {detail}"),
+            "check the journal path and disk space; the act was refused before any side effect",
+        )
+    }
+
     pub fn safety_gate(handle: &str, reason: impl std::fmt::Display) -> Self {
         Self::new(
             ActErrorCode::SafetyGate,
@@ -214,6 +227,7 @@ mod tests {
             ActErrorCode::OutOfScope,
             ActErrorCode::ActuationFailed,
             ActErrorCode::SafetyGate,
+            ActErrorCode::JournalUnavailable,
         ] {
             assert_eq!(ActErrorCode::from_str(code.as_str()), Some(code));
         }
@@ -233,6 +247,7 @@ mod tests {
             ActErrorCode::OutOfScope,
             ActErrorCode::ActuationFailed,
             ActErrorCode::SafetyGate,
+            ActErrorCode::JournalUnavailable,
         ];
         assert_eq!(
             all.len(),

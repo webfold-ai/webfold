@@ -35,7 +35,7 @@
 use std::time::Duration;
 
 use atspi_perception::agent::{ActRequest, Action, ActionKind, Observation, Verify};
-use atspi_perception::{ActErrorCode, DesktopSession};
+use atspi_perception::{ActErrorCode, AuditJournal, DesktopSession};
 use serde_json::json;
 
 const ALLOWLIST: &str = "fixture_window.py";
@@ -858,6 +858,82 @@ async fn a_denied_element_is_offered_no_action_and_says_why() {
         .await
         .expect_err("a denied element must not be acted on");
     assert_eq!(err.code, ActErrorCode::UnsupportedAction, "{err}");
+}
+
+/// A journal sink whose every write fails, as a full disk would. `make_durable` is never reached
+/// because the write fails first.
+struct FailingSink;
+
+impl std::io::Write for FailingSink {
+    fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("injected"))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl atspi_perception::journal::JournalSink for FailingSink {
+    fn make_durable(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// With the journal unable to record the write-ahead attempt, a burst refuses its first step
+/// before any side effect, stops there, and the fixture's status label does not change.
+#[tokio::test]
+async fn a_burst_under_a_failing_journal_performs_nothing() {
+    let _gate = desktop_gate();
+    let Some((session, observation)) = world().await else {
+        return;
+    };
+    let mut session = session.with_journal(AuditJournal::with_sink(Box::new(FailingSink)));
+    let press = observation
+        .actions
+        .iter()
+        .find(|a| a.kind == ActionKind::Click && a.supported && a.label == "Press Me")
+        .expect("Press Me is a supported click")
+        .handle
+        .clone();
+    let before = observation.text.clone();
+
+    let step = |handle: &str| {
+        act_request(
+            &observation.session_id,
+            observation.revision,
+            handle,
+            ActionKind::Click,
+            None,
+        )
+    };
+    let burst = session
+        .act_burst(&[step(&press), step(&press)], None, true)
+        .await
+        .expect("a burst of valid shape must run");
+
+    assert_eq!(burst.performed, 0, "the journal refused the first step");
+    assert_eq!(burst.stopped_at, Some(0));
+    assert_eq!(burst.steps[0].status, "refused");
+    assert_eq!(
+        burst.steps[0].error.as_ref().map(|e| e.code.as_str()),
+        Some("journal_unavailable")
+    );
+    assert_eq!(
+        burst.steps[1].status, "skipped",
+        "a step after a stop is never attempted"
+    );
+    assert_eq!(
+        session.audit().entries().count(),
+        0,
+        "a refused write-ahead records nothing in memory"
+    );
+
+    let after = session.observe().await.expect("observe after the burst");
+    assert_eq!(
+        after.text, before,
+        "Press Me must not have fired: the desktop is unchanged"
+    );
 }
 
 /// A burst runs its steps on one observation, stops at the first refusal, reports the rest as

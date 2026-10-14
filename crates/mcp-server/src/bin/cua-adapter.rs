@@ -175,7 +175,7 @@ async fn main() -> Result<()> {
                 "error_codes": [
                     "stale_handle", "unknown_handle", "revision_mismatch", "cross_session",
                     "unsupported_action", "disabled_element", "out_of_scope", "safety_gate",
-                    "actuation_failed",
+                    "actuation_failed", "journal_unavailable",
                 ],
             })),
             "observe" => session
@@ -278,7 +278,7 @@ fn write_response(out: &mut impl std::io::Write, payload: Value) -> Result<()> {
 /// Keeps the unused-import surface honest: `ActErrorCode` is re-exported for callers embedding
 /// this adapter and must match the codes the adapter emits.
 #[allow(dead_code)]
-const EMITTED_CODES: [ActErrorCode; 9] = [
+const EMITTED_CODES: [ActErrorCode; 10] = [
     ActErrorCode::StaleHandle,
     ActErrorCode::UnknownHandle,
     ActErrorCode::RevisionMismatch,
@@ -288,6 +288,7 @@ const EMITTED_CODES: [ActErrorCode; 9] = [
     ActErrorCode::OutOfScope,
     ActErrorCode::SafetyGate,
     ActErrorCode::ActuationFailed,
+    ActErrorCode::JournalUnavailable,
 ];
 
 #[cfg(test)]

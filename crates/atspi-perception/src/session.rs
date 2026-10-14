@@ -262,19 +262,15 @@ pub fn validate_burst_len(len: usize) -> ActResult<()> {
     Ok(())
 }
 
-/// The message prefix of every journal write failure. The burst loop keys on it, so the
-/// prefix and the message built by [`journal_failure`] must agree.
-const JOURNAL_FAILURE_PREFIX: &str = "journal:";
-
 /// The refusal for a journal write that failed. Nothing was actuated when it is returned: the
 /// attempt is written before the side effect, so a failed write stops the act first.
 fn journal_failure(err: std::io::Error) -> ActError {
-    ActError::actuation_failed("journal", err)
+    ActError::journal_unavailable(err)
 }
 
 /// Whether `err` is a journal write failure, as built by [`journal_failure`].
 fn is_journal_failure(err: &ActError) -> bool {
-    err.message.starts_with(JOURNAL_FAILURE_PREFIX)
+    err.code == ActErrorCode::JournalUnavailable
 }
 
 /// The write-ahead step for one act: the `attempted` record goes to the journal before the side
@@ -1200,16 +1196,18 @@ mod tests {
     #[test]
     fn only_a_journal_write_failure_is_recognised_as_one() {
         let failed = journal_failure(std::io::Error::other("disk full"));
-        assert_eq!(failed.code, ActErrorCode::ActuationFailed);
-        assert!(failed.message.starts_with(JOURNAL_FAILURE_PREFIX));
+        assert_eq!(failed.code, ActErrorCode::JournalUnavailable);
         assert!(is_journal_failure(&failed));
+        assert!(is_journal_failure(&ActError::journal_unavailable(
+            "disk full"
+        )));
         assert!(!is_journal_failure(&ActError::actuation_failed(
             "wallclock",
             "budget exceeded"
         )));
         assert!(!is_journal_failure(&ActError::actuation_failed(
-            "re-observation",
-            "journal: not a write failure"
+            "journal",
+            "not a write failure"
         )));
     }
 
@@ -1429,7 +1427,7 @@ mod tests {
         let mut journal = AuditJournal::with_sink(Box::new(FailingSink));
         let err = write_ahead(Some(&mut journal), "sess-1", &attempted(0, "e0")).unwrap_err();
         let refusal = journal_failure(err);
-        assert_eq!(refusal.code, ActErrorCode::ActuationFailed);
+        assert_eq!(refusal.code, ActErrorCode::JournalUnavailable);
         assert!(is_journal_failure(&refusal));
     }
 
