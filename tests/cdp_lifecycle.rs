@@ -317,6 +317,62 @@ async fn bindings_report_calls_made_by_page_code() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn binding_is_a_function_and_exposed_calls_reach_the_client_in_wire_format() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    // Playwright registers its transport binding first, then exposes each function through
+    // its binding controller (what `page.exposeFunction` evaluates in every frame).
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        c.eval_value("typeof window.__playwright__binding__").await,
+        "function"
+    );
+    assert_eq!(c.eval_value("typeof window.wfAdd").await, "undefined");
+    let r = c
+        .eval(r#"globalThis['__playwright__binding__controller__'].addBinding("wfAdd")"#)
+        .await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    assert_eq!(c.eval_value("typeof window.wfAdd").await, "function");
+    c.clear_events();
+    c.eval(r#"window.wfAdd("x", "y")"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    assert_eq!(calls[0]["params"]["name"], "__playwright__binding__");
+    let wire: Value =
+        serde_json::from_str(calls[0]["params"]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        wire,
+        json!({"name": "wfAdd", "seq": 1, "serializedArgs": ["x", "y"]})
+    );
+    // Playwright's cleanup script drops the function again.
+    c.eval(r#"{ globalThis['__playwright__binding__controller__'].removeBinding("wfAdd") };"#)
+        .await;
+    assert_eq!(c.eval_value("typeof window.wfAdd").await, "undefined");
+    c.clear_events();
+    c.eval(r#"window.wfAdd("late")"#).await;
+    assert!(c.events_named("Runtime.bindingCalled").is_empty());
+    // Without the transport binding, exposing a function is refused, not silently accepted.
+    c.page(
+        "Runtime.removeBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    let r = c
+        .eval(r#"globalThis['__playwright__binding__controller__'].addBinding("wfOther")"#)
+        .await;
+    assert!(!r["exceptionDetails"].is_null(), "{r}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn dialogs_open_then_close_when_handled() {
     let addr = start_server().await;
     let mut c = enabled_page(addr).await;

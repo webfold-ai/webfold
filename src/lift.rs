@@ -12,6 +12,8 @@
 use crate::substrate::{PrimOp, Term};
 
 const DOM_SEP: &str = "\x1f";
+/// Prefix of a `DomGet` payload meaning `typeof <path>`, resolved when the term runs.
+pub(crate) const TYPEOF_DOM_PREFIX: &str = "typeof ";
 
 // §1. JS LEXER — zero-dependency tokenizer (same style as lib.rs HTML parser)
 
@@ -1530,6 +1532,20 @@ fn lift_expr(
                     ))
                 }
                 UnaryOp::TypeOf => {
+                    // `typeof <dom path>` is decided when the term runs: a page binding or a
+                    // global that is not set yet cannot be told apart at lift time.
+                    if let Term::App(f, x) = &arg_t {
+                        if let (Term::Prim(PrimOp::DomGet), Term::Str(path)) =
+                            (f.as_ref(), x.as_ref())
+                        {
+                            if !path.starts_with("local:") {
+                                return Ok(Term::App(
+                                    Box::new(Term::Prim(PrimOp::DomGet)),
+                                    Box::new(Term::Str(format!("{TYPEOF_DOM_PREFIX}{path}"))),
+                                ));
+                            }
+                        }
+                    }
                     // typeof a — approximated by the term's constructor at lift time
                     Ok(Term::Str(match &arg_t {
                         Term::Num(_) => "number".to_string(),
