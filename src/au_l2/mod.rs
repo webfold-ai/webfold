@@ -43,6 +43,11 @@ pub mod rights;
 pub mod seed;
 
 pub use dc_mapper::{DcField, DcRecord, DcSet, DcValue};
-pub use oai_pmh::{parse_list_records_response, OaiIdentify, OaiPmhClient, OaiPmhError, OaiRecord};
+#[cfg(feature = "native")]
+pub use oai_pmh::OaiHarvest;
+pub use oai_pmh::{
+    parse_identify_response, parse_list_records_response, OaiIdentify, OaiPmhClient, OaiPmhError,
+    OaiRecord,
+};
 pub use rights::{claim_for, RefuseUnknownInstitution, RightsGateError};
 pub use seed::{Institution, SeedLicence, SeedSource, INSTITUTIONS_AU};

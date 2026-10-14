@@ -28,10 +28,11 @@
 //!   that return 202 with no body for OAI-PMH requests — these are
 //!   not OAI-PMH servers at all, they are DSpace / Figshare / EPrints
 //!   running behind a path-rewriting proxy that swallows the verb).
-//! * Rights: every `OaiRecord` carries a `SourceClaim` ready to be
-//!   checked against `au_l0::rights::SourceRights`. The reader
-//!   itself does NOT call the rights check; the caller does. This
-//!   matches the existing `au_l0::ckan` pattern (parse-then-gate).
+//! * Rights: every `OaiRecord` carries a `SourceClaim`.
+//!   `OaiPmhClient::list_records` checks each one against the client's
+//!   `au_l0::rights::SourceRights` gate and drops (and counts) refused
+//!   records, as `au_l0::ckan` does (parse-then-gate). The pure parser
+//!   performs no check.
 //!
 //! ## What this module does NOT do
 //!
@@ -216,6 +217,280 @@ impl OaiPmhClient {
         self.last_modified
             .insert(base_url.to_string(), last_modified.to_string());
     }
+
+    /// One polite GET: waits the configured rate, sends the UA (and `If-Modified-Since`
+    /// when one is remembered for `base_url`) and returns the status and body. A 503 is
+    /// retried once after its `Retry-After` (capped at 60 s).
+    async fn get(&self, base_url: &str, url: &str) -> Result<(u16, String), OaiPmhError> {
+        for attempt in 0..2 {
+            if !self.rate.is_zero() {
+                tokio::time::sleep(self.rate).await;
+            }
+            let mut req = self
+                .http
+                .get(url)
+                .header(transport::http_types::header::USER_AGENT, self.ua.clone());
+            if let Some(since) = self.last_modified.get(base_url) {
+                req = req.header("if-modified-since", since.clone());
+            }
+            let resp = req.send().await.map_err(|e| OaiPmhError::Transport {
+                url: url.to_string(),
+                message: format!("{e}"),
+            })?;
+            let status = resp.status().as_u16();
+            if status == 503 && attempt == 0 {
+                let wait = resp
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.trim().parse::<u64>().ok())
+                    .unwrap_or(5)
+                    .min(60);
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+                continue;
+            }
+            let body = resp.bytes().await;
+            return Ok((status, String::from_utf8_lossy(&body).into_owned()));
+        }
+        Err(OaiPmhError::HttpStatus {
+            url: url.to_string(),
+            status: 503,
+        })
+    }
+
+    /// `verb=Identify` against `base_url`. Refuses a non-OAI-PMH 2.0 envelope.
+    pub async fn identify(&self, base_url: &str) -> Result<OaiIdentify, OaiPmhError> {
+        let url = format!("{base_url}?verb={VERB_IDENTIFY}");
+        let (status, body) = self.get(base_url, &url).await?;
+        if status != 200 {
+            return Err(OaiPmhError::HttpStatus { url, status });
+        }
+        parse_identify_response(&body).map_err(|e| e.at(&url))
+    }
+
+    /// `verb=ListRecords` against `base_url`, following `resumptionToken` until the
+    /// server stops returning one. Every record carries a clone of `claim` (build it with
+    /// [`crate::au_l2::claim_for`]) and is checked against this client's rights gate;
+    /// refused records are dropped and counted, as `au_l0::ckan` does. A `304` (not
+    /// modified since the remembered timestamp) and the OAI `noRecordsMatch` error are
+    /// empty harvests, not failures.
+    pub async fn list_records(
+        &self,
+        base_url: &str,
+        claim: &SourceClaim,
+        set: Option<&str>,
+    ) -> Result<OaiHarvest, OaiPmhError> {
+        let mut harvest = OaiHarvest::default();
+        let mut token: Option<String> = None;
+        loop {
+            let url = match &token {
+                Some(token) => format!(
+                    "{base_url}?verb={VERB_LIST_RECORDS}&resumptionToken={}",
+                    percent_encode_query(token)
+                ),
+                None => {
+                    let mut url = format!(
+                        "{base_url}?verb={VERB_LIST_RECORDS}&metadataPrefix={DEFAULT_METADATA_PREFIX}"
+                    );
+                    if let Some(set) = set {
+                        url.push_str("&set=");
+                        url.push_str(&percent_encode_query(set));
+                    }
+                    url
+                }
+            };
+            let (status, body) = self.get(base_url, &url).await?;
+            if status == 304 {
+                return Ok(harvest);
+            }
+            if status != 200 {
+                return Err(OaiPmhError::HttpStatus { url, status });
+            }
+            let envelope = scan_envelope(&body).map_err(|e| e.at(&url))?;
+            match envelope.error_code.as_deref() {
+                Some("noRecordsMatch") => return Ok(harvest),
+                Some(_) => {
+                    return Err(OaiPmhError::SchemaMismatch {
+                        url,
+                        kind: "a ListRecords response, got an OAI-PMH error",
+                    })
+                }
+                None => {}
+            }
+            for parsed in parse_list_records_response(&body).map_err(|e| e.at(&url))? {
+                let record = parsed.into_oai_record(claim.clone());
+                match self.rights.check(&record.claim) {
+                    Ok(()) => harvest.records.push(record),
+                    Err(_) => harvest.refused += 1,
+                }
+            }
+            harvest.pages += 1;
+            match envelope.resumption_token {
+                Some(next) if !next.is_empty() && token.as_deref() != Some(next.as_str()) => {
+                    token = Some(next);
+                }
+                _ => return Ok(harvest),
+            }
+        }
+    }
+}
+
+/// The result of [`OaiPmhClient::list_records`]: admitted records, the number the rights
+/// gate refused, and the number of `ListRecords` pages read.
+#[cfg(feature = "native")]
+#[derive(Debug, Default)]
+pub struct OaiHarvest {
+    pub records: Vec<OaiRecord>,
+    pub refused: usize,
+    pub pages: usize,
+}
+
+/// Percent-encode a query value (RFC 3986 unreserved characters pass through).
+#[cfg(feature = "native")]
+fn percent_encode_query(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+impl OaiPmhError {
+    /// Replace the parser's placeholder URL with the request URL.
+    fn at(self, url: &str) -> Self {
+        match self {
+            Self::BadXml { snippet, .. } => Self::BadXml {
+                url: url.to_string(),
+                snippet,
+            },
+            Self::SchemaMismatch { kind, .. } => Self::SchemaMismatch {
+                url: url.to_string(),
+                kind,
+            },
+            other => other,
+        }
+    }
+}
+
+/// Envelope-level facts of an OAI-PMH response: the resumption token, the OAI
+/// `<error code>` and the `Identify` fields, each by local element name.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Envelope {
+    resumption_token: Option<String>,
+    error_code: Option<String>,
+    identify: Vec<(String, String)>,
+}
+
+/// Scan an OAI-PMH response for its [`Envelope`]. The root must be the OAI-PMH 2.0
+/// envelope, as for [`parse_list_records_response`].
+fn scan_envelope(body: &str) -> Result<Envelope, OaiPmhError> {
+    use quick_xml::events::Event;
+    use quick_xml::reader::Reader;
+
+    let mut reader = Reader::from_str(body);
+    reader.config_mut().trim_text(true);
+    let mut buf = Vec::new();
+    let mut envelope = Envelope::default();
+    let mut root_seen = false;
+    let mut in_identify = false;
+    let mut current: Option<String> = None;
+    let mut text = String::new();
+    loop {
+        let event = reader
+            .read_event_into(&mut buf)
+            .map_err(|e| OaiPmhError::BadXml {
+                url: "<scan_envelope>".into(),
+                snippet: format!("{e}"),
+            })?;
+        match event {
+            Event::Start(e) | Event::Empty(e) if !root_seen => {
+                require_oai_root(&e)?;
+                root_seen = true;
+            }
+            Event::Start(e) => {
+                let name = envelope_name(&local_name(&e)).to_string();
+                if name == "error" {
+                    envelope.error_code = e
+                        .attributes()
+                        .flatten()
+                        .find(|attr| {
+                            let key: &str = attr.key.as_ref();
+                            key == "code"
+                        })
+                        .map(|attr| {
+                            let value: &str = attr.value.as_ref();
+                            value.to_string()
+                        })
+                        .or(Some(String::new()));
+                } else if name == "Identify" {
+                    in_identify = true;
+                }
+                current = Some(name);
+                text.clear();
+            }
+            Event::Empty(e) => {
+                let name = envelope_name(&local_name(&e)).to_string();
+                if name == "resumptionToken" {
+                    envelope.resumption_token = Some(String::new());
+                }
+            }
+            Event::Text(t) => text.push_str(t.xml10_content().as_ref()),
+            Event::End(e) => {
+                let name = envelope_name(&local_name_end(&e)).to_string();
+                if name == "resumptionToken" {
+                    envelope.resumption_token = Some(std::mem::take(&mut text));
+                } else if name == "Identify" {
+                    in_identify = false;
+                } else if in_identify && current.as_deref() == Some(name.as_str()) {
+                    envelope.identify.push((name, std::mem::take(&mut text)));
+                }
+                current = None;
+                text.clear();
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    if !root_seen {
+        return Err(OaiPmhError::SchemaMismatch {
+            url: "<scan_envelope>".into(),
+            kind: "root element is not OAI-PMH in the OAI-PMH 2.0 namespace",
+        });
+    }
+    Ok(envelope)
+}
+
+/// Parse an `Identify` response. Pure: no I/O.
+pub fn parse_identify_response(body: &str) -> Result<OaiIdentify, OaiPmhError> {
+    let envelope = scan_envelope(body)?;
+    let field = |name: &str| {
+        envelope
+            .identify
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.clone())
+            .unwrap_or_default()
+    };
+    let identify = OaiIdentify {
+        repository_name: field("repositoryName"),
+        base_url: field("baseURL"),
+        protocol_version: field("protocolVersion"),
+        earliest_datestamp: field("earliestDatestamp"),
+        deleted_record: field("deletedRecord"),
+        granularity: field("granularity"),
+    };
+    if identify.protocol_version.is_empty() || !identify.is_v2() {
+        return Err(OaiPmhError::SchemaMismatch {
+            url: "<parse_identify_response>".into(),
+            kind: "an OAI-PMH 2.0 Identify response",
+        });
+    }
+    Ok(identify)
 }
 
 impl OaiIdentify {
@@ -681,6 +956,130 @@ mod tests {
         let parsed = parse_list_records_response(prefixed).expect("prefixed envelope parses");
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].identifier, "oai:x:1");
+    }
+
+    const OAI_OPEN: &str = "<OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\">";
+
+    fn list_page(ids: &[&str], token: Option<&str>) -> String {
+        let mut body = format!("{OAI_OPEN}<ListRecords>");
+        for id in ids {
+            body.push_str(&format!(
+                "<record><header><identifier>{id}</identifier><datestamp>2026-01-01</datestamp>\
+                 </header><metadata><oai_dc:dc xmlns:oai_dc=\"x\" xmlns:dc=\"y\">\
+                 <dc:title>T {id}</dc:title></oai_dc:dc></metadata></record>"
+            ));
+        }
+        match token {
+            Some(token) => body.push_str(&format!("<resumptionToken>{token}</resumptionToken>")),
+            None => body.push_str("<resumptionToken/>"),
+        }
+        body.push_str("</ListRecords></OAI-PMH>");
+        body
+    }
+
+    #[test]
+    fn identify_response_parses_and_requires_v2() {
+        let body = format!(
+            "{OAI_OPEN}<Identify><repositoryName>Repo</repositoryName>\
+             <baseURL>https://r.example/oai</baseURL><protocolVersion>2.0</protocolVersion>\
+             <earliestDatestamp>2001-01-01</earliestDatestamp><deletedRecord>no</deletedRecord>\
+             <granularity>YYYY-MM-DD</granularity></Identify></OAI-PMH>"
+        );
+        let identify = parse_identify_response(&body).expect("Identify parses");
+        assert_eq!(identify.repository_name, "Repo");
+        assert_eq!(identify.base_url, "https://r.example/oai");
+        assert!(identify.is_v2());
+        let v1 = body.replace("<protocolVersion>2.0", "<protocolVersion>1.1");
+        assert!(matches!(
+            parse_identify_response(&v1),
+            Err(OaiPmhError::SchemaMismatch { .. })
+        ));
+    }
+
+    #[test]
+    fn envelope_scan_reads_token_and_oai_error() {
+        let page = list_page(&["a"], Some("tok-1"));
+        assert_eq!(
+            scan_envelope(&page).unwrap().resumption_token.as_deref(),
+            Some("tok-1")
+        );
+        let last = list_page(&["a"], None);
+        assert_eq!(
+            scan_envelope(&last).unwrap().resumption_token.as_deref(),
+            Some("")
+        );
+        let error = format!("{OAI_OPEN}<error code=\"noRecordsMatch\">none</error></OAI-PMH>");
+        assert_eq!(
+            scan_envelope(&error).unwrap().error_code.as_deref(),
+            Some("noRecordsMatch")
+        );
+    }
+
+    /// End to end over a local HTTP server: two ListRecords pages joined by a resumption
+    /// token; the gate admits records from a primed portal and refuses an unprimed one.
+    #[cfg(feature = "native")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn list_records_follows_resumption_tokens_and_gates_each_record() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let seen = requests.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().take(2) {
+                let mut stream = stream.unwrap();
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap();
+                let head = String::from_utf8_lossy(&buf[..n]).to_string();
+                let target = head.split_whitespace().nth(1).unwrap_or("").to_string();
+                seen.lock().unwrap().push(target.clone());
+                let body = if target.contains("resumptionToken=tok%2F1") {
+                    list_page(&["oai:x:3"], None)
+                } else {
+                    list_page(&["oai:x:1", "oai:x:2"], Some("tok/1"))
+                };
+                let _ = stream.write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .as_bytes(),
+                );
+            }
+        });
+        let license = License {
+            id: Some("cc-by-4.0".into()),
+            title: Some("CC BY 4.0".into()),
+            url: Some("https://creativecommons.org/licenses/by/4.0/".into()),
+        };
+        let claim = SourceClaim {
+            kind: SourceKind::OaiPmh,
+            origin: SourceOrigin {
+                kind: SourceKind::OaiPmh,
+                portal: Some("unimelb.edu"),
+                url: format!("http://{addr}/oai"),
+                last_modified: None,
+            },
+            license: license.clone(),
+        };
+        let base = format!("http://{addr}/oai");
+        let gate = RefuseUnknown::new().allow(SourceKind::OaiPmh, "unimelb.edu", &license);
+        let client = OaiPmhClient::new(Arc::new(gate)).with_rate(Duration::ZERO);
+        let harvest = client
+            .list_records(&base, &claim, None)
+            .await
+            .expect("harvest");
+        assert_eq!(harvest.pages, 2);
+        assert_eq!(harvest.refused, 0);
+        let ids: Vec<&str> = harvest
+            .records
+            .iter()
+            .map(|r| r.identifier.as_str())
+            .collect();
+        assert_eq!(ids, ["oai:x:1", "oai:x:2", "oai:x:3"]);
+        let requests = requests.lock().unwrap().clone();
+        assert!(requests[0].ends_with("verb=ListRecords&metadataPrefix=oai_dc"));
+        assert!(requests[1].ends_with("verb=ListRecords&resumptionToken=tok%2F1"));
     }
 
     /// Parser unit test: a malformed body returns `BadXml`. The
