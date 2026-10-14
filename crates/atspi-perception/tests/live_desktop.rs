@@ -306,12 +306,47 @@ async fn fill_sets_editable_text_through_at_spi() {
     assert_eq!(response.effect.evidence["text_now"], json!("hello agent"));
 }
 
+/// Closes the combo box popup when an earlier test left it open. The fixture window is shared by a
+/// whole run, and an open popup holds a pointer grab that stops keyboard focus from moving, so every
+/// test that opens the popup must leave it the way it found it, and every test that depends on it
+/// being closed must close it first.
+async fn with_popup_closed(session: &mut DesktopSession, observation: Observation) -> Observation {
+    let open = observation.actions.iter().any(|a| {
+        a.kind == ActionKind::Select && a.role == "menu" && a.states.iter().any(|s| s == "showing")
+    });
+    if !open {
+        return observation;
+    }
+    let combo = observation
+        .actions
+        .iter()
+        .find(|a| a.kind == ActionKind::Click && a.supported && a.role == "combo box")
+        .expect("the combo box is offered Click")
+        .handle
+        .clone();
+    session
+        .act(
+            &act_request(
+                &observation.session_id,
+                observation.revision,
+                &combo,
+                ActionKind::Click,
+                None,
+            ),
+            None,
+        )
+        .await
+        .expect("closing the combo box popup")
+        .observation
+}
+
 #[tokio::test]
 async fn select_changes_the_combo_box_selection() {
     let _gate = desktop_gate();
     let Some((mut session, observation)) = world().await else {
         return;
     };
+    let observation = with_popup_closed(&mut session, observation).await;
     // The options live in the combo box's popup menu, which is closed. A closed popup is not
     // showing, and it is the container a select acts on, so the safety gate holds the selection
     // until the popup is open. Opening the combo box is the ordinary way to make the options real.
@@ -367,6 +402,7 @@ async fn select_changes_the_combo_box_selection() {
         "combo box selection did not change; text was:\n{}",
         response.observation.text
     );
+    with_popup_closed(&mut session, response.observation).await;
 }
 
 /// The closed popup's options are real Select offers, but the safety gate holds them: the popup
@@ -377,6 +413,7 @@ async fn a_closed_popups_options_are_held_by_the_safety_gate() {
     let Some((mut session, observation)) = world().await else {
         return;
     };
+    let observation = with_popup_closed(&mut session, observation).await;
     let option = observation
         .actions
         .iter()
@@ -575,6 +612,8 @@ async fn an_action_needing_synthesized_input_is_carried_out_by_the_actuator_and_
         return;
     };
     let observation = session.observe().await.expect("observe");
+    // An open popup holds a pointer grab that would stop the focus this test moves.
+    let observation = with_popup_closed(&mut session, observation).await;
 
     // Keys reach only the focused element, so the agent first focuses one. Focus is an
     // accessibility call, so no actuator is involved yet, and its effect is checked strictly: the
