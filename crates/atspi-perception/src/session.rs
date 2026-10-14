@@ -277,6 +277,45 @@ fn is_journal_failure(err: &ActError) -> bool {
     err.message.starts_with(JOURNAL_FAILURE_PREFIX)
 }
 
+/// The write-ahead step for one act: the `attempted` record goes to the journal before the side
+/// effect. Returns `Ok` without writing when no journal is attached. The caller maps an error
+/// with [`journal_failure`].
+pub(crate) fn write_ahead(
+    journal: Option<&mut AuditJournal>,
+    session_id: &str,
+    entry: &AuditEntry,
+) -> std::io::Result<()> {
+    match journal {
+        Some(journal) => journal.append(session_id, entry),
+        None => Ok(()),
+    }
+}
+
+/// Whether a burst ends after a step that refused or failed. A journal write failure always ends
+/// it, whatever `stop_on_failure` says, because that step's attempt never reached disk.
+fn burst_should_stop(stop_on_failure: bool, journal_failed: bool) -> bool {
+    stop_on_failure || journal_failed
+}
+
+/// The requests of a timed-out burst whose handle has no performed entry at or after `start_seq`.
+/// Those steps were not observed to act, so their outcome is recorded as failed. A step that
+/// performed before the budget ran out already has its performed record.
+fn unperformed_requests<'a>(
+    entries: impl Iterator<Item = &'a AuditEntry>,
+    start_seq: u64,
+    requests: &'a [ActRequest],
+) -> Vec<&'a ActRequest> {
+    let entries: Vec<&AuditEntry> = entries.collect();
+    requests
+        .iter()
+        .filter(|request| {
+            !entries.iter().any(|e| {
+                e.seq >= start_seq && e.outcome == Outcome::Performed && e.handle == request.handle
+            })
+        })
+        .collect()
+}
+
 /// An agent-facing desktop session over the accessibility bus: observe the allowlisted
 /// applications, offer typed actions on what was really observed, and act on exactly one offered
 /// handle at a time with every check made before the side effect happens.
@@ -699,27 +738,29 @@ impl DesktopSession {
         stop_on_failure: bool,
         budget: std::time::Duration,
     ) -> ActResult<BurstResponse> {
+        // Entries at or after this seq are the ones this burst wrote.
+        let start_seq = self.audit.next_seq();
         match tokio::time::timeout(budget, self.act_burst(requests, uinput, stop_on_failure)).await
         {
             Ok(result) => result,
             Err(_elapsed) => {
-                // The future was dropped at an unknown point, so any step may have reached its side
-                // effect before its audit entry was written. Every step is therefore recorded as a
-                // failed incident. A step that never ran is then closed by the next performed act,
-                // which is the honest record: its outcome was not observed.
+                // The future was dropped at an unknown point, so a step may have reached its side
+                // effect before its audit entry was written. Only the steps with no performed record
+                // are recorded as failed incidents. A step that never ran is then closed by the next
+                // performed act, which is the honest record: its outcome was not observed.
                 let err = ActError::actuation_failed(
                     "wallclock",
                     format!(
                         "burst exceeded the {budget:?} budget; steps may have taken effect, so re-observe before acting again"
                     ),
                 );
-                for request in requests {
-                    self.audit.record_error(
-                        request.revision,
-                        &request.handle,
-                        request.action.kind,
-                        &err,
-                    );
+                let pending: Vec<(u64, String, ActionKind)> =
+                    unperformed_requests(self.audit.entries(), start_seq, requests)
+                        .into_iter()
+                        .map(|r| (r.revision, r.handle.clone(), r.action.kind))
+                        .collect();
+                for (revision, handle, kind) in pending {
+                    self.audit.record_error(revision, &handle, kind, &err);
                     self.journal_last();
                 }
                 Err(err)
@@ -791,7 +832,7 @@ impl DesktopSession {
                         effect: None,
                         error: Some(WireError::from(&err)),
                     });
-                    if stop_on_failure || journal {
+                    if burst_should_stop(stop_on_failure, journal) {
                         stopped_at = Some(index);
                         break;
                     }
@@ -828,22 +869,19 @@ impl DesktopSession {
         // Write-ahead: the attempt is on disk before any side effect. It takes the seq the outcome
         // record will take, so the two journal lines for one act share a seq. If the write fails,
         // nothing has been actuated and the act is refused.
-        if let Some(journal) = self.journal.as_mut() {
-            let attempt = AuditEntry {
-                seq: self.audit.next_seq(),
-                revision: request.revision,
-                handle: request.handle.clone(),
-                kind: request.action.kind.as_str().to_string(),
-                outcome: Outcome::Attempted,
-                code: None,
-                message: None,
-                mechanism: None,
-                resolved_by: None,
-            };
-            journal
-                .append(&self.guard.session_id, &attempt)
-                .map_err(journal_failure)?;
-        }
+        let attempt = AuditEntry {
+            seq: self.audit.next_seq(),
+            revision: request.revision,
+            handle: request.handle.clone(),
+            kind: request.action.kind.as_str().to_string(),
+            outcome: Outcome::Attempted,
+            code: None,
+            message: None,
+            mechanism: None,
+            resolved_by: None,
+        };
+        write_ahead(self.journal.as_mut(), &self.guard.session_id, &attempt)
+            .map_err(journal_failure)?;
         let result = self.act_inner(request, uinput).await;
         match &result {
             Ok(effect) => {
@@ -1148,6 +1186,8 @@ pub fn bounds_of(node: &UiNode) -> Option<Bounds> {
 mod tests {
     use super::*;
     use crate::agent::Action;
+    use crate::journal::test_support::{FailingSink, RecordingSink};
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn only_a_journal_write_failure_is_recognised_as_one() {
@@ -1368,6 +1408,87 @@ mod tests {
                 "{kind:?}"
             );
             assert!(safety_verdict(kind, &showing, None).is_ok(), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn write_ahead_without_a_journal_writes_nothing_and_succeeds() {
+        assert!(write_ahead(None, "sess-1", &attempted(0, "e0")).is_ok());
+    }
+
+    #[test]
+    fn a_failed_write_ahead_is_a_journal_refusal() {
+        let mut journal = AuditJournal::with_sink(Box::new(FailingSink));
+        let err = write_ahead(Some(&mut journal), "sess-1", &attempted(0, "e0")).unwrap_err();
+        let refusal = journal_failure(err);
+        assert_eq!(refusal.code, ActErrorCode::ActuationFailed);
+        assert!(is_journal_failure(&refusal));
+    }
+
+    #[test]
+    fn write_ahead_writes_exactly_one_attempted_line() {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let mut journal = AuditJournal::with_sink(Box::new(RecordingSink(bytes.clone())));
+        write_ahead(Some(&mut journal), "sess-1", &attempted(0, "e0")).unwrap();
+        let text = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(text.contains("attempted"), "{text}");
+    }
+
+    #[test]
+    fn a_burst_stops_on_a_failure_only_when_asked_or_when_the_journal_failed() {
+        assert!(!burst_should_stop(false, false));
+        assert!(burst_should_stop(true, false));
+        assert!(burst_should_stop(false, true));
+        assert!(burst_should_stop(true, true));
+    }
+
+    #[test]
+    fn a_timed_out_burst_fails_only_the_steps_that_did_not_perform() {
+        let requests = [
+            request(1, "e0", ActionKind::Click),
+            request(1, "e1", ActionKind::Click),
+            request(1, "e2", ActionKind::Click),
+        ];
+        let entries = [
+            // Before the burst started: does not count for e0.
+            outcome_entry(0, "e0", Outcome::Performed),
+            // Inside the burst: e1 performed, so it is not failed.
+            outcome_entry(2, "e1", Outcome::Performed),
+            outcome_entry(3, "e2", Outcome::Failed),
+            outcome_entry(4, "e0", Outcome::Failed),
+            outcome_entry(5, "e1", Outcome::Failed),
+        ];
+        let pending = unperformed_requests(entries.iter(), 2, &requests);
+        let handles: Vec<&str> = pending.iter().map(|r| r.handle.as_str()).collect();
+        assert_eq!(handles, vec!["e0", "e2"]);
+    }
+
+    #[test]
+    fn with_no_entries_every_step_of_a_timed_out_burst_is_unperformed() {
+        let requests = [
+            request(1, "e0", ActionKind::Click),
+            request(1, "e1", ActionKind::Click),
+        ];
+        let pending = unperformed_requests(std::iter::empty(), 0, &requests);
+        assert_eq!(pending.len(), 2);
+    }
+
+    fn attempted(seq: u64, handle: &str) -> AuditEntry {
+        outcome_entry(seq, handle, Outcome::Attempted)
+    }
+
+    fn outcome_entry(seq: u64, handle: &str, outcome: Outcome) -> AuditEntry {
+        AuditEntry {
+            seq,
+            revision: 1,
+            handle: handle.to_string(),
+            kind: "click".to_string(),
+            outcome,
+            code: None,
+            message: None,
+            mechanism: None,
+            resolved_by: None,
         }
     }
 

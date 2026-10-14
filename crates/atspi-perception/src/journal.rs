@@ -7,16 +7,29 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
 use serde::Serialize;
 
 use crate::audit::AuditEntry;
 
-/// The permission bits the journal is created with: owner read and write only. The journal names
-/// every handle the agent acted on, so it is not world-readable.
+/// The permission bits the journal is created with, and is narrowed to on open: owner read and
+/// write only. The journal names every handle the agent acted on, so it is not world-readable.
 const JOURNAL_MODE: u32 = 0o600;
+
+/// Where journal lines go. A file is the production sink. Tests inject sinks that fail or keep
+/// their bytes, so the write-ahead path can be exercised without a file or a bus.
+pub trait JournalSink: Write + Send {
+    /// Makes every byte written so far durable. Called once per line, after the line is written.
+    fn make_durable(&mut self) -> io::Result<()>;
+}
+
+impl JournalSink for File {
+    fn make_durable(&mut self) -> io::Result<()> {
+        self.sync_data()
+    }
+}
 
 /// One journal line: the session that wrote it, then the record's own fields. `seq` restarts at
 /// zero in every process, so `session` is what tells two runs' lines apart.
@@ -27,26 +40,38 @@ struct JournalLine<'a> {
     entry: &'a AuditEntry,
 }
 
-/// An append-only file of audit records, one JSON object per line.
-#[derive(Debug)]
+/// An append-only journal of audit records, one JSON object per line.
 pub struct AuditJournal {
-    file: File,
+    sink: Box<dyn JournalSink>,
+}
+
+impl std::fmt::Debug for AuditJournal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuditJournal").finish_non_exhaustive()
+    }
 }
 
 impl AuditJournal {
-    /// Opens `path` for appending, creating it with mode 0600 if it does not exist. The mode applies
-    /// only at creation; an existing file keeps the permissions it already has.
+    /// Opens `path` for appending, creating it with mode 0600 if it does not exist. An existing
+    /// file is narrowed to 0600 as well, so the journal is never left readable by other users.
     pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
         let file = OpenOptions::new()
             .create(true)
             .append(true)
             .mode(JOURNAL_MODE)
             .open(path.as_ref())?;
-        Ok(Self { file })
+        file.set_permissions(std::fs::Permissions::from_mode(JOURNAL_MODE))?;
+        Ok(Self::with_sink(Box::new(file)))
     }
 
-    /// Writes `record`, tagged with `session_id`, as exactly one JSON line and syncs the data to
-    /// disk before returning. The line is assembled in full before the write, so a serialization
+    /// A journal that writes to `sink`. The file-backed journal is [`Self::open`]; this is how a
+    /// test substitutes a sink that fails.
+    pub fn with_sink(sink: Box<dyn JournalSink>) -> Self {
+        Self { sink }
+    }
+
+    /// Writes `record`, tagged with `session_id`, as exactly one JSON line and makes it durable
+    /// before returning. The line is assembled in full before the write, so a serialization
     /// error writes nothing.
     pub fn append(&mut self, session_id: &str, record: &AuditEntry) -> io::Result<()> {
         let line = JournalLine {
@@ -56,13 +81,62 @@ impl AuditJournal {
         let mut line = serde_json::to_string(&line)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         line.push('\n');
-        self.file.write_all(line.as_bytes())?;
-        self.file.sync_data()
+        self.sink.write_all(line.as_bytes())?;
+        self.sink.make_durable()
+    }
+}
+
+/// Test doubles for journal sinks, shared with the session's write-ahead tests.
+#[cfg(test)]
+pub(crate) mod test_support {
+    use std::io::{self, Write};
+    use std::sync::{Arc, Mutex};
+
+    use super::JournalSink;
+
+    /// A sink whose every write fails, as a full disk would.
+    pub(crate) struct FailingSink;
+
+    impl Write for FailingSink {
+        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+            Err(io::Error::other("injected"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl JournalSink for FailingSink {
+        fn make_durable(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A sink that keeps every byte written to it, in a buffer the test also holds.
+    pub(crate) struct RecordingSink(pub(crate) Arc<Mutex<Vec<u8>>>);
+
+    impl Write for RecordingSink {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl JournalSink for RecordingSink {
+        fn make_durable(&mut self) -> io::Result<()> {
+            Ok(())
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::test_support::FailingSink;
     use super::*;
     use crate::agent::ActionKind;
     use crate::audit::{AuditLog, Outcome};
@@ -90,6 +164,18 @@ mod tests {
     fn a_new_journal_is_created_owner_read_write_only() {
         let path = temp_path("mode");
         let _ = std::fs::remove_file(&path);
+        AuditJournal::open(&path).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn an_existing_wider_file_is_narrowed_to_owner_read_write_only() {
+        let path = temp_path("narrow");
+        let _ = std::fs::remove_file(&path);
+        std::fs::write(&path, b"").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
         AuditJournal::open(&path).unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         let _ = std::fs::remove_file(&path);
@@ -147,6 +233,13 @@ mod tests {
             ))
             .join("journal.jsonl");
         assert!(AuditJournal::open(&path).is_err());
+    }
+
+    #[test]
+    fn a_failing_sink_makes_append_an_error() {
+        let mut journal = AuditJournal::with_sink(Box::new(FailingSink));
+        let err = journal.append("sess-a", &sample_entry(0)).unwrap_err();
+        assert_eq!(err.to_string(), "injected");
     }
 
     #[test]
