@@ -2456,11 +2456,12 @@ pub async fn serve(backend: Arc<dyn FetchBackend>) {
     }
 }
 
-/// Run with a tokio-backed NativeFetcher (transport::http_client).
+/// Run with a tokio-backed NativeFetcher (transport::http_client), behind the HTTP cache
+/// when `WEBFOLD_HTTP_CACHE` names a directory.
 #[cfg(feature = "native")]
 pub fn run_with_defaults() {
     use crate::fetch::native::NativeFetcher;
-    let fetcher: Arc<dyn FetchBackend> = Arc::new(NativeFetcher::new());
+    let fetcher = crate::http_cache::with_http_cache(Arc::new(NativeFetcher::new()), None);
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(serve(fetcher));
 }

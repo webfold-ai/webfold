@@ -3,6 +3,10 @@
 //! entries with their validators (`If-None-Match` / `If-Modified-Since`), and stores
 //! cacheable responses. Responses that were redirected, carry `Set-Cookie`, are `no-store` /
 //! `private`, or vary on `*` are never stored ([`cacheable_response_parts_policy`]).
+//! A request that carries credentials (`Authorization`, `Proxy-Authorization`, `Cookie`)
+//! bypasses the cache in both directions, so an authenticated response is never replayed
+//! to a later caller without them. `Vary` is matched against the headers actually sent,
+//! including the `User-Agent` set through [`FetchOptions::user_agent`].
 
 use std::io::Read as _;
 use std::pin::Pin;
@@ -17,6 +21,22 @@ use super::{
     vary_headers_for_request, HttpCacheEntryMetadata, HttpCacheStore,
 };
 use crate::fetch::{FetchBackend, FetchOptions, FetchResponse};
+
+/// Environment variable naming an HTTP cache directory. Commands without a
+/// `--http-cache` flag, and the MCP servers, read it.
+pub const HTTP_CACHE_ENV: &str = "WEBFOLD_HTTP_CACHE";
+
+/// `inner` behind a [`CachingFetcher`] on `dir`, falling back to the directory in
+/// [`HTTP_CACHE_ENV`]; `inner` unchanged when neither names a directory.
+pub fn with_http_cache(inner: Arc<dyn FetchBackend>, dir: Option<String>) -> Arc<dyn FetchBackend> {
+    let dir = dir
+        .or_else(|| std::env::var(HTTP_CACHE_ENV).ok())
+        .filter(|dir| !dir.trim().is_empty());
+    match dir {
+        Some(dir) => Arc::new(CachingFetcher::new(inner, HttpCacheStore::new(dir))),
+        None => inner,
+    }
+}
 
 /// A [`FetchBackend`] that answers from, and fills, an [`HttpCacheStore`].
 pub struct CachingFetcher<B: FetchBackend + ?Sized> {
@@ -34,8 +54,14 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
         url: &str,
         options: &FetchOptions,
     ) -> Result<FetchResponse, String> {
+        let request_headers = sent_request_headers(options);
+        if request_headers
+            .iter()
+            .any(|(name, _)| is_credential_header(name))
+        {
+            return self.inner.fetch(url, options).await;
+        }
         let key = HttpCacheStore::key_for_url(url);
-        let request_headers = options.extra_headers.clone().unwrap_or_default();
         let force_validate = request_headers
             .iter()
             .any(|(name, value)| request_header_requires_validation(name, value));
@@ -60,7 +86,7 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
             return self.fetch_and_store(url, options, &request_headers).await;
         }
         let mut conditional = options.clone();
-        let mut headers = request_headers.clone();
+        let mut headers = options.extra_headers.clone().unwrap_or_default();
         headers.extend(
             validators
                 .into_iter()
@@ -158,6 +184,27 @@ impl<B: FetchBackend + ?Sized> FetchBackend for CachingFetcher<B> {
     ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
         Box::pin(self.fetch_cached(url, options))
     }
+}
+
+/// The caller-controlled request headers the backend sends: `extra_headers` plus the
+/// `User-Agent` from `options.user_agent` unless an explicit header overrides it.
+fn sent_request_headers(options: &FetchOptions) -> Vec<(String, String)> {
+    let mut headers = options.extra_headers.clone().unwrap_or_default();
+    if let Some(agent) = &options.user_agent {
+        if !headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+        {
+            headers.push(("User-Agent".to_string(), agent.clone()));
+        }
+    }
+    headers
+}
+
+fn is_credential_header(name: &str) -> bool {
+    ["authorization", "proxy-authorization", "cookie", "cookie2"]
+        .iter()
+        .any(|credential| name.eq_ignore_ascii_case(credential))
 }
 
 fn header_bytes(headers: &[(String, String)]) -> Vec<(String, Vec<u8>)> {
@@ -290,5 +337,67 @@ mod tests {
             assert_eq!(origin.hits(), 2, "{headers:?}");
             assert_eq!(second.body, b"body 2");
         }
+    }
+
+    #[tokio::test]
+    async fn vary_on_user_agent_uses_the_configured_agent() {
+        let origin = Origin::new(&[("Cache-Control", "max-age=600"), ("Vary", "User-Agent")]);
+        let fetcher = CachingFetcher::new(origin.clone(), store("vary-ua"));
+        let agent = |name: &str| FetchOptions {
+            user_agent: Some(name.to_string()),
+            ..FetchOptions::default()
+        };
+        assert_eq!(
+            fetcher.fetch(URL, &agent("a")).await.unwrap().body,
+            b"body 1"
+        );
+        assert_eq!(
+            fetcher.fetch(URL, &agent("b")).await.unwrap().body,
+            b"body 2"
+        );
+        // The second variant replaced the first under the same key; it is served to `b`.
+        assert_eq!(
+            fetcher.fetch(URL, &agent("b")).await.unwrap().body,
+            b"body 2"
+        );
+        assert_eq!(origin.hits(), 2);
+    }
+
+    #[tokio::test]
+    async fn credentialed_requests_bypass_the_cache() {
+        let origin = Origin::new(&[("Cache-Control", "public, max-age=600")]);
+        let fetcher = CachingFetcher::new(origin.clone(), store("credentials"));
+        let authed = FetchOptions {
+            extra_headers: Some(vec![("Authorization".into(), "Bearer t".into())]),
+            ..FetchOptions::default()
+        };
+        assert_eq!(fetcher.fetch(URL, &authed).await.unwrap().body, b"body 1");
+        // Not stored: an anonymous caller goes to the origin.
+        assert_eq!(
+            fetcher
+                .fetch(URL, &FetchOptions::default())
+                .await
+                .unwrap()
+                .body,
+            b"body 2"
+        );
+        // And a stored anonymous entry is not served to a credentialed caller.
+        assert_eq!(fetcher.fetch(URL, &authed).await.unwrap().body, b"body 3");
+        assert_eq!(origin.hits(), 3);
+    }
+
+    #[tokio::test]
+    async fn with_http_cache_wraps_only_when_given_a_directory() {
+        let origin = Origin::new(&[("Cache-Control", "max-age=600")]);
+        let dir = std::env::temp_dir().join(format!(
+            "webfold-http-cache-helper-{}-{}",
+            std::process::id(),
+            unix_now_ms()
+        ));
+        let cached = with_http_cache(origin.clone(), Some(dir.display().to_string()));
+        cached.fetch(URL, &FetchOptions::default()).await.unwrap();
+        cached.fetch(URL, &FetchOptions::default()).await.unwrap();
+        assert_eq!(origin.hits(), 1);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

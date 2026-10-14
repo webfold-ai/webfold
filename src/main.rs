@@ -270,7 +270,7 @@ Core extraction:
 Search & indexing:
   search <query> [--count n] [--backend ddg|bing|ecosia|auto]
   serp   <engine> <html-file> [base-url]
-  index crawl  <seed-url> [--max n] [--depth n] [--out file]
+  index crawl  <seed-url> [--max n] [--depth n] [--out file] [--http-cache dir]
   index search <seed-url> <query> [--max n] [--depth n] [--top n]
   index map    <seed-url> [--max n] [--no-crawl-fallback]
   index resolve <guessed-url> [--max n]  guess a topic URL on an unstable host (ACMA, .gov.au) and get the canonical one
@@ -669,7 +669,7 @@ fn main() {
             // article links -> fetch (politeness-delayed) -> WARC records out.
             let seeds_path = args.get(2).unwrap_or_else(|| {
                 eprintln!(
-                    "usage: webfold news-crawl <seeds-file> [--out news.warc] [--max-pages n] [--delay-ms ms]\n  seeds-file: one feed/sitemap URL per line (RSS 2.0, Atom, sitemap, Google-News sitemap)"
+                    "usage: webfold news-crawl <seeds-file> [--out news.warc] [--max-pages n] [--delay-ms ms] [--http-cache dir]\n  seeds-file: one feed/sitemap URL per line (RSS 2.0, Atom, sitemap, Google-News sitemap)"
                 );
                 std::process::exit(2)
             });
@@ -697,7 +697,10 @@ fn main() {
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
             let summary = rt
                 .block_on(webfold::news_crawl::crawl(
-                    std::sync::Arc::new(webfold::fetch::native::NativeFetcher::new()),
+                    webfold::http_cache::with_http_cache(
+                        std::sync::Arc::new(webfold::fetch::native::NativeFetcher::new()),
+                        arg_val(&args, "--http-cache"),
+                    ),
                     &seeds,
                     std::path::Path::new(&out),
                     max_pages,
@@ -1610,18 +1613,15 @@ fn resolve_seed(seed: &str) -> Result<String, String> {
 }
 
 /// Picks the `FetchBackend` for a resolved seed: `NativeFetcher` for `http(s)://`, the offline
-/// `FileFetchBackend` for `file://` — see `resolve_seed`. `--http-cache <dir>` puts an
-/// on-disk HTTP cache (`http_cache::CachingFetcher`) in front of the network backend.
+/// `FileFetchBackend` for `file://` — see `resolve_seed`. `--http-cache <dir>` (else
+/// `WEBFOLD_HTTP_CACHE`) puts an on-disk HTTP cache (`http_cache::CachingFetcher`) in front
+/// of the network backend.
 fn index_backend(seed: &str, args: &[String]) -> Arc<dyn webfold::fetch::FetchBackend> {
     if seed.starts_with("http://") || seed.starts_with("https://") {
-        let native = Arc::new(webfold::fetch::native::NativeFetcher::new());
-        match arg_val(args, "--http-cache") {
-            Some(dir) => Arc::new(webfold::http_cache::CachingFetcher::new(
-                native,
-                webfold::http_cache::HttpCacheStore::new(dir),
-            )),
-            None => native,
-        }
+        webfold::http_cache::with_http_cache(
+            Arc::new(webfold::fetch::native::NativeFetcher::new()),
+            arg_val(args, "--http-cache"),
+        )
     } else {
         Arc::new(webfold::fetch::FileFetchBackend)
     }
