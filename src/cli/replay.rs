@@ -226,9 +226,9 @@ fn format_record(i: usize, rec: &webfold::warc::ReadRecord, full_html: bool) -> 
     let warc_type = header_value(&rec.headers, "WARC-Type").unwrap_or_default();
     let warc_date = header_value(&rec.headers, "WARC-Date").unwrap_or_default();
     let content_type = header_value(&rec.headers, "Content-Type").unwrap_or_default();
-    let backend = header_value(&rec.headers, "X-Webfold-Backend").unwrap_or_default();
-    let tlp = header_value(&rec.headers, "X-Webfold-TLP").unwrap_or_default();
-    let body_sha = header_value(&rec.headers, "X-Webfold-Body-SHA256-B64").unwrap_or_default();
+    let backend = webfold_header(&rec.headers, "Backend");
+    let tlp = webfold_header(&rec.headers, "TLP");
+    let body_sha = webfold_header(&rec.headers, "Body-SHA256-B64");
 
     let mut s = String::with_capacity(8 * 1024 + body_len.min(RAW_HTML_LIMIT));
     s.push_str(&format!(
@@ -325,6 +325,14 @@ fn format_record(i: usize, rec: &webfold::warc::ReadRecord, full_html: bool) -> 
     s
 }
 
+/// A webfold WARC record field: `Webfold-<name>` as `warc::WarcWriter` writes it, else the
+/// `X-Webfold-<name>` spelling of older captures. Empty when neither is present.
+fn webfold_header(headers: &[(String, String)], name: &str) -> String {
+    header_value(headers, &format!("Webfold-{name}"))
+        .or_else(|| header_value(headers, &format!("X-Webfold-{name}")))
+        .unwrap_or_default()
+}
+
 fn header_value(headers: &[(String, String)], name: &str) -> Option<String> {
     headers
         .iter()
@@ -357,6 +365,19 @@ mod tests {
             html_escape("<b>&\"'</b>"),
             "&lt;b&gt;&amp;&quot;&#39;&lt;/b&gt;"
         );
+    }
+
+    #[test]
+    fn webfold_fields_read_the_writer_spelling_and_older_captures() {
+        let current: Vec<(String, String)> = vec![
+            ("Webfold-TLP".into(), "AMBER".into()),
+            ("Webfold-Backend".into(), "NativeFetcher".into()),
+        ];
+        assert_eq!(webfold_header(&current, "TLP"), "AMBER");
+        assert_eq!(webfold_header(&current, "Backend"), "NativeFetcher");
+        let older: Vec<(String, String)> = vec![("X-Webfold-TLP".into(), "RED".into())];
+        assert_eq!(webfold_header(&older, "TLP"), "RED");
+        assert_eq!(webfold_header(&older, "Backend"), "");
     }
 
     #[test]
