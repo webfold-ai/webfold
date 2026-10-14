@@ -188,7 +188,8 @@ impl Interp<'_> {
             "document" => V::host(Host::Document),
             "console" => V::host(Host::Console),
             "location" => V::host(Host::Location),
-            "navigator" | "performance" | "history" | "screen" => V::host(Host::Window),
+            "navigator" => V::host(Host::Navigator),
+            "performance" | "history" | "screen" => V::host(Host::Window),
             _ => match GLOBALS.iter().find(|g| **g == n) {
                 Some(g) => V::host(Host::Global(g)),
                 None => {

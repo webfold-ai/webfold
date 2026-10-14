@@ -9,8 +9,36 @@ use serde_json::{json, Value};
 
 use crate::engine::Engine;
 
+use super::imperative::invoke_imperative;
 use super::submit::{apply_fill, form_body, form_entries, submission_url};
-use super::tools::prepare_call;
+use super::tools::{declarative_tools, prepare_call};
+
+/// Invoke the WebMCP tool `tool` on `page`: a declarative tool named by a `<form toolname>` runs
+/// through [`invoke_declarative`] and honours `submit`; otherwise the page's imperative tool
+/// (`navigator.modelContext`) is called with `input` and its awaited result returned, and
+/// `submit` does not apply.
+pub async fn invoke_tool(
+    engine: &mut Engine,
+    page: u64,
+    tool: &str,
+    input: &str,
+    submit: bool,
+) -> Result<Value, String> {
+    let declarative = engine
+        .with_document(page, |doc| {
+            declarative_tools(doc)
+                .iter()
+                .any(|found| found.name == tool)
+        })
+        .ok_or("page has no document; navigate it first")?;
+    if declarative {
+        return invoke_declarative(engine, page, tool, input, submit).await;
+    }
+    let argument: Value =
+        serde_json::from_str(input).map_err(|e| format!("input is not JSON: {e}"))?;
+    let result = invoke_imperative(engine, page, tool, &argument)?;
+    Ok(json!({"tool": tool, "kind": "imperative", "result": result}))
+}
 
 /// Apply the declarative tool `tool` with `input` (a JSON object) to `page`. When `submit` is
 /// true the form is then submitted and the response becomes the page's document; when false the

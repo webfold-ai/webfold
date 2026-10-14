@@ -237,7 +237,7 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "webmcp_invoke",
-        description: "Open a page and invoke one of its declarative WebMCP tools on a live engine page: the controls are updated, input and change events fire in the page's script runtime, and a GET form navigates to its submission URL or a POST form sends its urlencoded body. Returns the resulting page. Set submit to false to update the controls without submitting.",
+        description: "Open a page and invoke one of its WebMCP tools on a live engine page. A declarative tool (<form toolname>) has its controls updated, input and change events fired in the page's script runtime, and its form submitted (GET navigates to the submission URL, POST sends the urlencoded body); submit false leaves the page in place. An imperative tool registered through navigator.modelContext in the page's scripts is called with the input and its result returned.",
         input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The page URL"},"tool":{"type":"string","description":"The tool name from webmcp_tools"},"input":{"type":"object","description":"Arguments matching the tool's input schema"},"submit":{"type":"boolean","description":"Submit the form after applying the controls (default true)"}},"required":["url","tool","input"]}"#,
     },
     ToolDef {
@@ -625,7 +625,8 @@ async fn handle_tool(
             engine
                 .commit_document(page, url, &html, resp.status, resp.headers.clone())
                 .await?;
-            let value = crate::webmcp::invoke_declarative(
+            crate::webmcp::run_registering_scripts(&mut engine, page, &html)?;
+            let value = crate::webmcp::invoke_tool(
                 &mut engine,
                 page,
                 tool,

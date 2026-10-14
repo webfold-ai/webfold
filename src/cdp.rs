@@ -49,6 +49,7 @@ mod lifecycle;
 mod network;
 mod page;
 mod pw;
+pub(crate) use pw::{call_page_function, run_page_script};
 mod runtime;
 mod session;
 mod target;

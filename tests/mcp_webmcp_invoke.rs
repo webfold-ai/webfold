@@ -159,3 +159,45 @@ async fn webmcp_invoke_refuses_an_input_the_form_rejects() {
     let message = response["error"]["message"].as_str().unwrap();
     assert!(message.contains("does not satisfy"), "{message}");
 }
+
+/// A page whose script registers an imperative tool through `navigator.modelContext`.
+struct Imperative;
+
+impl FetchBackend for Imperative {
+    fn fetch<'a>(
+        &'a self,
+        url: &'a str,
+        _options: &'a FetchOptions,
+    ) -> Pin<Box<dyn Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
+        Box::pin(async move {
+            if url != PAGE_URL {
+                return Err(format!("unexpected request: {url}"));
+            }
+            let html = r#"<html><body><main id="out">idle</main>
+                <script>navigator.modelContext.registerTool({name: "greet", description: "Greet",
+                    inputSchema: {type: "object", properties: {who: {type: "string"}}},
+                    execute: async (input) => "hello " + input.who})</script></body></html>"#;
+            Ok(FetchResponse {
+                status: 200,
+                headers: vec![("content-type".into(), "text/html".into())],
+                body: html.as_bytes().to_vec(),
+            })
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn webmcp_invoke_calls_an_imperative_tool_the_page_registered() {
+    let backend: Arc<dyn FetchBackend> = Arc::new(Imperative);
+    let response = rpc(
+        backend,
+        &invoke(
+            5,
+            &format!(r#"{{"url":"{PAGE_URL}","tool":"greet","input":{{"who":"ada"}}}}"#),
+        ),
+    )
+    .await;
+
+    assert_eq!(response["result"]["kind"], "imperative", "{response}");
+    assert_eq!(response["result"]["result"], "hello ada");
+}
