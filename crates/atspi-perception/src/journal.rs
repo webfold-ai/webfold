@@ -1,0 +1,179 @@
+//! The write-ahead journal behind the session audit trail.
+//!
+//! The in-memory [`AuditLog`](crate::audit::AuditLog) is bounded and dies with the process. The
+//! journal is the durable copy: one JSON line per record, synced to disk before the caller
+//! continues. A session that attaches one writes an `attempted` record before every side effect,
+//! so an act whose outcome was never written is still visible after a crash.
+
+use std::fs::{File, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::audit::AuditEntry;
+
+/// The permission bits the journal is created with: owner read and write only. The journal names
+/// every handle the agent acted on, so it is not world-readable.
+const JOURNAL_MODE: u32 = 0o600;
+
+/// One journal line: the session that wrote it, then the record's own fields. `seq` restarts at
+/// zero in every process, so `session` is what tells two runs' lines apart.
+#[derive(Serialize)]
+struct JournalLine<'a> {
+    session: &'a str,
+    #[serde(flatten)]
+    entry: &'a AuditEntry,
+}
+
+/// An append-only file of audit records, one JSON object per line.
+#[derive(Debug)]
+pub struct AuditJournal {
+    file: File,
+}
+
+impl AuditJournal {
+    /// Opens `path` for appending, creating it with mode 0600 if it does not exist. The mode applies
+    /// only at creation; an existing file keeps the permissions it already has.
+    pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(JOURNAL_MODE)
+            .open(path.as_ref())?;
+        Ok(Self { file })
+    }
+
+    /// Writes `record`, tagged with `session_id`, as exactly one JSON line and syncs the data to
+    /// disk before returning. The line is assembled in full before the write, so a serialization
+    /// error writes nothing.
+    pub fn append(&mut self, session_id: &str, record: &AuditEntry) -> io::Result<()> {
+        let line = JournalLine {
+            session: session_id,
+            entry: record,
+        };
+        let mut line = serde_json::to_string(&line)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        line.push('\n');
+        self.file.write_all(line.as_bytes())?;
+        self.file.sync_data()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::ActionKind;
+    use crate::audit::{AuditLog, Outcome};
+    use std::os::unix::fs::PermissionsExt;
+
+    /// A path in the system temp directory that no other test or process uses.
+    fn temp_path(test: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "atspi-journal-{}-{}.jsonl",
+            std::process::id(),
+            test
+        ))
+    }
+
+    fn sample_entry(seq: u64) -> AuditEntry {
+        let mut log = AuditLog::new();
+        for _ in 0..seq {
+            log.record_performed(1, "e0", ActionKind::Click, "m");
+        }
+        log.record_performed(1, "e1", ActionKind::Click, "m");
+        log.last_entry().cloned().unwrap()
+    }
+
+    #[test]
+    fn a_new_journal_is_created_owner_read_write_only() {
+        let path = temp_path("mode");
+        let _ = std::fs::remove_file(&path);
+        AuditJournal::open(&path).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn appended_records_read_back_as_one_json_line_each() {
+        let path = temp_path("round_trip");
+        let _ = std::fs::remove_file(&path);
+        let mut journal = AuditJournal::open(&path).unwrap();
+        for seq in 0..5 {
+            journal.append("sess-a", &sample_entry(seq)).unwrap();
+        }
+        drop(journal);
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 5);
+        for (i, line) in lines.iter().enumerate() {
+            assert!(line.contains("\"session\""), "no session key in {line}");
+            let value: serde_json::Value = serde_json::from_str(line).unwrap();
+            assert_eq!(value["session"], "sess-a");
+            assert_eq!(value["seq"], serde_json::json!(i as u64));
+            assert_eq!(value["outcome"], "performed");
+        }
+    }
+
+    #[test]
+    fn reopening_appends_rather_than_truncates() {
+        let path = temp_path("reopen");
+        let _ = std::fs::remove_file(&path);
+        AuditJournal::open(&path)
+            .unwrap()
+            .append("sess-a", &sample_entry(0))
+            .unwrap();
+        AuditJournal::open(&path)
+            .unwrap()
+            .append("sess-b", &sample_entry(1))
+            .unwrap();
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(text.lines().count(), 2);
+    }
+
+    #[test]
+    fn appending_to_a_path_in_a_missing_directory_is_an_error() {
+        let path = std::env::temp_dir()
+            .join(format!(
+                "atspi-journal-{}-missing-dir-{}",
+                std::process::id(),
+                "no_such_dir"
+            ))
+            .join("journal.jsonl");
+        assert!(AuditJournal::open(&path).is_err());
+    }
+
+    #[test]
+    fn an_attempted_record_is_written_as_an_attempted_line() {
+        let path = temp_path("attempted");
+        let _ = std::fs::remove_file(&path);
+        let attempt = AuditEntry {
+            seq: 7,
+            revision: 3,
+            handle: "e4".to_string(),
+            kind: "click".to_string(),
+            outcome: Outcome::Attempted,
+            code: None,
+            message: None,
+            mechanism: None,
+            resolved_by: None,
+        };
+        AuditJournal::open(&path)
+            .unwrap()
+            .append("sess-a", &attempt)
+            .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(text.contains("\"session\""), "no session key in {text}");
+        let value: serde_json::Value = serde_json::from_str(text.trim_end()).unwrap();
+        assert_eq!(value["session"], "sess-a");
+        assert_eq!(value["outcome"], "attempted");
+        assert_eq!(value["seq"], 7);
+    }
+}

@@ -2,6 +2,7 @@ pub mod actuate;
 pub mod agent;
 pub mod audit;
 pub mod error;
+pub mod journal;
 pub mod node;
 mod registry;
 pub mod session;
@@ -17,6 +18,7 @@ pub use agent::{
 };
 pub use audit::{AuditEntry, AuditLog, Outcome};
 pub use error::{ActError, ActErrorCode, Error};
+pub use journal::AuditJournal;
 pub use node::{Bounds, NodeId, NodeRef, UiNode};
 pub use session::{validate_burst_len, DesktopSession, Guard, UinputActuator};
 pub use tree::{ApplicationEntry, Perception};

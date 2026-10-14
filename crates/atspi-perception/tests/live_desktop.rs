@@ -279,6 +279,67 @@ async fn click_is_observed_as_an_offer_and_its_effect_is_read_back() {
     );
 }
 
+/// A click written through an attached journal leaves an `attempted` line, then an outcome line
+/// with the same `seq`, in that order in the file, and both name the session that acted.
+#[tokio::test]
+async fn a_journalled_click_is_attempted_on_disk_before_its_outcome_under_the_same_seq() {
+    let _gate = desktop_gate();
+    let Some((session, observation)) = world().await else {
+        return;
+    };
+    let path = std::env::temp_dir().join(format!(
+        "atspi-live-journal-{}-click.jsonl",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&path);
+    let journal = atspi_perception::AuditJournal::open(&path).expect("open journal");
+    let mut session = session.with_journal(journal);
+    let session_id = session.session_id().to_string();
+    let handle = offer(&observation, ActionKind::Click, "Press Me")
+        .handle
+        .clone();
+    session
+        .act(
+            &act_request(
+                &observation.session_id,
+                observation.revision,
+                &handle,
+                ActionKind::Click,
+                None,
+            ),
+            None,
+        )
+        .await
+        .expect("click acts");
+
+    let text = std::fs::read_to_string(&path).expect("read journal");
+    let _ = std::fs::remove_file(&path);
+    let lines: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each journal line is JSON"))
+        .collect();
+
+    let attempt_at = lines
+        .iter()
+        .position(|v| v["handle"] == handle.as_str() && v["outcome"] == "attempted")
+        .unwrap_or_else(|| panic!("no attempted line for {handle} in journal:\n{text}"));
+    let attempt = &lines[attempt_at];
+    let outcome = lines[attempt_at + 1..]
+        .iter()
+        .find(|v| v["seq"] == attempt["seq"] && v["outcome"] != "attempted")
+        .unwrap_or_else(|| {
+            panic!(
+                "no outcome line after the attempt with seq {} in journal:\n{text}",
+                attempt["seq"]
+            )
+        });
+
+    assert_eq!(outcome["outcome"], "performed", "journal:\n{text}");
+    assert_eq!(outcome["handle"], handle.as_str());
+    assert_eq!(attempt["session"], session_id.as_str(), "journal:\n{text}");
+    assert_eq!(outcome["session"], session_id.as_str(), "journal:\n{text}");
+}
+
 #[tokio::test]
 async fn fill_sets_editable_text_through_at_spi() {
     let _gate = desktop_gate();

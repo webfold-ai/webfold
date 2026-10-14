@@ -9,8 +9,9 @@ use crate::agent::{
     BackendIdentity, BurstResponse, BurstStep, Effect, Observation, PageIdentity, Verify,
     WireError, BURST_MAX_STEPS,
 };
-use crate::audit::AuditLog;
+use crate::audit::{AuditEntry, AuditLog, Outcome};
 use crate::error::{ActError, ActErrorCode, Error, Result};
+use crate::journal::AuditJournal;
 use crate::node::{Bounds, NodeRef, UiNode};
 use crate::tree::{ApplicationEntry, Perception};
 use crate::verify::{self, Snapshot};
@@ -261,6 +262,21 @@ pub fn validate_burst_len(len: usize) -> ActResult<()> {
     Ok(())
 }
 
+/// The message prefix of every journal write failure. The burst loop keys on it, so the
+/// prefix and the message built by [`journal_failure`] must agree.
+const JOURNAL_FAILURE_PREFIX: &str = "journal:";
+
+/// The refusal for a journal write that failed. Nothing was actuated when it is returned: the
+/// attempt is written before the side effect, so a failed write stops the act first.
+fn journal_failure(err: std::io::Error) -> ActError {
+    ActError::actuation_failed("journal", err)
+}
+
+/// Whether `err` is a journal write failure, as built by [`journal_failure`].
+fn is_journal_failure(err: &ActError) -> bool {
+    err.message.starts_with(JOURNAL_FAILURE_PREFIX)
+}
+
 /// An agent-facing desktop session over the accessibility bus: observe the allowlisted
 /// applications, offer typed actions on what was really observed, and act on exactly one offered
 /// handle at a time with every check made before the side effect happens.
@@ -270,6 +286,7 @@ pub struct DesktopSession {
     depth: usize,
     backend: BackendIdentity,
     audit: AuditLog,
+    journal: Option<AuditJournal>,
 }
 
 static SESSION_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -296,6 +313,7 @@ impl DesktopSession {
             depth: depth.max(1),
             backend,
             audit: AuditLog::new(),
+            journal: None,
         })
     }
 
@@ -311,6 +329,14 @@ impl DesktopSession {
     /// first observation; a denied element stays visible to the agent, as unsupported with the reason.
     pub fn with_deny(mut self, deny: Vec<String>) -> Self {
         self.guard.deny = deny;
+        self
+    }
+
+    /// Attaches a write-ahead journal. Every act then writes an `attempted` record before its
+    /// side effect, and the act is refused if that write fails. Without a journal the audit trail
+    /// is in memory only, as before.
+    pub fn with_journal(mut self, journal: AuditJournal) -> Self {
+        self.journal = Some(journal);
         self
     }
 
@@ -659,6 +685,7 @@ impl DesktopSession {
                     request.action.kind,
                     &err,
                 );
+                self.journal_last();
                 Err(err)
             }
         }
@@ -693,6 +720,7 @@ impl DesktopSession {
                         request.action.kind,
                         &err,
                     );
+                    self.journal_last();
                 }
                 Err(err)
             }
@@ -750,8 +778,11 @@ impl DesktopSession {
                 }
                 Err(err) => {
                     // A refusal stopped the step before any side effect; a failure may have had one.
+                    // A journal write failure is a refusal too: the attempt never reached disk, so
+                    // nothing was actuated, and it stops the burst whatever stop_on_failure says.
+                    let journal = is_journal_failure(&err);
                     let status = match err.code {
-                        ActErrorCode::ActuationFailed => "failed",
+                        ActErrorCode::ActuationFailed if !journal => "failed",
                         _ => "refused",
                     };
                     steps.push(BurstStep {
@@ -760,7 +791,7 @@ impl DesktopSession {
                         effect: None,
                         error: Some(WireError::from(&err)),
                     });
-                    if stop_on_failure {
+                    if stop_on_failure || journal {
                         stopped_at = Some(index);
                         break;
                     }
@@ -794,6 +825,25 @@ impl DesktopSession {
         request: &ActRequest,
         uinput: Option<&mut (dyn UinputActuator + '_)>,
     ) -> ActResult<Effect> {
+        // Write-ahead: the attempt is on disk before any side effect. It takes the seq the outcome
+        // record will take, so the two journal lines for one act share a seq. If the write fails,
+        // nothing has been actuated and the act is refused.
+        if let Some(journal) = self.journal.as_mut() {
+            let attempt = AuditEntry {
+                seq: self.audit.next_seq(),
+                revision: request.revision,
+                handle: request.handle.clone(),
+                kind: request.action.kind.as_str().to_string(),
+                outcome: Outcome::Attempted,
+                code: None,
+                message: None,
+                mechanism: None,
+                resolved_by: None,
+            };
+            journal
+                .append(&self.guard.session_id, &attempt)
+                .map_err(journal_failure)?;
+        }
         let result = self.act_inner(request, uinput).await;
         match &result {
             Ok(effect) => {
@@ -813,7 +863,25 @@ impl DesktopSession {
                 );
             }
         }
+        self.journal_last();
         result
+    }
+
+    /// Appends the most recent in-memory audit entry to the journal, if one is attached. The side
+    /// effect has already happened or been refused by the time this runs, so a failed write must not
+    /// change the caller's result. It is logged, and the in-memory record is still kept.
+    fn journal_last(&mut self) {
+        if let Some(journal) = self.journal.as_mut() {
+            if let Some(entry) = self.audit.last_entry() {
+                if let Err(e) = journal.append(&self.guard.session_id, entry) {
+                    tracing::error!(
+                        seq = entry.seq,
+                        error = %e,
+                        "audit journal write failed for an act outcome"
+                    );
+                }
+            }
+        }
     }
 
     /// The checks and the side effect for one act, without the observation that follows an act.
@@ -1080,6 +1148,22 @@ pub fn bounds_of(node: &UiNode) -> Option<Bounds> {
 mod tests {
     use super::*;
     use crate::agent::Action;
+
+    #[test]
+    fn only_a_journal_write_failure_is_recognised_as_one() {
+        let failed = journal_failure(std::io::Error::other("disk full"));
+        assert_eq!(failed.code, ActErrorCode::ActuationFailed);
+        assert!(failed.message.starts_with(JOURNAL_FAILURE_PREFIX));
+        assert!(is_journal_failure(&failed));
+        assert!(!is_journal_failure(&ActError::actuation_failed(
+            "wallclock",
+            "budget exceeded"
+        )));
+        assert!(!is_journal_failure(&ActError::actuation_failed(
+            "re-observation",
+            "journal: not a write failure"
+        )));
+    }
 
     fn guard() -> Guard {
         Guard::new("sess-1", vec!["fixture".to_string()])

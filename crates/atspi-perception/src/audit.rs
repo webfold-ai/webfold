@@ -21,6 +21,9 @@ pub const AUDIT_CAPACITY: usize = 256;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Outcome {
+    /// Written to the journal before the act's side effect. Never held in memory, and never
+    /// counted by the incident logic. The outcome record that follows carries the same `seq`.
+    Attempted,
     /// The effect was carried out.
     Performed,
     /// Refused before any side effect: the act was not allowed to happen.
@@ -61,6 +64,16 @@ impl AuditLog {
 
     pub fn entries(&self) -> impl Iterator<Item = &AuditEntry> {
         self.entries.iter()
+    }
+
+    /// The `seq` the next recorded entry will take. Reading it records nothing.
+    pub fn next_seq(&self) -> u64 {
+        self.next_seq
+    }
+
+    /// The most recently recorded entry, if any.
+    pub fn last_entry(&self) -> Option<&AuditEntry> {
+        self.entries.back()
     }
 
     /// Refusals and failures not yet closed, oldest first.
@@ -216,6 +229,26 @@ mod tests {
         // The incident was closed by the performed acts before it fell off the end, and the open
         // list never names a dropped entry.
         assert!(log.open_incidents().is_empty());
+    }
+
+    #[test]
+    fn attempted_serializes_as_attempted() {
+        assert_eq!(
+            serde_json::to_string(&Outcome::Attempted).unwrap(),
+            "\"attempted\""
+        );
+    }
+
+    #[test]
+    fn next_seq_is_the_seq_of_the_next_record_and_reading_it_records_nothing() {
+        let mut log = AuditLog::new();
+        assert_eq!(log.next_seq(), 0);
+        assert_eq!(log.next_seq(), 0);
+        assert!(log.last_entry().is_none());
+        let seq = log.record_performed(1, "e0", ActionKind::Click, "m");
+        assert_eq!(seq, 0);
+        assert_eq!(log.next_seq(), 1);
+        assert_eq!(log.last_entry().map(|e| e.seq), Some(0));
     }
 
     #[test]
