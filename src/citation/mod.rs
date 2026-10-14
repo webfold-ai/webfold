@@ -97,6 +97,116 @@ impl ArchiveRef {
 }
 
 // ─────────────────────────────────────────────────────────────────────
+// Hydration — build an ArchiveRef from a body read out of a WARC
+// ─────────────────────────────────────────────────────────────────────
+
+/// Hydration errors. The variants are the failure modes a citation
+/// builder needs to handle; each is a hard failure, not a warning.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HydrationError {
+    /// WARC I/O error.
+    Io {
+        path: PathBuf,
+        message: String,
+    },
+    /// The body's SHA-256 doesn't match the recorded digest.
+    DigestMismatch {
+        recorded: String,
+        computed: String,
+    },
+    /// The record is not a page (Content-Type is not text/html-ish).
+    NotAPage {
+        content_type: Option<String>,
+    },
+}
+
+impl fmt::Display for HydrationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io { path, message } => {
+                write!(f, "WARC I/O error reading {path:?}: {message}")
+            }
+            Self::DigestMismatch { recorded, computed } => write!(
+                f,
+                "recorded digest {recorded} does not match computed {computed}"
+            ),
+            Self::NotAPage { content_type } => {
+                write!(f, "record is not a page (Content-Type is {content_type:?})")
+            }
+        }
+    }
+}
+
+impl std::error::Error for HydrationError {}
+
+impl ArchiveRef {
+    /// Hydrate an [`ArchiveRef`] from a body that has just been read out
+    /// of a WARC. Computes the body's SHA-256, then verifies it against
+    /// `recorded_digest` (the digest the WARC writer stored in the record
+    /// header). Fail-closed: a digest mismatch returns
+    /// [`HydrationError::DigestMismatch`] and the citation is not built.
+    ///
+    /// This is the symmetric counterpart to
+    /// [`crate::warc::WarcWriter::write_response`]: the writer produced
+    /// the bytes; the hydrator verifies them. The verification is what
+    /// makes the citation content-addressed — the WARC file could be
+    /// relocated, the URL could change, but as long as the body's
+    /// SHA-256 matches, the citation is still verifiable.
+    pub fn hydrate(
+        warc_path: impl Into<PathBuf>,
+        record_id: impl Into<String>,
+        body: &[u8],
+        url: &str,
+        offset: u64,
+        length: u64,
+        recorded_digest: &str,
+        content_type: Option<&str>,
+    ) -> Result<Self, HydrationError> {
+        use sha2::{Digest, Sha256};
+        // The body must look like a page. We accept text/html,
+        // application/xhtml+xml, text/plain (sometimes used for raw HTML),
+        // and missing-as-error.
+        match content_type {
+            Some(ct) => {
+                let ct_lower = ct.to_ascii_lowercase();
+                let is_page = ct_lower.starts_with("text/html")
+                    || ct_lower.starts_with("application/xhtml")
+                    || ct_lower.starts_with("text/plain");
+                if !is_page {
+                    return Err(HydrationError::NotAPage {
+                        content_type: Some(ct.to_string()),
+                    });
+                }
+            }
+            None => {
+                // No Content-Type — fail closed. The WARC writer always
+                // sets it; absence means the record is malformed.
+                return Err(HydrationError::NotAPage { content_type: None });
+            }
+        }
+        // Compute the body's SHA-256.
+        let mut hasher = Sha256::new();
+        hasher.update(body);
+        let computed = format!("{:x}", hasher.finalize());
+        // Verify against the recorded digest.
+        if !computed.eq_ignore_ascii_case(recorded_digest) {
+            return Err(HydrationError::DigestMismatch {
+                recorded: recorded_digest.to_string(),
+                computed,
+            });
+        }
+        Ok(Self {
+            path: warc_path.into(),
+            record_id: record_id.into(),
+            offset,
+            length,
+            digest: computed,
+            surt: surt_for(url),
+        })
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────
 // PropType — a date property cannot hold a name
 // ─────────────────────────────────────────────────────────────────────
 
@@ -556,3 +666,135 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod hydrate_tests {
+    use super::*;
+
+    fn sample_body() -> &'static [u8] {
+        b"<html><head><title>Test</title></head><body><p>Hello</p></body></html>"
+    }
+
+    fn body_sha256(body: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        h.update(body);
+        format!("{:x}", h.finalize())
+    }
+
+    #[test]
+    fn hydrate_accepts_matching_digest_and_html_content_type() {
+        let body = sample_body();
+        let digest = body_sha256(body);
+        let result = ArchiveRef::hydrate(
+            "/tmp/test.warc",
+            "<urn:uuid:test-1>",
+            body,
+            "https://example.com/",
+            0,
+            body.len() as u64,
+            &digest,
+            Some("text/html; charset=utf-8"),
+        );
+        let r = result.expect("matching digest + html content-type should hydrate");
+        assert_eq!(r.digest, digest);
+        assert_eq!(r.record_id, "<urn:uuid:test-1>");
+        assert_eq!(r.length, body.len() as u64);
+        // SURT reverses the host: "example.com" becomes "com,example."
+        assert!(r.surt.contains("com,example"), "surt was {}", r.surt);
+    }
+
+    #[test]
+    fn hydrate_rejects_mismatched_digest() {
+        let body = sample_body();
+        let wrong = "0000000000000000000000000000000000000000000000000000000000000000";
+        let result = ArchiveRef::hydrate(
+            "/tmp/test.warc",
+            "<urn:uuid:test-2>",
+            body,
+            "https://example.com/",
+            0,
+            body.len() as u64,
+            wrong,
+            Some("text/html"),
+        );
+        match result {
+            Err(HydrationError::DigestMismatch { recorded, computed }) => {
+                assert_eq!(recorded, wrong);
+                assert_eq!(computed, body_sha256(body));
+            }
+            other => panic!("expected DigestMismatch, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn hydrate_rejects_non_page_content_type() {
+        let body = sample_body();
+        let digest = body_sha256(body);
+        let result = ArchiveRef::hydrate(
+            "/tmp/test.warc",
+            "<urn:uuid:test-3>",
+            body,
+            "https://example.com/image.png",
+            0,
+            body.len() as u64,
+            &digest,
+            Some("image/png"),
+        );
+        assert!(matches!(result, Err(HydrationError::NotAPage { .. })));
+    }
+
+    #[test]
+    fn hydrate_rejects_missing_content_type() {
+        let body = sample_body();
+        let digest = body_sha256(body);
+        let result = ArchiveRef::hydrate(
+            "/tmp/test.warc",
+            "<urn:uuid:test-4>",
+            body,
+            "https://example.com/",
+            0,
+            body.len() as u64,
+            &digest,
+            None,
+        );
+        assert!(matches!(result, Err(HydrationError::NotAPage { content_type: None })));
+    }
+
+    #[test]
+    fn hydrate_accepts_xhtml_and_text_plain() {
+        let body = sample_body();
+        let digest = body_sha256(body);
+        for ct in &["application/xhtml+xml", "text/plain; charset=utf-8"] {
+            let result = ArchiveRef::hydrate(
+                "/tmp/test.warc",
+                "<urn:uuid:test-5>",
+                body,
+                "https://example.com/",
+                0,
+                body.len() as u64,
+                &digest,
+                Some(ct),
+            );
+            assert!(result.is_ok(), "should accept content-type {ct:?}");
+        }
+    }
+
+    #[test]
+    fn hydrate_digest_is_case_insensitive() {
+        let body = sample_body();
+        let digest = body_sha256(body);
+        let upper = digest.to_uppercase();
+        let result = ArchiveRef::hydrate(
+            "/tmp/test.warc",
+            "<urn:uuid:test-6>",
+            body,
+            "https://example.com/",
+            0,
+            body.len() as u64,
+            &upper,
+            Some("text/html"),
+        );
+        assert!(result.is_ok(), "uppercase digest should match");
+    }
+}
