@@ -13,18 +13,22 @@ ROOT = pathlib.Path(__file__).resolve().parent
 KERNELS = set('template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable'.split())
 CONTRACTS = set('cache_entry_stale_iff cache_no_fresh_past_expiry cache_fresh_iff_before_expiry cache_forced_stale cache_missing_expiry_stale cache_max_age_overrides_expires cache_max_age_zero_expires_now cache_max_age_zero_stale_later webmcp_coerce_total webmcp_bool_agrees_json webmcp_bool_text_tokens webmcp_bool_number_tokens webmcp_coerce_rejects_non_scalar distinctCount_le distinctCount_eq_length_iff webmcp_values_accepts_iff_nodup template_freq_add_comm template_freq_add_zero template_freq_add_zero_left template_freq_add_assoc_no_overflow chrome_content_orthogonal ssrf_loopback_blocked ssrf_cloud_metadata_blocked ssrf_rfc1918_10_blocked ssrf_rfc1918_192_blocked content_tag_not_dropped mix2_guard_rejects_identical mix2_guard_accepts_distinct retry_step_zero escalate_when_blocked escalate_when_thin no_escalate_when_clean_and_dense frequency_rollover checked_byte_add_overflow checked_byte_sub_underflow retry_one ascii_lowercase_total aria_policy_result_total aria_policy_default_matches_explicit_or_aria aria_policy_explicit_hidden_always_suppressed aria_policy_include_returns_explicit_hidden aria_policy_nonvacuous serp_rank_step_ad_preserves_organic serp_rank_step_organic_preserves_ad serp_classify_requires_empty_roots_for_challenge serp_classify_captcha_precedes_blocked serp_classify_total serp_dedup_keep_iff_not_seen to_lowercase_ascii_idempotent'.split())
 
+MOLI_SPEC = set('robots_server_error_disallows robots_unreachable_disallows robots_allow_all_only_from_4xx robots_rules_only_from_2xx robots_never_reused_past_ttl robots_backwards_clock_not_reused'.split())
+MOLI_CONTRACTS = set('robots_verdict_refines robots_kernel_unreachable_disallows robots_kernel_server_error_disallows robots_entry_reusable_refines robots_kernel_never_reused_past_ttl'.split())
+
 FLOW_CONTRACTS = set('eval_total run_stabilizes run_fixed_of_stuck length_store preserves_seq bounded_defineProp bounded_challengeStep bounded_domMut bounded_textWrite eval_bounded run_bounded ObsEq.refl ObsEq.symm ObsEq.trans proj_seq textResp_seq textResp_of_frame frame_eval frame_ops textResp_map_state obs_map'.split())
 
 
 def main():
     subprocess.run(['lake', 'build'], cwd=ROOT, check=True, timeout=180)
-    required = {'webfold_math.' + n for n in KERNELS} | {'WebfoldProofs.' + n for n in CONTRACTS} | {'WebExtraction.' + n for n in FLOW_CONTRACTS}
+    required = {'webfold_math.' + n for n in KERNELS} | {'WebfoldProofs.' + n for n in CONTRACTS} | {'WebExtraction.' + n for n in FLOW_CONTRACTS} | {'MoliSpec.' + n for n in MOLI_SPEC} | {'MoliProofs.' + n for n in MOLI_CONTRACTS}
     declarations = ', '.join('`' + name for name in sorted(required))
     program = '''import WebfoldProofs
+import MoliProofs
 open Lean Elab Command
 run_cmd do
   let env ← getEnv
-  let modules := #[`Constructive, `WebfoldMath, `WebfoldProofs, `WebExtractionFlow]
+  let modules := #[`Constructive, `WebfoldMath, `WebfoldProofs, `WebExtractionFlow, `MoliSpec, `MoliProofs]
   let required := #[ROOT_NAMES]
   let mut names : Array Name := #[]
   for (actual, _) in env.constants.toList do

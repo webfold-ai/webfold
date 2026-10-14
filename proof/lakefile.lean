@@ -14,7 +14,7 @@ require aeneas from git
 lean_lib WebfoldProofs where
   roots := #[`Constructive, `WebfoldMath, `WebfoldProofs, `WebExtractionFlow,
     `AcquisitionMath, `AcquisitionStateMath, `AcquisitionProofs, `AcquisitionAudit,
-    `MoliSpec]
+    `MoliSpec, `MoliProofs]
 
 lean_lib ScannerProofs where
   roots := #[`ScanMath, `ScanProofs]

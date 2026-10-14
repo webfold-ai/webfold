@@ -79,7 +79,7 @@ def serp_rank_step
     ok (organic_rank1, ad_rank, organic_rank1)
 
 /-- [webfold_math::serp_classify]:
-    Source: 'proof/extract_algebra.rs', lines 84:0-94:1
+    Source: 'proof/extract_algebra.rs', lines 84:0-99:1
     Visibility: public -/
 def serp_classify
   (roots_empty : Bool) (captcha_marker : Bool) (blocked_marker : Bool)
@@ -101,13 +101,13 @@ def serp_classify
        else ok 3#u8
 
 /-- [webfold_math::serp_dedup_keep]:
-    Source: 'proof/extract_algebra.rs', lines 104:0-106:1
+    Source: 'proof/extract_algebra.rs', lines 109:0-111:1
     Visibility: public -/
 def serp_dedup_keep (already_seen : Bool) : Result Bool := do
   ok (¬ already_seen)
 
 /-- [webfold_math::is_safe_public_ipv4]:
-    Source: 'proof/extract_algebra.rs', lines 111:0-134:1
+    Source: 'proof/extract_algebra.rs', lines 116:0-139:1
     Visibility: public -/
 def is_safe_public_ipv4 (o0 : Std.U8) (o1 : Std.U8) : Result Bool := do
   if o0 = 127#u8
@@ -241,13 +241,13 @@ def is_safe_public_ipv4 (o0 : Std.U8) (o1 : Std.U8) : Result Bool := do
                  else ok true
 
 /-- [webfold_math::mix2_guard_active]:
-    Source: 'proof/extract_algebra.rs', lines 138:0-140:1
+    Source: 'proof/extract_algebra.rs', lines 143:0-145:1
     Visibility: public -/
 def mix2_guard_active (a : Std.U64) (b : Std.U64) : Result Bool := do
   ok (a != b)
 
 /-- [webfold_math::retry_step]:
-    Source: 'proof/extract_algebra.rs', lines 145:0-151:1
+    Source: 'proof/extract_algebra.rs', lines 150:0-156:1
     Visibility: public -/
 def retry_step (remaining : Std.U32) : Result Std.U32 := do
   if remaining > 0#u32
@@ -255,7 +255,7 @@ def retry_step (remaining : Std.U32) : Result Std.U32 := do
   else ok 0#u32
 
 /-- [webfold_math::must_escalate]:
-    Source: 'proof/extract_algebra.rs', lines 156:0-158:1
+    Source: 'proof/extract_algebra.rs', lines 161:0-163:1
     Visibility: public -/
 def must_escalate
   (is_blocked : Bool) (word_count : Std.U32) (min_words : Std.U32) :
@@ -275,10 +275,9 @@ def cache_entry_stale
   := do
   if force_validate
   then ok true
-  else
-    if has_expiry
-    then ok (now_ms >= expires_at_ms)
-    else ok true
+  else if has_expiry
+       then ok (now_ms >= expires_at_ms)
+       else ok true
 
 /-- [webfold_math::cache_expires_at]:
     Source: 'proof/extract_algebra.rs', lines 192:0-227:1
@@ -292,23 +291,24 @@ def cache_expires_at
   if has_max_age
   then
     let apparent_age_ms ←
-      if has_date ∧ date_ms ≤ now_ms
-      then now_ms - date_ms
+      if has_date
+      then if now_ms >= date_ms
+           then now_ms - date_ms
+           else ok 0#u64
       else ok 0#u64
     let response_age_ms ←
-      if apparent_age_ms ≥ age_ms
+      if apparent_age_ms >= age_ms
       then ok apparent_age_ms
       else ok age_ms
     let freshness_ms ←
       if max_age_ms > response_age_ms
       then max_age_ms - response_age_ms
       else ok 0#u64
-    let room ← 18446744073709551615#u64 - now_ms
-    let expires_at_ms ←
-      if freshness_ms ≤ room
-      then now_ms + freshness_ms
-      else ok 18446744073709551615#u64
-    ok (true, expires_at_ms)
+    let i ← 18446744073709551615#u64 - now_ms
+    if freshness_ms <= i
+    then let expires_at_ms ← now_ms + freshness_ms
+         ok (true, expires_at_ms)
+    else ok (true, 18446744073709551615#u64)
   else ok (has_expires, expires_ms)
 
 /-- [webfold_math::webmcp_coerce_bool]:
@@ -320,33 +320,68 @@ def webmcp_coerce_bool
   Result Std.U8
   := do
   if kind = 0#u8
-  then
-    if boolean_value
-    then ok 2#u8
-    else ok 1#u8
-  else if kind = 1#u8
-       then
-         if number_class = 1#u8
-         then ok 1#u8
-         else
-           if number_class = 2#u8
+  then if boolean_value
+       then ok 2#u8
+       else ok 1#u8
+  else
+    if kind = 1#u8
+    then
+      if number_class = 1#u8
+      then ok 1#u8
+      else if number_class = 2#u8
            then ok 2#u8
            else ok 0#u8
-       else
-         if kind = 2#u8
-         then
-           if text_class = 1#u8
-           then ok 2#u8
-           else
-             if text_class = 2#u8
+    else
+      if kind = 2#u8
+      then
+        if text_class = 1#u8
+        then ok 2#u8
+        else if text_class = 2#u8
              then ok 1#u8
              else ok 0#u8
-         else ok 0#u8
+      else ok 0#u8
 
 /-- [webfold_math::webmcp_values_unique]:
     Source: 'proof/extract_algebra.rs', lines 268:0-270:1
     Visibility: public -/
-def webmcp_values_unique (count : Std.U64) (distinct : Std.U64) : Result Bool := do
+def webmcp_values_unique
+  (count : Std.U64) (distinct : Std.U64) : Result Bool := do
   ok (distinct = count)
+
+/-- [webfold_math::robots_verdict]:
+    Source: 'proof/extract_algebra.rs', lines 279:0-289:1
+    Visibility: public -/
+def robots_verdict (outcome : Std.U8) (status : Std.U32) : Result Std.U8 := do
+  if outcome != 0#u8
+  then ok 2#u8
+  else
+    if status >= 200#u32
+    then
+      if status <= 299#u32
+      then ok 0#u8
+      else
+        if status >= 400#u32
+        then if status <= 499#u32
+             then ok 1#u8
+             else ok 2#u8
+        else ok 2#u8
+    else
+      if status >= 400#u32
+      then if status <= 499#u32
+           then ok 1#u8
+           else ok 2#u8
+      else ok 2#u8
+
+/-- [webfold_math::robots_entry_reusable]:
+    Source: 'proof/extract_algebra.rs', lines 294:0-300:1
+    Visibility: public -/
+def robots_entry_reusable
+  (stored_ms : Std.U64) (now_ms : Std.U64) (ttl_ms : Std.U64) :
+  Result Bool
+  := do
+  if now_ms >= stored_ms
+  then let i ← now_ms - stored_ms
+       ok (i < ttl_ms)
+  else ok false
 
 end webfold_math

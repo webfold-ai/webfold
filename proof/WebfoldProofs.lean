@@ -375,7 +375,7 @@ theorem cache_max_age_zero_expires_now (now : Std.U64) (has_expires : Bool) (exp
     exact congrArg Result.ok (BitVec.eq_of_toNat_eq (mod_of_lt now.isLt))
   have hz : (0#u64 ≤ BitVec.ofNat 64 (18446744073709551615 - now.toNat)) :=
     BitVec.le_def.mpr (Nat.zero_le _)
-  have hA : ¬ (false = true ∧ 0#u64 ≤ now) := fun h => absurd h.1 (by decide)
+  have hA : ¬ (false = true) := by decide
   have hB : ¬ (0#u64 > 0#u64) := fun h => Nat.lt_irrefl _ (BitVec.lt_def.mp h)
   have hC : (0#u64 ≥ 0#u64) := BitVec.le_def.mpr (Nat.le_refl _)
   unfold cache_expires_at
