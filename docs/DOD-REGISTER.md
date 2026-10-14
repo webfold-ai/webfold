@@ -214,20 +214,34 @@ Lean, and a Lake package proves refinement. The pipeline is documented in
 
 - **Status: IN PROGRESS.** The harness is `webfold-bench/bench/ocr-vs-incumbents` (run it with
   `spbench/webfold-structured/run.sh ocr`). It scores each tool against ground-truth text (CER).
-  The 2026-10-14 re-run on the shipped superdocuments pin is in
-  `webfold-bench/bench/results/ocr-vs-incumbents-2026-10-14.md`. The earlier `pdf-vs-poppler`
-  harness (PR 22) is withdrawn: it called a bare library function instead of webfold's PDF route and
-  scored agreement with poppler, which is wrong on rotated and scanned input.
-- **Evidence (8 fixtures, shipped route = native parser, then OCR fallback):** CER 0.000 to 0.119 on
-  all 8. `pdftotext` is worse on rotated (0.678), fuzzy scan (0.628), mixed (0.212), two-column
-  (0.240), and returns no text for the image-only scan.
+  The earlier `pdf-vs-poppler` harness (PR 22) is withdrawn: it called a bare library function
+  instead of webfold's PDF route and scored agreement with poppler, which is wrong on rotated and
+  scanned input.
+- **Evidence, grade `measured`:** 8 fixtures from `superdocuments/tests/fixtures`, shipped route
+  (native parser, then OCR fallback). CER is 0.000 to 0.119. `pdftotext` is worse on rotated
+  (0.678), fuzzy scan (0.628), mixed (0.212) and two-column (0.240), and returns no text for the
+  image-only scan.
+  - Machine: 4-logical-CPU Linux container, otherwise unloaded.
+  - Versions: superdocuments `786e8bd` (apeiron `a2b5093`), tesseract 5.3.4, poppler 24.02.0.
+  - Command: the harness binary with `--warmup 1 --samples 3 --iterations 2` on the fixture
+    directory, giving 6 calls per tool and fixture. Cell values are the median of 3 sample medians.
+  - Scope and limits: 8 small fixtures, one run, CER over alphanumeric lowercase text only,
+    subprocess RSS is parent-side. The scratch `Cargo.toml` used is in
+    `webfold-bench/bench/results/ocr-vs-incumbents-2026-10-14.md`, which records the same
+    conditions.
 - **DoD:**
   1. The gates in `docs/PERFORMANCE.md` pass on the branch, measured with the same commands before
      and after.
   2. Throughput, latency and memory are reported for PDF text extraction against `pdftotext` on a
-     corpus that includes large real-world PDFs, not only the 8 small fixtures.
+     corpus that includes large real-world PDFs, not only the 8 small fixtures. Following the
+     publication protocol in `docs/PERFORMANCE.md` (check output quality before reporting speed),
+     a timing comparison against `pdftotext` covers only files where both tools meet a recorded CER
+     threshold (0.05 is the cut used for the page figures, stated and adjustable). Files where
+     `pdftotext` is wrong or empty (rotated, scanned) are excluded from the speed ratio and
+     reported separately. For scanned files the OCR path is compared against an equivalent OCR
+     incumbent (tesseract), not against `pdftotext`.
   3. The harness runs from a clean checkout. Today it needs sibling checkouts and a developer-path
-     patch, so the 2026-10-14 run used a scratch `Cargo.toml` (recorded in the results note).
+     patch, so the 2026-10-14 run used a scratch `Cargo.toml`.
 - **Owner:** webfold-bench (harness), spbench (runner), superdocuments (system under test).
 
 ## G17. Toolchain and dependency gaps
@@ -250,17 +264,21 @@ Named so they can be closed, not left implicit.
 
 ## G18. Native PDF parser hands born-digital files to OCR
 
-- **Evidence (webfold-bench `ocr-vs-incumbents-2026-10-14`, 8 fixtures):** the native parser reads 2
-  of 8 files (invoice, rotated text) in about 0.1 ms. The other 6 fall to the OCR fallback at
-  1.0 to 2.6 s. Three of those are born-digital text that `pdftotext` reads in about 18 ms:
-  `reportlab-ascii85.pdf` (an `[/ASCII85Decode /FlateDecode]` filter chain), `borderless-table.pdf`
-  and `two-column.pdf`. Output is still correct (CER 0.000, 0.000, 0.027), so this is a latency and
-  cost gap, not an accuracy gap.
+- **Evidence, grade `measured`** (same run, machine, versions, command and limits as G16):
+  the native parser reads 2 of 8 fixtures (invoice, rotated text) in about 0.1 ms. The other 6 fall
+  to the OCR fallback at 1.0 to 2.6 s. Three of those are born-digital text that `pdftotext` reads in
+  about 18 ms: `reportlab-ascii85.pdf` (an `[/ASCII85Decode /FlateDecode]` filter chain),
+  `borderless-table.pdf` and `two-column.pdf`.
+- **Residual accuracy gap, still open:** the OCR result for those three is CER 0.000, 0.000 and
+  0.027, and for the mixed native-and-scanned fixture 0.119 (tesseract alone 0.098). So output is
+  mostly right but not exact, and moving to the native parser must not make it worse. This entry
+  is a latency gap and an accuracy requirement, not latency alone.
 - **Withdrawn claim:** an earlier version of this entry said superdocuments failed on 5 PDFs with
   "no readable catalog" and returned empty text on 6. That came from calling
   `superdocuments::pdf::extract_file` directly, which skips the object-stream expansion webfold's CLI
-  applies, and from scoring against poppler. Through `webfold pdf`, all 23 files in the wider corpus
-  return text once tesseract is installed.
+  applies, and from scoring against poppler. A separate single-pass run of `webfold pdf` over a wider
+  23-file corpus returned text for all 23 with tesseract installed (grade `measured`, one pass,
+  text-returned only, not scored for accuracy).
 - **Open question:** the 2026-09-27 report is inconsistent on the ASCII85 fixture (its native row
   says the native path read it, its OCR row says native failed). Native is empty on that fixture
   now. Not yet bisected.
@@ -269,11 +287,21 @@ Named so they can be closed, not left implicit.
   the OCR fallback failing to start `tesseract`; the message blames the PDF.
 - **DoD:**
   1. The native parser reads every born-digital fixture in the harness (ASCII85 chain, borderless
-     table, two-column) with CER no worse than the OCR result, so none of them reach OCR.
-  2. The harness reports a native-hit count per run, and a drop in it fails the gate.
-  3. A missing OCR binary produces an error that names the binary, not the PDF.
-  4. ASCII85 and ASCIIHex decoding are covered by a test that goes red if the filter is disabled.
-  5. The 2026-09-27 versus now ASCII85 difference is bisected and explained.
+     table, two-column), so none of them reach OCR.
+  2. Accuracy does not regress: for every harness fixture, CER is no worse than the value recorded
+     on 2026-10-14, and for born-digital fixtures it is at most 0.05 (a cut we chose, stated here
+     so it can be argued with). The mixed fixture has its own bound, at most 0.098.
+  3. The harness reports a native-hit count per run, and a drop in it fails the gate.
+  4. A missing OCR binary produces an error that names the binary, not the PDF.
+  5. ASCII85 and ASCIIHex decoding are covered by a test that goes red if the filter is disabled.
+  6. The 2026-09-27 versus now ASCII85 difference is bisected and explained.
+- **Harness:** `spbench/webfold-structured/run.sh ocr --fixtures <superdocuments>/tests/fixtures
+  --warmup 1 --samples 3 --iterations 2`; the native-hit count and per-fixture CER are in its JSON.
+- **Performance gate:** median wall for a native hit stays at or under 1 ms (currently about
+  0.1 ms), and the 5 MB document throughput gate in `AGENTS.md` pillar 5 still holds.
+- **Formal:** the ASCII85 and ASCIIHex decoders are pure bounded byte transforms. Owed: Charon and
+  Aeneas extraction with a Lean theorem that decoding inverts encoding and that output length is
+  bounded by input length. Blocked on the apeiron extraction building (G15), so this line is OPEN.
 - **Owner:** `Ptyktos/superdocuments` (`src/pdf/`), then the pin in webfold.
 
 ## Order of work
