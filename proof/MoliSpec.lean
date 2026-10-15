@@ -14755,4 +14755,1568 @@ theorem findY_succ (B : Nat) (c : Cb) (need h : Nat) (F : List Fl) (n y : Nat) :
 
 end Floats
 
+/-! ## Shaping: ligatures (GSUB 4 and 7), mark attachment (GPOS 4), one advance for measuring and painting (G2)
+
+`src/render/font.rs` maps each character to one glyph through `cmap` and reads only pair
+kerning (legacy `kern`, GPOS `kern` PairPos); it reads no GSUB and no GPOS mark lookups.
+`src/render/fontbook.rs` (`advance`), `src/render/paint.rs` (`run`) and `src/pdf_out.rs` each
+walk the characters again with their own loop and their own arithmetic (CSS px `f32`, device
+px `f32`, 1/1000 em), and `src/layout/text.rs` and `src/layout/bidi.rs` add `letter-spacing`
+once per character of the string while paint adds it once per drawn glyph. The bundled faces
+(`assets/fonts`) are subset with `--layout-features=kern` and `GSUB` dropped. This section
+states what the shaping code must compute, and as theorems what must never happen: a ligature
+that consumes a glyph other than its components, or a skipped glyph, or anything after its last
+component; a ligature matched with fewer glyphs left than it has components (a read past the
+input); a source character lost or duplicated by shaping; a ligature on text no ligature
+covers; an Extension lookup read as another Extension; a discretionary ligature applied by
+default, or an optional ligature applied under `letter-spacing`; a lookup applied twice or out
+of LookupList order; a mark whose anchor does not meet its base's anchor; mark positioning that
+changes the measured width; `letter-spacing` inside a cluster; and a painted run whose pen after
+the last glyph differs from its measured width.
+
+Sources, each read as the rule it states:
+* OpenType 1.9.1, GSUB, "LookupType 4: Ligature Substitution Subtable": the Coverage table
+  names the first glyph of each ligature; its LigatureSet lists the Ligature tables "ordered by
+  preference"; a Ligature table holds `ligatureGlyph`, `componentCount` and
+  `componentGlyphIDs[componentCount - 1]`, which "start with the second component, ordered in
+  writing direction". The ligature replaces the matched sequence.
+* OpenType 1.9.1, GSUB "LookupType 7: Extension Substitution" and GPOS "LookupType 9: Extension
+  Positioning": the subtable is read as `extensionLookupType`, which "must be set to any lookup
+  type other than" the Extension type itself.
+* OpenType 1.9.1, "Lookup table", `lookupFlag`: bit 1 `IGNORE_BASE_GLYPHS`, bit 2
+  `IGNORE_LIGATURES`, bit 3 `IGNORE_MARKS` ("If set, skips over all combining marks"), bit 4
+  `USE_MARK_FILTERING_SET` ("skips over all marks not in the mark filtering set"), and the high
+  byte `MARK_ATTACHMENT_CLASS_FILTER` ("If not zero, skips over all marks of attachment type
+  different from specified"); GDEF `GlyphClassDef`: 1 base, 2 ligature, 3 mark, 4 component.
+  The glyphs a lookup skips stay in the string; a lookup acts on each glyph in turn, and after
+  a substitution resumes at the glyph after the substituted sequence.
+* OpenType 1.9.1, GPOS "LookupType 4: Mark-to-Base Attachment Positioning Subtable" (format 1):
+  the MarkArray gives each covered mark its class and anchor, the BaseArray each covered base an
+  anchor per class; the mark is positioned so that its anchor point meets the anchor point of
+  the closest preceding base glyph (marks in between are passed over). Attachment moves the
+  mark; it changes no advance.
+* CSS Fonts 4, 7.1 (default features): "Required ligatures, common ligatures and contextual
+  forms must be enabled by default (OpenType features: rlig, liga, clig, calt), along with
+  localized forms (OpenType feature: locl), and features required for proper display of
+  composed characters and marks (OpenType features: ccmp, mark, mkmk)"; 6.4,
+  `font-variant-ligatures: normal`: discretionary (`dlig`) and historical (`hlig`) ligatures
+  are off.
+* CSS Text 3, 8.2: "letter-spacing ... specifies additional spacing between adjacent
+  typographic character units"; "When the effective spacing between two characters is not zero
+  (due to either justification or a non-zero value of letter-spacing), user agents should not
+  apply optional ligatures."
+* PDF 32000-1:2008, 9.10.3: a `ToUnicode` `bfchar` maps one character code to a UTF-16 string,
+  which may hold several characters (a ligature's components).
+* Chromium: HarfBuzz positions in 1/64 px (26.6), each font-unit value scaled on its own;
+  `letter-spacing` disables `liga` and `clig`; FreeType `FT_MulDiv` rounds to nearest with ties
+  away from zero.
+
+Deliberate readings:
+* A glyph of the string carries its glyph id and its source characters (indices into the text):
+  a cmap glyph has its one character, a ligature the characters of its components in order
+  (`Gl`). The PDF `ToUnicode` entry of a glyph is its source characters.
+* The skip test of a lookup (`skipped`) is applied to the GDEF class the font gives: when the
+  font has a `GlyphClassDef` its classes are used as they are, never resynthesized from Unicode
+  (HarfBuzz). In Liberation 2.1.5 the combining marks U+0300 to U+036F are class 1 (base), so
+  `IGNORE_MARKS` does not pass over them and a mark's base search stops at a preceding mark.
+* Ligature matching starts at a glyph the lookup does not skip; each component is matched
+  against the next glyph the lookup does not skip; skipped glyphs passed on the way are kept and
+  follow the ligature, in order, and are not offered to the same lookup again. A `componentCount`
+  of 0 is malformed: that Ligature table never matches (the parser drops it). `componentCount`
+  1 replaces the first glyph alone.
+* Features are those of the script `latn` (else `DFLT`), default language system. Only
+  ligature subtables (GSUB type 4) are applied; other GSUB types are skipped, never misread.
+  The lookups of all enabled features are applied once each, in LookupList index order.
+* Lengths are 1/64 px. Every font-unit value (advance, kerning, anchor coordinate) is scaled on
+  its own to 1/64 px at size `s` (in 1/64 px per em) with `upem` units per em, rounded to
+  nearest with ties away from zero (`scaleN`, `scaleS`); after that, all sums are exact. A
+  signed length is a pair of naturals (`Z`, value `p - n`).
+* A run is the list of shaped glyphs (`SG`): kerning before the glyph, advance, spacing after
+  it, and drawing offsets. Measurement is the sum of the run's steps; painting (raster and PDF)
+  walks the same run from a pen, drawing each glyph at the pen plus its kerning and offset. Both
+  are computed from one shaped run, never by re-walking the characters.
+* `letter-spacing` is added once after each cluster: after a glyph that is the last or is
+  followed by a glyph that starts a new cluster. A glyph continues a cluster when its first
+  source character is a combining mark (`Mn`, `Me`, `Mc`); a ligature is one cluster. The
+  spacing after the last cluster is kept (Chromium).
+* Not specified here: contextual lookups (GSUB 5 and 6, GPOS 7 and 8), MarkToMark (`mkmk`,
+  GPOS 6), MarkToLigature (GPOS 5), cursive attachment, vertical text, script itemization, and
+  the bounds checks of the table parser (every read is a checked `get`).
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production
+calls; `MoliProofs.lean` proves each equal to its function here. The loops (the walk of a
+ligature's components, the ligature set, the string, the lookups, the backward base search,
+the run's pen) stay in Rust and are exactly the recursions `matchComps` (`match_step_in`,
+`match_step_out`), `ligAt`, `applyLookup` (`apply_cons_skip`, `apply_cons_lig`,
+`apply_cons_none`), `shapeLigs`, `lookupOrder`, `baseOf`, `paint`, `width` and `spacing` below.
+Feature tags are passed as `Feat.code`.
+* `font_lookup_type(gpos: bool, lookup_type: u16, ext_type: u16) -> u16` is `effType`.
+* `font_glyph_skipped(flag: u16, class: u8, mark_class: u8, in_set: bool) -> bool` is
+  `skipped`.
+* `font_lig_step(in_bounds: bool, skipped: bool, equal: bool) -> u8` is `ligStep`.
+* `font_feature_on(code: u8, spacing_zero: bool) -> bool` is `featureOn (Feat.ofCode code)`.
+* `font_scale(mag: u64, size64: u64, upem: u64) -> u64` is `scaleN` (no overflow:
+  `scale_fits_u64`).
+* `font_mark_base_candidate(class: u8) -> bool` is `baseCand`.
+* `font_mark_attach(mark_cov: bool, has_base: bool, base_cov: bool, anchor: bool) -> bool` is
+  `attaches`.
+* `font_spacing_after(last: bool, next_cont: bool) -> bool` is `spAfter`.
+-/
+
+namespace Shaping
+
+open Text (All app_assoc app_nil perm_refl perm_middle perm_append_left)
+
+/-! ### Lookup types and lookup flags -/
+
+/-- The Extension lookup type: 9 in GPOS, 7 in GSUB. -/
+def extOf (gpos : Bool) : Nat := cond gpos 9 7
+
+/-- The type a subtable is read as: an Extension subtable is read as its
+    `extensionLookupType`; one naming the Extension type again is invalid (0, never applied). -/
+def effType (gpos : Bool) (t ext : Nat) : Nat :=
+  cond (Nat.beq t (extOf gpos)) (cond (Nat.beq ext (extOf gpos)) 0 ext) t
+
+theorem effType_plain (gpos : Bool) (t ext : Nat) (h : Nat.beq t (extOf gpos) = false) :
+    effType gpos t ext = t := by
+  unfold effType; rw [h]; rfl
+
+theorem beq_self : ∀ (n : Nat), Nat.beq n n = true
+  | 0 => rfl
+  | n + 1 => beq_self n
+
+theorem effType_ext (gpos : Bool) (ext : Nat) (h : Nat.beq ext (extOf gpos) = false) :
+    effType gpos (extOf gpos) ext = ext := by
+  have hx : Nat.beq (extOf gpos) (extOf gpos) = true := beq_self (extOf gpos)
+  unfold effType; rw [hx, h]; rfl
+
+/-- An Extension is never read as an Extension: no chain of Extensions is followed. -/
+theorem effType_not_ext (gpos : Bool) (t ext : Nat) :
+    Nat.beq (effType gpos t ext) (extOf gpos) = false := by
+  unfold effType
+  cases ht : Nat.beq t (extOf gpos) with
+  | false => exact ht
+  | true =>
+      cases he : Nat.beq ext (extOf gpos) with
+      | false => exact he
+      | true => cases gpos <;> rfl
+
+/-- A GSUB ligature subtable is read directly or through an Extension. -/
+theorem effType_ligature : effType false 4 0 = 4 ∧ effType false 7 4 = 4 ∧
+    effType false 7 7 = 0 ∧ effType true 9 4 = 4 ∧ effType true 9 9 = 0 ∧
+    effType true 4 9 = 4 := by decide
+
+/-- Bit `k` of a lookup flag. -/
+def bit (f k : Nat) : Bool := Nat.beq (f / 2 ^ k % 2) 1
+
+/-- Whether a lookup with flag `flag` skips a glyph of GDEF class `cls`, mark attachment class
+    `mac`, in the lookup's mark filtering set or not (`inSet`). -/
+def skipped (flag cls mac : Nat) (inSet : Bool) : Bool :=
+  cond (Nat.beq cls 1) (bit flag 1)
+    (cond (Nat.beq cls 2) (bit flag 2)
+      (cond (Nat.beq cls 3)
+        (bit flag 3 || cond (bit flag 4) (!inSet)
+          (!Nat.beq (flag / 256) 0 && !Nat.beq (flag / 256) mac))
+        false))
+
+/-- A glyph with no GDEF class (0) or class 4 (component) is never skipped. -/
+theorem skipped_unclassified (flag cls mac : Nat) (inSet : Bool) (h1 : Nat.beq cls 1 = false)
+    (h2 : Nat.beq cls 2 = false) (h3 : Nat.beq cls 3 = false) :
+    skipped flag cls mac inSet = false := by
+  unfold skipped; rw [h1, h2, h3]; rfl
+
+theorem skipped_base (flag mac : Nat) (inSet : Bool) :
+    skipped flag 1 mac inSet = bit flag 1 := rfl
+
+theorem skipped_ligature (flag mac : Nat) (inSet : Bool) :
+    skipped flag 2 mac inSet = bit flag 2 := rfl
+
+/-- `IGNORE_MARKS` skips every mark. -/
+theorem skipped_ignore_marks (flag mac : Nat) (inSet : Bool) (h : bit flag 3 = true) :
+    skipped flag 3 mac inSet = true := by
+  show (bit flag 3 || _) = true
+  rw [h]; rfl
+
+/-- `USE_MARK_FILTERING_SET` skips exactly the marks outside the set. -/
+theorem skipped_filter_set (flag mac : Nat) (inSet : Bool) (h3 : bit flag 3 = false)
+    (h4 : bit flag 4 = true) : skipped flag 3 mac inSet = !inSet := by
+  show (bit flag 3 || cond (bit flag 4) _ _) = _
+  rw [h3, h4]; rfl
+
+/-- A mark attachment class filter skips exactly the marks of another class. -/
+theorem skipped_attach_class (flag mac : Nat) (inSet : Bool) (h3 : bit flag 3 = false)
+    (h4 : bit flag 4 = false) (hf : Nat.beq (flag / 256) 0 = false) :
+    skipped flag 3 mac inSet = !Nat.beq (flag / 256) mac := by
+  show (bit flag 3 || cond (bit flag 4) _ (!Nat.beq (flag / 256) 0 && _)) = _
+  rw [h3, h4, hf]; rfl
+
+/-- A lookup with flag 0 skips nothing. -/
+theorem skipped_flag_zero (cls mac : Nat) (inSet : Bool) : skipped 0 cls mac inSet = false := by
+  unfold skipped
+  cases Nat.beq cls 1 <;> cases Nat.beq cls 2 <;> cases Nat.beq cls 3 <;> rfl
+
+/-- The flags of the Liberation 2.1.5 lookups: 1 (right-to-left) skips nothing, 8 skips marks
+    only, 7 skips bases and ligatures, 256 skips marks of another attachment class. -/
+theorem skipped_liberation_flags :
+    (skipped 1 1 0 false, skipped 1 2 0 false, skipped 1 3 0 false) = (false, false, false) ∧
+    (skipped 8 1 0 false, skipped 8 2 0 false, skipped 8 3 0 false) = (false, false, true) ∧
+    (skipped 7 1 0 false, skipped 7 2 0 false, skipped 7 3 0 false) = (true, true, false) ∧
+    (skipped 256 3 1 false, skipped 256 3 2 false) = (false, true) := by decide
+
+/-! ### Ligature matching -/
+
+/-- A glyph of the string: its id and its source characters. -/
+structure Gl where
+  gid : Nat
+  src : List Nat
+
+/-- The source characters of a string of glyphs, in string order. -/
+def srcOf : List Gl → List Nat
+  | [] => []
+  | g :: l => g.src ++ srcOf l
+
+/-- The glyphs of `l` that pass `p`, in order. -/
+def sel {α : Type} (p : α → Bool) : List α → List α
+  | [] => []
+  | a :: l => cond (p a) (a :: sel p l) (sel p l)
+
+/-- One step of the component walk at a position: 0 the input has ended (fail; nothing is
+    read), 1 a skipped glyph (keep it, move on), 2 the component (take it, move on), 3 a
+    glyph that is neither (fail). -/
+def ligStep (inBounds skip equal : Bool) : Nat :=
+  cond inBounds (cond skip 1 (cond equal 2 3)) 0
+
+/-- Matching the components `comps` (second component onward) against the glyphs after the
+    first one: `some (kept, used, rest)` with the skipped glyphs passed, the glyphs taken as
+    components, and the glyphs after the last component. -/
+def matchComps (skip : Nat → Bool) : List Nat → List Gl → Option (List Gl × List Gl × List Gl)
+  | [], gs => some ([], [], gs)
+  | _ :: _, [] => none
+  | c :: cs, g :: gs =>
+      cond (skip g.gid)
+        (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+        (cond (Nat.beq g.gid c)
+          (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none)
+
+/-- With no component left, the match is complete and consumes nothing. -/
+theorem match_nil (skip : Nat → Bool) (gs : List Gl) :
+    matchComps skip [] gs = some ([], [], gs) := by
+  cases gs <;> rfl
+
+/-- The walk's continuation for a step code. -/
+def stepOut (code : Nat) (x : Gl) (onSkip onTake : Option (List Gl × List Gl × List Gl)) :
+    Option (List Gl × List Gl × List Gl) :=
+  cond (Nat.beq code 1) (Option.map (fun r => (x :: r.1, r.2.1, r.2.2)) onSkip)
+    (cond (Nat.beq code 2) (Option.map (fun r => (r.1, x :: r.2.1, r.2.2)) onTake) none)
+
+/-- The glyph at position `p`, or `d` past the end. -/
+def glyphAt (d : Gl) : List Gl → Nat → Gl
+  | [], _ => d
+  | g :: _, 0 => g
+  | _ :: l, p + 1 => glyphAt d l p
+
+theorem drop_at (d : Gl) : ∀ (l : List Gl) (p : Nat), p < l.length →
+    l.drop p = glyphAt d l p :: l.drop (p + 1)
+  | [], _, h => absurd h (Nat.not_lt_zero _)
+  | _ :: _, 0, _ => rfl
+  | _ :: l, p + 1, h => drop_at d l p (Nat.lt_of_succ_lt_succ h)
+
+theorem drop_past : ∀ (l : List Gl) (p : Nat), l.length ≤ p → l.drop p = []
+  | [], _, _ => List.drop_nil
+  | _ :: _, 0, h => absurd h (Nat.not_succ_le_zero _)
+  | _ :: l, p + 1, h => drop_past l p (Nat.le_of_succ_le_succ h)
+
+/-- The walk at an index inside the input: one step of `ligStep`. -/
+theorem match_step_in (skip : Nat → Bool) (d : Gl) (c : Nat) (cs : List Nat) (l : List Gl)
+    (p : Nat) (h : p < l.length) :
+    matchComps skip (c :: cs) (l.drop p) =
+      stepOut (ligStep true (skip (glyphAt d l p).gid) (Nat.beq (glyphAt d l p).gid c))
+        (glyphAt d l p) (matchComps skip (c :: cs) (l.drop (p + 1)))
+        (matchComps skip cs (l.drop (p + 1))) := by
+  rw [drop_at d l p h]
+  show cond (skip (glyphAt d l p).gid) _ _ = _
+  cases skip (glyphAt d l p).gid with
+  | true => rfl
+  | false => cases Nat.beq (glyphAt d l p).gid c <;> rfl
+
+/-- Never past the input: at an index at or past the end the step is 0 whatever was read
+    there, and the match fails. -/
+theorem match_step_out (skip : Nat → Bool) (c : Nat) (cs : List Nat) (l : List Gl) (p : Nat)
+    (h : l.length ≤ p) (s e : Bool) :
+    ligStep false s e = 0 ∧ matchComps skip (c :: cs) (l.drop p) = none := by
+  rw [drop_past l p h]
+  exact ⟨rfl, rfl⟩
+
+/-- The glyph taken for a component is that component. -/
+theorem ligStep_take (s e : Bool) : Nat.beq (ligStep true s e) 2 = (!s && e) := by
+  cases s <;> cases e <;> rfl
+
+/-- A skipped glyph is never taken for a component, a glyph that is not skipped is never
+    passed over. -/
+theorem ligStep_skip (s e : Bool) : Nat.beq (ligStep true s e) 1 = s := by
+  cases s <;> cases e <;> rfl
+
+/-- The last element of a list, if any, passes `q`. -/
+def EndsWith (q : Gl → Prop) (pre : List Gl) : Prop :=
+  ∃ a x, pre = a ++ [x] ∧ q x
+
+/-- A match replaces exactly its component sequence: the glyphs it consumes are `pre` (with
+    `gs = pre ++ rest`), the components it takes are the glyphs of `pre` the lookup does not
+    skip, and they are the components in order; the glyphs it passes are the skipped glyphs of
+    `pre`; and `pre` ends at the last component (with no component, `pre` is empty). -/
+theorem match_replaces (skip : Nat → Bool) :
+    ∀ (comps : List Nat) (gs kept used rest : List Gl),
+      matchComps skip comps gs = some (kept, used, rest) →
+      ∃ pre, gs = pre ++ rest ∧ sel (fun g => skip g.gid) pre = kept ∧
+        sel (fun g => !skip g.gid) pre = used ∧ used.map Gl.gid = comps ∧
+        ((comps = [] ∧ pre = []) ∨ EndsWith (fun x => skip x.gid = false) pre)
+  | [], gs, kept, used, rest, h => by
+      rw [match_nil] at h
+      cases h
+      exact ⟨[], rfl, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
+  | _ :: _, [], _, _, _, h => by cases h
+  | c :: cs, g :: gs, kept, used, rest, h => by
+      have hu : matchComps skip (c :: cs) (g :: gs) =
+          cond (skip g.gid)
+            (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+            (cond (Nat.beq g.gid c)
+              (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none) :=
+        rfl
+      rw [hu] at h
+      cases hs : skip g.gid with
+      | true =>
+          rw [hs] at h
+          cases hm : matchComps skip (c :: cs) gs with
+          | none => rw [hm] at h; cases h
+          | some r =>
+              rw [hm] at h
+              obtain ⟨k, u, r'⟩ := r
+              cases h
+              obtain ⟨pre, hg, hk, hus, hc, he⟩ := match_replaces skip (c :: cs) gs k u r' hm
+              refine ⟨g :: pre, ?_, ?_, ?_, hc, ?_⟩
+              · rw [hg]; rfl
+              · show cond (skip g.gid) _ _ = _
+                rw [hs, hk]; rfl
+              · show cond (!skip g.gid) _ _ = _
+                rw [hs, hus]; rfl
+              · cases he with
+                | inl hn => cases hn.1
+                | inr he =>
+                    obtain ⟨a, x, hp, hx⟩ := he
+                    exact Or.inr ⟨g :: a, x, by rw [hp]; rfl, hx⟩
+      | false =>
+          rw [hs] at h
+          cases hb : Nat.beq g.gid c with
+          | false => rw [hb] at h; cases h
+          | true =>
+              rw [hb] at h
+              cases hm : matchComps skip cs gs with
+              | none => rw [hm] at h; cases h
+              | some r =>
+                  rw [hm] at h
+                  obtain ⟨k, u, r'⟩ := r
+                  cases h
+                  obtain ⟨pre, hg, hk, hus, hc, he⟩ := match_replaces skip cs gs k u r' hm
+                  refine ⟨g :: pre, ?_, ?_, ?_, ?_, ?_⟩
+                  · rw [hg]; rfl
+                  · show cond (skip g.gid) _ _ = _
+                    rw [hs, hk]; rfl
+                  · show cond (!skip g.gid) _ _ = _
+                    rw [hs, hus]; rfl
+                  · show g.gid :: u.map Gl.gid = c :: cs
+                    rw [Nat.eq_of_beq_eq_true hb, hc]
+                  · cases he with
+                    | inl hn =>
+                        rw [hn.2]
+                        exact Or.inr ⟨[], g, rfl, hs⟩
+                    | inr he =>
+                        obtain ⟨a, x, hp, hx⟩ := he
+                        exact Or.inr ⟨g :: a, x, by rw [hp]; rfl, hx⟩
+
+/-- The glyphs of `gs` the lookup does not skip. -/
+def live (skip : Nat → Bool) (gs : List Gl) : Nat := (sel (fun g => !skip g.gid) gs).length
+
+theorem live_skip (skip : Nat → Bool) (g : Gl) (gs : List Gl) (h : skip g.gid = true) :
+    live skip (g :: gs) = live skip gs := by
+  unfold live
+  show (cond (!skip g.gid) (g :: sel (fun x => !skip x.gid) gs)
+    (sel (fun x => !skip x.gid) gs)).length = _
+  rw [h]; rfl
+
+theorem live_take (skip : Nat → Bool) (g : Gl) (gs : List Gl) (h : skip g.gid = false) :
+    live skip (g :: gs) = live skip gs + 1 := by
+  unfold live
+  show (cond (!skip g.gid) (g :: sel (fun x => !skip x.gid) gs)
+    (sel (fun x => !skip x.gid) gs)).length = _
+  rw [h]; rfl
+
+/-- A match needs a glyph for every component. -/
+theorem match_needs (skip : Nat → Bool) :
+    ∀ (comps : List Nat) (gs : List Gl) (r : List Gl × List Gl × List Gl),
+      matchComps skip comps gs = some r → comps.length ≤ live skip gs
+  | [], _, _, _ => Nat.zero_le _
+  | _ :: _, [], _, h => by cases h
+  | c :: cs, g :: gs, r, h => by
+      have hu : matchComps skip (c :: cs) (g :: gs) =
+          cond (skip g.gid)
+            (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+            (cond (Nat.beq g.gid c)
+              (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none) :=
+        rfl
+      rw [hu] at h
+      cases hs : skip g.gid with
+      | true =>
+          rw [hs] at h
+          cases hm : matchComps skip (c :: cs) gs with
+          | none => rw [hm] at h; cases h
+          | some r' =>
+              have ih := match_needs skip (c :: cs) gs r' hm
+              rw [live_skip skip g gs hs]
+              exact ih
+      | false =>
+          rw [hs] at h
+          cases hb : Nat.beq g.gid c with
+          | false => rw [hb] at h; cases h
+          | true =>
+              rw [hb] at h
+              cases hm : matchComps skip cs gs with
+              | none => rw [hm] at h; cases h
+              | some r' =>
+                  have ih := match_needs skip cs gs r' hm
+                  rw [live_take skip g gs hs]
+                  exact Nat.succ_le_succ ih
+
+/-- Never past the input: with fewer glyphs left than components, nothing matches. -/
+theorem match_short (skip : Nat → Bool) (comps : List Nat) (gs : List Gl)
+    (h : live skip gs < comps.length) : matchComps skip comps gs = none := by
+  cases hm : matchComps skip comps gs with
+  | none => rfl
+  | some r => exact absurd (match_needs skip comps gs r hm) (Nat.not_le_of_gt h)
+
+theorem len_app {α : Type} : ∀ (a b : List α), (a ++ b).length = a.length + b.length
+  | [], b => (Nat.zero_add b.length).symm
+  | _ :: a, b => by
+      show (a ++ b).length + 1 = a.length + 1 + b.length
+      rw [len_app a b, Nat.add_right_comm]
+
+/-- A match passes, takes or leaves every glyph exactly once. -/
+theorem match_length (skip : Nat → Bool) :
+    ∀ (comps : List Nat) (gs kept used rest : List Gl),
+      matchComps skip comps gs = some (kept, used, rest) →
+      kept.length + (used.length + rest.length) = gs.length
+  | [], gs, kept, used, rest, h => by
+      rw [match_nil] at h
+      cases h
+      show 0 + (0 + gs.length) = gs.length
+      rw [Nat.zero_add, Nat.zero_add]
+  | _ :: _, [], _, _, _, h => by cases h
+  | c :: cs, g :: gs, kept, used, rest, h => by
+      have hu : matchComps skip (c :: cs) (g :: gs) =
+          cond (skip g.gid)
+            (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+            (cond (Nat.beq g.gid c)
+              (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none) :=
+        rfl
+      rw [hu] at h
+      cases hs : skip g.gid with
+      | true =>
+          rw [hs] at h
+          cases hm : matchComps skip (c :: cs) gs with
+          | none => rw [hm] at h; cases h
+          | some r =>
+              rw [hm] at h
+              obtain ⟨k, u, r'⟩ := r
+              cases h
+              have ih := match_length skip (c :: cs) gs k u r' hm
+              show k.length + 1 + (u.length + r'.length) = gs.length + 1
+              rw [Nat.add_right_comm, ih]
+      | false =>
+          rw [hs] at h
+          cases hb : Nat.beq g.gid c with
+          | false => rw [hb] at h; cases h
+          | true =>
+              rw [hb] at h
+              cases hm : matchComps skip cs gs with
+              | none => rw [hm] at h; cases h
+              | some r =>
+                  rw [hm] at h
+                  obtain ⟨k, u, r'⟩ := r
+                  cases h
+                  have ih := match_length skip cs gs k u r' hm
+                  show k.length + (u.length + 1 + r'.length) = gs.length + 1
+                  rw [Nat.add_right_comm u.length, ← Nat.add_assoc, ← Nat.add_assoc,
+                    Nat.add_assoc k.length, ih]
+
+theorem perm_app_middle {α : Type} (b : List α) :
+    ∀ (a c : List α), List.Perm (a ++ (b ++ c)) (b ++ (a ++ c))
+  | [], _ => perm_refl _
+  | x :: a, c => .trans (.cons x (perm_app_middle b a c)) (perm_middle x b (a ++ c))
+
+theorem srcOf_app : ∀ (a b : List Gl), srcOf (a ++ b) = srcOf a ++ srcOf b
+  | [], _ => rfl
+  | g :: a, b => by
+      show g.src ++ srcOf (a ++ b) = (g.src ++ srcOf a) ++ srcOf b
+      rw [srcOf_app a b, app_assoc]
+
+/-- A match keeps every source character: what it takes, passes and leaves is the input. -/
+theorem match_perm (skip : Nat → Bool) :
+    ∀ (comps : List Nat) (gs kept used rest : List Gl),
+      matchComps skip comps gs = some (kept, used, rest) →
+      List.Perm (srcOf used ++ (srcOf kept ++ srcOf rest)) (srcOf gs)
+  | [], gs, kept, used, rest, h => by
+      rw [match_nil] at h
+      cases h
+      exact perm_refl _
+  | _ :: _, [], _, _, _, h => by cases h
+  | c :: cs, g :: gs, kept, used, rest, h => by
+      have hu : matchComps skip (c :: cs) (g :: gs) =
+          cond (skip g.gid)
+            (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+            (cond (Nat.beq g.gid c)
+              (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none) :=
+        rfl
+      rw [hu] at h
+      cases hs : skip g.gid with
+      | true =>
+          rw [hs] at h
+          cases hm : matchComps skip (c :: cs) gs with
+          | none => rw [hm] at h; cases h
+          | some r =>
+              rw [hm] at h
+              obtain ⟨k, u, r'⟩ := r
+              cases h
+              have ih := match_perm skip (c :: cs) gs k u r' hm
+              show List.Perm (srcOf u ++ ((g.src ++ srcOf k) ++ srcOf r')) (g.src ++ srcOf gs)
+              rw [app_assoc]
+              exact .trans (perm_app_middle g.src (srcOf u) _) (perm_append_left ih g.src)
+      | false =>
+          rw [hs] at h
+          cases hb : Nat.beq g.gid c with
+          | false => rw [hb] at h; cases h
+          | true =>
+              rw [hb] at h
+              cases hm : matchComps skip cs gs with
+              | none => rw [hm] at h; cases h
+              | some r =>
+                  rw [hm] at h
+                  obtain ⟨k, u, r'⟩ := r
+                  cases h
+                  have ih := match_perm skip cs gs k u r' hm
+                  show List.Perm ((g.src ++ srcOf u) ++ (srcOf k ++ srcOf r')) (g.src ++ srcOf gs)
+                  rw [app_assoc]
+                  exact perm_append_left ih g.src
+
+/-- With no skipped glyph, a match passes nothing and keeps the source order. -/
+theorem match_ordered (skip : Nat → Bool) :
+    ∀ (comps : List Nat) (gs kept used rest : List Gl),
+      All (fun g => skip g.gid = false) gs →
+      matchComps skip comps gs = some (kept, used, rest) →
+      kept = [] ∧ srcOf used ++ srcOf rest = srcOf gs ∧ All (fun g => skip g.gid = false) rest
+  | [], gs, kept, used, rest, ha, h => by
+      rw [match_nil] at h
+      cases h
+      exact ⟨rfl, rfl, ha⟩
+  | _ :: _, [], _, _, _, _, h => by cases h
+  | c :: cs, g :: gs, kept, used, rest, ⟨hg, ha⟩, h => by
+      have hu : matchComps skip (c :: cs) (g :: gs) =
+          cond (skip g.gid)
+            (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+            (cond (Nat.beq g.gid c)
+              (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none) :=
+        rfl
+      rw [hu, hg] at h
+      cases hb : Nat.beq g.gid c with
+      | false => rw [hb] at h; cases h
+      | true =>
+          rw [hb] at h
+          cases hm : matchComps skip cs gs with
+          | none => rw [hm] at h; cases h
+          | some r =>
+              rw [hm] at h
+              obtain ⟨k, u, r'⟩ := r
+              cases h
+              obtain ⟨hk, hs, hr⟩ := match_ordered skip cs gs k u r' ha hm
+              refine ⟨hk, ?_, hr⟩
+              show (g.src ++ srcOf u) ++ srcOf r' = g.src ++ srcOf gs
+              rw [app_assoc, hs]
+
+/-- The ligature set of the glyph `g` (its `(ligatureGlyph, components)` in preference order)
+    tried at `g`, followed by `gs`: the first that matches, as the ligature glyph (with the
+    source characters of `g` and of its components), the glyphs passed, and the rest. -/
+def ligAt (skip : Nat → Bool) (g : Gl) (gs : List Gl) :
+    List (Nat × List Nat) → Option (Gl × List Gl × List Gl)
+  | [] => none
+  | e :: more =>
+      (matchComps skip e.2 gs).elim (ligAt skip g gs more)
+        (fun r => some (⟨e.1, g.src ++ srcOf r.2.1⟩, r.1, r.2.2))
+
+/-- The ligature used is the first of the set, in preference order, whose components match. -/
+theorem ligAt_first (skip : Nat → Bool) (g : Gl) (gs : List Gl) :
+    ∀ (set : List (Nat × List Nat)) (l : Gl) (kept rest : List Gl),
+      ligAt skip g gs set = some (l, kept, rest) →
+      ∃ before e after used, set = before ++ e :: after ∧
+        All (fun e' => matchComps skip e'.2 gs = none) before ∧
+        matchComps skip e.2 gs = some (kept, used, rest) ∧ l.gid = e.1 ∧
+        l.src = g.src ++ srcOf used
+  | [], _, _, _, h => by cases h
+  | e :: more, l, kept, rest, h => by
+      have hu : ligAt skip g gs (e :: more) = (matchComps skip e.2 gs).elim
+          (ligAt skip g gs more) (fun r => some (⟨e.1, g.src ++ srcOf r.2.1⟩, r.1, r.2.2)) := rfl
+      rw [hu] at h
+      cases hm : matchComps skip e.2 gs with
+      | none =>
+          rw [hm] at h
+          obtain ⟨b, e', a, u, hs, hb, he, hl, hsrc⟩ := ligAt_first skip g gs more l kept rest h
+          exact ⟨e :: b, e', a, u, by rw [hs]; rfl, ⟨hm, hb⟩, he, hl, hsrc⟩
+      | some r =>
+          rw [hm] at h
+          obtain ⟨k, u, r'⟩ := r
+          cases h
+          exact ⟨[], e, more, u, rfl, True.intro, hm, rfl, rfl⟩
+
+/-- No ligature is used only when none of the set matches. -/
+theorem ligAt_none (skip : Nat → Bool) (g : Gl) (gs : List Gl) :
+    ∀ (set : List (Nat × List Nat)), ligAt skip g gs set = none →
+      All (fun e => matchComps skip e.2 gs = none) set
+  | [], _ => True.intro
+  | e :: more, h => by
+      have hu : ligAt skip g gs (e :: more) = (matchComps skip e.2 gs).elim
+          (ligAt skip g gs more) (fun r => some (⟨e.1, g.src ++ srcOf r.2.1⟩, r.1, r.2.2)) := rfl
+      rw [hu] at h
+      cases hm : matchComps skip e.2 gs with
+      | none =>
+          rw [hm] at h
+          exact ⟨hm, ligAt_none skip g gs more h⟩
+      | some r => rw [hm] at h; cases h
+
+/-! ### Applying a ligature lookup to a string -/
+
+/-- One lookup over the string, left to right, with `n` steps of fuel: a skipped glyph is
+    passed; at any other glyph its ligature set is tried; a ligature is followed by the glyphs
+    it passed and the walk resumes after its last component. -/
+def applyN (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    Nat → List Gl → List Gl
+  | 0, gs => gs
+  | _ + 1, [] => []
+  | n + 1, g :: gs =>
+      cond (skip g.gid) (g :: applyN skip set n gs)
+        ((ligAt skip g gs (set g.gid)).elim (g :: applyN skip set n gs)
+          (fun o => o.1 :: (o.2.1 ++ applyN skip set n o.2.2)))
+
+/-- One lookup over the whole string. -/
+def applyLookup (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) (gs : List Gl) :
+    List Gl :=
+  applyN skip set gs.length gs
+
+theorem ligAt_rest_le (skip : Nat → Bool) (g : Gl) (gs : List Gl)
+    (set : List (Nat × List Nat)) (l : Gl) (kept rest : List Gl)
+    (h : ligAt skip g gs set = some (l, kept, rest)) : rest.length ≤ gs.length := by
+  obtain ⟨_, e, _, u, _, _, hm, _, _⟩ := ligAt_first skip g gs set l kept rest h
+  have hl := match_length skip e.2 gs kept u rest hm
+  rw [← hl]
+  exact Nat.le_trans (Nat.le_add_left rest.length u.length) (Nat.le_add_left _ kept.length)
+
+/-- Fuel beyond the string's length changes nothing: `applyLookup` is the loop. -/
+theorem applyN_fuel (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    ∀ (n m : Nat) (gs : List Gl), gs.length ≤ n → gs.length ≤ m →
+      applyN skip set n gs = applyN skip set m gs
+  | 0, m, [], _, _ => by cases m <;> rfl
+  | 0, _, _ :: _, h, _ => absurd h (Nat.not_succ_le_zero _)
+  | _ + 1, 0, [], _, _ => rfl
+  | _ + 1, 0, _ :: _, _, h => absurd h (Nat.not_succ_le_zero _)
+  | _ + 1, _ + 1, [], _, _ => rfl
+  | n + 1, m + 1, g :: gs, hn, hm => by
+      have hn' : gs.length ≤ n := Nat.le_of_succ_le_succ hn
+      have hm' : gs.length ≤ m := Nat.le_of_succ_le_succ hm
+      show cond (skip g.gid) _ _ = cond (skip g.gid) _ _
+      cases skip g.gid with
+      | true =>
+          show g :: applyN skip set n gs = g :: applyN skip set m gs
+          rw [applyN_fuel skip set n m gs hn' hm']
+      | false =>
+          show Option.elim _ _ _ = Option.elim _ _ _
+          cases hl : ligAt skip g gs (set g.gid) with
+          | none =>
+              show g :: applyN skip set n gs = g :: applyN skip set m gs
+              rw [applyN_fuel skip set n m gs hn' hm']
+          | some o =>
+              obtain ⟨l, k, r⟩ := o
+              have hr := ligAt_rest_le skip g gs (set g.gid) l k r hl
+              show l :: (k ++ applyN skip set n r) = l :: (k ++ applyN skip set m r)
+              rw [applyN_fuel skip set n m r (Nat.le_trans hr hn') (Nat.le_trans hr hm')]
+
+theorem applyLookup_fuel (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) (n : Nat)
+    (gs : List Gl) (h : gs.length ≤ n) : applyN skip set n gs = applyLookup skip set gs :=
+  applyN_fuel skip set n gs.length gs h (Nat.le_refl _)
+
+/-- The loop at a glyph the lookup skips: the glyph is passed. -/
+theorem apply_cons_skip (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) (g : Gl)
+    (gs : List Gl) (h : skip g.gid = true) :
+    applyLookup skip set (g :: gs) = g :: applyLookup skip set gs := by
+  show cond (skip g.gid) _ _ = _
+  rw [h]
+  show g :: applyN skip set gs.length gs = _
+  rfl
+
+/-- The loop at a glyph where no ligature of its set matches: the glyph is kept. -/
+theorem apply_cons_none (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) (g : Gl)
+    (gs : List Gl) (h : skip g.gid = false) (hl : ligAt skip g gs (set g.gid) = none) :
+    applyLookup skip set (g :: gs) = g :: applyLookup skip set gs := by
+  show cond (skip g.gid) _ _ = _
+  rw [h]
+  show Option.elim _ _ _ = _
+  rw [hl]
+  rfl
+
+/-- The loop at a glyph where a ligature matches: the ligature, the glyphs it passed, and the
+    loop resumed after its last component. -/
+theorem apply_cons_lig (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) (g : Gl)
+    (gs : List Gl) (l : Gl) (kept rest : List Gl) (h : skip g.gid = false)
+    (hl : ligAt skip g gs (set g.gid) = some (l, kept, rest)) :
+    applyLookup skip set (g :: gs) = l :: (kept ++ applyLookup skip set rest) := by
+  show cond (skip g.gid) _ _ = _
+  rw [h]
+  show Option.elim _ _ _ = _
+  rw [hl]
+  show l :: (kept ++ applyN skip set gs.length rest) = _
+  rw [applyLookup_fuel skip set gs.length rest (ligAt_rest_le skip g gs _ l kept rest hl)]
+
+/-- A lookup loses and duplicates no source character. -/
+theorem applyN_perm (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    ∀ (n : Nat) (gs : List Gl), List.Perm (srcOf (applyN skip set n gs)) (srcOf gs)
+  | 0, _ => perm_refl _
+  | _ + 1, [] => .nil
+  | n + 1, g :: gs => by
+      show List.Perm (srcOf (cond (skip g.gid) _ _)) _
+      cases skip g.gid with
+      | true => exact perm_append_left (applyN_perm skip set n gs) g.src
+      | false =>
+          show List.Perm (srcOf (Option.elim _ _ _)) _
+          cases hl : ligAt skip g gs (set g.gid) with
+          | none => exact perm_append_left (applyN_perm skip set n gs) g.src
+          | some o =>
+              obtain ⟨l, k, r⟩ := o
+              obtain ⟨_, e, _, u, _, _, hm, _, hsrc⟩ := ligAt_first skip g gs _ l k r hl
+              show List.Perm (l.src ++ srcOf (k ++ applyN skip set n r)) (g.src ++ srcOf gs)
+              rw [hsrc, srcOf_app, app_assoc]
+              apply perm_append_left _ g.src
+              have hp := match_perm skip e.2 gs k u r hm
+              apply List.Perm.trans _ hp
+              apply perm_append_left _ (srcOf u)
+              apply perm_append_left _ (srcOf k)
+              exact applyN_perm skip set n r
+
+/-- A lookup never adds a glyph. -/
+theorem applyN_length (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    ∀ (n : Nat) (gs : List Gl), (applyN skip set n gs).length ≤ gs.length
+  | 0, _ => Nat.le_refl _
+  | _ + 1, [] => Nat.le_refl _
+  | n + 1, g :: gs => by
+      show List.length (cond (skip g.gid) _ _) ≤ _
+      cases skip g.gid with
+      | true => exact Nat.succ_le_succ (applyN_length skip set n gs)
+      | false =>
+          show List.length (Option.elim _ _ _) ≤ _
+          cases hl : ligAt skip g gs (set g.gid) with
+          | none => exact Nat.succ_le_succ (applyN_length skip set n gs)
+          | some o =>
+              obtain ⟨l, k, r⟩ := o
+              obtain ⟨_, e, _, u, _, _, hm, _, _⟩ := ligAt_first skip g gs _ l k r hl
+              have hlen := match_length skip e.2 gs k u r hm
+              show (k ++ applyN skip set n r).length + 1 ≤ gs.length + 1
+              apply Nat.succ_le_succ
+              rw [len_app, ← hlen]
+              apply Nat.add_le_add_left
+              exact Nat.le_trans (applyN_length skip set n r) (Nat.le_add_left _ _)
+
+/-- On text whose glyphs start no ligature, a lookup changes nothing. -/
+theorem applyN_uncovered (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    ∀ (n : Nat) (gs : List Gl), All (fun g => set g.gid = []) gs → applyN skip set n gs = gs
+  | 0, _, _ => rfl
+  | _ + 1, [], _ => rfl
+  | n + 1, g :: gs, ⟨hg, ha⟩ => by
+      show cond (skip g.gid) _ _ = _
+      cases skip g.gid with
+      | true =>
+          show g :: applyN skip set n gs = _
+          rw [applyN_uncovered skip set n gs ha]
+      | false =>
+          show Option.elim (ligAt skip g gs (set g.gid)) _ _ = _
+          rw [hg]
+          show g :: applyN skip set n gs = _
+          rw [applyN_uncovered skip set n gs ha]
+
+/-- With no glyph skipped, a lookup keeps the source characters in text order: the
+    concatenated `ToUnicode` strings of the glyphs are the text. -/
+theorem applyN_ordered (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    ∀ (n : Nat) (gs : List Gl), All (fun g => skip g.gid = false) gs →
+      srcOf (applyN skip set n gs) = srcOf gs
+  | 0, _, _ => rfl
+  | _ + 1, [], _ => rfl
+  | n + 1, g :: gs, ⟨hg, ha⟩ => by
+      show srcOf (cond (skip g.gid) _ _) = _
+      rw [hg]
+      show srcOf (Option.elim _ _ _) = _
+      cases hl : ligAt skip g gs (set g.gid) with
+      | none =>
+          show g.src ++ srcOf (applyN skip set n gs) = _
+          rw [applyN_ordered skip set n gs ha]
+          rfl
+      | some o =>
+          obtain ⟨l, k, r⟩ := o
+          obtain ⟨_, e, _, u, _, _, hm, _, hsrc⟩ := ligAt_first skip g gs _ l k r hl
+          obtain ⟨hk, hs, hr⟩ := match_ordered skip e.2 gs k u r ha hm
+          show l.src ++ srcOf (k ++ applyN skip set n r) = g.src ++ srcOf gs
+          rw [hk, hsrc]
+          show (g.src ++ srcOf u) ++ srcOf (applyN skip set n r) = _
+          rw [applyN_ordered skip set n r hr, app_assoc, hs]
+
+/-! ### The lookups of a run -/
+
+/-- A ligature lookup: its skip test (from its flag and the font's GDEF) and its ligature sets
+    by first glyph (empty for an uncovered glyph). -/
+structure LigLookup where
+  skip : Nat → Bool
+  set : Nat → List (Nat × List Nat)
+
+/-- The lookups in order, each over the whole string before the next. -/
+def shapeLigs : List LigLookup → List Gl → List Gl
+  | [], gs => gs
+  | l :: ls, gs => shapeLigs ls (applyLookup l.skip l.set gs)
+
+/-- The glyphs of the text before substitution: one per character, in text order. -/
+def seed (cmap : Nat → Nat) (i : Nat) : List Nat → List Gl
+  | [] => []
+  | c :: cs => ⟨cmap c, [i]⟩ :: seed cmap (i + 1) cs
+
+/-- The indices `i, i + 1, ..., i + n - 1`. -/
+def idxs (i : Nat) : Nat → List Nat
+  | 0 => []
+  | n + 1 => i :: idxs (i + 1) n
+
+theorem seed_src (cmap : Nat → Nat) : ∀ (i : Nat) (cs : List Nat),
+    srcOf (seed cmap i cs) = idxs i cs.length
+  | _, [] => rfl
+  | i, _ :: cs => by
+      show [i] ++ srcOf (seed cmap (i + 1) cs) = i :: idxs (i + 1) cs.length
+      rw [seed_src cmap (i + 1) cs]
+      rfl
+
+theorem shapeLigs_perm : ∀ (ls : List LigLookup) (gs : List Gl),
+    List.Perm (srcOf (shapeLigs ls gs)) (srcOf gs)
+  | [], _ => perm_refl _
+  | l :: ls, gs => .trans (shapeLigs_perm ls _) (applyN_perm l.skip l.set gs.length gs)
+
+/-- Shaping draws every character of the text exactly once: the source characters of the
+    shaped glyphs are the text's indices, rearranged at most around skipped glyphs. -/
+theorem shaping_keeps_every_character (ls : List LigLookup) (cmap : Nat → Nat)
+    (cs : List Nat) : List.Perm (srcOf (shapeLigs ls (seed cmap 0 cs))) (idxs 0 cs.length) := by
+  have h := shapeLigs_perm ls (seed cmap 0 cs)
+  rw [seed_src] at h
+  exact h
+
+theorem shapeLigs_length : ∀ (ls : List LigLookup) (gs : List Gl),
+    (shapeLigs ls gs).length ≤ gs.length
+  | [], _ => Nat.le_refl _
+  | l :: ls, gs => Nat.le_trans (shapeLigs_length ls _) (applyN_length l.skip l.set _ gs)
+
+/-- Lookups that skip nothing (flag 0, as the Liberation tone-letter `ccmp` lookup) keep the
+    text order. -/
+theorem shapeLigs_ordered : ∀ (ls : List LigLookup) (gs : List Gl),
+    All (fun l => ∀ x, l.skip x = false) ls → srcOf (shapeLigs ls gs) = srcOf gs
+  | [], _, _ => rfl
+  | l :: ls, gs, ⟨hl, ha⟩ => by
+      show srcOf (shapeLigs ls (applyLookup l.skip l.set gs)) = _
+      rw [shapeLigs_ordered ls _ ha]
+      exact applyN_ordered l.skip l.set gs.length gs (Text.all_of_mem gs (fun g _ => hl g.gid))
+
+/-- Text no lookup covers is not changed by shaping (all Latin text in the bundled faces). -/
+theorem shapeLigs_uncovered : ∀ (ls : List LigLookup) (gs : List Gl),
+    All (fun l => ∀ x, l.set x = []) ls → shapeLigs ls gs = gs
+  | [], _, _ => rfl
+  | l :: ls, gs, ⟨hl, ha⟩ => by
+      show shapeLigs ls (applyN l.skip l.set gs.length gs) = _
+      rw [applyN_uncovered l.skip l.set gs.length gs (Text.all_of_mem gs (fun g _ => hl g.gid))]
+      exact shapeLigs_uncovered ls gs ha
+
+/-! ### Features and lookup order -/
+
+/-- The feature tags the shaper distinguishes; `other` is every other tag. -/
+inductive Feat where
+  | ccmp | locl | rlig | liga | clig | calt | dlig | hlig | kern | mark | mkmk | other
+  deriving DecidableEq
+
+def Feat.code : Feat → Nat
+  | .ccmp => 0 | .locl => 1 | .rlig => 2 | .liga => 3 | .clig => 4 | .calt => 5
+  | .dlig => 6 | .hlig => 7 | .kern => 8 | .mark => 9 | .mkmk => 10 | .other => 11
+
+def Feat.ofCode : Nat → Feat
+  | 0 => .ccmp | 1 => .locl | 2 => .rlig | 3 => .liga | 4 => .clig | 5 => .calt
+  | 6 => .dlig | 7 => .hlig | 8 => .kern | 9 => .mark | 10 => .mkmk | _ => .other
+
+theorem Feat.ofCode_code (f : Feat) : Feat.ofCode f.code = f := by cases f <;> rfl
+
+/-- Whether a feature is on for a run with `letter-spacing` zero (`z`) or not (CSS Fonts 4
+    7.1 and 6.4, CSS Text 3 8.2). -/
+def featureOn : Feat → Bool → Bool
+  | .ccmp, _ | .locl, _ | .rlig, _ | .calt, _ => true
+  | .liga, z | .clig, z => z
+  | .kern, _ | .mark, _ | .mkmk, _ => true
+  | .dlig, _ | .hlig, _ | .other, _ => false
+
+/-- Required ligatures, composition and marks are always on. -/
+theorem feature_required (z : Bool) : featureOn .ccmp z = true ∧ featureOn .rlig z = true ∧
+    featureOn .locl z = true ∧ featureOn .mark z = true ∧ featureOn .mkmk z = true :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Discretionary and historical ligatures are never on by default (`dlig` of Liberation, the
+    Hebrew alef-lamed ligature, is not applied). -/
+theorem feature_dlig_off (z : Bool) : featureOn .dlig z = false ∧ featureOn .hlig z = false :=
+  ⟨rfl, rfl⟩
+
+/-- Optional ligatures are on exactly when the spacing is zero. -/
+theorem feature_optional_spacing (z : Bool) :
+    featureOn .liga z = z ∧ featureOn .clig z = z := ⟨rfl, rfl⟩
+
+/-- Tags the shaper does not know (`subs`, `sups`, `smcp`, ...) are off. -/
+theorem feature_other_off (z : Bool) : featureOn .other z = false := rfl
+
+/-- `ls` sorted ascending without repeats. -/
+def Asc : List Nat → Prop
+  | [] => True
+  | x :: l => (∀ y, y ∈ l → x < y) ∧ Asc l
+
+/-- Insertion into an ascending list, keeping one copy. -/
+def insertS (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: l => cond (Nat.blt x y) (x :: y :: l) (cond (Nat.beq x y) (y :: l) (y :: insertS x l))
+
+theorem mem_insertS (x : Nat) : ∀ (l : List Nat) (z : Nat), z ∈ insertS x l → z = x ∨ z ∈ l
+  | [], z, h => by
+      cases h with
+      | head => exact Or.inl rfl
+      | tail _ h => cases h
+  | y :: l, z, h => by
+      revert h
+      show z ∈ cond (Nat.blt x y) _ _ → _
+      cases Nat.blt x y with
+      | true =>
+          intro h
+          cases h with
+          | head => exact Or.inl rfl
+          | tail _ h => exact Or.inr h
+      | false =>
+          show z ∈ cond (Nat.beq x y) _ _ → _
+          cases Nat.beq x y with
+          | true => exact Or.inr
+          | false =>
+              intro h
+              cases h with
+              | head => exact Or.inr (.head l)
+              | tail _ h =>
+                  cases mem_insertS x l z h with
+                  | inl he => exact Or.inl he
+                  | inr hl => exact Or.inr (.tail y hl)
+
+theorem insertS_mem (x : Nat) : ∀ (l : List Nat) (z : Nat), (z = x ∨ z ∈ l) → z ∈ insertS x l
+  | [], z, h => by
+      cases h with
+      | inl he => rw [he]; exact .head []
+      | inr hl => cases hl
+  | y :: l, z, h => by
+      show z ∈ cond (Nat.blt x y) _ _
+      cases Nat.blt x y with
+      | true =>
+          cases h with
+          | inl he => rw [he]; exact .head _
+          | inr hl => exact .tail x hl
+      | false =>
+          show z ∈ cond (Nat.beq x y) _ _
+          cases hb : Nat.beq x y with
+          | true =>
+              cases h with
+              | inl he => rw [he, Nat.eq_of_beq_eq_true hb]; exact .head l
+              | inr hl => exact hl
+          | false =>
+              cases h with
+              | inl he => exact .tail y (insertS_mem x l z (Or.inl he))
+              | inr hl =>
+                  cases hl with
+                  | head => exact .head _
+                  | tail _ hl => exact .tail y (insertS_mem x l z (Or.inr hl))
+
+theorem lt_of_blt_false_beq_false {x y : Nat} (h1 : Nat.blt x y = false)
+    (h2 : Nat.beq x y = false) : y < x := by
+  apply Nat.lt_of_not_le
+  intro hle
+  cases Nat.eq_or_lt_of_le hle with
+  | inl he => rw [he, beq_self] at h2; cases h2
+  | inr hlt =>
+      have : Nat.blt x y = true := Nat.ble_eq_true_of_le hlt
+      rw [h1] at this
+      cases this
+
+theorem insertS_asc (x : Nat) : ∀ (l : List Nat), Asc l → Asc (insertS x l)
+  | [], _ => ⟨fun _ h => (by cases h), True.intro⟩
+  | y :: l, ⟨hy, hl⟩ => by
+      show Asc (cond (Nat.blt x y) _ _)
+      cases hb : Nat.blt x y with
+      | true =>
+          have hxy : x < y := Nat.le_of_ble_eq_true hb
+          refine ⟨fun z hz => ?_, hy, hl⟩
+          cases hz with
+          | head => exact hxy
+          | tail _ hz => exact Nat.lt_trans hxy (hy z hz)
+      | false =>
+          show Asc (cond (Nat.beq x y) _ _)
+          cases he : Nat.beq x y with
+          | true => exact ⟨hy, hl⟩
+          | false =>
+              have hyx : y < x := lt_of_blt_false_beq_false hb he
+              refine ⟨fun z hz => ?_, insertS_asc x l hl⟩
+              cases mem_insertS x l z hz with
+              | inl hzx => rw [hzx]; exact hyx
+              | inr hzl => exact hy z hzl
+
+/-- Inserting the lookups of one feature. -/
+def insertAll : List Nat → List Nat → List Nat
+  | [], acc => acc
+  | x :: xs, acc => insertAll xs (insertS x acc)
+
+/-- The lookups of the enabled features, collected in LookupList index order. -/
+def collect (z : Bool) : List (Feat × List Nat) → List Nat → List Nat
+  | [], acc => acc
+  | f :: fs, acc => collect z fs (cond (featureOn f.1 z) (insertAll f.2 acc) acc)
+
+/-- The lookups a run applies, given its script's features and their lookup indices. -/
+def lookupOrder (z : Bool) (fs : List (Feat × List Nat)) : List Nat := collect z fs []
+
+theorem insertAll_asc : ∀ (xs acc : List Nat), Asc acc → Asc (insertAll xs acc)
+  | [], _, h => h
+  | x :: xs, acc, h => insertAll_asc xs _ (insertS_asc x acc h)
+
+theorem collect_asc (z : Bool) : ∀ (fs : List (Feat × List Nat)) (acc : List Nat),
+    Asc acc → Asc (collect z fs acc)
+  | [], _, h => h
+  | f :: fs, acc, h => by
+      apply collect_asc z fs
+      show Asc (cond (featureOn f.1 z) _ _)
+      cases featureOn f.1 z with
+      | true => exact insertAll_asc f.2 acc h
+      | false => exact h
+
+/-- Each lookup is applied once, in ascending LookupList order. -/
+theorem lookupOrder_asc (z : Bool) (fs : List (Feat × List Nat)) : Asc (lookupOrder z fs) :=
+  collect_asc z fs [] True.intro
+
+theorem insertAll_mem : ∀ (xs acc : List Nat) (y : Nat),
+    y ∈ insertAll xs acc → y ∈ xs ∨ y ∈ acc
+  | [], _, _, h => Or.inr h
+  | x :: xs, acc, y, h => by
+      cases insertAll_mem xs (insertS x acc) y h with
+      | inl hx => exact Or.inl (.tail x hx)
+      | inr hi =>
+          cases mem_insertS x acc y hi with
+          | inl he => rw [he]; exact Or.inl (.head xs)
+          | inr ha => exact Or.inr ha
+
+theorem mem_insertAll : ∀ (xs acc : List Nat) (y : Nat),
+    (y ∈ xs ∨ y ∈ acc) → y ∈ insertAll xs acc
+  | [], _, _, h => by
+      cases h with
+      | inl hx => cases hx
+      | inr ha => exact ha
+  | x :: xs, acc, y, h => by
+      apply mem_insertAll xs (insertS x acc) y
+      cases h with
+      | inl hx =>
+          cases hx with
+          | head => exact Or.inr (insertS_mem x acc x (Or.inl rfl))
+          | tail _ hx => exact Or.inl hx
+      | inr ha => exact Or.inr (insertS_mem x acc y (Or.inr ha))
+
+/-- Every lookup applied belongs to an enabled feature. -/
+theorem collect_sound (z : Bool) : ∀ (fs : List (Feat × List Nat)) (acc : List Nat) (y : Nat),
+    y ∈ collect z fs acc → y ∈ acc ∨ ∃ f, f ∈ fs ∧ featureOn f.1 z = true ∧ y ∈ f.2
+  | [], _, _, h => Or.inl h
+  | f :: fs, acc, y, h => by
+      cases collect_sound z fs _ y h with
+      | inr he =>
+          obtain ⟨f', hf, hon, hy⟩ := he
+          exact Or.inr ⟨f', .tail f hf, hon, hy⟩
+      | inl hacc =>
+          revert hacc
+          cases hon : featureOn f.1 z with
+          | false => exact Or.inl
+          | true =>
+              intro hacc
+              cases insertAll_mem f.2 acc y hacc with
+              | inl hx => exact Or.inr ⟨f, .head fs, hon, hx⟩
+              | inr ha => exact Or.inl ha
+
+/-- Every lookup of an enabled feature is applied. -/
+theorem collect_complete (z : Bool) : ∀ (fs : List (Feat × List Nat)) (acc : List Nat) (y : Nat),
+    (y ∈ acc ∨ ∃ f, f ∈ fs ∧ featureOn f.1 z = true ∧ y ∈ f.2) → y ∈ collect z fs acc
+  | [], _, _, h => by
+      cases h with
+      | inl ha => exact ha
+      | inr he =>
+          obtain ⟨_, hf, _, _⟩ := he
+          cases hf
+  | f :: fs, acc, y, h => by
+      apply collect_complete z fs
+      have keep : y ∈ acc → y ∈ cond (featureOn f.1 z) (insertAll f.2 acc) acc := by
+        intro ha
+        cases featureOn f.1 z with
+        | true => exact mem_insertAll f.2 acc y (Or.inr ha)
+        | false => exact ha
+      cases h with
+      | inl ha => exact Or.inl (keep ha)
+      | inr he =>
+          obtain ⟨f', hf, hon, hy⟩ := he
+          cases hf with
+          | head =>
+              refine Or.inl ?_
+              rw [hon]
+              exact mem_insertAll f.2 acc y (Or.inl hy)
+          | tail _ hf => exact Or.inr ⟨f', hf, hon, hy⟩
+
+/-- The lookups applied are exactly those of the enabled features. -/
+theorem lookupOrder_mem (z : Bool) (fs : List (Feat × List Nat)) (y : Nat) :
+    (y ∈ lookupOrder z fs → ∃ f, f ∈ fs ∧ featureOn f.1 z = true ∧ y ∈ f.2) ∧
+    ((∃ f, f ∈ fs ∧ featureOn f.1 z = true ∧ y ∈ f.2) → y ∈ lookupOrder z fs) := by
+  refine ⟨fun h => ?_, fun h => collect_complete z fs [] y (Or.inr h)⟩
+  cases collect_sound z fs [] y h with
+  | inl hn => cases hn
+  | inr he => exact he
+
+/-! ### Units: font units to 1/64 px -/
+
+/-- A magnitude `mag` in font units at `s` 1/64 px per em with `upem` units per em, rounded
+    to nearest, ties up (away from zero once the sign is restored). -/
+def scaleN (mag s upem : Nat) : Nat :=
+  cond (Nat.beq upem 0) 0 ((2 * mag * s + upem) / (2 * upem))
+
+theorem beq_pos {u : Nat} (h : 0 < u) : Nat.beq u 0 = false := by
+  cases u with
+  | zero => exact absurd h (Nat.lt_irrefl 0)
+  | succ _ => rfl
+
+theorem lt_two_mul {u : Nat} (h : 0 < u) : u < 2 * u := by
+  rw [Nat.two_mul]
+  exact Nat.lt_add_of_pos_right h
+
+theorem two_pos {u : Nat} (h : 0 < u) : 0 < 2 * u :=
+  Nat.lt_trans h (lt_two_mul h)
+
+/-- The scaled value is within half a 1/64 px of the exact one:
+    `scaleN * upem - 1/2 upem ≤ mag * s < scaleN * upem + 1/2 upem`, doubled. -/
+theorem scale_near (mag s upem : Nat) (h : 0 < upem) :
+    scaleN mag s upem * (2 * upem) ≤ 2 * mag * s + upem ∧
+    2 * mag * s + upem < (scaleN mag s upem + 1) * (2 * upem) := by
+  unfold scaleN
+  rw [beq_pos h]
+  exact ⟨Flex.div_mul_le' _ _ (two_pos h), Flex.lt_div_succ_mul _ _ (two_pos h)⟩
+
+theorem scale_mono (s upem : Nat) {a b : Nat} (hab : a ≤ b) : scaleN a s upem ≤ scaleN b s upem := by
+  unfold scaleN
+  cases hu : Nat.beq upem 0 with
+  | true => exact Nat.le_refl 0
+  | false =>
+      have hpos : 0 < upem := by
+        cases upem with
+        | zero => cases hu
+        | succ _ => exact Nat.succ_pos _
+      apply Flex.div_mono _ (two_pos hpos)
+      apply Nat.add_le_add_right
+      exact Nat.mul_le_mul_right s (Nat.mul_le_mul_left 2 hab)
+
+/-- A length that is a whole number of 1/64 px is kept exactly. -/
+theorem scale_exact (s upem k mag : Nat) (h : 0 < upem) (hk : mag * s = k * upem) :
+    scaleN mag s upem = k := by
+  unfold scaleN
+  rw [beq_pos h]
+  have e : 2 * mag * s = k * (2 * upem) := by
+    rw [Grid.mul_assoc', hk, ← Grid.mul_assoc', Nat.mul_comm 2 k, Grid.mul_assoc']
+  rw [e]
+  apply Flex.div_unique (two_pos h) (Nat.le_add_right _ _)
+  rw [Flex.add_mul', Nat.one_mul]
+  exact Nat.add_lt_add_left (lt_two_mul h) _
+
+theorem scale_zero (s upem : Nat) : scaleN 0 s upem = 0 := by
+  cases hu : upem with
+  | zero => rfl
+  | succ u => exact scale_exact s (u + 1) 0 0 (Nat.succ_pos u) (by rw [Nat.zero_mul, Nat.zero_mul])
+
+/-- No overflow in `u64`: magnitudes below 2^20 font units, sizes below 2^32 / 64 px, and
+    `upem` below 2^16. -/
+theorem scale_fits_u64 {mag s upem : Nat} (hm : mag < 1048576) (hs : s < 4294967296)
+    (hu : upem < 65536) : 2 * mag * s + upem < 18446744073709551616 := by
+  have h1 : 2 * mag * s ≤ 2 * 1048576 * 4294967296 :=
+    Nat.mul_le_mul (Nat.mul_le_mul_left 2 (Nat.le_of_lt hm)) (Nat.le_of_lt hs)
+  have h2 : 2 * mag * s + upem ≤ 2 * 1048576 * 4294967296 + 65536 :=
+    Nat.add_le_add h1 (Nat.le_of_lt hu)
+  exact Nat.lt_of_le_of_lt h2 (by decide)
+
+/-! ### Signed lengths -/
+
+/-- A signed length, `p - n`. -/
+structure Z where
+  p : Nat
+  n : Nat
+
+def Z.zero : Z := ⟨0, 0⟩
+def Z.add (a b : Z) : Z := ⟨a.p + b.p, a.n + b.n⟩
+def Z.sub (a b : Z) : Z := ⟨a.p + b.n, a.n + b.p⟩
+def Z.ofNat (k : Nat) : Z := ⟨k, 0⟩
+/-- Same value. -/
+def Z.Eqv (a b : Z) : Prop := a.p + b.n = b.p + a.n
+/-- The value as (positive part, negative part), normalized. -/
+def Z.norm (a : Z) : Nat × Nat := (a.p - a.n, a.n - a.p)
+
+/-- A signed font-unit value (`neg`, `mag`) scaled to 1/64 px. -/
+def scaleS (neg : Bool) (mag s upem : Nat) : Z :=
+  cond neg ⟨0, scaleN mag s upem⟩ ⟨scaleN mag s upem, 0⟩
+
+/-- Rounding is symmetric: a value and its negation scale to opposite lengths. -/
+theorem scale_symmetric (mag s upem : Nat) :
+    Z.Eqv ((scaleS true mag s upem).add (scaleS false mag s upem)) Z.zero := by
+  show 0 + scaleN mag s upem + 0 = 0 + (scaleN mag s upem + 0)
+  rw [Nat.zero_add, Nat.zero_add]
+
+theorem Z.add_assoc (a b c : Z) : (a.add b).add c = a.add (b.add c) := by
+  show (⟨a.p + b.p + c.p, a.n + b.n + c.n⟩ : Z) = ⟨a.p + (b.p + c.p), a.n + (b.n + c.n)⟩
+  rw [Nat.add_assoc, Nat.add_assoc]
+
+theorem Z.add_zero (a : Z) : a.add Z.zero = a := rfl
+
+theorem Z.add_right_comm (a b c : Z) : (a.add b).add c = (a.add c).add b := by
+  show (⟨a.p + b.p + c.p, a.n + b.n + c.n⟩ : Z) = ⟨a.p + c.p + b.p, a.n + c.n + b.n⟩
+  rw [Nat.add_right_comm a.p b.p c.p, Nat.add_right_comm a.n b.n c.n]
+
+theorem Z.zero_add (a : Z) : Z.zero.add a = a := by
+  show (⟨0 + a.p, 0 + a.n⟩ : Z) = a
+  rw [Nat.zero_add, Nat.zero_add]
+
+theorem Z.eqv_refl (a : Z) : Z.Eqv a a := rfl
+
+theorem Z.eqv_symm {a b : Z} (h : Z.Eqv a b) : Z.Eqv b a := h.symm
+
+theorem Z.eqv_trans {a b c : Z} (h1 : Z.Eqv a b) (h2 : Z.Eqv b c) : Z.Eqv a c := by
+  unfold Z.Eqv at *
+  apply CookieImport.add_right_cancel b.n
+  rw [Nat.add_right_comm, h1, Nat.add_right_comm, h2, Nat.add_right_comm]
+
+theorem Z.eqv_add {a a' : Z} (c : Z) (h : Z.Eqv a a') : Z.Eqv (a.add c) (a'.add c) := by
+  show a.p + c.p + (a'.n + c.n) = a'.p + c.p + (a.n + c.n)
+  rw [Nat.add_add_add_comm, h, Nat.add_add_add_comm]
+
+theorem Z.sub_add_eqv (a b : Z) : Z.Eqv ((a.sub b).add b) a := by
+  show a.p + b.n + b.p + a.n = a.p + (a.n + b.p + b.n)
+  rw [Nat.add_assoc, Nat.add_assoc, Nat.add_assoc]
+  exact congrArg (a.p + ·) (by rw [Nat.add_comm b.n, Nat.add_comm b.p a.n, Nat.add_assoc])
+
+theorem Z.add_sub_eqv (a b : Z) : Z.Eqv (a.add (b.sub a)) b := by
+  show a.p + (b.p + a.n) + b.n = b.p + (a.n + (b.n + a.p))
+  rw [Nat.add_left_comm, Nat.add_assoc, Nat.add_assoc, Nat.add_comm b.n a.p,
+    Nat.add_left_comm a.n a.p, Nat.add_comm a.n]
+
+/-! ### Runs: one advance for measuring and painting -/
+
+/-- A shaped glyph, in 1/64 px: kerning before it, its advance, the spacing after it, and its
+    drawing offsets from the pen (mark attachment). -/
+structure SG where
+  gid : Nat
+  kern : Z
+  adv : Nat
+  sp : Z
+  dx : Z
+  dy : Z
+
+/-- How far a glyph moves the pen. -/
+def SG.step (g : SG) : Z := (g.kern.add (Z.ofNat g.adv)).add g.sp
+
+/-- The measured width of a run: the sum of its steps. -/
+def width : List SG → Z
+  | [] => Z.zero
+  | g :: gs => g.step.add (width gs)
+
+/-- Painting a run from `pen`: where each glyph is drawn (`x`, `y` offset), and the pen after
+    the last glyph. -/
+def paint (pen : Z) : List SG → List (Z × Z) × Z
+  | [] => ([], pen)
+  | g :: gs =>
+      (((pen.add g.kern).add g.dx, g.dy) :: (paint (pen.add g.step) gs).1,
+        (paint (pen.add g.step) gs).2)
+
+/-- Measurement and paint agree: the pen after painting a run has moved by exactly its
+    measured width. -/
+theorem paint_end (pen : Z) : ∀ (rs : List SG), (paint pen rs).2 = pen.add (width rs)
+  | [] => rfl
+  | g :: gs => by
+      show (paint (pen.add g.step) gs).2 = pen.add (g.step.add (width gs))
+      rw [paint_end (pen.add g.step) gs, Z.add_assoc]
+
+theorem width_app : ∀ (a b : List SG), width (a ++ b) = (width a).add (width b)
+  | [], b => (Z.zero_add (width b)).symm
+  | g :: a, b => by
+      show g.step.add (width (a ++ b)) = (g.step.add (width a)).add (width b)
+      rw [width_app a b, Z.add_assoc]
+
+/-- Painting a concatenation: the second part starts where the first part's width ends. -/
+theorem paint_app (pen : Z) : ∀ (a b : List SG),
+    (paint pen (a ++ b)).1 = (paint pen a).1 ++ (paint (pen.add (width a)) b).1
+  | [], b => rfl
+  | g :: a, b => by
+      show _ :: (paint (pen.add g.step) (a ++ b)).1 = _ :: ((paint (pen.add g.step) a).1 ++ _)
+      rw [paint_app (pen.add g.step) a b, Z.add_assoc pen g.step (width a)]
+      rfl
+
+/-- Where a glyph is drawn: the pen, the width of everything before it, its kerning and its
+    offset. -/
+theorem paint_at (pen : Z) (a : List SG) (g : SG) (b : List SG) :
+    (paint pen (a ++ g :: b)).1 = (paint pen a).1 ++
+      ((((pen.add (width a)).add g.kern).add g.dx, g.dy) ::
+        (paint ((pen.add (width a)).add g.step) b).1) :=
+  paint_app pen a (g :: b)
+
+/-- Offsets move a glyph, never the pen: the width ignores them. -/
+theorem step_offsets (g : SG) (dx dy : Z) : ({ g with dx := dx, dy := dy } : SG).step = g.step :=
+  rfl
+
+/-! ### Mark-to-base attachment -/
+
+/-- A glyph the backward base search stops at: not GDEF class 3. -/
+def baseCand (cls : Nat) : Bool := !Nat.beq cls 3
+
+/-- The base of a mark: `before` is the glyphs before the mark, nearest first; `some k` is the
+    `k`-th nearest (counting from 0), the first that is not a mark. -/
+def baseOf (cls : Nat → Nat) : List SG → Option Nat
+  | [] => none
+  | g :: gs => cond (baseCand (cls g.gid)) (some 0) ((baseOf cls gs).map Nat.succ)
+
+/-- The base found is not a mark and every glyph between it and the mark is one. -/
+theorem baseOf_spec (cls : Nat → Nat) : ∀ (before : List SG) (k : Nat),
+    baseOf cls before = some k →
+    ∃ mid b rest, before = mid ++ b :: rest ∧ mid.length = k ∧ baseCand (cls b.gid) = true ∧
+      All (fun g => baseCand (cls g.gid) = false) mid
+  | [], _, h => by cases h
+  | g :: gs, k, h => by
+      revert h
+      show cond (baseCand (cls g.gid)) _ _ = _ → _
+      cases hc : baseCand (cls g.gid) with
+      | true =>
+          intro h
+          cases h
+          exact ⟨[], g, gs, rfl, rfl, hc, True.intro⟩
+      | false =>
+          cases hb : baseOf cls gs with
+          | none => intro h; cases h
+          | some j =>
+              intro h
+              cases h
+              obtain ⟨mid, b, rest, hs, hl, hbc, hm⟩ := baseOf_spec cls gs j hb
+              exact ⟨g :: mid, b, rest, by rw [hs]; rfl, by rw [← hl]; rfl, hbc, ⟨hc, hm⟩⟩
+
+/-- No base: every glyph before the mark is a mark. -/
+theorem baseOf_none (cls : Nat → Nat) : ∀ (before : List SG), baseOf cls before = none →
+    All (fun g => baseCand (cls g.gid) = false) before
+  | [], _ => True.intro
+  | g :: gs, h => by
+      revert h
+      show cond (baseCand (cls g.gid)) _ _ = _ → _
+      cases hc : baseCand (cls g.gid) with
+      | true => intro h; cases h
+      | false =>
+          cases hb : baseOf cls gs with
+          | none => intro _; exact ⟨hc, baseOf_none cls gs hb⟩
+          | some _ => intro h; cases h
+
+/-- A mark is attached when it is covered, has a base, the base is covered, and the base has an
+    anchor for the mark's class. -/
+def attaches (markCov hasBase baseCov anchor : Bool) : Bool :=
+  markCov && hasBase && baseCov && anchor
+
+theorem attaches_iff (a b c d : Bool) (h : attaches a b c d = true) :
+    a = true ∧ b = true ∧ c = true ∧ d = true := by
+  cases a <;> cases b <;> cases c <;> cases d <;> first | exact ⟨rfl, rfl, rfl, rfl⟩ | cases h
+
+/-- The mark `m`'s horizontal offset so that its anchor `max` meets the anchor `bax` of the
+    base `b`, with the marks `mid` between them. -/
+def attachDx (b : SG) (mid : List SG) (m : SG) (bax max : Z) : Z :=
+  ((b.kern.add b.dx).add bax).sub ((b.step.add (width mid)).add (m.kern.add max))
+
+/-- The mark's vertical offset. -/
+def attachDy (b : SG) (bay may : Z) : Z := (b.dy.add bay).sub may
+
+/-- The mark, attached. -/
+def attach (b : SG) (mid : List SG) (m : SG) (bax bay max may : Z) : SG :=
+  { m with dx := attachDx b mid m bax max, dy := attachDy b bay may }
+
+theorem Z.eqv_add_left (P : Z) {a b : Z} (h : Z.Eqv a b) : Z.Eqv (P.add a) (P.add b) := by
+  show P.p + a.p + (P.n + b.n) = P.p + b.p + (P.n + a.n)
+  rw [Nat.add_add_add_comm, h, Nat.add_add_add_comm]
+
+theorem eqv_shift (P a b : Z) : Z.Eqv ((P.add a).add (b.sub a)) (P.add b) := by
+  rw [Z.add_assoc]
+  exact Z.eqv_add_left P (Z.add_sub_eqv a b)
+
+/-- Mark-to-base attachment: painted from any pen, the attached mark's anchor meets its base's
+    anchor, horizontally and vertically, whatever comes before the base or after the mark. -/
+theorem mark_anchor_meets (pen : Z) (pre mid post : List SG) (b m : SG) (bax bay max may : Z) :
+    ∃ p₁ p₂ xb xm,
+      (paint pen (pre ++ b :: (mid ++ attach b mid m bax bay max may :: post))).1 =
+        (paint pen pre).1 ++ (xb, b.dy) :: ((paint p₁ mid).1 ++
+          (xm, attachDy b bay may) :: (paint p₂ post).1) ∧
+      Z.Eqv (xm.add max) (xb.add bax) ∧ Z.Eqv ((attachDy b bay may).add may) (b.dy.add bay) := by
+  refine ⟨(pen.add (width pre)).add b.step,
+    (((pen.add (width pre)).add b.step).add (width mid)).add
+      (attach b mid m bax bay max may).step,
+    ((pen.add (width pre)).add b.kern).add b.dx,
+    ((((pen.add (width pre)).add b.step).add (width mid)).add m.kern).add
+      (attachDx b mid m bax max), ?_, ?_, Z.sub_add_eqv _ _⟩
+  · rw [paint_at pen pre b, paint_at ((pen.add (width pre)).add b.step) mid]
+    rfl
+  · have e1 : (((((pen.add (width pre)).add b.step).add (width mid)).add m.kern).add
+          (attachDx b mid m bax max)).add max =
+        ((pen.add (width pre)).add ((b.step.add (width mid)).add (m.kern.add max))).add
+          (attachDx b mid m bax max) := by
+      rw [Z.add_right_comm _ (attachDx b mid m bax max) max,
+        Z.add_assoc (pen.add (width pre)) b.step (width mid),
+        Z.add_assoc ((pen.add (width pre)).add (b.step.add (width mid))) m.kern max,
+        Z.add_assoc (pen.add (width pre)) (b.step.add (width mid)) (m.kern.add max)]
+    have e2 : (((pen.add (width pre)).add b.kern).add b.dx).add bax =
+        (pen.add (width pre)).add ((b.kern.add b.dx).add bax) := by
+      rw [Z.add_assoc (pen.add (width pre)) b.kern b.dx,
+        Z.add_assoc (pen.add (width pre)) (b.kern.add b.dx) bax]
+    rw [e1, e2]
+    exact eqv_shift _ _ _
+
+/-- Attaching a mark never changes the measured width. -/
+theorem attach_keeps_width (pre post mid : List SG) (b m : SG) (bax bay max may : Z) :
+    width (pre ++ attach b mid m bax bay max may :: post) = width (pre ++ m :: post) := by
+  rw [width_app, width_app]
+  rfl
+
+/-! ### Letter spacing per cluster -/
+
+/-- Whether the spacing goes after a glyph: it is the last, or the next glyph starts a new
+    cluster. -/
+def spAfter (last nextCont : Bool) : Bool := last || !nextCont
+
+/-- The spacing after each glyph of a run, from the glyphs' continuation flags. -/
+def spacing (ls : Z) : List Bool → List Z
+  | [] => []
+  | [_] => [ls]
+  | _ :: c :: cs => cond (spAfter false c) ls Z.zero :: spacing ls (c :: cs)
+
+/-- The clusters of a run: its first glyph and every glyph that does not continue a cluster. -/
+def starts : List Bool → Nat
+  | [] => 0
+  | [_] => 1
+  | _ :: c :: cs => cond c 0 1 + starts (c :: cs)
+
+def sumZ : List Z → Z
+  | [] => Z.zero
+  | z :: zs => z.add (sumZ zs)
+
+/-- `k` times `ls`. -/
+def rep (ls : Z) : Nat → Z
+  | 0 => Z.zero
+  | k + 1 => ls.add (rep ls k)
+
+/-- The spacing of a run is once per cluster (not once per character, nor per glyph). -/
+theorem spacing_total (ls : Z) : ∀ (cs : List Bool), sumZ (spacing ls cs) = rep ls (starts cs)
+  | [] => rfl
+  | [_] => rfl
+  | _ :: c :: cs => by
+      show (cond (spAfter false c) ls Z.zero).add (sumZ (spacing ls (c :: cs))) =
+        rep ls (cond c 0 1 + starts (c :: cs))
+      rw [spacing_total ls (c :: cs)]
+      cases c with
+      | true =>
+          show Z.zero.add _ = rep ls (0 + _)
+          rw [Nat.zero_add, Z.zero_add]
+      | false =>
+          show ls.add _ = rep ls (1 + _)
+          rw [Nat.add_comm]
+          rfl
+
+/-- No spacing inside a cluster: a mark stays against its base. -/
+theorem spacing_in_cluster (ls : Z) (a : Bool) (cs : List Bool) :
+    spacing ls (a :: true :: cs) = Z.zero :: spacing ls (true :: cs) := rfl
+
+/-- One spacing per glyph slot. -/
+theorem spacing_length (ls : Z) : ∀ (cs : List Bool), (spacing ls cs).length = cs.length
+  | [] => rfl
+  | [_] => rfl
+  | _ :: c :: cs => congrArg (· + 1) (spacing_length ls (c :: cs))
+
+/-! ### Examples (1/64 px; Liberation Sans 2.1.5 values, `upem` 2048, 16 px so `s` = 1024) -/
+
+/-- Model glyph ids: the tone letters U+02E5 to U+02E9 are 1 to 5; 159, 158, 109, 954 and 92
+    stand for the contour glyphs `uni02E502E902E9`, `uni02E502E902E8`, `uni02E502E9`,
+    `uni02E902E902E8` and `uni02E902E6`. The sets keep the font's preference order. -/
+def toneSet (g : Nat) : List (Nat × List Nat) :=
+  cond (Nat.beq g 1) [(159, [5, 5]), (158, [5, 4]), (109, [5])]
+    (cond (Nat.beq g 5) [(954, [5, 4]), (92, [2])] [])
+
+/-- The `ccmp` tone-letter lookup of Liberation Sans and Serif (lookup 3, flag 0). -/
+def toneLookup : LigLookup := ⟨fun _ => false, toneSet⟩
+
+/-- A ligature lookup with `IGNORE_MARKS` over a model `f`+`i` ligature (70, 73 to 64257),
+    with 300 a GDEF class 3 mark. -/
+def fiLookup : LigLookup :=
+  ⟨fun g => skipped 8 (cond (Nat.beq g 300) 3 1) 0 false,
+    fun g => cond (Nat.beq g 70) [(64257, [73])] []⟩
+
+def sg (gid adv : Nat) : SG := ⟨gid, Z.zero, adv, Z.zero, Z.zero, Z.zero⟩
+
+theorem shaping_examples :
+    -- ˥˩˩ is one contour glyph with all three characters; ˥˩ is another.
+    (shapeLigs [toneLookup] (seed id 0 [1, 5, 5])).map Gl.gid = [159] ∧
+    srcOf (shapeLigs [toneLookup] (seed id 0 [1, 5, 5])) = [0, 1, 2] ∧
+    (shapeLigs [toneLookup] (seed id 0 [1, 5])).map Gl.gid = [109] ∧
+    -- The longest is preferred because the font lists it first; the walk resumes after it.
+    (shapeLigs [toneLookup] (seed id 0 [1, 5, 5, 5])).map Gl.gid = [159, 5] ∧
+    (shapeLigs [toneLookup] (seed id 0 [5, 1, 5, 5])).map Gl.gid = [5, 159] ∧
+    -- A set member needing more glyphs than are left is not matched (˩ at the end).
+    (shapeLigs [toneLookup] (seed id 0 [5])).map Gl.gid = [5] ∧
+    -- Latin text is untouched: Liberation has no `f`+`i` ligature.
+    (shapeLigs [toneLookup] (seed id 0 [70, 73])).map Gl.gid = [70, 73] ∧
+    -- A skipped mark between components follows the ligature and keeps its character.
+    (shapeLigs [fiLookup] (seed id 0 [70, 300, 73])).map Gl.gid = [64257, 300] ∧
+    srcOf (shapeLigs [fiLookup] (seed id 0 [70, 300, 73])) = [0, 2, 1] ∧
+    -- Liberation Sans `latn` GSUB: `ccmp` (1, 2, 3) is applied, `dlig` (0), `subs` and `sups`
+    -- (6, 5) are not, with or without letter-spacing.
+    lookupOrder true [(.ccmp, [1, 2, 3]), (.dlig, [0]), (.other, [6]), (.other, [5])] =
+      [1, 2, 3] ∧
+    lookupOrder false [(.ccmp, [1, 2, 3]), (.dlig, [0]), (.other, [6]), (.other, [5])] =
+      [1, 2, 3] ∧
+    -- A face with `liga`: dropped under letter-spacing; lookups in index order, once each.
+    lookupOrder true [(.liga, [4, 2]), (.ccmp, [2, 0])] = [0, 2, 4] ∧
+    lookupOrder false [(.liga, [4, 2]), (.ccmp, [2, 0])] = [0, 2] ∧
+    -- Scaling at 16 px: 784 units (a tone letter) is 392/64 px, 1111 (the contour glyph)
+    -- 556, 1139 (`e`) 570, 275 and 580 (anchor x) 138 and 290.
+    (scaleN 784 1024 2048, scaleN 1111 1024 2048, scaleN 1139 1024 2048,
+      scaleN 275 1024 2048, scaleN 580 1024 2048) = (392, 556, 570, 138, 290) ∧
+    -- The contour glyph measures 556, not three letters' 1176.
+    (width [sg 159 556]).norm = (556, 0) ∧
+    (width [sg 1 392, sg 5 392, sg 5 392]).norm = (1176, 0) ∧
+    -- `e` + U+0301 in Liberation Sans: base anchor (580, 1540), mark anchor (-275, 1540): the
+    -- acute is drawn at 428 = 570 - 142, its anchor at 428 - 138 = 290, the base's anchor.
+    (attachDx (sg 101 570) [] (sg 769 0) ⟨290, 0⟩ ⟨0, 138⟩).norm = (0, 142) ∧
+    ((paint Z.zero [sg 101 570, attach (sg 101 570) [] (sg 769 0) ⟨290, 0⟩ ⟨770, 0⟩ ⟨0, 138⟩
+        ⟨770, 0⟩]).1.map (fun d => (d.1.norm, d.2.norm))) = [((0, 0), (0, 0)), ((428, 0), (0, 0))] ∧
+    (paint Z.zero [sg 101 570, attach (sg 101 570) [] (sg 769 0) ⟨290, 0⟩ ⟨770, 0⟩ ⟨0, 138⟩
+        ⟨770, 0⟩]).2.norm = (570, 0) ∧
+    -- Spacing of 1 px (64) on `e` + U+0301 is added once, after the mark; on the ligature ˥˩˩
+    -- once.
+    (spacing ⟨64, 0⟩ [false, true]).map Z.norm = [(0, 0), (64, 0)] ∧
+    (sumZ (spacing ⟨64, 0⟩ [false, true])).norm = (64, 0) ∧
+    (sumZ (spacing ⟨64, 0⟩ [false])).norm = (64, 0) := by
+  decide
+
+end Shaping
+
 end MoliSpec
