@@ -1,10 +1,10 @@
 {
   "meta": {
     "label": "after",
-    "date": "2026-10-15T00:10:14.221Z",
+    "date": "2026-10-15T00:40:37.971Z",
     "binary": "/home/user/wf-build/target/release/webfold",
-    "binary_sha256": "8ad7ad17ae58e759532b8c87e0c94979c4c2c3bdc7d9119b18c5a0ce7da2557b",
-    "source_commit": "bec453b13c4a21fb957f07717b36ff4fc170120f",
+    "binary_sha256": "5a9b7171c64f63dd6cc6df29c74ea56fa3d001aef21b25851e722f5052e7d50f",
+    "source_commit": "f98fb93d04cb7cc4681815b06b47c079e8bae900",
     "clients": {
       "playwright-core": "1.61.1",
       "puppeteer-core": "25.13.0",
