@@ -14830,7 +14830,13 @@ Deliberate readings:
   1 replaces the first glyph alone.
 * Features are those of the script `latn` (else `DFLT`), default language system. Only
   ligature subtables (GSUB type 4) are applied; other GSUB types are skipped, never misread.
-  The lookups of all enabled features are applied once each, in LookupList index order.
+  The lookups of all enabled features are applied once each, in LookupList index order. The
+  language system's required feature (`requiredFeatureIndex`) is always enabled, whatever its
+  tag; only its optional features are filtered by `featureOn` (`planOrder`).
+* U+200C ZERO WIDTH NON-JOINER stays in the string through substitution as a glyph no lookup
+  covers and none skips, so no ligature matches across it; it is removed before positioning (no
+  advance, nothing drawn). U+200D ZERO WIDTH JOINER is removed before substitution, so it never
+  blocks a ligature.
 * Lengths are 1/64 px. Every font-unit value (advance, kerning, anchor coordinate) is scaled on
   its own to 1/64 px at size `s` (in 1/64 px per em) with `upem` units per em, rounded to
   nearest with ties away from zero (`scaleN`, `scaleS`); after that, all sums are exact. A
@@ -14852,7 +14858,7 @@ calls; `MoliProofs.lean` proves each equal to its function here. The loops (the 
 ligature's components, the ligature set, the string, the lookups, the base search,
 the run's pen) stay in Rust and are exactly the recursions `matchComps` (`match_step_in`,
 `match_step_out`), `ligAt`, `applyLookup` (`apply_cons_skip`, `apply_cons_lig`,
-`apply_cons_none`), `shapeLigs`, `lookupOrder`, `baseOf`, `paint`, `width` and `spacing` below.
+`apply_cons_none`), `shapeLigs`, `planOrder`, `baseOf`, `paint`, `width` and `spacing` below.
 Feature tags are passed as `Feat.code`.
 * `font_lookup_type(gpos: bool, lookup_type: u16, ext_type: u16) -> u16` is `effType`.
 * `font_glyph_skipped(flag: u16, class: u8, mark_class: u8, in_set: bool) -> bool` is
@@ -15893,6 +15899,39 @@ theorem lookupOrder_mem (z : Bool) (fs : List (Feat × List Nat)) (y : Nat) :
   cases collect_sound z fs [] y h with
   | inl hn => cases hn
   | inr he => exact he
+
+/-- The lookups a run applies when its language system names a required feature whose lookups
+    are `req`: those are applied whatever the feature's tag, and the optional features follow
+    `featureOn` (OpenType 1.9.1, LangSys `requiredFeatureIndex`). -/
+def planOrder (z : Bool) (req : List Nat) (fs : List (Feat × List Nat)) : List Nat :=
+  collect z fs (insertAll req [])
+
+/-- Each lookup of the plan is applied once, in ascending LookupList order. -/
+theorem planOrder_asc (z : Bool) (req : List Nat) (fs : List (Feat × List Nat)) :
+    Asc (planOrder z req fs) :=
+  collect_asc z fs _ (insertAll_asc req [] True.intro)
+
+/-- The lookups applied are exactly the required feature's and those of the enabled optional
+    features: a required feature is applied even when its tag is one `featureOn` turns off. -/
+theorem planOrder_mem (z : Bool) (req : List Nat) (fs : List (Feat × List Nat)) (y : Nat) :
+    y ∈ planOrder z req fs ↔ y ∈ req ∨ ∃ f, f ∈ fs ∧ featureOn f.1 z = true ∧ y ∈ f.2 := by
+  constructor
+  · intro h
+    cases collect_sound z fs _ y h with
+    | inl ha =>
+        cases insertAll_mem req [] y ha with
+        | inl hr => exact Or.inl hr
+        | inr hn => cases hn
+    | inr he => exact Or.inr he
+  · intro h
+    apply collect_complete z fs _ y
+    cases h with
+    | inl hr => exact Or.inl (mem_insertAll req [] y (Or.inl hr))
+    | inr he => exact Or.inr he
+
+/-- With no required feature the plan is `lookupOrder`. -/
+theorem planOrder_no_required (z : Bool) (fs : List (Feat × List Nat)) :
+    planOrder z [] fs = lookupOrder z fs := rfl
 
 /-! ### Units: font units to 1/64 px -/
 

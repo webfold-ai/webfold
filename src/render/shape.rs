@@ -7,7 +7,10 @@
 //! `font_scale` (`proof/extract_algebra.rs`, proved against `MoliSpec.Shaping.scaleN`). The
 //! pipeline follows `MoliSpec.Shaping`:
 //!
-//! 1. one glyph per drawn character (`FontBook::glyph_chars`), id from the `cmap`;
+//! 1. one glyph per drawn character (`FontBook::glyph_chars`), id from the `cmap`; each U+200C
+//!    ZERO WIDTH NON-JOINER is a boundary glyph through GSUB (no ligature forms across it) and
+//!    is then dropped, so it has no advance and is not painted. U+200D ZERO WIDTH JOINER is
+//!    dropped before GSUB, so it never blocks a ligature (as HarfBuzz ignores it in matching);
 //! 2. GSUB type 4 (ligature) lookups of the enabled features, in LookupList order, each over the
 //!    whole run once; an Extension subtable is read as its type (`font_lookup_type`);
 //! 3. GPOS pair adjustment (`kern`), paired with the next glyph the lookup does not skip;
@@ -28,6 +31,11 @@ use std::collections::BTreeSet;
 
 /// The largest size the kernels take (`font_scale` bounds `size64 < 2^32`), in 1/64 px.
 const MAX_SIZE64: u64 = (1 << 32) - 1;
+
+/// The glyph id of a U+200C boundary during GSUB. A face has at most 65535 glyphs (ids 0 to
+/// 65534), so no coverage of a well-formed table names it: it is never a ligature component
+/// and, with no GDEF class, never skipped, so a ligature cannot match across it.
+const BOUNDARY: u16 = u16::MAX;
 
 /// One glyph of a shaped run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,12 +135,19 @@ pub fn shape(font: &Font, text: &str, size64: u64, ls64: i64) -> ShapedRun {
         upem: u64::from(font.units_per_em()).max(1),
     };
     let spacing_zero = ls64 == 0;
-    let mut gl: Vec<Glyph> = FontBook::glyph_chars(text)
-        .map(|c| Glyph {
+    let mut gl: Vec<Glyph> = Vec::new();
+    for (k, piece) in text.split('\u{200C}').enumerate() {
+        if k > 0 {
+            gl.push(Glyph {
+                gid: BOUNDARY,
+                src: Vec::new(),
+            });
+        }
+        gl.extend(FontBook::glyph_chars(piece).map(|c| Glyph {
             gid: font.glyph_index(c),
             src: vec![c],
-        })
-        .collect();
+        }));
+    }
 
     // 2. Ligatures, GSUB type 4.
     let plan = font.shape_plan(spacing_zero);
@@ -141,6 +156,7 @@ pub fn shape(font: &Font, text: &str, size64: u64, ls64: i64) -> ShapedRun {
             gl = cx.apply_ligatures(t, lk, gl);
         }
     }
+    gl.retain(|g| g.gid != BOUNDARY);
 
     let n = gl.len();
     let mut kern = vec![0i64; n];
@@ -569,8 +585,8 @@ fn default_langsys(t: &[u8]) -> Option<usize> {
     Some(lang)
 }
 
-/// Indices of the lookups of the features admitted by `featureOn` for the default LangSys,
-/// ascending and each once (`MoliSpec.Shaping.lookupOrder`).
+/// Indices of the lookups of the default LangSys's required feature and of its optional
+/// features admitted by `featureOn`, ascending and each once (`MoliSpec.Shaping.planOrder`).
 fn enabled_lookups(t: &[u8], spacing_zero: bool) -> Vec<usize> {
     let mut out = BTreeSet::new();
     let (Some(fl), Some(lang)) = (
@@ -580,16 +596,18 @@ fn enabled_lookups(t: &[u8], spacing_zero: bool) -> Vec<usize> {
         return Vec::new();
     };
     let feature_count = be16(t, fl).unwrap_or(0);
-    let mut features: Vec<u16> = Vec::new();
+    // `(feature index, required)`: the required feature is applied whatever its tag; only the
+    // optional features go through `featureOn` (`MoliSpec.Shaping.planOrder`).
+    let mut features: Vec<(u16, bool)> = Vec::new();
     let required = be16(t, lang + 2).unwrap_or(0xFFFF);
     if required != 0xFFFF {
-        features.push(required);
+        features.push((required, true));
     }
     let count = usize::from(be16(t, lang + 4).unwrap_or(0));
     for j in 0..count {
-        features.push(be16(t, lang + 6 + 2 * j).unwrap_or(0xFFFF));
+        features.push((be16(t, lang + 6 + 2 * j).unwrap_or(0xFFFF), false));
     }
-    for fi in features {
+    for (fi, req) in features {
         if fi >= feature_count {
             continue;
         }
@@ -597,7 +615,7 @@ fn enabled_lookups(t: &[u8], spacing_zero: bool) -> Vec<usize> {
         let (Some(tag), Some(off)) = (t.get(rec..rec + 4), be16(t, rec + 4)) else {
             continue;
         };
-        if !kernels::font_feature_on(tag_code(tag), spacing_zero) {
+        if !req && !kernels::font_feature_on(tag_code(tag), spacing_zero) {
             continue;
         }
         let ft = fl + usize::from(off);
@@ -749,6 +767,55 @@ mod tests {
             );
             assert_eq!(g.adv, scaled(f, 1111, SIZE16));
             assert_eq!(run.width, g.adv);
+        }
+    }
+
+    #[test]
+    fn a_zero_width_non_joiner_blocks_the_tone_letter_ligature_and_draws_nothing() {
+        let f = face(book(), "sans-serif");
+        let run = shape(f, "\u{2E5}\u{200C}\u{2E9}\u{2E9}", SIZE16, 0);
+        assert!(run.glyphs.len() >= 2, "no ligature across U+200C: {run:?}");
+        assert_eq!(run.glyphs[0].gid, f.glyph_index('\u{2E5}'));
+        assert_eq!(run.glyphs[0].chars, ['\u{2E5}']);
+        assert!(run.glyphs.iter().all(|g| g.gid != BOUNDARY));
+        let drawn: String = run.glyphs.iter().flat_map(|g| g.chars.iter()).collect();
+        assert_eq!(drawn, "\u{2E5}\u{2E9}\u{2E9}", "U+200C draws nothing");
+        assert_eq!(
+            run.width,
+            shape(f, "\u{2E5}", SIZE16, 0).width + shape(f, "\u{2E9}\u{2E9}", SIZE16, 0).width,
+            "U+200C has no advance"
+        );
+        // U+200D does not block the ligature.
+        assert_eq!(
+            shape(f, "\u{2E5}\u{200D}\u{2E9}\u{2E9}", SIZE16, 0)
+                .glyphs
+                .len(),
+            1
+        );
+    }
+
+    /// A GSUB whose `latn` default LangSys holds feature 0 (`dlig`, lookup 3) as its required
+    /// feature (`optional` false) or as its one optional feature (`optional` true).
+    fn gsub_with_dlig(optional: bool) -> Vec<u8> {
+        let mut t = vec![0, 1, 0, 0, 0, 10, 0, 30, 0, 44];
+        t.extend([0, 1, b'l', b'a', b't', b'n', 0, 8]); // ScriptList: Script at +8
+        t.extend([0, 4, 0, 0]); // Script: default LangSys at +4
+        if optional {
+            t.extend([0, 0, 0xFF, 0xFF, 0, 1, 0, 0]); // LangSys: no required, optional 0
+        } else {
+            t.extend([0, 0, 0, 0, 0, 0, 0, 0]); // LangSys: required 0, no optional
+        }
+        t.extend([0, 1, b'd', b'l', b'i', b'g', 0, 8]); // FeatureList: Feature at +8
+        t.extend([0, 0, 0, 1, 0, 3]); // Feature: lookup 3
+        t.extend([0, 0]); // LookupList: empty
+        t
+    }
+
+    #[test]
+    fn the_required_feature_is_applied_whatever_its_tag() {
+        for z in [true, false] {
+            assert_eq!(enabled_lookups(&gsub_with_dlig(false), z), [3]);
+            assert!(enabled_lookups(&gsub_with_dlig(true), z).is_empty());
         }
     }
 
