@@ -1636,9 +1636,10 @@ fn px_round(v64: i64) -> i64 {
 fn every_laid_out_run_is_as_wide_as_its_shaped_run_with_spacing_once_per_cluster() {
     // Sans "a" U+00AD "b" under nowrap (two clusters: the soft hyphen draws nothing), "e" + U+0301
     // (one cluster), right-to-left pairs, one of them reordered next to "e" + U+0301 (a
-    // two-character run that is one cluster), and the serif tone letters (one cluster by ccmp),
-    // all at 16px with 2px letter-spacing.
-    let html = "<html><body style=\"margin:0\"><p style=\"white-space:nowrap;font:16px sans-serif;letter-spacing:2px\">a&#xAD;b</p><p style=\"font:16px sans-serif;letter-spacing:2px\">e&#x301; &#x5D0;&#x5D1;</p><p style=\"font:16px sans-serif;letter-spacing:2px\">&#x5D0;&#x5D1;e&#x301;</p><p style=\"font:16px serif;letter-spacing:2px\">&#x2E5;&#x2E9;&#x2E9;</p></body></html>";
+    // two-character run that is one cluster), the serif tone letters (one cluster by ccmp) and a
+    // pointed Hebrew word (a non-Latin mark continues its base's cluster), all at 16px with 2px
+    // letter-spacing.
+    let html = "<html><body style=\"margin:0\"><p style=\"white-space:nowrap;font:16px sans-serif;letter-spacing:2px\">a&#xAD;b</p><p style=\"font:16px sans-serif;letter-spacing:2px\">e&#x301; &#x5D0;&#x5D1;</p><p style=\"font:16px sans-serif;letter-spacing:2px\">&#x5D0;&#x5D1;e&#x301;</p><p style=\"font:16px serif;letter-spacing:2px\">&#x2E5;&#x2E9;&#x2E9;</p><p style=\"font:16px sans-serif;letter-spacing:2px\">&#x5D0;&#x5B8;&#x5D1;</p></body></html>";
     let book = crate::render::FontBook::bundled().expect("bundled fonts");
     let runs: Vec<(i64, crate::render::fontbook::FaceId, i64, i64, String)> =
         shaping_ops(html, 400)
@@ -1655,10 +1656,11 @@ fn every_laid_out_run_is_as_wide_as_its_shaped_run_with_spacing_once_per_cluster
                 _ => None,
             })
             .collect();
-    // Six runs: the nowrap soft-hyphen word, "e" + U+0301 and a reversed Hebrew pair, then the
+    // Seven runs: the nowrap soft-hyphen word, "e" + U+0301 and a reversed Hebrew pair, then the
     // Hebrew pair before "e" + U+0301 (which splits into an owned Hebrew run and an owned
-    // "e" + U+0301 run), and the tone letters.
-    assert_eq!(runs.len(), 6, "every run is drawn once: {runs:?}");
+    // "e" + U+0301 run), the tone letters, and alef with qamats (U+05B8, a Hebrew point) before
+    // bet.
+    assert_eq!(runs.len(), 7, "every run is drawn once: {runs:?}");
     for (w, face, px, ls, s) in &runs {
         let shaped = book.shape_run(*face, (*px as u64) * 64, s, ls * 64);
         assert_eq!(
@@ -1699,6 +1701,15 @@ fn every_laid_out_run_is_as_wide_as_its_shaped_run_with_spacing_once_per_cluster
         tone.0,
         px_round(width(serif, "\u{2E5}\u{2E9}\u{2E9}", 0) + 2 * 64),
         "the ccmp ligature is one cluster: one 2px spacing"
+    );
+    let pointed = runs
+        .iter()
+        .find(|r| r.4.contains('\u{5B8}'))
+        .expect("the pointed Hebrew word is drawn");
+    assert_eq!(
+        pointed.0,
+        px_round(width(sans, &pointed.4, 0) + 2 * 2 * 64),
+        "alef with qamats, then bet: two clusters, two 2px spacings, none for the point"
     );
 }
 

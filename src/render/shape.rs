@@ -67,6 +67,38 @@ struct Lookup {
     subtables: Vec<(u16, usize)>,
 }
 
+/// The lookups a face applies at one letter-spacing state, read once per face
+/// ([`Font::shape_plan`]) instead of once per shaped run: the enabled GSUB lookups that hold a
+/// ligature subtable, and every readable enabled GPOS lookup, each in LookupList order.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ShapePlan {
+    ligatures: Vec<Lookup>,
+    positioning: Vec<Lookup>,
+}
+
+impl ShapePlan {
+    /// Read the plan of a face's GSUB and GPOS tables (`MoliSpec.Shaping.lookupOrder`).
+    pub(crate) fn read(gsub: Option<&[u8]>, gpos: Option<&[u8]>, spacing_zero: bool) -> Self {
+        let ligatures = gsub.map_or_else(Vec::new, |t| {
+            enabled_lookups(t, spacing_zero)
+                .into_iter()
+                .filter_map(|idx| read_lookup(t, false, idx))
+                .filter(|lk| lk.subtables.iter().any(|s| s.0 == 4))
+                .collect()
+        });
+        let positioning = gpos.map_or_else(Vec::new, |t| {
+            enabled_lookups(t, spacing_zero)
+                .into_iter()
+                .filter_map(|idx| read_lookup(t, true, idx))
+                .collect()
+        });
+        ShapePlan {
+            ligatures,
+            positioning,
+        }
+    }
+}
+
 /// A mark attached to a base: the base's index and the anchors, in 1/64 px.
 #[derive(Debug, Clone, Copy)]
 struct Attach {
@@ -102,13 +134,10 @@ pub fn shape(font: &Font, text: &str, size64: u64, ls64: i64) -> ShapedRun {
         .collect();
 
     // 2. Ligatures, GSUB type 4.
+    let plan = font.shape_plan(spacing_zero);
     if let Some(t) = font.gsub_table() {
-        for idx in enabled_lookups(t, spacing_zero) {
-            if let Some(lk) = read_lookup(t, false, idx) {
-                if lk.subtables.iter().any(|s| s.0 == 4) {
-                    gl = cx.apply_ligatures(t, &lk, gl);
-                }
-            }
+        for lk in &plan.ligatures {
+            gl = cx.apply_ligatures(t, lk, gl);
         }
     }
 
@@ -117,10 +146,7 @@ pub fn shape(font: &Font, text: &str, size64: u64, ls64: i64) -> ShapedRun {
     let mut attach: Vec<Option<Attach>> = vec![None; n];
     match font.gpos_table() {
         Some(t) => {
-            let lookups: Vec<Lookup> = enabled_lookups(t, spacing_zero)
-                .into_iter()
-                .filter_map(|idx| read_lookup(t, true, idx))
-                .collect();
+            let lookups = &plan.positioning;
             let kerning: Vec<&Lookup> = lookups
                 .iter()
                 .filter(|lk| lk.subtables.iter().any(|s| s.0 == 2))
@@ -349,14 +375,15 @@ impl Cx<'_> {
         Some((kept, used))
     }
 
-    /// Pair kerning (`kern`): for each glyph, the first kerning lookup whose pair with the next
-    /// glyph it does not skip has a value adjusts that next glyph. HarfBuzz instead applies every
-    /// such lookup, so two lookups that both cover one pair add up there but not here; the
-    /// bundled faces' pair tests do not exercise that case.
+    /// Pair kerning (`kern`), as HarfBuzz applies it: every kerning lookup in turn pairs each
+    /// glyph it does not skip with the next glyph it does not skip, and the pair's value (from the
+    /// lookup's first subtable that covers the pair) is added to the first glyph's advance. In pen
+    /// terms that shifts glyph `i + 1` and everything after it, so glyphs the lookup skipped
+    /// between the pair move with the second glyph; values of several lookups add up.
     fn kern_gpos(&self, t: &[u8], kerning: &[&Lookup], gl: &[Glyph], kern: &mut [i64]) {
         let n = gl.len();
-        for i in 0..n {
-            for lk in kerning {
+        for lk in kerning {
+            for i in 0..n {
                 if self.skips(lk, gl[i].gid) {
                     continue;
                 }
@@ -369,8 +396,7 @@ impl Cx<'_> {
                     .filter(|s| s.0 == 2)
                     .find_map(|s| pair_pos_value(t, s.1, gl[i].gid, gl[j].gid));
                 if let Some(v) = value {
-                    kern[j] += self.scale(i64::from(v));
-                    break;
+                    kern[i + 1] += self.scale(i64::from(v));
                 }
             }
         }
@@ -572,17 +598,92 @@ fn enabled_lookups(t: &[u8], spacing_zero: bool) -> Vec<usize> {
     out.into_iter().collect()
 }
 
-/// Whether a character is a combining mark of the combining-diacritics blocks listed here
-/// (U+0300-U+036F and the extended, supplement, symbol and half-mark blocks), which continues the
-/// cluster of the character before it. Marks outside these blocks (general category Mc, and the
-/// marks of other scripts such as Hebrew points) are not listed yet, so each is a cluster of its
-/// own.
+/// Whether a character is a combining mark (general category Mn, Mc or Me), which continues the
+/// cluster of the character before it, so letter-spacing goes after the whole cluster.
 fn is_combining(c: char) -> bool {
-    matches!(
-        c as u32,
-        0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F
-    )
+    let cp = c as u32;
+    MARK_RANGES
+        .binary_search_by(|&(lo, hi)| {
+            if hi < cp {
+                std::cmp::Ordering::Less
+            } else if lo > cp {
+                std::cmp::Ordering::Greater
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        })
+        .is_ok()
 }
+
+/// The code-point ranges of general category Mn, Mc and Me (Unicode 15.1), ascending, disjoint
+/// and maximal. Generated with Python's `unicodedata` (`unidata_version` 15.1.0):
+/// `[c for c in range(0x110000) if unicodedata.category(chr(c)) in ("Mn", "Mc", "Me")]`,
+/// merged into inclusive runs.
+#[rustfmt::skip]
+const MARK_RANGES: &[(u32, u32)] = &[
+    (0x0300, 0x036F), (0x0483, 0x0489), (0x0591, 0x05BD), (0x05BF, 0x05BF), (0x05C1, 0x05C2),
+    (0x05C4, 0x05C5), (0x05C7, 0x05C7), (0x0610, 0x061A), (0x064B, 0x065F), (0x0670, 0x0670),
+    (0x06D6, 0x06DC), (0x06DF, 0x06E4), (0x06E7, 0x06E8), (0x06EA, 0x06ED), (0x0711, 0x0711),
+    (0x0730, 0x074A), (0x07A6, 0x07B0), (0x07EB, 0x07F3), (0x07FD, 0x07FD), (0x0816, 0x0819),
+    (0x081B, 0x0823), (0x0825, 0x0827), (0x0829, 0x082D), (0x0859, 0x085B), (0x0898, 0x089F),
+    (0x08CA, 0x08E1), (0x08E3, 0x0903), (0x093A, 0x093C), (0x093E, 0x094F), (0x0951, 0x0957),
+    (0x0962, 0x0963), (0x0981, 0x0983), (0x09BC, 0x09BC), (0x09BE, 0x09C4), (0x09C7, 0x09C8),
+    (0x09CB, 0x09CD), (0x09D7, 0x09D7), (0x09E2, 0x09E3), (0x09FE, 0x09FE), (0x0A01, 0x0A03),
+    (0x0A3C, 0x0A3C), (0x0A3E, 0x0A42), (0x0A47, 0x0A48), (0x0A4B, 0x0A4D), (0x0A51, 0x0A51),
+    (0x0A70, 0x0A71), (0x0A75, 0x0A75), (0x0A81, 0x0A83), (0x0ABC, 0x0ABC), (0x0ABE, 0x0AC5),
+    (0x0AC7, 0x0AC9), (0x0ACB, 0x0ACD), (0x0AE2, 0x0AE3), (0x0AFA, 0x0AFF), (0x0B01, 0x0B03),
+    (0x0B3C, 0x0B3C), (0x0B3E, 0x0B44), (0x0B47, 0x0B48), (0x0B4B, 0x0B4D), (0x0B55, 0x0B57),
+    (0x0B62, 0x0B63), (0x0B82, 0x0B82), (0x0BBE, 0x0BC2), (0x0BC6, 0x0BC8), (0x0BCA, 0x0BCD),
+    (0x0BD7, 0x0BD7), (0x0C00, 0x0C04), (0x0C3C, 0x0C3C), (0x0C3E, 0x0C44), (0x0C46, 0x0C48),
+    (0x0C4A, 0x0C4D), (0x0C55, 0x0C56), (0x0C62, 0x0C63), (0x0C81, 0x0C83), (0x0CBC, 0x0CBC),
+    (0x0CBE, 0x0CC4), (0x0CC6, 0x0CC8), (0x0CCA, 0x0CCD), (0x0CD5, 0x0CD6), (0x0CE2, 0x0CE3),
+    (0x0CF3, 0x0CF3), (0x0D00, 0x0D03), (0x0D3B, 0x0D3C), (0x0D3E, 0x0D44), (0x0D46, 0x0D48),
+    (0x0D4A, 0x0D4D), (0x0D57, 0x0D57), (0x0D62, 0x0D63), (0x0D81, 0x0D83), (0x0DCA, 0x0DCA),
+    (0x0DCF, 0x0DD4), (0x0DD6, 0x0DD6), (0x0DD8, 0x0DDF), (0x0DF2, 0x0DF3), (0x0E31, 0x0E31),
+    (0x0E34, 0x0E3A), (0x0E47, 0x0E4E), (0x0EB1, 0x0EB1), (0x0EB4, 0x0EBC), (0x0EC8, 0x0ECE),
+    (0x0F18, 0x0F19), (0x0F35, 0x0F35), (0x0F37, 0x0F37), (0x0F39, 0x0F39), (0x0F3E, 0x0F3F),
+    (0x0F71, 0x0F84), (0x0F86, 0x0F87), (0x0F8D, 0x0F97), (0x0F99, 0x0FBC), (0x0FC6, 0x0FC6),
+    (0x102B, 0x103E), (0x1056, 0x1059), (0x105E, 0x1060), (0x1062, 0x1064), (0x1067, 0x106D),
+    (0x1071, 0x1074), (0x1082, 0x108D), (0x108F, 0x108F), (0x109A, 0x109D), (0x135D, 0x135F),
+    (0x1712, 0x1715), (0x1732, 0x1734), (0x1752, 0x1753), (0x1772, 0x1773), (0x17B4, 0x17D3),
+    (0x17DD, 0x17DD), (0x180B, 0x180D), (0x180F, 0x180F), (0x1885, 0x1886), (0x18A9, 0x18A9),
+    (0x1920, 0x192B), (0x1930, 0x193B), (0x1A17, 0x1A1B), (0x1A55, 0x1A5E), (0x1A60, 0x1A7C),
+    (0x1A7F, 0x1A7F), (0x1AB0, 0x1ACE), (0x1B00, 0x1B04), (0x1B34, 0x1B44), (0x1B6B, 0x1B73),
+    (0x1B80, 0x1B82), (0x1BA1, 0x1BAD), (0x1BE6, 0x1BF3), (0x1C24, 0x1C37), (0x1CD0, 0x1CD2),
+    (0x1CD4, 0x1CE8), (0x1CED, 0x1CED), (0x1CF4, 0x1CF4), (0x1CF7, 0x1CF9), (0x1DC0, 0x1DFF),
+    (0x20D0, 0x20F0), (0x2CEF, 0x2CF1), (0x2D7F, 0x2D7F), (0x2DE0, 0x2DFF), (0x302A, 0x302F),
+    (0x3099, 0x309A), (0xA66F, 0xA672), (0xA674, 0xA67D), (0xA69E, 0xA69F), (0xA6F0, 0xA6F1),
+    (0xA802, 0xA802), (0xA806, 0xA806), (0xA80B, 0xA80B), (0xA823, 0xA827), (0xA82C, 0xA82C),
+    (0xA880, 0xA881), (0xA8B4, 0xA8C5), (0xA8E0, 0xA8F1), (0xA8FF, 0xA8FF), (0xA926, 0xA92D),
+    (0xA947, 0xA953), (0xA980, 0xA983), (0xA9B3, 0xA9C0), (0xA9E5, 0xA9E5), (0xAA29, 0xAA36),
+    (0xAA43, 0xAA43), (0xAA4C, 0xAA4D), (0xAA7B, 0xAA7D), (0xAAB0, 0xAAB0), (0xAAB2, 0xAAB4),
+    (0xAAB7, 0xAAB8), (0xAABE, 0xAABF), (0xAAC1, 0xAAC1), (0xAAEB, 0xAAEF), (0xAAF5, 0xAAF6),
+    (0xABE3, 0xABEA), (0xABEC, 0xABED), (0xFB1E, 0xFB1E), (0xFE00, 0xFE0F), (0xFE20, 0xFE2F),
+    (0x101FD, 0x101FD), (0x102E0, 0x102E0), (0x10376, 0x1037A), (0x10A01, 0x10A03), (0x10A05, 0x10A06),
+    (0x10A0C, 0x10A0F), (0x10A38, 0x10A3A), (0x10A3F, 0x10A3F), (0x10AE5, 0x10AE6), (0x10D24, 0x10D27),
+    (0x10EAB, 0x10EAC), (0x10EFD, 0x10EFF), (0x10F46, 0x10F50), (0x10F82, 0x10F85), (0x11000, 0x11002),
+    (0x11038, 0x11046), (0x11070, 0x11070), (0x11073, 0x11074), (0x1107F, 0x11082), (0x110B0, 0x110BA),
+    (0x110C2, 0x110C2), (0x11100, 0x11102), (0x11127, 0x11134), (0x11145, 0x11146), (0x11173, 0x11173),
+    (0x11180, 0x11182), (0x111B3, 0x111C0), (0x111C9, 0x111CC), (0x111CE, 0x111CF), (0x1122C, 0x11237),
+    (0x1123E, 0x1123E), (0x11241, 0x11241), (0x112DF, 0x112EA), (0x11300, 0x11303), (0x1133B, 0x1133C),
+    (0x1133E, 0x11344), (0x11347, 0x11348), (0x1134B, 0x1134D), (0x11357, 0x11357), (0x11362, 0x11363),
+    (0x11366, 0x1136C), (0x11370, 0x11374), (0x11435, 0x11446), (0x1145E, 0x1145E), (0x114B0, 0x114C3),
+    (0x115AF, 0x115B5), (0x115B8, 0x115C0), (0x115DC, 0x115DD), (0x11630, 0x11640), (0x116AB, 0x116B7),
+    (0x1171D, 0x1172B), (0x1182C, 0x1183A), (0x11930, 0x11935), (0x11937, 0x11938), (0x1193B, 0x1193E),
+    (0x11940, 0x11940), (0x11942, 0x11943), (0x119D1, 0x119D7), (0x119DA, 0x119E0), (0x119E4, 0x119E4),
+    (0x11A01, 0x11A0A), (0x11A33, 0x11A39), (0x11A3B, 0x11A3E), (0x11A47, 0x11A47), (0x11A51, 0x11A5B),
+    (0x11A8A, 0x11A99), (0x11C2F, 0x11C36), (0x11C38, 0x11C3F), (0x11C92, 0x11CA7), (0x11CA9, 0x11CB6),
+    (0x11D31, 0x11D36), (0x11D3A, 0x11D3A), (0x11D3C, 0x11D3D), (0x11D3F, 0x11D45), (0x11D47, 0x11D47),
+    (0x11D8A, 0x11D8E), (0x11D90, 0x11D91), (0x11D93, 0x11D97), (0x11EF3, 0x11EF6), (0x11F00, 0x11F01),
+    (0x11F03, 0x11F03), (0x11F34, 0x11F3A), (0x11F3E, 0x11F42), (0x13440, 0x13440), (0x13447, 0x13455),
+    (0x16AF0, 0x16AF4), (0x16B30, 0x16B36), (0x16F4F, 0x16F4F), (0x16F51, 0x16F87), (0x16F8F, 0x16F92),
+    (0x16FE4, 0x16FE4), (0x16FF0, 0x16FF1), (0x1BC9D, 0x1BC9E), (0x1CF00, 0x1CF2D), (0x1CF30, 0x1CF46),
+    (0x1D165, 0x1D169), (0x1D16D, 0x1D172), (0x1D17B, 0x1D182), (0x1D185, 0x1D18B), (0x1D1AA, 0x1D1AD),
+    (0x1D242, 0x1D244), (0x1DA00, 0x1DA36), (0x1DA3B, 0x1DA6C), (0x1DA75, 0x1DA75), (0x1DA84, 0x1DA84),
+    (0x1DA9B, 0x1DA9F), (0x1DAA1, 0x1DAAF), (0x1E000, 0x1E006), (0x1E008, 0x1E018), (0x1E01B, 0x1E021),
+    (0x1E023, 0x1E024), (0x1E026, 0x1E02A), (0x1E08F, 0x1E08F), (0x1E130, 0x1E136), (0x1E2AE, 0x1E2AE),
+    (0x1E2EC, 0x1E2EF), (0x1E4EC, 0x1E4EF), (0x1E8D0, 0x1E8D6), (0x1E944, 0x1E94A), (0xE0100, 0xE01EF),
+];
 
 #[cfg(test)]
 mod tests {
@@ -715,6 +816,98 @@ mod tests {
         let spaced = shape(f, "a\u{AD}b", SIZE16, ls);
         assert_eq!(plain.glyphs.len(), 2);
         assert_eq!(spaced.width - plain.width, 2 * ls);
+    }
+
+    #[test]
+    fn marks_of_every_script_continue_the_cluster_of_their_base() {
+        // Hebrew qamats (Mn), Devanagari vowel sign aa (Mc) and virama (Mn), Cyrillic titlo (Mn)
+        // and the combining hundred thousands sign (Me), Arabic fatha (Mn), Thai mai han-akat and
+        // sara i (Mn, line-break class SA): one spacing for the base and its marks.
+        let f = face(book(), "sans-serif");
+        let ls = 2 * 64;
+        let extra = |s: &str| shape(f, s, SIZE16, ls).width - shape(f, s, SIZE16, 0).width;
+        for s in [
+            "\u{5D0}\u{5B8}",
+            "\u{915}\u{93E}",
+            "\u{915}\u{94D}",
+            "\u{430}\u{483}",
+            "\u{430}\u{488}",
+            "\u{628}\u{64E}",
+            "\u{E01}\u{E31}",
+            "\u{E01}\u{E34}",
+            "\u{915}\u{94D}\u{93E}",
+        ] {
+            assert_eq!(extra(s), ls, "{s:?} is one cluster: exactly one spacing");
+        }
+        // Two letters are two clusters.
+        assert_eq!(extra("\u{5D0}\u{5D1}"), 2 * ls);
+        assert_eq!(extra("\u{915}\u{916}"), 2 * ls);
+        assert_eq!(extra("\u{5D0}\u{5B8}\u{5D1}"), 2 * ls);
+    }
+
+    #[test]
+    fn a_kern_pair_across_a_skipped_mark_moves_the_mark_with_the_second_glyph() {
+        // Serif kerns "AV" in a lookup that ignores marks, and U+030A is a GDEF mark with no
+        // MarkBasePos anchor, so it stays unattached between the pair. As in HarfBuzz, the pair
+        // value goes on A's advance: the ring and V both move by it.
+        let f = face(book(), "serif");
+        let pair = shape(f, "AV", SIZE16, 0);
+        let adv_a = pair.glyphs[0].adv;
+        let kern = pair.glyphs[1].x - adv_a;
+        assert!(kern < 0, "AV is kerned in serif: {kern}");
+        let run = shape(f, "A\u{30A}V", SIZE16, 0);
+        assert_eq!(run.glyphs.len(), 3);
+        let ring = &run.glyphs[1];
+        assert_eq!(
+            (ring.x, ring.rise),
+            (adv_a + kern, 0),
+            "the ring moves with the pair"
+        );
+        assert_eq!(run.glyphs[2].x, adv_a + kern + ring.adv);
+        assert_eq!(run.width, pair.width + ring.adv);
+    }
+
+    #[test]
+    fn the_mark_table_is_ascending_disjoint_and_covers_every_line_break_combining_mark() {
+        use unicode_linebreak::{break_property, BreakClass};
+        for w in MARK_RANGES.windows(2) {
+            assert!(w[0].0 <= w[0].1 && w[0].1 + 1 < w[1].0, "{w:?}");
+        }
+        // Line-break class CM is the marks outside SA plus controls, format characters (Cf: bidi
+        // controls, interlinear annotation, shorthand and musical format controls, tags) and the
+        // modifier letter U+3035 (Lm); every other CM character is a mark here.
+        let format = |c: u32| {
+            c < 0x20
+                || (0x7F..=0x9F).contains(&c)
+                || matches!(
+                    c,
+                    0x061C
+                        | 0x200C
+                        | 0x200E
+                        | 0x200F
+                        | 0x202A..=0x202E
+                        | 0x2066..=0x206F
+                        | 0x3035
+                        | 0xFFF9..=0xFFFB
+                        | 0x1BCA0..=0x1BCA3
+                        | 0x1D173..=0x1D17A
+                        | 0xE0001
+                        | 0xE0020..=0xE007F
+                )
+        };
+        let missing: Vec<String> = (0..0x11_0000u32)
+            .filter_map(char::from_u32)
+            .filter(|&c| break_property(c as u32) == BreakClass::CombiningMark)
+            .filter(|&c| !format(c as u32) && !is_combining(c))
+            .map(|c| format!("U+{:04X}", c as u32))
+            .collect();
+        assert!(missing.is_empty(), "class CM but not a mark: {missing:?}");
+        // Letters, spaces and non-CM format characters are not marks.
+        for c in [
+            'a', '\u{5D0}', '\u{915}', '\u{E01}', ' ', '\u{200D}', '\u{2E5}',
+        ] {
+            assert!(!is_combining(c), "U+{:04X}", c as u32);
+        }
     }
 
     /// The (first, last) column with any ink in rows `rows` of `ops` drawn on a `w` x `h`
