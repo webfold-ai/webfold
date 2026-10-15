@@ -11,8 +11,9 @@
 //! 2. GSUB type 4 (ligature) lookups of the enabled features, in LookupList order, each over the
 //!    whole run once; an Extension subtable is read as its type (`font_lookup_type`);
 //! 3. GPOS pair adjustment (`kern`), paired with the next glyph the lookup does not skip;
-//! 4. GPOS type 4 (MarkBasePos, `mark`): each mark attached to its nearest preceding base
-//!    candidate, its anchor placed on the base anchor;
+//! 4. GPOS type 4 (MarkBasePos, `mark`): each mark the lookup does not skip attached to its
+//!    nearest preceding base candidate (found for every glyph in one forward pass), its anchor
+//!    placed on the base anchor;
 //! 5. letter-spacing once per cluster: a combining mark continues the cluster of its base.
 //!
 //! Which features apply is decided by `font_feature_on`: `ccmp`, `locl`, `rlig`, `kern`, `mark`
@@ -156,12 +157,21 @@ pub fn shape(font: &Font, text: &str, size64: u64, ls64: i64) -> ShapedRun {
             } else {
                 cx.kern_gpos(t, &kerning, &gl, &mut kern);
             }
-            // 4. Mark attachment, GPOS type 4.
+            // 4. Mark attachment, GPOS type 4. The base of each glyph is found in one forward
+            // pass (`MoliSpec.Shaping.baseOf`): the last base candidate seen before it.
+            let mut bases = Vec::with_capacity(n);
+            let mut last = None;
+            for (i, g) in gl.iter().enumerate() {
+                bases.push(last);
+                if kernels::font_mark_base_candidate(cx.glyph_class(g.gid)) {
+                    last = Some(i);
+                }
+            }
             for (i, slot) in attach.iter_mut().enumerate() {
                 *slot = lookups
                     .iter()
                     .filter(|lk| lk.subtables.iter().any(|s| s.0 == 4))
-                    .find_map(|lk| cx.attach_mark(t, &lk.subtables, &gl, i));
+                    .find_map(|lk| cx.attach_mark(t, lk, &gl, i, bases[i]));
             }
         }
         None => legacy_kern(font, &mut kern, &gl, &cx),
@@ -402,25 +412,28 @@ impl Cx<'_> {
         }
     }
 
-    /// MarkBasePos (format 1) for the mark at `i`: its base is the nearest preceding glyph that
-    /// is a base candidate (`font_mark_base_candidate`); the anchors of the mark's class meet.
+    /// MarkBasePos (format 1) of lookup `lk` for the glyph at `i`, whose base is `base`: the
+    /// nearest preceding glyph that is a base candidate (`font_mark_base_candidate`). A glyph the
+    /// lookup skips (its flag and mark filtering set, `font_glyph_skipped`) is not acted on, as
+    /// for every lookup; otherwise the anchors of the mark's class meet.
     fn attach_mark(
         &self,
         t: &[u8],
-        subtables: &[(u16, usize)],
+        lk: &Lookup,
         gl: &[Glyph],
         i: usize,
+        base: Option<usize>,
     ) -> Option<Attach> {
-        for &(ty, st) in subtables {
+        let mark_gid = gl[i].gid;
+        if self.skips(lk, mark_gid) {
+            return None;
+        }
+        for &(ty, st) in &lk.subtables {
             if ty != 4 {
                 continue;
             }
-            let mark_gid = gl[i].gid;
             let mark_cov =
                 be16(t, st + 2).and_then(|o| coverage_index(t, st + usize::from(o), mark_gid));
-            let base = (0..i)
-                .rev()
-                .find(|&b| kernels::font_mark_base_candidate(self.glyph_class(gl[b].gid)));
             let base_cov = base.and_then(|b| {
                 be16(t, st + 4).and_then(|o| coverage_index(t, st + usize::from(o), gl[b].gid))
             });
@@ -801,6 +814,71 @@ mod tests {
             base.adv + mark.adv,
             "attachment does not move the pen"
         );
+    }
+
+    #[test]
+    fn every_mark_of_a_long_mark_run_attaches_to_its_own_base() {
+        // Serif marks are GDEF class 3, so the base of every acute is the last letter before it:
+        // `e` for the first 300, `a` for the next 300. Anchors (font units): acute (-410, 1340),
+        // `e` (491, 963), `a` (464, 959).
+        let f = face(book(), "serif");
+        let marks = "\u{301}".repeat(300);
+        let run = shape(f, &format!("e{marks}a{marks}"), SIZE16, 0);
+        assert_eq!(run.glyphs.len(), 602);
+        let s = |u| scaled(f, u, SIZE16);
+        let (e, a) = (&run.glyphs[0], &run.glyphs[301]);
+        for g in &run.glyphs[1..301] {
+            assert_eq!((g.x - e.x, g.rise), (s(491) - s(-410), s(963) - s(1340)));
+        }
+        for g in &run.glyphs[302..] {
+            assert_eq!((g.x - a.x, g.rise), (s(464) - s(-410), s(959) - s(1340)));
+        }
+    }
+
+    #[test]
+    fn a_mark_base_lookup_does_not_act_on_a_mark_its_flag_skips() {
+        // The serif `mark` lookup (flag 0) attaches the acute to `e`. The same subtables under a
+        // flag that skips the acute (GDEF class 3, no mark attachment class, GDEF 1.0 so no mark
+        // glyph sets) leave it unattached; a flag that skips only bases does not.
+        let f = face(book(), "serif");
+        let gl: Vec<Glyph> = "e\u{301}"
+            .chars()
+            .map(|c| Glyph {
+                gid: f.glyph_index(c),
+                src: vec![c],
+            })
+            .collect();
+        let cx = Cx {
+            font: f,
+            gdef: f.gdef_table(),
+            size64: SIZE16,
+            upem: u64::from(f.units_per_em()),
+        };
+        let t = f.gpos_table().expect("serif has GPOS");
+        let mark = f
+            .shape_plan(true)
+            .positioning
+            .iter()
+            .find(|lk| lk.subtables.iter().any(|s| s.0 == 4))
+            .expect("serif has a MarkBasePos lookup")
+            .clone();
+        assert_eq!(mark.flag, 0);
+        let with = |flag: u16, set: Option<u16>| Lookup {
+            flag,
+            set,
+            subtables: mark.subtables.clone(),
+        };
+        assert!(cx.attach_mark(t, &mark, &gl, 1, Some(0)).is_some());
+        assert!(cx
+            .attach_mark(t, &with(0x0002, None), &gl, 1, Some(0))
+            .is_some());
+        for (flag, set) in [(0x0008, None), (0x0100, None), (0x0010, Some(0))] {
+            assert!(
+                cx.attach_mark(t, &with(flag, set), &gl, 1, Some(0))
+                    .is_none(),
+                "flag {flag:#06x} skips the acute"
+            );
+        }
     }
 
     #[test]

@@ -14819,6 +14819,10 @@ Deliberate readings:
   font has a `GlyphClassDef` its classes are used as they are, never resynthesized from Unicode
   (HarfBuzz). In Liberation 2.1.5 the combining marks U+0300 to U+036F are class 1 (base), so
   `IGNORE_MARKS` does not pass over them and a mark's base search stops at a preceding mark.
+* A positioning lookup acts only on the glyphs it does not skip (`skipped`, from its flag and
+  mark filtering set), as a substitution lookup does: a mark a MarkBasePos lookup skips is not
+  attached by it. The base search itself does not depend on the lookup: it stops at the nearest
+  preceding glyph that is not a mark (HarfBuzz searches with `IGNORE_MARKS` alone).
 * Ligature matching starts at a glyph the lookup does not skip; each component is matched
   against the next glyph the lookup does not skip; skipped glyphs passed on the way are kept and
   follow the ligature, in order, and are not offered to the same lookup again. A `componentCount`
@@ -14845,7 +14849,7 @@ Deliberate readings:
 
 Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production
 calls; `MoliProofs.lean` proves each equal to its function here. The loops (the walk of a
-ligature's components, the ligature set, the string, the lookups, the backward base search,
+ligature's components, the ligature set, the string, the lookups, the base search,
 the run's pen) stay in Rust and are exactly the recursions `matchComps` (`match_step_in`,
 `match_step_out`), `ligAt`, `applyLookup` (`apply_cons_skip`, `apply_cons_lig`,
 `apply_cons_none`), `shapeLigs`, `lookupOrder`, `baseOf`, `paint`, `width` and `spacing` below.
@@ -16090,7 +16094,10 @@ theorem step_offsets (g : SG) (dx dy : Z) : ({ g with dx := dx, dy := dy } : SG)
 def baseCand (cls : Nat) : Bool := !Nat.beq cls 3
 
 /-- The base of a mark: `before` is the glyphs before the mark, nearest first; `some k` is the
-    `k`-th nearest (counting from 0), the first that is not a mark. -/
+    `k`-th nearest (counting from 0), the first that is not a mark. Production computes it for
+    every glyph in one forward pass that keeps the last candidate seen: by the two cases below,
+    the base of a glyph is the glyph just before it when that is a candidate, and otherwise the
+    base of that glyph. -/
 def baseOf (cls : Nat → Nat) : List SG → Option Nat
   | [] => none
   | g :: gs => cond (baseCand (cls g.gid)) (some 0) ((baseOf cls gs).map Nat.succ)
