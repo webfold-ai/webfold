@@ -56,8 +56,7 @@ pub fn rrf_fuse(arms: &[&[u64]], k: usize) -> Vec<(u64, f64)> {
     }
     // doc_id -> (fused_score, first_arm_idx). We track first_arm_idx
     // so the tie-breaker is deterministic.
-    let mut scores: std::collections::HashMap<u64, (f64, usize)> =
-        std::collections::HashMap::new();
+    let mut scores: std::collections::HashMap<u64, (f64, usize)> = std::collections::HashMap::new();
     for (arm_idx, arm) in arms.iter().enumerate() {
         for (rank, &doc_id) in arm.iter().enumerate() {
             // Standard RRF: 1 / (k + rank + 1). rank+1 because RRF

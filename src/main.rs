@@ -26,10 +26,10 @@ fn search_url(engine: &str, q: &str) -> String {
 mod acquisition_cli;
 #[path = "cli/document.rs"]
 mod cli_document;
-#[path = "cli/replay.rs"]
-mod cli_replay;
 #[path = "cli/gain.rs"]
 mod cli_gain;
+#[path = "cli/replay.rs"]
+mod cli_replay;
 #[path = "cli/report.rs"]
 mod cli_report;
 #[path = "cli/warc.rs"]
