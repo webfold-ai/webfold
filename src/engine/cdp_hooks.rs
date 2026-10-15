@@ -33,6 +33,16 @@ pub(super) struct PageHooks {
     globals: std::collections::HashMap<String, JsVal>, // LOOP-EXEMPT: keyed lookup
     /// The element holding keyboard focus (`document.activeElement`), if any.
     focused: Option<usize>,
+    /// `Network.setCacheDisabled`: navigations of this page bypass the HTTP cache.
+    pub(crate) cache_disabled: bool,
+    /// A navigation response the browser downloads, not yet taken by the CDP layer.
+    pub(crate) download: Option<PendingDownload>,
+    /// The `download` attribute of the link the next navigation of this page follows, set just
+    /// before that fetch and cleared by it (`Engine::set_download_attr`).
+    pub(crate) download_attr: Option<DownloadAttr>,
+    /// Set while the page has no focus (neither system focus nor focus emulation). Element
+    /// `focus` and `blur` are then not dispatched; `document.hasFocus()` is false.
+    unfocused: bool,
     /// The event object of the event being dispatched, as `(field, value)` pairs.
     current_event: Option<Vec<(String, Value)>>,
     /// Headers (and user agent) the next document request carries.
@@ -262,6 +272,11 @@ impl PageHooks {
 
     pub(super) fn scripts_disabled(&self) -> bool {
         self.env.scripts_disabled
+    }
+
+    /// `document.hasFocus()` of the page: false while the page is in the background.
+    pub(super) fn has_focus(&self) -> bool {
+        !self.unfocused
     }
 
     pub(super) fn current_event(&self) -> Option<&Vec<(String, Value)>> {
@@ -1120,7 +1135,89 @@ impl Engine {
     }
 }
 
+/// The `download` attribute of an `<a>` or `<area>` a click follows: its value (empty when the
+/// attribute has none) and whether the user agent honours it, which is the case when the URL is
+/// same origin with the page or a `data:` URL. An honoured attribute downloads the
+/// response whatever its type (`MoliSpec.HeldCdp.isDownload`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadAttr {
+    pub name: String,
+    pub honoured: bool,
+}
+
+/// A navigation response that is a download (see `Engine::set_capture_downloads`): its URL, the
+/// name it suggests, its status and headers, and its body exactly as received. `expected_bytes` is the
+/// response's `Content-Length`, when it has one: a body shorter than that did not arrive whole.
+#[derive(Debug, Clone)]
+pub struct PendingDownload {
+    pub url: String,
+    pub suggested_name: String,
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+    pub expected_bytes: Option<u64>,
+}
+
 impl Engine {
+    /// Set the `download` attribute the next navigation of page `page_id` follows. Callers set it
+    /// immediately before the navigation and clear it (`None`) after, under the same lock, so it
+    /// never reaches another navigation.
+    pub fn set_download_attr(&mut self, page_id: u64, attr: Option<DownloadAttr>) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.hooks.download_attr = attr;
+        }
+    }
+
+    /// Take the download a navigation of page `page_id` captured, if any.
+    pub fn take_download(&mut self, page_id: u64) -> Option<PendingDownload> {
+        self.pages.get_mut(&page_id)?.hooks.download.take()
+    }
+
+    /// The size of page `page_id`'s document as `Performance` reports it: its connected DOM
+    /// nodes (the document node, the elements and the text nodes in the tree), the callbacks
+    /// registered with `addEventListener`, and the bytes of its source.
+    pub fn document_size(&self, page_id: u64) -> (u64, u64, u64) {
+        let Some(page) = self.pages.get(&page_id) else {
+            return (0, 0, 0);
+        };
+        // A page without a parsed document still holds its Document node (about:blank), so the
+        // node count is at least one: `Documents <= Nodes` holds for every page.
+        let nodes = page.document.as_ref().map_or(1, |doc| {
+            let connected = |n: &crate::dom::Node| u64::from(n.connected);
+            1 + doc.elements.iter().map(|e| connected(&e.node)).sum::<u64>()
+                + doc.nodes.iter().map(connected).sum::<u64>()
+        });
+        (
+            nodes,
+            page.listener_count,
+            page.hooks.response_body.len() as u64,
+        )
+    }
+
+    /// Set whether navigations of page `page_id` bypass the HTTP cache.
+    pub fn set_page_cache_disabled(&mut self, page_id: u64, disabled: bool) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.cache_disabled = disabled;
+        }
+    }
+
+    /// Whether page `page_id` has focus: `document.hasFocus()` and element focus events follow it.
+    /// A page the CDP layer has not set is focused.
+    pub fn page_has_focus(&self, page_id: u64) -> bool {
+        match self.pages.get(&page_id) {
+            Some(page) => !page.hooks.unfocused,
+            None => true,
+        }
+    }
+
+    /// Set whether page `page_id` has focus (`Emulation.setFocusEmulationEnabled` and the front
+    /// target, as the CDP layer computes them).
+    pub fn set_page_focus(&mut self, page_id: u64, focused: bool) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.unfocused = !focused;
+        }
+    }
+
     /// Run `f` over the page's document, if it has one.
     pub fn with_document<R>(&self, page_id: u64, f: impl FnOnce(&Document) -> R) -> Option<R> {
         self.pages.get(&page_id)?.document.as_ref().map(f)
@@ -1133,6 +1230,25 @@ impl Engine {
         f: impl FnOnce(&mut Document) -> R,
     ) -> Option<R> {
         self.pages.get_mut(&page_id)?.document.as_mut().map(f)
+    }
+
+    /// Dispatch the window half of a focus change: `focus` or `blur` at the window, whose
+    /// listeners (`window.addEventListener`) run. It does not bubble. The caller decides the
+    /// change (`held::focus_change`); the focused element is dispatched by `focused_element`.
+    pub fn dispatch_window_focus(&mut self, page_id: u64, name: &str) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        page.hooks.current_event = Some(vec![
+            ("type".to_string(), Value::Str(name.to_string())),
+            ("target".to_string(), Value::Str("window".to_string())),
+            ("bubbles".to_string(), Value::Bool(false)),
+        ]);
+        let ev = PageEvent {
+            target: "window".to_string(),
+            event: name.to_string(),
+        };
+        let result = run_page_event(page, ev).and_then(|()| drain_runtime(page));
+        page.hooks.current_event = None;
+        result
     }
 
     /// The element that holds keyboard focus (`document.activeElement`), if any.
@@ -1302,6 +1418,9 @@ pub(super) fn focus_node(page: &mut Page, idx: usize) -> Result<bool, String> {
         return Ok(true);
     }
     let old = page.hooks.focused.replace(idx);
+    if page.hooks.unfocused {
+        return Ok(true);
+    }
     if let Some(old) = old {
         dispatch_on_page(page, old, "blur", false, Vec::new())?;
         dispatch_on_page(page, old, "focusout", true, Vec::new())?;
@@ -1315,8 +1434,10 @@ pub(super) fn focus_node(page: &mut Page, idx: usize) -> Result<bool, String> {
 pub(super) fn blur_node(page: &mut Page, idx: usize) -> Result<(), String> {
     if page.hooks.focused == Some(idx) {
         page.hooks.focused = None;
-        dispatch_on_page(page, idx, "blur", false, Vec::new())?;
-        dispatch_on_page(page, idx, "focusout", true, Vec::new())?;
+        if !page.hooks.unfocused {
+            dispatch_on_page(page, idx, "blur", false, Vec::new())?;
+            dispatch_on_page(page, idx, "focusout", true, Vec::new())?;
+        }
     }
     Ok(())
 }

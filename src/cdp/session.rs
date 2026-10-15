@@ -14,6 +14,8 @@ pub(super) struct Session {
     pub(super) searches: std::collections::HashMap<String, Vec<(u64, NodeRef)>>,
     pub(super) event_tx: mpsc::UnboundedSender<Value>,
     pub(super) auto_attach: bool,
+    /// `Target.setAutoAttach` `waitForDebuggerOnStart`: new targets start paused.
+    pub(super) wait_for_debugger: bool,
     pub(super) attached: hashtrinity::Table<String, bool>,
     pub(super) isolated_worlds: Vec<String>,
     pub(super) navigation_gate: Arc<Semaphore>,
@@ -57,8 +59,18 @@ pub(super) struct BrowserContext {
     pub(super) cookies: CookieJar,
     /// origin -> granted permission names
     pub(super) permissions: std::collections::HashMap<String, Vec<String>>,
-    /// `(behavior, downloadPath)` from `Browser.setDownloadBehavior`.
-    pub(super) download: Option<(String, String)>,
+    /// `Browser.setDownloadBehavior` of this context; `None` until it is set.
+    pub(super) download: Option<DownloadBehavior>,
+}
+
+/// The download behavior of a context: `name` is the behavior as the client sent it, `path` the
+/// `downloadPath`, and `events` whether `Browser.downloadWillBegin` and `downloadProgress` are
+/// sent (`eventsEnabled`, default false).
+#[derive(Clone)]
+pub(super) struct DownloadBehavior {
+    pub(super) name: String,
+    pub(super) path: String,
+    pub(super) events: bool,
 }
 
 /// A DOM node a `nodeId` / `backendNodeId` / `objectId` can name.
@@ -105,8 +117,35 @@ impl NodeRegistry {
 #[derive(Default)]
 pub(super) struct PageState {
     pub(super) lifecycle_enabled: bool,
+    /// Domain enables of this page's flatten-mode session. An event is sent only while its
+    /// domain is enabled (`held::Delivery`); another page's enables never apply here.
+    pub(super) page_enabled: bool,
+    pub(super) runtime_enabled: bool,
+    /// `Log.enable`: the page's log store, streamed while enabled.
+    pub(super) log: super::held::Stream,
+    /// `Audits.enable`: the issue store.
+    pub(super) audits: super::held::Stream,
+    pub(super) performance_enabled: bool,
+    pub(super) perf: super::held::Perf,
+    /// `Network.setCacheDisabled`.
+    pub(super) cache_disabled: bool,
+    /// `Emulation.setFocusEmulationEnabled`.
+    pub(super) focus_emulated: bool,
+    /// The url of a target created with `waitForDebuggerOnStart`, held until released by
+    /// `Runtime.runIfWaitingForDebugger`.
+    pub(super) held_start: Option<String>,
+    /// Documents loaded so far (a new document or replaced content), and the one whose
+    /// subresources were audited for mixed content.
+    pub(super) document_seq: u64,
+    pub(super) audited_document: u64,
     pub(super) loader_seq: u64,
+    /// The loader of the latest navigation, which may still be pending (paused at
+    /// `Fetch.requestPaused`, or ending as a download or a failure).
     pub(super) loader_id: String,
+    /// The loader of the document the page has committed, whose lifecycle events it reached.
+    pub(super) committed_loader: String,
+    /// Navigations of this page that ended as a download (`domains::finish_download`).
+    pub(super) downloads: u64,
     /// `(identifier, source)` in registration order.
     pub(super) init_scripts: Vec<(String, String)>,
     pub(super) next_script_id: u64,
@@ -164,6 +203,7 @@ impl Session {
             searches: std::collections::HashMap::new(),
             event_tx,
             auto_attach: false,
+            wait_for_debugger: false,
             attached: hashtrinity::Table::new(),
             isolated_worlds: Vec::new(),
             navigation_gate,

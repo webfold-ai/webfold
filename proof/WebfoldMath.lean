@@ -1403,4 +1403,365 @@ def binding_arg_form (kind : Std.U8) : Result Std.U8 := do
                                then ok 12#u8
                                else ok 3#u8
 
+/-- [webfold_math::cdp_nav_event_delivered]:
+    Source: 'proof/extract_algebra.rs', lines 1231:0-1241:1
+    Visibility: public -/
+def cdp_nav_event_delivered
+  (event : Std.U8) (page : Bool) (lifecycle : Bool) (runtime : Bool) :
+  Result Bool
+  := do
+  if event = 0#u8
+  then ok page
+  else
+    if event = 3#u8
+    then ok page
+    else
+      if event = 6#u8
+      then ok page
+      else
+        if event = 8#u8
+        then ok page
+        else
+          if event = 10#u8
+          then ok page
+          else
+            if event = 1#u8
+            then if page
+                 then ok lifecycle
+                 else ok false
+            else
+              if event = 5#u8
+              then if page
+                   then ok lifecycle
+                   else ok false
+              else
+                if event = 7#u8
+                then if page
+                     then ok lifecycle
+                     else ok false
+                else
+                  if event = 9#u8
+                  then if page
+                       then ok lifecycle
+                       else ok false
+                  else
+                    if event = 11#u8
+                    then if page
+                         then ok lifecycle
+                         else ok false
+                    else
+                      if event = 12#u8
+                      then if page
+                           then ok lifecycle
+                           else ok false
+                      else
+                        if event = 2#u8
+                        then ok runtime
+                        else if event = 4#u8
+                             then ok runtime
+                             else ok false
+
+/-- [webfold_math::cdp_lifecycle_replayed]:
+    Source: 'proof/extract_algebra.rs', lines 1246:0-1248:1
+    Visibility: public -/
+def cdp_lifecycle_replayed (event : Std.U8) : Result Bool := do
+  if event = 5#u8
+  then ok true
+  else
+    if event = 7#u8
+    then ok true
+    else
+      if event = 9#u8
+      then ok true
+      else if event = 11#u8
+           then ok true
+           else ok (event = 12#u8)
+
+/-- [webfold_math::cdp_target_start_paused]:
+    Source: 'proof/extract_algebra.rs', lines 1252:0-1258:1
+    Visibility: public -/
+def cdp_target_start_paused
+  (auto_attach : Bool) (wait_for_debugger : Bool) (new_target : Bool) :
+  Result Bool
+  := do
+  if auto_attach
+  then if wait_for_debugger
+       then ok new_target
+       else ok false
+  else ok false
+
+/-- [webfold_math::cdp_debugger_release]:
+    Source: 'proof/extract_algebra.rs', lines 1261:0-1263:1
+    Visibility: public -/
+def cdp_debugger_release (paused : Bool) : Result Bool := do
+  ok paused
+
+/-- [webfold_math::cdp_focus_effective]:
+    Source: 'proof/extract_algebra.rs', lines 1266:0-1268:1
+    Visibility: public -/
+def cdp_focus_effective
+  (system_focused : Bool) (emulated : Bool) : Result Bool := do
+  if system_focused
+  then ok true
+  else ok emulated
+
+/-- [webfold_math::cdp_focus_change]:
+    Source: 'proof/extract_algebra.rs', lines 1272:0-1287:1
+    Visibility: public -/
+def cdp_focus_change
+  (was_system : Bool) (was_emulated : Bool) (now_system : Bool)
+  (now_emulated : Bool) :
+  Result Std.U8
+  := do
+  let was ← if was_system
+              then ok true
+              else ok was_emulated
+  let now ← if now_system
+              then ok true
+              else ok now_emulated
+  if was = now
+  then ok 0#u8
+  else if now
+       then ok 1#u8
+       else ok 2#u8
+
+/-- [webfold_math::cdp_download_params]:
+    Source: 'proof/extract_algebra.rs', lines 1292:0-1302:1
+    Visibility: public -/
+def cdp_download_params
+  (behavior : Std.U8) (has_path : Bool) (context_known : Bool) :
+  Result Std.U8
+  := do
+  if context_known
+  then
+    if behavior > 3#u8
+    then ok 2#u8
+    else
+      if behavior = 1#u8
+      then if has_path
+           then ok 0#u8
+           else ok 3#u8
+      else
+        if behavior = 2#u8
+        then if has_path
+             then ok 0#u8
+             else ok 3#u8
+        else ok 0#u8
+  else ok 1#u8
+
+/-- [webfold_math::cdp_download_route]:
+    Source: 'proof/extract_algebra.rs', lines 1307:0-1315:1
+    Visibility: public -/
+def cdp_download_route (behavior : Std.U8) : Result Std.U8 := do
+  if behavior = 1#u8
+  then ok 1#u8
+  else if behavior = 2#u8
+       then ok 2#u8
+       else ok 0#u8
+
+/-- [webfold_math::cdp_is_download]:
+    Source: 'proof/extract_algebra.rs', lines 1319:0-1326:1
+    Visibility: public -/
+def cdp_is_download
+  (attachment : Bool) (renderable : Bool) (download_attr : Bool)
+  (attr_honoured : Bool) :
+  Result Bool
+  := do
+  if attachment
+  then ok true
+  else
+    if renderable
+    then if download_attr
+         then ok attr_honoured
+         else ok false
+    else ok true
+
+/-- [webfold_math::cdp_download_name_byte]:
+    Source: 'proof/extract_algebra.rs', lines 1330:0-1347:1
+    Visibility: public -/
+def cdp_download_name_byte (b : Std.U8) : Result Std.U8 := do
+  if b < 32#u8
+  then ok 95#u8
+  else
+    if b = 127#u8
+    then ok 95#u8
+    else
+      if b = 47#u8
+      then ok 95#u8
+      else
+        if b = 92#u8
+        then ok 95#u8
+        else
+          if b = 58#u8
+          then ok 95#u8
+          else
+            if b = 42#u8
+            then ok 95#u8
+            else
+              if b = 63#u8
+              then ok 95#u8
+              else
+                if b = 34#u8
+                then ok 95#u8
+                else
+                  if b = 60#u8
+                  then ok 95#u8
+                  else
+                    if b = 62#u8
+                    then ok 95#u8
+                    else if b = 124#u8
+                         then ok 95#u8
+                         else ok b
+
+/-- [webfold_math::cdp_download_name_fallback]:
+    Source: 'proof/extract_algebra.rs', lines 1351:0-1361:1
+    Visibility: public -/
+def cdp_download_name_fallback
+  (len : Std.U64) (first : Std.U8) (second : Std.U8) : Result Bool := do
+  if len = 0#u64
+  then ok true
+  else
+    if len = 1#u64
+    then ok (first = 46#u8)
+    else
+      if len = 2#u64
+      then if first = 46#u8
+           then ok (second = 46#u8)
+           else ok false
+      else ok false
+
+/-- [webfold_math::cdp_download_progress]:
+    Source: 'proof/extract_algebra.rs', lines 1365:0-1375:1
+    Visibility: public -/
+def cdp_download_progress
+  (received : Std.U64) (total : Std.U64) (finished : Bool) (canceled : Bool) :
+  Result Std.U8
+  := do
+  if canceled
+  then ok 2#u8
+  else
+    if finished
+    then
+      if total = 0#u64
+      then ok 1#u8
+      else if received = total
+           then ok 1#u8
+           else ok 2#u8
+    else ok 0#u8
+
+/-- [webfold_math::cdp_cache_read_allowed]:
+    Source: 'proof/extract_algebra.rs', lines 1379:0-1381:1
+    Visibility: public -/
+def cdp_cache_read_allowed
+  (disabled : Bool) (proxied : Bool) (credentialed : Bool) : Result Bool := do
+  if disabled
+  then ok false
+  else if proxied
+       then ok false
+       else ok (¬ credentialed)
+
+/-- [webfold_math::cdp_cache_write_allowed]:
+    Source: 'proof/extract_algebra.rs', lines 1385:0-1392:1
+    Visibility: public -/
+def cdp_cache_write_allowed
+  (_disabled : Bool) (proxied : Bool) (credentialed : Bool) (cacheable : Bool)
+  :
+  Result Bool
+  := do
+  if proxied
+  then ok false
+  else if credentialed
+       then ok false
+       else ok cacheable
+
+/-- [webfold_math::cdp_cache_request_headers]:
+    Source: 'proof/extract_algebra.rs', lines 1396:0-1404:1
+    Visibility: public -/
+def cdp_cache_request_headers
+  (disabled : Bool) (has_pragma : Bool) (has_cache_control : Bool) :
+  Result Std.U8
+  := do
+  if disabled
+  then
+    let pragma ← if has_pragma
+                   then ok 0#u8
+                   else ok 1#u8
+    let cache_control ← if has_cache_control
+                          then ok 0#u8
+                          else ok 2#u8
+    pragma + cache_control
+  else ok 0#u8
+
+/-- [webfold_math::cdp_perf_counter_step]:
+    Source: 'proof/extract_algebra.rs', lines 1408:0-1416:1
+    Visibility: public -/
+def cdp_perf_counter_step
+  (enabled : Bool) (acc : Std.U64) (inc : Std.U64) : Result Std.U64 := do
+  if enabled
+  then
+    let i ← 18446744073709551615#u64 - inc
+    if acc <= i
+    then acc + inc
+    else ok 18446744073709551615#u64
+  else ok acc
+
+/-- [webfold_math::cdp_stream_enable_replays]:
+    Source: 'proof/extract_algebra.rs', lines 1420:0-1422:1
+    Visibility: public -/
+def cdp_stream_enable_replays (was_enabled : Bool) : Result Bool := do
+  ok (¬ was_enabled)
+
+/-- [webfold_math::cdp_stream_evicts]:
+    Source: 'proof/extract_algebra.rs', lines 1425:0-1427:1
+    Visibility: public -/
+def cdp_stream_evicts (len : Std.U32) (cap : Std.U32) : Result Bool := do
+  ok (cap <= len)
+
+/-- [webfold_math::cdp_log_entry]:
+    Source: 'proof/extract_algebra.rs', lines 1432:0-1434:1
+    Visibility: public -/
+def cdp_log_entry (source : Std.U8) : Result Bool := do
+  ok (source <= 12#u8)
+
+/-- [webfold_math::cdp_mixed_content]:
+    Source: 'proof/extract_algebra.rs', lines 1439:0-1455:1
+    Visibility: public -/
+def cdp_mixed_content
+  (client_secure : Bool) (url_trustworthy : Bool) (top_level : Bool)
+  (upgradeable : Bool) (host_is_ip : Bool) :
+  Result Std.U8
+  := do
+  if client_secure
+  then
+    if url_trustworthy
+    then ok 0#u8
+    else
+      if top_level
+      then ok 0#u8
+      else
+        if upgradeable
+        then if host_is_ip
+             then ok 2#u8
+             else ok 1#u8
+        else ok 2#u8
+  else ok 0#u8
+
+/-- [webfold_math::cdp_cookie_verdict]:
+    Source: 'proof/extract_algebra.rs', lines 1460:0-1468:1
+    Visibility: public -/
+def cdp_cookie_verdict
+  (secure : Bool) (same_site_none : Bool) (origin_secure : Bool) :
+  Result Std.U8
+  := do
+  if secure
+  then
+    if origin_secure
+    then if same_site_none
+         then ok 0#u8
+         else ok 0#u8
+    else ok 2#u8
+  else if same_site_none
+       then ok 1#u8
+       else ok 0#u8
+
 end webfold_math

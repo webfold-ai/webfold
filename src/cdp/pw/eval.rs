@@ -33,6 +33,8 @@ pub(in crate::cdp) struct Env {
     pub(in crate::cdp) url: String,
     pub(in crate::cdp) device_scale_factor: f64,
     pub(in crate::cdp) user_agent: String,
+    /// `document.hasFocus()`.
+    pub(in crate::cdp) has_focus: bool,
 }
 
 pub(super) struct Interp<'a> {

@@ -114,6 +114,10 @@ pub struct FetchOptions {
     /// rather than dropped: that route is one curl transfer with no hop loop, and its
     /// curl argv carries no caller header, so no origin scope can be enforced there.
     pub extra_headers: Option<Vec<(String, String)>>,
+    /// `Network.setCacheDisabled` for this request: a cache in front of the backend neither
+    /// reads nor revalidates a stored response, adds `no-cache` request headers, and still
+    /// stores the response (`cdp_cache_read_allowed`, `cdp_cache_request_headers`).
+    pub cache_disabled: bool,
     /// The URL whose origin the credential headers above belong to. The native backend
     /// takes this from the URL the fetch was called with, so a caller that knows its
     /// credential is origin-scoped does not have to restate the origin here.

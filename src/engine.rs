@@ -27,7 +27,10 @@ use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::{sync::mpsc, time};
 
 mod cdp_hooks;
-pub use cdp_hooks::{can_receive_focus, select_options, select_value, DialogRequest, PageEnv};
+pub use cdp_hooks::{
+    can_receive_focus, select_options, select_value, DialogRequest, DownloadAttr, PageEnv,
+    PendingDownload,
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. ENGINE — the top-level browser engine
@@ -50,6 +53,10 @@ pub struct Engine {
     /// transport::http_client::Client duplicate-User-Agent bug that this thread
     /// also surfaces.
     bot_identity: Option<crate::identity::BotIdentityConfig>,
+    /// Set on the engine a CDP server owns: a navigation response that is a download is
+    /// captured (`take_download`) instead of being rendered as a document. Other engines in the
+    /// same process render it.
+    capture_downloads: bool,
 }
 
 impl Engine {
@@ -62,7 +69,14 @@ impl Engine {
             next_id: 1,
             stealth: StealthConfig::new(),
             bot_identity: None,
+            capture_downloads: false,
         }
+    }
+
+    /// Capture download responses for the CDP layer (`take_download`) instead of rendering
+    /// them. Only the engine a CDP server owns sets this.
+    pub fn set_capture_downloads(&mut self, on: bool) {
+        self.capture_downloads = on;
     }
 
     pub fn with_stealth(mut self, stealth: StealthConfig) -> Self {
@@ -111,6 +125,7 @@ impl Engine {
             cone_stats: None,
             stealth: self.stealth.clone(),
             event_rotors: hashtrinity::Table::new(),
+            listener_count: 0,
             event_tx,
             event_rx,
             timer_rotors: HashMap::new(), // LOOP-EXEMPT: .remove()
@@ -120,6 +135,7 @@ impl Engine {
             local_storage: HashMap::new(), // LOOP-EXEMPT: .remove()/.clear()
             session_storage: HashMap::new(), // LOOP-EXEMPT: .remove()/.clear()
             cookies: HashMap::new(),       // LOOP-EXEMPT: .remove()
+            cookie_writes: Vec::new(),
             history: vec![url.to_string()],
             history_index: 0,
             last_status: 0,
@@ -167,6 +183,12 @@ impl Engine {
         url: &str,
         post_body: Option<&str>,
     ) -> Result<String, String> {
+        // The `download` attribute of the link this fetch follows (taken here, so it reaches
+        // no later navigation).
+        let download_attr = self
+            .pages
+            .get_mut(&page_id)
+            .and_then(|p| p.hooks.download_attr.take());
         let (stealth, ua, extra, cookie) = {
             let page = self.pages.get(&page_id).ok_or("page not found")?;
             let stealth = page.stealth.clone();
@@ -194,19 +216,124 @@ impl Engine {
         // response — the page loads with that content and a script can still run — and a
         // FlareSolverr-style caller specifically needs to execute a challenge page's script,
         // which by definition only ever arrives on a non-2xx status.
-        let (html, status, headers) = crate::headless::fetch_with_options(
-            url,
-            &ua,
-            None,
-            &stealth,
-            self.bot_identity.as_ref(),
-            cookie.as_deref(),
-            post_body,
-            &extra,
-        )
-        .await?;
+        let cache_disabled = self
+            .pages
+            .get(&page_id)
+            .is_some_and(|p| p.hooks.cache_disabled);
+        // `Network.setCacheDisabled` sends the no-cache request headers with or without a cache
+        // store, on proxied and credentialed requests too, as Chrome does.
+        let extra = if cache_disabled {
+            crate::http_cache::cache_disabled_headers(extra)
+        } else {
+            extra
+        };
+        let (body, status, headers) = if post_body.is_none() {
+            // GET navigations go through the HTTP cache (`WEBFOLD_HTTP_CACHE`), with this page's
+            // `Network.setCacheDisabled` bypass.
+            let backend: std::sync::Arc<dyn crate::fetch::FetchBackend> =
+                std::sync::Arc::new(NavigationFetch {
+                    stealth: stealth.clone(),
+                    bot_identity: self.bot_identity.clone(),
+                    cookie: cookie.clone(),
+                });
+            let backend = crate::http_cache::with_http_cache(backend, None);
+            let options = crate::fetch::FetchOptions {
+                user_agent: Some(ua.clone()),
+                extra_headers: Some(extra.clone()),
+                cache_disabled,
+                ..Default::default()
+            };
+            let response = backend.fetch(url, &options).await?;
+            (response.body, response.status, response.headers)
+        } else {
+            crate::headless::fetch_bytes_with_options(
+                url,
+                &ua,
+                None,
+                &stealth,
+                self.bot_identity.as_ref(),
+                cookie.as_deref(),
+                post_body,
+                &extra,
+            )
+            .await?
+        };
+        let Some((body, headers)) =
+            self.capture_if_download(page_id, url, status, headers, body, download_attr)
+        else {
+            return Ok(String::new());
+        };
+        let html =
+            crate::headless::inject_stealth(String::from_utf8_lossy(&body).into_owned(), &stealth);
         self.install_document(page_id, url, html, status, headers)
             .await
+    }
+
+    /// A download commits no document: when the response is one (`cdp_is_download`, on an engine
+    /// that captures downloads), it is captured byte for byte for the CDP layer
+    /// (`take_download`) and `None` is returned; otherwise the body and headers come back.
+    fn capture_if_download(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        status: u16,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+        download_attr: Option<DownloadAttr>,
+    ) -> Option<(Vec<u8>, Vec<(String, String)>)> {
+        let has_download_attr = download_attr.is_some();
+        let attr_honoured = download_attr.as_ref().is_some_and(|a| a.honoured);
+        if !(self.capture_downloads
+            && crate::html_extract::algebra::cdp_is_download(
+                response_disposition_attachment(&headers),
+                response_renderable(&headers),
+                has_download_attr,
+                attr_honoured,
+            ))
+        {
+            return Some((body, headers));
+        }
+        // A non-empty `download` value names the file, as Chromium does; otherwise the
+        // response's own name.
+        let suggested_name = download_attr
+            .map(|a| a.name)
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| suggested_file_name(url, &headers));
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.download = Some(PendingDownload {
+                url: url.to_string(),
+                suggested_name,
+                status,
+                expected_bytes: content_length(&headers),
+                headers,
+                body,
+            });
+        }
+        None
+    }
+
+    /// Receive a response obtained without a fetch (request interception,
+    /// `Fetch.fulfillRequest`) as navigation `url` of page `page_id`: a download is captured and
+    /// returned, exactly as for a fetched response; anything else is committed as the page's
+    /// document (`commit_document`).
+    pub async fn receive_response(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        body: Vec<u8>,
+        status: u16,
+        headers: Vec<(String, String)>,
+        download_attr: Option<DownloadAttr>,
+    ) -> Result<Option<PendingDownload>, String> {
+        match self.capture_if_download(page_id, url, status, headers, body, download_attr) {
+            None => Ok(self.take_download(page_id)),
+            Some((body, headers)) => {
+                let html = String::from_utf8_lossy(&body);
+                self.commit_document(page_id, url, &html, status, headers)
+                    .await?;
+                Ok(None)
+            }
+        }
     }
 
     /// Install an already-obtained response as the page's document: build the DOM, run init
@@ -243,6 +370,7 @@ impl Engine {
             // Navigation replaces the document-scoped runtime. Reusing an event rotor from the
             // previous document would make a same-URL reload dispatch stale callbacks.
             page.event_rotors = hashtrinity::Table::new();
+            page.listener_count = 0;
             page.timer_rotors.clear();
             while page.event_rx.try_recv().is_ok() {}
             while page.timer_rx.try_recv().is_ok() {}
@@ -320,6 +448,15 @@ impl Engine {
                     .map(|(k, v)| (k.clone(), v.clone()))
                     .collect()
             })
+            .unwrap_or_default()
+    }
+
+    /// The raw `document.cookie` writes of page `page_id` since the last call, attributes
+    /// included, in write order, each with the URL of the document that wrote it.
+    pub fn take_page_cookie_writes(&mut self, page_id: u64) -> Vec<(String, String)> {
+        self.pages
+            .get_mut(&page_id)
+            .map(|p| std::mem::take(&mut p.cookie_writes))
             .unwrap_or_default()
     }
 
@@ -1223,6 +1360,12 @@ fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
 
     match path {
         "document.cookie" => {
+            // The raw write is kept for the CDP layer, which applies the cookie rules to it.
+            if page.cookie_writes.len() >= COOKIE_WRITE_CAP {
+                page.cookie_writes.remove(0);
+            }
+            page.cookie_writes
+                .push((page.url.clone(), value.to_string()));
             set_cookie_pair(&mut page.cookies, value);
             return Some(Value::Str(value.to_string()));
         }
@@ -1439,6 +1582,7 @@ fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String>
 fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Value, String>> {
     match path {
         "Object.defineProperty" => Some(Ok(apply_define_property(page, args))),
+        "document.hasFocus" => Some(Ok(Value::Bool(page.hooks.has_focus()))),
         "setTimeout" | "window.setTimeout" => {
             let callback = args.first().copied().unwrap_or("");
             let delay_ms = args.get(1).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
@@ -1586,6 +1730,9 @@ fn storage_key(
 /// The cookie jar. Same std type as [`StorageMap`] and exempt for the same reason (`iter`/`keys`
 /// over a live map), but aliased separately so the name still says what it holds.
 type CookieJar = HashMap<String, String>; // LOOP-EXEMPT: iter/keys
+
+/// How many raw `document.cookie` writes a page keeps for the CDP layer before the oldest is dropped.
+const COOKIE_WRITE_CAP: usize = 1000;
 
 fn cookie_string(cookies: &CookieJar) -> String {
     let mut pairs = cookies
@@ -2068,6 +2215,9 @@ fn add_event_listener(
 ) -> Result<Value, String> {
     let target = event_target_id(page, target_path);
     let key = event_key(&target, event);
+    if !callback.trim().is_empty() {
+        page.listener_count += 1;
+    }
     page.event_rotors
         .insert_with(key, callback.to_string(), |new, mut old| {
             if !old.is_empty() && !new.is_empty() {
@@ -2632,6 +2782,8 @@ struct Page {
     stealth: StealthConfig,
     /// Event listener rotors: one composed callback string per target+event.
     event_rotors: hashtrinity::Table<String, String>,
+    /// The callbacks `addEventListener` registered on the current document (`Performance`).
+    listener_count: u64,
     event_tx: mpsc::UnboundedSender<PageEvent>,
     event_rx: mpsc::UnboundedReceiver<PageEvent>,
     /// Timer rotors: one callback string per timer id, cleared by timeout or cancel.
@@ -2645,6 +2797,9 @@ struct Page {
     session_storage: HashMap<String, String>, // LOOP-EXEMPT: .remove()/.clear()
     /// Cookie map for document.cookie.
     cookies: HashMap<String, String>, // LOOP-EXEMPT: .remove()
+    /// The raw `document.cookie` writes, attributes included, not yet taken by the CDP layer,
+    /// each with the URL of the document that wrote it.
+    cookie_writes: Vec<(String, String)>,
     /// Same-tab navigation stack for history/location APIs.
     history: Vec<String>,
     history_index: usize,
@@ -2855,3 +3010,215 @@ impl CrawlEngine {
 #[cfg(test)]
 #[path = "engine/tests.rs"]
 mod tests;
+
+/// The network fetch under a navigation: the same request `headless::fetch_with_options` makes,
+/// as a [`FetchBackend`](crate::fetch::FetchBackend) so the HTTP cache can sit in front of it.
+struct NavigationFetch {
+    stealth: crate::stealth::StealthConfig,
+    bot_identity: Option<crate::identity::BotIdentityConfig>,
+    cookie: Option<String>,
+}
+
+impl crate::fetch::FetchBackend for NavigationFetch {
+    fn fetch<'a>(
+        &'a self,
+        url: &'a str,
+        options: &'a crate::fetch::FetchOptions,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>>
+                + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            let ua = options
+                .user_agent
+                .clone()
+                .unwrap_or_else(|| concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string());
+            let extra = options.extra_headers.clone().unwrap_or_default();
+            let (body, status, headers) = crate::headless::fetch_bytes_with_options(
+                url,
+                &ua,
+                None,
+                &self.stealth,
+                self.bot_identity.as_ref(),
+                self.cookie.as_deref(),
+                None,
+                &extra,
+            )
+            .await?;
+            Ok(crate::fetch::FetchResponse {
+                status,
+                headers,
+                body,
+            })
+        })
+    }
+}
+
+/// Whether a response's `Content-Disposition` asks for an attachment.
+fn response_disposition_attachment(headers: &[(String, String)]) -> bool {
+    headers.iter().any(|(k, v)| {
+        k.eq_ignore_ascii_case("content-disposition")
+            && v.trim_start()
+                .to_ascii_lowercase()
+                .starts_with("attachment")
+    })
+}
+
+/// The `Content-Length` of a response, when it is a number.
+fn content_length(headers: &[(String, String)]) -> Option<u64> {
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, v)| v.trim().parse::<u64>().ok())
+}
+
+/// The `text/*` subtypes Chromium does not render as a document: calendars, contacts, tables and
+/// rich text. Chromium downloads them (`net::IsUnsupportedTextMimeType`).
+const UNSUPPORTED_TEXT_TYPES: &[&str] = &[
+    "text/calendar",
+    "text/x-calendar",
+    "text/vcalendar",
+    "text/x-vcalendar",
+    "text/vcard",
+    "text/x-vcard",
+    "text/x-vcf",
+    "text/directory",
+    "text/ldif",
+    "text/qif",
+    "text/x-qif",
+    "text/csv",
+    "text/x-csv",
+    "text/comma-separated-values",
+    "text/tab-separated-values",
+    "text/tsv",
+    "text/ofx",
+    "text/x-ofx",
+    "text/rtf",
+    "text/vnd.sun.j2me.app-descriptor",
+];
+
+/// The `application/*` types Chromium renders as a document (`net::IsSupportedNonImageMimeType`):
+/// scripts shown as text, JSON, XML and the feed formats. The `+json` and `+xml` suffix families
+/// are rendered too, and are matched separately.
+const RENDERED_APPLICATION_TYPES: &[&str] = &[
+    "application/javascript",
+    "application/x-javascript",
+    "application/ecmascript",
+    "application/x-ecmascript",
+    "application/json",
+    "application/xml",
+    "application/xhtml+xml",
+    "application/rss+xml",
+    "application/atom+xml",
+];
+
+/// Whether the page renders a response's type, as Chromium decides it: images, `text/*` except
+/// the unsupported text types, and the markup, script and JSON types. Any other type is a
+/// download under `Browser.setDownloadBehavior`. A response without a type is rendered, as a
+/// browser sniffs it.
+fn response_renderable(headers: &[(String, String)]) -> bool {
+    let Some((_, ty)) = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+    else {
+        return true;
+    };
+    let ty = ty
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if ty.is_empty() || ty.starts_with("image/") {
+        return true;
+    }
+    if ty.starts_with("text/") {
+        return !UNSUPPORTED_TEXT_TYPES.contains(&ty.as_str());
+    }
+    RENDERED_APPLICATION_TYPES.contains(&ty.as_str())
+        || (ty.starts_with("application/") && (ty.ends_with("+xml") || ty.ends_with("+json")))
+}
+
+#[cfg(test)]
+mod response_renderable_tests {
+    use super::response_renderable;
+
+    fn typed(ty: &str) -> Vec<(String, String)> {
+        vec![("Content-Type".to_string(), ty.to_string())]
+    }
+
+    #[test]
+    fn follows_chromiums_rendered_types() {
+        for ty in [
+            "text/html; charset=utf-8",
+            "text/plain",
+            "TEXT/HTML",
+            "image/png",
+            "application/json",
+            "application/javascript",
+            "application/x-javascript",
+            "application/ecmascript",
+            "application/xml",
+            "application/xhtml+xml",
+            "application/rss+xml",
+            "application/atom+xml",
+            "application/problem+json",
+            "application/ld+json",
+            "application/vnd.api+json",
+            "application/soap+xml",
+            "",
+        ] {
+            assert!(response_renderable(&typed(ty)), "{ty} renders");
+        }
+        assert!(response_renderable(&[]), "no type renders");
+    }
+
+    #[test]
+    fn downloads_what_chromium_downloads() {
+        for ty in [
+            "text/csv",
+            "text/calendar",
+            "text/vcard",
+            "text/tab-separated-values",
+            "text/rtf",
+            "application/octet-stream",
+            "application/pdf",
+            "application/zip",
+            "application/vnd.ms-excel",
+            "video/mp4",
+        ] {
+            assert!(!response_renderable(&typed(ty)), "{ty} downloads");
+        }
+    }
+}
+
+/// The name a download suggests: the `filename` of `Content-Disposition`, else the last segment
+/// of the URL path, else `download`.
+fn suggested_file_name(url: &str, headers: &[(String, String)]) -> String {
+    let from_header = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-disposition"))
+        .and_then(|(_, v)| {
+            v.split(';').find_map(|part| {
+                let part = part.trim();
+                let (key, value) = part.split_once('=')?;
+                key.trim()
+                    .eq_ignore_ascii_case("filename")
+                    .then(|| value.trim().trim_matches('"').to_string())
+            })
+        });
+    let from_url = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .rsplit('/')
+        .next()
+        .filter(|s| !s.is_empty() && !s.contains(':'))
+        .map(str::to_string);
+    from_header
+        .or(from_url)
+        .unwrap_or_else(|| "download".to_string())
+}

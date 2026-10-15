@@ -76,7 +76,7 @@ pub(super) async fn dispatch(
         // Runtime.enable also announces the main-frame execution context, which
         // Playwright's page init waits on before any evaluate/locator/click.
         "Runtime.enable" => {
-            session.enabled_domains.mark("Runtime".into());
+            domains::set_page_domain(session, "Runtime", true);
             if let Some(tid) = session.target_id.clone() {
                 let url = match target_id(session) {
                     Ok(id) => session_url(session, id).await,
@@ -97,13 +97,28 @@ pub(super) async fn dispatch(
             Ok(empty())
         }
 
+        // Held domains (`domains.rs`): their state is per page, and it gates their events.
+        "Page.enable" => domains::page_domain(session, true),
+        "Page.disable" => domains::page_domain(session, false),
+        "Log.enable" => domains::log_domain(session, true),
+        "Log.disable" => domains::log_domain(session, false),
+        "Performance.enable" => domains::performance_domain(session, true),
+        "Performance.disable" => domains::performance_domain(session, false),
+        "Performance.getMetrics" => domains::performance_get_metrics(session).await,
+        "Audits.enable" => domains::audits_domain(session, true),
+        "Audits.disable" => domains::audits_domain(session, false),
+        "Emulation.setFocusEmulationEnabled" => {
+            domains::set_focus_emulation(session, &params).await
+        }
+        "Browser.setDownloadBehavior" => domains::set_download_behavior(session, &params),
+        "Network.setCacheDisabled" => domains::network_set_cache_disabled(session, &params).await,
+        "Runtime.runIfWaitingForDebugger" => domains::run_if_waiting_for_debugger(session).await,
+
         // Domain enables: recorded in `enabled_domains`, no other effect.
-        "Page.enable"
-        | "DOM.enable"
+        "DOM.enable"
         | "Console.enable"
         | "Security.enable"
         | "Overlay.enable"
-        | "Log.enable"
         | "IO.enable"
         | "Input.enable"
         | "Debugger.enable"
@@ -129,7 +144,7 @@ pub(super) async fn dispatch(
         "Page.addScriptToEvaluateOnNewDocument" => page_add_script(session, &params).await,
         "Page.removeScriptToEvaluateOnNewDocument" => page_remove_script(session, &params).await,
         "Page.setDocumentContent" => page_set_document_content(session, &params).await,
-        "Page.bringToFront" => page_bring_to_front(session),
+        "Page.bringToFront" => page_bring_to_front(session).await,
         "Page.handleJavaScriptDialog" => page_handle_dialog(session, &params),
         "Page.setInterceptFileChooserDialog" => page_set_intercept_file_chooser(session, &params),
         "Runtime.addBinding" => runtime_add_binding(session, &params).await,

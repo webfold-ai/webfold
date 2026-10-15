@@ -315,7 +315,7 @@ impl Interp<'_> {
                     )
                 }
             }
-            "hasFocus" => V::Bool(true),
+            "hasFocus" => V::Bool(self.env.has_focus),
             "getSelection" => V::host(Host::Selection),
             "contains" => match a0.element() {
                 Some(i) => V::Bool(self.is_connected(i)),
