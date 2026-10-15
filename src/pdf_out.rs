@@ -250,8 +250,8 @@ struct Writer<'a> {
     bg: Option<(Color, u8)>,
     /// Document content size in CSS px.
     content: (f64, f64),
-    /// Glyphs used per face: glyph id to the character it came from.
-    fonts: BTreeMap<FaceId, BTreeMap<u16, char>>,
+    /// Glyphs used per face: glyph id to the characters it draws (several for a ligature).
+    fonts: BTreeMap<FaceId, BTreeMap<u16, String>>,
     alphas: BTreeSet<u8>,
     /// Content of each opacity-group form XObject.
     forms: Vec<Vec<u8>>,
@@ -690,42 +690,59 @@ impl Writer<'_> {
             return;
         }
         let book = self.book;
-        let Some(fc) = book.face(face) else {
+        // The same shaped run the painter draws and the measurer measures.
+        let run = book.shape_run(face, px as u64 * 64, s, ls.saturating_mul(64));
+        if run.glyphs.is_empty() {
             return;
-        };
-        let font = &fc.font;
-        let upem = f64::from(font.units_per_em());
-        let pxf = px as f64;
+        }
         let used = self.fonts.entry(face).or_default();
-        let mut tj = String::new();
-        let mut prev: Option<u16> = None;
-        for ch in FontBook::glyph_chars(s) {
-            let gid = font.glyph_index(ch);
-            used.entry(gid).or_insert(ch);
-            if let Some(pg) = prev {
-                let kern = f64::from(font.pair_adjust_units(pg, gid));
-                let adj = -(ls as f64 * 1000.0 / pxf + kern * 1000.0 / upem);
-                if adj != 0.0 {
-                    tj += &pdf_number(adj);
-                }
-            }
-            tj += &format!("<{gid:04X}>");
-            prev = Some(gid);
+        for g in &run.glyphs {
+            used.entry(g.gid)
+                .or_insert_with(|| g.chars.iter().collect());
         }
-        if tj.is_empty() {
-            return;
-        }
+        let size = pdf_number(px as f64 * self.f.k);
         let (px_x, px_y) = self.pt(p, x as f64, baseline as f64);
-        self.begin_alpha(c.3, buf);
-        buf.extend_from_slice(
-            format!(
-                "BT /F{face} {} Tf {} rg 1 0 0 1 {} {} Tm [{tj}] TJ ET\n",
-                pdf_number(pxf * self.f.k),
-                rgb_str(c),
+        let mut body = String::new();
+        if run.glyphs.iter().any(|g| g.rise != 0) {
+            // A raised mark cannot be placed by `TJ`: each glyph gets its own position.
+            for g in &run.glyphs {
+                let (gx, gy) = self.pt(
+                    p,
+                    x as f64 + g.x as f64 / 64.0,
+                    baseline as f64 - g.rise as f64 / 64.0,
+                );
+                body += &format!(
+                    "1 0 0 1 {} {} Tm <{:04X}> Tj\n",
+                    pdf_number(gx),
+                    pdf_number(gy),
+                    g.gid
+                );
+            }
+        } else {
+            // Glyph advances come from the font's widths; the pen's difference from them is a
+            // `TJ` adjustment in thousandths of an em (px = 64 px-units per CSS px).
+            let k64 = px as f64 * 64.0;
+            let mut tj = String::new();
+            for (i, g) in run.glyphs.iter().enumerate() {
+                if i > 0 {
+                    let prev = &run.glyphs[i - 1];
+                    let delta = (g.x - (prev.x + prev.adv)) as f64;
+                    let adj = -(delta * 1000.0 / k64);
+                    if adj != 0.0 {
+                        tj += &pdf_number(adj);
+                    }
+                }
+                tj += &format!("<{:04X}>", g.gid);
+            }
+            body = format!(
+                "1 0 0 1 {} {} Tm [{tj}] TJ ",
                 pdf_number(px_x),
                 pdf_number(px_y)
-            )
-            .as_bytes(),
+            );
+        }
+        self.begin_alpha(c.3, buf);
+        buf.extend_from_slice(
+            format!("BT /F{face} {size} Tf {} rg\n{body}ET\n", rgb_str(c)).as_bytes(),
         );
         self.end_alpha(c.3, buf);
     }
@@ -1015,7 +1032,7 @@ fn assemble(w: &Writer<'_>, streams: &[Vec<u8>], geo: &PdfGeometry) -> Result<Ve
 fn font_objects(
     book: &FontBook,
     face: FaceId,
-    glyphs: &BTreeMap<u16, char>,
+    glyphs: &BTreeMap<u16, String>,
     base: usize,
 ) -> Result<Vec<Vec<u8>>, PdfError> {
     let fc = book
@@ -1091,23 +1108,18 @@ fn font_objects(
 
 /// A `ToUnicode` CMap mapping each used glyph id to its character (UTF-16BE, surrogate pairs
 /// for code points above the BMP), in blocks of at most 100 as the CMap grammar allows.
-fn to_unicode_cmap(glyphs: &BTreeMap<u16, char>) -> String {
+fn to_unicode_cmap(glyphs: &BTreeMap<u16, String>) -> String {
     let mut s = String::from(
         "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
          /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
          /CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n\
          1 begincodespacerange <0000> <FFFF> endcodespacerange\n",
     );
-    let entries: Vec<(u16, char)> = glyphs.iter().map(|(&g, &c)| (g, c)).collect();
+    let entries: Vec<(u16, &str)> = glyphs.iter().map(|(&g, c)| (g, c.as_str())).collect();
     for block in entries.chunks(100) {
         s += &format!("{} beginbfchar\n", block.len());
-        for &(gid, ch) in block {
-            let mut units = [0u16; 2];
-            let hex: String = ch
-                .encode_utf16(&mut units)
-                .iter()
-                .map(|u| format!("{u:04X}"))
-                .collect();
+        for &(gid, text) in block {
+            let hex: String = text.encode_utf16().map(|u| format!("{u:04X}")).collect();
             s += &format!("<{gid:04X}> <{hex}>\n");
         }
         s += "endbfchar\n";

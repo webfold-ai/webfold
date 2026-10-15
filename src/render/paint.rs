@@ -440,18 +440,14 @@ impl<'a> Painter<'a> {
         let Some(f) = book.face(face) else { return };
         let scale = self.cfg.scale;
         let dev_px = px as f32 * scale;
-        let base = (self.dy(baseline)).round() as i32;
-        let mut pen = self.dx(x);
-        let upem = f.font.units_per_em() as f32;
-        let mut prev: Option<u16> = None;
-        for ch in FontBook::glyph_chars(s) {
-            let gid = f.font.glyph_index(ch);
-            if let Some(p) = prev {
-                // Kerning moves this glyph relative to the previous one (same as `advance`).
-                pen += f.font.pair_adjust_units(p, gid) as f32 * dev_px / upem;
-            }
-            prev = Some(gid);
-            let adv = f.font.advance_units(gid) as f32 * dev_px / upem + ls as f32 * scale;
+        // The shaped run that `FontBook::advance_spaced` measures: the pen of each glyph is its
+        // position in that run, so the pen after the run is the measured width.
+        let shaped = book.shape_run(face, px.max(0) as u64 * 64, s, ls.saturating_mul(64));
+        let origin_x = self.dx(x);
+        let origin_y = self.dy(baseline);
+        for g in &shaped.glyphs {
+            let pen = origin_x + g.x as f32 * scale / 64.0;
+            let base = (origin_y - g.rise as f32 * scale / 64.0).round() as i32;
             let (ix, phase) = match self.cfg.positioning {
                 TextPositioning::WholePixel => ((pen + 0.5).floor() as i32, 0u8),
                 TextPositioning::Quarter => {
@@ -459,13 +455,13 @@ impl<'a> Painter<'a> {
                     (fl as i32, (((pen - fl) * 4.0) as u8).min(3))
                 }
             };
-            let key = (face, gid, dev_px.to_bits(), phase);
+            let key = (face, g.gid, dev_px.to_bits(), phase);
             let mask = self
                 .glyphs
                 .entry(key)
                 .or_insert_with(|| {
                     f.font
-                        .raster_glyph(gid, dev_px, phase as f32 / 4.0)
+                        .raster_glyph(g.gid, dev_px, phase as f32 / 4.0)
                         .map(Rc::new)
                 })
                 .clone();
@@ -479,7 +475,6 @@ impl<'a> Painter<'a> {
                     (col, a)
                 });
             }
-            pen += adv;
         }
     }
 

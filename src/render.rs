@@ -27,6 +27,7 @@ pub mod fontbook;
 pub mod images;
 pub mod page;
 pub mod paint;
+pub mod shape;
 pub mod shapes;
 pub mod svg;
 pub mod webp;

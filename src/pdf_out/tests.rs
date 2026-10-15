@@ -189,6 +189,34 @@ fn text_is_embedded_vector_with_a_tounicode_map() {
 }
 
 #[test]
+fn tone_letter_ligature_is_one_glyph_whose_tounicode_keeps_all_three_characters() {
+    // U+02E5 U+02E9 U+02E9 is one ccmp ligature glyph: one glyph code in the TJ, and the
+    // ToUnicode CMap maps that glyph back to the three characters, in order.
+    let s = "\u{2E5}\u{2E9}\u{2E9}";
+    let ops = vec![PaintOp::Run {
+        x: 10,
+        baseline: 30,
+        w: 40,
+        s: s.into(),
+        px: 16,
+        face: serif_face(),
+        ink: Ink::Text,
+        letter_spacing: 0,
+    }];
+    let pdf = build_pdf(&layout(ops, 200, 100), &NoImages, &geo(300.0, 300.0)).unwrap();
+    let objs = objects(&pdf);
+    let cmap = objs.iter().find(|o| o.contains("beginbfchar")).unwrap();
+    assert!(cmap.contains("<02E502E902E9>"), "{cmap}");
+    let page = &page_contents(&pdf)[0];
+    let tj = &page[page.find('[').unwrap() + 1..page.find("] TJ").unwrap()];
+    assert_eq!(
+        tj.matches('<').count(),
+        1,
+        "one glyph for three characters: {page}"
+    );
+}
+
+#[test]
 fn letter_spacing_and_kerning_are_tj_adjustments() {
     // "AV" has a kerning pair in the bundled serif face; letter-spacing adds to every gap.
     let ops = vec![PaintOp::Run {

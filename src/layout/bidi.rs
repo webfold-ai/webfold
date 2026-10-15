@@ -212,13 +212,12 @@ fn finish_run<'a>(
     if run.dir >= 0 && run.first_byte == ranges[run.ai].start && run.last_byte == atom_last {
         return Cow::Borrowed(&atoms[run.ai]);
     }
-    let rt = run.word.rt.map(|rt0| {
-        let n = run.s.chars().count() as i64;
-        let adv = env.text.advance(rt0.face, rt0.px as f32, &run.s);
-        RunInfo {
-            w: (adv + (rt0.ls * n) as f32).round() as i64,
-            ..rt0
-        }
+    let rt = run.word.rt.map(|rt0| RunInfo {
+        w: env
+            .text
+            .advance_spaced(rt0.face, rt0.px as f32, &run.s, rt0.ls)
+            .round() as i64,
+        ..rt0
     });
     Cow::Owned(InlineAtom::Word(Word {
         s: run.s,

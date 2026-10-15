@@ -7486,4 +7486,447 @@ theorem binding_kernel_arg_form_kind (k : MoliSpec.Binding.JsKind) :
   have hx : (BitVec.ofNat 8 k.code).toNat = k.code := (lit_eq (BitVec.ofNat 8 k.code) hk).mp rfl
   rw [binding_arg_form_refines, hx, MoliSpec.Binding.argFormCode_spec]
 
+/-! ## Shaping kernels (`MoliSpec.Shaping`): lookup types, lookup flags, ligature steps,
+    feature codes, scale, mark attachment and spacing. -/
+
+/-- A word equals the literal `k` exactly when its natural number is `k`. -/
+private theorem bv_eq_lit_iff {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) :
+    x = BitVec.ofNat w k ↔ x.toNat = k :=
+  ⟨fun h => by rw [h, ofNat_lit w k hk], bv_eq_of x hk⟩
+
+/-- `Nat.beq` is decidable equality of naturals. -/
+private theorem nat_beq_decide (x y : Nat) : Nat.beq x y = decide (x = y) := by
+  by_cases h : x = y
+  · subst h
+    rw [decide_eq_true rfl]
+    exact Shaping.beq_self x
+  · rw [decide_eq_false h]
+    cases hb : Nat.beq x y with
+    | false => rfl
+    | true => exact absurd (Nat.eq_of_beq_eq_true hb) h
+
+/-- Equality of two in-range literal words is `Nat.beq` of their naturals. -/
+private theorem decide_ofNat_eq {w n k : Nat} (hn : n < 2 ^ w) (hk : k < 2 ^ w) :
+    decide (BitVec.ofNat w n = BitVec.ofNat w k) = Nat.beq n k := by
+  rw [nat_beq_decide]
+  exact decide_congr (ofNat_eq_iff hn hk)
+
+/-- Division of a word by a nonzero word. -/
+private theorem div_ok {w : Nat} (a b : BitVec w) (h : b.toNat ≠ 0) :
+    (a / b : Result (BitVec w)) = ok (BitVec.ofNat w (a.toNat / b.toNat)) := by
+  show checkedDiv a b = _
+  unfold checkedDiv
+  rw [if_neg h]
+
+/-- Multiplication with a literal on the left, in range. -/
+private theorem mul_lit_l {w k : Nat} (b : BitVec w) (hk : k < 2 ^ w)
+    (h : k * b.toNat < 2 ^ w) :
+    (BitVec.ofNat w k * b : Result (BitVec w)) = ok (BitVec.ofNat w (k * b.toNat)) := by
+  show checkedMul (BitVec.ofNat w k) b = _
+  unfold checkedMul
+  rw [ofNat_lit w k hk, if_pos h]
+
+/-- A quotient by a positive number is at most the dividend (no axiom beyond the core ones). -/
+private theorem div_le_nat (n k : Nat) (hk : 0 < k) : n / k ≤ n := by
+  have h1 : n / k * 1 ≤ n / k * k := Nat.mul_le_mul_left (n / k) hk
+  rw [Nat.mul_one] at h1
+  exact Nat.le_trans h1 (MoliSpec.Flex.div_mul_le' n k hk)
+
+/-- A `bne` of two unequal values is `true`. -/
+private theorem bne_true_of_ne {α : Type} [DecidableEq α] {a b : α} (h : a ≠ b) :
+    (a != b) = true :=
+  congrArg (fun x : Bool => !x) (decide_eq_false h)
+
+/-- Any natural number's remainder by two is below `2^16`. -/
+private theorem lt16_mod2 (n : Nat) : n % 2 < 2 ^ 16 :=
+  Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (by decide)
+
+/-- A bit of a `u16` flag: `(flag / k) % 2`, with `k` a literal, continued by `f`. -/
+private theorem bit_bind16 {α : Type} (flag : Std.U16) (k : Nat) (hk : 0 < k)
+    (hk2 : k < 2 ^ 16) (f : Std.U16 → Result α) :
+    (do let i ← flag / BitVec.ofNat 16 k
+        let i1 ← i % BitVec.ofNat 16 2
+        f i1)
+      = f (BitVec.ofNat 16 (flag.toNat / k % 2)) := by
+  have hb : flag.toNat / k < 2 ^ 16 := Nat.lt_of_le_of_lt (div_le_nat flag.toNat k hk) flag.isLt
+  rw [div_lit flag hk hk2, ok_bind, rem_lit _ (by decide) (by decide), ok_bind,
+    ofNat_lit 16 (flag.toNat / k) hb]
+
+/-- Lookup type after Extension resolution (`MoliSpec.Shaping.effType`): the type `k` of an
+    Extension is read as the extension type, or `0` when that names the Extension again. -/
+private theorem lookup_core (k : Nat) (hk : k < 2 ^ 16) (t e : Std.U16) :
+    (Result.ok (BitVec.ofNat 16 k) >>= fun ext =>
+        if t = ext then (if e = ext then ok (0#u16) else ok e) else ok t : Result Std.U16)
+      = ok (BitVec.ofNat 16
+          (cond (Nat.beq t.toNat k) (cond (Nat.beq e.toNat k) 0 e.toNat) t.toNat)) := by
+  rw [ok_bind]
+  by_cases ht : t.toNat = k
+  · rw [if_pos ((bv_eq_lit_iff t hk).mpr ht), ht, Shaping.beq_self]
+    by_cases he : e.toNat = k
+    · rw [if_pos ((bv_eq_lit_iff e hk).mpr he), he, Shaping.beq_self]
+      rfl
+    · have hne : Nat.beq e.toNat k = false := by
+        rw [nat_beq_decide, decide_eq_false he]
+      rw [if_neg (fun h => he ((bv_eq_lit_iff e hk).mp h)), hne]
+      exact congrArg ok (ofNat_toNat_eq e).symm
+  · have hne : Nat.beq t.toNat k = false := by
+      rw [nat_beq_decide, decide_eq_false ht]
+    rw [if_neg (fun h => ht ((bv_eq_lit_iff t hk).mp h)), hne]
+    exact congrArg ok (ofNat_toNat_eq t).symm
+
+/-- The extracted `font_lookup_type` is `MoliSpec.Shaping.effType` for every input. -/
+theorem font_lookup_type_refines (gpos : Bool) (t e : Std.U16) :
+    font_lookup_type gpos t e = ok (BitVec.ofNat 16 (Shaping.effType gpos t.toNat e.toNat)) := by
+  cases gpos
+  · exact lookup_core 7 (by decide) t e
+  · exact lookup_core 9 (by decide) t e
+
+/-- The extracted `i2 != i3` of the mark-filter branch (`i3` the cast of a byte) is `!Nat.beq`. -/
+private theorem bne_cast_nat (p : Nat) (mac : Std.U8) (hp : p < 2 ^ 16) :
+    (BitVec.ofNat 16 p != UScalar.cast .U16 mac) = !Nat.beq p mac.toNat := by
+  have hm16 : mac.toNat < 2 ^ 16 := Nat.lt_of_lt_of_le mac.isLt (by decide)
+  have hcast : UScalar.cast .U16 mac = BitVec.ofNat 16 mac.toNat := rfl
+  rw [hcast, nat_beq_decide]
+  by_cases h : p = mac.toNat
+  · rw [decide_eq_true h, h]
+    exact congrArg (fun x : Bool => !x) (decide_eq_true rfl)
+  · rw [decide_eq_false h]
+    have hne : (BitVec.ofNat 16 p != BitVec.ofNat 16 mac.toNat) = true :=
+      bne_true_of_ne (fun e => h ((ofNat_eq_iff hp hm16).mp e))
+    rw [hne]
+    rfl
+
+/-- The extracted `font_glyph_skipped` is `MoliSpec.Shaping.skipped` for every input. -/
+theorem font_glyph_skipped_refines (flag : Std.U16) (cls mac : Std.U8) (inSet : Bool) :
+    font_glyph_skipped flag cls mac inSet
+      = ok (Shaping.skipped flag.toNat cls.toNat mac.toNat inSet) := by
+  have hc := cls.isLt
+  unfold font_glyph_skipped
+  by_cases h1 : cls.toNat = 1
+  · have e1 := (bv_eq_lit_iff cls (by decide)).mpr h1
+    rw [if_pos e1, bit_bind16 flag 2 (by decide) (by decide)]
+    have hs : Shaping.skipped flag.toNat cls.toNat mac.toNat inSet
+        = Nat.beq (flag.toNat / 2 % 2) 1 := by
+      unfold Shaping.skipped Shaping.bit
+      rw [h1]
+      rfl
+    rw [hs, decide_ofNat_eq (lt16_mod2 _) (by decide)]
+  have n1 : ¬ cls = 1#u8 := fun h => h1 ((bv_eq_lit_iff cls (by decide)).mp h)
+  by_cases h2 : cls.toNat = 2
+  · have e2 := (bv_eq_lit_iff cls (by decide)).mpr h2
+    rw [if_neg n1, if_pos e2, bit_bind16 flag 4 (by decide) (by decide)]
+    have hs : Shaping.skipped flag.toNat cls.toNat mac.toNat inSet
+        = Nat.beq (flag.toNat / 4 % 2) 1 := by
+      unfold Shaping.skipped Shaping.bit
+      rw [nat_beq_decide cls.toNat 1, decide_eq_false h1, h2]
+      rfl
+    rw [hs, decide_ofNat_eq (lt16_mod2 _) (by decide)]
+  have n2 : ¬ cls = 2#u8 := fun h => h2 ((bv_eq_lit_iff cls (by decide)).mp h)
+  by_cases h3 : cls.toNat = 3
+  · have e3 := (bv_eq_lit_iff cls (by decide)).mpr h3
+    rw [if_neg n1, if_neg n2, if_pos e3, bit_bind16 flag 16 (by decide) (by decide)]
+    have hs : Shaping.skipped flag.toNat cls.toNat mac.toNat inSet
+        = (Nat.beq (flag.toNat / 8 % 2) 1 || cond (Nat.beq (flag.toNat / 16 % 2) 1)
+            (!inSet) (!Nat.beq (flag.toNat / 256) 0 && !Nat.beq (flag.toNat / 256) mac.toNat)) := by
+      unfold Shaping.skipped Shaping.bit
+      rw [h3]
+      rfl
+    rw [hs]
+    by_cases hB : flag.toNat / 16 % 2 = 1
+    · have hBb : Nat.beq (flag.toNat / 16 % 2) 1 = true := by
+        rw [nat_beq_decide]; exact decide_eq_true hB
+      rw [if_pos ((ofNat_eq_iff (lt16_mod2 _)
+        (by decide)).mpr hB), hBb, cond_true]
+      cases inSet
+      · rw [if_neg (by decide), ok_bind]
+        dsimp only
+        rw [bit_bind16 flag 8 (by decide) (by decide)]
+        by_cases hA : flag.toNat / 8 % 2 = 1
+        · rw [if_pos ((ofNat_eq_iff (lt16_mod2 _)
+            (by decide)).mpr hA)]
+          have hAb : Nat.beq (flag.toNat / 8 % 2) 1 = true := by
+            rw [nat_beq_decide]; exact decide_eq_true hA
+          rw [hAb]; rfl
+        · rw [if_neg (fun h => hA ((ofNat_eq_iff (lt16_mod2 _)
+            (by decide)).mp h))]
+          have hAb : Nat.beq (flag.toNat / 8 % 2) 1 = false := by
+            rw [nat_beq_decide]; exact decide_eq_false hA
+          rw [hAb]; rfl
+      · rw [if_pos (by decide), ok_bind]
+        dsimp only
+        rw [bit_bind16 flag 8 (by decide) (by decide)]
+        by_cases hA : flag.toNat / 8 % 2 = 1
+        · rw [if_pos ((ofNat_eq_iff (lt16_mod2 _)
+            (by decide)).mpr hA)]
+          have hAb : Nat.beq (flag.toNat / 8 % 2) 1 = true := by
+            rw [nat_beq_decide]; exact decide_eq_true hA
+          rw [hAb]; rfl
+        · rw [if_neg (fun h => hA ((ofNat_eq_iff (lt16_mod2 _)
+            (by decide)).mp h))]
+          have hAb : Nat.beq (flag.toNat / 8 % 2) 1 = false := by
+            rw [nat_beq_decide]; exact decide_eq_false hA
+          rw [hAb]; rfl
+    · have hBf : Nat.beq (flag.toNat / 16 % 2) 1 = false := by
+        rw [nat_beq_decide]; exact decide_eq_false hB
+      rw [if_neg (fun h => hB ((ofNat_eq_iff (lt16_mod2 _)
+        (by decide)).mp h)), hBf, cond_false]
+      by_cases hP : flag.toNat / 256 = 0
+      · have hPb : Nat.beq (flag.toNat / 256) 0 = true := by
+          rw [nat_beq_decide]; exact decide_eq_true hP
+        rw [div_lit flag (by decide) (by decide), ok_bind, hP, if_neg (by decide), ok_bind]
+        dsimp only
+        rw [bit_bind16 flag 8 (by decide) (by decide)]
+        by_cases hA : flag.toNat / 8 % 2 = 1
+        · rw [if_pos ((ofNat_eq_iff (lt16_mod2 _)
+            (by decide)).mpr hA)]
+          have hAb : Nat.beq (flag.toNat / 8 % 2) 1 = true := by
+            rw [nat_beq_decide]; exact decide_eq_true hA
+          rw [hAb] <;> rfl
+        · rw [if_neg (fun h => hA ((ofNat_eq_iff (lt16_mod2 _)
+            (by decide)).mp h))]
+          have hAb : Nat.beq (flag.toNat / 8 % 2) 1 = false := by
+            rw [nat_beq_decide]; exact decide_eq_false hA
+          rw [hAb] <;> rfl
+      · have hPne : (BitVec.ofNat 16 (flag.toNat / 256) != BitVec.ofNat 16 0) = true :=
+          bne_true_of_ne (fun h => hP ((ofNat_eq_iff (Nat.lt_of_le_of_lt (div_le_nat flag.toNat 256 (by decide)) flag.isLt) (by decide)).mp h))
+        have hPb : Nat.beq (flag.toNat / 256) 0 = false := by
+          rw [nat_beq_decide]; exact decide_eq_false hP
+        rw [div_lit flag (by decide) (by decide), ok_bind, if_pos hPne]
+        unfold lift
+        rw [ok_bind, ok_bind]
+        dsimp only
+        rw [bit_bind16 flag 8 (by decide) (by decide)]
+        by_cases hA : flag.toNat / 8 % 2 = 1
+        · rw [if_pos ((ofNat_eq_iff (lt16_mod2 _)
+            (by decide)).mpr hA)]
+          have hAb : Nat.beq (flag.toNat / 8 % 2) 1 = true := by
+            rw [nat_beq_decide]; exact decide_eq_true hA
+          rw [hAb] <;> rfl
+        · rw [if_neg (fun h => hA ((ofNat_eq_iff (lt16_mod2 _)
+            (by decide)).mp h))]
+          have hAb : Nat.beq (flag.toNat / 8 % 2) 1 = false := by
+            rw [nat_beq_decide]; exact decide_eq_false hA
+          rw [hAb, hPb, bne_cast_nat (flag.toNat / 256) mac
+            (Nat.lt_of_le_of_lt (div_le_nat flag.toNat 256 (by decide)) flag.isLt)]
+          rfl
+  · have n3 : ¬ cls = 3#u8 := fun h => h3 ((bv_eq_lit_iff cls (by decide)).mp h)
+    rw [if_neg n1, if_neg n2, if_neg n3]
+    have hs : Shaping.skipped flag.toNat cls.toNat mac.toNat inSet = false := by
+      unfold Shaping.skipped
+      rw [nat_beq_decide cls.toNat 1, decide_eq_false h1, nat_beq_decide cls.toNat 2,
+        decide_eq_false h2, nat_beq_decide cls.toNat 3, decide_eq_false h3]
+      rfl
+    rw [hs]
+
+/-- The extracted `font_lig_step` is `MoliSpec.Shaping.ligStep` for every input. -/
+theorem font_lig_step_refines (i s e : Bool) :
+    font_lig_step i s e = ok (BitVec.ofNat 8 (Shaping.ligStep i s e)) := by
+  cases i <;> cases s <;> cases e <;> rfl
+
+/-- The feature codes outside the table decode to a feature that is off
+    (`MoliSpec.Shaping.Feat.ofCode`, with `dlig`, `hlig` and the unknown tags off). -/
+private theorem tail_off (n : Nat) (z : Bool) (h0 : n ≠ 0) (h1 : n ≠ 1) (h2 : n ≠ 2)
+    (h3 : n ≠ 3) (h4 : n ≠ 4) (h5 : n ≠ 5) (h8 : n ≠ 8) (h9 : n ≠ 9) (h10 : n ≠ 10) :
+    Shaping.featureOn (Shaping.Feat.ofCode n) z = false := by
+  match n, h0, h1, h2, h3, h4, h5, h8, h9, h10 with
+  | 0, h, _, _, _, _, _, _, _, _ => exact absurd rfl h
+  | 1, _, h, _, _, _, _, _, _, _ => exact absurd rfl h
+  | 2, _, _, h, _, _, _, _, _, _ => exact absurd rfl h
+  | 3, _, _, _, h, _, _, _, _, _ => exact absurd rfl h
+  | 4, _, _, _, _, h, _, _, _, _ => exact absurd rfl h
+  | 5, _, _, _, _, _, h, _, _, _ => exact absurd rfl h
+  | 6, _, _, _, _, _, _, _, _, _ => rfl
+  | 7, _, _, _, _, _, _, _, _, _ => rfl
+  | 8, _, _, _, _, _, _, h, _, _ => exact absurd rfl h
+  | 9, _, _, _, _, _, _, _, h, _ => exact absurd rfl h
+  | 10, _, _, _, _, _, _, _, _, h => exact absurd rfl h
+  | k + 11, _, _, _, _, _, _, _, _, _ => rfl
+
+/-- The extracted `font_feature_on` is `MoliSpec.Shaping.featureOn` of the decoded tag. -/
+theorem font_feature_on_refines (c : Std.U8) (z : Bool) :
+    font_feature_on c z = ok (Shaping.featureOn (Shaping.Feat.ofCode c.toNat) z) := by
+  have hc := c.isLt
+  unfold font_feature_on
+  by_cases h3 : c.toNat = 3
+  · rw [if_pos ((bv_eq_lit_iff c (by decide)).mpr h3), h3] <;> rfl
+  have n3 : ¬ c = 3#u8 := fun h => h3 ((bv_eq_lit_iff c (by decide)).mp h)
+  rw [if_neg n3]
+  by_cases h4 : c.toNat = 4
+  · rw [if_pos ((bv_eq_lit_iff c (by decide)).mpr h4), h4] <;> rfl
+  have n4 : ¬ c = 4#u8 := fun h => h4 ((bv_eq_lit_iff c (by decide)).mp h)
+  rw [if_neg n4]
+  by_cases h0 : c.toNat = 0
+  · rw [if_pos ((bv_eq_lit_iff c (by decide)).mpr h0), h0] <;> rfl
+  have n0 : ¬ c = 0#u8 := fun h => h0 ((bv_eq_lit_iff c (by decide)).mp h)
+  rw [if_neg n0]
+  by_cases h1 : c.toNat = 1
+  · rw [if_pos ((bv_eq_lit_iff c (by decide)).mpr h1), h1] <;> rfl
+  have n1 : ¬ c = 1#u8 := fun h => h1 ((bv_eq_lit_iff c (by decide)).mp h)
+  rw [if_neg n1]
+  by_cases h2 : c.toNat = 2
+  · rw [if_pos ((bv_eq_lit_iff c (by decide)).mpr h2), h2] <;> rfl
+  have n2 : ¬ c = 2#u8 := fun h => h2 ((bv_eq_lit_iff c (by decide)).mp h)
+  rw [if_neg n2]
+  by_cases h5 : c.toNat = 5
+  · rw [if_pos ((bv_eq_lit_iff c (by decide)).mpr h5), h5] <;> rfl
+  have n5 : ¬ c = 5#u8 := fun h => h5 ((bv_eq_lit_iff c (by decide)).mp h)
+  rw [if_neg n5]
+  by_cases h8 : c.toNat = 8
+  · rw [if_pos ((bv_eq_lit_iff c (by decide)).mpr h8), h8] <;> rfl
+  have n8 : ¬ c = 8#u8 := fun h => h8 ((bv_eq_lit_iff c (by decide)).mp h)
+  rw [if_neg n8]
+  by_cases h9 : c.toNat = 9
+  · rw [if_pos ((bv_eq_lit_iff c (by decide)).mpr h9), h9] <;> rfl
+  have n9 : ¬ c = 9#u8 := fun h => h9 ((bv_eq_lit_iff c (by decide)).mp h)
+  rw [if_neg n9]
+  by_cases h10 : c.toNat = 10
+  · have e10 : c = 10#u8 := (bv_eq_lit_iff c (by decide)).mpr h10
+    subst e10
+    rfl
+  have n10 : ¬ c = 10#u8 := fun h => h10 ((bv_eq_lit_iff c (by decide)).mp h)
+  rw [decide_eq_false n10]
+  exact congrArg ok (tail_off c.toNat z h0 h1 h2 h3 h4 h5 h8 h9 h10).symm
+
+/-- The extracted `font_scale` is `MoliSpec.Shaping.scaleN` under the bounds of
+    `MoliSpec.Shaping.scale_fits_u64`. -/
+theorem font_scale_refines (mag size64 upem : Std.U64) (hm : mag.toNat < 1048576)
+    (hs : size64.toNat < 4294967296) (hu : upem.toNat < 65536) :
+    font_scale mag size64 upem
+      = ok (BitVec.ofNat 64 (Shaping.scaleN mag.toNat size64.toNat upem.toNat)) := by
+  have hB : 2 * mag.toNat * size64.toNat + upem.toNat < 2 ^ 64 :=
+    Shaping.scale_fits_u64 hm hs hu
+  have hm2 : 2 * mag.toNat < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.le_of_lt_succ hm)) (by decide)
+  have hA : 2 * mag.toNat * size64.toNat < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hB
+  have hu2 : 2 * upem.toNat < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.le_of_lt_succ hu)) (by decide)
+  unfold font_scale
+  unfold Shaping.scaleN
+  by_cases hz : upem.toNat = 0
+  · rw [if_pos ((bv_eq_lit_iff upem (by decide)).mpr hz), nat_beq_decide, decide_eq_true hz]
+    rfl
+  rw [if_neg (fun h => hz ((bv_eq_lit_iff upem (by decide)).mp h)), nat_beq_decide,
+    decide_eq_false hz, cond_false, mul_lit_l mag (by decide) hm2, ok_bind,
+    mul_ok (BitVec.ofNat 64 (2 * mag.toNat)) size64
+      (by rw [ofNat_lit 64 _ hm2]; exact hA), ok_bind, ofNat_lit 64 _ hm2,
+    add_ok (BitVec.ofNat 64 (2 * mag.toNat * size64.toNat)) upem
+      (by rw [ofNat_lit 64 _ hA]; exact hB), ok_bind, ofNat_lit 64 _ hA,
+    mul_lit_l upem (by decide) hu2, ok_bind,
+    div_ok (BitVec.ofNat 64 (2 * mag.toNat * size64.toNat + upem.toNat))
+      (BitVec.ofNat 64 (2 * upem.toNat))
+      (by rw [ofNat_lit 64 _ hu2]; exact Nat.ne_of_gt (Nat.mul_pos (by decide) (Nat.pos_of_ne_zero hz)))]
+  rw [ofNat_lit 64 _ hB, ofNat_lit 64 _ hu2]
+
+/-- The extracted `font_mark_base_candidate` is `MoliSpec.Shaping.baseCand`. -/
+theorem font_mark_base_candidate_refines (c : Std.U8) :
+    font_mark_base_candidate c = ok (Shaping.baseCand c.toNat) := by
+  unfold font_mark_base_candidate Shaping.baseCand
+  by_cases h : c.toNat = 3
+  · have e : c = 3#u8 := (bv_eq_lit_iff c (by decide)).mpr h
+    subst e
+    rfl
+  have hne : (c != 3#u8) = true := bne_true_of_ne (fun e => h ((bv_eq_lit_iff c (by decide)).mp e))
+  rw [hne, nat_beq_decide, decide_eq_false h] <;> rfl
+
+/-- The extracted `font_mark_attach` is `MoliSpec.Shaping.attaches`. -/
+theorem font_mark_attach_refines (a b c d : Bool) :
+    font_mark_attach a b c d = ok (Shaping.attaches a b c d) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> rfl
+
+/-- The extracted `font_spacing_after` is `MoliSpec.Shaping.spAfter`. -/
+theorem font_spacing_after_refines (l n : Bool) :
+    font_spacing_after l n = ok (Shaping.spAfter l n) := by
+  cases l <;> cases n <;> rfl
+
+/-! ### Kernel-level consequences -/
+
+/-- A lig step past the end of the input fails with code `0`: no component is read past the
+    input (`MoliSpec.Shaping.match_step_out`). -/
+theorem font_lig_step_out_of_bounds (s e : Bool) : font_lig_step false s e = ok 0#u8 := by
+  rw [font_lig_step_refines] <;> rfl
+
+/-- An Extension subtable never resolves to an Extension (`MoliSpec.Shaping.effType_not_ext`). -/
+private theorem effType_lt (gpos : Bool) (t e : Nat) (ht : t < 2 ^ 16) (he : e < 2 ^ 16) :
+    Shaping.effType gpos t e < 2 ^ 16 := by
+  unfold Shaping.effType
+  cases hb : Nat.beq t (Shaping.extOf gpos)
+  · exact ht
+  · cases he' : Nat.beq e (Shaping.extOf gpos)
+    · exact he
+    · show (0 : Nat) < 2 ^ 16
+      decide
+
+theorem font_lookup_type_not_ext (gpos : Bool) (t e r : Std.U16)
+    (h : font_lookup_type gpos t e = ok r) : Nat.beq r.toNat (Shaping.extOf gpos) = false := by
+  rw [font_lookup_type_refines] at h
+  have hr : r = BitVec.ofNat 16 (Shaping.effType gpos t.toNat e.toNat) :=
+    (Result.ok.inj h).symm
+  rw [hr, ofNat_lit 16 _ (effType_lt gpos _ _ t.isLt e.isLt)]
+  exact Shaping.effType_not_ext gpos t.toNat e.toNat
+
+/-- A glyph flag of zero skips nothing (`MoliSpec.Shaping.skipped_flag_zero`). -/
+theorem font_glyph_skipped_flag_zero (cls mac : Std.U8) (inSet : Bool) :
+    font_glyph_skipped 0#u16 cls mac inSet = ok false := by
+  rw [font_glyph_skipped_refines]
+  exact congrArg ok (Shaping.skipped_flag_zero cls.toNat mac.toNat inSet)
+
+/-- Discretionary ligatures `dlig` and `hlig` are never applied (`MoliSpec.Shaping.feature_dlig_off`). -/
+theorem font_feature_dlig_hlig_off (z : Bool) :
+    font_feature_on 6#u8 z = ok false ∧ font_feature_on 7#u8 z = ok false := by
+  rw [font_feature_on_refines, font_feature_on_refines]
+  exact ⟨congrArg ok (Shaping.feature_dlig_off z).1, congrArg ok (Shaping.feature_dlig_off z).2⟩
+
+/-- Optional ligatures `liga` and `clig` are on exactly when the spacing is zero
+    (`MoliSpec.Shaping.feature_optional_spacing`). -/
+theorem font_feature_optional_spacing (z : Bool) :
+    font_feature_on 3#u8 z = ok z ∧ font_feature_on 4#u8 z = ok z := by
+  rw [font_feature_on_refines, font_feature_on_refines]
+  exact ⟨congrArg ok (Shaping.feature_optional_spacing z).1,
+    congrArg ok (Shaping.feature_optional_spacing z).2⟩
+
+/-- Required features are always on (`MoliSpec.Shaping.feature_required`). -/
+theorem font_feature_required (z : Bool) :
+    font_feature_on 0#u8 z = ok true ∧ font_feature_on 1#u8 z = ok true ∧
+    font_feature_on 2#u8 z = ok true ∧ font_feature_on 9#u8 z = ok true ∧
+    font_feature_on 10#u8 z = ok true := by
+  obtain ⟨h0, h2, h1, h9, h10⟩ := Shaping.feature_required z
+  rw [font_feature_on_refines, font_feature_on_refines, font_feature_on_refines,
+    font_feature_on_refines, font_feature_on_refines]
+  exact ⟨congrArg ok h0, congrArg ok h1, congrArg ok h2, congrArg ok h9, congrArg ok h10⟩
+
+/-- A scaled length is within half a 1/64 px of the exact quotient (`MoliSpec.Shaping.scale_near`). -/
+theorem font_scale_near (mag size64 upem r : Std.U64) (hm : mag.toNat < 1048576)
+    (hs : size64.toNat < 4294967296) (hu : upem.toNat < 65536) (hpos : 0 < upem.toNat)
+    (h : font_scale mag size64 upem = ok r) :
+    r.toNat * (2 * upem.toNat) ≤ 2 * mag.toNat * size64.toNat + upem.toNat ∧
+    2 * mag.toNat * size64.toNat + upem.toNat < (r.toNat + 1) * (2 * upem.toNat) := by
+  rw [font_scale_refines mag size64 upem hm hs hu] at h
+  have hr : r = BitVec.ofNat 64 (Shaping.scaleN mag.toNat size64.toNat upem.toNat) :=
+    (Result.ok.inj h).symm
+  have hB : 2 * mag.toNat * size64.toNat + upem.toNat < 2 ^ 64 :=
+    Shaping.scale_fits_u64 hm hs hu
+  have hlt : Shaping.scaleN mag.toNat size64.toNat upem.toNat < 2 ^ 64 := by
+    unfold Shaping.scaleN
+    cases hb : Nat.beq upem.toNat 0
+    · exact Nat.lt_of_le_of_lt (div_le_nat _ _ (Nat.mul_pos (by decide) hpos)) hB
+    · show (0 : Nat) < 2 ^ 64
+      decide
+  rw [hr, ofNat_lit 64 _ hlt]
+  exact Shaping.scale_near _ _ _ hpos
+
+/-- A mark attaches only when both its anchors and the base are present
+    (`MoliSpec.Shaping.attaches_iff`). -/
+theorem font_mark_attach_only_when (a b c d : Bool) (h : font_mark_attach a b c d = ok true) :
+    a = true ∧ b = true ∧ c = true ∧ d = true := by
+  rw [font_mark_attach_refines] at h
+  exact Shaping.attaches_iff a b c d (Result.ok.inj h)
+
+/-- Letter-spacing is not placed inside a cluster: a glyph followed by a continuation takes
+    none unless it is the last glyph (`MoliSpec.Shaping.spAfter`). -/
+theorem font_spacing_after_continuation (last : Bool) :
+    font_spacing_after last true = ok last := by
+  rw [font_spacing_after_refines]
+  cases last <;> rfl
+
 end MoliProofs
