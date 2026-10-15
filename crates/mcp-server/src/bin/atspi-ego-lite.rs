@@ -13,7 +13,8 @@
 //!     --allow xterm \
 //!     --max-acts-per-sec 8 \
 //!     --max-acts 64 \
-//!     --max-wallclock-ms 2500
+//!     --max-wallclock-ms 2500 \
+//!     --uinput
 //! ```
 //!
 //! One JSON request per line, one JSON response per line:
@@ -22,10 +23,13 @@
 //! {"auth":"…","id":1,"method":"capabilities"}
 //! {"auth":"…","id":2,"method":"observe"}
 //! {"auth":"…","id":3,"method":"act","request":{...ActRequest...}}
+//! {"auth":"…","id":4,"method":"burst","request":{...burst...}}
+//! {"auth":"…","id":5,"method":"session_log"}
 //! ```
 //!
 //! The auth token must equal the daemon's `--token` exactly; the line is rejected before any bus
-//! round-trip if it doesn't.
+//! round-trip if it doesn't. A burst is charged against the rate and lifetime budgets once per
+//! step, so batching cannot be used to get around them.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -33,18 +37,26 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use atspi_perception::agent::ActRequest;
-use atspi_perception::{ActError, DesktopSession};
+use atspi_perception::{burst_requests_from_json, ActError, DesktopSession, UinputActuator};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Mutex, MutexGuard};
+use uinput_action::UinputBridge;
+use wayland_action::WaylandBridge;
+use x11_action::X11Bridge;
 
 #[derive(Debug, Clone)]
 struct Config {
     socket: PathBuf,
     token: String,
     allowlist: Vec<String>,
+    deny: Vec<String>,
+    depth: usize,
+    uinput: bool,
+    wayland: bool,
+    xtest: bool,
     max_acts_per_sec: u32,
     max_acts: u32,
     max_wallclock: Duration,
@@ -60,9 +72,14 @@ required:
 optional:
   --allow <fragment>        application-name fragment, may be repeated
                             (default: empty = observe nothing, fail closed)
-  --max-acts-per-sec <n>     rate cap per second (default 4)
-  --max-acts <n>            lifetime cap on acts (default 32)
-  --max-wallclock-ms <n>     per-act wallclock cap (default 2500)
+  --deny <fragment>         element-name fragment offered no action, may be repeated
+  --depth <n>               traversal depth for observe (default 6)
+  --uinput                  wire the /dev/uinput actuator for key, scroll and drag
+  --wayland                 wire a Wayland virtual keyboard and pointer instead (replaces --uinput)
+  --xtest                   wire the X11 XTEST extension instead (no /dev/uinput needed)
+  --max-acts-per-sec <n>    rate cap per second (default 4)
+  --max-acts <n>            lifetime cap on acts; a burst counts once per step (default 32)
+  --max-wallclock-ms <n>    per-act wallclock cap (default 2500)
 ";
 
 impl Config {
@@ -70,19 +87,68 @@ impl Config {
         let mut socket: Option<PathBuf> = None;
         let mut token: Option<String> = None;
         let mut allowlist = Vec::new();
+        let mut deny = Vec::new();
+        let mut depth = 6usize;
+        let mut uinput = false;
+        let mut wayland = false;
+        let mut xtest = false;
         let mut max_acts_per_sec = 4u32;
         let mut max_acts = 32u32;
         let mut max_wallclock_ms = 2500u64;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
-                "--socket" => socket = Some(PathBuf::from(args.next().context("--socket needs a path")?)),
-                "--token" => token = Some(args.next().context("--token needs a value")?.to_string()),
-                "--allow" => allowlist.push(args.next().context("--allow needs an application-name fragment")?.to_string()),
-                "--max-acts-per-sec" => max_acts_per_sec = args.next().context("--max-acts-per-sec needs an integer")?.parse().context("not an integer")?,
-                "--max-acts" => max_acts = args.next().context("--max-acts needs an integer")?.parse().context("not an integer")?,
-                "--max-wallclock-ms" => max_wallclock_ms = args.next().context("--max-wallclock-ms needs an integer")?.parse().context("not an integer")?,
-                "--help" | "-h" => { println!("{USAGE}"); std::process::exit(0); }
+                "--socket" => {
+                    socket = Some(PathBuf::from(args.next().context("--socket needs a path")?))
+                }
+                "--token" => {
+                    token = Some(args.next().context("--token needs a value")?.to_string())
+                }
+                "--allow" => allowlist.push(
+                    args.next()
+                        .context("--allow needs an application-name fragment")?
+                        .to_string(),
+                ),
+                "--deny" => deny.push(
+                    args.next()
+                        .context("--deny needs an element-name fragment")?
+                        .to_string(),
+                ),
+                "--depth" => {
+                    depth = args
+                        .next()
+                        .context("--depth needs an integer")?
+                        .parse()
+                        .context("not an integer")?
+                }
+                "--uinput" => uinput = true,
+                "--wayland" => wayland = true,
+                "--xtest" => xtest = true,
+                "--max-acts-per-sec" => {
+                    max_acts_per_sec = args
+                        .next()
+                        .context("--max-acts-per-sec needs an integer")?
+                        .parse()
+                        .context("not an integer")?
+                }
+                "--max-acts" => {
+                    max_acts = args
+                        .next()
+                        .context("--max-acts needs an integer")?
+                        .parse()
+                        .context("not an integer")?
+                }
+                "--max-wallclock-ms" => {
+                    max_wallclock_ms = args
+                        .next()
+                        .context("--max-wallclock-ms needs an integer")?
+                        .parse()
+                        .context("not an integer")?
+                }
+                "--help" | "-h" => {
+                    println!("{USAGE}");
+                    std::process::exit(0);
+                }
                 other => anyhow::bail!("unknown flag: {other}\n\n{USAGE}"),
             }
         }
@@ -91,6 +157,11 @@ impl Config {
             token: token.context("--token is required")?,
             // Empty allowlist means "act on nothing" — fail-closed default, not whole-desktop.
             allowlist,
+            deny,
+            depth: depth.max(1),
+            uinput,
+            wayland,
+            xtest,
             max_acts_per_sec,
             max_acts,
             max_wallclock: Duration::from_millis(max_wallclock_ms),
@@ -131,10 +202,19 @@ impl Counter {
     }
 
     fn check(&mut self, cfg: &Config) -> Result<(), ActError> {
-        if self.total >= cfg.max_acts {
+        self.check_n(cfg, 1)
+    }
+
+    /// Whether `n` more acts fit both budgets. A burst asks for its whole length at once, so a
+    /// burst that would overrun either budget is refused whole, not partly performed.
+    fn check_n(&mut self, cfg: &Config, n: u32) -> Result<(), ActError> {
+        if self.total.saturating_add(n) > cfg.max_acts {
             return Err(ActError::actuation_failed(
                 "rate",
-                format!("lifetime budget exhausted ({} used of {})", self.total, cfg.max_acts),
+                format!(
+                    "lifetime budget exhausted ({} used of {}, {n} requested)",
+                    self.total, cfg.max_acts
+                ),
             ));
         }
         let now = Instant::now();
@@ -142,11 +222,11 @@ impl Counter {
             self.per_second_window_start = now;
             self.per_second_count = 0;
         }
-        if self.per_second_count >= cfg.max_acts_per_sec {
+        if self.per_second_count.saturating_add(n) > cfg.max_acts_per_sec {
             return Err(ActError::actuation_failed(
                 "rate",
                 format!(
-                    "rate cap exceeded ({} this second of {})",
+                    "rate cap exceeded ({} this second of {}, {n} requested)",
                     self.per_second_count, cfg.max_acts_per_sec
                 ),
             ));
@@ -155,26 +235,19 @@ impl Counter {
     }
 
     fn record(&mut self) {
-        self.per_second_count += 1;
-        self.total += 1;
+        self.record_n(1);
+    }
+
+    fn record_n(&mut self, n: u32) {
+        self.per_second_count = self.per_second_count.saturating_add(n);
+        self.total = self.total.saturating_add(n);
     }
 }
 
-#[derive(Default)]
 struct ServerState {
     session: Mutex<Option<DesktopSession>>,
-}
-
-fn probe_uinput_available() -> bool {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .open("/dev/uinput")
-        .is_ok()
-}
-
-fn nix_geteuid() -> u32 {
-    // SAFETY: geteuid() is async-signal-safe and always-successful.
-    unsafe { libc::geteuid() }
+    /// Opened at startup when `--uinput` is given. Locked only after the session, never before.
+    uinput: Mutex<Option<Box<dyn UinputActuator + Send>>>,
 }
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -188,9 +261,16 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
+fn nix_geteuid() -> u32 {
+    // SAFETY: geteuid() is async-signal-safe and always-successful.
+    unsafe { libc::geteuid() }
+}
+
 fn ok_frame(id: Option<Value>, payload: Value) -> String {
     match id {
-        Some(id) => serde_json::to_string(&json!({ "id": id, "result": payload })).unwrap_or_default(),
+        Some(id) => {
+            serde_json::to_string(&json!({ "id": id, "result": payload })).unwrap_or_default()
+        }
         None => serde_json::to_string(&json!({ "result": payload })).unwrap_or_default(),
     }
 }
@@ -218,16 +298,17 @@ fn map_err(e: atspi_perception::Error) -> anyhow::Error {
 }
 
 async fn ensure_session<'a>(
-    allowlist: &'a [String],
+    cfg: &Config,
     slot: &'a mut MutexGuard<'_, Option<DesktopSession>>,
 ) -> Result<&'a mut DesktopSession> {
     if slot.is_none() {
-        if allowlist.is_empty() {
+        if cfg.allowlist.is_empty() {
             anyhow::bail!("the daemon was started without an --allow argument; nothing to observe");
         }
-        let session = DesktopSession::connect(allowlist.to_vec(), 6, false)
+        let session = DesktopSession::connect(cfg.allowlist.clone(), cfg.depth, cfg.uinput || cfg.wayland || cfg.xtest)
             .await
-            .context("opening a desktop session on org.a11y.Bus")?;
+            .context("opening a desktop session on org.a11y.Bus")?
+            .with_deny(cfg.deny.clone());
         **slot = Some(session);
     }
     Ok(slot.as_mut().expect("just inserted"))
@@ -243,7 +324,11 @@ async fn handle_request(
         Ok(r) => r,
         Err(e) => {
             let id = req_id(raw);
-            return Ok(error_frame(id, "malformed", format!("could not parse JSON: {e}")));
+            return Ok(error_frame(
+                id,
+                "malformed",
+                format!("could not parse JSON: {e}"),
+            ));
         }
     };
 
@@ -262,19 +347,22 @@ async fn handle_request(
                 "backend": {
                     "identity": "atspi2-cua-ego-lite",
                     "protocol": "at-spi2",
-                    "uinput_available": probe_uinput_available(),
+                    "uinput_available": cfg.uinput || cfg.wayland || cfg.xtest,
                 },
                 "allowlist": cfg.allowlist,
+                "deny": cfg.deny,
+                "depth": cfg.depth,
                 "budgets": {
                     "max_acts": cfg.max_acts,
                     "max_acts_per_sec": cfg.max_acts_per_sec,
                     "max_wallclock_ms": cfg.max_wallclock.as_millis(),
                 },
+                "methods": ["capabilities", "observe", "act", "burst", "session_log"],
             }),
         )),
         "observe" => {
             let mut guard = state.session.lock().await;
-            let session = ensure_session(&cfg.allowlist, &mut guard).await?;
+            let session = ensure_session(cfg, &mut guard).await?;
             let obs = session.observe().await.map_err(map_err)?;
             Ok(ok_frame(Some(req.id.clone()), serde_json::to_value(obs)?))
         }
@@ -284,9 +372,16 @@ async fn handle_request(
                 .as_ref()
                 .ok_or_else(|| anyhow::anyhow!("act requires a request body"))
             {
-                Ok(v) => serde_json::from_value(v.clone()).map_err(|e| {
-                    anyhow::anyhow!("act request malformed: {e}")
-                })?,
+                Ok(v) => match serde_json::from_value(v.clone()) {
+                    Ok(parsed) => parsed,
+                    Err(e) => {
+                        return Ok(error_frame(
+                            Some(req.id.clone()),
+                            "bad_request",
+                            format!("act request malformed: {e}"),
+                        ));
+                    }
+                },
                 Err(e) => {
                     return Ok(error_frame(
                         Some(req.id.clone()),
@@ -310,9 +405,11 @@ async fn handle_request(
             }
 
             let mut guard = state.session.lock().await;
-            let session = ensure_session(&cfg.allowlist, &mut guard).await?;
+            let session = ensure_session(cfg, &mut guard).await?;
+            let mut uinput = state.uinput.lock().await;
+            let actuator = uinput.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
             let result = session
-                .act_with_wallclock(&act_request, None, cfg.max_wallclock)
+                .act_with_wallclock(&act_request, actuator, cfg.max_wallclock)
                 .await;
             match result {
                 Ok(response) => Ok(ok_frame(
@@ -325,6 +422,76 @@ async fn handle_request(
                     format!("act: {}", error_msg(&e)),
                 )),
             }
+        }
+        "burst" => {
+            let (requests, stop_on_failure) = match req
+                .request
+                .as_ref()
+                .ok_or_else(|| ActError::unsupported_action("burst", "no request object supplied"))
+                .and_then(burst_requests_from_json)
+            {
+                Ok(parsed) => parsed,
+                Err(e) => {
+                    return Ok(error_frame(
+                        Some(req.id.clone()),
+                        "bad_request",
+                        format!("burst: {}", error_msg(&e)),
+                    ));
+                }
+            };
+
+            // Each step is one act for the budgets, so a burst cannot outrun a per-act cap.
+            let steps = u32::try_from(requests.len()).unwrap_or(u32::MAX);
+            {
+                let mut counter_guard = counter.lock().await;
+                if let Err(e) = counter_guard.check_n(cfg, steps) {
+                    return Ok(error_frame(
+                        Some(req.id.clone()),
+                        "rate",
+                        format!("burst: {}", error_msg(&e)),
+                    ));
+                }
+                counter_guard.record_n(steps);
+            }
+
+            let mut guard = state.session.lock().await;
+            let session = ensure_session(cfg, &mut guard).await?;
+            let mut uinput = state.uinput.lock().await;
+            let actuator = uinput.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
+            match session
+                .act_burst_with_wallclock(&requests, actuator, stop_on_failure, cfg.max_wallclock)
+                .await
+            {
+                Ok(response) => Ok(ok_frame(
+                    Some(req.id.clone()),
+                    serde_json::to_value(response)?,
+                )),
+                Err(e) => Ok(error_frame(
+                    Some(req.id.clone()),
+                    "burst",
+                    format!("burst: {}", error_msg(&e)),
+                )),
+            }
+        }
+        "session_log" => {
+            let guard = state.session.lock().await;
+            let Some(session) = guard.as_ref() else {
+                return Ok(error_frame(
+                    Some(req.id.clone()),
+                    "no_session",
+                    "no desktop session exists; call observe first".to_string(),
+                ));
+            };
+            let log = session.audit();
+            let entries: Vec<_> = log.entries().collect();
+            Ok(ok_frame(
+                Some(req.id.clone()),
+                json!({
+                    "revision": session.guard().revision(),
+                    "entries": entries,
+                    "open_incidents": log.open_incidents(),
+                }),
+            ))
         }
         other => Ok(error_frame(
             Some(req.id.clone()),
@@ -359,8 +526,8 @@ async fn main() -> Result<()> {
 
     // Refuse to use an unsafe socket path. The brief is loopback+SSH-tunnel, never an open bind;
     // the simplest manifestation is "the socket path must be under XDG_RUNTIME_DIR".
-    let runtime_dir = std::env::var("XDG_RUNTIME_DIR")
-        .unwrap_or_else(|_| format!("/run/user/{}", nix_geteuid()));
+    let runtime_dir =
+        std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| format!("/run/user/{}", nix_geteuid()));
     let canonical_socket_parent = std::path::Path::new(&runtime_dir)
         .canonicalize()
         .unwrap_or_else(|_| PathBuf::from(&runtime_dir));
@@ -371,6 +538,29 @@ async fn main() -> Result<()> {
             canonical_socket_parent.display()
         );
     }
+    let chosen = [cfg.uinput, cfg.wayland, cfg.xtest]
+        .iter()
+        .filter(|on| **on)
+        .count();
+    anyhow::ensure!(
+        chosen <= 1,
+        "--uinput, --wayland and --xtest are mutually exclusive"
+    );
+    let uinput: Option<Box<dyn UinputActuator + Send>> = if cfg.wayland {
+        Some(Box::new(
+            WaylandBridge::connect().map_err(|e| anyhow::anyhow!("--wayland: {e}"))?,
+        ))
+    } else if cfg.xtest {
+        Some(Box::new(
+            X11Bridge::connect().map_err(|e| anyhow::anyhow!("--xtest: {e}"))?,
+        ))
+    } else if cfg.uinput {
+        Some(Box::new(
+            UinputBridge::open().context("opening /dev/uinput for --uinput")?,
+        ))
+    } else {
+        None
+    };
     let _ = std::fs::remove_file(&cfg.socket);
     let listener = UnixListener::bind(&cfg.socket)
         .with_context(|| format!("binding to {}", cfg.socket.display()))?;
@@ -381,12 +571,19 @@ async fn main() -> Result<()> {
     .context("could not chmod the socket to 0o600")?;
 
     let counter = Arc::new(Mutex::new(Counter::new()));
-    let state = Arc::new(ServerState::default());
+    let state = Arc::new(ServerState {
+        session: Mutex::new(None),
+        uinput: Mutex::new(uinput),
+    });
     let cfg = Arc::new(cfg);
 
     tracing::info!(
         socket = %cfg.socket.display(),
         allowlist = ?cfg.allowlist,
+        deny = ?cfg.deny,
+        uinput = cfg.uinput,
+        wayland = cfg.wayland,
+        xtest = cfg.xtest,
         max_acts = cfg.max_acts,
         max_acts_per_sec = cfg.max_acts_per_sec,
         max_wallclock_ms = cfg.max_wallclock.as_millis(),
@@ -418,6 +615,11 @@ mod tests {
             socket: PathBuf::from("/tmp/socket"),
             token: "deadbeef".to_string(),
             allowlist: vec![],
+            deny: vec![],
+            depth: 6,
+            uinput: false,
+            wayland: false,
+            xtest: false,
             max_acts_per_sec,
             max_acts,
             max_wallclock: Duration::from_millis(1000),
@@ -445,6 +647,23 @@ mod tests {
         c.record();
         c.record();
         assert!(c.check(&cfg).is_err());
+    }
+
+    #[test]
+    fn a_burst_is_refused_whole_when_it_would_overrun_either_budget() {
+        let cfg = small_cfg(5, 3);
+        let mut c = Counter::new();
+        // Four steps against a per-second cap of three: refused, and nothing is charged.
+        assert!(c.check_n(&cfg, 4).is_err());
+        assert_eq!(c.total, 0);
+        // Three fit the second, and then the lifetime budget of five leaves room for two more.
+        assert!(c.check_n(&cfg, 3).is_ok());
+        c.record_n(3);
+        assert!(c.check_n(&cfg, 3).is_err(), "only two lifetime acts remain");
+        assert!(
+            c.check_n(&cfg, 2).is_err(),
+            "and the second is already spent"
+        );
     }
 
     #[test]

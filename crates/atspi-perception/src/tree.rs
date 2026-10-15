@@ -124,6 +124,20 @@ impl Perception {
             .ok()
     }
 
+    /// `org.a11y.atspi.Component` proxy for one element, or `None` when the proxy cannot even be
+    /// built. As for the other accessors, this proves the address, not the interface.
+    pub async fn component_of(&self, node: &NodeRef) -> Option<ComponentProxy<'_>> {
+        ComponentProxy::builder(self.connection.connection())
+            .destination(node.bus_name.clone())
+            .ok()?
+            .path(node.object_path.clone())
+            .ok()?
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()
+            .await
+            .ok()
+    }
+
     pub async fn connect() -> Result<Self> {
         let connection = atspi::AccessibilityConnection::new().await?;
         Ok(Self {
@@ -175,6 +189,46 @@ impl Perception {
             object_path: object_path.to_string(),
         };
         self.accessible_of(&node).await?.name().await.ok()
+    }
+
+    /// The states an element reports right now, read through its address and not through its
+    /// identity fingerprint. An action may legitimately rename or resize its own target (a Play
+    /// button becoming Pause), and the fingerprint would then refuse to resolve the same object.
+    /// `None` when the object cannot be reached.
+    pub async fn states_at(&self, node: &NodeRef) -> Option<Vec<String>> {
+        let proxy = self.accessible_of(node).await?;
+        let states = proxy.get_state().await.ok()?;
+        Some(
+            states
+                .iter()
+                .map(|s| s.to_static_str().to_string())
+                .collect(),
+        )
+    }
+
+    /// Whether the top-level window containing `node` is `active`. Synthesized input goes to the
+    /// window at its coordinates and the focused one, so an application's other windows say nothing
+    /// about where a key or wheel event lands. This walks up from the element to the child of the
+    /// application root, which is that element's top-level window. `None` when the chain cannot be
+    /// read or ends without reaching an application root; the caller must treat that as unsafe.
+    pub async fn top_level_window_active(&self, node: &NodeRef) -> Option<bool> {
+        const APPLICATION_ROOT: &str = "/org/a11y/atspi/accessible/root";
+        const MAX_ANCESTORS: usize = 64;
+        let mut current = node.clone();
+        for _ in 0..MAX_ANCESTORS {
+            let proxy = self.accessible_of(&current).await?;
+            let parent = proxy.parent().await.ok()?;
+            let parent_ref = NodeRef {
+                bus_name: parent.name.to_string(),
+                object_path: parent.path.to_string(),
+            };
+            if parent_ref.object_path == APPLICATION_ROOT {
+                let states = self.states_at(&current).await?;
+                return Some(states.iter().any(|s| s == "active"));
+            }
+            current = parent_ref;
+        }
+        None
     }
 
     /// Every application currently registered with `at-spi2-registryd`, each with a freshly
@@ -298,8 +352,8 @@ impl Perception {
     }
 
     /// Re-resolves a handle to its live element and confirms its identity hasn't drifted since
-    /// it was minted. Every action that trusts a caller-supplied handle (`click_element`,
-    /// `expand_element`) goes through this first and fails closed on any mismatch, rather than
+    /// it was minted. Every action that trusts a caller-supplied handle (`expand_element`)
+    /// goes through this first and fails closed on any mismatch, rather than
     /// acting against coordinates or state that may no longer be true.
     async fn revalidate(&self, handle: &str) -> Result<RawFields> {
         let entry = self
@@ -385,8 +439,8 @@ impl Perception {
     }
 
     /// Re-validates a handle and returns its current fields (fresh bounds included) as a
-    /// leaf [`UiNode`] carrying the *same* handle — the shape `click_element` needs to act
-    /// against live coordinates instead of whatever was true when the handle was minted.
+    /// leaf [`UiNode`] carrying the *same* handle — the shape an act needs to aim
+    /// at live coordinates instead of whatever was true when the handle was minted.
     pub async fn resolve_for_action(&self, handle: &str) -> Result<UiNode> {
         let fields = self.revalidate(handle).await?;
         Ok(UiNode {

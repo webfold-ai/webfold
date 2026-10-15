@@ -3,6 +3,10 @@ use evdev::uinput::VirtualDevice;
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode};
 use serde::{Deserialize, Serialize};
 
+/// How far [`Pointer::home`] moves past the origin. Chosen to exceed any real screen dimension, so
+/// the clamped result is the corner whatever the display size.
+const HOME_DELTA: i32 = 1 << 15;
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Button {
@@ -67,6 +71,10 @@ impl Pointer {
         let mut axes = AttributeSet::<RelativeAxisCode>::new();
         axes.insert(RelativeAxisCode::REL_X);
         axes.insert(RelativeAxisCode::REL_Y);
+        // The kernel drops events on an axis the device did not advertise, so the wheel axes that
+        // `scroll` emits must be registered here, or a scroll is reported performed and never lands.
+        axes.insert(RelativeAxisCode::REL_WHEEL_HI_RES);
+        axes.insert(RelativeAxisCode::REL_HWHEEL_HI_RES);
 
         let device = VirtualDevice::builder()?
             .name("AT-SPI2-cua virtual pointer")
@@ -111,8 +119,33 @@ impl Pointer {
         Ok(())
     }
 
+    /// Moves the real pointer to the absolute screen position `(x, y)`. Unlike [`move_to`], which is
+    /// relative to wherever this process last left the pointer, this first homes the pointer, so an
+    /// absolute target lands correctly even when the cursor started somewhere else or a person has
+    /// moved it since.
+    pub fn move_to_absolute(&mut self, x: i32, y: i32) -> Result<()> {
+        self.home()?;
+        self.move_to(x, y)
+    }
+
+    /// Sends the pointer to the top-left corner by moving far past it, then records `(0, 0)` as its
+    /// position. This relies on the compositor clamping the pointer at the screen edge, which
+    /// libinput-based compositors do. It is the only way to learn a position over `/dev/uinput`,
+    /// which has no absolute query. Not exercised on a real device in the environment that
+    /// produced this code.
+    pub fn home(&mut self) -> Result<()> {
+        let events = [
+            InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_X.0, -HOME_DELTA),
+            InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_Y.0, -HOME_DELTA),
+            InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0),
+        ];
+        self.device.emit(&events)?;
+        self.last_known = (0, 0);
+        Ok(())
+    }
+
     pub fn click_at(&mut self, x: i32, y: i32, button: Button) -> Result<()> {
-        self.move_to(x, y)?;
+        self.move_to_absolute(x, y)?;
         self.click(button)
     }
 
@@ -203,7 +236,7 @@ impl Pointer {
         button: Button,
         step_px: i32,
     ) -> Result<()> {
-        self.move_to(from_x, from_y)?;
+        self.move_to_absolute(from_x, from_y)?;
         self.drag_to(to_x, to_y, button, step_px)
     }
 }

@@ -28,7 +28,7 @@ TOOL_NAMES=$(echo "$LIST_LINE" | jq -r '.result.tools[].name' | sort | tr '\n' '
 echo "protocol: $PROTOCOL"
 echo "tools ($TOOL_COUNT): $TOOL_NAMES"
 
-EXPECTED="click_element find_elements get_ui_tree type_text "
+EXPECTED="act_burst act_on_desktop expand_element find_elements get_ui_tree observe_desktop session_log "
 if [[ "$TOOL_NAMES" != "$EXPECTED" ]]; then
     echo "FAIL: tool list mismatch"
     echo "  expected: $EXPECTED"

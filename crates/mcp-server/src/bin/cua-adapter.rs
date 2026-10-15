@@ -4,29 +4,36 @@
 //! transport that carries it: one JSON request per line on stdin, one JSON response per line on
 //! stdout, correlated by the request's own `id`. No injected JavaScript is involved anywhere —
 //! observation reads the accessibility bus, actuation calls accessibility interfaces
-//! (`Action`, `EditableText`, `Selection`, `Value`) and, only when `/dev/uinput` is genuinely
-//! available, synthesized HID events for `key`/`scroll`.
+//! (`Action`, `EditableText`, `Selection`, `Value`) and, only when `--uinput` is given and
+//! `/dev/uinput` is writable, synthesized HID events for `key`, `scroll` and `drag`.
 //!
 //! ```text
 //! {"id":1,"method":"capabilities"}
 //! {"id":2,"method":"observe"}
 //! {"id":3,"method":"act","request":{"session_id":"…","revision":1,"handle":"e7","action":{"kind":"click"}}}
-//! {"id":4,"method":"shutdown"}
+//! {"id":4,"method":"burst","request":{"session_id":"…","revision":1,"actions":[{"handle":"e7","kind":"click"}]}}
+//! {"id":5,"method":"session_log"}
+//! {"id":6,"method":"shutdown"}
 //! ```
 //!
 //! Configuration is explicit and command-line only — an allowlist of application-name fragments,
-//! a traversal depth, and whether a uinput actuator is present. There is no implicit "act on
-//! whatever is focused" mode and no fallback backend: if the allowlist matches nothing, `observe`
-//! says so with an empty, honest action list.
+//! an optional deny list, a traversal depth, and whether the uinput actuator is wired. There is no
+//! implicit "act on whatever is focused" mode and no fallback backend: if the allowlist matches
+//! nothing, `observe` says so with an empty, honest action list.
 
 use anyhow::{Context, Result};
 use atspi_perception::agent::ActRequest;
 #[cfg(test)]
 use atspi_perception::agent::{Action, ActionKind};
-use atspi_perception::{ActError, ActErrorCode, DesktopSession};
+use atspi_perception::{
+    burst_requests_from_json, ActError, ActErrorCode, DesktopSession, UinputActuator,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::AsyncBufReadExt;
+use uinput_action::UinputBridge;
+use wayland_action::WaylandBridge;
+use x11_action::X11Bridge;
 
 #[derive(Debug, Deserialize)]
 struct Request {
@@ -40,13 +47,21 @@ struct Request {
 #[derive(Debug, Clone)]
 struct Config {
     allowlist: Vec<String>,
+    deny: Vec<String>,
     depth: usize,
+    uinput: bool,
+    wayland: bool,
+    xtest: bool,
 }
 
 impl Config {
     fn parse() -> Result<Self> {
         let mut allowlist = Vec::new();
+        let mut deny = Vec::new();
         let mut depth = 6usize;
+        let mut uinput = false;
+        let mut wayland = false;
+        let mut xtest = false;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -59,6 +74,12 @@ impl Config {
                         .context("--allow needs an application-name fragment")?;
                     allowlist.push(value);
                 }
+                "--deny" => {
+                    let value = args
+                        .next()
+                        .context("--deny needs an element-name fragment")?;
+                    deny.push(value);
+                }
                 "--depth" => {
                     depth = args
                         .next()
@@ -66,17 +87,25 @@ impl Config {
                         .parse()
                         .context("--depth must be a number")?;
                 }
+                "--uinput" => uinput = true,
+                "--wayland" => wayland = true,
+                "--xtest" => xtest = true,
                 "--help" | "-h" => {
                     println!(
-                        "cua-adapter --allow <app-name-fragment> [--allow …] [--depth N]\n\
+                        "cua-adapter --allow <app-name-fragment> [--allow …] [--deny <name-fragment>]… [--depth N] [--uinput | --wayland | --xtest]\n\
                          \n\
                          Reads newline-delimited JSON requests on stdin, writes one JSON response\n\
-                         per line on stdout. Methods: capabilities, observe, act, shutdown.\n\
+                         per line on stdout. Methods: capabilities, observe, act, burst, session_log, shutdown.\n\
                          \n\
                          --allow is required and may be repeated. Only applications whose name\n\
                          contains a fragment are observed or acted on.\n\
-                         --uinput declares that the caller wired a synthesized-HID actuator; without\n\
-                         it, key/scroll acts fail closed with actuation_failed."
+                         --deny may be repeated. Elements whose name contains a fragment are offered no action.\n\
+                         --uinput wires the /dev/uinput actuator for key, scroll and drag. Without it those\n\
+                         acts are offered as unsupported and, if requested anyway, fail closed with actuation_failed.\n\
+                         --wayland wires a Wayland virtual keyboard and pointer instead (sway, labwc, hyprland).\n\
+                         It replaces --uinput; the two are mutually exclusive.\n\
+                         --xtest wires the X11 XTEST extension instead (a real input path on an X display,\n\
+                         no /dev/uinput needed). Also mutually exclusive with the other two."
                     );
                     std::process::exit(0);
                 }
@@ -88,7 +117,14 @@ impl Config {
                 "--allow is required: this backend will not observe or drive an unscoped desktop"
             );
         }
-        Ok(Self { allowlist, depth })
+        Ok(Self {
+            allowlist,
+            deny,
+            depth,
+            uinput,
+            wayland,
+            xtest,
+        })
     }
 }
 
@@ -103,9 +139,35 @@ async fn main() -> Result<()> {
         .init();
 
     let config = Config::parse()?;
-    let mut session = DesktopSession::connect(config.allowlist.clone(), config.depth, false)
-        .await
-        .context("connecting to org.a11y.Bus")?;
+    let chosen = [config.uinput, config.wayland, config.xtest]
+        .iter()
+        .filter(|on| **on)
+        .count();
+    anyhow::ensure!(
+        chosen <= 1,
+        "--uinput, --wayland and --xtest are mutually exclusive"
+    );
+    let hid = chosen == 1;
+    let mut bridge: Option<Box<dyn UinputActuator + Send>> = if config.wayland {
+        Some(Box::new(
+            WaylandBridge::connect().map_err(|e| anyhow::anyhow!("--wayland: {e}"))?,
+        ))
+    } else if config.xtest {
+        Some(Box::new(
+            X11Bridge::connect().map_err(|e| anyhow::anyhow!("--xtest: {e}"))?,
+        ))
+    } else if config.uinput {
+        Some(Box::new(
+            UinputBridge::open().context("opening /dev/uinput for --uinput")?,
+        ))
+    } else {
+        None
+    };
+    let mut session =
+        DesktopSession::connect(config.allowlist.clone(), config.depth, hid)
+            .await
+            .context("connecting to org.a11y.Bus")?
+            .with_deny(config.deny.clone());
 
     let stdin = tokio::io::stdin();
     let mut lines = tokio::io::BufReader::new(stdin).lines();
@@ -136,15 +198,17 @@ async fn main() -> Result<()> {
                     "identity": "atspi2-cua",
                     "protocol": "at-spi2",
                     "actuation": atspi_perception::BackendIdentity::default().actuation,
-                    "uinput_available": false,
+                    "uinput_available": hid,
                 },
                 "session_id": session.session_id(),
                 "allowlist": config.allowlist,
+                "deny": config.deny,
                 "depth": config.depth,
-                "methods": ["capabilities", "observe", "act", "shutdown"],
+                "methods": ["capabilities", "observe", "act", "burst", "session_log", "shutdown"],
                 "error_codes": [
                     "stale_handle", "unknown_handle", "revision_mismatch", "cross_session",
-                    "unsupported_action", "disabled_element", "out_of_scope", "actuation_failed",
+                    "unsupported_action", "disabled_element", "out_of_scope", "safety_gate",
+                    "actuation_failed", "journal_unavailable",
                 ],
             })),
             "observe" => session
@@ -157,18 +221,50 @@ async fn main() -> Result<()> {
                     "act",
                     "no request object supplied",
                 )),
-                Some(raw) => {
-                    let act: ActRequest = serde_json::from_value(raw).map_err(|e| {
-                        ActError::unsupported_action("act", format!("malformed act request: {e}"))
-                    })?;
-                    // No uinput actuator is wired into this binary; `key`/`scroll` fail closed
-                    // with actuation_failed rather than being silently downgraded to something else.
+                // A malformed request is a refusal the caller can read, not a reason to exit: the
+                // adapter must keep serving the next line.
+                Some(raw) => match serde_json::from_value::<ActRequest>(raw) {
+                    Err(e) => Err(ActError::unsupported_action(
+                        "act",
+                        format!("malformed act request: {e}"),
+                    )),
+                    Ok(act) => {
+                        let actuator = bridge.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
+                        session
+                            .act(&act, actuator)
+                            .await
+                            .map(|response| json!({ "act": response }))
+                    }
+                },
+            },
+            "burst" => match parsed
+                .request
+                .as_ref()
+                .map(burst_requests_from_json)
+                .unwrap_or_else(|| {
+                    Err(ActError::unsupported_action(
+                        "burst",
+                        "no request object supplied",
+                    ))
+                }) {
+                Err(e) => Err(e),
+                Ok((requests, stop_on_failure)) => {
+                    let actuator = bridge.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
                     session
-                        .act(&act, None)
+                        .act_burst(&requests, actuator, stop_on_failure)
                         .await
-                        .map(|response| json!({ "act": response }))
+                        .map(|response| json!({ "burst": response }))
                 }
             },
+            "session_log" => {
+                let log = session.audit();
+                let entries: Vec<_> = log.entries().collect();
+                Ok(json!({
+                    "revision": session.guard().revision(),
+                    "entries": entries,
+                    "open_incidents": log.open_incidents(),
+                }))
+            }
             "shutdown" => {
                 write_response(
                     &mut out,
@@ -215,7 +311,7 @@ fn write_response(out: &mut impl std::io::Write, payload: Value) -> Result<()> {
 /// Keeps the unused-import surface honest: `ActErrorCode` is re-exported for callers embedding
 /// this adapter and must match the codes the adapter emits.
 #[allow(dead_code)]
-const EMITTED_CODES: [ActErrorCode; 8] = [
+const EMITTED_CODES: [ActErrorCode; 10] = [
     ActErrorCode::StaleHandle,
     ActErrorCode::UnknownHandle,
     ActErrorCode::RevisionMismatch,
@@ -223,7 +319,9 @@ const EMITTED_CODES: [ActErrorCode; 8] = [
     ActErrorCode::UnsupportedAction,
     ActErrorCode::DisabledElement,
     ActErrorCode::OutOfScope,
+    ActErrorCode::SafetyGate,
     ActErrorCode::ActuationFailed,
+    ActErrorCode::JournalUnavailable,
 ];
 
 #[cfg(test)]
@@ -238,13 +336,11 @@ mod tests {
             session_id: "s".into(),
             revision: 0,
             handle: "e0".into(),
-            action: Action {
-                kind: ActionKind::Click,
-                data: None,
-            },
+            action: Action::new(ActionKind::Click, None),
         };
         let json = serde_json::to_value(&req).unwrap();
         assert_eq!(json["action"]["kind"], "click");
+        assert_eq!(json["action"]["verify"], "final");
         assert!(json.get("revision").is_some());
     }
 
@@ -252,6 +348,7 @@ mod tests {
     fn every_emitted_code_has_a_wire_spelling() {
         for code in EMITTED_CODES {
             assert!(!code.as_str().is_empty());
+            assert_eq!(ActErrorCode::from_str(code.as_str()), Some(code));
         }
     }
 }

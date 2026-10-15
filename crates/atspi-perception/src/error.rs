@@ -51,6 +51,13 @@ pub enum ActErrorCode {
     /// The element does not implement the interface this action needs, or the mechanism is not
     /// available on this host (e.g. `/dev/uinput` not writable).
     ActuationFailed,
+    /// The act passed every identity, offer and scope check, but the pre-action safety gate
+    /// refused it: the element is not on screen, or synthesized input would reach a different
+    /// element or window than the one named.
+    SafetyGate,
+    /// The audit journal could not record the attempt, so the act was refused before any side
+    /// effect. Nothing was done on the desktop.
+    JournalUnavailable,
 }
 
 impl ActErrorCode {
@@ -64,6 +71,8 @@ impl ActErrorCode {
             ActErrorCode::DisabledElement => "disabled_element",
             ActErrorCode::OutOfScope => "out_of_scope",
             ActErrorCode::ActuationFailed => "actuation_failed",
+            ActErrorCode::SafetyGate => "safety_gate",
+            ActErrorCode::JournalUnavailable => "journal_unavailable",
         }
     }
 
@@ -80,6 +89,8 @@ impl ActErrorCode {
             "disabled_element" => ActErrorCode::DisabledElement,
             "out_of_scope" => ActErrorCode::OutOfScope,
             "actuation_failed" => ActErrorCode::ActuationFailed,
+            "safety_gate" => ActErrorCode::SafetyGate,
+            "journal_unavailable" => ActErrorCode::JournalUnavailable,
             _ => return None,
         })
     }
@@ -168,6 +179,22 @@ impl ActError {
             "use one of the actions offered in the observation",
         )
     }
+
+    pub fn journal_unavailable(detail: impl std::fmt::Display) -> Self {
+        Self::new(
+            ActErrorCode::JournalUnavailable,
+            format!("the audit journal could not record this act, so nothing was done: {detail}"),
+            "check the journal path and disk space; the act was refused before any side effect",
+        )
+    }
+
+    pub fn safety_gate(handle: &str, reason: impl std::fmt::Display) -> Self {
+        Self::new(
+            ActErrorCode::SafetyGate,
+            format!("{handle} refused by the safety gate: {reason}"),
+            "re-observe and act only when the element is on screen and the target window is in front; nothing was sent",
+        )
+    }
 }
 
 impl std::fmt::Display for ActError {
@@ -199,6 +226,8 @@ mod tests {
             ActErrorCode::DisabledElement,
             ActErrorCode::OutOfScope,
             ActErrorCode::ActuationFailed,
+            ActErrorCode::SafetyGate,
+            ActErrorCode::JournalUnavailable,
         ] {
             assert_eq!(ActErrorCode::from_str(code.as_str()), Some(code));
         }
@@ -217,6 +246,8 @@ mod tests {
             ActErrorCode::DisabledElement,
             ActErrorCode::OutOfScope,
             ActErrorCode::ActuationFailed,
+            ActErrorCode::SafetyGate,
+            ActErrorCode::JournalUnavailable,
         ];
         assert_eq!(
             all.len(),

@@ -31,6 +31,9 @@ pub struct NodeCaps {
     pub has_selection: bool,
     /// Selection children as `(child_index, name)` — the real index space of `Selection.select_child`.
     pub selection_children: Vec<(i32, String)>,
+    /// The names of the children `IsChildSelected` reports as selected. This, not every child, is
+    /// what a selection changes, so it is what a before/after snapshot must compare.
+    pub selected_children: Vec<String>,
     pub value: Option<f64>,
     pub value_range: Option<(f64, f64)>,
     pub text: Option<String>,
@@ -117,6 +120,7 @@ pub async fn probe(perception: &Perception, node: &NodeRef) -> NodeCaps {
     }
     if has_selection {
         caps.has_selection = true;
+        let selection = perception.selection_of(node).await;
         for i in 0..child_count {
             let Ok(child) = proxy.get_child_at_index(i).await else {
                 continue;
@@ -128,6 +132,11 @@ pub async fn probe(perception: &Perception, node: &NodeRef) -> NodeCaps {
                 .node_name_at(&child.name.to_string(), &child.path.to_string())
                 .await
                 .unwrap_or_default();
+            if let Some(selection) = &selection {
+                if selection.is_child_selected(i).await.unwrap_or(false) {
+                    caps.selected_children.push(name.clone());
+                }
+            }
             caps.selection_children.push((i, name));
         }
     }
@@ -167,6 +176,17 @@ pub enum Actuation {
         kind: ActionKind,
         data: Option<Value>,
     },
+}
+
+/// What a [`crate::session::UinputActuator`] is asked to synthesize: the action, its data, and
+/// the on-screen geometry it must aim at. The geometry is read from the live element, after
+/// revalidation, so the actuator never aims at a stale rectangle. `to` is set only for `drag`.
+#[derive(Debug, Clone)]
+pub struct HidRequest {
+    pub kind: ActionKind,
+    pub data: Option<Value>,
+    pub from: Option<crate::node::Bounds>,
+    pub to: Option<crate::node::Bounds>,
 }
 
 /// Carries out one action against one element, having already been handed a revalidated,
@@ -309,7 +329,7 @@ pub async fn perform(
                 detail: json!({ "value": wanted }),
             }))
         }
-        ActionKind::Key | ActionKind::Scroll => {
+        ActionKind::Key | ActionKind::Scroll | ActionKind::Drag => {
             // `uinput_available` is informational here: the real question is whether the caller
             // owns an actuator, which it answers by implementing `UinputActuator`. This crate
             // deliberately holds no pointer/keyboard of its own.
@@ -319,6 +339,30 @@ pub async fn perform(
                 kind,
                 data: data.cloned(),
             })
+        }
+        // Focus is Component.grab_focus. The application decides whether it takes focus, so a
+        // refusal is reported as one, never assumed to have moved focus.
+        ActionKind::Focus => {
+            let component = perception.component_of(node).await.ok_or_else(|| {
+                ActError::actuation_failed(
+                    "focus",
+                    "element does not implement org.a11y.atspi.Component",
+                )
+            })?;
+            let accepted = component.grab_focus().await.map_err(|e| {
+                ActError::actuation_failed("focus", format!("grab_focus failed: {e}"))
+            })?;
+            if !accepted {
+                return Err(ActError::actuation_failed(
+                    "focus",
+                    "the application refused grab_focus",
+                ));
+            }
+            Ok(Actuation::Done(Performed {
+                mechanism: "org.a11y.atspi.Component#grab_focus".to_string(),
+                accepted,
+                detail: json!({}),
+            }))
         }
         ActionKind::Expand => Err(ActError::unsupported_action(
             "expand",
@@ -337,12 +381,7 @@ pub async fn perform(
             let text = data
                 .and_then(|d| d.get("text"))
                 .and_then(|t| t.as_str())
-                .ok_or_else(|| {
-                    ActError::unsupported_action(
-                        "setvalue",
-                        "no data.text supplied",
-                    )
-                })?;
+                .ok_or_else(|| ActError::unsupported_action("setvalue", "no data.text supplied"))?;
             let et = perception.editable_text_of(node).await.ok_or_else(|| {
                 ActError::actuation_failed(
                     "setvalue",
@@ -350,10 +389,7 @@ pub async fn perform(
                 )
             })?;
             let accepted = et.set_text_contents(text).await.map_err(|e| {
-                ActError::actuation_failed(
-                    "setvalue",
-                    format!("set_text_contents failed: {e}"),
-                )
+                ActError::actuation_failed("setvalue", format!("set_text_contents failed: {e}"))
             })?;
             if !accepted {
                 return Err(ActError::actuation_failed(
