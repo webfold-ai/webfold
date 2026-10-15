@@ -7526,7 +7526,7 @@ private theorem mul_lit_l {w k : Nat} (b : BitVec w) (hk : k < 2 ^ w)
   unfold checkedMul
   rw [ofNat_lit w k hk, if_pos h]
 
-/-- A quotient by a positive number is at most the dividend (no axiom beyond the core ones). -/
+/-- A quotient by a positive number is at most the dividend (core Nat lemmas only). -/
 private theorem div_le_nat (n k : Nat) (hk : 0 < k) : n / k ≤ n := by
   have h1 : n / k * 1 ≤ n / k * k := Nat.mul_le_mul_left (n / k) hk
   rw [Nat.mul_one] at h1

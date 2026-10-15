@@ -350,7 +350,9 @@ impl Cx<'_> {
     }
 
     /// Pair kerning (`kern`): for each glyph, the first kerning lookup whose pair with the next
-    /// glyph it does not skip has a value adjusts that next glyph.
+    /// glyph it does not skip has a value adjusts that next glyph. HarfBuzz instead applies every
+    /// such lookup, so two lookups that both cover one pair add up there but not here; the
+    /// bundled faces' pair tests do not exercise that case.
     fn kern_gpos(&self, t: &[u8], kerning: &[&Lookup], gl: &[Glyph], kern: &mut [i64]) {
         let n = gl.len();
         for i in 0..n {
@@ -570,8 +572,11 @@ fn enabled_lookups(t: &[u8], spacing_zero: bool) -> Vec<usize> {
     out.into_iter().collect()
 }
 
-/// Whether a character is a combining mark of the blocks the bundled faces cover (general
-/// categories Mn and Me), which continues the cluster of the character before it.
+/// Whether a character is a combining mark of the combining-diacritics blocks listed here
+/// (U+0300-U+036F and the extended, supplement, symbol and half-mark blocks), which continues the
+/// cluster of the character before it. Marks outside these blocks (general category Mc, and the
+/// marks of other scripts such as Hebrew points) are not listed yet, so each is a cluster of its
+/// own.
 fn is_combining(c: char) -> bool {
     matches!(
         c as u32,
