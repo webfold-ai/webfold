@@ -19,10 +19,15 @@
 //!    placed on the base anchor;
 //! 5. letter-spacing once per cluster: a combining mark continues the cluster of its base.
 //!
-//! Which features apply is decided by `font_feature_on`: `ccmp`, `locl`, `rlig`, `kern`, `mark`
-//! and `mkmk` are on; `liga` and `clig` only at zero letter-spacing; `dlig`, `hlig` and unknown
-//! tags never. Lookup types the shaper does not apply (contextual, cursive, mark-to-ligature)
-//! are skipped, never misread.
+//! Which optional features apply is decided by `font_feature_on`: `ccmp`, `locl`, `rlig`,
+//! `kern`, `mark` and `mkmk` are on; `liga` and `clig` only at zero letter-spacing; `dlig`,
+//! `hlig` and unknown tags never. A language system's required feature always applies. Lookup
+//! types the shaper does not apply (contextual, cursive, mark-to-ligature, mark-to-mark) are
+//! skipped, never misread. So an enabled `mkmk` feature positions nothing: its lookups are
+//! MarkToMark (GPOS 6). The only bundled faces that have them (the four Sans styles) class every
+//! combining mark as a base in GDEF (class 1), and a MarkToMark lookup only attaches to a
+//! preceding GDEF mark, so they never fire there; HarfBuzz shapes Sans Regular the same with
+//! `mkmk` on or off.
 
 use super::font::{be16, be16s, be32, class_of, coverage_index, pair_pos_value, Font};
 use super::fontbook::FontBook;

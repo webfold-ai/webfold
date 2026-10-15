@@ -25,7 +25,11 @@ tone letters U+02E5-U+02E9 and the combining diacritical marks U+0300-U+036F.
 The layout tables are kept and narrowed to the features the shaper admits (`src/render/shape.rs`):
 GSUB `ccmp`, `locl`, `rlig`, `liga`, `clig` (Sans and Serif carry the `ccmp` ligatures of the
 IPA tone letters U+02E5-U+02E9); GPOS `kern` (pair kerning such as `AV` and `To`) and
-`mark`/`mkmk` (mark attachment, for example `e` + U+0301 in Sans); GDEF for the glyph classes.
+`mark` (mark-to-base attachment, for example `e` + U+0301 in Sans); GDEF for the glyph classes.
+Sans also keeps its `mkmk` MarkToMark lookups, which the shaper does not apply: Liberation Sans's
+GDEF classes its combining marks as bases (class 1), so a MarkToMark lookup, which attaches only
+to a preceding GDEF mark, never fires in it (HarfBuzz gives Sans Regular the same positions with
+`mkmk` on or off, for example `q` U+0301 U+0307).
 Liberation 2.1.5 has no `liga` or `clig` feature, and Liberation Mono has no Latin `ccmp`
 ligatures, so only the faces named above form any ligature. Hinting, the `name` and `post`
 tables, the legacy `kern` table (GPOS carries the same pairs), `OS/2` and `DSIG` are removed, so
