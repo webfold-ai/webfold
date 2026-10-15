@@ -44,6 +44,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Mutex, MutexGuard};
 use uinput_action::UinputBridge;
+use wayland_action::WaylandBridge;
 
 #[derive(Debug, Clone)]
 struct Config {
@@ -53,6 +54,7 @@ struct Config {
     deny: Vec<String>,
     depth: usize,
     uinput: bool,
+    wayland: bool,
     max_acts_per_sec: u32,
     max_acts: u32,
     max_wallclock: Duration,
@@ -71,6 +73,7 @@ optional:
   --deny <fragment>         element-name fragment offered no action, may be repeated
   --depth <n>               traversal depth for observe (default 6)
   --uinput                  wire the /dev/uinput actuator for key, scroll and drag
+  --wayland                 wire a Wayland virtual keyboard and pointer instead (replaces --uinput)
   --max-acts-per-sec <n>    rate cap per second (default 4)
   --max-acts <n>            lifetime cap on acts; a burst counts once per step (default 32)
   --max-wallclock-ms <n>    per-act wallclock cap (default 2500)
@@ -84,6 +87,7 @@ impl Config {
         let mut deny = Vec::new();
         let mut depth = 6usize;
         let mut uinput = false;
+        let mut wayland = false;
         let mut max_acts_per_sec = 4u32;
         let mut max_acts = 32u32;
         let mut max_wallclock_ms = 2500u64;
@@ -114,6 +118,7 @@ impl Config {
                         .context("not an integer")?
                 }
                 "--uinput" => uinput = true,
+                "--wayland" => wayland = true,
                 "--max-acts-per-sec" => {
                     max_acts_per_sec = args
                         .next()
@@ -150,6 +155,7 @@ impl Config {
             deny,
             depth: depth.max(1),
             uinput,
+            wayland,
             max_acts_per_sec,
             max_acts,
             max_wallclock: Duration::from_millis(max_wallclock_ms),
@@ -235,7 +241,7 @@ impl Counter {
 struct ServerState {
     session: Mutex<Option<DesktopSession>>,
     /// Opened at startup when `--uinput` is given. Locked only after the session, never before.
-    uinput: Mutex<Option<UinputBridge>>,
+    uinput: Mutex<Option<Box<dyn UinputActuator + Send>>>,
 }
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -293,7 +299,7 @@ async fn ensure_session<'a>(
         if cfg.allowlist.is_empty() {
             anyhow::bail!("the daemon was started without an --allow argument; nothing to observe");
         }
-        let session = DesktopSession::connect(cfg.allowlist.clone(), cfg.depth, cfg.uinput)
+        let session = DesktopSession::connect(cfg.allowlist.clone(), cfg.depth, cfg.uinput || cfg.wayland)
             .await
             .context("opening a desktop session on org.a11y.Bus")?
             .with_deny(cfg.deny.clone());
@@ -335,7 +341,7 @@ async fn handle_request(
                 "backend": {
                     "identity": "atspi2-cua-ego-lite",
                     "protocol": "at-spi2",
-                    "uinput_available": cfg.uinput,
+                    "uinput_available": cfg.uinput || cfg.wayland,
                 },
                 "allowlist": cfg.allowlist,
                 "deny": cfg.deny,
@@ -395,7 +401,7 @@ async fn handle_request(
             let mut guard = state.session.lock().await;
             let session = ensure_session(cfg, &mut guard).await?;
             let mut uinput = state.uinput.lock().await;
-            let actuator = uinput.as_mut().map(|b| b as &mut dyn UinputActuator);
+            let actuator = uinput.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
             let result = session
                 .act_with_wallclock(&act_request, actuator, cfg.max_wallclock)
                 .await;
@@ -445,7 +451,7 @@ async fn handle_request(
             let mut guard = state.session.lock().await;
             let session = ensure_session(cfg, &mut guard).await?;
             let mut uinput = state.uinput.lock().await;
-            let actuator = uinput.as_mut().map(|b| b as &mut dyn UinputActuator);
+            let actuator = uinput.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
             match session
                 .act_burst_with_wallclock(&requests, actuator, stop_on_failure, cfg.max_wallclock)
                 .await
@@ -526,8 +532,18 @@ async fn main() -> Result<()> {
             canonical_socket_parent.display()
         );
     }
-    let uinput = if cfg.uinput {
-        Some(UinputBridge::open().context("opening /dev/uinput for --uinput")?)
+    anyhow::ensure!(
+        !(cfg.uinput && cfg.wayland),
+        "--uinput and --wayland are mutually exclusive"
+    );
+    let uinput: Option<Box<dyn UinputActuator + Send>> = if cfg.wayland {
+        Some(Box::new(
+            WaylandBridge::connect().map_err(|e| anyhow::anyhow!("--wayland: {e}"))?,
+        ))
+    } else if cfg.uinput {
+        Some(Box::new(
+            UinputBridge::open().context("opening /dev/uinput for --uinput")?,
+        ))
     } else {
         None
     };
@@ -552,6 +568,7 @@ async fn main() -> Result<()> {
         allowlist = ?cfg.allowlist,
         deny = ?cfg.deny,
         uinput = cfg.uinput,
+        wayland = cfg.wayland,
         max_acts = cfg.max_acts,
         max_acts_per_sec = cfg.max_acts_per_sec,
         max_wallclock_ms = cfg.max_wallclock.as_millis(),
@@ -586,6 +603,7 @@ mod tests {
             deny: vec![],
             depth: 6,
             uinput: false,
+            wayland: false,
             max_acts_per_sec,
             max_acts,
             max_wallclock: Duration::from_millis(1000),

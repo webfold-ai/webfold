@@ -32,6 +32,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::AsyncBufReadExt;
 use uinput_action::UinputBridge;
+use wayland_action::WaylandBridge;
 
 #[derive(Debug, Deserialize)]
 struct Request {
@@ -48,6 +49,7 @@ struct Config {
     deny: Vec<String>,
     depth: usize,
     uinput: bool,
+    wayland: bool,
 }
 
 impl Config {
@@ -56,6 +58,7 @@ impl Config {
         let mut deny = Vec::new();
         let mut depth = 6usize;
         let mut uinput = false;
+        let mut wayland = false;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -82,9 +85,10 @@ impl Config {
                         .context("--depth must be a number")?;
                 }
                 "--uinput" => uinput = true,
+                "--wayland" => wayland = true,
                 "--help" | "-h" => {
                     println!(
-                        "cua-adapter --allow <app-name-fragment> [--allow …] [--deny <name-fragment>]… [--depth N] [--uinput]\n\
+                        "cua-adapter --allow <app-name-fragment> [--allow …] [--deny <name-fragment>]… [--depth N] [--uinput | --wayland]\n\
                          \n\
                          Reads newline-delimited JSON requests on stdin, writes one JSON response\n\
                          per line on stdout. Methods: capabilities, observe, act, burst, session_log, shutdown.\n\
@@ -93,7 +97,9 @@ impl Config {
                          contains a fragment are observed or acted on.\n\
                          --deny may be repeated. Elements whose name contains a fragment are offered no action.\n\
                          --uinput wires the /dev/uinput actuator for key, scroll and drag. Without it those\n\
-                         acts are offered as unsupported and, if requested anyway, fail closed with actuation_failed."
+                         acts are offered as unsupported and, if requested anyway, fail closed with actuation_failed.\n\
+                         --wayland wires a Wayland virtual keyboard and pointer instead (sway, labwc, hyprland).\n\
+                         It replaces --uinput; the two are mutually exclusive."
                     );
                     std::process::exit(0);
                 }
@@ -110,6 +116,7 @@ impl Config {
             deny,
             depth,
             uinput,
+            wayland,
         })
     }
 }
@@ -125,13 +132,24 @@ async fn main() -> Result<()> {
         .init();
 
     let config = Config::parse()?;
-    let mut bridge = if config.uinput {
-        Some(UinputBridge::open().context("opening /dev/uinput for --uinput")?)
+    anyhow::ensure!(
+        !(config.uinput && config.wayland),
+        "--uinput and --wayland are mutually exclusive"
+    );
+    let hid = config.uinput || config.wayland;
+    let mut bridge: Option<Box<dyn UinputActuator + Send>> = if config.wayland {
+        Some(Box::new(
+            WaylandBridge::connect().map_err(|e| anyhow::anyhow!("--wayland: {e}"))?,
+        ))
+    } else if config.uinput {
+        Some(Box::new(
+            UinputBridge::open().context("opening /dev/uinput for --uinput")?,
+        ))
     } else {
         None
     };
     let mut session =
-        DesktopSession::connect(config.allowlist.clone(), config.depth, config.uinput)
+        DesktopSession::connect(config.allowlist.clone(), config.depth, hid)
             .await
             .context("connecting to org.a11y.Bus")?
             .with_deny(config.deny.clone());
@@ -165,7 +183,7 @@ async fn main() -> Result<()> {
                     "identity": "atspi2-cua",
                     "protocol": "at-spi2",
                     "actuation": atspi_perception::BackendIdentity::default().actuation,
-                    "uinput_available": config.uinput,
+                    "uinput_available": hid,
                 },
                 "session_id": session.session_id(),
                 "allowlist": config.allowlist,
@@ -196,7 +214,7 @@ async fn main() -> Result<()> {
                         format!("malformed act request: {e}"),
                     )),
                     Ok(act) => {
-                        let actuator = bridge.as_mut().map(|b| b as &mut dyn UinputActuator);
+                        let actuator = bridge.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
                         session
                             .act(&act, actuator)
                             .await
@@ -216,7 +234,7 @@ async fn main() -> Result<()> {
                 }) {
                 Err(e) => Err(e),
                 Ok((requests, stop_on_failure)) => {
-                    let actuator = bridge.as_mut().map(|b| b as &mut dyn UinputActuator);
+                    let actuator = bridge.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
                     session
                         .act_burst(&requests, actuator, stop_on_failure)
                         .await
