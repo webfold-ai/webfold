@@ -8625,4 +8625,1718 @@ theorem binding_examples (mainId carrier wfAdd : Nat) (other : Bool) (p q : Page
 
 end Binding
 
+/-! ## CDP held methods: domain events, paused targets, focus, downloads, cache, metrics, issues (G5)
+
+`src/cdp/caps.rs` lists `Page.enable`, `Log.enable`, `Runtime.runIfWaitingForDebugger`,
+`Emulation.setFocusEmulationEnabled`, `Browser.setDownloadBehavior` and
+`Network.setCacheDisabled` as acknowledged no-ops and refuses `Performance.enable` and
+`Audits.enable`; `src/cdp/dispatch.rs` answers them, `src/cdp/session.rs` keeps the enabled
+domains, `src/cdp/lifecycle.rs` (`emit_load_events`, `emit_lifecycle`) and `src/cdp/page.rs`
+(`run_navigation`) emit the navigation events, `src/cdp/target.rs` (`set_auto_attach`,
+`target_create`, `emit_attached`) creates and announces targets, `src/cdp/cookies.rs`
+(`parse_set_cookie`, `CookieJar::set`) stores cookies, and `src/http_cache/fetcher.rs`
+(`CachingFetcher`) is the HTTP cache. This section states what each of the eight methods must
+do, and as theorems what must never happen: a Page, lifecycle or Runtime event delivered to a
+session that did not enable its domain; a navigation event out of the protocol's order; one
+session's enable changing what another session receives; a target created paused that commits
+a document or runs before `Runtime.runIfWaitingForDebugger`, or one released twice; a page
+without focus emulation that reports focus while another page holds it, a focus or blur event
+when the effective focus did not change; a download written without a directory, written
+under `deny` or `default`, written under a name that leaves the directory, reported completed
+when its body is short, or reported after it ended; a download that commits a document; a
+cache-disabled request answered or revalidated from the cache; an entry streamed twice in one
+enabled period, streamed while disabled, or dropped from the replay; a console API call or an
+uncaught exception sent as a `Log` entry; a mixed-content request that is neither upgraded nor
+blocked; and a `SameSite=None` cookie without `Secure` (or a `Secure` cookie from an insecure
+origin) that is stored.
+
+Sources, each read as the rule it states:
+* CDP `Page.enable`: "Enables page domain notifications." `Page.setLifecycleEventsEnabled`:
+  "Controls whether page will emit lifecycle events." `Page.lifecycleEvent`: "Fired for top
+  level page lifecycle events such as navigation, load, paint, etc." `Page.frameNavigated`,
+  `Page.domContentEventFired`, `Page.loadEventFired`, `Page.frameStartedLoading`,
+  `Page.frameStoppedLoading` are Page domain events. `Runtime.enable`: "Enables reporting of
+  execution contexts creation by means of `executionContextCreated` event."
+* Chromium `third_party/blink/renderer/core/inspector/inspector_page_agent.cc`: Page events
+  reach only an enabled agent (`enable` adds it to the instrumenting agents); `LifecycleEvent`
+  returns unless `lifecycle_events_enabled_`; `DomContentLoadedEventFired` sends
+  `domContentEventFired` and then the `DOMContentLoaded` lifecycle event, `LoadEventFired`
+  sends `loadEventFired` and then `load`; `setLifecycleEventsEnabled(true)` re-sends, for the
+  current document, `commit`, `DOMContentLoaded`, `load`, `networkAlmostIdle` and
+  `networkIdle` as far as each was reached, and never `init`. `FrameLoader::CommitDocumentLoader`
+  sends `init` for the new loader before its `commit`. `IdlenessDetector` reports
+  `networkAlmostIdle` (at most two requests in flight) no later than `networkIdle` (none).
+  Puppeteer (`Frame._onLifecycleEvent`) and Playwright (`FrameManager.frameLifecycleEvent`)
+  drop the lifecycle events of a loader on its `init`, so `init` must come first. Every CDP
+  domain is enabled per session: a flatten-mode `sessionId` has its own agents.
+* CDP `Target.setAutoAttach`, `waitForDebuggerOnStart`: "Whether to pause new targets when
+  attaching to them. Use `Runtime.runIfWaitingForDebugger` to run paused targets."
+  `Target.attachedToTarget.waitingForDebugger`. `Runtime.runIfWaitingForDebugger`: "Tells
+  inspected instance to run if it was waiting for debugger to attach." Chromium holds a paused
+  target's first navigation (`DevToolsNavigationThrottle`/`TargetHandler::Throttle`) until the
+  call, which succeeds and does nothing on a target that is not waiting. Targets that existed
+  before the call to `setAutoAttach` are already running and attach with
+  `waitingForDebugger: false`; so does an explicit `Target.attachToTarget`.
+* CDP `Emulation.setFocusEmulationEnabled`: "Enables or disables simulating a focused and active
+  page." Chromium `FocusController`: `IsFocused()` is `is_focused_ || is_emulating_focus_`
+  (likewise `IsActive()`); `SetFocusEmulationEnabled` calls `FocusHasChanged()` (window `focus`
+  or `blur`, then the focused element's) only when `IsFocused()` changes; `Document::
+  SetFocusedElement` dispatches `focus`/`blur` to elements only while the page `IsFocused()`;
+  `document.hasFocus()` is true only while the page is focused and active. The system focus is
+  held by one page, the front one (`Page.bringToFront`, `Target.activateTarget`).
+* CDP `Browser.setDownloadBehavior(behavior, browserContextId?, downloadPath?,
+  eventsEnabled?)`: `behavior` is `deny`, `allow`, `allowAndName` ("allow and name files
+  according to their download guids") or `default`; `downloadPath`: "The default path to save
+  downloaded files to. This is required if behavior is set to 'allow' or 'allowAndName'.";
+  `eventsEnabled`: "Whether to emit download events (defaults to false)."
+  `Browser.downloadWillBegin(frameId, guid, url, suggestedFilename)`,
+  `Browser.downloadProgress(guid, totalBytes, receivedBytes, state)`, `state` one of
+  `inProgress`, `completed`, `canceled`. Chromium `BrowserHandler::SetDownloadBehavior` resolves
+  the browser context first ("Failed to find browser context") and refuses `allow` and
+  `allowAndName` without a path ("downloadPath not provided"), both Invalid params.
+* HTML, "process a navigate response" and "allowed to download": a response whose
+  `Content-Disposition` is `attachment` (RFC 6266 4.2), or whose MIME type the user agent does
+  not render, is handled as a download and the navigation commits no document; an `<a
+  download>` the user agent honours (same origin, `data:` or `blob:`) downloads. Chromium
+  answers such a `Page.navigate` with `errorText: "net::ERR_ABORTED"` and the frame stays on
+  its document.
+* CDP `Network.setCacheDisabled`: "Toggles ignoring cache for each request. If `true`, cache
+  will not be used." Chromium `InspectorNetworkAgent::PrepareRequest` sets
+  `FetchCacheMode::kBypassCache`, the Fetch Standard's `reload` mode (navigation requests:
+  `net::LOAD_BYPASS_CACHE`). Fetch, "HTTP-network-or-cache fetch": in `reload` mode no stored
+  response is selected (step 8.2 runs only for modes other than `no-store` and `reload`),
+  `Pragma: no-cache` is appended when the request has no `Pragma` header and `Cache-Control:
+  no-cache` when it has no `Cache-Control` header (step 8.20-8.21), and the response is still
+  stored (only `no-store` skips storing).
+* CDP `Performance.enable` ("Enable collecting and reporting metrics."), `Performance.disable`,
+  `Performance.getMetrics` ("Retrieve current values of run-time metrics.", `metrics: Metric[]`,
+  `Metric {name, value}`). Chromium `InspectorPerformanceAgent::getMetrics` answers an empty
+  list while disabled; its counters (`LayoutCount`, `RecalcStyleCount`, the durations) grow by
+  probes that reach only an enabled agent. Puppeteer `Page.metrics()` reads exactly
+  `Timestamp`, `Documents`, `Frames`, `JSEventListeners`, `Nodes`, `LayoutCount`,
+  `RecalcStyleCount`, `LayoutDuration`, `RecalcStyleDuration`, `ScriptDuration`,
+  `TaskDuration`, `JSHeapUsedSize`, `JSHeapTotalSize` (`supportedMetrics`).
+* CDP `Log.enable`: "Enables log domain, sends the entries collected so far to the client by
+  means of the `entryAdded` notification." `Log.disable`: "Disables log domain, prevents
+  further log entries from being reported to the client." `LogEntry.source` is one of `xml`,
+  `javascript`, `network`, `storage`, `appcache`, `rendering`, `security`, `deprecation`,
+  `worker`, `violation`, `intervention`, `recommendation`, `other`; `level` one of `verbose`,
+  `info`, `warning`, `error`. Chromium `InspectorLogAgent::enable` returns at once when already
+  enabled and otherwise replays the page's `ConsoleMessageStorage` (at most 1000 messages,
+  oldest dropped first); console API calls go to the V8 inspector (`Runtime.consoleAPICalled`)
+  and uncaught exceptions to `Runtime.exceptionThrown`, never to the storage, so Puppeteer,
+  which turns both `Runtime.consoleAPICalled` and `Log.entryAdded` into console messages, sees
+  each once.
+* CDP `Audits.enable`: "Enables issues domain, sends the issues collected so far to the client
+  by means of the `issueAdded` event." `Audits.disable`. `InspectorIssueCode`
+  `MixedContentIssue` (`MixedContentResolutionStatus`: `MixedContentBlocked`,
+  `MixedContentAutomaticallyUpgraded`, `MixedContentWarning`) and `CookieIssue`
+  (`CookieExclusionReason` `ExcludeSameSiteNoneInsecure`). Chromium's issue storage replays like
+  the log storage.
+* W3C Mixed Content Level 2: a request is mixed when its client is a secure context and its URL
+  is not potentially trustworthy, except a top-level navigation ("Should fetching request be
+  blocked as mixed content?", item 4). An upgradeable request (destination `image`, `audio`,
+  `video`) whose host is not an IP address is upgraded to `https`; every other mixed request
+  is blocked.
+* RFC 6265bis (draft 20) 5.7, storage model: "If the scheme component of the request-uri does
+  not denote a 'secure' protocol ... and the cookie's secure-only-flag is true, then abort
+  these steps and ignore the cookie entirely." and "If the cookie's same-site-flag is 'None',
+  abort these steps and ignore the cookie entirely unless the cookie's secure-only-flag is
+  true."
+* JSON-RPC 2.0 5.1: -32602 is "Invalid params".
+
+Deliberate readings:
+* webfold has one frame per target and loads each document whole, so every stage of a load is
+  reached when the load returns; the lifecycle replay re-sends all five stages. The replay is
+  the answer to `setLifecycleEventsEnabled(true)` itself and, as in Chromium, does not wait
+  for `Page.enable`; the events of later loads need both (`delivered`).
+* Navigation events are given by code: 0 `Page.frameStartedLoading`, 1 lifecycle `init`, 2
+  `Runtime.executionContextsCleared`, 3 `Page.frameNavigated`, 4
+  `Runtime.executionContextCreated` (each context of the new document), 5 `commit`, 6
+  `Page.domContentEventFired`, 7 `DOMContentLoaded`, 8 `Page.loadEventFired`, 9 `load`, 10
+  `Page.frameStoppedLoading`, 11 `networkAlmostIdle`, 12 `networkIdle`. A new-document load
+  sends them in code order, each delivered as `delivered` decides; the order is judged against
+  `precedence`, the pairs the sources fix, not against the codes.
+* `Browser.setDownloadBehavior` with a behavior outside the four is refused with -32602 rather
+  than read as `default`. webfold has no user download directory, so `default` is `deny`
+  (headless Chrome's default). Download events are sent only when `eventsEnabled` was true.
+  `deny` cancels the download before any byte is written.
+* A file name is bytes. Every byte below 32, 127, and `/ \ : * ? " < > |` becomes `_`; a
+  name that is then empty, `.` or `..` becomes `download`. `allowAndName` uses the download's
+  guid through the same rule. Choosing a free name when the file exists (`name (1).ext`) is a
+  loop in Rust and is not a kernel; it must never overwrite a file.
+* A completed body is one whose received length equals the announced length (or whose length
+  was not announced, `totalBytes = 0`); a body that ends short is reported `canceled`, the
+  only other terminal state CDP has.
+* Metric values are judged as naturals: counts as they are, times in microseconds.
+* Log entry sources are coded 0-12 in the CDP order above, 13 for a console API call and 14
+  for an uncaught exception (the two that are Runtime events).
+* Entries of `Log` and issues of `Audits` are streams with a page-wide store of at most
+  `1000` (oldest dropped first) that `enable` replays; within one enabled period an entry is
+  sent exactly once.
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production
+must call; `MoliProofs.lean` will prove each equal to its function here (codes as `u8`, counts
+as `u32`/`u64`, read with `toNat`):
+* `cdp_nav_event_delivered(event: u8, page: bool, lifecycle: bool, runtime: bool) -> bool` is
+  `deliveredCode`.
+* `cdp_lifecycle_replayed(event: u8) -> bool` is `replayedCode`.
+* `cdp_target_start_paused(auto_attach: bool, wait_for_debugger: bool, new_target: bool) ->
+  bool` is `startPaused`.
+* `cdp_debugger_release(paused: bool) -> bool` is `releases`.
+* `cdp_focus_effective(system_focused: bool, emulated: bool) -> bool` is `effective`.
+* `cdp_focus_change(was_system: bool, was_emulated: bool, now_system: bool, now_emulated: bool)
+  -> u8` is `focusChange` (0 none, 1 focus, 2 blur).
+* `cdp_download_params(behavior: u8, has_path: bool, context_known: bool) -> u8` is
+  `paramsCode` (0 accept, 1 unknown context, 2 unknown behavior, 3 path required; behavior
+  codes 0 deny, 1 allow, 2 allowAndName, 3 default).
+* `cdp_download_route(behavior: u8) -> u8` is `routeCode` (0 cancel, 1 suggested name, 2 guid).
+* `cdp_is_download(attachment: bool, renderable: bool, download_attr: bool, attr_honoured: bool)
+  -> bool` is `isDownload`.
+* `cdp_download_name_byte(b: u8) -> u8` is `nameByte`.
+* `cdp_download_name_fallback(len: u64, first: u8, second: u8) -> bool` is `fallback` (`first`
+  and `second` are 0 past the end of the name).
+* `cdp_download_progress(received: u64, total: u64, finished: bool, canceled: bool) -> u8` is
+  `progressCode` (0 inProgress, 1 completed, 2 canceled).
+* `cdp_cache_read_allowed(disabled: bool, proxied: bool, credentialed: bool) -> bool` is
+  `readAllowed`.
+* `cdp_cache_write_allowed(disabled: bool, proxied: bool, credentialed: bool, cacheable: bool)
+  -> bool` is `writeAllowed`.
+* `cdp_cache_request_headers(disabled: bool, has_pragma: bool, has_cache_control: bool) -> u8`
+  is `noCacheHeaders` (bit 0 append `Pragma: no-cache`, bit 1 append `Cache-Control:
+  no-cache`).
+* `cdp_perf_counter_step(enabled: bool, acc: u64, inc: u64) -> u64` is `counterStep`.
+* `cdp_stream_enable_replays(was_enabled: bool) -> bool` is `enableReplays`.
+* `cdp_stream_evicts(len: u32, cap: u32) -> bool` is `evicts`.
+* `cdp_log_entry(source: u8) -> bool` is `logEntryCode`.
+* `cdp_mixed_content(client_secure: bool, url_trustworthy: bool, top_level: bool,
+  upgradeable: bool, host_is_ip: bool) -> u8` is `mixedStatus` (0 not mixed, 1 upgraded, 2
+  blocked).
+* `cdp_cookie_verdict(secure: bool, same_site_none: bool, origin_secure: bool) -> u8` is
+  `cookieVerdict` (0 store, 1 exclude `ExcludeSameSiteNoneInsecure`, 2 exclude secure-only from
+  an insecure origin).
+-/
+
+namespace HeldCdp
+
+/-! ### Bool and list facts (no `propext`) -/
+
+theorem and_true_iff : ∀ (a b : Bool), (a && b) = true ↔ a = true ∧ b = true
+  | true, _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩
+  | false, _ => ⟨fun h => Bool.noConfusion h, fun h => Bool.noConfusion h.1⟩
+
+theorem or_true_iff : ∀ (a b : Bool), (a || b) = true ↔ a = true ∨ b = true
+  | true, _ => ⟨fun _ => Or.inl rfl, fun _ => rfl⟩
+  | false, _ => ⟨Or.inr, fun h => h.elim (fun h => Bool.noConfusion h) id⟩
+
+theorem append_nil' {α : Type} : ∀ (l : List α), l ++ [] = l
+  | [] => rfl
+  | a :: l => congrArg (a :: ·) (append_nil' l)
+
+theorem append_assoc' {α : Type} : ∀ (a b c : List α), a ++ b ++ c = a ++ (b ++ c)
+  | [], _, _ => rfl
+  | x :: a, b, c => congrArg (x :: ·) (append_assoc' a b c)
+
+theorem length_snoc {α : Type} : ∀ (l : List α) (e : α), (l ++ [e]).length = l.length + 1
+  | [], _ => rfl
+  | _ :: l, e => congrArg (· + 1) (length_snoc l e)
+
+/-! ### Ranked lists: strictly increasing keys -/
+
+/-- Each element's key is below the next one's. -/
+def ranked {α : Type} (k : α → Nat) : List α → Bool
+  | [] => true
+  | [_] => true
+  | a :: b :: l => decide (k a < k b) && ranked k (b :: l)
+
+theorem ranked_tail {α : Type} (k : α → Nat) :
+    ∀ (a : α) (l : List α), ranked k (a :: l) = true → ranked k l = true
+  | _, [], _ => rfl
+  | _, _ :: _, h => ((and_true_iff _ _).mp h).2
+
+/-- In a ranked list the head's key is below every later key. -/
+theorem ranked_head_lt {α : Type} (k : α → Nat) :
+    ∀ (a : α) (l : List α), ranked k (a :: l) = true → ∀ y, y ∈ l → k a < k y
+  | _, [], _, _, hy => nomatch hy
+  | a, b :: l, h, y, hy => by
+      have h' := (and_true_iff _ _).mp h
+      have hab : k a < k b := of_decide_eq_true h'.1
+      cases hy with
+      | head _ => exact hab
+      | tail _ hm => exact Nat.lt_trans hab (ranked_head_lt k b l h'.2 y hm)
+
+/-- A list whose head is below every later key, and whose tail is ranked, is ranked. -/
+theorem ranked_cons {α : Type} (k : α → Nat) :
+    ∀ (a : α) (l : List α), (∀ y, y ∈ l → k a < k y) → ranked k l = true →
+      ranked k (a :: l) = true
+  | _, [], _, _ => rfl
+  | _, b :: l, hlt, hr =>
+      (and_true_iff _ _).mpr ⟨decide_eq_true (hlt b (List.Mem.head l)), hr⟩
+
+theorem ranked_suffix {α : Type} (k : α → Nat) :
+    ∀ (l1 l2 : List α), ranked k (l1 ++ l2) = true → ranked k l2 = true
+  | [], _, h => h
+  | a :: l1, l2, h => ranked_suffix k l1 l2 (ranked_tail k a (l1 ++ l2) h)
+
+/-- In a ranked list nothing after an element has a key at or below its key. -/
+theorem ranked_no_inversion {α : Type} (k : α → Nat) (l1 l2 : List α) (b a : α)
+    (h : ranked k (l1 ++ b :: l2) = true) (ha : a ∈ l2) : k b < k a :=
+  ranked_head_lt k b l2 (ranked_suffix k l1 (b :: l2) h) a ha
+
+/-- The elements a test keeps, in order. -/
+def keep {α : Type} (p : α → Bool) : List α → List α
+  | [] => []
+  | a :: l => if p a = true then a :: keep p l else keep p l
+
+theorem mem_of_mem_keep {α : Type} (p : α → Bool) :
+    ∀ (l : List α) (x : α), x ∈ keep p l → x ∈ l
+  | [], _, h => nomatch h
+  | a :: l, x, h => by
+      by_cases hp : p a = true
+      · have h' : x ∈ a :: keep p l := by
+          have e : keep p (a :: l) = a :: keep p l := if_pos hp
+          exact e ▸ h
+        cases h' with
+        | head _ => exact List.Mem.head l
+        | tail _ hm => exact List.Mem.tail a (mem_of_mem_keep p l x hm)
+      · have e : keep p (a :: l) = keep p l := if_neg hp
+        exact List.Mem.tail a (mem_of_mem_keep p l x (e ▸ h))
+
+theorem kept_passes {α : Type} (p : α → Bool) :
+    ∀ (l : List α) (x : α), x ∈ keep p l → p x = true
+  | [], _, h => nomatch h
+  | a :: l, x, h => by
+      by_cases hp : p a = true
+      · have h' : x ∈ a :: keep p l := by
+          have e : keep p (a :: l) = a :: keep p l := if_pos hp
+          exact e ▸ h
+        cases h' with
+        | head _ => exact hp
+        | tail _ hm => exact kept_passes p l x hm
+      · have e : keep p (a :: l) = keep p l := if_neg hp
+        exact kept_passes p l x (e ▸ h)
+
+/-- Keeping some elements of a ranked list leaves it ranked. -/
+theorem ranked_keep {α : Type} (k : α → Nat) (p : α → Bool) :
+    ∀ (l : List α), ranked k l = true → ranked k (keep p l) = true
+  | [], _ => rfl
+  | a :: l, h => by
+      have ht := ranked_keep k p l (ranked_tail k a l h)
+      by_cases hp : p a = true
+      · have e : keep p (a :: l) = a :: keep p l := if_pos hp
+        rw [e]
+        exact ranked_cons k a (keep p l)
+          (fun y hy => ranked_head_lt k a l h y (mem_of_mem_keep p l y hy)) ht
+      · have e : keep p (a :: l) = keep p l := if_neg hp
+        rw [e]
+        exact ht
+
+/-- No element occurs twice in a ranked list. -/
+theorem ranked_unique {α : Type} (k : α → Nat) (l1 l2 : List α) (a : α)
+    (h : ranked k (l1 ++ a :: l2) = true) (ha : a ∈ l2) : False :=
+  Nat.lt_irrefl _ (ranked_no_inversion k l1 l2 a a h ha)
+
+/-! ### Sessions -/
+
+/-- What one CDP session (one flatten-mode `sessionId`) has switched on. -/
+structure Flags where
+  page : Bool
+  lifecycle : Bool
+  runtime : Bool
+  log : Bool
+  audits : Bool
+  performance : Bool
+  cacheDisabled : Bool
+
+/-- `upd f n v` is `f` with `n` mapped to `v`. -/
+def upd {α : Type} (f : Nat → α) (n : Nat) (v : α) : Nat → α :=
+  fun m => if m = n then v else f m
+
+/-- A command on session `s` changes that session's flags only. -/
+def onSession (ss : Nat → Flags) (s : Nat) (g : Flags → Flags) : Nat → Flags :=
+  upd ss s (g (ss s))
+
+def pageEnable (f : Flags) : Flags := { f with page := true }
+def pageDisable (f : Flags) : Flags := { f with page := false }
+def setLifecycle (on : Bool) (f : Flags) : Flags := { f with lifecycle := on }
+def setCacheDisabled (on : Bool) (f : Flags) : Flags := { f with cacheDisabled := on }
+
+/-- One session's command never changes another session's flags. -/
+theorem other_sessions_unchanged (ss : Nat → Flags) (s t : Nat) (g : Flags → Flags)
+    (h : t ≠ s) : onSession ss s g t = ss t :=
+  if_neg h
+
+theorem onSession_self (ss : Nat → Flags) (s : Nat) (g : Flags → Flags) :
+    onSession ss s g s = g (ss s) :=
+  if_pos rfl
+
+/-! ### Navigation events -/
+
+inductive NavEvent where
+  | frameStartedLoading
+  | init
+  | contextsCleared
+  | frameNavigated
+  | contextCreated
+  | commit
+  | domContentEventFired
+  | domContentLoaded
+  | loadEventFired
+  | load
+  | frameStoppedLoading
+  | networkAlmostIdle
+  | networkIdle
+
+def NavEvent.code : NavEvent → Nat
+  | .frameStartedLoading => 0
+  | .init => 1
+  | .contextsCleared => 2
+  | .frameNavigated => 3
+  | .contextCreated => 4
+  | .commit => 5
+  | .domContentEventFired => 6
+  | .domContentLoaded => 7
+  | .loadEventFired => 8
+  | .load => 9
+  | .frameStoppedLoading => 10
+  | .networkAlmostIdle => 11
+  | .networkIdle => 12
+
+def NavEvent.ofCode : Nat → Option NavEvent
+  | 0 => some .frameStartedLoading
+  | 1 => some .init
+  | 2 => some .contextsCleared
+  | 3 => some .frameNavigated
+  | 4 => some .contextCreated
+  | 5 => some .commit
+  | 6 => some .domContentEventFired
+  | 7 => some .domContentLoaded
+  | 8 => some .loadEventFired
+  | 9 => some .load
+  | 10 => some .frameStoppedLoading
+  | 11 => some .networkAlmostIdle
+  | 12 => some .networkIdle
+  | _ => none
+
+theorem NavEvent.ofCode_code : ∀ e : NavEvent, NavEvent.ofCode e.code = some e
+  | .frameStartedLoading => rfl
+  | .init => rfl
+  | .contextsCleared => rfl
+  | .frameNavigated => rfl
+  | .contextCreated => rfl
+  | .commit => rfl
+  | .domContentEventFired => rfl
+  | .domContentLoaded => rfl
+  | .loadEventFired => rfl
+  | .load => rfl
+  | .frameStoppedLoading => rfl
+  | .networkAlmostIdle => rfl
+  | .networkIdle => rfl
+
+/-- The domain whose enable gates an event. -/
+inductive Domain where
+  | page
+  | lifecycle
+  | runtime
+
+def NavEvent.domain : NavEvent → Domain
+  | .frameStartedLoading => .page
+  | .init => .lifecycle
+  | .contextsCleared => .runtime
+  | .frameNavigated => .page
+  | .contextCreated => .runtime
+  | .commit => .lifecycle
+  | .domContentEventFired => .page
+  | .domContentLoaded => .lifecycle
+  | .loadEventFired => .page
+  | .load => .lifecycle
+  | .frameStoppedLoading => .page
+  | .networkAlmostIdle => .lifecycle
+  | .networkIdle => .lifecycle
+
+/-- Whether a session with these enables receives an event of this domain: Page events need
+    `Page.enable`, lifecycle events need it and `setLifecycleEventsEnabled(true)`, Runtime
+    events need `Runtime.enable`. -/
+def domainDelivered (page lifecycle runtime : Bool) : Domain → Bool
+  | .page => page
+  | .lifecycle => page && lifecycle
+  | .runtime => runtime
+
+def delivered (page lifecycle runtime : Bool) (e : NavEvent) : Bool :=
+  domainDelivered page lifecycle runtime e.domain
+
+/-- `cdp_nav_event_delivered`: an unknown code is never delivered. -/
+def deliveredCode (event : Nat) (page lifecycle runtime : Bool) : Bool :=
+  match NavEvent.ofCode event with
+  | some e => delivered page lifecycle runtime e
+  | none => false
+
+theorem deliveredCode_spec (e : NavEvent) (page lifecycle runtime : Bool) :
+    deliveredCode e.code page lifecycle runtime = delivered page lifecycle runtime e := by
+  unfold deliveredCode
+  rw [NavEvent.ofCode_code]
+
+/-- The events of a new-document load, in the order they are sent. -/
+def navSequence : List NavEvent :=
+  [.frameStartedLoading, .init, .contextsCleared, .frameNavigated, .contextCreated, .commit,
+    .domContentEventFired, .domContentLoaded, .loadEventFired, .load, .frameStoppedLoading,
+    .networkAlmostIdle, .networkIdle]
+
+/-- The order the sources fix: `(a, b)` means `a` is sent before `b`. Loading starts first;
+    `init` precedes every other lifecycle event of its loader; the stale contexts are cleared
+    before the new ones are announced; the document commits before it loads; its main world
+    exists before `DOMContentLoaded`; `domContentEventFired` precedes the `DOMContentLoaded`
+    lifecycle event and `loadEventFired` precedes `load`; `DOMContentLoaded` precedes `load`;
+    loading stops after `load`; idleness is judged after `commit`, and almost idle comes no
+    later than idle. -/
+def precedence : List (NavEvent × NavEvent) :=
+  [(.frameStartedLoading, .init), (.frameStartedLoading, .contextsCleared),
+    (.frameStartedLoading, .frameNavigated), (.frameStartedLoading, .contextCreated),
+    (.frameStartedLoading, .commit), (.frameStartedLoading, .domContentEventFired),
+    (.frameStartedLoading, .domContentLoaded), (.frameStartedLoading, .loadEventFired),
+    (.frameStartedLoading, .load), (.frameStartedLoading, .frameStoppedLoading),
+    (.frameStartedLoading, .networkAlmostIdle), (.frameStartedLoading, .networkIdle),
+    (.init, .commit), (.init, .domContentLoaded), (.init, .load),
+    (.init, .networkAlmostIdle), (.init, .networkIdle),
+    (.contextsCleared, .contextCreated),
+    (.frameNavigated, .domContentEventFired), (.frameNavigated, .domContentLoaded),
+    (.frameNavigated, .loadEventFired), (.frameNavigated, .load),
+    (.contextCreated, .domContentEventFired),
+    (.commit, .domContentLoaded), (.commit, .networkAlmostIdle),
+    (.domContentEventFired, .domContentLoaded), (.domContentEventFired, .loadEventFired),
+    (.domContentLoaded, .load), (.loadEventFired, .load),
+    (.loadEventFired, .frameStoppedLoading),
+    (.networkAlmostIdle, .networkIdle)]
+
+def pairListed (x y : Nat) : List (NavEvent × NavEvent) → Bool
+  | [] => false
+  | p :: l => (decide (p.1.code = x) && decide (p.2.code = y)) || pairListed x y l
+
+/-- `a` must be sent before `b`. -/
+def mustPrecede (a b : NavEvent) : Bool := pairListed a.code b.code precedence
+
+def allLt : List (NavEvent × NavEvent) → Bool
+  | [] => true
+  | p :: l => decide (p.1.code < p.2.code) && allLt l
+
+theorem pairListed_lt (x y : Nat) :
+    ∀ l, allLt l = true → pairListed x y l = true → x < y
+  | [], _, h => Bool.noConfusion h
+  | p :: l, ha, h => by
+      have ha' := (and_true_iff _ _).mp ha
+      cases (or_true_iff _ _).mp h with
+      | inl hp =>
+          have hp' := (and_true_iff _ _).mp hp
+          have e1 : p.1.code = x := of_decide_eq_true hp'.1
+          have e2 : p.2.code = y := of_decide_eq_true hp'.2
+          have hlt : p.1.code < p.2.code := of_decide_eq_true ha'.1
+          rw [e1, e2] at hlt
+          exact hlt
+      | inr hr => exact pairListed_lt x y l ha'.2 hr
+
+theorem precedence_allLt : allLt precedence = true := rfl
+
+/-- Every required pair is in code order. -/
+theorem mustPrecede_lt (a b : NavEvent) (h : mustPrecede a b = true) : a.code < b.code :=
+  pairListed_lt a.code b.code precedence precedence_allLt h
+
+theorem navSequence_ranked : ranked NavEvent.code navSequence = true := rfl
+
+/-- What one session receives of a load. -/
+def stream (page lifecycle runtime : Bool) : List NavEvent :=
+  keep (delivered page lifecycle runtime) navSequence
+
+theorem stream_ranked (page lifecycle runtime : Bool) :
+    ranked NavEvent.code (stream page lifecycle runtime) = true :=
+  ranked_keep NavEvent.code _ navSequence navSequence_ranked
+
+/-- No event a session receives comes after an event it must precede. -/
+theorem stream_respects_precedence (page lifecycle runtime : Bool) (l1 l2 : List NavEvent)
+    (a b : NavEvent) (h : stream page lifecycle runtime = l1 ++ b :: l2) (ha : a ∈ l2) :
+    mustPrecede a b = false := by
+  cases hm : mustPrecede a b with
+  | false => rfl
+  | true =>
+      have hr := stream_ranked page lifecycle runtime
+      rw [h] at hr
+      exact absurd (mustPrecede_lt a b hm)
+        (Nat.lt_asymm (ranked_no_inversion NavEvent.code l1 l2 b a hr ha))
+
+/-- No event is received twice in one load. -/
+theorem stream_no_duplicate (page lifecycle runtime : Bool) (l1 l2 : List NavEvent)
+    (a : NavEvent) (h : stream page lifecycle runtime = l1 ++ a :: l2) (ha : a ∈ l2) : False := by
+  have hr := stream_ranked page lifecycle runtime
+  rw [h] at hr
+  exact ranked_unique NavEvent.code l1 l2 a hr ha
+
+/-- Every received event is one its session enabled. -/
+theorem stream_delivered (page lifecycle runtime : Bool) (e : NavEvent)
+    (h : e ∈ stream page lifecycle runtime) : delivered page lifecycle runtime e = true :=
+  kept_passes _ navSequence e h
+
+/-- Without `Page.enable` no Page or lifecycle event is received. -/
+theorem no_page_event_without_enable (lifecycle runtime : Bool) (e : NavEvent)
+    (h : e ∈ stream false lifecycle runtime) : e.domain = .runtime := by
+  have hd := stream_delivered false lifecycle runtime e h
+  unfold delivered at hd
+  revert hd
+  cases e.domain with
+  | page => exact fun hd => Bool.noConfusion hd
+  | lifecycle => exact fun hd => Bool.noConfusion hd
+  | runtime => exact fun _ => rfl
+
+/-- A lifecycle event is received only with both `Page.enable` and
+    `setLifecycleEventsEnabled(true)`. -/
+theorem lifecycle_needs_both (page lifecycle runtime : Bool) (e : NavEvent)
+    (hl : e.domain = .lifecycle) (h : e ∈ stream page lifecycle runtime) :
+    page = true ∧ lifecycle = true := by
+  have hd := stream_delivered page lifecycle runtime e h
+  unfold delivered at hd
+  rw [hl] at hd
+  exact (and_true_iff _ _).mp hd
+
+/-- A Runtime event is received only with `Runtime.enable`. -/
+theorem runtime_needs_enable (page lifecycle runtime : Bool) (e : NavEvent)
+    (hr : e.domain = .runtime) (h : e ∈ stream page lifecycle runtime) : runtime = true := by
+  have hd := stream_delivered page lifecycle runtime e h
+  unfold delivered at hd
+  rw [hr] at hd
+  exact hd
+
+/-- With everything enabled the whole load is received, in order. -/
+theorem stream_all_enabled : stream true true true = navSequence := rfl
+
+/-- `Page.enable` alone: the Page events and nothing else. -/
+theorem stream_page_only :
+    stream true false false =
+      [.frameStartedLoading, .frameNavigated, .domContentEventFired, .loadEventFired,
+        .frameStoppedLoading] := rfl
+
+/-- Nothing at all without any enable. -/
+theorem stream_none : stream false true false = [] := rfl
+
+def isLifecycle (e : NavEvent) : Bool :=
+  match e.domain with
+  | .page => false
+  | .lifecycle => true
+  | .runtime => false
+
+/-- The lifecycle names a fully enabled session receives, `init` first. -/
+theorem lifecycle_names (runtime : Bool) :
+    keep isLifecycle (stream true true runtime) =
+      [.init, .commit, .domContentLoaded, .load, .networkAlmostIdle, .networkIdle] := by
+  cases runtime <;> rfl
+
+/-- `setLifecycleEventsEnabled(true)` re-sends the stages the current document reached, never
+    `init`. -/
+def replayed : NavEvent → Bool
+  | .frameStartedLoading => false
+  | .init => false
+  | .contextsCleared => false
+  | .frameNavigated => false
+  | .contextCreated => false
+  | .commit => true
+  | .domContentEventFired => false
+  | .domContentLoaded => true
+  | .loadEventFired => false
+  | .load => true
+  | .frameStoppedLoading => false
+  | .networkAlmostIdle => true
+  | .networkIdle => true
+
+/-- `cdp_lifecycle_replayed`. -/
+def replayedCode (event : Nat) : Bool :=
+  match NavEvent.ofCode event with
+  | some e => replayed e
+  | none => false
+
+theorem replayedCode_spec (e : NavEvent) : replayedCode e.code = replayed e := by
+  unfold replayedCode
+  rw [NavEvent.ofCode_code]
+
+def replaySequence : List NavEvent := keep replayed navSequence
+
+theorem replaySequence_eq :
+    replaySequence = [.commit, .domContentLoaded, .load, .networkAlmostIdle, .networkIdle] := rfl
+
+theorem replay_is_lifecycle (e : NavEvent) (h : replayed e = true) : e.domain = .lifecycle := by
+  cases e <;> first | rfl | exact Bool.noConfusion h
+
+theorem replay_ranked : ranked NavEvent.code replaySequence = true := rfl
+
+/-! ### Downloads in navigation -/
+
+/-- A navigation response is a download: `Content-Disposition: attachment`, a MIME type that
+    is not rendered, or an honoured `<a download>`. -/
+def isDownload (attachment renderable downloadAttr attrHonoured : Bool) : Bool :=
+  attachment || !renderable || (downloadAttr && attrHonoured)
+
+/-- What a navigation sends: a download commits nothing; it starts and stops loading. -/
+def navEvents (download : Bool) : List NavEvent :=
+  match download with
+  | true => [.frameStartedLoading, .frameStoppedLoading]
+  | false => navSequence
+
+/-- The events that mean a new document. -/
+def commits : NavEvent → Bool
+  | .frameStartedLoading => false
+  | .init => true
+  | .contextsCleared => true
+  | .frameNavigated => true
+  | .contextCreated => true
+  | .commit => true
+  | .domContentEventFired => true
+  | .domContentLoaded => true
+  | .loadEventFired => true
+  | .load => true
+  | .frameStoppedLoading => false
+  | .networkAlmostIdle => true
+  | .networkIdle => true
+
+/-- A download never commits a document. -/
+theorem download_commits_nothing : keep commits (navEvents true) = [] := rfl
+
+/-- An attachment is always a download, whatever its MIME type. -/
+theorem attachment_downloads (renderable downloadAttr attrHonoured : Bool) :
+    isDownload true renderable downloadAttr attrHonoured = true := rfl
+
+/-- A rendered inline response without an honoured `download` attribute is a document. -/
+theorem inline_navigates (downloadAttr : Bool) :
+    isDownload false true downloadAttr false = false := by
+  cases downloadAttr <;> rfl
+
+/-- `Page.navigate` of a download answers `errorText: "net::ERR_ABORTED"`. -/
+def navigateAborted (download : Bool) : Bool := download
+
+/-! ### Paused targets -/
+
+/-- A target starts paused when the session auto-attaches with `waitForDebuggerOnStart` and the
+    target is created after that call. -/
+def startPaused (autoAttach waitForDebugger newTarget : Bool) : Bool :=
+  autoAttach && waitForDebugger && newTarget
+
+/-- A target's run state: whether it waits for the debugger, and whether its first load (the
+    `url` of `Target.createTarget`) has been released. -/
+structure Run where
+  paused : Bool
+  started : Bool
+
+def create (autoAttach waitForDebugger newTarget : Bool) : Run :=
+  match startPaused autoAttach waitForDebugger newTarget with
+  | true => ⟨true, false⟩
+  | false => ⟨false, true⟩
+
+/-- `cdp_debugger_release`: whether `Runtime.runIfWaitingForDebugger` releases the held
+    start. -/
+def releases (paused : Bool) : Bool := paused
+
+/-- `Runtime.runIfWaitingForDebugger`. -/
+def run (r : Run) : Run :=
+  match releases r.paused with
+  | true => ⟨false, true⟩
+  | false => r
+
+/-- `waitingForDebugger` in `Target.attachedToTarget`. -/
+def waitingForDebugger (r : Run) : Bool := r.paused
+
+/-- A created target is paused exactly when it has not started. -/
+theorem create_paused_iff_not_started (a w n : Bool) :
+    (create a w n).paused = !(create a w n).started := by
+  unfold create
+  cases startPaused a w n <;> rfl
+
+/-- A paused target has not started: nothing of its `url` is fetched or committed. -/
+theorem paused_not_started (a w n : Bool) (h : (create a w n).paused = true) :
+    (create a w n).started = false := by
+  have e := create_paused_iff_not_started a w n
+  rw [h] at e
+  cases hs : (create a w n).started with
+  | false => rfl
+  | true => rw [hs] at e; exact Bool.noConfusion e
+
+/-- A target that existed before `setAutoAttach`, or that was attached explicitly, is never
+    paused. -/
+theorem existing_never_paused (a w : Bool) : (create a w false).paused = false := by
+  cases a <;> cases w <;> rfl
+
+/-- Without `waitForDebuggerOnStart` nothing is paused. -/
+theorem no_wait_never_paused (a n : Bool) : (create a false n).paused = false := by
+  cases a <;> cases n <;> rfl
+
+/-- `waitForDebuggerOnStart` on a new auto-attached target pauses it (the method is not a
+    no-op). -/
+theorem wait_pauses : (create true true true).paused = true := rfl
+
+/-- Running a paused target releases it: it is running and started. -/
+theorem run_releases (r : Run) (h : r.paused = true) : run r = ⟨false, true⟩ := by
+  unfold run releases
+  rw [h]
+
+/-- Running a target that is not waiting changes nothing. -/
+theorem run_not_paused (r : Run) (h : r.paused = false) : run r = r := by
+  unfold run releases
+  rw [h]
+
+/-- The start is released at most once: a second run is a no-op. -/
+theorem run_idempotent (r : Run) : run (run r) = run r := by
+  cases r with
+  | mk p s => cases p <;> rfl
+
+/-- A run never pauses a target and never un-starts one. -/
+theorem run_monotone (r : Run) (h : r.started = true) : (run r).started = true := by
+  cases r with
+  | mk p s => cases p <;> first | rfl | exact h
+
+theorem run_unpauses (r : Run) : (run r).paused = false := by
+  cases r with
+  | mk p s => cases p with
+    | true => rfl
+    | false => rfl
+
+/-! ### Focus -/
+
+/-- `FocusController::IsFocused()` (and `IsActive()`): system focus or emulation. -/
+def effective (systemFocused emulated : Bool) : Bool := systemFocused || emulated
+
+/-- `document.hasFocus()` of the (only) frame. -/
+def hasFocus (systemFocused emulated : Bool) : Bool := effective systemFocused emulated
+
+/-- Element `focus`/`blur` events are dispatched only while the page is focused. -/
+def elementEventsDispatched (systemFocused emulated : Bool) : Bool :=
+  effective systemFocused emulated
+
+/-- The system focus is the front page's. -/
+def systemFocus (front page : Nat) : Bool := decide (page = front)
+
+/-- `cdp_focus_change`: 0 nothing, 1 window and element `focus`, 2 window and element `blur`. -/
+def focusChange (wasSystem wasEmulated nowSystem nowEmulated : Bool) : Nat :=
+  match effective wasSystem wasEmulated, effective nowSystem nowEmulated with
+  | false, false => 0
+  | false, true => 1
+  | true, false => 2
+  | true, true => 0
+
+/-- With emulation a page has focus whatever the system focus. -/
+theorem emulation_focuses (systemFocused : Bool) : hasFocus systemFocused true = true := by
+  cases systemFocused <;> rfl
+
+/-- With emulation element focus events are dispatched. -/
+theorem emulation_dispatches (systemFocused : Bool) :
+    elementEventsDispatched systemFocused true = true := by
+  cases systemFocused <;> rfl
+
+/-- Without emulation focus is the system focus. -/
+theorem no_emulation_is_system (systemFocused : Bool) :
+    hasFocus systemFocused false = systemFocused := by
+  cases systemFocused <;> rfl
+
+/-- Without emulation two pages never both have focus. -/
+theorem one_focused_page (front p q : Nat)
+    (hp : hasFocus (systemFocus front p) false = true)
+    (hq : hasFocus (systemFocus front q) false = true) : p = q := by
+  rw [no_emulation_is_system] at hp hq
+  exact (of_decide_eq_true hp).trans (of_decide_eq_true hq).symm
+
+/-- A background page without emulation has no focus and dispatches no element focus events. -/
+theorem background_unfocused (front p : Nat) (h : p ≠ front) :
+    hasFocus (systemFocus front p) false = false ∧
+      elementEventsDispatched (systemFocus front p) false = false := by
+  have e : systemFocus front p = false := decide_eq_false h
+  rw [e]
+  exact ⟨rfl, rfl⟩
+
+/-- An event fires only when the effective focus changes. -/
+theorem focusChange_none_iff (ws we ns ne : Bool) :
+    focusChange ws we ns ne = 0 ↔ effective ws we = effective ns ne := by
+  unfold focusChange
+  cases effective ws we <;> cases effective ns ne <;>
+    exact ⟨fun h => by first | rfl | exact Nat.noConfusion h,
+      fun h => by first | rfl | exact Bool.noConfusion h⟩
+
+/-- Turning emulation on for a background page fires `focus`. -/
+theorem emulation_on_background_fires_focus :
+    focusChange false false false true = 1 := rfl
+
+/-- Toggling emulation on the front page fires nothing. -/
+theorem emulation_on_front_silent (we ne : Bool) : focusChange true we true ne = 0 := by
+  cases we <;> cases ne <;> rfl
+
+/-- Losing the system focus under emulation fires nothing. -/
+theorem emulated_page_keeps_focus (ws ns : Bool) : focusChange ws true ns true = 0 := by
+  cases ws <;> cases ns <;> rfl
+
+/-! ### `Browser.setDownloadBehavior` -/
+
+inductive Behavior where
+  | deny
+  | allow
+  | allowAndName
+  | default
+
+def Behavior.code : Behavior → Nat
+  | .deny => 0
+  | .allow => 1
+  | .allowAndName => 2
+  | .default => 3
+
+def Behavior.ofCode : Nat → Option Behavior
+  | 0 => some .deny
+  | 1 => some .allow
+  | 2 => some .allowAndName
+  | 3 => some .default
+  | _ => none
+
+theorem Behavior.ofCode_code : ∀ b : Behavior, Behavior.ofCode b.code = some b
+  | .deny => rfl
+  | .allow => rfl
+  | .allowAndName => rfl
+  | .default => rfl
+
+/-- Whether a behavior writes files, and so needs `downloadPath`. -/
+def Behavior.writes : Behavior → Bool
+  | .deny => false
+  | .allow => true
+  | .allowAndName => true
+  | .default => false
+
+/-- `cdp_download_params`: 0 accept, 1 unknown browser context, 2 unknown behavior, 3
+    `downloadPath` required. All refusals are -32602. -/
+def paramsCode (behavior : Nat) (hasPath contextKnown : Bool) : Nat :=
+  match contextKnown with
+  | false => 1
+  | true =>
+      match Behavior.ofCode behavior with
+      | none => 2
+      | some b =>
+          match b.writes, hasPath with
+          | true, false => 3
+          | true, true => 0
+          | false, _ => 0
+
+/-- Where a download goes. -/
+inductive Route where
+  | cancel
+  | suggested
+  | guid
+
+def Route.code : Route → Nat
+  | .cancel => 0
+  | .suggested => 1
+  | .guid => 2
+
+/-- `deny` and `default` (webfold's default is deny) cancel; `allow` saves under the suggested
+    name, `allowAndName` under the guid. -/
+def route : Behavior → Route
+  | .deny => .cancel
+  | .allow => .suggested
+  | .allowAndName => .guid
+  | .default => .cancel
+
+/-- `cdp_download_route`: an unknown code (never accepted) cancels. -/
+def routeCode (behavior : Nat) : Nat :=
+  match Behavior.ofCode behavior with
+  | some b => (route b).code
+  | none => 0
+
+theorem routeCode_spec (b : Behavior) : routeCode b.code = (route b).code := by
+  unfold routeCode
+  rw [Behavior.ofCode_code]
+
+/-- An unknown browser context is refused first. -/
+theorem unknown_context_refused (behavior : Nat) (hasPath : Bool) :
+    paramsCode behavior hasPath false = 1 := rfl
+
+/-- A behavior outside the four is refused, not read as `default`. -/
+theorem unknown_behavior_refused (behavior : Nat) (hasPath : Bool) (h : 4 ≤ behavior) :
+    paramsCode behavior hasPath true = 2 := by
+  unfold paramsCode
+  have e : Behavior.ofCode behavior = none := by
+    match behavior, h with
+    | n + 4, _ => rfl
+  rw [e]
+
+/-- `allow` and `allowAndName` without `downloadPath` are refused. -/
+theorem writing_needs_path (b : Behavior) (hw : b.writes = true) :
+    paramsCode b.code false true = 3 := by
+  cases b <;> first | rfl | exact Bool.noConfusion hw
+
+/-- An accepted behavior that writes has a path. -/
+theorem accepted_write_has_path (b : Behavior) (hasPath : Bool)
+    (ha : paramsCode b.code hasPath true = 0) (hw : (route b).code ≠ 0) : hasPath = true := by
+  cases b <;> cases hasPath <;> first | rfl | exact Nat.noConfusion ha | exact absurd rfl hw
+
+/-- `deny` and `default` never write a file. -/
+theorem deny_never_writes : routeCode Behavior.deny.code = 0 := rfl
+
+theorem default_never_writes : routeCode Behavior.default.code = 0 := rfl
+
+/-- The method has an effect: `allow` saves, `allowAndName` names by guid. -/
+theorem allow_saves : routeCode Behavior.allow.code = 1 := rfl
+
+theorem allowAndName_guid : routeCode Behavior.allowAndName.code = 2 := rfl
+
+/-- Download events are sent only when `eventsEnabled` was true. -/
+def downloadEvents {α : Type} (eventsEnabled : Bool) (evs : List α) : List α :=
+  match eventsEnabled with
+  | true => evs
+  | false => []
+
+theorem no_events_unless_enabled {α : Type} (evs : List α) : downloadEvents false evs = [] := rfl
+
+/-! ### Download file names -/
+
+/-- A byte that may not stand in a file name. -/
+def unsafeByte (b : Nat) : Bool :=
+  decide (b < 32) || decide (b = 127) || decide (b = 47) || decide (b = 92) ||
+    decide (b = 58) || decide (b = 42) || decide (b = 63) || decide (b = 34) ||
+    decide (b = 60) || decide (b = 62) || decide (b = 124)
+
+/-- `cdp_download_name_byte`: an unsafe byte becomes `_` (95). -/
+def nameByte (b : Nat) : Nat :=
+  match unsafeByte b with
+  | true => 95
+  | false => b
+
+def sanitize : List Nat → List Nat
+  | [] => []
+  | b :: l => nameByte b :: sanitize l
+
+/-- The name a sanitized name falls back to when it is empty, `.` or `..`. -/
+def fallbackList : List Nat → Bool
+  | [] => true
+  | [a] => decide (a = 46)
+  | [a, b] => decide (a = 46) && decide (b = 46)
+  | _ :: _ :: _ :: _ => false
+
+/-- The byte at `i`, 0 past the end. -/
+def byteAt : List Nat → Nat → Nat
+  | [], _ => 0
+  | a :: _, 0 => a
+  | _ :: l, i + 1 => byteAt l i
+
+/-- `cdp_download_name_fallback`, on the length and the first two bytes. -/
+def fallback (len first second : Nat) : Bool :=
+  decide (len = 0) || (decide (len = 1) && decide (first = 46)) ||
+    (decide (len = 2) && decide (first = 46) && decide (second = 46))
+
+theorem fallback_spec : ∀ l : List Nat, fallback l.length (byteAt l 0) (byteAt l 1) = fallbackList l
+  | [] => rfl
+  | [a] => by
+      show (false || (true && decide (a = 46)) || (false && decide (a = 46) && decide (0 = 46))) =
+        decide (a = 46)
+      cases decide (a = 46) <;> rfl
+  | [a, b] => by
+      show (false || (false && decide (a = 46)) ||
+          (true && decide (a = 46) && decide (b = 46))) = (decide (a = 46) && decide (b = 46))
+      cases decide (a = 46) <;> cases decide (b = 46) <;> rfl
+  | a :: b :: c :: l => by
+      show (decide (l.length + 3 = 0) || (decide (l.length + 3 = 1) && decide (a = 46)) ||
+          (decide (l.length + 3 = 2) && decide (a = 46) && decide (b = 46))) = false
+      have h0 : decide (l.length + 3 = 0) = false := decide_eq_false (fun h => Nat.noConfusion h)
+      have h1 : decide (l.length + 3 = 1) = false :=
+        decide_eq_false (fun h => Nat.noConfusion (Nat.succ.inj h))
+      have h2 : decide (l.length + 3 = 2) = false :=
+        decide_eq_false (fun h => Nat.noConfusion (Nat.succ.inj (Nat.succ.inj h)))
+      rw [h0, h1, h2]
+      rfl
+
+/-- `download`. -/
+def downloadName : List Nat := [100, 111, 119, 110, 108, 111, 97, 100]
+
+/-- The file name a download is written under, from the suggested name (`allow`) or the guid
+    (`allowAndName`). -/
+def finalName (name : List Nat) : List Nat :=
+  match fallbackList (sanitize name) with
+  | true => downloadName
+  | false => sanitize name
+
+/-- No sanitized byte is unsafe. -/
+theorem nameByte_safe (b : Nat) : unsafeByte (nameByte b) = false := by
+  unfold nameByte
+  cases h : unsafeByte b with
+  | true => rfl
+  | false => exact h
+
+theorem sanitize_safe : ∀ (l : List Nat) (b : Nat), b ∈ sanitize l → unsafeByte b = false
+  | [], _, h => nomatch h
+  | a :: l, b, h => by
+      cases h with
+      | head _ => exact nameByte_safe a
+      | tail _ hm => exact sanitize_safe l b hm
+
+def allSafe : List Nat → Bool
+  | [] => true
+  | b :: l => !unsafeByte b && allSafe l
+
+theorem allSafe_mem : ∀ (l : List Nat) (b : Nat), allSafe l = true → b ∈ l → unsafeByte b = false
+  | [], _, _, h => nomatch h
+  | a :: l, b, ha, h => by
+      have ha' := (and_true_iff _ _).mp ha
+      cases h with
+      | head _ =>
+          cases hu : unsafeByte a with
+          | false => rfl
+          | true => rw [hu] at ha'; exact Bool.noConfusion ha'.1
+      | tail _ hm => exact allSafe_mem l b ha'.2 hm
+
+theorem downloadName_safe (b : Nat) (h : b ∈ downloadName) : unsafeByte b = false :=
+  allSafe_mem downloadName b rfl h
+
+/-- Every byte of the written name is safe: no `/`, no `\`, no NUL, no control byte. -/
+theorem finalName_safe (name : List Nat) (b : Nat) (h : b ∈ finalName name) :
+    unsafeByte b = false := by
+  unfold finalName at h
+  revert h
+  cases fallbackList (sanitize name) with
+  | true => exact downloadName_safe b
+  | false => exact sanitize_safe name b
+
+theorem slash_unsafe : unsafeByte 47 = true := rfl
+
+theorem backslash_unsafe : unsafeByte 92 = true := rfl
+
+theorem nul_unsafe : unsafeByte 0 = true := rfl
+
+/-- The written name never needs the fallback: it is not empty, `.` or `..`. -/
+theorem finalName_not_fallback (name : List Nat) : fallbackList (finalName name) = false := by
+  unfold finalName
+  cases h : fallbackList (sanitize name) with
+  | true => rfl
+  | false => exact h
+
+/-- So the written name is one path component inside `downloadPath`: it is not empty, not `.`,
+    not `..`, and has no separator. -/
+theorem finalName_component (name : List Nat) :
+    finalName name ≠ [] ∧ finalName name ≠ [46] ∧ finalName name ≠ [46, 46] ∧
+      (∀ b, b ∈ finalName name → b ≠ 47 ∧ b ≠ 92) := by
+  have hf := finalName_not_fallback name
+  refine ⟨fun e => ?_, fun e => ?_, fun e => ?_, fun b hb => ⟨fun e => ?_, fun e => ?_⟩⟩
+  · rw [e] at hf; exact Bool.noConfusion hf
+  · rw [e] at hf; exact Bool.noConfusion hf
+  · rw [e] at hf; exact Bool.noConfusion hf
+  · have hs := finalName_safe name b hb
+    rw [e] at hs
+    exact Bool.noConfusion hs
+  · have hs := finalName_safe name b hb
+    rw [e] at hs
+    exact Bool.noConfusion hs
+
+/-! ### Download progress -/
+
+/-- `cdp_download_progress`: 0 `inProgress`, 1 `completed`, 2 `canceled`. -/
+def progressCode (received total : Nat) (finished canceled : Bool) : Nat :=
+  match canceled, finished with
+  | true, _ => 2
+  | false, false => 0
+  | false, true =>
+      match decide (total = 0) || decide (received = total) with
+      | true => 1
+      | false => 2
+
+/-- A completed download finished, was not canceled, and received its whole body. -/
+theorem completed_whole (received total : Nat) (finished canceled : Bool)
+    (h : progressCode received total finished canceled = 1) :
+    finished = true ∧ canceled = false ∧ (total = 0 ∨ received = total) := by
+  unfold progressCode at h
+  revert h
+  cases canceled <;> cases finished
+  · exact fun h => Nat.noConfusion h
+  · cases hw : (decide (total = 0) || decide (received = total)) with
+    | true =>
+        intro _
+        refine ⟨rfl, rfl, ?_⟩
+        cases (or_true_iff _ _).mp hw with
+        | inl h0 => exact Or.inl (of_decide_eq_true h0)
+        | inr h1 => exact Or.inr (of_decide_eq_true h1)
+    | false => exact fun h => Nat.noConfusion (Nat.succ.inj h)
+  · exact fun h => Nat.noConfusion (Nat.succ.inj h)
+  · exact fun h => Nat.noConfusion (Nat.succ.inj h)
+
+/-- A short body is never reported completed. -/
+theorem short_body_not_completed (received total : Nat) (finished canceled : Bool)
+    (h0 : total ≠ 0) (hs : received ≠ total) : progressCode received total finished canceled ≠ 1 :=
+  fun h => (completed_whole received total finished canceled h).2.2.elim h0 hs
+
+/-- A canceled download is reported canceled. -/
+theorem canceled_reported (received total : Nat) (finished : Bool) :
+    progressCode received total finished true = 2 := rfl
+
+inductive DlState where
+  | inProgress
+  | completed
+  | canceled
+
+def DlState.ofCode : Nat → DlState
+  | 0 => .inProgress
+  | 1 => .completed
+  | _ => .canceled
+
+/-- The reported state moves only out of `inProgress`. -/
+def advance (s : DlState) (code : Nat) : DlState :=
+  match s with
+  | .inProgress => DlState.ofCode code
+  | .completed => .completed
+  | .canceled => .canceled
+
+/-- A download that ended is never reported again with another state. -/
+theorem completed_final (code : Nat) : advance .completed code = .completed := rfl
+
+theorem canceled_final (code : Nat) : advance .canceled code = .canceled := rfl
+
+/-! ### `Network.setCacheDisabled` -/
+
+/-- Whether a stored response may be selected: not with the cache disabled, and (as before) not
+    on a proxied or credentialed request. -/
+def readAllowed (disabled proxied credentialed : Bool) : Bool :=
+  !disabled && !proxied && !credentialed
+
+/-- Whether the response may be stored: the Fetch `reload` mode still stores, so the flag does
+    not take part. -/
+def writeAllowed (_disabled proxied credentialed cacheable : Bool) : Bool :=
+  !proxied && !credentialed && cacheable
+
+/-- `cdp_cache_request_headers`: bit 0 append `Pragma: no-cache`, bit 1 append `Cache-Control:
+    no-cache`, each only when the request has no such header. -/
+def noCacheHeaders (disabled hasPragma hasCacheControl : Bool) : Nat :=
+  match disabled with
+  | false => 0
+  | true =>
+      (match hasPragma with
+        | true => 0
+        | false => 1) +
+      (match hasCacheControl with
+        | true => 0
+        | false => 2)
+
+/-- What the cache holds for a request. -/
+inductive Entry where
+  | absent
+  | fresh
+  | staleWithValidators
+  | staleWithoutValidators
+
+/-- What the fetcher does. -/
+inductive Action where
+  | network
+  | serveStored
+  | revalidate
+
+def action (disabled proxied credentialed : Bool) (e : Entry) : Action :=
+  match readAllowed disabled proxied credentialed with
+  | false => .network
+  | true =>
+      match e with
+      | .absent => .network
+      | .fresh => .serveStored
+      | .staleWithValidators => .revalidate
+      | .staleWithoutValidators => .network
+
+/-- With the cache disabled every request goes to the network unconditionally: no stored
+    response is served and no stored validator is sent. -/
+theorem disabled_goes_to_network (proxied credentialed : Bool) (e : Entry) :
+    action true proxied credentialed e = .network := rfl
+
+/-- The flag does not change what is stored. -/
+theorem disabled_still_stores (proxied credentialed cacheable : Bool) :
+    writeAllowed true proxied credentialed cacheable =
+      writeAllowed false proxied credentialed cacheable := rfl
+
+/-- With the cache enabled a fresh entry is served (the cache is in front of the session). -/
+theorem enabled_serves_fresh : action false false false .fresh = .serveStored := rfl
+
+/-- A disabled cache sends both `no-cache` headers on a request that has neither. -/
+theorem disabled_adds_headers : noCacheHeaders true false false = 3 := rfl
+
+/-- The headers are added only with the cache disabled. -/
+theorem enabled_adds_nothing (hasPragma hasCacheControl : Bool) :
+    noCacheHeaders false hasPragma hasCacheControl = 0 := rfl
+
+/-- A header the request already has is never added again. -/
+theorem present_headers_kept : noCacheHeaders true true true = 0 := rfl
+
+/-- Proxied and credentialed requests still never touch the cache. -/
+theorem proxied_never_reads (disabled credentialed : Bool) :
+    readAllowed disabled true credentialed = false := by
+  cases disabled <;> rfl
+
+theorem credentialed_never_reads (disabled proxied : Bool) :
+    readAllowed disabled proxied true = false := by
+  cases disabled <;> cases proxied <;> rfl
+
+/-! ### `Performance` -/
+
+inductive Metric where
+  | timestamp
+  | documents
+  | frames
+  | jsEventListeners
+  | nodes
+  | layoutCount
+  | recalcStyleCount
+  | layoutDuration
+  | recalcStyleDuration
+  | scriptDuration
+  | taskDuration
+  | jsHeapUsedSize
+  | jsHeapTotalSize
+
+def Metric.code : Metric → Nat
+  | .timestamp => 0
+  | .documents => 1
+  | .frames => 2
+  | .jsEventListeners => 3
+  | .nodes => 4
+  | .layoutCount => 5
+  | .recalcStyleCount => 6
+  | .layoutDuration => 7
+  | .recalcStyleDuration => 8
+  | .scriptDuration => 9
+  | .taskDuration => 10
+  | .jsHeapUsedSize => 11
+  | .jsHeapTotalSize => 12
+
+/-- The metrics `getMetrics` reports, in this order. -/
+def reported : List Metric :=
+  [.timestamp, .documents, .frames, .jsEventListeners, .nodes, .layoutCount, .recalcStyleCount,
+    .layoutDuration, .recalcStyleDuration, .scriptDuration, .taskDuration, .jsHeapUsedSize,
+    .jsHeapTotalSize]
+
+/-- `Performance.getMetrics`: the metrics while enabled, an empty list otherwise. -/
+def metricsResult (enabled : Bool) : List Metric :=
+  match enabled with
+  | true => reported
+  | false => []
+
+theorem reported_ranked : ranked Metric.code reported = true := rfl
+
+/-- No metric is reported twice. -/
+theorem reported_unique (l1 l2 : List Metric) (m : Metric) (h : reported = l1 ++ m :: l2)
+    (hm : m ∈ l2) : False := by
+  have hr := reported_ranked
+  rw [h] at hr
+  exact ranked_unique Metric.code l1 l2 m hr hm
+
+def memMetric (m : Metric) : List Metric → Bool
+  | [] => false
+  | x :: l => decide (x.code = m.code) || memMetric m l
+
+/-- Every metric Puppeteer's `Page.metrics()` reads is reported while enabled. -/
+theorem reported_complete (m : Metric) : memMetric m (metricsResult true) = true := by
+  cases m <;> rfl
+
+theorem disabled_reports_nothing : metricsResult false = [] := rfl
+
+/-- One snapshot of the values (counts as counted, times in microseconds). -/
+structure Snapshot where
+  timestamp : Nat
+  documents : Nat
+  frames : Nat
+  jsEventListeners : Nat
+  nodes : Nat
+  layoutCount : Nat
+  recalcStyleCount : Nat
+  layoutDuration : Nat
+  recalcStyleDuration : Nat
+  scriptDuration : Nat
+  taskDuration : Nat
+  jsHeapUsedSize : Nat
+  jsHeapTotalSize : Nat
+
+/-- What a snapshot of a target with a loaded document satisfies: one frame at least, each
+    frame has its document, each document is a node, and the used heap is part of the
+    heap. -/
+def consistent (s : Snapshot) : Bool :=
+  decide (1 ≤ s.frames) && decide (s.frames ≤ s.documents) && decide (s.documents ≤ s.nodes) &&
+    decide (s.jsHeapUsedSize ≤ s.jsHeapTotalSize)
+
+/-- Within one enabled period the clock and every cumulative counter never go back. -/
+def later (a b : Snapshot) : Bool :=
+  decide (a.timestamp ≤ b.timestamp) && decide (a.layoutCount ≤ b.layoutCount) &&
+    decide (a.recalcStyleCount ≤ b.recalcStyleCount) &&
+    decide (a.layoutDuration ≤ b.layoutDuration) &&
+    decide (a.recalcStyleDuration ≤ b.recalcStyleDuration) &&
+    decide (a.scriptDuration ≤ b.scriptDuration) && decide (a.taskDuration ≤ b.taskDuration)
+
+/-- The largest `u64`. -/
+def u64Max : Nat := 18446744073709551615
+
+/-- `cdp_perf_counter_step`: a counter grows (saturating) only while enabled. -/
+def counterStep (enabled : Bool) (acc inc : Nat) : Nat :=
+  match enabled with
+  | false => acc
+  | true =>
+      match decide (acc + inc ≤ u64Max) with
+      | true => acc + inc
+      | false => u64Max
+
+/-- A counter never goes back. -/
+theorem counterStep_monotone (enabled : Bool) (acc inc : Nat) (h : acc ≤ u64Max) :
+    acc ≤ counterStep enabled acc inc := by
+  unfold counterStep
+  cases enabled with
+  | false => exact Nat.le_refl acc
+  | true =>
+      cases decide (acc + inc ≤ u64Max) with
+      | true => exact Nat.le_add_right acc inc
+      | false => exact h
+
+/-- A counter stays a `u64`. -/
+theorem counterStep_bounded (enabled : Bool) (acc inc : Nat) (h : acc ≤ u64Max) :
+    counterStep enabled acc inc ≤ u64Max := by
+  unfold counterStep
+  cases enabled with
+  | false => exact h
+  | true =>
+      cases hd : decide (acc + inc ≤ u64Max) with
+      | true => exact of_decide_eq_true hd
+      | false => exact Nat.le_refl u64Max
+
+/-- A disabled agent counts nothing. -/
+theorem disabled_counts_nothing (acc inc : Nat) : counterStep false acc inc = acc := rfl
+
+/-- An enabled agent counts what happened. -/
+theorem enabled_counts (acc inc : Nat) (h : acc + inc ≤ u64Max) :
+    counterStep true acc inc = acc + inc := by
+  unfold counterStep
+  rw [decide_eq_true h]
+
+/-! ### Entry streams: `Log` and `Audits` -/
+
+/-- One session's view of a page-wide store: whether the domain is enabled, the stored entries
+    (oldest first), and what the session has been sent (in order). -/
+structure Stream where
+  enabled : Bool
+  buffer : List Nat
+  sent : List Nat
+
+/-- `cdp_stream_enable_replays`: `enable` replays only when the domain was off. -/
+def enableReplays (wasEnabled : Bool) : Bool := !wasEnabled
+
+/-- `cdp_stream_evicts`: the store is full, so its oldest entry goes before a new one. -/
+def evicts (len cap : Nat) : Bool := decide (cap ≤ len)
+
+/-- The store's capacity. -/
+def storeCap : Nat := 1000
+
+def dropHead : List Nat → List Nat
+  | [] => []
+  | _ :: l => l
+
+def push (cap : Nat) (buf : List Nat) (e : Nat) : List Nat :=
+  match evicts buf.length cap with
+  | true => dropHead buf ++ [e]
+  | false => buf ++ [e]
+
+def enable (s : Stream) : Stream :=
+  match enableReplays s.enabled with
+  | true => ⟨true, s.buffer, s.sent ++ s.buffer⟩
+  | false => s
+
+def disable (s : Stream) : Stream := ⟨false, s.buffer, s.sent⟩
+
+/-- A new entry: stored, and sent at once while enabled. -/
+def add (cap : Nat) (s : Stream) (e : Nat) : Stream :=
+  ⟨s.enabled, push cap s.buffer e,
+    match s.enabled with
+    | true => s.sent ++ [e]
+    | false => s.sent⟩
+
+def addAll (cap : Nat) : Stream → List Nat → Stream
+  | s, [] => s
+  | s, e :: es => addAll cap (add cap s e) es
+
+/-- Nothing is sent while disabled. -/
+theorem disabled_sends_nothing (cap : Nat) (s : Stream) (h : s.enabled = false) (e : Nat) :
+    (add cap s e).sent = s.sent := by
+  unfold add
+  rw [h]
+
+/-- An entry is sent at once while enabled, after everything sent before. -/
+theorem enabled_sends (cap : Nat) (s : Stream) (h : s.enabled = true) (e : Nat) :
+    (add cap s e).sent = s.sent ++ [e] := by
+  unfold add
+  rw [h]
+
+/-- `enable` replays the store, in order. -/
+theorem enable_replays (s : Stream) (h : s.enabled = false) :
+    (enable s).sent = s.sent ++ s.buffer := by
+  unfold enable enableReplays
+  rw [h]
+  rfl
+
+/-- A second `enable` replays nothing. -/
+theorem enable_idempotent (s : Stream) : enable (enable s) = enable s := by
+  cases s with
+  | mk en b st => cases en <;> rfl
+
+theorem add_keeps_enabled (cap : Nat) (s : Stream) (e : Nat) : (add cap s e).enabled = s.enabled :=
+  rfl
+
+theorem enable_enabled (s : Stream) : (enable s).enabled = true := by
+  cases s with
+  | mk en b st => cases en <;> rfl
+
+theorem addAll_enabled_sent (cap : Nat) :
+    ∀ (s : Stream) (es : List Nat), s.enabled = true → (addAll cap s es).sent = s.sent ++ es
+  | s, [], _ => (append_nil' s.sent).symm
+  | s, e :: es, h => by
+      show (addAll cap (add cap s e) es).sent = s.sent ++ e :: es
+      rw [addAll_enabled_sent cap (add cap s e) es h, enabled_sends cap s h e,
+        append_assoc']
+      rfl
+
+theorem addAll_disabled_sent (cap : Nat) :
+    ∀ (s : Stream) (es : List Nat), s.enabled = false → (addAll cap s es).sent = s.sent
+  | _, [], _ => rfl
+  | s, e :: es, h => by
+      show (addAll cap (add cap s e) es).sent = s.sent
+      rw [addAll_disabled_sent cap (add cap s e) es h, disabled_sends_nothing cap s h e]
+
+/-- One enabled period: after `enable`, a session has been sent what it had, the store at
+    enable time, and each later entry once, in order. -/
+theorem enabled_period (cap : Nat) (s : Stream) (h : s.enabled = false) (es : List Nat) :
+    (addAll cap (enable s) es).sent = s.sent ++ s.buffer ++ es := by
+  rw [addAll_enabled_sent cap (enable s) es (enable_enabled s), enable_replays s h]
+
+/-- While disabled nothing is sent, however many entries arrive. -/
+theorem disabled_period (cap : Nat) (s : Stream) (h : s.enabled = false) (es : List Nat) :
+    (addAll cap s es).sent = s.sent :=
+  addAll_disabled_sent cap s es h
+
+/-- The store never grows past its capacity. -/
+theorem push_bounded (cap : Nat) (buf : List Nat) (e : Nat) (hc : 1 ≤ cap)
+    (hb : buf.length ≤ cap) : (push cap buf e).length ≤ cap := by
+  unfold push evicts
+  cases hd : decide (cap ≤ buf.length) with
+  | true =>
+      have hge : cap ≤ buf.length := of_decide_eq_true hd
+      cases buf with
+      | nil => exact absurd (Nat.le_trans hc hge) (Nat.not_succ_le_zero 0)
+      | cons a l =>
+          show (l ++ [e]).length ≤ cap
+          rw [length_snoc]
+          exact hb
+  | false =>
+      have hlt : ¬ cap ≤ buf.length := of_decide_eq_false hd
+      rw [length_snoc]
+      exact Nat.lt_of_not_le hlt
+
+theorem add_bounded (s : Stream) (e : Nat) (hb : s.buffer.length ≤ storeCap) :
+    (add storeCap s e).buffer.length ≤ storeCap :=
+  push_bounded storeCap s.buffer e (Nat.le_of_ble_eq_true rfl) hb
+
+/-! ### `Log` sources -/
+
+inductive LogSource where
+  | xml
+  | javascript
+  | network
+  | storage
+  | appcache
+  | rendering
+  | security
+  | deprecation
+  | worker
+  | violation
+  | intervention
+  | recommendation
+  | other
+  | consoleApi
+  | exception
+
+def LogSource.code : LogSource → Nat
+  | .xml => 0
+  | .javascript => 1
+  | .network => 2
+  | .storage => 3
+  | .appcache => 4
+  | .rendering => 5
+  | .security => 6
+  | .deprecation => 7
+  | .worker => 8
+  | .violation => 9
+  | .intervention => 10
+  | .recommendation => 11
+  | .other => 12
+  | .consoleApi => 13
+  | .exception => 14
+
+def LogSource.ofCode : Nat → Option LogSource
+  | 0 => some .xml
+  | 1 => some .javascript
+  | 2 => some .network
+  | 3 => some .storage
+  | 4 => some .appcache
+  | 5 => some .rendering
+  | 6 => some .security
+  | 7 => some .deprecation
+  | 8 => some .worker
+  | 9 => some .violation
+  | 10 => some .intervention
+  | 11 => some .recommendation
+  | 12 => some .other
+  | 13 => some .consoleApi
+  | 14 => some .exception
+  | _ => none
+
+theorem LogSource.ofCode_code : ∀ s : LogSource, LogSource.ofCode s.code = some s
+  | .xml => rfl
+  | .javascript => rfl
+  | .network => rfl
+  | .storage => rfl
+  | .appcache => rfl
+  | .rendering => rfl
+  | .security => rfl
+  | .deprecation => rfl
+  | .worker => rfl
+  | .violation => rfl
+  | .intervention => rfl
+  | .recommendation => rfl
+  | .other => rfl
+  | .consoleApi => rfl
+  | .exception => rfl
+
+/-- Whether a message is a `Log` entry: console API calls and uncaught exceptions are Runtime
+    events. -/
+def isLogEntry : LogSource → Bool
+  | .xml => true
+  | .javascript => true
+  | .network => true
+  | .storage => true
+  | .appcache => true
+  | .rendering => true
+  | .security => true
+  | .deprecation => true
+  | .worker => true
+  | .violation => true
+  | .intervention => true
+  | .recommendation => true
+  | .other => true
+  | .consoleApi => false
+  | .exception => false
+
+/-- `cdp_log_entry`: an unknown code is not an entry. -/
+def logEntryCode (source : Nat) : Bool :=
+  match LogSource.ofCode source with
+  | some s => isLogEntry s
+  | none => false
+
+theorem logEntryCode_spec (s : LogSource) : logEntryCode s.code = isLogEntry s := by
+  unfold logEntryCode
+  rw [LogSource.ofCode_code]
+
+/-- A console API call is never a `Log` entry (Puppeteer would report it twice). -/
+theorem console_not_log : logEntryCode LogSource.consoleApi.code = false := rfl
+
+/-- An uncaught exception is never a `Log` entry. -/
+theorem exception_not_log : logEntryCode LogSource.exception.code = false := rfl
+
+/-- Every CDP `LogEntry.source` is an entry. -/
+theorem cdp_sources_logged (n : Nat) (h : n < 13) : logEntryCode n = true := by
+  match n with
+  | 0 => rfl
+  | 1 => rfl
+  | 2 => rfl
+  | 3 => rfl
+  | 4 => rfl
+  | 5 => rfl
+  | 6 => rfl
+  | 7 => rfl
+  | 8 => rfl
+  | 9 => rfl
+  | 10 => rfl
+  | 11 => rfl
+  | 12 => rfl
+  | m + 13 => exact absurd h (Nat.not_lt_of_le (Nat.le_add_left 13 m))
+
+/-! ### `Audits` issues: mixed content and cookies -/
+
+/-- `cdp_mixed_content`: 0 not mixed, 1 automatically upgraded, 2 blocked. -/
+def mixedStatus (clientSecure urlTrustworthy topLevel upgradeable hostIsIp : Bool) : Nat :=
+  match clientSecure && !urlTrustworthy && !topLevel with
+  | false => 0
+  | true =>
+      match upgradeable && !hostIsIp with
+      | true => 1
+      | false => 2
+
+/-- An issue is reported exactly for a mixed request. -/
+def mixedIssue (status : Nat) : Bool := !decide (status = 0)
+
+/-- A top-level navigation is never mixed content. -/
+theorem top_level_not_mixed (cs ut up ip : Bool) : mixedStatus cs ut true up ip = 0 := by
+  cases cs <;> cases ut <;> rfl
+
+/-- A potentially trustworthy URL is never mixed content. -/
+theorem trustworthy_not_mixed (cs tl up ip : Bool) : mixedStatus cs true tl up ip = 0 := by
+  cases cs <;> rfl
+
+/-- An insecure client never has mixed content. -/
+theorem insecure_client_not_mixed (ut tl up ip : Bool) : mixedStatus false ut tl up ip = 0 := rfl
+
+/-- A mixed request is always upgraded or blocked, never loaded as it is, and is reported. -/
+theorem mixed_resolved (up ip : Bool) :
+    (mixedStatus true false false up ip = 1 ∨ mixedStatus true false false up ip = 2) ∧
+      mixedIssue (mixedStatus true false false up ip) = true := by
+  cases up <;> cases ip <;> first | exact ⟨Or.inl rfl, rfl⟩ | exact ⟨Or.inr rfl, rfl⟩
+
+/-- Only an upgradeable request to a host name is upgraded; everything else mixed is
+    blocked. -/
+theorem upgrade_only_upgradeable (ip : Bool) : mixedStatus true false false false ip = 2 := by
+  cases ip <;> rfl
+
+theorem ip_host_blocked (up : Bool) : mixedStatus true false false up true = 2 := by
+  cases up <;> rfl
+
+theorem upgradeable_upgraded : mixedStatus true false false true false = 1 := rfl
+
+/-- `cdp_cookie_verdict`: 0 store, 1 exclude (`ExcludeSameSiteNoneInsecure`), 2 exclude (a
+    secure-only cookie from an insecure origin). -/
+def cookieVerdict (secure sameSiteNone originSecure : Bool) : Nat :=
+  match secure && !originSecure with
+  | true => 2
+  | false =>
+      match sameSiteNone && !secure with
+      | true => 1
+      | false => 0
+
+/-- A cookie issue is reported exactly for `ExcludeSameSiteNoneInsecure`. -/
+def cookieIssue (verdict : Nat) : Bool := decide (verdict = 1)
+
+/-- `SameSite=None` without `Secure` is never stored, and is reported. -/
+theorem samesite_none_insecure_excluded (originSecure : Bool) :
+    cookieVerdict false true originSecure = 1 ∧ cookieIssue (cookieVerdict false true originSecure)
+      = true := by
+  cases originSecure <;> exact ⟨rfl, rfl⟩
+
+/-- A `Secure` cookie from an insecure origin is never stored. -/
+theorem secure_from_insecure_excluded (sameSiteNone : Bool) :
+    cookieVerdict true sameSiteNone false = 2 := rfl
+
+/-- A cookie that is stored raises no issue. -/
+theorem stored_no_issue (secure sameSiteNone originSecure : Bool)
+    (h : cookieVerdict secure sameSiteNone originSecure = 0) :
+    cookieIssue (cookieVerdict secure sameSiteNone originSecure) = false := by
+  rw [h]
+  rfl
+
+/-- A secure `SameSite=None` cookie from a secure origin is stored. -/
+theorem secure_samesite_none_stored : cookieVerdict true true true = 0 := rfl
+
+/-- A cookie stored is neither of the excluded kinds. -/
+theorem stored_is_allowed (secure sameSiteNone originSecure : Bool)
+    (h : cookieVerdict secure sameSiteNone originSecure = 0) :
+    (secure = true → originSecure = true) ∧ (sameSiteNone = true → secure = true) := by
+  revert h
+  cases secure <;> cases sameSiteNone <;> cases originSecure <;>
+    first
+      | exact fun _ => ⟨fun h => Bool.noConfusion h, fun h => Bool.noConfusion h⟩
+      | exact fun _ => ⟨fun _ => rfl, fun _ => rfl⟩
+      | exact fun _ => ⟨fun h => Bool.noConfusion h, fun _ => rfl⟩
+      | exact fun _ => ⟨fun _ => rfl, fun h => Bool.noConfusion h⟩
+      | exact fun h => Nat.noConfusion h
+      | exact fun h => Nat.noConfusion (Nat.succ.inj h)
+
+end HeldCdp
+
 end MoliSpec
