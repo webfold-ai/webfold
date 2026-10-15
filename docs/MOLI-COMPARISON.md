@@ -1,24 +1,24 @@
 # webfold vs Moli: same-harness CDP client comparison
 
-Comparison of the Playwright and Puppeteer client batteries used by webfold's CDP matrix (`compat/gen_matrix.mjs`). The webfold column is a fresh run on 2026-10-14 against the release build; the Moli column is the result recorded earlier, next to it.
+Comparison of the Playwright and Puppeteer client batteries used by webfold's CDP matrix (`compat/gen_matrix.mjs`). The webfold column is a fresh run on 2026-10-15 against the release build; the Moli column is the result recorded earlier, next to it.
 
 ## Read this first: what was and was not run
 
-- **webfold: run 2026-10-14, release build.** Both batteries were run unmodified against `webfold headless serve` using the release binary built from source commit `bec453b` (the G6 bindings revision, round 3): `target/release/webfold`, sha256 `8ad7ad17ae58e759532b8c87e0c94979c4c2c3bdc7d9119b18c5a0ce7da2557b`, built with `cargo build --release --locked --bin webfold` (CARGO_TARGET_DIR outside the worktree). The Playwright battery, with the `exposeFunction` step, runs 40 / 40 on this build; the full matrix is `node compat/gen_matrix.mjs --bin <that binary> --label after`, recorded in `docs/CDP-CONFORMANCE.md`. The full matrix for the same binary is in `docs/CDP-CONFORMANCE.md` (its header records the commit, the sha256 and the profile).
+- **webfold: run 2026-10-15, release build.** Both batteries were run unmodified against `webfold headless serve` using the release binary built from source commit `bec453b` (the G6 bindings revision, round 3): `target/release/webfold`, sha256 `8ad7ad17ae58e759532b8c87e0c94979c4c2c3bdc7d9119b18c5a0ce7da2557b`, built with `cargo build --release --locked --bin webfold` (CARGO_TARGET_DIR outside the worktree). The Playwright battery, with the `exposeFunction` step, runs 40 / 40 on this build; the full matrix is `node compat/gen_matrix.mjs --bin <that binary> --label after`, recorded in `docs/CDP-CONFORMANCE.md`. The full matrix for the same binary is in `docs/CDP-CONFORMANCE.md` (its header records the commit, the sha256 and the profile).
 - **Moli: not re-run here. The Moli column is the result recorded earlier** (Moli 1.1.16, batteries run on the earlier date recorded in the git history of this file). Moli is not available in this container, so it could not be run again for this comparison.
 - **Puppeteer is not a like-for-like total for webfold.** The webfold Puppeteer battery stops at its `newPage` step, because `newPage` sends `Audits.enable`, which this build refuses with JSON-RPC -32601 (see G5 in `docs/DOD-REGISTER.md`). Its remaining operations are not run, so the webfold total is 2 of 3 steps; the Moli total is 15 of 18 operations.
 - **Not run:** the raw `compat/cdp_probe.py` probe (it is in the matrix, not in this table), the trace proxy per-method table (it is in `docs/CDP-CONFORMANCE.md`), and `moli serve --layout`. An attempt at a layout-mode supplementary run was denied by the environment's permission classifier and was not retried.
 
 ## Totals
 
-| Client | webfold (2026-10-14, release, run here) | Moli 1.1.16 (recorded earlier, not re-run) |
+| Client | webfold (2026-10-15, release, run here) | Moli 1.1.16 (recorded earlier, not re-run) |
 |---|---|---|
 | Playwright `compat/parity.mjs` | 40 / 40 | 35 / 40 |
 | Puppeteer `compat/puppeteer_parity.mjs` | 2 / 3 steps (stops at `newPage`) | 15 / 18 |
 
 ### Playwright operations (side by side)
 
-| Operation | webfold (2026-10-14, run here) | Moli 1.1.16 (recorded earlier) | Moli failure detail |
+| Operation | webfold (2026-10-15, run here) | Moli 1.1.16 (recorded earlier) | Moli failure detail |
 |---|---|---|---|
 | connectOverCDP | PASS | PASS |  |
 | newPage | PASS | PASS |  |
@@ -64,7 +64,7 @@ Comparison of the Playwright and Puppeteer client batteries used by webfold's CD
 
 ### Puppeteer operations (side by side)
 
-| Operation | webfold (2026-10-14, run here) | Moli 1.1.16 (recorded earlier) | Moli failure detail |
+| Operation | webfold (2026-10-15, run here) | Moli 1.1.16 (recorded earlier) | Moli failure detail |
 |---|---|---|---|
 | puppeteer.connect | PASS | PASS |  |
 | newPage | FAIL | PASS |  |
@@ -101,7 +101,7 @@ Comparison of the Playwright and Puppeteer client batteries used by webfold's CD
 | Puppeteer | out after click | got unclicked |
 | Puppeteer | screenshot bytes | Protocol error (Page.captureScreenshot): Page.captureScreenshot is not supported: renderer layout is disabled; start Moli with --layout. |
 
-### webfold (run 2026-10-14)
+### webfold (run 2026-10-15)
 
 | Client | Operation | Error |
 |---|---|---|
@@ -119,7 +119,7 @@ moli --version                  # moli 1.1.16
 moli serve --host 127.0.0.1 --port 9222
 ```
 
-webfold build and server (2026-10-14, source commit `bec453b`):
+webfold build and server (2026-10-15, source commit `bec453b`):
 
 ```sh
 CARGO_TARGET_DIR=/home/user/wf-build/target cargo build --release --locked --bin webfold
