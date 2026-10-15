@@ -719,15 +719,19 @@ impl Writer<'_> {
                 );
             }
         } else {
-            // Glyph advances come from the font's widths; the pen's difference from them is a
-            // `TJ` adjustment in thousandths of an em (px = 64 px-units per CSS px).
+            // The viewer advances each glyph by its `/W` width, exactly as written. The gap from
+            // that advance to the next shaped pen is a `TJ` adjustment in thousandths of an em
+            // (`px` CSS px is 64 * px 1/64 px units), so the pens land where the run put them.
             let k64 = px as f64 * 64.0;
+            let font = &book.face(face).expect("the run's face").font;
+            let upem = font.units_per_em();
             let mut tj = String::new();
             for (i, g) in run.glyphs.iter().enumerate() {
                 if i > 0 {
                     let prev = &run.glyphs[i - 1];
-                    let delta = (g.x - (prev.x + prev.adv)) as f64;
-                    let adj = -(delta * 1000.0 / k64);
+                    let viewer_em = pdf_advance_em(font.advance_units(prev.gid), upem);
+                    let delta_em = (g.x - prev.x) as f64 * 1000.0 / k64 - viewer_em;
+                    let adj = -delta_em;
                     if adj != 0.0 {
                         tj += &pdf_number(adj);
                     }
@@ -1177,6 +1181,13 @@ fn serialize(objects: &[Vec<u8>]) -> Result<Vec<u8>, PdfError> {
         .as_bytes(),
     );
     Ok(out)
+}
+
+/// The advance of a glyph in thousandths of an em, as the `/W` array writes it (`pdf_number`),
+/// so the `TJ` adjustments and the viewer's advances are one value.
+fn pdf_advance_em(units: u16, upem: u16) -> f64 {
+    let em = f64::from(units) * 1000.0 / f64::from(upem);
+    pdf_number(em).parse().unwrap_or(0.0)
 }
 
 fn pdf_number(v: f64) -> String {

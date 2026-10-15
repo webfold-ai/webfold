@@ -277,10 +277,18 @@ impl Cx<'_> {
                     let Some(lig_glyph) = be16(t, lig) else {
                         continue;
                     };
-                    let comp_count = usize::from(be16(t, lig + 2).unwrap_or(1)).max(1);
-                    let comps: Vec<u16> = (1..comp_count)
-                        .map(|c| be16(t, lig + 2 + 2 * c).unwrap_or(0))
-                        .collect();
+                    // A ligature with no readable component count, a count of 0 or an unreadable
+                    // component is malformed and never matches (`MoliSpec.Shaping`, componentCount 0).
+                    let Some(comp_count) = be16(t, lig + 2).filter(|&c| c != 0).map(usize::from)
+                    else {
+                        continue;
+                    };
+                    let Some(comps) = (1..comp_count)
+                        .map(|c| be16(t, lig + 2 + 2 * c))
+                        .collect::<Option<Vec<u16>>>()
+                    else {
+                        continue;
+                    };
                     if let Some((kept, used)) = self.match_components(lk, &gl, i + 1, &comps) {
                         matched = Some((lig_glyph, kept, used));
                         break 'subtables;
@@ -704,52 +712,110 @@ mod tests {
         assert_eq!(spaced.width - plain.width, 2 * ls);
     }
 
-    #[test]
-    fn the_pen_after_the_run_is_the_measured_width() {
-        let book = book();
-        let id = book.resolve("serif", 400, false);
-        for (text, ls) in [
-            ("AV To, \u{2E5}\u{2E9}\u{2E9}", 0i64),
-            ("e\u{301}a\u{AD}b", 3),
-        ] {
-            let run = shape_for(book, id, text, ls);
-            let last = run.glyphs.last().expect("glyphs");
-            // The width is the last glyph's origin plus its advance and the spacing after it.
-            assert!(run.width >= last.x + last.adv, "{text}");
-            assert_eq!(
-                book.advance_spaced(id, 16.0, text, ls),
-                run.width as f32 / 64.0,
-                "{text}"
-            );
+    /// The (first, last) column with any ink in rows `rows` of `ops` drawn on a `w` x `h`
+    /// transparent canvas.
+    fn ink_columns(
+        ops: &[crate::layout::PaintOp],
+        w: usize,
+        h: usize,
+        rows: std::ops::Range<usize>,
+    ) -> Option<(i64, i64)> {
+        let rgba = crate::render::png_io::paint(ops, w, h, crate::render::Rgba::TRANSPARENT);
+        let mut span: Option<(i64, i64)> = None;
+        for y in rows {
+            for x in 0..w {
+                if rgba[(y * w + x) * 4 + 3] != 0 {
+                    let x = x as i64;
+                    span = Some(match span {
+                        None => (x, x),
+                        Some((a, b)) => (a.min(x), b.max(x)),
+                    });
+                }
+            }
+        }
+        span
+    }
+
+    /// One run of `s` in face `id` at 24 px, origin x 4, baseline 28.
+    fn run24(id: FaceId, s: &str) -> crate::layout::PaintOp {
+        use crate::layout::{Ink, PaintOp};
+        PaintOp::Run {
+            x: 4,
+            baseline: 28,
+            w: 160,
+            s: s.into(),
+            px: 24,
+            face: id,
+            ink: Ink::Text,
+            letter_spacing: 0,
         }
     }
 
     #[test]
-    fn runs_paint_ink_through_the_shaped_run() {
-        use crate::layout::{Ink, PaintOp};
-        let face = book().resolve("serif", 400, false);
-        let run = |s: &str| PaintOp::Run {
-            x: 4,
-            baseline: 28,
-            w: 120,
-            s: s.into(),
-            px: 24,
-            face,
-            ink: Ink::Text,
-            letter_spacing: 0,
-        };
-        let blank = crate::render::ops_to_png(&[], 160, 40);
-        assert_ne!(
-            blank,
-            crate::render::ops_to_png(&[run("\u{2E5}\u{2E9}\u{2E9}")], 160, 40)
+    fn the_run_width_is_its_clusters_advances_and_their_spacing() {
+        // Independent of `advance_spaced`: the sum of the scaled glyph advances, the spacing
+        // once after each cluster, and nothing for a soft hyphen or a kerning-free pair.
+        let f = face(book(), "sans-serif");
+        let ls = 2 * 64;
+        let l = f.glyph_index('l');
+        let adv_l = scaled(f, i64::from(f.advance_units(l)), SIZE16);
+        assert_eq!(shape(f, "lll", SIZE16, 0).width, 3 * adv_l);
+        assert_eq!(shape(f, "lll", SIZE16, ls).width, 3 * (adv_l + ls));
+        let tone = shape(face(book(), "serif"), "\u{2E5}\u{2E9}\u{2E9}", SIZE16, ls);
+        assert_eq!(tone.width, scaled(face(book(), "serif"), 1111, SIZE16) + ls);
+        let e = f.glyph_index('e');
+        let acute = f.glyph_index('\u{301}');
+        let cluster = shape(f, "e\u{301}", SIZE16, ls);
+        assert_eq!(
+            cluster.width,
+            scaled(f, i64::from(f.advance_units(e)), SIZE16)
+                + scaled(f, i64::from(f.advance_units(acute)), SIZE16)
+                + ls,
+            "one spacing for the cluster of a base and its mark"
         );
-        assert_ne!(
-            blank,
-            crate::render::ops_to_png(&[run("e\u{301}")], 160, 40)
+        let a = f.glyph_index('a');
+        let b = f.glyph_index('b');
+        let hyphen = shape(f, "a\u{AD}b", SIZE16, ls);
+        assert_eq!(
+            hyphen.width,
+            scaled(f, i64::from(f.advance_units(a)), SIZE16)
+                + scaled(f, i64::from(f.advance_units(b)), SIZE16)
+                + 2 * ls,
+            "the soft hyphen draws nothing and has no cluster of its own"
         );
     }
 
-    fn shape_for(book: &FontBook, id: FaceId, text: &str, ls: i64) -> ShapedRun {
-        book.shape_run(id, SIZE16, text, ls * 64)
+    #[test]
+    fn the_tone_letter_ligature_is_drawn_as_one_glyph_not_three() {
+        // One glyph of 1111 units ends at 4 + 13.0 px; three tone letters would put the third
+        // at 4 + 2 x 784 units (22.4 px) and ink past 18 px.
+        let id = book().resolve("serif", 400, false);
+        let f = face(book(), "serif");
+        let lig_end = 4 + scaled(f, 1111, 24 * 64) / 64;
+        let (lo, hi) = ink_columns(&[run24(id, "\u{2E5}\u{2E9}\u{2E9}")], 200, 40, 0..40)
+            .expect("the ligature draws ink");
+        assert!(lo >= 4 - 1, "ink starts at the run origin: {lo}");
+        assert!(
+            hi <= lig_end + 1,
+            "ink ends within the ligature's 1111 units: {hi} > {lig_end} + 1"
+        );
+    }
+
+    #[test]
+    fn the_combining_acute_is_drawn_over_its_base_not_after_it() {
+        // The acute's ink lies above `e`'s (rows 0 to 13 here; `e` starts at row 15). Attached,
+        // its anchor meets the base's anchor, so the acute is centred over `e`; unattached, it
+        // starts at the pen after `e` and sits right of centre (columns: `e` 5..=16, acute 9..=13
+        // attached and 12..=16 unattached).
+        let id = book().resolve("sans-serif", 400, false);
+        let (lo, hi) = ink_columns(&[run24(id, "e")], 200, 40, 0..40).expect("e draws ink");
+        let base_mid = (lo + hi) as f64 / 2.0;
+        let (alo, ahi) = ink_columns(&[run24(id, "e\u{301}")], 200, 40, 0..14)
+            .expect("the acute draws ink above the base");
+        let acute_mid = (alo + ahi) as f64 / 2.0;
+        assert!(
+            (acute_mid - base_mid).abs() <= 2.0,
+            "the acute is centred over its base: centre column {acute_mid} against the base's {base_mid}"
+        );
     }
 }

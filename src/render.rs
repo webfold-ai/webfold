@@ -401,7 +401,7 @@ pub mod png_io {
     /// order through the deterministic [`Painter`] (an earlier version batched pixel writes by
     /// colour in a `HashMap` and flushed in hash order, so overlapping fills and text raced and
     /// the output differed from run to run).
-    fn paint(ops: &[PaintOp], width: usize, height: usize, background: Rgba) -> Vec<u8> {
+    pub(super) fn paint(ops: &[PaintOp], width: usize, height: usize, background: Rgba) -> Vec<u8> {
         let canvas = Canvas::new(0, 0, width as i32, height as i32, background);
         let mut painter = Painter::new(
             PaintConfig {

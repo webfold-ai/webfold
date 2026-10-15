@@ -496,3 +496,59 @@ fn selection_is_document_order_once_and_clipped_to_the_document() {
     // Defect D3: a range end above MAX_PAGES is fine on a one-page document.
     assert_eq!(select_pages(&[(1, 20_000)], 1), vec![0]);
 }
+
+#[test]
+fn long_runs_place_every_glyph_at_its_shaped_pen_in_tj() {
+    // 'a' is 1139 units: at 16 px its advance is 569.5 / 64 px, a tie the shaper rounds to 570.
+    // A TJ that closed each gap from the rounded advance would drift by half a 1/64 px per glyph.
+    let book = FontBook::bundled().unwrap();
+    let face = book.pick(Family::Sans, false, false);
+    let font = &book.face(face).unwrap().font;
+    let px = 16i64;
+    let s = "a".repeat(40);
+    let run = book.shape_run(face, px as u64 * 64, &s, 0);
+    assert_eq!(font.advance_units(run.glyphs[0].gid), 1139, "the tie glyph");
+    assert_eq!(run.glyphs[0].adv, 570, "the shaper rounds the tie up");
+    let ops = vec![PaintOp::Run {
+        x: 0,
+        baseline: 20,
+        w: 900,
+        s: s.clone(),
+        px,
+        face,
+        ink: Ink::Text,
+        letter_spacing: 0,
+    }];
+    let pdf = build_pdf(&layout(ops, 1000, 50), &NoImages, &geo(1000.0, 300.0)).unwrap();
+    let page = &page_contents(&pdf)[0];
+    let tj = &page[page.find('[').unwrap() + 1..page.find("] TJ").unwrap()];
+    // Replay the array as a viewer does: a glyph advances the pen by its width, and a number
+    // moves it left by its value, both in thousandths of an em.
+    let upem = f64::from(font.units_per_em());
+    let mut pen = 0.0f64;
+    let mut pens = Vec::new();
+    let mut rest = tj;
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix('<') {
+            let end = after.find('>').unwrap();
+            let gid = u16::from_str_radix(&after[..end], 16).unwrap();
+            pens.push(pen);
+            pen += f64::from(font.advance_units(gid)) * 1000.0 / upem;
+            rest = &after[end + 1..];
+        } else {
+            let end = rest.find('<').unwrap_or(rest.len());
+            let n: f64 = rest[..end].parse().unwrap();
+            pen -= n;
+            rest = &rest[end..];
+        }
+    }
+    assert_eq!(pens.len(), run.glyphs.len(), "one glyph per shaped glyph");
+    for (i, g) in run.glyphs.iter().enumerate() {
+        let got = pens[i] * px as f64 / 1000.0;
+        let want = g.x as f64 / 64.0;
+        assert!(
+            (got - want).abs() < 1e-3,
+            "glyph {i}: the viewer puts its pen at {got} px, the shaped run at {want} px"
+        );
+    }
+}
