@@ -17,7 +17,8 @@ use crate::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
 use crate::headless::build_dom_tree;
 use crate::lift::{
-    lift_expression, lift_statement, parse_js, JsExpr, JsStmt, ARG_KINDS_MARK, TYPEOF_DOM_PREFIX,
+    decode_args, lift_expression, lift_statement, literal_local, parse_js, ArgNode, JsExpr, JsStmt,
+    ARG_KINDS_MARK, ARG_NODES_MARK, TYPEOF_DOM_PREFIX,
 };
 use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
@@ -469,8 +470,16 @@ impl Engine {
                     };
                     let idx = next_idx;
                     next_idx += 1;
+                    // A binding argument may send the initializer's literal instead of the bound
+                    // value (`literal_local`); the record is valid while the slot keeps this binding.
+                    let literal = match init {
+                        Some(e) => literal_local(e, &scope),
+                        None => Some(ArgNode::Undefined),
+                    };
                     scope.put(name.clone(), idx);
                     page.system.bind(idx, val);
+                    let token = page.system.local_token(idx);
+                    page.hooks.set_local_literal(idx, token, literal);
                 }
                 JsStmt::Expr(e) => {
                     let term = lift_expression(e, &mut scope, &mut next_idx)
@@ -879,25 +888,83 @@ fn eval_dom_term(page: &mut Page, term: &Term) -> Result<Option<Value>, String> 
     };
     let parts: Vec<&str> = payload.split(DOM_SEP).collect();
     let path = parts.first().copied().unwrap_or("");
-    // A trailing part marks the arguments' literal kinds (lift.rs `ARG_KINDS_MARK`).
-    let (args, kinds) = match parts[1..].split_last() {
-        Some((last, rest)) if last.starts_with(ARG_KINDS_MARK) => {
-            (rest, &last[ARG_KINDS_MARK.len_utf8()..])
-        }
-        _ => (&parts[1..], ""),
-    };
+    let call = split_call_parts(&parts[1..]);
+    let args = call.args;
     let value = match op {
         PrimOp::DomGet => dom_get(page, path),
-        PrimOp::DomSet => dom_set(page, path, args.first().copied().unwrap_or("")),
+        PrimOp::DomSet => {
+            // The structure of the assigned value (lift.rs `ARG_NODES_MARK`), which a global keeps.
+            let node = call
+                .nodes
+                .and_then(|text| decode_args(text, 1))
+                .and_then(|mut nodes| nodes.pop());
+            dom_set(
+                page,
+                path,
+                args.first().copied().unwrap_or(""),
+                node.as_ref(),
+            )
+        }
+        PrimOp::DomCall if call.kinds.contains('r') => refused_dom_call(page, path),
         PrimOp::DomCall => {
-            page.hooks.set_arg_kinds(kinds);
+            // The structures of the arguments (lift.rs `ARG_NODES_MARK`) are what the binding
+            // protocol evaluates; a payload without them keeps the text of each argument.
+            let nodes = call
+                .nodes
+                .and_then(|text| decode_args(text, args.len()))
+                .unwrap_or_default();
+            page.hooks.set_call_args(call.kinds, nodes);
             let outcome = dom_call(page, path, args);
-            page.hooks.set_arg_kinds("");
+            page.hooks.set_call_args("", Vec::new());
             outcome
         }
         _ => Ok(Value::Null),
     }?;
     Ok(Some(value))
+}
+
+/// The parts of a DOM call after its path: the arguments, then (for a call lowered with
+/// [`ARG_KINDS_MARK`] / [`ARG_NODES_MARK`]) the literal kinds and the argument structures.
+struct CallParts<'a> {
+    args: &'a [&'a str],
+    kinds: &'a str,
+    nodes: Option<&'a str>,
+}
+
+fn split_call_parts<'a>(parts: &'a [&'a str]) -> CallParts<'a> {
+    let mut rest = parts;
+    let mut nodes = None;
+    if let Some((last, init)) = rest.split_last() {
+        if let Some(text) = last.strip_prefix(ARG_NODES_MARK) {
+            nodes = Some(text);
+            rest = init;
+        }
+    }
+    match rest.split_last() {
+        Some((last, init)) if last.starts_with(ARG_KINDS_MARK) => CallParts {
+            args: init,
+            kinds: &last[ARG_KINDS_MARK.len_utf8()..],
+            nodes,
+        },
+        _ => CallParts {
+            args: rest,
+            kinds: "",
+            nodes,
+        },
+    }
+}
+
+/// A call whose arguments cannot be evaluated (lift.rs `binding_call_term`). A binding throws,
+/// since its call has no value it could carry; any other bare name keeps the value its call always
+/// had, its own name. Other paths are refused.
+fn refused_dom_call(page: &mut Page, path: &str) -> Result<Value, String> {
+    if cdp_hooks::binding_is_function(page, path) {
+        return Err("TypeError: an argument of this call cannot be evaluated".to_string());
+    }
+    if path.contains(['.', '(', '[']) {
+        return Err(format!("unsupported DOM call argument in {path}"));
+    }
+    Ok(Value::Str(path.to_string()))
 }
 
 fn dom_prim_payload(term: &Term) -> Option<(PrimOp, &str)> {
@@ -1104,7 +1171,12 @@ fn resolve_dom_val(page: &mut Page, value: &str) -> String {
 /// Route a property assignment through the coordinator: a field the runtime
 /// implements is a named `dom_mutation`, and any other path is a named refusal
 /// instead of a silent null.
-fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
+fn dom_set(
+    page: &mut Page,
+    path: &str,
+    value: &str,
+    node: Option<&ArgNode>,
+) -> Result<Value, String> {
     // A value that names a bound local (`el.textContent = event.key`, `el.title = name`) is the
     // local's current value, not the text "local:N".
     let resolved;
@@ -1114,7 +1186,11 @@ fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
     } else {
         value
     };
-    let applied = dom_set_field(page, path, value).map(Ok);
+    let applied = match cdp_hooks::global_set(page, path, value, node) {
+        Ok(Some(v)) => Some(Ok(v)),
+        Ok(None) => dom_set_field(page, path, value).map(Ok),
+        Err(e) => Some(Err(e)),
+    };
     execute_requested(page, RuntimeOperation::DomMutation, applied)
 }
 
@@ -1155,10 +1231,6 @@ fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
             return Some(Value::Str(page.url.clone()));
         }
         _ => {}
-    }
-
-    if let Some(v) = cdp_hooks::global_set(page, path, value) {
-        return Some(v);
     }
 
     if let Some((idx, field)) = resolve_dom_field(page, path) {
@@ -1813,7 +1885,7 @@ fn node_action_dispatch(
             let attr = args.first().copied().unwrap_or("");
             let value = args.get(1).copied().unwrap_or("");
             let set_path = format!("{target_path}.{attr}");
-            dom_set(page, &set_path, value)
+            dom_set(page, &set_path, value, None)
         }
         NodeAction::AppendChild => {
             let Some((parent, _)) = resolve_dom_field(page, target_path) else {

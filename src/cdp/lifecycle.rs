@@ -419,7 +419,8 @@ pub(super) async fn runtime_add_binding(
     let ctx_name = ctx_name_value.and_then(Value::as_str).map(str::to_string);
     let has_id = ctx_id_value.is_some();
     let has_name = ctx_name_value.is_some();
-    let ctx_is_main = has_id && ctx_id == main;
+    // A id that is not a u64 (a negative one, say) is no context: `None` never names the main one.
+    let ctx_is_main = ctx_id.is_some() && ctx_id == main;
     let ctx_found = ctx_is_main || ctx_id.is_some_and(|i| live.iter().any(|(c, _, _)| *c == i));
     let name_is_main = ctx_name.as_deref() == Some("");
     let name_str = name.clone().unwrap_or_default();
