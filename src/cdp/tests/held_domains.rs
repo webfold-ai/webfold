@@ -637,7 +637,7 @@ async fn structured_json_and_xml_render_while_csv_downloads() {
     .await
     .unwrap();
     assert!(
-        reply.get("errorText").is_none(),
+        reply["errorText"].is_null(),
         "application/problem+json renders: {reply}"
     );
     assert!(
@@ -1029,13 +1029,14 @@ async fn document_cookie_writes_follow_the_cookie_rules() {
             .unwrap();
         // A plain write is stored; SameSite=None without Secure is excluded; HttpOnly is ignored
         // in a script write, so the cookie stays visible to document.cookie.
-        eng.evaluate(
+        eng.evaluate_async(
             id,
             r#"document.cookie = "plain=1; path=/";
                document.cookie = "tagged=2; SameSite=None";
                document.cookie = "kept=3; HttpOnly";
                0"#,
         )
+        .await
         .unwrap();
     }
     crate::cdp::network::sync_document_cookies(&mut s, id).await;

@@ -960,7 +960,9 @@ impl Engine {
         let Some(page) = self.pages.get(&page_id) else {
             return (0, 0, 0);
         };
-        let nodes = page.document.as_ref().map_or(0, |doc| {
+        // A page without a parsed document still holds its Document node (about:blank), so the
+        // node count is at least one: `Documents <= Nodes` holds for every page.
+        let nodes = page.document.as_ref().map_or(1, |doc| {
             let connected = |n: &crate::dom::Node| u64::from(n.connected);
             1 + doc.elements.iter().map(|e| connected(&e.node)).sum::<u64>()
                 + doc.nodes.iter().map(connected).sum::<u64>()
