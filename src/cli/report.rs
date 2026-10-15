@@ -136,9 +136,6 @@ pub struct ReportVerify {
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct InputReceipt {
     pub content_hash: String,
-    /// Part of the receipt schema: deserialized so the receipt parses, not read by the report.
-    #[allow(dead_code)]
-    pub claim_count: u32,
     pub grounded_count: u32,
     pub exhausted_count: u32,
     pub unsupported_count: u32,
@@ -459,7 +456,6 @@ mod tests {
     fn sample_receipt() -> InputReceipt {
         InputReceipt {
             content_hash: "a".repeat(64),
-            claim_count: 2,
             grounded_count: 1,
             exhausted_count: 1,
             unsupported_count: 0,
