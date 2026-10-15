@@ -17,8 +17,8 @@ use crate::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
 use crate::headless::build_dom_tree;
 use crate::lift::{
-    decode_args, lift_expression, lift_statement, parse_js, JsExpr, JsStmt, ARG_KINDS_MARK,
-    ARG_NODES_MARK, TYPEOF_DOM_PREFIX,
+    decode_args, lift_expression, lift_statement, literal_local, parse_js, ArgNode, JsExpr, JsStmt,
+    ARG_KINDS_MARK, ARG_NODES_MARK, TYPEOF_DOM_PREFIX,
 };
 use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
@@ -470,8 +470,16 @@ impl Engine {
                     };
                     let idx = next_idx;
                     next_idx += 1;
+                    // A binding argument may send the initializer's literal instead of the bound
+                    // value (`literal_local`); the record is valid while the slot keeps this binding.
+                    let literal = match init {
+                        Some(e) => literal_local(e, &scope),
+                        None => Some(ArgNode::Undefined),
+                    };
                     scope.put(name.clone(), idx);
                     page.system.bind(idx, val);
+                    let token = page.system.local_token(idx);
+                    page.hooks.set_local_literal(idx, token, literal);
                 }
                 JsStmt::Expr(e) => {
                     let term = lift_expression(e, &mut scope, &mut next_idx)

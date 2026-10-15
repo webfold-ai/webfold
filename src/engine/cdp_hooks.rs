@@ -46,6 +46,9 @@ pub(super) struct PageHooks {
     arg_kinds: String,
     /// The structure of each argument of the DOM call being dispatched (see `ARG_NODES_MARK`).
     arg_nodes: Vec<ArgNode>,
+    /// The literal initializer of each local, by slot, with the token of the binding it describes
+    /// (`lift::literal_local`). A record whose token is no longer the slot's is never used.
+    local_literals: std::collections::HashMap<usize, (u64, ArgNode)>, // LOOP-EXEMPT: keyed lookup
     /// Emulated environment (viewport, media, locale, geolocation, ...).
     env: PageEnv,
 }
@@ -206,6 +209,26 @@ impl PageHooks {
     pub(super) fn set_call_args(&mut self, kinds: &str, nodes: Vec<ArgNode>) {
         self.arg_kinds = kinds.to_string();
         self.arg_nodes = nodes;
+    }
+
+    /// Records the literal of the binding `token` of local `idx` (`None`: the local has none).
+    pub(super) fn set_local_literal(&mut self, idx: usize, token: u64, node: Option<ArgNode>) {
+        match node {
+            Some(node) => {
+                self.local_literals.insert(idx, (token, node));
+            }
+            None => {
+                self.local_literals.remove(&idx);
+            }
+        }
+    }
+
+    /// The literal of local `idx` while `token` is its current binding.
+    fn local_literal(&self, idx: usize, token: u64) -> Option<&ArgNode> {
+        self.local_literals
+            .get(&idx)
+            .filter(|(t, _)| *t == token)
+            .map(|(_, node)| node)
     }
 
     /// A new document starts with no page-set globals (init scripts and the document's own
@@ -754,6 +777,14 @@ fn classify_plain(page: &Page, raw: &str, letter: char) -> JsVal {
     }
 }
 
+/// The literal a plain `local:N` text names, while that binding of `N` is current.
+fn literal_of_local(page: &Page, text: &str) -> Option<ArgNode> {
+    let idx = crate::lift::plain_local(text)?;
+    page.hooks
+        .local_literal(idx, page.system.local_token(idx))
+        .cloned()
+}
+
 /// The value of an argument's structure (`lift.rs` `ArgNode`), evaluated as the page would.
 fn eval_node(page: &Page, node: &ArgNode) -> Result<JsVal, String> {
     Ok(match node {
@@ -763,7 +794,10 @@ fn eval_node(page: &Page, node: &ArgNode) -> Result<JsVal, String> {
         ArgNode::Null => JsVal::Null,
         ArgNode::Undefined => JsVal::Undefined,
         ArgNode::Function => JsVal::Function,
-        ArgNode::Text(text) => classify_text(page, text),
+        ArgNode::Text(text) => match literal_of_local(page, text) {
+            Some(node) => eval_node(page, &node)?,
+            None => classify_text(page, text),
+        },
         ArgNode::Add(a, b) => add(eval_node(page, a)?, eval_node(page, b)?)?,
         ArgNode::Object(entries) => JsVal::Object(
             entries

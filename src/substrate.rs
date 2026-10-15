@@ -143,6 +143,9 @@ impl Memory {
 /// value stack (scoped locals), and variable bindings.
 ///
 /// `System::apply(term)` reduces a Term to a Value by evaluating it in this execution context.
+/// The source of local-binding tokens: process-wide, so a token is never reused by any system.
+static LOCAL_BINDINGS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 pub struct System {
     /// Linear memory (byte array)
     pub memory: Memory,
@@ -150,6 +153,9 @@ pub struct System {
     stack: Vec<Value>,
     /// Local variable bindings (index → Value)
     locals: Vec<Value>,
+    /// The token of each local's current binding, parallel to `locals` (0 for a slot with none).
+    /// A token is taken fresh by every `bind`, so it names one binding of one slot.
+    local_tokens: Vec<u64>,
     /// Origin for CORS checks (set at page load)
     pub origin: String,
     /// Console output buffer
@@ -162,6 +168,7 @@ impl System {
             memory: Memory::new(mem_size),
             stack: Vec::new(),
             locals: Vec::new(),
+            local_tokens: Vec::new(),
             origin: origin.to_string(),
             console: Vec::new(),
         }
@@ -187,7 +194,17 @@ impl System {
         if idx >= self.locals.len() {
             self.locals.resize(idx + 1, Value::Null);
         }
+        if idx >= self.local_tokens.len() {
+            self.local_tokens.resize(idx + 1, 0);
+        }
         self.locals[idx] = v;
+        self.local_tokens[idx] = LOCAL_BINDINGS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The token of a local's current binding: it changes with every `bind` of the slot, and is 0
+    /// for a slot with no binding. A record made about one binding is stale once the token moves.
+    pub fn local_token(&self, idx: usize) -> u64 {
+        self.local_tokens.get(idx).copied().unwrap_or(0)
     }
 
     /// Get a local variable by index.
@@ -205,12 +222,14 @@ impl System {
     pub fn enter_scope(&mut self) -> usize {
         let depth = self.locals.len();
         self.locals.push(Value::Null); // scope marker
+        self.local_tokens.push(0);
         depth
     }
 
     /// Exit a scope, restoring locals.
     pub fn exit_scope(&mut self, marker: usize) {
         self.locals.truncate(marker);
+        self.local_tokens.truncate(marker);
     }
 
     // ── Console output ──

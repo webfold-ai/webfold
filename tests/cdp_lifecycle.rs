@@ -1085,3 +1085,54 @@ async fn add_binding_refuses_a_negative_context_id() {
     assert_eq!(e["code"], -32602, "{e}");
     assert_eq!(c.eval_value("typeof window.wfNeg").await, "undefined");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn locals_send_the_literal_they_were_declared_with() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    expose(&mut c, "wfA", false).await;
+    // An object, an array, a null, an undefined and a number, each held in a local.
+    c.clear_events();
+    c.eval(r#"const o = {a: 1}; wfA(o)"#).await;
+    assert_eq!(
+        last_wire(&c)["serializedArgs"],
+        json!([{"o": [{"k": "a", "v": 1}], "id": 1}])
+    );
+    c.clear_events();
+    c.eval(r#"const xs = [7]; wfA(xs)"#).await;
+    assert_eq!(
+        last_wire(&c)["serializedArgs"],
+        json!([{"a": [7], "id": 1}])
+    );
+    c.clear_events();
+    c.eval(r#"const q = null; wfA(q)"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([{"v": "null"}]));
+    c.clear_events();
+    c.eval(r#"let u; wfA(u)"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([{"v": "undefined"}]));
+    c.clear_events();
+    c.eval(r#"const n = 5; const s = "x" + "y"; wfA(n, s)"#)
+        .await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([5, "xy"]));
+    // A local read from the page is a snapshot of its value at the declaration, not a literal.
+    c.clear_events();
+    c.eval(r#"window.wfGv = 1; const v = window.wfGv; window.wfGv = 2; wfA(v)"#)
+        .await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([1]));
+    // A later evaluation reuses slot 0 for a local read from the page: it sends that value, not
+    // the literal the earlier evaluation declared in its slot 0.
+    c.eval(r#"const first = {a: 1};"#).await;
+    c.clear_events();
+    c.eval(r#"window.wfGv = 7; const p = window.wfGv; wfA(p)"#)
+        .await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([7]));
+}

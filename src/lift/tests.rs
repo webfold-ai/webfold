@@ -288,7 +288,10 @@ fn argument_nodes_round_trip_and_malformed_text_is_refused() {
         ),
         ArgNode::Object(vec![
             ("k".to_string(), ArgNode::Text("local:3.field".to_string())),
-            ("".to_string(), ArgNode::Array(vec![ArgNode::Undefined, ArgNode::Function])),
+            (
+                "".to_string(),
+                ArgNode::Array(vec![ArgNode::Undefined, ArgNode::Function]),
+            ),
         ]),
         ArgNode::Bool(false),
         ArgNode::Null,
