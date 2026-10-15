@@ -1900,11 +1900,19 @@ fn lift_expr(
             }
             if let Some(path) = dom_path_scoped(target, scope) {
                 if is_dom_path(&path) {
-                    let value = dom_arg_scoped(value, scope)
+                    let text = dom_arg_scoped(value, scope)
                         .ok_or_else(|| format!("unsupported DOM assignment value for {path}"))?;
+                    // The value's structure travels with the text (as a call's arguments do), so a
+                    // page global keeps the kind the page computes for it.
+                    let mut parts = vec![path, text];
+                    if let Some(node) = arg_node(value, scope) {
+                        if let Some(encoded) = encode_args(std::slice::from_ref(&node)) {
+                            parts.push(format!("{ARG_NODES_MARK}{encoded}"));
+                        }
+                    }
                     return Ok(Term::App(
                         Box::new(Term::Prim(PrimOp::DomSet)),
-                        Box::new(Term::Str(format!("{path}{DOM_SEP}{value}"))),
+                        Box::new(Term::Str(parts.join(DOM_SEP))),
                     ));
                 }
             }

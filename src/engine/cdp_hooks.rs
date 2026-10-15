@@ -29,7 +29,8 @@ pub(super) struct PageHooks {
     /// main world's binding slots, and the controller's sequence numbers and outstanding calls.
     binding: BindingModel,
     /// `window.<name> = value` / `globalThis.<name> = value` assignments.
-    globals: std::collections::HashMap<String, Value>, // LOOP-EXEMPT: keyed lookup
+    /// Page-set globals (`window.<name> = value`), each held as the binding protocol reads it.
+    globals: std::collections::HashMap<String, JsVal>, // LOOP-EXEMPT: keyed lookup
     /// The element holding keyboard focus (`document.activeElement`), if any.
     focused: Option<usize>,
     /// The event object of the event being dispatched, as `(field, value)` pairs.
@@ -285,24 +286,43 @@ fn global_name(path: &str) -> Option<&str> {
     .then_some(name)
 }
 
-/// Store a `window.<name> = value` assignment. Integers stay numbers, `true`/`false` booleans.
-pub(super) fn global_set(page: &mut Page, path: &str, value: &str) -> Option<Value> {
-    let name = global_name(path)?.to_string();
-    let v = match value {
-        "true" => Value::Bool(true),
-        "false" => Value::Bool(false),
-        other => other
-            .parse::<i64>()
-            .map(Value::Num)
-            .unwrap_or_else(|_| Value::Str(other.to_string())),
+/// Store a `window.<name> = value` assignment. The value is the right-hand side's structure
+/// (`node`, as lift.rs recorded it), evaluated as the page computes it, so a string stays a string
+/// and `null` stays distinct from `undefined`. Without a structure the text is the value.
+/// `Ok(None)` when `path` is not a global.
+pub(super) fn global_set(
+    page: &mut Page,
+    path: &str,
+    value: &str,
+    node: Option<&ArgNode>,
+) -> Result<Option<Value>, String> {
+    let Some(name) = global_name(path).map(str::to_string) else {
+        return Ok(None);
     };
-    page.hooks.globals.insert(name, v.clone());
-    Some(v)
+    let js = match node {
+        Some(node) => eval_node(page, node)?,
+        None => JsVal::Str(value.to_string()),
+    };
+    let v = global_value(&js);
+    page.hooks.globals.insert(name, js);
+    Ok(Some(v))
+}
+
+/// The value a page global reads as in ordinary code. `null` and `undefined` both read as unset,
+/// and a function has no value an ordinary read can carry.
+fn global_value(v: &JsVal) -> Value {
+    match v {
+        JsVal::Undefined | JsVal::Null | JsVal::Function => Value::Null,
+        JsVal::Bool(b) => Value::Bool(*b),
+        JsVal::Num(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => Value::Num(*n as i64),
+        JsVal::Str(s) => Value::Str(s.clone()),
+        other => Value::Str(to_text(other).unwrap_or_default()),
+    }
 }
 
 /// Read back a `window.<name>` global set by page code or an init script.
 pub(super) fn global_get(page: &Page, path: &str) -> Option<Value> {
-    page.hooks.globals.get(global_name(path)?).cloned()
+    page.hooks.globals.get(global_name(path)?).map(global_value)
 }
 
 /// Record a dialog call raised by page code and return the dismissed default.
@@ -733,25 +753,29 @@ fn local_value(page: &Page, path: &str) -> Option<Value> {
     Some(resolve_accessor(local, &rest[split..]))
 }
 
-/// The value a call argument's text names: a string literal, a bound local, a literal, or a page
-/// global. An unknown name is `undefined`.
-fn classify_text(page: &Page, raw: &str) -> JsVal {
+/// The thrown message of an argument the page cannot read (never a silent `undefined`).
+const CANNOT_EVALUATE: &str = "TypeError: an argument of this call cannot be evaluated";
+
+/// The value a call argument's text names: a string literal, a bound local, a literal, a page
+/// global, or any other name or member path, read as the page's ordinary read reads it (the
+/// DOM, the location, the navigator, the window). An unset read is `undefined`.
+fn classify_text(page: &mut Page, raw: &str) -> Result<JsVal, String> {
     let text = raw.trim();
     if text.starts_with('"') || text.starts_with('\'') {
-        return JsVal::Str(resolve_str(page, text));
+        return Ok(JsVal::Str(resolve_str(page, text)));
     }
     if text.starts_with("local:") {
-        return local_value(page, text).map_or(JsVal::Undefined, |v| from_value(&v));
+        return Ok(local_value(page, text).map_or(JsVal::Undefined, |v| from_value(&v)));
     }
     match text {
-        "undefined" => return JsVal::Undefined,
-        "null" => return JsVal::Null,
-        "true" => return JsVal::Bool(true),
-        "false" => return JsVal::Bool(false),
-        "NaN" => return JsVal::NaN,
-        "Infinity" => return JsVal::PosInf,
-        "-Infinity" => return JsVal::NegInf,
-        "-0" => return JsVal::NegZero,
+        "undefined" => return Ok(JsVal::Undefined),
+        "null" => return Ok(JsVal::Null),
+        "true" => return Ok(JsVal::Bool(true)),
+        "false" => return Ok(JsVal::Bool(false)),
+        "NaN" => return Ok(JsVal::NaN),
+        "Infinity" => return Ok(JsVal::PosInf),
+        "-Infinity" => return Ok(JsVal::NegInf),
+        "-0" => return Ok(JsVal::NegZero),
         _ => {}
     }
     let numeric = text.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
@@ -760,19 +784,26 @@ fn classify_text(page: &Page, raw: &str) -> JsVal {
             .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
     if numeric {
         if let Ok(n) = text.parse::<f64>() {
-            return number(n);
+            return Ok(number(n));
         }
     }
-    global_get(page, text).map_or(JsVal::Undefined, |v| from_value(&v))
+    if let Some(name) = global_name(text) {
+        if let Some(v) = page.hooks.globals.get(name) {
+            return Ok(v.clone());
+        }
+    }
+    dom_get(page, text)
+        .map(|v| from_value(&v))
+        .map_err(|_| CANNOT_EVALUATE.to_string())
 }
 
 /// An argument without a structure: its text, read by its literal kind (`lift.rs` `literal_kind`).
 /// A refused argument (`r`) is never routed, so it reads as `undefined`.
-fn classify_plain(page: &Page, raw: &str, letter: char) -> JsVal {
+fn classify_plain(page: &mut Page, raw: &str, letter: char) -> Result<JsVal, String> {
     match letter {
-        's' => JsVal::Str(raw.to_string()),
-        'u' | 'r' => JsVal::Undefined,
-        'z' => JsVal::Null,
+        's' => Ok(JsVal::Str(raw.to_string())),
+        'u' | 'r' => Ok(JsVal::Undefined),
+        'z' => Ok(JsVal::Null),
         _ => classify_text(page, raw),
     }
 }
@@ -786,7 +817,7 @@ fn literal_of_local(page: &Page, text: &str) -> Option<ArgNode> {
 }
 
 /// The value of an argument's structure (`lift.rs` `ArgNode`), evaluated as the page would.
-fn eval_node(page: &Page, node: &ArgNode) -> Result<JsVal, String> {
+fn eval_node(page: &mut Page, node: &ArgNode) -> Result<JsVal, String> {
     Ok(match node {
         ArgNode::Str(s) => JsVal::Str(s.clone()),
         ArgNode::Num(text) => number_text(text),
@@ -796,7 +827,7 @@ fn eval_node(page: &Page, node: &ArgNode) -> Result<JsVal, String> {
         ArgNode::Function => JsVal::Function,
         ArgNode::Text(text) => match literal_of_local(page, text) {
             Some(node) => eval_node(page, &node)?,
-            None => classify_text(page, text),
+            None => classify_text(page, text)?,
         },
         ArgNode::Add(a, b) => add(eval_node(page, a)?, eval_node(page, b)?)?,
         ArgNode::Object(entries) => JsVal::Object(
@@ -887,11 +918,7 @@ pub(super) fn record_binding_call(
         .enumerate()
         .map(|(i, a)| match nodes.get(i) {
             Some(node) => eval_node(page, node),
-            None => Ok(classify_plain(
-                page,
-                a,
-                letters.chars().nth(i).unwrap_or('x'),
-            )),
+            None => classify_plain(page, a, letters.chars().nth(i).unwrap_or('x')),
         })
         .collect();
     let values = match values {
