@@ -219,6 +219,27 @@ impl NodeReader<'_> {
     }
 }
 
+/// The index of a local named by a plain `local:N` text (no accessor).
+pub fn plain_local(text: &str) -> Option<usize> {
+    text.strip_prefix("local:")?.parse().ok()
+}
+
+/// The structure of a `const`/`let`/`var` initializer whose value is fixed by the initializer: a
+/// literal, or a plain read of other locals (locals are never reassigned). `None` for an
+/// initializer that reads a page value, which can change after the declaration.
+pub fn literal_local(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> Option<ArgNode> {
+    fn fixed(node: &ArgNode) -> bool {
+        match node {
+            ArgNode::Text(text) => plain_local(text).is_some(),
+            ArgNode::Add(a, b) => fixed(a) && fixed(b),
+            ArgNode::Object(entries) => entries.iter().all(|(_, v)| fixed(v)),
+            ArgNode::Array(items) => items.iter().all(fixed),
+            _ => true,
+        }
+    }
+    arg_node(expr, scope).filter(fixed)
+}
+
 /// Whether a call's callee may name a page binding: a free identifier, or `window.` or
 /// `globalThis.` followed by one name. Host and DOM APIs keep their own call paths.
 fn is_binding_candidate(
