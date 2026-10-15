@@ -6596,6 +6596,17 @@ theorem binding_kernel_no_reinstall (wt hi found isMain hn nameIsMain : Bool) :
     (Result.ok.inj h)
   exact bnd_addCode_true_ne wt hi found isMain hn nameIsMain he
 
+/-- The kernel's answer, chained to the spec's form: `binding_add_decision` is `addOutcomeCode` of
+    `addDecision` on the parameters read off the request and the page state. -/
+theorem binding_kernel_add_decision (known : Nat → Bool) (mainId : Nat) (alreadyInMain : Bool)
+    (p : MoliSpec.Binding.AddParams) :
+    binding_add_decision p.wellTyped p.ctxId.isSome (MoliSpec.Binding.idFound known p.ctxId)
+      (MoliSpec.Binding.idIsMain mainId p.ctxId) p.ctxName.isSome
+      (MoliSpec.Binding.nameIsMain p.ctxName) alreadyInMain =
+      ok (BitVec.ofNat 8 (MoliSpec.Binding.addOutcomeCode mainId alreadyInMain
+        (MoliSpec.Binding.addDecision known p))) := by
+  rw [binding_add_decision_refines, MoliSpec.Binding.addCode_spec]
+
 /-! ### `Runtime.bindingCalled` routing -/
 
 private theorem bnd_route1 (a : Nat) (f sb : Bool) (cs : Nat) (b3 : Bool) :
@@ -6931,5 +6942,14 @@ theorem binding_kernel_arg_special_tagged :
     by rw [binding_arg_form_refines] <;> rfl, by rw [binding_arg_form_refines] <;> rfl,
     by rw [binding_arg_form_refines] <;> rfl, by rw [binding_arg_form_refines] <;> rfl,
     by rw [binding_arg_form_refines] <;> rfl⟩
+
+/-- Every JavaScript value kind (by its spec code) reaches the form `serializeAsCallArgument`
+    gives it, through the kernel. -/
+theorem binding_kernel_arg_form_kind (k : MoliSpec.Binding.JsKind) :
+    binding_arg_form (BitVec.ofNat 8 k.code) =
+      ok (BitVec.ofNat 8 (MoliSpec.Binding.argForm k).code) := by
+  have hk : k.code < 2 ^ 8 := by cases k <;> decide
+  have hx : (BitVec.ofNat 8 k.code).toNat = k.code := (lit_eq (BitVec.ofNat 8 k.code) hk).mp rfl
+  rw [binding_arg_form_refines, hx, MoliSpec.Binding.argFormCode_spec]
 
 end MoliProofs

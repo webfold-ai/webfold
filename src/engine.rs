@@ -892,7 +892,19 @@ fn eval_dom_term(page: &mut Page, term: &Term) -> Result<Option<Value>, String> 
     let args = call.args;
     let value = match op {
         PrimOp::DomGet => dom_get(page, path),
-        PrimOp::DomSet => dom_set(page, path, args.first().copied().unwrap_or("")),
+        PrimOp::DomSet => {
+            // The structure of the assigned value (lift.rs `ARG_NODES_MARK`), which a global keeps.
+            let node = call
+                .nodes
+                .and_then(|text| decode_args(text, 1))
+                .and_then(|mut nodes| nodes.pop());
+            dom_set(
+                page,
+                path,
+                args.first().copied().unwrap_or(""),
+                node.as_ref(),
+            )
+        }
         PrimOp::DomCall if call.kinds.contains('r') => refused_dom_call(page, path),
         PrimOp::DomCall => {
             // The structures of the arguments (lift.rs `ARG_NODES_MARK`) are what the binding
@@ -1159,7 +1171,12 @@ fn resolve_dom_val(page: &mut Page, value: &str) -> String {
 /// Route a property assignment through the coordinator: a field the runtime
 /// implements is a named `dom_mutation`, and any other path is a named refusal
 /// instead of a silent null.
-fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
+fn dom_set(
+    page: &mut Page,
+    path: &str,
+    value: &str,
+    node: Option<&ArgNode>,
+) -> Result<Value, String> {
     // A value that names a bound local (`el.textContent = event.key`, `el.title = name`) is the
     // local's current value, not the text "local:N".
     let resolved;
@@ -1169,7 +1186,11 @@ fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
     } else {
         value
     };
-    let applied = dom_set_field(page, path, value).map(Ok);
+    let applied = match cdp_hooks::global_set(page, path, value, node) {
+        Ok(Some(v)) => Some(Ok(v)),
+        Ok(None) => dom_set_field(page, path, value).map(Ok),
+        Err(e) => Some(Err(e)),
+    };
     execute_requested(page, RuntimeOperation::DomMutation, applied)
 }
 
@@ -1210,10 +1231,6 @@ fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
             return Some(Value::Str(page.url.clone()));
         }
         _ => {}
-    }
-
-    if let Some(v) = cdp_hooks::global_set(page, path, value) {
-        return Some(v);
     }
 
     if let Some((idx, field)) = resolve_dom_field(page, path) {
@@ -1868,7 +1885,7 @@ fn node_action_dispatch(
             let attr = args.first().copied().unwrap_or("");
             let value = args.get(1).copied().unwrap_or("");
             let set_path = format!("{target_path}.{attr}");
-            dom_set(page, &set_path, value)
+            dom_set(page, &set_path, value, None)
         }
         NodeAction::AppendChild => {
             let Some((parent, _)) = resolve_dom_field(page, target_path) else {
