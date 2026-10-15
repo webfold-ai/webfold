@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::DownloadAttr;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PAGE DOMAIN: navigation, history, isolated worlds, screenshot
@@ -49,6 +50,7 @@ async fn load_document(
     id: u64,
     url: &str,
     post: Option<&str>,
+    download: Option<&DownloadAttr>,
 ) -> Result<(u16, Vec<(String, String)>), String> {
     let mut engine = session.engine.lock().await;
     // `about:blank` and the empty string are local-only: the transport client rejects them
@@ -63,10 +65,13 @@ async fn load_document(
         engine.run_init_scripts(id)?;
         return Ok((200, Vec::new()));
     }
-    match post {
-        Some(body) => engine.goto_post_async(id, url, body).await?,
-        None => engine.goto_async(id, url).await?,
+    engine.set_download_attr(id, download.cloned());
+    let fetched = match post {
+        Some(body) => engine.goto_post_async(id, url, body).await,
+        None => engine.goto_async(id, url).await,
     };
+    engine.set_download_attr(id, None);
+    fetched?;
     Ok((
         engine.page_status(id).unwrap_or(0),
         engine.page_headers(id).unwrap_or_default(),
@@ -97,6 +102,7 @@ pub(super) async fn run_navigation(
     session: &mut Session,
     url: &str,
     post: Option<&str>,
+    download: Option<DownloadAttr>,
 ) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
     let frame_id = id.to_string();
@@ -118,6 +124,7 @@ pub(super) async fn run_navigation(
             post.map(ToString::to_string),
             loader_id,
             _permit,
+            download.clone(),
         )
         .await?;
         return Ok(match started {
@@ -128,7 +135,7 @@ pub(super) async fn run_navigation(
             }
         });
     }
-    match load_document(session, id, url, post).await {
+    match load_document(session, id, url, post, download.as_ref()).await {
         Ok((code, headers)) => {
             let download = session.engine.lock().await.take_download(id);
             if let Some(download) = download {
@@ -175,7 +182,7 @@ pub(super) async fn page_navigate(
     if let Some(done) = try_same_document_navigation(session, id, url).await? {
         return Ok(done);
     }
-    run_navigation(session, url, None).await
+    run_navigation(session, url, None, None).await
 }
 
 // Page.createIsolatedWorld — Playwright runs locators/title/content/click/fill in a
@@ -241,7 +248,7 @@ pub(super) async fn page_reload(
     if url.is_empty() {
         return Err((-32000, "no document to reload".to_string()));
     }
-    run_navigation(session, &url, None).await?;
+    run_navigation(session, &url, None, None).await?;
     Ok(empty())
 }
 

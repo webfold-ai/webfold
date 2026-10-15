@@ -1091,3 +1091,139 @@ async fn document_has_focus_follows_focus_emulation_on_the_evaluate_path() {
     .unwrap();
     assert_eq!(has_focus(&s).await, crate::substrate::Value::Bool(true));
 }
+
+/// A click on a link: mousePressed then mouseReleased at the centre of `selector`'s box.
+async fn click_selector(s: &mut Session, selector: &str) {
+    let (cx, cy) = center_of(s, selector).await;
+    for kind in ["mousePressed", "mouseReleased"] {
+        dispatch(
+            s,
+            "Input.dispatchMouseEvent",
+            json!({"type": kind, "button": "left", "x": cx, "y": cy}),
+        )
+        .await
+        .unwrap();
+    }
+}
+
+/// A page session whose downloads are allowed into `dir` with events, its page loaded from
+/// `page_url` through `Page.navigate`.
+async fn download_page(
+    page_url: &str,
+    dir: &std::path::Path,
+) -> (Session, mpsc::UnboundedReceiver<Value>, u64) {
+    crate::engine::CAPTURE_DOWNLOADS.store(true, std::sync::atomic::Ordering::Relaxed);
+    let (mut s, mut rx, id) = page_session();
+    dispatch(
+        &mut s,
+        "Browser.setDownloadBehavior",
+        json!({"behavior": "allow", "downloadPath": dir.display().to_string(), "eventsEnabled": true}),
+    )
+    .await
+    .unwrap();
+    dispatch(&mut s, "Page.enable", json!({})).await.unwrap();
+    dispatch(&mut s, "Page.navigate", json!({ "url": page_url }))
+        .await
+        .unwrap();
+    drain(&mut rx);
+    (s, rx, id)
+}
+
+#[tokio::test]
+async fn same_origin_download_attribute_downloads_the_link_and_keeps_the_page() {
+    let body = b"report bytes\n\x00\xff".to_vec();
+    let base = http_fixture(vec![
+        (
+            "/index.html",
+            200,
+            vec![("Content-Type", "text/html")],
+            br#"<html><body><a id="dl" href="/report.txt" download="r.txt">report</a></body></html>"#
+                .to_vec(),
+        ),
+        (
+            "/report.txt",
+            200,
+            vec![("Content-Type", "text/plain")],
+            body.clone(),
+        ),
+    ])
+    .await;
+    let dir = std::env::temp_dir().join(format!("webfold-attr-dl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let page = format!("{base}/index.html");
+    let (mut s, mut rx, id) = download_page(&page, &dir).await;
+
+    click_selector(&mut s, "#dl").await;
+
+    assert_eq!(
+        std::fs::read(dir.join("r.txt")).unwrap(),
+        body,
+        "the link's response is written under its download name, byte for byte"
+    );
+    let events = drain(&mut rx);
+    let m = methods(&events);
+    assert!(!m.contains(&"Page.frameNavigated"), "no document: {m:?}");
+    assert!(
+        lifecycle_names(&events).iter().all(|n| n != "init"),
+        "no document lifecycle: {:?}",
+        lifecycle_names(&events)
+    );
+    let will = events
+        .iter()
+        .find(|e| e["method"] == "Browser.downloadWillBegin")
+        .expect("downloadWillBegin");
+    assert_eq!(will["params"]["suggestedFilename"], "r.txt");
+    assert_eq!(will["params"]["url"], format!("{base}/report.txt"));
+    let last = events
+        .iter()
+        .rfind(|e| e["method"] == "Browser.downloadProgress")
+        .expect("downloadProgress");
+    assert_eq!(last["params"]["state"], "completed");
+    let engine = s.engine.lock().await;
+    assert_eq!(
+        engine.page_url(id),
+        Some(page.as_str()),
+        "the page URL is unchanged"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn cross_origin_download_attribute_is_not_honoured_and_navigates() {
+    let other = http_fixture(vec![(
+        "/report.txt",
+        200,
+        vec![("Content-Type", "text/plain")],
+        b"other site".to_vec(),
+    )])
+    .await;
+    let base = http_fixture(vec![(
+        "/index.html",
+        200,
+        vec![("Content-Type", "text/html")],
+        format!(
+            r#"<html><body><a id="dl" href="{other}/report.txt" download="r.txt">report</a></body></html>"#
+        )
+        .into_bytes(),
+    )])
+    .await;
+    let dir = std::env::temp_dir().join(format!("webfold-xorigin-dl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (mut s, mut rx, id) = download_page(&format!("{base}/index.html"), &dir).await;
+
+    click_selector(&mut s, "#dl").await;
+
+    let events = drain(&mut rx);
+    assert!(
+        !methods(&events).contains(&"Browser.downloadWillBegin"),
+        "a cross-origin download attribute is not honoured"
+    );
+    assert!(!dir.join("r.txt").exists(), "nothing is written");
+    let engine = s.engine.lock().await;
+    assert_eq!(
+        engine.page_url(id),
+        Some(format!("{other}/report.txt").as_str()),
+        "the link navigates the page"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

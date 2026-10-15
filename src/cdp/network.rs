@@ -12,7 +12,7 @@
 //! response is deferred (see `Session::defer_response`) and sent when the client decides.
 
 use super::*;
-use crate::engine::PendingDownload;
+use crate::engine::{DownloadAttr, PendingDownload};
 use std::collections::HashMap;
 use tokio::sync::OwnedSemaphorePermit;
 
@@ -46,6 +46,8 @@ pub(super) struct NavRequest {
     pub request_id: String,
     pub headers: Vec<(String, String)>,
     pub permit: OwnedSemaphorePermit,
+    /// The `download` attribute of the link this navigation follows, if it has one.
+    pub download: Option<DownloadAttr>,
 }
 
 /// A navigation held at `Fetch.requestPaused`, waiting for the client.
@@ -249,6 +251,7 @@ pub(super) async fn start_document_request(
     post: Option<String>,
     loader_id: String,
     permit: OwnedSemaphorePermit,
+    download: Option<DownloadAttr>,
 ) -> Result<Started, (i64, String)> {
     let seq = {
         let net = &mut session.page_state(id).net;
@@ -265,6 +268,7 @@ pub(super) async fn start_document_request(
         request_id,
         headers,
         permit,
+        download,
     };
     if session.page_state(id).net.enabled {
         emit_will_be_sent(session, &nav);
@@ -477,10 +481,12 @@ pub(super) async fn execute(
             let mut engine = session.engine.lock().await;
             engine.set_page_cookies(id, visible);
             engine.set_request_extras(id, extras.0, extras.1);
+            engine.set_download_attr(id, nav.download.clone());
             let r = match &nav.post {
                 Some(b) => engine.goto_post_async(id, &nav.url, b).await,
                 None => engine.goto_async(id, &nav.url).await,
             };
+            engine.set_download_attr(id, None);
             match (engine.take_download(id), r) {
                 // The response is the download's own: the page's previous document is not it.
                 (Some(download), _) => (

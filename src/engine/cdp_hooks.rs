@@ -35,6 +35,9 @@ pub(super) struct PageHooks {
     pub(crate) cache_disabled: bool,
     /// A navigation response the browser downloads, not yet taken by the CDP layer.
     pub(crate) download: Option<PendingDownload>,
+    /// The `download` attribute of the link the next navigation of this page follows, set just
+    /// before that fetch and cleared by it (`Engine::set_download_attr`).
+    pub(crate) download_attr: Option<DownloadAttr>,
     /// Set while the page has no focus (neither system focus nor focus emulation). Element
     /// `focus` and `blur` are then not dispatched; `document.hasFocus()` is false.
     unfocused: bool,
@@ -934,6 +937,16 @@ impl Engine {
     }
 }
 
+/// The `download` attribute of an `<a>` or `<area>` a click follows: its value (empty when the
+/// attribute has none) and whether the user agent honours it, which is the case when the URL is
+/// same origin with the page or a `data:` or `blob:` URL. An honoured attribute downloads the
+/// response whatever its type (`MoliSpec.HeldCdp.isDownload`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadAttr {
+    pub name: String,
+    pub honoured: bool,
+}
+
 /// A navigation response that is a download (see `CAPTURE_DOWNLOADS`): its URL, the name it
 /// suggests, its status and headers, and its body exactly as received. `expected_bytes` is the
 /// response's `Content-Length`, when it has one: a body shorter than that did not arrive whole.
@@ -948,6 +961,15 @@ pub struct PendingDownload {
 }
 
 impl Engine {
+    /// Set the `download` attribute the next navigation of page `page_id` follows. Callers set it
+    /// immediately before the navigation and clear it (`None`) after, under the same lock, so it
+    /// never reaches another navigation.
+    pub fn set_download_attr(&mut self, page_id: u64, attr: Option<DownloadAttr>) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.hooks.download_attr = attr;
+        }
+    }
+
     /// Take the download a navigation of page `page_id` captured, if any.
     pub fn take_download(&mut self, page_id: u64) -> Option<PendingDownload> {
         self.pages.get_mut(&page_id)?.hooks.download.take()

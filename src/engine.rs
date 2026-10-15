@@ -27,7 +27,8 @@ use tokio::{sync::mpsc, time};
 
 mod cdp_hooks;
 pub use cdp_hooks::{
-    can_receive_focus, select_options, select_value, DialogRequest, PageEnv, PendingDownload,
+    can_receive_focus, select_options, select_value, DialogRequest, DownloadAttr, PageEnv,
+    PendingDownload,
 };
 
 /// Set while the CDP server runs: a navigation response that is a download is captured
@@ -175,6 +176,12 @@ impl Engine {
         url: &str,
         post_body: Option<&str>,
     ) -> Result<String, String> {
+        // The `download` attribute of the link this fetch follows (taken here, so it reaches
+        // no later navigation).
+        let download_attr = self
+            .pages
+            .get_mut(&page_id)
+            .and_then(|p| p.hooks.download_attr.take());
         let (stealth, ua, extra, cookie) = {
             let page = self.pages.get(&page_id).ok_or("page not found")?;
             let stealth = page.stealth.clone();
@@ -246,18 +253,26 @@ impl Engine {
         };
         // A download commits no document: the response is captured, byte for byte, for the CDP
         // layer (`take_download`).
+        let has_download_attr = download_attr.is_some();
+        let attr_honoured = download_attr.as_ref().is_some_and(|a| a.honoured);
         if CAPTURE_DOWNLOADS.load(std::sync::atomic::Ordering::Relaxed)
             && crate::html_extract::algebra::cdp_is_download(
                 response_disposition_attachment(&headers),
                 response_renderable(&headers),
-                false,
-                false,
+                has_download_attr,
+                attr_honoured,
             )
         {
+            // A non-empty `download` value names the file, as Chromium does; otherwise the
+            // response's own name.
+            let suggested_name = download_attr
+                .map(|a| a.name)
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| suggested_file_name(url, &headers));
             if let Some(page) = self.pages.get_mut(&page_id) {
                 page.hooks.download = Some(PendingDownload {
                     url: url.to_string(),
-                    suggested_name: suggested_file_name(url, &headers),
+                    suggested_name,
                     status,
                     expected_bytes: content_length(&headers),
                     headers,
