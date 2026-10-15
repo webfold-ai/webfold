@@ -10339,4 +10339,3085 @@ theorem stored_is_allowed (secure sameSiteNone originSecure : Bool)
 
 end HeldCdp
 
+/-! ## Grid layout: track sizing and item placement (CSS Grid Layout 1) (G1)
+
+`src/layout*` has no grid layout: `display: grid` is laid out as a block and `inline-grid` as an
+inline block. This section states, before any implementation, what the grid code must compute
+in integer layout units, and as theorems what must never happen: a flexible track below its
+base size, an fr distribution that is not proportional to the flex factors (to within one
+unit), that takes more than the free space, or that leaves free space undistributed when the
+flexible tracks' factors reach `1fr`; a gutter missing or doubled between two tracks or areas;
+an auto-placed item sharing a cell with another item; the auto-placement cursor moving
+backwards; an item placed twice or not at all; an area outside the implicit grid's columns; an
+aligned item leaving an area it fits in.
+
+Sources, each read as the rule it states:
+* CSS Grid 1, 7.2 (`grid-template-columns`/`-rows`): fixed lengths, percentages ("If the size
+  of the grid container depends on the size of its tracks, then the <percentage> must be
+  treated as auto"), `fr` ("a flexible length ... `minmax(auto, <flex>)`"), `minmax()`,
+  `auto`, `repeat()`; 7.2.3.2 (`auto-fill`, `auto-fit`): "the number of repetitions is the
+  largest possible positive integer that does not cause the grid to overflow the content box
+  of its grid container (treating each track as its max track sizing function if that is
+  definite or as its minimum track sizing function otherwise, and taking gap into account);
+  if any number of repetitions would overflow, then 1 repetition", each track size floored at
+  1px for this count.
+* CSS Grid 1, 8.3 and 8.3.1 (line-based placement and conflict handling): an integer counts
+  lines from the explicit grid's start edge, a negative one from its end edge, lines past the
+  explicit grid being implicit; "If the placement for a grid item contains two lines, and the
+  start line is further end-ward than the end line, swap the two lines. If the start line is
+  equal to the end line, remove the end line."; "If the placement contains two spans, remove
+  the one contributed by the end grid-placement property."; `auto` spans one track.
+* CSS Grid 1, 8.5 (grid item placement algorithm), `grid-auto-flow: row` and `column`, sparse:
+  step 1 places items with a definite position in both axes; step 2 places the items locked to
+  a row at "the earliest (smallest positive index) line index that ensures this item's grid
+  area will not overlap any occupied grid cells and that is past any grid items previously
+  placed in this row by this step"; step 3 sizes the implicit grid's columns; step 4 walks the
+  auto-placement cursor (the definite-column case: "If this is less than the previous column
+  position of the cursor, increment the row position by 1"; the automatic case: "Increment the
+  column position ... until either this item's grid area does not overlap any occupied grid
+  cells, or the cursor's column position, plus the item's column span, overflow the number of
+  columns in the implicit grid ... Otherwise, increment the auto-placement cursor's row
+  position ... set its column position to the start-most column line").
+* CSS Grid 1, 11.1 and 12.1: "For the purpose of track sizing, each gutter is treated as an
+  extra, empty, fixed-size track of the specified size"; CSS Box Alignment 3, 8.1 and 8.3:
+  `gap` is the gutter between adjacent tracks, a percentage resolving against the content box
+  (zero when it is indefinite).
+* CSS Grid 1, 12.4 (initialize track sizes): fixed functions give the initial base size and
+  growth limit, intrinsic ones zero and infinity, "If the growth limit is less than the base
+  size, increase the growth limit to match the base size"; 12.5 step 2 (items spanning one
+  track: min-content, max-content and `auto` minimums, min-content and `auto`/max-content
+  maximums), step 4 (an item in a flexible track raises its `auto` minimum), step 5 ("If any
+  track still has an infinite growth limit ... set its growth limit to its base size");
+  12.6 ("If the free space is positive, distribute it equally to the base sizes of all tracks,
+  freezing tracks as they reach their growth limits (and continuing to grow the unfrozen tracks
+  as needed)"); 12.7 (expand flexible tracks: "If the free space is zero ... The used flex
+  fraction is zero. Otherwise, if the free space is a definite length: The used flex fraction
+  is the result of finding the size of an fr using all of the grid tracks and a space to fill
+  of the available grid space. Otherwise, if the free space is an indefinite length: The used
+  flex fraction is the maximum of: For each flexible track, if the flexible track's flex factor
+  is greater than one, the result of dividing the track's base size by its flex factor;
+  otherwise, the track's base size. For each grid item that crosses a flexible track, the result
+  of finding the size of an fr using all the grid tracks that the item crosses and a space to
+  fill of the item's max-content contribution."; "For each flexible track, if the product of
+  the used flex fraction and the track's flex factor is greater than the track's base size, set
+  its base size to that product."); 12.7.1 (find the size of an fr: leftover space, flex factor
+  sum floored at one, hypothetical fr size, "If the product of the hypothetical fr size and a
+  flexible track's flex factor is less than the track's base size, restart this algorithm
+  treating all such tracks as inflexible"); 12.8 (stretch `auto` tracks: "dividing any
+  remaining positive, definite free space equally amongst them").
+* CSS Box Alignment 3, 4.4 (overflow alignment), 6.1 to 6.3 (`justify-self`, `align-self`,
+  `justify-items`, `align-items`): `auto` defers to the container's `*-items`; `normal` behaves
+  as `stretch` for grid items without a preferred aspect ratio and as `start` otherwise;
+  `stretch` applies to an `auto` size; `start`, `end`, `center` place the margin box in the
+  grid area.
+* Chromium `LayoutUnit`: lengths in 1/64 px.
+
+Deliberate readings:
+* Lengths are layout units of 1/64 px; flex factors are millionths of `1fr` (`Flex.factorOne`),
+  percentages millionths of their basis (`pctOne`), each CSS number rounded to the nearest
+  millionth; a percentage is rounded down to a unit.
+* A flex fraction is the exact ratio `(L, T)`: a track with flex factor `w` takes `L * w / T`
+  units. All of 12.7.1's comparisons are made on exact products, so whether a track is treated
+  as inflexible never depends on rounding. With a definite free space the shares of the leftover
+  space are cumulative-rounded in track order (`Flex.shareOf`, halves up), so they add up to the
+  distributed space exactly; Chromium carries the rounding remainder from track to track, the
+  two differ by less than one unit per track. With an indefinite free space each track's share
+  is rounded on its own.
+* 12.7.1's restarts run at most once per track (`frSolve_stable`); the result is a fixed point
+  of its step 4 (`fr_find_fixed_point`), and restarts never raise the hypothetical fr size
+  (`round_ratio`), so a track treated as inflexible stays below its share.
+* 12.6 is `Flex.resolveLine` over the tracks with equal flex factors, each track's base size as
+  its flex base size and min, its growth limit as its max: equal shares with freezing at the
+  limits, cumulative-rounded.
+* 12.8 divides the free space by cumulative rounding over the `auto` tracks, so the shares add
+  up to it exactly and differ by at most one unit.
+* 12.5 is stated for items spanning one track; items spanning several tracks (12.5 step 3,
+  "distribute extra space") are not specified here.
+* `auto-fit` collapses its empty repetitions (7.2.3.2); this section specifies only the count
+  `autoRepeat`, shared by `auto-fill` and `auto-fit`.
+* Line numbers are resolved into one coordinate from the implicit grid's first line, which lies
+  `origin` lines before the explicit grid's first line; production takes the origin large enough
+  that every line resolves (`lineDeficit`, `axisDeficit`). Named lines and `grid-template-areas`
+  are not specified here.
+* Auto-placement is sparse (`grid-auto-flow: dense` is not specified); column flow is row flow
+  with rows and columns exchanged (`placeCols`). Items are given in order-modified document
+  order.
+* Overflow alignment defaults to unsafe (Chromium); `center` halves the free space rounding
+  toward zero. Direction-relative keywords are mapped for a left-to-right, top-to-bottom grid;
+  `baseline` is read as `start`.
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production calls;
+`MoliProofs.lean` proves each equal to its field function here. The loops (over tracks, items,
+restarts of 12.7.1 and the searches of 8.5) stay in Rust and are exactly the recursions
+`frFind`, `frShares`, `stretch`, `starts`, `firstFrom`, `step1`, `step2` and `step4` below.
+Lengths are `u64` units; ratios, factors and leftover space are at most `Flex.freeCap` (`u32`),
+so every product fits `u64`.
+* `grid_len(pct: bool, value: u64, definite: bool, basis: u64) -> (bool, u64)` is `lenFields`
+  (`gapOf` is its value).
+* `grid_track_init(min_kind: u8, min_val: u64, max_kind: u8, max_val: u64) -> (u64, bool, u64)`
+  is `initFields`.
+* `grid_track_contribute(min_kind: u8, max_kind: u8, base: u64, has_limit: bool, limit: u64,
+  minimum: u64, min_c: u64, max_c: u64) -> (u64, bool, u64)` is `contributeFields`.
+* `grid_track_limit(base: u64, has_limit: bool, limit: u64) -> u64` is `limitFields`.
+* `grid_fr_leftover(space: u64, used: u64) -> u64` is `leftoverOf` (`leftover`).
+* `grid_fr_total(flex_sum: u64) -> u64` is `frTotal`.
+* `grid_fr_violates(leftover: u32, total: u32, base: u32, flex: u32, frozen: bool) -> bool` is
+  `violatesOf` (`violates`).
+* `grid_fr_size(frozen: bool, base: u64, share: u64) -> u64` is `frSizeOf`, the size
+  `frShares` gives one track, the share coming from `flex_share` (`Flex.shareFields`).
+* `grid_ratio_le(n1: u32, d1: u32, n2: u32, d2: u32) -> bool` is `ratioLe`.
+* `grid_fr_apply(base: u64, n: u32, d: u32, flex: u32) -> u64` is `frApply`.
+* `grid_next_start(start: u64, size: u64, gap: u64) -> u64` is `nextStart`, one step of
+  `starts`.
+* `grid_span_size(sum: u64, n: u32, gap: u64) -> u64` is `spanSizeOf` (`spanSize` given the sum
+  of the spanned sizes).
+* `grid_auto_repeat(avail: u64, gap: u64, base: u64, unit: u64) -> u64` is `autoRepeat`.
+* `grid_line(origin: u32, lines: u32, neg: bool, k: u32) -> (bool, u32)` is `lineFields`.
+* `grid_axis_place(start_kind: u8, start_val: u32, end_kind: u8, end_val: u32)
+  -> (bool, u32, u32)` is `placeFields`; `grid_axis_deficit` with the same arguments
+  `-> u32` is `deficitFields`.
+* `grid_meet(a: u32, n: u32, b: u32, m: u32) -> bool` is `meet`.
+* `grid_fits(c: u32, n: u32, cols: u32) -> bool` is `fitsCols`, the column test of `fitAt`.
+* `grid_row_from(r0: u32, c0: u32, r: u32) -> u32` is `rowFrom`.
+* `grid_locked_start(cs: u32, r: u32, c: u32) -> u32` is `lockedStart`.
+* `grid_max(a: u64, b: u64) -> u64` is `maxN` (`rowEnd`, `colEnd`, `needCols`,
+  `implicitCols`).
+* `grid_self_mode(self_code: u8, items_code: u8) -> u8` is `selfMode`.
+* `grid_stretches(mode: u8, auto_size: bool, ratio: bool) -> bool` is `stretches`.
+* `grid_align_offset(mode: u8, safe: bool, area: u64, size: u64) -> (bool, u64)` is
+  `alignOffset`.
+12.6 and 12.8 reuse the flex kernels (`flex_clamp`, `flex_free`, `flex_limit_free`,
+`flex_raw_weight`, `flex_reduce`, `flex_share`, `flex_target`, `flex_freeze`).
+-/
+namespace Grid
+
+/-! ### Arithmetic facts (no `propext`) -/
+
+theorem mul_assoc' (a b c : Nat) : a * b * c = a * (b * c) := by
+  induction c with
+  | zero => rfl
+  | succ k ih => rw [Nat.mul_succ, Nat.mul_succ, ih, Nat.mul_add]
+
+theorem mul_right_comm' (a b c : Nat) : a * b * c = a * c * b := by
+  rw [mul_assoc', Nat.mul_comm b c, ← mul_assoc']
+
+theorem lt_of_mul_lt_mul_right' {a b c : Nat} (h : a * c < b * c) : a < b :=
+  Nat.lt_of_not_le (fun hba => Nat.not_le_of_gt h (Nat.mul_le_mul_right c hba))
+
+theorem le_of_mul_le_mul_right' {a b c : Nat} (hc : 0 < c) (h : a * c ≤ b * c) : a ≤ b :=
+  Nat.le_of_not_lt (fun hlt => Nat.not_le_of_gt (Nat.mul_lt_mul_of_pos_right hlt hc) h)
+
+theorem mul_lt_mul_right' {a b c : Nat} (hc : 0 < c) (h : a < b) : a * c < b * c :=
+  Nat.mul_lt_mul_of_pos_right h hc
+
+theorem sub_sub' (a b c : Nat) : a - b - c = a - (b + c) := by
+  induction c with
+  | zero => rfl
+  | succ k ih => rw [← Nat.add_assoc, Nat.sub_succ, Nat.sub_succ, ih]
+
+theorem add_sub_of_le' {a b : Nat} (h : a ≤ b) : a + (b - a) = b := by
+  rw [Nat.add_comm]; exact Arith.sub_add_cancel b a h
+
+theorem sub_mul' (a b c : Nat) : (a - b) * c = a * c - b * c := by
+  cases Nat.le_total b a with
+  | inl h =>
+      have e : (a - b) * c + b * c = a * c := by
+        rw [← Flex.add_mul', Arith.sub_add_cancel a b h]
+      rw [← e, Arith.add_sub_cancel]
+  | inr h =>
+      rw [Arith.sub_eq_zero_of_le a b h, Nat.zero_mul,
+        Arith.sub_eq_zero_of_le _ _ (Nat.mul_le_mul_right c h)]
+
+theorem sub_le_sub_left' {a b : Nat} (c : Nat) (h : a ≤ b) : c - b ≤ c - a := by
+  cases Nat.le_total b c with
+  | inl hbc =>
+      apply Arith.le_of_add_le_add_right b
+      rw [Arith.sub_add_cancel c b hbc]
+      have e : c - a + b = c - a + a + (b - a) := by
+        rw [Nat.add_assoc, add_sub_of_le' h]
+      rw [e, Arith.sub_add_cancel c a (Nat.le_trans h hbc)]
+      exact Nat.le_add_right c _
+  | inr hcb => rw [Arith.sub_eq_zero_of_le c b hcb]; exact Nat.zero_le _
+
+/-- The larger of two numbers. -/
+def maxN (a b : Nat) : Nat := if a ≤ b then b else a
+
+theorem le_maxN_left (a b : Nat) : a ≤ maxN a b := by
+  unfold maxN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact h
+  · rw [if_neg h]; exact Nat.le_refl a
+
+theorem le_maxN_right (a b : Nat) : b ≤ maxN a b := by
+  unfold maxN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact Nat.le_refl b
+  · rw [if_neg h]; exact Nat.le_of_lt (Nat.lt_of_not_le h)
+
+theorem maxN_le {a b c : Nat} (ha : a ≤ c) (hb : b ≤ c) : maxN a b ≤ c := by
+  unfold maxN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact hb
+  · rw [if_neg h]; exact ha
+
+theorem maxN_of_le {a b : Nat} (h : a ≤ b) : maxN a b = b := by
+  unfold maxN; rw [if_pos h]
+
+theorem maxN_of_ge {a b : Nat} (h : b ≤ a) : maxN a b = a := by
+  unfold maxN
+  by_cases hab : a ≤ b
+  · rw [if_pos hab]; exact Nat.le_antisymm h hab
+  · rw [if_neg hab]
+
+/-! ### Lengths (CSS Grid 7.2.1; CSS Box Alignment 8.1 and 8.3) -/
+
+/-- Percentages are carried in millionths of their basis: `pctOne` is `100%`. -/
+def pctOne : Nat := 1000000
+
+/-- A `<length-percentage>` resolved against `basis`: a length (`pct` false) is itself, in
+    units; a percentage of a definite basis is that part of it, rounded down to a unit; a
+    percentage of an indefinite basis is unresolved (`false`). -/
+def lenFields (pct : Bool) (v : Nat) (definite : Bool) (basis : Nat) : Bool × Nat :=
+  if pct then (if definite then (true, basis * v / pctOne) else (false, 0)) else (true, v)
+
+/-- A gutter (`column-gap`, `row-gap`): a percentage of an indefinite basis resolves to zero
+    (CSS Box Alignment 8.3). -/
+def gapOf (pct : Bool) (v : Nat) (definite : Bool) (basis : Nat) : Nat :=
+  (lenFields pct v definite basis).2
+
+theorem len_px (v : Nat) (d : Bool) (basis : Nat) : lenFields false v d basis = (true, v) := rfl
+
+theorem len_pct_indefinite (v basis : Nat) : lenFields true v false basis = (false, 0) := rfl
+
+theorem len_pct_definite (v basis : Nat) :
+    lenFields true v true basis = (true, basis * v / pctOne) := rfl
+
+theorem len_pct_le_basis {v : Nat} (basis : Nat) (h : v ≤ pctOne) :
+    (lenFields true v true basis).2 ≤ basis := by
+  show basis * v / pctOne ≤ basis
+  apply Flex.div_le_of_lt_mul (by decide)
+  rw [Flex.add_mul', Nat.one_mul]
+  exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left basis h)
+    (Nat.lt_add_of_pos_right (by decide))
+
+theorem len_pct_full (basis : Nat) : (lenFields true pctOne true basis).2 = basis := by
+  show basis * pctOne / pctOne = basis
+  apply Flex.div_unique (by decide) (Nat.le_refl _)
+  rw [Flex.add_mul', Nat.one_mul]
+  exact Nat.lt_add_of_pos_right (by decide)
+
+theorem len_pct_mono {v w : Nat} (basis : Nat) (h : v ≤ w) :
+    (lenFields true v true basis).2 ≤ (lenFields true w true basis).2 :=
+  Flex.div_mono pctOne (by decide) (Nat.mul_le_mul_left basis h)
+
+theorem gap_pct_indefinite (v basis : Nat) : gapOf true v false basis = 0 := rfl
+
+theorem gap_px (v : Nat) (d : Bool) (basis : Nat) : gapOf false v d basis = v := rfl
+
+
+/-! ### Track sizing functions (CSS Grid 7.2) -/
+
+/-- One end of a track sizing function, percentages already resolved (`lenFields`; a
+    percentage of an indefinite size is `auto`, 7.2.1): a fixed length in units, `auto`,
+    `min-content`, `max-content`, or a flexible length in millionths of `1fr`. -/
+inductive Breadth where
+  | fixed (u : Nat)
+  | auto
+  | minContent
+  | maxContent
+  | flex (f : Nat)
+
+/-- A track sizing function `minmax(min, max)`. -/
+structure TrackFn where
+  min : Breadth
+  max : Breadth
+
+/-- A single breadth used as a track sizing function: itself at both ends, except that a
+    flexible length is `minmax(auto, <flex>)` (7.2.4). -/
+def TrackFn.single : Breadth → TrackFn
+  | .fixed u => ⟨.fixed u, .fixed u⟩
+  | .auto => ⟨.auto, .auto⟩
+  | .minContent => ⟨.minContent, .minContent⟩
+  | .maxContent => ⟨.maxContent, .maxContent⟩
+  | .flex f => ⟨.auto, .flex f⟩
+
+/-- The code a kernel receives for a breadth: kind `0` fixed, `1` auto, `2` min-content,
+    `3` max-content, `4` flexible, with its value (units or millionths of `1fr`). Unknown
+    kinds read as `auto`. -/
+def Breadth.ofCode (k v : Nat) : Breadth :=
+  if k = 0 then .fixed v else if k = 2 then .minContent else if k = 3 then .maxContent
+  else if k = 4 then .flex v else .auto
+
+def Breadth.kind : Breadth → Nat
+  | .fixed _ => 0
+  | .auto => 1
+  | .minContent => 2
+  | .maxContent => 3
+  | .flex _ => 4
+
+def Breadth.value : Breadth → Nat
+  | .fixed u => u
+  | .auto => 0
+  | .minContent => 0
+  | .maxContent => 0
+  | .flex f => f
+
+theorem Breadth.ofCode_code : ∀ b : Breadth, Breadth.ofCode b.kind b.value = b
+  | .fixed _ => rfl
+  | .auto => rfl
+  | .minContent => rfl
+  | .maxContent => rfl
+  | .flex _ => rfl
+
+/-- The flex factor of a track: its `fr` value when the max track sizing function is
+    flexible, zero otherwise. -/
+def TrackFn.factor (fn : TrackFn) : Nat :=
+  match fn.max with
+  | .fixed _ => 0
+  | .auto => 0
+  | .minContent => 0
+  | .maxContent => 0
+  | .flex f => f
+
+/-- Whether the max track sizing function is flexible (a flexible track, 12.7). -/
+def TrackFn.flexible (fn : TrackFn) : Bool :=
+  match fn.max with
+  | .fixed _ => false
+  | .auto => false
+  | .minContent => false
+  | .maxContent => false
+  | .flex _ => true
+
+/-! ### Initial sizes (CSS Grid 12.4) -/
+
+/-- A track's base size and growth limit; `none` is an infinite growth limit. -/
+structure Sizes where
+  base : Nat
+  limit : Option Nat
+
+/-- 12.4: a fixed min track sizing function gives its length as the initial base size;
+    an intrinsic or flexible one gives zero. -/
+def baseInit : Breadth → Nat
+  | .fixed u => u
+  | .auto => 0
+  | .minContent => 0
+  | .maxContent => 0
+  | .flex _ => 0
+
+/-- 12.4: a fixed max track sizing function gives its length as the initial growth limit,
+    raised to the base size if below it; an intrinsic or flexible one gives infinity. -/
+def limitInit (fn : TrackFn) : Option Nat :=
+  match fn.max with
+  | .fixed u => some (maxN (baseInit fn.min) u)
+  | .auto => none
+  | .minContent => none
+  | .maxContent => none
+  | .flex _ => none
+
+def init (fn : TrackFn) : Sizes := ⟨baseInit fn.min, limitInit fn⟩
+
+/-- A growth limit is never below the base size (12.4, 12.5 step 2). -/
+def Sizes.ok (s : Sizes) : Prop := ∀ l, s.limit = some l → s.base ≤ l
+
+theorem init_ok (fn : TrackFn) : (init fn).ok := by
+  intro l hl
+  show baseInit fn.min ≤ l
+  have hl' : limitInit fn = some l := hl
+  unfold limitInit at hl'
+  cases hmax : fn.max with
+  | fixed u =>
+      rw [hmax] at hl'
+      cases hl'
+      exact le_maxN_left _ _
+  | auto => rw [hmax] at hl'; cases hl'
+  | minContent => rw [hmax] at hl'; cases hl'
+  | maxContent => rw [hmax] at hl'; cases hl'
+  | flex _ => rw [hmax] at hl'; cases hl'
+
+theorem init_fixed (u v : Nat) : init ⟨.fixed u, .fixed v⟩ = ⟨u, some (maxN u v)⟩ := rfl
+
+theorem init_flex (f : Nat) : init (TrackFn.single (.flex f)) = ⟨0, none⟩ := rfl
+
+/-! ### Items in one track (CSS Grid 12.5 steps 2, 4 and 5) -/
+
+/-- An item's contributions in one axis (CSS Grid 6.6, CSS Sizing 3 5.2): its minimum
+    contribution (used by `auto` minimums), its min-content contribution and its max-content
+    contribution, in units. -/
+structure Contrib where
+  minimum : Nat
+  minC : Nat
+  maxC : Nat
+
+/-- A growth limit raised to a contribution; an infinite limit takes the contribution. -/
+def raiseLimit (l : Option Nat) (c : Nat) : Option Nat :=
+  match l with
+  | none => some c
+  | some x => some (maxN x c)
+
+/-- The base size after an item that spans only this track (12.5 step 2; step 4 for a
+    flexible track, whose min is `auto`): a min-content minimum takes the min-content
+    contribution, a max-content minimum the max-content contribution, an `auto` minimum the
+    minimum contribution; a fixed minimum is unchanged. -/
+def baseAfter (fn : TrackFn) (base : Nat) (c : Contrib) : Nat :=
+  match fn.min with
+  | .fixed _ => base
+  | .auto => maxN base c.minimum
+  | .minContent => maxN base c.minC
+  | .maxContent => maxN base c.maxC
+  | .flex _ => maxN base c.minimum
+
+/-- The growth limit after such an item (12.5 step 2): a min-content maximum takes the
+    min-content contribution, an `auto` or max-content maximum the max-content contribution;
+    fixed and flexible maximums are unchanged. -/
+def limitAfter (fn : TrackFn) (l : Option Nat) (c : Contrib) : Option Nat :=
+  match fn.max with
+  | .fixed _ => l
+  | .flex _ => l
+  | .minContent => raiseLimit l c.minC
+  | .auto => raiseLimit l c.maxC
+  | .maxContent => raiseLimit l c.maxC
+
+/-- One item in one track: the new base size, and the new growth limit raised to it if below
+    ("If a track's growth limit is now less than its base size, increase the growth limit to
+    match the base size"). -/
+def contribute (fn : TrackFn) (s : Sizes) (c : Contrib) : Sizes :=
+  let b := baseAfter fn s.base c
+  ⟨b, match limitAfter fn s.limit c with
+    | none => none
+    | some x => some (maxN b x)⟩
+
+/-- 12.5 step 5: an infinite growth limit becomes the base size. -/
+def finishLimit (s : Sizes) : Nat :=
+  match s.limit with
+  | none => s.base
+  | some l => l
+
+theorem baseAfter_ge (fn : TrackFn) (base : Nat) (c : Contrib) : base ≤ baseAfter fn base c := by
+  unfold baseAfter
+  cases fn.min with
+  | fixed _ => exact Nat.le_refl _
+  | auto => exact le_maxN_left _ _
+  | minContent => exact le_maxN_left _ _
+  | maxContent => exact le_maxN_left _ _
+  | flex _ => exact le_maxN_left _ _
+
+theorem contribute_ok (fn : TrackFn) (s : Sizes) (c : Contrib) : (contribute fn s c).ok := by
+  intro l hl
+  show baseAfter fn s.base c ≤ l
+  have hl' : (match limitAfter fn s.limit c with
+    | none => none
+    | some x => some (maxN (baseAfter fn s.base c) x)) = some l := hl
+  cases h : limitAfter fn s.limit c with
+  | none => rw [h] at hl'; cases hl'
+  | some x => rw [h] at hl'; cases hl'; exact le_maxN_left _ _
+
+/-- Items never shrink a track. -/
+theorem contribute_base_ge (fn : TrackFn) (s : Sizes) (c : Contrib) :
+    s.base ≤ (contribute fn s c).base :=
+  baseAfter_ge fn s.base c
+
+/-- A fixed minimum is never changed by items. -/
+theorem contribute_fixed_min {fn : TrackFn} {u : Nat} (h : fn.min = .fixed u) (s : Sizes)
+    (c : Contrib) : (contribute fn s c).base = s.base := by
+  show baseAfter fn s.base c = s.base
+  unfold baseAfter; rw [h]
+
+/-- A track with fixed min and max sizing functions is never changed by items. -/
+theorem contribute_fixed {fn : TrackFn} {u v : Nat} (hmin : fn.min = .fixed u)
+    (hmax : fn.max = .fixed v) {s : Sizes} (hs : s.ok) (c : Contrib) :
+    contribute fn s c = s := by
+  have hb : baseAfter fn s.base c = s.base := by unfold baseAfter; rw [hmin]
+  have hl : limitAfter fn s.limit c = s.limit := by unfold limitAfter; rw [hmax]
+  cases s with
+  | mk base limit =>
+      show (⟨baseAfter fn base c, match limitAfter fn limit c with
+        | none => none
+        | some x => some (maxN (baseAfter fn base c) x)⟩ : Sizes) = ⟨base, limit⟩
+      have hb' : baseAfter fn base c = base := hb
+      have hl' : limitAfter fn limit c = limit := hl
+      rw [hb', hl']
+      cases limit with
+      | none => rfl
+      | some x =>
+          have hx : base ≤ x := hs x rfl
+          show (⟨base, some (maxN base x)⟩ : Sizes) = ⟨base, some x⟩
+          rw [maxN_of_le hx]
+
+/-- An `auto` minimum covers the minimum contribution of every item in the track. -/
+theorem contribute_auto_covers {fn : TrackFn} (h : fn.min = .auto) (s : Sizes) (c : Contrib) :
+    c.minimum ≤ (contribute fn s c).base := by
+  show c.minimum ≤ baseAfter fn s.base c
+  unfold baseAfter; rw [h]; exact le_maxN_right _ _
+
+/-- An `auto` or max-content maximum covers the max-content contribution. -/
+theorem contribute_max_covers {fn : TrackFn} (h : fn.max = .auto ∨ fn.max = .maxContent)
+    (s : Sizes) (c : Contrib) : ∃ l, (contribute fn s c).limit = some l ∧ c.maxC ≤ l := by
+  have hl : ∃ x, limitAfter fn s.limit c = some x ∧ c.maxC ≤ x := by
+    unfold limitAfter
+    cases h with
+    | inl ha =>
+        rw [ha]
+        cases s.limit with
+        | none => exact ⟨c.maxC, rfl, Nat.le_refl _⟩
+        | some y => exact ⟨maxN y c.maxC, rfl, le_maxN_right _ _⟩
+    | inr hm =>
+        rw [hm]
+        cases s.limit with
+        | none => exact ⟨c.maxC, rfl, Nat.le_refl _⟩
+        | some y => exact ⟨maxN y c.maxC, rfl, le_maxN_right _ _⟩
+  match hl with
+  | ⟨x, hx, hc⟩ =>
+      refine ⟨maxN (baseAfter fn s.base c) x, ?_, Nat.le_trans hc (le_maxN_right _ _)⟩
+      show (match limitAfter fn s.limit c with
+        | none => none
+        | some x => some (maxN (baseAfter fn s.base c) x)) = _
+      rw [hx]
+
+theorem finishLimit_ge {s : Sizes} (hs : s.ok) : s.base ≤ finishLimit s := by
+  unfold finishLimit
+  cases h : s.limit with
+  | none => exact Nat.le_refl _
+  | some l => exact hs l h
+
+/-- The kernels' fields of a track's sizes: base size, whether the growth limit is finite,
+    and the growth limit (zero when infinite). -/
+def Sizes.fields (s : Sizes) : Nat × Bool × Nat :=
+  match s.limit with
+  | none => (s.base, false, 0)
+  | some l => (s.base, true, l)
+
+/-- The sizes a kernel's fields stand for. -/
+def Sizes.ofFields (base : Nat) (has : Bool) (l : Nat) : Sizes :=
+  ⟨base, if has then some l else none⟩
+
+theorem Sizes.ofFields_fields (s : Sizes) :
+    Sizes.ofFields s.fields.1 s.fields.2.1 s.fields.2.2 = s := by
+  cases s with
+  | mk base limit =>
+      cases limit with
+      | none => rfl
+      | some l => rfl
+
+/-- `grid_track_init`: the initial sizes of a track from its two breadths' codes. -/
+def initFields (minK minV maxK maxV : Nat) : Nat × Bool × Nat :=
+  (init ⟨Breadth.ofCode minK minV, Breadth.ofCode maxK maxV⟩).fields
+
+/-- `grid_track_contribute`: one item's contributions applied to a track's sizes. -/
+def contributeFields (minK maxK base : Nat) (has : Bool) (l minimum minC maxC : Nat) :
+    Nat × Bool × Nat :=
+  (contribute ⟨Breadth.ofCode minK 0, Breadth.ofCode maxK 0⟩ (Sizes.ofFields base has l)
+    ⟨minimum, minC, maxC⟩).fields
+
+/-- `grid_track_limit`: the growth limit after 12.5 step 5. -/
+def limitFields (base : Nat) (has : Bool) (l : Nat) : Nat :=
+  finishLimit (Sizes.ofFields base has l)
+
+theorem contribute_value_irrelevant (fn : TrackFn) (s : Sizes) (c : Contrib) :
+    contribute ⟨Breadth.ofCode fn.min.kind 0, Breadth.ofCode fn.max.kind 0⟩ s c =
+      contribute fn s c := by
+  cases fn with
+  | mk mn mx =>
+      cases mn <;> cases mx <;> rfl
+
+
+/-! ### Lists, pointwise (no `propext`) -/
+
+/-- Two lists of the same length related position by position. -/
+inductive Pw {α β : Type} (R : α → β → Prop) : List α → List β → Prop
+  | nil : Pw R [] []
+  | cons {a : α} {b : β} {l : List α} {m : List β} : R a b → Pw R l m → Pw R (a :: l) (b :: m)
+
+theorem Pw.of_map {α β : Type} (f : α → β) : ∀ l : List α, Pw (fun a b => b = f a) l (l.map f)
+  | [] => Pw.nil
+  | _ :: r => Pw.cons rfl (Pw.of_map f r)
+
+theorem Pw.comp {α β γ : Type} {R : α → β → Prop} {S : β → γ → Prop} {U : α → γ → Prop}
+    (h : ∀ a b c, R a b → S b c → U a c) :
+    ∀ {l : List α} {m : List β} {n : List γ}, Pw R l m → Pw S m n → Pw U l n
+  | _, _, _, Pw.nil, Pw.nil => Pw.nil
+  | _, _, _, Pw.cons hab hr, Pw.cons hbc hs => Pw.cons (h _ _ _ hab hbc) (Pw.comp h hr hs)
+
+theorem Pw.imp {α β : Type} {R S : α → β → Prop} (h : ∀ a b, R a b → S a b) :
+    ∀ {l : List α} {m : List β}, Pw R l m → Pw S l m
+  | _, _, Pw.nil => Pw.nil
+  | _, _, Pw.cons hab hr => Pw.cons (h _ _ hab) (Pw.imp h hr)
+
+theorem Pw.self {α : Type} {R : α → α → Prop} (h : ∀ a, R a a) : ∀ l : List α, Pw R l l
+  | [] => Pw.nil
+  | a :: r => Pw.cons (h a) (Pw.self h r)
+
+theorem map_map' {α β γ : Type} (f : α → β) (g : β → γ) :
+    ∀ l : List α, (l.map f).map g = l.map (fun a => g (f a))
+  | [] => rfl
+  | a :: r => by
+      show g (f a) :: (r.map f).map g = g (f a) :: r.map (fun a => g (f a))
+      rw [map_map' f g r]
+
+theorem length_map' {α β : Type} (f : α → β) : ∀ l : List α, (l.map f).length = l.length
+  | [] => rfl
+  | _ :: r => by
+      show (r.map f).length + 1 = r.length + 1
+      rw [length_map' f r]
+
+theorem sumBy_mul_left {α : Type} (k : Nat) (g : α → Nat) :
+    ∀ l : List α, Flex.sumBy (fun a => k * g a) l = k * Flex.sumBy g l
+  | [] => (Nat.mul_zero k).symm
+  | a :: r => by
+      show k * g a + Flex.sumBy (fun a => k * g a) r = k * (g a + Flex.sumBy g r)
+      rw [sumBy_mul_left k g r, Nat.mul_add]
+
+theorem sumBy_mul_right {α : Type} (k : Nat) (g : α → Nat) :
+    ∀ l : List α, Flex.sumBy (fun a => g a * k) l = Flex.sumBy g l * k
+  | [] => (Nat.zero_mul k).symm
+  | a :: r => by
+      show g a * k + Flex.sumBy (fun a => g a * k) r = (g a + Flex.sumBy g r) * k
+      rw [sumBy_mul_right k g r, Flex.add_mul']
+
+/-! ### Expanding flexible tracks (CSS Grid 12.7 and 12.7.1) -/
+
+/-- A track entering 12.7: its base size after 12.5 and 12.6, its flex factor (millionths of
+    `1fr`), and whether it is a flexible track. -/
+structure FrTrack where
+  base : Nat
+  flex : Nat
+  flexible : Bool
+
+/-- A track during "find the size of an fr" (12.7.1): `frozen` is "treated as inflexible". -/
+structure FrSlot where
+  base : Nat
+  flex : Nat
+  flexible : Bool
+  frozen : Bool
+
+namespace FrSlot
+
+/-- The base size an inflexible track takes from the space to fill (12.7.1 step 1). -/
+def fixedPart (s : FrSlot) : Nat := if s.frozen then s.base else 0
+
+/-- The flex factor a flexible track adds to the flex factor sum (12.7.1 step 2). -/
+def flexPart (s : FrSlot) : Nat := if s.frozen then 0 else s.flex
+
+/-- The base size of a track still treated as flexible. -/
+def openBase (s : FrSlot) : Nat := if s.frozen then 0 else s.base
+
+def openCount (s : FrSlot) : Nat := if s.frozen then 0 else 1
+
+def freeze (s : FrSlot) : FrSlot := ⟨s.base, s.flex, s.flexible, true⟩
+
+end FrSlot
+
+/-- Non-flexible tracks are inflexible from the start. -/
+def FrTrack.slot (t : FrTrack) : FrSlot := ⟨t.base, t.flex, t.flexible, !t.flexible⟩
+
+/-- 12.7.1 step 2: the flex factor sum, raised to one (`1fr`) when below it. -/
+def frTotal (F : Nat) : Nat := if F < Flex.factorOne then Flex.factorOne else F
+
+/-- 12.7.1 step 1: the space to fill less the gutters (`fixed`, each gutter being a fixed
+    track, 11.1) and the base sizes of the inflexible tracks, floored at zero. -/
+def leftover (space fixed : Nat) (ss : List FrSlot) : Nat :=
+  space - (fixed + Flex.sumBy FrSlot.fixedPart ss)
+
+/-- The divisor of the hypothetical fr size: the hypothetical fr size is `leftover / T` units
+    per millionth of `1fr`, so a track with factor `w` would take `leftover * w / T`. -/
+def frT (ss : List FrSlot) : Nat := frTotal (Flex.sumBy FrSlot.flexPart ss)
+
+/-- 12.7.1 step 4: a flexible track whose share at the hypothetical fr size,
+    `L * flex / T`, is less than its base size. -/
+def violates (L T : Nat) (s : FrSlot) : Bool := !s.frozen && decide (L * s.flex < s.base * T)
+
+def violCount (L T : Nat) (s : FrSlot) : Nat := if violates L T s = true then 1 else 0
+
+def freezeIf (L T : Nat) (s : FrSlot) : FrSlot := if violates L T s = true then s.freeze else s
+
+/-- 12.7.1 step 4: every violating track is treated as inflexible. -/
+def frRound (space fixed : Nat) (ss : List FrSlot) : List FrSlot :=
+  ss.map (freezeIf (leftover space fixed ss) (frT ss))
+
+/-- 12.7.1 with `fuel` restarts: it stops when no track violates, which `fuel` = the number of
+    tracks guarantees (`frSolve_stable`). -/
+def frFind (space fixed : Nat) : Nat → List FrSlot → List FrSlot
+  | 0, ss => ss
+  | f + 1, ss =>
+      if Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss = 0 then ss
+      else frFind space fixed f (frRound space fixed ss)
+
+/-- The tracks after 12.7.1 for a space to fill. -/
+def frSolve (space fixed : Nat) (ts : List FrTrack) : List FrSlot :=
+  frFind space fixed ts.length (ts.map FrTrack.slot)
+
+/-- The used flex fraction as the pair `(L, T)`: `L / T` units per millionth of `1fr`. -/
+def frUsed (space fixed : Nat) (ts : List FrTrack) : Nat × Nat :=
+  (leftover space fixed (frSolve space fixed ts), frT (frSolve space fixed ts))
+
+/-- 12.7: an inflexible track keeps its base size; a flexible one takes the larger of its base
+    size and its share of the leftover space. Shares are cumulative-rounded over the flex
+    factors in track order (`Flex.shareOf`, halves up), so they add up to the distributed
+    space exactly. -/
+def frShares (L T : Nat) : Nat → List FrSlot → List Nat
+  | _, [] => []
+  | P, s :: r =>
+      (if s.frozen then s.base else maxN s.base (Flex.shareOf L P s.flex T)) ::
+        frShares L T (P + s.flexPart) r
+
+/-- 12.7 with a definite free space: the used sizes of the tracks, in order. When the free
+    space (the space less the gutters and every base size) is zero, the used flex fraction is
+    zero and every track keeps its base size. -/
+def expandFlex (space fixed : Nat) (ts : List FrTrack) : List Nat :=
+  if space ≤ fixed + Flex.sumBy FrTrack.base ts then ts.map FrTrack.base
+  else frShares (frUsed space fixed ts).1 (frUsed space fixed ts).2 0 (frSolve space fixed ts)
+
+/-! #### Bookkeeping -/
+
+theorem frTotal_pos (F : Nat) : 0 < frTotal F := by
+  unfold frTotal
+  by_cases h : F < Flex.factorOne
+  · rw [if_pos h]; decide
+  · rw [if_neg h]; exact Nat.lt_of_lt_of_le (by decide) (Nat.le_of_not_lt h)
+
+theorem frTotal_ge (F : Nat) : F ≤ frTotal F := by
+  unfold frTotal
+  by_cases h : F < Flex.factorOne
+  · rw [if_pos h]; exact Nat.le_of_lt h
+  · rw [if_neg h]; exact Nat.le_refl F
+
+theorem frTotal_ge_one (F : Nat) : Flex.factorOne ≤ frTotal F := by
+  unfold frTotal
+  by_cases h : F < Flex.factorOne
+  · rw [if_pos h]; exact Nat.le_refl _
+  · rw [if_neg h]; exact Nat.le_of_not_lt h
+
+theorem frTotal_of_ge {F : Nat} (h : Flex.factorOne ≤ F) : frTotal F = F := by
+  unfold frTotal; rw [if_neg (Nat.not_lt_of_le h)]
+
+theorem frT_pos (ss : List FrSlot) : 0 < frT ss := frTotal_pos _
+
+theorem violates_true {L T : Nat} {s : FrSlot} (h : violates L T s = true) :
+    s.frozen = false ∧ L * s.flex < s.base * T := by
+  unfold violates at h
+  cases hf : s.frozen with
+  | true => rw [hf] at h; exact Bool.noConfusion h
+  | false =>
+      rw [hf] at h
+      exact ⟨rfl, of_decide_eq_true h⟩
+
+theorem violates_false {L T : Nat} {s : FrSlot} (h : violates L T s = false)
+    (hf : s.frozen = false) : s.base * T ≤ L * s.flex := by
+  unfold violates at h
+  rw [hf] at h
+  exact Nat.le_of_not_lt (fun hlt => by
+    rw [show (!false && decide (L * s.flex < s.base * T)) = true from by
+      rw [decide_eq_true hlt]; rfl] at h
+    exact Bool.noConfusion h)
+
+theorem violates_frozen {L T : Nat} {s : FrSlot} (hf : s.frozen = true) : violates L T s = false := by
+  unfold violates; rw [hf]; rfl
+
+theorem freezeIf_base (L T : Nat) (s : FrSlot) : (freezeIf L T s).base = s.base := by
+  unfold freezeIf
+  cases violates L T s with
+  | true => rfl
+  | false => rfl
+
+theorem freezeIf_flex (L T : Nat) (s : FrSlot) : (freezeIf L T s).flex = s.flex := by
+  unfold freezeIf
+  cases violates L T s with
+  | true => rfl
+  | false => rfl
+
+theorem freezeIf_flexible (L T : Nat) (s : FrSlot) :
+    (freezeIf L T s).flexible = s.flexible := by
+  unfold freezeIf
+  cases violates L T s with
+  | true => rfl
+  | false => rfl
+
+theorem freezeIf_frozen_of {L T : Nat} {s : FrSlot} (h : s.frozen = true) :
+    (freezeIf L T s).frozen = true := by
+  unfold freezeIf
+  cases violates L T s with
+  | true => rfl
+  | false => exact h
+
+theorem freezeIf_keep {L T : Nat} {s : FrSlot} (h : violates L T s = false) : freezeIf L T s = s := by
+  unfold freezeIf; rw [h]; rfl
+
+theorem freezeIf_fixedPart (L T : Nat) (s : FrSlot) :
+    (freezeIf L T s).fixedPart = s.fixedPart + (if violates L T s = true then s.base else 0) := by
+  unfold freezeIf
+  cases hv : violates L T s with
+  | true =>
+      have hf := (violates_true hv).1
+      show (if true then s.base else 0) = (if s.frozen then s.base else 0) + (if true = true then s.base else 0)
+      rw [hf]; exact (Nat.zero_add _).symm
+  | false => show s.fixedPart = s.fixedPart + (if false = true then s.base else 0); rfl
+
+theorem freezeIf_flexPart (L T : Nat) (s : FrSlot) :
+    (freezeIf L T s).flexPart + (if violates L T s = true then s.flex else 0) = s.flexPart := by
+  unfold freezeIf
+  cases hv : violates L T s with
+  | true =>
+      have hf := (violates_true hv).1
+      show (if true then 0 else s.flex) + (if true = true then s.flex else 0) =
+        (if s.frozen then 0 else s.flex)
+      rw [hf]; exact Nat.zero_add _
+  | false => show s.flexPart + (if false = true then s.flex else 0) = s.flexPart; rfl
+
+theorem freezeIf_openCount (L T : Nat) (s : FrSlot) :
+    (freezeIf L T s).openCount + violCount L T s = s.openCount := by
+  unfold freezeIf violCount
+  cases hv : violates L T s with
+  | true =>
+      have hf := (violates_true hv).1
+      show (if true then 0 else 1) + (if true = true then 1 else 0) = (if s.frozen then 0 else 1)
+      rw [hf]; rfl
+  | false => show s.openCount + (if false = true then 1 else 0) = s.openCount; rfl
+
+theorem freezeIf_openBase (L T : Nat) (s : FrSlot) :
+    (freezeIf L T s).fixedPart + (freezeIf L T s).openBase = s.fixedPart + s.openBase := by
+  unfold freezeIf
+  cases hv : violates L T s with
+  | true =>
+      have hf := (violates_true hv).1
+      show (if true then s.base else 0) + (if true then 0 else s.base) =
+        (if s.frozen then s.base else 0) + (if s.frozen then 0 else s.base)
+      rw [hf]; exact (Nat.add_zero _).trans (Nat.zero_add _).symm
+  | false => rfl
+
+theorem fixed_open_base (s : FrSlot) : s.fixedPart + s.openBase = s.base := by
+  unfold FrSlot.fixedPart FrSlot.openBase
+  cases s.frozen with
+  | true => exact Nat.add_zero _
+  | false => exact Nat.zero_add _
+
+theorem violCount_le_open (L T : Nat) (s : FrSlot) : violCount L T s ≤ s.openCount := by
+  have h := freezeIf_openCount L T s
+  rw [← h]; exact Nat.le_add_left _ _
+
+theorem mem_frRound {space fixed : Nat} {ss : List FrSlot} {s' : FrSlot}
+    (h : s' ∈ frRound space fixed ss) :
+    ∃ s, s ∈ ss ∧ s' = freezeIf (leftover space fixed ss) (frT ss) s :=
+  match Flex.exists_of_mem_map _ h with
+  | ⟨s, hs, he⟩ => ⟨s, hs, he.symm⟩
+
+/-- Properties kept by every restart of 12.7.1 hold of its result. -/
+theorem frFind_induct (space fixed : Nat) (P : List FrSlot → Prop)
+    (step : ∀ ss, P ss → P (frRound space fixed ss)) :
+    ∀ (f : Nat) (ss : List FrSlot), P ss → P (frFind space fixed f ss)
+  | 0, _, h => h
+  | f + 1, ss, h => by
+      show P (if Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss = 0 then ss
+        else frFind space fixed f (frRound space fixed ss))
+      by_cases hz : Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss = 0
+      · rw [if_pos hz]; exact h
+      · rw [if_neg hz]; exact frFind_induct space fixed P step f _ (step ss h)
+
+/-- The tracks' sizes and factors never change while searching. -/
+theorem frRound_fields (space fixed : Nat) (ss : List FrSlot) :
+    (frRound space fixed ss).map (fun s => (s.base, s.flex, s.flexible)) =
+      ss.map (fun s => (s.base, s.flex, s.flexible)) := by
+  unfold frRound
+  generalize leftover space fixed ss = L
+  generalize frT ss = T
+  induction ss with
+  | nil => rfl
+  | cons s r ih =>
+      show ((freezeIf L T s).base, (freezeIf L T s).flex, (freezeIf L T s).flexible) ::
+          (r.map (freezeIf L T)).map (fun s => (s.base, s.flex, s.flexible)) =
+        (s.base, s.flex, s.flexible) :: r.map (fun s => (s.base, s.flex, s.flexible))
+      rw [freezeIf_base, freezeIf_flex, freezeIf_flexible, ih]
+
+theorem frSolve_fields (space fixed : Nat) (ts : List FrTrack) :
+    (frSolve space fixed ts).map (fun s => (s.base, s.flex, s.flexible)) =
+      ts.map (fun t => (t.base, t.flex, t.flexible)) := by
+  have h := frFind_induct space fixed
+    (fun ss => ss.map (fun s => (s.base, s.flex, s.flexible)) =
+      ts.map (fun t => (t.base, t.flex, t.flexible)))
+    (fun ss hss => by show _ = _; rw [frRound_fields]; exact hss) ts.length
+    (ts.map FrTrack.slot) (by
+      show (ts.map FrTrack.slot).map _ = _
+      rw [map_map']
+      rfl)
+  exact h
+
+
+/-! #### Restarts only lower the hypothetical fr size -/
+
+/-- `Σ` of a slot function over a round, slot by slot. -/
+theorem sumBy_frRound (space fixed : Nat) (g : FrSlot → Nat) (ss : List FrSlot) :
+    Flex.sumBy g (frRound space fixed ss) =
+      Flex.sumBy (fun s => g (freezeIf (leftover space fixed ss) (frT ss) s)) ss :=
+  Flex.sumBy_map _ _ _
+
+/-- The base sizes of the tracks a round freezes. -/
+def vBase (L T : Nat) (s : FrSlot) : Nat := if violates L T s = true then s.base else 0
+
+/-- The flex factors of the tracks a round freezes. -/
+def vFlex (L T : Nat) (s : FrSlot) : Nat := if violates L T s = true then s.flex else 0
+
+theorem round_fixed (space fixed : Nat) (ss : List FrSlot) :
+    Flex.sumBy FrSlot.fixedPart (frRound space fixed ss) =
+      Flex.sumBy FrSlot.fixedPart ss + Flex.sumBy (vBase (leftover space fixed ss) (frT ss)) ss := by
+  rw [sumBy_frRound, ← Flex.sumBy_add]
+  exact Flex.sumBy_eq_mem (fun s _ => freezeIf_fixedPart _ _ s)
+
+theorem round_flex (space fixed : Nat) (ss : List FrSlot) :
+    Flex.sumBy FrSlot.flexPart (frRound space fixed ss) +
+      Flex.sumBy (vFlex (leftover space fixed ss) (frT ss)) ss = Flex.sumBy FrSlot.flexPart ss := by
+  rw [sumBy_frRound, ← Flex.sumBy_add]
+  exact Flex.sumBy_eq_mem (fun s _ => freezeIf_flexPart _ _ s)
+
+theorem round_open (space fixed : Nat) (ss : List FrSlot) :
+    Flex.sumBy FrSlot.openCount (frRound space fixed ss) +
+      Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss =
+        Flex.sumBy FrSlot.openCount ss := by
+  rw [sumBy_frRound, ← Flex.sumBy_add]
+  exact Flex.sumBy_eq_mem (fun s _ => freezeIf_openCount _ _ s)
+
+theorem round_base (space fixed : Nat) (ss : List FrSlot) :
+    Flex.sumBy FrSlot.base (frRound space fixed ss) = Flex.sumBy FrSlot.base ss := by
+  rw [sumBy_frRound]
+  exact Flex.sumBy_eq_mem (fun s _ => freezeIf_base _ _ s)
+
+/-- Summed over the frozen tracks, step 4's condition: `L * Σw ≤ (Σbase) * T`. -/
+theorem violators_sum (L T : Nat) (ss : List FrSlot) :
+    L * Flex.sumBy (vFlex L T) ss ≤ Flex.sumBy (vBase L T) ss * T := by
+  rw [← sumBy_mul_left, ← sumBy_mul_right]
+  apply Flex.sumBy_le_mem
+  intro s _
+  unfold vFlex vBase
+  cases hv : violates L T s with
+  | true =>
+      show L * s.flex ≤ s.base * T
+      exact Nat.le_of_lt (violates_true hv).2
+  | false => show L * 0 ≤ 0 * T; rw [Nat.mul_zero]; exact Nat.zero_le _
+
+/-- A restart never raises the hypothetical fr size: `L' / T' ≤ L / T`. -/
+theorem round_ratio (space fixed : Nat) (ss : List FrSlot) :
+    leftover space fixed (frRound space fixed ss) * frT ss ≤
+      leftover space fixed ss * frT (frRound space fixed ss) := by
+  have hL : leftover space fixed (frRound space fixed ss) =
+      leftover space fixed ss - Flex.sumBy (vBase (leftover space fixed ss) (frT ss)) ss := by
+    show space - (fixed + Flex.sumBy FrSlot.fixedPart (frRound space fixed ss)) =
+      space - (fixed + Flex.sumBy FrSlot.fixedPart ss) - _
+    rw [round_fixed, sub_sub', Nat.add_assoc]
+  have hT' : frT ss - Flex.sumBy (vFlex (leftover space fixed ss) (frT ss)) ss ≤
+      frT (frRound space fixed ss) := by
+    have hF := round_flex space fixed ss
+    show frTotal (Flex.sumBy FrSlot.flexPart ss) - _ ≤
+      frTotal (Flex.sumBy FrSlot.flexPart (frRound space fixed ss))
+    rw [← hF]
+    generalize Flex.sumBy FrSlot.flexPart (frRound space fixed ss) = F'
+    generalize Flex.sumBy (vFlex (leftover space fixed ss) (frT ss)) ss = Wv
+    by_cases hs : F' + Wv < Flex.factorOne
+    · have e : frTotal (F' + Wv) = Flex.factorOne := by unfold frTotal; rw [if_pos hs]
+      rw [e]
+      exact Nat.le_trans (Nat.sub_le _ _) (frTotal_ge_one F')
+    · rw [frTotal_of_ge (Nat.le_of_not_lt hs), Arith.add_sub_cancel]
+      exact frTotal_ge F'
+  have hv := violators_sum (leftover space fixed ss) (frT ss) ss
+  rw [hL]
+  generalize leftover space fixed ss = L at hT' hv ⊢
+  generalize frT ss = T at hT' hv ⊢
+  generalize Flex.sumBy (vBase L T) ss = Bv at hv ⊢
+  generalize Flex.sumBy (vFlex L T) ss = Wv at hT' hv
+  calc (L - Bv) * T = L * T - Bv * T := sub_mul' L Bv T
+    _ ≤ L * T - L * Wv := sub_le_sub_left' _ hv
+    _ = (T - Wv) * L := by rw [sub_mul', Nat.mul_comm L T, Nat.mul_comm L Wv]
+    _ = L * (T - Wv) := Nat.mul_comm _ _
+    _ ≤ L * frT (frRound space fixed ss) := Nat.mul_le_mul_left L hT'
+
+/-- A track below the hypothetical share stays below it after a restart. -/
+theorem below_transfer {L T L' T' w b : Nat} (hr : L' * T ≤ L * T') (hT' : 0 < T')
+    (h : L * w < b * T) : L' * w < b * T' := by
+  apply lt_of_mul_lt_mul_right' (c := T)
+  calc L' * w * T = L' * T * w := mul_right_comm' _ _ _
+    _ ≤ L * T' * w := Nat.mul_le_mul_right w hr
+    _ = L * w * T' := mul_right_comm' _ _ _
+    _ < b * T * T' := mul_lt_mul_right' hT' h
+    _ = b * T' * T := mul_right_comm' _ _ _
+
+/-- What every restart keeps: non-flexible tracks are inflexible, and every flexible track
+    treated as inflexible has a share at the current hypothetical fr size below its base size
+    (12.7.1 step 4 still holds of it). -/
+def FrInv (space fixed : Nat) (ss : List FrSlot) : Prop :=
+  ∀ s, s ∈ ss → (s.flexible = false → s.frozen = true) ∧
+    (s.flexible = true → s.frozen = true →
+      leftover space fixed ss * s.flex < s.base * frT ss)
+
+theorem frInv_round {space fixed : Nat} {ss : List FrSlot} (h : FrInv space fixed ss) :
+    FrInv space fixed (frRound space fixed ss) := by
+  intro s' hs'
+  match mem_frRound hs' with
+  | ⟨s, hs, he⟩ =>
+      have hr := round_ratio space fixed ss
+      have hpos := frT_pos (frRound space fixed ss)
+      rw [he]
+      refine ⟨fun hfl => freezeIf_frozen_of ((h s hs).1 (by rw [← freezeIf_flexible]; exact hfl)),
+        fun hfl hfz => ?_⟩
+      rw [freezeIf_flex, freezeIf_base]
+      rw [freezeIf_flexible] at hfl
+      apply below_transfer hr hpos
+      cases hv : violates (leftover space fixed ss) (frT ss) s with
+      | true => exact (violates_true hv).2
+      | false =>
+          rw [freezeIf_keep hv] at hfz
+          exact (h s hs).2 hfl hfz
+
+theorem frInv_init (space fixed : Nat) (ts : List FrTrack) :
+    FrInv space fixed (ts.map FrTrack.slot) := by
+  intro s hs
+  match Flex.exists_of_mem_map _ hs with
+  | ⟨t, _, he⟩ =>
+      rw [← he]
+      constructor
+      · intro hfl
+        show (!t.flexible) = true
+        have hfl' : t.flexible = false := hfl
+        rw [hfl']; rfl
+      · intro hfl hfz
+        have hfl' : t.flexible = true := hfl
+        have hfz' : (!t.flexible) = true := hfz
+        rw [hfl'] at hfz'
+        exact Bool.noConfusion hfz'
+
+theorem frSolve_inv (space fixed : Nat) (ts : List FrTrack) :
+    FrInv space fixed (frSolve space fixed ts) :=
+  frFind_induct space fixed (FrInv space fixed) (fun _ h => frInv_round h) ts.length _
+    (frInv_init space fixed ts)
+
+/-! #### The search ends at a fixed point of 12.7.1 step 4 -/
+
+theorem violCount_zero_of_closed (L T : Nat) :
+    ∀ ss : List FrSlot, Flex.sumBy FrSlot.openCount ss = 0 → Flex.sumBy (violCount L T) ss = 0 :=
+  fun ss h => Nat.eq_zero_of_le_zero (by
+    rw [← h]; exact Flex.sumBy_le_mem (fun s _ => violCount_le_open L T s))
+
+theorem frFind_stable (space fixed : Nat) :
+    ∀ (f : Nat) (ss : List FrSlot), Flex.sumBy FrSlot.openCount ss ≤ f →
+      Flex.sumBy (violCount (leftover space fixed (frFind space fixed f ss))
+        (frT (frFind space fixed f ss))) (frFind space fixed f ss) = 0
+  | 0, ss, h => violCount_zero_of_closed _ _ ss (Nat.eq_zero_of_le_zero h)
+  | f + 1, ss, h => by
+      show Flex.sumBy (violCount (leftover space fixed (frFind space fixed (f + 1) ss))
+        (frT (frFind space fixed (f + 1) ss))) (frFind space fixed (f + 1) ss) = 0
+      have e : frFind space fixed (f + 1) ss =
+          if Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss = 0 then ss
+          else frFind space fixed f (frRound space fixed ss) := rfl
+      by_cases hz : Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss = 0
+      · rw [e, if_pos hz]; exact hz
+      · rw [e, if_neg hz]
+        apply frFind_stable space fixed f
+        have ho := round_open space fixed ss
+        have hpos : 1 ≤ Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss :=
+          Nat.pos_of_ne_zero hz
+        apply Arith.le_of_add_le_add_right 1
+        exact Nat.le_trans (Nat.add_le_add_left hpos _) (by rw [ho]; exact h)
+
+theorem openCount_le_one (s : FrSlot) : s.openCount ≤ 1 := by
+  unfold FrSlot.openCount
+  cases s.frozen with
+  | true => exact Nat.zero_le 1
+  | false => exact Nat.le_refl 1
+
+/-- After the search no flexible track violates 12.7.1 step 4. -/
+theorem frSolve_stable (space fixed : Nat) (ts : List FrTrack) :
+    Flex.sumBy (violCount (frUsed space fixed ts).1 (frUsed space fixed ts).2)
+      (frSolve space fixed ts) = 0 := by
+  apply frFind_stable
+  have h := Flex.sumBy_le_length FrSlot.openCount openCount_le_one (ts.map FrTrack.slot)
+  have hl : (ts.map FrTrack.slot).length = ts.length := length_map' FrTrack.slot ts
+  rw [hl] at h
+  exact h
+
+
+/-! #### The used sizes -/
+
+theorem le_sub_of_add_le' {a b c : Nat} (h : a + b ≤ c) : b ≤ c - a := by
+  have e := Nat.sub_le_sub_right h a
+  rw [Nat.add_comm, Arith.add_sub_cancel] at e
+  exact e
+
+theorem exists_or_all {α : Type} (p : α → Bool) :
+    ∀ l : List α, (∃ a, a ∈ l ∧ p a = true) ∨ (∀ a, a ∈ l → p a = false)
+  | [] => Or.inr (fun _ h => nomatch h)
+  | a :: r => by
+      cases hp : p a with
+      | true => exact Or.inl ⟨a, List.Mem.head r, hp⟩
+      | false =>
+          cases exists_or_all p r with
+          | inl he =>
+              match he with
+              | ⟨b, hb, hpb⟩ => exact Or.inl ⟨b, List.Mem.tail a hb, hpb⟩
+          | inr ha =>
+              exact Or.inr (fun b hb => by
+                cases hb with
+                | head _ => exact hp
+                | tail _ hm => exact ha b hm)
+
+theorem Pw.of_map_eq {α β γ : Type} (f : α → γ) (g : β → γ) :
+    ∀ (l : List α) (m : List β), l.map f = m.map g → Pw (fun a b => f a = g b) l m
+  | [], [], _ => Pw.nil
+  | [], b :: m, h => by
+      have h' : ([] : List γ) = g b :: m.map g := h
+      exact nomatch h'
+  | a :: l, [], h => by
+      have h' : f a :: l.map f = ([] : List γ) := h
+      exact nomatch h'
+  | a :: l, b :: m, h => by
+      have h' : f a :: l.map f = g b :: m.map g := h
+      injection h' with h1 h2
+      exact Pw.cons h1 (Pw.of_map_eq f g l m h2)
+
+theorem Pw.mem_left {α β : Type} {R : α → β → Prop} :
+    ∀ {l : List α} {m : List β}, Pw R l m → Pw (fun a b => a ∈ l ∧ R a b) l m
+  | _, _, Pw.nil => Pw.nil
+  | _, _, Pw.cons (a := a) (l := l) hab hr =>
+      Pw.cons ⟨List.Mem.head l, hab⟩
+        (Pw.imp (fun _ _ hxy => ⟨List.Mem.tail a hxy.1, hxy.2⟩) (Pw.mem_left hr))
+
+/-- A share of the leftover space is at least the base size of a track that does not
+    violate 12.7.1 step 4. -/
+theorem share_ge_base {L T P w b : Nat} (hT : 0 < T) (h : b * T ≤ L * w) :
+    b ≤ Flex.shareOf L P w T := by
+  have hp := (Flex.share_proportional L P w hT).2
+  apply Nat.le_of_lt_succ
+  apply lt_of_mul_lt_mul_right' (c := T)
+  rw [Nat.succ_mul]
+  exact Nat.lt_of_le_of_lt h hp
+
+/-- The used size of each track against its slot after the search. -/
+theorem frShares_pw {L T : Nat} (hT : 0 < T) :
+    ∀ (P : Nat) (ss : List FrSlot), (∀ s, s ∈ ss → s.frozen = false → s.base * T ≤ L * s.flex) →
+      Pw (fun s x => (s.frozen = true → x = s.base) ∧
+        (s.frozen = false → x * T < L * s.flex + T ∧ L * s.flex < x * T + T))
+        ss (frShares L T P ss)
+  | _, [], _ => Pw.nil
+  | P, s :: r, h => by
+      apply Pw.cons _ (frShares_pw hT (P + s.flexPart) r (fun x hx => h x (List.Mem.tail s hx)))
+      constructor
+      · intro hf
+        show (if s.frozen then s.base else maxN s.base (Flex.shareOf L P s.flex T)) = s.base
+        rw [if_pos hf]
+      · intro hf
+        show (if s.frozen then s.base else maxN s.base (Flex.shareOf L P s.flex T)) * T < _ ∧
+          _ < (if s.frozen then s.base else maxN s.base (Flex.shareOf L P s.flex T)) * T + T
+        rw [if_neg (Flex.ne_true_of_eq_false hf),
+          maxN_of_le (share_ge_base hT (h s (List.Mem.head r) hf))]
+        exact Flex.share_proportional L P s.flex hT
+
+theorem frShares_sum {L T : Nat} (hT : 0 < T) :
+    ∀ (P : Nat) (ss : List FrSlot), (∀ s, s ∈ ss → s.frozen = false → s.base * T ≤ L * s.flex) →
+      Flex.sumBy id (frShares L T P ss) + Flex.pre L P T =
+        Flex.sumBy FrSlot.fixedPart ss + Flex.pre L (P + Flex.sumBy FrSlot.flexPart ss) T
+  | P, [], _ => by
+      show 0 + Flex.pre L P T = 0 + Flex.pre L (P + 0) T
+      rw [Nat.add_zero]
+  | P, s :: r, h => by
+      have ih := frShares_sum hT (P + s.flexPart) r (fun x hx => h x (List.Mem.tail s hx))
+      show (if s.frozen then s.base else maxN s.base (Flex.shareOf L P s.flex T)) +
+          Flex.sumBy id (frShares L T (P + s.flexPart) r) + Flex.pre L P T =
+        (s.fixedPart + Flex.sumBy FrSlot.fixedPart r) +
+          Flex.pre L (P + (s.flexPart + Flex.sumBy FrSlot.flexPart r)) T
+      cases hf : s.frozen with
+      | true =>
+          have e1 : s.fixedPart = s.base := by unfold FrSlot.fixedPart; rw [hf]; rfl
+          have e2 : s.flexPart = 0 := by unfold FrSlot.flexPart; rw [hf]; rfl
+          rw [e2, Nat.add_zero] at ih
+          rw [if_pos rfl, e1, e2, Nat.add_zero, Nat.zero_add, Nat.add_assoc, ih, Nat.add_assoc]
+      | false =>
+          have e1 : s.fixedPart = 0 := by unfold FrSlot.fixedPart; rw [hf]; rfl
+          have e2 : s.flexPart = s.flex := by unfold FrSlot.flexPart; rw [hf]; rfl
+          rw [e2] at ih
+          rw [if_neg (fun h' => Bool.noConfusion h'),
+            maxN_of_le (share_ge_base hT (h s (List.Mem.head r) hf)), e1, e2,
+            Nat.add_right_comm, Flex.shareOf_add, Nat.add_comm, ih, Nat.zero_add, Nat.add_assoc P]
+
+/-- The result of 12.7.1 (`frSolve`) is a fixed point of its step 4: every track still treated
+    as flexible is flexible and takes at least its base size at the hypothetical fr size, and
+    every flexible track treated as inflexible would take less. `L` and `T` are steps 1 to 3
+    over that result. -/
+theorem fr_find_fixed_point (space fixed : Nat) (ts : List FrTrack) :
+    (frUsed space fixed ts).1 =
+        space - (fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts)) ∧
+      (frUsed space fixed ts).2 = frTotal (Flex.sumBy FrSlot.flexPart (frSolve space fixed ts)) ∧
+      ∀ s, s ∈ frSolve space fixed ts →
+        (s.frozen = false → s.flexible = true ∧
+          s.base * (frUsed space fixed ts).2 ≤ (frUsed space fixed ts).1 * s.flex) ∧
+        (s.flexible = true → s.frozen = true →
+          (frUsed space fixed ts).1 * s.flex < s.base * (frUsed space fixed ts).2) := by
+  refine ⟨rfl, rfl, fun s hs => ⟨fun hf => ⟨?_, ?_⟩, (frSolve_inv space fixed ts s hs).2⟩⟩
+  · cases hfl : s.flexible with
+    | true => rfl
+    | false =>
+        have := (frSolve_inv space fixed ts s hs).1 hfl
+        rw [hf] at this
+        exact Bool.noConfusion this
+  · have h0 := Flex.eq_zero_of_sumBy_zero _ (frSolve_stable space fixed ts) hs
+    apply violates_false _ hf
+    cases hv : violates (frUsed space fixed ts).1 (frUsed space fixed ts).2 s with
+    | false => rfl
+    | true =>
+        unfold violCount at h0
+        rw [hv, if_pos rfl] at h0
+        exact absurd h0 Flex.one_ne_zero'
+
+theorem frSolve_open {space fixed : Nat} {ts : List FrTrack} :
+    ∀ s, s ∈ frSolve space fixed ts → s.frozen = false →
+      s.base * (frUsed space fixed ts).2 ≤ (frUsed space fixed ts).1 * s.flex :=
+  fun s hs hf => (((fr_find_fixed_point space fixed ts).2.2 s hs).1 hf).2
+
+theorem frSolve_base_sum (space fixed : Nat) (ts : List FrTrack) :
+    Flex.sumBy FrSlot.base (frSolve space fixed ts) = Flex.sumBy FrTrack.base ts := by
+  have h := frSolve_fields space fixed ts
+  have e1 := Flex.sumBy_map (fun p : Nat × Nat × Bool => p.1)
+    (fun s : FrSlot => (s.base, s.flex, s.flexible)) (frSolve space fixed ts)
+  have e2 := Flex.sumBy_map (fun p : Nat × Nat × Bool => p.1)
+    (fun t : FrTrack => (t.base, t.flex, t.flexible)) ts
+  rw [h] at e1
+  exact e1.symm.trans e2
+
+theorem fixedPart_sum_le (ss : List FrSlot) :
+    Flex.sumBy FrSlot.fixedPart ss ≤ Flex.sumBy FrSlot.base ss :=
+  Flex.sumBy_le_mem (fun s _ => by rw [← fixed_open_base s]; exact Nat.le_add_right _ _)
+
+/-- With positive free space, expanding the flexible tracks never takes more than the space:
+    the gutters and the used sizes fit in it. -/
+theorem fr_within_space (space fixed : Nat) (ts : List FrTrack)
+    (hfree : fixed + Flex.sumBy FrTrack.base ts < space) :
+    fixed + Flex.sumBy id (expandFlex space fixed ts) ≤ space := by
+  have hT : 0 < (frUsed space fixed ts).2 := frT_pos (frSolve space fixed ts)
+  have hs := frShares_sum hT 0 (frSolve space fixed ts) frSolve_open
+  unfold expandFlex
+  rw [if_neg (Nat.not_le_of_gt hfree)]
+  rw [Flex.pre_zero, Nat.add_zero, Nat.zero_add] at hs
+  have hpre := Flex.pre_le_of_le (R := (frUsed space fixed ts).1) hT
+    (frTotal_ge (Flex.sumBy FrSlot.flexPart (frSolve space fixed ts)) :
+      _ ≤ (frUsed space fixed ts).2)
+  have hfix : fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts) ≤ space :=
+    Nat.le_trans (Nat.add_le_add_left (fixedPart_sum_le _) _)
+      (Nat.le_of_lt (by rw [frSolve_base_sum]; exact hfree))
+  show fixed + Flex.sumBy id (frShares (frUsed space fixed ts).1 (frUsed space fixed ts).2 0
+    (frSolve space fixed ts)) ≤ space
+  rw [hs, ← Nat.add_assoc]
+  calc fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts) +
+        Flex.pre (frUsed space fixed ts).1 (Flex.sumBy FrSlot.flexPart (frSolve space fixed ts))
+          (frUsed space fixed ts).2
+      ≤ fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts) +
+          (space - (fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts))) :=
+        Nat.add_le_add_left hpre _
+    _ = space := add_sub_of_le' hfix
+
+/-- What the search keeps when every flexible track has a flex factor of at least `1fr` and the
+    base sizes fit: some flexible track stays flexible. -/
+def FrKeep (space fixed : Nat) (B : Nat) (ss : List FrSlot) : Prop :=
+  (∀ s, s ∈ ss → s.frozen = false → Flex.factorOne ≤ s.flex) ∧
+    (∃ s, s ∈ ss ∧ s.frozen = false) ∧ Flex.sumBy FrSlot.base ss = B ∧ fixed + B ≤ space
+
+theorem frKeep_round {space fixed B : Nat} {ss : List FrSlot} (h : FrKeep space fixed B ss) :
+    FrKeep space fixed B (frRound space fixed ss) := by
+  match h with
+  | ⟨hge, ⟨w, hw, hwf⟩, hB, hroom⟩ =>
+    refine ⟨?_, ?_, by rw [round_base]; exact hB, hroom⟩
+    · intro s' hs' hf'
+      match mem_frRound hs' with
+      | ⟨s, hs, he⟩ =>
+          rw [he, freezeIf_flex]
+          rw [he] at hf'
+          cases hfs : s.frozen with
+          | true => rw [freezeIf_frozen_of hfs] at hf'; exact Bool.noConfusion hf'
+          | false => exact hge s hs hfs
+    · generalize hL : leftover space fixed ss = L
+      generalize hT : frT ss = T
+      cases exists_or_all (fun s => !s.frozen && !violates L T s) ss with
+      | inl he =>
+          match he with
+          | ⟨s, hs, hp⟩ =>
+              have hfs : s.frozen = false := by
+                cases hq : s.frozen with
+                | false => rfl
+                | true => rw [hq] at hp; exact Bool.noConfusion hp
+              have hvs : violates L T s = false := by
+                cases hq : violates L T s with
+                | false => rfl
+                | true => rw [hq, hfs] at hp; exact Bool.noConfusion hp
+              refine ⟨s, ?_, hfs⟩
+              have hm : freezeIf L T s ∈ frRound space fixed ss := by
+                show freezeIf L T s ∈ ss.map (freezeIf (leftover space fixed ss) (frT ss))
+                rw [hL, hT]
+                exact Flex.mem_map_of_mem _ hs
+              rw [freezeIf_keep hvs] at hm
+              exact hm
+      | inr ha =>
+          exfalso
+          have hall : ∀ s, s ∈ ss → s.frozen = false → L * s.flex < s.base * T := by
+            intro s hs hfs
+            have hp := ha s hs
+            rw [hfs] at hp
+            cases hq : violates L T s with
+            | true => exact (violates_true hq).2
+            | false => rw [hq] at hp; exact Bool.noConfusion hp
+          have hF : Flex.factorOne ≤ Flex.sumBy FrSlot.flexPart ss := by
+            have hm := Flex.mem_le_sumBy FrSlot.flexPart hw
+            have e : w.flexPart = w.flex := by unfold FrSlot.flexPart; rw [hwf]; rfl
+            rw [e] at hm
+            exact Nat.le_trans (hge w hw hwf) hm
+          have hTF : T = Flex.sumBy FrSlot.flexPart ss := by
+            rw [← hT]; exact frTotal_of_ge hF
+          have hlt : Flex.sumBy (fun s => L * s.flexPart) ss <
+              Flex.sumBy (fun s => s.openBase * T) ss := by
+            apply Flex.sumBy_lt_mem _ hw
+            · show L * w.flexPart < w.openBase * T
+              unfold FrSlot.flexPart FrSlot.openBase
+              rw [hwf]
+              exact hall w hw hwf
+            · intro s hs
+              unfold FrSlot.flexPart FrSlot.openBase
+              cases hfs : s.frozen with
+              | true => show L * 0 ≤ 0 * T; rw [Nat.mul_zero]; exact Nat.zero_le _
+              | false => exact Nat.le_of_lt (hall s hs hfs)
+          rw [sumBy_mul_left, sumBy_mul_right, ← hTF] at hlt
+          have hLB := lt_of_mul_lt_mul_right' hlt
+          have hsplit : Flex.sumBy FrSlot.fixedPart ss + Flex.sumBy FrSlot.openBase ss =
+              Flex.sumBy FrSlot.base ss := by
+            rw [← Flex.sumBy_add]; exact Flex.sumBy_eq_mem (fun s _ => fixed_open_base s)
+          have hge' : Flex.sumBy FrSlot.openBase ss ≤ L := by
+            rw [← hL]
+            apply le_sub_of_add_le'
+            rw [Nat.add_assoc, hsplit, hB]
+            exact hroom
+          exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hLB hge')
+
+/-- 12.7 fills the space: with positive free space, when every flexible track has a flex
+    factor of at least `1fr` and there is a flexible track, the gutters and the used sizes add
+    up to the space exactly. -/
+theorem fr_fills (space fixed : Nat) (ts : List FrTrack)
+    (hfree : fixed + Flex.sumBy FrTrack.base ts < space)
+    (hflex : ∀ t, t ∈ ts → t.flexible = true → Flex.factorOne ≤ t.flex)
+    (hsome : ∃ t, t ∈ ts ∧ t.flexible = true) :
+    fixed + Flex.sumBy id (expandFlex space fixed ts) = space := by
+  have hk : FrKeep space fixed (Flex.sumBy FrTrack.base ts) (frSolve space fixed ts) := by
+    apply frFind_induct space fixed _ (fun _ h => frKeep_round h)
+    refine ⟨?_, ?_, ?_, Nat.le_of_lt hfree⟩
+    · intro s hs hf
+      match Flex.exists_of_mem_map _ hs with
+      | ⟨t, ht, he⟩ =>
+          rw [← he] at hf ⊢
+          have hf' : (!t.flexible) = false := hf
+          cases hfl : t.flexible with
+          | true => exact hflex t ht hfl
+          | false => rw [hfl] at hf'; exact Bool.noConfusion hf'
+    · match hsome with
+      | ⟨t, ht, hfl⟩ =>
+          refine ⟨t.slot, Flex.mem_map_of_mem _ ht, ?_⟩
+          show (!t.flexible) = false
+          rw [hfl]; rfl
+    · rw [Flex.sumBy_map]; rfl
+  match hk with
+  | ⟨hge, ⟨w, hw, hwf⟩, hB, hroom⟩ =>
+    have hF : Flex.factorOne ≤ Flex.sumBy FrSlot.flexPart (frSolve space fixed ts) := by
+      have hm := Flex.mem_le_sumBy FrSlot.flexPart hw
+      have e : w.flexPart = w.flex := by unfold FrSlot.flexPart; rw [hwf]; rfl
+      rw [e] at hm
+      exact Nat.le_trans (hge w hw hwf) hm
+    have hFpos : 0 < Flex.sumBy FrSlot.flexPart (frSolve space fixed ts) :=
+      Nat.lt_of_lt_of_le (by decide) hF
+    have hT : 0 < (frUsed space fixed ts).2 := frT_pos (frSolve space fixed ts)
+    have hs := frShares_sum hT 0 (frSolve space fixed ts) frSolve_open
+    rw [Flex.pre_zero, Nat.add_zero, Nat.zero_add] at hs
+    have hTe : (frUsed space fixed ts).2 = Flex.sumBy FrSlot.flexPart (frSolve space fixed ts) :=
+      frTotal_of_ge hF
+    rw [hTe, Flex.pre_full _ hFpos] at hs
+    have hfix : fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts) ≤ space :=
+      Nat.le_trans (Nat.add_le_add_left (fixedPart_sum_le _) _) (by rw [hB]; exact hroom)
+    unfold expandFlex
+    rw [if_neg (Nat.not_le_of_gt hfree)]
+    rw [hTe, hs, ← Nat.add_assoc]
+    exact add_sub_of_le' hfix
+
+/-- 12.7, track by track: a non-flexible track keeps its base size; no track ends below its
+    base size; a flexible track whose share at the used flex fraction `L / T` is below its base
+    size keeps its base size; any other flexible track takes its share, within one unit of
+    `L * flex / T` from either side. -/
+theorem fr_used_sizes (space fixed : Nat) (ts : List FrTrack)
+    (hfree : fixed + Flex.sumBy FrTrack.base ts < space) :
+    Pw (fun t x =>
+      t.base ≤ x ∧
+      (t.flexible = false → x = t.base) ∧
+      (t.flexible = true →
+        (frUsed space fixed ts).1 * t.flex < t.base * (frUsed space fixed ts).2 → x = t.base) ∧
+      (t.flexible = true →
+        t.base * (frUsed space fixed ts).2 ≤ (frUsed space fixed ts).1 * t.flex →
+        x * (frUsed space fixed ts).2 < (frUsed space fixed ts).1 * t.flex + (frUsed space fixed ts).2 ∧
+        (frUsed space fixed ts).1 * t.flex < x * (frUsed space fixed ts).2 + (frUsed space fixed ts).2))
+    ts (expandFlex space fixed ts) := by
+  have hT : 0 < (frUsed space fixed ts).2 := frT_pos (frSolve space fixed ts)
+  have h1 := Pw.of_map_eq (fun t : FrTrack => (t.base, t.flex, t.flexible))
+    (fun s : FrSlot => (s.base, s.flex, s.flexible)) ts (frSolve space fixed ts)
+    (frSolve_fields space fixed ts).symm
+  have h2 := Pw.mem_left (frShares_pw hT 0 (frSolve space fixed ts) frSolve_open)
+  unfold expandFlex
+  rw [if_neg (Nat.not_le_of_gt hfree)]
+  apply Pw.comp _ h1 h2
+  intro t s x hts hsx
+  injection hts with hb hrest
+  injection hrest with hw hfl
+  match hsx with
+  | ⟨hs, hfz, hop⟩ =>
+    have hfp := (fr_find_fixed_point space fixed ts).2.2 s hs
+    rw [hb, hw, hfl]
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · cases hq : s.frozen with
+      | true => rw [hfz hq]; exact Nat.le_refl _
+      | false =>
+          have hb' := (hfp.1 hq).2
+          have hx := (hop hq).2
+          apply Nat.le_of_lt_succ
+          apply lt_of_mul_lt_mul_right' (c := (frUsed space fixed ts).2)
+          rw [Nat.succ_mul]
+          exact Nat.lt_of_le_of_lt hb' hx
+    · intro hf
+      cases hq : s.frozen with
+      | true => exact hfz hq
+      | false => rw [(hfp.1 hq).1] at hf; exact Bool.noConfusion hf
+    · intro _ hlt
+      cases hq : s.frozen with
+      | true => exact hfz hq
+      | false => exact absurd (hfp.1 hq).2 (Nat.not_le_of_gt hlt)
+    · intro hf hle
+      cases hq : s.frozen with
+      | true => exact absurd (hfp.2 hf hq) (Nat.not_lt_of_le hle)
+      | false => exact hop hq
+
+/-- With no free space the used flex fraction is zero: every track keeps its base size. -/
+theorem fr_no_free_space {space fixed : Nat} {ts : List FrTrack}
+    (h : space ≤ fixed + Flex.sumBy FrTrack.base ts) :
+    expandFlex space fixed ts = ts.map FrTrack.base := by
+  unfold expandFlex; rw [if_pos h]
+
+
+/-! ### 12.7 with an indefinite free space -/
+
+/-- A flex fraction as a ratio `(n, d)`: a track with flex factor `w` takes `n * w / d` units.
+    `ratioLe a b` is `a ≤ b`. -/
+def ratioLe (a b : Nat × Nat) : Bool := decide (a.1 * b.2 ≤ b.1 * a.2)
+
+/-- 12.7, indefinite free space, first candidate: a flexible track's base size divided by its
+    flex factor when that is more than one (`1fr`), else its base size. -/
+def trackRatio (base flex : Nat) : Nat × Nat := (base, frTotal flex)
+
+/-- 12.7, indefinite free space, second candidate: the size of an fr found (12.7.1) over the
+    tracks an item crosses, with its max-content contribution as the space to fill and the
+    gutters it crosses as fixed space. -/
+def itemRatio (contribution gutters : Nat) (ts : List FrTrack) : Nat × Nat :=
+  frUsed contribution gutters ts
+
+/-- The candidates of the flexible tracks, in order. -/
+def trackRatios : List FrTrack → List (Nat × Nat)
+  | [] => []
+  | t :: r => if t.flexible then trackRatio t.base t.flex :: trackRatios r else trackRatios r
+
+/-- The largest candidate (zero when there is none). -/
+def maxRatio : List (Nat × Nat) → Nat × Nat
+  | [] => (0, Flex.factorOne)
+  | q :: r => if ratioLe q (maxRatio r) = true then maxRatio r else q
+
+/-- The used flex fraction with an indefinite free space: the largest candidate over the
+    flexible tracks and over the items crossing flexible tracks (each item given as its
+    max-content contribution, the gutters it crosses and the tracks it crosses). -/
+def frIndefinite (ts : List FrTrack) (items : List (Nat × Nat × List FrTrack)) : Nat × Nat :=
+  maxRatio (trackRatios ts ++ items.map (fun i => itemRatio i.1 i.2.1 i.2.2))
+
+/-- A track's used size at a flex fraction `q`: its share `n * w / d` rounded to the nearest
+    unit (halves up), or its base size if that is larger. -/
+def frApply (q : Nat × Nat) (base flex : Nat) : Nat := maxN base ((q.1 * flex + q.2 / 2) / q.2)
+
+/-- Every candidate has a positive divisor. -/
+def PosDen (l : List (Nat × Nat)) : Prop := ∀ q, q ∈ l → 0 < q.2
+
+theorem trackRatios_pos : ∀ ts : List FrTrack, PosDen (trackRatios ts)
+  | [] => fun _ h => nomatch h
+  | t :: r => by
+      intro q hq
+      cases hfl : t.flexible with
+      | true =>
+          have hq' : q ∈ trackRatio t.base t.flex :: trackRatios r := by
+            have e : trackRatios (t :: r) = trackRatio t.base t.flex :: trackRatios r := by
+              show (if t.flexible then _ else _) = _; rw [hfl]; rfl
+            rw [← e]; exact hq
+          cases hq' with
+          | head _ => exact frTotal_pos _
+          | tail _ hm => exact trackRatios_pos r q hm
+      | false =>
+          have e : trackRatios (t :: r) = trackRatios r := by
+            show (if t.flexible then _ else _) = _; rw [hfl]; rfl
+          rw [e] at hq
+          exact trackRatios_pos r q hq
+
+theorem mem_trackRatios {t : FrTrack} (hfl : t.flexible = true) :
+    ∀ {ts : List FrTrack}, t ∈ ts → trackRatio t.base t.flex ∈ trackRatios ts
+  | u :: r, hm => by
+      cases hm with
+      | head _ =>
+          show trackRatio t.base t.flex ∈ (if t.flexible then _ else _)
+          rw [hfl]; exact List.Mem.head _
+      | tail _ hm' =>
+          have ih := mem_trackRatios hfl hm'
+          show trackRatio t.base t.flex ∈ (if u.flexible then _ else _)
+          cases u.flexible with
+          | true => exact List.Mem.tail _ ih
+          | false => exact ih
+
+theorem maxRatio_pos : ∀ {l : List (Nat × Nat)}, PosDen l → 0 < (maxRatio l).2
+  | [], _ => by decide
+  | q :: r, h => by
+      show 0 < (if ratioLe q (maxRatio r) = true then maxRatio r else q).2
+      cases ratioLe q (maxRatio r) with
+      | true => exact maxRatio_pos (fun x hx => h x (List.Mem.tail q hx))
+      | false => exact h q (List.Mem.head r)
+
+/-- Ratios compare transitively (positive divisors). -/
+theorem ratio_trans {a b c : Nat × Nat} (hb : 0 < b.2) (h1 : a.1 * b.2 ≤ b.1 * a.2)
+    (h2 : b.1 * c.2 ≤ c.1 * b.2) : a.1 * c.2 ≤ c.1 * a.2 := by
+  apply le_of_mul_le_mul_right' hb
+  calc a.1 * c.2 * b.2 = a.1 * b.2 * c.2 := mul_right_comm' _ _ _
+    _ ≤ b.1 * a.2 * c.2 := Nat.mul_le_mul_right _ h1
+    _ = b.1 * c.2 * a.2 := mul_right_comm' _ _ _
+    _ ≤ c.1 * b.2 * a.2 := Nat.mul_le_mul_right _ h2
+    _ = c.1 * a.2 * b.2 := mul_right_comm' _ _ _
+
+/-- The used flex fraction is at least every candidate. -/
+theorem maxRatio_ge : ∀ {l : List (Nat × Nat)}, PosDen l →
+    ∀ q, q ∈ l → q.1 * (maxRatio l).2 ≤ (maxRatio l).1 * q.2
+  | q :: r, h, x, hx => by
+      have hr : PosDen r := fun y hy => h y (List.Mem.tail q hy)
+      have ih := maxRatio_ge hr
+      show x.1 * (if ratioLe q (maxRatio r) = true then maxRatio r else q).2 ≤
+        (if ratioLe q (maxRatio r) = true then maxRatio r else q).1 * x.2
+      cases hle : ratioLe q (maxRatio r) with
+      | true =>
+          rw [if_pos rfl]
+          cases hx with
+          | head _ => exact of_decide_eq_true hle
+          | tail _ hm => exact ih x hm
+      | false =>
+          rw [if_neg (fun h' => Bool.noConfusion h')]
+          have hlt : (maxRatio r).1 * q.2 < q.1 * (maxRatio r).2 :=
+            Nat.lt_of_not_le (fun h' => by
+              have := decide_eq_true h'
+              unfold ratioLe at hle
+              rw [this] at hle
+              exact Bool.noConfusion hle)
+          cases hx with
+          | head _ => exact Nat.le_refl _
+          | tail _ hm =>
+              cases r with
+              | nil => exact nomatch hm
+              | cons y r' =>
+                  exact ratio_trans (maxRatio_pos hr) (ih x hm) (Nat.le_of_lt hlt)
+
+theorem frIndefinite_pos (ts : List FrTrack) (items : List (Nat × Nat × List FrTrack)) :
+    0 < (frIndefinite ts items).2 := by
+  apply maxRatio_pos
+  intro q hq
+  cases (PrintPdf.mem_append_iff q _ _).mp hq with
+  | inl h => exact trackRatios_pos ts q h
+  | inr h =>
+      match Flex.exists_of_mem_map _ h with
+      | ⟨i, _, he⟩ => rw [← he]; exact frT_pos _
+
+
+theorem frApply_ge_base (q : Nat × Nat) (base flex : Nat) : base ≤ frApply q base flex :=
+  le_maxN_left _ _
+
+/-- The rounding of `frApply`: the share is `n * w / d` to within half a unit. -/
+theorem frApply_round {q : Nat × Nat} (hq : 0 < q.2) (flex : Nat) :
+    (q.1 * flex + q.2 / 2) / q.2 * q.2 ≤ q.1 * flex + q.2 / 2 ∧
+      q.1 * flex + q.2 / 2 < (q.1 * flex + q.2 / 2) / q.2 * q.2 + q.2 := by
+  refine ⟨Flex.div_mul_le' _ _ hq, ?_⟩
+  have h := Flex.lt_div_succ_mul (q.1 * flex + q.2 / 2) q.2 hq
+  rw [Nat.succ_mul] at h
+  exact h
+
+/-- With an indefinite free space every flexible track with a flex factor of at least `1fr`
+    takes exactly its rounded share at the used flex fraction: its own candidate is at most the
+    used fraction, so its share is never below its base size, and the used sizes of such tracks
+    are in proportion to their flex factors. -/
+theorem fr_indefinite_share (ts : List FrTrack) (items : List (Nat × Nat × List FrTrack))
+    {t : FrTrack} (ht : t ∈ ts) (hfl : t.flexible = true) (hw : Flex.factorOne ≤ t.flex) :
+    frApply (frIndefinite ts items) t.base t.flex =
+      ((frIndefinite ts items).1 * t.flex + (frIndefinite ts items).2 / 2) /
+        (frIndefinite ts items).2 := by
+  have hpos : PosDen (trackRatios ts ++ items.map (fun i => itemRatio i.1 i.2.1 i.2.2)) := by
+    intro q hq
+    cases (PrintPdf.mem_append_iff q _ _).mp hq with
+    | inl h => exact trackRatios_pos ts q h
+    | inr h =>
+        match Flex.exists_of_mem_map _ h with
+        | ⟨i, _, he⟩ => rw [← he]; exact frT_pos _
+  have hm : trackRatio t.base t.flex ∈
+      trackRatios ts ++ items.map (fun i => itemRatio i.1 i.2.1 i.2.2) :=
+    (PrintPdf.mem_append_iff _ _ _).mpr (Or.inl (mem_trackRatios hfl ht))
+  have hge : (trackRatio t.base t.flex).1 * (frIndefinite ts items).2 ≤
+      (frIndefinite ts items).1 * (trackRatio t.base t.flex).2 := maxRatio_ge hpos _ hm
+  have hd := frIndefinite_pos ts items
+  generalize frIndefinite ts items = q at hge hd ⊢
+  have hge' : t.base * q.2 ≤ q.1 * t.flex := by
+    have e : (trackRatio t.base t.flex).2 = t.flex := frTotal_of_ge hw
+    rw [e] at hge
+    exact (hge : t.base * q.2 ≤ q.1 * t.flex)
+  unfold frApply
+  apply maxN_of_le
+  apply Flex.le_div_of_mul_le hd
+  exact Nat.le_trans hge' (Nat.le_add_right _ _)
+
+/-! ### Stretching `auto` tracks (CSS Grid 12.8) -/
+
+/-- The tracks with an `auto` max track sizing function, counted. -/
+def autoCount : List (Nat × Bool) → Nat
+  | [] => 0
+  | (_, a) :: r => (if a then 1 else 0) + autoCount r
+
+/-- 12.8: the remaining positive free space divided equally among the `auto` tracks (each
+    track a size and whether its max track sizing function is `auto`); `i` counts the `auto`
+    tracks before. Shares are cumulative-rounded, so they add up to the free space. -/
+def stretch (free k : Nat) : Nat → List (Nat × Bool) → List Nat
+  | _, [] => []
+  | i, (x, a) :: r =>
+      (if a then x + Flex.shareOf free i 1 k else x) :: stretch free k (if a then i + 1 else i) r
+
+def stretchAuto (free : Nat) (ts : List (Nat × Bool)) : List Nat := stretch free (autoCount ts) 0 ts
+
+theorem stretch_sum (free k : Nat) :
+    ∀ (i : Nat) (ts : List (Nat × Bool)),
+      Flex.sumBy id (stretch free k i ts) + Flex.pre free i k =
+        Flex.sumBy Prod.fst ts + Flex.pre free (i + autoCount ts) k
+  | i, [] => by
+      show 0 + Flex.pre free i k = 0 + Flex.pre free (i + 0) k
+      rw [Nat.add_zero]
+  | i, (x, a) :: r => by
+      show (if a then x + Flex.shareOf free i 1 k else x) +
+          Flex.sumBy id (stretch free k (if a then i + 1 else i) r) + Flex.pre free i k =
+        x + Flex.sumBy Prod.fst r + Flex.pre free (i + ((if a then 1 else 0) + autoCount r)) k
+      cases a with
+      | true =>
+          have ih := stretch_sum free k (i + 1) r
+          rw [if_pos rfl, if_pos rfl, if_pos rfl, Nat.add_assoc x, Nat.add_assoc x,
+            Nat.add_right_comm (Flex.shareOf free i 1 k), Flex.shareOf_add,
+            Nat.add_comm (Flex.pre free (i + 1) k), ih, ← Nat.add_assoc i 1, Nat.add_assoc x]
+      | false =>
+          have ih := stretch_sum free k i r
+          rw [if_neg (fun h => Bool.noConfusion h), if_neg (fun h => Bool.noConfusion h),
+            if_neg (fun h => Bool.noConfusion h), Nat.zero_add, Nat.add_assoc, ih, ← Nat.add_assoc]
+
+/-- 12.8 distributes the whole free space when there is an `auto` track. -/
+theorem stretch_fills (free : Nat) (ts : List (Nat × Bool)) (hk : 0 < autoCount ts) :
+    Flex.sumBy id (stretchAuto free ts) = Flex.sumBy Prod.fst ts + free := by
+  have h := stretch_sum free (autoCount ts) 0 ts
+  rw [Flex.pre_zero, Nat.add_zero, Nat.zero_add, Flex.pre_full free hk] at h
+  exact h
+
+/-- 12.8, track by track: a track that is not `auto` keeps its size; an `auto` track grows by
+    an equal share of the free space, within one unit of `free / k` from either side. -/
+theorem stretch_even (free k : Nat) (hk : 0 < k) :
+    ∀ (i : Nat) (ts : List (Nat × Bool)),
+      Pw (fun t x => (t.2 = false → x = t.1) ∧
+        (t.2 = true → t.1 ≤ x ∧ (x - t.1) * k < free + k ∧ free < (x - t.1) * k + k))
+        ts (stretch free k i ts)
+  | _, [] => Pw.nil
+  | i, (x, a) :: r => by
+      apply Pw.cons _ (stretch_even free k hk _ r)
+      constructor
+      · intro ha
+        show (if a then x + Flex.shareOf free i 1 k else x) = x
+        have ha' : a = false := ha
+        rw [ha']; rfl
+      · intro ha
+        have ha' : a = true := ha
+        show x ≤ (if a then x + Flex.shareOf free i 1 k else x) ∧ _
+        rw [ha', if_pos rfl, Nat.add_comm x, Arith.add_sub_cancel]
+        have hp := Flex.share_proportional free i 1 hk
+        rw [Nat.mul_one] at hp
+        exact ⟨Nat.le_add_left _ _, hp⟩
+
+
+/-! ### Maximizing tracks (CSS Grid 12.6) -/
+
+/-- A track in 12.6 as a flex item of `Flex.resolveLine`: growing from its base size with flex
+    factor `1fr`, never above its growth limit. Equal flex factors distribute the free space
+    equally, and an item clamped at its max is frozen while the others keep growing, which is
+    12.6's "freezing tracks as they reach their growth limits (and continuing to grow the
+    unfrozen tracks as needed)". -/
+def maxItem (s : Sizes) : Flex.Item := ⟨s.base, s.base, some (finishLimit s), Flex.factorOne, 0⟩
+
+/-- 12.6: with positive free space (the space less the gutters and the base sizes), the free
+    space is distributed equally to the base sizes up to the growth limits; otherwise the base
+    sizes are kept. -/
+def maximize (space gaps : Nat) (ss : List Sizes) : List Nat :=
+  if gaps + Flex.sumBy Sizes.base ss < space then Flex.resolveLine space gaps (ss.map maxItem)
+  else ss.map Sizes.base
+
+theorem maxItem_hypo {s : Sizes} (hs : s.ok) : (maxItem s).hypo = s.base := by
+  have hc : Flex.capAt (some (finishLimit s)) s.base = s.base := by
+    show (if s.base ≤ finishLimit s then s.base else finishLimit s) = s.base
+    rw [if_pos (finishLimit_ge hs)]
+  show Flex.clampSize s.base (some (finishLimit s)) s.base = s.base
+  unfold Flex.clampSize
+  rw [hc, if_pos (Nat.le_refl _)]
+
+/-- 12.6 never takes more than the free space. -/
+theorem maximize_within_space (space gaps : Nat) (ss : List Sizes) (hok : ∀ s, s ∈ ss → s.ok)
+    (hfree : gaps + Flex.sumBy Sizes.base ss < space) :
+    gaps + Flex.sumBy id (maximize space gaps ss) ≤ space := by
+  unfold maximize
+  rw [if_pos hfree]
+  apply Flex.flex_grow_never_exceeds_free_space
+  apply (Flex.growMode_iff _ _ _).mpr
+  rw [Flex.sumBy_map]
+  have e : Flex.sumBy (fun s => (maxItem s).hypo) ss = Flex.sumBy Sizes.base ss :=
+    Flex.sumBy_eq_mem (fun s hs => maxItem_hypo (hok s hs))
+  rw [e]
+  exact hfree
+
+/-- 12.6, track by track: every track ends between its base size and its growth limit. -/
+theorem maximize_bounds (space gaps : Nat) (ss : List Sizes) (hok : ∀ s, s ∈ ss → s.ok) :
+    Pw (fun s x => s.base ≤ x ∧ x ≤ finishLimit s) ss (maximize space gaps ss) := by
+  unfold maximize
+  by_cases hfree : gaps + Flex.sumBy Sizes.base ss < space
+  · rw [if_pos hfree]
+    have h1 := Pw.mem_left (Pw.of_map_eq maxItem Flex.Slot.item ss
+      (Flex.resolveSlots space gaps (ss.map maxItem))
+      (by rw [Flex.resolveSlots_items]))
+    have h2 := Pw.mem_left
+      (Pw.of_map Flex.Slot.final (Flex.resolveSlots space gaps (ss.map maxItem)))
+    apply Pw.comp _ h1 h2
+    intro s sl x hs hx
+    have hm := Flex.flex_min_max_respected space gaps (ss.map maxItem) sl hx.1
+    rw [← hs.2] at hm
+    rw [hx.2]
+    exact ⟨hm.1, hm.2 (finishLimit s) rfl (finishLimit_ge (hok s hs.1))⟩
+  · rw [if_neg hfree]
+    apply Pw.imp _ (Pw.mem_left (Pw.of_map Sizes.base ss))
+    intro s x h
+    rw [h.2]
+    exact ⟨Nat.le_refl _, finishLimit_ge (hok s h.1)⟩
+
+
+/-! ### Track positions: sizes and gutters (CSS Grid 11.1 and 12.1) -/
+
+/-- The start of each track from the grid's start edge `o`: each track starts one gutter `g`
+    after the end of the track before it (`grid_next_start`). -/
+def starts (g : Nat) : Nat → List Nat → List Nat
+  | _, [] => []
+  | o, x :: r => o :: starts g (o + x + g) r
+
+/-- The `k`-th element of a list, zero past its end. -/
+def nth : List Nat → Nat → Nat
+  | [], _ => 0
+  | x :: _, 0 => x
+  | _ :: r, k + 1 => nth r k
+
+/-- Grid line `a`'s position: the sizes of the tracks before it and one gutter after each. -/
+def lineStart (g o : Nat) (l : List Nat) (a : Nat) : Nat := o + Flex.sumBy id (l.take a) + a * g
+
+/-- The size of the grid area that spans `n ≥ 1` tracks from line `a`: their sizes and the
+    `n - 1` gutters between them (`grid_span_size`). -/
+def spanSize (g : Nat) (l : List Nat) (a n : Nat) : Nat :=
+  Flex.sumBy id ((l.drop a).take n) + (n - 1) * g
+
+theorem lineStart_cons (g o x : Nat) (r : List Nat) (a : Nat) :
+    lineStart g o (x :: r) (a + 1) = lineStart g (o + x + g) r a := by
+  show o + (x + Flex.sumBy id (r.take a)) + (a + 1) * g = o + x + g + Flex.sumBy id (r.take a) + a * g
+  generalize Flex.sumBy id (r.take a) = S
+  rw [Nat.succ_mul, ← Nat.add_assoc o x, ← Nat.add_assoc (o + x + S), Nat.add_right_comm (o + x) g,
+    Nat.add_right_comm (o + x + S) g]
+
+/-- The loop's starts are the closed form: track `a` starts at grid line `a`. -/
+theorem starts_nth (g : Nat) :
+    ∀ (o : Nat) (l : List Nat) (a : Nat), a < l.length → nth (starts g o l) a = lineStart g o l a
+  | _, [], _, h => absurd h (Nat.not_lt_zero _)
+  | o, _ :: _, 0, _ => by
+      show o = o + 0 + 0 * g
+      rw [Nat.zero_mul]
+      rfl
+  | o, x :: r, a + 1, h => by
+      show nth (starts g (o + x + g) r) a = lineStart g o (x :: r) (a + 1)
+      rw [lineStart_cons]
+      exact starts_nth g (o + x + g) r a (Nat.lt_of_succ_lt_succ h)
+
+theorem starts_length (g : Nat) : ∀ (o : Nat) (l : List Nat), (starts g o l).length = l.length
+  | _, [] => rfl
+  | o, _ :: r => by
+      show (starts g _ r).length + 1 = r.length + 1
+      rw [starts_length g _ r]
+
+theorem sum_take_add : ∀ (l : List Nat) (a n : Nat),
+    Flex.sumBy id (l.take (a + n)) = Flex.sumBy id (l.take a) + Flex.sumBy id ((l.drop a).take n)
+  | l, 0, n => by
+      rw [Nat.zero_add]
+      show Flex.sumBy id (l.take n) = 0 + Flex.sumBy id (l.take n)
+      rw [Nat.zero_add]
+  | [], a + 1, n => by
+      rw [Nat.add_right_comm]
+      show (0 : Nat) = 0 + Flex.sumBy id (([] : List Nat).take n)
+      cases n with
+      | zero => rfl
+      | succ k => rfl
+  | x :: r, a + 1, n => by
+      rw [Nat.add_right_comm]
+      show x + Flex.sumBy id (r.take (a + n)) = x + Flex.sumBy id (r.take a) +
+        Flex.sumBy id ((r.drop a).take n)
+      rw [sum_take_add r a n, Nat.add_assoc]
+
+/-- An item spanning `n ≥ 1` tracks from line `a` ends exactly one gutter before line `a + n`:
+    its area is the tracks it spans and the gutters between them, nothing more. -/
+theorem span_end (g o : Nat) (l : List Nat) (a n : Nat) (hn : 1 ≤ n) :
+    lineStart g o l a + spanSize g l a n + g = lineStart g o l (a + n) := by
+  unfold lineStart spanSize
+  rw [sum_take_add]
+  have e : (n - 1) * g + g = n * g := by
+    rw [← Nat.succ_mul, Nat.succ_eq_add_one, Arith.sub_add_cancel n 1 hn]
+  have e2 : (a + n) * g = a * g + n * g := Flex.add_mul' a n g
+  rw [e2, ← e]
+  generalize Flex.sumBy id (l.take a) = A
+  generalize Flex.sumBy id ((l.drop a).take n) = B
+  generalize (n - 1) * g = C
+  generalize a * g = D
+  rw [← Nat.add_assoc (o + A + D) B C, Nat.add_right_comm (o + A) D B,
+    ← Nat.add_assoc o A B, ← Nat.add_assoc (o + A + B) D, ← Nat.add_assoc (o + A + B + D) C]
+
+/-- Two items side by side, one spanning from line `a` to `a + n` and the next from `a + n`,
+    are separated by exactly one gutter. -/
+theorem adjacent_gap (g o : Nat) (l : List Nat) (a n : Nat) (hn : 1 ≤ n) :
+    lineStart g o l (a + n) = lineStart g o l a + spanSize g l a n + g :=
+  (span_end g o l a n hn).symm
+
+/-- Grid lines never go backwards. -/
+theorem lineStart_mono (g o : Nat) (l : List Nat) {a b : Nat} (h : a ≤ b) :
+    lineStart g o l a ≤ lineStart g o l b := by
+  have e : b = a + (b - a) := (add_sub_of_le' h).symm
+  rw [e]
+  unfold lineStart
+  rw [sum_take_add, Flex.add_mul']
+  exact Nat.add_le_add (Nat.add_le_add_left (Nat.le_add_right _ _) o) (Nat.le_add_right _ _)
+
+theorem take_length' : ∀ l : List Nat, l.take l.length = l
+  | [] => rfl
+  | x :: r => by
+      show x :: r.take r.length = x :: r
+      rw [take_length' r]
+
+/-- The whole grid: all tracks and the gutters between them. -/
+theorem extent_formula (g o : Nat) (l : List Nat) (hl : 1 ≤ l.length) :
+    lineStart g o l 0 + spanSize g l 0 l.length + g = o + Flex.sumBy id l + l.length * g := by
+  rw [span_end g o l 0 l.length hl, Nat.zero_add]
+  unfold lineStart
+  rw [take_length']
+
+/-! ### `repeat()` (CSS Grid 7.2.3) -/
+
+/-- `repeat(n, tracks)`: the tracks written out `n` times. -/
+def repeatN {α : Type} (l : List α) : Nat → List α
+  | 0 => []
+  | k + 1 => l ++ repeatN l k
+
+theorem length_append' {α : Type} : ∀ (a b : List α), (a ++ b).length = a.length + b.length
+  | [], b => (Nat.zero_add _).symm
+  | _ :: r, b => by
+      show (r ++ b).length + 1 = r.length + 1 + b.length
+      rw [length_append' r b, Nat.add_right_comm]
+
+theorem length_repeatN {α : Type} (l : List α) : ∀ n, (repeatN l n).length = n * l.length
+  | 0 => (Nat.zero_mul _).symm
+  | k + 1 => by
+      show (l ++ repeatN l k).length = (k + 1) * l.length
+      rw [length_append', length_repeatN l k, Nat.succ_mul, Nat.add_comm]
+
+/-- 7.2.3.2: the number of repetitions of `repeat(auto-fill, …)` or `repeat(auto-fit, …)`:
+    the largest positive `k` for which the grid fits the space, one when even one does not.
+    `base` is the other tracks' sizes plus one gutter each, `unit` one repetition's sizes
+    (each floored at 1px) plus one gutter each; `k` repetitions fit when
+    `base + k * unit ≤ avail + gap` (the grid has one gutter fewer than tracks). -/
+def autoRepeat (avail gap base unit : Nat) : Nat :=
+  if unit = 0 then 1 else if (avail + gap - base) / unit = 0 then 1 else (avail + gap - base) / unit
+
+theorem autoRepeat_pos (avail gap base unit : Nat) : 1 ≤ autoRepeat avail gap base unit := by
+  unfold autoRepeat
+  by_cases hu : unit = 0
+  · rw [if_pos hu]; exact Nat.le_refl 1
+  · rw [if_neg hu]
+    by_cases hz : (avail + gap - base) / unit = 0
+    · rw [if_pos hz]; exact Nat.le_refl 1
+    · rw [if_neg hz]; exact Nat.pos_of_ne_zero hz
+
+/-- The repetitions fit, unless only the forced single repetition is used. -/
+theorem autoRepeat_fits {avail gap base unit : Nat} (hu : 0 < unit)
+    (h : 1 < autoRepeat avail gap base unit ∨ base + unit ≤ avail + gap) :
+    base + autoRepeat avail gap base unit * unit ≤ avail + gap := by
+  have hdiv : (avail + gap - base) / unit * unit ≤ avail + gap - base :=
+    Flex.div_mul_le' _ _ hu
+  unfold autoRepeat at h ⊢
+  rw [if_neg (Nat.ne_of_gt hu)] at h ⊢
+  by_cases hz : (avail + gap - base) / unit = 0
+  · rw [if_pos hz] at h ⊢
+    cases h with
+    | inl h1 => exact absurd h1 (Nat.lt_irrefl 1)
+    | inr h2 => rw [Nat.one_mul]; exact h2
+  · rw [if_neg hz] at h ⊢
+    have hb : base ≤ avail + gap := by
+      apply Nat.le_of_not_lt
+      intro hlt
+      rw [Arith.sub_eq_zero_of_le _ _ (Nat.le_of_lt hlt), Flex.zero_div' unit hu] at hz
+      exact hz rfl
+    have e := Nat.add_le_add_left hdiv base
+    rw [add_sub_of_le' hb] at e
+    exact e
+
+/-- One more repetition would not fit. -/
+theorem autoRepeat_max {avail gap base unit : Nat} (hu : 0 < unit) :
+    avail + gap < base + (autoRepeat avail gap base unit + 1) * unit := by
+  have hlt := Flex.lt_div_succ_mul (avail + gap - base) unit hu
+  have hk : (avail + gap - base) / unit ≤ autoRepeat avail gap base unit := by
+    unfold autoRepeat
+    rw [if_neg (Nat.ne_of_gt hu)]
+    by_cases hz : (avail + gap - base) / unit = 0
+    · rw [if_pos hz, hz]; exact Nat.zero_le 1
+    · rw [if_neg hz]; exact Nat.le_refl _
+  have h2 : avail + gap - base < (autoRepeat avail gap base unit + 1) * unit :=
+    Nat.lt_of_lt_of_le hlt (Nat.mul_le_mul_right unit (Nat.succ_le_succ hk))
+  cases Nat.le_total base (avail + gap) with
+  | inl hb =>
+      have e := Nat.add_lt_add_left h2 base
+      rw [add_sub_of_le' hb] at e
+      exact e
+  | inr hb =>
+      exact Nat.lt_of_le_of_lt hb (Nat.lt_add_of_pos_right
+        (Nat.mul_pos (Nat.succ_pos _) hu))
+
+
+/-! ### Line-based placement (CSS Grid 8.3 and 8.3.1) -/
+
+/-- Grid line `k` (a CSS `<integer>`, `neg` when negative) of an explicit grid with `lines`
+    lines, as an index from the first line of the implicit grid, which has `origin` implicit
+    lines before the explicit grid's first line. A positive `k` counts from the explicit grid's
+    start edge, a negative one from its end edge. `none` for the invalid `0`, and for a negative
+    line before the implicit grid's first line (the origin must grow by `lineDeficit`). -/
+def lineIndex (origin lines : Nat) (neg : Bool) (k : Nat) : Option Nat :=
+  if k = 0 then none
+  else if neg then (if k ≤ origin + lines then some (origin + lines - k) else none)
+  else some (origin + k - 1)
+
+/-- How many implicit lines line `k` needs before the explicit grid. -/
+def lineDeficit (lines : Nat) (neg : Bool) (k : Nat) : Nat := if neg then k - lines else 0
+
+/-- `grid_line`'s fields: whether the line resolves, and its index (zero when it does not). -/
+def lineFields (origin lines : Nat) (neg : Bool) (k : Nat) : Bool × Nat :=
+  match lineIndex origin lines neg k with
+  | none => (false, 0)
+  | some i => (true, i)
+
+theorem line_first (origin lines : Nat) : lineIndex origin lines false 1 = some origin := rfl
+
+theorem line_last (origin lines : Nat) (h : 1 ≤ lines) :
+    lineIndex origin lines true 1 = some (origin + lines - 1) := by
+  unfold lineIndex
+  rw [if_neg (fun e => Nat.noConfusion e), if_pos rfl,
+    if_pos (Nat.le_trans h (Nat.le_add_left _ _))]
+
+/-- Line `k` from the start edge and line `lines + 1 - k` from the end edge are the same line. -/
+theorem line_both_ends (origin lines k : Nat) (h1 : 1 ≤ k) (h2 : k ≤ lines) :
+    lineIndex origin lines false k = lineIndex origin lines true (lines + 1 - k) := by
+  have hk0 : k ≠ 0 := Nat.ne_of_gt h1
+  have hj : lines + 1 - k = lines - k + 1 := Arith.succ_sub lines k h2
+  have hj0 : lines + 1 - k ≠ 0 := by rw [hj]; exact fun e => Nat.noConfusion e
+  have hjle : lines + 1 - k ≤ origin + lines := by
+    rw [hj]
+    exact Nat.le_trans (Nat.succ_le_of_lt (Nat.lt_of_lt_of_le (Nat.sub_lt
+      (Nat.lt_of_lt_of_le h1 h2) h1) (Nat.le_refl lines))) (Nat.le_add_left _ _)
+  unfold lineIndex
+  rw [if_neg hk0, if_neg hj0, if_neg (fun e => Bool.noConfusion e), if_pos rfl, if_pos hjle]
+  apply congrArg some
+  have e1 : origin + k - 1 + 1 = origin + k :=
+    Arith.sub_add_cancel _ 1 (Nat.le_trans h1 (Nat.le_add_left _ _))
+  have e2 : origin + lines - (lines + 1 - k) + (lines + 1 - k) = origin + lines :=
+    Arith.sub_add_cancel _ _ hjle
+  have e3 : origin + k - 1 + (lines + 1 - k) = origin + lines := by
+    rw [hj, Nat.add_comm (lines - k) 1, ← Nat.add_assoc, e1, Nat.add_assoc, add_sub_of_le' h2]
+  have e := e3.trans e2.symm
+  exact Nat.le_antisymm (Arith.le_of_add_le_add_right _ (Nat.le_of_eq e))
+    (Arith.le_of_add_le_add_right _ (Nat.le_of_eq e.symm))
+
+/-- Consecutive positive integers name consecutive lines. -/
+theorem line_next (origin lines k : Nat) :
+    lineIndex origin lines false (k + 1) = some (origin + k) := by
+  unfold lineIndex
+  rw [if_neg (fun e => Nat.noConfusion e), if_neg (fun e => Bool.noConfusion e),
+    ← Nat.add_assoc, Arith.add_sub_cancel]
+
+/-- A negative line resolves once the origin covers its deficit. -/
+theorem line_neg_resolves {origin lines k : Nat} (hk : 1 ≤ k) (h : lineDeficit lines true k ≤ origin) :
+    lineIndex origin lines true k = some (origin + lines - k) := by
+  unfold lineIndex
+  have hle : k ≤ origin + lines := by
+    have h' : k - lines ≤ origin := h
+    have := Nat.add_le_add_right h' lines
+    exact Nat.le_trans (by
+      cases Nat.le_total k lines with
+      | inl hkl => exact Nat.le_trans hkl (Nat.le_add_left _ _)
+      | inr hlk => rw [Arith.sub_add_cancel k lines hlk]; exact Nat.le_refl k) this
+  rw [if_neg (Nat.ne_of_gt hk), if_pos rfl, if_pos hle]
+
+/-- One end of a placement (`grid-row-start`, `grid-column-end`, …) with lines resolved:
+    `auto`, a line index, or `span n`. -/
+inductive Edge where
+  | auto
+  | line (i : Nat)
+  | span (n : Nat)
+
+/-- An item's placement in one axis: auto-placed with a span, or a definite start line and
+    span. -/
+inductive Place where
+  | auto (span : Nat)
+  | fixed (start span : Nat)
+
+/-- `span 0` does not parse; a span is at least one. -/
+def spanOf (n : Nat) : Nat := if n = 0 then 1 else n
+
+/-- 8.3.1 conflict handling: two lines in the wrong order swap and two equal lines drop the
+    end line; two spans drop the end span; a lone line spans one track; a lone span or nothing
+    leaves the item to auto-placement with that span (default one). A start span against an
+    end line ends at that line. -/
+def axisPlace : Edge → Edge → Place
+  | .line a, .line b => if a < b then .fixed a (b - a) else if b < a then .fixed b (a - b) else .fixed a 1
+  | .line a, .auto => .fixed a 1
+  | .line a, .span n => .fixed a (spanOf n)
+  | .auto, .line b => .fixed (b - 1) 1
+  | .span n, .line b => .fixed (b - spanOf n) (spanOf n)
+  | .auto, .auto => .auto 1
+  | .auto, .span n => .auto (spanOf n)
+  | .span n, .auto => .auto (spanOf n)
+  | .span n, .span _ => .auto (spanOf n)
+
+/-- How many implicit lines a placement needs before line `0` (an end line with a span or an
+    `auto` start reaching before it); the origin grows by the largest of these. -/
+def axisDeficit : Edge → Edge → Nat
+  | .auto, .line b => 1 - b
+  | .span n, .line b => spanOf n - b
+  | .auto, .auto => 0
+  | .auto, .span _ => 0
+  | .line _, _ => 0
+  | .span _, .auto => 0
+  | .span _, .span _ => 0
+
+def Place.span : Place → Nat
+  | .auto n => n
+  | .fixed _ n => n
+
+theorem spanOf_pos (n : Nat) : 1 ≤ spanOf n := by
+  unfold spanOf
+  by_cases h : n = 0
+  · rw [if_pos h]; exact Nat.le_refl 1
+  · rw [if_neg h]; exact Nat.pos_of_ne_zero h
+
+theorem sub_pos_of_lt'' {a b : Nat} (h : a < b) : 1 ≤ b - a := Flex.sub_pos_of_lt' h
+
+/-- Every placement spans at least one track. -/
+theorem place_span_pos : ∀ s e : Edge, 1 ≤ (axisPlace s e).span
+  | .line a, .line b => by
+      show 1 ≤ (if a < b then Place.fixed a (b - a) else if b < a then Place.fixed b (a - b)
+        else Place.fixed a 1).span
+      by_cases h1 : a < b
+      · rw [if_pos h1]; exact sub_pos_of_lt'' h1
+      · rw [if_neg h1]
+        by_cases h2 : b < a
+        · rw [if_pos h2]; exact sub_pos_of_lt'' h2
+        · rw [if_neg h2]; exact Nat.le_refl 1
+  | .line _, .auto => Nat.le_refl 1
+  | .line _, .span n => spanOf_pos n
+  | .auto, .line _ => Nat.le_refl 1
+  | .span n, .line _ => spanOf_pos n
+  | .auto, .auto => Nat.le_refl 1
+  | .auto, .span n => spanOf_pos n
+  | .span n, .auto => spanOf_pos n
+  | .span n, .span _ => spanOf_pos n
+
+/-- Two lines give the area between them, whichever is written first. -/
+theorem place_lines_symm (a b : Nat) :
+    axisPlace (.line a) (.line b) = axisPlace (.line b) (.line a) := by
+  show (if a < b then Place.fixed a (b - a) else if b < a then Place.fixed b (a - b)
+      else Place.fixed a 1) =
+    (if b < a then Place.fixed b (a - b) else if a < b then Place.fixed a (b - a)
+      else Place.fixed b 1)
+  by_cases h1 : a < b
+  · rw [if_pos h1, if_neg (Nat.lt_asymm h1), if_pos h1]
+  · by_cases h2 : b < a
+    · rw [if_neg h1, if_pos h2, if_pos h2]
+    · rw [if_neg h1, if_neg h2, if_neg h2, if_neg h1,
+        Nat.le_antisymm (Nat.le_of_not_lt h2) (Nat.le_of_not_lt h1)]
+
+theorem place_lines_lt {a b : Nat} (h : a < b) :
+    axisPlace (.line a) (.line b) = .fixed a (b - a) := by
+  show (if a < b then Place.fixed a (b - a) else _) = _
+  rw [if_pos h]
+
+/-- An end line with an `auto` or span start: the area ends at that line once the origin
+    covers the deficit. -/
+theorem place_end_line (s : Edge) (b : Nat) (hs : ∀ i, s ≠ .line i)
+    (hd : axisDeficit s (.line b) = 0) :
+    ∃ st n, axisPlace s (.line b) = .fixed st n ∧ st + n = b := by
+  cases s with
+  | auto =>
+      refine ⟨b - 1, 1, rfl, ?_⟩
+      have h : 1 ≤ b := by
+        apply Nat.le_of_not_lt
+        intro hlt
+        have h0 : b = 0 := Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hlt)
+        have : axisDeficit .auto (.line b) = 1 := by show 1 - b = 1; rw [h0]
+        rw [this] at hd
+        exact Nat.noConfusion hd
+      exact Arith.sub_add_cancel b 1 h
+  | line i => exact absurd rfl (hs i)
+  | span n =>
+      refine ⟨b - spanOf n, spanOf n, rfl, ?_⟩
+      have h : spanOf n ≤ b := by
+        apply Nat.le_of_not_lt
+        intro hlt
+        have : axisDeficit (.span n) (.line b) = spanOf n - b := rfl
+        rw [this] at hd
+        exact Nat.lt_irrefl 0 (Nat.lt_of_lt_of_le (Flex.sub_pos_of_lt' hlt) (Nat.le_of_eq hd))
+      exact Arith.sub_add_cancel b _ h
+
+/-- Two spans: the end span is ignored. -/
+theorem place_span_span (n m : Nat) : axisPlace (.span n) (.span m) = .auto (spanOf n) := rfl
+
+/-- The codes a kernel receives for an edge: kind `0` auto, `1` line, `2` span. -/
+def Edge.ofCode (k v : Nat) : Edge := if k = 1 then .line v else if k = 2 then .span v else .auto
+
+/-- `grid_axis_place`'s fields: whether the placement is definite, its start and its span. -/
+def placeFields (sk sv ek ev : Nat) : Bool × Nat × Nat :=
+  match axisPlace (Edge.ofCode sk sv) (Edge.ofCode ek ev) with
+  | .auto n => (false, 0, n)
+  | .fixed st n => (true, st, n)
+
+/-- `grid_axis_deficit`. -/
+def deficitFields (sk sv ek ev : Nat) : Nat := axisDeficit (Edge.ofCode sk sv) (Edge.ofCode ek ev)
+
+
+/-! ### Auto-placement (CSS Grid 8.5, `grid-auto-flow: row`, sparse) -/
+
+/-- A grid area: its first row line and row span, its first column line and column span. -/
+structure Area where
+  row : Nat
+  rows : Nat
+  col : Nat
+  cols : Nat
+
+/-- The cell in row `r` and column `c` is part of the area. -/
+def Area.has (a : Area) (r c : Nat) : Prop :=
+  a.row ≤ r ∧ r < a.row + a.rows ∧ a.col ≤ c ∧ c < a.col + a.cols
+
+/-- Two runs of lines `[a, a + n)` and `[b, b + m)` share a track (`grid_meet`). -/
+def meet (a n b m : Nat) : Bool := decide (a < b + m) && decide (b < a + n)
+
+/-- Two areas share a cell. -/
+def Area.overlaps (x y : Area) : Bool :=
+  meet x.row x.rows y.row y.rows && meet x.col x.cols y.col y.cols
+
+/-- The area shares no cell with any area of the list (the occupied cells). -/
+def clear : List Area → Area → Bool
+  | [], _ => true
+  | y :: r, x => !(x.overlaps y) && clear r x
+
+theorem meet_of_common {a n b m i : Nat} (h1 : a ≤ i) (h2 : i < a + n) (h3 : b ≤ i)
+    (h4 : i < b + m) : meet a n b m = true := by
+  unfold meet
+  rw [decide_eq_true (Nat.lt_of_le_of_lt h1 h4), decide_eq_true (Nat.lt_of_le_of_lt h3 h2)]
+  rfl
+
+theorem common_of_meet {a n b m : Nat} (hn : 1 ≤ n) (hm : 1 ≤ m) (h : meet a n b m = true) :
+    ∃ i, a ≤ i ∧ i < a + n ∧ b ≤ i ∧ i < b + m := by
+  have h' := (PrintPdf.and_true_iff _ _).mp h
+  have hab : a < b + m := of_decide_eq_true h'.1
+  have hba : b < a + n := of_decide_eq_true h'.2
+  cases Nat.le_total a b with
+  | inl hle => exact ⟨b, hle, hba, Nat.le_refl b, Nat.lt_of_lt_of_le (Nat.lt_succ_self b) (Nat.add_le_add_left hm b)⟩
+  | inr hle => exact ⟨a, Nat.le_refl a, Nat.lt_of_lt_of_le (Nat.lt_succ_self a) (Nat.add_le_add_left hn a), hle, hab⟩
+
+/-- The overlap test is exact: areas that do not overlap share no cell ... -/
+theorem disjoint_of_overlaps_false {x y : Area} (h : x.overlaps y = false) :
+    ∀ r c, ¬ (x.has r c ∧ y.has r c) := by
+  intro r c hc
+  match hc with
+  | ⟨⟨h1, h2, h3, h4⟩, ⟨h5, h6, h7, h8⟩⟩ =>
+      have hr := meet_of_common h1 h2 h5 h6
+      have hcc := meet_of_common h3 h4 h7 h8
+      unfold Area.overlaps at h
+      rw [hr, hcc] at h
+      exact Bool.noConfusion h
+
+/-- ... and areas that overlap (each spanning at least one track) share one. -/
+theorem shared_of_overlaps {x y : Area} (h1 : 1 ≤ x.rows) (h2 : 1 ≤ x.cols) (h3 : 1 ≤ y.rows)
+    (h4 : 1 ≤ y.cols) (h : x.overlaps y = true) : ∃ r c, x.has r c ∧ y.has r c := by
+  have h' := (PrintPdf.and_true_iff _ _).mp h
+  match common_of_meet h1 h3 h'.1, common_of_meet h2 h4 h'.2 with
+  | ⟨r, a1, a2, a3, a4⟩, ⟨c, b1, b2, b3, b4⟩ => exact ⟨r, c, ⟨a1, a2, b1, b2⟩, ⟨a3, a4, b3, b4⟩⟩
+
+theorem clear_mem {x y : Area} : ∀ {P : List Area}, clear P x = true → y ∈ P → x.overlaps y = false
+  | z :: r, h, hm => by
+      have h' := (PrintPdf.and_true_iff _ _).mp h
+      cases hm with
+      | head _ =>
+          cases ho : x.overlaps y with
+          | false => rfl
+          | true => rw [ho] at h'; exact Bool.noConfusion h'.1
+      | tail _ hm' => exact clear_mem h'.2 hm'
+
+theorem clear_intro {x : Area} : ∀ {P : List Area}, (∀ y, y ∈ P → x.overlaps y = false) →
+    clear P x = true
+  | [], _ => rfl
+  | y :: r, h => by
+      show (!(x.overlaps y) && clear r x) = true
+      rw [h y (List.Mem.head r), clear_intro (fun z hz => h z (List.Mem.tail y hz))]
+      rfl
+
+/-- The last row line any area of the list reaches. -/
+def rowEnd : List Area → Nat
+  | [] => 0
+  | y :: r => maxN (y.row + y.rows) (rowEnd r)
+
+/-- The last column line any area of the list reaches. -/
+def colEnd : List Area → Nat
+  | [] => 0
+  | y :: r => maxN (y.col + y.cols) (colEnd r)
+
+theorem le_rowEnd {y : Area} : ∀ {P : List Area}, y ∈ P → y.row + y.rows ≤ rowEnd P
+  | z :: r, hm => by
+      cases hm with
+      | head _ => exact le_maxN_left _ _
+      | tail _ hm' => exact Nat.le_trans (le_rowEnd hm') (le_maxN_right _ _)
+
+theorem le_colEnd {y : Area} : ∀ {P : List Area}, y ∈ P → y.col + y.cols ≤ colEnd P
+  | z :: r, hm => by
+      cases hm with
+      | head _ => exact le_maxN_left _ _
+      | tail _ hm' => exact Nat.le_trans (le_colEnd hm') (le_maxN_right _ _)
+
+/-- Rows past every occupied cell are empty. -/
+theorem clear_below {P : List Area} {r : Nat} (h : rowEnd P ≤ r) (m c n : Nat) :
+    clear P ⟨r, m, c, n⟩ = true := by
+  apply clear_intro
+  intro y hy
+  have hn : ¬ r < y.row + y.rows := Nat.not_lt_of_le (Nat.le_trans (le_rowEnd hy) h)
+  show (meet r m y.row y.rows && meet c n y.col y.cols) = false
+  unfold meet
+  rw [decide_eq_false hn]
+  rfl
+
+/-- Columns past every occupied cell are empty. -/
+theorem clear_right {P : List Area} {c : Nat} (h : colEnd P ≤ c) (r m n : Nat) :
+    clear P ⟨r, m, c, n⟩ = true := by
+  apply clear_intro
+  intro y hy
+  have hn : ¬ c < y.col + y.cols := Nat.not_lt_of_le (Nat.le_trans (le_colEnd hy) h)
+  show (meet r m y.row y.rows && meet c n y.col y.cols) = false
+  unfold meet
+  rw [decide_eq_false hn]
+  cases decide (r < y.row + y.rows) && decide (y.row < r + m) with
+  | true => rfl
+  | false => rfl
+
+/-! #### Searching forward -/
+
+/-- The first `k ≥ start` with `t k`, trying `fuel` values; `start + fuel` when none does. -/
+def firstFrom (t : Nat → Bool) : Nat → Nat → Nat
+  | 0, k => k
+  | f + 1, k => if t k = true then k else firstFrom t f (k + 1)
+
+theorem firstFrom_ge (t : Nat → Bool) : ∀ (f k : Nat), k ≤ firstFrom t f k
+  | 0, _ => Nat.le_refl _
+  | f + 1, k => by
+      show k ≤ (if t k = true then k else firstFrom t f (k + 1))
+      by_cases h : t k = true
+      · rw [if_pos h]; exact Nat.le_refl k
+      · rw [if_neg h]; exact Nat.le_trans (Nat.le_succ k) (firstFrom_ge t f (k + 1))
+
+/-- Every value skipped fails the test. -/
+theorem firstFrom_skip (t : Nat → Bool) : ∀ (f k j : Nat), k ≤ j → j < firstFrom t f k → t j = false
+  | 0, k, j, h1, h2 => absurd h2 (Nat.not_lt_of_le h1)
+  | f + 1, k, j, h1, h2 => by
+      have e : firstFrom t (f + 1) k = if t k = true then k else firstFrom t f (k + 1) := rfl
+      rw [e] at h2
+      by_cases h : t k = true
+      · rw [if_pos h] at h2; exact absurd h2 (Nat.not_lt_of_le h1)
+      · rw [if_neg h] at h2
+        cases Nat.eq_or_lt_of_le h1 with
+        | inl hk =>
+            rw [← hk]
+            cases htk : t k with
+            | false => rfl
+            | true => exact absurd htk h
+        | inr hk => exact firstFrom_skip t f (k + 1) j hk h2
+
+/-- When some value up to `start + fuel` passes, the result passes. -/
+theorem firstFrom_found (t : Nat → Bool) : ∀ (f k j : Nat), k ≤ j → j ≤ k + f → t j = true →
+    t (firstFrom t f k) = true
+  | 0, k, j, h1, h2, hj => by
+      have e : j = k := Nat.le_antisymm h2 h1
+      rw [e] at hj
+      exact hj
+  | f + 1, k, j, h1, h2, hj => by
+      show t (if t k = true then k else firstFrom t f (k + 1)) = true
+      by_cases h : t k = true
+      · rw [if_pos h]; exact h
+      · rw [if_neg h]
+        apply firstFrom_found t f (k + 1) j _ (by rw [Nat.add_right_comm]; exact h2) hj
+        cases Nat.eq_or_lt_of_le h1 with
+        | inl hk => rw [← hk] at hj; exact absurd hj h
+        | inr hk => exact hk
+
+
+/-! #### Where one item goes -/
+
+/-- `(r, c)` comes no earlier than `(r', c')` in row-major order. -/
+def lexLe (a b : Nat × Nat) : Prop := a.1 < b.1 ∨ (a.1 = b.1 ∧ a.2 ≤ b.2)
+
+/-- `(r, c)` comes strictly earlier in row-major order. -/
+def lexLt (a b : Nat × Nat) : Prop := a.1 < b.1 ∨ (a.1 = b.1 ∧ a.2 < b.2)
+
+theorem lexLe_trans {a b c : Nat × Nat} (h1 : lexLe a b) (h2 : lexLe b c) : lexLe a c := by
+  cases h1 with
+  | inl l1 =>
+      cases h2 with
+      | inl l2 => exact Or.inl (Nat.lt_trans l1 l2)
+      | inr e2 => exact Or.inl (e2.1 ▸ l1)
+  | inr e1 =>
+      cases h2 with
+      | inl l2 => exact Or.inl (e1.1 ▸ l2)
+      | inr e2 => exact Or.inr ⟨e1.1.trans e2.1, Nat.le_trans e1.2 e2.2⟩
+
+/-- The item, `m` rows by `n` columns, fits at row `r`, column `c`: inside the `C` columns of
+    the implicit grid and clear of every occupied cell. -/
+def fitAt (P : List Area) (m n C r c : Nat) : Bool := decide (c + n ≤ C) && clear P ⟨r, m, c, n⟩
+
+/-- Where the search starts in row `r`: the cursor's column in the cursor's row `r0`, the
+    start-most column line in every later row. -/
+def rowFrom (r0 c0 r : Nat) : Nat := if r = r0 then c0 else 0
+
+/-- 8.5 step 4, an item with an automatic position in both axes: "Increment the column position
+    of the auto-placement cursor until either this item's grid area does not overlap any
+    occupied grid cells, or the cursor's column position, plus the item's column span, overflow
+    the number of columns in the implicit grid". A fitting column is below `C`, so `C` tries
+    reach every candidate. -/
+def colIn (P : List Area) (m n C r s : Nat) : Nat := firstFrom (fitAt P m n C r) C s
+
+/-- Row `r` has room for the item from its starting column. -/
+def rowOk (P : List Area) (m n C r0 c0 r : Nat) : Bool :=
+  fitAt P m n C r (colIn P m n C r (rowFrom r0 c0 r))
+
+/-- "Otherwise, increment the auto-placement cursor's row position (creating new rows in the
+    implicit grid as necessary), set its column position to the start-most column line in the
+    implicit grid, and return to the previous step." Rows past every occupied cell have room,
+    so `rowEnd P + 1` tries reach one. -/
+def autoRow (P : List Area) (m n C r0 c0 : Nat) : Nat :=
+  firstFrom (rowOk P m n C r0 c0) (rowEnd P + 1) r0
+
+/-- The item's row and column (`grid_cursor_step` drives the walk). -/
+def autoSpot (P : List Area) (m n C r0 c0 : Nat) : Nat × Nat :=
+  (autoRow P m n C r0 c0,
+    colIn P m n C (autoRow P m n C r0 c0) (rowFrom r0 c0 (autoRow P m n C r0 c0)))
+
+theorem fitAt_ok {P : List Area} {m n C r c : Nat} (h : fitAt P m n C r c = true) :
+    c + n ≤ C ∧ clear P ⟨r, m, c, n⟩ = true := by
+  have h' := (PrintPdf.and_true_iff _ _).mp h
+  exact ⟨of_decide_eq_true h'.1, h'.2⟩
+
+theorem colIn_found {P : List Area} {m n C r s j : Nat} (hs : s ≤ j) (hj : fitAt P m n C r j = true) :
+    fitAt P m n C r (colIn P m n C r s) = true :=
+  firstFrom_found _ C s j hs
+    (Nat.le_trans (Nat.le_trans (Nat.le_add_right j n) (fitAt_ok hj).1) (Nat.le_add_left C s)) hj
+
+theorem rowOk_of_fit {P : List Area} {m n C r0 c0 r j : Nat} (hs : rowFrom r0 c0 r ≤ j)
+    (hj : fitAt P m n C r j = true) : rowOk P m n C r0 c0 r = true :=
+  colIn_found hs hj
+
+theorem autoRow_ok {P : List Area} {m n C : Nat} (r0 c0 : Nat) (hn : n ≤ C) :
+    rowOk P m n C r0 c0 (autoRow P m n C r0 c0) = true := by
+  apply firstFrom_found _ (rowEnd P + 1) r0 (r0 + (rowEnd P + 1)) (Nat.le_add_right _ _)
+    (Nat.le_refl _)
+  have hne : r0 + (rowEnd P + 1) ≠ r0 := by
+    intro e
+    have : r0 + (rowEnd P + 1) ≤ r0 + 0 := Nat.le_of_eq e
+    exact Nat.not_succ_le_zero _ (Flex.le_of_add_le_add_left' r0 this)
+  apply rowOk_of_fit (j := 0)
+  · unfold rowFrom; rw [if_neg hne]; exact Nat.le_refl 0
+  · show (decide (0 + n ≤ C) && clear P ⟨r0 + (rowEnd P + 1), m, 0, n⟩) = true
+    rw [Nat.zero_add, decide_eq_true hn,
+      clear_below (Nat.le_trans (Nat.le_succ _) (Nat.le_add_left _ _))]
+    rfl
+
+/-- The item fits where it is placed: inside the columns, clear of every occupied cell. -/
+theorem autoSpot_fits (P : List Area) {m n C : Nat} (r0 c0 : Nat) (hn : n ≤ C) :
+    fitAt P m n C (autoSpot P m n C r0 c0).1 (autoSpot P m n C r0 c0).2 = true :=
+  autoRow_ok r0 c0 hn
+
+/-- The cursor never moves backwards. -/
+theorem autoSpot_after (P : List Area) (m n C r0 c0 : Nat) :
+    lexLe (r0, c0) (autoSpot P m n C r0 c0) := by
+  have hr := firstFrom_ge (rowOk P m n C r0 c0) (rowEnd P + 1) r0
+  cases Nat.eq_or_lt_of_le hr with
+  | inl e =>
+      refine Or.inr ⟨e, ?_⟩
+      show c0 ≤ colIn P m n C (autoRow P m n C r0 c0) (rowFrom r0 c0 (autoRow P m n C r0 c0))
+      have e' : autoRow P m n C r0 c0 = r0 := e.symm
+      rw [e']
+      have hf : rowFrom r0 c0 r0 = c0 := by unfold rowFrom; rw [if_pos rfl]
+      rw [hf]
+      exact firstFrom_ge _ C c0
+  | inr l => exact Or.inl l
+
+/-- No earlier position from the cursor on fits: the item takes the first one in row-major
+    order, as 8.5 step 4 walks it. -/
+theorem autoSpot_first (P : List Area) (m n C r0 c0 : Nat) :
+    ∀ r c, lexLe (r0, c0) (r, c) → lexLt (r, c) (autoSpot P m n C r0 c0) →
+      fitAt P m n C r c = false := by
+  intro r c hge hlt
+  have hfrom : rowFrom r0 c0 r ≤ c := by
+    unfold rowFrom
+    by_cases e : r = r0
+    · rw [if_pos e]
+      cases hge with
+      | inl l => rw [e] at l; exact absurd l (Nat.lt_irrefl _)
+      | inr h => exact h.2
+    · rw [if_neg e]; exact Nat.zero_le c
+  have hr0 : r0 ≤ r := by
+    cases hge with
+    | inl l => exact Nat.le_of_lt l
+    | inr h => exact Nat.le_of_eq h.1
+  cases hf : fitAt P m n C r c with
+  | false => rfl
+  | true =>
+      exfalso
+      cases hlt with
+      | inl l =>
+          have hs := firstFrom_skip (rowOk P m n C r0 c0) (rowEnd P + 1) r0 r hr0 l
+          rw [rowOk_of_fit hfrom hf] at hs
+          exact Bool.noConfusion hs
+      | inr h =>
+          have h1 : r = autoRow P m n C r0 c0 := h.1
+          have h2 : c < colIn P m n C (autoRow P m n C r0 c0)
+              (rowFrom r0 c0 (autoRow P m n C r0 c0)) := h.2
+          rw [← h1] at h2
+          have hs := firstFrom_skip (fitAt P m n C r) C (rowFrom r0 c0 r) c hfrom h2
+          rw [hf] at hs
+          exact Bool.noConfusion hs
+
+/-- 8.5 step 4, an item with a definite column (`cs`, span `n`) and an automatic row: "Set the
+    column position of the cursor to the grid item's column-start line. If this is less than the
+    previous column position of the cursor, increment the row position by 1." -/
+def lockedStart (cs r c : Nat) : Nat := if cs < c then r + 1 else r
+
+/-- "Increment the cursor's row position until a value is found where the grid item does not
+    overlap any occupied grid cells (creating new rows in the implicit grid as necessary)." -/
+def lockedRow (P : List Area) (m cs n r c : Nat) : Nat :=
+  firstFrom (fun r' => clear P ⟨r', m, cs, n⟩) (rowEnd P) (lockedStart cs r c)
+
+theorem lockedRow_clear (P : List Area) (m cs n r c : Nat) :
+    clear P ⟨lockedRow P m cs n r c, m, cs, n⟩ = true :=
+  firstFrom_found (fun r' => clear P ⟨r', m, cs, n⟩) (rowEnd P) _ _ (Nat.le_add_right _ _)
+    (Nat.le_refl _) (clear_below (Nat.le_add_left _ _) m cs n)
+
+theorem lockedRow_after (P : List Area) (m cs n r c : Nat) :
+    lexLe (r, c) (lockedRow P m cs n r c, cs) := by
+  have hge : lockedStart cs r c ≤ lockedRow P m cs n r c := firstFrom_ge _ _ _
+  by_cases h : cs < c
+  · have hs : lockedStart cs r c = r + 1 := by unfold lockedStart; rw [if_pos h]
+    rw [hs] at hge
+    exact Or.inl (Nat.lt_of_lt_of_le (Nat.lt_succ_self r) hge)
+  · have hs : lockedStart cs r c = r := by unfold lockedStart; rw [if_neg h]
+    rw [hs] at hge
+    cases Nat.eq_or_lt_of_le hge with
+    | inl e => exact Or.inr ⟨e, Nat.le_of_not_lt h⟩
+    | inr l => exact Or.inl l
+
+theorem lockedRow_first (P : List Area) (m cs n r c : Nat) :
+    ∀ r', lockedStart cs r c ≤ r' → r' < lockedRow P m cs n r c → clear P ⟨r', m, cs, n⟩ = false :=
+  fun r' h1 h2 => firstFrom_skip (fun r' => clear P ⟨r', m, cs, n⟩) (rowEnd P) _ r' h1 h2
+
+/-- 8.5 step 2, an item with a definite row (`rs`, span `m`) and an automatic column: "Set the
+    column-start line of its placement to the earliest (smallest positive index) line index that
+    ensures this item's grid area will not overlap any occupied grid cells and that is past any
+    grid items previously placed in this row by this step." `s` is the row's cursor. -/
+def lockedCol (P : List Area) (rs m n s : Nat) : Nat :=
+  firstFrom (fun c => clear P ⟨rs, m, c, n⟩) (colEnd P) s
+
+theorem lockedCol_clear (P : List Area) (rs m n s : Nat) :
+    clear P ⟨rs, m, lockedCol P rs m n s, n⟩ = true :=
+  firstFrom_found (fun c => clear P ⟨rs, m, c, n⟩) (colEnd P) _ _ (Nat.le_add_right _ _)
+    (Nat.le_refl _) (clear_right (Nat.le_add_left _ _) rs m n)
+
+theorem lockedCol_after (P : List Area) (rs m n s : Nat) : s ≤ lockedCol P rs m n s :=
+  firstFrom_ge _ _ _
+
+theorem lockedCol_first (P : List Area) (rs m n s : Nat) :
+    ∀ c, s ≤ c → c < lockedCol P rs m n s → clear P ⟨rs, m, c, n⟩ = false :=
+  fun c h1 h2 => firstFrom_skip (fun c => clear P ⟨rs, m, c, n⟩) (colEnd P) s c h1 h2
+
+
+/-! #### The algorithm (8.5 steps 1 to 4) -/
+
+/-- A grid item after line resolution (`axisPlace`), in order-modified document order. -/
+structure GItem where
+  row : Place
+  col : Place
+
+/-- A placed item: its grid area, and whether auto-placement chose it. -/
+structure Placed where
+  area : Area
+  auto : Bool
+
+def areas (P : List Placed) : List Area := P.map Placed.area
+
+/-- The area of an item with a definite position in both axes. -/
+def explicitOf (it : GItem) : Option Area :=
+  match it.row with
+  | .auto _ => none
+  | .fixed rs m =>
+      match it.col with
+      | .auto _ => none
+      | .fixed cs n => some ⟨rs, m, cs, n⟩
+
+/-- 8.5 step 1: "Position anything that's not auto-positioned." Placed lists are newest
+    first. -/
+def step1 : List GItem → List Placed → List Placed
+  | [], P => P
+  | it :: r, P =>
+      match explicitOf it with
+      | none => step1 r P
+      | some a => step1 r (⟨a, false⟩ :: P)
+
+/-- 8.5 step 2: "Process the items locked to a given row." `cur` holds, per row line, the
+    column past the items this step placed with that row-start line (`lockedCol`). -/
+def step2 : List GItem → List Placed → (Nat → Nat) → List Placed
+  | [], P, _ => P
+  | it :: r, P, cur =>
+      match it.row with
+      | .auto _ => step2 r P cur
+      | .fixed rs m =>
+          match it.col with
+          | .fixed _ _ => step2 r P cur
+          | .auto n =>
+              step2 r (⟨⟨rs, m, lockedCol (areas P) rs m n (cur rs), n⟩, true⟩ :: P)
+                (fun x => if x = rs then lockedCol (areas P) rs m n (cur rs) + n else cur x)
+
+/-- The columns an item still to be placed in step 4 needs: its column end when its column is
+    definite, its column span otherwise. -/
+def colNeed (it : GItem) : Nat :=
+  match it.row with
+  | .fixed _ _ => 0
+  | .auto _ =>
+      match it.col with
+      | .fixed cs n => cs + n
+      | .auto n => n
+
+def needCols : List GItem → Nat
+  | [] => 0
+  | it :: r => maxN (colNeed it) (needCols r)
+
+/-- 8.5 step 3: "Determine the columns in the implicit grid": the explicit columns, the columns
+    every item with a definite column position reaches, and the largest column span of an item
+    without one. -/
+def implicitCols (explicitCols : Nat) (items : List GItem) (P : List Placed) : Nat :=
+  maxN explicitCols (maxN (colEnd (areas P)) (needCols items))
+
+/-- 8.5 step 4: "Position the remaining grid items", the auto-placement cursor at `(cr, cc)`. -/
+def step4 (C : Nat) : List GItem → List Placed → Nat → Nat → List Placed
+  | [], P, _, _ => P
+  | it :: r, P, cr, cc =>
+      match it.row with
+      | .fixed _ _ => step4 C r P cr cc
+      | .auto m =>
+          match it.col with
+          | .fixed cs n =>
+              step4 C r (⟨⟨lockedRow (areas P) m cs n cr cc, m, cs, n⟩, true⟩ :: P)
+                (lockedRow (areas P) m cs n cr cc) cs
+          | .auto n =>
+              step4 C r
+                (⟨⟨(autoSpot (areas P) m n C cr cc).1, m, (autoSpot (areas P) m n C cr cc).2, n⟩,
+                  true⟩ :: P)
+                (autoSpot (areas P) m n C cr cc).1 (autoSpot (areas P) m n C cr cc).2
+
+/-- The items placed by steps 1 and 2. -/
+def afterStep2 (items : List GItem) : List Placed := step2 items (step1 items []) (fun _ => 0)
+
+/-- 8.5 with `grid-auto-flow: row` (sparse): every item's area, newest first; the cursor starts
+    at the start-most row and column lines. -/
+def placeRows (explicitCols : Nat) (items : List GItem) : List Placed :=
+  step4 (implicitCols explicitCols items (afterStep2 items)) items (afterStep2 items) 0 0
+
+/-! #### What is impossible: auto-placed items sharing a cell -/
+
+/-- Newest first: an auto-placed item is clear of everything placed before it, and nothing
+    explicit is placed after an auto-placed item. -/
+def Good : List Placed → Prop
+  | [] => True
+  | x :: r => (x.auto = true → clear (areas r) x.area = true) ∧
+      (x.auto = false → ∀ y, y ∈ r → y.auto = false) ∧ Good r
+
+def AllExplicit (P : List Placed) : Prop := ∀ y, y ∈ P → y.auto = false
+
+theorem step1_good : ∀ (items : List GItem) (P : List Placed), Good P → AllExplicit P →
+    Good (step1 items P) ∧ AllExplicit (step1 items P)
+  | [], _, hg, ha => ⟨hg, ha⟩
+  | ⟨.auto _, _⟩ :: r, P, hg, ha => step1_good r P hg ha
+  | ⟨.fixed _ _, .auto _⟩ :: r, P, hg, ha => step1_good r P hg ha
+  | ⟨.fixed rs m, .fixed cs n⟩ :: r, P, hg, ha =>
+      step1_good r (⟨⟨rs, m, cs, n⟩, false⟩ :: P)
+        ⟨fun h => Bool.noConfusion h, fun _ => ha, hg⟩
+        (fun y hy => by
+          cases hy with
+          | head _ => rfl
+          | tail _ hm => exact ha y hm)
+
+theorem step2_good : ∀ (items : List GItem) (P : List Placed) (cur : Nat → Nat), Good P →
+    Good (step2 items P cur)
+  | [], _, _, hg => hg
+  | ⟨.auto _, _⟩ :: r, P, cur, hg => step2_good r P cur hg
+  | ⟨.fixed _ _, .fixed _ _⟩ :: r, P, cur, hg => step2_good r P cur hg
+  | ⟨.fixed rs m, .auto n⟩ :: r, P, cur, hg =>
+      step2_good r _ _ ⟨fun _ => lockedCol_clear (areas P) rs m n (cur rs),
+        fun h => Bool.noConfusion h, hg⟩
+
+theorem mem_needCols {it : GItem} : ∀ {items : List GItem}, it ∈ items → colNeed it ≤ needCols items
+  | _ :: r, hm => by
+      cases hm with
+      | head _ => exact le_maxN_left _ _
+      | tail _ hm' => exact Nat.le_trans (mem_needCols hm') (le_maxN_right _ _)
+
+theorem step4_good (C : Nat) : ∀ (items : List GItem) (P : List Placed) (cr cc : Nat),
+    (∀ it, it ∈ items → colNeed it ≤ C) → Good P → Good (step4 C items P cr cc)
+  | [], _, _, _, _, hg => hg
+  | ⟨.fixed _ _, _⟩ :: r, P, cr, cc, hC, hg =>
+      step4_good C r P cr cc (fun it h => hC it (List.Mem.tail _ h)) hg
+  | ⟨.auto m, .fixed cs n⟩ :: r, P, cr, cc, hC, hg =>
+      step4_good C r _ _ _ (fun it h => hC it (List.Mem.tail _ h))
+        ⟨fun _ => lockedRow_clear (areas P) m cs n cr cc, fun h => Bool.noConfusion h, hg⟩
+  | ⟨.auto m, .auto n⟩ :: r, P, cr, cc, hC, hg =>
+      have hn : n ≤ C := hC ⟨.auto m, .auto n⟩ (List.Mem.head r)
+      step4_good C r _ _ _ (fun it h => hC it (List.Mem.tail _ h))
+        ⟨fun _ => (fitAt_ok (autoSpot_fits (areas P) cr cc hn)).2, fun h => Bool.noConfusion h,
+          hg⟩
+
+theorem needCols_le (explicitCols : Nat) (items : List GItem) (P : List Placed) :
+    ∀ it, it ∈ items → colNeed it ≤ implicitCols explicitCols items P :=
+  fun _ h => Nat.le_trans (mem_needCols h)
+    (Nat.le_trans (le_maxN_right _ _) (le_maxN_right _ _))
+
+theorem placeRows_good (explicitCols : Nat) (items : List GItem) :
+    Good (placeRows explicitCols items) := by
+  apply step4_good _ items _ 0 0 (needCols_le explicitCols items _)
+  apply step2_good
+  exact (step1_good items [] True.intro (fun _ h => nomatch h)).1
+
+theorem good_pairwise : ∀ {P : List Placed}, Good P →
+    List.Pairwise (fun x y => (x.auto = true ∨ y.auto = true) →
+      ∀ r c, ¬ (x.area.has r c ∧ y.area.has r c)) P
+  | [], _ => List.Pairwise.nil
+  | x :: r, ⟨h1, h2, h3⟩ => by
+      apply List.Pairwise.cons _ (good_pairwise h3)
+      intro y hy hor
+      cases hx : x.auto with
+      | true =>
+          exact disjoint_of_overlaps_false
+            (clear_mem (h1 hx) (Flex.mem_map_of_mem Placed.area hy))
+      | false =>
+          have hyf := h2 hx y hy
+          rw [hx, hyf] at hor
+          cases hor with
+          | inl h => exact Bool.noConfusion h
+          | inr h => exact Bool.noConfusion h
+
+/-- 8.5, row flow, sparse: an item that auto-placement positions never shares a cell with any
+    other item, explicit or auto-placed. (Explicitly placed items may overlap each other: the
+    author put them there.) -/
+theorem placement_no_shared_cell (explicitCols : Nat) (items : List GItem) :
+    List.Pairwise (fun x y => (x.auto = true ∨ y.auto = true) →
+      ∀ r c, ¬ (x.area.has r c ∧ y.area.has r c)) (placeRows explicitCols items) :=
+  good_pairwise (placeRows_good explicitCols items)
+
+
+/-! #### What is impossible: areas outside the implicit grid's columns -/
+
+/-- Every placed area lies within the columns of the implicit grid. -/
+def InCols (C : Nat) (P : List Placed) : Prop := ∀ x, x ∈ P → x.area.col + x.area.cols ≤ C
+
+theorem step4_cols (C : Nat) : ∀ (items : List GItem) (P : List Placed) (cr cc : Nat),
+    (∀ it, it ∈ items → colNeed it ≤ C) → InCols C P → InCols C (step4 C items P cr cc)
+  | [], _, _, _, _, h => h
+  | ⟨.fixed _ _, _⟩ :: r, P, cr, cc, hC, h =>
+      step4_cols C r P cr cc (fun it hm => hC it (List.Mem.tail _ hm)) h
+  | ⟨.auto m, .fixed cs n⟩ :: r, P, cr, cc, hC, h =>
+      step4_cols C r _ _ _ (fun it hm => hC it (List.Mem.tail _ hm)) (fun x hx => by
+        cases hx with
+        | head _ => exact hC ⟨.auto m, .fixed cs n⟩ (List.Mem.head r)
+        | tail _ hm => exact h x hm)
+  | ⟨.auto m, .auto n⟩ :: r, P, cr, cc, hC, h =>
+      have hn : n ≤ C := hC ⟨.auto m, .auto n⟩ (List.Mem.head r)
+      step4_cols C r _ _ _ (fun it hm => hC it (List.Mem.tail _ hm)) (fun x hx => by
+        cases hx with
+        | head _ => exact (fitAt_ok (autoSpot_fits (areas P) cr cc hn)).1
+        | tail _ hm => exact h x hm)
+
+/-- 8.5 step 3 sizes the implicit grid so that every area fits in its columns. -/
+theorem placement_within_columns (explicitCols : Nat) (items : List GItem) :
+    InCols (implicitCols explicitCols items (afterStep2 items)) (placeRows explicitCols items) := by
+  apply step4_cols _ items _ 0 0 (needCols_le explicitCols items _)
+  intro x hx
+  exact Nat.le_trans (le_colEnd (Flex.mem_map_of_mem Placed.area hx))
+    (Nat.le_trans (le_maxN_left _ _) (le_maxN_right _ _))
+
+/-! #### What is impossible: the cursor moving backwards -/
+
+/-- `L` is `P` followed by placements whose start positions (each the auto-placement cursor
+    right after placing it) never decrease in row-major order, starting at `start`. -/
+inductive Steps (P : List Placed) (start : Nat × Nat) : Nat × Nat → List Placed → Prop
+  | base : Steps P start start P
+  | step {cur : Nat × Nat} {L : List Placed} (x : Placed) :
+      Steps P start cur L → lexLe cur (x.area.row, x.area.col) →
+      Steps P start (x.area.row, x.area.col) (x :: L)
+
+theorem step4_steps (C : Nat) (P0 : List Placed) (start : Nat × Nat) :
+    ∀ (items : List GItem) (P : List Placed) (cr cc : Nat), Steps P0 start (cr, cc) P →
+      ∃ cur, Steps P0 start cur (step4 C items P cr cc)
+  | [], _, cr, cc, h => ⟨(cr, cc), h⟩
+  | ⟨.fixed _ _, _⟩ :: r, P, cr, cc, h => step4_steps C P0 start r P cr cc h
+  | ⟨.auto m, .fixed cs n⟩ :: r, P, cr, cc, h =>
+      step4_steps C P0 start r _ _ _
+        (Steps.step ⟨⟨lockedRow (areas P) m cs n cr cc, m, cs, n⟩, true⟩ h
+          (lockedRow_after (areas P) m cs n cr cc))
+  | ⟨.auto m, .auto n⟩ :: r, P, cr, cc, h =>
+      step4_steps C P0 start r _ _ _
+        (Steps.step ⟨⟨(autoSpot (areas P) m n C cr cc).1, m, (autoSpot (areas P) m n C cr cc).2, n⟩,
+          true⟩ h (autoSpot_after (areas P) m n C cr cc))
+
+/-- 8.5, sparse: the auto-placement cursor never moves backwards. Step 4's placements, in
+    order, start at row-major positions that never decrease, from the start-most row and
+    column. -/
+theorem placement_cursor_monotone (explicitCols : Nat) (items : List GItem) :
+    ∃ cur, Steps (afterStep2 items) (0, 0) cur (placeRows explicitCols items) :=
+  step4_steps _ _ _ items _ 0 0 Steps.base
+
+/-! #### Every item is placed once -/
+
+/-- The step of 8.5 that places an item: `0` both axes definite, `1` locked to a row, `2` the
+    rest. -/
+def phase (it : GItem) : Nat :=
+  match it.row with
+  | .auto _ => 2
+  | .fixed _ _ =>
+      match it.col with
+      | .fixed _ _ => 0
+      | .auto _ => 1
+
+def inPhase (k : Nat) (it : GItem) : Nat := if phase it = k then 1 else 0
+
+theorem step1_length : ∀ (items : List GItem) (P : List Placed),
+    (step1 items P).length = P.length + Flex.sumBy (inPhase 0) items
+  | [], P => rfl
+  | ⟨.auto m, col⟩ :: r, P => by
+      show (step1 r P).length = P.length + (0 + Flex.sumBy (inPhase 0) r)
+      rw [Nat.zero_add]; exact step1_length r P
+  | ⟨.fixed rs m, .auto n⟩ :: r, P => by
+      show (step1 r P).length = P.length + (0 + Flex.sumBy (inPhase 0) r)
+      rw [Nat.zero_add]; exact step1_length r P
+  | ⟨.fixed rs m, .fixed cs n⟩ :: r, P => by
+      show (step1 r (⟨⟨rs, m, cs, n⟩, false⟩ :: P)).length = P.length + (1 + Flex.sumBy (inPhase 0) r)
+      rw [step1_length r, ← Nat.add_assoc]
+      rfl
+
+theorem step2_length : ∀ (items : List GItem) (P : List Placed) (cur : Nat → Nat),
+    (step2 items P cur).length = P.length + Flex.sumBy (inPhase 1) items
+  | [], P, _ => rfl
+  | ⟨.auto m, col⟩ :: r, P, cur => by
+      show (step2 r P cur).length = P.length + (0 + Flex.sumBy (inPhase 1) r)
+      rw [Nat.zero_add]; exact step2_length r P cur
+  | ⟨.fixed rs m, .fixed cs n⟩ :: r, P, cur => by
+      show (step2 r P cur).length = P.length + (0 + Flex.sumBy (inPhase 1) r)
+      rw [Nat.zero_add]; exact step2_length r P cur
+  | ⟨.fixed rs m, .auto n⟩ :: r, P, cur => by
+      show (step2 r (_ :: P) _).length = P.length + (1 + Flex.sumBy (inPhase 1) r)
+      rw [step2_length r, ← Nat.add_assoc]
+      rfl
+
+theorem step4_length (C : Nat) : ∀ (items : List GItem) (P : List Placed) (cr cc : Nat),
+    (step4 C items P cr cc).length = P.length + Flex.sumBy (inPhase 2) items
+  | [], P, _, _ => rfl
+  | ⟨.fixed rs m, .fixed cs n⟩ :: r, P, cr, cc => by
+      show (step4 C r P cr cc).length = P.length + (0 + Flex.sumBy (inPhase 2) r)
+      rw [Nat.zero_add]; exact step4_length C r P cr cc
+  | ⟨.fixed rs m, .auto n⟩ :: r, P, cr, cc => by
+      show (step4 C r P cr cc).length = P.length + (0 + Flex.sumBy (inPhase 2) r)
+      rw [Nat.zero_add]; exact step4_length C r P cr cc
+  | ⟨.auto m, .fixed cs n⟩ :: r, P, cr, cc => by
+      show (step4 C r (_ :: P) _ _).length = P.length + (1 + Flex.sumBy (inPhase 2) r)
+      rw [step4_length C r, ← Nat.add_assoc]
+      rfl
+  | ⟨.auto m, .auto n⟩ :: r, P, cr, cc => by
+      show (step4 C r (_ :: P) _ _).length = P.length + (1 + Flex.sumBy (inPhase 2) r)
+      rw [step4_length C r, ← Nat.add_assoc]
+      rfl
+
+theorem phases_one : ∀ it : GItem, inPhase 0 it + inPhase 1 it + inPhase 2 it = 1
+  | ⟨.auto _, _⟩ => rfl
+  | ⟨.fixed _ _, .auto _⟩ => rfl
+  | ⟨.fixed _ _, .fixed _ _⟩ => rfl
+
+theorem sumBy_one {α : Type} : ∀ l : List α, Flex.sumBy (fun _ => 1) l = l.length
+  | [] => rfl
+  | _ :: r => by
+      show 1 + Flex.sumBy (fun _ => 1) r = r.length + 1
+      rw [sumBy_one r, Nat.add_comm]
+
+/-- 8.5 places every item exactly once: one area per item. -/
+theorem placement_count (explicitCols : Nat) (items : List GItem) :
+    (placeRows explicitCols items).length = items.length := by
+  show (step4 _ items (afterStep2 items) 0 0).length = items.length
+  rw [step4_length]
+  show (step2 items (step1 items []) (fun _ => 0)).length + _ = _
+  rw [step2_length, step1_length]
+  show 0 + _ + _ + _ = _
+  rw [Nat.zero_add, ← Flex.sumBy_add, ← Flex.sumBy_add, ← sumBy_one items]
+  exact Flex.sumBy_eq_mem (fun it _ => phases_one it)
+
+/-! #### Column flow -/
+
+def Area.swap (a : Area) : Area := ⟨a.col, a.cols, a.row, a.rows⟩
+
+def GItem.swap (it : GItem) : GItem := ⟨it.col, it.row⟩
+
+/-- 8.5 with `grid-auto-flow: column`: row flow with rows and columns exchanged
+    ("in the column auto-placement direction, swap rows and columns"). -/
+def placeCols (explicitRows : Nat) (items : List GItem) : List Placed :=
+  (placeRows explicitRows (items.map GItem.swap)).map (fun x => ⟨x.area.swap, x.auto⟩)
+
+theorem has_swap {a : Area} {r c : Nat} (h : a.swap.has r c) : a.has c r :=
+  match h with
+  | ⟨h1, h2, h3, h4⟩ => ⟨h3, h4, h1, h2⟩
+
+theorem pairwise_map {α β : Type} (f : α → β) {R : β → β → Prop} :
+    ∀ {l : List α}, List.Pairwise (fun a b => R (f a) (f b)) l → List.Pairwise R (l.map f)
+  | [], _ => List.Pairwise.nil
+  | a :: r, List.Pairwise.cons h hr => by
+      apply List.Pairwise.cons _ (pairwise_map f hr)
+      intro y hy
+      match Flex.exists_of_mem_map f hy with
+      | ⟨b, hb, he⟩ => rw [← he]; exact h b hb
+
+/-- Column flow keeps the guarantee: an auto-placed item shares no cell with any other. -/
+theorem placement_no_shared_cell_cols (explicitRows : Nat) (items : List GItem) :
+    List.Pairwise (fun x y => (x.auto = true ∨ y.auto = true) →
+      ∀ r c, ¬ (x.area.has r c ∧ y.area.has r c)) (placeCols explicitRows items) := by
+  apply pairwise_map
+  apply List.Pairwise.imp _ (placement_no_shared_cell explicitRows (items.map GItem.swap))
+  intro x y h hor r c hc
+  exact h hor c r ⟨has_swap hc.1, has_swap hc.2⟩
+
+
+/-! ### Self-alignment (CSS Box Alignment 3 sections 4.4, 6.1 to 6.3; CSS Grid 11) -/
+
+/-- Codes of the `justify-self`/`align-self`/`justify-items`/`align-items` keywords, after
+    mapping the direction-relative ones for a left-to-right, top-to-bottom grid (`left`,
+    `self-start`, `flex-start` and, as a reading, `baseline` are `start`; `right`, `self-end`,
+    `flex-end` are `end`; `legacy` is `normal`): `0` auto (self only), `1` normal, `2` stretch,
+    `3` start, `4` end, `5` center. -/
+def alignNormal : Nat := 1
+
+/-- `auto` in `*-self` takes the container's `*-items` value (Box Alignment 6.1, 6.2); a
+    container value of `auto` (invalid there) reads as `normal`. -/
+def selfMode (self items : Nat) : Nat := if self = 0 then (if items = 0 then 1 else items) else self
+
+/-- Whether the item is stretched to its area (Box Alignment 6.1 and CSS Grid 6.6): its size in
+    the axis is `auto` and the mode is `stretch`, or `normal` on an item without a preferred
+    aspect ratio (`normal` "behaves as `start`" on one with a ratio). -/
+def stretches (mode : Nat) (autoSize ratio : Bool) : Bool :=
+  autoSize && (decide (mode = 2) || (decide (mode = 1) && !ratio))
+
+/-- The item's used size in the axis: a stretched item takes its area's size (less its margins,
+    `area`), clamped by its min and max sizes (`Flex.clampSize`, the min winning); any other
+    keeps its size. -/
+def alignSize (mode : Nat) (autoSize ratio : Bool) (area size lo : Nat) (hi : Option Nat) : Nat :=
+  if stretches mode autoSize ratio = true then Flex.clampSize lo hi area else size
+
+/-- The item's offset from its area's start (after its start margin), as a sign (`true`:
+    before the start) and a magnitude: zero for `start`, `stretch` and `normal`; the free space
+    `area - size` for `end`; half of it, rounded toward zero (Chromium `LayoutUnit` division),
+    for `center`. Overflow alignment defaults to unsafe, so an overflowing item may start before
+    its area; `safe` (Box Alignment 4.4) aligns an overflowing item as `start`. -/
+def alignOffset (mode : Nat) (safe : Bool) (area size : Nat) : Bool × Nat :=
+  if (safe && decide (area < size)) = true then (false, 0)
+  else if mode = 4 then (decide (area < size), Flex.absDiff area size)
+  else if mode = 5 then (decide (area < size), Flex.absDiff area size / 2)
+  else (false, 0)
+
+theorem selfMode_auto (items : Nat) (h : items ≠ 0) : selfMode 0 items = items := by
+  unfold selfMode; rw [if_pos rfl, if_neg h]
+
+theorem selfMode_own {self : Nat} (h : self ≠ 0) (items : Nat) : selfMode self items = self := by
+  unfold selfMode; rw [if_neg h]
+
+/-- A definite size is never stretched. -/
+theorem no_stretch_definite (mode : Nat) (ratio : Bool) : stretches mode false ratio = false := rfl
+
+theorem stretch_fills_area {mode : Nat} {ratio : Bool} {area size lo : Nat}
+    (h : stretches mode true ratio = true) (hlo : lo ≤ area) :
+    alignSize mode true ratio area size lo none = area := by
+  unfold alignSize; rw [if_pos h]; exact Flex.clamp_id hlo
+
+theorem align_start (safe : Bool) (area size : Nat) : alignOffset 3 safe area size = (false, 0) := by
+  unfold alignOffset
+  cases (safe && decide (area < size)) with
+  | true => rfl
+  | false => rfl
+
+/-- `end`: an item that fits ends flush with its area. -/
+theorem align_end_flush (safe : Bool) {area size : Nat} (h : size ≤ area) :
+    alignOffset 4 safe area size = (false, area - size) ∧ (area - size) + size = area := by
+  have hn : decide (area < size) = false := decide_eq_false (Nat.not_lt_of_le h)
+  unfold alignOffset
+  rw [hn, Bool.and_false, if_neg (fun e => Bool.noConfusion e), if_pos rfl,
+    Flex.absDiff_of_le h]
+  exact ⟨rfl, Arith.sub_add_cancel area size h⟩
+
+/-- `center`: an item that fits sits in the middle of its area, to within one unit. -/
+theorem align_center_bounds (safe : Bool) {area size : Nat} (h : size ≤ area) :
+    alignOffset 5 safe area size = (false, (area - size) / 2) ∧
+      (area - size) / 2 * 2 ≤ area - size ∧ area - size < (area - size) / 2 * 2 + 2 := by
+  have hn : decide (area < size) = false := decide_eq_false (Nat.not_lt_of_le h)
+  unfold alignOffset
+  rw [hn, Bool.and_false, if_neg (fun e => Bool.noConfusion e), if_neg (fun e => Nat.noConfusion
+    (Nat.succ.inj (Nat.succ.inj (Nat.succ.inj (Nat.succ.inj e))))), if_pos rfl,
+    Flex.absDiff_of_le h]
+  refine ⟨rfl, Flex.div_mul_le' _ 2 (by decide), ?_⟩
+  have hl := Flex.lt_div_succ_mul (area - size) 2 (by decide)
+  rw [Nat.succ_mul] at hl
+  exact hl
+
+/-- An item that fits its area stays inside it, whatever the mode. -/
+theorem align_inside (mode : Nat) (safe : Bool) {area size : Nat} (h : size ≤ area) :
+    (alignOffset mode safe area size).1 = false ∧
+      (alignOffset mode safe area size).2 + size ≤ area := by
+  have hn : decide (area < size) = false := decide_eq_false (Nat.not_lt_of_le h)
+  have hd : Flex.absDiff area size = area - size := Flex.absDiff_of_le h
+  unfold alignOffset
+  rw [hn, Bool.and_false, if_neg (fun e => Bool.noConfusion e)]
+  by_cases h4 : mode = 4
+  · rw [if_pos h4, hd]
+    exact ⟨rfl, Nat.le_of_eq (Arith.sub_add_cancel area size h)⟩
+  · rw [if_neg h4]
+    by_cases h5 : mode = 5
+    · rw [if_pos h5, hd]
+      refine ⟨rfl, ?_⟩
+      have hle : (area - size) / 2 ≤ area - size :=
+        Flex.div_le_of_lt_mul (by decide) (by
+          rw [Flex.add_mul', Nat.one_mul]
+          exact Nat.lt_of_le_of_lt (by rw [Nat.mul_two]; exact Nat.le_add_right _ _)
+            (Nat.lt_add_of_pos_right (by decide)))
+      exact Nat.le_trans (Nat.add_le_add_right hle size)
+        (Nat.le_of_eq (Arith.sub_add_cancel area size h))
+    · rw [if_neg h5]
+      exact ⟨rfl, by rw [Nat.zero_add]; exact h⟩
+
+/-- Unsafe `end` with an overflowing item: the item still ends flush with its area, starting
+    `size - area` before it. -/
+theorem align_end_overflow {area size : Nat} (h : area < size) :
+    alignOffset 4 false area size = (true, size - area) := by
+  unfold alignOffset
+  rw [decide_eq_true h, Bool.false_and, if_neg (fun e => Bool.noConfusion e), if_pos rfl,
+    Flex.absDiff_of_ge (Nat.le_of_lt h)]
+
+/-- `safe` never lets an overflowing item start before its area. -/
+theorem align_safe_overflow (mode : Nat) {area size : Nat} (h : area < size) :
+    alignOffset mode true area size = (false, 0) := by
+  unfold alignOffset
+  rw [decide_eq_true h]
+  rfl
+
+/-! ### Examples (units of 1/64 px; factors in millionths) -/
+
+theorem grid_examples :
+    -- `1fr 2fr` in 600px.
+    expandFlex 38400 0 [⟨0, 1000000, true⟩, ⟨0, 2000000, true⟩] = [12800, 25600] ∧
+    -- `repeat(3, 1fr)` with a 10px gap in 600px: (600 - 20) / 3, cumulative-rounded.
+    expandFlex 38400 1280 [⟨0, 1000000, true⟩, ⟨0, 1000000, true⟩, ⟨0, 1000000, true⟩] =
+      [12373, 12374, 12373] ∧
+    -- `minmax(500px, 2fr) 0.5fr` in 600px: the first track is inflexible (2 * 240 < 500), and
+    -- the flex factor sum left (0.5) is below one, so the second takes half of the 100px left.
+    expandFlex 38400 0 [⟨32000, 2000000, true⟩, ⟨0, 500000, true⟩] = [32000, 3200] ∧
+    -- `100px 1fr` in 600px.
+    expandFlex 38400 0 [⟨6400, 0, false⟩, ⟨0, 1000000, true⟩] = [6400, 32000] ∧
+    -- `repeat(auto-fill, 100px)` with a 10px gap in 600px: five tracks.
+    autoRepeat 38400 640 0 7040 = 5 ∧
+    -- Three columns, five auto-placed 1x1 items (newest first).
+    (placeRows 3 [⟨.auto 1, .auto 1⟩, ⟨.auto 1, .auto 1⟩, ⟨.auto 1, .auto 1⟩, ⟨.auto 1, .auto 1⟩,
+      ⟨.auto 1, .auto 1⟩]).map (fun x => (x.area.row, x.area.col)) =
+      [(1, 1), (1, 0), (0, 2), (0, 1), (0, 0)] ∧
+    -- Three columns: a 1x1, then two column-span-2 items; the second wraps to the next row.
+    (placeRows 3 [⟨.auto 1, .auto 1⟩, ⟨.auto 1, .auto 2⟩, ⟨.auto 1, .auto 2⟩]).map
+      (fun x => (x.area.row, x.area.col)) = [(1, 0), (0, 1), (0, 0)] ∧
+    -- An item placed at row 1, column 2 explicitly; two auto items flow around it.
+    (placeRows 3 [⟨.fixed 0 1, .fixed 1 1⟩, ⟨.auto 1, .auto 1⟩, ⟨.auto 1, .auto 1⟩]).map
+      (fun x => (x.area.row, x.area.col)) = [(0, 2), (0, 0), (0, 1)] ∧
+    -- `grid-column: 1` after an auto item: column 1 of row 1 is taken, so it goes to row 2.
+    (placeRows 3 [⟨.auto 1, .auto 1⟩, ⟨.auto 1, .fixed 0 1⟩]).map
+      (fun x => (x.area.row, x.area.col)) = [(1, 0), (0, 0)] ∧
+    -- `center` of a 50px item in a 100px area.
+    alignOffset 5 false 6400 3200 = (false, 1600) := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+
+/-! ### The kernels' field functions -/
+
+/-- `grid_fr_leftover`: a difference floored at zero. -/
+def leftoverOf (space used : Nat) : Nat := space - used
+
+theorem leftover_of (space fixed : Nat) (ss : List FrSlot) :
+    leftover space fixed ss = leftoverOf space (fixed + Flex.sumBy FrSlot.fixedPart ss) := rfl
+
+/-- `grid_fr_violates`. -/
+def violatesOf (L T base flex : Nat) (frozen : Bool) : Bool := !frozen && decide (L * flex < base * T)
+
+theorem violates_of (L T : Nat) (s : FrSlot) : violates L T s = violatesOf L T s.base s.flex s.frozen :=
+  rfl
+
+/-- `grid_fr_size`: an inflexible track keeps its base size, a flexible one takes the larger of
+    its base size and its share. -/
+def frSizeOf (frozen : Bool) (base share : Nat) : Nat := if frozen then base else maxN base share
+
+theorem frShares_cons (L T P : Nat) (s : FrSlot) (r : List FrSlot) :
+    frShares L T P (s :: r) =
+      frSizeOf s.frozen s.base (Flex.shareOf L P s.flex T) :: frShares L T (P + s.flexPart) r := rfl
+
+/-- `grid_next_start`. -/
+def nextStart (start size gap : Nat) : Nat := start + size + gap
+
+theorem starts_cons (g o x : Nat) (r : List Nat) :
+    starts g o (x :: r) = o :: starts g (nextStart o x g) r := rfl
+
+/-- `grid_span_size`. -/
+def spanSizeOf (sum n gap : Nat) : Nat := sum + (n - 1) * gap
+
+theorem spanSize_of (g : Nat) (l : List Nat) (a n : Nat) :
+    spanSize g l a n = spanSizeOf (Flex.sumBy id ((l.drop a).take n)) n g := rfl
+
+/-- `grid_fits`. -/
+def fitsCols (c n C : Nat) : Bool := decide (c + n ≤ C)
+
+theorem fitAt_of (P : List Area) (m n C r c : Nat) :
+    fitAt P m n C r c = (fitsCols c n C && clear P ⟨r, m, c, n⟩) := rfl
+
+/-- The flex grow share a 12.8 `auto` track takes is `flex_share`'s with weight one. -/
+theorem stretch_share (free k i : Nat) (h : i + 1 ≤ k) :
+    Flex.shareFields free i 1 k = (true, Flex.shareOf free i 1 k) :=
+  Flex.share_fields_ok h
+
+end Grid
+
 end MoliSpec
