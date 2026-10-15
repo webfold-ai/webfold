@@ -42,11 +42,11 @@ pub mod cookie_import; // Chrome/Firefox cookie-store import (SQLite copy read, 
 pub mod crawl_index;
 pub mod postings; // Inverted index (postings) — the public API over CrawlIndex's per-corpus term → (doc, term-freq) map
 pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichotomy hybrid retrieval (PR #12 in the super-stack sequence)
-// BotIdentity mode — Web Bot Auth (RFC 9421 HTTP Message Signatures) + BotIdentityConfig.
-// Per the W-7 white-space move in web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md:
-// the implementation ships on the original `feat/bot-identity-mode` branch (commit fd7b85d);
-// this PR ports the new modules into main without yet wiring the headless.rs CDP path
-// or engine.rs. Threading is a follow-up PR per the W-7 spec.
+             // BotIdentity mode — Web Bot Auth (RFC 9421 HTTP Message Signatures) + BotIdentityConfig.
+             // Per the W-7 white-space move in web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md:
+             // the implementation ships on the original `feat/bot-identity-mode` branch (commit fd7b85d);
+             // this PR ports the new modules into main without yet wiring the headless.rs CDP path
+             // or engine.rs. Threading is a follow-up PR per the W-7 spec.
 pub mod css;
 pub mod dns;
 #[cfg(feature = "native")]
