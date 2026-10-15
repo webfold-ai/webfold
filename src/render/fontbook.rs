@@ -247,6 +247,13 @@ impl FontBook {
         })
     }
 
+    /// A whole CSS px size in 1/64 px. It saturates instead of overflowing: a size past
+    /// `u64::MAX / 64` px is `u64::MAX`, which the shaper clamps to the largest size its kernels
+    /// take, never a product that wrapped to a small size.
+    pub fn size64(px: i64) -> u64 {
+        (px.max(0) as u64).saturating_mul(64)
+    }
+
     /// The shaped run of `text` in face `id` (see [`super::shape`]): `size64` is the size and
     /// `ls64` the letter-spacing, both in 1/64 CSS px. An unknown face gives an empty run.
     pub fn shape_run(&self, id: FaceId, size64: u64, text: &str, ls64: i64) -> ShapedRun {
@@ -296,6 +303,21 @@ impl FontBook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_huge_px_size_saturates_instead_of_wrapping() {
+        assert_eq!(FontBook::size64(16), 16 * 64);
+        assert_eq!(FontBook::size64(-3), 0);
+        // 2^58 px is 2^64 in 1/64 px: a plain product wraps to a zero size and an empty run.
+        let huge = 1i64 << 58;
+        assert_eq!(FontBook::size64(huge), u64::MAX);
+        assert_eq!(FontBook::size64(i64::MAX), u64::MAX);
+        let book = FontBook::bundled().expect("bundled fonts");
+        let sans = book.resolve("sans-serif", 400, false);
+        let run = book.shape_run(sans, FontBook::size64(huge), "a", 0);
+        assert!(run.width > 0, "the run keeps its advance");
+        assert_eq!(run, book.shape_run(sans, u64::MAX, "a", 0));
+    }
 
     fn book() -> &'static FontBook {
         FontBook::bundled().expect("bundled fonts are compiled in by default")

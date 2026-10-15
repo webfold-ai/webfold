@@ -442,7 +442,7 @@ impl<'a> Painter<'a> {
         let dev_px = px as f32 * scale;
         // The shaped run that `FontBook::advance_spaced` measures: the pen of each glyph is its
         // position in that run, so the pen after the run is the measured width.
-        let shaped = book.shape_run(face, px.max(0) as u64 * 64, s, ls.saturating_mul(64));
+        let shaped = book.shape_run(face, FontBook::size64(px), s, ls.saturating_mul(64));
         let origin_x = self.dx(x);
         let origin_y = self.dy(baseline);
         for g in &shaped.glyphs {

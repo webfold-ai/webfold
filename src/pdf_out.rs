@@ -691,7 +691,7 @@ impl Writer<'_> {
         }
         let book = self.book;
         // The same shaped run the painter draws and the measurer measures.
-        let run = book.shape_run(face, px as u64 * 64, s, ls.saturating_mul(64));
+        let run = book.shape_run(face, FontBook::size64(px), s, ls.saturating_mul(64));
         if run.glyphs.is_empty() {
             return;
         }
