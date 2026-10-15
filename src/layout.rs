@@ -1693,3 +1693,6 @@ fn layout_children(
 // so these are too, matching this crate's WASM/`--no-default-features` split.
 #[cfg(all(test, feature = "native"))]
 mod tests;
+#[cfg(all(test, feature = "native"))]
+#[path = "layout/tests/shaping.rs"]
+mod shaping_tests;
