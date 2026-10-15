@@ -70,10 +70,7 @@ pub struct Bm25Params {
 
 impl Default for Bm25Params {
     fn default() -> Self {
-        Self {
-            k1: 1.2,
-            b: 0.75,
-        }
+        Self { k1: 1.2, b: 0.75 }
     }
 }
 
@@ -303,8 +300,14 @@ mod tests {
         assert_eq!(
             merged,
             vec![
-                Posting { doc_id: 1, term_freq: 3 },
-                Posting { doc_id: 2, term_freq: 1 },
+                Posting {
+                    doc_id: 1,
+                    term_freq: 3
+                },
+                Posting {
+                    doc_id: 2,
+                    term_freq: 1
+                },
             ]
         );
     }
