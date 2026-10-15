@@ -6,6 +6,9 @@ mod booking;
 #[cfg(feature = "native")]
 mod cms;
 mod content;
+pub mod ctx;
+pub mod main_select;
+mod main_model;
 pub mod extraction_state;
 #[cfg(not(feature = "native"))]
 #[path = "html_extract/next_data_fallback.rs"]
@@ -178,6 +181,9 @@ struct Walk {
     tables: Vec<table::Table>,
     adjacent_span: bool,
     sp: bool, // last char was space (inline whitespace collapse)
+    /// DOM context tracker; `Some` only when the caller asked for block context.
+    ctx: Option<ctx::CtxTracker>,
+    ctxs: Vec<ctx::BlockCtx>,
 }
 
 impl Walk {
@@ -224,6 +230,9 @@ impl Walk {
                 sig,
                 links: std::mem::take(&mut self.cur_links),
             });
+            if let Some(tracker) = &self.ctx {
+                self.ctxs.push(tracker.snapshot());
+            }
         }
         self.cur.clear();
         self.cur_links.clear();
@@ -686,6 +695,42 @@ fn scan_blocks_for_page(
     aria_hidden_policy: AriaHiddenPolicy,
     form_content_policy: FormContentPolicy,
 ) -> Vec<Block> {
+    scan_blocks_collect(
+        html,
+        base,
+        original_url,
+        allow_hydration,
+        aria_hidden_policy,
+        form_content_policy,
+        false,
+    )
+    .0
+}
+
+/// Tokenise HTML into blocks plus, for each block, the DOM context it was emitted from
+/// (`ctxs[i]` belongs to `blocks[i]`). Same blocks as [`to_blocks`], by construction.
+pub fn to_blocks_with_ctx(html: &str, base: &str) -> (Vec<Block>, Vec<ctx::BlockCtx>) {
+    let effective_base = scan::effective_base(html, base);
+    scan_blocks_collect(
+        html,
+        &effective_base,
+        base,
+        true,
+        AriaHiddenPolicy::ExcludeSubtree,
+        FormContentPolicy::ExcludeOrdinaryFormText,
+        true,
+    )
+}
+
+fn scan_blocks_collect(
+    html: &str,
+    base: &str,
+    original_url: &str,
+    allow_hydration: bool,
+    aria_hidden_policy: AriaHiddenPolicy,
+    form_content_policy: FormContentPolicy,
+    collect_ctx: bool,
+) -> (Vec<Block>, Vec<ctx::BlockCtx>) {
     #[cfg(not(feature = "native"))]
     let _ = original_url;
     let b = html.as_bytes();
@@ -713,6 +758,8 @@ fn scan_blocks_for_page(
         tables: Vec::new(),
         adjacent_span: false,
         sp: true,
+        ctx: collect_ctx.then(ctx::CtxTracker::default),
+        ctxs: Vec::new(),
     };
 
     while i < n {
@@ -763,7 +810,7 @@ fn scan_blocks_for_page(
                     // matches `extraction_state::extract_traced`. Past the depth bound the scan
                     // refuses the entire document rather than returning a partial prefix.
                     if !self_close && !bounds_state.open(b, (start, j)) {
-                        return Vec::new();
+                        return (Vec::new(), Vec::new());
                     }
                     let end = if eqi(tag, b"script") {
                         b"</script" as &[u8]
@@ -889,7 +936,7 @@ fn scan_blocks_for_page(
                 }
                 // Exceeding the nesting bound invalidates all partial document output.
                 if !self_close && !is_void_tag(tag) && !bounds_state.open(b, (start, j)) {
-                    return Vec::new();
+                    return (Vec::new(), Vec::new());
                 }
                 handle_open(
                     &mut w,
@@ -924,7 +971,11 @@ fn scan_blocks_for_page(
     if (w.blocks.is_empty() || word_count < 50) && !hydrations.is_empty() {
         unpack_hydration_to_blocks(&hydrations, &mut w, base);
     }
-    w.blocks
+    // Hydrated blocks carry no DOM ancestry; pad so `ctxs[i]` still belongs to `blocks[i]`.
+    if w.ctx.is_some() {
+        w.ctxs.resize(w.blocks.len(), ctx::BlockCtx::default());
+    }
+    (w.blocks, w.ctxs)
 }
 
 // ── byte helpers (no allocation) ──
@@ -1466,5 +1517,27 @@ mod signature_review {
         ] {
             assert_eq!(norm_sig(text), reference(text), "{text:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod ctx_alignment_tests {
+    use super::*;
+
+    #[test]
+    fn ctx_collection_does_not_change_the_blocks_and_stays_aligned() {
+        let html = r#"<html><body><nav>skip me</nav><article class="post"><h1>Title</h1>
+            <p>First paragraph of body text.</p><div class="related-posts"><p>Read this too</p></div>
+            </article><footer>fine print</footer></body></html>"#;
+        let plain = to_blocks(html, "");
+        let (with, ctxs) = to_blocks_with_ctx(html, "");
+        assert_eq!(plain.len(), with.len());
+        assert_eq!(with.len(), ctxs.len());
+        for (a, b) in plain.iter().zip(&with) {
+            assert_eq!((&a.md, a.sig, &a.links), (&b.md, b.sig, &b.links));
+        }
+        let related = with.iter().position(|b| b.md.contains("Read this too")).unwrap();
+        assert!(ctxs[related].flags & ctx::flag::ARTICLE != 0);
+        assert!(ctxs[related].near != 0);
     }
 }

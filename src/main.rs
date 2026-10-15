@@ -633,7 +633,19 @@ fn main() {
                 );
             }
             let t0 = Instant::now();
-            let blocks = to_blocks(&html, &b);
+            // Single-page main-content selection (see docs/WCXB-MAIN-SELECT.md). `--all-blocks`
+            // keeps every block; `--precision` raises the keep threshold for cleaner output.
+            let blocks = if arg_present(&args, "--all-blocks") {
+                to_blocks(&html, &b)
+            } else {
+                let threshold = if arg_present(&args, "--precision") {
+                    0.5
+                } else {
+                    webfold::html_extract::main_select::DEFAULT_THRESHOLD
+                };
+                let (all, ctxs) = webfold::html_extract::to_blocks_with_ctx(&html, &b);
+                webfold::html_extract::main_select::select_main(all, &ctxs, threshold)
+            };
             let (md, kept, _) = render(&blocks, None, 1);
             let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
             let want_json = arg_present(&args, "--json");

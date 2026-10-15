@@ -454,6 +454,9 @@ pub(super) fn handle_open(
             w.table_hidden(tag);
         }
         let preserve_button_label = tag == b"button" && !w.href_stack.is_empty();
+        if let Some(tracker) = w.ctx.as_mut() {
+            tracker.open(tag, attrs, self_close);
+        }
         w.containment.open(
             tag,
             attrs,
@@ -464,6 +467,9 @@ pub(super) fn handle_open(
         return;
     }
     let preserve_button_label = tag == b"button" && !w.href_stack.is_empty();
+    if let Some(tracker) = w.ctx.as_mut() {
+        tracker.open(tag, attrs, self_close);
+    }
     w.containment.open(
         tag,
         attrs,
@@ -610,6 +616,9 @@ pub(super) fn handle_open(
 
 pub(super) fn handle_close(w: &mut Walk, tag: &[u8]) {
     let was_dropping = w.is_dropping();
+    if let Some(tracker) = w.ctx.as_mut() {
+        tracker.close(tag);
+    }
     let Some(code_line) = w.containment.close(tag) else {
         return;
     };
