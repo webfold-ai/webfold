@@ -28,11 +28,18 @@ impl Session {
         st.loader_id.clone()
     }
 
+    /// The loader of the page's current document: the committed one, or (before any commit)
+    /// the latest, created for the initial document when there is none.
     pub(super) fn loader_id(&mut self, id: u64) -> String {
         let st = self.page_state(id);
+        if !st.committed_loader.is_empty() {
+            return st.committed_loader.clone();
+        }
         if st.loader_id.is_empty() {
             st.loader_seq += 1;
             st.loader_id = format!("wfl-{id}-{}", st.loader_seq);
+            // The initial document is already committed.
+            st.committed_loader.clone_from(&st.loader_id);
         }
         st.loader_id.clone()
     }
@@ -135,7 +142,14 @@ pub(super) fn emit_load_events(
     // The document was replaced: node ids, search results and scroll position are stale.
     session.nodes.forget_page(id);
     session.pw_handles.retain(|_, h| h.page != id);
-    session.page_state(id).forced_pseudo.clear();
+    {
+        let st = session.page_state(id);
+        st.forced_pseudo.clear();
+        // The document reached commit and every load event below: a lifecycle replay and the
+        // mixed-content audit follow it.
+        st.committed_loader = loader_id.to_string();
+        st.document_seq += 1;
+    }
     if kind == LoadKind::NewDocument {
         let st = session.page_state(id);
         st.scroll_x = 0;
@@ -277,9 +291,10 @@ pub(super) fn page_set_lifecycle_events_enabled(
     let on = params["enabled"].as_bool().unwrap_or(false);
     session.page_state(id).lifecycle_enabled = on;
     // Enabling re-sends the events the current document already reached, in code order
-    // (`cdp_lifecycle_replayed`). It does not wait for `Page.enable`.
+    // (`cdp_lifecycle_replayed`). It does not wait for `Page.enable`. A navigation that has not
+    // committed (paused, or ending as a download or a failure) reached none of them.
     if on {
-        let loader = session.page_state(id).loader_id.clone();
+        let loader = session.page_state(id).committed_loader.clone();
         if !loader.is_empty() {
             let frame_id = id.to_string();
             for code in held::replayed_lifecycle_codes() {
@@ -383,19 +398,17 @@ pub(super) fn page_handle_dialog(
 /// binding calls and dialogs. Call after anything that may have run page script.
 pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
     push_env(session, id).await;
-    // Once per document load: the mixed-content audit of the loaded document.
-    let (loader, url) = {
-        let st = session.page_state(id);
-        (st.loader_id.clone(), String::new())
-    };
-    if !loader.is_empty() && session.page_state(id).audited_loader != loader {
-        session.page_state(id).audited_loader = loader;
+    // Once per document load (a new document or replaced content): the mixed-content audit of
+    // the loaded document.
+    let document = session.page_state(id).document_seq;
+    if document != 0 && session.page_state(id).audited_document != document {
+        session.page_state(id).audited_document = document;
         let url = session
             .engine
             .lock()
             .await
             .page_url(id)
-            .unwrap_or(&url)
+            .unwrap_or("")
             .to_string();
         domains::audit_document(session, id, &url).await;
     }

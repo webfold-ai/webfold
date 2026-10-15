@@ -780,12 +780,12 @@ fn fetch_with_curl(
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
 ) -> Result<(Vec<u8>, u16, Vec<(String, String)>), String> {
-    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let header_path = std::env::temp_dir().join(format!(
-        "webfold-curl-headers-{}-{}.txt",
-        std::process::id(),
-        SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
+    // The header file lives in a directory this process created exclusively, with an
+    // unpredictable name and owner-only access: no other user can plant a symlink where curl
+    // writes (a fixed or guessable path in the shared temp directory could be pointed at any
+    // file this process may write). The directory is removed when `header_dir` drops.
+    let header_dir = PrivateTempDir::new("webfold-curl").map_err(|e| format!("curl: {e}"))?;
+    let header_path = header_dir.path().join("headers.txt");
     let mut cmd = std::process::Command::new("curl");
     cmd.args(["-sL", "--max-time", "30", "-A", ua, "-D"]);
     cmd.arg(&header_path);
@@ -826,7 +826,7 @@ fn fetch_with_curl(
     cmd.arg(url);
     let out = cmd.output();
     let headers_text = std::fs::read_to_string(&header_path).unwrap_or_default();
-    let _ = std::fs::remove_file(&header_path);
+    drop(header_dir);
     let out = out.map_err(|e| format!("curl: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
@@ -834,6 +834,60 @@ fn fetch_with_curl(
     }
     let (status, headers) = split_curl_headers(&headers_text);
     Ok((out.stdout, status, headers))
+}
+
+/// A directory under the system temp directory that only this process's user can enter
+/// (mode 0700 on Unix), created exclusively (`mkdir` fails on any existing path, a symlink
+/// included) under a name with 64 random bits, and removed with its contents on drop.
+struct PrivateTempDir(std::path::PathBuf);
+
+impl PrivateTempDir {
+    fn new(prefix: &str) -> std::io::Result<Self> {
+        use std::hash::{BuildHasher, Hasher};
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let base = std::env::temp_dir();
+        for _ in 0..16 {
+            // `RandomState` is keyed from the OS's random source, so its hash is unpredictable.
+            let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+            hasher.write_u64(SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+            hasher.write_u128(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0),
+            );
+            let path = base.join(format!(
+                "{prefix}-{}-{:016x}",
+                std::process::id(),
+                hasher.finish()
+            ));
+            let mut builder = std::fs::DirBuilder::new();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                builder.mode(0o700);
+            }
+            match builder.create(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "no free private temp directory name",
+        ))
+    }
+
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for PrivateTempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// The status and headers of the final response in curl's `-D` output: the header block that
@@ -1356,6 +1410,70 @@ mod tests {
             ]
         );
         assert_eq!(split_curl_headers(""), (200, Vec::new()));
+    }
+
+    /// A symlink planted where the curl header file would be written must not redirect the
+    /// write: the file at the other end keeps its content.
+    #[cfg(unix)]
+    #[test]
+    fn curl_header_file_is_not_written_through_a_planted_symlink() {
+        use std::io::{Read, Write};
+        let scratch = PrivateTempDir::new("webfold-symlink-test").unwrap();
+        let victim = scratch.path().join("victim.txt");
+        std::fs::write(&victim, b"precious").unwrap();
+        // Every name the header file could predictably take in this process.
+        let planted: Vec<std::path::PathBuf> = (0..512)
+            .map(|seq| {
+                std::env::temp_dir().join(format!(
+                    "webfold-curl-headers-{}-{seq}.txt",
+                    std::process::id()
+                ))
+            })
+            .filter(|p| std::os::unix::fs::symlink(&victim, p).is_ok())
+            .collect();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+            );
+        });
+        let fetched = fetch_with_curl(
+            &format!("http://{addr}/"),
+            "webfold-test",
+            None,
+            &StealthConfig::new(),
+            None,
+            None,
+            &[],
+        );
+        let _ = server.join();
+        for p in &planted {
+            let _ = std::fs::remove_file(p);
+        }
+        let (body, status, _) = fetched.unwrap();
+        assert_eq!((status, body.as_slice()), (200, b"ok".as_slice()));
+        assert_eq!(
+            std::fs::read(&victim).unwrap(),
+            b"precious",
+            "the header write followed a planted symlink"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_temp_dir_is_owner_only_and_removed_on_drop() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = PrivateTempDir::new("webfold-private-test").unwrap();
+        let path = dir.path().to_path_buf();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "no access for group or others: {mode:o}");
+        std::fs::write(path.join("f"), b"x").unwrap();
+        drop(dir);
+        assert!(!path.exists());
     }
 
     #[tokio::test]

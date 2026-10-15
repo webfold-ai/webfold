@@ -57,6 +57,16 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
         url: &str,
         options: &FetchOptions,
     ) -> Result<FetchResponse, String> {
+        // With the cache disabled the request carries `no-cache` and nothing stored is read;
+        // the response is still stored below. This holds on every route, the bypasses below
+        // included.
+        let disabled_options;
+        let options = if options.cache_disabled {
+            disabled_options = no_cache_request(options);
+            &disabled_options
+        } else {
+            options
+        };
         // A proxied request is answered by the proxy's route, not the origin's direct one, so
         // neither the stored direct response nor a stored proxied response may stand for it.
         if options.proxy.is_some()
@@ -66,15 +76,6 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
         {
             return self.inner.fetch(url, options).await;
         }
-        // With the cache disabled the request carries `no-cache` and nothing stored is read;
-        // the response is still stored below.
-        let disabled_options;
-        let options = if options.cache_disabled {
-            disabled_options = no_cache_request(options);
-            &disabled_options
-        } else {
-            options
-        };
         let request_headers = sent_request_headers(options);
         let key = HttpCacheStore::key_for_url(url);
         let force_validate = request_headers
@@ -473,6 +474,36 @@ mod tests {
         // And a stored anonymous entry is not served to a credentialed caller.
         assert_eq!(fetcher.fetch(URL, &authed).await.unwrap().body, b"body 3");
         assert_eq!(origin.hits(), 3);
+    }
+
+    #[tokio::test]
+    async fn cache_disabled_sends_no_cache_on_the_credentialed_and_proxied_bypasses() {
+        let origin = Origin::new(&[("Cache-Control", "max-age=600")]);
+        let fetcher = CachingFetcher::new(origin.clone(), store("disabled-bypass"));
+        let credentialed = FetchOptions {
+            cache_disabled: true,
+            extra_headers: Some(vec![("Authorization".into(), "Bearer t".into())]),
+            ..FetchOptions::default()
+        };
+        let proxied = FetchOptions {
+            cache_disabled: true,
+            proxy: Some("http://proxy.test:3128".to_string()),
+            ..FetchOptions::default()
+        };
+        fetcher.fetch(URL, &credentialed).await.unwrap();
+        fetcher.fetch(URL, &proxied).await.unwrap();
+        let requests = origin.requests.lock().unwrap().clone();
+        assert_eq!(requests.len(), 2);
+        for sent in requests {
+            assert!(
+                sent.contains(&("Pragma".to_string(), "no-cache".to_string())),
+                "{sent:?}"
+            );
+            assert!(
+                sent.contains(&("Cache-Control".to_string(), "no-cache".to_string())),
+                "{sent:?}"
+            );
+        }
     }
 
     /// Answers each request by its route: a direct request gets `direct`, a proxied one gets

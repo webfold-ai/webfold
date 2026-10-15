@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::DownloadAttr;
+use crate::engine::{DownloadAttr, PendingDownload};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PAGE DOMAIN: navigation, history, isolated worlds, screenshot
@@ -116,6 +116,13 @@ pub(super) async fn run_navigation(
         json!({"frameId": frame_id}),
     );
     sync_init_scripts(session, id).await?;
+    // An honoured `download` attribute on a `data:` link: the bytes are in the URL itself, so
+    // the download is decoded here (the fetch path takes only network schemes).
+    if download.as_ref().is_some_and(|d| d.honoured) {
+        if let Some(pending) = data_url_download(url, download.as_ref()) {
+            return domains::finish_download(session, id, &frame_id, &loader_id, pending).await;
+        }
+    }
     if url.starts_with("http://") || url.starts_with("https://") {
         let started = start_document_request(
             session,
@@ -169,6 +176,27 @@ pub(super) async fn run_navigation(
             }))
         }
     }
+}
+
+/// The download of a `data:` URL: its decoded payload, its media type, and the `download`
+/// attribute's name (`download` when the attribute has none). `None` when `url` is not `data:`.
+fn data_url_download(url: &str, attr: Option<&DownloadAttr>) -> Option<PendingDownload> {
+    let body = crate::render::images::decode_data_url(url)?;
+    let meta = url.get(5..)?.split_once(',')?.0;
+    let mime = meta.split(';').next().unwrap_or("").trim();
+    let mime = if mime.is_empty() { "text/plain" } else { mime };
+    let name = attr
+        .map(|a| a.name.clone())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "download".to_string());
+    Some(PendingDownload {
+        url: url.to_string(),
+        suggested_name: name,
+        status: 200,
+        headers: vec![("Content-Type".to_string(), mime.to_string())],
+        expected_bytes: Some(body.len() as u64),
+        body,
+    })
 }
 
 pub(super) async fn page_navigate(

@@ -264,20 +264,31 @@ async fn navigate_from_page(
             return Ok(());
         }
     }
+    let downloads = session.page_state(id).downloads;
     let r = run_navigation(session, url, post, download).await?;
-    if !r["errorText"].is_null() && !honoured {
+    // A response that was a download (`net::ERR_ABORTED` too) committed nothing: the page keeps
+    // its URL and history. Only a failed navigation keeps the click in history.
+    let downloaded = session.page_state(id).downloads != downloads;
+    if !r["errorText"].is_null() && !honoured && !downloaded {
         session.engine.lock().await.push_history_entry(id, url);
     }
     Ok(())
 }
 
 /// Whether the user agent honours a `download` attribute on a link to `url` from a page at
-/// `page_url`: the URL is same origin with the page, or a `data:` or `blob:` URL (HTML, "allowed
-/// to download"). A page with no origin of its own (no URL, `about:blank`) honours none that is
-/// not `data:` or `blob:`.
+/// `page_url`: the URL is same origin with the page, or a `data:` URL (HTML, "allowed to
+/// download"), whose bytes are in the URL itself (`run_navigation` decodes it). A `blob:` URL is
+/// not honoured: webfold keeps no blob store to read its bytes from. A page with no origin of
+/// its own (no URL, `about:blank`) honours none that is not `data:`.
 pub(super) fn download_attr_honoured(page_url: &str, url: &str) -> bool {
-    if url.starts_with("data:") || url.starts_with("blob:") {
+    if url
+        .get(..5)
+        .is_some_and(|p| p.eq_ignore_ascii_case("data:"))
+    {
         return true;
+    }
+    if url.starts_with("blob:") {
+        return false;
     }
     if page_url.is_empty() || page_url == "about:blank" {
         return false;
@@ -642,7 +653,7 @@ mod tests {
     }
 
     #[test]
-    fn download_attribute_is_honoured_for_same_origin_data_and_blob() {
+    fn download_attribute_is_honoured_for_same_origin_and_data_not_blob() {
         let page = "https://a.test/dir/index.html";
         assert!(download_attr_honoured(page, "https://a.test/report.txt"));
         assert!(download_attr_honoured(page, "https://a.test:443/x?y#z"));
@@ -653,7 +664,8 @@ mod tests {
             "https://a.test:8443/report.txt"
         ));
         assert!(download_attr_honoured(page, "data:text/plain,hi"));
-        assert!(download_attr_honoured(page, "blob:https://b.test/uuid"));
+        // No blob store backs a `blob:` URL, so its attribute is not claimed as honoured.
+        assert!(!download_attr_honoured(page, "blob:https://a.test/uuid"));
         assert!(!download_attr_honoured("about:blank", "https://a.test/x"));
         assert!(!download_attr_honoured("", "https://a.test/x"));
     }

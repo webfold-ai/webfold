@@ -134,10 +134,18 @@ pub(super) struct PageState {
     /// The url of a target created with `waitForDebuggerOnStart`, held until released by
     /// `Runtime.runIfWaitingForDebugger`.
     pub(super) held_start: Option<String>,
-    /// The loader whose subresources were audited for mixed content.
-    pub(super) audited_loader: String,
+    /// Documents loaded so far (a new document or replaced content), and the one whose
+    /// subresources were audited for mixed content.
+    pub(super) document_seq: u64,
+    pub(super) audited_document: u64,
     pub(super) loader_seq: u64,
+    /// The loader of the latest navigation, which may still be pending (paused at
+    /// `Fetch.requestPaused`, or ending as a download or a failure).
     pub(super) loader_id: String,
+    /// The loader of the document the page has committed, whose lifecycle events it reached.
+    pub(super) committed_loader: String,
+    /// Navigations of this page that ended as a download (`domains::finish_download`).
+    pub(super) downloads: u64,
     /// `(identifier, source)` in registration order.
     pub(super) init_scripts: Vec<(String, String)>,
     pub(super) next_script_id: u64,

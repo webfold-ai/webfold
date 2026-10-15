@@ -31,11 +31,6 @@ pub use cdp_hooks::{
     PendingDownload,
 };
 
-/// Set while the CDP server runs: a navigation response that is a download is captured
-/// (`Engine::take_download`) instead of being rendered as a document.
-pub static CAPTURE_DOWNLOADS: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. ENGINE — the top-level browser engine
 // ─────────────────────────────────────────────────────────────────────────────
@@ -57,6 +52,10 @@ pub struct Engine {
     /// transport::http_client::Client duplicate-User-Agent bug that this thread
     /// also surfaces.
     bot_identity: Option<crate::identity::BotIdentityConfig>,
+    /// Set on the engine a CDP server owns: a navigation response that is a download is
+    /// captured (`take_download`) instead of being rendered as a document. Other engines in the
+    /// same process render it.
+    capture_downloads: bool,
 }
 
 impl Engine {
@@ -69,7 +68,14 @@ impl Engine {
             next_id: 1,
             stealth: StealthConfig::new(),
             bot_identity: None,
+            capture_downloads: false,
         }
+    }
+
+    /// Capture download responses for the CDP layer (`take_download`) instead of rendering
+    /// them. Only the engine a CDP server owns sets this.
+    pub fn set_capture_downloads(&mut self, on: bool) {
+        self.capture_downloads = on;
     }
 
     pub fn with_stealth(mut self, stealth: StealthConfig) -> Self {
@@ -251,40 +257,82 @@ impl Engine {
             )
             .await?
         };
-        // A download commits no document: the response is captured, byte for byte, for the CDP
-        // layer (`take_download`).
+        let Some((body, headers)) =
+            self.capture_if_download(page_id, url, status, headers, body, download_attr)
+        else {
+            return Ok(String::new());
+        };
+        let html =
+            crate::headless::inject_stealth(String::from_utf8_lossy(&body).into_owned(), &stealth);
+        self.install_document(page_id, url, html, status, headers)
+            .await
+    }
+
+    /// A download commits no document: when the response is one (`cdp_is_download`, on an engine
+    /// that captures downloads), it is captured byte for byte for the CDP layer
+    /// (`take_download`) and `None` is returned; otherwise the body and headers come back.
+    fn capture_if_download(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        status: u16,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+        download_attr: Option<DownloadAttr>,
+    ) -> Option<(Vec<u8>, Vec<(String, String)>)> {
         let has_download_attr = download_attr.is_some();
         let attr_honoured = download_attr.as_ref().is_some_and(|a| a.honoured);
-        if CAPTURE_DOWNLOADS.load(std::sync::atomic::Ordering::Relaxed)
+        if !(self.capture_downloads
             && crate::html_extract::algebra::cdp_is_download(
                 response_disposition_attachment(&headers),
                 response_renderable(&headers),
                 has_download_attr,
                 attr_honoured,
-            )
+            ))
         {
-            // A non-empty `download` value names the file, as Chromium does; otherwise the
-            // response's own name.
-            let suggested_name = download_attr
-                .map(|a| a.name)
-                .filter(|n| !n.is_empty())
-                .unwrap_or_else(|| suggested_file_name(url, &headers));
-            if let Some(page) = self.pages.get_mut(&page_id) {
-                page.hooks.download = Some(PendingDownload {
-                    url: url.to_string(),
-                    suggested_name,
-                    status,
-                    expected_bytes: content_length(&headers),
-                    headers,
-                    body,
-                });
-            }
-            return Ok(String::new());
+            return Some((body, headers));
         }
-        let html =
-            crate::headless::inject_stealth(String::from_utf8_lossy(&body).into_owned(), &stealth);
-        self.install_document(page_id, url, html, status, headers)
-            .await
+        // A non-empty `download` value names the file, as Chromium does; otherwise the
+        // response's own name.
+        let suggested_name = download_attr
+            .map(|a| a.name)
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| suggested_file_name(url, &headers));
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.download = Some(PendingDownload {
+                url: url.to_string(),
+                suggested_name,
+                status,
+                expected_bytes: content_length(&headers),
+                headers,
+                body,
+            });
+        }
+        None
+    }
+
+    /// Receive a response obtained without a fetch (request interception,
+    /// `Fetch.fulfillRequest`) as navigation `url` of page `page_id`: a download is captured and
+    /// returned, exactly as for a fetched response; anything else is committed as the page's
+    /// document (`commit_document`).
+    pub async fn receive_response(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        body: Vec<u8>,
+        status: u16,
+        headers: Vec<(String, String)>,
+        download_attr: Option<DownloadAttr>,
+    ) -> Result<Option<PendingDownload>, String> {
+        match self.capture_if_download(page_id, url, status, headers, body, download_attr) {
+            None => Ok(self.take_download(page_id)),
+            Some((body, headers)) => {
+                let html = String::from_utf8_lossy(&body);
+                self.commit_document(page_id, url, &html, status, headers)
+                    .await?;
+                Ok(None)
+            }
+        }
     }
 
     /// Install an already-obtained response as the page's document: build the DOM, run init
@@ -403,8 +451,8 @@ impl Engine {
     }
 
     /// The raw `document.cookie` writes of page `page_id` since the last call, attributes
-    /// included, in write order.
-    pub fn take_page_cookie_writes(&mut self, page_id: u64) -> Vec<String> {
+    /// included, in write order, each with the URL of the document that wrote it.
+    pub fn take_page_cookie_writes(&mut self, page_id: u64) -> Vec<(String, String)> {
         self.pages
             .get_mut(&page_id)
             .map(|p| std::mem::take(&mut p.cookie_writes))
@@ -1240,7 +1288,8 @@ fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
             if page.cookie_writes.len() >= COOKIE_WRITE_CAP {
                 page.cookie_writes.remove(0);
             }
-            page.cookie_writes.push(value.to_string());
+            page.cookie_writes
+                .push((page.url.clone(), value.to_string()));
             set_cookie_pair(&mut page.cookies, value);
             return Some(Value::Str(value.to_string()));
         }
@@ -2676,8 +2725,9 @@ struct Page {
     session_storage: HashMap<String, String>, // LOOP-EXEMPT: .remove()/.clear()
     /// Cookie map for document.cookie.
     cookies: HashMap<String, String>, // LOOP-EXEMPT: .remove()
-    /// The raw `document.cookie` writes, attributes included, not yet taken by the CDP layer.
-    cookie_writes: Vec<String>,
+    /// The raw `document.cookie` writes, attributes included, not yet taken by the CDP layer,
+    /// each with the URL of the document that wrote it.
+    cookie_writes: Vec<(String, String)>,
     /// Same-tab navigation stack for history/location APIs.
     history: Vec<String>,
     history_index: usize,

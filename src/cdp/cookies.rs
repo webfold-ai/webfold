@@ -419,13 +419,18 @@ pub(super) fn network_set_cookies(
         .as_array()
         .ok_or((-32602, "missing cookies".to_string()))?;
     // all-or-nothing, like Chrome: one invalid cookie rejects the batch
-    let parsed: Vec<Cookie> = list
+    // Each `CookieParam` carries its own `url`: the cookie rules are checked against it.
+    let parsed: Vec<(Cookie, String)> = list
         .iter()
-        .map(cookie_from_param)
-        .collect::<Result<_, _>>()?;
-    let origin = params["url"].as_str().unwrap_or("").to_string();
+        .map(|p| {
+            Ok((
+                cookie_from_param(p)?,
+                p["url"].as_str().unwrap_or("").to_string(),
+            ))
+        })
+        .collect::<Result<_, (i64, String)>>()?;
     let jar = jar_of(session, params)?;
-    for c in parsed {
+    for (c, origin) in parsed {
         set_checked(jar, c, &origin);
     }
     Ok(empty())

@@ -101,9 +101,10 @@ pub async fn serve(engine: Engine, addr: &str) -> Result<(), String> {
 
 /// Serve CDP connections on an already-bound listener (lets an embedder or a test bind port 0
 /// and read the address back). Never returns while the listener is healthy.
-pub async fn serve_listener(engine: Engine, listener: TcpListener) {
-    // The CDP server captures downloads instead of rendering attachments (`domains.rs`).
-    crate::engine::CAPTURE_DOWNLOADS.store(true, std::sync::atomic::Ordering::Relaxed);
+pub async fn serve_listener(mut engine: Engine, listener: TcpListener) {
+    // The CDP server captures downloads instead of rendering attachments (`domains.rs`), on
+    // the engine it owns only.
+    engine.set_capture_downloads(true);
     accept_loop(
         listener,
         Arc::new(Mutex::new(engine)),
@@ -223,9 +224,20 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
         }
         session.target_id = Some(t);
     }
+    // The page the command addresses, for its `Performance` accounting: only a command sent on
+    // a page session has one (`session.target_id` is whichever page was addressed last).
+    let page = sid
+        .as_deref()
+        .and_then(target_of_session_id)
+        .and_then(|t| t.parse::<u64>().ok());
     let started = std::time::Instant::now();
     let result = dispatch(session, &req.method, req.params).await;
-    domains::account_command(session, &req.method, started.elapsed().as_micros() as u64);
+    domains::account_command(
+        session,
+        page,
+        &req.method,
+        started.elapsed().as_micros() as u64,
+    );
     if session.defer_response {
         // The handler paused (request interception): the answer is sent when the client
         // resolves it. Remember whom to answer.

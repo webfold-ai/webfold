@@ -268,8 +268,13 @@ async fn retire_target(session: &mut Session, id: u64) {
     if session.target_id.as_deref() == Some(&tid) {
         session.target_id = None;
     }
+    // The closed page leaves the front: the most recently created surviving target takes it.
+    // The closed page is not refocused (its state is gone and must not be recreated).
     if session.active_target.as_deref() == Some(&tid) {
-        domains::set_front(session, None).await;
+        session.active_target = None;
+        if let Some(&next) = session.targets.keys().next_back() {
+            domains::set_front(session, Some(next)).await;
+        }
     }
     session.emit_event("Target.targetDestroyed", json!({"targetId": tid}));
 }

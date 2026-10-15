@@ -152,10 +152,12 @@ pub(super) fn perf_bump(
     *slot = held::Perf::bump(enabled, *slot, inc);
 }
 
-/// Account the time one command took to the `Performance` counters of the page it addressed:
-/// its task time always, and its script, style, or layout time by method.
-pub(super) fn account_command(session: &mut Session, method: &str, us: u64) {
-    let Some(id) = page_of(session) else {
+/// Account the time one command took to the `Performance` counters of the page it addressed
+/// (`page`, from the command's page `sessionId`; a browser-scoped command has none and is not
+/// charged to any page): its task time always, and its script, style, or layout time by method.
+/// A page the command closed is not charged (its state is not recreated).
+pub(super) fn account_command(session: &mut Session, page: Option<u64>, method: &str, us: u64) {
+    let Some(id) = page.filter(|id| session.pages.contains_key(id)) else {
         return;
     };
     perf_bump(session, id, |p| &mut p.task_us, us);
@@ -447,6 +449,7 @@ pub(super) async fn finish_download(
     loader_id: &str,
     download: crate::engine::PendingDownload,
 ) -> R {
+    session.page_state(id).downloads += 1;
     session.emit_nav_event(
         id,
         held::nav::FRAME_STOPPED_LOADING,

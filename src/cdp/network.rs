@@ -68,7 +68,8 @@ pub(super) enum Decision {
     Fulfill {
         status: u16,
         headers: Vec<(String, String)>,
-        body: String,
+        /// The response body exactly as the client supplied it.
+        body: Vec<u8>,
     },
     Fail(String),
 }
@@ -439,11 +440,25 @@ pub(super) async fn execute(
             headers,
             body,
         } => {
+            // The same download classification as a fetched response: an attachment, a
+            // non-renderable type or an honoured `download` attribute is saved, byte for byte.
+            let text = String::from_utf8_lossy(&body).into_owned();
             let mut engine = session.engine.lock().await;
             let r = engine
-                .commit_document(id, &nav.url, &body, status, headers.clone())
+                .receive_response(
+                    id,
+                    &nav.url,
+                    body,
+                    status,
+                    headers.clone(),
+                    nav.download.clone(),
+                )
                 .await;
-            (status, headers, r.map(|_| Received::Document(body)))
+            let outcome = r.map(|download| match download {
+                Some(download) => Received::Download(download),
+                None => Received::Document(text),
+            });
+            (status, headers, outcome)
         }
         Decision::Continue {
             url,
@@ -542,7 +557,9 @@ pub(super) async fn execute(
     }
 }
 
-/// Store the response's `Set-Cookie` headers and `document.cookie` writes in the jar.
+/// Store the response's `Set-Cookie` headers and `document.cookie` writes in the jar. Each
+/// `document.cookie` write is applied for the document that made it, which is not `url` when
+/// it was queued before this navigation.
 async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(String, String)]) {
     let ctx = session.context_of(id);
     let writes = session.engine.lock().await.take_page_cookie_writes(id);
@@ -550,12 +567,16 @@ async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(S
         return;
     };
     // Cookies the cookie rules exclude (`held::cookie_verdict`), reported after the jar is done.
-    let mut excluded: Vec<(String, String, String)> = Vec::new();
-    let origin_secure = held::origin_is_secure(url);
-    let mut apply = |c: cookies::Cookie, context: &mut BrowserContext| {
-        let issue = (c.name.clone(), c.domain.clone(), c.path.clone());
+    let mut excluded: Vec<(String, String, String, String)> = Vec::new();
+    let mut apply = |c: cookies::Cookie, origin: &str, context: &mut BrowserContext| {
+        let issue = (
+            c.name.clone(),
+            c.domain.clone(),
+            c.path.clone(),
+            origin.to_string(),
+        );
         let same_site_none = c.same_site.as_deref() == Some("None");
-        match held::cookie_verdict(c.secure, same_site_none, origin_secure) {
+        match held::cookie_verdict(c.secure, same_site_none, held::origin_is_secure(origin)) {
             0 => context.cookies.set(c),
             1 => excluded.push(issue),
             _ => {}
@@ -564,19 +585,22 @@ async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(S
     for (k, v) in headers {
         if k.eq_ignore_ascii_case("set-cookie") {
             if let Some(c) = cookies::parse_set_cookie(v, url) {
-                apply(c, context);
+                apply(c, url, context);
             }
         }
     }
     // document.cookie writes, in write order, with their attributes. The same rules apply as to
     // Set-Cookie, and a script write never sets an HttpOnly cookie.
-    for raw in writes {
-        if let Some(mut c) = cookies::parse_set_cookie(&raw, url) {
+    for (origin, raw) in writes {
+        if !origin.starts_with("http") {
+            continue;
+        }
+        if let Some(mut c) = cookies::parse_set_cookie(&raw, &origin) {
             c.http_only = false;
-            apply(c, context);
+            apply(c, &origin, context);
         }
     }
-    for (name, domain, path) in excluded {
+    for (name, domain, path, cookie_url) in excluded {
         domains::audit_issue(
             session,
             id,
@@ -589,7 +613,7 @@ async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(S
                         "cookieExclusionReasons": ["ExcludeSameSiteNoneInsecure"],
                         "operation": "SetCookie",
                         "siteForCookies": url,
-                        "cookieUrl": url,
+                        "cookieUrl": cookie_url,
                     }
                 }
             }),
@@ -789,11 +813,8 @@ pub(super) async fn fetch_fulfill_request(
         .ok_or((-32602, "missing responseCode".to_string()))? as u16;
     let headers = header_list(&params["responseHeaders"]);
     let body = match params["body"].as_str() {
-        Some(b) => String::from_utf8_lossy(
-            &b64_decode(b).ok_or((-32602, "Invalid body: not base64".to_string()))?,
-        )
-        .into_owned(),
-        None => String::new(),
+        Some(b) => b64_decode(b).ok_or((-32602, "Invalid body: not base64".to_string()))?,
+        None => Vec::new(),
     };
     resume(
         session,

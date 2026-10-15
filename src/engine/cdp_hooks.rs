@@ -939,7 +939,7 @@ impl Engine {
 
 /// The `download` attribute of an `<a>` or `<area>` a click follows: its value (empty when the
 /// attribute has none) and whether the user agent honours it, which is the case when the URL is
-/// same origin with the page or a `data:` or `blob:` URL. An honoured attribute downloads the
+/// same origin with the page or a `data:` URL. An honoured attribute downloads the
 /// response whatever its type (`MoliSpec.HeldCdp.isDownload`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadAttr {
@@ -947,8 +947,8 @@ pub struct DownloadAttr {
     pub honoured: bool,
 }
 
-/// A navigation response that is a download (see `CAPTURE_DOWNLOADS`): its URL, the name it
-/// suggests, its status and headers, and its body exactly as received. `expected_bytes` is the
+/// A navigation response that is a download (see `Engine::set_capture_downloads`): its URL, the
+/// name it suggests, its status and headers, and its body exactly as received. `expected_bytes` is the
 /// response's `Content-Length`, when it has one: a body shorter than that did not arrive whole.
 #[derive(Debug, Clone)]
 pub struct PendingDownload {
