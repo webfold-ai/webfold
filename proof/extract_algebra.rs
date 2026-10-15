@@ -1249,7 +1249,11 @@ pub fn cdp_lifecycle_replayed(event: u8) -> bool {
 
 /// A target is created paused when it auto-attaches, waits for the debugger and is new
 /// (`MoliSpec.HeldCdp.startPaused`).
-pub fn cdp_target_start_paused(auto_attach: bool, wait_for_debugger: bool, new_target: bool) -> bool {
+pub fn cdp_target_start_paused(
+    auto_attach: bool,
+    wait_for_debugger: bool,
+    new_target: bool,
+) -> bool {
     auto_attach && wait_for_debugger && new_target
 }
 

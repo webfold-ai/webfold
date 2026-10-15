@@ -385,13 +385,30 @@ pub(super) fn network_get_all_cookies(
     Ok(json!({"cookies": jar.all().iter().map(Cookie::to_json).collect::<Vec<_>>()}))
 }
 
+/// Store a cookie a page or client sets for `origin_url`, unless the cookie rules exclude it
+/// (`held::cookie_verdict`): a SameSite=None cookie without Secure, or a Secure cookie from an
+/// insecure origin. Returns the verdict, `0` when stored.
+pub(super) fn set_checked(jar: &mut CookieJar, c: Cookie, origin_url: &str) -> u8 {
+    let same_site_none = c.same_site.as_deref() == Some("None");
+    let verdict = held::cookie_verdict(
+        c.secure,
+        same_site_none,
+        origin_url.is_empty() || held::origin_is_secure(origin_url),
+    );
+    if verdict == 0 {
+        jar.set(c);
+    }
+    verdict
+}
+
 pub(super) fn network_set_cookie(
     session: &mut Session,
     params: &Value,
 ) -> Result<Value, (i64, String)> {
     let c = cookie_from_param(params)?;
-    jar_of(session, params)?.set(c);
-    Ok(json!({"success": true}))
+    let origin = params["url"].as_str().unwrap_or("").to_string();
+    let stored = set_checked(jar_of(session, params)?, c, &origin) == 0;
+    Ok(json!({"success": stored}))
 }
 
 pub(super) fn network_set_cookies(
@@ -406,9 +423,10 @@ pub(super) fn network_set_cookies(
         .iter()
         .map(cookie_from_param)
         .collect::<Result<_, _>>()?;
+    let origin = params["url"].as_str().unwrap_or("").to_string();
     let jar = jar_of(session, params)?;
     for c in parsed {
-        jar.set(c);
+        set_checked(jar, c, &origin);
     }
     Ok(empty())
 }

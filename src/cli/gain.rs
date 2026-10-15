@@ -233,9 +233,7 @@ pub fn run_gain(args: &[String]) -> i32 {
         Ok(f) => f,
         Err(e) => {
             if as_json {
-                println!(
-                    "{{\"error\":\"open {path:?}: {e}\",\"stats\":{{\"total\":0}}}}"
-                );
+                println!("{{\"error\":\"open {path:?}: {e}\",\"stats\":{{\"total\":0}}}}");
             } else {
                 eprintln!("webfold gain: could not open audit log {path:?}: {e}");
                 eprintln!("(the audit log is written by the AuditSink trait; default buyers use NoopAuditSink, which doesn't write.)");
@@ -274,7 +272,8 @@ pub fn run_gain(args: &[String]) -> i32 {
 
     println!("webfold gain — counted from the audit log, no estimates");
     println!();
-    println!("  receipts          {}  ({}% grounded; {} zero-grounding)",
+    println!(
+        "  receipts          {}  ({}% grounded; {} zero-grounding)",
         stats.total,
         if stats.total > 0 {
             (stats.with_grounding as f64 / stats.total as f64 * 100.0).round()
@@ -295,10 +294,7 @@ pub fn run_gain(args: &[String]) -> i32 {
         }
     }
     if stats.excluded > 0 {
-        println!(
-            "\n  excluded (not claim_ledger rows): {}",
-            stats.excluded
-        );
+        println!("\n  excluded (not claim_ledger rows): {}", stats.excluded);
     }
     0
 }
@@ -349,9 +345,27 @@ mod tests {
     #[test]
     fn compute_stats_sums_correctly() {
         let events = vec![
-            GainEvent { content_hash: "a".into(), claim_count: 5, grounded_count: 3, exhausted_count: 1, unsupported_count: 1 },
-            GainEvent { content_hash: "b".into(), claim_count: 2, grounded_count: 2, exhausted_count: 0, unsupported_count: 0 },
-            GainEvent { content_hash: "a".into(), claim_count: 1, grounded_count: 0, exhausted_count: 1, unsupported_count: 0 },
+            GainEvent {
+                content_hash: "a".into(),
+                claim_count: 5,
+                grounded_count: 3,
+                exhausted_count: 1,
+                unsupported_count: 1,
+            },
+            GainEvent {
+                content_hash: "b".into(),
+                claim_count: 2,
+                grounded_count: 2,
+                exhausted_count: 0,
+                unsupported_count: 0,
+            },
+            GainEvent {
+                content_hash: "a".into(),
+                claim_count: 1,
+                grounded_count: 0,
+                exhausted_count: 1,
+                unsupported_count: 0,
+            },
         ];
         let stats = compute_stats(&events, 0);
         assert_eq!(stats.total, 3);
@@ -369,9 +383,27 @@ mod tests {
     #[test]
     fn recent_strip_renders_correctly() {
         let events = vec![
-            GainEvent { content_hash: "a".into(), claim_count: 1, grounded_count: 1, exhausted_count: 0, unsupported_count: 0 }, // █
-            GainEvent { content_hash: "b".into(), claim_count: 1, grounded_count: 0, exhausted_count: 1, unsupported_count: 0 }, // ·
-            GainEvent { content_hash: "c".into(), claim_count: 1, grounded_count: 0, exhausted_count: 0, unsupported_count: 1 }, // _
+            GainEvent {
+                content_hash: "a".into(),
+                claim_count: 1,
+                grounded_count: 1,
+                exhausted_count: 0,
+                unsupported_count: 0,
+            }, // █
+            GainEvent {
+                content_hash: "b".into(),
+                claim_count: 1,
+                grounded_count: 0,
+                exhausted_count: 1,
+                unsupported_count: 0,
+            }, // ·
+            GainEvent {
+                content_hash: "c".into(),
+                claim_count: 1,
+                grounded_count: 0,
+                exhausted_count: 0,
+                unsupported_count: 1,
+            }, // _
         ];
         assert_eq!(recent_strip(&events, 10), "█·_");
     }

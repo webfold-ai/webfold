@@ -379,6 +379,7 @@ fn page_env(engine: &Engine, page: u64) -> Env {
         url: engine.page_url(page).unwrap_or_default().to_string(),
         device_scale_factor: 1.0,
         user_agent: concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string(),
+        has_focus: engine.page_has_focus(page),
     }
 }
 

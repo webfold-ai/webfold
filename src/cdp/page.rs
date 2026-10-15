@@ -101,8 +101,13 @@ pub(super) async fn run_navigation(
     let _permit = session.acquire_navigation().await?;
     session.dismiss_open_dialog(id);
     let loader_id = session.begin_navigation(id);
-    session.emit_event("Page.frameStartedLoading", json!({"frameId": frame_id}));
-    session.emit_lifecycle(id, &frame_id, &loader_id, "init");
+    session.emit_nav_event(
+        id,
+        held::nav::FRAME_STARTED_LOADING,
+        "Page.frameStartedLoading",
+        json!({"frameId": frame_id}),
+    );
+    session.emit_lifecycle(id, &frame_id, &loader_id, held::nav::INIT);
     sync_init_scripts(session, id).await?;
     if url.starts_with("http://") || url.starts_with("https://") {
         let started = start_document_request(
@@ -124,12 +129,30 @@ pub(super) async fn run_navigation(
     }
     match load_document(session, id, url, post).await {
         Ok((code, headers)) => {
+            let download = session.engine.lock().await.take_download(id);
+            if let Some(download) = download {
+                return domains::finish_download(session, id, &frame_id, &loader_id, download)
+                    .await;
+            }
             emit_load_events(session, id, url, &loader_id, LoadKind::NewDocument);
             flush_page_events(session, id).await;
             Ok(navigate_response(&frame_id, &loader_id, code, &headers))
         }
         Err(e) => {
-            session.emit_event("Page.frameStoppedLoading", json!({"frameId": frame_id}));
+            domains::log_entry(
+                session,
+                id,
+                2,
+                "error",
+                &format!("Failed to load resource: {}", net_error_text(&e)),
+                url,
+            );
+            session.emit_nav_event(
+                id,
+                held::nav::FRAME_STOPPED_LOADING,
+                "Page.frameStoppedLoading",
+                json!({"frameId": frame_id}),
+            );
             Ok(json!({
                 "frameId": frame_id,
                 "loaderId": loader_id,
@@ -286,8 +309,13 @@ pub(super) async fn page_navigate_to_history_entry(
     let _permit = session.acquire_navigation().await?;
     session.dismiss_open_dialog(id);
     let loader_id = session.begin_navigation(id);
-    session.emit_event("Page.frameStartedLoading", json!({"frameId": frame_id}));
-    session.emit_lifecycle(id, &frame_id, &loader_id, "init");
+    session.emit_nav_event(
+        id,
+        held::nav::FRAME_STARTED_LOADING,
+        "Page.frameStartedLoading",
+        json!({"frameId": frame_id}),
+    );
+    session.emit_lifecycle(id, &frame_id, &loader_id, held::nav::INIT);
     sync_init_scripts(session, id).await?;
     let (url, response_code, response_headers) = {
         let mut engine = session.engine.lock().await;

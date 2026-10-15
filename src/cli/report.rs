@@ -136,6 +136,8 @@ pub struct ReportVerify {
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct InputReceipt {
     pub content_hash: String,
+    /// Part of the receipt schema: deserialized so the receipt parses, not read by the report.
+    #[allow(dead_code)]
     pub claim_count: u32,
     pub grounded_count: u32,
     pub exhausted_count: u32,
@@ -204,8 +206,16 @@ pub fn build_report(
     // Walk the canonical's claims and re-emit each.
     if let Some(claims) = canonical.get("claims").and_then(|c| c.as_array()) {
         for (i, c) in claims.iter().enumerate() {
-            let id = c.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
-            let text = c.get("text").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let id = c
+                .get("id")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
+            let text = c
+                .get("text")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
             let source_url = c
                 .get("source_url")
                 .and_then(|x| x.as_str())
@@ -411,8 +421,7 @@ pub fn run_report(args: &[String]) -> i32 {
         if !verified {
             eprintln!(
                 "webfold report: --verify FAILED: recorded {} != recomputed {}",
-                receipt.content_hash,
-                report.verify.recomputed_content_hash
+                receipt.content_hash, report.verify.recomputed_content_hash
             );
             // Still emit the report so the buyer can see what
             // failed; return non-zero to surface the failure.
@@ -420,16 +429,13 @@ pub fn run_report(args: &[String]) -> i32 {
     }
 
     // Emit.
-    let json = serde_json::to_string_pretty(&report).unwrap_or_else(|e| {
-        format!("{{\"error\":\"serialize report: {e}\"}}")
-    });
+    let json = serde_json::to_string_pretty(&report)
+        .unwrap_or_else(|e| format!("{{\"error\":\"serialize report: {e}\"}}"));
     let mut out: Box<dyn Write> = match &out_path {
-        Some(p) => Box::new(
-            fs::File::create(p).unwrap_or_else(|e| {
-                eprintln!("webfold report: create {p:?} failed: {e}");
-                std::process::exit(1);
-            }),
-        ),
+        Some(p) => Box::new(fs::File::create(p).unwrap_or_else(|e| {
+            eprintln!("webfold report: create {p:?} failed: {e}");
+            std::process::exit(1);
+        })),
         None => Box::new(std::io::stdout()) as Box<dyn Write>,
     };
     if let Err(e) = writeln!(out, "{json}") {

@@ -31,6 +31,13 @@ pub(super) struct PageHooks {
     globals: std::collections::HashMap<String, Value>, // LOOP-EXEMPT: keyed lookup
     /// The element holding keyboard focus (`document.activeElement`), if any.
     focused: Option<usize>,
+    /// `Network.setCacheDisabled`: navigations of this page bypass the HTTP cache.
+    pub(crate) cache_disabled: bool,
+    /// A navigation response the browser downloads, not yet taken by the CDP layer.
+    pub(crate) download: Option<PendingDownload>,
+    /// Set while the page has no focus (neither system focus nor focus emulation). Element
+    /// `focus` and `blur` are then not dispatched; `document.hasFocus()` is false.
+    unfocused: bool,
     /// The event object of the event being dispatched, as `(field, value)` pairs.
     current_event: Option<Vec<(String, Value)>>,
     /// Headers (and user agent) the next document request carries.
@@ -922,7 +929,45 @@ impl Engine {
     }
 }
 
+/// A navigation response that is a download (see `CAPTURE_DOWNLOADS`): its URL, the name it
+/// suggests, and its body.
+#[derive(Debug, Clone)]
+pub struct PendingDownload {
+    pub url: String,
+    pub suggested_name: String,
+    pub body: Vec<u8>,
+}
+
 impl Engine {
+    /// Take the download a navigation of page `page_id` captured, if any.
+    pub fn take_download(&mut self, page_id: u64) -> Option<PendingDownload> {
+        self.pages.get_mut(&page_id)?.hooks.download.take()
+    }
+
+    /// Set whether navigations of page `page_id` bypass the HTTP cache.
+    pub fn set_page_cache_disabled(&mut self, page_id: u64, disabled: bool) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.cache_disabled = disabled;
+        }
+    }
+
+    /// Whether page `page_id` has focus: `document.hasFocus()` and element focus events follow it.
+    /// A page the CDP layer has not set is focused.
+    pub fn page_has_focus(&self, page_id: u64) -> bool {
+        match self.pages.get(&page_id) {
+            Some(page) => !page.hooks.unfocused,
+            None => true,
+        }
+    }
+
+    /// Set whether page `page_id` has focus (`Emulation.setFocusEmulationEnabled` and the front
+    /// target, as the CDP layer computes them).
+    pub fn set_page_focus(&mut self, page_id: u64, focused: bool) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.unfocused = !focused;
+        }
+    }
+
     /// Run `f` over the page's document, if it has one.
     pub fn with_document<R>(&self, page_id: u64, f: impl FnOnce(&Document) -> R) -> Option<R> {
         self.pages.get(&page_id)?.document.as_ref().map(f)
@@ -1104,6 +1149,9 @@ pub(super) fn focus_node(page: &mut Page, idx: usize) -> Result<bool, String> {
         return Ok(true);
     }
     let old = page.hooks.focused.replace(idx);
+    if page.hooks.unfocused {
+        return Ok(true);
+    }
     if let Some(old) = old {
         dispatch_on_page(page, old, "blur", false, Vec::new())?;
         dispatch_on_page(page, old, "focusout", true, Vec::new())?;
@@ -1117,8 +1165,10 @@ pub(super) fn focus_node(page: &mut Page, idx: usize) -> Result<bool, String> {
 pub(super) fn blur_node(page: &mut Page, idx: usize) -> Result<(), String> {
     if page.hooks.focused == Some(idx) {
         page.hooks.focused = None;
-        dispatch_on_page(page, idx, "blur", false, Vec::new())?;
-        dispatch_on_page(page, idx, "focusout", true, Vec::new())?;
+        if !page.hooks.unfocused {
+            dispatch_on_page(page, idx, "blur", false, Vec::new())?;
+            dispatch_on_page(page, idx, "focusout", true, Vec::new())?;
+        }
     }
     Ok(())
 }

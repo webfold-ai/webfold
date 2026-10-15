@@ -1478,7 +1478,7 @@ def cdp_lifecycle_replayed (event : Std.U8) : Result Bool := do
            else ok (event = 12#u8)
 
 /-- [webfold_math::cdp_target_start_paused]:
-    Source: 'proof/extract_algebra.rs', lines 1252:0-1254:1
+    Source: 'proof/extract_algebra.rs', lines 1252:0-1258:1
     Visibility: public -/
 def cdp_target_start_paused
   (auto_attach : Bool) (wait_for_debugger : Bool) (new_target : Bool) :
@@ -1491,13 +1491,13 @@ def cdp_target_start_paused
   else ok false
 
 /-- [webfold_math::cdp_debugger_release]:
-    Source: 'proof/extract_algebra.rs', lines 1257:0-1259:1
+    Source: 'proof/extract_algebra.rs', lines 1261:0-1263:1
     Visibility: public -/
 def cdp_debugger_release (paused : Bool) : Result Bool := do
   ok paused
 
 /-- [webfold_math::cdp_focus_effective]:
-    Source: 'proof/extract_algebra.rs', lines 1262:0-1264:1
+    Source: 'proof/extract_algebra.rs', lines 1266:0-1268:1
     Visibility: public -/
 def cdp_focus_effective
   (system_focused : Bool) (emulated : Bool) : Result Bool := do
@@ -1506,7 +1506,7 @@ def cdp_focus_effective
   else ok emulated
 
 /-- [webfold_math::cdp_focus_change]:
-    Source: 'proof/extract_algebra.rs', lines 1268:0-1283:1
+    Source: 'proof/extract_algebra.rs', lines 1272:0-1287:1
     Visibility: public -/
 def cdp_focus_change
   (was_system : Bool) (was_emulated : Bool) (now_system : Bool)
@@ -1526,7 +1526,7 @@ def cdp_focus_change
        else ok 2#u8
 
 /-- [webfold_math::cdp_download_params]:
-    Source: 'proof/extract_algebra.rs', lines 1288:0-1298:1
+    Source: 'proof/extract_algebra.rs', lines 1292:0-1302:1
     Visibility: public -/
 def cdp_download_params
   (behavior : Std.U8) (has_path : Bool) (context_known : Bool) :
@@ -1550,7 +1550,7 @@ def cdp_download_params
   else ok 1#u8
 
 /-- [webfold_math::cdp_download_route]:
-    Source: 'proof/extract_algebra.rs', lines 1303:0-1311:1
+    Source: 'proof/extract_algebra.rs', lines 1307:0-1315:1
     Visibility: public -/
 def cdp_download_route (behavior : Std.U8) : Result Std.U8 := do
   if behavior = 1#u8
@@ -1560,7 +1560,7 @@ def cdp_download_route (behavior : Std.U8) : Result Std.U8 := do
        else ok 0#u8
 
 /-- [webfold_math::cdp_is_download]:
-    Source: 'proof/extract_algebra.rs', lines 1315:0-1322:1
+    Source: 'proof/extract_algebra.rs', lines 1319:0-1326:1
     Visibility: public -/
 def cdp_is_download
   (attachment : Bool) (renderable : Bool) (download_attr : Bool)
@@ -1577,7 +1577,7 @@ def cdp_is_download
     else ok true
 
 /-- [webfold_math::cdp_download_name_byte]:
-    Source: 'proof/extract_algebra.rs', lines 1326:0-1343:1
+    Source: 'proof/extract_algebra.rs', lines 1330:0-1347:1
     Visibility: public -/
 def cdp_download_name_byte (b : Std.U8) : Result Std.U8 := do
   if b < 32#u8
@@ -1614,7 +1614,7 @@ def cdp_download_name_byte (b : Std.U8) : Result Std.U8 := do
                          else ok b
 
 /-- [webfold_math::cdp_download_name_fallback]:
-    Source: 'proof/extract_algebra.rs', lines 1347:0-1357:1
+    Source: 'proof/extract_algebra.rs', lines 1351:0-1361:1
     Visibility: public -/
 def cdp_download_name_fallback
   (len : Std.U64) (first : Std.U8) (second : Std.U8) : Result Bool := do
@@ -1631,7 +1631,7 @@ def cdp_download_name_fallback
       else ok false
 
 /-- [webfold_math::cdp_download_progress]:
-    Source: 'proof/extract_algebra.rs', lines 1361:0-1371:1
+    Source: 'proof/extract_algebra.rs', lines 1365:0-1375:1
     Visibility: public -/
 def cdp_download_progress
   (received : Std.U64) (total : Std.U64) (finished : Bool) (canceled : Bool) :
@@ -1650,7 +1650,7 @@ def cdp_download_progress
     else ok 0#u8
 
 /-- [webfold_math::cdp_cache_read_allowed]:
-    Source: 'proof/extract_algebra.rs', lines 1375:0-1377:1
+    Source: 'proof/extract_algebra.rs', lines 1379:0-1381:1
     Visibility: public -/
 def cdp_cache_read_allowed
   (disabled : Bool) (proxied : Bool) (credentialed : Bool) : Result Bool := do
@@ -1661,7 +1661,7 @@ def cdp_cache_read_allowed
        else ok (¬ credentialed)
 
 /-- [webfold_math::cdp_cache_write_allowed]:
-    Source: 'proof/extract_algebra.rs', lines 1381:0-1388:1
+    Source: 'proof/extract_algebra.rs', lines 1385:0-1392:1
     Visibility: public -/
 def cdp_cache_write_allowed
   (_disabled : Bool) (proxied : Bool) (credentialed : Bool) (cacheable : Bool)
@@ -1675,7 +1675,7 @@ def cdp_cache_write_allowed
        else ok cacheable
 
 /-- [webfold_math::cdp_cache_request_headers]:
-    Source: 'proof/extract_algebra.rs', lines 1392:0-1400:1
+    Source: 'proof/extract_algebra.rs', lines 1396:0-1404:1
     Visibility: public -/
 def cdp_cache_request_headers
   (disabled : Bool) (has_pragma : Bool) (has_cache_control : Bool) :
@@ -1693,7 +1693,7 @@ def cdp_cache_request_headers
   else ok 0#u8
 
 /-- [webfold_math::cdp_perf_counter_step]:
-    Source: 'proof/extract_algebra.rs', lines 1404:0-1412:1
+    Source: 'proof/extract_algebra.rs', lines 1408:0-1416:1
     Visibility: public -/
 def cdp_perf_counter_step
   (enabled : Bool) (acc : Std.U64) (inc : Std.U64) : Result Std.U64 := do
@@ -1706,25 +1706,25 @@ def cdp_perf_counter_step
   else ok acc
 
 /-- [webfold_math::cdp_stream_enable_replays]:
-    Source: 'proof/extract_algebra.rs', lines 1416:0-1418:1
+    Source: 'proof/extract_algebra.rs', lines 1420:0-1422:1
     Visibility: public -/
 def cdp_stream_enable_replays (was_enabled : Bool) : Result Bool := do
   ok (¬ was_enabled)
 
 /-- [webfold_math::cdp_stream_evicts]:
-    Source: 'proof/extract_algebra.rs', lines 1421:0-1423:1
+    Source: 'proof/extract_algebra.rs', lines 1425:0-1427:1
     Visibility: public -/
 def cdp_stream_evicts (len : Std.U32) (cap : Std.U32) : Result Bool := do
   ok (cap <= len)
 
 /-- [webfold_math::cdp_log_entry]:
-    Source: 'proof/extract_algebra.rs', lines 1428:0-1430:1
+    Source: 'proof/extract_algebra.rs', lines 1432:0-1434:1
     Visibility: public -/
 def cdp_log_entry (source : Std.U8) : Result Bool := do
   ok (source <= 12#u8)
 
 /-- [webfold_math::cdp_mixed_content]:
-    Source: 'proof/extract_algebra.rs', lines 1435:0-1451:1
+    Source: 'proof/extract_algebra.rs', lines 1439:0-1455:1
     Visibility: public -/
 def cdp_mixed_content
   (client_secure : Bool) (url_trustworthy : Bool) (top_level : Bool)
@@ -1747,7 +1747,7 @@ def cdp_mixed_content
   else ok 0#u8
 
 /-- [webfold_math::cdp_cookie_verdict]:
-    Source: 'proof/extract_algebra.rs', lines 1456:0-1464:1
+    Source: 'proof/extract_algebra.rs', lines 1460:0-1468:1
     Visibility: public -/
 def cdp_cookie_verdict
   (secure : Bool) (same_site_none : Bool) (origin_secure : Bool) :

@@ -42,7 +42,9 @@ mod caps;
 mod cookies;
 mod dispatch;
 mod dom;
+mod domains;
 mod emulation;
+mod held;
 mod input;
 mod inspect;
 mod lifecycle;
@@ -100,6 +102,8 @@ pub async fn serve(engine: Engine, addr: &str) -> Result<(), String> {
 /// Serve CDP connections on an already-bound listener (lets an embedder or a test bind port 0
 /// and read the address back). Never returns while the listener is healthy.
 pub async fn serve_listener(engine: Engine, listener: TcpListener) {
+    // The CDP server captures downloads instead of rendering attachments (`domains.rs`).
+    crate::engine::CAPTURE_DOWNLOADS.store(true, std::sync::atomic::Ordering::Relaxed);
     accept_loop(
         listener,
         Arc::new(Mutex::new(engine)),
@@ -219,7 +223,9 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
         }
         session.target_id = Some(t);
     }
+    let started = std::time::Instant::now();
     let result = dispatch(session, &req.method, req.params).await;
+    domains::account_command(session, &req.method, started.elapsed().as_micros() as u64);
     if session.defer_response {
         // The handler paused (request interception): the answer is sent when the client
         // resolves it. Remember whom to answer.

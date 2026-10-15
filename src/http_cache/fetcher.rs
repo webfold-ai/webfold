@@ -57,24 +57,41 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
         url: &str,
         options: &FetchOptions,
     ) -> Result<FetchResponse, String> {
-        let request_headers = sent_request_headers(options);
         // A proxied request is answered by the proxy's route, not the origin's direct one, so
         // neither the stored direct response nor a stored proxied response may stand for it.
         if options.proxy.is_some()
-            || request_headers
+            || sent_request_headers(options)
                 .iter()
                 .any(|(name, _)| is_credential_header(name))
         {
             return self.inner.fetch(url, options).await;
         }
+        // With the cache disabled the request carries `no-cache` and nothing stored is read;
+        // the response is still stored below.
+        let disabled_options;
+        let options = if options.cache_disabled {
+            disabled_options = no_cache_request(options);
+            &disabled_options
+        } else {
+            options
+        };
+        let request_headers = sent_request_headers(options);
         let key = HttpCacheStore::key_for_url(url);
         let force_validate = request_headers
             .iter()
             .any(|(name, value)| request_header_requires_validation(name, value));
-        let cached = self.store.load_reader(&key).ok().flatten().filter(|entry| {
-            entry.metadata.request_url == url
-                && request_matches_vary(&entry.metadata.vary_headers, &request_headers)
-        });
+        let read_allowed = crate::html_extract::algebra::cdp_cache_read_allowed(
+            options.cache_disabled,
+            false,
+            false,
+        );
+        let cached = read_allowed
+            .then(|| self.store.load_reader(&key).ok().flatten())
+            .flatten()
+            .filter(|entry| {
+                entry.metadata.request_url == url
+                    && request_matches_vary(&entry.metadata.vary_headers, &request_headers)
+            });
         let Some(mut entry) = cached else {
             return self.fetch_and_store(url, options, &request_headers).await;
         };
@@ -190,6 +207,27 @@ impl<B: FetchBackend + ?Sized> FetchBackend for CachingFetcher<B> {
     ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
         Box::pin(self.fetch_cached(url, options))
     }
+}
+
+/// `options` with the `no-cache` request headers that `cdp_cache_request_headers` names for a
+/// cache-disabled request: `Pragma` and `Cache-Control`, each only when absent.
+fn no_cache_request(options: &FetchOptions) -> FetchOptions {
+    let mut out = options.clone();
+    let mut headers = options.extra_headers.clone().unwrap_or_default();
+    let has = |name: &str| headers.iter().any(|(n, _)| n.eq_ignore_ascii_case(name));
+    let bits = crate::html_extract::algebra::cdp_cache_request_headers(
+        true,
+        has("pragma"),
+        has("cache-control"),
+    );
+    if bits & 1 != 0 {
+        headers.push(("Pragma".to_string(), "no-cache".to_string()));
+    }
+    if bits & 2 != 0 {
+        headers.push(("Cache-Control".to_string(), "no-cache".to_string()));
+    }
+    out.extra_headers = Some(headers);
+    out
 }
 
 /// The caller-controlled request headers the backend sends: `extra_headers` plus the
@@ -315,6 +353,27 @@ mod tests {
         assert_eq!(first.body, b"body 1");
         assert_eq!(second.body, b"body 1");
         assert_eq!(second.status, 200);
+    }
+
+    #[tokio::test]
+    async fn cache_disabled_bypasses_the_stored_response_and_still_stores() {
+        let origin = Origin::new(&[("Cache-Control", "max-age=600")]);
+        let fetcher = CachingFetcher::new(origin.clone(), store("disabled"));
+        fetcher.fetch(URL, &FetchOptions::default()).await.unwrap();
+        let off = FetchOptions {
+            cache_disabled: true,
+            ..Default::default()
+        };
+        let bypassed = fetcher.fetch(URL, &off).await.unwrap();
+        assert_eq!(origin.hits(), 2, "a disabled cache goes to the network");
+        assert_eq!(bypassed.body, b"body 2");
+        let sent = origin.requests.lock().unwrap()[1].clone();
+        assert!(sent.contains(&("Pragma".to_string(), "no-cache".to_string())));
+        assert!(sent.contains(&("Cache-Control".to_string(), "no-cache".to_string())));
+        // The disabled response was still stored: an enabled request is served from it.
+        let after = fetcher.fetch(URL, &FetchOptions::default()).await.unwrap();
+        assert_eq!(origin.hits(), 2, "the disabled response was stored");
+        assert_eq!(after.body, b"body 2");
     }
 
     #[tokio::test]

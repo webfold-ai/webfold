@@ -26,7 +26,14 @@ use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::{sync::mpsc, time};
 
 mod cdp_hooks;
-pub use cdp_hooks::{can_receive_focus, select_options, select_value, DialogRequest, PageEnv};
+pub use cdp_hooks::{
+    can_receive_focus, select_options, select_value, DialogRequest, PageEnv, PendingDownload,
+};
+
+/// Set while the CDP server runs: a navigation response that is a download is captured
+/// (`Engine::take_download`) instead of being rendered as a document.
+pub static CAPTURE_DOWNLOADS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. ENGINE — the top-level browser engine
@@ -193,17 +200,64 @@ impl Engine {
         // response — the page loads with that content and a script can still run — and a
         // FlareSolverr-style caller specifically needs to execute a challenge page's script,
         // which by definition only ever arrives on a non-2xx status.
-        let (html, status, headers) = crate::headless::fetch_with_options(
-            url,
-            &ua,
-            None,
-            &stealth,
-            self.bot_identity.as_ref(),
-            cookie.as_deref(),
-            post_body,
-            &extra,
-        )
-        .await?;
+        let cache_disabled = self
+            .pages
+            .get(&page_id)
+            .is_some_and(|p| p.hooks.cache_disabled);
+        let (html, status, headers) = if post_body.is_none() {
+            // GET navigations go through the HTTP cache (`WEBFOLD_HTTP_CACHE`), with this page's
+            // `Network.setCacheDisabled` bypass.
+            let backend: std::sync::Arc<dyn crate::fetch::FetchBackend> =
+                std::sync::Arc::new(NavigationFetch {
+                    stealth: stealth.clone(),
+                    bot_identity: self.bot_identity.clone(),
+                    cookie: cookie.clone(),
+                });
+            let backend = crate::http_cache::with_http_cache(backend, None);
+            let options = crate::fetch::FetchOptions {
+                user_agent: Some(ua.clone()),
+                extra_headers: Some(extra.clone()),
+                cache_disabled,
+                ..Default::default()
+            };
+            let response = backend.fetch(url, &options).await?;
+            (
+                String::from_utf8_lossy(&response.body).into_owned(),
+                response.status,
+                response.headers,
+            )
+        } else {
+            crate::headless::fetch_with_options(
+                url,
+                &ua,
+                None,
+                &stealth,
+                self.bot_identity.as_ref(),
+                cookie.as_deref(),
+                post_body,
+                &extra,
+            )
+            .await?
+        };
+        // A download commits no document: the body is captured for the CDP layer.
+        if post_body.is_none()
+            && CAPTURE_DOWNLOADS.load(std::sync::atomic::Ordering::Relaxed)
+            && crate::html_extract::algebra::cdp_is_download(
+                response_disposition_attachment(&headers),
+                response_renderable(&headers),
+                false,
+                false,
+            )
+        {
+            if let Some(page) = self.pages.get_mut(&page_id) {
+                page.hooks.download = Some(PendingDownload {
+                    url: url.to_string(),
+                    suggested_name: suggested_file_name(url, &headers),
+                    body: html.into_bytes(),
+                });
+            }
+            return Ok(String::new());
+        }
         self.install_document(page_id, url, html, status, headers)
             .await
     }
@@ -2783,3 +2837,110 @@ impl CrawlEngine {
 #[cfg(test)]
 #[path = "engine/tests.rs"]
 mod tests;
+
+/// The network fetch under a navigation: the same request `headless::fetch_with_options` makes,
+/// as a [`FetchBackend`](crate::fetch::FetchBackend) so the HTTP cache can sit in front of it.
+struct NavigationFetch {
+    stealth: crate::stealth::StealthConfig,
+    bot_identity: Option<crate::identity::BotIdentityConfig>,
+    cookie: Option<String>,
+}
+
+impl crate::fetch::FetchBackend for NavigationFetch {
+    fn fetch<'a>(
+        &'a self,
+        url: &'a str,
+        options: &'a crate::fetch::FetchOptions,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>>
+                + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            let ua = options
+                .user_agent
+                .clone()
+                .unwrap_or_else(|| concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string());
+            let extra = options.extra_headers.clone().unwrap_or_default();
+            let (html, status, headers) = crate::headless::fetch_with_options(
+                url,
+                &ua,
+                None,
+                &self.stealth,
+                self.bot_identity.as_ref(),
+                self.cookie.as_deref(),
+                None,
+                &extra,
+            )
+            .await?;
+            Ok(crate::fetch::FetchResponse {
+                status,
+                headers,
+                body: html.into_bytes(),
+            })
+        })
+    }
+}
+
+/// Whether a response's `Content-Disposition` asks for an attachment.
+fn response_disposition_attachment(headers: &[(String, String)]) -> bool {
+    headers.iter().any(|(k, v)| {
+        k.eq_ignore_ascii_case("content-disposition")
+            && v.trim_start()
+                .to_ascii_lowercase()
+                .starts_with("attachment")
+    })
+}
+
+/// Whether the page can render a response's type: text, markup, JSON and images. A response
+/// without a type is rendered, as a browser sniffs it.
+fn response_renderable(headers: &[(String, String)]) -> bool {
+    let Some((_, ty)) = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+    else {
+        return true;
+    };
+    let ty = ty
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    ty.starts_with("text/")
+        || ty.starts_with("image/")
+        || matches!(
+            ty.as_str(),
+            "application/xhtml+xml" | "application/xml" | "application/json" | ""
+        )
+}
+
+/// The name a download suggests: the `filename` of `Content-Disposition`, else the last segment
+/// of the URL path, else `download`.
+fn suggested_file_name(url: &str, headers: &[(String, String)]) -> String {
+    let from_header = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-disposition"))
+        .and_then(|(_, v)| {
+            v.split(';').find_map(|part| {
+                let part = part.trim();
+                let (key, value) = part.split_once('=')?;
+                key.trim()
+                    .eq_ignore_ascii_case("filename")
+                    .then(|| value.trim().trim_matches('"').to_string())
+            })
+        });
+    let from_url = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .rsplit('/')
+        .next()
+        .filter(|s| !s.is_empty() && !s.contains(':'))
+        .map(str::to_string);
+    from_header
+        .or(from_url)
+        .unwrap_or_else(|| "download".to_string())
+}

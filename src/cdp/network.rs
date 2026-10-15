@@ -491,10 +491,19 @@ async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(S
     let Some(context) = session.contexts.get_mut(&ctx) else {
         return;
     };
+    // Cookies the cookie rules exclude (`held::cookie_verdict`), reported after the jar is done.
+    let mut excluded: Vec<(String, String, String)> = Vec::new();
+    let origin_secure = held::origin_is_secure(url);
     for (k, v) in headers {
         if k.eq_ignore_ascii_case("set-cookie") {
             if let Some(c) = cookies::parse_set_cookie(v, url) {
-                context.cookies.set(c);
+                let issue = (c.name.clone(), c.domain.clone(), c.path.clone());
+                let same_site_none = c.same_site.as_deref() == Some("None");
+                match held::cookie_verdict(c.secure, same_site_none, origin_secure) {
+                    0 => context.cookies.set(c),
+                    1 => excluded.push(issue),
+                    _ => {}
+                }
             }
         }
     }
@@ -506,6 +515,25 @@ async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(S
                 context.cookies.set(c);
             }
         }
+    }
+    for (name, domain, path) in excluded {
+        domains::audit_issue(
+            session,
+            id,
+            json!({
+                "code": "CookieIssue",
+                "details": {
+                    "cookieIssueDetails": {
+                        "cookie": { "name": name, "path": path, "domain": domain },
+                        "cookieWarningReasons": [],
+                        "cookieExclusionReasons": ["ExcludeSameSiteNoneInsecure"],
+                        "operation": "SetCookie",
+                        "siteForCookies": url,
+                        "cookieUrl": url,
+                    }
+                }
+            }),
+        );
     }
 }
 

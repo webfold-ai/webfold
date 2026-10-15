@@ -37,9 +37,20 @@ impl Session {
         st.loader_id.clone()
     }
 
-    /// `Page.lifecycleEvent`, only once the client enabled lifecycle events.
-    pub(super) fn emit_lifecycle(&mut self, id: u64, frame_id: &str, loader_id: &str, name: &str) {
-        if !self.page_state(id).lifecycle_enabled {
+    /// The domains page `id`'s flatten-mode session has enabled.
+    pub(super) fn delivery(&mut self, id: u64) -> held::Delivery {
+        let st = self.page_state(id);
+        held::Delivery {
+            page: st.page_enabled,
+            lifecycle: st.lifecycle_enabled,
+            runtime: st.runtime_enabled,
+        }
+    }
+
+    /// `Page.lifecycleEvent` for navigation event `code`, sent only when the page's enables
+    /// deliver it (`cdp_nav_event_delivered`).
+    pub(super) fn emit_lifecycle(&mut self, id: u64, frame_id: &str, loader_id: &str, code: u8) {
+        if !self.delivery(id).sends(code) {
             return;
         }
         self.emit_event(
@@ -47,22 +58,33 @@ impl Session {
             json!({
                 "frameId": frame_id,
                 "loaderId": loader_id,
-                "name": name,
+                "name": held::nav::lifecycle_name(code),
                 "timestamp": monotonic_seconds(),
             }),
         );
+    }
+
+    /// The event `method` for navigation event `code`, sent only when the page's enables
+    /// deliver it.
+    pub(super) fn emit_nav_event(&mut self, id: u64, code: u8, method: &str, params: Value) {
+        if self.delivery(id).sends(code) {
+            self.emit_event(method, params);
+        }
     }
 
     /// Announce a fresh default execution context for `frame_id` (and the isolated worlds the
     /// client created earlier) after `executionContextsCleared`.
     pub(super) fn announce_contexts(&mut self, id: u64, frame_id: &str, origin: &str) {
         self.page_state(id).contexts.clear();
+        let announce = self.delivery(id).sends(held::nav::CONTEXT_CREATED);
         let ctx_id = self.next_node_id();
         let unique = format!("wf-ctx-{frame_id}-{ctx_id}");
         let st = self.page_state(id);
         st.contexts.push((ctx_id, unique, String::new()));
         st.main_context = Some(ctx_id);
-        emit_execution_context(self, frame_id, ctx_id, origin);
+        if announce {
+            emit_execution_context(self, frame_id, ctx_id, origin);
+        }
         let worlds = self.isolated_worlds.clone();
         for wn in worlds {
             let wctx = self.next_node_id();
@@ -71,7 +93,9 @@ impl Session {
                 format!("wf-ctx-{frame_id}-{wctx}"),
                 wn.clone(),
             ));
-            emit_isolated_context(self, frame_id, &wn, wctx);
+            if announce {
+                emit_isolated_context(self, frame_id, &wn, wctx);
+            }
         }
     }
 
@@ -95,10 +119,11 @@ pub(super) enum LoadKind {
     ContentReplaced,
 }
 
-/// Emit the commit and load events of a finished document load, in Chrome's order:
-/// `executionContextsCleared`, `frameNavigated`, the new contexts, `DOMContentLoaded`, `load`,
-/// the network-idle events (no subresource is fetched, so the page is idle on load), and
-/// `frameStoppedLoading`.
+/// Emit the rest of a document load, in the code order of `MoliSpec.HeldCdp`: the stale
+/// contexts are cleared, the document is navigated, its contexts are announced, it commits,
+/// `DOMContentLoaded` and `load` fire, the page stops loading, and then the network is idle.
+/// Each event is sent only when the page's enables deliver it. The two starting events
+/// (`frameStartedLoading`, `init`) are sent when the navigation begins.
 pub(super) fn emit_load_events(
     session: &mut Session,
     id: u64,
@@ -116,10 +141,19 @@ pub(super) fn emit_load_events(
         st.scroll_x = 0;
         st.scroll_y = 0;
         st.input_files.clear();
+        st.perf.documents = held::Perf::bump(st.performance_enabled, st.perf.documents, 1);
+        st.perf.frames = held::Perf::bump(st.performance_enabled, st.perf.frames, 0).max(1);
         // Chrome clears the old JS worlds on a main-frame navigation, so Playwright drops
         // the stale context BEFORE the fresh one is announced.
-        session.emit_event("Runtime.executionContextsCleared", json!({}));
-        session.emit_event(
+        session.emit_nav_event(
+            id,
+            held::nav::CONTEXTS_CLEARED,
+            "Runtime.executionContextsCleared",
+            json!({}),
+        );
+        session.emit_nav_event(
+            id,
+            held::nav::FRAME_NAVIGATED,
             "Page.frameNavigated",
             json!({
                 "frame": {
@@ -136,20 +170,30 @@ pub(super) fn emit_load_events(
             }),
         );
         session.announce_contexts(id, &frame_id, url);
+        session.emit_lifecycle(id, &frame_id, loader_id, held::nav::COMMIT);
     }
-    session.emit_event(
+    session.emit_nav_event(
+        id,
+        held::nav::DOM_CONTENT_EVENT_FIRED,
         "Page.domContentEventFired",
         json!({"timestamp": monotonic_seconds()}),
     );
-    session.emit_lifecycle(id, &frame_id, loader_id, "DOMContentLoaded");
-    session.emit_event(
+    session.emit_lifecycle(id, &frame_id, loader_id, held::nav::DOM_CONTENT_LOADED);
+    session.emit_nav_event(
+        id,
+        held::nav::LOAD_EVENT_FIRED,
         "Page.loadEventFired",
         json!({"timestamp": monotonic_seconds()}),
     );
-    session.emit_lifecycle(id, &frame_id, loader_id, "load");
-    session.emit_lifecycle(id, &frame_id, loader_id, "networkAlmostIdle");
-    session.emit_lifecycle(id, &frame_id, loader_id, "networkIdle");
-    session.emit_event("Page.frameStoppedLoading", json!({"frameId": frame_id}));
+    session.emit_lifecycle(id, &frame_id, loader_id, held::nav::LOAD);
+    session.emit_nav_event(
+        id,
+        held::nav::FRAME_STOPPED_LOADING,
+        "Page.frameStoppedLoading",
+        json!({"frameId": frame_id}),
+    );
+    session.emit_lifecycle(id, &frame_id, loader_id, held::nav::NETWORK_ALMOST_IDLE);
+    session.emit_lifecycle(id, &frame_id, loader_id, held::nav::NETWORK_IDLE);
 }
 
 /// The `Page.navigate` error text Chrome would report for a failed fetch.
@@ -232,7 +276,27 @@ pub(super) fn page_set_lifecycle_events_enabled(
     params: &Value,
 ) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
-    session.page_state(id).lifecycle_enabled = params["enabled"].as_bool().unwrap_or(false);
+    let on = params["enabled"].as_bool().unwrap_or(false);
+    session.page_state(id).lifecycle_enabled = on;
+    // Enabling re-sends the events the current document already reached, in code order
+    // (`cdp_lifecycle_replayed`). It does not wait for `Page.enable`.
+    if on {
+        let loader = session.page_state(id).loader_id.clone();
+        if !loader.is_empty() {
+            let frame_id = id.to_string();
+            for code in held::replayed_lifecycle_codes() {
+                session.emit_event(
+                    "Page.lifecycleEvent",
+                    json!({
+                        "frameId": frame_id,
+                        "loaderId": loader,
+                        "name": held::nav::lifecycle_name(code),
+                        "timestamp": monotonic_seconds(),
+                    }),
+                );
+            }
+        }
+    }
     Ok(empty())
 }
 
@@ -278,9 +342,9 @@ pub(super) async fn session_url(session: &Session, id: u64) -> String {
     engine.page_url(id).unwrap_or("").to_string()
 }
 
-pub(super) fn page_bring_to_front(session: &mut Session) -> Result<Value, (i64, String)> {
+pub(super) async fn page_bring_to_front(session: &mut Session) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
-    session.active_target = Some(id.to_string());
+    domains::set_front(session, Some(id)).await;
     Ok(empty())
 }
 
@@ -319,6 +383,22 @@ pub(super) fn page_handle_dialog(
 /// binding calls and dialogs. Call after anything that may have run page script.
 pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
     push_env(session, id).await;
+    // Once per document load: the mixed-content audit of the loaded document.
+    let (loader, url) = {
+        let st = session.page_state(id);
+        (st.loader_id.clone(), String::new())
+    };
+    if !loader.is_empty() && session.page_state(id).audited_loader != loader {
+        session.page_state(id).audited_loader = loader;
+        let url = session
+            .engine
+            .lock()
+            .await
+            .page_url(id)
+            .unwrap_or(&url)
+            .to_string();
+        domains::audit_document(session, id, &url).await;
+    }
     let (console, errors, bindings, dialogs, url) = {
         let seen = session.page_state(id).console_seen;
         let mut engine = session.engine.lock().await;
