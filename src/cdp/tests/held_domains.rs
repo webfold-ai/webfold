@@ -178,18 +178,24 @@ async fn performance_counts_only_while_enabled() {
         .unwrap();
     assert_eq!(empty["metrics"], json!([]), "no metrics while disabled");
 
-    emit_load_events(&mut s, id, "https://a.test/", "L1", LoadKind::NewDocument);
+    domains::perf_bump(&mut s, id, |p| &mut p.layout_count, 1);
     assert_eq!(
-        s.page_state(id).perf.documents,
+        s.page_state(id).perf.layout_count,
         0,
         "a disabled counter does not move"
     );
+    emit_load_events(&mut s, id, "https://a.test/", "L1", LoadKind::NewDocument);
     drain(&mut rx);
 
     dispatch(&mut s, "Performance.enable", json!({}))
         .await
         .unwrap();
-    emit_load_events(&mut s, id, "https://a.test/", "L1", LoadKind::NewDocument);
+    domains::perf_bump(&mut s, id, |p| &mut p.layout_count, 1);
+    assert_eq!(
+        s.page_state(id).perf.layout_count,
+        1,
+        "an enabled counter moves"
+    );
     let got = dispatch(&mut s, "Performance.getMetrics", json!({}))
         .await
         .unwrap();
@@ -199,6 +205,69 @@ async fn performance_counts_only_while_enabled() {
     assert_eq!(docs["value"], 1.0);
     let ts = metrics.iter().find(|m| m["name"] == "Timestamp").unwrap();
     assert!(ts["value"].as_f64().unwrap() > 0.0);
+}
+
+#[tokio::test]
+async fn performance_documents_is_the_live_count_not_a_navigation_tally() {
+    let (mut s, mut rx, id) = page_session();
+    s.page_state(id).loader_id = "L1".to_string();
+    dispatch(&mut s, "Performance.enable", json!({}))
+        .await
+        .unwrap();
+    // Enabled after the about:blank document already exists (Puppeteer's newPage order).
+    let fresh = dispatch(&mut s, "Performance.getMetrics", json!({}))
+        .await
+        .unwrap();
+    assert_metric_order(&fresh, "fresh about:blank");
+    assert_eq!(metric(&fresh, "Documents"), 1.0);
+    assert_eq!(metric(&fresh, "Frames"), 1.0);
+    drain(&mut rx);
+
+    for _ in 0..10 {
+        emit_load_events(&mut s, id, "https://a.test/", "L1", LoadKind::NewDocument);
+    }
+    let after = dispatch(&mut s, "Performance.getMetrics", json!({}))
+        .await
+        .unwrap();
+    assert_metric_order(&after, "after ten navigations");
+    assert_eq!(
+        metric(&after, "Documents"),
+        1.0,
+        "ten navigations, one live document"
+    );
+    assert_eq!(metric(&after, "Frames"), 1.0);
+}
+
+/// `1 <= Frames <= Documents <= Nodes` and `JSHeapUsedSize <= JSHeapTotalSize`, the invariants
+/// `MoliSpec.HeldCdp.consistent` states for any target with a loaded document.
+fn assert_metric_order(got: &Value, when: &str) {
+    let frames = metric(got, "Frames");
+    let documents = metric(got, "Documents");
+    let nodes = metric(got, "Nodes");
+    assert!(1.0 <= frames, "{when}: Frames {frames} >= 1");
+    assert!(
+        frames <= documents,
+        "{when}: Frames {frames} <= Documents {documents}"
+    );
+    assert!(
+        documents <= nodes,
+        "{when}: Documents {documents} <= Nodes {nodes}"
+    );
+    assert!(
+        metric(got, "JSHeapUsedSize") <= metric(got, "JSHeapTotalSize"),
+        "{when}: heap used <= total"
+    );
+}
+
+fn metric(got: &Value, name: &str) -> f64 {
+    got["metrics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == name)
+        .unwrap_or_else(|| panic!("{name} missing"))["value"]
+        .as_f64()
+        .unwrap()
 }
 
 #[tokio::test]
@@ -530,6 +599,71 @@ async fn navigation_to_a_binary_type_downloads_without_an_attachment_header() {
 }
 
 #[tokio::test]
+async fn structured_json_and_xml_render_while_csv_downloads() {
+    crate::engine::CAPTURE_DOWNLOADS.store(true, std::sync::atomic::Ordering::Relaxed);
+    let base = http_fixture(vec![
+        (
+            "/problem",
+            200,
+            vec![("Content-Type", "application/problem+json")],
+            b"{\"type\":\"about:blank\",\"status\":404}".to_vec(),
+        ),
+        (
+            "/csv",
+            200,
+            vec![("Content-Type", "text/csv")],
+            b"a,b\n1,2\n".to_vec(),
+        ),
+    ])
+    .await;
+    let (mut s, mut rx, _id) = page_session();
+    let dir = std::env::temp_dir().join(format!("webfold-e2e-mime-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dispatch(
+        &mut s,
+        "Browser.setDownloadBehavior",
+        json!({"behavior": "allow", "downloadPath": dir.display().to_string(), "eventsEnabled": true}),
+    )
+    .await
+    .unwrap();
+    dispatch(&mut s, "Page.enable", json!({})).await.unwrap();
+    drain(&mut rx);
+
+    let reply = dispatch(
+        &mut s,
+        "Page.navigate",
+        json!({"url": format!("{base}/problem")}),
+    )
+    .await
+    .unwrap();
+    assert!(
+        reply.get("errorText").is_none(),
+        "application/problem+json renders: {reply}"
+    );
+    assert!(
+        methods(&drain(&mut rx)).contains(&"Page.frameNavigated"),
+        "a rendered document commits"
+    );
+
+    let reply = dispatch(
+        &mut s,
+        "Page.navigate",
+        json!({"url": format!("{base}/csv")}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        reply["errorText"], "net::ERR_ABORTED",
+        "text/csv downloads: {reply}"
+    );
+    assert_eq!(
+        std::fs::read(dir.join("csv")).unwrap(),
+        b"a,b\n1,2\n".to_vec()
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
 async fn a_failed_navigation_is_logged_and_sends_no_page_event_without_enable() {
     let (mut s, mut rx, _id) = page_session();
     // Port 1 is closed: the connection is refused.
@@ -638,6 +772,8 @@ async fn performance_reports_the_document_it_measures() {
     // The document, html, head, body, div, p, input, and the text "hello".
     assert!(value("Nodes") >= 8.0, "Nodes = {}", value("Nodes"));
     assert_eq!(value("Frames"), 1.0);
+    assert_eq!(value("Documents"), 1.0);
+    assert_metric_order(&got, "a loaded document");
     let used = value("JSHeapUsedSize");
     let total = value("JSHeapTotalSize");
     assert!(used > 0.0 && total >= used, "heap {used} / {total}");
@@ -882,6 +1018,39 @@ async fn set_cookie_applies_the_cookie_rules() {
     .await
     .unwrap();
     assert_eq!(r["success"], true);
+}
+
+#[tokio::test]
+async fn document_cookie_writes_follow_the_cookie_rules() {
+    let (mut s, _rx, id) = page_session();
+    {
+        let mut eng = s.engine.lock().await;
+        eng.set_page_html(id, "<html><body></body></html>", "https://x.test/")
+            .unwrap();
+        // A plain write is stored; SameSite=None without Secure is excluded; HttpOnly is ignored
+        // in a script write, so the cookie stays visible to document.cookie.
+        eng.evaluate(
+            id,
+            r#"document.cookie = "plain=1; path=/";
+               document.cookie = "tagged=2; SameSite=None";
+               document.cookie = "kept=3; HttpOnly";
+               0"#,
+        )
+        .unwrap();
+    }
+    crate::cdp::network::sync_document_cookies(&mut s, id).await;
+    let ctx = s.context_of(id);
+    let visible = s.contexts[&ctx].cookies.document_visible("https://x.test/");
+    let has = |name: &str, value: &str| visible.iter().any(|(n, v)| n == name && v == value);
+    assert!(has("plain", "1"), "a plain write is stored: {visible:?}");
+    assert!(
+        has("kept", "3"),
+        "HttpOnly is ignored in a script write: {visible:?}"
+    );
+    assert!(
+        !visible.iter().any(|(n, _)| n == "tagged"),
+        "SameSite=None without Secure is excluded: {visible:?}"
+    );
 }
 
 #[tokio::test]

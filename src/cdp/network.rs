@@ -539,33 +539,35 @@ pub(super) async fn execute(
 /// Store the response's `Set-Cookie` headers and `document.cookie` writes in the jar.
 async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(String, String)]) {
     let ctx = session.context_of(id);
-    let page_cookies = session.engine.lock().await.page_cookies(id);
+    let writes = session.engine.lock().await.take_page_cookie_writes(id);
     let Some(context) = session.contexts.get_mut(&ctx) else {
         return;
     };
     // Cookies the cookie rules exclude (`held::cookie_verdict`), reported after the jar is done.
     let mut excluded: Vec<(String, String, String)> = Vec::new();
     let origin_secure = held::origin_is_secure(url);
+    let mut apply = |c: cookies::Cookie, context: &mut BrowserContext| {
+        let issue = (c.name.clone(), c.domain.clone(), c.path.clone());
+        let same_site_none = c.same_site.as_deref() == Some("None");
+        match held::cookie_verdict(c.secure, same_site_none, origin_secure) {
+            0 => context.cookies.set(c),
+            1 => excluded.push(issue),
+            _ => {}
+        }
+    };
     for (k, v) in headers {
         if k.eq_ignore_ascii_case("set-cookie") {
             if let Some(c) = cookies::parse_set_cookie(v, url) {
-                let issue = (c.name.clone(), c.domain.clone(), c.path.clone());
-                let same_site_none = c.same_site.as_deref() == Some("None");
-                match held::cookie_verdict(c.secure, same_site_none, origin_secure) {
-                    0 => context.cookies.set(c),
-                    1 => excluded.push(issue),
-                    _ => {}
-                }
+                apply(c, context);
             }
         }
     }
-    // document.cookie writes: add the ones the jar does not already hold with that value
-    let existing = context.cookies.document_visible(url);
-    for (name, value) in page_cookies {
-        if !existing.iter().any(|(n, v)| *n == name && *v == value) {
-            if let Some(c) = cookies::parse_set_cookie(&format!("{name}={value}"), url) {
-                context.cookies.set(c);
-            }
+    // document.cookie writes, in write order, with their attributes. The same rules apply as to
+    // Set-Cookie, and a script write never sets an HttpOnly cookie.
+    for raw in writes {
+        if let Some(mut c) = cookies::parse_set_cookie(&raw, url) {
+            c.http_only = false;
+            apply(c, context);
         }
     }
     for (name, domain, path) in excluded {

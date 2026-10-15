@@ -224,16 +224,17 @@ impl<B: FetchBackend + ?Sized> FetchBackend for CachingFetcher<B> {
     }
 }
 
-/// `options` with the `no-cache` request headers that `cdp_cache_request_headers` names for a
-/// cache-disabled request: `Pragma` and `Cache-Control`, each only when absent.
-fn no_cache_request(options: &FetchOptions) -> FetchOptions {
-    let mut out = options.clone();
-    let mut headers = options.extra_headers.clone().unwrap_or_default();
-    let has = |name: &str| headers.iter().any(|(n, _)| n.eq_ignore_ascii_case(name));
+/// `headers` with the `no-cache` request headers that `cdp_cache_request_headers` names for a
+/// cache-disabled request: `Pragma` and `Cache-Control`, each only when absent. Applied to the
+/// request itself, so the headers go out whether or not a cache store is configured.
+pub fn cache_disabled_headers(mut headers: Vec<(String, String)>) -> Vec<(String, String)> {
+    let has = |headers: &[(String, String)], name: &str| {
+        headers.iter().any(|(n, _)| n.eq_ignore_ascii_case(name))
+    };
     let bits = crate::html_extract::algebra::cdp_cache_request_headers(
         true,
-        has("pragma"),
-        has("cache-control"),
+        has(headers.as_slice(), "pragma"),
+        has(headers.as_slice(), "cache-control"),
     );
     if bits & 1 != 0 {
         headers.push(("Pragma".to_string(), "no-cache".to_string()));
@@ -241,7 +242,15 @@ fn no_cache_request(options: &FetchOptions) -> FetchOptions {
     if bits & 2 != 0 {
         headers.push(("Cache-Control".to_string(), "no-cache".to_string()));
     }
-    out.extra_headers = Some(headers);
+    headers
+}
+
+/// `options` with the cache-disabled request headers (`cache_disabled_headers`).
+fn no_cache_request(options: &FetchOptions) -> FetchOptions {
+    let mut out = options.clone();
+    out.extra_headers = Some(cache_disabled_headers(
+        options.extra_headers.clone().unwrap_or_default(),
+    ));
     out
 }
 
@@ -554,5 +563,36 @@ mod tests {
         cached.fetch(URL, &FetchOptions::default()).await.unwrap();
         assert_eq!(origin.hits(), 1);
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod cache_disabled_header_tests {
+    use super::cache_disabled_headers;
+
+    fn named(headers: &[(String, String)], name: &str) -> Vec<String> {
+        headers
+            .iter()
+            .filter(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.clone())
+            .collect()
+    }
+
+    #[test]
+    fn no_cache_headers_are_added_when_absent_and_only_once() {
+        let out = cache_disabled_headers(Vec::new());
+        assert_eq!(named(&out, "Pragma"), ["no-cache"]);
+        assert_eq!(named(&out, "Cache-Control"), ["no-cache"]);
+        let again = cache_disabled_headers(out.clone());
+        assert_eq!(again, out, "applying the decision twice adds nothing");
+    }
+
+    #[test]
+    fn an_existing_header_is_kept_and_only_the_missing_one_is_added() {
+        let out =
+            cache_disabled_headers(vec![("cache-control".to_string(), "max-age=0".to_string())]);
+        assert_eq!(named(&out, "Pragma"), ["no-cache"]);
+        assert_eq!(named(&out, "cache-control"), ["max-age=0"]);
+        assert_eq!(out.len(), 2);
     }
 }

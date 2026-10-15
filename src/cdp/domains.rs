@@ -272,10 +272,15 @@ pub(super) async fn performance_get_metrics(session: &mut Session) -> R {
     let st = session.page_state(id);
     let us = |v: u64| v as f64 / 1_000_000.0;
     let (heap_used, heap_total) = heap_estimate(nodes, listeners, source_bytes);
+    // A page always holds one live document (about:blank from creation, then each committed
+    // navigation replaces it), and webfold has no subframes, so the live count is one
+    // document in one frame. Chrome reports the live count, not a tally of navigations.
+    let documents: u64 = 1;
+    let frames = st.perf.frames.max(1);
     let values: [f64; 13] = [
         super::lifecycle::monotonic_seconds(),
-        st.perf.documents as f64,
-        st.perf.frames as f64,
+        documents as f64,
+        frames as f64,
         listeners as f64,
         nodes as f64,
         st.perf.layout_count as f64,

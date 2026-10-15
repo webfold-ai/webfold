@@ -101,7 +101,6 @@ pub(super) fn is_log_source(source: u8) -> bool {
 /// counter moves only while the domain is enabled (`cdp_perf_counter_step`).
 #[derive(Default)]
 pub(super) struct Perf {
-    pub(super) documents: u64,
     pub(super) frames: u64,
     pub(super) layout_count: u64,
     pub(super) recalc_style_count: u64,

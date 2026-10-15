@@ -127,6 +127,7 @@ impl Engine {
             local_storage: HashMap::new(), // LOOP-EXEMPT: .remove()/.clear()
             session_storage: HashMap::new(), // LOOP-EXEMPT: .remove()/.clear()
             cookies: HashMap::new(),       // LOOP-EXEMPT: .remove()
+            cookie_writes: Vec::new(),
             history: vec![url.to_string()],
             history_index: 0,
             last_status: 0,
@@ -205,6 +206,13 @@ impl Engine {
             .pages
             .get(&page_id)
             .is_some_and(|p| p.hooks.cache_disabled);
+        // `Network.setCacheDisabled` sends the no-cache request headers with or without a cache
+        // store, on proxied and credentialed requests too, as Chrome does.
+        let extra = if cache_disabled {
+            crate::http_cache::cache_disabled_headers(extra)
+        } else {
+            extra
+        };
         let (body, status, headers) = if post_body.is_none() {
             // GET navigations go through the HTTP cache (`WEBFOLD_HTTP_CACHE`), with this page's
             // `Network.setCacheDisabled` bypass.
@@ -376,6 +384,15 @@ impl Engine {
                     .map(|(k, v)| (k.clone(), v.clone()))
                     .collect()
             })
+            .unwrap_or_default()
+    }
+
+    /// The raw `document.cookie` writes of page `page_id` since the last call, attributes
+    /// included, in write order.
+    pub fn take_page_cookie_writes(&mut self, page_id: u64) -> Vec<String> {
+        self.pages
+            .get_mut(&page_id)
+            .map(|p| std::mem::take(&mut p.cookie_writes))
             .unwrap_or_default()
     }
 
@@ -1204,6 +1221,11 @@ fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
 
     match path {
         "document.cookie" => {
+            // The raw write is kept for the CDP layer, which applies the cookie rules to it.
+            if page.cookie_writes.len() >= COOKIE_WRITE_CAP {
+                page.cookie_writes.remove(0);
+            }
+            page.cookie_writes.push(value.to_string());
             set_cookie_pair(&mut page.cookies, value);
             return Some(Value::Str(value.to_string()));
         }
@@ -1572,6 +1594,9 @@ fn storage_key(
 /// The cookie jar. Same std type as [`StorageMap`] and exempt for the same reason (`iter`/`keys`
 /// over a live map), but aliased separately so the name still says what it holds.
 type CookieJar = HashMap<String, String>; // LOOP-EXEMPT: iter/keys
+
+/// How many raw `document.cookie` writes a page keeps for the CDP layer before the oldest is dropped.
+const COOKIE_WRITE_CAP: usize = 1000;
 
 fn cookie_string(cookies: &CookieJar) -> String {
     let mut pairs = cookies
@@ -2636,6 +2661,8 @@ struct Page {
     session_storage: HashMap<String, String>, // LOOP-EXEMPT: .remove()/.clear()
     /// Cookie map for document.cookie.
     cookies: HashMap<String, String>, // LOOP-EXEMPT: .remove()
+    /// The raw `document.cookie` writes, attributes included, not yet taken by the CDP layer.
+    cookie_writes: Vec<String>,
     /// Same-tab navigation stack for history/location APIs.
     history: Vec<String>,
     history_index: usize,
@@ -2911,8 +2938,50 @@ fn content_length(headers: &[(String, String)]) -> Option<u64> {
         .and_then(|(_, v)| v.trim().parse::<u64>().ok())
 }
 
-/// Whether the page can render a response's type: text, markup, JSON and images. A response
-/// without a type is rendered, as a browser sniffs it.
+/// The `text/*` subtypes Chromium does not render as a document: calendars, contacts, tables and
+/// rich text. Chromium downloads them (`net::IsUnsupportedTextMimeType`).
+const UNSUPPORTED_TEXT_TYPES: &[&str] = &[
+    "text/calendar",
+    "text/x-calendar",
+    "text/vcalendar",
+    "text/x-vcalendar",
+    "text/vcard",
+    "text/x-vcard",
+    "text/x-vcf",
+    "text/directory",
+    "text/ldif",
+    "text/qif",
+    "text/x-qif",
+    "text/csv",
+    "text/x-csv",
+    "text/comma-separated-values",
+    "text/tab-separated-values",
+    "text/tsv",
+    "text/ofx",
+    "text/x-ofx",
+    "text/rtf",
+    "text/vnd.sun.j2me.app-descriptor",
+];
+
+/// The `application/*` types Chromium renders as a document (`net::IsSupportedNonImageMimeType`):
+/// scripts shown as text, JSON, XML and the feed formats. The `+json` and `+xml` suffix families
+/// are rendered too, and are matched separately.
+const RENDERED_APPLICATION_TYPES: &[&str] = &[
+    "application/javascript",
+    "application/x-javascript",
+    "application/ecmascript",
+    "application/x-ecmascript",
+    "application/json",
+    "application/xml",
+    "application/xhtml+xml",
+    "application/rss+xml",
+    "application/atom+xml",
+];
+
+/// Whether the page renders a response's type, as Chromium decides it: images, `text/*` except
+/// the unsupported text types, and the markup, script and JSON types. Any other type is a
+/// download under `Browser.setDownloadBehavior`. A response without a type is rendered, as a
+/// browser sniffs it.
 fn response_renderable(headers: &[(String, String)]) -> bool {
     let Some((_, ty)) = headers
         .iter()
@@ -2926,12 +2995,67 @@ fn response_renderable(headers: &[(String, String)]) -> bool {
         .unwrap_or("")
         .trim()
         .to_ascii_lowercase();
-    ty.starts_with("text/")
-        || ty.starts_with("image/")
-        || matches!(
-            ty.as_str(),
-            "application/xhtml+xml" | "application/xml" | "application/json" | ""
-        )
+    if ty.is_empty() || ty.starts_with("image/") {
+        return true;
+    }
+    if ty.starts_with("text/") {
+        return !UNSUPPORTED_TEXT_TYPES.contains(&ty.as_str());
+    }
+    RENDERED_APPLICATION_TYPES.contains(&ty.as_str())
+        || (ty.starts_with("application/") && (ty.ends_with("+xml") || ty.ends_with("+json")))
+}
+
+#[cfg(test)]
+mod response_renderable_tests {
+    use super::response_renderable;
+
+    fn typed(ty: &str) -> Vec<(String, String)> {
+        vec![("Content-Type".to_string(), ty.to_string())]
+    }
+
+    #[test]
+    fn follows_chromiums_rendered_types() {
+        for ty in [
+            "text/html; charset=utf-8",
+            "text/plain",
+            "TEXT/HTML",
+            "image/png",
+            "application/json",
+            "application/javascript",
+            "application/x-javascript",
+            "application/ecmascript",
+            "application/xml",
+            "application/xhtml+xml",
+            "application/rss+xml",
+            "application/atom+xml",
+            "application/problem+json",
+            "application/ld+json",
+            "application/vnd.api+json",
+            "application/soap+xml",
+            "",
+        ] {
+            assert!(response_renderable(&typed(ty)), "{ty} renders");
+        }
+        assert!(response_renderable(&[]), "no type renders");
+    }
+
+    #[test]
+    fn downloads_what_chromium_downloads() {
+        for ty in [
+            "text/csv",
+            "text/calendar",
+            "text/vcard",
+            "text/tab-separated-values",
+            "text/rtf",
+            "application/octet-stream",
+            "application/pdf",
+            "application/zip",
+            "application/vnd.ms-excel",
+            "video/mp4",
+        ] {
+            assert!(!response_renderable(&typed(ty)), "{ty} downloads");
+        }
+    }
 }
 
 /// The name a download suggests: the `filename` of `Content-Disposition`, else the last segment
