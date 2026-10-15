@@ -1,81 +1,94 @@
-# AT-SPI2-cua in the desktop container: X11, Wayland, and typing through the compositor
+# AT-SPI2-cua in the desktop container: X11 and Wayland, with real synthesized input on both
 
-The crate runs in the `trycua/cua-xfce` container (Debian 12, glibc 2.36) on both an X11 desktop
-and a native Wayland session, and it can drive input through either.
+The crate runs in the `trycua/cua-xfce` container (Debian 12, glibc 2.36). It drives input on an
+X11 display through XTEST and on a native Wayland session through the wlroots virtual-input
+protocols. Neither path needs `/dev/uinput`, which this host kernel cannot provide.
 
 ## Build: static musl binaries
 
 A glibc build made on the host needs GLIBC_2.39 and does not start in the container. The crate
-graph has no C `-sys` dependencies (the only `-sys` crate is the pure-Rust `linux-raw-sys`), so a
-static musl build runs anywhere:
+graph has no C `-sys` dependencies, so a static musl build runs anywhere:
 
 ```sh
 rustup target add x86_64-unknown-linux-musl
 cargo build --release --target x86_64-unknown-linux-musl \
-    --bin atspi-kbm-mcp --bin cua-adapter --bin atspi-ego-lite
-cargo test  --release --target x86_64-unknown-linux-musl --test live_desktop --no-run
-cargo test  --release --target x86_64-unknown-linux-musl -p wayland-action --test live_wayland --no-run
+    --bin cua-adapter --bin atspi-ego-lite --bin atspi-kbm-mcp
+for t in live_desktop:atspi-perception live_wayland:wayland-action live_x11:x11-action; do
+    cargo test --release --target x86_64-unknown-linux-musl -p "${t#*:}" --test "${t%%:*}" --no-run
+done
 ```
 
 The binaries are `static-pie` and need no glibc (checked with `file`).
 
-## Wayland session
+## The desktop stack
+
+`setup.sh` brings up everything the live tests need, in order, and is idempotent:
+
+1. a session D-Bus daemon that stays up after the script exits;
+2. the AT-SPI launcher and registry on that bus, checked by asking the bus, not by process name;
+3. sway on the headless wlroots backend, with pixman rendering;
+4. `vinput`, which keeps a virtual keyboard and pointer on the seat. Without it the seat advertises
+   `capabilities: 0`, GTK never publishes the AT-SPI `focused` state, and focus checks fail.
+
+It writes `/home/cua/wayland-session.env` with the bus addresses and the Wayland socket.
+
+Boot: `supervisord-wayland.conf` adds a one-shot program that runs `setup.sh` when the container
+starts. Install it once, with the directory copied into the container:
 
 ```sh
-# as root inside the container; the session runs as user cua
-FIXTURE=1 sh docker/wayland/setup.sh   # FIXTURE=1 also starts the test window
-. /home/cua/wayland-session.env        # XDG_RUNTIME_DIR, WAYLAND_DISPLAY, the two bus addresses
+docker cp docker/wayland cua-xfce:/root/wayland
+docker exec cua-xfce sh -c 'cat /root/wayland/supervisord-wayland.conf >> /etc/supervisor/conf.d/supervisord.conf && supervisorctl reread && supervisorctl update'
 ```
 
-`setup.sh` is idempotent. It starts, in order: a session D-Bus, the AT-SPI launcher and registry on
-it, sway on the headless wlroots backend, and `vinput`, which keeps a virtual keyboard and pointer
-on the seat. Each step checks for a live process, not a leftover socket, and the script exits
-non-zero if any step fails. Processes do not survive a container restart, so run the script again
-after one.
-
-Why the virtual devices matter: without an input device the seat advertises `capabilities: 0`. GTK
-then never receives keyboard focus and never publishes the AT-SPI `focused` state, so
-focus-dependent checks fail even though the adapter is correct. With them the seat reports
-pointer and keyboard (capabilities 3).
-
-## Typing through the compositor: `WaylandBridge`
-
-`crates/wayland-action` implements `atspi_perception::UinputActuator`, the same trait the
-`/dev/uinput` bridge implements. The faces select it with `--wayland` (`cua-adapter` and
-`atspi-ego-lite`; the two are mutually exclusive with `--uinput`). Safety gates, freshness checks and
-the audit trail are unchanged, because the bridge sits behind the same `DesktopSession::act` path.
-
-It uses the wlroots virtual-keyboard and virtual-pointer protocols. The keymap is sent as XKB
-source, so no libxkbcommon is linked and the static build holds. Protocol XML is vendored under
-`docker/wayland/protocols/`, which keeps setup offline.
-
-`vtype` is a small test client for the same protocol:
+## Running the live checks
 
 ```sh
-XDG_RUNTIME_DIR=/run/user/1001 WAYLAND_DISPLAY=wayland-1 ~/wayland-input/vtype "echo hi" --enter
+sh docker/wayland/run-matrix.sh            # X11 matrix, then Wayland matrix
+sh docker/wayland/run-matrix.sh wayland    # one desktop only
 ```
+
+Each matrix replaces the running fixture window with its own, because the AT-SPI suite needs
+exactly one in-scope window. A matrix runs three checks:
+
+- the AT-SPI live suite (`live_desktop`, 18 tests);
+- the actuator live test (`live_x11` or `live_wayland`): focus the entry through AT-SPI, type `ok`
+  through the actuator inside `DesktopSession::act`, and read the value back;
+- `adapter_check.py`: the same typing, driven over `cua-adapter`'s JSON protocol with the flag
+  under test (`--xtest` or `--wayland`).
+
+## The three input backends
+
+| Flag | Crate | Route | Needs |
+|---|---|---|---|
+| `--uinput` | `uinput-action` | kernel HID device | `/dev/uinput` (not available on this host) |
+| `--xtest` | `x11-action` | X server XTEST, the input stack real devices feed | an X display with XTEST and the evdev keymap |
+| `--wayland` | `wayland-action` | wlroots virtual keyboard and pointer | sway, labwc or hyprland |
+
+All three implement `atspi_perception::UinputActuator`, so safety gates, freshness checks and the
+audit trail are shared. The flags are mutually exclusive. `x11-action` checks the keymap offset when
+it connects and refuses a server whose layout differs. `wayland-action` sends the keymap as XKB
+source, so it links no libxkbcommon. Protocol XML is vendored under `docker/wayland/protocols/`.
 
 ## Results at this commit
 
-| Check | Result |
-|---|---|
-| Unit tests, whole workspace | pass |
-| Mutation-control gate (`atspi-controls`) | 16 / 16 mutants turn it red; clean source green |
-| Live AT-SPI suite, X11 desktop, static musl build | 18 / 18 |
-| Live AT-SPI suite, Wayland session (sway), static musl build | 18 / 18 |
-| `WaylandBridge` live test: Tab to the entry, type `ok` through the compositor, read `wl-ok` back | pass |
-| `cua-adapter --wayland`, driven over its JSON protocol: focus, Tab, two keys into the entry | works |
-| `cua-driver` perception on Wayland (`get_window_state`) | works, 19 elements |
+| Check | X11 | Wayland |
+|---|---|---|
+| AT-SPI live suite, static musl build | 18 / 18 | 18 / 18 |
+| Actuator live test (keys reach the entry, value read back) | pass | pass |
+| `cua-adapter` JSON protocol, typing `ok` into the entry | pass (`--xtest`) | pass (`--wayland`) |
+| `cua-driver` perception (`get_window_state`) | not run here | 19 elements |
 
-## Gaps that remain, and why
+Also at this commit: the workspace unit tests pass, and the mutation-control gate (`atspi-controls`)
+passes 16 / 16. Note on focus: the entry is offered `focus` whenever it is focusable and not already
+focused, so the live checks focus it directly. An earlier version of these notes said the entry had
+no focus action; that was wrong, and the earlier failure was the entry already holding focus.
+
+## Gaps that remain
 
 - **`cua-driver` foreground input on Wayland is refused.** Its Wayland input path needs a companion
   compositor, `cua-compositor`, which this image does not ship. Its strings confirm the dependency.
   Fetching it from GitHub was denied by the egress policy (`api.github.com` returned 403), so it was
-  not installed. Perception through `cua-driver` works.
-- **Real HID injection through `/dev/uinput` is untested.** The host kernel is built with
-  `CONFIG_INPUT_UINPUT` unset, and the container shares that kernel, so no uinput device can be
-  created here. The uinput code path is covered by unit tests and the fake-actuator tests only.
-  The Wayland path is the one that carries real synthesized input in this environment.
-- **The entry offers no `focus` action in the AT-SPI perception layer.** Focus on the button before
-  it is used, and Tab moves focus. This is a perception-rule choice in `session.rs`, not changed here.
+  not installed. `cua-driver` perception on Wayland works.
+- **Real `/dev/uinput` injection is untested.** The host kernel is built with `CONFIG_INPUT_UINPUT`
+  unset, and the container shares that kernel. The uinput path has unit tests only. The XTEST and
+  Wayland paths carry real synthesized input in this environment.

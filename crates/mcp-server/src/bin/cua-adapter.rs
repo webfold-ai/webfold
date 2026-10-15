@@ -33,6 +33,7 @@ use serde_json::{json, Value};
 use tokio::io::AsyncBufReadExt;
 use uinput_action::UinputBridge;
 use wayland_action::WaylandBridge;
+use x11_action::X11Bridge;
 
 #[derive(Debug, Deserialize)]
 struct Request {
@@ -50,6 +51,7 @@ struct Config {
     depth: usize,
     uinput: bool,
     wayland: bool,
+    xtest: bool,
 }
 
 impl Config {
@@ -59,6 +61,7 @@ impl Config {
         let mut depth = 6usize;
         let mut uinput = false;
         let mut wayland = false;
+        let mut xtest = false;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -86,9 +89,10 @@ impl Config {
                 }
                 "--uinput" => uinput = true,
                 "--wayland" => wayland = true,
+                "--xtest" => xtest = true,
                 "--help" | "-h" => {
                     println!(
-                        "cua-adapter --allow <app-name-fragment> [--allow …] [--deny <name-fragment>]… [--depth N] [--uinput | --wayland]\n\
+                        "cua-adapter --allow <app-name-fragment> [--allow …] [--deny <name-fragment>]… [--depth N] [--uinput | --wayland | --xtest]\n\
                          \n\
                          Reads newline-delimited JSON requests on stdin, writes one JSON response\n\
                          per line on stdout. Methods: capabilities, observe, act, burst, session_log, shutdown.\n\
@@ -99,7 +103,9 @@ impl Config {
                          --uinput wires the /dev/uinput actuator for key, scroll and drag. Without it those\n\
                          acts are offered as unsupported and, if requested anyway, fail closed with actuation_failed.\n\
                          --wayland wires a Wayland virtual keyboard and pointer instead (sway, labwc, hyprland).\n\
-                         It replaces --uinput; the two are mutually exclusive."
+                         It replaces --uinput; the two are mutually exclusive.\n\
+                         --xtest wires the X11 XTEST extension instead (a real input path on an X display,\n\
+                         no /dev/uinput needed). Also mutually exclusive with the other two."
                     );
                     std::process::exit(0);
                 }
@@ -117,6 +123,7 @@ impl Config {
             depth,
             uinput,
             wayland,
+            xtest,
         })
     }
 }
@@ -132,14 +139,22 @@ async fn main() -> Result<()> {
         .init();
 
     let config = Config::parse()?;
+    let chosen = [config.uinput, config.wayland, config.xtest]
+        .iter()
+        .filter(|on| **on)
+        .count();
     anyhow::ensure!(
-        !(config.uinput && config.wayland),
-        "--uinput and --wayland are mutually exclusive"
+        chosen <= 1,
+        "--uinput, --wayland and --xtest are mutually exclusive"
     );
-    let hid = config.uinput || config.wayland;
+    let hid = chosen == 1;
     let mut bridge: Option<Box<dyn UinputActuator + Send>> = if config.wayland {
         Some(Box::new(
             WaylandBridge::connect().map_err(|e| anyhow::anyhow!("--wayland: {e}"))?,
+        ))
+    } else if config.xtest {
+        Some(Box::new(
+            X11Bridge::connect().map_err(|e| anyhow::anyhow!("--xtest: {e}"))?,
         ))
     } else if config.uinput {
         Some(Box::new(

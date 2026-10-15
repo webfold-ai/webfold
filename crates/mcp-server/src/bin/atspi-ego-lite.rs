@@ -45,6 +45,7 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Mutex, MutexGuard};
 use uinput_action::UinputBridge;
 use wayland_action::WaylandBridge;
+use x11_action::X11Bridge;
 
 #[derive(Debug, Clone)]
 struct Config {
@@ -55,6 +56,7 @@ struct Config {
     depth: usize,
     uinput: bool,
     wayland: bool,
+    xtest: bool,
     max_acts_per_sec: u32,
     max_acts: u32,
     max_wallclock: Duration,
@@ -74,6 +76,7 @@ optional:
   --depth <n>               traversal depth for observe (default 6)
   --uinput                  wire the /dev/uinput actuator for key, scroll and drag
   --wayland                 wire a Wayland virtual keyboard and pointer instead (replaces --uinput)
+  --xtest                   wire the X11 XTEST extension instead (no /dev/uinput needed)
   --max-acts-per-sec <n>    rate cap per second (default 4)
   --max-acts <n>            lifetime cap on acts; a burst counts once per step (default 32)
   --max-wallclock-ms <n>    per-act wallclock cap (default 2500)
@@ -88,6 +91,7 @@ impl Config {
         let mut depth = 6usize;
         let mut uinput = false;
         let mut wayland = false;
+        let mut xtest = false;
         let mut max_acts_per_sec = 4u32;
         let mut max_acts = 32u32;
         let mut max_wallclock_ms = 2500u64;
@@ -119,6 +123,7 @@ impl Config {
                 }
                 "--uinput" => uinput = true,
                 "--wayland" => wayland = true,
+                "--xtest" => xtest = true,
                 "--max-acts-per-sec" => {
                     max_acts_per_sec = args
                         .next()
@@ -156,6 +161,7 @@ impl Config {
             depth: depth.max(1),
             uinput,
             wayland,
+            xtest,
             max_acts_per_sec,
             max_acts,
             max_wallclock: Duration::from_millis(max_wallclock_ms),
@@ -299,7 +305,7 @@ async fn ensure_session<'a>(
         if cfg.allowlist.is_empty() {
             anyhow::bail!("the daemon was started without an --allow argument; nothing to observe");
         }
-        let session = DesktopSession::connect(cfg.allowlist.clone(), cfg.depth, cfg.uinput || cfg.wayland)
+        let session = DesktopSession::connect(cfg.allowlist.clone(), cfg.depth, cfg.uinput || cfg.wayland || cfg.xtest)
             .await
             .context("opening a desktop session on org.a11y.Bus")?
             .with_deny(cfg.deny.clone());
@@ -341,7 +347,7 @@ async fn handle_request(
                 "backend": {
                     "identity": "atspi2-cua-ego-lite",
                     "protocol": "at-spi2",
-                    "uinput_available": cfg.uinput || cfg.wayland,
+                    "uinput_available": cfg.uinput || cfg.wayland || cfg.xtest,
                 },
                 "allowlist": cfg.allowlist,
                 "deny": cfg.deny,
@@ -532,13 +538,21 @@ async fn main() -> Result<()> {
             canonical_socket_parent.display()
         );
     }
+    let chosen = [cfg.uinput, cfg.wayland, cfg.xtest]
+        .iter()
+        .filter(|on| **on)
+        .count();
     anyhow::ensure!(
-        !(cfg.uinput && cfg.wayland),
-        "--uinput and --wayland are mutually exclusive"
+        chosen <= 1,
+        "--uinput, --wayland and --xtest are mutually exclusive"
     );
     let uinput: Option<Box<dyn UinputActuator + Send>> = if cfg.wayland {
         Some(Box::new(
             WaylandBridge::connect().map_err(|e| anyhow::anyhow!("--wayland: {e}"))?,
+        ))
+    } else if cfg.xtest {
+        Some(Box::new(
+            X11Bridge::connect().map_err(|e| anyhow::anyhow!("--xtest: {e}"))?,
         ))
     } else if cfg.uinput {
         Some(Box::new(
@@ -569,6 +583,7 @@ async fn main() -> Result<()> {
         deny = ?cfg.deny,
         uinput = cfg.uinput,
         wayland = cfg.wayland,
+        xtest = cfg.xtest,
         max_acts = cfg.max_acts,
         max_acts_per_sec = cfg.max_acts_per_sec,
         max_wallclock_ms = cfg.max_wallclock.as_millis(),
@@ -604,6 +619,7 @@ mod tests {
             depth: 6,
             uinput: false,
             wayland: false,
+            xtest: false,
             max_acts_per_sec,
             max_acts,
             max_wallclock: Duration::from_millis(1000),

@@ -38,7 +38,8 @@ wait_for() { # wait_for <seconds> <command...>: poll once a second until the com
 
 # 1. packages ---------------------------------------------------------------------------------
 if ! command -v sway >/dev/null 2>&1 || ! command -v gcc >/dev/null 2>&1 \
-   || ! command -v at-spi-bus-launcher >/dev/null 2>&1 || ! command -v dbus-daemon >/dev/null 2>&1; then
+   || [ ! -x /usr/libexec/at-spi-bus-launcher ] || [ ! -x /usr/libexec/at-spi2-registryd ] \
+   || ! command -v dbus-daemon >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         sway gcc libc6-dev libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
         at-spi2-core dbus-daemon

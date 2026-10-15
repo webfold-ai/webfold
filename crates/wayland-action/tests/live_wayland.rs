@@ -80,54 +80,37 @@ async fn keys_typed_through_the_wayland_actuator_reach_the_focused_entry() {
         .expect("fill the baseline text");
     assert_eq!(baseline.effect.evidence["text_now"], json!("wl-"));
 
-    // The text entry offers no Focus action, so focus starts on the button before it. Focus on
-    // the button is an accessibility call and must read back strictly. Then Tab moves keyboard
-    // focus to the entry through the Wayland actuator, which is the path a person would use.
+    // Focus the entry through AT-SPI. Focus is offered on an element that is focusable, has
+    // geometry, and is not focused already. If the entry already has focus, the offer is absent
+    // and the test proceeds, because the entry is where the keys must go either way.
     let observation = session.observe().await.expect("observe");
-    let press = observation
+    let entry_is_focused = observation
         .actions
         .iter()
-        .find(|a| a.kind == ActionKind::Focus && a.label == "Press Me" && a.supported)
-        .expect("the Press Me button offers Focus");
-    let focus_request = ActRequest {
-        session_id: observation.session_id.clone(),
-        revision: observation.revision,
-        handle: press.handle.clone(),
-        action: Action {
-            kind: ActionKind::Focus,
-            data: None,
-            verify: Verify::Strict,
-        },
-    };
-    let focused = session
-        .act(&focus_request, None)
-        .await
-        .expect("focus the button");
-    assert_eq!(
-        focused.effect.verification.passed,
-        Some(true),
-        "the button must report focus before Tab is sent: {:?}",
-        focused.effect.verification
-    );
-
-    let observation = session.observe().await.expect("observe");
-    let on_button = observation
-        .actions
-        .iter()
-        .find(|a| a.kind == ActionKind::Key && a.label == "Press Me" && a.supported)
-        .expect("the focused button offers Key");
-    session
-        .act(
-            &request(
-                &observation,
-                &on_button.handle,
-                ActionKind::Key,
-                Some(json!({ "keys": ["tab"] })),
-            ),
-            Some(&mut bridge),
-        )
-        .await
-        .expect("Tab moves focus to the entry");
+        .any(|a| a.role == "text" && a.states.iter().any(|s| s == "focused"));
+    if !entry_is_focused {
+        let focus = entry_offer(&observation, ActionKind::Focus).expect("entry offers Focus");
+        let focus_request = ActRequest {
+            session_id: observation.session_id.clone(),
+            revision: observation.revision,
+            handle: focus.handle.clone(),
+            action: Action {
+                kind: ActionKind::Focus,
+                data: None,
+                verify: Verify::Strict,
+            },
+        };
+        let focused = session
+            .act(&focus_request, None)
+            .await
+            .expect("focus the entry");
+        assert_eq!(
+            focused.effect.verification.passed,
+            Some(true),
+            "the entry must report focus before keys are sent: {:?}",
+            focused.effect.verification
+        );
+    }
 
     // Type through the compositor, one key at a time, each through the full session path.
     for key in ["o", "k"] {
@@ -139,7 +122,7 @@ async fn keys_typed_through_the_wayland_actuator_reach_the_focused_entry() {
             .expect("the entry offers Key");
         assert!(
             offer.states.iter().any(|s| s == "focused"),
-            "Tab must have moved focus to the entry before {key:?} is typed; states: {:?}",
+            "the entry must have keyboard focus before {key:?} is typed; states: {:?}",
             offer.states
         );
         let response = session

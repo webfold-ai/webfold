@@ -18,6 +18,7 @@ path = "src/bin/atspi-ego-lite.rs"
 atspi-perception.workspace = true
 uinput-action.workspace = true
 wayland-action.workspace = true
+x11-action.workspace = true
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -5,6 +5,7 @@ members = [
     "crates/atspi-controls",
     "crates/uinput-action",
     "crates/wayland-action",
+    "crates/x11-action",
     "crates/mcp-server",
 ]
 
@@ -40,6 +41,7 @@ schemars = "0.8"
 atspi-perception = { path = "crates/atspi-perception" }
 uinput-action = { path = "crates/uinput-action" }
 wayland-action = { path = "crates/wayland-action" }
+x11-action = { path = "crates/x11-action" }
 
 [profile.release]
 lto = "thin"
