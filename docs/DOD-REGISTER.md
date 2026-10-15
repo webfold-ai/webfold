@@ -315,24 +315,30 @@ Named so they can be closed, not left implicit.
 ## G19. Single-page extraction precision (WCXB)
 
 - **Evidence, grade `measured`:** webfold `md` on the Web Content eXtraction Benchmark (WCXB), scored
-  with the benchmark's own `evaluate.py`. Development set (1,497 pages) F1 0.779, precision 0.721,
-  recall 0.927; held-out test set (511 pages) F1 0.815. Forum pages are the weakest type (dev F1
-  0.473, against 0.585 for Trafilatura), and about a third of the benchmark's `without` snippets
-  (boilerplate that must be absent) leak through. Conditions, per-type table and limits are in
-  `webfold-bench/bench/wcxb/README.md`.
-- **Scope limit:** WCXB has about one page per domain, so webfold's cross-page template fold cannot
-  engage. This is the single-page configuration, not the crawl configuration.
+  with the benchmark's own `evaluate.py`. Before: development F1 0.779 (precision 0.721, recall
+  0.927), held-out test F1 0.815 (0.743 / 0.968). After the trained block selection
+  (`docs/WCXB-MAIN-SELECT.md`): held-out test F1 **0.861** (precision 0.834, recall 0.931); development
+  5-fold cross-validated F1 0.812 (the in-sample dev figure, 0.835, is not evidence). Forum, product
+  and collection pages remain the weak types (held-out F1 0.76, 0.75, 0.73). Conditions and the
+  per-type table are in `webfold-bench/bench/wcxb/README.md`.
+- **Scope limit:** WCXB has about one page per domain, so the cross-page template fold cannot engage.
+  This is the single-page configuration, not the crawl configuration.
 - **DoD:**
-  1. Development F1 is at least 0.791 and test F1 at least 0.833, the published Trafilatura figures.
-     That is a bar we picked, stated so it can be argued with.
-  2. Forum development F1 is at least 0.585.
-  3. No regression on the 52 asserted Firecrawl html-extractor fixtures or `tests/firecrawl_compat.rs`.
-  4. Recall does not fall below 0.90 on either split, so precision is not bought with lost content.
-- **Harness:** the commands in `webfold-bench/bench/wcxb/README.md`.
-- **Performance gate:** median per-page `md` time stays at or under 10 ms in that harness (currently
-  5.9 ms), and the 5 MB document gate in `AGENTS.md` pillar 5 still holds.
-- **Formal:** any new block-classification predicate is extracted through Charon and Aeneas with a
-  Lean theorem. Blocked on G15, so this line is OPEN.
+  1. Test F1 at least 0.833 (published Trafilatura): MET, 0.861. Not met: rs-trafilatura 0.893.
+  2. Forum development F1 at least 0.585: not met on the cross-validated figure (0.55); held-out forum F1 is 0.764.
+  3. No regression on the Firecrawl html-extractor fixtures, `tests/firecrawl_compat.rs`,
+     `corpus_review`, `extraction_review`: MET (the default `to_blocks` path is unchanged).
+  4. Recall at least 0.90: MET on test (0.931); dev cross-validated recall is 0.883, below the bar.
+     The 0.35 default threshold was chosen for F1; `--precision` and `--all-blocks` exist.
+  5. Test F1 at least 0.893 (rs-trafilatura): OPEN.
+- **Harness:** `webfold-bench/bench/wcxb/`; training and export in `tools/main_select/`.
+- **Performance:** selection costs about 1.7 ms/page over 1.9 ms/page in-process on the 1,497 dev
+  pages (416 MB; 3.6 vs 1.9 ms), and removes 37% of output bytes. Process-level median `md` time on the
+  harness is 6.1 ms (test) / 6.9 ms (dev), under the 10 ms gate. The 5 MB single-document gate has not
+  been re-measured for this path: OPEN.
+- **Formal:** the model is a bounded-depth tree walk over constant arrays. Rust and scikit-learn
+  probabilities are bit-identical on 12,268 blocks. No Lean theorem yet (termination and bounded
+  indexing are the obligations); blocked on G15.
 - **Owner:** webfold (`src/html_extract/`).
 
 ## Order of work
