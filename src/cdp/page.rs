@@ -34,10 +34,12 @@ async fn try_same_document_navigation(
         let mut engine = session.engine.lock().await;
         engine.push_history_entry(id, url);
     }
-    session.emit_event(
-        "Page.navigatedWithinDocument",
-        json!({"frameId": id.to_string(), "url": url}),
-    );
+    if session.delivery(id).page {
+        session.emit_event(
+            "Page.navigatedWithinDocument",
+            json!({"frameId": id.to_string(), "url": url}),
+        );
+    }
     Ok(Some(json!({ "frameId": id.to_string() })))
 }
 
@@ -107,7 +109,6 @@ pub(super) async fn run_navigation(
         "Page.frameStartedLoading",
         json!({"frameId": frame_id}),
     );
-    session.emit_lifecycle(id, &frame_id, &loader_id, held::nav::INIT);
     sync_init_scripts(session, id).await?;
     if url.starts_with("http://") || url.starts_with("https://") {
         let started = start_document_request(
@@ -134,6 +135,7 @@ pub(super) async fn run_navigation(
                 return domains::finish_download(session, id, &frame_id, &loader_id, download)
                     .await;
             }
+            session.emit_lifecycle(id, &frame_id, &loader_id, held::nav::INIT);
             emit_load_events(session, id, url, &loader_id, LoadKind::NewDocument);
             flush_page_events(session, id).await;
             Ok(navigate_response(&frame_id, &loader_id, code, &headers))

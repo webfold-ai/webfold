@@ -12,6 +12,7 @@
 //! response is deferred (see `Session::defer_response`) and sent when the client decides.
 
 use super::*;
+use crate::engine::PendingDownload;
 use std::collections::HashMap;
 use tokio::sync::OwnedSemaphorePermit;
 
@@ -338,7 +339,17 @@ async fn finish_failed(
     if session.page_state(id).net.enabled {
         emit_failed(session, &nav, error_text, false);
     }
-    session.emit_event(
+    domains::log_entry(
+        session,
+        id,
+        2,
+        "error",
+        &format!("Failed to load resource: {error_text}"),
+        &nav.url,
+    );
+    session.emit_nav_event(
+        id,
+        held::nav::FRAME_STOPPED_LOADING,
         "Page.frameStoppedLoading",
         json!({"frameId": id.to_string()}),
     );
@@ -349,7 +360,65 @@ async fn finish_failed(
     }))
 }
 
-/// Run the request according to `decision` and finish the navigation.
+/// What a document request received: a document to commit, or a download to save.
+enum Received {
+    Document(String),
+    Download(PendingDownload),
+}
+
+/// The `Network` events of a response that was received: `responseReceived` and
+/// `loadingFinished`, while `Network` is enabled.
+fn emit_response(
+    session: &mut Session,
+    id: u64,
+    nav: &NavRequest,
+    status: u16,
+    headers: &[(String, String)],
+    encoded_len: usize,
+) {
+    if !session.page_state(id).net.enabled {
+        return;
+    }
+    let mime = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+        .map(|(_, v)| v.split(';').next().unwrap_or("").trim().to_string())
+        .unwrap_or_else(|| "text/html".to_string());
+    session.emit_event(
+        "Network.responseReceived",
+        json!({
+            "requestId": nav.request_id,
+            "loaderId": nav.loader_id,
+            "timestamp": monotonic_seconds(),
+            "type": "Document",
+            "response": {
+                "url": nav.url,
+                "status": status,
+                "statusText": "",
+                "headers": headers_json(headers),
+                "mimeType": mime,
+                "connectionReused": false,
+                "connectionId": 0,
+                "encodedDataLength": encoded_len,
+                "securityState": if nav.url.starts_with("https") { "secure" } else { "insecure" },
+                "protocol": "http/1.1",
+            },
+            "frameId": id.to_string(),
+        }),
+    );
+    session.emit_event(
+        "Network.loadingFinished",
+        json!({
+            "requestId": nav.request_id,
+            "timestamp": monotonic_seconds(),
+            "encodedDataLength": encoded_len,
+        }),
+    );
+}
+
+/// Run the request according to `decision` and finish the navigation. A response that is a
+/// download commits no document (`domains::finish_download`); a document is committed, with
+/// its `init` lifecycle event (`init` is a commit event, so a download never sends it).
 pub(super) async fn execute(
     session: &mut Session,
     mut nav: NavRequest,
@@ -370,7 +439,7 @@ pub(super) async fn execute(
             let r = engine
                 .commit_document(id, &nav.url, &body, status, headers.clone())
                 .await;
-            (status, headers, r.map(|_| body))
+            (status, headers, r.map(|_| Received::Document(body)))
         }
         Decision::Continue {
             url,
@@ -412,10 +481,20 @@ pub(super) async fn execute(
                 Some(b) => engine.goto_post_async(id, &nav.url, b).await,
                 None => engine.goto_async(id, &nav.url).await,
             };
-            let status = engine.page_status(id).unwrap_or(0);
-            let headers = engine.page_headers(id).unwrap_or_default();
-            let body = engine.response_body(id);
-            (status, headers, r.map(|_| body))
+            match (engine.take_download(id), r) {
+                // The response is the download's own: the page's previous document is not it.
+                (Some(download), _) => (
+                    download.status,
+                    download.headers.clone(),
+                    Ok(Received::Download(download)),
+                ),
+                (None, r) => {
+                    let status = engine.page_status(id).unwrap_or(0);
+                    let headers = engine.page_headers(id).unwrap_or_default();
+                    let outcome = r.map(|_| Received::Document(engine.response_body(id)));
+                    (status, headers, outcome)
+                }
+            }
         }
     };
     match outcome {
@@ -423,51 +502,24 @@ pub(super) async fn execute(
             let text = net_error_text(&e);
             finish_failed(session, nav, text).await
         }
-        Ok(body) => {
+        Ok(Received::Download(download)) => {
+            // cookies from the response, as for a document
+            absorb_cookies(session, id, &nav.url, &resp_headers).await;
+            let encoded = download.body.len();
+            emit_response(session, id, &nav, status, &resp_headers, encoded);
+            domains::finish_download(session, id, &frame_id, &nav.loader_id, download).await
+        }
+        Ok(Received::Document(body)) => {
             // cookies from the response, then whatever page script wrote to document.cookie
             absorb_cookies(session, id, &nav.url, &resp_headers).await;
-            if session.page_state(id).net.enabled {
-                let mime = resp_headers
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-                    .map(|(_, v)| v.split(';').next().unwrap_or("").trim().to_string())
-                    .unwrap_or_else(|| "text/html".to_string());
-                session.emit_event(
-                    "Network.responseReceived",
-                    json!({
-                        "requestId": nav.request_id,
-                        "loaderId": nav.loader_id,
-                        "timestamp": monotonic_seconds(),
-                        "type": "Document",
-                        "response": {
-                            "url": nav.url,
-                            "status": status,
-                            "statusText": "",
-                            "headers": headers_json(&resp_headers),
-                            "mimeType": mime,
-                            "connectionReused": false,
-                            "connectionId": 0,
-                            "encodedDataLength": body.len(),
-                            "securityState": if nav.url.starts_with("https") { "secure" } else { "insecure" },
-                            "protocol": "http/1.1",
-                        },
-                        "frameId": frame_id,
-                    }),
-                );
-                session.emit_event(
-                    "Network.loadingFinished",
-                    json!({
-                        "requestId": nav.request_id,
-                        "timestamp": monotonic_seconds(),
-                        "encodedDataLength": body.len(),
-                    }),
-                );
-            }
+            let encoded = body.len();
+            emit_response(session, id, &nav, status, &resp_headers, encoded);
             session
                 .page_state(id)
                 .net
                 .bodies
                 .insert(nav.request_id.clone(), (body, false));
+            session.emit_lifecycle(id, &frame_id, &nav.loader_id, held::nav::INIT);
             emit_load_events(session, id, &nav.url, &nav.loader_id, LoadKind::NewDocument);
             flush_page_events(session, id).await;
             Ok(json!({

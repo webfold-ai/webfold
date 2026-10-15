@@ -59,8 +59,18 @@ pub(super) struct BrowserContext {
     pub(super) cookies: CookieJar,
     /// origin -> granted permission names
     pub(super) permissions: std::collections::HashMap<String, Vec<String>>,
-    /// `(behavior, downloadPath)` from `Browser.setDownloadBehavior`.
-    pub(super) download: Option<(String, String)>,
+    /// `Browser.setDownloadBehavior` of this context; `None` until it is set.
+    pub(super) download: Option<DownloadBehavior>,
+}
+
+/// The download behavior of a context: `name` is the behavior as the client sent it, `path` the
+/// `downloadPath`, and `events` whether `Browser.downloadWillBegin` and `downloadProgress` are
+/// sent (`eventsEnabled`, default false).
+#[derive(Clone)]
+pub(super) struct DownloadBehavior {
+    pub(super) name: String,
+    pub(super) path: String,
+    pub(super) events: bool,
 }
 
 /// A DOM node a `nodeId` / `backendNodeId` / `objectId` can name.

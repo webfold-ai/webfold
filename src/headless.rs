@@ -591,6 +591,34 @@ pub(crate) async fn fetch_with_options(
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
 ) -> Result<(String, u16, Vec<(String, String)>), String> {
+    let (body, status, headers) = fetch_bytes_with_options(
+        url,
+        ua,
+        proxy,
+        stealth,
+        bot_identity,
+        cookie_header,
+        post_body,
+        extra_headers,
+    )
+    .await?;
+    let html = inject_stealth(String::from_utf8_lossy(&body).into_owned(), stealth);
+    Ok((html, status, headers))
+}
+
+/// [`fetch_with_options`] up to the response bytes: the body is exactly what the server sent,
+/// with nothing injected and nothing decoded. A download is written from these bytes, so a
+/// binary file arrives intact.
+pub(crate) async fn fetch_bytes_with_options(
+    url: &str,
+    ua: &str,
+    proxy: Option<&str>,
+    stealth: &StealthConfig,
+    bot_identity: Option<&crate::identity::BotIdentityConfig>,
+    cookie_header: Option<&str>,
+    post_body: Option<&str>,
+    extra_headers: &[(String, String)],
+) -> Result<(Vec<u8>, u16, Vec<(String, String)>), String> {
     let default_user_agent = concat!("webfold/", env!("CARGO_PKG_VERSION"));
     let custom_ua = !stealth.is_enabled() && ua != default_user_agent;
     if proxy.is_some() || custom_ua {
@@ -603,7 +631,7 @@ pub(crate) async fn fetch_with_options(
         let post_body = post_body.map(str::to_string);
         let extra = extra_headers.to_vec();
         return tokio::task::spawn_blocking(move || {
-            let (html, status, headers) = fetch_with_curl(
+            fetch_with_curl(
                 &url,
                 &ua,
                 proxy.as_deref(),
@@ -611,16 +639,13 @@ pub(crate) async fn fetch_with_options(
                 cookie_header.as_deref(),
                 post_body.as_deref(),
                 &extra,
-            )?;
-            Ok((inject_stealth(html, &stealth), status, headers))
+            )
         })
         .await
         .map_err(|e| format!("fetch task join: {e}"))?;
     }
 
-    let (html, status, headers) =
-        fetch_via_transport(url, cookie_header, post_body, extra_headers, bot_identity).await?;
-    Ok((inject_stealth(html, stealth), status, headers))
+    fetch_via_transport(url, cookie_header, post_body, extra_headers, bot_identity).await
 }
 
 async fn fetch_via_transport(
@@ -629,7 +654,7 @@ async fn fetch_via_transport(
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
     bot_identity: Option<&crate::identity::BotIdentityConfig>,
-) -> Result<(String, u16, Vec<(String, String)>), String> {
+) -> Result<(Vec<u8>, u16, Vec<(String, String)>), String> {
     let mut builder = transport::http_client::Client::builder();
     builder = builder.max_redirects(10);
     let client = builder.build();
@@ -706,11 +731,7 @@ async fn fetch_via_transport(
         .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
         .collect();
     let body = resp.bytes().await;
-    Ok((
-        String::from_utf8_lossy(&body).into_owned(),
-        status,
-        out_headers,
-    ))
+    Ok((body.to_vec(), status, out_headers))
 }
 
 fn block_on_fetch<'a, F>(future: F) -> Result<&'a str, String>
@@ -745,10 +766,11 @@ where
         .block_on(future)
 }
 
-/// Fetch via curl (used for the proxy path — transport's native client doesn't speak proxy
-/// upstream connects yet). `-i` folds each hop's response headers into stdout ahead of its
-/// body; with `-L` a redirect chain leaves one header block per hop, so `split_curl_response`
-/// keeps only the LAST one (the final response) alongside the final body.
+/// Fetch via curl (used for the proxy path and a custom user agent; the pinned transport's
+/// client speaks neither). The body is curl's stdout, byte for byte. The response headers are
+/// written to a header file (`-D`), one block per redirect hop; `split_curl_headers` keeps the
+/// last block, the final response. A header file is needed because a binary body can contain
+/// any byte sequence a header split would look for.
 fn fetch_with_curl(
     url: &str,
     ua: &str,
@@ -757,9 +779,16 @@ fn fetch_with_curl(
     cookie_header: Option<&str>,
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
-) -> Result<(String, u16, Vec<(String, String)>), String> {
+) -> Result<(Vec<u8>, u16, Vec<(String, String)>), String> {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let header_path = std::env::temp_dir().join(format!(
+        "webfold-curl-headers-{}-{}.txt",
+        std::process::id(),
+        SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     let mut cmd = std::process::Command::new("curl");
-    cmd.args(["-sL", "-i", "--max-time", "30", "-A", ua]);
+    cmd.args(["-sL", "--max-time", "30", "-A", ua, "-D"]);
+    cmd.arg(&header_path);
     if let Some(body) = post_body {
         cmd.args([
             "-H",
@@ -795,45 +824,41 @@ fn fetch_with_curl(
     }
 
     cmd.arg(url);
-    let out = cmd.output().map_err(|e| format!("curl: {e}"))?;
+    let out = cmd.output();
+    let headers_text = std::fs::read_to_string(&header_path).unwrap_or_default();
+    let _ = std::fs::remove_file(&header_path);
+    let out = out.map_err(|e| format!("curl: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(format!("curl exit {}: {}", out.status, err.trim()));
     }
-    let raw = String::from_utf8_lossy(&out.stdout).into_owned();
-    Ok(split_curl_response(&raw))
+    let (status, headers) = split_curl_headers(&headers_text);
+    Ok((out.stdout, status, headers))
 }
 
-/// Split curl's `-i` output (headers, blank line, body — repeated once per redirect hop) into
-/// `(body, status, headers)` for the FINAL hop. Falls back to status 200 / no headers / the
-/// whole output as body if the response doesn't parse as HTTP (e.g. curl wrote nothing).
-fn split_curl_response(raw: &str) -> (String, u16, Vec<(String, String)>) {
-    let Some(body_start) = raw
-        .rfind("\r\n\r\n")
-        .map(|p| p + 4)
-        .or_else(|| raw.rfind("\n\n").map(|p| p + 2))
-    else {
-        return (raw.to_string(), 200, Vec::new());
-    };
-    let head_region = &raw[..body_start];
-    let body = raw[body_start..].to_string();
-    let Some(last_status_line) = head_region.rfind("HTTP/") else {
-        return (body, 200, Vec::new());
-    };
-    let mut lines = head_region[last_status_line..].lines();
-    let status = lines
-        .next()
-        .and_then(|l| l.split_whitespace().nth(1))
-        .and_then(|s| s.parse::<u16>().ok())
-        .unwrap_or(200);
-    let headers = lines
-        .filter_map(|l| l.split_once(':'))
-        .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
-        .collect();
-    (body, status, headers)
+/// The status and headers of the final response in curl's `-D` output: the header block that
+/// starts at the last `HTTP/` status line. Without one, status 200 and no headers.
+fn split_curl_headers(text: &str) -> (u16, Vec<(String, String)>) {
+    let mut block: Option<(u16, Vec<(String, String)>)> = None;
+    for line in text.lines() {
+        let line = line.trim_end_matches('\r');
+        if line.starts_with("HTTP/") {
+            let status = line
+                .split_whitespace()
+                .nth(1)
+                .and_then(|s| s.parse::<u16>().ok())
+                .unwrap_or(200);
+            block = Some((status, Vec::new()));
+        } else if let Some((_, headers)) = block.as_mut() {
+            if let Some((k, v)) = line.split_once(':') {
+                headers.push((k.trim().to_string(), v.trim().to_string()));
+            }
+        }
+    }
+    block.unwrap_or((200, Vec::new()))
 }
 
-fn inject_stealth(mut html: String, stealth: &StealthConfig) -> String {
+pub(crate) fn inject_stealth(mut html: String, stealth: &StealthConfig) -> String {
     if stealth.is_enabled() {
         let script = stealth.injection_script();
         if let Some(head_end) = html.find("</head>") {
@@ -1316,6 +1341,60 @@ mod tests {
     use super::*;
     use crate::dom::ChildRef;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn curl_header_file_keeps_the_final_hop() {
+        let text = "HTTP/1.1 301 Moved\r\nLocation: /b\r\n\r\n\
+                    HTTP/2 200\r\nContent-Type: application/zip\r\nX-Note: HTTP/1.1 inside a value\r\n\r\n";
+        let (status, headers) = split_curl_headers(text);
+        assert_eq!(status, 200);
+        assert_eq!(
+            headers,
+            vec![
+                ("Content-Type".to_string(), "application/zip".to_string()),
+                ("X-Note".to_string(), "HTTP/1.1 inside a value".to_string()),
+            ]
+        );
+        assert_eq!(split_curl_headers(""), (200, Vec::new()));
+    }
+
+    #[tokio::test]
+    async fn fetched_bytes_are_exact_for_every_byte_value() {
+        // A response with every byte value, through the transport path: the body is not decoded,
+        // so a binary download arrives intact.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let body: Vec<u8> = (0..=255u8).collect();
+        let served = body.clone();
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf).await;
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    served.len()
+                );
+                let _ = stream.write_all(head.as_bytes()).await;
+                let _ = stream.write_all(&served).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+        let stealth = crate::stealth::StealthConfig::default();
+        let (got, status, _) = fetch_bytes_with_options(
+            &format!("http://{addr}/bin"),
+            concat!("webfold/", env!("CARGO_PKG_VERSION")),
+            None,
+            &stealth,
+            None,
+            None,
+            None,
+            &[],
+        )
+        .await
+        .unwrap();
+        assert_eq!(status, 200);
+        assert_eq!(got, body);
+    }
 
     #[test]
     fn browser_builder_creates_page() {

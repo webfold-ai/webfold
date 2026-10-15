@@ -172,17 +172,6 @@ pub(super) fn download_route(behavior: u8) -> Option<bool> {
     }
 }
 
-/// Whether a navigation response is a download, rather than a document
-/// (`cdp_is_download`).
-pub(super) fn is_download(
-    attachment: bool,
-    renderable: bool,
-    download_attr: bool,
-    attr_honoured: bool,
-) -> bool {
-    algebra::cdp_is_download(attachment, renderable, download_attr, attr_honoured)
-}
-
 /// The file name a download is written under (`MoliSpec.HeldCdp.finalName`): every unsafe
 /// byte of `suggested` becomes `_`, and a name that is empty, `.` or `..` becomes `download`.
 /// The result is one path component.
@@ -204,27 +193,6 @@ pub(super) fn download_file_name(suggested: &str) -> String {
 /// completed, 2 canceled.
 pub(super) fn download_state(received: u64, total: u64, finished: bool, canceled: bool) -> u8 {
     algebra::cdp_download_progress(received, total, finished, canceled)
-}
-
-/// Whether a stored response may be selected (`cdp_cache_read_allowed`).
-pub(super) fn cache_read_allowed(disabled: bool, proxied: bool, credentialed: bool) -> bool {
-    algebra::cdp_cache_read_allowed(disabled, proxied, credentialed)
-}
-
-/// Whether a response may be stored (`cdp_cache_write_allowed`).
-pub(super) fn cache_write_allowed(
-    disabled: bool,
-    proxied: bool,
-    credentialed: bool,
-    cacheable: bool,
-) -> bool {
-    algebra::cdp_cache_write_allowed(disabled, proxied, credentialed, cacheable)
-}
-
-/// The no-cache request headers to add (`cdp_cache_request_headers`): bit 0 for
-/// `Pragma: no-cache`, bit 1 for `Cache-Control: no-cache`.
-pub(super) fn no_cache_headers(disabled: bool, has_pragma: bool, has_cache_control: bool) -> u8 {
-    algebra::cdp_cache_request_headers(disabled, has_pragma, has_cache_control)
 }
 
 /// Whether `document.hasFocus()` is true (`cdp_focus_effective`).

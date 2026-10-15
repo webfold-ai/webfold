@@ -129,7 +129,12 @@ pub(super) fn log_entry(
 /// `Performance.enable` / `Performance.disable`.
 pub(super) fn performance_domain(session: &mut Session, on: bool) -> R {
     if let Some(id) = page_of(session) {
-        session.page_state(id).performance_enabled = on;
+        let st = session.page_state(id);
+        st.performance_enabled = on;
+        // The page's main frame exists while the counters run.
+        if on {
+            st.perf.frames = st.perf.frames.max(1);
+        }
     }
     Ok(empty())
 }
@@ -263,19 +268,15 @@ pub(super) async fn performance_get_metrics(session: &mut Session) -> R {
     if !enabled {
         return Ok(json!({ "metrics": [] }));
     }
-    let nodes = session
-        .engine
-        .lock()
-        .await
-        .with_document(id, |doc| doc.nodes.len() as u64)
-        .unwrap_or(0);
+    let (nodes, listeners, source_bytes) = session.engine.lock().await.document_size(id);
     let st = session.page_state(id);
     let us = |v: u64| v as f64 / 1_000_000.0;
+    let (heap_used, heap_total) = heap_estimate(nodes, listeners, source_bytes);
     let values: [f64; 13] = [
         super::lifecycle::monotonic_seconds(),
         st.perf.documents as f64,
         st.perf.frames as f64,
-        0.0,
+        listeners as f64,
         nodes as f64,
         st.perf.layout_count as f64,
         st.perf.recalc_style_count as f64,
@@ -283,8 +284,8 @@ pub(super) async fn performance_get_metrics(session: &mut Session) -> R {
         us(st.perf.recalc_style_us),
         us(st.perf.script_us),
         us(st.perf.task_us),
-        0.0,
-        0.0,
+        heap_used as f64,
+        heap_total as f64,
     ];
     let metrics: Vec<Value> = METRICS
         .iter()
@@ -292,6 +293,18 @@ pub(super) async fn performance_get_metrics(session: &mut Session) -> R {
         .map(|(name, value)| json!({ "name": name, "value": value }))
         .collect();
     Ok(json!({ "metrics": metrics }))
+}
+
+/// An estimate of the heap a document holds, in bytes: a fixed base, a cost per DOM node and per
+/// listener, and the source bytes. The total is the used size rounded up to whole mebibytes.
+/// webfold's engine has no JavaScript heap to measure, so this is an approximation.
+pub(super) fn heap_estimate(nodes: u64, listeners: u64, source_bytes: u64) -> (u64, u64) {
+    const BASE: u64 = 64 * 1024;
+    const PER_NODE: u64 = 96;
+    const PER_LISTENER: u64 = 128;
+    const MIB: u64 = 1024 * 1024;
+    let used = BASE + nodes * PER_NODE + listeners * PER_LISTENER + source_bytes;
+    (used, used.div_ceil(MIB) * MIB)
 }
 
 /// `Audits.enable` / `Audits.disable`. Enabling streams the stored issues once for this enabled
@@ -372,27 +385,28 @@ pub(super) async fn set_front(session: &mut Session, front: Option<u64>) {
 async fn refocus(session: &mut Session, id: u64, was_front: bool, was_emulated: bool) {
     let now_front = session.active_target.as_deref() == Some(id.to_string().as_str());
     let now_emulated = session.page_state(id).focus_emulated;
-    match held::focus_change(was_front, was_emulated, now_front, now_emulated) {
-        1 => dispatch_focus(session, id, "focus").await,
-        2 => dispatch_focus(session, id, "blur").await,
-        _ => {}
-    }
+    let change = held::focus_change(was_front, was_emulated, now_front, now_emulated);
+    // The page's focus is recorded first, so the handlers that run see the new state.
     session
         .engine
         .lock()
         .await
         .set_page_focus(id, held::focus_effective(now_front, now_emulated));
+    match change {
+        1 => dispatch_focus(session, id, "focus").await,
+        2 => dispatch_focus(session, id, "blur").await,
+        _ => {}
+    }
 }
 
-/// Announce a focus change to the page: the window event, then the focused element's.
+/// Announce a focus change to the page: the window's `focus` or `blur`, then the focused
+/// element's (`held::focus_change`).
 async fn dispatch_focus(session: &mut Session, id: u64, kind: &str) {
-    let script = format!(
-        "(function(){{var el=document.activeElement;\
-         window.dispatchEvent(new Event('{kind}'));\
-         if(el&&el.dispatchEvent){{el.dispatchEvent(new FocusEvent('{kind}'));}}}})()"
-    );
     let mut engine = session.engine.lock().await;
-    let _ = engine.evaluate_async(id, &script).await;
+    let _ = engine.dispatch_window_focus(id, kind);
+    if let Some(element) = engine.focused_element(id) {
+        let _ = engine.dispatch_dom_event(id, element, kind, false, Vec::new());
+    }
 }
 
 /// Whether page `id` has focus: the system focus of the front page, or focus emulation
@@ -417,8 +431,10 @@ pub(super) async fn network_set_cache_disabled(session: &mut Session, params: &V
 
 /// A navigation that turned out to be a download commits no document. The page stops loading;
 /// the file follows the context's download behavior (`held::download_route`): it is written
-/// under the suggested name (`allow`) or the guid (`allowAndName`), and `Browser.downloadWillBegin`
-/// and `Browser.downloadProgress` report it. The navigation answers `net::ERR_ABORTED`.
+/// under the suggested name (`allow`) or the guid (`allowAndName`), or canceled (`deny`,
+/// `default`). With `eventsEnabled`, `Browser.downloadWillBegin` and `Browser.downloadProgress`
+/// report it: an `inProgress` state, then the terminal state. The navigation answers
+/// `net::ERR_ABORTED`.
 pub(super) async fn finish_download(
     session: &mut Session,
     id: u64,
@@ -433,20 +449,27 @@ pub(super) async fn finish_download(
         json!({ "frameId": frame_id }),
     );
     let ctx = session.context_of(id);
-    let (name, path) = session
+    let behavior = session
         .contexts
         .get(&ctx)
         .and_then(|c| c.download.clone())
-        .unwrap_or_else(|| ("default".to_string(), String::new()));
-    let behavior = match name.as_str() {
+        .unwrap_or(DownloadBehavior {
+            name: "default".to_string(),
+            path: String::new(),
+            events: false,
+        });
+    let code = match behavior.name.as_str() {
         "deny" => 0,
         "allow" => 1,
         "allowAndName" => 2,
         _ => 3,
     };
-    if let Some(by_guid) = held::download_route(behavior) {
-        let guid = new_guid();
-        let suggested = download.suggested_name.clone();
+    let route = held::download_route(code);
+    let guid = new_guid();
+    let suggested = download.suggested_name.clone();
+    let total = download.expected_bytes.unwrap_or(0);
+    let received = download.body.len() as u64;
+    if behavior.events {
         session.emit_event_for(
             None,
             "Browser.downloadWillBegin",
@@ -457,25 +480,45 @@ pub(super) async fn finish_download(
                 "suggestedFilename": suggested,
             }),
         );
-        let total = download.body.len() as u64;
-        let file = if by_guid {
-            guid.clone()
-        } else {
-            held::download_file_name(&suggested)
-        };
-        let written = write_download(&path, &file, &download.body).is_ok();
-        let state = match held::download_state(total, total, written, !written) {
-            1 => "completed",
-            2 => "canceled",
-            _ => "inProgress",
-        };
         session.emit_event_for(
             None,
             "Browser.downloadProgress",
             json!({
                 "guid": guid,
                 "totalBytes": total,
-                "receivedBytes": if written { total } else { 0 },
+                "receivedBytes": 0,
+                "state": "inProgress",
+            }),
+        );
+    }
+    // A download is written only when the behavior allows it and the body arrived whole: a
+    // short body is canceled (`held::download_state`).
+    let whole = held::download_state(received, total, true, false) == 1;
+    let written = match route {
+        Some(by_guid) if whole => {
+            let file = if by_guid {
+                guid.clone()
+            } else {
+                held::download_file_name(&suggested)
+            };
+            write_download(&behavior.path, &file, &download.body).is_ok()
+        }
+        _ => false,
+    };
+    if behavior.events {
+        let state =
+            match held::download_state(if written { received } else { 0 }, total, true, !written) {
+                1 => "completed",
+                2 => "canceled",
+                _ => "inProgress",
+            };
+        session.emit_event_for(
+            None,
+            "Browser.downloadProgress",
+            json!({
+                "guid": guid,
+                "totalBytes": total,
+                "receivedBytes": if written { received } else { 0 },
                 "state": state,
             }),
         );
@@ -548,8 +591,9 @@ pub(super) fn set_download_behavior(session: &mut Session, params: &Value) -> R 
         return Err((-32602, msg.to_string()));
     }
     let name = params["behavior"].as_str().unwrap_or("default").to_string();
+    let events = params["eventsEnabled"].as_bool().unwrap_or(false);
     if let Some(ctx) = session.contexts.get_mut(&context) {
-        ctx.download = Some((name, path));
+        ctx.download = Some(DownloadBehavior { name, path, events });
     }
     Ok(empty())
 }

@@ -243,6 +243,11 @@ impl PageHooks {
         self.env.scripts_disabled
     }
 
+    /// `document.hasFocus()` of the page: false while the page is in the background.
+    pub(super) fn has_focus(&self) -> bool {
+        !self.unfocused
+    }
+
     pub(super) fn current_event(&self) -> Option<&Vec<(String, Value)>> {
         self.current_event.as_ref()
     }
@@ -930,18 +935,41 @@ impl Engine {
 }
 
 /// A navigation response that is a download (see `CAPTURE_DOWNLOADS`): its URL, the name it
-/// suggests, and its body.
+/// suggests, its status and headers, and its body exactly as received. `expected_bytes` is the
+/// response's `Content-Length`, when it has one: a body shorter than that did not arrive whole.
 #[derive(Debug, Clone)]
 pub struct PendingDownload {
     pub url: String,
     pub suggested_name: String,
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    pub expected_bytes: Option<u64>,
 }
 
 impl Engine {
     /// Take the download a navigation of page `page_id` captured, if any.
     pub fn take_download(&mut self, page_id: u64) -> Option<PendingDownload> {
         self.pages.get_mut(&page_id)?.hooks.download.take()
+    }
+
+    /// The size of page `page_id`'s document as `Performance` reports it: its connected DOM
+    /// nodes (the document node, the elements and the text nodes in the tree), the callbacks
+    /// registered with `addEventListener`, and the bytes of its source.
+    pub fn document_size(&self, page_id: u64) -> (u64, u64, u64) {
+        let Some(page) = self.pages.get(&page_id) else {
+            return (0, 0, 0);
+        };
+        let nodes = page.document.as_ref().map_or(0, |doc| {
+            let connected = |n: &crate::dom::Node| u64::from(n.connected);
+            1 + doc.elements.iter().map(|e| connected(&e.node)).sum::<u64>()
+                + doc.nodes.iter().map(connected).sum::<u64>()
+        });
+        (
+            nodes,
+            page.listener_count,
+            page.hooks.response_body.len() as u64,
+        )
     }
 
     /// Set whether navigations of page `page_id` bypass the HTTP cache.
@@ -980,6 +1008,25 @@ impl Engine {
         f: impl FnOnce(&mut Document) -> R,
     ) -> Option<R> {
         self.pages.get_mut(&page_id)?.document.as_mut().map(f)
+    }
+
+    /// Dispatch the window half of a focus change: `focus` or `blur` at the window, whose
+    /// listeners (`window.addEventListener`) run. It does not bubble. The caller decides the
+    /// change (`held::focus_change`); the focused element is dispatched by `focused_element`.
+    pub fn dispatch_window_focus(&mut self, page_id: u64, name: &str) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        page.hooks.current_event = Some(vec![
+            ("type".to_string(), Value::Str(name.to_string())),
+            ("target".to_string(), Value::Str("window".to_string())),
+            ("bubbles".to_string(), Value::Bool(false)),
+        ]);
+        let ev = PageEvent {
+            target: "window".to_string(),
+            event: name.to_string(),
+        };
+        let result = run_page_event(page, ev).and_then(|()| drain_runtime(page));
+        page.hooks.current_event = None;
+        result
     }
 
     /// The element that holds keyboard focus (`document.activeElement`), if any.

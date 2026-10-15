@@ -117,6 +117,7 @@ impl Engine {
             cone_stats: None,
             stealth: self.stealth.clone(),
             event_rotors: hashtrinity::Table::new(),
+            listener_count: 0,
             event_tx,
             event_rx,
             timer_rotors: HashMap::new(), // LOOP-EXEMPT: .remove()
@@ -204,7 +205,7 @@ impl Engine {
             .pages
             .get(&page_id)
             .is_some_and(|p| p.hooks.cache_disabled);
-        let (html, status, headers) = if post_body.is_none() {
+        let (body, status, headers) = if post_body.is_none() {
             // GET navigations go through the HTTP cache (`WEBFOLD_HTTP_CACHE`), with this page's
             // `Network.setCacheDisabled` bypass.
             let backend: std::sync::Arc<dyn crate::fetch::FetchBackend> =
@@ -221,13 +222,9 @@ impl Engine {
                 ..Default::default()
             };
             let response = backend.fetch(url, &options).await?;
-            (
-                String::from_utf8_lossy(&response.body).into_owned(),
-                response.status,
-                response.headers,
-            )
+            (response.body, response.status, response.headers)
         } else {
-            crate::headless::fetch_with_options(
+            crate::headless::fetch_bytes_with_options(
                 url,
                 &ua,
                 None,
@@ -239,9 +236,9 @@ impl Engine {
             )
             .await?
         };
-        // A download commits no document: the body is captured for the CDP layer.
-        if post_body.is_none()
-            && CAPTURE_DOWNLOADS.load(std::sync::atomic::Ordering::Relaxed)
+        // A download commits no document: the response is captured, byte for byte, for the CDP
+        // layer (`take_download`).
+        if CAPTURE_DOWNLOADS.load(std::sync::atomic::Ordering::Relaxed)
             && crate::html_extract::algebra::cdp_is_download(
                 response_disposition_attachment(&headers),
                 response_renderable(&headers),
@@ -253,11 +250,16 @@ impl Engine {
                 page.hooks.download = Some(PendingDownload {
                     url: url.to_string(),
                     suggested_name: suggested_file_name(url, &headers),
-                    body: html.into_bytes(),
+                    status,
+                    expected_bytes: content_length(&headers),
+                    headers,
+                    body,
                 });
             }
             return Ok(String::new());
         }
+        let html =
+            crate::headless::inject_stealth(String::from_utf8_lossy(&body).into_owned(), &stealth);
         self.install_document(page_id, url, html, status, headers)
             .await
     }
@@ -296,6 +298,7 @@ impl Engine {
             // Navigation replaces the document-scoped runtime. Reusing an event rotor from the
             // previous document would make a same-URL reload dispatch stale callbacks.
             page.event_rotors = hashtrinity::Table::new();
+            page.listener_count = 0;
             page.timer_rotors.clear();
             while page.event_rx.try_recv().is_ok() {}
             while page.timer_rx.try_recv().is_ok() {}
@@ -1421,6 +1424,7 @@ fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String>
 fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Value, String>> {
     match path {
         "Object.defineProperty" => Some(Ok(apply_define_property(page, args))),
+        "document.hasFocus" => Some(Ok(Value::Bool(page.hooks.has_focus()))),
         "setTimeout" | "window.setTimeout" => {
             let callback = args.first().copied().unwrap_or("");
             let delay_ms = args.get(1).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
@@ -2050,6 +2054,9 @@ fn add_event_listener(
 ) -> Result<Value, String> {
     let target = event_target_id(page, target_path);
     let key = event_key(&target, event);
+    if !callback.trim().is_empty() {
+        page.listener_count += 1;
+    }
     page.event_rotors
         .insert_with(key, callback.to_string(), |new, mut old| {
             if !old.is_empty() && !new.is_empty() {
@@ -2614,6 +2621,8 @@ struct Page {
     stealth: StealthConfig,
     /// Event listener rotors: one composed callback string per target+event.
     event_rotors: hashtrinity::Table<String, String>,
+    /// The callbacks `addEventListener` registered on the current document (`Performance`).
+    listener_count: u64,
     event_tx: mpsc::UnboundedSender<PageEvent>,
     event_rx: mpsc::UnboundedReceiver<PageEvent>,
     /// Timer rotors: one callback string per timer id, cleared by timeout or cancel.
@@ -2864,7 +2873,7 @@ impl crate::fetch::FetchBackend for NavigationFetch {
                 .clone()
                 .unwrap_or_else(|| concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string());
             let extra = options.extra_headers.clone().unwrap_or_default();
-            let (html, status, headers) = crate::headless::fetch_with_options(
+            let (body, status, headers) = crate::headless::fetch_bytes_with_options(
                 url,
                 &ua,
                 None,
@@ -2878,7 +2887,7 @@ impl crate::fetch::FetchBackend for NavigationFetch {
             Ok(crate::fetch::FetchResponse {
                 status,
                 headers,
-                body: html.into_bytes(),
+                body,
             })
         })
     }
@@ -2892,6 +2901,14 @@ fn response_disposition_attachment(headers: &[(String, String)]) -> bool {
                 .to_ascii_lowercase()
                 .starts_with("attachment")
     })
+}
+
+/// The `Content-Length` of a response, when it is a number.
+fn content_length(headers: &[(String, String)]) -> Option<u64> {
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, v)| v.trim().parse::<u64>().ok())
 }
 
 /// Whether the page can render a response's type: text, markup, JSON and images. A response

@@ -236,6 +236,64 @@ async fn download_behavior_refusals_follow_the_kernel_order() {
     .unwrap();
 }
 
+/// The bytes a binary download must arrive with: every byte value, twice.
+fn all_bytes() -> Vec<u8> {
+    (0..=255u8).chain(0..=255u8).collect()
+}
+
+/// A one-shot HTTP/1.1 server on 127.0.0.1: a request for `path` gets the route's status,
+/// headers and body; any other path gets a 404. Returns the base URL.
+async fn http_fixture(
+    routes: Vec<(
+        &'static str,
+        u16,
+        Vec<(&'static str, &'static str)>,
+        Vec<u8>,
+    )>,
+) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let base = format!("http://{}", listener.local_addr().expect("addr"));
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                break;
+            };
+            let routes = routes.clone();
+            tokio::spawn(async move {
+                let mut req = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match stream.read(&mut buf).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => req.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let line = String::from_utf8_lossy(&req);
+                let path = line.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let (status, headers, body) = match routes.iter().find(|r| r.0 == path) {
+                    Some((_, status, headers, body)) => (*status, headers.clone(), body.clone()),
+                    None => (404, Vec::new(), b"not found".to_vec()),
+                };
+                let mut head = format!("HTTP/1.1 {status} X\r\n");
+                for (k, v) in headers {
+                    head.push_str(&format!("{k}: {v}\r\n"));
+                }
+                head.push_str(&format!(
+                    "Content-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                ));
+                let _ = stream.write_all(head.as_bytes()).await;
+                let _ = stream.write_all(&body).await;
+                let _ = stream.shutdown().await;
+            });
+        }
+    });
+    base
+}
+
 #[tokio::test]
 async fn allowed_download_is_written_and_commits_no_document() {
     let (mut s, mut rx, id) = page_session();
@@ -244,7 +302,7 @@ async fn allowed_download_is_written_and_commits_no_document() {
     dispatch(
         &mut s,
         "Browser.setDownloadBehavior",
-        json!({"behavior": "allow", "downloadPath": dir.display().to_string()}),
+        json!({"behavior": "allow", "downloadPath": dir.display().to_string(), "eventsEnabled": true}),
     )
     .await
     .unwrap();
@@ -254,7 +312,10 @@ async fn allowed_download_is_written_and_commits_no_document() {
     let download = PendingDownload {
         url: "https://a.test/files/report.pdf".to_string(),
         suggested_name: "re/port.pdf".to_string(),
+        status: 200,
+        headers: Vec::new(),
         body: b"%PDF-held".to_vec(),
+        expected_bytes: None,
     };
     let reply = domains::finish_download(&mut s, id, "1", "L1", download)
         .await
@@ -271,13 +332,396 @@ async fn allowed_download_is_written_and_commits_no_document() {
         !m.contains(&"Page.frameNavigated"),
         "a download commits no document"
     );
+    let states: Vec<&str> = events
+        .iter()
+        .filter(|e| e["method"] == "Browser.downloadProgress")
+        .filter_map(|e| e["params"]["state"].as_str())
+        .collect();
+    assert_eq!(
+        states,
+        ["inProgress", "completed"],
+        "in progress, then the terminal state"
+    );
     let progress = events
         .iter()
-        .find(|e| e["method"] == "Browser.downloadProgress")
+        .rfind(|e| e["method"] == "Browser.downloadProgress")
         .expect("progress event");
-    assert_eq!(progress["params"]["state"], "completed");
     assert_eq!(progress["params"]["receivedBytes"], 9);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn download_events_follow_events_enabled() {
+    for (events_enabled, expect_events) in [(false, false), (true, true)] {
+        let (mut s, mut rx, id) = page_session();
+        let dir = std::env::temp_dir().join(format!(
+            "webfold-held-dl-events-{}-{events_enabled}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        dispatch(
+            &mut s,
+            "Browser.setDownloadBehavior",
+            json!({
+                "behavior": "allow",
+                "downloadPath": dir.display().to_string(),
+                "eventsEnabled": events_enabled,
+            }),
+        )
+        .await
+        .unwrap();
+        drain(&mut rx);
+        let download = PendingDownload {
+            url: "https://a.test/x.bin".to_string(),
+            suggested_name: "x.bin".to_string(),
+            status: 200,
+            headers: Vec::new(),
+            body: vec![1, 2, 3],
+            expected_bytes: None,
+        };
+        domains::finish_download(&mut s, id, "1", "L1", download)
+            .await
+            .unwrap();
+        let m = methods(&drain(&mut rx))
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        let sent = m.iter().any(|x| x.starts_with("Browser.download"));
+        assert_eq!(sent, expect_events, "eventsEnabled={events_enabled}: {m:?}");
+        assert_eq!(std::fs::read(dir.join("x.bin")).unwrap(), vec![1, 2, 3]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[tokio::test]
+async fn short_download_is_canceled_and_not_written() {
+    let (mut s, mut rx, id) = page_session();
+    let dir = std::env::temp_dir().join(format!("webfold-held-short-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dispatch(
+        &mut s,
+        "Browser.setDownloadBehavior",
+        json!({"behavior": "allow", "downloadPath": dir.display().to_string(), "eventsEnabled": true}),
+    )
+    .await
+    .unwrap();
+    drain(&mut rx);
+    let download = PendingDownload {
+        url: "https://a.test/short.bin".to_string(),
+        suggested_name: "short.bin".to_string(),
+        status: 200,
+        headers: Vec::new(),
+        body: vec![7; 10],
+        expected_bytes: Some(20),
+    };
+    domains::finish_download(&mut s, id, "1", "L1", download)
+        .await
+        .unwrap();
+    let events = drain(&mut rx);
+    let last = events
+        .iter()
+        .rfind(|e| e["method"] == "Browser.downloadProgress")
+        .expect("progress");
+    assert_eq!(last["params"]["state"], "canceled");
+    assert!(
+        !dir.join("short.bin").exists(),
+        "a short body is not written"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn navigation_to_an_attachment_downloads_the_exact_bytes() {
+    crate::engine::CAPTURE_DOWNLOADS.store(true, std::sync::atomic::Ordering::Relaxed);
+    let body = all_bytes();
+    let base = http_fixture(vec![(
+        "/bin",
+        200,
+        vec![
+            ("Content-Type", "application/octet-stream"),
+            ("Content-Disposition", "attachment; filename=\"blob.bin\""),
+        ],
+        body.clone(),
+    )])
+    .await;
+    let (mut s, mut rx, id) = page_session();
+    let dir = std::env::temp_dir().join(format!("webfold-e2e-dl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dispatch(
+        &mut s,
+        "Browser.setDownloadBehavior",
+        json!({"behavior": "allow", "downloadPath": dir.display().to_string(), "eventsEnabled": true}),
+    )
+    .await
+    .unwrap();
+    dispatch(&mut s, "Page.enable", json!({})).await.unwrap();
+    dispatch(
+        &mut s,
+        "Page.setLifecycleEventsEnabled",
+        json!({"enabled": true}),
+    )
+    .await
+    .unwrap();
+    drain(&mut rx);
+
+    let reply = dispatch(
+        &mut s,
+        "Page.navigate",
+        json!({ "url": format!("{base}/bin") }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reply["errorText"], "net::ERR_ABORTED", "{reply}");
+    assert_eq!(
+        std::fs::read(dir.join("blob.bin")).unwrap(),
+        body,
+        "every byte value arrives unchanged"
+    );
+
+    let events = drain(&mut rx);
+    let m = methods(&events);
+    assert!(
+        !m.contains(&"Page.frameNavigated"),
+        "a download commits no document: {m:?}"
+    );
+    assert!(m.contains(&"Browser.downloadWillBegin"));
+    assert!(m.contains(&"Page.frameStoppedLoading"));
+    assert!(
+        lifecycle_names(&events).iter().all(|n| n != "init"),
+        "a download sends no init: {:?}",
+        lifecycle_names(&events)
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn navigation_to_a_binary_type_downloads_without_an_attachment_header() {
+    crate::engine::CAPTURE_DOWNLOADS.store(true, std::sync::atomic::Ordering::Relaxed);
+    let body = all_bytes();
+    let base = http_fixture(vec![(
+        "/zip",
+        200,
+        vec![("Content-Type", "application/zip")],
+        body.clone(),
+    )])
+    .await;
+    let (mut s, mut rx, _id) = page_session();
+    let dir = std::env::temp_dir().join(format!("webfold-e2e-zip-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dispatch(
+        &mut s,
+        "Browser.setDownloadBehavior",
+        json!({"behavior": "allow", "downloadPath": dir.display().to_string()}),
+    )
+    .await
+    .unwrap();
+    dispatch(&mut s, "Page.enable", json!({})).await.unwrap();
+    drain(&mut rx);
+    let reply = dispatch(
+        &mut s,
+        "Page.navigate",
+        json!({ "url": format!("{base}/zip") }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reply["errorText"], "net::ERR_ABORTED");
+    assert_eq!(std::fs::read(dir.join("zip")).unwrap(), body);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_failed_navigation_is_logged_and_sends_no_page_event_without_enable() {
+    let (mut s, mut rx, _id) = page_session();
+    // Port 1 is closed: the connection is refused.
+    let reply = dispatch(
+        &mut s,
+        "Page.navigate",
+        json!({"url": "http://127.0.0.1:1/x"}),
+    )
+    .await
+    .unwrap();
+    assert!(
+        reply["errorText"]
+            .as_str()
+            .unwrap_or("")
+            .starts_with("net::ERR_"),
+        "{reply}"
+    );
+    let silent = drain(&mut rx);
+    assert!(
+        !methods(&silent).iter().any(|m| m.starts_with("Page.")),
+        "no Page event without Page.enable: {:?}",
+        methods(&silent)
+    );
+
+    dispatch(&mut s, "Log.enable", json!({})).await.unwrap();
+    drain(&mut rx);
+    dispatch(&mut s, "Page.enable", json!({})).await.unwrap();
+    drain(&mut rx);
+    let reply = dispatch(
+        &mut s,
+        "Page.navigate",
+        json!({"url": "http://127.0.0.1:1/y"}),
+    )
+    .await
+    .unwrap();
+    let text = reply["errorText"].as_str().unwrap_or("").to_string();
+    let events = drain(&mut rx);
+    let logged = events
+        .iter()
+        .find(|e| e["method"] == "Log.entryAdded")
+        .expect("the failed load is logged while Log is enabled");
+    assert_eq!(logged["params"]["entry"]["source"], "network");
+    assert_eq!(
+        logged["params"]["entry"]["text"],
+        format!("Failed to load resource: {text}")
+    );
+    assert!(methods(&events).contains(&"Page.frameStoppedLoading"));
+}
+
+#[tokio::test]
+async fn set_document_content_starts_loading_only_with_page_enable() {
+    let (mut s, mut rx, id) = page_session();
+    s.page_state(id).loader_id = "L1".to_string();
+    dispatch(
+        &mut s,
+        "Page.setDocumentContent",
+        json!({"frameId": id.to_string(), "html": "<p>x</p>"}),
+    )
+    .await
+    .unwrap();
+    assert!(
+        !methods(&drain(&mut rx))
+            .iter()
+            .any(|m| m.starts_with("Page.")),
+        "no Page event without Page.enable"
+    );
+    dispatch(&mut s, "Page.enable", json!({})).await.unwrap();
+    dispatch(
+        &mut s,
+        "Page.setDocumentContent",
+        json!({"frameId": id.to_string(), "html": "<p>y</p>"}),
+    )
+    .await
+    .unwrap();
+    assert!(methods(&drain(&mut rx)).contains(&"Page.frameStartedLoading"));
+}
+
+#[tokio::test]
+async fn performance_reports_the_document_it_measures() {
+    let (mut s, _rx, id) = page_session();
+    s.engine
+        .lock()
+        .await
+        .set_page_html(
+            id,
+            "<html><head></head><body><div><p>hello</p><input></div></body></html>",
+            "https://a.test/",
+        )
+        .unwrap();
+    dispatch(&mut s, "Performance.enable", json!({}))
+        .await
+        .unwrap();
+    let got = dispatch(&mut s, "Performance.getMetrics", json!({}))
+        .await
+        .unwrap();
+    let value = |name: &str| -> f64 {
+        got["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["name"] == name)
+            .unwrap_or_else(|| panic!("{name} missing"))["value"]
+            .as_f64()
+            .unwrap()
+    };
+    // The document, html, head, body, div, p, input, and the text "hello".
+    assert!(value("Nodes") >= 8.0, "Nodes = {}", value("Nodes"));
+    assert_eq!(value("Frames"), 1.0);
+    let used = value("JSHeapUsedSize");
+    let total = value("JSHeapTotalSize");
+    assert!(used > 0.0 && total >= used, "heap {used} / {total}");
+    assert_eq!(total % (1024.0 * 1024.0), 0.0);
+}
+
+#[test]
+fn heap_estimate_grows_with_the_document_and_totals_whole_mebibytes() {
+    let (used, total) = domains::heap_estimate(8, 1, 100);
+    assert!(used > 0 && total >= used);
+    assert_eq!(total % (1024 * 1024), 0);
+    let (more, _) = domains::heap_estimate(80, 10, 100);
+    assert!(more > used);
+}
+
+#[test]
+fn window_focus_listeners_run_on_emulation_and_front_changes() {
+    // Registered through the synchronous evaluator, as a page's own script registers it (the
+    // async path lifts the listener's body, which an event does not run as a statement list).
+    let (mut s, _rx, first) = page_session();
+    {
+        let mut engine = s.engine.blocking_lock();
+        engine
+            .set_page_html(
+                first,
+                r#"<html><body><button id="btn">Go</button><main id="out">Idle</main></body></html>"#,
+                "https://a.test/",
+            )
+            .unwrap();
+        engine
+            .evaluate(
+                first,
+                r##"window.addEventListener("focus", function(){ document.querySelector("#out").textContent = "focused" }); window.addEventListener("blur", function(){ document.querySelector("#out").textContent = "blurred" })"##,
+            )
+            .unwrap();
+    }
+    // The text of #out, read from the document tree the page's script leaves behind.
+    let read = |s: &Session| {
+        s.engine
+            .blocking_lock()
+            .with_document(first, |doc| {
+                let out = doc
+                    .elements
+                    .iter()
+                    .find(|el| el.attr("id") == Some("out"))
+                    .expect("#out");
+                out.node
+                    .children
+                    .iter()
+                    .filter_map(|c| match c {
+                        crate::dom::ChildRef::Text(i) => Some(doc.nodes[*i].node_value.clone()),
+                        crate::dom::ChildRef::Element(_) => None,
+                    })
+                    .collect::<String>()
+            })
+            .unwrap()
+    };
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    assert_eq!(read(&s), "Idle", "no focus event before the change");
+    rt.block_on(dispatch(
+        &mut s,
+        "Emulation.setFocusEmulationEnabled",
+        json!({"enabled": true}),
+    ))
+    .unwrap();
+    assert_eq!(
+        read(&s),
+        "focused",
+        "emulated focus fires the window focus listener"
+    );
+    rt.block_on(dispatch(
+        &mut s,
+        "Emulation.setFocusEmulationEnabled",
+        json!({"enabled": false}),
+    ))
+    .unwrap();
+    assert_eq!(
+        read(&s),
+        "blurred",
+        "losing the emulated focus fires the window blur listener"
+    );
 }
 
 #[tokio::test]
@@ -438,4 +882,42 @@ async fn set_cookie_applies_the_cookie_rules() {
     .await
     .unwrap();
     assert_eq!(r["success"], true);
+}
+
+#[tokio::test]
+async fn document_has_focus_follows_focus_emulation_on_the_evaluate_path() {
+    let (mut s, _rx, _id) = page_session();
+    // Two targets: the one created last is the front page, so the first one is in the background.
+    let a = dispatch(&mut s, "Target.createTarget", json!({"url": ""}))
+        .await
+        .unwrap();
+    dispatch(&mut s, "Target.createTarget", json!({"url": ""}))
+        .await
+        .unwrap();
+    let first: u64 = a["targetId"].as_str().unwrap().parse().unwrap();
+    s.engine
+        .lock()
+        .await
+        .set_page_html(first, "<p>x</p>", "https://a.test/")
+        .unwrap();
+    s.target_id = Some(first.to_string());
+    let has_focus = |s: &Session| {
+        let engine = s.engine.clone();
+        async move {
+            let mut engine = engine.lock().await;
+            engine
+                .evaluate_async(first, "document.hasFocus()")
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(has_focus(&s).await, crate::substrate::Value::Bool(false));
+    dispatch(
+        &mut s,
+        "Emulation.setFocusEmulationEnabled",
+        json!({"enabled": true}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(has_focus(&s).await, crate::substrate::Value::Bool(true));
 }

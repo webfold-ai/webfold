@@ -123,6 +123,7 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
                 &request_headers,
                 &fetched.response,
                 fetched.effective_url,
+                options.cache_disabled,
             );
             return Ok(fetched.response);
         }
@@ -148,17 +149,22 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
             request_headers,
             &fetched.response,
             fetched.effective_url,
+            options.cache_disabled,
         );
         Ok(fetched.response)
     }
 
-    /// Best effort: a response that cannot be stored is still returned to the caller.
+    /// Best effort: a response that cannot be stored is still returned to the caller. The store
+    /// decision is `cdp_cache_write_allowed`: with the cache disabled a response is still stored.
+    /// A proxied or credentialed request is answered before this point (see `fetch`), so it is
+    /// never stored here.
     fn store_if_cacheable(
         &self,
         url: &str,
         request_headers: &[(String, String)],
         response: &FetchResponse,
         effective_url: Option<String>,
+        cache_disabled: bool,
     ) {
         let Ok(request_url) = Url::parse(url) else {
             return;
@@ -168,13 +174,22 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
             .and_then(|effective| Url::parse(effective).ok())
             .unwrap_or_else(|| request_url.clone());
         let headers = header_bytes(&response.headers);
-        let Some(policy) = cacheable_response_parts_policy(
+        let policy = cacheable_response_parts_policy(
             &request_url,
             &final_url,
             response.status,
             &headers,
             final_url != request_url,
-        ) else {
+        );
+        if !crate::html_extract::algebra::cdp_cache_write_allowed(
+            cache_disabled,
+            false,
+            false,
+            policy.is_some(),
+        ) {
+            return;
+        }
+        let Some(policy) = policy else {
             return;
         };
         let Some(vary_names) = response_vary_header_names(&headers) else {

@@ -142,7 +142,6 @@ pub(super) fn emit_load_events(
         st.scroll_y = 0;
         st.input_files.clear();
         st.perf.documents = held::Perf::bump(st.performance_enabled, st.perf.documents, 1);
-        st.perf.frames = held::Perf::bump(st.performance_enabled, st.perf.frames, 0).max(1);
         // Chrome clears the old JS worlds on a main-frame navigation, so Playwright drops
         // the stale context BEFORE the fresh one is announced.
         session.emit_nav_event(
@@ -328,7 +327,9 @@ pub(super) async fn page_set_document_content(
     }
     let url = session_url(session, id).await;
     let loader = session.loader_id(id);
-    session.emit_event(
+    session.emit_nav_event(
+        id,
+        held::nav::FRAME_STARTED_LOADING,
         "Page.frameStartedLoading",
         json!({"frameId": id.to_string()}),
     );

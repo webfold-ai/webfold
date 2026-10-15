@@ -290,7 +290,7 @@ pub fn run_gain(args: &[String]) -> i32 {
     if !stats.busiest_hashes.is_empty() {
         println!("\n  busiest content_hashes");
         for (h, n) in &stats.busiest_hashes {
-            println!("    {} {} ({})", &h[..h.len().min(16)], "…", n);
+            println!("    {} … ({})", &h[..h.len().min(16)], n);
         }
     }
     if stats.excluded > 0 {
