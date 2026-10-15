@@ -1764,8 +1764,420 @@ def cdp_cookie_verdict
        then ok 1#u8
        else ok 0#u8
 
+/-- [webfold_math::grid_len]:
+    Source: 'proof/extract_algebra.rs', lines 1475:0-1485:1
+    Visibility: public -/
+def grid_len
+  (pct : Bool) (value : Std.U64) (definite : Bool) (basis : Std.U64) :
+  Result (Bool × Std.U64)
+  := do
+  if pct
+  then
+    if definite
+    then let i ← basis * value
+         let i1 ← i / 1000000#u64
+         ok (true, i1)
+    else ok (false, 0#u64)
+  else ok (true, value)
+
+/-- [webfold_math::grid_track_init]:
+    Source: 'proof/extract_algebra.rs', lines 1492:0-1500:1
+    Visibility: public -/
+def grid_track_init
+  (min_kind : Std.U8) (min_val : Std.U64) (max_kind : Std.U8)
+  (max_val : Std.U64) :
+  Result (Std.U64 × Bool × Std.U64)
+  := do
+  let base ← if min_kind = 0#u8
+               then ok min_val
+               else ok 0#u64
+  if max_kind = 0#u8
+  then
+    if base <= max_val
+    then ok (base, true, max_val)
+    else ok (base, true, base)
+  else ok (base, false, 0#u64)
+
+/-- [webfold_math::grid_max]:
+    Source: 'proof/extract_algebra.rs', lines 1792:0-1798:1
+    Visibility: public -/
+def grid_max (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
+  if a <= b
+  then ok b
+  else ok a
+
+/-- [webfold_math::grid_track_contribute]:
+    Source: 'proof/extract_algebra.rs', lines 1509:0-1543:1
+    Visibility: public -/
+def grid_track_contribute
+  (min_kind : Std.U8) (max_kind : Std.U8) (base : Std.U64) (has_limit : Bool)
+  (limit : Std.U64) (minimum : Std.U64) (min_c : Std.U64) (max_c : Std.U64) :
+  Result (Std.U64 × Bool × Std.U64)
+  := do
+  let b ←
+    if min_kind = 0#u8
+    then ok base
+    else
+      if min_kind = 2#u8
+      then grid_max base min_c
+      else
+        if min_kind = 3#u8
+        then grid_max base max_c
+        else grid_max base minimum
+  let (lim_has, lim) ←
+    if max_kind = 0#u8
+    then ok (has_limit, limit)
+    else
+      if max_kind = 4#u8
+      then ok (has_limit, limit)
+      else
+        do
+        let c ← if max_kind = 2#u8
+                  then ok min_c
+                  else ok max_c
+        let i ← if has_limit
+                  then grid_max limit c
+                  else ok c
+        ok (true, i)
+  if lim_has
+  then let i ← grid_max b lim
+       ok (b, true, i)
+  else ok (b, false, 0#u64)
+
+/-- [webfold_math::grid_track_limit]:
+    Source: 'proof/extract_algebra.rs', lines 1548:0-1554:1
+    Visibility: public -/
+def grid_track_limit
+  (base : Std.U64) (has_limit : Bool) (limit : Std.U64) : Result Std.U64 := do
+  if has_limit
+  then ok limit
+  else ok base
+
+/-- [webfold_math::grid_fr_leftover]:
+    Source: 'proof/extract_algebra.rs', lines 1559:0-1565:1
+    Visibility: public -/
+def grid_fr_leftover (space : Std.U64) (used : Std.U64) : Result Std.U64 := do
+  if used <= space
+  then space - used
+  else ok 0#u64
+
+/-- [webfold_math::grid_fr_total]:
+    Source: 'proof/extract_algebra.rs', lines 1570:0-1576:1
+    Visibility: public -/
+def grid_fr_total (flex_sum : Std.U64) : Result Std.U64 := do
+  if flex_sum < 1000000#u64
+  then ok 1000000#u64
+  else ok flex_sum
+
+/-- [webfold_math::grid_fr_violates]:
+    Source: 'proof/extract_algebra.rs', lines 1582:0-1588:1
+    Visibility: public -/
+def grid_fr_violates
+  (leftover : Std.U32) (total : Std.U32) (base : Std.U32) (flex : Std.U32)
+  (frozen : Bool) :
+  Result Bool
+  := do
+  if frozen
+  then ok false
+  else
+    let i ← lift (UScalar.cast .U64 leftover)
+    let i1 ← lift (UScalar.cast .U64 flex)
+    let i2 ← i * i1
+    let i3 ← lift (UScalar.cast .U64 base)
+    let i4 ← lift (UScalar.cast .U64 total)
+    let i5 ← i3 * i4
+    ok (i2 < i5)
+
+/-- [webfold_math::grid_fr_size]:
+    Source: 'proof/extract_algebra.rs', lines 1593:0-1601:1
+    Visibility: public -/
+def grid_fr_size
+  (frozen : Bool) (base : Std.U64) (share : Std.U64) : Result Std.U64 := do
+  if frozen
+  then ok base
+  else if base <= share
+       then ok share
+       else ok base
+
+/-- [webfold_math::grid_ratio_le]:
+    Source: 'proof/extract_algebra.rs', lines 1606:0-1608:1
+    Visibility: public -/
+def grid_ratio_le
+  (n1 : Std.U32) (d1 : Std.U32) (n2 : Std.U32) (d2 : Std.U32) :
+  Result Bool
+  := do
+  let i ← lift (UScalar.cast .U64 n1)
+  let i1 ← lift (UScalar.cast .U64 d2)
+  let i2 ← i * i1
+  let i3 ← lift (UScalar.cast .U64 n2)
+  let i4 ← lift (UScalar.cast .U64 d1)
+  let i5 ← i3 * i4
+  ok (i2 <= i5)
+
+/-- [webfold_math::grid_fr_apply]:
+    Source: 'proof/extract_algebra.rs', lines 1614:0-1621:1
+    Visibility: public -/
+def grid_fr_apply
+  (base : Std.U64) (n : Std.U32) (d : Std.U32) (flex : Std.U32) :
+  Result Std.U64
+  := do
+  let i ← lift (UScalar.cast .U64 n)
+  let i1 ← lift (UScalar.cast .U64 flex)
+  let i2 ← i * i1
+  let i3 ← lift (UScalar.cast .U64 d)
+  let i4 ← i3 / 2#u64
+  let i5 ← i2 + i4
+  let i6 ← lift (UScalar.cast .U64 d)
+  let share ← i5 / i6
+  if base <= share
+  then ok share
+  else ok base
+
+/-- [webfold_math::grid_next_start]:
+    Source: 'proof/extract_algebra.rs', lines 1626:0-1628:1
+    Visibility: public -/
+def grid_next_start
+  (start : Std.U64) (size : Std.U64) (gap : Std.U64) : Result Std.U64 := do
+  let i ← start + size
+  i + gap
+
+/-- [webfold_math::grid_span_size]:
+    Source: 'proof/extract_algebra.rs', lines 1633:0-1636:1
+    Visibility: public -/
+def grid_span_size
+  (sum : Std.U64) (n : Std.U32) (gap : Std.U64) : Result Std.U64 := do
+  let m ←
+    if n = 0#u32
+    then ok 0#u64
+    else do
+         let i ← n - 1#u32
+         ok (UScalar.cast .U64 i)
+  let i ← m * gap
+  sum + i
+
+/-- [webfold_math::grid_auto_repeat]:
+    Source: 'proof/extract_algebra.rs', lines 1642:0-1658:1
+    Visibility: public -/
+def grid_auto_repeat
+  (avail : Std.U64) (gap : Std.U64) (base : Std.U64) (unit : Std.U64) :
+  Result Std.U64
+  := do
+  if unit = 0#u64
+  then ok 1#u64
+  else
+    let i ← avail + gap
+    let room ← if base <= i
+                 then i - base
+                 else ok 0#u64
+    let k ← room / unit
+    if k = 0#u64
+    then ok 1#u64
+    else ok k
+
+/-- [webfold_math::grid_line]:
+    Source: 'proof/extract_algebra.rs', lines 1665:0-1677:1
+    Visibility: public -/
+def grid_line
+  (origin : Std.U32) (lines : Std.U32) (neg : Bool) (k : Std.U32) :
+  Result (Bool × Std.U32)
+  := do
+  if k = 0#u32
+  then ok (false, 0#u32)
+  else
+    if neg
+    then
+      let i ← origin + lines
+      if k <= i
+      then let i1 ← i - k
+           ok (true, i1)
+      else ok (false, 0#u32)
+    else let i ← k - 1#u32
+         let i1 ← origin + i
+         ok (true, i1)
+
+/-- [webfold_math::grid_axis_place]:
+    Source: 'proof/extract_algebra.rs', lines 1685:0-1723:1
+    Visibility: public -/
+def grid_axis_place
+  (start_kind : Std.U8) (start_val : Std.U32) (end_kind : Std.U8)
+  (end_val : Std.U32) :
+  Result (Bool × Std.U32 × Std.U32)
+  := do
+  if start_kind = 1#u8
+  then
+    if end_kind = 1#u8
+    then
+      if start_val < end_val
+      then let i ← end_val - start_val
+           ok (true, start_val, i)
+      else
+        if end_val < start_val
+        then let i ← start_val - end_val
+             ok (true, end_val, i)
+        else ok (true, start_val, 1#u32)
+    else
+      if end_kind = 2#u8
+      then
+        if end_val = 0#u32
+        then ok (true, start_val, 1#u32)
+        else ok (true, start_val, end_val)
+      else ok (true, start_val, 1#u32)
+  else
+    if start_kind = 2#u8
+    then
+      let n ← if start_val = 0#u32
+                then ok 1#u32
+                else ok start_val
+      if end_kind = 1#u8
+      then
+        if end_val > n
+        then let st ← end_val - n
+             ok (true, st, n)
+        else ok (true, 0#u32, n)
+      else ok (false, 0#u32, n)
+    else
+      if end_kind = 1#u8
+      then
+        if end_val > 0#u32
+        then let st ← end_val - 1#u32
+             ok (true, st, 1#u32)
+        else ok (true, 0#u32, 1#u32)
+      else
+        if end_kind = 2#u8
+        then
+          if end_val = 0#u32
+          then ok (false, 0#u32, 1#u32)
+          else ok (false, 0#u32, end_val)
+        else ok (false, 0#u32, 1#u32)
+
+/-- [webfold_math::grid_axis_deficit]:
+    Source: 'proof/extract_algebra.rs', lines 1729:0-1752:1
+    Visibility: public -/
+def grid_axis_deficit
+  (start_kind : Std.U8) (start_val : Std.U32) (end_kind : Std.U8)
+  (end_val : Std.U32) :
+  Result Std.U32
+  := do
+  if start_kind = 1#u8
+  then ok 0#u32
+  else
+    if start_kind = 2#u8
+    then
+      if end_kind = 1#u8
+      then
+        let n ← if start_val = 0#u32
+                  then ok 1#u32
+                  else ok start_val
+        if n > end_val
+        then n - end_val
+        else ok 0#u32
+      else ok 0#u32
+    else
+      if end_kind = 1#u8
+      then if end_val = 0#u32
+           then ok 1#u32
+           else ok 0#u32
+      else ok 0#u32
+
+/-- [webfold_math::grid_meet]:
+    Source: 'proof/extract_algebra.rs', lines 1757:0-1759:1
+    Visibility: public -/
+def grid_meet
+  (a : Std.U32) (n : Std.U32) (b : Std.U32) (m : Std.U32) : Result Bool := do
+  let i ← b + m
+  if a < i
+  then let i1 ← a + n
+       ok (b < i1)
+  else ok false
+
+/-- [webfold_math::grid_fits]:
+    Source: 'proof/extract_algebra.rs', lines 1764:0-1766:1
+    Visibility: public -/
+def grid_fits (c : Std.U32) (n : Std.U32) (cols : Std.U32) : Result Bool := do
+  let i ← c + n
+  ok (i <= cols)
+
+/-- [webfold_math::grid_row_from]:
+    Source: 'proof/extract_algebra.rs', lines 1771:0-1777:1
+    Visibility: public -/
+def grid_row_from
+  (r0 : Std.U32) (c0 : Std.U32) (r : Std.U32) : Result Std.U32 := do
+  if r = r0
+  then ok c0
+  else ok 0#u32
+
+/-- [webfold_math::grid_locked_start]:
+    Source: 'proof/extract_algebra.rs', lines 1782:0-1788:1
+    Visibility: public -/
+def grid_locked_start
+  (cs : Std.U32) (r : Std.U32) (c : Std.U32) : Result Std.U32 := do
+  if cs < c
+  then r + 1#u32
+  else ok r
+
+/-- [webfold_math::grid_self_mode]:
+    Source: 'proof/extract_algebra.rs', lines 1803:0-1813:1
+    Visibility: public -/
+def grid_self_mode
+  (self_code : Std.U8) (items_code : Std.U8) : Result Std.U8 := do
+  if self_code = 0#u8
+  then if items_code = 0#u8
+       then ok 1#u8
+       else ok items_code
+  else ok self_code
+
+/-- [webfold_math::grid_stretches]:
+    Source: 'proof/extract_algebra.rs', lines 1819:0-1825:1
+    Visibility: public -/
+def grid_stretches
+  (mode : Std.U8) (auto_size : Bool) (ratio : Bool) : Result Bool := do
+  if auto_size
+  then
+    if mode = 2#u8
+    then ok true
+    else if mode = 1#u8
+         then ok (¬ ratio)
+         else ok false
+  else ok false
+
+/-- [webfold_math::grid_align_offset]:
+    Source: 'proof/extract_algebra.rs', lines 1832:0-1844:1
+    Visibility: public -/
+def grid_align_offset
+  (mode : Std.U8) (safe : Bool) (area : Std.U64) (size : Std.U64) :
+  Result (Bool × Std.U64)
+  := do
+  let (over, d) ←
+    if area < size
+    then do
+         let d1 ← size - area
+         ok (true, d1)
+    else do
+         let d1 ← area - size
+         ok (false, d1)
+  if safe
+  then
+    if over
+    then ok (false, 0#u64)
+    else
+      if mode = 4#u8
+      then ok (false, d)
+      else
+        if mode = 5#u8
+        then let i ← d / 2#u64
+             ok (false, i)
+        else ok (false, 0#u64)
+  else
+    if mode = 4#u8
+    then ok (over, d)
+    else
+      if mode = 5#u8
+      then let i ← d / 2#u64
+           ok (over, i)
+      else ok (false, 0#u64)
+
 /-- [webfold_math::font_lookup_type]:
-    Source: 'proof/extract_algebra.rs', lines 1474:0-1485:1
+    Source: 'proof/extract_algebra.rs', lines 1850:0-1861:1
     Visibility: public -/
 def font_lookup_type
   (gpos : Bool) (lookup_type : Std.U16) (ext_type : Std.U16) :
@@ -1781,7 +2193,7 @@ def font_lookup_type
   else ok lookup_type
 
 /-- [webfold_math::font_glyph_skipped]:
-    Source: 'proof/extract_algebra.rs', lines 1492:0-1511:1
+    Source: 'proof/extract_algebra.rs', lines 1868:0-1887:1
     Visibility: public -/
 def font_glyph_skipped
   (flag : Std.U16) («class» : Std.U8) (mark_class : Std.U8) (in_set : Bool) :
@@ -1821,7 +2233,7 @@ def font_glyph_skipped
       else ok false
 
 /-- [webfold_math::font_lig_step]:
-    Source: 'proof/extract_algebra.rs', lines 1517:0-1529:1
+    Source: 'proof/extract_algebra.rs', lines 1893:0-1905:1
     Visibility: public -/
 def font_lig_step
   (in_bounds : Bool) (skipped : Bool) (equal : Bool) : Result Std.U8 := do
@@ -1834,7 +2246,7 @@ def font_lig_step
   else ok 0#u8
 
 /-- [webfold_math::font_feature_on]:
-    Source: 'proof/extract_algebra.rs', lines 1536:0-1542:1
+    Source: 'proof/extract_algebra.rs', lines 1912:0-1918:1
     Visibility: public -/
 def font_feature_on (code : Std.U8) (spacing_zero : Bool) : Result Bool := do
   if code = 3#u8
@@ -1862,7 +2274,7 @@ def font_feature_on (code : Std.U8) (spacing_zero : Bool) : Result Bool := do
                    else ok (code = 10#u8)
 
 /-- [webfold_math::font_scale]:
-    Source: 'proof/extract_algebra.rs', lines 1549:0-1555:1
+    Source: 'proof/extract_algebra.rs', lines 1925:0-1931:1
     Visibility: public -/
 def font_scale
   (mag : Std.U64) (size64 : Std.U64) (upem : Std.U64) : Result Std.U64 := do
@@ -1876,13 +2288,13 @@ def font_scale
     i2 / i3
 
 /-- [webfold_math::font_mark_base_candidate]:
-    Source: 'proof/extract_algebra.rs', lines 1560:0-1562:1
+    Source: 'proof/extract_algebra.rs', lines 1936:0-1938:1
     Visibility: public -/
 def font_mark_base_candidate («class» : Std.U8) : Result Bool := do
   ok («class» != 3#u8)
 
 /-- [webfold_math::font_mark_attach]:
-    Source: 'proof/extract_algebra.rs', lines 1567:0-1569:1
+    Source: 'proof/extract_algebra.rs', lines 1943:0-1945:1
     Visibility: public -/
 def font_mark_attach
   (mark_cov : Bool) (has_base : Bool) (base_cov : Bool) (anchor : Bool) :
@@ -1897,7 +2309,7 @@ def font_mark_attach
   else ok false
 
 /-- [webfold_math::font_spacing_after]:
-    Source: 'proof/extract_algebra.rs', lines 1574:0-1582:1
+    Source: 'proof/extract_algebra.rs', lines 1950:0-1958:1
     Visibility: public -/
 def font_spacing_after (last : Bool) (next_cont : Bool) : Result Bool := do
   if last

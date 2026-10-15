@@ -52,6 +52,30 @@ echo "== extracting constructive Webfold kernel =="
     --start-from crate::flex_clamp --start-from crate::flex_auto_min --start-from crate::flex_inflexible --start-from crate::flex_free \
     --start-from crate::flex_limit_free --start-from crate::flex_raw_weight --start-from crate::flex_reduce --start-from crate::flex_share \
     --start-from crate::flex_target --start-from crate::flex_freeze --start-from crate::flex_px \
+    --start-from crate::grid_len \
+    --start-from crate::grid_track_init \
+    --start-from crate::grid_track_contribute \
+    --start-from crate::grid_track_limit \
+    --start-from crate::grid_fr_leftover \
+    --start-from crate::grid_fr_total \
+    --start-from crate::grid_fr_violates \
+    --start-from crate::grid_fr_size \
+    --start-from crate::grid_ratio_le \
+    --start-from crate::grid_fr_apply \
+    --start-from crate::grid_next_start \
+    --start-from crate::grid_span_size \
+    --start-from crate::grid_auto_repeat \
+    --start-from crate::grid_line \
+    --start-from crate::grid_axis_place \
+    --start-from crate::grid_axis_deficit \
+    --start-from crate::grid_meet \
+    --start-from crate::grid_fits \
+    --start-from crate::grid_row_from \
+    --start-from crate::grid_locked_start \
+    --start-from crate::grid_max \
+    --start-from crate::grid_self_mode \
+    --start-from crate::grid_stretches \
+    --start-from crate::grid_align_offset \
     --start-from crate::bidi_level_max \
     --start-from crate::bidi_level_min \
     --start-from crate::bidi_lowest_odd \
@@ -112,7 +136,7 @@ raw = path.read_text()
 assert raw.count('public import Aeneas') == 1
 assert raw.count('open Aeneas Aeneas.Std Result ControlFlow Error') == 1
 body = raw.split('namespace webfold_math\n', 1)[1]
-expected = set('font_lookup_type font_glyph_skipped font_lig_step font_feature_on font_scale font_mark_base_candidate font_mark_attach font_spacing_after template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at cache_sat_sub cache_max_u64 cache_clamp_add cache_apparent_age webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable proxy_transfer_outcome robots_permits is_leap_year days_in_month days_before_month days_before_year days_from_civil http_date_ms rfc850_year webmcp_control_eligible webmcp_required_applies webmcp_entry_accept webmcp_choice_accept webmcp_value_missing webmcp_required_met webmcp_submit_allowed cookie_layout cookie_route cookie_pkcs7_body_len cookie_digest_strip pdf_range_ok pdf_range_step pdf_select_outcome pdf_scale_ok pdf_orient pdf_content_extent pdf_points flex_clamp flex_auto_min flex_inflexible flex_free flex_limit_free flex_raw_weight flex_reduce flex_share flex_target flex_freeze flex_px bidi_level_max bidi_level_min bidi_lowest_odd bidi_pass_runs bidi_in_pass bidi_is_rtl ws_wraps ws_collapses ws_end_spaces_hang css_doc_white_space soft_wrap line_seg_step line_break_before line_advance binding_add_decision binding_call_route binding_arg_form cdp_nav_event_delivered cdp_lifecycle_replayed cdp_target_start_paused cdp_debugger_release cdp_focus_effective cdp_focus_change cdp_download_params cdp_download_route cdp_is_download cdp_download_name_byte cdp_download_name_fallback cdp_download_progress cdp_cache_read_allowed cdp_cache_write_allowed cdp_cache_request_headers cdp_perf_counter_step cdp_stream_enable_replays cdp_stream_evicts cdp_log_entry cdp_mixed_content cdp_cookie_verdict'.split())
+expected = set('font_lookup_type font_glyph_skipped font_lig_step font_feature_on font_scale font_mark_base_candidate font_mark_attach font_spacing_after template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at cache_sat_sub cache_max_u64 cache_clamp_add cache_apparent_age webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable proxy_transfer_outcome robots_permits is_leap_year days_in_month days_before_month days_before_year days_from_civil http_date_ms rfc850_year webmcp_control_eligible webmcp_required_applies webmcp_entry_accept webmcp_choice_accept webmcp_value_missing webmcp_required_met webmcp_submit_allowed cookie_layout cookie_route cookie_pkcs7_body_len cookie_digest_strip pdf_range_ok pdf_range_step pdf_select_outcome pdf_scale_ok pdf_orient pdf_content_extent pdf_points flex_clamp flex_auto_min flex_inflexible flex_free flex_limit_free flex_raw_weight flex_reduce flex_share flex_target flex_freeze flex_px grid_len grid_track_init grid_track_contribute grid_track_limit grid_fr_leftover grid_fr_total grid_fr_violates grid_fr_size grid_ratio_le grid_fr_apply grid_next_start grid_span_size grid_auto_repeat grid_line grid_axis_place grid_axis_deficit grid_meet grid_fits grid_row_from grid_locked_start grid_max grid_self_mode grid_stretches grid_align_offset bidi_level_max bidi_level_min bidi_lowest_odd bidi_pass_runs bidi_in_pass bidi_is_rtl ws_wraps ws_collapses ws_end_spaces_hang css_doc_white_space soft_wrap line_seg_step line_break_before line_advance binding_add_decision binding_call_route binding_arg_form cdp_nav_event_delivered cdp_lifecycle_replayed cdp_target_start_paused cdp_debugger_release cdp_focus_effective cdp_focus_change cdp_download_params cdp_download_route cdp_is_download cdp_download_name_byte cdp_download_name_fallback cdp_download_progress cdp_cache_read_allowed cdp_cache_write_allowed cdp_cache_request_headers cdp_perf_counter_step cdp_stream_enable_replays cdp_stream_evicts cdp_log_entry cdp_mixed_content cdp_cookie_verdict'.split())
 assert set(re.findall(r'^def (\w+)', body, re.M)) == expected, 'Kernel surface changed; review required'
 assert not re.search(r'\b(sorry|axiom|opaque|unsafe|partial_fixpoint|noncomputable)\b|Result\.div', body), 'Unsupported extraction'
 adapted = raw.replace('public import Aeneas', 'public import Constructive').replace(
