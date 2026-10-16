@@ -37,6 +37,7 @@ starts. Install it once, with the directory copied into the container:
 
 ```sh
 docker cp docker/wayland cua-xfce:/root/wayland
+docker cp crates/atspi-perception/tests/fixture/fixture_window.py cua-xfce:/root/wayland/
 docker exec cua-xfce sh -c 'cat /root/wayland/supervisord-wayland.conf >> /etc/supervisor/conf.d/supervisord.conf && supervisorctl reread && supervisorctl update'
 ```
 
