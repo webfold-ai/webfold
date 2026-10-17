@@ -37,6 +37,7 @@ starts. Install it once, with the directory copied into the container:
 
 ```sh
 docker cp docker/wayland cua-xfce:/root/wayland
+docker cp crates/atspi-perception/tests/fixture/fixture_window.py cua-xfce:/root/wayland/
 docker exec cua-xfce sh -c 'cat /root/wayland/supervisord-wayland.conf >> /etc/supervisor/conf.d/supervisord.conf && supervisorctl reread && supervisorctl update'
 ```
 
@@ -83,12 +84,38 @@ passes 16 / 16. Note on focus: the entry is offered `focus` whenever it is focus
 focused, so the live checks focus it directly. An earlier version of these notes said the entry had
 no focus action; that was wrong, and the earlier failure was the entry already holding focus.
 
+## cua-driver on Wayland: what works and what does not
+
+`cua-driver` uses its native Wayland backend only when `CUA_DRIVER_RS_ENABLE_WAYLAND=1` is set; without
+it the driver falls back to XWayland. `driver-check.sh` runs the foreground checks against the fixture
+window and prints the driver's own reason for each failure:
+
+```sh
+sh /root/wayland/driver-check.sh      # run in the container after setup.sh
+```
+
+Verified at cua-driver 0.12.3 on sway, with no cua-compositor and no portal backend:
+
+| Input | Route | Result |
+|---|---|---|
+| Foreground pointer click by pixel | wlr virtual-pointer, after foreign-toplevel activation | **works** (check box toggled) |
+| Foreground keyboard (`type_text`, `press_key`) | libei through the desktop portal | blocked: no portal backend implements RemoteDesktop |
+| Background keyboard and pointer | needs `cua-compositor`, a focus-free backend | refused with `background_unavailable` |
+
+Pixel coordinates are screenshot coordinates, which include the window's title bar; AT-SPI frames do not.
+`driver-check.sh` adds the 27 px title bar of the fixture window (`TITLEBAR_PX`).
+
 ## Gaps that remain
 
-- **`cua-driver` foreground input on Wayland is refused.** Its Wayland input path needs a companion
-  compositor, `cua-compositor`, which this image does not ship. Its strings confirm the dependency.
-  Fetching it from GitHub was denied by the egress policy (`api.github.com` returned 403), so it was
-  not installed. `cua-driver` perception on Wayland works.
-- **Real `/dev/uinput` injection is untested.** The host kernel is built with `CONFIG_INPUT_UINPUT`
-  unset, and the container shares that kernel. The uinput path has unit tests only. The XTEST and
-  Wayland paths carry real synthesized input in this environment.
+- **Keyboard input through cua-driver is blocked on this image.** Foreground keys go through libei,
+  which waits on the RemoteDesktop portal. The image installs `xdg-desktop-portal` and its GTK backend,
+  and the GTK backend does not implement RemoteDesktop. A backend that does (GNOME or KDE) would need a
+  matching compositor, and it would still need consent. Background keys need `cua-compositor`.
+- **`cua-compositor` is not in the image.** The background path needs it. Its release download from
+  GitHub was refused by the egress policy (403), so it was not installed.
+- **A daemon file-descriptor leak on Wayland.** Each foreground keyboard call waits 20 s on the libei
+  worker. After repeated calls the daemon held 534 descriptors (limit 1024), and the cursor-overlay thread
+  panicked with `dup(...) failed: Too many open files`. Restart the daemon after keyboard attempts.
+- **Real `/dev/uinput` injection is untested.** The host kernel is built with `CONFIG_INPUT_UINPUT` unset,
+  and the container shares that kernel, so no uinput device can exist here. The uinput path has unit
+  tests only.
