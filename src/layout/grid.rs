@@ -17,8 +17,10 @@
 //! Known simplifications: items spanning several `auto` tracks take no part in track sizing
 //! (`MoliSpec.Grid` leaves 12.5 step 3 unspecified); `auto-fit` and `grid-template-areas` are not
 //! supported; `dense` packing is treated as sparse; a grid with more than 4096 tracks in one axis is
-//! not laid out; `space-*` values of `justify-content` and
-//! `align-content` act as `start`; `baseline` is `start`; `safe` overflow alignment is not modelled.
+//! not laid out, and so is a grid whose auto-placed items need a track past the limit (line numbers
+//! and spans are clamped to it, so a placement of billions still lays its items out at the limit);
+//! `space-*` values of `justify-content` and `align-content` act as `start`; `baseline` is `start`;
+//! `safe` overflow alignment is not modelled.
 
 use super::flex::FlexLen;
 use super::flex::{
@@ -255,21 +257,27 @@ fn mode_of(v: &str) -> Option<u8> {
     })
 }
 
-/// One line of a placement: `auto`, `span <n>`, or an integer line.
+/// One line of a placement: `auto`, `span <n>`, or an integer line. A line number or span beyond
+/// `GRID_MAX_TRACKS` is clamped to it, so every placement search stays within the bounds of the
+/// grid kernels, and an oversized value still places the item at the grid's limit.
 fn edge_of(v: &str) -> Option<Edge> {
     let v = v.trim();
+    let limit = GRID_MAX_TRACKS as i64;
     if v.eq_ignore_ascii_case("auto") {
         return Some(Edge::Auto);
     }
     if let Some(n) = v.strip_prefix("span") {
         return n
             .trim()
-            .parse::<u32>()
+            .parse::<i64>()
             .ok()
             .filter(|n| *n >= 1)
-            .map(Edge::Span);
+            .map(|n| Edge::Span(n.min(limit) as u32));
     }
-    v.parse::<i32>().ok().filter(|k| *k != 0).map(Edge::Line)
+    v.parse::<i64>()
+        .ok()
+        .filter(|k| *k != 0)
+        .map(|k| Edge::Line(k.clamp(-limit, limit) as i32))
 }
 
 /// `start / end` of a `grid-column` or `grid-row`; the end defaults to `auto`.
@@ -431,22 +439,49 @@ pub(super) fn apply_grid(g: &mut GridStyle, prop: &str, val: &str, ctx: &LenCtx)
 // Tracks
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Layout units of a fixed track size, or `None` when it is not a fixed length.
-fn fixed_units(t: &Track) -> Option<u64> {
-    match (t.min, t.max) {
-        (Breadth::Len(FlexLen::Px(a)), Breadth::Len(FlexLen::Px(b))) if a == b => {
-            Some(units_of(a as f64))
-        }
+/// Layout units of a track's definite size against `basis` (the container's size along the axis):
+/// its max breadth when that is definite, else its min breadth, else `None` (CSS Grid 7.2.3.2).
+fn definite_units(t: &Track, basis: Option<u64>) -> Option<u64> {
+    let of = |b: Breadth| match b {
+        Breadth::Len(FlexLen::Px(p)) => Some(units_of(p as f64)),
+        Breadth::Len(FlexLen::Pct(f)) => basis.map(|bs| {
+            let pct = (f as f64 * 1e6).round().max(0.0) as u64;
+            grid_len(true, pct, true, bs).1
+        }),
         _ => None,
-    }
+    };
+    of(t.max).or_else(|| of(t.min))
 }
 
-/// Expand the template to its tracks. `auto-fill` takes the most repetitions of fixed tracks that
-/// fit `avail` (CSS Grid 7.2.3.2, `grid_auto_repeat`); any other repetition of an `auto-fill`
-/// list, or an indefinite `avail`, gives one.
+/// The `base` of `autoRepeat`: the definite sizes of every template track other than the
+/// `auto-fill` list at `skip`, plus one gutter each. A track with no definite size counts as 0,
+/// and every repetition of a `repeat()` list counts.
+fn other_tracks_base(tpl: &[TemplateItem], skip: usize, basis: Option<u64>, gap: u64) -> u64 {
+    let mut sum = 0u64;
+    for (i, item) in tpl.iter().enumerate() {
+        if i == skip {
+            continue;
+        }
+        let (reps, tracks): (u64, &[Track]) = match item {
+            TemplateItem::Track(t) => (1, std::slice::from_ref(t)),
+            TemplateItem::Repeat(RepeatCount::Times(n), tracks) => (*n as u64, tracks),
+            TemplateItem::Repeat(RepeatCount::AutoFill, tracks) => (1, tracks),
+        };
+        for t in tracks {
+            let size = definite_units(t, basis).unwrap_or(0).saturating_add(gap);
+            sum = sum.saturating_add(size.saturating_mul(reps));
+        }
+    }
+    sum
+}
+
+/// Expand the template to its tracks. An `auto-fill` list takes the most repetitions that fit
+/// `avail` (CSS Grid 7.2.3.2, `grid_auto_repeat`): the other tracks are the base, and one
+/// repetition is the sum of its tracks' definite sizes, each at least 1px, plus a gutter each.
+/// An indefinite `avail` gives one repetition.
 fn expand(tpl: &[TemplateItem], avail: Option<u64>, gap: u64) -> Vec<Track> {
     let mut out = Vec::new();
-    for item in tpl {
+    for (idx, item) in tpl.iter().enumerate() {
         match item {
             TemplateItem::Track(t) => out.push(*t),
             TemplateItem::Repeat(RepeatCount::Times(n), tracks) => {
@@ -458,14 +493,21 @@ fn expand(tpl: &[TemplateItem], avail: Option<u64>, gap: u64) -> Vec<Track> {
                 }
             }
             TemplateItem::Repeat(RepeatCount::AutoFill, tracks) => {
-                let sizes: Option<Vec<u64>> = tracks.iter().map(fixed_units).collect();
-                let k = match (avail, sizes) {
-                    (Some(a), Some(sizes)) => {
-                        let sum: u64 = sizes.iter().sum();
-                        let unit = sum + gap * tracks.len() as u64;
-                        grid_auto_repeat(a, gap, 0, unit) as usize
+                let k = match avail {
+                    Some(a) => {
+                        let base = other_tracks_base(tpl, idx, Some(a), gap);
+                        let unit: u64 = tracks
+                            .iter()
+                            .map(|t| {
+                                definite_units(t, Some(a))
+                                    .unwrap_or(0)
+                                    .max(units_of(1.0))
+                                    .saturating_add(gap)
+                            })
+                            .sum();
+                        grid_auto_repeat(a, gap, base, unit) as usize
                     }
-                    _ => 1,
+                    None => 1,
                 };
                 for _ in 0..k {
                     if out.len() >= GRID_MAX_TRACKS {
@@ -822,6 +864,22 @@ struct Pl {
     span: u32,
 }
 
+/// Clamp a definite placement so it ends no later than the track limit: its start is at most the
+/// last track and its span is cut to fit. Every area then lies within `GRID_MAX_TRACKS` tracks, so
+/// the placement searches and the track count stay bounded whatever the page writes.
+fn clamp_to_limit(p: Pl) -> Pl {
+    if !p.definite {
+        return p;
+    }
+    let limit = GRID_MAX_TRACKS as u32;
+    let start = p.start.min(limit - 1);
+    Pl {
+        definite: true,
+        start,
+        span: p.span.clamp(1, limit - start),
+    }
+}
+
 /// Resolve the edges of every item along one axis with `lines` explicit lines (the tracks plus
 /// one). Returns the number of implicit lines before the explicit grid (the origin) and each
 /// item's placement. The origin grows until every line resolves and every item's placement is
@@ -862,11 +920,11 @@ fn resolve_axis(edges: &[(Edge, Edge)], lines: u32) -> (u32, Vec<Pl>) {
                 .iter()
                 .map(|r| {
                     let (definite, start, span) = grid_axis_place(r[0].0, r[0].1, r[1].0, r[1].1);
-                    Pl {
+                    clamp_to_limit(Pl {
                         definite,
                         start,
                         span,
-                    }
+                    })
                 })
                 .collect();
             return (origin, places);
@@ -1439,6 +1497,55 @@ mod tests {
         let c = ctx();
         let t = template_of("repeat(100000000, 10px)", &c).unwrap();
         assert!(expand(&t, None, 0).len() <= GRID_MAX_TRACKS);
+    }
+
+    /// Layout units of `px` pixels, as the expansion sees them.
+    fn u(px: f64) -> u64 {
+        units_of(px)
+    }
+
+    #[test]
+    fn auto_fill_counts_minmax_tracks_by_their_min_and_percent_tracks_by_their_size() {
+        let c = ctx();
+        // minmax(100px, 1fr): the max is flexible, so the min (100px) sizes it. 350px with a 10px gap
+        // holds three 100px tracks (3 * 110 <= 360) and not four.
+        let t = template_of("repeat(auto-fill, minmax(100px, 1fr))", &c).unwrap();
+        assert_eq!(expand(&t, Some(u(350.0)), u(10.0)).len(), 3);
+        // 25% of a definite 400px track is 100px; with a 10px gap, 3 * 110 + 10 <= 410 < 4 * 110 + 10.
+        let t = template_of("repeat(auto-fill, 25%)", &c).unwrap();
+        assert_eq!(expand(&t, Some(u(400.0)), u(10.0)).len(), 3);
+        // An indefinite size gives one repetition.
+        assert_eq!(expand(&t, None, u(10.0)).len(), 1);
+    }
+
+    #[test]
+    fn auto_fill_base_is_the_other_tracks_and_a_repetition_is_at_least_one_pixel() {
+        let c = ctx();
+        // 200px and then repeat(auto-fill, 100px) in 500px: 200 + k * 100 <= 500 gives k = 3.
+        let t = template_of("200px repeat(auto-fill, 100px)", &c).unwrap();
+        assert_eq!(expand(&t, Some(u(500.0)), 0).len(), 4);
+        // With a 10px gap the base is 200px + 10px and each repetition 110px: 210 + 2 * 110 <= 510.
+        assert_eq!(expand(&t, Some(u(500.0)), u(10.0)).len(), 3);
+        // A zero-width track is one pixel: 100px of room holds 100 repetitions.
+        let t = template_of("repeat(auto-fill, minmax(0px, 1fr))", &c).unwrap();
+        assert_eq!(expand(&t, Some(u(100.0)), 0).len(), 100);
+    }
+
+    #[test]
+    fn line_numbers_and_spans_are_clamped_to_the_track_limit() {
+        assert_eq!(
+            edge_of("span 4000000000"),
+            Some(Edge::Span(GRID_MAX_TRACKS as u32))
+        );
+        assert_eq!(
+            edge_of("-2000000000"),
+            Some(Edge::Line(-(GRID_MAX_TRACKS as i32)))
+        );
+        assert_eq!(
+            edge_of("2000000000"),
+            Some(Edge::Line(GRID_MAX_TRACKS as i32))
+        );
+        assert_eq!(edge_of("3"), Some(Edge::Line(3)));
     }
 
     #[test]

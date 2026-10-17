@@ -1,6 +1,8 @@
 use super::*;
 use crate::headless::build_dom_tree;
 
+mod grid;
+
 fn ops_for(html: &str, w: i64) -> Vec<PaintOp> {
     let doc = build_dom_tree(html, "http://test/");
     layout_page(&doc, w, 2000)
