@@ -110,6 +110,7 @@ mod colors;
 mod controls;
 mod cx;
 mod flex;
+mod float;
 mod grid;
 mod inline;
 mod linebreak;
@@ -573,8 +574,12 @@ struct Cx<'a> {
     /// Per-block accumulators of the right/bottom extent of descendant boxes (scrollable
     /// overflow), clamped by `overflow` clips as blocks finish.
     ext_stack: Vec<(i64, i64)>,
+    /// Block formatting contexts in scope, innermost last (see `float`): each holds the floats of
+    /// its context. Pushed by the boxes that establish one (`float::Bfc`).
+    bfcs: Vec<float::Bfc>,
 }
 
+#[derive(Clone)]
 struct ListState {
     ordered: bool,
     next: i64,
@@ -965,6 +970,27 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
         marker_ops = list_marker_ops(cx, &rs, content_x, content_y, n);
     }
 
+    // Block formatting context (9.4.1): the floats of this box's children are placed in it.
+    let abs_pos = rich_on && matches!(position, Position::Absolute | Position::Fixed);
+    let bfc_root = rich_on
+        && float::establishes_bfc(
+            is_root,
+            rstyle.float_code,
+            abs_pos,
+            rstyle.inline_block,
+            rstyle.flow_root,
+            rstyle.overflow_x == Overflow::Visible && rstyle.overflow_y == Overflow::Visible,
+        );
+    if bfc_root {
+        cx.bfcs.push(float::Bfc {
+            origin_x: content_x,
+            origin_y: content_y,
+            width: float::cap_px(content_w),
+            floats: Vec::new(),
+        });
+    }
+    let bfc_snapshot = cx.bfcs.last().cloned().filter(|_| bfc_root);
+
     // Children, with an `overflow: auto` retry when a scrollbar turns out to be needed.
     let mut scroll_bar =
         rich_on && sb_w > 0 && (rstyle.overflow_y == Overflow::Scroll) && style.height.is_some();
@@ -1025,8 +1051,17 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
         if let Some(g) = geo_snapshot {
             cx.geo = g;
         }
+        if let (Some(snap), Some(top)) = (&bfc_snapshot, cx.bfcs.last_mut()) {
+            *top = snap.clone();
+        }
         scroll_bar = true;
         content_h = layout_kids(cx, true);
+    }
+    // A BFC root's auto height reaches the bottom of its floats (CSS 2.1 10.6.7).
+    if bfc_root && forced.and_then(|f| f.1).is_none() && style.height.is_none() {
+        if let Some(bfc) = cx.bfcs.last() {
+            content_h = float::auto_height(content_h, &bfc.floats);
+        }
     }
     let natural_h = content_h;
     // `height` keeps its historical "at least this tall" meaning for block boxes; `min-height`
@@ -1252,6 +1287,9 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
         }
     }
 
+    if bfc_root {
+        cx.bfcs.pop();
+    }
     mt + bt + pt + content_h + pb + bb + mb
 }
 
@@ -1530,18 +1568,21 @@ fn layout_children(
     cx.inline_w = content_w;
     let mut cy = y;
     let mut run: Vec<InlineAtom> = Vec::new();
+    // Floats met since the run was flushed, each before the run's atom `atom` (see `float`).
+    let mut pending: Vec<float::PendingFloat> = Vec::new();
     let mut prev_mb: Option<i64> = None;
 
     macro_rules! flush_run {
         () => {
-            if !run.is_empty() {
+            if !run.is_empty() || !pending.is_empty() {
                 let h = if rich_on {
-                    layout_inline_rich(cx, &run, x, cy, content_w, own)
+                    float::layout_run(cx, &run, &pending, x, cy, content_w, own)
                 } else {
                     layout_inline_legacy(&run, x, cy, content_w, &mut cx.ops, &mut cx.geo)
                 };
                 cy += h;
                 run.clear();
+                pending.clear();
                 prev_mb = None;
             }
         };
@@ -1623,16 +1664,32 @@ fn layout_children(
                         continue;
                     }
                 }
+                // A float is taken out of the flow here and placed with the run (see `float`).
+                if rich_on && disp != Display::None {
+                    let r = cx.resolve(child_idx, content_w, own);
+                    let code = float::float_code(r.rich.float_code, false);
+                    if code != 0 {
+                        pending.push(float::PendingFloat {
+                            atom: run.len(),
+                            el: child_idx,
+                            left: code == 1,
+                            clear: float::clear_code(r.rich.clear_code),
+                        });
+                        continue;
+                    }
+                }
                 match disp {
                     Display::None => {}
                     Display::Block => {
                         flush_run!();
                         let mut collapse = 0;
                         let mut child_mb = None;
+                        let mut clear = 0;
                         if rich_on {
                             let r = cx.resolve(child_idx, content_w, own);
                             let mt = r.style.margin.top.unwrap_or(0);
                             child_mb = Some(r.style.margin.bottom.unwrap_or(0));
+                            clear = float::clear_code(r.rich.clear_code);
                             if let Some(pm) = prev_mb {
                                 if pm > 0 && mt > 0 {
                                     collapse = pm.min(mt);
@@ -1640,6 +1697,9 @@ fn layout_children(
                             }
                         }
                         cy -= collapse;
+                        if clear != 0 {
+                            cy = float::clear_to(cx, cy, clear);
+                        }
                         let h = layout_block(cx, child_idx, x, cy, content_w, own);
                         cy += h;
                         prev_mb = child_mb;

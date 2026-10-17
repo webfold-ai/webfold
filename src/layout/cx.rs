@@ -190,6 +190,7 @@ impl<'a> Cx<'a> {
             measure_root: None,
             last_baseline: None,
             ext_stack: Vec::new(),
+            bfcs: Vec::new(),
         };
         if cx.rich.is_some() {
             cx.collect_keyframes();

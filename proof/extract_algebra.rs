@@ -17,6 +17,7 @@ include!("extract_algebra_parts/core.rs");
 include!("extract_algebra_parts/cdp.rs");
 include!("extract_algebra_parts/grid.rs");
 include!("extract_algebra_parts/font.rs");
+include!("extract_algebra_parts/float.rs");
 
 #[cfg(test)]
 mod tests {
@@ -55,5 +56,32 @@ mod tests {
         assert!(is_safe_public_ipv4(172, 32));
         assert!(!is_safe_public_ipv4(169, 254));
         assert!(!is_safe_public_ipv4(192, 168));
+    }
+
+    #[test]
+    fn float_kernels_take_the_spec_boundary_cases() {
+        // Touching edges do not overlap, and a zero-height band is met only by a float spanning it.
+        assert!(!float_meets(0, 0, 0, 0));
+        assert!(float_meets(5, 0, 0, 10));
+        assert!(!float_meets(10, 5, 0, 10));
+        // Crossing edges leave no room; otherwise the band is exactly the gap between them.
+        assert_eq!(float_avail(800, 500, 400), 0);
+        assert_eq!(float_avail(800, 100, 200), 500);
+        // A right float wider than its room overflows to the left; one that fits sits at its edge.
+        assert_eq!(float_x(false, 250, 0, 300), (false, 50));
+        assert_eq!(float_x(false, 250, 0, 100), (true, 150));
+        assert_eq!(float_x(true, 250, 7, 300), (true, 7));
+        // `clear` applies to block-level boxes only, and `display: none` removes a float.
+        assert_eq!(float_clear_effective(3, false), 0);
+        assert_eq!(float_clear_effective(2, true), 2);
+        assert_eq!(float_effective(2, true, false), 0);
+        assert_eq!(float_effective(1, false, true), 0);
+        assert_eq!(float_effective(1, false, false), 1);
+        // A band with no float takes the box; a band with one takes it only where it fits.
+        assert!(float_band_ok(false, false));
+        assert!(!float_band_ok(true, false));
+        // A line's own width is the containing block's when no float is in the way.
+        assert_eq!(float_shrink_fit(10, 300, 200), 200);
+        assert_eq!(float_shrink_fit(250, 100, 400), 250);
     }
 }

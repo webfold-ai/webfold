@@ -194,6 +194,14 @@ pub struct RichStyle {
     pub grid: super::grid::GridStyle,
     /// `display: inline-block` (and friends): laid out as one atom in the inline flow.
     pub inline_block: bool,
+    /// `display: flow-root`: a block formatting context root (CSS Display 3).
+    pub flow_root: bool,
+    /// `float` as specified: 0 `none`, 1 `left`, 2 `right` (see `float`; computed through
+    /// `algebra::float_effective`).
+    pub float_code: u8,
+    /// `clear` as specified: 0 `none`, 1 `left`, 2 `right`, 3 `both` (computed through
+    /// `algebra::float_clear_effective`).
+    pub clear_code: u8,
     /// `vertical-align`: `1` = super, `-1` = sub, `0` = baseline.
     pub valign: Option<i8>,
     pub visibility_hidden: Option<bool>,
@@ -815,7 +823,23 @@ pub(super) fn apply_rich(
                 _ => r.valign,
             }
         }
+        "float" => {
+            r.float_code = match lower.as_str() {
+                "left" => 1,
+                "right" => 2,
+                _ => 0,
+            }
+        }
+        "clear" => {
+            r.clear_code = match lower.as_str() {
+                "left" => 1,
+                "right" => 2,
+                "both" => 3,
+                _ => 0,
+            }
+        }
         "display" => {
+            r.flow_root = lower == "flow-root";
             r.inline_block = matches!(
                 lower.as_str(),
                 "inline-block" | "inline-flex" | "inline-grid" | "inline-table"

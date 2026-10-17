@@ -1568,3 +1568,5 @@ fn legacy_glued_subscript_stays_on_its_line() {
     };
     assert_eq!(y_of("H"), y_of("O"));
 }
+
+mod float;
