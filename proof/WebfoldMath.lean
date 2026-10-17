@@ -1764,4 +1764,146 @@ def cdp_cookie_verdict
        then ok 1#u8
        else ok 0#u8
 
+/-- [webfold_math::font_lookup_type]:
+    Source: 'proof/extract_algebra.rs', lines 1474:0-1485:1
+    Visibility: public -/
+def font_lookup_type
+  (gpos : Bool) (lookup_type : Std.U16) (ext_type : Std.U16) :
+  Result Std.U16
+  := do
+  let ext ← if gpos
+              then ok 9#u16
+              else ok 7#u16
+  if lookup_type = ext
+  then if ext_type = ext
+       then ok 0#u16
+       else ok ext_type
+  else ok lookup_type
+
+/-- [webfold_math::font_glyph_skipped]:
+    Source: 'proof/extract_algebra.rs', lines 1492:0-1511:1
+    Visibility: public -/
+def font_glyph_skipped
+  (flag : Std.U16) («class» : Std.U8) (mark_class : Std.U8) (in_set : Bool) :
+  Result Bool
+  := do
+  if «class» = 1#u8
+  then let i ← flag / 2#u16
+       let i1 ← i % 2#u16
+       ok (i1 = 1#u16)
+  else
+    if «class» = 2#u8
+    then let i ← flag / 4#u16
+         let i1 ← i % 2#u16
+         ok (i1 = 1#u16)
+    else
+      if «class» = 3#u8
+      then
+        let i ← flag / 16#u16
+        let i1 ← i % 2#u16
+        let mark_filter ←
+          if i1 = 1#u16
+          then if in_set
+               then ok false
+               else ok true
+          else
+            do
+            let i2 ← flag / 256#u16
+            if i2 != 0#u16
+            then let i3 ← lift (UScalar.cast .U16 mark_class)
+                 ok (i2 != i3)
+            else ok false
+        let i2 ← flag / 8#u16
+        let i3 ← i2 % 2#u16
+        if i3 = 1#u16
+        then ok true
+        else ok mark_filter
+      else ok false
+
+/-- [webfold_math::font_lig_step]:
+    Source: 'proof/extract_algebra.rs', lines 1517:0-1529:1
+    Visibility: public -/
+def font_lig_step
+  (in_bounds : Bool) (skipped : Bool) (equal : Bool) : Result Std.U8 := do
+  if in_bounds
+  then if skipped
+       then ok 1#u8
+       else if equal
+            then ok 2#u8
+            else ok 3#u8
+  else ok 0#u8
+
+/-- [webfold_math::font_feature_on]:
+    Source: 'proof/extract_algebra.rs', lines 1536:0-1542:1
+    Visibility: public -/
+def font_feature_on (code : Std.U8) (spacing_zero : Bool) : Result Bool := do
+  if code = 3#u8
+  then ok spacing_zero
+  else
+    if code = 4#u8
+    then ok spacing_zero
+    else
+      if code = 0#u8
+      then ok true
+      else
+        if code = 1#u8
+        then ok true
+        else
+          if code = 2#u8
+          then ok true
+          else
+            if code = 5#u8
+            then ok true
+            else
+              if code = 8#u8
+              then ok true
+              else if code = 9#u8
+                   then ok true
+                   else ok (code = 10#u8)
+
+/-- [webfold_math::font_scale]:
+    Source: 'proof/extract_algebra.rs', lines 1549:0-1555:1
+    Visibility: public -/
+def font_scale
+  (mag : Std.U64) (size64 : Std.U64) (upem : Std.U64) : Result Std.U64 := do
+  if upem = 0#u64
+  then ok 0#u64
+  else
+    let i ← 2#u64 * mag
+    let i1 ← i * size64
+    let i2 ← i1 + upem
+    let i3 ← 2#u64 * upem
+    i2 / i3
+
+/-- [webfold_math::font_mark_base_candidate]:
+    Source: 'proof/extract_algebra.rs', lines 1560:0-1562:1
+    Visibility: public -/
+def font_mark_base_candidate («class» : Std.U8) : Result Bool := do
+  ok («class» != 3#u8)
+
+/-- [webfold_math::font_mark_attach]:
+    Source: 'proof/extract_algebra.rs', lines 1567:0-1569:1
+    Visibility: public -/
+def font_mark_attach
+  (mark_cov : Bool) (has_base : Bool) (base_cov : Bool) (anchor : Bool) :
+  Result Bool
+  := do
+  if mark_cov
+  then if has_base
+       then if base_cov
+            then ok anchor
+            else ok false
+       else ok false
+  else ok false
+
+/-- [webfold_math::font_spacing_after]:
+    Source: 'proof/extract_algebra.rs', lines 1574:0-1582:1
+    Visibility: public -/
+def font_spacing_after (last : Bool) (next_cont : Bool) : Result Bool := do
+  if last
+  then ok true
+  else if next_cont
+       then ok false
+       else ok true
+
 end webfold_math

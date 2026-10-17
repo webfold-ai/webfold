@@ -10,9 +10,13 @@
 //! Supported: `head`, `hhea`, `maxp`, `hmtx`, `cmap` (formats 4 and 12), `loca`, `glyf` (simple
 //! and composite glyphs, offset arguments only), pair kerning from the legacy `kern` table
 //! (format 0, horizontal) and from GPOS `kern`-feature PairPos lookups (formats 1 and 2, plain
-//! and extension-wrapped). Not supported, by design: hinting, `GSUB` shaping or ligatures, bidi,
-//! vertical metrics, colour glyphs, variable fonts, CFF outlines. A parse failure is a typed
+//! and extension-wrapped). `GSUB` ligatures and `GPOS` mark attachment are read by the shaper
+//! ([`super::shape`]), from the tables this reader locates. Not supported, by design: hinting,
+//! bidi, vertical metrics, colour glyphs, variable fonts, CFF outlines. A parse failure is a typed
 //! [`FontError`], never a panic; malformed optional kerning data is ignored (no kerning).
+
+use super::shape::ShapePlan;
+use std::sync::OnceLock;
 
 /// Why a font could not be parsed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,20 +73,26 @@ pub struct Font {
     kern: Option<&'static [u8]>,
     /// The GPOS table, when present.
     gpos: Option<&'static [u8]>,
+    /// The GSUB table, when present.
+    gsub: Option<&'static [u8]>,
+    /// The GDEF table, when present.
+    gdef: Option<&'static [u8]>,
     /// Lookup-table offsets (relative to the GPOS table) of the `kern` feature's lookups.
     gpos_kern_lookups: Vec<usize>,
+    /// The shaper's lookups, read on first use: index 0 at non-zero letter-spacing, 1 at zero.
+    shape_plans: [OnceLock<ShapePlan>; 2],
 }
 
-fn be16(d: &[u8], o: usize) -> Option<u16> {
+pub(super) fn be16(d: &[u8], o: usize) -> Option<u16> {
     let b = d.get(o..o.checked_add(2)?)?;
     Some(u16::from_be_bytes([b[0], b[1]]))
 }
 
-fn be16s(d: &[u8], o: usize) -> Option<i16> {
+pub(super) fn be16s(d: &[u8], o: usize) -> Option<i16> {
     be16(d, o).map(|v| v as i16)
 }
 
-fn be32(d: &[u8], o: usize) -> Option<u32> {
+pub(super) fn be32(d: &[u8], o: usize) -> Option<u32> {
     let b = d.get(o..o.checked_add(4)?)?;
     Some(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
 }
@@ -166,11 +176,20 @@ impl Font {
         let gpos = find(b"GPOS", "GPOS")
             .ok()
             .and_then(|(o, l)| data.get(o..o + l));
+        let gsub = find(b"GSUB", "GSUB")
+            .ok()
+            .and_then(|(o, l)| data.get(o..o + l));
+        let gdef = find(b"GDEF", "GDEF")
+            .ok()
+            .and_then(|(o, l)| data.get(o..o + l));
         let gpos_kern_lookups = gpos.map_or_else(Vec::new, gpos_kern_lookup_tables);
         Ok(Font {
             kern,
             gpos,
+            gsub,
+            gdef,
             gpos_kern_lookups,
+            shape_plans: [OnceLock::new(), OnceLock::new()],
             data,
             units_per_em,
             ascent,
@@ -195,6 +214,28 @@ impl Font {
 
     pub fn units_per_em(&self) -> u16 {
         self.units_per_em
+    }
+
+    /// The GSUB table, for the shaper (`super::shape`).
+    pub(super) fn gsub_table(&self) -> Option<&'static [u8]> {
+        self.gsub
+    }
+
+    /// The GPOS table, for the shaper (`super::shape`).
+    pub(super) fn gpos_table(&self) -> Option<&'static [u8]> {
+        self.gpos
+    }
+
+    /// The shaper's lookups at the letter-spacing state `spacing_zero`, read from GSUB and GPOS
+    /// the first time a run of this face is shaped in that state.
+    pub(super) fn shape_plan(&self, spacing_zero: bool) -> &ShapePlan {
+        self.shape_plans[usize::from(spacing_zero)]
+            .get_or_init(|| ShapePlan::read(self.gsub, self.gpos, spacing_zero))
+    }
+
+    /// The GDEF table, for the shaper (`super::shape`).
+    pub(super) fn gdef_table(&self) -> Option<&'static [u8]> {
+        self.gdef
     }
 
     /// `(ascent, descent, line_gap)` in font units; `descent` is negative.
@@ -640,7 +681,7 @@ fn value_x_advance(g: &[u8], o: usize, format: u16) -> Option<i16> {
 }
 
 /// Index of `gid` in a Coverage table, `None` when it is not covered.
-fn coverage_index(g: &[u8], cov: usize, gid: u16) -> Option<usize> {
+pub(super) fn coverage_index(g: &[u8], cov: usize, gid: u16) -> Option<usize> {
     let n = be16(g, cov + 2)? as usize;
     match be16(g, cov)? {
         1 => {
@@ -677,7 +718,7 @@ fn coverage_index(g: &[u8], cov: usize, gid: u16) -> Option<usize> {
 }
 
 /// The class of `gid` in a ClassDef table; glyphs not listed are class 0.
-fn class_of(g: &[u8], cd: usize, gid: u16) -> usize {
+pub(super) fn class_of(g: &[u8], cd: usize, gid: u16) -> usize {
     let class = || -> Option<usize> {
         match be16(g, cd)? {
             1 => {
@@ -713,7 +754,7 @@ fn class_of(g: &[u8], cd: usize, gid: u16) -> usize {
 
 /// One PairPos subtable (format 1: explicit pair sets; format 2: class pairs). `Some` when the
 /// first glyph is covered and the subtable holds a record for the pair (value may be 0).
-fn pair_pos_value(g: &[u8], so: usize, left: u16, right: u16) -> Option<i16> {
+pub(super) fn pair_pos_value(g: &[u8], so: usize, left: u16, right: u16) -> Option<i16> {
     let format = be16(g, so)?;
     let cov = so + be16(g, so + 2)? as usize;
     let vf1 = be16(g, so + 4)?;

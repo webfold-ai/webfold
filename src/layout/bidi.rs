@@ -9,8 +9,10 @@
 //! characters fall in more than one visual run, or in a reversed run, is split into one word per
 //! run, each drawn left to right, so the atoms of a line come out in display order.
 //!
-//! Not applied: rule L3 (combining marks) and rule L4 (mirrored brackets in right-to-left runs).
-//! The bundled faces carry no mirroring data and no mark-positioning lookups.
+//! Rule L3 is applied to every reversed run ([`marks_after_base`]): a combining mark that the
+//! reversal put before its base is moved back after it, so the shaper attaches it to the
+//! character it applies to. Not applied: rule L4 (mirrored brackets in right-to-left runs); the
+//! bundled faces carry no mirroring data.
 
 use super::*;
 use crate::html_extract::algebra;
@@ -196,8 +198,28 @@ impl Run<'_> {
     }
 }
 
+/// Rule L3 for a run that rule L2 reversed: each sequence of combining marks (bidi class NSM)
+/// and the base the reversal put after them is reversed again, so the base comes first and its
+/// marks follow in logical order. Marks with no base in the run (their base is in another run)
+/// keep their place at its end.
+fn marks_after_base(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut marks: Vec<char> = Vec::new();
+    for c in s.chars() {
+        if unicode_bidi::bidi_class(c) == BidiClass::NSM {
+            marks.push(c);
+        } else {
+            out.push(c);
+            out.extend(marks.drain(..).rev());
+        }
+    }
+    out.extend(marks);
+    out
+}
+
 /// The atom a finished run becomes. A run that is the whole word in logical order keeps the
-/// atom unchanged; any other run is a new word whose width is measured from its own text.
+/// atom unchanged; any other run is a new word whose width is measured from its own text, with
+/// rule L3 applied when the run is reversed.
 fn finish_run<'a>(
     atoms: &'a [InlineAtom],
     ranges: &[Range<usize>],
@@ -212,16 +234,20 @@ fn finish_run<'a>(
     if run.dir >= 0 && run.first_byte == ranges[run.ai].start && run.last_byte == atom_last {
         return Cow::Borrowed(&atoms[run.ai]);
     }
-    let rt = run.word.rt.map(|rt0| {
-        let n = run.s.chars().count() as i64;
-        let adv = env.text.advance(rt0.face, rt0.px as f32, &run.s);
-        RunInfo {
-            w: (adv + (rt0.ls * n) as f32).round() as i64,
-            ..rt0
-        }
+    let s = if run.dir < 0 {
+        marks_after_base(&run.s)
+    } else {
+        run.s
+    };
+    let rt = run.word.rt.map(|rt0| RunInfo {
+        w: env
+            .text
+            .advance_spaced(rt0.face, rt0.px as f32, &s, rt0.ls)
+            .round() as i64,
+        ..rt0
     });
     Cow::Owned(InlineAtom::Word(Word {
-        s: run.s,
+        s,
         ink: run.word.ink,
         scale: run.word.scale,
         owner: run.word.owner,
@@ -343,6 +369,24 @@ mod tests {
         assert_eq!(
             drawn_text("<p>x\u{202e}abc\u{202c}y</p>"),
             ["x", "cba", "y"]
+        );
+    }
+
+    /// Rule L3: in a reversed run a combining mark stays after its base, so the shaper attaches
+    /// it to the character it was written on, under an override and in Hebrew.
+    #[test]
+    fn a_combining_mark_follows_its_base_in_a_reversed_run() {
+        assert_eq!(
+            drawn_text("<p>x\u{202e}a\u{301}b\u{202c}y</p>"),
+            ["x", "ba\u{301}", "y"]
+        );
+        assert_eq!(
+            drawn_text("<p>\u{5d0}\u{5b8}\u{5d1}</p>"),
+            ["\u{5d1}\u{5d0}\u{5b8}"]
+        );
+        assert_eq!(
+            drawn_text("<p>\u{5d0}\u{5b8}\u{5c1}\u{5d1}\u{5bc}</p>"),
+            ["\u{5d1}\u{5bc}\u{5d0}\u{5b8}\u{5c1}"]
         );
     }
 
