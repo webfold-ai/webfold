@@ -110,6 +110,7 @@ mod colors;
 mod controls;
 mod cx;
 mod flex;
+mod grid;
 mod inline;
 mod linebreak;
 mod ops;
@@ -1002,6 +1003,8 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
             1
         } else if rich_on && rs.rich.flex.container {
             flex::layout_flex(cx, el_idx, content_x, content_y, child_w(sb), &rs)
+        } else if rich_on && rs.rich.grid.container {
+            grid::layout_grid(cx, el_idx, content_x, content_y, child_w(sb), &rs)
         } else {
             layout_children(
                 cx,
