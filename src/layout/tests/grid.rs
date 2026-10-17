@@ -1,4 +1,4 @@
-//! Grid end to end: HTML through the rich layout (`grid.rs`), checked against the boxes laid out.
+//! Grid end to end: HTML through the rich layout (`grid/`), checked against the boxes laid out.
 
 use super::{rich_box, rich_rects};
 

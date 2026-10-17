@@ -7486,7 +7486,7 @@ theorem binding_kernel_arg_form_kind (k : MoliSpec.Binding.JsKind) :
   have hx : (BitVec.ofNat 8 k.code).toNat = k.code := (lit_eq (BitVec.ofNat 8 k.code) hk).mp rfl
   rw [binding_arg_form_refines, hx, MoliSpec.Binding.argFormCode_spec]
 
-/-! ## Grid layout kernels (`src/layout/grid.rs`, CSS Grid Layout 1) (G1)
+/-! ## Grid layout kernels (`src/layout/grid/`, CSS Grid Layout 1) (G1)
     Propext-free refinements (no simp/omega/propext in the proof terms). -/
 
 
