@@ -47,3 +47,31 @@ fn grid_oversized_placement_is_clamped_and_its_items_are_laid_out() {
         assert_eq!(b.3, 20, "item {n} lost its height: {b:?}");
     }
 }
+
+#[test]
+fn grid_huge_fr_factors_share_the_space_evenly() {
+    // Five 1000fr tracks: their factors sum past u32::MAX, so they are scaled by one divisor
+    // before the fr kernels take them. Each track still takes a fifth of the 500px.
+    let html = r#"<html><body><div style="display:grid;grid-template-columns:repeat(5,1000fr);width:500px"><div style="height:20px"></div><div style="height:20px"></div><div style="height:20px"></div><div style="height:20px"></div><div style="height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    let b: Vec<_> = (1..=5).map(|n| rich_box(&rects, html, "div", n)).collect();
+    for (k, item) in b.iter().enumerate() {
+        assert_eq!(
+            (item.0, item.2),
+            (8 + 100 * k as i64, 100),
+            "column {k} {item:?}"
+        );
+    }
+}
+
+#[test]
+fn grid_huge_percentage_track_and_gap_lay_out_without_overflow() {
+    // A percentage far past the u32 range is saturated, so the product with the 300px container
+    // cannot overflow. Both items keep their height and the layout completes.
+    let html = r#"<html><body><div style="display:grid;grid-template-columns:400000000000% 100px;column-gap:400000000000%;width:300px"><div style="height:20px"></div><div style="height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    for n in 1..=2 {
+        let b = rich_box(&rects, html, "div", n);
+        assert_eq!(b.3, 20, "item {n} lost its height: {b:?}");
+    }
+}

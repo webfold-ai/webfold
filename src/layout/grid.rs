@@ -439,13 +439,20 @@ pub(super) fn apply_grid(g: &mut GridStyle, prop: &str, val: &str, ctx: &LenCtx)
 // Tracks
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// A percentage's fraction in millionths, saturated at `u32::MAX`. A container size is a
+/// `u32` count of units (`units_of`), so every `grid_len` product stays below `2^64`, which is
+/// the precondition of `grid_len_refines`.
+fn pct_millionths(f: f32) -> u64 {
+    (f as f64 * 1e6).round().clamp(0.0, u32::MAX as f64) as u64
+}
+
 /// Layout units of a track's definite size against `basis` (the container's size along the axis):
 /// its max breadth when that is definite, else its min breadth, else `None` (CSS Grid 7.2.3.2).
 fn definite_units(t: &Track, basis: Option<u64>) -> Option<u64> {
     let of = |b: Breadth| match b {
         Breadth::Len(FlexLen::Px(p)) => Some(units_of(p as f64)),
         Breadth::Len(FlexLen::Pct(f)) => basis.map(|bs| {
-            let pct = (f as f64 * 1e6).round().max(0.0) as u64;
+            let pct = pct_millionths(f);
             grid_len(true, pct, true, bs).1
         }),
         _ => None,
@@ -538,7 +545,7 @@ fn kind_of(b: Breadth, basis: Option<u64>, max: bool) -> (u8, u64, u32) {
         Breadth::Len(FlexLen::Px(p)) => (0, units_of(p as f64), 0),
         Breadth::Len(FlexLen::Pct(f)) => match basis {
             Some(bs) => {
-                let pct = (f as f64 * 1e6).round().max(0.0) as u64;
+                let pct = pct_millionths(f);
                 (0, grid_len(true, pct, true, bs).1, 0)
             }
             // CSS Grid 7.2: a percentage of an indefinite size is `auto`.
@@ -652,6 +659,26 @@ fn fr_fraction(space: u64, gutters: u64, ts: &[FrT]) -> (u64, u64) {
     (l, grid_fr_total(sum_flex))
 }
 
+/// Largest total of the flex factors the fr kernels take: `u32::MAX` less the track limit, so
+/// that the scaled factors (each raised to at least one) still sum to at most `u32::MAX`.
+const FR_SUM_CAP: u64 = u32::MAX as u64 - GRID_MAX_TRACKS as u64;
+
+/// The flex factors of one axis in millionths of `1fr`. When their total exceeds `FR_SUM_CAP`,
+/// every factor is divided by one common divisor, `ceil(total / FR_SUM_CAP)`, and a nonzero
+/// factor stays at least one. Shares keep their proportions up to that rounding, and every
+/// running sum the kernels form stays inside `u32`. Factors within the cap are unchanged.
+fn fr_factors(defs: &[TrackDef]) -> Vec<u64> {
+    let raw: Vec<u64> = defs.iter().map(|d| d.flex as u64).collect();
+    let total: u64 = raw.iter().sum();
+    if total <= FR_SUM_CAP {
+        return raw;
+    }
+    let divisor = total.div_ceil(FR_SUM_CAP);
+    raw.iter()
+        .map(|&f| if f == 0 { 0 } else { (f / divisor).max(1) })
+        .collect()
+}
+
 /// Track sizes of one axis, in layout units (CSS Grid 12.4 to 12.8). `avail` is the definite size
 /// of the grid container along the axis, or `None` when it is indefinite. `align` is the
 /// `justify-content` or `align-content` mode. Returns the used size of every track and the offset
@@ -716,10 +743,11 @@ fn solve_axis(
 
     // 12.7 expand flexible tracks.
     if defs.iter().any(|d| d.max_kind == 4) {
+        let flex = fr_factors(defs);
         let ts: Vec<FrT> = (0..n)
             .map(|i| FrT {
                 base: sizes[i],
-                flex: defs[i].flex as u64,
+                flex: flex[i],
                 flexible: defs[i].max_kind == 4,
             })
             .collect();
@@ -1380,7 +1408,7 @@ fn gap_units(l: FlexLen, basis: Option<u64>) -> u64 {
     match l {
         FlexLen::Px(p) => units_of(p as f64),
         FlexLen::Pct(f) => {
-            let pct = (f as f64 * 1e6).round().max(0.0) as u64;
+            let pct = pct_millionths(f);
             match basis {
                 Some(bs) => grid_len(true, pct, true, bs).1,
                 None => 0,
@@ -1570,5 +1598,44 @@ mod tests {
         let (sizes, off) = solve_axis(&defs, &[], Some(300), 0, NORMAL);
         assert_eq!(sizes, vec![100, 200]);
         assert_eq!(off, 0);
+    }
+
+    #[test]
+    fn fr_factors_within_the_cap_are_unchanged_and_larger_totals_are_scaled_to_fit_u32() {
+        let defs = |f: &[u32]| -> Vec<TrackDef> {
+            f.iter()
+                .map(|&flex| TrackDef {
+                    min_kind: 1,
+                    min_val: 0,
+                    max_kind: 4,
+                    max_val: 0,
+                    flex,
+                })
+                .collect()
+        };
+        assert_eq!(
+            fr_factors(&defs(&[1_000_000, 2_000_000])),
+            vec![1_000_000, 2_000_000]
+        );
+        let big = fr_factors(&defs(&[1_000_000_000; 5]));
+        let total: u64 = big.iter().sum();
+        assert!(total <= u32::MAX as u64, "scaled total {total}");
+        assert!(
+            big.windows(2).all(|w| w[0] == w[1]),
+            "equal factors stay equal: {big:?}"
+        );
+        assert!(big.iter().all(|&f| f >= 1));
+        // A zero factor stays zero and a tiny one stays nonzero.
+        let mixed = fr_factors(&defs(&[u32::MAX, 0, 1]));
+        assert_eq!(mixed[1], 0);
+        assert!(mixed[2] >= 1 && mixed[0] >= mixed[2]);
+        assert!(mixed.iter().sum::<u64>() <= u32::MAX as u64);
+    }
+
+    #[test]
+    fn percentages_saturate_at_the_u32_range() {
+        assert_eq!(pct_millionths(0.5), 500_000);
+        assert_eq!(pct_millionths(-1.0), 0);
+        assert_eq!(pct_millionths(4e9), u32::MAX as u64);
     }
 }
