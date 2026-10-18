@@ -196,3 +196,47 @@ fn clear_takes_the_lowest_bottom_of_the_floats_it_clears() {
     assert_eq!(clear_y(2, &fs), 70, "clear right: the right float's bottom");
     assert_eq!(clear_y(3, &fs), 70, "clear both: the lowest of them");
 }
+
+#[test]
+fn float_in_flex_item_stays_in_the_item_and_does_not_reach_the_next_block() {
+    // The item is a flex item, so it is a BFC root: its float grows the item, not the container
+    // beyond it, and the paragraph after the container starts at its left edge below the item.
+    let html = r#"<body style="margin:0"><div style="display:flex"><div style="width:100px"><div style="float:left;width:50px;height:80px"></div>aaa</div></div><p style="margin:0">bbb</p></body>"#;
+    let l = rich_layout(html, 800);
+    assert_eq!(
+        rect(&l, html, "div").h,
+        80,
+        "the flex container holds the item's float"
+    );
+    assert_eq!(
+        rect(&l, html, "p").y,
+        80,
+        "the paragraph starts below the flex line"
+    );
+    assert_eq!(run_x(&l, "bbb"), 0, "no float is left in the outer context");
+}
+
+#[test]
+fn float_in_grid_item_stays_in_the_item_and_does_not_reach_the_next_block() {
+    let html = r#"<body style="margin:0"><div style="display:grid"><div><div style="float:left;width:50px;height:80px"></div>aaa</div></div><p style="margin:0">bbb</p></body>"#;
+    let l = rich_layout(html, 800);
+    assert_eq!(
+        rect(&l, html, "p").y,
+        80,
+        "the paragraph starts below the grid row"
+    );
+    assert_eq!(run_x(&l, "bbb"), 0, "no float is left in the outer context");
+}
+
+#[test]
+fn auto_height_clamps_a_negative_content_to_zero_before_the_floats_raise_it() {
+    use super::super::float::auto_height;
+    assert_eq!(
+        auto_height(-5, &[]),
+        0,
+        "a negative content height is clamped, as CSS does"
+    );
+    assert_eq!(auto_height(-5, &[fl(true, 0, 0, 10, 30)]), 30);
+    assert_eq!(auto_height(10, &[fl(true, 0, 0, 10, 30)]), 30);
+    assert_eq!(auto_height(40, &[fl(true, 0, 0, 10, 30)]), 40);
+}

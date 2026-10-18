@@ -577,6 +577,9 @@ struct Cx<'a> {
     /// Block formatting contexts in scope, innermost last (see `float`): each holds the floats of
     /// its context. Pushed by the boxes that establish one (`float::Bfc`).
     bfcs: Vec<float::Bfc>,
+    /// Boxes that are items of a flex or grid container (see `flex::collect_items`). Each
+    /// establishes a block formatting context (CSS Flexbox 4, Grid 6).
+    flex_grid_items: std::collections::HashSet<usize>,
 }
 
 #[derive(Clone)]
@@ -972,6 +975,7 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
 
     // Block formatting context (9.4.1): the floats of this box's children are placed in it.
     let abs_pos = rich_on && matches!(position, Position::Absolute | Position::Fixed);
+    let flex_item = rich_on && cx.flex_grid_items.contains(&el_idx);
     let bfc_root = rich_on
         && float::establishes_bfc(
             is_root,
@@ -979,6 +983,7 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
             abs_pos,
             rstyle.inline_block,
             rstyle.flow_root,
+            flex_item,
             rstyle.overflow_x == Overflow::Visible && rstyle.overflow_y == Overflow::Visible,
         );
     if bfc_root {

@@ -211,6 +211,32 @@ pub(super) fn floats_below(cx: &Cx, y: i64) -> bool {
     current(cx).is_some_and(|b| b.floats.iter().any(|f| f.bottom() > cap_px(y - b.origin_y)))
 }
 
+/// The block formatting context stack as it stood before a measuring layout: its depth and the
+/// float count of its innermost context. A measurement's floats are all pushes onto that
+/// context (its own contexts are pushed and popped inside it), so truncating back to the mark
+/// undoes them.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct BfcMark {
+    depth: usize,
+    floats: usize,
+}
+
+/// The stack's mark, taken before a measurement (see [`restore`]).
+pub(super) fn mark(cx: &Cx) -> BfcMark {
+    BfcMark {
+        depth: cx.bfcs.len(),
+        floats: cx.bfcs.last().map_or(0, |b| b.floats.len()),
+    }
+}
+
+/// Undoes the floats a measurement placed into the innermost context at `m`.
+pub(super) fn restore(cx: &mut Cx, m: BfcMark) {
+    cx.bfcs.truncate(m.depth);
+    if let Some(b) = cx.bfcs.last_mut() {
+        b.floats.truncate(m.floats);
+    }
+}
+
 /// One trial layout of a box at width `w`, with its side effects undone: its border-box width,
 /// its margin-box height, and the widest line it produced.
 fn trial(cx: &mut Cx, idx: usize, w: i64, own: &Inh) -> (i64, i64, i64) {
@@ -220,9 +246,11 @@ fn trial(cx: &mut Cx, idx: usize, w: i64, own: &Inh) -> (i64, i64, i64) {
     let saved_base = cx.last_baseline.take();
     let saved_w = cx.inline_w;
     let saved_lists = cx.lists.clone();
+    let saved_bfcs = mark(cx);
     cx.z_stack.push(Vec::new());
     cx.ext_stack.push((0, 0));
     let h = layout_block(cx, idx, 0, 0, w, own);
+    restore(cx, saved_bfcs);
     cx.ext_stack.pop();
     let items = cx.z_stack.pop().unwrap_or_default();
     cx.splice_z(items, None);
@@ -449,6 +477,7 @@ pub(super) fn establishes_bfc(
     abs_pos: bool,
     inline_block: bool,
     flow_root: bool,
+    flex_item: bool,
     overflow_visible: bool,
 ) -> bool {
     let floated = float_effective(float_code, false, abs_pos) != 0;
@@ -458,14 +487,16 @@ pub(super) fn establishes_bfc(
         abs_pos,
         inline_block,
         flow_root,
-        false,
+        flex_item,
         overflow_visible,
     )
 }
 
-/// `auto_height`: a BFC root's content height includes its floats (10.6.7).
+/// `auto_height`: a BFC root's content height includes its floats (10.6.7). A negative in-flow
+/// content height (from negative margins) is clamped to zero first, as CSS clamps the used
+/// height, so it is always inside the kernel's domain.
 pub(super) fn auto_height(content_h: i64, fs: &[Fl]) -> i64 {
-    float_auto_height(true, content_h as u64, bottom_max(fs)) as i64
+    float_auto_height(true, cap_px(content_h), bottom_max(fs)) as i64
 }
 
 /// The effective `clear` code of a block box (9.5.2 applies to block-level boxes only).
