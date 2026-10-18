@@ -976,12 +976,16 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
     // Block formatting context (9.4.1): the floats of this box's children are placed in it.
     let abs_pos = rich_on && matches!(position, Position::Absolute | Position::Fixed);
     let flex_item = rich_on && cx.flex_grid_items.contains(&el_idx);
+    // Table cells and captions are block containers that are not block boxes (CSS 2.1 9.4.1),
+    // so they take the `inlineBlock` case of `bfcRoot`: floats inside a cell stay in the cell.
+    let table_box =
+        rstyle.table_box || (rich_on && matches!(tag.as_str(), "td" | "th" | "caption"));
     let bfc_root = rich_on
         && float::establishes_bfc(
             is_root,
             rstyle.float_code,
             abs_pos,
-            rstyle.inline_block,
+            rstyle.inline_block || table_box,
             rstyle.flow_root,
             flex_item,
             rstyle.overflow_x == Overflow::Visible && rstyle.overflow_y == Overflow::Visible,
@@ -1679,6 +1683,7 @@ fn layout_children(
                             el: child_idx,
                             left: code == 1,
                             clear: float::clear_code(r.rich.clear_code),
+                            inh: own.clone(),
                         });
                         continue;
                     }
@@ -1746,6 +1751,7 @@ fn layout_children(
                             &child_tc,
                             Some(child_idx),
                             &mut run,
+                            &mut pending,
                         );
                     }
                 }

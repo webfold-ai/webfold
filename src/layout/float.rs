@@ -6,16 +6,25 @@
 //! (`edge_side`, `find_y`, `lower_of`, `clear_y`, `top_max`, `bottom_max`) stay here and apply
 //! those kernels in the order of `MoliSpec.Floats` (`edgeOf`, `findY`, `lowerOf`, `clearY`, ...).
 //! Each kernel is proved equal to its specification in `proof/MoliProofs.lean`, under the stated
-//! precondition that every length is at most `Flex.freeCap` (`CAP` here); values are clamped to
-//! `CAP` when they enter a kernel.
+//! precondition that every length is at most `Flex.freeCap` (`CAP` here). Every length that enters
+//! a kernel is capped: the float bottoms (`Fl::bottom`), the start of a placement (`place`), and the
+//! bottom of a line box beside a float (`layout_run`), as well as the pixel inputs.
 //!
-//! Layout runs in whole CSS pixels, so the kernels' units are pixels here. Scope: floats placed
-//! at the start of a block, in an inline run (their top taken by `float_line_top`), and `clear` on
-//! block children; line boxes shortened beside floats; BFC roots (floats, overflow other than
-//! `visible`, `display: flow-root`, inline-blocks, absolutely positioned boxes, the root element)
-//! whose auto height includes their floats. Not supported: flex and grid items as BFC roots,
-//! `shape-outside`, right-to-left text beside floats (the left-to-right order is used), and the
-//! alignment of floats inside inline content beyond their line box's top.
+//! Layout runs in whole CSS pixels, so the kernels' units are pixels here. In scope: floats in a
+//! block's children or nested in inline content (a float nested in an inline element is taken out
+//! of its run and placed from the atom it precedes), their top taken from the line they meet
+//! (`float_line_top`); `clear` on block children; line boxes shortened beside floats; BFC roots
+//! (floats, overflow other than `visible`, `display: flow-root`, inline-blocks, table cells and
+//! captions, absolutely positioned boxes, flex and grid items, the root element) whose auto height
+//! includes their floats.
+//!
+//! Not in scope or not specified: anonymous flex and grid items as BFC roots (only items that are
+//! element boxes are roots); `shape-outside`; right-to-left text beside floats (the left-to-right
+//! order is used); a met float's line is not re-broken around the float's exact inline position
+//! (its line's top or bottom is used); a shrink-to-fit box's preferred width does not add a float
+//! to the line it shares; a BFC root beside a float overlaps that float, and its lines see only its
+//! own context (the common media-object pattern). A shrink-to-fit float is measured by three or
+//! four trial layouts, so the cost grows with the depth of nested auto-width floats.
 
 use super::inline::{
     atom_size, hangs_at_line_end, layout_inline_rich, line_metrics, paint_rich_line, soft_breaks,
@@ -44,9 +53,9 @@ pub(super) struct Fl {
 }
 
 impl Fl {
-    /// The outer bottom edge.
+    /// The outer bottom edge, capped like every length a kernel is given.
     pub(super) fn bottom(&self) -> u64 {
-        self.top + self.h
+        capu(self.top + self.h)
     }
 }
 
@@ -67,12 +76,14 @@ pub(super) struct Cb {
     pub b: u64,
 }
 
-/// A float met in an inline run: the atom it precedes, its box, its side and its `clear` code.
+/// A float met in an inline run: the atom it precedes, its box, its side, its `clear` code, and
+/// the inherited text properties it is laid out with (those of its inline ancestors).
 pub(super) struct PendingFloat {
     pub atom: usize,
     pub el: usize,
     pub left: bool,
     pub clear: u8,
+    pub inh: Inh,
 }
 
 /// A pixel length as a kernel length: never negative, never above `CAP`.
@@ -174,7 +185,7 @@ pub(super) fn place(
     h: u64,
     fs: &[Fl],
 ) -> Fl {
-    let start = float_start(y0, top_max(fs), clear_y(clear, fs));
+    let start = capu(float_start(capu(y0), top_max(fs), clear_y(clear, fs)));
     let top = find_y(bfc_w, cb, w, h, fs, fs.len(), start);
     let inset = edge_side(cb, left, top, h, fs);
     Fl {
@@ -394,7 +405,7 @@ pub(super) fn layout_run(
             let p = &pending[next];
             next += 1;
             let at = cap_px(cy - current(cx).map_or(0, |b| b.origin_y));
-            place_float(cx, p.el, p.left, p.clear, x, content_w, own, &|_| at);
+            place_float(cx, p.el, p.left, p.clear, x, content_w, &p.inh, &|_| at);
         }
         if s >= n {
             break;
@@ -418,8 +429,8 @@ pub(super) fn layout_run(
             let p = &pending[next];
             next += 1;
             let used = cap_px(run[s..p.atom].iter().map(|a| atom_size(a).0).sum::<i64>());
-            let bottom_rel = top_rel + lh;
-            place_float(cx, p.el, p.left, p.clear, x, content_w, own, &|w| {
+            let bottom_rel = capu(top_rel + lh);
+            place_float(cx, p.el, p.left, p.clear, x, content_w, &p.inh, &|w| {
                 float_line_top(false, used, avail, w, top_rel, bottom_rel)
             });
             continue;
@@ -458,7 +469,7 @@ pub(super) fn layout_run(
         let p = &pending[next];
         next += 1;
         let at = cap_px(cy - current(cx).map_or(0, |b| b.origin_y));
-        place_float(cx, p.el, p.left, p.clear, x, content_w, own, &|_| at);
+        place_float(cx, p.el, p.left, p.clear, x, content_w, &p.inh, &|_| at);
     }
     cy - y
 }

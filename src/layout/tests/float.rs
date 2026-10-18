@@ -240,3 +240,45 @@ fn auto_height_clamps_a_negative_content_to_zero_before_the_floats_raise_it() {
     assert_eq!(auto_height(10, &[fl(true, 0, 0, 10, 30)]), 30);
     assert_eq!(auto_height(40, &[fl(true, 0, 0, 10, 30)]), 40);
 }
+
+#[test]
+fn float_in_table_cell_stays_in_the_cell_and_grows_it() {
+    // A table cell is a block formatting context root (9.4.1): its float holds the cell's
+    // height, moves the following paragraph below the table, and shortens no line outside it.
+    let html = r#"<body style="margin:0"><table style="border-spacing:0"><tr><td style="padding:0"><div style="float:left;width:50px;height:80px"></div>x</td></tr></table><p style="margin:0">bbb</p></body>"#;
+    let l = rich_layout(html, 800);
+    assert_eq!(rect(&l, html, "td").h, 80, "the cell holds its float");
+    assert_eq!(
+        rect(&l, html, "p").y,
+        80,
+        "the paragraph starts below the table"
+    );
+    assert_eq!(run_x(&l, "bbb"), 0, "no float is left in the outer context");
+    assert_eq!(
+        run_x(&l, "x"),
+        50,
+        "the cell's line is beside its own float"
+    );
+}
+
+#[test]
+fn float_nested_in_inline_content_is_floated_and_shortens_the_line() {
+    // A float inside an inline element is not inline content: it is taken out of the line, placed
+    // at the right edge, and the text of the line starts at the left edge.
+    let html = r#"<body style="margin:0"><p style="margin:0"><b><span style="float:right;width:100px;height:50px"></span></b>aaa</p></body>"#;
+    let l = rich_layout(html, 800);
+    let f = rect(&l, html, "span");
+    assert_eq!((f.x, f.y, f.w, f.h), (700, 0, 100, 50));
+    assert_eq!(run_x(&l, "aaa"), 0);
+}
+
+#[test]
+fn float_nested_in_a_link_is_placed_with_the_line_it_meets() {
+    // The float is met inside `<a>`, so it is placed from the line's top and the link's text
+    // wraps beside it.
+    let html = r##"<body style="margin:0"><p style="margin:0;width:200px"><a href="#"><span style="float:left;width:50px;height:20px"></span></a>aaa</p></body>"##;
+    let l = rich_layout(html, 800);
+    let f = rect(&l, html, "span");
+    assert_eq!((f.x, f.y), (0, 0));
+    assert_eq!(run_x(&l, "aaa"), 50, "the text beside the link's float");
+}

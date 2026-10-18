@@ -196,6 +196,9 @@ pub struct RichStyle {
     pub inline_block: bool,
     /// `display: flow-root`: a block formatting context root (CSS Display 3).
     pub flow_root: bool,
+    /// `display: table-cell` or `table-caption`: a block container that establishes a block
+    /// formatting context (CSS 2.1 9.4.1), as do table cells and captions in the UA stylesheet.
+    pub table_box: bool,
     /// `float` as specified: 0 `none`, 1 `left`, 2 `right` (see `float`; computed through
     /// `algebra::float_effective`).
     pub float_code: u8,
@@ -840,6 +843,7 @@ pub(super) fn apply_rich(
         }
         "display" => {
             r.flow_root = lower == "flow-root";
+            r.table_box = matches!(lower.as_str(), "table-cell" | "table-caption");
             r.inline_block = matches!(
                 lower.as_str(),
                 "inline-block" | "inline-flex" | "inline-grid" | "inline-table"

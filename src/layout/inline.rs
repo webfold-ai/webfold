@@ -1,6 +1,7 @@
 //! The inline formatting context: atoms, word wrap, baseline alignment and decorations.
 
 use super::bidi;
+use super::float;
 use super::linebreak;
 use super::*;
 use crate::html_extract::algebra;
@@ -291,6 +292,7 @@ pub(super) fn collect_inline(
     tc: &TextCtx,
     owner: Option<usize>,
     atoms: &mut Vec<InlineAtom>,
+    floats: &mut Vec<float::PendingFloat>,
 ) {
     let doc = cx.doc;
     for cref in children {
@@ -317,6 +319,22 @@ pub(super) fn collect_inline(
                             atoms.push(tc.break_atom(cx));
                             continue;
                         }
+                        // A float nested in inline content is taken out of the run and placed
+                        // with it, from the atom it precedes (9.5: a float is never inline).
+                        if cx.rich.is_some() {
+                            let r = cx.resolve(idx, cx.inline_w, &tc.inh);
+                            let code = float::float_code(r.rich.float_code, false);
+                            if code != 0 {
+                                floats.push(float::PendingFloat {
+                                    atom: atoms.len(),
+                                    el: idx,
+                                    left: code == 1,
+                                    clear: float::clear_code(r.rich.clear_code),
+                                    inh: tc.inh.clone(),
+                                });
+                                continue;
+                            }
+                        }
                         if cx.rich.is_some()
                             && cx.resolve(idx, cx.inline_w, &tc.inh).rich.inline_block
                         {
@@ -327,7 +345,7 @@ pub(super) fn collect_inline(
                         }
                         let child = child_text_ctx(cx, idx, &tag, tc);
                         element_boundary(cx, tc, atoms, &el.node);
-                        collect_inline(cx, &el.node.children, &child, Some(idx), atoms);
+                        collect_inline(cx, &el.node.children, &child, Some(idx), atoms, floats);
                     }
                 }
             }
