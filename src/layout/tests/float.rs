@@ -282,3 +282,39 @@ fn float_nested_in_a_link_is_placed_with_the_line_it_meets() {
     assert_eq!((f.x, f.y), (0, 0));
     assert_eq!(run_x(&l, "aaa"), 50, "the text beside the link's float");
 }
+
+#[test]
+fn floated_image_nested_in_a_link_is_placed_as_a_float() {
+    // `<a><img float>`: a replaced element nested in inline content is floated too, so it is
+    // placed at the line's left edge and the link's text runs beside it instead of after it.
+    let html = r##"<body style="margin:0"><p style="margin:0;width:200px"><a href="#"><img style="float:left" width="60" height="40"></a>aaa</p></body>"##;
+    let l = rich_layout(html, 800);
+    let f = rect(&l, html, "img");
+    assert_eq!((f.x, f.y, f.w, f.h), (0, 0, 60, 40));
+    assert_eq!(run_x(&l, "aaa"), 60, "the text beside the floated image");
+    assert_eq!(
+        rect(&l, html, "p").h,
+        16,
+        "the line is as tall as its text, not the image"
+    );
+}
+
+#[test]
+fn table_cell_tag_with_display_block_does_not_contain_its_float() {
+    // The author's `display: block` replaces the UA `table-cell`: the box is an ordinary block,
+    // not a block formatting context root, so its height does not grow to hold the float. The
+    // anonymous cell around it (17.2.1) is the root that holds it, as Chromium lays it out.
+    let html = r#"<body style="margin:0"><table style="border-spacing:0"><tr><td style="display:block;padding:0"><div style="float:left;width:50px;height:80px"></div>x</td></tr></table><p style="margin:0">bbb</p></body>"#;
+    let l = rich_layout(html, 800);
+    assert!(
+        rect(&l, html, "td").h < 80,
+        "a block box does not grow to hold its float"
+    );
+    assert_eq!(run_x(&l, "x"), 50, "the line is still beside the float");
+    assert_eq!(rect(&l, html, "table").h, 80, "the anonymous cell holds it");
+    assert_eq!(
+        rect(&l, html, "p").y,
+        80,
+        "the paragraph starts below the table"
+    );
+}

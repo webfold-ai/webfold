@@ -308,6 +308,23 @@ pub(super) fn collect_inline(
                 };
                 let tag = el.tag_name.to_ascii_lowercase();
                 let disp = cx.display_of(idx, &tag, cx.inline_w, &tc.inh);
+                // A float nested in inline content, replaced (`<a><img float>`) or not, is taken
+                // out of the run and placed with it, from the atom it precedes (9.5: a float is
+                // never inline), as `layout_children` does before it matches on the display.
+                if cx.rich.is_some() && disp != Display::None && tag != "br" {
+                    let r = cx.resolve(idx, cx.inline_w, &tc.inh);
+                    let code = float::float_code(r.rich.float_code, false);
+                    if code != 0 {
+                        floats.push(float::PendingFloat {
+                            atom: atoms.len(),
+                            el: idx,
+                            left: code == 1,
+                            clear: float::clear_code(r.rich.clear_code),
+                            inh: tc.inh.clone(),
+                        });
+                        continue;
+                    }
+                }
                 match disp {
                     Display::None => {}
                     Display::Replaced => {
@@ -318,22 +335,6 @@ pub(super) fn collect_inline(
                         if tag == "br" {
                             atoms.push(tc.break_atom(cx));
                             continue;
-                        }
-                        // A float nested in inline content is taken out of the run and placed
-                        // with it, from the atom it precedes (9.5: a float is never inline).
-                        if cx.rich.is_some() {
-                            let r = cx.resolve(idx, cx.inline_w, &tc.inh);
-                            let code = float::float_code(r.rich.float_code, false);
-                            if code != 0 {
-                                floats.push(float::PendingFloat {
-                                    atom: atoms.len(),
-                                    el: idx,
-                                    left: code == 1,
-                                    clear: float::clear_code(r.rich.clear_code),
-                                    inh: tc.inh.clone(),
-                                });
-                                continue;
-                            }
                         }
                         if cx.rich.is_some()
                             && cx.resolve(idx, cx.inline_w, &tc.inh).rich.inline_block

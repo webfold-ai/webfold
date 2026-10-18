@@ -298,6 +298,37 @@ fn measure(cx: &mut Cx, idx: usize, cb_w: i64, own: &Inh) -> (i64, i64, i64) {
     (avail, bw + ml + mr, h)
 }
 
+/// The box of a floated replaced element (`<img style="float:left">`, at the top level or nested
+/// in a link): the replaced atom it would be in a line, with its margins as `(top, right, bottom,
+/// left)`. A replaced float keeps its intrinsic or declared size (10.3.6, 10.6.6); it is not a
+/// block container, so it is not measured by trial layouts.
+fn replaced_box(
+    cx: &mut Cx,
+    idx: usize,
+    cb_w: i64,
+    own: &Inh,
+) -> Option<(ReplacedBox, (i64, i64, i64, i64))> {
+    let tag = cx.doc.elements.get(idx)?.tag_name.to_ascii_lowercase();
+    if cx.display_of(idx, &tag, cb_w, own) != Display::Replaced {
+        return None;
+    }
+    let tc = TextCtx {
+        inh: own.clone(),
+        ink: own.ink(),
+        scale: 0,
+        chain: Rc::new(vec![(idx, own.ws)]),
+    };
+    let InlineAtom::Replaced(r) = super::inline::replaced_atom(cx, idx, &tag, &tc) else {
+        return None;
+    };
+    let m = cx
+        .resolve(idx, cb_w, own)
+        .style
+        .margin
+        .resolve((0, 0, 0, 0));
+    Some((r, m))
+}
+
 /// Places a float whose containing block spans `cb_x..cb_x + cb_w` (page pixels). `y0` gives its
 /// start from its outer width (rules 4 to 6, through `float_line_top` for a float met in a line).
 /// Lays the float out at its place, records it in the BFC, and returns its outer top.
@@ -311,7 +342,11 @@ pub(super) fn place_float(
     own: &Inh,
     y0: &dyn Fn(u64) -> u64,
 ) -> i64 {
-    let (avail, outer_w, outer_h) = measure(cx, idx, cb_w, own);
+    let rep = replaced_box(cx, idx, cb_w, own);
+    let (avail, outer_w, outer_h) = match &rep {
+        Some((r, (mt, mr, mb, ml))) => (cb_w, r.w + ml + mr, r.h + mt + mb),
+        None => measure(cx, idx, cb_w, own),
+    };
     let Some(bfc) = cx.bfcs.last() else {
         return 0;
     };
@@ -335,7 +370,17 @@ pub(super) fn place_float(
     }
     // A float's width counts toward the preferred width of the box it sits in (10.3.5).
     cx.max_line = cx.max_line.max(outer_w);
-    layout_block(cx, idx, x, y, avail, own);
+    match rep {
+        Some((r, (mt, _, _, ml))) => {
+            let (bx, by) = (x + ml, y + mt);
+            super::controls::emit_replaced(cx, &r, bx, by);
+            cx.ext_add(bx + r.w, by + r.h);
+            super::ops::merge_rect(&mut cx.geo, idx, bx, by, r.w, r.h);
+        }
+        None => {
+            layout_block(cx, idx, x, y, avail, own);
+        }
+    }
     y
 }
 

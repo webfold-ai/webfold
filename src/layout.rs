@@ -978,8 +978,10 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
     let flex_item = rich_on && cx.flex_grid_items.contains(&el_idx);
     // Table cells and captions are block containers that are not block boxes (CSS 2.1 9.4.1),
     // so they take the `inlineBlock` case of `bfcRoot`: floats inside a cell stay in the cell.
-    let table_box =
-        rstyle.table_box || (rich_on && matches!(tag.as_str(), "td" | "th" | "caption"));
+    // The tag stands for the UA stylesheet's `display` only while the author sets none: a
+    // `<td style="display:block">` is an ordinary block box and its floats are not contained.
+    let table_box = rstyle.table_box
+        || (rich_on && rstyle.display.is_none() && matches!(tag.as_str(), "td" | "th" | "caption"));
     let bfc_root = rich_on
         && float::establishes_bfc(
             is_root,
@@ -1621,7 +1623,28 @@ fn layout_children(
                 } else {
                     each
                 };
-                let h = layout_block(cx, *ci, x + each * k as i64, y, w, own);
+                let cell_x = x + each * k as i64;
+                // A `<td>` whose author `display` is not `table-cell` is not a cell: it sits in an
+                // anonymous cell (CSS 2.1 17.2.1), and that cell is the block formatting context
+                // root that holds the floats the element does not contain itself.
+                let anon_cell = rich_on && {
+                    let r = cx.resolve(*ci, w, own);
+                    r.rich.display.is_some() && !r.rich.table_box
+                };
+                if anon_cell {
+                    cx.bfcs.push(float::Bfc {
+                        origin_x: cell_x,
+                        origin_y: y,
+                        width: float::cap_px(w),
+                        floats: Vec::new(),
+                    });
+                }
+                let mut h = layout_block(cx, *ci, cell_x, y, w, own);
+                if anon_cell {
+                    if let Some(cell) = cx.bfcs.pop() {
+                        h = float::auto_height(h, &cell.floats);
+                    }
+                }
                 row_h = row_h.max(h);
             }
             return row_h;
