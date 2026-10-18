@@ -1,6 +1,7 @@
 use super::*;
 use crate::headless::build_dom_tree;
 
+mod float;
 mod grid;
 mod rich_boxes;
 use rich_boxes::{rich_box, rich_rects};
@@ -1568,5 +1569,3 @@ fn legacy_glued_subscript_stays_on_its_line() {
     };
     assert_eq!(y_of("H"), y_of("O"));
 }
-
-mod float;
