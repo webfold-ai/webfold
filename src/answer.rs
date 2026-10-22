@@ -28,9 +28,10 @@ pub struct Passage {
 }
 
 const STOP: &[&str] = &[
-    "a", "an", "the", "and", "or", "of", "to", "in", "on", "for", "with", "is", "are", "was", "were", "be", "by",
-    "as", "at", "it", "its", "this", "that", "from", "how", "what", "why", "when", "who", "do", "does", "did",
-    "can", "i", "you", "we", "they", "he", "she", "not", "no", "if", "than", "then", "so", "but", "about",
+    "a", "an", "the", "and", "or", "of", "to", "in", "on", "for", "with", "is", "are", "was",
+    "were", "be", "by", "as", "at", "it", "its", "this", "that", "from", "how", "what", "why",
+    "when", "who", "do", "does", "did", "can", "i", "you", "we", "they", "he", "she", "not", "no",
+    "if", "than", "then", "so", "but", "about",
 ];
 
 /// Lower-cased alphanumeric words.
@@ -44,8 +45,16 @@ pub fn words(text: &str) -> Vec<String> {
 /// Query terms: words that are not stop words (all words when the query is only stop words).
 pub fn query_terms(query: &str) -> Vec<String> {
     let all = words(query);
-    let kept: Vec<String> = all.iter().filter(|w| !STOP.contains(&w.as_str())).cloned().collect();
-    if kept.is_empty() { all } else { kept }
+    let kept: Vec<String> = all
+        .iter()
+        .filter(|w| !STOP.contains(&w.as_str()))
+        .cloned()
+        .collect();
+    if kept.is_empty() {
+        all
+    } else {
+        kept
+    }
 }
 
 fn link_share(line: &str) -> f64 {
@@ -91,12 +100,17 @@ fn plain(line: &str) -> String {
         let image = c == '!' && chars.get(i + 1) == Some(&'[');
         if c == '[' || image {
             let open = if image { i + 1 } else { i };
-            if let Some(close) = chars[open..].iter().position(|&x| x == ']').map(|p| p + open) {
+            if let Some(close) = chars[open..]
+                .iter()
+                .position(|&x| x == ']')
+                .map(|p| p + open)
+            {
                 if chars.get(close + 1) == Some(&'(') {
                     if let Some(end) = paren_end(close + 1) {
                         let label: String = chars[open + 1..close].iter().collect();
                         let target: String = chars[close + 2..end - 1].iter().collect();
-                        let footnote = target.starts_with('#') && label.chars().all(|c| c.is_ascii_digit());
+                        let footnote =
+                            target.starts_with('#') && label.chars().all(|c| c.is_ascii_digit());
                         if !image && !footnote {
                             s.push_str(&label);
                         }
@@ -185,7 +199,11 @@ fn bm25(passages: &[String], terms: &[String], phrase: &str) -> Vec<f64> {
 fn jaccard(a: &BTreeSet<String>, b: &BTreeSet<String>) -> f64 {
     let i = a.intersection(b).count() as f64;
     let u = a.union(b).count() as f64;
-    if u == 0.0 { 0.0 } else { i / u }
+    if u == 0.0 {
+        0.0
+    } else {
+        i / u
+    }
 }
 
 /// Rank passages of all `sources` for `query` and pick `k` with MMR (lambda 0.7).
@@ -213,7 +231,10 @@ pub fn rank(query: &str, sources: &[Source], k: usize, max_words: usize) -> Vec<
         .zip(&owner)
         .map(|(b, &o)| b / top * (1.0 + 0.15 * (sources[o].agree.max(1) - 1) as f64))
         .collect();
-    let sets: Vec<BTreeSet<String>> = texts.iter().map(|t| words(t).into_iter().collect()).collect();
+    let sets: Vec<BTreeSet<String>> = texts
+        .iter()
+        .map(|t| words(t).into_iter().collect())
+        .collect();
     let mut chosen: Vec<usize> = Vec::new();
     let mut left: Vec<usize> = (0..texts.len()).filter(|&i| scored[i] > 0.0).collect();
     while chosen.len() < k && !left.is_empty() {
@@ -226,7 +247,10 @@ pub fn rank(query: &str, sources: &[Source], k: usize, max_words: usize) -> Vec<
             .iter()
             .enumerate()
             .map(|(pos, &i)| {
-                let redundancy = chosen.iter().map(|&c| jaccard(&sets[i], &sets[c])).fold(0.0, f64::max);
+                let redundancy = chosen
+                    .iter()
+                    .map(|&c| jaccard(&sets[i], &sets[c]))
+                    .fold(0.0, f64::max);
                 (pos, 0.7 * scored[i] - 0.3 * redundancy)
             })
             .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
@@ -235,14 +259,25 @@ pub fn rank(query: &str, sources: &[Source], k: usize, max_words: usize) -> Vec<
     }
     chosen
         .into_iter()
-        .map(|i| Passage { source: owner[i], text: texts[i].clone(), score: scored[i] })
+        .map(|i| Passage {
+            source: owner[i],
+            text: texts[i].clone(),
+            score: scored[i],
+        })
         .collect()
 }
 
 /// Sentences that point elsewhere instead of saying anything.
 const HATNOTE: &[&str] = &[
-    "this article is about", "for other uses", "not to be confused", "redirects here", "may refer to",
-    "see also", "for the", "this page is about", "disambiguation",
+    "this article is about",
+    "for other uses",
+    "not to be confused",
+    "redirects here",
+    "may refer to",
+    "see also",
+    "for the",
+    "this page is about",
+    "disambiguation",
 ];
 
 fn sentence_score(sentence: &str, terms: &[String]) -> f64 {
@@ -250,10 +285,16 @@ fn sentence_score(sentence: &str, terms: &[String]) -> f64 {
     let covered = terms.iter().filter(|t| w.contains(t)).count() as f64;
     let lower = sentence.to_lowercase();
     let mut s = covered * 10.0;
-    if [" is ", " are ", " was ", " were ", " has ", " have "].iter().any(|v| lower.contains(v)) {
+    if [" is ", " are ", " was ", " were ", " has ", " have "]
+        .iter()
+        .any(|v| lower.contains(v))
+    {
         s += 2.0;
     }
-    if HATNOTE.iter().any(|h| lower.starts_with(h) || lower.contains(h)) {
+    if HATNOTE
+        .iter()
+        .any(|h| lower.starts_with(h) || lower.contains(h))
+    {
         s -= 20.0;
     }
     s
@@ -273,7 +314,11 @@ pub fn quick_answer(query: &str, passages: &[Passage]) -> Option<(String, usize)
                 .filter(|s| words(s).len() >= 4)
                 .map(move |s| (s, p.source))
         })
-        .max_by(|a, b| sentence_score(a.0, &terms).partial_cmp(&sentence_score(b.0, &terms)).unwrap_or(std::cmp::Ordering::Equal))
+        .max_by(|a, b| {
+            sentence_score(a.0, &terms)
+                .partial_cmp(&sentence_score(b.0, &terms))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
         .map(|(s, src)| (s.to_string(), src))
         .or_else(|| passages.first().map(|p| (p.text.clone(), p.source)))
 }
@@ -286,7 +331,12 @@ pub fn citation_prompt(query: &str, passages: &[Passage], sources: &[Source]) ->
          Do not use outside knowledge.\n\n",
     );
     for (i, ps) in passages.iter().enumerate() {
-        p.push_str(&format!("[{}] ({}) {}\n\n", i + 1, sources[ps.source].url, ps.text));
+        p.push_str(&format!(
+            "[{}] ({}) {}\n\n",
+            i + 1,
+            sources[ps.source].url,
+            ps.text
+        ));
     }
     p.push_str(&format!("Question: {query}\nAnswer:"));
     p
@@ -325,7 +375,10 @@ pub fn check_citations(answer: &str, passages: &[Passage]) -> Vec<CitationCheck>
             }
             text.push(c);
         }
-        let content: Vec<String> = words(&text).into_iter().filter(|w| !STOP.contains(&w.as_str())).collect();
+        let content: Vec<String> = words(&text)
+            .into_iter()
+            .filter(|w| !STOP.contains(&w.as_str()))
+            .collect();
         for n in cites {
             let passage = n.checked_sub(1).and_then(|i| passages.get(i));
             let support = match (passage, content.is_empty()) {
@@ -335,7 +388,12 @@ pub fn check_citations(answer: &str, passages: &[Passage]) -> Vec<CitationCheck>
                 }
                 _ => 0.0,
             };
-            out.push(CitationCheck { citation: n, exists: passage.is_some(), support, supported: passage.is_some() && support >= 0.4 });
+            out.push(CitationCheck {
+                citation: n,
+                exists: passage.is_some(),
+                support,
+                supported: passage.is_some() && support >= 0.4,
+            });
         }
     }
     out
@@ -346,7 +404,12 @@ mod tests {
     use super::*;
 
     fn src(url: &str, md: &str, agree: usize) -> Source {
-        Source { url: url.into(), title: url.into(), markdown: md.into(), agree }
+        Source {
+            url: url.into(),
+            title: url.into(),
+            markdown: md.into(),
+            agree,
+        }
     }
 
     const OWN: &str = "# Ownership\n\nRust's ownership rules say each value has a single owner, and the value is dropped when the owner goes out of scope.\n\n[Home](/) [Docs](/docs) [Blog](/blog) [Contact](/c)\n\nBorrowing lets code use a value through a reference without taking ownership of it.";
@@ -365,26 +428,49 @@ mod tests {
         let md = "The [smart pointer](https://en.wikipedia.org/wiki/Smart_pointer_(computing)) type tracks ownership of heap data![diagram](https://x.test/d.png) and frees it on drop.[3](#cite_note-3) Further reading follows here.";
         let p = split_passages(md, 90);
         assert_eq!(p.len(), 1);
-        assert!(!p[0].contains("http") && !p[0].contains("cite_note") && !p[0].contains("diagram"), "{}", p[0]);
-        assert!(p[0].contains("smart pointer type tracks ownership"), "{}", p[0]);
+        assert!(
+            !p[0].contains("http") && !p[0].contains("cite_note") && !p[0].contains("diagram"),
+            "{}",
+            p[0]
+        );
+        assert!(
+            p[0].contains("smart pointer type tracks ownership"),
+            "{}",
+            p[0]
+        );
         assert!(!p[0].contains(".3 "), "footnote number removed: {}", p[0]);
     }
 
     #[test]
     fn long_paragraphs_are_cut_at_sentence_ends() {
-        let para = (0..30).map(|i| format!("Sentence number {i} has exactly seven words here.")).collect::<Vec<_>>().join(" ");
+        let para = (0..30)
+            .map(|i| format!("Sentence number {i} has exactly seven words here."))
+            .collect::<Vec<_>>()
+            .join(" ");
         let p = split_passages(&para, 40);
-        assert!(p.len() > 3 && p.iter().all(|t| words(t).len() <= 48 && t.ends_with('.')), "{p:?}");
+        assert!(
+            p.len() > 3 && p.iter().all(|t| words(t).len() <= 48 && t.ends_with('.')),
+            "{p:?}"
+        );
     }
 
     #[test]
     fn ranking_prefers_the_relevant_source_and_agreement_breaks_ties() {
-        let sources = vec![src("https://noise.test/a", NOISE, 1), src("https://docs.test/own", OWN, 1)];
+        let sources = vec![
+            src("https://noise.test/a", NOISE, 1),
+            src("https://docs.test/own", OWN, 1),
+        ];
         let r = rank("what is rust ownership", &sources, 3, 90);
         assert_eq!(r[0].source, 1);
         assert!(r[0].text.contains("single owner"));
-        let twin = vec![src("https://a.test/", OWN, 1), src("https://b.test/", OWN, 3)];
-        assert_eq!(rank("rust ownership single owner", &twin, 1, 90)[0].source, 1);
+        let twin = vec![
+            src("https://a.test/", OWN, 1),
+            src("https://b.test/", OWN, 3),
+        ];
+        assert_eq!(
+            rank("rust ownership single owner", &twin, 1, 90)[0].source,
+            1
+        );
         assert!(rank("zzzz qqqq", &sources, 3, 90).is_empty());
     }
 
@@ -393,7 +479,10 @@ mod tests {
         let sources = vec![src("https://a.test/", OWN, 1), src("https://b.test/", OWN, 1), src("https://c.test/", "Ownership in Rust is about who is responsible for freeing memory, and the compiler checks it statically at build time.", 1)];
         let r = rank("rust ownership", &sources, 3, 90);
         let texts: BTreeSet<&str> = r.iter().map(|p| p.text.as_str()).collect();
-        assert!(texts.len() >= 3, "the two copies of one sentence should not take two of three slots: {r:?}");
+        assert!(
+            texts.len() >= 3,
+            "the two copies of one sentence should not take two of three slots: {r:?}"
+        );
     }
 
     #[test]
@@ -419,7 +508,8 @@ mod tests {
     fn citations_are_checked_against_the_passage_they_name() {
         let sources = vec![src("https://docs.test/own", OWN, 1)];
         let ps = rank("rust ownership", &sources, 2, 90);
-        let good = "Each value has a single owner and is dropped when the owner goes out of scope [1].";
+        let good =
+            "Each value has a single owner and is dropped when the owner goes out of scope [1].";
         let c = check_citations(good, &ps);
         assert_eq!(c.len(), 1);
         assert!(c[0].supported, "{c:?}");

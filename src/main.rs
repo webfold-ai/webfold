@@ -1978,6 +1978,8 @@ struct Attempt {
     engine: String,
     resp: Option<webfold::serp::SerpResponse>,
     bytes: Option<usize>,
+    /// Requests made for this engine (a soft-blocked answer is retried).
+    tries: usize,
 }
 
 const HTML_ENGINES: &[&str] = &["duckduckgo", "ddg", "bing", "ecosia"];
@@ -2005,7 +2007,11 @@ fn engines_from_args(args: &[String]) -> Vec<String> {
             })
             .to_string()
     });
-    let engines: Vec<String> = list.split(',').map(|e| e.trim().to_ascii_lowercase()).filter(|e| !e.is_empty()).collect();
+    let engines: Vec<String> = list
+        .split(',')
+        .map(|e| e.trim().to_ascii_lowercase())
+        .filter(|e| !e.is_empty())
+        .collect();
     for e in &engines {
         if !HTML_ENGINES.contains(&e.as_str()) && !webfold::serp_api::is_api(e) {
             eprintln!(
@@ -2021,9 +2027,19 @@ fn engines_from_args(args: &[String]) -> Vec<String> {
 
 fn serp_attempt(engine: &str, q: &str, count: usize) -> Attempt {
     if let Some(url) = webfold::serp_api::api_url(engine, q, count) {
-        let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        let rt = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
             Ok(rt) => rt,
-            Err(_) => return Attempt { engine: engine.into(), resp: None, bytes: None },
+            Err(_) => {
+                return Attempt {
+                    engine: engine.into(),
+                    resp: None,
+                    bytes: None,
+                    tries: 1,
+                }
+            }
         };
         let fetched = rt.block_on(async {
             use webfold::fetch::FetchBackend;
@@ -2033,7 +2049,9 @@ fn serp_attempt(engine: &str, q: &str, count: usize) -> Attempt {
                 timeout_ms: 15_000,
                 ..Default::default()
             };
-            webfold::fetch::native::NativeFetcher::new().fetch(&url, &opts).await
+            webfold::fetch::native::NativeFetcher::new()
+                .fetch(&url, &opts)
+                .await
         });
         return match fetched {
             Ok(r) => {
@@ -2042,13 +2060,19 @@ fn serp_attempt(engine: &str, q: &str, count: usize) -> Attempt {
                     engine: engine.into(),
                     resp: Some(webfold::serp_api::normalize_api(engine, r.status, &body)),
                     bytes: Some(body.len()),
+                    tries: 1,
                 }
             }
             Err(e) => {
                 if std::env::var_os("WEBFOLD_DEBUG").is_some() {
                     eprintln!("[serp] {engine}: {e}");
                 }
-                Attempt { engine: engine.into(), resp: None, bytes: None }
+                Attempt {
+                    engine: engine.into(),
+                    resp: None,
+                    bytes: None,
+                    tries: 1,
+                }
             }
         };
     }
@@ -2058,16 +2082,43 @@ fn serp_attempt(engine: &str, q: &str, count: usize) -> Attempt {
             engine: engine.into(),
             bytes: Some(html.len()),
             resp: webfold::serp::normalize(engine, &html, &url).ok(),
+            tries: 1,
         },
-        Err(_) => Attempt { engine: engine.into(), resp: None, bytes: None },
+        Err(_) => Attempt {
+            engine: engine.into(),
+            resp: None,
+            bytes: None,
+            tries: 1,
+        },
     }
 }
 
+/// Engines that answer a good query with unrelated pages do not do so every time, so a
+/// soft-blocked answer is asked again (up to three requests, a pause between).
+fn attempt_with_retry(query: &str, engine: &str, q: &str, count: usize) -> Attempt {
+    let mut a = serp_attempt(engine, q, count);
+    while a.tries < 3 && attempt_verdict(query, &a) == webfold::serp_consensus::Verdict::SoftBlocked
+    {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let mut next = serp_attempt(engine, q, count);
+        next.tries = a.tries + 1;
+        a = next;
+    }
+    a
+}
+
 /// Query every engine concurrently; only engines whose verdict is healthy vote.
-fn run_consensus(query: &str, engines: &[String], count: usize) -> (Vec<Attempt>, Vec<webfold::serp_consensus::ConsensusHit>) {
+fn run_consensus(
+    query: &str,
+    engines: &[String],
+    count: usize,
+) -> (Vec<Attempt>, Vec<webfold::serp_consensus::ConsensusHit>) {
     let q = query_component(query);
     let attempts: Vec<Attempt> = std::thread::scope(|scope| {
-        let handles: Vec<_> = engines.iter().map(|e| scope.spawn(|| serp_attempt(e, &q, count))).collect();
+        let handles: Vec<_> = engines
+            .iter()
+            .map(|e| scope.spawn(|| attempt_with_retry(query, e, &q, count)))
+            .collect();
         handles.into_iter().filter_map(|h| h.join().ok()).collect()
     });
     let voters: Vec<webfold::serp::SerpResponse> = attempts
@@ -2095,6 +2146,7 @@ fn engine_report(query: &str, attempts: &[Attempt]) -> Vec<serde_json::Value> {
                 "family": webfold::serp_consensus::family(&a.engine),
                 "classification": a.resp.as_ref().map(|r| r.classification.clone()),
                 "rows": a.resp.as_ref().map_or(0, |r| r.results.len()),
+                "tries": a.tries,
                 "verdict": attempt_verdict(query, a),
             })
         })
@@ -2110,14 +2162,15 @@ fn search_eval_cmd(args: &[String]) {
         eprintln!("usage: webfold search-eval --queries <labelled.json> [--profile p | --engines a,b] [--limit n] [--delay-ms ms] [--kind k]");
         std::process::exit(2)
     });
-    let mut queries: Vec<LabelledQuery> = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        eprintln!("cannot read {path:?}: {e}");
-        std::process::exit(1)
-    }))
-    .unwrap_or_else(|e| {
-        eprintln!("{path}: {e}");
-        std::process::exit(1)
-    });
+    let mut queries: Vec<LabelledQuery> =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            eprintln!("cannot read {path:?}: {e}");
+            std::process::exit(1)
+        }))
+        .unwrap_or_else(|e| {
+            eprintln!("{path}: {e}");
+            std::process::exit(1)
+        });
     if let Some(k) = arg_val(args, "--kind") {
         queries.retain(|q| q.kind == k);
     }
@@ -2125,10 +2178,13 @@ fn search_eval_cmd(args: &[String]) {
         queries.truncate(n);
     }
     let engines = engines_from_args(args);
-    let delay = std::time::Duration::from_millis(arg_usize(args, "--delay-ms").unwrap_or(1500) as u64);
-    let mut per: std::collections::BTreeMap<String, Vec<Metrics>> = std::collections::BTreeMap::new();
+    let delay =
+        std::time::Duration::from_millis(arg_usize(args, "--delay-ms").unwrap_or(1500) as u64);
+    let mut per: std::collections::BTreeMap<String, Vec<Metrics>> =
+        std::collections::BTreeMap::new();
     let mut answered: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
-    let mut by_kind: std::collections::BTreeMap<String, Vec<Metrics>> = std::collections::BTreeMap::new();
+    let mut by_kind: std::collections::BTreeMap<String, Vec<Metrics>> =
+        std::collections::BTreeMap::new();
     for (i, q) in queries.iter().enumerate() {
         if i > 0 {
             std::thread::sleep(delay);
@@ -2142,27 +2198,53 @@ fn search_eval_cmd(args: &[String]) {
             let rows: Vec<String> = a
                 .resp
                 .as_ref()
-                .filter(|_| attempt_verdict(&q.query, a) == webfold::serp_consensus::Verdict::Healthy)
-                .map(|r| r.results.iter().filter(|x| !x.ad).map(|x| x.url.clone()).collect())
+                .filter(|_| {
+                    attempt_verdict(&q.query, a) == webfold::serp_consensus::Verdict::Healthy
+                })
+                .map(|r| {
+                    r.results
+                        .iter()
+                        .filter(|x| !x.ad)
+                        .map(|x| x.url.clone())
+                        .collect()
+                })
                 .unwrap_or_default();
             if !rows.is_empty() {
                 *answered.entry(a.engine.clone()).or_default() += 1;
             }
-            per.entry(a.engine.clone()).or_default().push(score_query(&rows, &q.relevant));
+            per.entry(a.engine.clone())
+                .or_default()
+                .push(score_query(&rows, &q.relevant));
         }
-        eprintln!("[{}/{}] {} -> consensus nDCG@10 {:.2}", i + 1, queries.len(), q.query, m.ndcg10);
+        eprintln!(
+            "[{}/{}] {} -> consensus nDCG@10 {:.2}",
+            i + 1,
+            queries.len(),
+            q.query,
+            m.ndcg10
+        );
     }
     let fmt = |m: Metrics| serde_json::json!({ "ndcg10": (m.ndcg10 * 1000.0).round() / 1000.0, "mrr": (m.mrr * 1000.0).round() / 1000.0, "recall20": (m.recall20 * 1000.0).round() / 1000.0, "hit10": (m.hit10 * 1000.0).round() / 1000.0 });
     let systems: serde_json::Map<String, serde_json::Value> = per
         .iter()
         .map(|(name, ms)| {
             let mut v = fmt(mean(ms));
-            v["answered"] = serde_json::json!(if name == "consensus" { queries.len() } else { *answered.get(name).unwrap_or(&0) });
+            v["answered"] = serde_json::json!(if name == "consensus" {
+                queries.len()
+            } else {
+                *answered.get(name).unwrap_or(&0)
+            });
             (name.clone(), v)
         })
         .collect();
-    let kinds: serde_json::Map<String, serde_json::Value> = by_kind.iter().map(|(k, ms)| (k.clone(), fmt(mean(ms)))).collect();
-    println!("{}", serde_json::json!({ "queries": queries.len(), "engines": engines, "systems": systems, "consensus_by_kind": kinds }));
+    let kinds: serde_json::Map<String, serde_json::Value> = by_kind
+        .iter()
+        .map(|(k, ms)| (k.clone(), fmt(mean(ms))))
+        .collect();
+    println!(
+        "{}",
+        serde_json::json!({ "queries": queries.len(), "engines": engines, "systems": systems, "consensus_by_kind": kinds })
+    );
 }
 
 /// `webfold ask <query>`: search several engines, read the top pages, rank passages, answer with
@@ -2192,11 +2274,19 @@ fn ask_cmd(args: &[String]) {
                         webfold::html_extract::main_select::DEFAULT_THRESHOLD,
                     );
                     let markdown = render(&blocks, None, 1).0;
-                    Some(webfold::answer::Source { url: h.url.clone(), title: h.title.clone(), markdown, agree: h.agree })
+                    Some(webfold::answer::Source {
+                        url: h.url.clone(),
+                        title: h.title.clone(),
+                        markdown,
+                        agree: h.agree,
+                    })
                 })
             })
             .collect();
-        handles.into_iter().filter_map(|h| h.join().ok().flatten()).collect()
+        handles
+            .into_iter()
+            .filter_map(|h| h.join().ok().flatten())
+            .collect()
     });
     let t_read = t0.elapsed();
     let passages = webfold::answer::rank(query, &sources, want, 90);
@@ -2210,7 +2300,10 @@ fn ask_cmd(args: &[String]) {
         "ms": { "search": t_search.as_millis() as u64, "read": (t_read - t_search).as_millis() as u64 },
     });
     if arg_present(args, "--llm") && !passages.is_empty() {
-        let mut opts = webfold::llm::ChatOptions { max_tokens: 700, ..Default::default() };
+        let mut opts = webfold::llm::ChatOptions {
+            max_tokens: 700,
+            ..Default::default()
+        };
         if let Some(m) = arg_val(args, "--model") {
             opts.model = m;
         }
@@ -2230,12 +2323,12 @@ fn ask_cmd(args: &[String]) {
 /// `webfold username <name> --db <data.json>`: which sites in a Maigret-format database have a
 /// profile page for this username. Output is one JSON object per site on stdout.
 fn username_cmd(args: &[String]) {
-    use webfold::username::{parse_db, run};
+    use webfold::username::parse_db;
     let self_check_mode = arg_present(args, "--self-check");
     let name = args.get(2).filter(|a| !a.starts_with("--"));
     if name.is_none() && !self_check_mode {
         eprintln!(
-            "usage: webfold username <name> --db <data.json>[,<more.json>] [--tags a,b] [--limit n] [--concurrency n] [--timeout secs] [--include-disabled] [--found-only] [--no-control]\n       webfold username --self-check --db <data.json> [--tags a,b] [--limit n]\n\
+            "usage: webfold username <name> --db <data.json>[,<more.json>] [--tags a,b] [--limit n] [--concurrency n] [--timeout secs] [--include-disabled] [--found-only] [--no-control] [--extract] [--recursive [--depth n] [--max-names n]] [--proxy url | --tor] [--report out.html|csv|json]\n       webfold username --self-check --db <data.json> [--tags a,b] [--limit n]\n\
              The database is a Maigret-format data.json (MIT, https://github.com/soxoj/maigret); webfold does not bundle it.\n\
              A hit means a profile-like page exists at that URL, not that it belongs to a particular person. Use it only with a lawful basis."
         );
@@ -2275,16 +2368,29 @@ fn username_cmd(args: &[String]) {
     }
     let concurrency = arg_usize(args, "--concurrency").unwrap_or(20);
     let timeout_ms = arg_usize(args, "--timeout").unwrap_or(10) as u64 * 1000;
+    let proxy = if arg_present(args, "--tor") {
+        Some("socks5h://127.0.0.1:9050".to_string())
+    } else {
+        arg_val(args, "--proxy")
+    };
+    if let Some(p) = &proxy {
+        if let Err(e) = webfold::username::validate_proxy(p) {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
+        eprintln!("routing probes through {p} (redirects are not followed on this route, so redirecting profiles report unknown)");
+    }
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     if self_check_mode {
         let results = rt.block_on(async {
             let gate = Arc::new(tokio::sync::Semaphore::new(concurrency.max(1)));
             let mut tasks = Vec::new();
             for site in sites {
-                let gate = gate.clone();
+                let (gate, proxy) = (gate.clone(), proxy.clone());
                 tasks.push(tokio::spawn(async move {
                     let _p = gate.acquire_owned().await.ok();
-                    let r = webfold::username::self_check(&site, timeout_ms).await;
+                    let r =
+                        webfold::username::self_check(&site, timeout_ms, proxy.as_deref()).await;
                     (site.name.clone(), r)
                 }));
             }
@@ -2298,42 +2404,87 @@ fn username_cmd(args: &[String]) {
         });
         let reliable = results
             .iter()
-            .filter(|(_, r)| matches!(r, Ok(true)))
+            .filter(|(_, r)| matches!(r, Ok(c) if c.reliable))
             .count();
         for (site, r) in &results {
             println!(
                 "{}",
-                serde_json::json!({ "site": site, "reliable": r.as_ref().ok(), "reason": r.as_ref().err() })
+                serde_json::json!({
+                    "site": site,
+                    "reliable": r.as_ref().ok().map(|c| c.reliable),
+                    "claimed": r.as_ref().ok().map(|c| c.claimed.clone()),
+                    "unclaimed": r.as_ref().ok().map(|c| c.unclaimed.clone()),
+                    "reason": r.as_ref().err(),
+                })
             );
         }
         eprintln!("self-check: {reliable} of {} entries distinguish their claimed and unclaimed usernames today", results.len());
         return;
     }
     let username = name.expect("checked above");
-    let findings = rt.block_on(run(
-        sites,
-        username,
-        arg_present(args, "--include-disabled"),
-        !arg_present(args, "--no-control"),
+    let opts = webfold::username::RunOptions {
+        include_disabled: arg_present(args, "--include-disabled"),
+        control: !arg_present(args, "--no-control"),
         concurrency,
         timeout_ms,
-    ));
+        proxy,
+        extract: arg_present(args, "--extract"),
+    };
+    let (per_user, edges) = if arg_present(args, "--recursive") {
+        let depth = arg_usize(args, "--depth").unwrap_or(2).min(4);
+        let max_names = arg_usize(args, "--max-names").unwrap_or(10).clamp(1, 50);
+        rt.block_on(webfold::username::explore(
+            sites, username, &opts, depth, max_names,
+        ))
+    } else {
+        (
+            vec![(
+                username.to_string(),
+                rt.block_on(webfold::username::run(sites, username, &opts)),
+            )],
+            Vec::new(),
+        )
+    };
     let found_only = arg_present(args, "--found-only");
-    let (mut found, mut unknown) = (0usize, 0usize);
-    for f in &findings {
-        match f.outcome {
-            "found" => found += 1,
-            "unknown" => unknown += 1,
-            _ => {}
+    let (mut checked, mut found, mut unknown) = (0usize, 0usize, 0usize);
+    let mut all = Vec::new();
+    for (user, findings) in &per_user {
+        for f in findings {
+            checked += 1;
+            match f.outcome {
+                "found" => found += 1,
+                "unknown" => unknown += 1,
+                _ => {}
+            }
+            if !found_only || f.outcome == "found" {
+                let mut v = serde_json::to_value(f).expect("serialize finding");
+                v["username"] = serde_json::json!(user);
+                println!("{v}");
+            }
         }
-        if !found_only || f.outcome == "found" {
-            println!("{}", serde_json::to_string(f).expect("serialize finding"));
-        }
+        all.extend(findings.iter().cloned());
+    }
+    for e in &edges {
+        println!("{}", serde_json::json!({ "edge": e }));
+    }
+    if let Some(path) = arg_val(args, "--report") {
+        let format = path.rsplit('.').next().unwrap_or("json");
+        let body =
+            webfold::username::render_report(format, username, &all, &edges).unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(2)
+            });
+        std::fs::write(&path, body).unwrap_or_else(|e| {
+            eprintln!("cannot write {path:?}: {e}");
+            std::process::exit(1)
+        });
+        eprintln!("report written to {path}");
     }
     eprintln!(
-        "{} sites checked: {found} found, {unknown} unknown, {} not found",
-        findings.len(),
-        findings.len() - found - unknown
+        "{} usernames, {checked} checks: {found} found, {unknown} unknown, {} not found; {} discovered links",
+        per_user.len(),
+        checked - found - unknown,
+        edges.len()
     );
 }
 

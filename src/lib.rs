@@ -62,6 +62,8 @@ pub mod identity;
 pub mod webbotauth;
 // HTTP cache (ported from moli-http-cache); `http_cache::CachingFetcher` wraps a FetchBackend.
 #[cfg(feature = "native")]
+pub mod answer; // passage ranking (BM25 + MMR), verbatim quick answer, cited-answer prompt and citation checks
+#[cfg(feature = "native")]
 pub mod http_cache;
 pub mod layout;
 pub mod lift;
@@ -95,11 +97,9 @@ pub mod sandbox; // Landlock-backed sandbox primitive — closes CTI-LANE.md §7
 #[cfg(feature = "scan")]
 pub mod scan;
 #[cfg(feature = "native")]
-pub mod serp;
-#[cfg(feature = "native")]
 pub mod search_eval; // nDCG / MRR / recall over labelled queries
 #[cfg(feature = "native")]
-pub mod answer; // passage ranking (BM25 + MMR), verbatim quick answer, cited-answer prompt and citation checks
+pub mod serp;
 #[cfg(feature = "native")]
 pub mod serp_api; // JSON/Atom engines (Wikipedia, OpenAlex, arXiv, Hacker News, Crossref)
 #[cfg(feature = "native")]

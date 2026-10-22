@@ -159,7 +159,10 @@ pub fn query_overlap(resp: &SerpResponse, query: &str) -> Option<f64> {
     if terms.iter().all(|t| t.chars().count() < 3) || rows.is_empty() {
         return None;
     }
-    let terms: Vec<String> = terms.into_iter().filter(|t| t.chars().count() >= 3).collect();
+    let terms: Vec<String> = terms
+        .into_iter()
+        .filter(|t| t.chars().count() >= 3)
+        .collect();
     let need = terms.len().div_ceil(2).max(1);
     let hit = rows
         .iter()
@@ -329,7 +332,23 @@ mod tests {
         );
         assert_eq!(query_overlap(&few, "a b"), None);
         // stop words alone must not make unrelated pages look relevant ("does" is in the query)
-        let dict = resp("bing", &["https://m.test/dictionary/does", "https://e.test/do-vs-does", "https://c.test/english/does", "https://d.test/does", "https://f.test/does-it"]);
-        assert_eq!(verdict(Some(&dict), Some(90_000), Some("how does rust ownership work")), Verdict::SoftBlocked);
+        let dict = resp(
+            "bing",
+            &[
+                "https://m.test/dictionary/does",
+                "https://e.test/do-vs-does",
+                "https://c.test/english/does",
+                "https://d.test/does",
+                "https://f.test/does-it",
+            ],
+        );
+        assert_eq!(
+            verdict(
+                Some(&dict),
+                Some(90_000),
+                Some("how does rust ownership work")
+            ),
+            Verdict::SoftBlocked
+        );
     }
 }
