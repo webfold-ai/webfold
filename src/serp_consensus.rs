@@ -23,6 +23,7 @@ pub fn family(engine: &str) -> String {
         "bing" | "bing_uk" | "bing_in" | "bing_de" | "bing_news" | "duckduckgo" | "ddg"
         | "yahoo" => "bing".into(),
         "ecosia" | "google" | "startpage" => "google".into(),
+        // Every other engine, including the API ones, is its own index.
         other => other.to_string(),
     }
 }
@@ -148,24 +149,23 @@ pub enum Verdict {
     Unreachable,
 }
 
-/// Fraction of organic rows whose title, snippet or URL contains at least one query word (words of
-/// three or more letters or digits, case-folded). `None` when the query has no such word or there
-/// are no organic rows. A heuristic: it cannot tell a relevant page that avoids the query's words.
+/// Fraction of organic rows that mention at least half of the query's content words (stop words
+/// dropped, at least one word): the page, title or snippet is about what was asked. `None` when
+/// the query has no words or there are no organic rows. A heuristic: it cannot recognise a relevant
+/// page that avoids the query's words.
 pub fn query_overlap(resp: &SerpResponse, query: &str) -> Option<f64> {
-    let words: Vec<String> = query
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.chars().count() >= 3)
-        .map(str::to_lowercase)
-        .collect();
+    let terms = crate::answer::query_terms(query);
     let rows: Vec<_> = resp.results.iter().filter(|r| !r.ad).collect();
-    if words.is_empty() || rows.is_empty() {
+    if terms.iter().all(|t| t.chars().count() < 3) || rows.is_empty() {
         return None;
     }
+    let terms: Vec<String> = terms.into_iter().filter(|t| t.chars().count() >= 3).collect();
+    let need = terms.len().div_ceil(2).max(1);
     let hit = rows
         .iter()
         .filter(|r| {
             let text = format!("{} {} {}", r.title, r.snippet, r.url).to_lowercase();
-            words.iter().any(|w| text.contains(w.as_str()))
+            terms.iter().filter(|t| text.contains(t.as_str())).count() >= need
         })
         .count();
     Some(hit as f64 / rows.len() as f64)
@@ -310,9 +310,9 @@ mod tests {
         let ok = resp(
             "bing",
             &[
-                "https://tokio.rs/runtime",
-                "https://docs.rs/tokio",
-                "https://a.test/p",
+                "https://tokio.rs/runtime/documentation",
+                "https://docs.rs/tokio/runtime",
+                "https://a.test/tokio-runtime",
                 "https://b.test/p",
                 "https://c.test/p",
             ],
@@ -328,5 +328,8 @@ mod tests {
             Verdict::Healthy
         );
         assert_eq!(query_overlap(&few, "a b"), None);
+        // stop words alone must not make unrelated pages look relevant ("does" is in the query)
+        let dict = resp("bing", &["https://m.test/dictionary/does", "https://e.test/do-vs-does", "https://c.test/english/does", "https://d.test/does", "https://f.test/does-it"]);
+        assert_eq!(verdict(Some(&dict), Some(90_000), Some("how does rust ownership work")), Verdict::SoftBlocked);
     }
 }

@@ -97,6 +97,12 @@ pub mod scan;
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]
+pub mod search_eval; // nDCG / MRR / recall over labelled queries
+#[cfg(feature = "native")]
+pub mod answer; // passage ranking (BM25 + MMR), verbatim quick answer, cited-answer prompt and citation checks
+#[cfg(feature = "native")]
+pub mod serp_api; // JSON/Atom engines (Wikipedia, OpenAlex, arXiv, Hacker News, Crossref)
+#[cfg(feature = "native")]
 pub mod serp_consensus; // family-aware consensus ranking and per-engine verdicts over normalized SERPs
 #[cfg(feature = "native")]
 pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration

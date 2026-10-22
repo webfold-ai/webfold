@@ -425,7 +425,7 @@ fn main() {
         },
         "search" => {
             let query = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--consensus [--engines a,b,c]] [--corpus <dir>]");
+                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--consensus [--profile web|tech|academic|all | --engines a,b,c]] [--corpus <dir>]");
                 std::process::exit(2)
             });
             if let Some(dir) = arg_val(&args, "--corpus") {
@@ -500,62 +500,12 @@ fn main() {
                 // Ask every engine at once and rank by how many independent index families
                 // return a page (see webfold::serp_consensus). Each engine also reports a
                 // verdict for this attempt, so a blocked or broken parser is visible.
-                let engines: Vec<String> = arg_val(&args, "--engines")
-                    .unwrap_or_else(|| "duckduckgo,bing,ecosia".into())
-                    .split(',')
-                    .map(|e| e.trim().to_string())
-                    .filter(|e| !e.is_empty())
-                    .collect();
+                let engines = engines_from_args(&args);
                 let count = arg_usize(&args, "--count").unwrap_or(10).min(50);
-                let q = query_component(query);
-                let attempts: Vec<(String, Option<webfold::serp::SerpResponse>, Option<usize>)> =
-                    std::thread::scope(|scope| {
-                        let handles: Vec<_> = engines
-                            .iter()
-                            .map(|engine| {
-                                let url = search_url(engine, &q);
-                                scope.spawn(move || match read_source(&url) {
-                                    Ok((html, _)) => {
-                                        let n = html.len();
-                                        (
-                                            engine.clone(),
-                                            webfold::serp::normalize(engine, &html, &url).ok(),
-                                            Some(n),
-                                        )
-                                    }
-                                    Err(_) => (engine.clone(), None, None),
-                                })
-                            })
-                            .collect();
-                        handles.into_iter().filter_map(|h| h.join().ok()).collect()
-                    });
-                // Only engines that answered the question vote: a soft-blocked engine's rows are
-                // fluent but unrelated, which is worse than none.
-                let responses: Vec<webfold::serp::SerpResponse> = attempts
-                    .iter()
-                    .filter(|(_, r, bytes)| {
-                        webfold::serp_consensus::verdict(r.as_ref(), *bytes, Some(query.as_str()))
-                            == webfold::serp_consensus::Verdict::Healthy
-                    })
-                    .filter_map(|(_, r, _)| r.clone())
-                    .collect();
-                let mut hits = webfold::serp_consensus::consensus(&responses);
-                hits.truncate(count);
-                let report: Vec<_> = attempts
-                    .iter()
-                    .map(|(engine, resp, bytes)| {
-                        serde_json::json!({
-                            "engine": engine,
-                            "family": webfold::serp_consensus::family(engine),
-                            "classification": resp.as_ref().map(|r| r.classification.clone()),
-                            "rows": resp.as_ref().map_or(0, |r| r.results.len()),
-                            "verdict": webfold::serp_consensus::verdict(resp.as_ref(), *bytes, Some(query.as_str())),
-                        })
-                    })
-                    .collect();
+                let (attempts, hits) = run_consensus(query, &engines, count);
                 println!(
                     "{}",
-                    serde_json::json!({ "query": query, "engines": report, "hits": hits })
+                    serde_json::json!({ "query": query, "engines": engine_report(query, &attempts), "hits": hits })
                 );
                 return;
             }
@@ -1186,6 +1136,8 @@ fn main() {
         "capture" => capture_cmd(&args),
         "social" => social_cmd(&args),
         "username" => username_cmd(&args),
+        "ask" => ask_cmd(&args),
+        "search-eval" => search_eval_cmd(&args),
         "sink" => sink_cmd(&args),
         "verify" => verify_cmd(&args),
         "doctor" => doctor_cmd(&args),
@@ -2021,6 +1973,260 @@ fn index_cmd(args: &[String]) {
 }
 
 /// **social** — the subsumed social scraper (MediaCrawler + Agent-Reach lifted to one
+/// One engine's attempt at a query: the parsed response (if any) and the body size.
+struct Attempt {
+    engine: String,
+    resp: Option<webfold::serp::SerpResponse>,
+    bytes: Option<usize>,
+}
+
+const HTML_ENGINES: &[&str] = &["duckduckgo", "ddg", "bing", "ecosia"];
+
+/// Engine profiles: which engines suit which kind of question.
+fn profile_engines(profile: &str) -> Option<&'static str> {
+    match profile {
+        "web" => Some("duckduckgo,bing,ecosia,wikipedia"),
+        "tech" => Some("duckduckgo,bing,hn,wikipedia"),
+        "academic" => Some("arxiv,openalex,crossref,wikipedia"),
+        "all" => Some("duckduckgo,bing,ecosia,wikipedia,hn,arxiv,openalex,crossref"),
+        _ => None,
+    }
+}
+
+/// `--engines a,b,c` or `--profile web|tech|academic|all` (default web); unknown names are an
+/// error, never silently another engine.
+fn engines_from_args(args: &[String]) -> Vec<String> {
+    let profile = arg_val(args, "--profile").unwrap_or_else(|| "web".into());
+    let list = arg_val(args, "--engines").unwrap_or_else(|| {
+        profile_engines(&profile)
+            .unwrap_or_else(|| {
+                eprintln!("unknown --profile {profile:?}; expected web, tech, academic or all");
+                std::process::exit(2)
+            })
+            .to_string()
+    });
+    let engines: Vec<String> = list.split(',').map(|e| e.trim().to_ascii_lowercase()).filter(|e| !e.is_empty()).collect();
+    for e in &engines {
+        if !HTML_ENGINES.contains(&e.as_str()) && !webfold::serp_api::is_api(e) {
+            eprintln!(
+                "unsupported engine {e:?}; expected one of: {}, {}",
+                HTML_ENGINES.join(", "),
+                webfold::serp_api::API_ENGINES.join(", ")
+            );
+            std::process::exit(2);
+        }
+    }
+    engines
+}
+
+fn serp_attempt(engine: &str, q: &str, count: usize) -> Attempt {
+    if let Some(url) = webfold::serp_api::api_url(engine, q, count) {
+        let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+            Ok(rt) => rt,
+            Err(_) => return Attempt { engine: engine.into(), resp: None, bytes: None },
+        };
+        let fetched = rt.block_on(async {
+            use webfold::fetch::FetchBackend;
+            let opts = webfold::fetch::FetchOptions {
+                follow_redirects: true,
+                max_redirects: 3,
+                timeout_ms: 15_000,
+                ..Default::default()
+            };
+            webfold::fetch::native::NativeFetcher::new().fetch(&url, &opts).await
+        });
+        return match fetched {
+            Ok(r) => {
+                let body = String::from_utf8_lossy(&r.body).into_owned();
+                Attempt {
+                    engine: engine.into(),
+                    resp: Some(webfold::serp_api::normalize_api(engine, r.status, &body)),
+                    bytes: Some(body.len()),
+                }
+            }
+            Err(e) => {
+                if std::env::var_os("WEBFOLD_DEBUG").is_some() {
+                    eprintln!("[serp] {engine}: {e}");
+                }
+                Attempt { engine: engine.into(), resp: None, bytes: None }
+            }
+        };
+    }
+    let url = search_url(engine, q);
+    match read_source(&url) {
+        Ok((html, _)) => Attempt {
+            engine: engine.into(),
+            bytes: Some(html.len()),
+            resp: webfold::serp::normalize(engine, &html, &url).ok(),
+        },
+        Err(_) => Attempt { engine: engine.into(), resp: None, bytes: None },
+    }
+}
+
+/// Query every engine concurrently; only engines whose verdict is healthy vote.
+fn run_consensus(query: &str, engines: &[String], count: usize) -> (Vec<Attempt>, Vec<webfold::serp_consensus::ConsensusHit>) {
+    let q = query_component(query);
+    let attempts: Vec<Attempt> = std::thread::scope(|scope| {
+        let handles: Vec<_> = engines.iter().map(|e| scope.spawn(|| serp_attempt(e, &q, count))).collect();
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
+    });
+    let voters: Vec<webfold::serp::SerpResponse> = attempts
+        .iter()
+        .filter(|a| attempt_verdict(query, a) == webfold::serp_consensus::Verdict::Healthy)
+        .filter_map(|a| a.resp.clone())
+        .collect();
+    let mut hits = webfold::serp_consensus::consensus(&voters);
+    hits.truncate(count);
+    (attempts, hits)
+}
+
+/// API engines answer in JSON and do not soft-block, so only HTML engines get the relevance screen.
+fn attempt_verdict(query: &str, a: &Attempt) -> webfold::serp_consensus::Verdict {
+    let q = (!webfold::serp_api::is_api(&a.engine)).then_some(query);
+    webfold::serp_consensus::verdict(a.resp.as_ref(), a.bytes, q)
+}
+
+fn engine_report(query: &str, attempts: &[Attempt]) -> Vec<serde_json::Value> {
+    attempts
+        .iter()
+        .map(|a| {
+            serde_json::json!({
+                "engine": a.engine,
+                "family": webfold::serp_consensus::family(&a.engine),
+                "classification": a.resp.as_ref().map(|r| r.classification.clone()),
+                "rows": a.resp.as_ref().map_or(0, |r| r.results.len()),
+                "verdict": attempt_verdict(query, a),
+            })
+        })
+        .collect()
+}
+
+/// `webfold search-eval --queries <labelled.json>`: nDCG@10, MRR, recall@20 and hit@10 for the
+/// consensus ranking and for each engine on its own, over a labelled query set. An engine that is
+/// blocked for a query scores zero for it; `answered` says how often each engine returned rows.
+fn search_eval_cmd(args: &[String]) {
+    use webfold::search_eval::{mean, score_query, LabelledQuery, Metrics};
+    let path = arg_val(args, "--queries").unwrap_or_else(|| {
+        eprintln!("usage: webfold search-eval --queries <labelled.json> [--profile p | --engines a,b] [--limit n] [--delay-ms ms] [--kind k]");
+        std::process::exit(2)
+    });
+    let mut queries: Vec<LabelledQuery> = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        eprintln!("cannot read {path:?}: {e}");
+        std::process::exit(1)
+    }))
+    .unwrap_or_else(|e| {
+        eprintln!("{path}: {e}");
+        std::process::exit(1)
+    });
+    if let Some(k) = arg_val(args, "--kind") {
+        queries.retain(|q| q.kind == k);
+    }
+    if let Some(n) = arg_usize(args, "--limit") {
+        queries.truncate(n);
+    }
+    let engines = engines_from_args(args);
+    let delay = std::time::Duration::from_millis(arg_usize(args, "--delay-ms").unwrap_or(1500) as u64);
+    let mut per: std::collections::BTreeMap<String, Vec<Metrics>> = std::collections::BTreeMap::new();
+    let mut answered: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    let mut by_kind: std::collections::BTreeMap<String, Vec<Metrics>> = std::collections::BTreeMap::new();
+    for (i, q) in queries.iter().enumerate() {
+        if i > 0 {
+            std::thread::sleep(delay);
+        }
+        let (attempts, hits) = run_consensus(&q.query, &engines, 20);
+        let consensus: Vec<String> = hits.iter().map(|h| h.url.clone()).collect();
+        let m = score_query(&consensus, &q.relevant);
+        per.entry("consensus".into()).or_default().push(m);
+        by_kind.entry(q.kind.clone()).or_default().push(m);
+        for a in &attempts {
+            let rows: Vec<String> = a
+                .resp
+                .as_ref()
+                .filter(|_| attempt_verdict(&q.query, a) == webfold::serp_consensus::Verdict::Healthy)
+                .map(|r| r.results.iter().filter(|x| !x.ad).map(|x| x.url.clone()).collect())
+                .unwrap_or_default();
+            if !rows.is_empty() {
+                *answered.entry(a.engine.clone()).or_default() += 1;
+            }
+            per.entry(a.engine.clone()).or_default().push(score_query(&rows, &q.relevant));
+        }
+        eprintln!("[{}/{}] {} -> consensus nDCG@10 {:.2}", i + 1, queries.len(), q.query, m.ndcg10);
+    }
+    let fmt = |m: Metrics| serde_json::json!({ "ndcg10": (m.ndcg10 * 1000.0).round() / 1000.0, "mrr": (m.mrr * 1000.0).round() / 1000.0, "recall20": (m.recall20 * 1000.0).round() / 1000.0, "hit10": (m.hit10 * 1000.0).round() / 1000.0 });
+    let systems: serde_json::Map<String, serde_json::Value> = per
+        .iter()
+        .map(|(name, ms)| {
+            let mut v = fmt(mean(ms));
+            v["answered"] = serde_json::json!(if name == "consensus" { queries.len() } else { *answered.get(name).unwrap_or(&0) });
+            (name.clone(), v)
+        })
+        .collect();
+    let kinds: serde_json::Map<String, serde_json::Value> = by_kind.iter().map(|(k, ms)| (k.clone(), fmt(mean(ms)))).collect();
+    println!("{}", serde_json::json!({ "queries": queries.len(), "engines": engines, "systems": systems, "consensus_by_kind": kinds }));
+}
+
+/// `webfold ask <query>`: search several engines, read the top pages, rank passages, answer with
+/// citations. Without `--llm` the answer is the best sentence quoted verbatim from a source.
+fn ask_cmd(args: &[String]) {
+    let query = args.get(2).filter(|a| !a.starts_with("--")).unwrap_or_else(|| {
+        eprintln!("usage: webfold ask <query> [--profile web|tech|academic|all | --engines a,b] [--pages n] [--passages n] [--llm [--model m]]");
+        std::process::exit(2)
+    });
+    let t0 = Instant::now();
+    let engines = engines_from_args(args);
+    let pages = arg_usize(args, "--pages").unwrap_or(5).clamp(1, 20);
+    let want = arg_usize(args, "--passages").unwrap_or(6).clamp(1, 20);
+    let (attempts, hits) = run_consensus(query, &engines, pages.max(10));
+    let t_search = t0.elapsed();
+    let top: Vec<_> = hits.iter().take(pages).collect();
+    let sources: Vec<webfold::answer::Source> = std::thread::scope(|scope| {
+        let handles: Vec<_> = top
+            .iter()
+            .map(|h| {
+                scope.spawn(move || {
+                    let (html, base) = read_source(&h.url).ok()?;
+                    let (blocks, ctxs) = webfold::html_extract::to_blocks_with_ctx(&html, &base);
+                    let blocks = webfold::html_extract::main_select::select_main(
+                        blocks,
+                        &ctxs,
+                        webfold::html_extract::main_select::DEFAULT_THRESHOLD,
+                    );
+                    let markdown = render(&blocks, None, 1).0;
+                    Some(webfold::answer::Source { url: h.url.clone(), title: h.title.clone(), markdown, agree: h.agree })
+                })
+            })
+            .collect();
+        handles.into_iter().filter_map(|h| h.join().ok().flatten()).collect()
+    });
+    let t_read = t0.elapsed();
+    let passages = webfold::answer::rank(query, &sources, want, 90);
+    let quick = webfold::answer::quick_answer(query, &passages);
+    let mut out = serde_json::json!({
+        "query": query,
+        "engines": engine_report(query, &attempts),
+        "sources": sources.iter().enumerate().map(|(i, s)| serde_json::json!({ "n": i, "url": s.url, "title": s.title, "agree": s.agree, "bytes_markdown": s.markdown.len() })).collect::<Vec<_>>(),
+        "passages": passages.iter().enumerate().map(|(i, p)| serde_json::json!({ "n": i + 1, "source": p.source, "url": sources[p.source].url, "score": p.score, "text": p.text })).collect::<Vec<_>>(),
+        "quick_answer": quick.as_ref().map(|(text, from)| serde_json::json!({ "text": text, "source": sources[*from].url })),
+        "ms": { "search": t_search.as_millis() as u64, "read": (t_read - t_search).as_millis() as u64 },
+    });
+    if arg_present(args, "--llm") && !passages.is_empty() {
+        let mut opts = webfold::llm::ChatOptions { max_tokens: 700, ..Default::default() };
+        if let Some(m) = arg_val(args, "--model") {
+            opts.model = m;
+        }
+        let prompt = webfold::answer::citation_prompt(query, &passages, &sources);
+        match webfold::llm::chat_completion(&prompt, &opts) {
+            Ok(answer) => {
+                let checks = webfold::answer::check_citations(&answer, &passages);
+                out["llm_answer"] = serde_json::json!(answer);
+                out["citation_checks"] = serde_json::json!(checks);
+            }
+            Err(e) => out["llm_error"] = serde_json::json!(e),
+        }
+    }
+    println!("{out}");
+}
+
 /// `webfold username <name> --db <data.json>`: which sites in a Maigret-format database have a
 /// profile page for this username. Output is one JSON object per site on stdout.
 fn username_cmd(args: &[String]) {
@@ -2029,7 +2235,7 @@ fn username_cmd(args: &[String]) {
     let name = args.get(2).filter(|a| !a.starts_with("--"));
     if name.is_none() && !self_check_mode {
         eprintln!(
-            "usage: webfold username <name> --db <data.json> [--tags a,b] [--limit n] [--concurrency n] [--timeout secs] [--include-disabled] [--found-only] [--no-control]\n       webfold username --self-check --db <data.json> [--tags a,b] [--limit n]\n\
+            "usage: webfold username <name> --db <data.json>[,<more.json>] [--tags a,b] [--limit n] [--concurrency n] [--timeout secs] [--include-disabled] [--found-only] [--no-control]\n       webfold username --self-check --db <data.json> [--tags a,b] [--limit n]\n\
              The database is a Maigret-format data.json (MIT, https://github.com/soxoj/maigret); webfold does not bundle it.\n\
              A hit means a profile-like page exists at that URL, not that it belongs to a particular person. Use it only with a lawful basis."
         );
@@ -2041,14 +2247,21 @@ fn username_cmd(args: &[String]) {
             eprintln!("no site database: pass --db <data.json> or set WEBFOLD_SITE_DB");
             std::process::exit(2)
         });
-    let json = std::fs::read_to_string(&db_path).unwrap_or_else(|e| {
-        eprintln!("cannot read {db_path:?}: {e}");
-        std::process::exit(1)
-    });
-    let mut sites = parse_db(&json).unwrap_or_else(|e| {
-        eprintln!("{e}");
-        std::process::exit(1)
-    });
+    // Several databases may be given, comma separated; a later entry replaces an earlier one of
+    // the same name (so a small verified file can correct the big community one).
+    let mut sites: Vec<webfold::username::Site> = Vec::new();
+    for path in db_path.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let json = std::fs::read_to_string(path).unwrap_or_else(|e| {
+            eprintln!("cannot read {path:?}: {e}");
+            std::process::exit(1)
+        });
+        let more = parse_db(&json).unwrap_or_else(|e| {
+            eprintln!("{path}: {e}");
+            std::process::exit(1)
+        });
+        sites.retain(|s| !more.iter().any(|m| m.name == s.name));
+        sites.extend(more);
+    }
     if let Some(tags) = arg_val(args, "--tags") {
         let want: Vec<&str> = tags
             .split(',')
