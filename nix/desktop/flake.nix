@@ -80,12 +80,21 @@
             };
           };
 
+          images = import ./images.nix {
+            inherit pkgs lib repo;
+            bins = atspi.bins;
+          };
+
           prefixed = prefix: lib.mapAttrs' (n: v: lib.nameValuePair "${prefix}-${n}" v);
         in
         {
           packages = {
             inherit (atspi.bins) cua-adapter atspi-ego-lite atspi-kbm-mcp;
             sbom = atspi.sbom;
+            wayland-input = images.wayland-input;
+            cua-sway = images.sway;
+            cua-desktop-oci = images.desktop.archive;
+            cua-desktop-test-oci = images.desktop-test.archive;
             default = atspi.bins.cua-adapter;
           };
 
