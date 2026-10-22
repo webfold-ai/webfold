@@ -341,6 +341,56 @@ Named so they can be closed, not left implicit.
   indexing are the obligations); blocked on G15.
 - **Owner:** webfold (`src/html_extract/`).
 
+## G20. Search: independent-index consensus and engine verdicts
+
+- **Evidence, grade `tested`:** `webfold search --consensus` queries several engines at once and ranks
+  pages by how many independent index families return them (DuckDuckGo and Yahoo serve Bing's index, so
+  they count once). Each engine reports a verdict for the attempt: healthy, blocked, soft_blocked
+  (fluent results that mostly ignore the query), selector_rot, empty, unreachable. Only healthy engines
+  vote. Six unit tests in `src/serp_consensus.rs`; removing the Bing family turns
+  `engines_of_one_family_are_one_vote` red (checked). A live run from this sandbox found Bing's
+  `/ck/a` tracking links, which could never match another engine's URL; `normalize_url` now unwraps them
+  (test `bing_tracking_links_are_unwrapped_to_the_destination`).
+- **Assumption, stated in the module:** the family table (Bing: bing, duckduckgo, yahoo; Google:
+  ecosia, google, startpage) comes from public descriptions of those engines, not from anything this
+  crate observes.
+- **DoD:**
+  1. Consensus ranking, per-engine verdicts, Bing unwrapping: MET (tested).
+  2. Retrieval quality measured against a labelled query set (nDCG, MRR, Recall@k): OPEN. No harness yet.
+  3. More engines than DuckDuckGo, Bing, Ecosia (SearchWala lists 17): OPEN.
+  4. Read the top pages and rank passages (BM25, freshness, diversity): OPEN.
+  5. Cited answer synthesis with a configurable model: OPEN (`llm.rs` has only a chat helper).
+  6. Soft-block screen threshold (0.3 overlap, 5+ rows) tuned on labelled blocked and healthy pages: OPEN.
+- **Formal:** none; the fusion is a deterministic pure function and a Lean model is owed (blocked on G15).
+- **Owner:** webfold (`src/serp.rs`, `src/serp_consensus.rs`).
+
+## G21. Username account-existence checks
+
+- **Evidence, grade `tested` and `measured`:** `webfold username <name> --db <data.json>` checks which
+  sites in a Maigret-format database (MIT; supplied by the operator, not bundled) have a profile page.
+  It reads the database's three check types, merges engine templates, percent-encodes the username so it
+  cannot add path, query or host, skips disabled, non-GET, bot-protected and pattern-invalid entries
+  instead of probing or bypassing them, and goes through webfold's fetcher (destination guard,
+  politeness). Seven unit tests in `src/username.rs`.
+- **Measured false positives:** with a name nobody holds, over 400 entries (231 actually probed) the
+  first version reported 6 sites as having a profile (2.6%). The control probe now in `run` re-checks
+  every hit with a control username and demotes a site that reports it too: 0 of 400 on the same run,
+  and a real username (`octocat`, coding sites) is still found. One run on one day; sites change.
+  `--self-check` probes each entry's own claimed and unclaimed usernames to show which entries tell
+  present from absent today.
+- **Limits, stated:** a hit is a page that looks like a profile, not proof of identity; many entries are
+  unknown because they are disabled (about 8% of the database), bot-protected, rate-limited or return
+  5xx. Use needs a lawful basis (the Maigret disclaimer applies in spirit).
+- **DoD:**
+  1. Account-existence check with control probe and self-check: MET.
+  2. Extraction of profile data and recursive search: OPEN (not built).
+  3. Report formats (HTML, graph, CSV): OPEN.
+  4. Tor, I2P and proxy routing for these probes: OPEN.
+  5. POST-based and bot-protected entries: OPEN, by decision (protected entries are reported unknown).
+  6. A maintained database and a refresh path: OPEN (the operator brings the file).
+- **Formal:** the decision function is pure over (site, probe); a Lean model is owed, blocked on G15.
+- **Owner:** webfold (`src/username.rs`).
+
 ## Order of work
 
 1. G16 harness first, so every later change has a before and after number. G18 (PDF correctness) gates the speed comparison, so it comes first among the PDF items.

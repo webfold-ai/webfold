@@ -20,7 +20,8 @@ pub const RRF_K: f64 = 60.0;
 /// Index family of an engine. Unknown engines are their own family.
 pub fn family(engine: &str) -> String {
     match engine.to_ascii_lowercase().as_str() {
-        "bing" | "bing_uk" | "bing_in" | "bing_de" | "bing_news" | "duckduckgo" | "ddg" | "yahoo" => "bing".into(),
+        "bing" | "bing_uk" | "bing_in" | "bing_de" | "bing_news" | "duckduckgo" | "ddg"
+        | "yahoo" => "bing".into(),
         "ecosia" | "google" | "startpage" => "google".into(),
         other => other.to_string(),
     }
@@ -81,7 +82,10 @@ pub fn consensus(responses: &[SerpResponse]) -> Vec<ConsensusHit> {
                 .unwrap_or(std::cmp::Ordering::Equal)
                 .then(first_seen[a.0].cmp(&first_seen[b.0]))
         });
-        family_lists.push((name.clone(), ordered.into_iter().map(|(u, _)| u.to_string()).collect()));
+        family_lists.push((
+            name.clone(),
+            ordered.into_iter().map(|(u, _)| u.to_string()).collect(),
+        ));
     }
     // Across families: one vote each.
     let mut total: BTreeMap<String, (f64, Vec<String>)> = BTreeMap::new();
@@ -97,10 +101,22 @@ pub fn consensus(responses: &[SerpResponse]) -> Vec<ConsensusHit> {
         .map(|(url, (score, families))| {
             let engines: Vec<String> = fam
                 .iter()
-                .flat_map(|(_, es)| es.iter().filter(|(_, urls)| urls.contains(&url)).map(|(e, _)| e.clone()))
+                .flat_map(|(_, es)| {
+                    es.iter()
+                        .filter(|(_, urls)| urls.contains(&url))
+                        .map(|(e, _)| e.clone())
+                })
                 .collect();
             let (title, snippet) = meta.get(&url).cloned().unwrap_or_default();
-            ConsensusHit { agree: families.len(), url, title, snippet, families, engines, score }
+            ConsensusHit {
+                agree: families.len(),
+                url,
+                title,
+                snippet,
+                families,
+                engines,
+                score,
+            }
         })
         .collect();
     hits.sort_by(|a, b| {
@@ -157,12 +173,18 @@ pub fn query_overlap(resp: &SerpResponse, query: &str) -> Option<f64> {
 
 /// Verdict for one attempt: `html_bytes` is the response body size, `None` when the fetch failed.
 /// With a `query`, a page of results that mostly ignore it is `SoftBlocked` (needs 5+ rows).
-pub fn verdict(resp: Option<&SerpResponse>, html_bytes: Option<usize>, query: Option<&str>) -> Verdict {
+pub fn verdict(
+    resp: Option<&SerpResponse>,
+    html_bytes: Option<usize>,
+    query: Option<&str>,
+) -> Verdict {
     match (resp, html_bytes) {
         (None, _) | (_, None) => Verdict::Unreachable,
         (Some(r), Some(n)) => match r.classification.as_str() {
             "results" => match query.and_then(|q| query_overlap(r, q)) {
-                Some(o) if o < 0.3 && r.results.iter().filter(|x| !x.ad).count() >= 5 => Verdict::SoftBlocked,
+                Some(o) if o < 0.3 && r.results.iter().filter(|x| !x.ad).count() >= 5 => {
+                    Verdict::SoftBlocked
+                }
                 _ => Verdict::Healthy,
             },
             "captcha" | "blocked" => Verdict::Blocked,
@@ -185,7 +207,14 @@ mod tests {
             results: urls
                 .iter()
                 .enumerate()
-                .map(|(i, u)| SerpRow { rank: i + 1, absolute_rank: i + 1, url: u.to_string(), title: format!("t{i}"), snippet: String::new(), ad: false })
+                .map(|(i, u)| SerpRow {
+                    rank: i + 1,
+                    absolute_rank: i + 1,
+                    url: u.to_string(),
+                    title: format!("t{i}"),
+                    snippet: String::new(),
+                    ad: false,
+                })
                 .collect(),
         }
     }
@@ -216,7 +245,14 @@ mod tests {
     fn ads_blocked_engines_and_duplicates_do_not_count() {
         let mut blocked = resp("ecosia", &["https://a.test/p"]);
         blocked.classification = "captcha".into();
-        let mut ad = resp("bing", &["https://ad.test/p", "https://a.test/p", "https://a.test/p#frag"]);
+        let mut ad = resp(
+            "bing",
+            &[
+                "https://ad.test/p",
+                "https://a.test/p",
+                "https://a.test/p#frag",
+            ],
+        );
         ad.results[0].ad = true;
         let hits = consensus(&[blocked, ad]);
         assert_eq!(hits.len(), 1);
@@ -227,8 +263,14 @@ mod tests {
     #[test]
     fn output_is_deterministic_and_empty_input_is_empty() {
         assert!(consensus(&[]).is_empty());
-        let a = consensus(&[resp("bing", &["https://x.test/p", "https://y.test/p"]), resp("ecosia", &["https://y.test/p", "https://x.test/p"])]);
-        let b = consensus(&[resp("bing", &["https://x.test/p", "https://y.test/p"]), resp("ecosia", &["https://y.test/p", "https://x.test/p"])]);
+        let a = consensus(&[
+            resp("bing", &["https://x.test/p", "https://y.test/p"]),
+            resp("ecosia", &["https://y.test/p", "https://x.test/p"]),
+        ]);
+        let b = consensus(&[
+            resp("bing", &["https://x.test/p", "https://y.test/p"]),
+            resp("ecosia", &["https://y.test/p", "https://x.test/p"]),
+        ]);
         assert_eq!(a, b);
     }
 
@@ -247,13 +289,44 @@ mod tests {
 
     #[test]
     fn rows_that_ignore_the_query_are_a_soft_block() {
-        let tokyo = resp("bing", &["https://a.test/tokyo", "https://b.test/tokyo-guide", "https://c.test/japan", "https://d.test/osaka", "https://e.test/kyoto"]);
-        assert_eq!(verdict(Some(&tokyo), Some(90_000), Some("tokio runtime documentation")), Verdict::SoftBlocked);
-        let ok = resp("bing", &["https://tokio.rs/runtime", "https://docs.rs/tokio", "https://a.test/p", "https://b.test/p", "https://c.test/p"]);
-        assert_eq!(verdict(Some(&ok), Some(90_000), Some("tokio runtime documentation")), Verdict::Healthy);
+        let tokyo = resp(
+            "bing",
+            &[
+                "https://a.test/tokyo",
+                "https://b.test/tokyo-guide",
+                "https://c.test/japan",
+                "https://d.test/osaka",
+                "https://e.test/kyoto",
+            ],
+        );
+        assert_eq!(
+            verdict(
+                Some(&tokyo),
+                Some(90_000),
+                Some("tokio runtime documentation")
+            ),
+            Verdict::SoftBlocked
+        );
+        let ok = resp(
+            "bing",
+            &[
+                "https://tokio.rs/runtime",
+                "https://docs.rs/tokio",
+                "https://a.test/p",
+                "https://b.test/p",
+                "https://c.test/p",
+            ],
+        );
+        assert_eq!(
+            verdict(Some(&ok), Some(90_000), Some("tokio runtime documentation")),
+            Verdict::Healthy
+        );
         // too few rows or no usable query words: no verdict beyond healthy
         let few = resp("bing", &["https://a.test/x"]);
-        assert_eq!(verdict(Some(&few), Some(9_000), Some("tokio")), Verdict::Healthy);
+        assert_eq!(
+            verdict(Some(&few), Some(9_000), Some("tokio")),
+            Verdict::Healthy
+        );
         assert_eq!(query_overlap(&few, "a b"), None);
     }
 }

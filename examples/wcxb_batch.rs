@@ -14,6 +14,10 @@ fn main() {
             "features": rows.iter().map(|r| r.to_vec()).collect::<Vec<_>>(),
             "p": webfold::html_extract::main_select::content_probabilities(&blocks, &ctxs),
         });
-        fs::write(dst.join(p.file_stem().unwrap()).with_extension("json"), out.to_string()).unwrap();
+        fs::write(
+            dst.join(p.file_stem().unwrap()).with_extension("json"),
+            out.to_string(),
+        )
+        .unwrap();
     }
 }

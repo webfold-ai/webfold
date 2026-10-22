@@ -62,7 +62,7 @@ fn token_bins(value: &str) -> u64 {
     let mut bins = 0u64;
     let mut buf = [0u8; 24];
     let mut n = 0usize;
-    let mut flush = |buf: &[u8; 24], n: usize, bins: &mut u64| {
+    let flush = |buf: &[u8; 24], n: usize, bins: &mut u64| {
         if (3..=24).contains(&n) && buf[..n].iter().any(u8::is_ascii_alphabetic) {
             *bins |= bin(&buf[..n]);
         }
@@ -131,7 +131,11 @@ impl CtxTracker {
                 flags |= flag::ROLE_MAIN;
             }
         }
-        self.frames.push(Frame { tag: tag.to_ascii_lowercase(), bins, flags });
+        self.frames.push(Frame {
+            tag: tag.to_ascii_lowercase(),
+            bins,
+            flags,
+        });
     }
 
     pub(super) fn close(&mut self, tag: &[u8]) {
@@ -141,7 +145,10 @@ impl CtxTracker {
     }
 
     pub(super) fn snapshot(&self) -> BlockCtx {
-        let mut ctx = BlockCtx { depth: self.frames.len().min(u16::MAX as usize) as u16, ..BlockCtx::default() };
+        let mut ctx = BlockCtx {
+            depth: self.frames.len().min(u16::MAX as usize) as u16,
+            ..BlockCtx::default()
+        };
         for (i, f) in self.frames.iter().rev().enumerate() {
             ctx.far |= f.bins;
             if i < 4 {

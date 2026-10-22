@@ -26,10 +26,10 @@ fn search_url(engine: &str, q: &str) -> String {
 mod acquisition_cli;
 #[path = "cli/document.rs"]
 mod cli_document;
-#[path = "cli/replay.rs"]
-mod cli_replay;
 #[path = "cli/gain.rs"]
 mod cli_gain;
+#[path = "cli/replay.rs"]
+mod cli_replay;
 #[path = "cli/report.rs"]
 mod cli_report;
 #[path = "cli/warc.rs"]
@@ -1185,6 +1185,7 @@ fn main() {
         }
         "capture" => capture_cmd(&args),
         "social" => social_cmd(&args),
+        "username" => username_cmd(&args),
         "sink" => sink_cmd(&args),
         "verify" => verify_cmd(&args),
         "doctor" => doctor_cmd(&args),
@@ -2020,6 +2021,109 @@ fn index_cmd(args: &[String]) {
 }
 
 /// **social** — the subsumed social scraper (MediaCrawler + Agent-Reach lifted to one
+/// `webfold username <name> --db <data.json>`: which sites in a Maigret-format database have a
+/// profile page for this username. Output is one JSON object per site on stdout.
+fn username_cmd(args: &[String]) {
+    use webfold::username::{parse_db, run};
+    let self_check_mode = arg_present(args, "--self-check");
+    let name = args.get(2).filter(|a| !a.starts_with("--"));
+    if name.is_none() && !self_check_mode {
+        eprintln!(
+            "usage: webfold username <name> --db <data.json> [--tags a,b] [--limit n] [--concurrency n] [--timeout secs] [--include-disabled] [--found-only] [--no-control]\n       webfold username --self-check --db <data.json> [--tags a,b] [--limit n]\n\
+             The database is a Maigret-format data.json (MIT, https://github.com/soxoj/maigret); webfold does not bundle it.\n\
+             A hit means a profile-like page exists at that URL, not that it belongs to a particular person. Use it only with a lawful basis."
+        );
+        std::process::exit(2);
+    }
+    let db_path = arg_val(args, "--db")
+        .or_else(|| std::env::var("WEBFOLD_SITE_DB").ok())
+        .unwrap_or_else(|| {
+            eprintln!("no site database: pass --db <data.json> or set WEBFOLD_SITE_DB");
+            std::process::exit(2)
+        });
+    let json = std::fs::read_to_string(&db_path).unwrap_or_else(|e| {
+        eprintln!("cannot read {db_path:?}: {e}");
+        std::process::exit(1)
+    });
+    let mut sites = parse_db(&json).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
+    if let Some(tags) = arg_val(args, "--tags") {
+        let want: Vec<&str> = tags
+            .split(',')
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .collect();
+        sites.retain(|s| want.iter().any(|t| s.tags.iter().any(|x| x == t)));
+    }
+    if let Some(n) = arg_usize(args, "--limit") {
+        sites.truncate(n);
+    }
+    let concurrency = arg_usize(args, "--concurrency").unwrap_or(20);
+    let timeout_ms = arg_usize(args, "--timeout").unwrap_or(10) as u64 * 1000;
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    if self_check_mode {
+        let results = rt.block_on(async {
+            let gate = Arc::new(tokio::sync::Semaphore::new(concurrency.max(1)));
+            let mut tasks = Vec::new();
+            for site in sites {
+                let gate = gate.clone();
+                tasks.push(tokio::spawn(async move {
+                    let _p = gate.acquire_owned().await.ok();
+                    let r = webfold::username::self_check(&site, timeout_ms).await;
+                    (site.name.clone(), r)
+                }));
+            }
+            let mut out = Vec::new();
+            for t in tasks {
+                if let Ok(v) = t.await {
+                    out.push(v);
+                }
+            }
+            out
+        });
+        let reliable = results
+            .iter()
+            .filter(|(_, r)| matches!(r, Ok(true)))
+            .count();
+        for (site, r) in &results {
+            println!(
+                "{}",
+                serde_json::json!({ "site": site, "reliable": r.as_ref().ok(), "reason": r.as_ref().err() })
+            );
+        }
+        eprintln!("self-check: {reliable} of {} entries distinguish their claimed and unclaimed usernames today", results.len());
+        return;
+    }
+    let username = name.expect("checked above");
+    let findings = rt.block_on(run(
+        sites,
+        username,
+        arg_present(args, "--include-disabled"),
+        !arg_present(args, "--no-control"),
+        concurrency,
+        timeout_ms,
+    ));
+    let found_only = arg_present(args, "--found-only");
+    let (mut found, mut unknown) = (0usize, 0usize);
+    for f in &findings {
+        match f.outcome {
+            "found" => found += 1,
+            "unknown" => unknown += 1,
+            _ => {}
+        }
+        if !found_only || f.outcome == "found" {
+            println!("{}", serde_json::to_string(f).expect("serialize finding"));
+        }
+    }
+    eprintln!(
+        "{} sites checked: {found} found, {unknown} unknown, {} not found",
+        findings.len(),
+        findings.len() - found - unknown
+    );
+}
+
 /// Channel trinity over webfold's own browser). Emits the `(t, community, signal)`
 /// trajectory the coupled `civ`/`fit_influence` engine consumes.
 ///   social platforms                 the subsumed registry (7+13 → data)

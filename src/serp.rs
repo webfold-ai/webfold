@@ -383,7 +383,9 @@ pub(crate) fn normalize_url(value: &str) -> String {
 
 /// Destination of a Bing `/ck/a` tracking link, if `url` is one and decodes to an http(s) URL.
 fn bing_redirect_target(url: &str) -> Option<String> {
-    let rest = url.strip_prefix("https://www.bing.com/ck/a?").or_else(|| url.strip_prefix("https://bing.com/ck/a?"))?;
+    let rest = url
+        .strip_prefix("https://www.bing.com/ck/a?")
+        .or_else(|| url.strip_prefix("https://bing.com/ck/a?"))?;
     let u = rest.split('&').find_map(|kv| kv.strip_prefix("u="))?;
     let payload = u.strip_prefix("a1")?;
     let bytes = base64url_decode(payload)?;
@@ -517,7 +519,10 @@ mod tests {
         let wrapped = "https://www.bing.com/ck/a?!&&p=abc&ptn=3&ver=2&hsh=4&u=a1aHR0cHM6Ly9ydXN0LmZhY2VwdW5jaC5jb20v&ntb=1";
         assert_eq!(normalize_url(wrapped), "https://rust.facepunch.com");
         // not a Bing redirect, or a payload that is not a URL: left as it was
-        assert_eq!(normalize_url("https://www.bing.com/search?q=x"), "https://www.bing.com/search?q=x");
+        assert_eq!(
+            normalize_url("https://www.bing.com/search?q=x"),
+            "https://www.bing.com/search?q=x"
+        );
         assert_eq!(base64url_decode("a"), Some(vec![]));
         assert!(base64url_decode("a*b").is_none());
     }

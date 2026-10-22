@@ -8,6 +8,7 @@ mod cms;
 mod content;
 pub mod ctx;
 pub mod main_select;
+#[rustfmt::skip]
 mod main_model;
 pub mod extraction_state;
 #[cfg(not(feature = "native"))]
@@ -1536,7 +1537,10 @@ mod ctx_alignment_tests {
         for (a, b) in plain.iter().zip(&with) {
             assert_eq!((&a.md, a.sig, &a.links), (&b.md, b.sig, &b.links));
         }
-        let related = with.iter().position(|b| b.md.contains("Read this too")).unwrap();
+        let related = with
+            .iter()
+            .position(|b| b.md.contains("Read this too"))
+            .unwrap();
         assert!(ctxs[related].flags & ctx::flag::ARTICLE != 0);
         assert!(ctxs[related].near != 0);
     }

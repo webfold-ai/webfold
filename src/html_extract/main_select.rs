@@ -146,7 +146,11 @@ fn shape(md: &str) -> Shape {
     Shape {
         n: n as f32,
         chars,
-        link_share: if n == 0 { 0.0 } else { linked as f32 / n as f32 },
+        link_share: if n == 0 {
+            0.0
+        } else {
+            linked as f32 / n as f32
+        },
         links: body.matches("](").count() as f32,
         heading: (first == Some('#')) as u8 as f32,
         list: matches!(first, Some('-' | '*' | '+') | Some('0'..='9')) as u8 as f32,
@@ -181,7 +185,11 @@ pub fn features(blocks: &[Block], ctxs: &[BlockCtx]) -> Vec<[f32; NF]> {
     let mut rows = Vec::with_capacity(n_blocks);
     for (i, s) in shapes.iter().enumerate() {
         let c = &ctxs[i];
-        let dist_long = long.iter().map(|&j| (i as i64 - j as i64).unsigned_abs()).min().unwrap_or(99) as f32;
+        let dist_long = long
+            .iter()
+            .map(|&j| (i as i64 - j as i64).unsigned_abs())
+            .min()
+            .unwrap_or(99) as f32;
         let (first_long, last_long) = (long.first().copied(), long.last().copied());
         let in_span = match (first_long, last_long) {
             (Some(a), Some(b)) => (a <= i && i <= b) as u8 as f32,
@@ -296,8 +304,26 @@ macro_rules! predict_fn {
         }
     };
 }
-predict_fn!(predict1, STAGE1_BASE, STAGE1_ROOTS, STAGE1_FEAT, STAGE1_THR, STAGE1_LEFT, STAGE1_RIGHT, STAGE1_VAL);
-predict_fn!(predict2, STAGE2_BASE, STAGE2_ROOTS, STAGE2_FEAT, STAGE2_THR, STAGE2_LEFT, STAGE2_RIGHT, STAGE2_VAL);
+predict_fn!(
+    predict1,
+    STAGE1_BASE,
+    STAGE1_ROOTS,
+    STAGE1_FEAT,
+    STAGE1_THR,
+    STAGE1_LEFT,
+    STAGE1_RIGHT,
+    STAGE1_VAL
+);
+predict_fn!(
+    predict2,
+    STAGE2_BASE,
+    STAGE2_ROOTS,
+    STAGE2_FEAT,
+    STAGE2_THR,
+    STAGE2_LEFT,
+    STAGE2_RIGHT,
+    STAGE2_VAL
+);
 
 /// Stage-2 input for one page: the stage-1 row, its probability, the neighbours' and the page's.
 fn stack(rows: &[[f32; NF]], p: &[f64]) -> Vec<[f32; NF2]> {
