@@ -89,7 +89,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          aeneas_out="$(nix build --max-jobs 1 --no-link --print-out-paths 'github:AeneasVerif/aeneas/557f7a15f3b75e18ddae224fc65db0807b70acdf#aeneas')"
+          aeneas_out="$(nix build -L --max-jobs 1 --no-link --print-out-paths 'github:AeneasVerif/aeneas/557f7a15f3b75e18ddae224fc65db0807b70acdf#aeneas')"
           echo "WEBFOLD_AENEAS=$aeneas_out/bin/aeneas" >> "$GITHUB_ENV"
           echo "WEBFOLD_CHARON=$aeneas_out/bin/charon" >> "$GITHUB_ENV"
           test "$("$aeneas_out/bin/aeneas" -version)" = "aeneas 557f7a15"

@@ -111,7 +111,7 @@ superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdo
 # (GitHub URL, this rev, no `.git`) so `hashtrinity::Table<K, V>` is one type everywhere. A
 # differing URL/rev makes it two crates (E0308 "multiple different versions of crate `hashtrinity`").
 hashtrinity = { version = "0.1.0",  git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", features = ["codec"] }
-zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
+zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
 # For the legislation.gov.au EPUB walk: parse the iframe `src` and
 # resolve the EPUB root against the page URL. `url` is already in the
@@ -166,7 +166,7 @@ regex = { version = "1", default-features = false, features = ["unicode-case", "
 tokio-tungstenite = { version = "0.24", optional = true }
 # product scanner (src/scanner): fingerprint packs -> evidence -> classification -> scores
 anyhow = "1"
-serde_yaml = "0.9"
+serde_yaml = { package = "serde_norway", version = "0.9" }  # maintained fork; serde_yaml and its unsafe-libyaml are unmaintained (RUSTSEC-2024-0449)
 walkdir = "2"
 sha2 = "0.10"
 flate2 = "1"
@@ -216,7 +216,7 @@ hmac = { version = "0.12", optional = true }
 sha1 = { version = "0.10", optional = true }
 
 [dev-dependencies]
-zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # CDP transcript integration test (the `cdp_recorded_transcript_replays_10_actions_over_websocket`
 # unit test inside `src/cdp.rs`, not a separate `tests/cdp_transcript.rs` integration target)
 # spins up the `serve` task and connects a WebSocket client to it. tokio-tungstenite is already
