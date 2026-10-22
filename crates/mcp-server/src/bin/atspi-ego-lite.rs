@@ -305,10 +305,14 @@ async fn ensure_session<'a>(
         if cfg.allowlist.is_empty() {
             anyhow::bail!("the daemon was started without an --allow argument; nothing to observe");
         }
-        let session = DesktopSession::connect(cfg.allowlist.clone(), cfg.depth, cfg.uinput || cfg.wayland || cfg.xtest)
-            .await
-            .context("opening a desktop session on org.a11y.Bus")?
-            .with_deny(cfg.deny.clone());
+        let session = DesktopSession::connect(
+            cfg.allowlist.clone(),
+            cfg.depth,
+            cfg.uinput || cfg.wayland || cfg.xtest,
+        )
+        .await
+        .context("opening a desktop session on org.a11y.Bus")?
+        .with_deny(cfg.deny.clone());
         **slot = Some(session);
     }
     Ok(slot.as_mut().expect("just inserted"))
@@ -407,7 +411,9 @@ async fn handle_request(
             let mut guard = state.session.lock().await;
             let session = ensure_session(cfg, &mut guard).await?;
             let mut uinput = state.uinput.lock().await;
-            let actuator = uinput.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
+            let actuator = uinput
+                .as_mut()
+                .map(|b| b.as_mut() as &mut dyn UinputActuator);
             let result = session
                 .act_with_wallclock(&act_request, actuator, cfg.max_wallclock)
                 .await;
@@ -457,7 +463,9 @@ async fn handle_request(
             let mut guard = state.session.lock().await;
             let session = ensure_session(cfg, &mut guard).await?;
             let mut uinput = state.uinput.lock().await;
-            let actuator = uinput.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
+            let actuator = uinput
+                .as_mut()
+                .map(|b| b.as_mut() as &mut dyn UinputActuator);
             match session
                 .act_burst_with_wallclock(&requests, actuator, stop_on_failure, cfg.max_wallclock)
                 .await

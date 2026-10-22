@@ -8,7 +8,7 @@ use atspi::proxy::editable_text::EditableTextProxy;
 use atspi::proxy::selection::SelectionProxy;
 use atspi::proxy::text::TextProxy;
 use atspi::proxy::value::ValueProxy;
-use atspi::CoordType;
+use atspi::{CoordType, ObjectRefOwned};
 
 /// One registered application on the accessibility bus: its identity, and a handle minted for
 /// its root so a caller can walk only that application's subtree.
@@ -18,6 +18,13 @@ pub struct ApplicationEntry {
     pub node_ref: NodeRef,
     pub name: String,
     pub role: String,
+}
+
+/// The `(bus name, object path)` of an object reference, or `None` when the reference carries no
+/// bus name. atspi 0.30 made the name optional; such a reference is a null or dangling one and
+/// cannot be addressed, so callers skip it or fail closed instead of inventing a name.
+pub(crate) fn ref_parts(r: &ObjectRefOwned) -> Option<(String, String)> {
+    Some((r.name_as_str()?.to_string(), r.path_as_str().to_string()))
 }
 
 /// Default recursion cap for `find_by_name`, which has no caller-supplied depth (unlike
@@ -218,9 +225,12 @@ impl Perception {
         for _ in 0..MAX_ANCESTORS {
             let proxy = self.accessible_of(&current).await?;
             let parent = proxy.parent().await.ok()?;
+            // A parent reference with no bus name cannot be addressed, so the chain cannot be
+            // read: report "unknown", which the caller must treat as unsafe.
+            let (bus_name, object_path) = ref_parts(&parent)?;
             let parent_ref = NodeRef {
-                bus_name: parent.name.to_string(),
-                object_path: parent.path.to_string(),
+                bus_name,
+                object_path,
             };
             if parent_ref.object_path == APPLICATION_ROOT {
                 let states = self.states_at(&current).await?;
@@ -244,9 +254,12 @@ impl Perception {
         };
         let mut out = Vec::with_capacity(child_refs.len());
         for child in child_refs {
+            let Some((bus_name, object_path)) = ref_parts(&child) else {
+                continue;
+            };
             let node = NodeRef {
-                bus_name: child.name.to_string(),
-                object_path: child.path.to_string(),
+                bus_name,
+                object_path,
             };
             let Some(proxy) = self.accessible_of(&node).await else {
                 continue;
@@ -399,8 +412,9 @@ impl Perception {
             };
             let mut children = Vec::with_capacity(child_refs.len());
             for child_ref in child_refs {
-                let bus_name = child_ref.name.to_string();
-                let object_path = child_ref.path.to_string();
+                let Some((bus_name, object_path)) = ref_parts(&child_ref) else {
+                    continue; // a reference with no bus name cannot be addressed
+                };
                 let Ok(child_proxy) = self.accessible_at(&bus_name, &object_path).await else {
                     continue; // a child that vanished/errors mid-walk is skipped, not fatal
                 };
@@ -490,8 +504,9 @@ impl Perception {
                 return;
             };
             for child_ref in child_refs {
-                let bus_name = child_ref.name.to_string();
-                let object_path = child_ref.path.to_string();
+                let Some((bus_name, object_path)) = ref_parts(&child_ref) else {
+                    continue; // a reference with no bus name cannot be addressed
+                };
                 let Ok(child_proxy) = self.accessible_at(&bus_name, &object_path).await else {
                     continue;
                 };

@@ -125,13 +125,15 @@ pub async fn probe(perception: &Perception, node: &NodeRef) -> NodeCaps {
             let Ok(child) = proxy.get_child_at_index(i).await else {
                 continue;
             };
-            // `ObjectPath`'s owned-string form is what this API takes; the allocation is per
-            // child of a bounded list.
-            #[allow(clippy::unnecessary_to_owned)]
-            let name = perception
-                .node_name_at(&child.name.to_string(), &child.path.to_string())
-                .await
-                .unwrap_or_default();
+            // A child with no bus name cannot be addressed; it keeps its index in the list (the
+            // index is part of the offer) with an empty name.
+            let name = match crate::tree::ref_parts(&child) {
+                Some((bus_name, object_path)) => perception
+                    .node_name_at(&bus_name, &object_path)
+                    .await
+                    .unwrap_or_default(),
+                None => String::new(),
+            };
             if let Some(selection) = &selection {
                 if selection.is_child_selected(i).await.unwrap_or(false) {
                     caps.selected_children.push(name.clone());
