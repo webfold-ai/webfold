@@ -96,6 +96,7 @@ pub mod sandbox; // Landlock-backed sandbox primitive — closes CTI-LANE.md §7
 pub mod scan;
 #[cfg(feature = "native")]
 pub mod serp;
+pub mod serp_consensus; // family-aware consensus ranking and per-engine verdicts over normalized SERPs
 #[cfg(feature = "native")]
 pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration
 pub mod site_evidence; // per-(target, config) evidence ledger on the (sangdb_core-shaped) Log<T> face (R-1)

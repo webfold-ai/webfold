@@ -342,7 +342,7 @@ fn clean_text(value: &str) -> String {
     value.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn normalize_url(value: &str) -> String {
+pub(crate) fn normalize_url(value: &str) -> String {
     let value = value.trim();
     let value = value.split('#').next().unwrap_or(value);
     let absolute = if value.starts_with("//") {
@@ -361,6 +361,11 @@ fn normalize_url(value: &str) -> String {
             }
         }
     }
+    // Bing wraps result links as /ck/a?...&u=a1<base64url of the destination>. Unwrap them so the
+    // same page from two engines has one URL.
+    if let Some(dest) = bing_redirect_target(&absolute) {
+        return normalize_url(&dest);
+    }
     let value = absolute.as_str();
     if let Some((scheme, rest)) = value.split_once("://") {
         let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
@@ -374,6 +379,40 @@ fn normalize_url(value: &str) -> String {
     } else {
         value.to_string()
     }
+}
+
+/// Destination of a Bing `/ck/a` tracking link, if `url` is one and decodes to an http(s) URL.
+fn bing_redirect_target(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://www.bing.com/ck/a?").or_else(|| url.strip_prefix("https://bing.com/ck/a?"))?;
+    let u = rest.split('&').find_map(|kv| kv.strip_prefix("u="))?;
+    let payload = u.strip_prefix("a1")?;
+    let bytes = base64url_decode(payload)?;
+    let dest = String::from_utf8(bytes).ok()?;
+    (dest.starts_with("https://") || dest.starts_with("http://")).then_some(dest)
+}
+
+/// RFC 4648 base64url without padding; `None` on any byte outside the alphabet.
+fn base64url_decode(input: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(input.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in input.trim_end_matches('=').bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            _ => return None,
+        } as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
 }
 
 fn percent_decode(input: &str) -> String {
@@ -471,6 +510,16 @@ mod tests {
         let out = normalize("duckduckgo", html, "https://ddg.test").unwrap();
         assert_eq!(out.results[0].url, "http://example.test/a");
         assert_eq!(out.results[0].rank, 1);
+    }
+
+    #[test]
+    fn bing_tracking_links_are_unwrapped_to_the_destination() {
+        let wrapped = "https://www.bing.com/ck/a?!&&p=abc&ptn=3&ver=2&hsh=4&u=a1aHR0cHM6Ly9ydXN0LmZhY2VwdW5jaC5jb20v&ntb=1";
+        assert_eq!(normalize_url(wrapped), "https://rust.facepunch.com");
+        // not a Bing redirect, or a payload that is not a URL: left as it was
+        assert_eq!(normalize_url("https://www.bing.com/search?q=x"), "https://www.bing.com/search?q=x");
+        assert_eq!(base64url_decode("a"), Some(vec![]));
+        assert!(base64url_decode("a*b").is_none());
     }
 
     // ── captcha classification (the dogfooded Gap #3) ────────────────────────

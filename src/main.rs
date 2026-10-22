@@ -425,7 +425,7 @@ fn main() {
         },
         "search" => {
             let query = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--corpus <dir>]");
+                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--consensus [--engines a,b,c]] [--corpus <dir>]");
                 std::process::exit(2)
             });
             if let Some(dir) = arg_val(&args, "--corpus") {
@@ -496,6 +496,69 @@ fn main() {
             // fix; --backend pins one engine and skips the rest.
             let backend = arg_val(&args, "--backend").unwrap_or_else(|| "auto".into());
             let quiet = arg_present(&args, "--quiet");
+            if arg_present(&args, "--consensus") {
+                // Ask every engine at once and rank by how many independent index families
+                // return a page (see webfold::serp_consensus). Each engine also reports a
+                // verdict for this attempt, so a blocked or broken parser is visible.
+                let engines: Vec<String> = arg_val(&args, "--engines")
+                    .unwrap_or_else(|| "duckduckgo,bing,ecosia".into())
+                    .split(',')
+                    .map(|e| e.trim().to_string())
+                    .filter(|e| !e.is_empty())
+                    .collect();
+                let count = arg_usize(&args, "--count").unwrap_or(10).min(50);
+                let q = query_component(query);
+                let attempts: Vec<(String, Option<webfold::serp::SerpResponse>, Option<usize>)> =
+                    std::thread::scope(|scope| {
+                        let handles: Vec<_> = engines
+                            .iter()
+                            .map(|engine| {
+                                let url = search_url(engine, &q);
+                                scope.spawn(move || match read_source(&url) {
+                                    Ok((html, _)) => {
+                                        let n = html.len();
+                                        (
+                                            engine.clone(),
+                                            webfold::serp::normalize(engine, &html, &url).ok(),
+                                            Some(n),
+                                        )
+                                    }
+                                    Err(_) => (engine.clone(), None, None),
+                                })
+                            })
+                            .collect();
+                        handles.into_iter().filter_map(|h| h.join().ok()).collect()
+                    });
+                // Only engines that answered the question vote: a soft-blocked engine's rows are
+                // fluent but unrelated, which is worse than none.
+                let responses: Vec<webfold::serp::SerpResponse> = attempts
+                    .iter()
+                    .filter(|(_, r, bytes)| {
+                        webfold::serp_consensus::verdict(r.as_ref(), *bytes, Some(query.as_str()))
+                            == webfold::serp_consensus::Verdict::Healthy
+                    })
+                    .filter_map(|(_, r, _)| r.clone())
+                    .collect();
+                let mut hits = webfold::serp_consensus::consensus(&responses);
+                hits.truncate(count);
+                let report: Vec<_> = attempts
+                    .iter()
+                    .map(|(engine, resp, bytes)| {
+                        serde_json::json!({
+                            "engine": engine,
+                            "family": webfold::serp_consensus::family(engine),
+                            "classification": resp.as_ref().map(|r| r.classification.clone()),
+                            "rows": resp.as_ref().map_or(0, |r| r.results.len()),
+                            "verdict": webfold::serp_consensus::verdict(resp.as_ref(), *bytes, Some(query.as_str())),
+                        })
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::json!({ "query": query, "engines": report, "hits": hits })
+                );
+                return;
+            }
             let backends: Vec<&str> = match backend.as_str() {
                 "auto" => vec!["duckduckgo", "bing", "ecosia"],
                 "ddg" | "duckduckgo" => vec!["duckduckgo"],
