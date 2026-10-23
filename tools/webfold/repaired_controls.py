@@ -48,8 +48,8 @@ FAULTS = [
     ('redoc-acquisition', 'redoc-raw-text-authority', 'src/acquisition/redoc.rs', 'if !closing && is_raw_text_tag(name) {', 'if false && !closing && is_raw_text_tag(name) {'),
     ('redoc-acquisition', 'redoc-markdown-raw-html', 'src/acquisition/redoc.rs', 'Ok(markdown.replace(\'<\', "&lt;"))', 'Ok(markdown)'),
 
-    ('aria-policy', 'aria-opt-in-kernel', 'proof/extract_algebra.rs', 'explicit_hidden || (aria_hidden_true && !include_aria_hidden)', 'explicit_hidden || aria_hidden_true'),
-    ('aria-policy', 'aria-structural-hidden-kernel', 'proof/extract_algebra.rs', 'explicit_hidden || (aria_hidden_true && !include_aria_hidden)', 'aria_hidden_true && !include_aria_hidden'),
+    ('aria-policy', 'aria-opt-in-kernel', 'proof/extract_algebra_parts/core.rs', 'explicit_hidden || (aria_hidden_true && !include_aria_hidden)', 'explicit_hidden || aria_hidden_true'),
+    ('aria-policy', 'aria-structural-hidden-kernel', 'proof/extract_algebra_parts/core.rs', 'explicit_hidden || (aria_hidden_true && !include_aria_hidden)', 'aria_hidden_true && !include_aria_hidden'),
     ('aria-policy', 'aria-ancestry-hydration', 'src/html_extract/content.rs', 'self.hidden != 0 || self.aria_hidden != 0', 'self.hidden != 0'),
 
     ('inline-structure', 'inline-block-boundary', 'src/html_extract.rs', 'if !self.href_stack.is_empty() || !self.emph.is_empty() {', 'if false {'),

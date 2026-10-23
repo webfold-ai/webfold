@@ -62,6 +62,8 @@ pub mod identity;
 pub mod webbotauth;
 // HTTP cache (ported from moli-http-cache); `http_cache::CachingFetcher` wraps a FetchBackend.
 #[cfg(feature = "native")]
+pub mod doctree; // PageIndex-shaped document tree + vectorless BM25 beam walk (ported from memoryfold)
+#[cfg(feature = "native")]
 pub mod http_cache;
 pub mod layout;
 pub mod lift;
@@ -72,6 +74,8 @@ pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/fl
 #[cfg(feature = "native")]
 pub mod news_crawl; // news crawling: feed/sitemap discovery -> frontier -> fetch -> WARC (the webfold-native news-crawl DAG)
 pub mod node_signature;
+#[cfg(feature = "native")]
+pub mod osint; // account-existence checks over a maigret-format site database
 pub mod pdf_out; // vector PDF output (embedded fonts, paths, per-op raster) for CDP Page.printToPDF
 pub mod pii;
 pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
@@ -94,6 +98,8 @@ pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolver
 pub mod sandbox; // Landlock-backed sandbox primitive — closes CTI-LANE.md §7 sandbox gap
 #[cfg(feature = "scan")]
 pub mod scan;
+#[cfg(feature = "native")]
+pub mod search; // engines, consensus, passage ranking and cited answers, retrieval metrics
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]

@@ -1,0 +1,7 @@
+Training and export for the single-page main-content model (docs/WCXB-MAIN-SELECT.md).
+Data: Web Content eXtraction Benchmark, Foley 2026, CC-BY-4.0, https://github.com/Murrough-Foley/web-content-extraction-benchmark
+(development split only; the test split is never read by training).
+1. cargo run --release --example wcxb_batch <html dir> <out dir>   dump per-block features from Rust
+2. python3 export.py                                               train two stages, write model.json
+3. python3 gen_model.py model.json > src/html_extract/main_select/model.rs
+The scripts expect the WCXB clone at /home/user/wcxb-data/repo; adjust REPO in blocks.py.
