@@ -111,7 +111,7 @@ superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdo
 # (GitHub URL, this rev, no `.git`) so `hashtrinity::Table<K, V>` is one type everywhere. A
 # differing URL/rev makes it two crates (E0308 "multiple different versions of crate `hashtrinity`").
 hashtrinity = { version = "0.1.0",  git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", features = ["codec", "syntax"] }
-zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
+zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
 # For the legislation.gov.au EPUB walk: parse the iframe `src` and
 # resolve the EPUB root against the page URL. `url` is already in the
