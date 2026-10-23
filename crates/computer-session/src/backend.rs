@@ -1,0 +1,385 @@
+//! The seam between the lifecycle manager and whatever actually hosts a desktop.
+
+use computer_rfb::{FrameSource, InputSink};
+use computer_x11::DisplayAddr;
+use std::fmt;
+use std::path::PathBuf;
+use std::time::Duration;
+
+/// Most arguments a workload may be given.
+pub const MAX_ARGS: usize = 64;
+/// Longest single argument or environment value, in bytes.
+pub const MAX_ARG_LEN: usize = 4096;
+/// Most extra environment entries.
+pub const MAX_ENV: usize = 32;
+/// Most workloads per Computer.
+pub const MAX_WORKLOADS: usize = 8;
+
+/// Environment variables a caller may never set: they would let a workload change what its
+/// dynamic loader runs, or point at another display.
+const FORBIDDEN_ENV_PREFIXES: &[&str] =
+    &["LD_", "DYLD_", "GCONV_", "LOCPATH", "NLSPATH", "MALLOC_"];
+const FORBIDDEN_ENV: &[&str] = &[
+    "DISPLAY",
+    "XAUTHORITY",
+    "HOME",
+    "PATH",
+    "TMPDIR",
+    "IFS",
+    "BASH_ENV",
+    "ENV",
+];
+
+/// Failure of a backend operation.
+#[derive(Debug)]
+pub enum BackendError {
+    /// The request was invalid.
+    Invalid(String),
+    /// The host could not do it.
+    Failed(String),
+    /// A required hardening control could not be applied (fail closed).
+    HardeningUnavailable(String),
+}
+
+impl fmt::Display for BackendError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            BackendError::Invalid(m) => write!(f, "invalid request: {m}"),
+            BackendError::Failed(m) => write!(f, "backend failure: {m}"),
+            BackendError::HardeningUnavailable(m) => write!(f, "hardening unavailable: {m}"),
+        }
+    }
+}
+
+impl std::error::Error for BackendError {}
+
+/// Resource limits for one workload (POSIX rlimits for the local backend; cgroup limits for a
+/// container backend).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// CPU seconds (`RLIMIT_CPU`).
+    pub cpu_seconds: u64,
+    /// Address space in bytes (`RLIMIT_AS`).
+    pub address_space_bytes: u64,
+    /// Open files (`RLIMIT_NOFILE`).
+    pub open_files: u64,
+    /// Processes (`RLIMIT_NPROC`). Counted per user id by the kernel, so this is only a real
+    /// per-Computer bound when the workload runs under its own uid.
+    pub processes: u64,
+    /// Largest file the workload may create (`RLIMIT_FSIZE`).
+    pub file_size_bytes: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            cpu_seconds: 3600,
+            address_space_bytes: 4 << 30,
+            open_files: 1024,
+            processes: 512,
+            file_size_bytes: 1 << 30,
+        }
+    }
+}
+
+/// How hard to try with Landlock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LandlockMode {
+    /// Do not use Landlock.
+    Off,
+    /// Use what the kernel offers; report honestly when it offers nothing.
+    BestEffort,
+    /// Refuse to start a workload unless the whole policy can be enforced.
+    Required,
+}
+
+/// Hardening choices for a Computer.
+#[derive(Clone, Debug)]
+pub struct Hardening {
+    /// Landlock confinement of the workload to its session directory plus read-only system paths.
+    pub landlock: LandlockMode,
+    /// Extra read-only paths the workload may read (not execute).
+    pub extra_read_paths: Vec<PathBuf>,
+    /// Extra read-only paths the workload may read and execute.
+    pub extra_exec_paths: Vec<PathBuf>,
+}
+
+impl Default for Hardening {
+    fn default() -> Self {
+        Self {
+            landlock: LandlockMode::BestEffort,
+            extra_read_paths: Vec::new(),
+            extra_exec_paths: Vec::new(),
+        }
+    }
+}
+
+/// What a Computer is.
+#[derive(Clone, Debug)]
+pub struct ComputerSpec {
+    /// Screen width.
+    pub width: u16,
+    /// Screen height.
+    pub height: u16,
+    /// The Computer is closed this long after creation.
+    pub max_lifetime: Duration,
+    /// The Computer is closed after this long without input or viewer activity.
+    pub idle_timeout: Duration,
+    /// Takeover timing.
+    pub takeover_idle_timeout: Duration,
+    /// Longest single takeover.
+    pub max_takeover: Duration,
+    /// Hardening.
+    pub hardening: Hardening,
+}
+
+impl Default for ComputerSpec {
+    fn default() -> Self {
+        Self {
+            width: 1280,
+            height: 800,
+            max_lifetime: Duration::from_secs(4 * 3600),
+            idle_timeout: Duration::from_secs(30 * 60),
+            takeover_idle_timeout: Duration::from_secs(5 * 60),
+            max_takeover: Duration::from_secs(30 * 60),
+            hardening: Hardening::default(),
+        }
+    }
+}
+
+impl ComputerSpec {
+    /// Bounds-checks a request.
+    pub fn validate(&self) -> Result<(), BackendError> {
+        let bad = |m: &str| Err(BackendError::Invalid(m.to_string()));
+        if !(320..=4096).contains(&self.width) || !(200..=4096).contains(&self.height) {
+            return bad("screen size must be between 320x200 and 4096x4096");
+        }
+        if self.max_lifetime.is_zero() || self.max_lifetime > Duration::from_secs(24 * 3600) {
+            return bad("max_lifetime must be between 1 ms and 24 h");
+        }
+        if self.idle_timeout.is_zero()
+            || self.takeover_idle_timeout.is_zero()
+            || self.max_takeover.is_zero()
+        {
+            return bad("timeouts must be positive");
+        }
+        Ok(())
+    }
+}
+
+/// A program to run inside a Computer.
+#[derive(Clone, Debug)]
+pub struct WorkloadSpec {
+    /// Absolute path of the executable.
+    pub program: PathBuf,
+    /// Arguments.
+    pub args: Vec<String>,
+    /// Extra environment entries (the rest of the environment is scrubbed).
+    pub env: Vec<(String, String)>,
+    /// Resource limits.
+    pub limits: Limits,
+}
+
+impl WorkloadSpec {
+    /// A workload with default limits.
+    pub fn new(program: impl Into<PathBuf>, args: &[&str]) -> Self {
+        Self {
+            program: program.into(),
+            args: args.iter().map(|a| (*a).to_string()).collect(),
+            env: Vec::new(),
+            limits: Limits::default(),
+        }
+    }
+
+    /// Bounds-checks a request.
+    pub fn validate(&self) -> Result<(), BackendError> {
+        let bad = |m: String| Err(BackendError::Invalid(m));
+        if !self.program.is_absolute() {
+            return bad("the program path must be absolute".into());
+        }
+        if self.args.len() > MAX_ARGS
+            || self
+                .args
+                .iter()
+                .any(|a| a.len() > MAX_ARG_LEN || a.contains('\0'))
+        {
+            return bad("too many or too long arguments".into());
+        }
+        if self.env.len() > MAX_ENV {
+            return bad("too many environment entries".into());
+        }
+        for (k, v) in &self.env {
+            let ok_key = !k.is_empty()
+                && k.len() <= 128
+                && k.bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+                && !k.as_bytes()[0].is_ascii_digit();
+            if !ok_key {
+                return bad(format!("environment name {k:?} is not [A-Z_][A-Z0-9_]*"));
+            }
+            if FORBIDDEN_ENV.contains(&k.as_str())
+                || FORBIDDEN_ENV_PREFIXES.iter().any(|p| k.starts_with(p))
+            {
+                return bad(format!("environment variable {k} may not be set"));
+            }
+            if v.len() > MAX_ARG_LEN || v.contains('\0') {
+                return bad(format!("environment value for {k} is invalid"));
+            }
+        }
+        let l = &self.limits;
+        if l.cpu_seconds == 0
+            || l.address_space_bytes < (16 << 20)
+            || l.open_files < 8
+            || l.processes == 0
+        {
+            return bad("limits are too small to run anything".into());
+        }
+        Ok(())
+    }
+}
+
+/// Handle to a started workload.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkloadId(pub u32);
+
+/// Observed state of a workload.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkloadStatus {
+    /// Its handle.
+    pub id: WorkloadId,
+    /// Still running.
+    pub running: bool,
+    /// Exit code, or the terminating signal as `128 + signal`, once finished.
+    pub exit_code: Option<i32>,
+}
+
+/// What hardening actually took effect. Every field is a fact about the running instance, not a
+/// hope: a control that could not be applied says so.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HardeningReport {
+    /// `no_new_privs` is set on every workload.
+    pub no_new_privs: bool,
+    /// Workloads run in their own process group, killed as a group.
+    pub process_group: bool,
+    /// The workload environment is built from an allow-list.
+    pub env_scrubbed: bool,
+    /// Descriptors above 2 are marked close-on-exec before exec.
+    pub fds_closed: bool,
+    /// rlimits applied.
+    pub rlimits: Vec<&'static str>,
+    /// Landlock outcome.
+    pub landlock: LandlockStatus,
+}
+
+/// Landlock status for a workload.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LandlockStatus {
+    /// Not requested.
+    Off,
+    /// The kernel offers no (usable) Landlock; the workload runs unconfined by it.
+    Unavailable(String),
+    /// Confinement in force at this kernel ABI version.
+    Enforced {
+        /// Highest ABI the crate negotiated with the kernel.
+        abi: u32,
+        /// Every requested right could be enforced (otherwise some were downgraded).
+        fully: bool,
+    },
+}
+
+/// One hosted desktop. Dropping it destroys it.
+pub trait Instance: Send {
+    /// Screen size.
+    fn size(&self) -> (u16, u16);
+
+    /// A new frame source (its own display connection).
+    fn frame_source(&self) -> Result<Box<dyn FrameSource>, BackendError>;
+
+    /// A new input injector (its own display connection).
+    fn input_sink(&self) -> Result<Box<dyn InputSink>, BackendError>;
+
+    /// X11 address and cookie, when the backend is X11-based (for in-process agent actuators).
+    fn x11_addr(&self) -> Option<DisplayAddr>;
+
+    /// Starts a workload inside the Computer.
+    fn exec(&mut self, spec: &WorkloadSpec) -> Result<WorkloadId, BackendError>;
+
+    /// Status of every workload started so far.
+    fn workloads(&mut self) -> Vec<WorkloadStatus>;
+
+    /// True while the desktop itself is alive.
+    fn is_alive(&mut self) -> bool;
+
+    /// What hardening is in force.
+    fn hardening(&self) -> HardeningReport;
+
+    /// Process ids of the desktop and the workloads (for operators and leak checks).
+    fn process_ids(&self) -> Vec<u32>;
+
+    /// Kills every workload and the desktop and removes every file and socket. Idempotent.
+    fn destroy(&mut self);
+}
+
+/// Creates Computers.
+pub trait ComputerBackend: Send + Sync + 'static {
+    /// Short name for logs and metrics.
+    fn name(&self) -> &'static str;
+
+    /// Creates a desktop with the given spec.
+    fn create(&self, spec: &ComputerSpec) -> Result<Box<dyn Instance>, BackendError>;
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn specs_are_bounds_checked() {
+        assert!(ComputerSpec::default().validate().is_ok());
+        for mutate in [
+            |s: &mut ComputerSpec| s.width = 10,
+            |s: &mut ComputerSpec| s.height = 5000,
+            |s: &mut ComputerSpec| s.max_lifetime = Duration::ZERO,
+            |s: &mut ComputerSpec| s.max_lifetime = Duration::from_secs(48 * 3600),
+            |s: &mut ComputerSpec| s.idle_timeout = Duration::ZERO,
+        ] {
+            let mut s = ComputerSpec::default();
+            mutate(&mut s);
+            assert!(s.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn workload_specs_reject_dangerous_input() {
+        assert!(WorkloadSpec::new("/bin/true", &[]).validate().is_ok());
+        assert!(WorkloadSpec::new("bin/true", &[]).validate().is_err());
+        let mut w = WorkloadSpec::new("/bin/true", &[]);
+        for (k, v) in [
+            ("LD_PRELOAD", "/tmp/x.so"),
+            ("LD_LIBRARY_PATH", "/tmp"),
+            ("DISPLAY", ":0"),
+            ("XAUTHORITY", "/etc/shadow"),
+            ("PATH", "/tmp"),
+            ("HOME", "/"),
+            ("lower", "x"),
+            ("1BAD", "x"),
+            ("", "x"),
+            ("A-B", "x"),
+            ("OK_NAME", "has\0nul"),
+        ] {
+            w.env = vec![(k.to_string(), v.to_string())];
+            assert!(w.validate().is_err(), "{k}={v:?}");
+        }
+        w.env = vec![("LANG".into(), "C".into())];
+        assert!(w.validate().is_ok());
+        let mut w = WorkloadSpec::new("/bin/true", &[]);
+        w.args = vec!["x".repeat(MAX_ARG_LEN + 1)];
+        assert!(w.validate().is_err());
+        w.args = vec!["x".to_string(); MAX_ARGS + 1];
+        assert!(w.validate().is_err());
+        let mut w = WorkloadSpec::new("/bin/true", &[]);
+        w.limits.address_space_bytes = 1;
+        assert!(w.validate().is_err());
+    }
+}

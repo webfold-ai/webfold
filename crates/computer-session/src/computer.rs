@@ -1,0 +1,666 @@
+//! The `Computer` handle: one desktop, one arbiter, one injector, one token store, one audit trail,
+//! behind a single lock.
+//!
+//! **One lock is the design.** Deciding that an actor may inject, and injecting, happen while the
+//! same mutex is held, and so does every takeover transition. A takeover therefore cannot land
+//! between an agent's authorisation and its keystroke: the keystroke is either fully before the
+//! transition or refused after it. The fencing epoch protects the other case (an action issued
+//! before a takeover that reaches the lock after it).
+
+use crate::backend::{HardeningReport, Instance, WorkloadId, WorkloadSpec, WorkloadStatus};
+use crate::capability::{MintedToken, Scope, TokenError, TokenStore, Verified};
+use crate::clock::Clock;
+use crate::ids::{ComputerId, TenantId};
+use computer_rfb::{FrameSource, InputSink, SinkError};
+use computer_takeover::{
+    Actor, Config as TakeoverConfig, Digest, Epoch, Event, Grant, Principal, Refusal, State,
+    Takeover,
+};
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+/// Most live tokens per Computer.
+const MAX_LIVE_TOKENS: usize = 64;
+/// Longest token lifetime.
+const MAX_TOKEN_TTL: Duration = Duration::from_secs(4 * 3600);
+/// Audit events kept before transitions fail closed (see `computer-takeover`).
+const MAX_AUDIT_EVENTS: usize = 100_000;
+
+/// Why an operation on a Computer failed.
+#[derive(Debug)]
+pub enum ComputerError {
+    /// The token was refused.
+    Token(TokenError),
+    /// The arbiter refused.
+    Refused(Refusal),
+    /// The token's scope does not allow this.
+    WrongScope,
+    /// The Computer is closed.
+    Closed,
+    /// The backend failed.
+    Backend(String),
+}
+
+impl fmt::Display for ComputerError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ComputerError::Token(e) => write!(f, "token: {e}"),
+            ComputerError::Refused(r) => write!(f, "refused: {r}"),
+            ComputerError::WrongScope => f.write_str("the token's scope does not allow this"),
+            ComputerError::Closed => f.write_str("the Computer is closed"),
+            ComputerError::Backend(m) => write!(f, "backend: {m}"),
+        }
+    }
+}
+
+impl std::error::Error for ComputerError {}
+
+impl From<Refusal> for ComputerError {
+    fn from(r: Refusal) -> Self {
+        ComputerError::Refused(r)
+    }
+}
+
+impl From<TokenError> for ComputerError {
+    fn from(e: TokenError) -> Self {
+        ComputerError::Token(e)
+    }
+}
+
+/// Why an input event did not reach the desktop.
+#[derive(Debug, PartialEq, Eq)]
+pub enum InputError {
+    /// The token's scope is view-only (or operator): the event was dropped and logged.
+    ViewOnly,
+    /// The arbiter refused (not the holder, wrong epoch, ...).
+    Refused(Refusal),
+    /// The token is no longer valid.
+    Token(TokenError),
+    /// The Computer is closed.
+    Closed,
+    /// The injector itself refused or failed.
+    Sink(SinkError),
+}
+
+/// Counters, all monotonically increasing.
+#[derive(Debug, Default)]
+pub struct Metrics {
+    /// Human input events injected.
+    pub human_input_accepted: AtomicU64,
+    /// Human input events the arbiter refused.
+    pub human_input_refused: AtomicU64,
+    /// Input events dropped because the token was view-only.
+    pub view_input_dropped: AtomicU64,
+    /// Agent actions authorised.
+    pub agent_accepted: AtomicU64,
+    /// Agent actions refused.
+    pub agent_refused: AtomicU64,
+}
+
+/// A snapshot for status endpoints.
+#[derive(Clone, Debug)]
+pub struct Status {
+    /// Computer id.
+    pub id: String,
+    /// Arbitration state.
+    pub state: State,
+    /// Current fencing epoch.
+    pub epoch: Epoch,
+    /// Token id of the human holder, if any.
+    pub holder: Option<String>,
+    /// Why it closed, once closed.
+    pub closed: Option<String>,
+    /// Screen size.
+    pub size: (u16, u16),
+    /// Milliseconds until `max_lifetime` closes it.
+    pub remaining_ms: u64,
+    /// Workloads.
+    pub workloads: Vec<WorkloadStatus>,
+    /// Hardening in force.
+    pub hardening: HardeningReport,
+    /// Audit events recorded so far.
+    pub audit_events: u64,
+    /// Process ids of the desktop and workloads.
+    pub pids: Vec<u32>,
+}
+
+/// The audit trail plus what is needed to verify it.
+#[derive(Clone, Debug)]
+pub struct AuditExport {
+    /// The chain context (the Computer id).
+    pub context: String,
+    /// Undrained events, oldest first.
+    pub events: Vec<Event>,
+    /// Digest of the newest event: anchor it where the writer cannot rewrite it.
+    pub head: Digest,
+}
+
+struct Core {
+    machine: Takeover,
+    instance: Box<dyn Instance>,
+    human_input: Box<dyn InputSink>,
+    human_holding: bool,
+    tokens: TokenStore,
+    grants: HashMap<String, Epoch>,
+    last_activity_ms: u64,
+    closed: Option<String>,
+}
+
+struct Shared {
+    id: ComputerId,
+    tenant: TenantId,
+    clock: Arc<dyn Clock>,
+    created_ms: u64,
+    max_lifetime_ms: u64,
+    idle_timeout_ms: u64,
+    size: (u16, u16),
+    core: Mutex<Core>,
+    metrics: Metrics,
+}
+
+fn lock(m: &Mutex<Core>) -> MutexGuard<'_, Core> {
+    // A poisoned lock means a panic elsewhere while holding it; the state is still the best we
+    // have and closing/refusing paths must keep working.
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+impl Core {
+    /// After anything that may have moved the arbiter: if the human no longer holds control,
+    /// everything they had pressed is released.
+    fn sync_human(&mut self) {
+        if self.human_holding && self.machine.state() != State::HumanControl {
+            self.human_input.release_all();
+            self.human_holding = false;
+        }
+    }
+}
+
+/// A running sandbox Computer. Cheap to clone; the last clone dropping destroys the desktop.
+#[derive(Clone)]
+pub struct Computer {
+    shared: Arc<Shared>,
+}
+
+impl fmt::Debug for Computer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Computer")
+            .field("id", &self.shared.id)
+            .field("tenant", &self.shared.tenant)
+            .finish()
+    }
+}
+
+fn ms(d: Duration) -> u64 {
+    u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
+}
+
+impl Computer {
+    /// Wraps a created instance. Used by the manager.
+    pub(crate) fn start(
+        id: ComputerId,
+        tenant: TenantId,
+        instance: Box<dyn Instance>,
+        spec: &crate::backend::ComputerSpec,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Computer, ComputerError> {
+        let now = clock.now_ms();
+        let machine = Takeover::new(
+            id.as_str(),
+            TakeoverConfig {
+                idle_timeout_ms: ms(spec.takeover_idle_timeout),
+                max_takeover_ms: ms(spec.max_takeover),
+                max_undrained_events: MAX_AUDIT_EVENTS,
+            },
+            now,
+        )?;
+        let human_input = instance
+            .input_sink()
+            .map_err(|e| ComputerError::Backend(e.to_string()))?;
+        let size = instance.size();
+        Ok(Computer {
+            shared: Arc::new(Shared {
+                id,
+                tenant,
+                clock,
+                created_ms: now,
+                max_lifetime_ms: ms(spec.max_lifetime),
+                idle_timeout_ms: ms(spec.idle_timeout),
+                size,
+                core: Mutex::new(Core {
+                    machine,
+                    instance,
+                    human_input,
+                    human_holding: false,
+                    tokens: TokenStore::new(MAX_LIVE_TOKENS, ms(MAX_TOKEN_TTL)),
+                    grants: HashMap::new(),
+                    last_activity_ms: now,
+                    closed: None,
+                }),
+                metrics: Metrics::default(),
+            }),
+        })
+    }
+
+    /// The Computer id.
+    pub fn id(&self) -> &ComputerId {
+        &self.shared.id
+    }
+
+    /// The tenant it belongs to.
+    pub fn tenant(&self) -> &TenantId {
+        &self.shared.tenant
+    }
+
+    /// Screen size.
+    pub fn size(&self) -> (u16, u16) {
+        self.shared.size
+    }
+
+    /// Counters.
+    pub fn metrics(&self) -> &Metrics {
+        &self.shared.metrics
+    }
+
+    fn now(&self) -> u64 {
+        self.shared.clock.now_ms()
+    }
+
+    /// Mints a capability token for this Computer.
+    pub fn mint_token(&self, scope: Scope, ttl: Duration) -> Result<MintedToken, ComputerError> {
+        let mut c = lock(&self.shared.core);
+        if c.closed.is_some() {
+            return Err(ComputerError::Closed);
+        }
+        let now = self.now();
+        Ok(c.tokens
+            .mint(&self.shared.id, &self.shared.tenant, scope, ms(ttl), now)?)
+    }
+
+    /// Verifies a presented token against this Computer and its tenant, and requires one of
+    /// `scopes`. Counts as activity.
+    pub fn authenticate(
+        &self,
+        presented: &str,
+        scopes: &[Scope],
+    ) -> Result<Verified, ComputerError> {
+        let mut c = lock(&self.shared.core);
+        if c.closed.is_some() {
+            return Err(ComputerError::Closed);
+        }
+        let now = self.now();
+        let v = c
+            .tokens
+            .verify(presented, &self.shared.id, &self.shared.tenant, now)?;
+        if !scopes.contains(&v.scope) {
+            return Err(ComputerError::WrongScope);
+        }
+        c.last_activity_ms = now;
+        Ok(v)
+    }
+
+    /// Re-checks an already authenticated token (expiry, revocation, closure). Streams call this
+    /// about once a second so a revoked or expired token drops an open connection quickly.
+    pub fn revalidate(&self, token: &Verified) -> Result<(), ComputerError> {
+        let c = lock(&self.shared.core);
+        if c.closed.is_some() {
+            return Err(ComputerError::Closed);
+        }
+        Ok(c.tokens.check_live(&token.id, self.now())?)
+    }
+
+    /// Revokes one token by id. If it belongs to the current holder, control is handed back at once.
+    pub fn revoke_token(&self, id: &str) -> bool {
+        let mut c = lock(&self.shared.core);
+        let existed = c.tokens.revoke(id);
+        self.release_dead_holder(&mut c);
+        existed
+    }
+
+    /// If the human who holds control no longer has a live token, take control away from them.
+    fn release_dead_holder(&self, c: &mut Core) {
+        let now = self.now();
+        let dead = c
+            .machine
+            .holder()
+            .map(|h| h.as_str().to_string())
+            .filter(|id| c.tokens.check_live(id, now).is_err());
+        if let Some(id) = dead {
+            if let Ok(who) = Principal::new(id) {
+                let _ = c.machine.release(now, &who);
+            }
+            c.sync_human();
+        }
+    }
+
+    /// A human takes control. Requires a `control` token.
+    pub fn takeover(&self, token: &Verified, reason: &str) -> Result<Grant, ComputerError> {
+        if token.scope != Scope::Control {
+            return Err(ComputerError::WrongScope);
+        }
+        let mut c = lock(&self.shared.core);
+        self.live(&c, token)?;
+        let who = Principal::new(token.id.clone())?;
+        let now = self.now();
+        // Apply timeouts first, so a previous holder who timed out has their keys released before
+        // the new holder is granted control of the shared injector.
+        c.machine.tick(now);
+        c.sync_human();
+        let grant = c.machine.request_takeover(now, &who, reason);
+        let grant = grant?;
+        c.grants.insert(token.id.clone(), grant.epoch);
+        c.human_holding = true;
+        c.last_activity_ms = now;
+        Ok(grant)
+    }
+
+    /// The holder hands control back. Requires a `control` token.
+    pub fn handback(&self, token: &Verified) -> Result<(), ComputerError> {
+        if token.scope != Scope::Control {
+            return Err(ComputerError::WrongScope);
+        }
+        let mut c = lock(&self.shared.core);
+        self.live(&c, token)?;
+        let who = Principal::new(token.id.clone())?;
+        let r = c.machine.release(self.now(), &who);
+        c.sync_human();
+        Ok(r?)
+    }
+
+    /// An operator removes the human holder.
+    pub fn force_revoke(&self, token: &Verified, reason: &str) -> Result<(), ComputerError> {
+        self.operator(token, |m, now, who| m.force_revoke(now, who, reason))
+    }
+
+    /// An operator freezes the Computer.
+    pub fn suspend(&self, token: &Verified, reason: &str) -> Result<(), ComputerError> {
+        self.operator(token, |m, now, who| m.suspend(now, who, reason))
+    }
+
+    /// An operator lifts a suspension.
+    pub fn unsuspend(&self, token: &Verified, reason: &str) -> Result<(), ComputerError> {
+        self.operator(token, |m, now, who| m.unsuspend(now, who, reason))
+    }
+
+    fn operator(
+        &self,
+        token: &Verified,
+        f: impl FnOnce(&mut Takeover, u64, &Principal) -> Result<(), Refusal>,
+    ) -> Result<(), ComputerError> {
+        if token.scope != Scope::Operator {
+            return Err(ComputerError::WrongScope);
+        }
+        let mut c = lock(&self.shared.core);
+        self.live(&c, token)?;
+        let who = Principal::new(token.id.clone())?;
+        let now = self.now();
+        let r = f(&mut c.machine, now, &who);
+        c.sync_human();
+        Ok(r?)
+    }
+
+    fn live(&self, c: &Core, token: &Verified) -> Result<(), ComputerError> {
+        if c.closed.is_some() {
+            return Err(ComputerError::Closed);
+        }
+        Ok(c.tokens.check_live(&token.id, self.now())?)
+    }
+
+    /// Injects human input through `f` if (and only if) the token's holder currently has control.
+    ///
+    /// The scope check, token re-check, arbiter decision, and the injection all happen under the
+    /// one lock. A `view` token's input is dropped and recorded.
+    pub fn human_input(
+        &self,
+        token: &Verified,
+        f: impl FnOnce(&mut dyn InputSink) -> Result<(), SinkError>,
+    ) -> Result<(), InputError> {
+        let mut c = lock(&self.shared.core);
+        if c.closed.is_some() {
+            return Err(InputError::Closed);
+        }
+        let now = self.now();
+        if let Err(e) = c.tokens.check_live(&token.id, now) {
+            self.release_dead_holder(&mut c);
+            return Err(InputError::Token(e));
+        }
+        if token.scope != Scope::Control {
+            c.machine
+                .record_refusal(now, &format!("viewer:{}", token.id), "view_only");
+            self.shared
+                .metrics
+                .view_input_dropped
+                .fetch_add(1, Ordering::Relaxed);
+            return Err(InputError::ViewOnly);
+        }
+        let Ok(who) = Principal::new(token.id.clone()) else {
+            return Err(InputError::Token(TokenError::Malformed));
+        };
+        let epoch = c.grants.get(&token.id).copied().unwrap_or(0);
+        let verdict = c.machine.authorize_input(now, &Actor::Human(who), epoch);
+        c.sync_human();
+        if let Err(r) = verdict {
+            self.shared
+                .metrics
+                .human_input_refused
+                .fetch_add(1, Ordering::Relaxed);
+            return Err(InputError::Refused(r));
+        }
+        c.last_activity_ms = now;
+        let r = f(c.human_input.as_mut());
+        match r {
+            Ok(()) => {
+                self.shared
+                    .metrics
+                    .human_input_accepted
+                    .fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            }
+            Err(e) => Err(InputError::Sink(e)),
+        }
+    }
+
+    /// A handle for the agent side. It starts with the current agent grant.
+    pub fn agent_handle(&self) -> Result<AgentHandle, ComputerError> {
+        let h = AgentHandle {
+            shared: self.shared.clone(),
+            epoch: Arc::new(AtomicU64::new(0)),
+        };
+        h.resume()?;
+        Ok(h)
+    }
+
+    /// A new frame source for a viewer.
+    pub fn frame_source(&self) -> Result<Box<dyn FrameSource>, ComputerError> {
+        let c = lock(&self.shared.core);
+        if c.closed.is_some() {
+            return Err(ComputerError::Closed);
+        }
+        c.instance
+            .frame_source()
+            .map_err(|e| ComputerError::Backend(e.to_string()))
+    }
+
+    /// The X11 address and cookie of the desktop, for wiring an in-process agent actuator
+    /// (`x11_action::X11Bridge::from_connection`). The cookie grants full control of the display:
+    /// never serialise it, log it, or hand it to a viewer.
+    pub fn x11_addr(&self) -> Option<computer_x11::DisplayAddr> {
+        lock(&self.shared.core).instance.x11_addr()
+    }
+
+    /// Starts a workload (platform-internal: the gateway only starts configured presets).
+    pub fn exec(&self, spec: &WorkloadSpec) -> Result<WorkloadId, ComputerError> {
+        let mut c = lock(&self.shared.core);
+        if c.closed.is_some() {
+            return Err(ComputerError::Closed);
+        }
+        c.instance
+            .exec(spec)
+            .map_err(|e| ComputerError::Backend(e.to_string()))
+    }
+
+    /// The audit trail.
+    pub fn audit(&self) -> AuditExport {
+        let c = lock(&self.shared.core);
+        AuditExport {
+            context: self.shared.id.as_str().to_string(),
+            events: c.machine.events().to_vec(),
+            head: c.machine.head(),
+        }
+    }
+
+    /// Current status.
+    pub fn status(&self) -> Status {
+        let mut c = lock(&self.shared.core);
+        let now = self.now();
+        let age = now.saturating_sub(self.shared.created_ms);
+        Status {
+            id: self.shared.id.as_str().to_string(),
+            state: c.machine.state(),
+            epoch: c.machine.epoch(),
+            holder: c.machine.holder().map(|p| p.as_str().to_string()),
+            closed: c.closed.clone(),
+            size: self.shared.size,
+            remaining_ms: self.shared.max_lifetime_ms.saturating_sub(age),
+            workloads: c.instance.workloads(),
+            hardening: c.instance.hardening(),
+            audit_events: c.machine.event_count(),
+            pids: c.instance.process_ids(),
+        }
+    }
+
+    /// Applies timeouts: takeover idle/max duration, Computer idle timeout and maximum lifetime,
+    /// and a dead desktop. Returns true once the Computer is closed.
+    pub fn tick(&self) -> bool {
+        let mut c = lock(&self.shared.core);
+        if c.closed.is_some() {
+            return true;
+        }
+        let now = self.now();
+        c.machine.tick(now);
+        c.sync_human();
+        self.release_dead_holder(&mut c);
+        let reason = if now.saturating_sub(self.shared.created_ms) >= self.shared.max_lifetime_ms {
+            Some("max_lifetime")
+        } else if now.saturating_sub(c.last_activity_ms) >= self.shared.idle_timeout_ms {
+            Some("idle")
+        } else if !c.instance.is_alive() {
+            Some("desktop_died")
+        } else {
+            None
+        };
+        if let Some(r) = reason {
+            Self::close_locked(&mut c, now, r);
+            return true;
+        }
+        false
+    }
+
+    /// Closes the Computer: revokes every token, releases held input, kills every process and the
+    /// desktop, removes its files. Idempotent.
+    pub fn close(&self, reason: &str) {
+        let mut c = lock(&self.shared.core);
+        let now = self.now();
+        Self::close_locked(&mut c, now, reason);
+    }
+
+    fn close_locked(c: &mut Core, now: u64, reason: &str) {
+        if c.closed.is_some() {
+            return;
+        }
+        let _ = c.machine.close(now, reason);
+        c.closed = Some(reason.to_string());
+        c.tokens.revoke_all();
+        c.human_input.release_all();
+        c.human_holding = false;
+        c.instance.destroy();
+    }
+
+    /// True once closed.
+    pub fn is_closed(&self) -> bool {
+        lock(&self.shared.core).closed.is_some()
+    }
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        let c = self.core.get_mut().unwrap_or_else(|p| p.into_inner());
+        if c.closed.is_none() {
+            c.human_input.release_all();
+            c.instance.destroy();
+        }
+    }
+}
+
+/// The agent's side of the arbiter.
+///
+/// The agent holds a fencing epoch. Every action goes through [`AgentHandle::guarded`], which
+/// authorises it with that epoch and runs it under the Computer's lock. After a takeover the epoch
+/// is stale and every action is refused until the agent calls [`AgentHandle::resume`] (which it
+/// should only do after re-observing the desktop, because the human changed it).
+#[derive(Clone)]
+pub struct AgentHandle {
+    shared: Arc<Shared>,
+    epoch: Arc<AtomicU64>,
+}
+
+impl fmt::Debug for AgentHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AgentHandle")
+            .field("epoch", &self.epoch.load(Ordering::SeqCst))
+            .finish()
+    }
+}
+
+impl AgentHandle {
+    /// The epoch this handle will present.
+    pub fn epoch(&self) -> Epoch {
+        self.epoch.load(Ordering::SeqCst)
+    }
+
+    /// Asks to resume control after a handback (or to learn the current grant). Refused while a
+    /// human holds control.
+    pub fn resume(&self) -> Result<Epoch, Refusal> {
+        let mut c = lock(&self.shared.core);
+        let now = self.shared.clock.now_ms();
+        let g = c.machine.agent_request_resume(now);
+        c.sync_human();
+        let g = g?;
+        self.epoch.store(g.epoch, Ordering::SeqCst);
+        Ok(g.epoch)
+    }
+
+    /// Runs `f` (which injects the agent's input) if and only if the agent is currently authorised
+    /// with its epoch. The decision and `f` happen under one lock.
+    pub fn guarded<R>(&self, f: impl FnOnce() -> R) -> Result<R, Refusal> {
+        self.guarded_with(self.epoch(), f)
+    }
+
+    /// Like [`AgentHandle::guarded`] with an explicit epoch (for tests and proxies that carry
+    /// their own).
+    pub fn guarded_with<R>(&self, epoch: Epoch, f: impl FnOnce() -> R) -> Result<R, Refusal> {
+        let mut c = lock(&self.shared.core);
+        let now = self.shared.clock.now_ms();
+        let verdict = c.machine.authorize_input(now, &Actor::Agent, epoch);
+        c.sync_human();
+        match verdict {
+            Ok(()) => {
+                c.last_activity_ms = now;
+                self.shared
+                    .metrics
+                    .agent_accepted
+                    .fetch_add(1, Ordering::Relaxed);
+                Ok(f())
+            }
+            Err(r) => {
+                self.shared
+                    .metrics
+                    .agent_refused
+                    .fetch_add(1, Ordering::Relaxed);
+                Err(r)
+            }
+        }
+    }
+}
