@@ -115,6 +115,13 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
+      - name: Check out the pinned html-extractor for corpus-review
+        # tools/corpus_review patches html-extractor to this path (see its Cargo.toml).
+        run: |
+          set -euo pipefail
+          git clone --quiet --filter=blob:none https://github.com/firecrawl/html-extractor /tmp/webfold-review-html-extractor
+          git -C /tmp/webfold-review-html-extractor checkout --quiet --detach 0a2b7432a20e356c2254f17e1b0acb2e79d88917
+
       - name: Fetch locked corpus-review dependency graph
         run: cargo fetch --manifest-path tools/corpus_review/Cargo.toml --locked
 
