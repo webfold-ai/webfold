@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::{DownloadAttr, PendingDownload};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PAGE DOMAIN: navigation, history, isolated worlds, screenshot
@@ -34,10 +35,12 @@ async fn try_same_document_navigation(
         let mut engine = session.engine.lock().await;
         engine.push_history_entry(id, url);
     }
-    session.emit_event(
-        "Page.navigatedWithinDocument",
-        json!({"frameId": id.to_string(), "url": url}),
-    );
+    if session.delivery(id).page {
+        session.emit_event(
+            "Page.navigatedWithinDocument",
+            json!({"frameId": id.to_string(), "url": url}),
+        );
+    }
     Ok(Some(json!({ "frameId": id.to_string() })))
 }
 
@@ -47,6 +50,7 @@ async fn load_document(
     id: u64,
     url: &str,
     post: Option<&str>,
+    download: Option<&DownloadAttr>,
 ) -> Result<(u16, Vec<(String, String)>), String> {
     let mut engine = session.engine.lock().await;
     // `about:blank` and the empty string are local-only: the transport client rejects them
@@ -61,10 +65,13 @@ async fn load_document(
         engine.run_init_scripts(id)?;
         return Ok((200, Vec::new()));
     }
-    match post {
-        Some(body) => engine.goto_post_async(id, url, body).await?,
-        None => engine.goto_async(id, url).await?,
+    engine.set_download_attr(id, download.cloned());
+    let fetched = match post {
+        Some(body) => engine.goto_post_async(id, url, body).await,
+        None => engine.goto_async(id, url).await,
     };
+    engine.set_download_attr(id, None);
+    fetched?;
     Ok((
         engine.page_status(id).unwrap_or(0),
         engine.page_headers(id).unwrap_or_default(),
@@ -95,15 +102,27 @@ pub(super) async fn run_navigation(
     session: &mut Session,
     url: &str,
     post: Option<&str>,
+    download: Option<DownloadAttr>,
 ) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
     let frame_id = id.to_string();
     let _permit = session.acquire_navigation().await?;
     session.dismiss_open_dialog(id);
     let loader_id = session.begin_navigation(id);
-    session.emit_event("Page.frameStartedLoading", json!({"frameId": frame_id}));
-    session.emit_lifecycle(id, &frame_id, &loader_id, "init");
+    session.emit_nav_event(
+        id,
+        held::nav::FRAME_STARTED_LOADING,
+        "Page.frameStartedLoading",
+        json!({"frameId": frame_id}),
+    );
     sync_init_scripts(session, id).await?;
+    // An honoured `download` attribute on a `data:` link: the bytes are in the URL itself, so
+    // the download is decoded here (the fetch path takes only network schemes).
+    if download.as_ref().is_some_and(|d| d.honoured) {
+        if let Some(pending) = data_url_download(url, download.as_ref()) {
+            return domains::finish_download(session, id, &frame_id, &loader_id, pending).await;
+        }
+    }
     if url.starts_with("http://") || url.starts_with("https://") {
         let started = start_document_request(
             session,
@@ -112,6 +131,7 @@ pub(super) async fn run_navigation(
             post.map(ToString::to_string),
             loader_id,
             _permit,
+            download.clone(),
         )
         .await?;
         return Ok(match started {
@@ -122,14 +142,33 @@ pub(super) async fn run_navigation(
             }
         });
     }
-    match load_document(session, id, url, post).await {
+    match load_document(session, id, url, post, download.as_ref()).await {
         Ok((code, headers)) => {
+            let download = session.engine.lock().await.take_download(id);
+            if let Some(download) = download {
+                return domains::finish_download(session, id, &frame_id, &loader_id, download)
+                    .await;
+            }
+            session.emit_lifecycle(id, &frame_id, &loader_id, held::nav::INIT);
             emit_load_events(session, id, url, &loader_id, LoadKind::NewDocument);
             flush_page_events(session, id).await;
             Ok(navigate_response(&frame_id, &loader_id, code, &headers))
         }
         Err(e) => {
-            session.emit_event("Page.frameStoppedLoading", json!({"frameId": frame_id}));
+            domains::log_entry(
+                session,
+                id,
+                2,
+                "error",
+                &format!("Failed to load resource: {}", net_error_text(&e)),
+                url,
+            );
+            session.emit_nav_event(
+                id,
+                held::nav::FRAME_STOPPED_LOADING,
+                "Page.frameStoppedLoading",
+                json!({"frameId": frame_id}),
+            );
             Ok(json!({
                 "frameId": frame_id,
                 "loaderId": loader_id,
@@ -137,6 +176,27 @@ pub(super) async fn run_navigation(
             }))
         }
     }
+}
+
+/// The download of a `data:` URL: its decoded payload, its media type, and the `download`
+/// attribute's name (`download` when the attribute has none). `None` when `url` is not `data:`.
+fn data_url_download(url: &str, attr: Option<&DownloadAttr>) -> Option<PendingDownload> {
+    let body = crate::render::images::decode_data_url(url)?;
+    let meta = url.get(5..)?.split_once(',')?.0;
+    let mime = meta.split(';').next().unwrap_or("").trim();
+    let mime = if mime.is_empty() { "text/plain" } else { mime };
+    let name = attr
+        .map(|a| a.name.clone())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "download".to_string());
+    Some(PendingDownload {
+        url: url.to_string(),
+        suggested_name: name,
+        status: 200,
+        headers: vec![("Content-Type".to_string(), mime.to_string())],
+        expected_bytes: Some(body.len() as u64),
+        body,
+    })
 }
 
 pub(super) async fn page_navigate(
@@ -150,7 +210,7 @@ pub(super) async fn page_navigate(
     if let Some(done) = try_same_document_navigation(session, id, url).await? {
         return Ok(done);
     }
-    run_navigation(session, url, None).await
+    run_navigation(session, url, None, None).await
 }
 
 // Page.createIsolatedWorld — Playwright runs locators/title/content/click/fill in a
@@ -216,7 +276,7 @@ pub(super) async fn page_reload(
     if url.is_empty() {
         return Err((-32000, "no document to reload".to_string()));
     }
-    run_navigation(session, &url, None).await?;
+    run_navigation(session, &url, None, None).await?;
     Ok(empty())
 }
 
@@ -286,8 +346,13 @@ pub(super) async fn page_navigate_to_history_entry(
     let _permit = session.acquire_navigation().await?;
     session.dismiss_open_dialog(id);
     let loader_id = session.begin_navigation(id);
-    session.emit_event("Page.frameStartedLoading", json!({"frameId": frame_id}));
-    session.emit_lifecycle(id, &frame_id, &loader_id, "init");
+    session.emit_nav_event(
+        id,
+        held::nav::FRAME_STARTED_LOADING,
+        "Page.frameStartedLoading",
+        json!({"frameId": frame_id}),
+    );
+    session.emit_lifecycle(id, &frame_id, &loader_id, held::nav::INIT);
     sync_init_scripts(session, id).await?;
     let (url, response_code, response_headers) = {
         let mut engine = session.engine.lock().await;

@@ -33,6 +33,7 @@ instance : Monad Result where
 namespace Std
 
 abbrev U8 := BitVec 8
+abbrev U16 := BitVec 16
 abbrev U32 := BitVec 32
 abbrev U64 := BitVec 64
 
@@ -78,11 +79,12 @@ instance {width : Nat} : HMod (BitVec width) (BitVec width) (Result (BitVec widt
 
 /-- The unsigned integer types the extraction names in `as` casts. -/
 inductive UScalarTy where
-  | U8 | U32 | U64
+  | U8 | U16 | U32 | U64
 
 /-- The bit width of an unsigned integer type. -/
 abbrev UScalarTy.bits : UScalarTy → Nat
   | .U8 => 8
+  | .U16 => 16
   | .U32 => 32
   | .U64 => 64
 
@@ -96,5 +98,6 @@ end Std
 end WebfoldModel
 
 macro:max n:num "#u8" : term => `(BitVec.ofNat 8 $n)
+macro:max n:num "#u16" : term => `(BitVec.ofNat 16 $n)
 macro:max n:num "#u32" : term => `(BitVec.ofNat 32 $n)
 macro:max n:num "#u64" : term => `(BitVec.ofNat 64 $n)

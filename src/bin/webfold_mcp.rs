@@ -741,6 +741,7 @@ fn fetch_json(args: &Value) -> Result<String, String> {
         max_redirects: opt_u64(args, "max_redirects").unwrap_or(10) as u32,
         timeout_ms: timeout.saturating_mul(1000),
         rate_limit_ms: 0,
+        cache_disabled: false,
         extra_headers: None,
         // No credential headers are set on this route, so the origin that owns them is
         // the requested URL's own; `caller_credential_origin` reads it from the fetch

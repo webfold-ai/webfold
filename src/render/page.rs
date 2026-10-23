@@ -195,6 +195,9 @@ impl TextMeasure for FontBook {
     fn advance(&self, face: u8, px: f32, text: &str) -> f32 {
         FontBook::advance(self, face, px, text)
     }
+    fn advance_spaced(&self, face: u8, px: f32, text: &str, ls: i64) -> f32 {
+        FontBook::advance_spaced(self, face, px, text, ls)
+    }
     fn line_metrics(&self, face: u8, px: f32) -> (i64, i64, i64) {
         let m = FontBook::line_metrics(self, face, px);
         (m.ascent, m.descent, m.line_gap)

@@ -105,19 +105,11 @@ impl ArchiveRef {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HydrationError {
     /// WARC I/O error.
-    Io {
-        path: PathBuf,
-        message: String,
-    },
+    Io { path: PathBuf, message: String },
     /// The body's SHA-256 doesn't match the recorded digest.
-    DigestMismatch {
-        recorded: String,
-        computed: String,
-    },
+    DigestMismatch { recorded: String, computed: String },
     /// The record is not a page (Content-Type is not text/html-ish).
-    NotAPage {
-        content_type: Option<String>,
-    },
+    NotAPage { content_type: Option<String> },
 }
 
 impl fmt::Display for HydrationError {
@@ -758,7 +750,10 @@ mod hydrate_tests {
             &digest,
             None,
         );
-        assert!(matches!(result, Err(HydrationError::NotAPage { content_type: None })));
+        assert!(matches!(
+            result,
+            Err(HydrationError::NotAPage { content_type: None })
+        ));
     }
 
     #[test]

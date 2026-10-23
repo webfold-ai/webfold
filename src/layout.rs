@@ -110,6 +110,7 @@ mod colors;
 mod controls;
 mod cx;
 mod flex;
+mod grid;
 mod inline;
 mod linebreak;
 mod ops;
@@ -1002,6 +1003,8 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
             1
         } else if rich_on && rs.rich.flex.container {
             flex::layout_flex(cx, el_idx, content_x, content_y, child_w(sb), &rs)
+        } else if rich_on && rs.rich.grid.container {
+            grid::layout_grid(cx, el_idx, content_x, content_y, child_w(sb), &rs)
         } else {
             layout_children(
                 cx,
@@ -1691,5 +1694,8 @@ fn layout_children(
 // Tests build DOM via `headless::build_dom_tree` (the real HTML parser, same
 // path production screenshots go through), which is native-feature-gated —
 // so these are too, matching this crate's WASM/`--no-default-features` split.
+#[cfg(all(test, feature = "native"))]
+#[path = "layout/tests/shaping.rs"]
+mod shaping_tests;
 #[cfg(all(test, feature = "native"))]
 mod tests;

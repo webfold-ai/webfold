@@ -130,7 +130,7 @@ def main():
         (formal_logs / 'required-selector-witness-deletion.log').write_text(output)
         print('PASS: required selector witness deletion fails audit.', flush=True)
     run(audit, 180, marker='AXIOM AUDIT PASS:')
-    source = ROOT / 'proof/extract_algebra.rs'
+    source = ROOT / 'proof/extract_algebra_parts/core.rs'
     with mutated(source, 'a.wrapping_add(b)', 'a.wrapping_sub(b)'):
         run(regen, 240, expected=1, marker='wrapping_sub')
         print('PASS: shared Rust mutation makes regeneration RED.', flush=True)

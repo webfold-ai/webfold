@@ -8625,4 +8625,7744 @@ theorem binding_examples (mainId carrier wfAdd : Nat) (other : Bool) (p q : Page
 
 end Binding
 
+/-! ## CDP held methods: domain events, paused targets, focus, downloads, cache, metrics, issues (G5)
+
+`src/cdp/caps.rs` lists `Page.enable`, `Log.enable`, `Runtime.runIfWaitingForDebugger`,
+`Emulation.setFocusEmulationEnabled`, `Browser.setDownloadBehavior` and
+`Network.setCacheDisabled` as acknowledged no-ops and refuses `Performance.enable` and
+`Audits.enable`; `src/cdp/dispatch.rs` answers them, `src/cdp/session.rs` keeps the enabled
+domains, `src/cdp/lifecycle.rs` (`emit_load_events`, `emit_lifecycle`) and `src/cdp/page.rs`
+(`run_navigation`) emit the navigation events, `src/cdp/target.rs` (`set_auto_attach`,
+`target_create`, `emit_attached`) creates and announces targets, `src/cdp/cookies.rs`
+(`parse_set_cookie`, `CookieJar::set`) stores cookies, and `src/http_cache/fetcher.rs`
+(`CachingFetcher`) is the HTTP cache. This section states what each of the eight methods must
+do, and as theorems what must never happen: a Page, lifecycle or Runtime event delivered to a
+session that did not enable its domain; a navigation event out of the protocol's order; one
+session's enable changing what another session receives; a target created paused that commits
+a document or runs before `Runtime.runIfWaitingForDebugger`, or one released twice; a page
+without focus emulation that reports focus while another page holds it, a focus or blur event
+when the effective focus did not change; a download written without a directory, written
+under `deny` or `default`, written under a name that leaves the directory, reported completed
+when its body is short, or reported after it ended; a download that commits a document; a
+cache-disabled request answered or revalidated from the cache; an entry streamed twice in one
+enabled period, streamed while disabled, or dropped from the replay; a console API call or an
+uncaught exception sent as a `Log` entry; a mixed-content request that is neither upgraded nor
+blocked; and a `SameSite=None` cookie without `Secure` (or a `Secure` cookie from an insecure
+origin) that is stored.
+
+Sources, each read as the rule it states:
+* CDP `Page.enable`: "Enables page domain notifications." `Page.setLifecycleEventsEnabled`:
+  "Controls whether page will emit lifecycle events." `Page.lifecycleEvent`: "Fired for top
+  level page lifecycle events such as navigation, load, paint, etc." `Page.frameNavigated`,
+  `Page.domContentEventFired`, `Page.loadEventFired`, `Page.frameStartedLoading`,
+  `Page.frameStoppedLoading` are Page domain events. `Runtime.enable`: "Enables reporting of
+  execution contexts creation by means of `executionContextCreated` event."
+* Chromium `third_party/blink/renderer/core/inspector/inspector_page_agent.cc`: Page events
+  reach only an enabled agent (`enable` adds it to the instrumenting agents); `LifecycleEvent`
+  returns unless `lifecycle_events_enabled_`; `DomContentLoadedEventFired` sends
+  `domContentEventFired` and then the `DOMContentLoaded` lifecycle event, `LoadEventFired`
+  sends `loadEventFired` and then `load`; `setLifecycleEventsEnabled(true)` re-sends, for the
+  current document, `commit`, `DOMContentLoaded`, `load`, `networkAlmostIdle` and
+  `networkIdle` as far as each was reached, and never `init`. `FrameLoader::CommitDocumentLoader`
+  sends `init` for the new loader before its `commit`. `IdlenessDetector` reports
+  `networkAlmostIdle` (at most two requests in flight) no later than `networkIdle` (none).
+  Puppeteer (`Frame._onLifecycleEvent`) and Playwright (`FrameManager.frameLifecycleEvent`)
+  drop the lifecycle events of a loader on its `init`, so `init` must come first. Every CDP
+  domain is enabled per session: a flatten-mode `sessionId` has its own agents.
+* CDP `Target.setAutoAttach`, `waitForDebuggerOnStart`: "Whether to pause new targets when
+  attaching to them. Use `Runtime.runIfWaitingForDebugger` to run paused targets."
+  `Target.attachedToTarget.waitingForDebugger`. `Runtime.runIfWaitingForDebugger`: "Tells
+  inspected instance to run if it was waiting for debugger to attach." Chromium holds a paused
+  target's first navigation (`DevToolsNavigationThrottle`/`TargetHandler::Throttle`) until the
+  call, which succeeds and does nothing on a target that is not waiting. Targets that existed
+  before the call to `setAutoAttach` are already running and attach with
+  `waitingForDebugger: false`; so does an explicit `Target.attachToTarget`.
+* CDP `Emulation.setFocusEmulationEnabled`: "Enables or disables simulating a focused and active
+  page." Chromium `FocusController`: `IsFocused()` is `is_focused_ || is_emulating_focus_`
+  (likewise `IsActive()`); `SetFocusEmulationEnabled` calls `FocusHasChanged()` (window `focus`
+  or `blur`, then the focused element's) only when `IsFocused()` changes; `Document::
+  SetFocusedElement` dispatches `focus`/`blur` to elements only while the page `IsFocused()`;
+  `document.hasFocus()` is true only while the page is focused and active. The system focus is
+  held by one page, the front one (`Page.bringToFront`, `Target.activateTarget`).
+* CDP `Browser.setDownloadBehavior(behavior, browserContextId?, downloadPath?,
+  eventsEnabled?)`: `behavior` is `deny`, `allow`, `allowAndName` ("allow and name files
+  according to their download guids") or `default`; `downloadPath`: "The default path to save
+  downloaded files to. This is required if behavior is set to 'allow' or 'allowAndName'.";
+  `eventsEnabled`: "Whether to emit download events (defaults to false)."
+  `Browser.downloadWillBegin(frameId, guid, url, suggestedFilename)`,
+  `Browser.downloadProgress(guid, totalBytes, receivedBytes, state)`, `state` one of
+  `inProgress`, `completed`, `canceled`. Chromium `BrowserHandler::SetDownloadBehavior` resolves
+  the browser context first ("Failed to find browser context") and refuses `allow` and
+  `allowAndName` without a path ("downloadPath not provided"), both Invalid params.
+* HTML, "process a navigate response" and "allowed to download": a response whose
+  `Content-Disposition` is `attachment` (RFC 6266 4.2), or whose MIME type the user agent does
+  not render, is handled as a download and the navigation commits no document; an `<a
+  download>` the user agent honours (same origin, `data:` or `blob:`) downloads. Chromium
+  answers such a `Page.navigate` with `errorText: "net::ERR_ABORTED"` and the frame stays on
+  its document.
+* CDP `Network.setCacheDisabled`: "Toggles ignoring cache for each request. If `true`, cache
+  will not be used." Chromium `InspectorNetworkAgent::PrepareRequest` sets
+  `FetchCacheMode::kBypassCache`, the Fetch Standard's `reload` mode (navigation requests:
+  `net::LOAD_BYPASS_CACHE`). Fetch, "HTTP-network-or-cache fetch": in `reload` mode no stored
+  response is selected (step 8.2 runs only for modes other than `no-store` and `reload`),
+  `Pragma: no-cache` is appended when the request has no `Pragma` header and `Cache-Control:
+  no-cache` when it has no `Cache-Control` header (step 8.20-8.21), and the response is still
+  stored (only `no-store` skips storing).
+* CDP `Performance.enable` ("Enable collecting and reporting metrics."), `Performance.disable`,
+  `Performance.getMetrics` ("Retrieve current values of run-time metrics.", `metrics: Metric[]`,
+  `Metric {name, value}`). Chromium `InspectorPerformanceAgent::getMetrics` answers an empty
+  list while disabled; its counters (`LayoutCount`, `RecalcStyleCount`, the durations) grow by
+  probes that reach only an enabled agent. Puppeteer `Page.metrics()` reads exactly
+  `Timestamp`, `Documents`, `Frames`, `JSEventListeners`, `Nodes`, `LayoutCount`,
+  `RecalcStyleCount`, `LayoutDuration`, `RecalcStyleDuration`, `ScriptDuration`,
+  `TaskDuration`, `JSHeapUsedSize`, `JSHeapTotalSize` (`supportedMetrics`).
+* CDP `Log.enable`: "Enables log domain, sends the entries collected so far to the client by
+  means of the `entryAdded` notification." `Log.disable`: "Disables log domain, prevents
+  further log entries from being reported to the client." `LogEntry.source` is one of `xml`,
+  `javascript`, `network`, `storage`, `appcache`, `rendering`, `security`, `deprecation`,
+  `worker`, `violation`, `intervention`, `recommendation`, `other`; `level` one of `verbose`,
+  `info`, `warning`, `error`. Chromium `InspectorLogAgent::enable` returns at once when already
+  enabled and otherwise replays the page's `ConsoleMessageStorage` (at most 1000 messages,
+  oldest dropped first); console API calls go to the V8 inspector (`Runtime.consoleAPICalled`)
+  and uncaught exceptions to `Runtime.exceptionThrown`, never to the storage, so Puppeteer,
+  which turns both `Runtime.consoleAPICalled` and `Log.entryAdded` into console messages, sees
+  each once.
+* CDP `Audits.enable`: "Enables issues domain, sends the issues collected so far to the client
+  by means of the `issueAdded` event." `Audits.disable`. `InspectorIssueCode`
+  `MixedContentIssue` (`MixedContentResolutionStatus`: `MixedContentBlocked`,
+  `MixedContentAutomaticallyUpgraded`, `MixedContentWarning`) and `CookieIssue`
+  (`CookieExclusionReason` `ExcludeSameSiteNoneInsecure`). Chromium's issue storage replays like
+  the log storage.
+* W3C Mixed Content Level 2: a request is mixed when its client is a secure context and its URL
+  is not potentially trustworthy, except a top-level navigation ("Should fetching request be
+  blocked as mixed content?", item 4). An upgradeable request (destination `image`, `audio`,
+  `video`) whose host is not an IP address is upgraded to `https`; every other mixed request
+  is blocked.
+* RFC 6265bis (draft 20) 5.7, storage model: "If the scheme component of the request-uri does
+  not denote a 'secure' protocol ... and the cookie's secure-only-flag is true, then abort
+  these steps and ignore the cookie entirely." and "If the cookie's same-site-flag is 'None',
+  abort these steps and ignore the cookie entirely unless the cookie's secure-only-flag is
+  true."
+* JSON-RPC 2.0 5.1: -32602 is "Invalid params".
+
+Deliberate readings:
+* webfold has one frame per target and loads each document whole, so every stage of a load is
+  reached when the load returns; the lifecycle replay re-sends all five stages. The replay is
+  the answer to `setLifecycleEventsEnabled(true)` itself and, as in Chromium, does not wait
+  for `Page.enable`; the events of later loads need both (`delivered`).
+* Navigation events are given by code: 0 `Page.frameStartedLoading`, 1 lifecycle `init`, 2
+  `Runtime.executionContextsCleared`, 3 `Page.frameNavigated`, 4
+  `Runtime.executionContextCreated` (each context of the new document), 5 `commit`, 6
+  `Page.domContentEventFired`, 7 `DOMContentLoaded`, 8 `Page.loadEventFired`, 9 `load`, 10
+  `Page.frameStoppedLoading`, 11 `networkAlmostIdle`, 12 `networkIdle`. A new-document load
+  sends them in code order, each delivered as `delivered` decides; the order is judged against
+  `precedence`, the pairs the sources fix, not against the codes.
+* `Browser.setDownloadBehavior` with a behavior outside the four is refused with -32602 rather
+  than read as `default`. webfold has no user download directory, so `default` is `deny`
+  (headless Chrome's default). Download events are sent only when `eventsEnabled` was true.
+  `deny` cancels the download before any byte is written.
+* A file name is bytes. Every byte below 32, 127, and `/ \ : * ? " < > |` becomes `_`; a
+  name that is then empty, `.` or `..` becomes `download`. `allowAndName` uses the download's
+  guid through the same rule. Choosing a free name when the file exists (`name (1).ext`) is a
+  loop in Rust and is not a kernel; it must never overwrite a file.
+* A completed body is one whose received length equals the announced length (or whose length
+  was not announced, `totalBytes = 0`); a body that ends short is reported `canceled`, the
+  only other terminal state CDP has.
+* Metric values are judged as naturals: counts as they are, times in microseconds.
+* Log entry sources are coded 0-12 in the CDP order above, 13 for a console API call and 14
+  for an uncaught exception (the two that are Runtime events).
+* Entries of `Log` and issues of `Audits` are streams with a page-wide store of at most
+  `1000` (oldest dropped first) that `enable` replays; within one enabled period an entry is
+  sent exactly once.
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production
+must call; `MoliProofs.lean` will prove each equal to its function here (codes as `u8`, counts
+as `u32`/`u64`, read with `toNat`):
+* `cdp_nav_event_delivered(event: u8, page: bool, lifecycle: bool, runtime: bool) -> bool` is
+  `deliveredCode`.
+* `cdp_lifecycle_replayed(event: u8) -> bool` is `replayedCode`.
+* `cdp_target_start_paused(auto_attach: bool, wait_for_debugger: bool, new_target: bool) ->
+  bool` is `startPaused`.
+* `cdp_debugger_release(paused: bool) -> bool` is `releases`.
+* `cdp_focus_effective(system_focused: bool, emulated: bool) -> bool` is `effective`.
+* `cdp_focus_change(was_system: bool, was_emulated: bool, now_system: bool, now_emulated: bool)
+  -> u8` is `focusChange` (0 none, 1 focus, 2 blur).
+* `cdp_download_params(behavior: u8, has_path: bool, context_known: bool) -> u8` is
+  `paramsCode` (0 accept, 1 unknown context, 2 unknown behavior, 3 path required; behavior
+  codes 0 deny, 1 allow, 2 allowAndName, 3 default).
+* `cdp_download_route(behavior: u8) -> u8` is `routeCode` (0 cancel, 1 suggested name, 2 guid).
+* `cdp_is_download(attachment: bool, renderable: bool, download_attr: bool, attr_honoured: bool)
+  -> bool` is `isDownload`.
+* `cdp_download_name_byte(b: u8) -> u8` is `nameByte`.
+* `cdp_download_name_fallback(len: u64, first: u8, second: u8) -> bool` is `fallback` (`first`
+  and `second` are 0 past the end of the name).
+* `cdp_download_progress(received: u64, total: u64, finished: bool, canceled: bool) -> u8` is
+  `progressCode` (0 inProgress, 1 completed, 2 canceled).
+* `cdp_cache_read_allowed(disabled: bool, proxied: bool, credentialed: bool) -> bool` is
+  `readAllowed`.
+* `cdp_cache_write_allowed(disabled: bool, proxied: bool, credentialed: bool, cacheable: bool)
+  -> bool` is `writeAllowed`.
+* `cdp_cache_request_headers(disabled: bool, has_pragma: bool, has_cache_control: bool) -> u8`
+  is `noCacheHeaders` (bit 0 append `Pragma: no-cache`, bit 1 append `Cache-Control:
+  no-cache`).
+* `cdp_perf_counter_step(enabled: bool, acc: u64, inc: u64) -> u64` is `counterStep`.
+* `cdp_stream_enable_replays(was_enabled: bool) -> bool` is `enableReplays`.
+* `cdp_stream_evicts(len: u32, cap: u32) -> bool` is `evicts`.
+* `cdp_log_entry(source: u8) -> bool` is `logEntryCode`.
+* `cdp_mixed_content(client_secure: bool, url_trustworthy: bool, top_level: bool,
+  upgradeable: bool, host_is_ip: bool) -> u8` is `mixedStatus` (0 not mixed, 1 upgraded, 2
+  blocked).
+* `cdp_cookie_verdict(secure: bool, same_site_none: bool, origin_secure: bool) -> u8` is
+  `cookieVerdict` (0 store, 1 exclude `ExcludeSameSiteNoneInsecure`, 2 exclude secure-only from
+  an insecure origin).
+-/
+
+namespace HeldCdp
+
+/-! ### Bool and list facts (no `propext`) -/
+
+theorem and_true_iff : ∀ (a b : Bool), (a && b) = true ↔ a = true ∧ b = true
+  | true, _ => ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩
+  | false, _ => ⟨fun h => Bool.noConfusion h, fun h => Bool.noConfusion h.1⟩
+
+theorem or_true_iff : ∀ (a b : Bool), (a || b) = true ↔ a = true ∨ b = true
+  | true, _ => ⟨fun _ => Or.inl rfl, fun _ => rfl⟩
+  | false, _ => ⟨Or.inr, fun h => h.elim (fun h => Bool.noConfusion h) id⟩
+
+theorem append_nil' {α : Type} : ∀ (l : List α), l ++ [] = l
+  | [] => rfl
+  | a :: l => congrArg (a :: ·) (append_nil' l)
+
+theorem append_assoc' {α : Type} : ∀ (a b c : List α), a ++ b ++ c = a ++ (b ++ c)
+  | [], _, _ => rfl
+  | x :: a, b, c => congrArg (x :: ·) (append_assoc' a b c)
+
+theorem length_snoc {α : Type} : ∀ (l : List α) (e : α), (l ++ [e]).length = l.length + 1
+  | [], _ => rfl
+  | _ :: l, e => congrArg (· + 1) (length_snoc l e)
+
+/-! ### Ranked lists: strictly increasing keys -/
+
+/-- Each element's key is below the next one's. -/
+def ranked {α : Type} (k : α → Nat) : List α → Bool
+  | [] => true
+  | [_] => true
+  | a :: b :: l => decide (k a < k b) && ranked k (b :: l)
+
+theorem ranked_tail {α : Type} (k : α → Nat) :
+    ∀ (a : α) (l : List α), ranked k (a :: l) = true → ranked k l = true
+  | _, [], _ => rfl
+  | _, _ :: _, h => ((and_true_iff _ _).mp h).2
+
+/-- In a ranked list the head's key is below every later key. -/
+theorem ranked_head_lt {α : Type} (k : α → Nat) :
+    ∀ (a : α) (l : List α), ranked k (a :: l) = true → ∀ y, y ∈ l → k a < k y
+  | _, [], _, _, hy => nomatch hy
+  | a, b :: l, h, y, hy => by
+      have h' := (and_true_iff _ _).mp h
+      have hab : k a < k b := of_decide_eq_true h'.1
+      cases hy with
+      | head _ => exact hab
+      | tail _ hm => exact Nat.lt_trans hab (ranked_head_lt k b l h'.2 y hm)
+
+/-- A list whose head is below every later key, and whose tail is ranked, is ranked. -/
+theorem ranked_cons {α : Type} (k : α → Nat) :
+    ∀ (a : α) (l : List α), (∀ y, y ∈ l → k a < k y) → ranked k l = true →
+      ranked k (a :: l) = true
+  | _, [], _, _ => rfl
+  | _, b :: l, hlt, hr =>
+      (and_true_iff _ _).mpr ⟨decide_eq_true (hlt b (List.Mem.head l)), hr⟩
+
+theorem ranked_suffix {α : Type} (k : α → Nat) :
+    ∀ (l1 l2 : List α), ranked k (l1 ++ l2) = true → ranked k l2 = true
+  | [], _, h => h
+  | a :: l1, l2, h => ranked_suffix k l1 l2 (ranked_tail k a (l1 ++ l2) h)
+
+/-- In a ranked list nothing after an element has a key at or below its key. -/
+theorem ranked_no_inversion {α : Type} (k : α → Nat) (l1 l2 : List α) (b a : α)
+    (h : ranked k (l1 ++ b :: l2) = true) (ha : a ∈ l2) : k b < k a :=
+  ranked_head_lt k b l2 (ranked_suffix k l1 (b :: l2) h) a ha
+
+/-- The elements a test keeps, in order. -/
+def keep {α : Type} (p : α → Bool) : List α → List α
+  | [] => []
+  | a :: l => if p a = true then a :: keep p l else keep p l
+
+theorem mem_of_mem_keep {α : Type} (p : α → Bool) :
+    ∀ (l : List α) (x : α), x ∈ keep p l → x ∈ l
+  | [], _, h => nomatch h
+  | a :: l, x, h => by
+      by_cases hp : p a = true
+      · have h' : x ∈ a :: keep p l := by
+          have e : keep p (a :: l) = a :: keep p l := if_pos hp
+          exact e ▸ h
+        cases h' with
+        | head _ => exact List.Mem.head l
+        | tail _ hm => exact List.Mem.tail a (mem_of_mem_keep p l x hm)
+      · have e : keep p (a :: l) = keep p l := if_neg hp
+        exact List.Mem.tail a (mem_of_mem_keep p l x (e ▸ h))
+
+theorem kept_passes {α : Type} (p : α → Bool) :
+    ∀ (l : List α) (x : α), x ∈ keep p l → p x = true
+  | [], _, h => nomatch h
+  | a :: l, x, h => by
+      by_cases hp : p a = true
+      · have h' : x ∈ a :: keep p l := by
+          have e : keep p (a :: l) = a :: keep p l := if_pos hp
+          exact e ▸ h
+        cases h' with
+        | head _ => exact hp
+        | tail _ hm => exact kept_passes p l x hm
+      · have e : keep p (a :: l) = keep p l := if_neg hp
+        exact kept_passes p l x (e ▸ h)
+
+/-- Keeping some elements of a ranked list leaves it ranked. -/
+theorem ranked_keep {α : Type} (k : α → Nat) (p : α → Bool) :
+    ∀ (l : List α), ranked k l = true → ranked k (keep p l) = true
+  | [], _ => rfl
+  | a :: l, h => by
+      have ht := ranked_keep k p l (ranked_tail k a l h)
+      by_cases hp : p a = true
+      · have e : keep p (a :: l) = a :: keep p l := if_pos hp
+        rw [e]
+        exact ranked_cons k a (keep p l)
+          (fun y hy => ranked_head_lt k a l h y (mem_of_mem_keep p l y hy)) ht
+      · have e : keep p (a :: l) = keep p l := if_neg hp
+        rw [e]
+        exact ht
+
+/-- No element occurs twice in a ranked list. -/
+theorem ranked_unique {α : Type} (k : α → Nat) (l1 l2 : List α) (a : α)
+    (h : ranked k (l1 ++ a :: l2) = true) (ha : a ∈ l2) : False :=
+  Nat.lt_irrefl _ (ranked_no_inversion k l1 l2 a a h ha)
+
+/-! ### Sessions -/
+
+/-- What one CDP session (one flatten-mode `sessionId`) has switched on. -/
+structure Flags where
+  page : Bool
+  lifecycle : Bool
+  runtime : Bool
+  log : Bool
+  audits : Bool
+  performance : Bool
+  cacheDisabled : Bool
+
+/-- `upd f n v` is `f` with `n` mapped to `v`. -/
+def upd {α : Type} (f : Nat → α) (n : Nat) (v : α) : Nat → α :=
+  fun m => if m = n then v else f m
+
+/-- A command on session `s` changes that session's flags only. -/
+def onSession (ss : Nat → Flags) (s : Nat) (g : Flags → Flags) : Nat → Flags :=
+  upd ss s (g (ss s))
+
+def pageEnable (f : Flags) : Flags := { f with page := true }
+def pageDisable (f : Flags) : Flags := { f with page := false }
+def setLifecycle (on : Bool) (f : Flags) : Flags := { f with lifecycle := on }
+def setCacheDisabled (on : Bool) (f : Flags) : Flags := { f with cacheDisabled := on }
+
+/-- One session's command never changes another session's flags. -/
+theorem other_sessions_unchanged (ss : Nat → Flags) (s t : Nat) (g : Flags → Flags)
+    (h : t ≠ s) : onSession ss s g t = ss t :=
+  if_neg h
+
+theorem onSession_self (ss : Nat → Flags) (s : Nat) (g : Flags → Flags) :
+    onSession ss s g s = g (ss s) :=
+  if_pos rfl
+
+/-! ### Navigation events -/
+
+inductive NavEvent where
+  | frameStartedLoading
+  | init
+  | contextsCleared
+  | frameNavigated
+  | contextCreated
+  | commit
+  | domContentEventFired
+  | domContentLoaded
+  | loadEventFired
+  | load
+  | frameStoppedLoading
+  | networkAlmostIdle
+  | networkIdle
+
+def NavEvent.code : NavEvent → Nat
+  | .frameStartedLoading => 0
+  | .init => 1
+  | .contextsCleared => 2
+  | .frameNavigated => 3
+  | .contextCreated => 4
+  | .commit => 5
+  | .domContentEventFired => 6
+  | .domContentLoaded => 7
+  | .loadEventFired => 8
+  | .load => 9
+  | .frameStoppedLoading => 10
+  | .networkAlmostIdle => 11
+  | .networkIdle => 12
+
+def NavEvent.ofCode : Nat → Option NavEvent
+  | 0 => some .frameStartedLoading
+  | 1 => some .init
+  | 2 => some .contextsCleared
+  | 3 => some .frameNavigated
+  | 4 => some .contextCreated
+  | 5 => some .commit
+  | 6 => some .domContentEventFired
+  | 7 => some .domContentLoaded
+  | 8 => some .loadEventFired
+  | 9 => some .load
+  | 10 => some .frameStoppedLoading
+  | 11 => some .networkAlmostIdle
+  | 12 => some .networkIdle
+  | _ => none
+
+theorem NavEvent.ofCode_code : ∀ e : NavEvent, NavEvent.ofCode e.code = some e
+  | .frameStartedLoading => rfl
+  | .init => rfl
+  | .contextsCleared => rfl
+  | .frameNavigated => rfl
+  | .contextCreated => rfl
+  | .commit => rfl
+  | .domContentEventFired => rfl
+  | .domContentLoaded => rfl
+  | .loadEventFired => rfl
+  | .load => rfl
+  | .frameStoppedLoading => rfl
+  | .networkAlmostIdle => rfl
+  | .networkIdle => rfl
+
+/-- The domain whose enable gates an event. -/
+inductive Domain where
+  | page
+  | lifecycle
+  | runtime
+
+def NavEvent.domain : NavEvent → Domain
+  | .frameStartedLoading => .page
+  | .init => .lifecycle
+  | .contextsCleared => .runtime
+  | .frameNavigated => .page
+  | .contextCreated => .runtime
+  | .commit => .lifecycle
+  | .domContentEventFired => .page
+  | .domContentLoaded => .lifecycle
+  | .loadEventFired => .page
+  | .load => .lifecycle
+  | .frameStoppedLoading => .page
+  | .networkAlmostIdle => .lifecycle
+  | .networkIdle => .lifecycle
+
+/-- Whether a session with these enables receives an event of this domain: Page events need
+    `Page.enable`, lifecycle events need it and `setLifecycleEventsEnabled(true)`, Runtime
+    events need `Runtime.enable`. -/
+def domainDelivered (page lifecycle runtime : Bool) : Domain → Bool
+  | .page => page
+  | .lifecycle => page && lifecycle
+  | .runtime => runtime
+
+def delivered (page lifecycle runtime : Bool) (e : NavEvent) : Bool :=
+  domainDelivered page lifecycle runtime e.domain
+
+/-- `cdp_nav_event_delivered`: an unknown code is never delivered. -/
+def deliveredCode (event : Nat) (page lifecycle runtime : Bool) : Bool :=
+  match NavEvent.ofCode event with
+  | some e => delivered page lifecycle runtime e
+  | none => false
+
+theorem deliveredCode_spec (e : NavEvent) (page lifecycle runtime : Bool) :
+    deliveredCode e.code page lifecycle runtime = delivered page lifecycle runtime e := by
+  unfold deliveredCode
+  rw [NavEvent.ofCode_code]
+
+/-- The events of a new-document load, in the order they are sent. -/
+def navSequence : List NavEvent :=
+  [.frameStartedLoading, .init, .contextsCleared, .frameNavigated, .contextCreated, .commit,
+    .domContentEventFired, .domContentLoaded, .loadEventFired, .load, .frameStoppedLoading,
+    .networkAlmostIdle, .networkIdle]
+
+/-- The order the sources fix: `(a, b)` means `a` is sent before `b`. Loading starts first;
+    `init` precedes every other lifecycle event of its loader; the stale contexts are cleared
+    before the new ones are announced; the document commits before it loads; its main world
+    exists before `DOMContentLoaded`; `domContentEventFired` precedes the `DOMContentLoaded`
+    lifecycle event and `loadEventFired` precedes `load`; `DOMContentLoaded` precedes `load`;
+    loading stops after `load`; idleness is judged after `commit`, and almost idle comes no
+    later than idle. -/
+def precedence : List (NavEvent × NavEvent) :=
+  [(.frameStartedLoading, .init), (.frameStartedLoading, .contextsCleared),
+    (.frameStartedLoading, .frameNavigated), (.frameStartedLoading, .contextCreated),
+    (.frameStartedLoading, .commit), (.frameStartedLoading, .domContentEventFired),
+    (.frameStartedLoading, .domContentLoaded), (.frameStartedLoading, .loadEventFired),
+    (.frameStartedLoading, .load), (.frameStartedLoading, .frameStoppedLoading),
+    (.frameStartedLoading, .networkAlmostIdle), (.frameStartedLoading, .networkIdle),
+    (.init, .commit), (.init, .domContentLoaded), (.init, .load),
+    (.init, .networkAlmostIdle), (.init, .networkIdle),
+    (.contextsCleared, .contextCreated),
+    (.frameNavigated, .domContentEventFired), (.frameNavigated, .domContentLoaded),
+    (.frameNavigated, .loadEventFired), (.frameNavigated, .load),
+    (.contextCreated, .domContentEventFired),
+    (.commit, .domContentLoaded), (.commit, .networkAlmostIdle),
+    (.domContentEventFired, .domContentLoaded), (.domContentEventFired, .loadEventFired),
+    (.domContentLoaded, .load), (.loadEventFired, .load),
+    (.loadEventFired, .frameStoppedLoading),
+    (.networkAlmostIdle, .networkIdle)]
+
+def pairListed (x y : Nat) : List (NavEvent × NavEvent) → Bool
+  | [] => false
+  | p :: l => (decide (p.1.code = x) && decide (p.2.code = y)) || pairListed x y l
+
+/-- `a` must be sent before `b`. -/
+def mustPrecede (a b : NavEvent) : Bool := pairListed a.code b.code precedence
+
+def allLt : List (NavEvent × NavEvent) → Bool
+  | [] => true
+  | p :: l => decide (p.1.code < p.2.code) && allLt l
+
+theorem pairListed_lt (x y : Nat) :
+    ∀ l, allLt l = true → pairListed x y l = true → x < y
+  | [], _, h => Bool.noConfusion h
+  | p :: l, ha, h => by
+      have ha' := (and_true_iff _ _).mp ha
+      cases (or_true_iff _ _).mp h with
+      | inl hp =>
+          have hp' := (and_true_iff _ _).mp hp
+          have e1 : p.1.code = x := of_decide_eq_true hp'.1
+          have e2 : p.2.code = y := of_decide_eq_true hp'.2
+          have hlt : p.1.code < p.2.code := of_decide_eq_true ha'.1
+          rw [e1, e2] at hlt
+          exact hlt
+      | inr hr => exact pairListed_lt x y l ha'.2 hr
+
+theorem precedence_allLt : allLt precedence = true := rfl
+
+/-- Every required pair is in code order. -/
+theorem mustPrecede_lt (a b : NavEvent) (h : mustPrecede a b = true) : a.code < b.code :=
+  pairListed_lt a.code b.code precedence precedence_allLt h
+
+theorem navSequence_ranked : ranked NavEvent.code navSequence = true := rfl
+
+/-- What one session receives of a load. -/
+def stream (page lifecycle runtime : Bool) : List NavEvent :=
+  keep (delivered page lifecycle runtime) navSequence
+
+theorem stream_ranked (page lifecycle runtime : Bool) :
+    ranked NavEvent.code (stream page lifecycle runtime) = true :=
+  ranked_keep NavEvent.code _ navSequence navSequence_ranked
+
+/-- No event a session receives comes after an event it must precede. -/
+theorem stream_respects_precedence (page lifecycle runtime : Bool) (l1 l2 : List NavEvent)
+    (a b : NavEvent) (h : stream page lifecycle runtime = l1 ++ b :: l2) (ha : a ∈ l2) :
+    mustPrecede a b = false := by
+  cases hm : mustPrecede a b with
+  | false => rfl
+  | true =>
+      have hr := stream_ranked page lifecycle runtime
+      rw [h] at hr
+      exact absurd (mustPrecede_lt a b hm)
+        (Nat.lt_asymm (ranked_no_inversion NavEvent.code l1 l2 b a hr ha))
+
+/-- No event is received twice in one load. -/
+theorem stream_no_duplicate (page lifecycle runtime : Bool) (l1 l2 : List NavEvent)
+    (a : NavEvent) (h : stream page lifecycle runtime = l1 ++ a :: l2) (ha : a ∈ l2) : False := by
+  have hr := stream_ranked page lifecycle runtime
+  rw [h] at hr
+  exact ranked_unique NavEvent.code l1 l2 a hr ha
+
+/-- Every received event is one its session enabled. -/
+theorem stream_delivered (page lifecycle runtime : Bool) (e : NavEvent)
+    (h : e ∈ stream page lifecycle runtime) : delivered page lifecycle runtime e = true :=
+  kept_passes _ navSequence e h
+
+/-- Without `Page.enable` no Page or lifecycle event is received. -/
+theorem no_page_event_without_enable (lifecycle runtime : Bool) (e : NavEvent)
+    (h : e ∈ stream false lifecycle runtime) : e.domain = .runtime := by
+  have hd := stream_delivered false lifecycle runtime e h
+  unfold delivered at hd
+  revert hd
+  cases e.domain with
+  | page => exact fun hd => Bool.noConfusion hd
+  | lifecycle => exact fun hd => Bool.noConfusion hd
+  | runtime => exact fun _ => rfl
+
+/-- A lifecycle event is received only with both `Page.enable` and
+    `setLifecycleEventsEnabled(true)`. -/
+theorem lifecycle_needs_both (page lifecycle runtime : Bool) (e : NavEvent)
+    (hl : e.domain = .lifecycle) (h : e ∈ stream page lifecycle runtime) :
+    page = true ∧ lifecycle = true := by
+  have hd := stream_delivered page lifecycle runtime e h
+  unfold delivered at hd
+  rw [hl] at hd
+  exact (and_true_iff _ _).mp hd
+
+/-- A Runtime event is received only with `Runtime.enable`. -/
+theorem runtime_needs_enable (page lifecycle runtime : Bool) (e : NavEvent)
+    (hr : e.domain = .runtime) (h : e ∈ stream page lifecycle runtime) : runtime = true := by
+  have hd := stream_delivered page lifecycle runtime e h
+  unfold delivered at hd
+  rw [hr] at hd
+  exact hd
+
+/-- With everything enabled the whole load is received, in order. -/
+theorem stream_all_enabled : stream true true true = navSequence := rfl
+
+/-- `Page.enable` alone: the Page events and nothing else. -/
+theorem stream_page_only :
+    stream true false false =
+      [.frameStartedLoading, .frameNavigated, .domContentEventFired, .loadEventFired,
+        .frameStoppedLoading] := rfl
+
+/-- Nothing at all without any enable. -/
+theorem stream_none : stream false true false = [] := rfl
+
+def isLifecycle (e : NavEvent) : Bool :=
+  match e.domain with
+  | .page => false
+  | .lifecycle => true
+  | .runtime => false
+
+/-- The lifecycle names a fully enabled session receives, `init` first. -/
+theorem lifecycle_names (runtime : Bool) :
+    keep isLifecycle (stream true true runtime) =
+      [.init, .commit, .domContentLoaded, .load, .networkAlmostIdle, .networkIdle] := by
+  cases runtime <;> rfl
+
+/-- `setLifecycleEventsEnabled(true)` re-sends the stages the current document reached, never
+    `init`. -/
+def replayed : NavEvent → Bool
+  | .frameStartedLoading => false
+  | .init => false
+  | .contextsCleared => false
+  | .frameNavigated => false
+  | .contextCreated => false
+  | .commit => true
+  | .domContentEventFired => false
+  | .domContentLoaded => true
+  | .loadEventFired => false
+  | .load => true
+  | .frameStoppedLoading => false
+  | .networkAlmostIdle => true
+  | .networkIdle => true
+
+/-- `cdp_lifecycle_replayed`. -/
+def replayedCode (event : Nat) : Bool :=
+  match NavEvent.ofCode event with
+  | some e => replayed e
+  | none => false
+
+theorem replayedCode_spec (e : NavEvent) : replayedCode e.code = replayed e := by
+  unfold replayedCode
+  rw [NavEvent.ofCode_code]
+
+def replaySequence : List NavEvent := keep replayed navSequence
+
+theorem replaySequence_eq :
+    replaySequence = [.commit, .domContentLoaded, .load, .networkAlmostIdle, .networkIdle] := rfl
+
+theorem replay_is_lifecycle (e : NavEvent) (h : replayed e = true) : e.domain = .lifecycle := by
+  cases e <;> first | rfl | exact Bool.noConfusion h
+
+theorem replay_ranked : ranked NavEvent.code replaySequence = true := rfl
+
+/-! ### Downloads in navigation -/
+
+/-- A navigation response is a download: `Content-Disposition: attachment`, a MIME type that
+    is not rendered, or an honoured `<a download>`. -/
+def isDownload (attachment renderable downloadAttr attrHonoured : Bool) : Bool :=
+  attachment || !renderable || (downloadAttr && attrHonoured)
+
+/-- What a navigation sends: a download commits nothing; it starts and stops loading. -/
+def navEvents (download : Bool) : List NavEvent :=
+  match download with
+  | true => [.frameStartedLoading, .frameStoppedLoading]
+  | false => navSequence
+
+/-- The events that mean a new document. -/
+def commits : NavEvent → Bool
+  | .frameStartedLoading => false
+  | .init => true
+  | .contextsCleared => true
+  | .frameNavigated => true
+  | .contextCreated => true
+  | .commit => true
+  | .domContentEventFired => true
+  | .domContentLoaded => true
+  | .loadEventFired => true
+  | .load => true
+  | .frameStoppedLoading => false
+  | .networkAlmostIdle => true
+  | .networkIdle => true
+
+/-- A download never commits a document. -/
+theorem download_commits_nothing : keep commits (navEvents true) = [] := rfl
+
+/-- An attachment is always a download, whatever its MIME type. -/
+theorem attachment_downloads (renderable downloadAttr attrHonoured : Bool) :
+    isDownload true renderable downloadAttr attrHonoured = true := rfl
+
+/-- A rendered inline response without an honoured `download` attribute is a document. -/
+theorem inline_navigates (downloadAttr : Bool) :
+    isDownload false true downloadAttr false = false := by
+  cases downloadAttr <;> rfl
+
+/-- `Page.navigate` of a download answers `errorText: "net::ERR_ABORTED"`. -/
+def navigateAborted (download : Bool) : Bool := download
+
+/-! ### Paused targets -/
+
+/-- A target starts paused when the session auto-attaches with `waitForDebuggerOnStart` and the
+    target is created after that call. -/
+def startPaused (autoAttach waitForDebugger newTarget : Bool) : Bool :=
+  autoAttach && waitForDebugger && newTarget
+
+/-- A target's run state: whether it waits for the debugger, and whether its first load (the
+    `url` of `Target.createTarget`) has been released. -/
+structure Run where
+  paused : Bool
+  started : Bool
+
+def create (autoAttach waitForDebugger newTarget : Bool) : Run :=
+  match startPaused autoAttach waitForDebugger newTarget with
+  | true => ⟨true, false⟩
+  | false => ⟨false, true⟩
+
+/-- `cdp_debugger_release`: whether `Runtime.runIfWaitingForDebugger` releases the held
+    start. -/
+def releases (paused : Bool) : Bool := paused
+
+/-- `Runtime.runIfWaitingForDebugger`. -/
+def run (r : Run) : Run :=
+  match releases r.paused with
+  | true => ⟨false, true⟩
+  | false => r
+
+/-- `waitingForDebugger` in `Target.attachedToTarget`. -/
+def waitingForDebugger (r : Run) : Bool := r.paused
+
+/-- A created target is paused exactly when it has not started. -/
+theorem create_paused_iff_not_started (a w n : Bool) :
+    (create a w n).paused = !(create a w n).started := by
+  unfold create
+  cases startPaused a w n <;> rfl
+
+/-- A paused target has not started: nothing of its `url` is fetched or committed. -/
+theorem paused_not_started (a w n : Bool) (h : (create a w n).paused = true) :
+    (create a w n).started = false := by
+  have e := create_paused_iff_not_started a w n
+  rw [h] at e
+  cases hs : (create a w n).started with
+  | false => rfl
+  | true => rw [hs] at e; exact Bool.noConfusion e
+
+/-- A target that existed before `setAutoAttach`, or that was attached explicitly, is never
+    paused. -/
+theorem existing_never_paused (a w : Bool) : (create a w false).paused = false := by
+  cases a <;> cases w <;> rfl
+
+/-- Without `waitForDebuggerOnStart` nothing is paused. -/
+theorem no_wait_never_paused (a n : Bool) : (create a false n).paused = false := by
+  cases a <;> cases n <;> rfl
+
+/-- `waitForDebuggerOnStart` on a new auto-attached target pauses it (the method is not a
+    no-op). -/
+theorem wait_pauses : (create true true true).paused = true := rfl
+
+/-- Running a paused target releases it: it is running and started. -/
+theorem run_releases (r : Run) (h : r.paused = true) : run r = ⟨false, true⟩ := by
+  unfold run releases
+  rw [h]
+
+/-- Running a target that is not waiting changes nothing. -/
+theorem run_not_paused (r : Run) (h : r.paused = false) : run r = r := by
+  unfold run releases
+  rw [h]
+
+/-- The start is released at most once: a second run is a no-op. -/
+theorem run_idempotent (r : Run) : run (run r) = run r := by
+  cases r with
+  | mk p s => cases p <;> rfl
+
+/-- A run never pauses a target and never un-starts one. -/
+theorem run_monotone (r : Run) (h : r.started = true) : (run r).started = true := by
+  cases r with
+  | mk p s => cases p <;> first | rfl | exact h
+
+theorem run_unpauses (r : Run) : (run r).paused = false := by
+  cases r with
+  | mk p s => cases p with
+    | true => rfl
+    | false => rfl
+
+/-! ### Focus -/
+
+/-- `FocusController::IsFocused()` (and `IsActive()`): system focus or emulation. -/
+def effective (systemFocused emulated : Bool) : Bool := systemFocused || emulated
+
+/-- `document.hasFocus()` of the (only) frame. -/
+def hasFocus (systemFocused emulated : Bool) : Bool := effective systemFocused emulated
+
+/-- Element `focus`/`blur` events are dispatched only while the page is focused. -/
+def elementEventsDispatched (systemFocused emulated : Bool) : Bool :=
+  effective systemFocused emulated
+
+/-- The system focus is the front page's. -/
+def systemFocus (front page : Nat) : Bool := decide (page = front)
+
+/-- `cdp_focus_change`: 0 nothing, 1 window and element `focus`, 2 window and element `blur`. -/
+def focusChange (wasSystem wasEmulated nowSystem nowEmulated : Bool) : Nat :=
+  match effective wasSystem wasEmulated, effective nowSystem nowEmulated with
+  | false, false => 0
+  | false, true => 1
+  | true, false => 2
+  | true, true => 0
+
+/-- With emulation a page has focus whatever the system focus. -/
+theorem emulation_focuses (systemFocused : Bool) : hasFocus systemFocused true = true := by
+  cases systemFocused <;> rfl
+
+/-- With emulation element focus events are dispatched. -/
+theorem emulation_dispatches (systemFocused : Bool) :
+    elementEventsDispatched systemFocused true = true := by
+  cases systemFocused <;> rfl
+
+/-- Without emulation focus is the system focus. -/
+theorem no_emulation_is_system (systemFocused : Bool) :
+    hasFocus systemFocused false = systemFocused := by
+  cases systemFocused <;> rfl
+
+/-- Without emulation two pages never both have focus. -/
+theorem one_focused_page (front p q : Nat)
+    (hp : hasFocus (systemFocus front p) false = true)
+    (hq : hasFocus (systemFocus front q) false = true) : p = q := by
+  rw [no_emulation_is_system] at hp hq
+  exact (of_decide_eq_true hp).trans (of_decide_eq_true hq).symm
+
+/-- A background page without emulation has no focus and dispatches no element focus events. -/
+theorem background_unfocused (front p : Nat) (h : p ≠ front) :
+    hasFocus (systemFocus front p) false = false ∧
+      elementEventsDispatched (systemFocus front p) false = false := by
+  have e : systemFocus front p = false := decide_eq_false h
+  rw [e]
+  exact ⟨rfl, rfl⟩
+
+/-- An event fires only when the effective focus changes. -/
+theorem focusChange_none_iff (ws we ns ne : Bool) :
+    focusChange ws we ns ne = 0 ↔ effective ws we = effective ns ne := by
+  unfold focusChange
+  cases effective ws we <;> cases effective ns ne <;>
+    exact ⟨fun h => by first | rfl | exact Nat.noConfusion h,
+      fun h => by first | rfl | exact Bool.noConfusion h⟩
+
+/-- Turning emulation on for a background page fires `focus`. -/
+theorem emulation_on_background_fires_focus :
+    focusChange false false false true = 1 := rfl
+
+/-- Toggling emulation on the front page fires nothing. -/
+theorem emulation_on_front_silent (we ne : Bool) : focusChange true we true ne = 0 := by
+  cases we <;> cases ne <;> rfl
+
+/-- Losing the system focus under emulation fires nothing. -/
+theorem emulated_page_keeps_focus (ws ns : Bool) : focusChange ws true ns true = 0 := by
+  cases ws <;> cases ns <;> rfl
+
+/-! ### `Browser.setDownloadBehavior` -/
+
+inductive Behavior where
+  | deny
+  | allow
+  | allowAndName
+  | default
+
+def Behavior.code : Behavior → Nat
+  | .deny => 0
+  | .allow => 1
+  | .allowAndName => 2
+  | .default => 3
+
+def Behavior.ofCode : Nat → Option Behavior
+  | 0 => some .deny
+  | 1 => some .allow
+  | 2 => some .allowAndName
+  | 3 => some .default
+  | _ => none
+
+theorem Behavior.ofCode_code : ∀ b : Behavior, Behavior.ofCode b.code = some b
+  | .deny => rfl
+  | .allow => rfl
+  | .allowAndName => rfl
+  | .default => rfl
+
+/-- Whether a behavior writes files, and so needs `downloadPath`. -/
+def Behavior.writes : Behavior → Bool
+  | .deny => false
+  | .allow => true
+  | .allowAndName => true
+  | .default => false
+
+/-- `cdp_download_params`: 0 accept, 1 unknown browser context, 2 unknown behavior, 3
+    `downloadPath` required. All refusals are -32602. -/
+def paramsCode (behavior : Nat) (hasPath contextKnown : Bool) : Nat :=
+  match contextKnown with
+  | false => 1
+  | true =>
+      match Behavior.ofCode behavior with
+      | none => 2
+      | some b =>
+          match b.writes, hasPath with
+          | true, false => 3
+          | true, true => 0
+          | false, _ => 0
+
+/-- Where a download goes. -/
+inductive Route where
+  | cancel
+  | suggested
+  | guid
+
+def Route.code : Route → Nat
+  | .cancel => 0
+  | .suggested => 1
+  | .guid => 2
+
+/-- `deny` and `default` (webfold's default is deny) cancel; `allow` saves under the suggested
+    name, `allowAndName` under the guid. -/
+def route : Behavior → Route
+  | .deny => .cancel
+  | .allow => .suggested
+  | .allowAndName => .guid
+  | .default => .cancel
+
+/-- `cdp_download_route`: an unknown code (never accepted) cancels. -/
+def routeCode (behavior : Nat) : Nat :=
+  match Behavior.ofCode behavior with
+  | some b => (route b).code
+  | none => 0
+
+theorem routeCode_spec (b : Behavior) : routeCode b.code = (route b).code := by
+  unfold routeCode
+  rw [Behavior.ofCode_code]
+
+/-- An unknown browser context is refused first. -/
+theorem unknown_context_refused (behavior : Nat) (hasPath : Bool) :
+    paramsCode behavior hasPath false = 1 := rfl
+
+/-- A behavior outside the four is refused, not read as `default`. -/
+theorem unknown_behavior_refused (behavior : Nat) (hasPath : Bool) (h : 4 ≤ behavior) :
+    paramsCode behavior hasPath true = 2 := by
+  unfold paramsCode
+  have e : Behavior.ofCode behavior = none := by
+    match behavior, h with
+    | n + 4, _ => rfl
+  rw [e]
+
+/-- `allow` and `allowAndName` without `downloadPath` are refused. -/
+theorem writing_needs_path (b : Behavior) (hw : b.writes = true) :
+    paramsCode b.code false true = 3 := by
+  cases b <;> first | rfl | exact Bool.noConfusion hw
+
+/-- An accepted behavior that writes has a path. -/
+theorem accepted_write_has_path (b : Behavior) (hasPath : Bool)
+    (ha : paramsCode b.code hasPath true = 0) (hw : (route b).code ≠ 0) : hasPath = true := by
+  cases b <;> cases hasPath <;> first | rfl | exact Nat.noConfusion ha | exact absurd rfl hw
+
+/-- `deny` and `default` never write a file. -/
+theorem deny_never_writes : routeCode Behavior.deny.code = 0 := rfl
+
+theorem default_never_writes : routeCode Behavior.default.code = 0 := rfl
+
+/-- The method has an effect: `allow` saves, `allowAndName` names by guid. -/
+theorem allow_saves : routeCode Behavior.allow.code = 1 := rfl
+
+theorem allowAndName_guid : routeCode Behavior.allowAndName.code = 2 := rfl
+
+/-- Download events are sent only when `eventsEnabled` was true. -/
+def downloadEvents {α : Type} (eventsEnabled : Bool) (evs : List α) : List α :=
+  match eventsEnabled with
+  | true => evs
+  | false => []
+
+theorem no_events_unless_enabled {α : Type} (evs : List α) : downloadEvents false evs = [] := rfl
+
+/-! ### Download file names -/
+
+/-- A byte that may not stand in a file name. -/
+def unsafeByte (b : Nat) : Bool :=
+  decide (b < 32) || decide (b = 127) || decide (b = 47) || decide (b = 92) ||
+    decide (b = 58) || decide (b = 42) || decide (b = 63) || decide (b = 34) ||
+    decide (b = 60) || decide (b = 62) || decide (b = 124)
+
+/-- `cdp_download_name_byte`: an unsafe byte becomes `_` (95). -/
+def nameByte (b : Nat) : Nat :=
+  match unsafeByte b with
+  | true => 95
+  | false => b
+
+def sanitize : List Nat → List Nat
+  | [] => []
+  | b :: l => nameByte b :: sanitize l
+
+/-- The name a sanitized name falls back to when it is empty, `.` or `..`. -/
+def fallbackList : List Nat → Bool
+  | [] => true
+  | [a] => decide (a = 46)
+  | [a, b] => decide (a = 46) && decide (b = 46)
+  | _ :: _ :: _ :: _ => false
+
+/-- The byte at `i`, 0 past the end. -/
+def byteAt : List Nat → Nat → Nat
+  | [], _ => 0
+  | a :: _, 0 => a
+  | _ :: l, i + 1 => byteAt l i
+
+/-- `cdp_download_name_fallback`, on the length and the first two bytes. -/
+def fallback (len first second : Nat) : Bool :=
+  decide (len = 0) || (decide (len = 1) && decide (first = 46)) ||
+    (decide (len = 2) && decide (first = 46) && decide (second = 46))
+
+theorem fallback_spec : ∀ l : List Nat, fallback l.length (byteAt l 0) (byteAt l 1) = fallbackList l
+  | [] => rfl
+  | [a] => by
+      show (false || (true && decide (a = 46)) || (false && decide (a = 46) && decide (0 = 46))) =
+        decide (a = 46)
+      cases decide (a = 46) <;> rfl
+  | [a, b] => by
+      show (false || (false && decide (a = 46)) ||
+          (true && decide (a = 46) && decide (b = 46))) = (decide (a = 46) && decide (b = 46))
+      cases decide (a = 46) <;> cases decide (b = 46) <;> rfl
+  | a :: b :: c :: l => by
+      show (decide (l.length + 3 = 0) || (decide (l.length + 3 = 1) && decide (a = 46)) ||
+          (decide (l.length + 3 = 2) && decide (a = 46) && decide (b = 46))) = false
+      have h0 : decide (l.length + 3 = 0) = false := decide_eq_false (fun h => Nat.noConfusion h)
+      have h1 : decide (l.length + 3 = 1) = false :=
+        decide_eq_false (fun h => Nat.noConfusion (Nat.succ.inj h))
+      have h2 : decide (l.length + 3 = 2) = false :=
+        decide_eq_false (fun h => Nat.noConfusion (Nat.succ.inj (Nat.succ.inj h)))
+      rw [h0, h1, h2]
+      rfl
+
+/-- `download`. -/
+def downloadName : List Nat := [100, 111, 119, 110, 108, 111, 97, 100]
+
+/-- The file name a download is written under, from the suggested name (`allow`) or the guid
+    (`allowAndName`). -/
+def finalName (name : List Nat) : List Nat :=
+  match fallbackList (sanitize name) with
+  | true => downloadName
+  | false => sanitize name
+
+/-- No sanitized byte is unsafe. -/
+theorem nameByte_safe (b : Nat) : unsafeByte (nameByte b) = false := by
+  unfold nameByte
+  cases h : unsafeByte b with
+  | true => rfl
+  | false => exact h
+
+theorem sanitize_safe : ∀ (l : List Nat) (b : Nat), b ∈ sanitize l → unsafeByte b = false
+  | [], _, h => nomatch h
+  | a :: l, b, h => by
+      cases h with
+      | head _ => exact nameByte_safe a
+      | tail _ hm => exact sanitize_safe l b hm
+
+def allSafe : List Nat → Bool
+  | [] => true
+  | b :: l => !unsafeByte b && allSafe l
+
+theorem allSafe_mem : ∀ (l : List Nat) (b : Nat), allSafe l = true → b ∈ l → unsafeByte b = false
+  | [], _, _, h => nomatch h
+  | a :: l, b, ha, h => by
+      have ha' := (and_true_iff _ _).mp ha
+      cases h with
+      | head _ =>
+          cases hu : unsafeByte a with
+          | false => rfl
+          | true => rw [hu] at ha'; exact Bool.noConfusion ha'.1
+      | tail _ hm => exact allSafe_mem l b ha'.2 hm
+
+theorem downloadName_safe (b : Nat) (h : b ∈ downloadName) : unsafeByte b = false :=
+  allSafe_mem downloadName b rfl h
+
+/-- Every byte of the written name is safe: no `/`, no `\`, no NUL, no control byte. -/
+theorem finalName_safe (name : List Nat) (b : Nat) (h : b ∈ finalName name) :
+    unsafeByte b = false := by
+  unfold finalName at h
+  revert h
+  cases fallbackList (sanitize name) with
+  | true => exact downloadName_safe b
+  | false => exact sanitize_safe name b
+
+theorem slash_unsafe : unsafeByte 47 = true := rfl
+
+theorem backslash_unsafe : unsafeByte 92 = true := rfl
+
+theorem nul_unsafe : unsafeByte 0 = true := rfl
+
+/-- The written name never needs the fallback: it is not empty, `.` or `..`. -/
+theorem finalName_not_fallback (name : List Nat) : fallbackList (finalName name) = false := by
+  unfold finalName
+  cases h : fallbackList (sanitize name) with
+  | true => rfl
+  | false => exact h
+
+/-- So the written name is one path component inside `downloadPath`: it is not empty, not `.`,
+    not `..`, and has no separator. -/
+theorem finalName_component (name : List Nat) :
+    finalName name ≠ [] ∧ finalName name ≠ [46] ∧ finalName name ≠ [46, 46] ∧
+      (∀ b, b ∈ finalName name → b ≠ 47 ∧ b ≠ 92) := by
+  have hf := finalName_not_fallback name
+  refine ⟨fun e => ?_, fun e => ?_, fun e => ?_, fun b hb => ⟨fun e => ?_, fun e => ?_⟩⟩
+  · rw [e] at hf; exact Bool.noConfusion hf
+  · rw [e] at hf; exact Bool.noConfusion hf
+  · rw [e] at hf; exact Bool.noConfusion hf
+  · have hs := finalName_safe name b hb
+    rw [e] at hs
+    exact Bool.noConfusion hs
+  · have hs := finalName_safe name b hb
+    rw [e] at hs
+    exact Bool.noConfusion hs
+
+/-! ### Download progress -/
+
+/-- `cdp_download_progress`: 0 `inProgress`, 1 `completed`, 2 `canceled`. -/
+def progressCode (received total : Nat) (finished canceled : Bool) : Nat :=
+  match canceled, finished with
+  | true, _ => 2
+  | false, false => 0
+  | false, true =>
+      match decide (total = 0) || decide (received = total) with
+      | true => 1
+      | false => 2
+
+/-- A completed download finished, was not canceled, and received its whole body. -/
+theorem completed_whole (received total : Nat) (finished canceled : Bool)
+    (h : progressCode received total finished canceled = 1) :
+    finished = true ∧ canceled = false ∧ (total = 0 ∨ received = total) := by
+  unfold progressCode at h
+  revert h
+  cases canceled <;> cases finished
+  · exact fun h => Nat.noConfusion h
+  · cases hw : (decide (total = 0) || decide (received = total)) with
+    | true =>
+        intro _
+        refine ⟨rfl, rfl, ?_⟩
+        cases (or_true_iff _ _).mp hw with
+        | inl h0 => exact Or.inl (of_decide_eq_true h0)
+        | inr h1 => exact Or.inr (of_decide_eq_true h1)
+    | false => exact fun h => Nat.noConfusion (Nat.succ.inj h)
+  · exact fun h => Nat.noConfusion (Nat.succ.inj h)
+  · exact fun h => Nat.noConfusion (Nat.succ.inj h)
+
+/-- A short body is never reported completed. -/
+theorem short_body_not_completed (received total : Nat) (finished canceled : Bool)
+    (h0 : total ≠ 0) (hs : received ≠ total) : progressCode received total finished canceled ≠ 1 :=
+  fun h => (completed_whole received total finished canceled h).2.2.elim h0 hs
+
+/-- A canceled download is reported canceled. -/
+theorem canceled_reported (received total : Nat) (finished : Bool) :
+    progressCode received total finished true = 2 := rfl
+
+inductive DlState where
+  | inProgress
+  | completed
+  | canceled
+
+def DlState.ofCode : Nat → DlState
+  | 0 => .inProgress
+  | 1 => .completed
+  | _ => .canceled
+
+/-- The reported state moves only out of `inProgress`. -/
+def advance (s : DlState) (code : Nat) : DlState :=
+  match s with
+  | .inProgress => DlState.ofCode code
+  | .completed => .completed
+  | .canceled => .canceled
+
+/-- A download that ended is never reported again with another state. -/
+theorem completed_final (code : Nat) : advance .completed code = .completed := rfl
+
+theorem canceled_final (code : Nat) : advance .canceled code = .canceled := rfl
+
+/-! ### `Network.setCacheDisabled` -/
+
+/-- Whether a stored response may be selected: not with the cache disabled, and (as before) not
+    on a proxied or credentialed request. -/
+def readAllowed (disabled proxied credentialed : Bool) : Bool :=
+  !disabled && !proxied && !credentialed
+
+/-- Whether the response may be stored: the Fetch `reload` mode still stores, so the flag does
+    not take part. -/
+def writeAllowed (_disabled proxied credentialed cacheable : Bool) : Bool :=
+  !proxied && !credentialed && cacheable
+
+/-- `cdp_cache_request_headers`: bit 0 append `Pragma: no-cache`, bit 1 append `Cache-Control:
+    no-cache`, each only when the request has no such header. -/
+def noCacheHeaders (disabled hasPragma hasCacheControl : Bool) : Nat :=
+  match disabled with
+  | false => 0
+  | true =>
+      (match hasPragma with
+        | true => 0
+        | false => 1) +
+      (match hasCacheControl with
+        | true => 0
+        | false => 2)
+
+/-- What the cache holds for a request. -/
+inductive Entry where
+  | absent
+  | fresh
+  | staleWithValidators
+  | staleWithoutValidators
+
+/-- What the fetcher does. -/
+inductive Action where
+  | network
+  | serveStored
+  | revalidate
+
+def action (disabled proxied credentialed : Bool) (e : Entry) : Action :=
+  match readAllowed disabled proxied credentialed with
+  | false => .network
+  | true =>
+      match e with
+      | .absent => .network
+      | .fresh => .serveStored
+      | .staleWithValidators => .revalidate
+      | .staleWithoutValidators => .network
+
+/-- With the cache disabled every request goes to the network unconditionally: no stored
+    response is served and no stored validator is sent. -/
+theorem disabled_goes_to_network (proxied credentialed : Bool) (e : Entry) :
+    action true proxied credentialed e = .network := rfl
+
+/-- The flag does not change what is stored. -/
+theorem disabled_still_stores (proxied credentialed cacheable : Bool) :
+    writeAllowed true proxied credentialed cacheable =
+      writeAllowed false proxied credentialed cacheable := rfl
+
+/-- With the cache enabled a fresh entry is served (the cache is in front of the session). -/
+theorem enabled_serves_fresh : action false false false .fresh = .serveStored := rfl
+
+/-- A disabled cache sends both `no-cache` headers on a request that has neither. -/
+theorem disabled_adds_headers : noCacheHeaders true false false = 3 := rfl
+
+/-- The headers are added only with the cache disabled. -/
+theorem enabled_adds_nothing (hasPragma hasCacheControl : Bool) :
+    noCacheHeaders false hasPragma hasCacheControl = 0 := rfl
+
+/-- A header the request already has is never added again. -/
+theorem present_headers_kept : noCacheHeaders true true true = 0 := rfl
+
+/-- Proxied and credentialed requests still never touch the cache. -/
+theorem proxied_never_reads (disabled credentialed : Bool) :
+    readAllowed disabled true credentialed = false := by
+  cases disabled <;> rfl
+
+theorem credentialed_never_reads (disabled proxied : Bool) :
+    readAllowed disabled proxied true = false := by
+  cases disabled <;> cases proxied <;> rfl
+
+/-! ### `Performance` -/
+
+inductive Metric where
+  | timestamp
+  | documents
+  | frames
+  | jsEventListeners
+  | nodes
+  | layoutCount
+  | recalcStyleCount
+  | layoutDuration
+  | recalcStyleDuration
+  | scriptDuration
+  | taskDuration
+  | jsHeapUsedSize
+  | jsHeapTotalSize
+
+def Metric.code : Metric → Nat
+  | .timestamp => 0
+  | .documents => 1
+  | .frames => 2
+  | .jsEventListeners => 3
+  | .nodes => 4
+  | .layoutCount => 5
+  | .recalcStyleCount => 6
+  | .layoutDuration => 7
+  | .recalcStyleDuration => 8
+  | .scriptDuration => 9
+  | .taskDuration => 10
+  | .jsHeapUsedSize => 11
+  | .jsHeapTotalSize => 12
+
+/-- The metrics `getMetrics` reports, in this order. -/
+def reported : List Metric :=
+  [.timestamp, .documents, .frames, .jsEventListeners, .nodes, .layoutCount, .recalcStyleCount,
+    .layoutDuration, .recalcStyleDuration, .scriptDuration, .taskDuration, .jsHeapUsedSize,
+    .jsHeapTotalSize]
+
+/-- `Performance.getMetrics`: the metrics while enabled, an empty list otherwise. -/
+def metricsResult (enabled : Bool) : List Metric :=
+  match enabled with
+  | true => reported
+  | false => []
+
+theorem reported_ranked : ranked Metric.code reported = true := rfl
+
+/-- No metric is reported twice. -/
+theorem reported_unique (l1 l2 : List Metric) (m : Metric) (h : reported = l1 ++ m :: l2)
+    (hm : m ∈ l2) : False := by
+  have hr := reported_ranked
+  rw [h] at hr
+  exact ranked_unique Metric.code l1 l2 m hr hm
+
+def memMetric (m : Metric) : List Metric → Bool
+  | [] => false
+  | x :: l => decide (x.code = m.code) || memMetric m l
+
+/-- Every metric Puppeteer's `Page.metrics()` reads is reported while enabled. -/
+theorem reported_complete (m : Metric) : memMetric m (metricsResult true) = true := by
+  cases m <;> rfl
+
+theorem disabled_reports_nothing : metricsResult false = [] := rfl
+
+/-- One snapshot of the values (counts as counted, times in microseconds). -/
+structure Snapshot where
+  timestamp : Nat
+  documents : Nat
+  frames : Nat
+  jsEventListeners : Nat
+  nodes : Nat
+  layoutCount : Nat
+  recalcStyleCount : Nat
+  layoutDuration : Nat
+  recalcStyleDuration : Nat
+  scriptDuration : Nat
+  taskDuration : Nat
+  jsHeapUsedSize : Nat
+  jsHeapTotalSize : Nat
+
+/-- What a snapshot of a target with a loaded document satisfies: one frame at least, each
+    frame has its document, each document is a node, and the used heap is part of the
+    heap. -/
+def consistent (s : Snapshot) : Bool :=
+  decide (1 ≤ s.frames) && decide (s.frames ≤ s.documents) && decide (s.documents ≤ s.nodes) &&
+    decide (s.jsHeapUsedSize ≤ s.jsHeapTotalSize)
+
+/-- Within one enabled period the clock and every cumulative counter never go back. -/
+def later (a b : Snapshot) : Bool :=
+  decide (a.timestamp ≤ b.timestamp) && decide (a.layoutCount ≤ b.layoutCount) &&
+    decide (a.recalcStyleCount ≤ b.recalcStyleCount) &&
+    decide (a.layoutDuration ≤ b.layoutDuration) &&
+    decide (a.recalcStyleDuration ≤ b.recalcStyleDuration) &&
+    decide (a.scriptDuration ≤ b.scriptDuration) && decide (a.taskDuration ≤ b.taskDuration)
+
+/-- The largest `u64`. -/
+def u64Max : Nat := 18446744073709551615
+
+/-- `cdp_perf_counter_step`: a counter grows (saturating) only while enabled. -/
+def counterStep (enabled : Bool) (acc inc : Nat) : Nat :=
+  match enabled with
+  | false => acc
+  | true =>
+      match decide (acc + inc ≤ u64Max) with
+      | true => acc + inc
+      | false => u64Max
+
+/-- A counter never goes back. -/
+theorem counterStep_monotone (enabled : Bool) (acc inc : Nat) (h : acc ≤ u64Max) :
+    acc ≤ counterStep enabled acc inc := by
+  unfold counterStep
+  cases enabled with
+  | false => exact Nat.le_refl acc
+  | true =>
+      cases decide (acc + inc ≤ u64Max) with
+      | true => exact Nat.le_add_right acc inc
+      | false => exact h
+
+/-- A counter stays a `u64`. -/
+theorem counterStep_bounded (enabled : Bool) (acc inc : Nat) (h : acc ≤ u64Max) :
+    counterStep enabled acc inc ≤ u64Max := by
+  unfold counterStep
+  cases enabled with
+  | false => exact h
+  | true =>
+      cases hd : decide (acc + inc ≤ u64Max) with
+      | true => exact of_decide_eq_true hd
+      | false => exact Nat.le_refl u64Max
+
+/-- A disabled agent counts nothing. -/
+theorem disabled_counts_nothing (acc inc : Nat) : counterStep false acc inc = acc := rfl
+
+/-- An enabled agent counts what happened. -/
+theorem enabled_counts (acc inc : Nat) (h : acc + inc ≤ u64Max) :
+    counterStep true acc inc = acc + inc := by
+  unfold counterStep
+  rw [decide_eq_true h]
+
+/-! ### Entry streams: `Log` and `Audits` -/
+
+/-- One session's view of a page-wide store: whether the domain is enabled, the stored entries
+    (oldest first), and what the session has been sent (in order). -/
+structure Stream where
+  enabled : Bool
+  buffer : List Nat
+  sent : List Nat
+
+/-- `cdp_stream_enable_replays`: `enable` replays only when the domain was off. -/
+def enableReplays (wasEnabled : Bool) : Bool := !wasEnabled
+
+/-- `cdp_stream_evicts`: the store is full, so its oldest entry goes before a new one. -/
+def evicts (len cap : Nat) : Bool := decide (cap ≤ len)
+
+/-- The store's capacity. -/
+def storeCap : Nat := 1000
+
+def dropHead : List Nat → List Nat
+  | [] => []
+  | _ :: l => l
+
+def push (cap : Nat) (buf : List Nat) (e : Nat) : List Nat :=
+  match evicts buf.length cap with
+  | true => dropHead buf ++ [e]
+  | false => buf ++ [e]
+
+def enable (s : Stream) : Stream :=
+  match enableReplays s.enabled with
+  | true => ⟨true, s.buffer, s.sent ++ s.buffer⟩
+  | false => s
+
+def disable (s : Stream) : Stream := ⟨false, s.buffer, s.sent⟩
+
+/-- A new entry: stored, and sent at once while enabled. -/
+def add (cap : Nat) (s : Stream) (e : Nat) : Stream :=
+  ⟨s.enabled, push cap s.buffer e,
+    match s.enabled with
+    | true => s.sent ++ [e]
+    | false => s.sent⟩
+
+def addAll (cap : Nat) : Stream → List Nat → Stream
+  | s, [] => s
+  | s, e :: es => addAll cap (add cap s e) es
+
+/-- Nothing is sent while disabled. -/
+theorem disabled_sends_nothing (cap : Nat) (s : Stream) (h : s.enabled = false) (e : Nat) :
+    (add cap s e).sent = s.sent := by
+  unfold add
+  rw [h]
+
+/-- An entry is sent at once while enabled, after everything sent before. -/
+theorem enabled_sends (cap : Nat) (s : Stream) (h : s.enabled = true) (e : Nat) :
+    (add cap s e).sent = s.sent ++ [e] := by
+  unfold add
+  rw [h]
+
+/-- `enable` replays the store, in order. -/
+theorem enable_replays (s : Stream) (h : s.enabled = false) :
+    (enable s).sent = s.sent ++ s.buffer := by
+  unfold enable enableReplays
+  rw [h]
+  rfl
+
+/-- A second `enable` replays nothing. -/
+theorem enable_idempotent (s : Stream) : enable (enable s) = enable s := by
+  cases s with
+  | mk en b st => cases en <;> rfl
+
+theorem add_keeps_enabled (cap : Nat) (s : Stream) (e : Nat) : (add cap s e).enabled = s.enabled :=
+  rfl
+
+theorem enable_enabled (s : Stream) : (enable s).enabled = true := by
+  cases s with
+  | mk en b st => cases en <;> rfl
+
+theorem addAll_enabled_sent (cap : Nat) :
+    ∀ (s : Stream) (es : List Nat), s.enabled = true → (addAll cap s es).sent = s.sent ++ es
+  | s, [], _ => (append_nil' s.sent).symm
+  | s, e :: es, h => by
+      show (addAll cap (add cap s e) es).sent = s.sent ++ e :: es
+      rw [addAll_enabled_sent cap (add cap s e) es h, enabled_sends cap s h e,
+        append_assoc']
+      rfl
+
+theorem addAll_disabled_sent (cap : Nat) :
+    ∀ (s : Stream) (es : List Nat), s.enabled = false → (addAll cap s es).sent = s.sent
+  | _, [], _ => rfl
+  | s, e :: es, h => by
+      show (addAll cap (add cap s e) es).sent = s.sent
+      rw [addAll_disabled_sent cap (add cap s e) es h, disabled_sends_nothing cap s h e]
+
+/-- One enabled period: after `enable`, a session has been sent what it had, the store at
+    enable time, and each later entry once, in order. -/
+theorem enabled_period (cap : Nat) (s : Stream) (h : s.enabled = false) (es : List Nat) :
+    (addAll cap (enable s) es).sent = s.sent ++ s.buffer ++ es := by
+  rw [addAll_enabled_sent cap (enable s) es (enable_enabled s), enable_replays s h]
+
+/-- While disabled nothing is sent, however many entries arrive. -/
+theorem disabled_period (cap : Nat) (s : Stream) (h : s.enabled = false) (es : List Nat) :
+    (addAll cap s es).sent = s.sent :=
+  addAll_disabled_sent cap s es h
+
+/-- The store never grows past its capacity. -/
+theorem push_bounded (cap : Nat) (buf : List Nat) (e : Nat) (hc : 1 ≤ cap)
+    (hb : buf.length ≤ cap) : (push cap buf e).length ≤ cap := by
+  unfold push evicts
+  cases hd : decide (cap ≤ buf.length) with
+  | true =>
+      have hge : cap ≤ buf.length := of_decide_eq_true hd
+      cases buf with
+      | nil => exact absurd (Nat.le_trans hc hge) (Nat.not_succ_le_zero 0)
+      | cons a l =>
+          show (l ++ [e]).length ≤ cap
+          rw [length_snoc]
+          exact hb
+  | false =>
+      have hlt : ¬ cap ≤ buf.length := of_decide_eq_false hd
+      rw [length_snoc]
+      exact Nat.lt_of_not_le hlt
+
+theorem add_bounded (s : Stream) (e : Nat) (hb : s.buffer.length ≤ storeCap) :
+    (add storeCap s e).buffer.length ≤ storeCap :=
+  push_bounded storeCap s.buffer e (Nat.le_of_ble_eq_true rfl) hb
+
+/-! ### `Log` sources -/
+
+inductive LogSource where
+  | xml
+  | javascript
+  | network
+  | storage
+  | appcache
+  | rendering
+  | security
+  | deprecation
+  | worker
+  | violation
+  | intervention
+  | recommendation
+  | other
+  | consoleApi
+  | exception
+
+def LogSource.code : LogSource → Nat
+  | .xml => 0
+  | .javascript => 1
+  | .network => 2
+  | .storage => 3
+  | .appcache => 4
+  | .rendering => 5
+  | .security => 6
+  | .deprecation => 7
+  | .worker => 8
+  | .violation => 9
+  | .intervention => 10
+  | .recommendation => 11
+  | .other => 12
+  | .consoleApi => 13
+  | .exception => 14
+
+def LogSource.ofCode : Nat → Option LogSource
+  | 0 => some .xml
+  | 1 => some .javascript
+  | 2 => some .network
+  | 3 => some .storage
+  | 4 => some .appcache
+  | 5 => some .rendering
+  | 6 => some .security
+  | 7 => some .deprecation
+  | 8 => some .worker
+  | 9 => some .violation
+  | 10 => some .intervention
+  | 11 => some .recommendation
+  | 12 => some .other
+  | 13 => some .consoleApi
+  | 14 => some .exception
+  | _ => none
+
+theorem LogSource.ofCode_code : ∀ s : LogSource, LogSource.ofCode s.code = some s
+  | .xml => rfl
+  | .javascript => rfl
+  | .network => rfl
+  | .storage => rfl
+  | .appcache => rfl
+  | .rendering => rfl
+  | .security => rfl
+  | .deprecation => rfl
+  | .worker => rfl
+  | .violation => rfl
+  | .intervention => rfl
+  | .recommendation => rfl
+  | .other => rfl
+  | .consoleApi => rfl
+  | .exception => rfl
+
+/-- Whether a message is a `Log` entry: console API calls and uncaught exceptions are Runtime
+    events. -/
+def isLogEntry : LogSource → Bool
+  | .xml => true
+  | .javascript => true
+  | .network => true
+  | .storage => true
+  | .appcache => true
+  | .rendering => true
+  | .security => true
+  | .deprecation => true
+  | .worker => true
+  | .violation => true
+  | .intervention => true
+  | .recommendation => true
+  | .other => true
+  | .consoleApi => false
+  | .exception => false
+
+/-- `cdp_log_entry`: an unknown code is not an entry. -/
+def logEntryCode (source : Nat) : Bool :=
+  match LogSource.ofCode source with
+  | some s => isLogEntry s
+  | none => false
+
+theorem logEntryCode_spec (s : LogSource) : logEntryCode s.code = isLogEntry s := by
+  unfold logEntryCode
+  rw [LogSource.ofCode_code]
+
+/-- A console API call is never a `Log` entry (Puppeteer would report it twice). -/
+theorem console_not_log : logEntryCode LogSource.consoleApi.code = false := rfl
+
+/-- An uncaught exception is never a `Log` entry. -/
+theorem exception_not_log : logEntryCode LogSource.exception.code = false := rfl
+
+/-- Every CDP `LogEntry.source` is an entry. -/
+theorem cdp_sources_logged (n : Nat) (h : n < 13) : logEntryCode n = true := by
+  match n with
+  | 0 => rfl
+  | 1 => rfl
+  | 2 => rfl
+  | 3 => rfl
+  | 4 => rfl
+  | 5 => rfl
+  | 6 => rfl
+  | 7 => rfl
+  | 8 => rfl
+  | 9 => rfl
+  | 10 => rfl
+  | 11 => rfl
+  | 12 => rfl
+  | m + 13 => exact absurd h (Nat.not_lt_of_le (Nat.le_add_left 13 m))
+
+/-! ### `Audits` issues: mixed content and cookies -/
+
+/-- `cdp_mixed_content`: 0 not mixed, 1 automatically upgraded, 2 blocked. -/
+def mixedStatus (clientSecure urlTrustworthy topLevel upgradeable hostIsIp : Bool) : Nat :=
+  match clientSecure && !urlTrustworthy && !topLevel with
+  | false => 0
+  | true =>
+      match upgradeable && !hostIsIp with
+      | true => 1
+      | false => 2
+
+/-- An issue is reported exactly for a mixed request. -/
+def mixedIssue (status : Nat) : Bool := !decide (status = 0)
+
+/-- A top-level navigation is never mixed content. -/
+theorem top_level_not_mixed (cs ut up ip : Bool) : mixedStatus cs ut true up ip = 0 := by
+  cases cs <;> cases ut <;> rfl
+
+/-- A potentially trustworthy URL is never mixed content. -/
+theorem trustworthy_not_mixed (cs tl up ip : Bool) : mixedStatus cs true tl up ip = 0 := by
+  cases cs <;> rfl
+
+/-- An insecure client never has mixed content. -/
+theorem insecure_client_not_mixed (ut tl up ip : Bool) : mixedStatus false ut tl up ip = 0 := rfl
+
+/-- A mixed request is always upgraded or blocked, never loaded as it is, and is reported. -/
+theorem mixed_resolved (up ip : Bool) :
+    (mixedStatus true false false up ip = 1 ∨ mixedStatus true false false up ip = 2) ∧
+      mixedIssue (mixedStatus true false false up ip) = true := by
+  cases up <;> cases ip <;> first | exact ⟨Or.inl rfl, rfl⟩ | exact ⟨Or.inr rfl, rfl⟩
+
+/-- Only an upgradeable request to a host name is upgraded; everything else mixed is
+    blocked. -/
+theorem upgrade_only_upgradeable (ip : Bool) : mixedStatus true false false false ip = 2 := by
+  cases ip <;> rfl
+
+theorem ip_host_blocked (up : Bool) : mixedStatus true false false up true = 2 := by
+  cases up <;> rfl
+
+theorem upgradeable_upgraded : mixedStatus true false false true false = 1 := rfl
+
+/-- `cdp_cookie_verdict`: 0 store, 1 exclude (`ExcludeSameSiteNoneInsecure`), 2 exclude (a
+    secure-only cookie from an insecure origin). -/
+def cookieVerdict (secure sameSiteNone originSecure : Bool) : Nat :=
+  match secure && !originSecure with
+  | true => 2
+  | false =>
+      match sameSiteNone && !secure with
+      | true => 1
+      | false => 0
+
+/-- A cookie issue is reported exactly for `ExcludeSameSiteNoneInsecure`. -/
+def cookieIssue (verdict : Nat) : Bool := decide (verdict = 1)
+
+/-- `SameSite=None` without `Secure` is never stored, and is reported. -/
+theorem samesite_none_insecure_excluded (originSecure : Bool) :
+    cookieVerdict false true originSecure = 1 ∧ cookieIssue (cookieVerdict false true originSecure)
+      = true := by
+  cases originSecure <;> exact ⟨rfl, rfl⟩
+
+/-- A `Secure` cookie from an insecure origin is never stored. -/
+theorem secure_from_insecure_excluded (sameSiteNone : Bool) :
+    cookieVerdict true sameSiteNone false = 2 := rfl
+
+/-- A cookie that is stored raises no issue. -/
+theorem stored_no_issue (secure sameSiteNone originSecure : Bool)
+    (h : cookieVerdict secure sameSiteNone originSecure = 0) :
+    cookieIssue (cookieVerdict secure sameSiteNone originSecure) = false := by
+  rw [h]
+  rfl
+
+/-- A secure `SameSite=None` cookie from a secure origin is stored. -/
+theorem secure_samesite_none_stored : cookieVerdict true true true = 0 := rfl
+
+/-- A cookie stored is neither of the excluded kinds. -/
+theorem stored_is_allowed (secure sameSiteNone originSecure : Bool)
+    (h : cookieVerdict secure sameSiteNone originSecure = 0) :
+    (secure = true → originSecure = true) ∧ (sameSiteNone = true → secure = true) := by
+  revert h
+  cases secure <;> cases sameSiteNone <;> cases originSecure <;>
+    first
+      | exact fun _ => ⟨fun h => Bool.noConfusion h, fun h => Bool.noConfusion h⟩
+      | exact fun _ => ⟨fun _ => rfl, fun _ => rfl⟩
+      | exact fun _ => ⟨fun h => Bool.noConfusion h, fun _ => rfl⟩
+      | exact fun _ => ⟨fun _ => rfl, fun h => Bool.noConfusion h⟩
+      | exact fun h => Nat.noConfusion h
+      | exact fun h => Nat.noConfusion (Nat.succ.inj h)
+
+end HeldCdp
+
+/-! ## Grid layout: track sizing and item placement (CSS Grid Layout 1) (G1)
+
+`src/layout*` has no grid layout: `display: grid` is laid out as a block and `inline-grid` as an
+inline block. This section states, before any implementation, what the grid code must compute
+in integer layout units, and as theorems what must never happen: a flexible track below its
+base size, an fr distribution that is not proportional to the flex factors (to within one
+unit), that takes more than the free space, or that leaves free space undistributed when the
+flexible tracks' factors reach `1fr`; a gutter missing or doubled between two tracks or areas;
+an auto-placed item sharing a cell with another item; the auto-placement cursor moving
+backwards; an item placed twice or not at all; an area outside the implicit grid's columns; an
+aligned item leaving an area it fits in.
+
+Sources, each read as the rule it states:
+* CSS Grid 1, 7.2 (`grid-template-columns`/`-rows`): fixed lengths, percentages ("If the size
+  of the grid container depends on the size of its tracks, then the <percentage> must be
+  treated as auto"), `fr` ("a flexible length ... `minmax(auto, <flex>)`"), `minmax()`,
+  `auto`, `repeat()`; 7.2.3.2 (`auto-fill`, `auto-fit`): "the number of repetitions is the
+  largest possible positive integer that does not cause the grid to overflow the content box
+  of its grid container (treating each track as its max track sizing function if that is
+  definite or as its minimum track sizing function otherwise, and taking gap into account);
+  if any number of repetitions would overflow, then 1 repetition", each track size floored at
+  1px for this count.
+* CSS Grid 1, 8.3 and 8.3.1 (line-based placement and conflict handling): an integer counts
+  lines from the explicit grid's start edge, a negative one from its end edge, lines past the
+  explicit grid being implicit; "If the placement for a grid item contains two lines, and the
+  start line is further end-ward than the end line, swap the two lines. If the start line is
+  equal to the end line, remove the end line."; "If the placement contains two spans, remove
+  the one contributed by the end grid-placement property."; `auto` spans one track.
+* CSS Grid 1, 8.5 (grid item placement algorithm), `grid-auto-flow: row` and `column`, sparse:
+  step 1 places items with a definite position in both axes; step 2 places the items locked to
+  a row at "the earliest (smallest positive index) line index that ensures this item's grid
+  area will not overlap any occupied grid cells and that is past any grid items previously
+  placed in this row by this step"; step 3 sizes the implicit grid's columns; step 4 walks the
+  auto-placement cursor (the definite-column case: "If this is less than the previous column
+  position of the cursor, increment the row position by 1"; the automatic case: "Increment the
+  column position ... until either this item's grid area does not overlap any occupied grid
+  cells, or the cursor's column position, plus the item's column span, overflow the number of
+  columns in the implicit grid ... Otherwise, increment the auto-placement cursor's row
+  position ... set its column position to the start-most column line").
+* CSS Grid 1, 11.1 and 12.1: "For the purpose of track sizing, each gutter is treated as an
+  extra, empty, fixed-size track of the specified size"; CSS Box Alignment 3, 8.1 and 8.3:
+  `gap` is the gutter between adjacent tracks, a percentage resolving against the content box
+  (zero when it is indefinite).
+* CSS Grid 1, 12.4 (initialize track sizes): fixed functions give the initial base size and
+  growth limit, intrinsic ones zero and infinity, "If the growth limit is less than the base
+  size, increase the growth limit to match the base size"; 12.5 step 2 (items spanning one
+  track: min-content, max-content and `auto` minimums, min-content and `auto`/max-content
+  maximums), step 4 (an item in a flexible track raises its `auto` minimum), step 5 ("If any
+  track still has an infinite growth limit ... set its growth limit to its base size");
+  12.6 ("If the free space is positive, distribute it equally to the base sizes of all tracks,
+  freezing tracks as they reach their growth limits (and continuing to grow the unfrozen tracks
+  as needed)"); 12.7 (expand flexible tracks: "If the free space is zero ... The used flex
+  fraction is zero. Otherwise, if the free space is a definite length: The used flex fraction
+  is the result of finding the size of an fr using all of the grid tracks and a space to fill
+  of the available grid space. Otherwise, if the free space is an indefinite length: The used
+  flex fraction is the maximum of: For each flexible track, if the flexible track's flex factor
+  is greater than one, the result of dividing the track's base size by its flex factor;
+  otherwise, the track's base size. For each grid item that crosses a flexible track, the result
+  of finding the size of an fr using all the grid tracks that the item crosses and a space to
+  fill of the item's max-content contribution."; "For each flexible track, if the product of
+  the used flex fraction and the track's flex factor is greater than the track's base size, set
+  its base size to that product."); 12.7.1 (find the size of an fr: leftover space, flex factor
+  sum floored at one, hypothetical fr size, "If the product of the hypothetical fr size and a
+  flexible track's flex factor is less than the track's base size, restart this algorithm
+  treating all such tracks as inflexible"); 12.8 (stretch `auto` tracks: "dividing any
+  remaining positive, definite free space equally amongst them").
+* CSS Box Alignment 3, 4.4 (overflow alignment), 6.1 to 6.3 (`justify-self`, `align-self`,
+  `justify-items`, `align-items`): `auto` defers to the container's `*-items`; `normal` behaves
+  as `stretch` for grid items without a preferred aspect ratio and as `start` otherwise;
+  `stretch` applies to an `auto` size; `start`, `end`, `center` place the margin box in the
+  grid area.
+* Chromium `LayoutUnit`: lengths in 1/64 px.
+
+Deliberate readings:
+* Lengths are layout units of 1/64 px; flex factors are millionths of `1fr` (`Flex.factorOne`),
+  percentages millionths of their basis (`pctOne`), each CSS number rounded to the nearest
+  millionth; a percentage is rounded down to a unit.
+* A flex fraction is the exact ratio `(L, T)`: a track with flex factor `w` takes `L * w / T`
+  units. All of 12.7.1's comparisons are made on exact products, so whether a track is treated
+  as inflexible never depends on rounding. With a definite free space the shares of the leftover
+  space are cumulative-rounded in track order (`Flex.shareOf`, halves up), so they add up to the
+  distributed space exactly; Chromium carries the rounding remainder from track to track, the
+  two differ by less than one unit per track. With an indefinite free space each track's share
+  is rounded on its own.
+* 12.7.1's restarts run at most once per track (`frSolve_stable`); the result is a fixed point
+  of its step 4 (`fr_find_fixed_point`), and restarts never raise the hypothetical fr size
+  (`round_ratio`), so a track treated as inflexible stays below its share.
+* 12.6 is `Flex.resolveLine` over the tracks with equal flex factors, each track's base size as
+  its flex base size and min, its growth limit as its max: equal shares with freezing at the
+  limits, cumulative-rounded.
+* 12.8 divides the free space by cumulative rounding over the `auto` tracks, so the shares add
+  up to it exactly and differ by at most one unit.
+* 12.5 is stated for items spanning one track; items spanning several tracks (12.5 step 3,
+  "distribute extra space") are not specified here.
+* `auto-fit` collapses its empty repetitions (7.2.3.2); this section specifies only the count
+  `autoRepeat`, shared by `auto-fill` and `auto-fit`.
+* Line numbers are resolved into one coordinate from the implicit grid's first line, which lies
+  `origin` lines before the explicit grid's first line; production takes the origin large enough
+  that every line resolves (`lineDeficit`, `axisDeficit`). Named lines and `grid-template-areas`
+  are not specified here.
+* Auto-placement is sparse (`grid-auto-flow: dense` is not specified); column flow is row flow
+  with rows and columns exchanged (`placeCols`). Items are given in order-modified document
+  order.
+* Overflow alignment defaults to unsafe (Chromium); `center` halves the free space rounding
+  toward zero. Direction-relative keywords are mapped for a left-to-right, top-to-bottom grid;
+  `baseline` is read as `start`.
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production calls;
+`MoliProofs.lean` proves each equal to its field function here. The loops (over tracks, items,
+restarts of 12.7.1 and the searches of 8.5) stay in Rust and are exactly the recursions
+`frFind`, `frShares`, `stretch`, `starts`, `firstFrom`, `step1`, `step2` and `step4` below.
+Lengths are `u64` units; ratios, factors and leftover space are at most `Flex.freeCap` (`u32`),
+so every product fits `u64`.
+* `grid_len(pct: bool, value: u64, definite: bool, basis: u64) -> (bool, u64)` is `lenFields`
+  (`gapOf` is its value).
+* `grid_track_init(min_kind: u8, min_val: u64, max_kind: u8, max_val: u64) -> (u64, bool, u64)`
+  is `initFields`.
+* `grid_track_contribute(min_kind: u8, max_kind: u8, base: u64, has_limit: bool, limit: u64,
+  minimum: u64, min_c: u64, max_c: u64) -> (u64, bool, u64)` is `contributeFields`.
+* `grid_track_limit(base: u64, has_limit: bool, limit: u64) -> u64` is `limitFields`.
+* `grid_fr_leftover(space: u64, used: u64) -> u64` is `leftoverOf` (`leftover`).
+* `grid_fr_total(flex_sum: u64) -> u64` is `frTotal`.
+* `grid_fr_violates(leftover: u32, total: u32, base: u32, flex: u32, frozen: bool) -> bool` is
+  `violatesOf` (`violates`).
+* `grid_fr_size(frozen: bool, base: u64, share: u64) -> u64` is `frSizeOf`, the size
+  `frShares` gives one track, the share coming from `flex_share` (`Flex.shareFields`).
+* `grid_ratio_le(n1: u32, d1: u32, n2: u32, d2: u32) -> bool` is `ratioLe`.
+* `grid_fr_apply(base: u64, n: u32, d: u32, flex: u32) -> u64` is `frApply`.
+* `grid_next_start(start: u64, size: u64, gap: u64) -> u64` is `nextStart`, one step of
+  `starts`.
+* `grid_span_size(sum: u64, n: u32, gap: u64) -> u64` is `spanSizeOf` (`spanSize` given the sum
+  of the spanned sizes).
+* `grid_auto_repeat(avail: u64, gap: u64, base: u64, unit: u64) -> u64` is `autoRepeat`.
+* `grid_line(origin: u32, lines: u32, neg: bool, k: u32) -> (bool, u32)` is `lineFields`.
+* `grid_axis_place(start_kind: u8, start_val: u32, end_kind: u8, end_val: u32)
+  -> (bool, u32, u32)` is `placeFields`; `grid_axis_deficit` with the same arguments
+  `-> u32` is `deficitFields`.
+* `grid_meet(a: u32, n: u32, b: u32, m: u32) -> bool` is `meet`.
+* `grid_fits(c: u32, n: u32, cols: u32) -> bool` is `fitsCols`, the column test of `fitAt`.
+* `grid_row_from(r0: u32, c0: u32, r: u32) -> u32` is `rowFrom`.
+* `grid_locked_start(cs: u32, r: u32, c: u32) -> u32` is `lockedStart`.
+* `grid_max(a: u64, b: u64) -> u64` is `maxN` (`rowEnd`, `colEnd`, `needCols`,
+  `implicitCols`).
+* `grid_self_mode(self_code: u8, items_code: u8) -> u8` is `selfMode`.
+* `grid_stretches(mode: u8, auto_size: bool, ratio: bool) -> bool` is `stretches`.
+* `grid_align_offset(mode: u8, safe: bool, area: u64, size: u64) -> (bool, u64)` is
+  `alignOffset`.
+12.6 and 12.8 reuse the flex kernels (`flex_clamp`, `flex_free`, `flex_limit_free`,
+`flex_raw_weight`, `flex_reduce`, `flex_share`, `flex_target`, `flex_freeze`).
+-/
+namespace Grid
+
+/-! ### Arithmetic facts (no `propext`) -/
+
+theorem mul_assoc' (a b c : Nat) : a * b * c = a * (b * c) := by
+  induction c with
+  | zero => rfl
+  | succ k ih => rw [Nat.mul_succ, Nat.mul_succ, ih, Nat.mul_add]
+
+theorem mul_right_comm' (a b c : Nat) : a * b * c = a * c * b := by
+  rw [mul_assoc', Nat.mul_comm b c, ← mul_assoc']
+
+theorem lt_of_mul_lt_mul_right' {a b c : Nat} (h : a * c < b * c) : a < b :=
+  Nat.lt_of_not_le (fun hba => Nat.not_le_of_gt h (Nat.mul_le_mul_right c hba))
+
+theorem le_of_mul_le_mul_right' {a b c : Nat} (hc : 0 < c) (h : a * c ≤ b * c) : a ≤ b :=
+  Nat.le_of_not_lt (fun hlt => Nat.not_le_of_gt (Nat.mul_lt_mul_of_pos_right hlt hc) h)
+
+theorem mul_lt_mul_right' {a b c : Nat} (hc : 0 < c) (h : a < b) : a * c < b * c :=
+  Nat.mul_lt_mul_of_pos_right h hc
+
+theorem sub_sub' (a b c : Nat) : a - b - c = a - (b + c) := by
+  induction c with
+  | zero => rfl
+  | succ k ih => rw [← Nat.add_assoc, Nat.sub_succ, Nat.sub_succ, ih]
+
+theorem add_sub_of_le' {a b : Nat} (h : a ≤ b) : a + (b - a) = b := by
+  rw [Nat.add_comm]; exact Arith.sub_add_cancel b a h
+
+theorem sub_mul' (a b c : Nat) : (a - b) * c = a * c - b * c := by
+  cases Nat.le_total b a with
+  | inl h =>
+      have e : (a - b) * c + b * c = a * c := by
+        rw [← Flex.add_mul', Arith.sub_add_cancel a b h]
+      rw [← e, Arith.add_sub_cancel]
+  | inr h =>
+      rw [Arith.sub_eq_zero_of_le a b h, Nat.zero_mul,
+        Arith.sub_eq_zero_of_le _ _ (Nat.mul_le_mul_right c h)]
+
+theorem sub_le_sub_left' {a b : Nat} (c : Nat) (h : a ≤ b) : c - b ≤ c - a := by
+  cases Nat.le_total b c with
+  | inl hbc =>
+      apply Arith.le_of_add_le_add_right b
+      rw [Arith.sub_add_cancel c b hbc]
+      have e : c - a + b = c - a + a + (b - a) := by
+        rw [Nat.add_assoc, add_sub_of_le' h]
+      rw [e, Arith.sub_add_cancel c a (Nat.le_trans h hbc)]
+      exact Nat.le_add_right c _
+  | inr hcb => rw [Arith.sub_eq_zero_of_le c b hcb]; exact Nat.zero_le _
+
+/-- The larger of two numbers. -/
+def maxN (a b : Nat) : Nat := if a ≤ b then b else a
+
+theorem le_maxN_left (a b : Nat) : a ≤ maxN a b := by
+  unfold maxN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact h
+  · rw [if_neg h]; exact Nat.le_refl a
+
+theorem le_maxN_right (a b : Nat) : b ≤ maxN a b := by
+  unfold maxN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact Nat.le_refl b
+  · rw [if_neg h]; exact Nat.le_of_lt (Nat.lt_of_not_le h)
+
+theorem maxN_le {a b c : Nat} (ha : a ≤ c) (hb : b ≤ c) : maxN a b ≤ c := by
+  unfold maxN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact hb
+  · rw [if_neg h]; exact ha
+
+theorem maxN_of_le {a b : Nat} (h : a ≤ b) : maxN a b = b := by
+  unfold maxN; rw [if_pos h]
+
+theorem maxN_of_ge {a b : Nat} (h : b ≤ a) : maxN a b = a := by
+  unfold maxN
+  by_cases hab : a ≤ b
+  · rw [if_pos hab]; exact Nat.le_antisymm h hab
+  · rw [if_neg hab]
+
+/-! ### Lengths (CSS Grid 7.2.1; CSS Box Alignment 8.1 and 8.3) -/
+
+/-- Percentages are carried in millionths of their basis: `pctOne` is `100%`. -/
+def pctOne : Nat := 1000000
+
+/-- A `<length-percentage>` resolved against `basis`: a length (`pct` false) is itself, in
+    units; a percentage of a definite basis is that part of it, rounded down to a unit; a
+    percentage of an indefinite basis is unresolved (`false`). -/
+def lenFields (pct : Bool) (v : Nat) (definite : Bool) (basis : Nat) : Bool × Nat :=
+  if pct then (if definite then (true, basis * v / pctOne) else (false, 0)) else (true, v)
+
+/-- A gutter (`column-gap`, `row-gap`): a percentage of an indefinite basis resolves to zero
+    (CSS Box Alignment 8.3). -/
+def gapOf (pct : Bool) (v : Nat) (definite : Bool) (basis : Nat) : Nat :=
+  (lenFields pct v definite basis).2
+
+theorem len_px (v : Nat) (d : Bool) (basis : Nat) : lenFields false v d basis = (true, v) := rfl
+
+theorem len_pct_indefinite (v basis : Nat) : lenFields true v false basis = (false, 0) := rfl
+
+theorem len_pct_definite (v basis : Nat) :
+    lenFields true v true basis = (true, basis * v / pctOne) := rfl
+
+theorem len_pct_le_basis {v : Nat} (basis : Nat) (h : v ≤ pctOne) :
+    (lenFields true v true basis).2 ≤ basis := by
+  show basis * v / pctOne ≤ basis
+  apply Flex.div_le_of_lt_mul (by decide)
+  rw [Flex.add_mul', Nat.one_mul]
+  exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left basis h)
+    (Nat.lt_add_of_pos_right (by decide))
+
+theorem len_pct_full (basis : Nat) : (lenFields true pctOne true basis).2 = basis := by
+  show basis * pctOne / pctOne = basis
+  apply Flex.div_unique (by decide) (Nat.le_refl _)
+  rw [Flex.add_mul', Nat.one_mul]
+  exact Nat.lt_add_of_pos_right (by decide)
+
+theorem len_pct_mono {v w : Nat} (basis : Nat) (h : v ≤ w) :
+    (lenFields true v true basis).2 ≤ (lenFields true w true basis).2 :=
+  Flex.div_mono pctOne (by decide) (Nat.mul_le_mul_left basis h)
+
+theorem gap_pct_indefinite (v basis : Nat) : gapOf true v false basis = 0 := rfl
+
+theorem gap_px (v : Nat) (d : Bool) (basis : Nat) : gapOf false v d basis = v := rfl
+
+
+/-! ### Track sizing functions (CSS Grid 7.2) -/
+
+/-- One end of a track sizing function, percentages already resolved (`lenFields`; a
+    percentage of an indefinite size is `auto`, 7.2.1): a fixed length in units, `auto`,
+    `min-content`, `max-content`, or a flexible length in millionths of `1fr`. -/
+inductive Breadth where
+  | fixed (u : Nat)
+  | auto
+  | minContent
+  | maxContent
+  | flex (f : Nat)
+
+/-- A track sizing function `minmax(min, max)`. -/
+structure TrackFn where
+  min : Breadth
+  max : Breadth
+
+/-- A single breadth used as a track sizing function: itself at both ends, except that a
+    flexible length is `minmax(auto, <flex>)` (7.2.4). -/
+def TrackFn.single : Breadth → TrackFn
+  | .fixed u => ⟨.fixed u, .fixed u⟩
+  | .auto => ⟨.auto, .auto⟩
+  | .minContent => ⟨.minContent, .minContent⟩
+  | .maxContent => ⟨.maxContent, .maxContent⟩
+  | .flex f => ⟨.auto, .flex f⟩
+
+/-- The code a kernel receives for a breadth: kind `0` fixed, `1` auto, `2` min-content,
+    `3` max-content, `4` flexible, with its value (units or millionths of `1fr`). Unknown
+    kinds read as `auto`. -/
+def Breadth.ofCode (k v : Nat) : Breadth :=
+  if k = 0 then .fixed v else if k = 2 then .minContent else if k = 3 then .maxContent
+  else if k = 4 then .flex v else .auto
+
+def Breadth.kind : Breadth → Nat
+  | .fixed _ => 0
+  | .auto => 1
+  | .minContent => 2
+  | .maxContent => 3
+  | .flex _ => 4
+
+def Breadth.value : Breadth → Nat
+  | .fixed u => u
+  | .auto => 0
+  | .minContent => 0
+  | .maxContent => 0
+  | .flex f => f
+
+theorem Breadth.ofCode_code : ∀ b : Breadth, Breadth.ofCode b.kind b.value = b
+  | .fixed _ => rfl
+  | .auto => rfl
+  | .minContent => rfl
+  | .maxContent => rfl
+  | .flex _ => rfl
+
+/-- The flex factor of a track: its `fr` value when the max track sizing function is
+    flexible, zero otherwise. -/
+def TrackFn.factor (fn : TrackFn) : Nat :=
+  match fn.max with
+  | .fixed _ => 0
+  | .auto => 0
+  | .minContent => 0
+  | .maxContent => 0
+  | .flex f => f
+
+/-- Whether the max track sizing function is flexible (a flexible track, 12.7). -/
+def TrackFn.flexible (fn : TrackFn) : Bool :=
+  match fn.max with
+  | .fixed _ => false
+  | .auto => false
+  | .minContent => false
+  | .maxContent => false
+  | .flex _ => true
+
+/-! ### Initial sizes (CSS Grid 12.4) -/
+
+/-- A track's base size and growth limit; `none` is an infinite growth limit. -/
+structure Sizes where
+  base : Nat
+  limit : Option Nat
+
+/-- 12.4: a fixed min track sizing function gives its length as the initial base size;
+    an intrinsic or flexible one gives zero. -/
+def baseInit : Breadth → Nat
+  | .fixed u => u
+  | .auto => 0
+  | .minContent => 0
+  | .maxContent => 0
+  | .flex _ => 0
+
+/-- 12.4: a fixed max track sizing function gives its length as the initial growth limit,
+    raised to the base size if below it; an intrinsic or flexible one gives infinity. -/
+def limitInit (fn : TrackFn) : Option Nat :=
+  match fn.max with
+  | .fixed u => some (maxN (baseInit fn.min) u)
+  | .auto => none
+  | .minContent => none
+  | .maxContent => none
+  | .flex _ => none
+
+def init (fn : TrackFn) : Sizes := ⟨baseInit fn.min, limitInit fn⟩
+
+/-- A growth limit is never below the base size (12.4, 12.5 step 2). -/
+def Sizes.ok (s : Sizes) : Prop := ∀ l, s.limit = some l → s.base ≤ l
+
+theorem init_ok (fn : TrackFn) : (init fn).ok := by
+  intro l hl
+  show baseInit fn.min ≤ l
+  have hl' : limitInit fn = some l := hl
+  unfold limitInit at hl'
+  cases hmax : fn.max with
+  | fixed u =>
+      rw [hmax] at hl'
+      cases hl'
+      exact le_maxN_left _ _
+  | auto => rw [hmax] at hl'; cases hl'
+  | minContent => rw [hmax] at hl'; cases hl'
+  | maxContent => rw [hmax] at hl'; cases hl'
+  | flex _ => rw [hmax] at hl'; cases hl'
+
+theorem init_fixed (u v : Nat) : init ⟨.fixed u, .fixed v⟩ = ⟨u, some (maxN u v)⟩ := rfl
+
+theorem init_flex (f : Nat) : init (TrackFn.single (.flex f)) = ⟨0, none⟩ := rfl
+
+/-! ### Items in one track (CSS Grid 12.5 steps 2, 4 and 5) -/
+
+/-- An item's contributions in one axis (CSS Grid 6.6, CSS Sizing 3 5.2): its minimum
+    contribution (used by `auto` minimums), its min-content contribution and its max-content
+    contribution, in units. -/
+structure Contrib where
+  minimum : Nat
+  minC : Nat
+  maxC : Nat
+
+/-- A growth limit raised to a contribution; an infinite limit takes the contribution. -/
+def raiseLimit (l : Option Nat) (c : Nat) : Option Nat :=
+  match l with
+  | none => some c
+  | some x => some (maxN x c)
+
+/-- The base size after an item that spans only this track (12.5 step 2; step 4 for a
+    flexible track, whose min is `auto`): a min-content minimum takes the min-content
+    contribution, a max-content minimum the max-content contribution, an `auto` minimum the
+    minimum contribution; a fixed minimum is unchanged. -/
+def baseAfter (fn : TrackFn) (base : Nat) (c : Contrib) : Nat :=
+  match fn.min with
+  | .fixed _ => base
+  | .auto => maxN base c.minimum
+  | .minContent => maxN base c.minC
+  | .maxContent => maxN base c.maxC
+  | .flex _ => maxN base c.minimum
+
+/-- The growth limit after such an item (12.5 step 2): a min-content maximum takes the
+    min-content contribution, an `auto` or max-content maximum the max-content contribution;
+    fixed and flexible maximums are unchanged. -/
+def limitAfter (fn : TrackFn) (l : Option Nat) (c : Contrib) : Option Nat :=
+  match fn.max with
+  | .fixed _ => l
+  | .flex _ => l
+  | .minContent => raiseLimit l c.minC
+  | .auto => raiseLimit l c.maxC
+  | .maxContent => raiseLimit l c.maxC
+
+/-- One item in one track: the new base size, and the new growth limit raised to it if below
+    ("If a track's growth limit is now less than its base size, increase the growth limit to
+    match the base size"). -/
+def contribute (fn : TrackFn) (s : Sizes) (c : Contrib) : Sizes :=
+  let b := baseAfter fn s.base c
+  ⟨b, match limitAfter fn s.limit c with
+    | none => none
+    | some x => some (maxN b x)⟩
+
+/-- 12.5 step 5: an infinite growth limit becomes the base size. -/
+def finishLimit (s : Sizes) : Nat :=
+  match s.limit with
+  | none => s.base
+  | some l => l
+
+theorem baseAfter_ge (fn : TrackFn) (base : Nat) (c : Contrib) : base ≤ baseAfter fn base c := by
+  unfold baseAfter
+  cases fn.min with
+  | fixed _ => exact Nat.le_refl _
+  | auto => exact le_maxN_left _ _
+  | minContent => exact le_maxN_left _ _
+  | maxContent => exact le_maxN_left _ _
+  | flex _ => exact le_maxN_left _ _
+
+theorem contribute_ok (fn : TrackFn) (s : Sizes) (c : Contrib) : (contribute fn s c).ok := by
+  intro l hl
+  show baseAfter fn s.base c ≤ l
+  have hl' : (match limitAfter fn s.limit c with
+    | none => none
+    | some x => some (maxN (baseAfter fn s.base c) x)) = some l := hl
+  cases h : limitAfter fn s.limit c with
+  | none => rw [h] at hl'; cases hl'
+  | some x => rw [h] at hl'; cases hl'; exact le_maxN_left _ _
+
+/-- Items never shrink a track. -/
+theorem contribute_base_ge (fn : TrackFn) (s : Sizes) (c : Contrib) :
+    s.base ≤ (contribute fn s c).base :=
+  baseAfter_ge fn s.base c
+
+/-- A fixed minimum is never changed by items. -/
+theorem contribute_fixed_min {fn : TrackFn} {u : Nat} (h : fn.min = .fixed u) (s : Sizes)
+    (c : Contrib) : (contribute fn s c).base = s.base := by
+  show baseAfter fn s.base c = s.base
+  unfold baseAfter; rw [h]
+
+/-- A track with fixed min and max sizing functions is never changed by items. -/
+theorem contribute_fixed {fn : TrackFn} {u v : Nat} (hmin : fn.min = .fixed u)
+    (hmax : fn.max = .fixed v) {s : Sizes} (hs : s.ok) (c : Contrib) :
+    contribute fn s c = s := by
+  have hb : baseAfter fn s.base c = s.base := by unfold baseAfter; rw [hmin]
+  have hl : limitAfter fn s.limit c = s.limit := by unfold limitAfter; rw [hmax]
+  cases s with
+  | mk base limit =>
+      show (⟨baseAfter fn base c, match limitAfter fn limit c with
+        | none => none
+        | some x => some (maxN (baseAfter fn base c) x)⟩ : Sizes) = ⟨base, limit⟩
+      have hb' : baseAfter fn base c = base := hb
+      have hl' : limitAfter fn limit c = limit := hl
+      rw [hb', hl']
+      cases limit with
+      | none => rfl
+      | some x =>
+          have hx : base ≤ x := hs x rfl
+          show (⟨base, some (maxN base x)⟩ : Sizes) = ⟨base, some x⟩
+          rw [maxN_of_le hx]
+
+/-- An `auto` minimum covers the minimum contribution of every item in the track. -/
+theorem contribute_auto_covers {fn : TrackFn} (h : fn.min = .auto) (s : Sizes) (c : Contrib) :
+    c.minimum ≤ (contribute fn s c).base := by
+  show c.minimum ≤ baseAfter fn s.base c
+  unfold baseAfter; rw [h]; exact le_maxN_right _ _
+
+/-- An `auto` or max-content maximum covers the max-content contribution. -/
+theorem contribute_max_covers {fn : TrackFn} (h : fn.max = .auto ∨ fn.max = .maxContent)
+    (s : Sizes) (c : Contrib) : ∃ l, (contribute fn s c).limit = some l ∧ c.maxC ≤ l := by
+  have hl : ∃ x, limitAfter fn s.limit c = some x ∧ c.maxC ≤ x := by
+    unfold limitAfter
+    cases h with
+    | inl ha =>
+        rw [ha]
+        cases s.limit with
+        | none => exact ⟨c.maxC, rfl, Nat.le_refl _⟩
+        | some y => exact ⟨maxN y c.maxC, rfl, le_maxN_right _ _⟩
+    | inr hm =>
+        rw [hm]
+        cases s.limit with
+        | none => exact ⟨c.maxC, rfl, Nat.le_refl _⟩
+        | some y => exact ⟨maxN y c.maxC, rfl, le_maxN_right _ _⟩
+  match hl with
+  | ⟨x, hx, hc⟩ =>
+      refine ⟨maxN (baseAfter fn s.base c) x, ?_, Nat.le_trans hc (le_maxN_right _ _)⟩
+      show (match limitAfter fn s.limit c with
+        | none => none
+        | some x => some (maxN (baseAfter fn s.base c) x)) = _
+      rw [hx]
+
+theorem finishLimit_ge {s : Sizes} (hs : s.ok) : s.base ≤ finishLimit s := by
+  unfold finishLimit
+  cases h : s.limit with
+  | none => exact Nat.le_refl _
+  | some l => exact hs l h
+
+/-- The kernels' fields of a track's sizes: base size, whether the growth limit is finite,
+    and the growth limit (zero when infinite). -/
+def Sizes.fields (s : Sizes) : Nat × Bool × Nat :=
+  match s.limit with
+  | none => (s.base, false, 0)
+  | some l => (s.base, true, l)
+
+/-- The sizes a kernel's fields stand for. -/
+def Sizes.ofFields (base : Nat) (has : Bool) (l : Nat) : Sizes :=
+  ⟨base, if has then some l else none⟩
+
+theorem Sizes.ofFields_fields (s : Sizes) :
+    Sizes.ofFields s.fields.1 s.fields.2.1 s.fields.2.2 = s := by
+  cases s with
+  | mk base limit =>
+      cases limit with
+      | none => rfl
+      | some l => rfl
+
+/-- `grid_track_init`: the initial sizes of a track from its two breadths' codes. -/
+def initFields (minK minV maxK maxV : Nat) : Nat × Bool × Nat :=
+  (init ⟨Breadth.ofCode minK minV, Breadth.ofCode maxK maxV⟩).fields
+
+/-- `grid_track_contribute`: one item's contributions applied to a track's sizes. -/
+def contributeFields (minK maxK base : Nat) (has : Bool) (l minimum minC maxC : Nat) :
+    Nat × Bool × Nat :=
+  (contribute ⟨Breadth.ofCode minK 0, Breadth.ofCode maxK 0⟩ (Sizes.ofFields base has l)
+    ⟨minimum, minC, maxC⟩).fields
+
+/-- `grid_track_limit`: the growth limit after 12.5 step 5. -/
+def limitFields (base : Nat) (has : Bool) (l : Nat) : Nat :=
+  finishLimit (Sizes.ofFields base has l)
+
+theorem contribute_value_irrelevant (fn : TrackFn) (s : Sizes) (c : Contrib) :
+    contribute ⟨Breadth.ofCode fn.min.kind 0, Breadth.ofCode fn.max.kind 0⟩ s c =
+      contribute fn s c := by
+  cases fn with
+  | mk mn mx =>
+      cases mn <;> cases mx <;> rfl
+
+
+/-! ### Lists, pointwise (no `propext`) -/
+
+/-- Two lists of the same length related position by position. -/
+inductive Pw {α β : Type} (R : α → β → Prop) : List α → List β → Prop
+  | nil : Pw R [] []
+  | cons {a : α} {b : β} {l : List α} {m : List β} : R a b → Pw R l m → Pw R (a :: l) (b :: m)
+
+theorem Pw.of_map {α β : Type} (f : α → β) : ∀ l : List α, Pw (fun a b => b = f a) l (l.map f)
+  | [] => Pw.nil
+  | _ :: r => Pw.cons rfl (Pw.of_map f r)
+
+theorem Pw.comp {α β γ : Type} {R : α → β → Prop} {S : β → γ → Prop} {U : α → γ → Prop}
+    (h : ∀ a b c, R a b → S b c → U a c) :
+    ∀ {l : List α} {m : List β} {n : List γ}, Pw R l m → Pw S m n → Pw U l n
+  | _, _, _, Pw.nil, Pw.nil => Pw.nil
+  | _, _, _, Pw.cons hab hr, Pw.cons hbc hs => Pw.cons (h _ _ _ hab hbc) (Pw.comp h hr hs)
+
+theorem Pw.imp {α β : Type} {R S : α → β → Prop} (h : ∀ a b, R a b → S a b) :
+    ∀ {l : List α} {m : List β}, Pw R l m → Pw S l m
+  | _, _, Pw.nil => Pw.nil
+  | _, _, Pw.cons hab hr => Pw.cons (h _ _ hab) (Pw.imp h hr)
+
+theorem Pw.self {α : Type} {R : α → α → Prop} (h : ∀ a, R a a) : ∀ l : List α, Pw R l l
+  | [] => Pw.nil
+  | a :: r => Pw.cons (h a) (Pw.self h r)
+
+theorem map_map' {α β γ : Type} (f : α → β) (g : β → γ) :
+    ∀ l : List α, (l.map f).map g = l.map (fun a => g (f a))
+  | [] => rfl
+  | a :: r => by
+      show g (f a) :: (r.map f).map g = g (f a) :: r.map (fun a => g (f a))
+      rw [map_map' f g r]
+
+theorem length_map' {α β : Type} (f : α → β) : ∀ l : List α, (l.map f).length = l.length
+  | [] => rfl
+  | _ :: r => by
+      show (r.map f).length + 1 = r.length + 1
+      rw [length_map' f r]
+
+theorem sumBy_mul_left {α : Type} (k : Nat) (g : α → Nat) :
+    ∀ l : List α, Flex.sumBy (fun a => k * g a) l = k * Flex.sumBy g l
+  | [] => (Nat.mul_zero k).symm
+  | a :: r => by
+      show k * g a + Flex.sumBy (fun a => k * g a) r = k * (g a + Flex.sumBy g r)
+      rw [sumBy_mul_left k g r, Nat.mul_add]
+
+theorem sumBy_mul_right {α : Type} (k : Nat) (g : α → Nat) :
+    ∀ l : List α, Flex.sumBy (fun a => g a * k) l = Flex.sumBy g l * k
+  | [] => (Nat.zero_mul k).symm
+  | a :: r => by
+      show g a * k + Flex.sumBy (fun a => g a * k) r = (g a + Flex.sumBy g r) * k
+      rw [sumBy_mul_right k g r, Flex.add_mul']
+
+/-! ### Expanding flexible tracks (CSS Grid 12.7 and 12.7.1) -/
+
+/-- A track entering 12.7: its base size after 12.5 and 12.6, its flex factor (millionths of
+    `1fr`), and whether it is a flexible track. -/
+structure FrTrack where
+  base : Nat
+  flex : Nat
+  flexible : Bool
+
+/-- A track during "find the size of an fr" (12.7.1): `frozen` is "treated as inflexible". -/
+structure FrSlot where
+  base : Nat
+  flex : Nat
+  flexible : Bool
+  frozen : Bool
+
+namespace FrSlot
+
+/-- The base size an inflexible track takes from the space to fill (12.7.1 step 1). -/
+def fixedPart (s : FrSlot) : Nat := if s.frozen then s.base else 0
+
+/-- The flex factor a flexible track adds to the flex factor sum (12.7.1 step 2). -/
+def flexPart (s : FrSlot) : Nat := if s.frozen then 0 else s.flex
+
+/-- The base size of a track still treated as flexible. -/
+def openBase (s : FrSlot) : Nat := if s.frozen then 0 else s.base
+
+def openCount (s : FrSlot) : Nat := if s.frozen then 0 else 1
+
+def freeze (s : FrSlot) : FrSlot := ⟨s.base, s.flex, s.flexible, true⟩
+
+end FrSlot
+
+/-- Non-flexible tracks are inflexible from the start. -/
+def FrTrack.slot (t : FrTrack) : FrSlot := ⟨t.base, t.flex, t.flexible, !t.flexible⟩
+
+/-- 12.7.1 step 2: the flex factor sum, raised to one (`1fr`) when below it. -/
+def frTotal (F : Nat) : Nat := if F < Flex.factorOne then Flex.factorOne else F
+
+/-- 12.7.1 step 1: the space to fill less the gutters (`fixed`, each gutter being a fixed
+    track, 11.1) and the base sizes of the inflexible tracks, floored at zero. -/
+def leftover (space fixed : Nat) (ss : List FrSlot) : Nat :=
+  space - (fixed + Flex.sumBy FrSlot.fixedPart ss)
+
+/-- The divisor of the hypothetical fr size: the hypothetical fr size is `leftover / T` units
+    per millionth of `1fr`, so a track with factor `w` would take `leftover * w / T`. -/
+def frT (ss : List FrSlot) : Nat := frTotal (Flex.sumBy FrSlot.flexPart ss)
+
+/-- 12.7.1 step 4: a flexible track whose share at the hypothetical fr size,
+    `L * flex / T`, is less than its base size. -/
+def violates (L T : Nat) (s : FrSlot) : Bool := !s.frozen && decide (L * s.flex < s.base * T)
+
+def violCount (L T : Nat) (s : FrSlot) : Nat := if violates L T s = true then 1 else 0
+
+def freezeIf (L T : Nat) (s : FrSlot) : FrSlot := if violates L T s = true then s.freeze else s
+
+/-- 12.7.1 step 4: every violating track is treated as inflexible. -/
+def frRound (space fixed : Nat) (ss : List FrSlot) : List FrSlot :=
+  ss.map (freezeIf (leftover space fixed ss) (frT ss))
+
+/-- 12.7.1 with `fuel` restarts: it stops when no track violates, which `fuel` = the number of
+    tracks guarantees (`frSolve_stable`). -/
+def frFind (space fixed : Nat) : Nat → List FrSlot → List FrSlot
+  | 0, ss => ss
+  | f + 1, ss =>
+      if Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss = 0 then ss
+      else frFind space fixed f (frRound space fixed ss)
+
+/-- The tracks after 12.7.1 for a space to fill. -/
+def frSolve (space fixed : Nat) (ts : List FrTrack) : List FrSlot :=
+  frFind space fixed ts.length (ts.map FrTrack.slot)
+
+/-- The used flex fraction as the pair `(L, T)`: `L / T` units per millionth of `1fr`. -/
+def frUsed (space fixed : Nat) (ts : List FrTrack) : Nat × Nat :=
+  (leftover space fixed (frSolve space fixed ts), frT (frSolve space fixed ts))
+
+/-- 12.7: an inflexible track keeps its base size; a flexible one takes the larger of its base
+    size and its share of the leftover space. Shares are cumulative-rounded over the flex
+    factors in track order (`Flex.shareOf`, halves up), so they add up to the distributed
+    space exactly. -/
+def frShares (L T : Nat) : Nat → List FrSlot → List Nat
+  | _, [] => []
+  | P, s :: r =>
+      (if s.frozen then s.base else maxN s.base (Flex.shareOf L P s.flex T)) ::
+        frShares L T (P + s.flexPart) r
+
+/-- 12.7 with a definite free space: the used sizes of the tracks, in order. When the free
+    space (the space less the gutters and every base size) is zero, the used flex fraction is
+    zero and every track keeps its base size. -/
+def expandFlex (space fixed : Nat) (ts : List FrTrack) : List Nat :=
+  if space ≤ fixed + Flex.sumBy FrTrack.base ts then ts.map FrTrack.base
+  else frShares (frUsed space fixed ts).1 (frUsed space fixed ts).2 0 (frSolve space fixed ts)
+
+/-! #### Bookkeeping -/
+
+theorem frTotal_pos (F : Nat) : 0 < frTotal F := by
+  unfold frTotal
+  by_cases h : F < Flex.factorOne
+  · rw [if_pos h]; decide
+  · rw [if_neg h]; exact Nat.lt_of_lt_of_le (by decide) (Nat.le_of_not_lt h)
+
+theorem frTotal_ge (F : Nat) : F ≤ frTotal F := by
+  unfold frTotal
+  by_cases h : F < Flex.factorOne
+  · rw [if_pos h]; exact Nat.le_of_lt h
+  · rw [if_neg h]; exact Nat.le_refl F
+
+theorem frTotal_ge_one (F : Nat) : Flex.factorOne ≤ frTotal F := by
+  unfold frTotal
+  by_cases h : F < Flex.factorOne
+  · rw [if_pos h]; exact Nat.le_refl _
+  · rw [if_neg h]; exact Nat.le_of_not_lt h
+
+theorem frTotal_of_ge {F : Nat} (h : Flex.factorOne ≤ F) : frTotal F = F := by
+  unfold frTotal; rw [if_neg (Nat.not_lt_of_le h)]
+
+theorem frT_pos (ss : List FrSlot) : 0 < frT ss := frTotal_pos _
+
+theorem violates_true {L T : Nat} {s : FrSlot} (h : violates L T s = true) :
+    s.frozen = false ∧ L * s.flex < s.base * T := by
+  unfold violates at h
+  cases hf : s.frozen with
+  | true => rw [hf] at h; exact Bool.noConfusion h
+  | false =>
+      rw [hf] at h
+      exact ⟨rfl, of_decide_eq_true h⟩
+
+theorem violates_false {L T : Nat} {s : FrSlot} (h : violates L T s = false)
+    (hf : s.frozen = false) : s.base * T ≤ L * s.flex := by
+  unfold violates at h
+  rw [hf] at h
+  exact Nat.le_of_not_lt (fun hlt => by
+    rw [show (!false && decide (L * s.flex < s.base * T)) = true from by
+      rw [decide_eq_true hlt]; rfl] at h
+    exact Bool.noConfusion h)
+
+theorem violates_frozen {L T : Nat} {s : FrSlot} (hf : s.frozen = true) : violates L T s = false := by
+  unfold violates; rw [hf]; rfl
+
+theorem freezeIf_base (L T : Nat) (s : FrSlot) : (freezeIf L T s).base = s.base := by
+  unfold freezeIf
+  cases violates L T s with
+  | true => rfl
+  | false => rfl
+
+theorem freezeIf_flex (L T : Nat) (s : FrSlot) : (freezeIf L T s).flex = s.flex := by
+  unfold freezeIf
+  cases violates L T s with
+  | true => rfl
+  | false => rfl
+
+theorem freezeIf_flexible (L T : Nat) (s : FrSlot) :
+    (freezeIf L T s).flexible = s.flexible := by
+  unfold freezeIf
+  cases violates L T s with
+  | true => rfl
+  | false => rfl
+
+theorem freezeIf_frozen_of {L T : Nat} {s : FrSlot} (h : s.frozen = true) :
+    (freezeIf L T s).frozen = true := by
+  unfold freezeIf
+  cases violates L T s with
+  | true => rfl
+  | false => exact h
+
+theorem freezeIf_keep {L T : Nat} {s : FrSlot} (h : violates L T s = false) : freezeIf L T s = s := by
+  unfold freezeIf; rw [h]; rfl
+
+theorem freezeIf_fixedPart (L T : Nat) (s : FrSlot) :
+    (freezeIf L T s).fixedPart = s.fixedPart + (if violates L T s = true then s.base else 0) := by
+  unfold freezeIf
+  cases hv : violates L T s with
+  | true =>
+      have hf := (violates_true hv).1
+      show (if true then s.base else 0) = (if s.frozen then s.base else 0) + (if true = true then s.base else 0)
+      rw [hf]; exact (Nat.zero_add _).symm
+  | false => show s.fixedPart = s.fixedPart + (if false = true then s.base else 0); rfl
+
+theorem freezeIf_flexPart (L T : Nat) (s : FrSlot) :
+    (freezeIf L T s).flexPart + (if violates L T s = true then s.flex else 0) = s.flexPart := by
+  unfold freezeIf
+  cases hv : violates L T s with
+  | true =>
+      have hf := (violates_true hv).1
+      show (if true then 0 else s.flex) + (if true = true then s.flex else 0) =
+        (if s.frozen then 0 else s.flex)
+      rw [hf]; exact Nat.zero_add _
+  | false => show s.flexPart + (if false = true then s.flex else 0) = s.flexPart; rfl
+
+theorem freezeIf_openCount (L T : Nat) (s : FrSlot) :
+    (freezeIf L T s).openCount + violCount L T s = s.openCount := by
+  unfold freezeIf violCount
+  cases hv : violates L T s with
+  | true =>
+      have hf := (violates_true hv).1
+      show (if true then 0 else 1) + (if true = true then 1 else 0) = (if s.frozen then 0 else 1)
+      rw [hf]; rfl
+  | false => show s.openCount + (if false = true then 1 else 0) = s.openCount; rfl
+
+theorem freezeIf_openBase (L T : Nat) (s : FrSlot) :
+    (freezeIf L T s).fixedPart + (freezeIf L T s).openBase = s.fixedPart + s.openBase := by
+  unfold freezeIf
+  cases hv : violates L T s with
+  | true =>
+      have hf := (violates_true hv).1
+      show (if true then s.base else 0) + (if true then 0 else s.base) =
+        (if s.frozen then s.base else 0) + (if s.frozen then 0 else s.base)
+      rw [hf]; exact (Nat.add_zero _).trans (Nat.zero_add _).symm
+  | false => rfl
+
+theorem fixed_open_base (s : FrSlot) : s.fixedPart + s.openBase = s.base := by
+  unfold FrSlot.fixedPart FrSlot.openBase
+  cases s.frozen with
+  | true => exact Nat.add_zero _
+  | false => exact Nat.zero_add _
+
+theorem violCount_le_open (L T : Nat) (s : FrSlot) : violCount L T s ≤ s.openCount := by
+  have h := freezeIf_openCount L T s
+  rw [← h]; exact Nat.le_add_left _ _
+
+theorem mem_frRound {space fixed : Nat} {ss : List FrSlot} {s' : FrSlot}
+    (h : s' ∈ frRound space fixed ss) :
+    ∃ s, s ∈ ss ∧ s' = freezeIf (leftover space fixed ss) (frT ss) s :=
+  match Flex.exists_of_mem_map _ h with
+  | ⟨s, hs, he⟩ => ⟨s, hs, he.symm⟩
+
+/-- Properties kept by every restart of 12.7.1 hold of its result. -/
+theorem frFind_induct (space fixed : Nat) (P : List FrSlot → Prop)
+    (step : ∀ ss, P ss → P (frRound space fixed ss)) :
+    ∀ (f : Nat) (ss : List FrSlot), P ss → P (frFind space fixed f ss)
+  | 0, _, h => h
+  | f + 1, ss, h => by
+      show P (if Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss = 0 then ss
+        else frFind space fixed f (frRound space fixed ss))
+      by_cases hz : Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss = 0
+      · rw [if_pos hz]; exact h
+      · rw [if_neg hz]; exact frFind_induct space fixed P step f _ (step ss h)
+
+/-- The tracks' sizes and factors never change while searching. -/
+theorem frRound_fields (space fixed : Nat) (ss : List FrSlot) :
+    (frRound space fixed ss).map (fun s => (s.base, s.flex, s.flexible)) =
+      ss.map (fun s => (s.base, s.flex, s.flexible)) := by
+  unfold frRound
+  generalize leftover space fixed ss = L
+  generalize frT ss = T
+  induction ss with
+  | nil => rfl
+  | cons s r ih =>
+      show ((freezeIf L T s).base, (freezeIf L T s).flex, (freezeIf L T s).flexible) ::
+          (r.map (freezeIf L T)).map (fun s => (s.base, s.flex, s.flexible)) =
+        (s.base, s.flex, s.flexible) :: r.map (fun s => (s.base, s.flex, s.flexible))
+      rw [freezeIf_base, freezeIf_flex, freezeIf_flexible, ih]
+
+theorem frSolve_fields (space fixed : Nat) (ts : List FrTrack) :
+    (frSolve space fixed ts).map (fun s => (s.base, s.flex, s.flexible)) =
+      ts.map (fun t => (t.base, t.flex, t.flexible)) := by
+  have h := frFind_induct space fixed
+    (fun ss => ss.map (fun s => (s.base, s.flex, s.flexible)) =
+      ts.map (fun t => (t.base, t.flex, t.flexible)))
+    (fun ss hss => by show _ = _; rw [frRound_fields]; exact hss) ts.length
+    (ts.map FrTrack.slot) (by
+      show (ts.map FrTrack.slot).map _ = _
+      rw [map_map']
+      rfl)
+  exact h
+
+
+/-! #### Restarts only lower the hypothetical fr size -/
+
+/-- `Σ` of a slot function over a round, slot by slot. -/
+theorem sumBy_frRound (space fixed : Nat) (g : FrSlot → Nat) (ss : List FrSlot) :
+    Flex.sumBy g (frRound space fixed ss) =
+      Flex.sumBy (fun s => g (freezeIf (leftover space fixed ss) (frT ss) s)) ss :=
+  Flex.sumBy_map _ _ _
+
+/-- The base sizes of the tracks a round freezes. -/
+def vBase (L T : Nat) (s : FrSlot) : Nat := if violates L T s = true then s.base else 0
+
+/-- The flex factors of the tracks a round freezes. -/
+def vFlex (L T : Nat) (s : FrSlot) : Nat := if violates L T s = true then s.flex else 0
+
+theorem round_fixed (space fixed : Nat) (ss : List FrSlot) :
+    Flex.sumBy FrSlot.fixedPart (frRound space fixed ss) =
+      Flex.sumBy FrSlot.fixedPart ss + Flex.sumBy (vBase (leftover space fixed ss) (frT ss)) ss := by
+  rw [sumBy_frRound, ← Flex.sumBy_add]
+  exact Flex.sumBy_eq_mem (fun s _ => freezeIf_fixedPart _ _ s)
+
+theorem round_flex (space fixed : Nat) (ss : List FrSlot) :
+    Flex.sumBy FrSlot.flexPart (frRound space fixed ss) +
+      Flex.sumBy (vFlex (leftover space fixed ss) (frT ss)) ss = Flex.sumBy FrSlot.flexPart ss := by
+  rw [sumBy_frRound, ← Flex.sumBy_add]
+  exact Flex.sumBy_eq_mem (fun s _ => freezeIf_flexPart _ _ s)
+
+theorem round_open (space fixed : Nat) (ss : List FrSlot) :
+    Flex.sumBy FrSlot.openCount (frRound space fixed ss) +
+      Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss =
+        Flex.sumBy FrSlot.openCount ss := by
+  rw [sumBy_frRound, ← Flex.sumBy_add]
+  exact Flex.sumBy_eq_mem (fun s _ => freezeIf_openCount _ _ s)
+
+theorem round_base (space fixed : Nat) (ss : List FrSlot) :
+    Flex.sumBy FrSlot.base (frRound space fixed ss) = Flex.sumBy FrSlot.base ss := by
+  rw [sumBy_frRound]
+  exact Flex.sumBy_eq_mem (fun s _ => freezeIf_base _ _ s)
+
+/-- Summed over the frozen tracks, step 4's condition: `L * Σw ≤ (Σbase) * T`. -/
+theorem violators_sum (L T : Nat) (ss : List FrSlot) :
+    L * Flex.sumBy (vFlex L T) ss ≤ Flex.sumBy (vBase L T) ss * T := by
+  rw [← sumBy_mul_left, ← sumBy_mul_right]
+  apply Flex.sumBy_le_mem
+  intro s _
+  unfold vFlex vBase
+  cases hv : violates L T s with
+  | true =>
+      show L * s.flex ≤ s.base * T
+      exact Nat.le_of_lt (violates_true hv).2
+  | false => show L * 0 ≤ 0 * T; rw [Nat.mul_zero]; exact Nat.zero_le _
+
+/-- A restart never raises the hypothetical fr size: `L' / T' ≤ L / T`. -/
+theorem round_ratio (space fixed : Nat) (ss : List FrSlot) :
+    leftover space fixed (frRound space fixed ss) * frT ss ≤
+      leftover space fixed ss * frT (frRound space fixed ss) := by
+  have hL : leftover space fixed (frRound space fixed ss) =
+      leftover space fixed ss - Flex.sumBy (vBase (leftover space fixed ss) (frT ss)) ss := by
+    show space - (fixed + Flex.sumBy FrSlot.fixedPart (frRound space fixed ss)) =
+      space - (fixed + Flex.sumBy FrSlot.fixedPart ss) - _
+    rw [round_fixed, sub_sub', Nat.add_assoc]
+  have hT' : frT ss - Flex.sumBy (vFlex (leftover space fixed ss) (frT ss)) ss ≤
+      frT (frRound space fixed ss) := by
+    have hF := round_flex space fixed ss
+    show frTotal (Flex.sumBy FrSlot.flexPart ss) - _ ≤
+      frTotal (Flex.sumBy FrSlot.flexPart (frRound space fixed ss))
+    rw [← hF]
+    generalize Flex.sumBy FrSlot.flexPart (frRound space fixed ss) = F'
+    generalize Flex.sumBy (vFlex (leftover space fixed ss) (frT ss)) ss = Wv
+    by_cases hs : F' + Wv < Flex.factorOne
+    · have e : frTotal (F' + Wv) = Flex.factorOne := by unfold frTotal; rw [if_pos hs]
+      rw [e]
+      exact Nat.le_trans (Nat.sub_le _ _) (frTotal_ge_one F')
+    · rw [frTotal_of_ge (Nat.le_of_not_lt hs), Arith.add_sub_cancel]
+      exact frTotal_ge F'
+  have hv := violators_sum (leftover space fixed ss) (frT ss) ss
+  rw [hL]
+  generalize leftover space fixed ss = L at hT' hv ⊢
+  generalize frT ss = T at hT' hv ⊢
+  generalize Flex.sumBy (vBase L T) ss = Bv at hv ⊢
+  generalize Flex.sumBy (vFlex L T) ss = Wv at hT' hv
+  calc (L - Bv) * T = L * T - Bv * T := sub_mul' L Bv T
+    _ ≤ L * T - L * Wv := sub_le_sub_left' _ hv
+    _ = (T - Wv) * L := by rw [sub_mul', Nat.mul_comm L T, Nat.mul_comm L Wv]
+    _ = L * (T - Wv) := Nat.mul_comm _ _
+    _ ≤ L * frT (frRound space fixed ss) := Nat.mul_le_mul_left L hT'
+
+/-- A track below the hypothetical share stays below it after a restart. -/
+theorem below_transfer {L T L' T' w b : Nat} (hr : L' * T ≤ L * T') (hT' : 0 < T')
+    (h : L * w < b * T) : L' * w < b * T' := by
+  apply lt_of_mul_lt_mul_right' (c := T)
+  calc L' * w * T = L' * T * w := mul_right_comm' _ _ _
+    _ ≤ L * T' * w := Nat.mul_le_mul_right w hr
+    _ = L * w * T' := mul_right_comm' _ _ _
+    _ < b * T * T' := mul_lt_mul_right' hT' h
+    _ = b * T' * T := mul_right_comm' _ _ _
+
+/-- What every restart keeps: non-flexible tracks are inflexible, and every flexible track
+    treated as inflexible has a share at the current hypothetical fr size below its base size
+    (12.7.1 step 4 still holds of it). -/
+def FrInv (space fixed : Nat) (ss : List FrSlot) : Prop :=
+  ∀ s, s ∈ ss → (s.flexible = false → s.frozen = true) ∧
+    (s.flexible = true → s.frozen = true →
+      leftover space fixed ss * s.flex < s.base * frT ss)
+
+theorem frInv_round {space fixed : Nat} {ss : List FrSlot} (h : FrInv space fixed ss) :
+    FrInv space fixed (frRound space fixed ss) := by
+  intro s' hs'
+  match mem_frRound hs' with
+  | ⟨s, hs, he⟩ =>
+      have hr := round_ratio space fixed ss
+      have hpos := frT_pos (frRound space fixed ss)
+      rw [he]
+      refine ⟨fun hfl => freezeIf_frozen_of ((h s hs).1 (by rw [← freezeIf_flexible]; exact hfl)),
+        fun hfl hfz => ?_⟩
+      rw [freezeIf_flex, freezeIf_base]
+      rw [freezeIf_flexible] at hfl
+      apply below_transfer hr hpos
+      cases hv : violates (leftover space fixed ss) (frT ss) s with
+      | true => exact (violates_true hv).2
+      | false =>
+          rw [freezeIf_keep hv] at hfz
+          exact (h s hs).2 hfl hfz
+
+theorem frInv_init (space fixed : Nat) (ts : List FrTrack) :
+    FrInv space fixed (ts.map FrTrack.slot) := by
+  intro s hs
+  match Flex.exists_of_mem_map _ hs with
+  | ⟨t, _, he⟩ =>
+      rw [← he]
+      constructor
+      · intro hfl
+        show (!t.flexible) = true
+        have hfl' : t.flexible = false := hfl
+        rw [hfl']; rfl
+      · intro hfl hfz
+        have hfl' : t.flexible = true := hfl
+        have hfz' : (!t.flexible) = true := hfz
+        rw [hfl'] at hfz'
+        exact Bool.noConfusion hfz'
+
+theorem frSolve_inv (space fixed : Nat) (ts : List FrTrack) :
+    FrInv space fixed (frSolve space fixed ts) :=
+  frFind_induct space fixed (FrInv space fixed) (fun _ h => frInv_round h) ts.length _
+    (frInv_init space fixed ts)
+
+/-! #### The search ends at a fixed point of 12.7.1 step 4 -/
+
+theorem violCount_zero_of_closed (L T : Nat) :
+    ∀ ss : List FrSlot, Flex.sumBy FrSlot.openCount ss = 0 → Flex.sumBy (violCount L T) ss = 0 :=
+  fun ss h => Nat.eq_zero_of_le_zero (by
+    rw [← h]; exact Flex.sumBy_le_mem (fun s _ => violCount_le_open L T s))
+
+theorem frFind_stable (space fixed : Nat) :
+    ∀ (f : Nat) (ss : List FrSlot), Flex.sumBy FrSlot.openCount ss ≤ f →
+      Flex.sumBy (violCount (leftover space fixed (frFind space fixed f ss))
+        (frT (frFind space fixed f ss))) (frFind space fixed f ss) = 0
+  | 0, ss, h => violCount_zero_of_closed _ _ ss (Nat.eq_zero_of_le_zero h)
+  | f + 1, ss, h => by
+      show Flex.sumBy (violCount (leftover space fixed (frFind space fixed (f + 1) ss))
+        (frT (frFind space fixed (f + 1) ss))) (frFind space fixed (f + 1) ss) = 0
+      have e : frFind space fixed (f + 1) ss =
+          if Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss = 0 then ss
+          else frFind space fixed f (frRound space fixed ss) := rfl
+      by_cases hz : Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss = 0
+      · rw [e, if_pos hz]; exact hz
+      · rw [e, if_neg hz]
+        apply frFind_stable space fixed f
+        have ho := round_open space fixed ss
+        have hpos : 1 ≤ Flex.sumBy (violCount (leftover space fixed ss) (frT ss)) ss :=
+          Nat.pos_of_ne_zero hz
+        apply Arith.le_of_add_le_add_right 1
+        exact Nat.le_trans (Nat.add_le_add_left hpos _) (by rw [ho]; exact h)
+
+theorem openCount_le_one (s : FrSlot) : s.openCount ≤ 1 := by
+  unfold FrSlot.openCount
+  cases s.frozen with
+  | true => exact Nat.zero_le 1
+  | false => exact Nat.le_refl 1
+
+/-- After the search no flexible track violates 12.7.1 step 4. -/
+theorem frSolve_stable (space fixed : Nat) (ts : List FrTrack) :
+    Flex.sumBy (violCount (frUsed space fixed ts).1 (frUsed space fixed ts).2)
+      (frSolve space fixed ts) = 0 := by
+  apply frFind_stable
+  have h := Flex.sumBy_le_length FrSlot.openCount openCount_le_one (ts.map FrTrack.slot)
+  have hl : (ts.map FrTrack.slot).length = ts.length := length_map' FrTrack.slot ts
+  rw [hl] at h
+  exact h
+
+
+/-! #### The used sizes -/
+
+theorem le_sub_of_add_le' {a b c : Nat} (h : a + b ≤ c) : b ≤ c - a := by
+  have e := Nat.sub_le_sub_right h a
+  rw [Nat.add_comm, Arith.add_sub_cancel] at e
+  exact e
+
+theorem exists_or_all {α : Type} (p : α → Bool) :
+    ∀ l : List α, (∃ a, a ∈ l ∧ p a = true) ∨ (∀ a, a ∈ l → p a = false)
+  | [] => Or.inr (fun _ h => nomatch h)
+  | a :: r => by
+      cases hp : p a with
+      | true => exact Or.inl ⟨a, List.Mem.head r, hp⟩
+      | false =>
+          cases exists_or_all p r with
+          | inl he =>
+              match he with
+              | ⟨b, hb, hpb⟩ => exact Or.inl ⟨b, List.Mem.tail a hb, hpb⟩
+          | inr ha =>
+              exact Or.inr (fun b hb => by
+                cases hb with
+                | head _ => exact hp
+                | tail _ hm => exact ha b hm)
+
+theorem Pw.of_map_eq {α β γ : Type} (f : α → γ) (g : β → γ) :
+    ∀ (l : List α) (m : List β), l.map f = m.map g → Pw (fun a b => f a = g b) l m
+  | [], [], _ => Pw.nil
+  | [], b :: m, h => by
+      have h' : ([] : List γ) = g b :: m.map g := h
+      exact nomatch h'
+  | a :: l, [], h => by
+      have h' : f a :: l.map f = ([] : List γ) := h
+      exact nomatch h'
+  | a :: l, b :: m, h => by
+      have h' : f a :: l.map f = g b :: m.map g := h
+      injection h' with h1 h2
+      exact Pw.cons h1 (Pw.of_map_eq f g l m h2)
+
+theorem Pw.mem_left {α β : Type} {R : α → β → Prop} :
+    ∀ {l : List α} {m : List β}, Pw R l m → Pw (fun a b => a ∈ l ∧ R a b) l m
+  | _, _, Pw.nil => Pw.nil
+  | _, _, Pw.cons (a := a) (l := l) hab hr =>
+      Pw.cons ⟨List.Mem.head l, hab⟩
+        (Pw.imp (fun _ _ hxy => ⟨List.Mem.tail a hxy.1, hxy.2⟩) (Pw.mem_left hr))
+
+/-- A share of the leftover space is at least the base size of a track that does not
+    violate 12.7.1 step 4. -/
+theorem share_ge_base {L T P w b : Nat} (hT : 0 < T) (h : b * T ≤ L * w) :
+    b ≤ Flex.shareOf L P w T := by
+  have hp := (Flex.share_proportional L P w hT).2
+  apply Nat.le_of_lt_succ
+  apply lt_of_mul_lt_mul_right' (c := T)
+  rw [Nat.succ_mul]
+  exact Nat.lt_of_le_of_lt h hp
+
+/-- The used size of each track against its slot after the search. -/
+theorem frShares_pw {L T : Nat} (hT : 0 < T) :
+    ∀ (P : Nat) (ss : List FrSlot), (∀ s, s ∈ ss → s.frozen = false → s.base * T ≤ L * s.flex) →
+      Pw (fun s x => (s.frozen = true → x = s.base) ∧
+        (s.frozen = false → x * T < L * s.flex + T ∧ L * s.flex < x * T + T))
+        ss (frShares L T P ss)
+  | _, [], _ => Pw.nil
+  | P, s :: r, h => by
+      apply Pw.cons _ (frShares_pw hT (P + s.flexPart) r (fun x hx => h x (List.Mem.tail s hx)))
+      constructor
+      · intro hf
+        show (if s.frozen then s.base else maxN s.base (Flex.shareOf L P s.flex T)) = s.base
+        rw [if_pos hf]
+      · intro hf
+        show (if s.frozen then s.base else maxN s.base (Flex.shareOf L P s.flex T)) * T < _ ∧
+          _ < (if s.frozen then s.base else maxN s.base (Flex.shareOf L P s.flex T)) * T + T
+        rw [if_neg (Flex.ne_true_of_eq_false hf),
+          maxN_of_le (share_ge_base hT (h s (List.Mem.head r) hf))]
+        exact Flex.share_proportional L P s.flex hT
+
+theorem frShares_sum {L T : Nat} (hT : 0 < T) :
+    ∀ (P : Nat) (ss : List FrSlot), (∀ s, s ∈ ss → s.frozen = false → s.base * T ≤ L * s.flex) →
+      Flex.sumBy id (frShares L T P ss) + Flex.pre L P T =
+        Flex.sumBy FrSlot.fixedPart ss + Flex.pre L (P + Flex.sumBy FrSlot.flexPart ss) T
+  | P, [], _ => by
+      show 0 + Flex.pre L P T = 0 + Flex.pre L (P + 0) T
+      rw [Nat.add_zero]
+  | P, s :: r, h => by
+      have ih := frShares_sum hT (P + s.flexPart) r (fun x hx => h x (List.Mem.tail s hx))
+      show (if s.frozen then s.base else maxN s.base (Flex.shareOf L P s.flex T)) +
+          Flex.sumBy id (frShares L T (P + s.flexPart) r) + Flex.pre L P T =
+        (s.fixedPart + Flex.sumBy FrSlot.fixedPart r) +
+          Flex.pre L (P + (s.flexPart + Flex.sumBy FrSlot.flexPart r)) T
+      cases hf : s.frozen with
+      | true =>
+          have e1 : s.fixedPart = s.base := by unfold FrSlot.fixedPart; rw [hf]; rfl
+          have e2 : s.flexPart = 0 := by unfold FrSlot.flexPart; rw [hf]; rfl
+          rw [e2, Nat.add_zero] at ih
+          rw [if_pos rfl, e1, e2, Nat.add_zero, Nat.zero_add, Nat.add_assoc, ih, Nat.add_assoc]
+      | false =>
+          have e1 : s.fixedPart = 0 := by unfold FrSlot.fixedPart; rw [hf]; rfl
+          have e2 : s.flexPart = s.flex := by unfold FrSlot.flexPart; rw [hf]; rfl
+          rw [e2] at ih
+          rw [if_neg (fun h' => Bool.noConfusion h'),
+            maxN_of_le (share_ge_base hT (h s (List.Mem.head r) hf)), e1, e2,
+            Nat.add_right_comm, Flex.shareOf_add, Nat.add_comm, ih, Nat.zero_add, Nat.add_assoc P]
+
+/-- The result of 12.7.1 (`frSolve`) is a fixed point of its step 4: every track still treated
+    as flexible is flexible and takes at least its base size at the hypothetical fr size, and
+    every flexible track treated as inflexible would take less. `L` and `T` are steps 1 to 3
+    over that result. -/
+theorem fr_find_fixed_point (space fixed : Nat) (ts : List FrTrack) :
+    (frUsed space fixed ts).1 =
+        space - (fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts)) ∧
+      (frUsed space fixed ts).2 = frTotal (Flex.sumBy FrSlot.flexPart (frSolve space fixed ts)) ∧
+      ∀ s, s ∈ frSolve space fixed ts →
+        (s.frozen = false → s.flexible = true ∧
+          s.base * (frUsed space fixed ts).2 ≤ (frUsed space fixed ts).1 * s.flex) ∧
+        (s.flexible = true → s.frozen = true →
+          (frUsed space fixed ts).1 * s.flex < s.base * (frUsed space fixed ts).2) := by
+  refine ⟨rfl, rfl, fun s hs => ⟨fun hf => ⟨?_, ?_⟩, (frSolve_inv space fixed ts s hs).2⟩⟩
+  · cases hfl : s.flexible with
+    | true => rfl
+    | false =>
+        have := (frSolve_inv space fixed ts s hs).1 hfl
+        rw [hf] at this
+        exact Bool.noConfusion this
+  · have h0 := Flex.eq_zero_of_sumBy_zero _ (frSolve_stable space fixed ts) hs
+    apply violates_false _ hf
+    cases hv : violates (frUsed space fixed ts).1 (frUsed space fixed ts).2 s with
+    | false => rfl
+    | true =>
+        unfold violCount at h0
+        rw [hv, if_pos rfl] at h0
+        exact absurd h0 Flex.one_ne_zero'
+
+theorem frSolve_open {space fixed : Nat} {ts : List FrTrack} :
+    ∀ s, s ∈ frSolve space fixed ts → s.frozen = false →
+      s.base * (frUsed space fixed ts).2 ≤ (frUsed space fixed ts).1 * s.flex :=
+  fun s hs hf => (((fr_find_fixed_point space fixed ts).2.2 s hs).1 hf).2
+
+theorem frSolve_base_sum (space fixed : Nat) (ts : List FrTrack) :
+    Flex.sumBy FrSlot.base (frSolve space fixed ts) = Flex.sumBy FrTrack.base ts := by
+  have h := frSolve_fields space fixed ts
+  have e1 := Flex.sumBy_map (fun p : Nat × Nat × Bool => p.1)
+    (fun s : FrSlot => (s.base, s.flex, s.flexible)) (frSolve space fixed ts)
+  have e2 := Flex.sumBy_map (fun p : Nat × Nat × Bool => p.1)
+    (fun t : FrTrack => (t.base, t.flex, t.flexible)) ts
+  rw [h] at e1
+  exact e1.symm.trans e2
+
+theorem fixedPart_sum_le (ss : List FrSlot) :
+    Flex.sumBy FrSlot.fixedPart ss ≤ Flex.sumBy FrSlot.base ss :=
+  Flex.sumBy_le_mem (fun s _ => by rw [← fixed_open_base s]; exact Nat.le_add_right _ _)
+
+/-- With positive free space, expanding the flexible tracks never takes more than the space:
+    the gutters and the used sizes fit in it. -/
+theorem fr_within_space (space fixed : Nat) (ts : List FrTrack)
+    (hfree : fixed + Flex.sumBy FrTrack.base ts < space) :
+    fixed + Flex.sumBy id (expandFlex space fixed ts) ≤ space := by
+  have hT : 0 < (frUsed space fixed ts).2 := frT_pos (frSolve space fixed ts)
+  have hs := frShares_sum hT 0 (frSolve space fixed ts) frSolve_open
+  unfold expandFlex
+  rw [if_neg (Nat.not_le_of_gt hfree)]
+  rw [Flex.pre_zero, Nat.add_zero, Nat.zero_add] at hs
+  have hpre := Flex.pre_le_of_le (R := (frUsed space fixed ts).1) hT
+    (frTotal_ge (Flex.sumBy FrSlot.flexPart (frSolve space fixed ts)) :
+      _ ≤ (frUsed space fixed ts).2)
+  have hfix : fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts) ≤ space :=
+    Nat.le_trans (Nat.add_le_add_left (fixedPart_sum_le _) _)
+      (Nat.le_of_lt (by rw [frSolve_base_sum]; exact hfree))
+  show fixed + Flex.sumBy id (frShares (frUsed space fixed ts).1 (frUsed space fixed ts).2 0
+    (frSolve space fixed ts)) ≤ space
+  rw [hs, ← Nat.add_assoc]
+  calc fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts) +
+        Flex.pre (frUsed space fixed ts).1 (Flex.sumBy FrSlot.flexPart (frSolve space fixed ts))
+          (frUsed space fixed ts).2
+      ≤ fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts) +
+          (space - (fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts))) :=
+        Nat.add_le_add_left hpre _
+    _ = space := add_sub_of_le' hfix
+
+/-- What the search keeps when every flexible track has a flex factor of at least `1fr` and the
+    base sizes fit: some flexible track stays flexible. -/
+def FrKeep (space fixed : Nat) (B : Nat) (ss : List FrSlot) : Prop :=
+  (∀ s, s ∈ ss → s.frozen = false → Flex.factorOne ≤ s.flex) ∧
+    (∃ s, s ∈ ss ∧ s.frozen = false) ∧ Flex.sumBy FrSlot.base ss = B ∧ fixed + B ≤ space
+
+theorem frKeep_round {space fixed B : Nat} {ss : List FrSlot} (h : FrKeep space fixed B ss) :
+    FrKeep space fixed B (frRound space fixed ss) := by
+  match h with
+  | ⟨hge, ⟨w, hw, hwf⟩, hB, hroom⟩ =>
+    refine ⟨?_, ?_, by rw [round_base]; exact hB, hroom⟩
+    · intro s' hs' hf'
+      match mem_frRound hs' with
+      | ⟨s, hs, he⟩ =>
+          rw [he, freezeIf_flex]
+          rw [he] at hf'
+          cases hfs : s.frozen with
+          | true => rw [freezeIf_frozen_of hfs] at hf'; exact Bool.noConfusion hf'
+          | false => exact hge s hs hfs
+    · generalize hL : leftover space fixed ss = L
+      generalize hT : frT ss = T
+      cases exists_or_all (fun s => !s.frozen && !violates L T s) ss with
+      | inl he =>
+          match he with
+          | ⟨s, hs, hp⟩ =>
+              have hfs : s.frozen = false := by
+                cases hq : s.frozen with
+                | false => rfl
+                | true => rw [hq] at hp; exact Bool.noConfusion hp
+              have hvs : violates L T s = false := by
+                cases hq : violates L T s with
+                | false => rfl
+                | true => rw [hq, hfs] at hp; exact Bool.noConfusion hp
+              refine ⟨s, ?_, hfs⟩
+              have hm : freezeIf L T s ∈ frRound space fixed ss := by
+                show freezeIf L T s ∈ ss.map (freezeIf (leftover space fixed ss) (frT ss))
+                rw [hL, hT]
+                exact Flex.mem_map_of_mem _ hs
+              rw [freezeIf_keep hvs] at hm
+              exact hm
+      | inr ha =>
+          exfalso
+          have hall : ∀ s, s ∈ ss → s.frozen = false → L * s.flex < s.base * T := by
+            intro s hs hfs
+            have hp := ha s hs
+            rw [hfs] at hp
+            cases hq : violates L T s with
+            | true => exact (violates_true hq).2
+            | false => rw [hq] at hp; exact Bool.noConfusion hp
+          have hF : Flex.factorOne ≤ Flex.sumBy FrSlot.flexPart ss := by
+            have hm := Flex.mem_le_sumBy FrSlot.flexPart hw
+            have e : w.flexPart = w.flex := by unfold FrSlot.flexPart; rw [hwf]; rfl
+            rw [e] at hm
+            exact Nat.le_trans (hge w hw hwf) hm
+          have hTF : T = Flex.sumBy FrSlot.flexPart ss := by
+            rw [← hT]; exact frTotal_of_ge hF
+          have hlt : Flex.sumBy (fun s => L * s.flexPart) ss <
+              Flex.sumBy (fun s => s.openBase * T) ss := by
+            apply Flex.sumBy_lt_mem _ hw
+            · show L * w.flexPart < w.openBase * T
+              unfold FrSlot.flexPart FrSlot.openBase
+              rw [hwf]
+              exact hall w hw hwf
+            · intro s hs
+              unfold FrSlot.flexPart FrSlot.openBase
+              cases hfs : s.frozen with
+              | true => show L * 0 ≤ 0 * T; rw [Nat.mul_zero]; exact Nat.zero_le _
+              | false => exact Nat.le_of_lt (hall s hs hfs)
+          rw [sumBy_mul_left, sumBy_mul_right, ← hTF] at hlt
+          have hLB := lt_of_mul_lt_mul_right' hlt
+          have hsplit : Flex.sumBy FrSlot.fixedPart ss + Flex.sumBy FrSlot.openBase ss =
+              Flex.sumBy FrSlot.base ss := by
+            rw [← Flex.sumBy_add]; exact Flex.sumBy_eq_mem (fun s _ => fixed_open_base s)
+          have hge' : Flex.sumBy FrSlot.openBase ss ≤ L := by
+            rw [← hL]
+            apply le_sub_of_add_le'
+            rw [Nat.add_assoc, hsplit, hB]
+            exact hroom
+          exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hLB hge')
+
+/-- 12.7 fills the space: with positive free space, when every flexible track has a flex
+    factor of at least `1fr` and there is a flexible track, the gutters and the used sizes add
+    up to the space exactly. -/
+theorem fr_fills (space fixed : Nat) (ts : List FrTrack)
+    (hfree : fixed + Flex.sumBy FrTrack.base ts < space)
+    (hflex : ∀ t, t ∈ ts → t.flexible = true → Flex.factorOne ≤ t.flex)
+    (hsome : ∃ t, t ∈ ts ∧ t.flexible = true) :
+    fixed + Flex.sumBy id (expandFlex space fixed ts) = space := by
+  have hk : FrKeep space fixed (Flex.sumBy FrTrack.base ts) (frSolve space fixed ts) := by
+    apply frFind_induct space fixed _ (fun _ h => frKeep_round h)
+    refine ⟨?_, ?_, ?_, Nat.le_of_lt hfree⟩
+    · intro s hs hf
+      match Flex.exists_of_mem_map _ hs with
+      | ⟨t, ht, he⟩ =>
+          rw [← he] at hf ⊢
+          have hf' : (!t.flexible) = false := hf
+          cases hfl : t.flexible with
+          | true => exact hflex t ht hfl
+          | false => rw [hfl] at hf'; exact Bool.noConfusion hf'
+    · match hsome with
+      | ⟨t, ht, hfl⟩ =>
+          refine ⟨t.slot, Flex.mem_map_of_mem _ ht, ?_⟩
+          show (!t.flexible) = false
+          rw [hfl]; rfl
+    · rw [Flex.sumBy_map]; rfl
+  match hk with
+  | ⟨hge, ⟨w, hw, hwf⟩, hB, hroom⟩ =>
+    have hF : Flex.factorOne ≤ Flex.sumBy FrSlot.flexPart (frSolve space fixed ts) := by
+      have hm := Flex.mem_le_sumBy FrSlot.flexPart hw
+      have e : w.flexPart = w.flex := by unfold FrSlot.flexPart; rw [hwf]; rfl
+      rw [e] at hm
+      exact Nat.le_trans (hge w hw hwf) hm
+    have hFpos : 0 < Flex.sumBy FrSlot.flexPart (frSolve space fixed ts) :=
+      Nat.lt_of_lt_of_le (by decide) hF
+    have hT : 0 < (frUsed space fixed ts).2 := frT_pos (frSolve space fixed ts)
+    have hs := frShares_sum hT 0 (frSolve space fixed ts) frSolve_open
+    rw [Flex.pre_zero, Nat.add_zero, Nat.zero_add] at hs
+    have hTe : (frUsed space fixed ts).2 = Flex.sumBy FrSlot.flexPart (frSolve space fixed ts) :=
+      frTotal_of_ge hF
+    rw [hTe, Flex.pre_full _ hFpos] at hs
+    have hfix : fixed + Flex.sumBy FrSlot.fixedPart (frSolve space fixed ts) ≤ space :=
+      Nat.le_trans (Nat.add_le_add_left (fixedPart_sum_le _) _) (by rw [hB]; exact hroom)
+    unfold expandFlex
+    rw [if_neg (Nat.not_le_of_gt hfree)]
+    rw [hTe, hs, ← Nat.add_assoc]
+    exact add_sub_of_le' hfix
+
+/-- 12.7, track by track: a non-flexible track keeps its base size; no track ends below its
+    base size; a flexible track whose share at the used flex fraction `L / T` is below its base
+    size keeps its base size; any other flexible track takes its share, within one unit of
+    `L * flex / T` from either side. -/
+theorem fr_used_sizes (space fixed : Nat) (ts : List FrTrack)
+    (hfree : fixed + Flex.sumBy FrTrack.base ts < space) :
+    Pw (fun t x =>
+      t.base ≤ x ∧
+      (t.flexible = false → x = t.base) ∧
+      (t.flexible = true →
+        (frUsed space fixed ts).1 * t.flex < t.base * (frUsed space fixed ts).2 → x = t.base) ∧
+      (t.flexible = true →
+        t.base * (frUsed space fixed ts).2 ≤ (frUsed space fixed ts).1 * t.flex →
+        x * (frUsed space fixed ts).2 < (frUsed space fixed ts).1 * t.flex + (frUsed space fixed ts).2 ∧
+        (frUsed space fixed ts).1 * t.flex < x * (frUsed space fixed ts).2 + (frUsed space fixed ts).2))
+    ts (expandFlex space fixed ts) := by
+  have hT : 0 < (frUsed space fixed ts).2 := frT_pos (frSolve space fixed ts)
+  have h1 := Pw.of_map_eq (fun t : FrTrack => (t.base, t.flex, t.flexible))
+    (fun s : FrSlot => (s.base, s.flex, s.flexible)) ts (frSolve space fixed ts)
+    (frSolve_fields space fixed ts).symm
+  have h2 := Pw.mem_left (frShares_pw hT 0 (frSolve space fixed ts) frSolve_open)
+  unfold expandFlex
+  rw [if_neg (Nat.not_le_of_gt hfree)]
+  apply Pw.comp _ h1 h2
+  intro t s x hts hsx
+  injection hts with hb hrest
+  injection hrest with hw hfl
+  match hsx with
+  | ⟨hs, hfz, hop⟩ =>
+    have hfp := (fr_find_fixed_point space fixed ts).2.2 s hs
+    rw [hb, hw, hfl]
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · cases hq : s.frozen with
+      | true => rw [hfz hq]; exact Nat.le_refl _
+      | false =>
+          have hb' := (hfp.1 hq).2
+          have hx := (hop hq).2
+          apply Nat.le_of_lt_succ
+          apply lt_of_mul_lt_mul_right' (c := (frUsed space fixed ts).2)
+          rw [Nat.succ_mul]
+          exact Nat.lt_of_le_of_lt hb' hx
+    · intro hf
+      cases hq : s.frozen with
+      | true => exact hfz hq
+      | false => rw [(hfp.1 hq).1] at hf; exact Bool.noConfusion hf
+    · intro _ hlt
+      cases hq : s.frozen with
+      | true => exact hfz hq
+      | false => exact absurd (hfp.1 hq).2 (Nat.not_le_of_gt hlt)
+    · intro hf hle
+      cases hq : s.frozen with
+      | true => exact absurd (hfp.2 hf hq) (Nat.not_lt_of_le hle)
+      | false => exact hop hq
+
+/-- With no free space the used flex fraction is zero: every track keeps its base size. -/
+theorem fr_no_free_space {space fixed : Nat} {ts : List FrTrack}
+    (h : space ≤ fixed + Flex.sumBy FrTrack.base ts) :
+    expandFlex space fixed ts = ts.map FrTrack.base := by
+  unfold expandFlex; rw [if_pos h]
+
+
+/-! ### 12.7 with an indefinite free space -/
+
+/-- A flex fraction as a ratio `(n, d)`: a track with flex factor `w` takes `n * w / d` units.
+    `ratioLe a b` is `a ≤ b`. -/
+def ratioLe (a b : Nat × Nat) : Bool := decide (a.1 * b.2 ≤ b.1 * a.2)
+
+/-- 12.7, indefinite free space, first candidate: a flexible track's base size divided by its
+    flex factor when that is more than one (`1fr`), else its base size. -/
+def trackRatio (base flex : Nat) : Nat × Nat := (base, frTotal flex)
+
+/-- 12.7, indefinite free space, second candidate: the size of an fr found (12.7.1) over the
+    tracks an item crosses, with its max-content contribution as the space to fill and the
+    gutters it crosses as fixed space. -/
+def itemRatio (contribution gutters : Nat) (ts : List FrTrack) : Nat × Nat :=
+  frUsed contribution gutters ts
+
+/-- The candidates of the flexible tracks, in order. -/
+def trackRatios : List FrTrack → List (Nat × Nat)
+  | [] => []
+  | t :: r => if t.flexible then trackRatio t.base t.flex :: trackRatios r else trackRatios r
+
+/-- The largest candidate (zero when there is none). -/
+def maxRatio : List (Nat × Nat) → Nat × Nat
+  | [] => (0, Flex.factorOne)
+  | q :: r => if ratioLe q (maxRatio r) = true then maxRatio r else q
+
+/-- The used flex fraction with an indefinite free space: the largest candidate over the
+    flexible tracks and over the items crossing flexible tracks (each item given as its
+    max-content contribution, the gutters it crosses and the tracks it crosses). -/
+def frIndefinite (ts : List FrTrack) (items : List (Nat × Nat × List FrTrack)) : Nat × Nat :=
+  maxRatio (trackRatios ts ++ items.map (fun i => itemRatio i.1 i.2.1 i.2.2))
+
+/-- A track's used size at a flex fraction `q`: its share `n * w / d` rounded to the nearest
+    unit (halves up), or its base size if that is larger. -/
+def frApply (q : Nat × Nat) (base flex : Nat) : Nat := maxN base ((q.1 * flex + q.2 / 2) / q.2)
+
+/-- Every candidate has a positive divisor. -/
+def PosDen (l : List (Nat × Nat)) : Prop := ∀ q, q ∈ l → 0 < q.2
+
+theorem trackRatios_pos : ∀ ts : List FrTrack, PosDen (trackRatios ts)
+  | [] => fun _ h => nomatch h
+  | t :: r => by
+      intro q hq
+      cases hfl : t.flexible with
+      | true =>
+          have hq' : q ∈ trackRatio t.base t.flex :: trackRatios r := by
+            have e : trackRatios (t :: r) = trackRatio t.base t.flex :: trackRatios r := by
+              show (if t.flexible then _ else _) = _; rw [hfl]; rfl
+            rw [← e]; exact hq
+          cases hq' with
+          | head _ => exact frTotal_pos _
+          | tail _ hm => exact trackRatios_pos r q hm
+      | false =>
+          have e : trackRatios (t :: r) = trackRatios r := by
+            show (if t.flexible then _ else _) = _; rw [hfl]; rfl
+          rw [e] at hq
+          exact trackRatios_pos r q hq
+
+theorem mem_trackRatios {t : FrTrack} (hfl : t.flexible = true) :
+    ∀ {ts : List FrTrack}, t ∈ ts → trackRatio t.base t.flex ∈ trackRatios ts
+  | u :: r, hm => by
+      cases hm with
+      | head _ =>
+          show trackRatio t.base t.flex ∈ (if t.flexible then _ else _)
+          rw [hfl]; exact List.Mem.head _
+      | tail _ hm' =>
+          have ih := mem_trackRatios hfl hm'
+          show trackRatio t.base t.flex ∈ (if u.flexible then _ else _)
+          cases u.flexible with
+          | true => exact List.Mem.tail _ ih
+          | false => exact ih
+
+theorem maxRatio_pos : ∀ {l : List (Nat × Nat)}, PosDen l → 0 < (maxRatio l).2
+  | [], _ => by decide
+  | q :: r, h => by
+      show 0 < (if ratioLe q (maxRatio r) = true then maxRatio r else q).2
+      cases ratioLe q (maxRatio r) with
+      | true => exact maxRatio_pos (fun x hx => h x (List.Mem.tail q hx))
+      | false => exact h q (List.Mem.head r)
+
+/-- Ratios compare transitively (positive divisors). -/
+theorem ratio_trans {a b c : Nat × Nat} (hb : 0 < b.2) (h1 : a.1 * b.2 ≤ b.1 * a.2)
+    (h2 : b.1 * c.2 ≤ c.1 * b.2) : a.1 * c.2 ≤ c.1 * a.2 := by
+  apply le_of_mul_le_mul_right' hb
+  calc a.1 * c.2 * b.2 = a.1 * b.2 * c.2 := mul_right_comm' _ _ _
+    _ ≤ b.1 * a.2 * c.2 := Nat.mul_le_mul_right _ h1
+    _ = b.1 * c.2 * a.2 := mul_right_comm' _ _ _
+    _ ≤ c.1 * b.2 * a.2 := Nat.mul_le_mul_right _ h2
+    _ = c.1 * a.2 * b.2 := mul_right_comm' _ _ _
+
+/-- The used flex fraction is at least every candidate. -/
+theorem maxRatio_ge : ∀ {l : List (Nat × Nat)}, PosDen l →
+    ∀ q, q ∈ l → q.1 * (maxRatio l).2 ≤ (maxRatio l).1 * q.2
+  | q :: r, h, x, hx => by
+      have hr : PosDen r := fun y hy => h y (List.Mem.tail q hy)
+      have ih := maxRatio_ge hr
+      show x.1 * (if ratioLe q (maxRatio r) = true then maxRatio r else q).2 ≤
+        (if ratioLe q (maxRatio r) = true then maxRatio r else q).1 * x.2
+      cases hle : ratioLe q (maxRatio r) with
+      | true =>
+          rw [if_pos rfl]
+          cases hx with
+          | head _ => exact of_decide_eq_true hle
+          | tail _ hm => exact ih x hm
+      | false =>
+          rw [if_neg (fun h' => Bool.noConfusion h')]
+          have hlt : (maxRatio r).1 * q.2 < q.1 * (maxRatio r).2 :=
+            Nat.lt_of_not_le (fun h' => by
+              have := decide_eq_true h'
+              unfold ratioLe at hle
+              rw [this] at hle
+              exact Bool.noConfusion hle)
+          cases hx with
+          | head _ => exact Nat.le_refl _
+          | tail _ hm =>
+              cases r with
+              | nil => exact nomatch hm
+              | cons y r' =>
+                  exact ratio_trans (maxRatio_pos hr) (ih x hm) (Nat.le_of_lt hlt)
+
+theorem frIndefinite_pos (ts : List FrTrack) (items : List (Nat × Nat × List FrTrack)) :
+    0 < (frIndefinite ts items).2 := by
+  apply maxRatio_pos
+  intro q hq
+  cases (PrintPdf.mem_append_iff q _ _).mp hq with
+  | inl h => exact trackRatios_pos ts q h
+  | inr h =>
+      match Flex.exists_of_mem_map _ h with
+      | ⟨i, _, he⟩ => rw [← he]; exact frT_pos _
+
+
+theorem frApply_ge_base (q : Nat × Nat) (base flex : Nat) : base ≤ frApply q base flex :=
+  le_maxN_left _ _
+
+/-- The rounding of `frApply`: the share is `n * w / d` to within half a unit. -/
+theorem frApply_round {q : Nat × Nat} (hq : 0 < q.2) (flex : Nat) :
+    (q.1 * flex + q.2 / 2) / q.2 * q.2 ≤ q.1 * flex + q.2 / 2 ∧
+      q.1 * flex + q.2 / 2 < (q.1 * flex + q.2 / 2) / q.2 * q.2 + q.2 := by
+  refine ⟨Flex.div_mul_le' _ _ hq, ?_⟩
+  have h := Flex.lt_div_succ_mul (q.1 * flex + q.2 / 2) q.2 hq
+  rw [Nat.succ_mul] at h
+  exact h
+
+/-- With an indefinite free space every flexible track with a flex factor of at least `1fr`
+    takes exactly its rounded share at the used flex fraction: its own candidate is at most the
+    used fraction, so its share is never below its base size, and the used sizes of such tracks
+    are in proportion to their flex factors. -/
+theorem fr_indefinite_share (ts : List FrTrack) (items : List (Nat × Nat × List FrTrack))
+    {t : FrTrack} (ht : t ∈ ts) (hfl : t.flexible = true) (hw : Flex.factorOne ≤ t.flex) :
+    frApply (frIndefinite ts items) t.base t.flex =
+      ((frIndefinite ts items).1 * t.flex + (frIndefinite ts items).2 / 2) /
+        (frIndefinite ts items).2 := by
+  have hpos : PosDen (trackRatios ts ++ items.map (fun i => itemRatio i.1 i.2.1 i.2.2)) := by
+    intro q hq
+    cases (PrintPdf.mem_append_iff q _ _).mp hq with
+    | inl h => exact trackRatios_pos ts q h
+    | inr h =>
+        match Flex.exists_of_mem_map _ h with
+        | ⟨i, _, he⟩ => rw [← he]; exact frT_pos _
+  have hm : trackRatio t.base t.flex ∈
+      trackRatios ts ++ items.map (fun i => itemRatio i.1 i.2.1 i.2.2) :=
+    (PrintPdf.mem_append_iff _ _ _).mpr (Or.inl (mem_trackRatios hfl ht))
+  have hge : (trackRatio t.base t.flex).1 * (frIndefinite ts items).2 ≤
+      (frIndefinite ts items).1 * (trackRatio t.base t.flex).2 := maxRatio_ge hpos _ hm
+  have hd := frIndefinite_pos ts items
+  generalize frIndefinite ts items = q at hge hd ⊢
+  have hge' : t.base * q.2 ≤ q.1 * t.flex := by
+    have e : (trackRatio t.base t.flex).2 = t.flex := frTotal_of_ge hw
+    rw [e] at hge
+    exact (hge : t.base * q.2 ≤ q.1 * t.flex)
+  unfold frApply
+  apply maxN_of_le
+  apply Flex.le_div_of_mul_le hd
+  exact Nat.le_trans hge' (Nat.le_add_right _ _)
+
+/-! ### Stretching `auto` tracks (CSS Grid 12.8) -/
+
+/-- The tracks with an `auto` max track sizing function, counted. -/
+def autoCount : List (Nat × Bool) → Nat
+  | [] => 0
+  | (_, a) :: r => (if a then 1 else 0) + autoCount r
+
+/-- 12.8: the remaining positive free space divided equally among the `auto` tracks (each
+    track a size and whether its max track sizing function is `auto`); `i` counts the `auto`
+    tracks before. Shares are cumulative-rounded, so they add up to the free space. -/
+def stretch (free k : Nat) : Nat → List (Nat × Bool) → List Nat
+  | _, [] => []
+  | i, (x, a) :: r =>
+      (if a then x + Flex.shareOf free i 1 k else x) :: stretch free k (if a then i + 1 else i) r
+
+def stretchAuto (free : Nat) (ts : List (Nat × Bool)) : List Nat := stretch free (autoCount ts) 0 ts
+
+theorem stretch_sum (free k : Nat) :
+    ∀ (i : Nat) (ts : List (Nat × Bool)),
+      Flex.sumBy id (stretch free k i ts) + Flex.pre free i k =
+        Flex.sumBy Prod.fst ts + Flex.pre free (i + autoCount ts) k
+  | i, [] => by
+      show 0 + Flex.pre free i k = 0 + Flex.pre free (i + 0) k
+      rw [Nat.add_zero]
+  | i, (x, a) :: r => by
+      show (if a then x + Flex.shareOf free i 1 k else x) +
+          Flex.sumBy id (stretch free k (if a then i + 1 else i) r) + Flex.pre free i k =
+        x + Flex.sumBy Prod.fst r + Flex.pre free (i + ((if a then 1 else 0) + autoCount r)) k
+      cases a with
+      | true =>
+          have ih := stretch_sum free k (i + 1) r
+          rw [if_pos rfl, if_pos rfl, if_pos rfl, Nat.add_assoc x, Nat.add_assoc x,
+            Nat.add_right_comm (Flex.shareOf free i 1 k), Flex.shareOf_add,
+            Nat.add_comm (Flex.pre free (i + 1) k), ih, ← Nat.add_assoc i 1, Nat.add_assoc x]
+      | false =>
+          have ih := stretch_sum free k i r
+          rw [if_neg (fun h => Bool.noConfusion h), if_neg (fun h => Bool.noConfusion h),
+            if_neg (fun h => Bool.noConfusion h), Nat.zero_add, Nat.add_assoc, ih, ← Nat.add_assoc]
+
+/-- 12.8 distributes the whole free space when there is an `auto` track. -/
+theorem stretch_fills (free : Nat) (ts : List (Nat × Bool)) (hk : 0 < autoCount ts) :
+    Flex.sumBy id (stretchAuto free ts) = Flex.sumBy Prod.fst ts + free := by
+  have h := stretch_sum free (autoCount ts) 0 ts
+  rw [Flex.pre_zero, Nat.add_zero, Nat.zero_add, Flex.pre_full free hk] at h
+  exact h
+
+/-- 12.8, track by track: a track that is not `auto` keeps its size; an `auto` track grows by
+    an equal share of the free space, within one unit of `free / k` from either side. -/
+theorem stretch_even (free k : Nat) (hk : 0 < k) :
+    ∀ (i : Nat) (ts : List (Nat × Bool)),
+      Pw (fun t x => (t.2 = false → x = t.1) ∧
+        (t.2 = true → t.1 ≤ x ∧ (x - t.1) * k < free + k ∧ free < (x - t.1) * k + k))
+        ts (stretch free k i ts)
+  | _, [] => Pw.nil
+  | i, (x, a) :: r => by
+      apply Pw.cons _ (stretch_even free k hk _ r)
+      constructor
+      · intro ha
+        show (if a then x + Flex.shareOf free i 1 k else x) = x
+        have ha' : a = false := ha
+        rw [ha']; rfl
+      · intro ha
+        have ha' : a = true := ha
+        show x ≤ (if a then x + Flex.shareOf free i 1 k else x) ∧ _
+        rw [ha', if_pos rfl, Nat.add_comm x, Arith.add_sub_cancel]
+        have hp := Flex.share_proportional free i 1 hk
+        rw [Nat.mul_one] at hp
+        exact ⟨Nat.le_add_left _ _, hp⟩
+
+
+/-! ### Maximizing tracks (CSS Grid 12.6) -/
+
+/-- A track in 12.6 as a flex item of `Flex.resolveLine`: growing from its base size with flex
+    factor `1fr`, never above its growth limit. Equal flex factors distribute the free space
+    equally, and an item clamped at its max is frozen while the others keep growing, which is
+    12.6's "freezing tracks as they reach their growth limits (and continuing to grow the
+    unfrozen tracks as needed)". -/
+def maxItem (s : Sizes) : Flex.Item := ⟨s.base, s.base, some (finishLimit s), Flex.factorOne, 0⟩
+
+/-- 12.6: with positive free space (the space less the gutters and the base sizes), the free
+    space is distributed equally to the base sizes up to the growth limits; otherwise the base
+    sizes are kept. -/
+def maximize (space gaps : Nat) (ss : List Sizes) : List Nat :=
+  if gaps + Flex.sumBy Sizes.base ss < space then Flex.resolveLine space gaps (ss.map maxItem)
+  else ss.map Sizes.base
+
+theorem maxItem_hypo {s : Sizes} (hs : s.ok) : (maxItem s).hypo = s.base := by
+  have hc : Flex.capAt (some (finishLimit s)) s.base = s.base := by
+    show (if s.base ≤ finishLimit s then s.base else finishLimit s) = s.base
+    rw [if_pos (finishLimit_ge hs)]
+  show Flex.clampSize s.base (some (finishLimit s)) s.base = s.base
+  unfold Flex.clampSize
+  rw [hc, if_pos (Nat.le_refl _)]
+
+/-- 12.6 never takes more than the free space. -/
+theorem maximize_within_space (space gaps : Nat) (ss : List Sizes) (hok : ∀ s, s ∈ ss → s.ok)
+    (hfree : gaps + Flex.sumBy Sizes.base ss < space) :
+    gaps + Flex.sumBy id (maximize space gaps ss) ≤ space := by
+  unfold maximize
+  rw [if_pos hfree]
+  apply Flex.flex_grow_never_exceeds_free_space
+  apply (Flex.growMode_iff _ _ _).mpr
+  rw [Flex.sumBy_map]
+  have e : Flex.sumBy (fun s => (maxItem s).hypo) ss = Flex.sumBy Sizes.base ss :=
+    Flex.sumBy_eq_mem (fun s hs => maxItem_hypo (hok s hs))
+  rw [e]
+  exact hfree
+
+/-- 12.6, track by track: every track ends between its base size and its growth limit. -/
+theorem maximize_bounds (space gaps : Nat) (ss : List Sizes) (hok : ∀ s, s ∈ ss → s.ok) :
+    Pw (fun s x => s.base ≤ x ∧ x ≤ finishLimit s) ss (maximize space gaps ss) := by
+  unfold maximize
+  by_cases hfree : gaps + Flex.sumBy Sizes.base ss < space
+  · rw [if_pos hfree]
+    have h1 := Pw.mem_left (Pw.of_map_eq maxItem Flex.Slot.item ss
+      (Flex.resolveSlots space gaps (ss.map maxItem))
+      (by rw [Flex.resolveSlots_items]))
+    have h2 := Pw.mem_left
+      (Pw.of_map Flex.Slot.final (Flex.resolveSlots space gaps (ss.map maxItem)))
+    apply Pw.comp _ h1 h2
+    intro s sl x hs hx
+    have hm := Flex.flex_min_max_respected space gaps (ss.map maxItem) sl hx.1
+    rw [← hs.2] at hm
+    rw [hx.2]
+    exact ⟨hm.1, hm.2 (finishLimit s) rfl (finishLimit_ge (hok s hs.1))⟩
+  · rw [if_neg hfree]
+    apply Pw.imp _ (Pw.mem_left (Pw.of_map Sizes.base ss))
+    intro s x h
+    rw [h.2]
+    exact ⟨Nat.le_refl _, finishLimit_ge (hok s h.1)⟩
+
+
+/-! ### Track positions: sizes and gutters (CSS Grid 11.1 and 12.1) -/
+
+/-- The start of each track from the grid's start edge `o`: each track starts one gutter `g`
+    after the end of the track before it (`grid_next_start`). -/
+def starts (g : Nat) : Nat → List Nat → List Nat
+  | _, [] => []
+  | o, x :: r => o :: starts g (o + x + g) r
+
+/-- The `k`-th element of a list, zero past its end. -/
+def nth : List Nat → Nat → Nat
+  | [], _ => 0
+  | x :: _, 0 => x
+  | _ :: r, k + 1 => nth r k
+
+/-- Grid line `a`'s position: the sizes of the tracks before it and one gutter after each. -/
+def lineStart (g o : Nat) (l : List Nat) (a : Nat) : Nat := o + Flex.sumBy id (l.take a) + a * g
+
+/-- The size of the grid area that spans `n ≥ 1` tracks from line `a`: their sizes and the
+    `n - 1` gutters between them (`grid_span_size`). -/
+def spanSize (g : Nat) (l : List Nat) (a n : Nat) : Nat :=
+  Flex.sumBy id ((l.drop a).take n) + (n - 1) * g
+
+theorem lineStart_cons (g o x : Nat) (r : List Nat) (a : Nat) :
+    lineStart g o (x :: r) (a + 1) = lineStart g (o + x + g) r a := by
+  show o + (x + Flex.sumBy id (r.take a)) + (a + 1) * g = o + x + g + Flex.sumBy id (r.take a) + a * g
+  generalize Flex.sumBy id (r.take a) = S
+  rw [Nat.succ_mul, ← Nat.add_assoc o x, ← Nat.add_assoc (o + x + S), Nat.add_right_comm (o + x) g,
+    Nat.add_right_comm (o + x + S) g]
+
+/-- The loop's starts are the closed form: track `a` starts at grid line `a`. -/
+theorem starts_nth (g : Nat) :
+    ∀ (o : Nat) (l : List Nat) (a : Nat), a < l.length → nth (starts g o l) a = lineStart g o l a
+  | _, [], _, h => absurd h (Nat.not_lt_zero _)
+  | o, _ :: _, 0, _ => by
+      show o = o + 0 + 0 * g
+      rw [Nat.zero_mul]
+      rfl
+  | o, x :: r, a + 1, h => by
+      show nth (starts g (o + x + g) r) a = lineStart g o (x :: r) (a + 1)
+      rw [lineStart_cons]
+      exact starts_nth g (o + x + g) r a (Nat.lt_of_succ_lt_succ h)
+
+theorem starts_length (g : Nat) : ∀ (o : Nat) (l : List Nat), (starts g o l).length = l.length
+  | _, [] => rfl
+  | o, _ :: r => by
+      show (starts g _ r).length + 1 = r.length + 1
+      rw [starts_length g _ r]
+
+theorem sum_take_add : ∀ (l : List Nat) (a n : Nat),
+    Flex.sumBy id (l.take (a + n)) = Flex.sumBy id (l.take a) + Flex.sumBy id ((l.drop a).take n)
+  | l, 0, n => by
+      rw [Nat.zero_add]
+      show Flex.sumBy id (l.take n) = 0 + Flex.sumBy id (l.take n)
+      rw [Nat.zero_add]
+  | [], a + 1, n => by
+      rw [Nat.add_right_comm]
+      show (0 : Nat) = 0 + Flex.sumBy id (([] : List Nat).take n)
+      cases n with
+      | zero => rfl
+      | succ k => rfl
+  | x :: r, a + 1, n => by
+      rw [Nat.add_right_comm]
+      show x + Flex.sumBy id (r.take (a + n)) = x + Flex.sumBy id (r.take a) +
+        Flex.sumBy id ((r.drop a).take n)
+      rw [sum_take_add r a n, Nat.add_assoc]
+
+/-- An item spanning `n ≥ 1` tracks from line `a` ends exactly one gutter before line `a + n`:
+    its area is the tracks it spans and the gutters between them, nothing more. -/
+theorem span_end (g o : Nat) (l : List Nat) (a n : Nat) (hn : 1 ≤ n) :
+    lineStart g o l a + spanSize g l a n + g = lineStart g o l (a + n) := by
+  unfold lineStart spanSize
+  rw [sum_take_add]
+  have e : (n - 1) * g + g = n * g := by
+    rw [← Nat.succ_mul, Nat.succ_eq_add_one, Arith.sub_add_cancel n 1 hn]
+  have e2 : (a + n) * g = a * g + n * g := Flex.add_mul' a n g
+  rw [e2, ← e]
+  generalize Flex.sumBy id (l.take a) = A
+  generalize Flex.sumBy id ((l.drop a).take n) = B
+  generalize (n - 1) * g = C
+  generalize a * g = D
+  rw [← Nat.add_assoc (o + A + D) B C, Nat.add_right_comm (o + A) D B,
+    ← Nat.add_assoc o A B, ← Nat.add_assoc (o + A + B) D, ← Nat.add_assoc (o + A + B + D) C]
+
+/-- Two items side by side, one spanning from line `a` to `a + n` and the next from `a + n`,
+    are separated by exactly one gutter. -/
+theorem adjacent_gap (g o : Nat) (l : List Nat) (a n : Nat) (hn : 1 ≤ n) :
+    lineStart g o l (a + n) = lineStart g o l a + spanSize g l a n + g :=
+  (span_end g o l a n hn).symm
+
+/-- Grid lines never go backwards. -/
+theorem lineStart_mono (g o : Nat) (l : List Nat) {a b : Nat} (h : a ≤ b) :
+    lineStart g o l a ≤ lineStart g o l b := by
+  have e : b = a + (b - a) := (add_sub_of_le' h).symm
+  rw [e]
+  unfold lineStart
+  rw [sum_take_add, Flex.add_mul']
+  exact Nat.add_le_add (Nat.add_le_add_left (Nat.le_add_right _ _) o) (Nat.le_add_right _ _)
+
+theorem take_length' : ∀ l : List Nat, l.take l.length = l
+  | [] => rfl
+  | x :: r => by
+      show x :: r.take r.length = x :: r
+      rw [take_length' r]
+
+/-- The whole grid: all tracks and the gutters between them. -/
+theorem extent_formula (g o : Nat) (l : List Nat) (hl : 1 ≤ l.length) :
+    lineStart g o l 0 + spanSize g l 0 l.length + g = o + Flex.sumBy id l + l.length * g := by
+  rw [span_end g o l 0 l.length hl, Nat.zero_add]
+  unfold lineStart
+  rw [take_length']
+
+/-! ### `repeat()` (CSS Grid 7.2.3) -/
+
+/-- `repeat(n, tracks)`: the tracks written out `n` times. -/
+def repeatN {α : Type} (l : List α) : Nat → List α
+  | 0 => []
+  | k + 1 => l ++ repeatN l k
+
+theorem length_append' {α : Type} : ∀ (a b : List α), (a ++ b).length = a.length + b.length
+  | [], b => (Nat.zero_add _).symm
+  | _ :: r, b => by
+      show (r ++ b).length + 1 = r.length + 1 + b.length
+      rw [length_append' r b, Nat.add_right_comm]
+
+theorem length_repeatN {α : Type} (l : List α) : ∀ n, (repeatN l n).length = n * l.length
+  | 0 => (Nat.zero_mul _).symm
+  | k + 1 => by
+      show (l ++ repeatN l k).length = (k + 1) * l.length
+      rw [length_append', length_repeatN l k, Nat.succ_mul, Nat.add_comm]
+
+/-- 7.2.3.2: the number of repetitions of `repeat(auto-fill, …)` or `repeat(auto-fit, …)`:
+    the largest positive `k` for which the grid fits the space, one when even one does not.
+    `base` is the other tracks' sizes plus one gutter each, `unit` one repetition's sizes
+    (each floored at 1px) plus one gutter each; `k` repetitions fit when
+    `base + k * unit ≤ avail + gap` (the grid has one gutter fewer than tracks). -/
+def autoRepeat (avail gap base unit : Nat) : Nat :=
+  if unit = 0 then 1 else if (avail + gap - base) / unit = 0 then 1 else (avail + gap - base) / unit
+
+theorem autoRepeat_pos (avail gap base unit : Nat) : 1 ≤ autoRepeat avail gap base unit := by
+  unfold autoRepeat
+  by_cases hu : unit = 0
+  · rw [if_pos hu]; exact Nat.le_refl 1
+  · rw [if_neg hu]
+    by_cases hz : (avail + gap - base) / unit = 0
+    · rw [if_pos hz]; exact Nat.le_refl 1
+    · rw [if_neg hz]; exact Nat.pos_of_ne_zero hz
+
+/-- The repetitions fit, unless only the forced single repetition is used. -/
+theorem autoRepeat_fits {avail gap base unit : Nat} (hu : 0 < unit)
+    (h : 1 < autoRepeat avail gap base unit ∨ base + unit ≤ avail + gap) :
+    base + autoRepeat avail gap base unit * unit ≤ avail + gap := by
+  have hdiv : (avail + gap - base) / unit * unit ≤ avail + gap - base :=
+    Flex.div_mul_le' _ _ hu
+  unfold autoRepeat at h ⊢
+  rw [if_neg (Nat.ne_of_gt hu)] at h ⊢
+  by_cases hz : (avail + gap - base) / unit = 0
+  · rw [if_pos hz] at h ⊢
+    cases h with
+    | inl h1 => exact absurd h1 (Nat.lt_irrefl 1)
+    | inr h2 => rw [Nat.one_mul]; exact h2
+  · rw [if_neg hz] at h ⊢
+    have hb : base ≤ avail + gap := by
+      apply Nat.le_of_not_lt
+      intro hlt
+      rw [Arith.sub_eq_zero_of_le _ _ (Nat.le_of_lt hlt), Flex.zero_div' unit hu] at hz
+      exact hz rfl
+    have e := Nat.add_le_add_left hdiv base
+    rw [add_sub_of_le' hb] at e
+    exact e
+
+/-- One more repetition would not fit. -/
+theorem autoRepeat_max {avail gap base unit : Nat} (hu : 0 < unit) :
+    avail + gap < base + (autoRepeat avail gap base unit + 1) * unit := by
+  have hlt := Flex.lt_div_succ_mul (avail + gap - base) unit hu
+  have hk : (avail + gap - base) / unit ≤ autoRepeat avail gap base unit := by
+    unfold autoRepeat
+    rw [if_neg (Nat.ne_of_gt hu)]
+    by_cases hz : (avail + gap - base) / unit = 0
+    · rw [if_pos hz, hz]; exact Nat.zero_le 1
+    · rw [if_neg hz]; exact Nat.le_refl _
+  have h2 : avail + gap - base < (autoRepeat avail gap base unit + 1) * unit :=
+    Nat.lt_of_lt_of_le hlt (Nat.mul_le_mul_right unit (Nat.succ_le_succ hk))
+  cases Nat.le_total base (avail + gap) with
+  | inl hb =>
+      have e := Nat.add_lt_add_left h2 base
+      rw [add_sub_of_le' hb] at e
+      exact e
+  | inr hb =>
+      exact Nat.lt_of_le_of_lt hb (Nat.lt_add_of_pos_right
+        (Nat.mul_pos (Nat.succ_pos _) hu))
+
+
+/-! ### Line-based placement (CSS Grid 8.3 and 8.3.1) -/
+
+/-- Grid line `k` (a CSS `<integer>`, `neg` when negative) of an explicit grid with `lines`
+    lines, as an index from the first line of the implicit grid, which has `origin` implicit
+    lines before the explicit grid's first line. A positive `k` counts from the explicit grid's
+    start edge, a negative one from its end edge. `none` for the invalid `0`, and for a negative
+    line before the implicit grid's first line (the origin must grow by `lineDeficit`). -/
+def lineIndex (origin lines : Nat) (neg : Bool) (k : Nat) : Option Nat :=
+  if k = 0 then none
+  else if neg then (if k ≤ origin + lines then some (origin + lines - k) else none)
+  else some (origin + k - 1)
+
+/-- How many implicit lines line `k` needs before the explicit grid. -/
+def lineDeficit (lines : Nat) (neg : Bool) (k : Nat) : Nat := if neg then k - lines else 0
+
+/-- `grid_line`'s fields: whether the line resolves, and its index (zero when it does not). -/
+def lineFields (origin lines : Nat) (neg : Bool) (k : Nat) : Bool × Nat :=
+  match lineIndex origin lines neg k with
+  | none => (false, 0)
+  | some i => (true, i)
+
+theorem line_first (origin lines : Nat) : lineIndex origin lines false 1 = some origin := rfl
+
+theorem line_last (origin lines : Nat) (h : 1 ≤ lines) :
+    lineIndex origin lines true 1 = some (origin + lines - 1) := by
+  unfold lineIndex
+  rw [if_neg (fun e => Nat.noConfusion e), if_pos rfl,
+    if_pos (Nat.le_trans h (Nat.le_add_left _ _))]
+
+/-- Line `k` from the start edge and line `lines + 1 - k` from the end edge are the same line. -/
+theorem line_both_ends (origin lines k : Nat) (h1 : 1 ≤ k) (h2 : k ≤ lines) :
+    lineIndex origin lines false k = lineIndex origin lines true (lines + 1 - k) := by
+  have hk0 : k ≠ 0 := Nat.ne_of_gt h1
+  have hj : lines + 1 - k = lines - k + 1 := Arith.succ_sub lines k h2
+  have hj0 : lines + 1 - k ≠ 0 := by rw [hj]; exact fun e => Nat.noConfusion e
+  have hjle : lines + 1 - k ≤ origin + lines := by
+    rw [hj]
+    exact Nat.le_trans (Nat.succ_le_of_lt (Nat.lt_of_lt_of_le (Nat.sub_lt
+      (Nat.lt_of_lt_of_le h1 h2) h1) (Nat.le_refl lines))) (Nat.le_add_left _ _)
+  unfold lineIndex
+  rw [if_neg hk0, if_neg hj0, if_neg (fun e => Bool.noConfusion e), if_pos rfl, if_pos hjle]
+  apply congrArg some
+  have e1 : origin + k - 1 + 1 = origin + k :=
+    Arith.sub_add_cancel _ 1 (Nat.le_trans h1 (Nat.le_add_left _ _))
+  have e2 : origin + lines - (lines + 1 - k) + (lines + 1 - k) = origin + lines :=
+    Arith.sub_add_cancel _ _ hjle
+  have e3 : origin + k - 1 + (lines + 1 - k) = origin + lines := by
+    rw [hj, Nat.add_comm (lines - k) 1, ← Nat.add_assoc, e1, Nat.add_assoc, add_sub_of_le' h2]
+  have e := e3.trans e2.symm
+  exact Nat.le_antisymm (Arith.le_of_add_le_add_right _ (Nat.le_of_eq e))
+    (Arith.le_of_add_le_add_right _ (Nat.le_of_eq e.symm))
+
+/-- Consecutive positive integers name consecutive lines. -/
+theorem line_next (origin lines k : Nat) :
+    lineIndex origin lines false (k + 1) = some (origin + k) := by
+  unfold lineIndex
+  rw [if_neg (fun e => Nat.noConfusion e), if_neg (fun e => Bool.noConfusion e),
+    ← Nat.add_assoc, Arith.add_sub_cancel]
+
+/-- A negative line resolves once the origin covers its deficit. -/
+theorem line_neg_resolves {origin lines k : Nat} (hk : 1 ≤ k) (h : lineDeficit lines true k ≤ origin) :
+    lineIndex origin lines true k = some (origin + lines - k) := by
+  unfold lineIndex
+  have hle : k ≤ origin + lines := by
+    have h' : k - lines ≤ origin := h
+    have := Nat.add_le_add_right h' lines
+    exact Nat.le_trans (by
+      cases Nat.le_total k lines with
+      | inl hkl => exact Nat.le_trans hkl (Nat.le_add_left _ _)
+      | inr hlk => rw [Arith.sub_add_cancel k lines hlk]; exact Nat.le_refl k) this
+  rw [if_neg (Nat.ne_of_gt hk), if_pos rfl, if_pos hle]
+
+/-- One end of a placement (`grid-row-start`, `grid-column-end`, …) with lines resolved:
+    `auto`, a line index, or `span n`. -/
+inductive Edge where
+  | auto
+  | line (i : Nat)
+  | span (n : Nat)
+
+/-- An item's placement in one axis: auto-placed with a span, or a definite start line and
+    span. -/
+inductive Place where
+  | auto (span : Nat)
+  | fixed (start span : Nat)
+
+/-- `span 0` does not parse; a span is at least one. -/
+def spanOf (n : Nat) : Nat := if n = 0 then 1 else n
+
+/-- 8.3.1 conflict handling: two lines in the wrong order swap and two equal lines drop the
+    end line; two spans drop the end span; a lone line spans one track; a lone span or nothing
+    leaves the item to auto-placement with that span (default one). A start span against an
+    end line ends at that line. -/
+def axisPlace : Edge → Edge → Place
+  | .line a, .line b => if a < b then .fixed a (b - a) else if b < a then .fixed b (a - b) else .fixed a 1
+  | .line a, .auto => .fixed a 1
+  | .line a, .span n => .fixed a (spanOf n)
+  | .auto, .line b => .fixed (b - 1) 1
+  | .span n, .line b => .fixed (b - spanOf n) (spanOf n)
+  | .auto, .auto => .auto 1
+  | .auto, .span n => .auto (spanOf n)
+  | .span n, .auto => .auto (spanOf n)
+  | .span n, .span _ => .auto (spanOf n)
+
+/-- How many implicit lines a placement needs before line `0` (an end line with a span or an
+    `auto` start reaching before it); the origin grows by the largest of these. -/
+def axisDeficit : Edge → Edge → Nat
+  | .auto, .line b => 1 - b
+  | .span n, .line b => spanOf n - b
+  | .auto, .auto => 0
+  | .auto, .span _ => 0
+  | .line _, _ => 0
+  | .span _, .auto => 0
+  | .span _, .span _ => 0
+
+def Place.span : Place → Nat
+  | .auto n => n
+  | .fixed _ n => n
+
+theorem spanOf_pos (n : Nat) : 1 ≤ spanOf n := by
+  unfold spanOf
+  by_cases h : n = 0
+  · rw [if_pos h]; exact Nat.le_refl 1
+  · rw [if_neg h]; exact Nat.pos_of_ne_zero h
+
+theorem sub_pos_of_lt'' {a b : Nat} (h : a < b) : 1 ≤ b - a := Flex.sub_pos_of_lt' h
+
+/-- Every placement spans at least one track. -/
+theorem place_span_pos : ∀ s e : Edge, 1 ≤ (axisPlace s e).span
+  | .line a, .line b => by
+      show 1 ≤ (if a < b then Place.fixed a (b - a) else if b < a then Place.fixed b (a - b)
+        else Place.fixed a 1).span
+      by_cases h1 : a < b
+      · rw [if_pos h1]; exact sub_pos_of_lt'' h1
+      · rw [if_neg h1]
+        by_cases h2 : b < a
+        · rw [if_pos h2]; exact sub_pos_of_lt'' h2
+        · rw [if_neg h2]; exact Nat.le_refl 1
+  | .line _, .auto => Nat.le_refl 1
+  | .line _, .span n => spanOf_pos n
+  | .auto, .line _ => Nat.le_refl 1
+  | .span n, .line _ => spanOf_pos n
+  | .auto, .auto => Nat.le_refl 1
+  | .auto, .span n => spanOf_pos n
+  | .span n, .auto => spanOf_pos n
+  | .span n, .span _ => spanOf_pos n
+
+/-- Two lines give the area between them, whichever is written first. -/
+theorem place_lines_symm (a b : Nat) :
+    axisPlace (.line a) (.line b) = axisPlace (.line b) (.line a) := by
+  show (if a < b then Place.fixed a (b - a) else if b < a then Place.fixed b (a - b)
+      else Place.fixed a 1) =
+    (if b < a then Place.fixed b (a - b) else if a < b then Place.fixed a (b - a)
+      else Place.fixed b 1)
+  by_cases h1 : a < b
+  · rw [if_pos h1, if_neg (Nat.lt_asymm h1), if_pos h1]
+  · by_cases h2 : b < a
+    · rw [if_neg h1, if_pos h2, if_pos h2]
+    · rw [if_neg h1, if_neg h2, if_neg h2, if_neg h1,
+        Nat.le_antisymm (Nat.le_of_not_lt h2) (Nat.le_of_not_lt h1)]
+
+theorem place_lines_lt {a b : Nat} (h : a < b) :
+    axisPlace (.line a) (.line b) = .fixed a (b - a) := by
+  show (if a < b then Place.fixed a (b - a) else _) = _
+  rw [if_pos h]
+
+/-- An end line with an `auto` or span start: the area ends at that line once the origin
+    covers the deficit. -/
+theorem place_end_line (s : Edge) (b : Nat) (hs : ∀ i, s ≠ .line i)
+    (hd : axisDeficit s (.line b) = 0) :
+    ∃ st n, axisPlace s (.line b) = .fixed st n ∧ st + n = b := by
+  cases s with
+  | auto =>
+      refine ⟨b - 1, 1, rfl, ?_⟩
+      have h : 1 ≤ b := by
+        apply Nat.le_of_not_lt
+        intro hlt
+        have h0 : b = 0 := Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hlt)
+        have : axisDeficit .auto (.line b) = 1 := by show 1 - b = 1; rw [h0]
+        rw [this] at hd
+        exact Nat.noConfusion hd
+      exact Arith.sub_add_cancel b 1 h
+  | line i => exact absurd rfl (hs i)
+  | span n =>
+      refine ⟨b - spanOf n, spanOf n, rfl, ?_⟩
+      have h : spanOf n ≤ b := by
+        apply Nat.le_of_not_lt
+        intro hlt
+        have : axisDeficit (.span n) (.line b) = spanOf n - b := rfl
+        rw [this] at hd
+        exact Nat.lt_irrefl 0 (Nat.lt_of_lt_of_le (Flex.sub_pos_of_lt' hlt) (Nat.le_of_eq hd))
+      exact Arith.sub_add_cancel b _ h
+
+/-- Two spans: the end span is ignored. -/
+theorem place_span_span (n m : Nat) : axisPlace (.span n) (.span m) = .auto (spanOf n) := rfl
+
+/-- The codes a kernel receives for an edge: kind `0` auto, `1` line, `2` span. -/
+def Edge.ofCode (k v : Nat) : Edge := if k = 1 then .line v else if k = 2 then .span v else .auto
+
+/-- `grid_axis_place`'s fields: whether the placement is definite, its start and its span. -/
+def placeFields (sk sv ek ev : Nat) : Bool × Nat × Nat :=
+  match axisPlace (Edge.ofCode sk sv) (Edge.ofCode ek ev) with
+  | .auto n => (false, 0, n)
+  | .fixed st n => (true, st, n)
+
+/-- `grid_axis_deficit`. -/
+def deficitFields (sk sv ek ev : Nat) : Nat := axisDeficit (Edge.ofCode sk sv) (Edge.ofCode ek ev)
+
+
+/-! ### Auto-placement (CSS Grid 8.5, `grid-auto-flow: row`, sparse) -/
+
+/-- A grid area: its first row line and row span, its first column line and column span. -/
+structure Area where
+  row : Nat
+  rows : Nat
+  col : Nat
+  cols : Nat
+
+/-- The cell in row `r` and column `c` is part of the area. -/
+def Area.has (a : Area) (r c : Nat) : Prop :=
+  a.row ≤ r ∧ r < a.row + a.rows ∧ a.col ≤ c ∧ c < a.col + a.cols
+
+/-- Two runs of lines `[a, a + n)` and `[b, b + m)` share a track (`grid_meet`). -/
+def meet (a n b m : Nat) : Bool := decide (a < b + m) && decide (b < a + n)
+
+/-- Two areas share a cell. -/
+def Area.overlaps (x y : Area) : Bool :=
+  meet x.row x.rows y.row y.rows && meet x.col x.cols y.col y.cols
+
+/-- The area shares no cell with any area of the list (the occupied cells). -/
+def clear : List Area → Area → Bool
+  | [], _ => true
+  | y :: r, x => !(x.overlaps y) && clear r x
+
+theorem meet_of_common {a n b m i : Nat} (h1 : a ≤ i) (h2 : i < a + n) (h3 : b ≤ i)
+    (h4 : i < b + m) : meet a n b m = true := by
+  unfold meet
+  rw [decide_eq_true (Nat.lt_of_le_of_lt h1 h4), decide_eq_true (Nat.lt_of_le_of_lt h3 h2)]
+  rfl
+
+theorem common_of_meet {a n b m : Nat} (hn : 1 ≤ n) (hm : 1 ≤ m) (h : meet a n b m = true) :
+    ∃ i, a ≤ i ∧ i < a + n ∧ b ≤ i ∧ i < b + m := by
+  have h' := (PrintPdf.and_true_iff _ _).mp h
+  have hab : a < b + m := of_decide_eq_true h'.1
+  have hba : b < a + n := of_decide_eq_true h'.2
+  cases Nat.le_total a b with
+  | inl hle => exact ⟨b, hle, hba, Nat.le_refl b, Nat.lt_of_lt_of_le (Nat.lt_succ_self b) (Nat.add_le_add_left hm b)⟩
+  | inr hle => exact ⟨a, Nat.le_refl a, Nat.lt_of_lt_of_le (Nat.lt_succ_self a) (Nat.add_le_add_left hn a), hle, hab⟩
+
+/-- The overlap test is exact: areas that do not overlap share no cell ... -/
+theorem disjoint_of_overlaps_false {x y : Area} (h : x.overlaps y = false) :
+    ∀ r c, ¬ (x.has r c ∧ y.has r c) := by
+  intro r c hc
+  match hc with
+  | ⟨⟨h1, h2, h3, h4⟩, ⟨h5, h6, h7, h8⟩⟩ =>
+      have hr := meet_of_common h1 h2 h5 h6
+      have hcc := meet_of_common h3 h4 h7 h8
+      unfold Area.overlaps at h
+      rw [hr, hcc] at h
+      exact Bool.noConfusion h
+
+/-- ... and areas that overlap (each spanning at least one track) share one. -/
+theorem shared_of_overlaps {x y : Area} (h1 : 1 ≤ x.rows) (h2 : 1 ≤ x.cols) (h3 : 1 ≤ y.rows)
+    (h4 : 1 ≤ y.cols) (h : x.overlaps y = true) : ∃ r c, x.has r c ∧ y.has r c := by
+  have h' := (PrintPdf.and_true_iff _ _).mp h
+  match common_of_meet h1 h3 h'.1, common_of_meet h2 h4 h'.2 with
+  | ⟨r, a1, a2, a3, a4⟩, ⟨c, b1, b2, b3, b4⟩ => exact ⟨r, c, ⟨a1, a2, b1, b2⟩, ⟨a3, a4, b3, b4⟩⟩
+
+theorem clear_mem {x y : Area} : ∀ {P : List Area}, clear P x = true → y ∈ P → x.overlaps y = false
+  | z :: r, h, hm => by
+      have h' := (PrintPdf.and_true_iff _ _).mp h
+      cases hm with
+      | head _ =>
+          cases ho : x.overlaps y with
+          | false => rfl
+          | true => rw [ho] at h'; exact Bool.noConfusion h'.1
+      | tail _ hm' => exact clear_mem h'.2 hm'
+
+theorem clear_intro {x : Area} : ∀ {P : List Area}, (∀ y, y ∈ P → x.overlaps y = false) →
+    clear P x = true
+  | [], _ => rfl
+  | y :: r, h => by
+      show (!(x.overlaps y) && clear r x) = true
+      rw [h y (List.Mem.head r), clear_intro (fun z hz => h z (List.Mem.tail y hz))]
+      rfl
+
+/-- The last row line any area of the list reaches. -/
+def rowEnd : List Area → Nat
+  | [] => 0
+  | y :: r => maxN (y.row + y.rows) (rowEnd r)
+
+/-- The last column line any area of the list reaches. -/
+def colEnd : List Area → Nat
+  | [] => 0
+  | y :: r => maxN (y.col + y.cols) (colEnd r)
+
+theorem le_rowEnd {y : Area} : ∀ {P : List Area}, y ∈ P → y.row + y.rows ≤ rowEnd P
+  | z :: r, hm => by
+      cases hm with
+      | head _ => exact le_maxN_left _ _
+      | tail _ hm' => exact Nat.le_trans (le_rowEnd hm') (le_maxN_right _ _)
+
+theorem le_colEnd {y : Area} : ∀ {P : List Area}, y ∈ P → y.col + y.cols ≤ colEnd P
+  | z :: r, hm => by
+      cases hm with
+      | head _ => exact le_maxN_left _ _
+      | tail _ hm' => exact Nat.le_trans (le_colEnd hm') (le_maxN_right _ _)
+
+/-- Rows past every occupied cell are empty. -/
+theorem clear_below {P : List Area} {r : Nat} (h : rowEnd P ≤ r) (m c n : Nat) :
+    clear P ⟨r, m, c, n⟩ = true := by
+  apply clear_intro
+  intro y hy
+  have hn : ¬ r < y.row + y.rows := Nat.not_lt_of_le (Nat.le_trans (le_rowEnd hy) h)
+  show (meet r m y.row y.rows && meet c n y.col y.cols) = false
+  unfold meet
+  rw [decide_eq_false hn]
+  rfl
+
+/-- Columns past every occupied cell are empty. -/
+theorem clear_right {P : List Area} {c : Nat} (h : colEnd P ≤ c) (r m n : Nat) :
+    clear P ⟨r, m, c, n⟩ = true := by
+  apply clear_intro
+  intro y hy
+  have hn : ¬ c < y.col + y.cols := Nat.not_lt_of_le (Nat.le_trans (le_colEnd hy) h)
+  show (meet r m y.row y.rows && meet c n y.col y.cols) = false
+  unfold meet
+  rw [decide_eq_false hn]
+  cases decide (r < y.row + y.rows) && decide (y.row < r + m) with
+  | true => rfl
+  | false => rfl
+
+/-! #### Searching forward -/
+
+/-- The first `k ≥ start` with `t k`, trying `fuel` values; `start + fuel` when none does. -/
+def firstFrom (t : Nat → Bool) : Nat → Nat → Nat
+  | 0, k => k
+  | f + 1, k => if t k = true then k else firstFrom t f (k + 1)
+
+theorem firstFrom_ge (t : Nat → Bool) : ∀ (f k : Nat), k ≤ firstFrom t f k
+  | 0, _ => Nat.le_refl _
+  | f + 1, k => by
+      show k ≤ (if t k = true then k else firstFrom t f (k + 1))
+      by_cases h : t k = true
+      · rw [if_pos h]; exact Nat.le_refl k
+      · rw [if_neg h]; exact Nat.le_trans (Nat.le_succ k) (firstFrom_ge t f (k + 1))
+
+/-- Every value skipped fails the test. -/
+theorem firstFrom_skip (t : Nat → Bool) : ∀ (f k j : Nat), k ≤ j → j < firstFrom t f k → t j = false
+  | 0, k, j, h1, h2 => absurd h2 (Nat.not_lt_of_le h1)
+  | f + 1, k, j, h1, h2 => by
+      have e : firstFrom t (f + 1) k = if t k = true then k else firstFrom t f (k + 1) := rfl
+      rw [e] at h2
+      by_cases h : t k = true
+      · rw [if_pos h] at h2; exact absurd h2 (Nat.not_lt_of_le h1)
+      · rw [if_neg h] at h2
+        cases Nat.eq_or_lt_of_le h1 with
+        | inl hk =>
+            rw [← hk]
+            cases htk : t k with
+            | false => rfl
+            | true => exact absurd htk h
+        | inr hk => exact firstFrom_skip t f (k + 1) j hk h2
+
+/-- When some value up to `start + fuel` passes, the result passes. -/
+theorem firstFrom_found (t : Nat → Bool) : ∀ (f k j : Nat), k ≤ j → j ≤ k + f → t j = true →
+    t (firstFrom t f k) = true
+  | 0, k, j, h1, h2, hj => by
+      have e : j = k := Nat.le_antisymm h2 h1
+      rw [e] at hj
+      exact hj
+  | f + 1, k, j, h1, h2, hj => by
+      show t (if t k = true then k else firstFrom t f (k + 1)) = true
+      by_cases h : t k = true
+      · rw [if_pos h]; exact h
+      · rw [if_neg h]
+        apply firstFrom_found t f (k + 1) j _ (by rw [Nat.add_right_comm]; exact h2) hj
+        cases Nat.eq_or_lt_of_le h1 with
+        | inl hk => rw [← hk] at hj; exact absurd hj h
+        | inr hk => exact hk
+
+
+/-! #### Where one item goes -/
+
+/-- `(r, c)` comes no earlier than `(r', c')` in row-major order. -/
+def lexLe (a b : Nat × Nat) : Prop := a.1 < b.1 ∨ (a.1 = b.1 ∧ a.2 ≤ b.2)
+
+/-- `(r, c)` comes strictly earlier in row-major order. -/
+def lexLt (a b : Nat × Nat) : Prop := a.1 < b.1 ∨ (a.1 = b.1 ∧ a.2 < b.2)
+
+theorem lexLe_trans {a b c : Nat × Nat} (h1 : lexLe a b) (h2 : lexLe b c) : lexLe a c := by
+  cases h1 with
+  | inl l1 =>
+      cases h2 with
+      | inl l2 => exact Or.inl (Nat.lt_trans l1 l2)
+      | inr e2 => exact Or.inl (e2.1 ▸ l1)
+  | inr e1 =>
+      cases h2 with
+      | inl l2 => exact Or.inl (e1.1 ▸ l2)
+      | inr e2 => exact Or.inr ⟨e1.1.trans e2.1, Nat.le_trans e1.2 e2.2⟩
+
+/-- The item, `m` rows by `n` columns, fits at row `r`, column `c`: inside the `C` columns of
+    the implicit grid and clear of every occupied cell. -/
+def fitAt (P : List Area) (m n C r c : Nat) : Bool := decide (c + n ≤ C) && clear P ⟨r, m, c, n⟩
+
+/-- Where the search starts in row `r`: the cursor's column in the cursor's row `r0`, the
+    start-most column line in every later row. -/
+def rowFrom (r0 c0 r : Nat) : Nat := if r = r0 then c0 else 0
+
+/-- 8.5 step 4, an item with an automatic position in both axes: "Increment the column position
+    of the auto-placement cursor until either this item's grid area does not overlap any
+    occupied grid cells, or the cursor's column position, plus the item's column span, overflow
+    the number of columns in the implicit grid". A fitting column is below `C`, so `C` tries
+    reach every candidate. -/
+def colIn (P : List Area) (m n C r s : Nat) : Nat := firstFrom (fitAt P m n C r) C s
+
+/-- Row `r` has room for the item from its starting column. -/
+def rowOk (P : List Area) (m n C r0 c0 r : Nat) : Bool :=
+  fitAt P m n C r (colIn P m n C r (rowFrom r0 c0 r))
+
+/-- "Otherwise, increment the auto-placement cursor's row position (creating new rows in the
+    implicit grid as necessary), set its column position to the start-most column line in the
+    implicit grid, and return to the previous step." Rows past every occupied cell have room,
+    so `rowEnd P + 1` tries reach one. -/
+def autoRow (P : List Area) (m n C r0 c0 : Nat) : Nat :=
+  firstFrom (rowOk P m n C r0 c0) (rowEnd P + 1) r0
+
+/-- The item's row and column (`grid_cursor_step` drives the walk). -/
+def autoSpot (P : List Area) (m n C r0 c0 : Nat) : Nat × Nat :=
+  (autoRow P m n C r0 c0,
+    colIn P m n C (autoRow P m n C r0 c0) (rowFrom r0 c0 (autoRow P m n C r0 c0)))
+
+theorem fitAt_ok {P : List Area} {m n C r c : Nat} (h : fitAt P m n C r c = true) :
+    c + n ≤ C ∧ clear P ⟨r, m, c, n⟩ = true := by
+  have h' := (PrintPdf.and_true_iff _ _).mp h
+  exact ⟨of_decide_eq_true h'.1, h'.2⟩
+
+theorem colIn_found {P : List Area} {m n C r s j : Nat} (hs : s ≤ j) (hj : fitAt P m n C r j = true) :
+    fitAt P m n C r (colIn P m n C r s) = true :=
+  firstFrom_found _ C s j hs
+    (Nat.le_trans (Nat.le_trans (Nat.le_add_right j n) (fitAt_ok hj).1) (Nat.le_add_left C s)) hj
+
+theorem rowOk_of_fit {P : List Area} {m n C r0 c0 r j : Nat} (hs : rowFrom r0 c0 r ≤ j)
+    (hj : fitAt P m n C r j = true) : rowOk P m n C r0 c0 r = true :=
+  colIn_found hs hj
+
+theorem autoRow_ok {P : List Area} {m n C : Nat} (r0 c0 : Nat) (hn : n ≤ C) :
+    rowOk P m n C r0 c0 (autoRow P m n C r0 c0) = true := by
+  apply firstFrom_found _ (rowEnd P + 1) r0 (r0 + (rowEnd P + 1)) (Nat.le_add_right _ _)
+    (Nat.le_refl _)
+  have hne : r0 + (rowEnd P + 1) ≠ r0 := by
+    intro e
+    have : r0 + (rowEnd P + 1) ≤ r0 + 0 := Nat.le_of_eq e
+    exact Nat.not_succ_le_zero _ (Flex.le_of_add_le_add_left' r0 this)
+  apply rowOk_of_fit (j := 0)
+  · unfold rowFrom; rw [if_neg hne]; exact Nat.le_refl 0
+  · show (decide (0 + n ≤ C) && clear P ⟨r0 + (rowEnd P + 1), m, 0, n⟩) = true
+    rw [Nat.zero_add, decide_eq_true hn,
+      clear_below (Nat.le_trans (Nat.le_succ _) (Nat.le_add_left _ _))]
+    rfl
+
+/-- The item fits where it is placed: inside the columns, clear of every occupied cell. -/
+theorem autoSpot_fits (P : List Area) {m n C : Nat} (r0 c0 : Nat) (hn : n ≤ C) :
+    fitAt P m n C (autoSpot P m n C r0 c0).1 (autoSpot P m n C r0 c0).2 = true :=
+  autoRow_ok r0 c0 hn
+
+/-- The cursor never moves backwards. -/
+theorem autoSpot_after (P : List Area) (m n C r0 c0 : Nat) :
+    lexLe (r0, c0) (autoSpot P m n C r0 c0) := by
+  have hr := firstFrom_ge (rowOk P m n C r0 c0) (rowEnd P + 1) r0
+  cases Nat.eq_or_lt_of_le hr with
+  | inl e =>
+      refine Or.inr ⟨e, ?_⟩
+      show c0 ≤ colIn P m n C (autoRow P m n C r0 c0) (rowFrom r0 c0 (autoRow P m n C r0 c0))
+      have e' : autoRow P m n C r0 c0 = r0 := e.symm
+      rw [e']
+      have hf : rowFrom r0 c0 r0 = c0 := by unfold rowFrom; rw [if_pos rfl]
+      rw [hf]
+      exact firstFrom_ge _ C c0
+  | inr l => exact Or.inl l
+
+/-- No earlier position from the cursor on fits: the item takes the first one in row-major
+    order, as 8.5 step 4 walks it. -/
+theorem autoSpot_first (P : List Area) (m n C r0 c0 : Nat) :
+    ∀ r c, lexLe (r0, c0) (r, c) → lexLt (r, c) (autoSpot P m n C r0 c0) →
+      fitAt P m n C r c = false := by
+  intro r c hge hlt
+  have hfrom : rowFrom r0 c0 r ≤ c := by
+    unfold rowFrom
+    by_cases e : r = r0
+    · rw [if_pos e]
+      cases hge with
+      | inl l => rw [e] at l; exact absurd l (Nat.lt_irrefl _)
+      | inr h => exact h.2
+    · rw [if_neg e]; exact Nat.zero_le c
+  have hr0 : r0 ≤ r := by
+    cases hge with
+    | inl l => exact Nat.le_of_lt l
+    | inr h => exact Nat.le_of_eq h.1
+  cases hf : fitAt P m n C r c with
+  | false => rfl
+  | true =>
+      exfalso
+      cases hlt with
+      | inl l =>
+          have hs := firstFrom_skip (rowOk P m n C r0 c0) (rowEnd P + 1) r0 r hr0 l
+          rw [rowOk_of_fit hfrom hf] at hs
+          exact Bool.noConfusion hs
+      | inr h =>
+          have h1 : r = autoRow P m n C r0 c0 := h.1
+          have h2 : c < colIn P m n C (autoRow P m n C r0 c0)
+              (rowFrom r0 c0 (autoRow P m n C r0 c0)) := h.2
+          rw [← h1] at h2
+          have hs := firstFrom_skip (fitAt P m n C r) C (rowFrom r0 c0 r) c hfrom h2
+          rw [hf] at hs
+          exact Bool.noConfusion hs
+
+/-- 8.5 step 4, an item with a definite column (`cs`, span `n`) and an automatic row: "Set the
+    column position of the cursor to the grid item's column-start line. If this is less than the
+    previous column position of the cursor, increment the row position by 1." -/
+def lockedStart (cs r c : Nat) : Nat := if cs < c then r + 1 else r
+
+/-- "Increment the cursor's row position until a value is found where the grid item does not
+    overlap any occupied grid cells (creating new rows in the implicit grid as necessary)." -/
+def lockedRow (P : List Area) (m cs n r c : Nat) : Nat :=
+  firstFrom (fun r' => clear P ⟨r', m, cs, n⟩) (rowEnd P) (lockedStart cs r c)
+
+theorem lockedRow_clear (P : List Area) (m cs n r c : Nat) :
+    clear P ⟨lockedRow P m cs n r c, m, cs, n⟩ = true :=
+  firstFrom_found (fun r' => clear P ⟨r', m, cs, n⟩) (rowEnd P) _ _ (Nat.le_add_right _ _)
+    (Nat.le_refl _) (clear_below (Nat.le_add_left _ _) m cs n)
+
+theorem lockedRow_after (P : List Area) (m cs n r c : Nat) :
+    lexLe (r, c) (lockedRow P m cs n r c, cs) := by
+  have hge : lockedStart cs r c ≤ lockedRow P m cs n r c := firstFrom_ge _ _ _
+  by_cases h : cs < c
+  · have hs : lockedStart cs r c = r + 1 := by unfold lockedStart; rw [if_pos h]
+    rw [hs] at hge
+    exact Or.inl (Nat.lt_of_lt_of_le (Nat.lt_succ_self r) hge)
+  · have hs : lockedStart cs r c = r := by unfold lockedStart; rw [if_neg h]
+    rw [hs] at hge
+    cases Nat.eq_or_lt_of_le hge with
+    | inl e => exact Or.inr ⟨e, Nat.le_of_not_lt h⟩
+    | inr l => exact Or.inl l
+
+theorem lockedRow_first (P : List Area) (m cs n r c : Nat) :
+    ∀ r', lockedStart cs r c ≤ r' → r' < lockedRow P m cs n r c → clear P ⟨r', m, cs, n⟩ = false :=
+  fun r' h1 h2 => firstFrom_skip (fun r' => clear P ⟨r', m, cs, n⟩) (rowEnd P) _ r' h1 h2
+
+/-- 8.5 step 2, an item with a definite row (`rs`, span `m`) and an automatic column: "Set the
+    column-start line of its placement to the earliest (smallest positive index) line index that
+    ensures this item's grid area will not overlap any occupied grid cells and that is past any
+    grid items previously placed in this row by this step." `s` is the row's cursor. -/
+def lockedCol (P : List Area) (rs m n s : Nat) : Nat :=
+  firstFrom (fun c => clear P ⟨rs, m, c, n⟩) (colEnd P) s
+
+theorem lockedCol_clear (P : List Area) (rs m n s : Nat) :
+    clear P ⟨rs, m, lockedCol P rs m n s, n⟩ = true :=
+  firstFrom_found (fun c => clear P ⟨rs, m, c, n⟩) (colEnd P) _ _ (Nat.le_add_right _ _)
+    (Nat.le_refl _) (clear_right (Nat.le_add_left _ _) rs m n)
+
+theorem lockedCol_after (P : List Area) (rs m n s : Nat) : s ≤ lockedCol P rs m n s :=
+  firstFrom_ge _ _ _
+
+theorem lockedCol_first (P : List Area) (rs m n s : Nat) :
+    ∀ c, s ≤ c → c < lockedCol P rs m n s → clear P ⟨rs, m, c, n⟩ = false :=
+  fun c h1 h2 => firstFrom_skip (fun c => clear P ⟨rs, m, c, n⟩) (colEnd P) s c h1 h2
+
+
+/-! #### The algorithm (8.5 steps 1 to 4) -/
+
+/-- A grid item after line resolution (`axisPlace`), in order-modified document order. -/
+structure GItem where
+  row : Place
+  col : Place
+
+/-- A placed item: its grid area, and whether auto-placement chose it. -/
+structure Placed where
+  area : Area
+  auto : Bool
+
+def areas (P : List Placed) : List Area := P.map Placed.area
+
+/-- The area of an item with a definite position in both axes. -/
+def explicitOf (it : GItem) : Option Area :=
+  match it.row with
+  | .auto _ => none
+  | .fixed rs m =>
+      match it.col with
+      | .auto _ => none
+      | .fixed cs n => some ⟨rs, m, cs, n⟩
+
+/-- 8.5 step 1: "Position anything that's not auto-positioned." Placed lists are newest
+    first. -/
+def step1 : List GItem → List Placed → List Placed
+  | [], P => P
+  | it :: r, P =>
+      match explicitOf it with
+      | none => step1 r P
+      | some a => step1 r (⟨a, false⟩ :: P)
+
+/-- 8.5 step 2: "Process the items locked to a given row." `cur` holds, per row line, the
+    column past the items this step placed with that row-start line (`lockedCol`). -/
+def step2 : List GItem → List Placed → (Nat → Nat) → List Placed
+  | [], P, _ => P
+  | it :: r, P, cur =>
+      match it.row with
+      | .auto _ => step2 r P cur
+      | .fixed rs m =>
+          match it.col with
+          | .fixed _ _ => step2 r P cur
+          | .auto n =>
+              step2 r (⟨⟨rs, m, lockedCol (areas P) rs m n (cur rs), n⟩, true⟩ :: P)
+                (fun x => if x = rs then lockedCol (areas P) rs m n (cur rs) + n else cur x)
+
+/-- The columns an item still to be placed in step 4 needs: its column end when its column is
+    definite, its column span otherwise. -/
+def colNeed (it : GItem) : Nat :=
+  match it.row with
+  | .fixed _ _ => 0
+  | .auto _ =>
+      match it.col with
+      | .fixed cs n => cs + n
+      | .auto n => n
+
+def needCols : List GItem → Nat
+  | [] => 0
+  | it :: r => maxN (colNeed it) (needCols r)
+
+/-- 8.5 step 3: "Determine the columns in the implicit grid": the explicit columns, the columns
+    every item with a definite column position reaches, and the largest column span of an item
+    without one. -/
+def implicitCols (explicitCols : Nat) (items : List GItem) (P : List Placed) : Nat :=
+  maxN explicitCols (maxN (colEnd (areas P)) (needCols items))
+
+/-- 8.5 step 4: "Position the remaining grid items", the auto-placement cursor at `(cr, cc)`. -/
+def step4 (C : Nat) : List GItem → List Placed → Nat → Nat → List Placed
+  | [], P, _, _ => P
+  | it :: r, P, cr, cc =>
+      match it.row with
+      | .fixed _ _ => step4 C r P cr cc
+      | .auto m =>
+          match it.col with
+          | .fixed cs n =>
+              step4 C r (⟨⟨lockedRow (areas P) m cs n cr cc, m, cs, n⟩, true⟩ :: P)
+                (lockedRow (areas P) m cs n cr cc) cs
+          | .auto n =>
+              step4 C r
+                (⟨⟨(autoSpot (areas P) m n C cr cc).1, m, (autoSpot (areas P) m n C cr cc).2, n⟩,
+                  true⟩ :: P)
+                (autoSpot (areas P) m n C cr cc).1 (autoSpot (areas P) m n C cr cc).2
+
+/-- The items placed by steps 1 and 2. -/
+def afterStep2 (items : List GItem) : List Placed := step2 items (step1 items []) (fun _ => 0)
+
+/-- 8.5 with `grid-auto-flow: row` (sparse): every item's area, newest first; the cursor starts
+    at the start-most row and column lines. -/
+def placeRows (explicitCols : Nat) (items : List GItem) : List Placed :=
+  step4 (implicitCols explicitCols items (afterStep2 items)) items (afterStep2 items) 0 0
+
+/-! #### What is impossible: auto-placed items sharing a cell -/
+
+/-- Newest first: an auto-placed item is clear of everything placed before it, and nothing
+    explicit is placed after an auto-placed item. -/
+def Good : List Placed → Prop
+  | [] => True
+  | x :: r => (x.auto = true → clear (areas r) x.area = true) ∧
+      (x.auto = false → ∀ y, y ∈ r → y.auto = false) ∧ Good r
+
+def AllExplicit (P : List Placed) : Prop := ∀ y, y ∈ P → y.auto = false
+
+theorem step1_good : ∀ (items : List GItem) (P : List Placed), Good P → AllExplicit P →
+    Good (step1 items P) ∧ AllExplicit (step1 items P)
+  | [], _, hg, ha => ⟨hg, ha⟩
+  | ⟨.auto _, _⟩ :: r, P, hg, ha => step1_good r P hg ha
+  | ⟨.fixed _ _, .auto _⟩ :: r, P, hg, ha => step1_good r P hg ha
+  | ⟨.fixed rs m, .fixed cs n⟩ :: r, P, hg, ha =>
+      step1_good r (⟨⟨rs, m, cs, n⟩, false⟩ :: P)
+        ⟨fun h => Bool.noConfusion h, fun _ => ha, hg⟩
+        (fun y hy => by
+          cases hy with
+          | head _ => rfl
+          | tail _ hm => exact ha y hm)
+
+theorem step2_good : ∀ (items : List GItem) (P : List Placed) (cur : Nat → Nat), Good P →
+    Good (step2 items P cur)
+  | [], _, _, hg => hg
+  | ⟨.auto _, _⟩ :: r, P, cur, hg => step2_good r P cur hg
+  | ⟨.fixed _ _, .fixed _ _⟩ :: r, P, cur, hg => step2_good r P cur hg
+  | ⟨.fixed rs m, .auto n⟩ :: r, P, cur, hg =>
+      step2_good r _ _ ⟨fun _ => lockedCol_clear (areas P) rs m n (cur rs),
+        fun h => Bool.noConfusion h, hg⟩
+
+theorem mem_needCols {it : GItem} : ∀ {items : List GItem}, it ∈ items → colNeed it ≤ needCols items
+  | _ :: r, hm => by
+      cases hm with
+      | head _ => exact le_maxN_left _ _
+      | tail _ hm' => exact Nat.le_trans (mem_needCols hm') (le_maxN_right _ _)
+
+theorem step4_good (C : Nat) : ∀ (items : List GItem) (P : List Placed) (cr cc : Nat),
+    (∀ it, it ∈ items → colNeed it ≤ C) → Good P → Good (step4 C items P cr cc)
+  | [], _, _, _, _, hg => hg
+  | ⟨.fixed _ _, _⟩ :: r, P, cr, cc, hC, hg =>
+      step4_good C r P cr cc (fun it h => hC it (List.Mem.tail _ h)) hg
+  | ⟨.auto m, .fixed cs n⟩ :: r, P, cr, cc, hC, hg =>
+      step4_good C r _ _ _ (fun it h => hC it (List.Mem.tail _ h))
+        ⟨fun _ => lockedRow_clear (areas P) m cs n cr cc, fun h => Bool.noConfusion h, hg⟩
+  | ⟨.auto m, .auto n⟩ :: r, P, cr, cc, hC, hg =>
+      have hn : n ≤ C := hC ⟨.auto m, .auto n⟩ (List.Mem.head r)
+      step4_good C r _ _ _ (fun it h => hC it (List.Mem.tail _ h))
+        ⟨fun _ => (fitAt_ok (autoSpot_fits (areas P) cr cc hn)).2, fun h => Bool.noConfusion h,
+          hg⟩
+
+theorem needCols_le (explicitCols : Nat) (items : List GItem) (P : List Placed) :
+    ∀ it, it ∈ items → colNeed it ≤ implicitCols explicitCols items P :=
+  fun _ h => Nat.le_trans (mem_needCols h)
+    (Nat.le_trans (le_maxN_right _ _) (le_maxN_right _ _))
+
+theorem placeRows_good (explicitCols : Nat) (items : List GItem) :
+    Good (placeRows explicitCols items) := by
+  apply step4_good _ items _ 0 0 (needCols_le explicitCols items _)
+  apply step2_good
+  exact (step1_good items [] True.intro (fun _ h => nomatch h)).1
+
+theorem good_pairwise : ∀ {P : List Placed}, Good P →
+    List.Pairwise (fun x y => (x.auto = true ∨ y.auto = true) →
+      ∀ r c, ¬ (x.area.has r c ∧ y.area.has r c)) P
+  | [], _ => List.Pairwise.nil
+  | x :: r, ⟨h1, h2, h3⟩ => by
+      apply List.Pairwise.cons _ (good_pairwise h3)
+      intro y hy hor
+      cases hx : x.auto with
+      | true =>
+          exact disjoint_of_overlaps_false
+            (clear_mem (h1 hx) (Flex.mem_map_of_mem Placed.area hy))
+      | false =>
+          have hyf := h2 hx y hy
+          rw [hx, hyf] at hor
+          cases hor with
+          | inl h => exact Bool.noConfusion h
+          | inr h => exact Bool.noConfusion h
+
+/-- 8.5, row flow, sparse: an item that auto-placement positions never shares a cell with any
+    other item, explicit or auto-placed. (Explicitly placed items may overlap each other: the
+    author put them there.) -/
+theorem placement_no_shared_cell (explicitCols : Nat) (items : List GItem) :
+    List.Pairwise (fun x y => (x.auto = true ∨ y.auto = true) →
+      ∀ r c, ¬ (x.area.has r c ∧ y.area.has r c)) (placeRows explicitCols items) :=
+  good_pairwise (placeRows_good explicitCols items)
+
+
+/-! #### What is impossible: areas outside the implicit grid's columns -/
+
+/-- Every placed area lies within the columns of the implicit grid. -/
+def InCols (C : Nat) (P : List Placed) : Prop := ∀ x, x ∈ P → x.area.col + x.area.cols ≤ C
+
+theorem step4_cols (C : Nat) : ∀ (items : List GItem) (P : List Placed) (cr cc : Nat),
+    (∀ it, it ∈ items → colNeed it ≤ C) → InCols C P → InCols C (step4 C items P cr cc)
+  | [], _, _, _, _, h => h
+  | ⟨.fixed _ _, _⟩ :: r, P, cr, cc, hC, h =>
+      step4_cols C r P cr cc (fun it hm => hC it (List.Mem.tail _ hm)) h
+  | ⟨.auto m, .fixed cs n⟩ :: r, P, cr, cc, hC, h =>
+      step4_cols C r _ _ _ (fun it hm => hC it (List.Mem.tail _ hm)) (fun x hx => by
+        cases hx with
+        | head _ => exact hC ⟨.auto m, .fixed cs n⟩ (List.Mem.head r)
+        | tail _ hm => exact h x hm)
+  | ⟨.auto m, .auto n⟩ :: r, P, cr, cc, hC, h =>
+      have hn : n ≤ C := hC ⟨.auto m, .auto n⟩ (List.Mem.head r)
+      step4_cols C r _ _ _ (fun it hm => hC it (List.Mem.tail _ hm)) (fun x hx => by
+        cases hx with
+        | head _ => exact (fitAt_ok (autoSpot_fits (areas P) cr cc hn)).1
+        | tail _ hm => exact h x hm)
+
+/-- 8.5 step 3 sizes the implicit grid so that every area fits in its columns. -/
+theorem placement_within_columns (explicitCols : Nat) (items : List GItem) :
+    InCols (implicitCols explicitCols items (afterStep2 items)) (placeRows explicitCols items) := by
+  apply step4_cols _ items _ 0 0 (needCols_le explicitCols items _)
+  intro x hx
+  exact Nat.le_trans (le_colEnd (Flex.mem_map_of_mem Placed.area hx))
+    (Nat.le_trans (le_maxN_left _ _) (le_maxN_right _ _))
+
+/-! #### What is impossible: the cursor moving backwards -/
+
+/-- `L` is `P` followed by placements whose start positions (each the auto-placement cursor
+    right after placing it) never decrease in row-major order, starting at `start`. -/
+inductive Steps (P : List Placed) (start : Nat × Nat) : Nat × Nat → List Placed → Prop
+  | base : Steps P start start P
+  | step {cur : Nat × Nat} {L : List Placed} (x : Placed) :
+      Steps P start cur L → lexLe cur (x.area.row, x.area.col) →
+      Steps P start (x.area.row, x.area.col) (x :: L)
+
+theorem step4_steps (C : Nat) (P0 : List Placed) (start : Nat × Nat) :
+    ∀ (items : List GItem) (P : List Placed) (cr cc : Nat), Steps P0 start (cr, cc) P →
+      ∃ cur, Steps P0 start cur (step4 C items P cr cc)
+  | [], _, cr, cc, h => ⟨(cr, cc), h⟩
+  | ⟨.fixed _ _, _⟩ :: r, P, cr, cc, h => step4_steps C P0 start r P cr cc h
+  | ⟨.auto m, .fixed cs n⟩ :: r, P, cr, cc, h =>
+      step4_steps C P0 start r _ _ _
+        (Steps.step ⟨⟨lockedRow (areas P) m cs n cr cc, m, cs, n⟩, true⟩ h
+          (lockedRow_after (areas P) m cs n cr cc))
+  | ⟨.auto m, .auto n⟩ :: r, P, cr, cc, h =>
+      step4_steps C P0 start r _ _ _
+        (Steps.step ⟨⟨(autoSpot (areas P) m n C cr cc).1, m, (autoSpot (areas P) m n C cr cc).2, n⟩,
+          true⟩ h (autoSpot_after (areas P) m n C cr cc))
+
+/-- 8.5, sparse: the auto-placement cursor never moves backwards. Step 4's placements, in
+    order, start at row-major positions that never decrease, from the start-most row and
+    column. -/
+theorem placement_cursor_monotone (explicitCols : Nat) (items : List GItem) :
+    ∃ cur, Steps (afterStep2 items) (0, 0) cur (placeRows explicitCols items) :=
+  step4_steps _ _ _ items _ 0 0 Steps.base
+
+/-! #### Every item is placed once -/
+
+/-- The step of 8.5 that places an item: `0` both axes definite, `1` locked to a row, `2` the
+    rest. -/
+def phase (it : GItem) : Nat :=
+  match it.row with
+  | .auto _ => 2
+  | .fixed _ _ =>
+      match it.col with
+      | .fixed _ _ => 0
+      | .auto _ => 1
+
+def inPhase (k : Nat) (it : GItem) : Nat := if phase it = k then 1 else 0
+
+theorem step1_length : ∀ (items : List GItem) (P : List Placed),
+    (step1 items P).length = P.length + Flex.sumBy (inPhase 0) items
+  | [], P => rfl
+  | ⟨.auto m, col⟩ :: r, P => by
+      show (step1 r P).length = P.length + (0 + Flex.sumBy (inPhase 0) r)
+      rw [Nat.zero_add]; exact step1_length r P
+  | ⟨.fixed rs m, .auto n⟩ :: r, P => by
+      show (step1 r P).length = P.length + (0 + Flex.sumBy (inPhase 0) r)
+      rw [Nat.zero_add]; exact step1_length r P
+  | ⟨.fixed rs m, .fixed cs n⟩ :: r, P => by
+      show (step1 r (⟨⟨rs, m, cs, n⟩, false⟩ :: P)).length = P.length + (1 + Flex.sumBy (inPhase 0) r)
+      rw [step1_length r, ← Nat.add_assoc]
+      rfl
+
+theorem step2_length : ∀ (items : List GItem) (P : List Placed) (cur : Nat → Nat),
+    (step2 items P cur).length = P.length + Flex.sumBy (inPhase 1) items
+  | [], P, _ => rfl
+  | ⟨.auto m, col⟩ :: r, P, cur => by
+      show (step2 r P cur).length = P.length + (0 + Flex.sumBy (inPhase 1) r)
+      rw [Nat.zero_add]; exact step2_length r P cur
+  | ⟨.fixed rs m, .fixed cs n⟩ :: r, P, cur => by
+      show (step2 r P cur).length = P.length + (0 + Flex.sumBy (inPhase 1) r)
+      rw [Nat.zero_add]; exact step2_length r P cur
+  | ⟨.fixed rs m, .auto n⟩ :: r, P, cur => by
+      show (step2 r (_ :: P) _).length = P.length + (1 + Flex.sumBy (inPhase 1) r)
+      rw [step2_length r, ← Nat.add_assoc]
+      rfl
+
+theorem step4_length (C : Nat) : ∀ (items : List GItem) (P : List Placed) (cr cc : Nat),
+    (step4 C items P cr cc).length = P.length + Flex.sumBy (inPhase 2) items
+  | [], P, _, _ => rfl
+  | ⟨.fixed rs m, .fixed cs n⟩ :: r, P, cr, cc => by
+      show (step4 C r P cr cc).length = P.length + (0 + Flex.sumBy (inPhase 2) r)
+      rw [Nat.zero_add]; exact step4_length C r P cr cc
+  | ⟨.fixed rs m, .auto n⟩ :: r, P, cr, cc => by
+      show (step4 C r P cr cc).length = P.length + (0 + Flex.sumBy (inPhase 2) r)
+      rw [Nat.zero_add]; exact step4_length C r P cr cc
+  | ⟨.auto m, .fixed cs n⟩ :: r, P, cr, cc => by
+      show (step4 C r (_ :: P) _ _).length = P.length + (1 + Flex.sumBy (inPhase 2) r)
+      rw [step4_length C r, ← Nat.add_assoc]
+      rfl
+  | ⟨.auto m, .auto n⟩ :: r, P, cr, cc => by
+      show (step4 C r (_ :: P) _ _).length = P.length + (1 + Flex.sumBy (inPhase 2) r)
+      rw [step4_length C r, ← Nat.add_assoc]
+      rfl
+
+theorem phases_one : ∀ it : GItem, inPhase 0 it + inPhase 1 it + inPhase 2 it = 1
+  | ⟨.auto _, _⟩ => rfl
+  | ⟨.fixed _ _, .auto _⟩ => rfl
+  | ⟨.fixed _ _, .fixed _ _⟩ => rfl
+
+theorem sumBy_one {α : Type} : ∀ l : List α, Flex.sumBy (fun _ => 1) l = l.length
+  | [] => rfl
+  | _ :: r => by
+      show 1 + Flex.sumBy (fun _ => 1) r = r.length + 1
+      rw [sumBy_one r, Nat.add_comm]
+
+/-- 8.5 places every item exactly once: one area per item. -/
+theorem placement_count (explicitCols : Nat) (items : List GItem) :
+    (placeRows explicitCols items).length = items.length := by
+  show (step4 _ items (afterStep2 items) 0 0).length = items.length
+  rw [step4_length]
+  show (step2 items (step1 items []) (fun _ => 0)).length + _ = _
+  rw [step2_length, step1_length]
+  show 0 + _ + _ + _ = _
+  rw [Nat.zero_add, ← Flex.sumBy_add, ← Flex.sumBy_add, ← sumBy_one items]
+  exact Flex.sumBy_eq_mem (fun it _ => phases_one it)
+
+/-! #### Column flow -/
+
+def Area.swap (a : Area) : Area := ⟨a.col, a.cols, a.row, a.rows⟩
+
+def GItem.swap (it : GItem) : GItem := ⟨it.col, it.row⟩
+
+/-- 8.5 with `grid-auto-flow: column`: row flow with rows and columns exchanged
+    ("in the column auto-placement direction, swap rows and columns"). -/
+def placeCols (explicitRows : Nat) (items : List GItem) : List Placed :=
+  (placeRows explicitRows (items.map GItem.swap)).map (fun x => ⟨x.area.swap, x.auto⟩)
+
+theorem has_swap {a : Area} {r c : Nat} (h : a.swap.has r c) : a.has c r :=
+  match h with
+  | ⟨h1, h2, h3, h4⟩ => ⟨h3, h4, h1, h2⟩
+
+theorem pairwise_map {α β : Type} (f : α → β) {R : β → β → Prop} :
+    ∀ {l : List α}, List.Pairwise (fun a b => R (f a) (f b)) l → List.Pairwise R (l.map f)
+  | [], _ => List.Pairwise.nil
+  | a :: r, List.Pairwise.cons h hr => by
+      apply List.Pairwise.cons _ (pairwise_map f hr)
+      intro y hy
+      match Flex.exists_of_mem_map f hy with
+      | ⟨b, hb, he⟩ => rw [← he]; exact h b hb
+
+/-- Column flow keeps the guarantee: an auto-placed item shares no cell with any other. -/
+theorem placement_no_shared_cell_cols (explicitRows : Nat) (items : List GItem) :
+    List.Pairwise (fun x y => (x.auto = true ∨ y.auto = true) →
+      ∀ r c, ¬ (x.area.has r c ∧ y.area.has r c)) (placeCols explicitRows items) := by
+  apply pairwise_map
+  apply List.Pairwise.imp _ (placement_no_shared_cell explicitRows (items.map GItem.swap))
+  intro x y h hor r c hc
+  exact h hor c r ⟨has_swap hc.1, has_swap hc.2⟩
+
+
+/-! ### Self-alignment (CSS Box Alignment 3 sections 4.4, 6.1 to 6.3; CSS Grid 11) -/
+
+/-- Codes of the `justify-self`/`align-self`/`justify-items`/`align-items` keywords, after
+    mapping the direction-relative ones for a left-to-right, top-to-bottom grid (`left`,
+    `self-start`, `flex-start` and, as a reading, `baseline` are `start`; `right`, `self-end`,
+    `flex-end` are `end`; `legacy` is `normal`): `0` auto (self only), `1` normal, `2` stretch,
+    `3` start, `4` end, `5` center. -/
+def alignNormal : Nat := 1
+
+/-- `auto` in `*-self` takes the container's `*-items` value (Box Alignment 6.1, 6.2); a
+    container value of `auto` (invalid there) reads as `normal`. -/
+def selfMode (self items : Nat) : Nat := if self = 0 then (if items = 0 then 1 else items) else self
+
+/-- Whether the item is stretched to its area (Box Alignment 6.1 and CSS Grid 6.6): its size in
+    the axis is `auto` and the mode is `stretch`, or `normal` on an item without a preferred
+    aspect ratio (`normal` "behaves as `start`" on one with a ratio). -/
+def stretches (mode : Nat) (autoSize ratio : Bool) : Bool :=
+  autoSize && (decide (mode = 2) || (decide (mode = 1) && !ratio))
+
+/-- The item's used size in the axis: a stretched item takes its area's size (less its margins,
+    `area`), clamped by its min and max sizes (`Flex.clampSize`, the min winning); any other
+    keeps its size. -/
+def alignSize (mode : Nat) (autoSize ratio : Bool) (area size lo : Nat) (hi : Option Nat) : Nat :=
+  if stretches mode autoSize ratio = true then Flex.clampSize lo hi area else size
+
+/-- The item's offset from its area's start (after its start margin), as a sign (`true`:
+    before the start) and a magnitude: zero for `start`, `stretch` and `normal`; the free space
+    `area - size` for `end`; half of it, rounded toward zero (Chromium `LayoutUnit` division),
+    for `center`. Overflow alignment defaults to unsafe, so an overflowing item may start before
+    its area; `safe` (Box Alignment 4.4) aligns an overflowing item as `start`. -/
+def alignOffset (mode : Nat) (safe : Bool) (area size : Nat) : Bool × Nat :=
+  if (safe && decide (area < size)) = true then (false, 0)
+  else if mode = 4 then (decide (area < size), Flex.absDiff area size)
+  else if mode = 5 then (decide (area < size), Flex.absDiff area size / 2)
+  else (false, 0)
+
+theorem selfMode_auto (items : Nat) (h : items ≠ 0) : selfMode 0 items = items := by
+  unfold selfMode; rw [if_pos rfl, if_neg h]
+
+theorem selfMode_own {self : Nat} (h : self ≠ 0) (items : Nat) : selfMode self items = self := by
+  unfold selfMode; rw [if_neg h]
+
+/-- A definite size is never stretched. -/
+theorem no_stretch_definite (mode : Nat) (ratio : Bool) : stretches mode false ratio = false := rfl
+
+theorem stretch_fills_area {mode : Nat} {ratio : Bool} {area size lo : Nat}
+    (h : stretches mode true ratio = true) (hlo : lo ≤ area) :
+    alignSize mode true ratio area size lo none = area := by
+  unfold alignSize; rw [if_pos h]; exact Flex.clamp_id hlo
+
+theorem align_start (safe : Bool) (area size : Nat) : alignOffset 3 safe area size = (false, 0) := by
+  unfold alignOffset
+  cases (safe && decide (area < size)) with
+  | true => rfl
+  | false => rfl
+
+/-- `end`: an item that fits ends flush with its area. -/
+theorem align_end_flush (safe : Bool) {area size : Nat} (h : size ≤ area) :
+    alignOffset 4 safe area size = (false, area - size) ∧ (area - size) + size = area := by
+  have hn : decide (area < size) = false := decide_eq_false (Nat.not_lt_of_le h)
+  unfold alignOffset
+  rw [hn, Bool.and_false, if_neg (fun e => Bool.noConfusion e), if_pos rfl,
+    Flex.absDiff_of_le h]
+  exact ⟨rfl, Arith.sub_add_cancel area size h⟩
+
+/-- `center`: an item that fits sits in the middle of its area, to within one unit. -/
+theorem align_center_bounds (safe : Bool) {area size : Nat} (h : size ≤ area) :
+    alignOffset 5 safe area size = (false, (area - size) / 2) ∧
+      (area - size) / 2 * 2 ≤ area - size ∧ area - size < (area - size) / 2 * 2 + 2 := by
+  have hn : decide (area < size) = false := decide_eq_false (Nat.not_lt_of_le h)
+  unfold alignOffset
+  rw [hn, Bool.and_false, if_neg (fun e => Bool.noConfusion e), if_neg (fun e => Nat.noConfusion
+    (Nat.succ.inj (Nat.succ.inj (Nat.succ.inj (Nat.succ.inj e))))), if_pos rfl,
+    Flex.absDiff_of_le h]
+  refine ⟨rfl, Flex.div_mul_le' _ 2 (by decide), ?_⟩
+  have hl := Flex.lt_div_succ_mul (area - size) 2 (by decide)
+  rw [Nat.succ_mul] at hl
+  exact hl
+
+/-- An item that fits its area stays inside it, whatever the mode. -/
+theorem align_inside (mode : Nat) (safe : Bool) {area size : Nat} (h : size ≤ area) :
+    (alignOffset mode safe area size).1 = false ∧
+      (alignOffset mode safe area size).2 + size ≤ area := by
+  have hn : decide (area < size) = false := decide_eq_false (Nat.not_lt_of_le h)
+  have hd : Flex.absDiff area size = area - size := Flex.absDiff_of_le h
+  unfold alignOffset
+  rw [hn, Bool.and_false, if_neg (fun e => Bool.noConfusion e)]
+  by_cases h4 : mode = 4
+  · rw [if_pos h4, hd]
+    exact ⟨rfl, Nat.le_of_eq (Arith.sub_add_cancel area size h)⟩
+  · rw [if_neg h4]
+    by_cases h5 : mode = 5
+    · rw [if_pos h5, hd]
+      refine ⟨rfl, ?_⟩
+      have hle : (area - size) / 2 ≤ area - size :=
+        Flex.div_le_of_lt_mul (by decide) (by
+          rw [Flex.add_mul', Nat.one_mul]
+          exact Nat.lt_of_le_of_lt (by rw [Nat.mul_two]; exact Nat.le_add_right _ _)
+            (Nat.lt_add_of_pos_right (by decide)))
+      exact Nat.le_trans (Nat.add_le_add_right hle size)
+        (Nat.le_of_eq (Arith.sub_add_cancel area size h))
+    · rw [if_neg h5]
+      exact ⟨rfl, by rw [Nat.zero_add]; exact h⟩
+
+/-- Unsafe `end` with an overflowing item: the item still ends flush with its area, starting
+    `size - area` before it. -/
+theorem align_end_overflow {area size : Nat} (h : area < size) :
+    alignOffset 4 false area size = (true, size - area) := by
+  unfold alignOffset
+  rw [decide_eq_true h, Bool.false_and, if_neg (fun e => Bool.noConfusion e), if_pos rfl,
+    Flex.absDiff_of_ge (Nat.le_of_lt h)]
+
+/-- `safe` never lets an overflowing item start before its area. -/
+theorem align_safe_overflow (mode : Nat) {area size : Nat} (h : area < size) :
+    alignOffset mode true area size = (false, 0) := by
+  unfold alignOffset
+  rw [decide_eq_true h]
+  rfl
+
+/-! ### Examples (units of 1/64 px; factors in millionths) -/
+
+theorem grid_examples :
+    -- `1fr 2fr` in 600px.
+    expandFlex 38400 0 [⟨0, 1000000, true⟩, ⟨0, 2000000, true⟩] = [12800, 25600] ∧
+    -- `repeat(3, 1fr)` with a 10px gap in 600px: (600 - 20) / 3, cumulative-rounded.
+    expandFlex 38400 1280 [⟨0, 1000000, true⟩, ⟨0, 1000000, true⟩, ⟨0, 1000000, true⟩] =
+      [12373, 12374, 12373] ∧
+    -- `minmax(500px, 2fr) 0.5fr` in 600px: the first track is inflexible (2 * 240 < 500), and
+    -- the flex factor sum left (0.5) is below one, so the second takes half of the 100px left.
+    expandFlex 38400 0 [⟨32000, 2000000, true⟩, ⟨0, 500000, true⟩] = [32000, 3200] ∧
+    -- `100px 1fr` in 600px.
+    expandFlex 38400 0 [⟨6400, 0, false⟩, ⟨0, 1000000, true⟩] = [6400, 32000] ∧
+    -- `repeat(auto-fill, 100px)` with a 10px gap in 600px: five tracks.
+    autoRepeat 38400 640 0 7040 = 5 ∧
+    -- Three columns, five auto-placed 1x1 items (newest first).
+    (placeRows 3 [⟨.auto 1, .auto 1⟩, ⟨.auto 1, .auto 1⟩, ⟨.auto 1, .auto 1⟩, ⟨.auto 1, .auto 1⟩,
+      ⟨.auto 1, .auto 1⟩]).map (fun x => (x.area.row, x.area.col)) =
+      [(1, 1), (1, 0), (0, 2), (0, 1), (0, 0)] ∧
+    -- Three columns: a 1x1, then two column-span-2 items; the second wraps to the next row.
+    (placeRows 3 [⟨.auto 1, .auto 1⟩, ⟨.auto 1, .auto 2⟩, ⟨.auto 1, .auto 2⟩]).map
+      (fun x => (x.area.row, x.area.col)) = [(1, 0), (0, 1), (0, 0)] ∧
+    -- An item placed at row 1, column 2 explicitly; two auto items flow around it.
+    (placeRows 3 [⟨.fixed 0 1, .fixed 1 1⟩, ⟨.auto 1, .auto 1⟩, ⟨.auto 1, .auto 1⟩]).map
+      (fun x => (x.area.row, x.area.col)) = [(0, 2), (0, 0), (0, 1)] ∧
+    -- `grid-column: 1` after an auto item: column 1 of row 1 is taken, so it goes to row 2.
+    (placeRows 3 [⟨.auto 1, .auto 1⟩, ⟨.auto 1, .fixed 0 1⟩]).map
+      (fun x => (x.area.row, x.area.col)) = [(1, 0), (0, 0)] ∧
+    -- `center` of a 50px item in a 100px area.
+    alignOffset 5 false 6400 3200 = (false, 1600) := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+
+/-! ### The kernels' field functions -/
+
+/-- `grid_fr_leftover`: a difference floored at zero. -/
+def leftoverOf (space used : Nat) : Nat := space - used
+
+theorem leftover_of (space fixed : Nat) (ss : List FrSlot) :
+    leftover space fixed ss = leftoverOf space (fixed + Flex.sumBy FrSlot.fixedPart ss) := rfl
+
+/-- `grid_fr_violates`. -/
+def violatesOf (L T base flex : Nat) (frozen : Bool) : Bool := !frozen && decide (L * flex < base * T)
+
+theorem violates_of (L T : Nat) (s : FrSlot) : violates L T s = violatesOf L T s.base s.flex s.frozen :=
+  rfl
+
+/-- `grid_fr_size`: an inflexible track keeps its base size, a flexible one takes the larger of
+    its base size and its share. -/
+def frSizeOf (frozen : Bool) (base share : Nat) : Nat := if frozen then base else maxN base share
+
+theorem frShares_cons (L T P : Nat) (s : FrSlot) (r : List FrSlot) :
+    frShares L T P (s :: r) =
+      frSizeOf s.frozen s.base (Flex.shareOf L P s.flex T) :: frShares L T (P + s.flexPart) r := rfl
+
+/-- `grid_next_start`. -/
+def nextStart (start size gap : Nat) : Nat := start + size + gap
+
+theorem starts_cons (g o x : Nat) (r : List Nat) :
+    starts g o (x :: r) = o :: starts g (nextStart o x g) r := rfl
+
+/-- `grid_span_size`. -/
+def spanSizeOf (sum n gap : Nat) : Nat := sum + (n - 1) * gap
+
+theorem spanSize_of (g : Nat) (l : List Nat) (a n : Nat) :
+    spanSize g l a n = spanSizeOf (Flex.sumBy id ((l.drop a).take n)) n g := rfl
+
+/-- `grid_fits`. -/
+def fitsCols (c n C : Nat) : Bool := decide (c + n ≤ C)
+
+theorem fitAt_of (P : List Area) (m n C r c : Nat) :
+    fitAt P m n C r c = (fitsCols c n C && clear P ⟨r, m, c, n⟩) := rfl
+
+/-- The flex grow share a 12.8 `auto` track takes is `flex_share`'s with weight one. -/
+theorem stretch_share (free k i : Nat) (h : i + 1 ≤ k) :
+    Flex.shareFields free i 1 k = (true, Flex.shareOf free i 1 k) :=
+  Flex.share_fields_ok h
+
+end Grid
+
+/-! ## Floats: placement, clearance, line boxes beside floats, BFC heights (CSS 2.1 9.5) (G1)
+
+`src/layout*` has no floats: `float` and `clear` are not parsed, a floated element is laid out
+in normal flow (a block box below the previous one, an inline box on the current line), line
+boxes always span the full content width, and a block's auto height is the sum of its in-flow
+children whatever its `overflow` or `display: flow-root`. This section states, before any
+implementation, what the float code must compute in integer layout units, and as theorems what
+must never happen: a float whose outer edge on its side is outside its containing block, a
+float overlapping an earlier float in its band, a float above an earlier float or above the line
+or block before it, a float above a float it clears, a float placed lower or farther from its
+side than the rules allow, a float sticking out of its containing block beside another float, a
+line box overlapping a float beside it or wider than its containing block, a negative available
+width, a block with `clear` above a float it clears, a BFC root shorter than its floats, a
+non-root block made taller by floats.
+
+Sources, each read as the rule it states (CSS 2.1, REC 2011-06-07):
+* 9.5.1, rules 1 to 9: "1. The left outer edge of a left-floating box may not be to the left of
+  the left edge of its containing block. An analogous rule holds for right-floating elements.
+  2. If the current box is left-floating, and there are any left-floating boxes generated by
+  elements earlier in the source document, then for each such earlier box, either the left outer
+  edge of the current box must be to the right of the right outer edge of the earlier box, or its
+  top must be lower than the bottom of the earlier box. Analogous rules hold for right-floating
+  boxes. 3. The right outer edge of a left-floating box may not be to the right of the left outer
+  edge of any right-floating box that is next to it. Analogous rules hold for right-floating
+  elements. 4. A floating box's outer top may not be higher than the top of its containing
+  block. ... 5. The outer top of a floating box may not be higher than the outer top of any block
+  or floated box generated by an element earlier in the source document. 6. The outer top of an
+  element's floating box may not be higher than the top of any line-box containing a box
+  generated by an element earlier in the source document. 7. A left-floating box that has
+  another left-floating box to its left may not have its right outer edge to the right of its
+  containing block's right edge. ... 8. A floating box must be placed as high as possible.
+  9. A left-floating box must be put as far to the left as possible, a right-floating box as far
+  to the right as possible. A higher position is preferred over one that is further to the
+  left/right."
+* 9.5: "a line box next to a float is shortened to make room for the margin box of the float.
+  If a shortened line box is too small to contain any content, then the line box is shifted
+  downward (and its width recomputed) until either some content fits or there are no more floats
+  present"; a float met on a line is "shifted to the left or right on the current line".
+* 9.5.2 (`clear`, "Applies to: block-level elements"): for a block, clearance places "the border
+  edge of the block even with the bottom outer edge of the lowest float that is to be cleared",
+  unless its hypothetical position is already lower; for a float, rule 10: "the top outer edge
+  of the float must be below the bottom outer edge of all earlier left-floating boxes (in the
+  case of 'clear: left'), or all earlier right-floating boxes (in the case of 'clear: right'), or
+  both ('clear: both')".
+* 9.4.1: "Floats, absolutely positioned elements, block containers (such as inline-blocks,
+  table-cells, and table-captions) that are not block boxes, and block boxes with 'overflow'
+  other than 'visible' (except when that value has been propagated to the viewport) establish
+  new block formatting contexts"; CSS Display 3: `display: flow-root`; flex and grid items
+  (CSS Flexbox 4, CSS Grid 6) establish independent formatting contexts.
+* 9.7: "if 'position' has the value 'absolute' or 'fixed', the box is absolutely positioned, the
+  computed value of 'float' is 'none'"; with `display: none`, "'position' and 'float' do not
+  apply"; a float is block-level.
+* 10.3.5: a float with `width: auto` takes "min(max(preferred minimum width, available width),
+  preferred width)".
+* 10.6.3: for a block whose height is `auto`, "Only children in the normal flow are taken into
+  account (i.e., floating boxes and absolutely positioned boxes are ignored ...)"; 10.6.7: for a
+  BFC root, "if the element has any floating descendants whose bottom margin edge is below the
+  element's bottom content edge, then the height is increased to include those edges. Only
+  floats that participate in this block formatting context are taken into account".
+* Chromium `LayoutUnit`: lengths in 1/64 px.
+
+Deliberate readings:
+* Geometry is in the coordinates of the block formatting context (BFC) the floats participate
+  in, so floats of one block shorten the lines of later blocks of the same BFC. A float is its
+  margin box (`Fl`); horizontal positions are insets from the BFC's content edge on the float's
+  own side, so a right float wider than its room overflows to the left (`xOf`) and every
+  quantity is a natural number. Negative margins are not specified here (production clamps an
+  outer size at zero).
+* "Lower than the bottom" (rule 2) and "next to" (rule 3) are read with touching edges not
+  overlapping: an earlier float is in the band `[y, y + h)` of a box when their vertical extents
+  overlap, or, for a box of height zero, when it spans `y` (`meetsF`). Because of rule 5 every
+  earlier float starts at or above a float's top, so this is exactly "its top is above the
+  earlier box's bottom" (`place_rule_2_3`).
+* Rules 2, 3 and 7 together are `bandOk`: a band with no float in it takes any float, which then
+  sits against its containing block's edge even if it is too wide (rule 7 binds only with a float
+  "to its left"; any float in the band, inside the containing block or not, binds). A band with a
+  float in it takes the float when it fits between the band's edges. The same test, with the
+  width of the first unbreakable content, decides where a line box goes (9.5).
+* Rule 8 is a search down from the start (`startOf`: rules 4 to 6 as `y0`, rule 5 as the highest
+  earlier float top, 9.5.2 rule 10 as `clearY`) through the float bottoms, at most one move per
+  float (`findY_ok`); no band it passes takes the box (`findY_highest`), and no band strictly
+  between two float bottoms differs from the band at the upper one (`bandOk_below`).
+* A float met inside a line goes at that line box's top when the line is still empty or it fits
+  beside the content already on the line, else at the line box's bottom (Chromium LayoutNG).
+* Clearance on a block is `clearTop`: the greater of its hypothetical top border edge and the
+  lowest bottom it clears; its interaction with margin collapsing (9.5.2 "clearance can be
+  negative") is not specified here.
+* Not specified here: the border box of a BFC root next to floats (9.5, "must not overlap the
+  margin box of any floats"), `shape-outside`, and the vertical alignment of floats inside
+  inline content beyond the line box's top.
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production calls;
+`MoliProofs.lean` proves each equal to its field function here. The loops over the floats of a BFC
+stay in Rust and are exactly the recursions `edgeOf`, `anyMeets`, `lowerOf`, `clearY`, `topMax`,
+`bottomMax` and `findY` below (`findY_succ`, `edgeOf_cons`, `lowerOf_cons`, `clearY_cons`). Lengths
+are `u64` units of at most `Flex.freeCap`, so every three-term sum fits `u64` (`sum3_fits_u64`);
+codes are `u8`.
+* `float_meets(y: u64, h: u64, top: u64, bottom: u64) -> bool` is `meetsF`.
+* `float_on_side(left: bool, float_left: bool) -> bool` is `onSide`.
+* `float_edge(sel: bool, meets: bool, acc: u64, inset: u64, w: u64) -> u64` is `edgeStep`.
+* `float_side_base(left: bool, a: u64, b: u64) -> u64` is `sideBase`.
+* `float_fits(l: u64, need: u64, r: u64, bfc_w: u64) -> bool` is `fitsF`.
+* `float_band_ok(any: bool, fits: bool) -> bool` is `okF`.
+* `float_lower(has: bool, acc: u64, meets: bool, bottom: u64) -> (bool, u64)` is `lowerStep`.
+* `float_clears(code: u8, left: bool) -> bool` is `clears`.
+* `float_clear_step(code: u8, left: bool, acc: u64, bottom: u64) -> u64` is `clearStep`.
+* `float_max(a: u64, b: u64) -> u64` is `Grid.maxN` (`topMax`, `bottomMax`, `clearTop`).
+* `float_start(y0: u64, top_max: u64, clear_y: u64) -> u64` is `startOf`.
+* `float_avail(bfc_w: u64, l: u64, r: u64) -> u64` is `availOf`.
+* `float_x(left: bool, bfc_w: u64, inset: u64, w: u64) -> (bool, u64)` is `xOf`.
+* `float_line_top(empty: bool, used: u64, avail: u64, w: u64, top: u64, bottom: u64) -> u64` is
+  `floatLineTop`.
+* `float_shrink_fit(min_c: u64, avail: u64, pref: u64) -> u64` is `shrinkFit`.
+* `float_bfc_root(root: bool, floated: bool, abs_pos: bool, inline_block: bool, flow_root: bool,
+  flex_item: bool, overflow_visible: bool) -> bool` is `bfcRoot`.
+* `float_auto_height(bfc_root: bool, content: u64, float_bottom: u64) -> u64` is `autoHeight`.
+* `float_effective(code: u8, display_none: bool, abs_pos: bool) -> u8` is `floatEff`.
+* `float_clear_effective(code: u8, block_level: bool) -> u8` is `clearEff`.
+-/
+namespace Floats
+
+open Grid (maxN le_maxN_left le_maxN_right maxN_le)
+
+/-! ### Arithmetic and Boolean facts (no `propext`) -/
+
+/-- The smaller of two numbers. -/
+def minN (a b : Nat) : Nat := if a ≤ b then a else b
+
+theorem minN_le_left (a b : Nat) : minN a b ≤ a := by
+  unfold minN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact Nat.le_refl a
+  · rw [if_neg h]; exact Nat.le_of_lt (Nat.lt_of_not_le h)
+
+theorem minN_le_right (a b : Nat) : minN a b ≤ b := by
+  unfold minN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact h
+  · rw [if_neg h]; exact Nat.le_refl b
+
+theorem le_minN {a b c : Nat} (ha : c ≤ a) (hb : c ≤ b) : c ≤ minN a b := by
+  unfold minN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact ha
+  · rw [if_neg h]; exact hb
+
+theorem minN_cases (a b : Nat) : minN a b = a ∨ minN a b = b := by
+  unfold minN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact Or.inl rfl
+  · rw [if_neg h]; exact Or.inr rfl
+
+theorem lt_maxN_cases {x a b : Nat} (h : x < maxN a b) : x < a ∨ x < b := by
+  unfold maxN at h
+  by_cases hab : a ≤ b
+  · rw [if_pos hab] at h; exact Or.inr h
+  · rw [if_neg hab] at h; exact Or.inl h
+
+theorem and_true_l : ∀ {a b : Bool}, (a && b) = true → a = true
+  | true, _, _ => rfl
+  | false, _, h => h
+
+theorem and_true_r : ∀ {a b : Bool}, (a && b) = true → b = true
+  | true, _, h => h
+  | false, _, h => Bool.noConfusion h
+
+theorem and_intro : ∀ {a b : Bool}, a = true → b = true → (a && b) = true
+  | true, true, _, _ => rfl
+
+theorem or_true_elim : ∀ {a b : Bool}, (a || b) = true → a = true ∨ b = true
+  | true, _, _ => Or.inl rfl
+  | false, _, h => Or.inr h
+
+theorem or_inl : ∀ {a : Bool} (b : Bool), a = true → (a || b) = true
+  | true, _, _ => rfl
+
+theorem or_inr : ∀ (a : Bool) {b : Bool}, b = true → (a || b) = true
+  | true, _, _ => rfl
+  | false, _, h => h
+
+theorem or_false_l : ∀ {a b : Bool}, (a || b) = false → a = false
+  | false, _, _ => rfl
+  | true, _, h => Bool.noConfusion h
+
+theorem or_false_r : ∀ {a b : Bool}, (a || b) = false → b = false
+  | false, _, h => h
+  | true, _, h => Bool.noConfusion h
+
+theorem not_true_eq : ∀ {a : Bool}, (!a) = true → a = false
+  | false, _ => rfl
+  | true, h => Bool.noConfusion h
+
+theorem sub_le_sub_right' {a b : Nat} (c : Nat) (h : a ≤ b) : a - c ≤ b - c := by
+  cases Nat.le_total c a with
+  | inl hca =>
+      apply Arith.le_of_add_le_add_right c
+      rw [Arith.sub_add_cancel a c hca, Arith.sub_add_cancel b c (Nat.le_trans hca h)]
+      exact h
+  | inr hac => rw [Arith.sub_eq_zero_of_le a c hac]; exact Nat.zero_le _
+
+theorem le_sub_of_add_le' {a b c : Nat} (h : a + b ≤ c) : a ≤ c - b := by
+  have e : a = a + b - b := (Arith.add_sub_cancel a b).symm
+  rw [e]
+  exact sub_le_sub_right' b h
+
+theorem add3_le_mono {a b c a' b' c' : Nat} (ha : a ≤ a') (hb : b ≤ b') (hc : c ≤ c') :
+    a + b + c ≤ a' + b' + c' :=
+  Nat.add_le_add (Nat.add_le_add ha hb) hc
+
+/-! ### Floated boxes and bands (CSS 2.1 9.5, 9.5.1) -/
+
+/-- A placed float's margin box in the coordinates of its block formatting context (BFC).
+    `left` is its side (`float: left`); `inset` is the distance from the BFC's content edge on
+    that side to the float's outer edge on that side; `top` its outer top below the BFC's
+    content top; `w` and `h` its outer (margin-box) width and height. A right float's insets
+    are measured from the right, so a right float wider than its room overflows to the left
+    without any coordinate going negative. -/
+structure Fl where
+  left : Bool
+  inset : Nat
+  top : Nat
+  w : Nat
+  h : Nat
+
+/-- The outer bottom. -/
+def Fl.bottom (f : Fl) : Nat := f.top + f.h
+
+/-- The inner outer edge (a left float's right outer edge, a right float's left outer edge),
+    as a distance from the BFC's edge on the float's side. -/
+def Fl.edge (f : Fl) : Nat := f.inset + f.w
+
+/-- `float_meets`: whether a float with outer top `top` and outer bottom `bottom` is in the
+    band of height `h` at `y`: their vertical extents overlap (`[y, y + h)` and
+    `[top, bottom)`), and for a band of height zero, the float spans `y` (CSS 2.1 9.5.1 rule 2:
+    a box's top "must be lower than the bottom" of an earlier float it does not clear
+    horizontally). Touching edges do not overlap. -/
+def meetsF (y h top bottom : Nat) : Bool :=
+  decide (y < bottom) && (decide (top ≤ y) || decide (top < y + h))
+
+def meets (y h : Nat) (f : Fl) : Bool := meetsF y h f.top f.bottom
+
+/-- `float_on_side`: whether `f` floats on side `left`. -/
+def onSide (left : Bool) (f : Fl) : Bool := if left then f.left else !f.left
+
+/-- `float_edge`: one step of `edgeOf`. -/
+def edgeStep (sel m : Bool) (acc inset w : Nat) : Nat :=
+  if (sel && m) = true then maxN acc (inset + w) else acc
+
+/-- The edge of the band on side `left`, as a distance from the BFC's edge on that side: the
+    containing block's own inset `base`, pushed in by every float on that side in the band. -/
+def edgeOf (left : Bool) (y h base : Nat) : List Fl → Nat
+  | [] => base
+  | f :: r => edgeStep (onSide left f) (meets y h f) (edgeOf left y h base r) f.inset f.w
+
+/-- Whether any float is in the band. -/
+def anyMeets (y h : Nat) : List Fl → Bool
+  | [] => false
+  | f :: r => meets y h f || anyMeets y h r
+
+/-- A containing block, as the insets of its content box from the BFC's left and right content
+    edges. -/
+structure Cb where
+  a : Nat
+  b : Nat
+
+/-- `float_side_base`: the containing block's inset on side `left`. -/
+def sideBase (c : Cb) (left : Bool) : Nat := if left then c.a else c.b
+
+/-- The band's edge on side `left` within containing block `c`. -/
+def edgeSide (c : Cb) (left : Bool) (y h : Nat) (F : List Fl) : Nat :=
+  edgeOf left y h (sideBase c left) F
+
+/-- `float_fits`: whether `need` fits between the edges `l` and `r` of a BFC of width `B`. -/
+def fitsF (l need r B : Nat) : Bool := decide (l + need + r ≤ B)
+
+/-- `float_band_ok`: a band takes the box when no float is in it, or the box fits. -/
+def okF (any fits : Bool) : Bool := !any || fits
+
+/-- Whether a box of width `need` and height `h` can go at `y` in containing block `c` of a BFC
+    of width `B`, next to the floats `F`: 9.5.1 rules 2, 3 and 7 for a float, 9.5 ("If a
+    shortened line box is too small to contain any content, then the line box is shifted
+    downward ... until either some content fits or there are no more floats present") for a
+    line box. -/
+def bandOk (B : Nat) (c : Cb) (need y h : Nat) (F : List Fl) : Bool :=
+  okF (anyMeets y h F) (fitsF (edgeSide c true y h F) need (edgeSide c false y h F) B)
+
+/-- `float_lower`: one step of `lowerOf`. -/
+def lowerStep (has : Bool) (acc : Nat) (m : Bool) (bottom : Nat) : Bool × Nat :=
+  if m = true then (true, if has = true then minN acc bottom else bottom) else (has, acc)
+
+/-- The highest outer bottom of the floats in the band (`false` when the band has none): the
+    next position below `y` at which the band can widen. -/
+def lowerOf (y h : Nat) : List Fl → Bool × Nat
+  | [] => (false, 0)
+  | f :: r => lowerStep (lowerOf y h r).1 (lowerOf y h r).2 (meets y h f) f.bottom
+
+/-- The search down from `y` for the first band that takes the box (9.5.1 rule 8, "as high as
+    possible"; 9.5 for line boxes): at most `n` moves, each to the next float bottom. -/
+def findY (B : Nat) (c : Cb) (need h : Nat) (F : List Fl) : Nat → Nat → Nat
+  | 0, y => y
+  | n + 1, y =>
+      if bandOk B c need y h F = true then y
+      else if (lowerOf y h F).1 = true then findY B c need h F n (lowerOf y h F).2 else y
+
+/-- The number of floats whose outer bottom is below `y`. -/
+def live (y : Nat) : List Fl → Nat
+  | [] => 0
+  | f :: r => live y r + (if y < f.bottom then 1 else 0)
+
+/-! ### `clear` (CSS 2.1 9.5.2) and the start of the search (9.5.1 rules 4 to 6) -/
+
+/-- `float_clears`: whether `clear` code `code` (0 `none`, 1 `left`, 2 `right`, 3 `both`) clears
+    floats on side `left`. -/
+def clears (code : Nat) (left : Bool) : Bool :=
+  decide (code = 3) || (if left = true then decide (code = 1) else decide (code = 2))
+
+/-- `float_clear_step`: one step of `clearY`. -/
+def clearStep (code : Nat) (left : Bool) (acc bottom : Nat) : Nat :=
+  if clears code left = true then maxN acc bottom else acc
+
+/-- The lowest outer bottom of the earlier floats that `code` clears (zero when none). -/
+def clearY (code : Nat) : List Fl → Nat
+  | [] => 0
+  | f :: r => clearStep code f.left (clearY code r) f.bottom
+
+/-- The lowest outer top of the earlier floats (9.5.1 rule 5). -/
+def topMax : List Fl → Nat
+  | [] => 0
+  | f :: r => maxN f.top (topMax r)
+
+/-- The lowest outer bottom of the floats. -/
+def bottomMax : List Fl → Nat
+  | [] => 0
+  | f :: r => maxN f.bottom (bottomMax r)
+
+/-- `float_start`: where the search for a float's position starts: no higher than `y0` (the top
+    of the current line box or the float's static position, rules 4 and 6), than any earlier
+    float (rule 5), or than the bottom of any float it clears (9.5.2, "the top outer edge of the
+    float must be below the bottom outer edge of all earlier left-floating boxes"). -/
+def startOf (y0 tm cy : Nat) : Nat := maxN (maxN y0 tm) cy
+
+/-- `clear` on a block box (9.5.2): its top border edge is placed at the greater of its
+    hypothetical position `hyp` and the bottom outer edge of the lowest float it clears. -/
+def clearTop (hyp code : Nat) (F : List Fl) : Nat := maxN hyp (clearY code F)
+
+/-! ### Placing a float (CSS 2.1 9.5.1) -/
+
+/-- A float to place: its side, its `clear` code, its containing block, the top `y0` its
+    position may not be above (rules 4 and 6), and its outer width and height. -/
+structure Req where
+  left : Bool
+  clear : Nat
+  cb : Cb
+  y0 : Nat
+  w : Nat
+  h : Nat
+
+def startY (q : Req) (F : List Fl) : Nat := startOf q.y0 (topMax F) (clearY q.clear F)
+
+/-- The outer top of a float placed after the floats `F` of its BFC: the highest band, from
+    `startY`, that takes it (rule 8). At most one move per float. -/
+def placeY (B : Nat) (q : Req) (F : List Fl) : Nat :=
+  findY B q.cb q.w q.h F F.length (startY q F)
+
+/-- The placed float: as far toward its side as the band allows (rule 9). -/
+def place (B : Nat) (q : Req) (F : List Fl) : Fl :=
+  ⟨q.left, edgeSide q.cb q.left (placeY B q F) q.h F, placeY B q F, q.w, q.h⟩
+
+/-- Floats placed in document order (the list is newest first). -/
+def placeAll (B : Nat) : List Req → List Fl
+  | [] => []
+  | q :: qs => place B q (placeAll B qs) :: placeAll B qs
+
+/-- Horizontal separation of an earlier float `e` from a later float `f` in a BFC of width `B`:
+    on the same side, `f` lies beyond `e` (9.5.1 rule 2: for left floats, "the left outer edge
+    of the current box must be to the right of the right outer edge of the earlier box"); on
+    opposite sides they do not meet (rule 3: "The right outer edge of a left-floating box may
+    not be to the right of the left outer edge of any right-floating box that is next to it"). -/
+def SepH (B : Nat) (e f : Fl) : Prop :=
+  (e.left = f.left → e.edge ≤ f.inset) ∧ (e.left ≠ f.left → e.edge + f.edge ≤ B)
+
+/-- A stack of placed floats (newest first): each is no higher than every earlier one (rule 5)
+    and clears horizontally each earlier one whose bottom is below its top (rules 2 and 3). -/
+def Stack (B : Nat) : List Fl → Prop
+  | [] => True
+  | f :: r => (∀ e, e ∈ r → e.top ≤ f.top ∧ (f.top < e.bottom → SepH B e f)) ∧ Stack B r
+
+/-! ### Line boxes next to floats (CSS 2.1 9.5, 9.4.2) -/
+
+/-- `float_avail`: the width between the band's edges, zero when they cross. -/
+def availOf (B l r : Nat) : Nat := B - l - r
+
+/-- The top of a line box of height `lh` whose first unbreakable content is `need` wide, laid
+    from `y` next to the floats `F`. -/
+def lineY (B : Nat) (c : Cb) (need lh y : Nat) (F : List Fl) : Nat :=
+  findY B c need lh F F.length y
+
+/-- The line box's left edge, from the BFC's left content edge. -/
+def lineLeft (B : Nat) (c : Cb) (need lh y : Nat) (F : List Fl) : Nat :=
+  edgeSide c true (lineY B c need lh y F) lh F
+
+/-- The line box's width. -/
+def lineAvail (B : Nat) (c : Cb) (need lh y : Nat) (F : List Fl) : Nat :=
+  availOf B (edgeSide c true (lineY B c need lh y F) lh F)
+    (edgeSide c false (lineY B c need lh y F) lh F)
+
+/-- `float_line_top`: a float met inside a line goes at the top of the current line box when
+    the line is still empty or the float fits beside the `used` width of the line's content
+    (`avail` wide); otherwise below it, at the line box's bottom (9.5.1 rule 6; 9.5 "a float is
+    ... shifted to the left or right on the current line"). -/
+def floatLineTop (empty : Bool) (used avail w top bottom : Nat) : Nat :=
+  if (empty || decide (used + w ≤ avail)) = true then top else bottom
+
+/-- `float_x`: the left outer edge of a float, from the BFC's left content edge, as a sign
+    (`true` for non-negative) and a magnitude. -/
+def xOf (left : Bool) (B inset w : Nat) : Bool × Nat :=
+  if left = true then (true, inset)
+  else if inset + w ≤ B then (true, B - (inset + w)) else (false, inset + w - B)
+
+/-! ### Widths, heights and which boxes float (CSS 2.1 9.4.1, 9.7, 10.3.5, 10.6.3, 10.6.7) -/
+
+/-- `float_shrink_fit`: a float with `width: auto` (10.3.5): "min(max(preferred minimum
+    width, available width), preferred width)". -/
+def shrinkFit (minC avail pref : Nat) : Nat := minN (maxN minC avail) pref
+
+/-- `float_bfc_root`: boxes that establish a new block formatting context (9.4.1: "Floats,
+    absolutely positioned elements, block containers (such as inline-blocks, table-cells, and
+    table-captions) that are not block boxes, and block boxes with 'overflow' other than
+    'visible'"; CSS Display 3: `display: flow-root`; CSS Flexbox 4 and Grid 6: flex and grid
+    items; the root element). `overflowVisible` is true when both axes are `visible`. -/
+def bfcRoot (root floated absPos inlineBlock flowRoot flexItem overflowVisible : Bool) : Bool :=
+  root || floated || absPos || inlineBlock || flowRoot || flexItem || !overflowVisible
+
+/-- `float_auto_height`: the content height of a block with `height: auto`: its in-flow content
+    `content` (10.6.3: "floating boxes ... are ignored"), raised to the lowest float bottom of
+    its BFC when it is a BFC root (10.6.7: "if the element has any floating descendants whose
+    bottom margin edge is below the element's bottom content edge, then the height is increased
+    to include those edges"). Both are measured from the box's content top. -/
+def autoHeight (root : Bool) (content floatBottom : Nat) : Nat :=
+  if root = true then maxN content floatBottom else content
+
+/-- `float_effective`: the computed `float` (0 `none`, 1 `left`, 2 `right`) of a box with
+    specified `float` `code` (9.7: with `display: none`, "'position' and 'float' do not
+    apply"; "if 'position' has the value 'absolute' or 'fixed', the box is absolutely
+    positioned, the computed value of 'float' is 'none'"). -/
+def floatEff (code : Nat) (dispNone absPos : Bool) : Nat :=
+  if (dispNone || absPos) = true then 0
+  else if (decide (code = 1) || decide (code = 2)) = true then code else 0
+
+/-- `float_clear_effective`: `clear` applies to block-level elements only (9.5.2, "Applies to:
+    block-level elements"); floats are block-level (9.7). -/
+def clearEff (code : Nat) (blockLevel : Bool) : Nat :=
+  if (blockLevel && decide (code ≤ 3)) = true then code else 0
+
+
+/-! ### Bands -/
+
+theorem meets_lt {y h : Nat} {f : Fl} (hm : meets y h f = true) : y < f.bottom :=
+  of_decide_eq_true (and_true_l hm)
+
+/-- A float in the band at `y` is in the band at any lower `z` above its bottom. -/
+theorem meets_mono {y z h : Nat} {f : Fl} (hyz : y ≤ z) (hz : z < f.bottom)
+    (hm : meets y h f = true) : meets z h f = true := by
+  apply and_intro (decide_eq_true hz)
+  cases or_true_elim (and_true_r hm) with
+  | inl ht => exact or_inl _ (decide_eq_true (Nat.le_trans (of_decide_eq_true ht) hyz))
+  | inr ht =>
+      exact or_inr _ (decide_eq_true
+        (Nat.lt_of_lt_of_le (of_decide_eq_true ht) (Nat.add_le_add_right hyz h)))
+
+/-- A float no lower than `y` is in the band at `y` exactly when its bottom is below `y`. -/
+theorem meets_of_top {y h : Nat} {f : Fl} (ht : f.top ≤ y) (hb : y < f.bottom) :
+    meets y h f = true :=
+  and_intro (decide_eq_true hb) (or_inl _ (decide_eq_true ht))
+
+/-- Overlapping vertical extents meet. -/
+theorem meets_of_overlap {y h : Nat} {f : Fl} (h1 : f.top < y + h) (h2 : y < f.bottom) :
+    meets y h f = true :=
+  and_intro (decide_eq_true h2) (or_inr _ (decide_eq_true h1))
+
+theorem onSide_of_eq : ∀ (l : Bool) (e : Fl), e.left = l → onSide l e = true
+  | true, _, h => h
+  | false, e, h => by show (!e.left) = true; rw [h]; rfl
+
+theorem eq_of_onSide : ∀ (l : Bool) (e : Fl), onSide l e = true → e.left = l
+  | true, _, h => h
+  | false, _, h => not_true_eq h
+
+theorem edgeOf_cons (left : Bool) (y h base : Nat) (f : Fl) (r : List Fl) :
+    edgeOf left y h base (f :: r) =
+      edgeStep (onSide left f) (meets y h f) (edgeOf left y h base r) f.inset f.w := rfl
+
+theorem edgeStep_ge : ∀ (sel m : Bool) (acc inset w : Nat), acc ≤ edgeStep sel m acc inset w
+  | true, true, acc, inset, w => le_maxN_left acc (inset + w)
+  | true, false, acc, _, _ => Nat.le_refl acc
+  | false, _, acc, _, _ => Nat.le_refl acc
+
+theorem edgeStep_mono : ∀ (sel m1 m2 : Bool) {a b : Nat} (inset w : Nat), a ≤ b →
+    (m1 = true → m2 = true) → edgeStep sel m1 a inset w ≤ edgeStep sel m2 b inset w
+  | false, _, _, _, _, _, _, hab, _ => hab
+  | true, false, false, _, _, _, _, hab, _ => hab
+  | true, false, true, _, b, inset, w, hab, _ => Nat.le_trans hab (le_maxN_left b (inset + w))
+  | true, true, false, _, _, _, _, _, hm => Bool.noConfusion (hm rfl)
+  | true, true, true, _, b, inset, w, hab, _ =>
+      maxN_le (Nat.le_trans hab (le_maxN_left b (inset + w))) (le_maxN_right b (inset + w))
+
+theorem edgeOf_ge_base (left : Bool) (y h base : Nat) :
+    ∀ F : List Fl, base ≤ edgeOf left y h base F
+  | [] => Nat.le_refl base
+  | _ :: r => Nat.le_trans (edgeOf_ge_base left y h base r) (edgeStep_ge _ _ _ _ _)
+
+/-- Every float on side `left` in the band pushes the band's edge past its inner outer edge. -/
+theorem edgeOf_ge_mem (left : Bool) (y h base : Nat) :
+    ∀ (F : List Fl) (e : Fl), e ∈ F → onSide left e = true → meets y h e = true →
+      e.edge ≤ edgeOf left y h base F
+  | [], _, he, _, _ => nomatch he
+  | f :: r, e, he, hs, hm => by
+      cases he with
+      | head =>
+          rw [edgeOf_cons, hs, hm]
+          exact le_maxN_right _ _
+      | tail _ ht =>
+          exact Nat.le_trans (edgeOf_ge_mem left y h base r e ht hs hm) (edgeStep_ge _ _ _ _ _)
+
+/-- The band's edge is its base or a float's edge: nothing smaller is clear of the floats. -/
+theorem edgeOf_below (left : Bool) (y h base x : Nat) :
+    ∀ F : List Fl, x < edgeOf left y h base F →
+      x < base ∨ ∃ e, e ∈ F ∧ onSide left e = true ∧ meets y h e = true ∧ x < e.edge
+  | [], hx => Or.inl hx
+  | f :: r, hx => by
+      rw [edgeOf_cons] at hx
+      cases hs : onSide left f with
+      | false =>
+          rw [hs] at hx
+          cases edgeOf_below left y h base x r hx with
+          | inl hb => exact Or.inl hb
+          | inr he =>
+              let ⟨e, hm, h1, h2, h3⟩ := he
+              exact Or.inr ⟨e, List.Mem.tail f hm, h1, h2, h3⟩
+      | true =>
+          rw [hs] at hx
+          cases hm : meets y h f with
+          | false =>
+              rw [hm] at hx
+              cases edgeOf_below left y h base x r hx with
+              | inl hb => exact Or.inl hb
+              | inr he =>
+                  let ⟨e, hm', h1, h2, h3⟩ := he
+                  exact Or.inr ⟨e, List.Mem.tail f hm', h1, h2, h3⟩
+          | true =>
+              rw [hm] at hx
+              cases lt_maxN_cases hx with
+              | inl hl =>
+                  cases edgeOf_below left y h base x r hl with
+                  | inl hb => exact Or.inl hb
+                  | inr he =>
+                      let ⟨e, hm', h1, h2, h3⟩ := he
+                      exact Or.inr ⟨e, List.Mem.tail f hm', h1, h2, h3⟩
+              | inr hr => exact Or.inr ⟨f, List.Mem.head r, hs, hm, hr⟩
+
+/-- The band's edge is at most any position past its base and every float edge in the band. -/
+theorem edgeOf_le (left : Bool) (y h base x : Nat) (hb : base ≤ x) :
+    ∀ F : List Fl, (∀ e, e ∈ F → onSide left e = true → meets y h e = true → e.edge ≤ x) →
+      edgeOf left y h base F ≤ x
+  | [], _ => hb
+  | f :: r, hx => by
+      have ih := edgeOf_le left y h base x hb r (fun e he => hx e (List.Mem.tail f he))
+      rw [edgeOf_cons]
+      cases hs : onSide left f with
+      | false => exact ih
+      | true =>
+          cases hm : meets y h f with
+          | false => exact ih
+          | true => exact maxN_le ih (hx f (List.Mem.head r) hs hm)
+
+/-- The edges only move in when the set of floats in the band grows. -/
+theorem edgeOf_mono (left : Bool) (y z h1 h2 base : Nat) :
+    ∀ F : List Fl, (∀ e, e ∈ F → meets y h1 e = true → meets z h2 e = true) →
+      edgeOf left y h1 base F ≤ edgeOf left z h2 base F
+  | [], _ => Nat.le_refl base
+  | f :: r, hsub => by
+      rw [edgeOf_cons, edgeOf_cons]
+      exact edgeStep_mono _ _ _ f.inset f.w
+        (edgeOf_mono left y z h1 h2 base r (fun e he => hsub e (List.Mem.tail f he)))
+        (hsub f (List.Mem.head r))
+
+theorem anyMeets_of_mem (y h : Nat) :
+    ∀ (F : List Fl) (e : Fl), e ∈ F → meets y h e = true → anyMeets y h F = true
+  | [], _, he, _ => nomatch he
+  | f :: r, e, he, hm => by
+      cases he with
+      | head => exact or_inl _ hm
+      | tail _ ht => exact or_inr _ (anyMeets_of_mem y h r e ht hm)
+
+theorem anyMeets_witness (y h : Nat) :
+    ∀ F : List Fl, anyMeets y h F = true → ∃ e, e ∈ F ∧ meets y h e = true
+  | [], ha => Bool.noConfusion ha
+  | f :: r, ha => by
+      cases or_true_elim ha with
+      | inl hm => exact ⟨f, List.Mem.head r, hm⟩
+      | inr hr =>
+          let ⟨e, he, hm⟩ := anyMeets_witness y h r hr
+          exact ⟨e, List.Mem.tail f he, hm⟩
+
+/-- With no float in the band, its edges are the containing block's. -/
+theorem edgeOf_none (left : Bool) (y h base : Nat) :
+    ∀ F : List Fl, anyMeets y h F = false → edgeOf left y h base F = base
+  | [], _ => rfl
+  | f :: r, ha => by
+      rw [edgeOf_cons, or_false_l ha]
+      cases onSide left f with
+      | false => exact edgeOf_none left y h base r (or_false_r ha)
+      | true => exact edgeOf_none left y h base r (or_false_r ha)
+
+theorem lowerOf_cons (y h : Nat) (f : Fl) (r : List Fl) :
+    lowerOf y h (f :: r) = lowerStep (lowerOf y h r).1 (lowerOf y h r).2 (meets y h f) f.bottom :=
+  rfl
+
+theorem lowerOf_fst (y h : Nat) : ∀ F : List Fl, (lowerOf y h F).1 = anyMeets y h F
+  | [] => rfl
+  | f :: r => by
+      rw [lowerOf_cons]
+      show _ = (meets y h f || anyMeets y h r)
+      cases meets y h f with
+      | true => rfl
+      | false => exact lowerOf_fst y h r
+
+/-- The next bottom is at most every bottom in the band. -/
+theorem lowerOf_le (y h : Nat) :
+    ∀ (F : List Fl) (e : Fl), e ∈ F → meets y h e = true → (lowerOf y h F).2 ≤ e.bottom
+  | [], _, he, _ => nomatch he
+  | f :: r, e, he, hm => by
+      rw [lowerOf_cons]
+      cases he with
+      | head =>
+          rw [hm]
+          cases (lowerOf y h r).1 with
+          | true => exact minN_le_right _ _
+          | false => exact Nat.le_refl _
+      | tail _ ht =>
+          have ih := lowerOf_le y h r e ht hm
+          have hhas : (lowerOf y h r).1 = true := by
+            rw [lowerOf_fst]; exact anyMeets_of_mem y h r e ht hm
+          cases meets y h f with
+          | false => exact ih
+          | true =>
+              show (if (lowerOf y h r).1 = true then minN (lowerOf y h r).2 f.bottom
+                else f.bottom) ≤ e.bottom
+              rw [if_pos hhas]
+              exact Nat.le_trans (minN_le_left _ _) ih
+
+/-- The next bottom is the bottom of a float in the band. -/
+theorem lowerOf_attained (y h : Nat) :
+    ∀ F : List Fl, (lowerOf y h F).1 = true →
+      ∃ e, e ∈ F ∧ meets y h e = true ∧ (lowerOf y h F).2 = e.bottom
+  | [], hl => Bool.noConfusion hl
+  | f :: r, hl => by
+      rw [lowerOf_cons] at hl
+      rw [lowerOf_cons]
+      cases hm : meets y h f with
+      | false =>
+          rw [hm] at hl
+          let ⟨e, he, hme, hb⟩ := lowerOf_attained y h r hl
+          exact ⟨e, List.Mem.tail f he, hme, hb⟩
+      | true =>
+          cases hhas : (lowerOf y h r).1 with
+          | false => exact ⟨f, List.Mem.head r, hm, rfl⟩
+          | true =>
+              show ∃ e, e ∈ f :: r ∧ meets y h e = true ∧
+                (if true = true then minN (lowerOf y h r).2 f.bottom else f.bottom) = e.bottom
+              rw [if_pos rfl]
+              cases minN_cases (lowerOf y h r).2 f.bottom with
+              | inl hmin =>
+                  let ⟨e, he, hme, hb⟩ := lowerOf_attained y h r hhas
+                  exact ⟨e, List.Mem.tail f he, hme, hmin.trans hb⟩
+              | inr hmin => exact ⟨f, List.Mem.head r, hm, hmin⟩
+
+/-! ### Searching down: every search ends, at the highest band that takes the box -/
+
+theorem live_le_length (y : Nat) : ∀ F : List Fl, live y F ≤ F.length
+  | [] => Nat.le_refl 0
+  | f :: r => by
+      show live y r + (if y < f.bottom then 1 else 0) ≤ r.length + 1
+      by_cases hb : y < f.bottom
+      · rw [if_pos hb]; exact Nat.add_le_add_right (live_le_length y r) 1
+      · rw [if_neg hb]; exact Nat.le_trans (live_le_length y r) (Nat.le_succ _)
+
+theorem live_mono {y z : Nat} (hyz : y ≤ z) : ∀ F : List Fl, live z F ≤ live y F
+  | [] => Nat.le_refl 0
+  | f :: r => by
+      show live z r + (if z < f.bottom then 1 else 0) ≤ live y r + (if y < f.bottom then 1 else 0)
+      by_cases hz : z < f.bottom
+      · rw [if_pos hz, if_pos (Nat.lt_of_le_of_lt hyz hz)]
+        exact Nat.add_le_add_right (live_mono hyz r) 1
+      · rw [if_neg hz]
+        exact Nat.le_trans (live_mono hyz r) (Nat.le_add_right _ _)
+
+/-- Moving past a float's bottom leaves fewer floats below. -/
+theorem live_drop {y z : Nat} (hyz : y ≤ z) :
+    ∀ (F : List Fl) (e : Fl), e ∈ F → y < e.bottom → e.bottom ≤ z → live z F < live y F
+  | [], _, he, _, _ => nomatch he
+  | f :: r, e, he, hy, hz => by
+      show live z r + (if z < f.bottom then 1 else 0) < live y r + (if y < f.bottom then 1 else 0)
+      cases he with
+      | head =>
+          rw [if_neg (Nat.not_lt_of_le hz), if_pos hy]
+          exact Nat.lt_succ_of_le (live_mono hyz r)
+      | tail _ ht =>
+          have ih := live_drop hyz r e ht hy hz
+          by_cases hzf : z < f.bottom
+          · rw [if_pos hzf, if_pos (Nat.lt_of_le_of_lt hyz hzf)]
+            exact Nat.add_lt_add_right ih 1
+          · rw [if_neg hzf]
+            exact Nat.lt_of_lt_of_le ih (Nat.le_add_right _ _)
+
+theorem live_pos (y : Nat) : ∀ (F : List Fl) (e : Fl), e ∈ F → y < e.bottom → 0 < live y F
+  | [], _, he, _ => nomatch he
+  | f :: r, e, he, hy => by
+      show 0 < live y r + (if y < f.bottom then 1 else 0)
+      cases he with
+      | head => rw [if_pos hy]; exact Nat.succ_pos _
+      | tail _ ht => exact Nat.lt_of_lt_of_le (live_pos y r e ht hy) (Nat.le_add_right _ _)
+
+/-- A band with no float in it takes any box. -/
+theorem bandOk_of_none (B : Nat) (c : Cb) (need y h : Nat) (F : List Fl)
+    (ha : anyMeets y h F = false) : bandOk B c need y h F = true := by
+  unfold bandOk okF; rw [ha]; rfl
+
+/-- A band that does not take the box has a float in it, and the box does not fit. -/
+theorem bandOk_false {B : Nat} {c : Cb} {need y h : Nat} {F : List Fl}
+    (hb : bandOk B c need y h F = false) :
+    anyMeets y h F = true ∧ B < edgeSide c true y h F + need + edgeSide c false y h F := by
+  cases ha : anyMeets y h F with
+  | false => rw [bandOk_of_none B c need y h F ha] at hb; exact Bool.noConfusion hb
+  | true =>
+      refine ⟨rfl, ?_⟩
+      have hf : fitsF (edgeSide c true y h F) need (edgeSide c false y h F) B = false := by
+        have e := hb
+        unfold bandOk okF at e
+        rw [ha] at e
+        exact e
+      exact Nat.lt_of_not_le (of_decide_eq_false hf)
+
+/-- A band with a float in it takes the box only where it fits. -/
+theorem bandOk_fits {B : Nat} {c : Cb} {need y h : Nat} {F : List Fl}
+    (hb : bandOk B c need y h F = true) (ha : anyMeets y h F = true) :
+    edgeSide c true y h F + need + edgeSide c false y h F ≤ B := by
+  have e := hb
+  unfold bandOk okF at e
+  rw [ha] at e
+  exact of_decide_eq_true e
+
+/-- Between a band that does not take the box and the next float bottom, no band does. -/
+theorem bandOk_below {B : Nat} {c : Cb} {need y h z : Nat} {F : List Fl}
+    (hb : bandOk B c need y h F = false) (hyz : y ≤ z) (hz : z < (lowerOf y h F).2) :
+    bandOk B c need z h F = false := by
+  have ⟨ha, hlt⟩ := bandOk_false hb
+  have hsub : ∀ e, e ∈ F → meets y h e = true → meets z h e = true := fun e he hm =>
+    meets_mono hyz (Nat.lt_of_lt_of_le hz (lowerOf_le y h F e he hm)) hm
+  have ⟨e, he, hm⟩ := anyMeets_witness y h F ha
+  have haz : anyMeets z h F = true := anyMeets_of_mem z h F e he (hsub e he hm)
+  have hl := edgeOf_mono true y z h h (sideBase c true) F hsub
+  have hr := edgeOf_mono false y z h h (sideBase c false) F hsub
+  have hfz : fitsF (edgeSide c true z h F) need (edgeSide c false z h F) B = false :=
+    decide_eq_false (Nat.not_le_of_gt
+      (Nat.lt_of_lt_of_le hlt (add3_le_mono hl (Nat.le_refl need) hr)))
+  unfold bandOk okF; rw [haz, hfz]; rfl
+
+theorem findY_ge (B : Nat) (c : Cb) (need h : Nat) (F : List Fl) :
+    ∀ (n y : Nat), y ≤ findY B c need h F n y
+  | 0, y => Nat.le_refl y
+  | n + 1, y => by
+      unfold findY
+      by_cases hok : bandOk B c need y h F = true
+      · rw [if_pos hok]; exact Nat.le_refl y
+      · rw [if_neg hok]
+        by_cases hl : (lowerOf y h F).1 = true
+        · rw [if_pos hl]
+          have ⟨e, _, hm, hb⟩ := lowerOf_attained y h F hl
+          have hy : y < (lowerOf y h F).2 := by rw [hb]; exact meets_lt hm
+          exact Nat.le_trans (Nat.le_of_lt hy) (findY_ge B c need h F n _)
+        · rw [if_neg hl]; exact Nat.le_refl y
+
+/-- The search ends in a band that takes the box, given one move per float still below. -/
+theorem findY_ok (B : Nat) (c : Cb) (need h : Nat) (F : List Fl) :
+    ∀ (n y : Nat), live y F ≤ n → bandOk B c need (findY B c need h F n y) h F = true
+  | 0, y, hn => by
+      show bandOk B c need y h F = true
+      cases ha : anyMeets y h F with
+      | false => exact bandOk_of_none B c need y h F ha
+      | true =>
+          have ⟨e, he, hm⟩ := anyMeets_witness y h F ha
+          exact absurd (Nat.lt_of_lt_of_le (live_pos y F e he (meets_lt hm)) hn)
+            (Nat.lt_irrefl 0)
+  | n + 1, y, hn => by
+      unfold findY
+      by_cases hok : bandOk B c need y h F = true
+      · rw [if_pos hok]; exact hok
+      · rw [if_neg hok]
+        by_cases hl : (lowerOf y h F).1 = true
+        · rw [if_pos hl]
+          have ⟨e, he, hm, hb⟩ := lowerOf_attained y h F hl
+          have hy : y < (lowerOf y h F).2 := by rw [hb]; exact meets_lt hm
+          have hd : live (lowerOf y h F).2 F < live y F :=
+            live_drop (Nat.le_of_lt hy) F e he (meets_lt hm) (by rw [hb]; exact Nat.le_refl _)
+          exact findY_ok B c need h F n _
+            (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le hd hn))
+        · rw [lowerOf_fst] at hl
+          cases ha : anyMeets y h F with
+          | true => exact absurd ha hl
+          | false => exact absurd (bandOk_of_none B c need y h F ha) hok
+
+/-- No band between the start of the search and its end takes the box. -/
+theorem findY_highest (B : Nat) (c : Cb) (need h : Nat) (F : List Fl) :
+    ∀ (n y z : Nat), y ≤ z → z < findY B c need h F n y → bandOk B c need z h F = false
+  | 0, _, _, hyz, hz => absurd (Nat.lt_of_le_of_lt hyz hz) (Nat.lt_irrefl _)
+  | n + 1, y, z, hyz, hz => by
+      unfold findY at hz
+      by_cases hok : bandOk B c need y h F = true
+      · rw [if_pos hok] at hz; exact absurd (Nat.lt_of_le_of_lt hyz hz) (Nat.lt_irrefl _)
+      · rw [if_neg hok] at hz
+        have hf : bandOk B c need y h F = false := by
+          cases hb : bandOk B c need y h F with
+          | false => rfl
+          | true => exact absurd hb hok
+        by_cases hl : (lowerOf y h F).1 = true
+        · rw [if_pos hl] at hz
+          by_cases hzl : z < (lowerOf y h F).2
+          · exact bandOk_below hf hyz hzl
+          · exact findY_highest B c need h F n _ z (Nat.le_of_not_lt hzl) hz
+        · rw [if_neg hl] at hz; exact absurd (Nat.lt_of_le_of_lt hyz hz) (Nat.lt_irrefl _)
+
+/-- A band that already takes the box keeps it there. -/
+theorem findY_stays (B : Nat) (c : Cb) (need h : Nat) (F : List Fl) (n y : Nat)
+    (hok : bandOk B c need y h F = true) : findY B c need h F n y = y := by
+  cases n with
+  | zero => rfl
+  | succ n => unfold findY; rw [if_pos hok]
+
+/-! ### `clear` -/
+
+theorem clears_none (l : Bool) : clears 0 l = false := by cases l <;> rfl
+
+theorem clears_both (l : Bool) : clears 3 l = true := rfl
+
+theorem clears_left_only : clears 1 true = true ∧ clears 1 false = false := ⟨rfl, rfl⟩
+
+theorem clears_right_only : clears 2 false = true ∧ clears 2 true = false := ⟨rfl, rfl⟩
+
+theorem clearY_ge (code : Nat) :
+    ∀ (F : List Fl) (e : Fl), e ∈ F → clears code e.left = true → e.bottom ≤ clearY code F
+  | [], _, he, _ => nomatch he
+  | f :: r, e, he, hc => by
+      show e.bottom ≤ clearStep code f.left (clearY code r) f.bottom
+      unfold clearStep
+      cases he with
+      | head => rw [if_pos hc]; exact le_maxN_right _ _
+      | tail _ ht =>
+          have ih := clearY_ge code r e ht hc
+          by_cases hf : clears code f.left = true
+          · rw [if_pos hf]; exact Nat.le_trans ih (le_maxN_left _ _)
+          · rw [if_neg hf]; exact ih
+
+theorem clearY_le (code v : Nat) :
+    ∀ F : List Fl, (∀ e, e ∈ F → clears code e.left = true → e.bottom ≤ v) → clearY code F ≤ v
+  | [], _ => Nat.zero_le v
+  | f :: r, hv => by
+      show clearStep code f.left (clearY code r) f.bottom ≤ v
+      have ih := clearY_le code v r (fun e he => hv e (List.Mem.tail f he))
+      unfold clearStep
+      by_cases hf : clears code f.left = true
+      · rw [if_pos hf]; exact maxN_le ih (hv f (List.Mem.head r) hf)
+      · rw [if_neg hf]; exact ih
+
+/-- `clear: none` clears nothing. -/
+theorem clearY_none (F : List Fl) : clearY 0 F = 0 :=
+  Nat.le_antisymm (clearY_le 0 0 F (fun e _ hc => by rw [clears_none] at hc; exact Bool.noConfusion hc))
+    (Nat.zero_le _)
+
+/-- A block with `clear` is placed below every float it clears (9.5.2). -/
+theorem clear_block_below (hyp code : Nat) (F : List Fl) (e : Fl) (he : e ∈ F)
+    (hc : clears code e.left = true) : e.bottom ≤ clearTop hyp code F :=
+  Nat.le_trans (clearY_ge code F e he hc) (le_maxN_right _ _)
+
+/-- A block with `clear` is never above its hypothetical position. -/
+theorem clear_block_hyp (hyp code : Nat) (F : List Fl) : hyp ≤ clearTop hyp code F :=
+  le_maxN_left _ _
+
+/-- Clearance is added only when needed: a block already below every float it clears stays at
+    its hypothetical position. -/
+theorem clear_block_exact (hyp code : Nat) (F : List Fl)
+    (h : ∀ e, e ∈ F → clears code e.left = true → e.bottom ≤ hyp) : clearTop hyp code F = hyp :=
+  Grid.maxN_of_ge (clearY_le code hyp F h)
+
+theorem topMax_ge : ∀ (F : List Fl) (e : Fl), e ∈ F → e.top ≤ topMax F
+  | [], _, he => nomatch he
+  | f :: r, e, he => by
+      cases he with
+      | head => exact le_maxN_left _ _
+      | tail _ ht => exact Nat.le_trans (topMax_ge r e ht) (le_maxN_right _ _)
+
+theorem bottomMax_ge : ∀ (F : List Fl) (e : Fl), e ∈ F → e.bottom ≤ bottomMax F
+  | [], _, he => nomatch he
+  | f :: r, e, he => by
+      cases he with
+      | head => exact le_maxN_left _ _
+      | tail _ ht => exact Nat.le_trans (bottomMax_ge r e ht) (le_maxN_right _ _)
+
+theorem start_ge_y0 (y0 tm cy : Nat) : y0 ≤ startOf y0 tm cy :=
+  Nat.le_trans (le_maxN_left y0 tm) (le_maxN_left _ _)
+
+theorem start_ge_top (y0 tm cy : Nat) : tm ≤ startOf y0 tm cy :=
+  Nat.le_trans (le_maxN_right y0 tm) (le_maxN_left _ _)
+
+theorem start_ge_clear (y0 tm cy : Nat) : cy ≤ startOf y0 tm cy := le_maxN_right _ _
+
+/-! ### Placing a float: what must be impossible -/
+
+theorem place_left (B : Nat) (q : Req) (F : List Fl) : (place B q F).left = q.left := rfl
+
+theorem place_top (B : Nat) (q : Req) (F : List Fl) : (place B q F).top = placeY B q F := rfl
+
+theorem place_size (B : Nat) (q : Req) (F : List Fl) :
+    (place B q F).w = q.w ∧ (place B q F).h = q.h := ⟨rfl, rfl⟩
+
+theorem placeY_ge_start (B : Nat) (q : Req) (F : List Fl) : startY q F ≤ placeY B q F :=
+  findY_ge B q.cb q.w q.h F F.length (startY q F)
+
+/-- The band at a placed float's top takes it. -/
+theorem place_ok (B : Nat) (q : Req) (F : List Fl) :
+    bandOk B q.cb q.w (placeY B q F) q.h F = true :=
+  findY_ok B q.cb q.w q.h F F.length (startY q F) (live_le_length _ F)
+
+/-- Rules 4 and 6: a float's outer top is never above `y0` (the containing block's top, the
+    current line box's top). -/
+theorem place_not_above_y0 (B : Nat) (q : Req) (F : List Fl) : q.y0 ≤ (place B q F).top :=
+  Nat.le_trans (start_ge_y0 _ _ _) (placeY_ge_start B q F)
+
+/-- Rule 5: a float's outer top is never above an earlier float's outer top. -/
+theorem place_not_above_earlier (B : Nat) (q : Req) (F : List Fl) (e : Fl) (he : e ∈ F) :
+    e.top ≤ (place B q F).top :=
+  Nat.le_trans (topMax_ge F e he) (Nat.le_trans (start_ge_top _ _ _) (placeY_ge_start B q F))
+
+/-- 9.5.2: a float with `clear` has its outer top at or below the outer bottom of every earlier
+    float it clears. -/
+theorem place_clears (B : Nat) (q : Req) (F : List Fl) (e : Fl) (he : e ∈ F)
+    (hc : clears q.clear e.left = true) : e.bottom ≤ (place B q F).top :=
+  Nat.le_trans (clearY_ge q.clear F e he hc)
+    (Nat.le_trans (start_ge_clear _ _ _) (placeY_ge_start B q F))
+
+/-- Rule 1: a float's outer edge on its side is never outside its containing block (a left
+    float's left outer edge is never left of the containing block's left edge; a right float's
+    right outer edge never right of its right edge). -/
+theorem place_inside (B : Nat) (q : Req) (F : List Fl) :
+    sideBase q.cb q.left ≤ (place B q F).inset :=
+  edgeOf_ge_base _ _ _ _ F
+
+/-- With no float in its band, a float sits against its containing block's edge. -/
+theorem place_alone (B : Nat) (q : Req) (F : List Fl)
+    (ha : anyMeets (placeY B q F) q.h F = false) : (place B q F).inset = sideBase q.cb q.left :=
+  edgeOf_none _ _ _ _ F ha
+
+/-- Rules 2 and 3: a placed float does not overlap any earlier float in its band. -/
+theorem place_sep (B : Nat) (q : Req) (F : List Fl) (e : Fl) (he : e ∈ F)
+    (hm : meets (placeY B q F) q.h e = true) : SepH B e (place B q F) := by
+  have ha : anyMeets (placeY B q F) q.h F = true := anyMeets_of_mem _ _ F e he hm
+  have hfit := bandOk_fits (place_ok B q F) ha
+  refine ⟨fun hs => ?_, fun hs => ?_⟩
+  · exact edgeOf_ge_mem q.left _ _ _ F e he (onSide_of_eq q.left e hs) hm
+  · show e.edge + (edgeSide q.cb q.left (placeY B q F) q.h F + q.w) ≤ B
+    cases hq : q.left with
+    | true =>
+        have hel : e.left = false := by
+          cases hx : e.left with
+          | false => rfl
+          | true => exact absurd (hx.trans hq.symm) hs
+        have hr := edgeOf_ge_mem false (placeY B q F) q.h (sideBase q.cb false) F e he
+          (onSide_of_eq false e hel) hm
+        refine Nat.le_trans (Nat.add_le_add_right hr _) ?_
+        rw [Nat.add_comm]
+        exact hfit
+    | false =>
+        have hel : e.left = true := by
+          cases hx : e.left with
+          | true => rfl
+          | false => exact absurd (hx.trans hq.symm) hs
+        have hl := edgeOf_ge_mem true (placeY B q F) q.h (sideBase q.cb true) F e he
+          (onSide_of_eq true e hel) hm
+        refine Nat.le_trans (Nat.add_le_add_right hl _) ?_
+        rw [Nat.add_comm (edgeSide q.cb false (placeY B q F) q.h F) q.w, ← Nat.add_assoc]
+        exact hfit
+
+/-- Rules 2 and 3 as CSS 2.1 states them: for each earlier float, either the placed float's top
+    is at or below its bottom, or the two are horizontally clear of each other. -/
+theorem place_rule_2_3 (B : Nat) (q : Req) (F : List Fl) (e : Fl) (he : e ∈ F)
+    (hlow : (place B q F).top < e.bottom) : SepH B e (place B q F) :=
+  place_sep B q F e he (meets_of_top (place_not_above_earlier B q F e he) hlow)
+
+/-- Rule 7: a float with another float in its band does not stick out of its containing block
+    on the far side. -/
+theorem place_rule_7 (B : Nat) (q : Req) (F : List Fl)
+    (ha : anyMeets (placeY B q F) q.h F = true) :
+    (place B q F).edge + sideBase q.cb (!q.left) ≤ B := by
+  have hfit := bandOk_fits (place_ok B q F) ha
+  show edgeSide q.cb q.left (placeY B q F) q.h F + q.w + sideBase q.cb (!q.left) ≤ B
+  cases hq : q.left with
+  | true =>
+      exact Nat.le_trans (Nat.add_le_add_left (edgeOf_ge_base _ _ _ _ F) _) hfit
+  | false =>
+      have hb := edgeOf_ge_base true (placeY B q F) q.h (sideBase q.cb true) F
+      refine Nat.le_trans (Nat.add_le_add_left hb _) ?_
+      show edgeSide q.cb false (placeY B q F) q.h F + q.w + edgeSide q.cb true (placeY B q F) q.h F
+        ≤ B
+      rw [Nat.add_comm (edgeSide q.cb false (placeY B q F) q.h F + q.w),
+        Nat.add_comm (edgeSide q.cb false (placeY B q F) q.h F) q.w, ← Nat.add_assoc]
+      exact hfit
+
+/-- Rule 9: a float is as far toward its side as it can go: any position nearer that side is
+    outside its containing block or overlaps an earlier float in its band. -/
+theorem place_rule_9 (B : Nat) (q : Req) (F : List Fl) (x : Nat) (hx : x < (place B q F).inset) :
+    x < sideBase q.cb q.left ∨
+      ∃ e, e ∈ F ∧ e.left = q.left ∧ meets (placeY B q F) q.h e = true ∧ x < e.edge := by
+  cases edgeOf_below q.left _ _ _ x F hx with
+  | inl hb => exact Or.inl hb
+  | inr he =>
+      let ⟨e, hm, hs, hme, hlt⟩ := he
+      exact Or.inr ⟨e, hm, eq_of_onSide q.left e hs, hme, hlt⟩
+
+/-- Rule 8: a float is as high as it can go: at every position between the start of its search
+    and its top there is a float in the band and no room for it. -/
+theorem place_rule_8 (B : Nat) (q : Req) (F : List Fl) (z : Nat) (hz0 : startY q F ≤ z)
+    (hz : z < (place B q F).top) : bandOk B q.cb q.w z q.h F = false :=
+  findY_highest B q.cb q.w q.h F F.length (startY q F) z hz0 hz
+
+/-- No room at a band: wherever the float sits at or beyond the band's edge on its side, it
+    reaches past the edge on the other side. -/
+theorem no_room (B : Nat) (q : Req) (F : List Fl) (z : Nat)
+    (hb : bandOk B q.cb q.w z q.h F = false) (x : Nat) (hx0 : sideBase q.cb q.left ≤ x)
+    (hx : ∀ e, e ∈ F → e.left = q.left → meets z q.h e = true → e.edge ≤ x) :
+    B < x + q.w + edgeSide q.cb (!q.left) z q.h F := by
+  have ⟨_, hlt⟩ := bandOk_false hb
+  have hle : edgeSide q.cb q.left z q.h F ≤ x :=
+    edgeOf_le q.left z q.h _ x hx0 F (fun e he hs hm => hx e he (eq_of_onSide q.left e hs) hm)
+  cases hq : q.left with
+  | true =>
+      rw [hq] at hle
+      exact Nat.lt_of_lt_of_le hlt (add3_le_mono hle (Nat.le_refl _) (Nat.le_refl _))
+  | false =>
+      rw [hq] at hle
+      refine Nat.lt_of_lt_of_le hlt ?_
+      show edgeSide q.cb true z q.h F + q.w + edgeSide q.cb false z q.h F ≤
+        x + q.w + edgeSide q.cb true z q.h F
+      rw [Nat.add_comm (edgeSide q.cb true z q.h F) q.w, Nat.add_assoc,
+        Nat.add_comm (edgeSide q.cb true z q.h F), ← Nat.add_assoc, Nat.add_comm q.w]
+      exact Nat.add_le_add_right (Nat.add_le_add_right hle _) _
+
+/-- Every float placed in document order: rules 2, 3 and 5 hold between every pair. -/
+theorem placeAll_stack (B : Nat) : ∀ qs : List Req, Stack B (placeAll B qs)
+  | [] => trivial
+  | q :: qs =>
+      ⟨fun e he => ⟨place_not_above_earlier B q (placeAll B qs) e he,
+          place_rule_2_3 B q (placeAll B qs) e he⟩,
+        placeAll_stack B qs⟩
+
+/-! ### Line boxes: what must be impossible -/
+
+/-- A line box's band takes its content. -/
+theorem line_ok (B : Nat) (c : Cb) (need lh y : Nat) (F : List Fl) :
+    bandOk B c need (lineY B c need lh y F) lh F = true :=
+  findY_ok B c need lh F F.length y (live_le_length _ F)
+
+/-- A line box is never above where it was laid. -/
+theorem line_not_above (B : Nat) (c : Cb) (need lh y : Nat) (F : List Fl) :
+    y ≤ lineY B c need lh y F :=
+  findY_ge B c need lh F F.length y
+
+/-- A line box moves down only past bands with a float in them and no room for its content. -/
+theorem line_highest (B : Nat) (c : Cb) (need lh y z : Nat) (F : List Fl) (hz0 : y ≤ z)
+    (hz : z < lineY B c need lh y F) : bandOk B c need z lh F = false :=
+  findY_highest B c need lh F F.length y z hz0 hz
+
+/-- A line box with room for its content stays put. -/
+theorem line_stays (B : Nat) (c : Cb) (need lh y : Nat) (F : List Fl)
+    (hok : bandOk B c need y lh F = true) : lineY B c need lh y F = y :=
+  findY_stays B c need lh F F.length y hok
+
+/-- The available width is never more than the containing block's width. -/
+theorem avail_le_cb (B : Nat) (c : Cb) (y h : Nat) (F : List Fl) :
+    availOf B (edgeSide c true y h F) (edgeSide c false y h F) ≤ B - c.a - c.b :=
+  Nat.le_trans
+    (sub_le_sub_right' _ (Grid.sub_le_sub_left' B (edgeOf_ge_base true y h c.a F)))
+    (Grid.sub_le_sub_left' _ (edgeOf_ge_base false y h c.b F))
+
+/-- The available width is never negative: when the edges cross it is zero. -/
+theorem avail_zero (B l r : Nat) (h : B ≤ l + r) : availOf B l r = 0 := by
+  unfold availOf; rw [Grid.sub_sub']; exact Arith.sub_eq_zero_of_le B _ h
+
+/-- Otherwise the line box fills exactly the room between the edges. -/
+theorem avail_exact (B l r : Nat) (h : l + r ≤ B) : l + availOf B l r + r = B := by
+  unfold availOf
+  have hr : r ≤ B - l := le_sub_of_add_le' (by rw [Nat.add_comm]; exact h)
+  rw [Nat.add_assoc, Arith.sub_add_cancel _ _ hr, Grid.add_sub_of_le' (Nat.le_trans
+    (Nat.le_add_right l r) h)]
+
+/-- A line box next to floats has room for its first content. -/
+theorem line_fits (B : Nat) (c : Cb) (need lh y : Nat) (F : List Fl)
+    (ha : anyMeets (lineY B c need lh y F) lh F = true) : need ≤ lineAvail B c need lh y F := by
+  have hfit := bandOk_fits (line_ok B c need lh y F) ha
+  unfold lineAvail availOf
+  apply le_sub_of_add_le'
+  apply le_sub_of_add_le'
+  rw [Nat.add_comm (need + _), ← Nat.add_assoc]
+  exact hfit
+
+/-- With no float beside it, a line box is the containing block's content box. -/
+theorem line_no_floats (B : Nat) (c : Cb) (need lh y : Nat) (F : List Fl)
+    (ha : anyMeets (lineY B c need lh y F) lh F = false) :
+    lineLeft B c need lh y F = c.a ∧ lineAvail B c need lh y F = B - c.a - c.b := by
+  refine ⟨edgeOf_none true _ _ _ F ha, ?_⟩
+  unfold lineAvail
+  rw [edgeSide, edgeSide, edgeOf_none true _ _ _ F ha, edgeOf_none false _ _ _ F ha]
+  rfl
+
+/-- A line box never overlaps a left float beside it. -/
+theorem line_clear_left (B : Nat) (c : Cb) (need lh y : Nat) (F : List Fl) (e : Fl) (he : e ∈ F)
+    (hl : e.left = true) (hm : meets (lineY B c need lh y F) lh e = true) :
+    e.edge ≤ lineLeft B c need lh y F :=
+  edgeOf_ge_mem true _ _ _ F e he (onSide_of_eq true e hl) hm
+
+theorem avail_right (B l r x : Nat) (hx : x ≤ r) (h : l + r ≤ B) : l + availOf B l r + x ≤ B :=
+  Nat.le_trans (Nat.add_le_add_left hx _) (Nat.le_of_eq (avail_exact B l r h))
+
+/-- A line box never overlaps a right float beside it: its right end, `lineLeft + lineAvail`,
+    stays left of the float's left outer edge `B - e.edge`. -/
+theorem line_clear_right (B : Nat) (c : Cb) (need lh y : Nat) (F : List Fl) (e : Fl)
+    (he : e ∈ F) (hl : e.left = false) (hm : meets (lineY B c need lh y F) lh e = true) :
+    lineLeft B c need lh y F + lineAvail B c need lh y F + e.edge ≤ B := by
+  have hr := edgeOf_ge_mem false (lineY B c need lh y F) lh c.b F e he (onSide_of_eq false e hl) hm
+  have hfit := bandOk_fits (line_ok B c need lh y F) (anyMeets_of_mem _ _ F e he hm)
+  exact avail_right B _ _ _ hr
+    (Nat.le_trans (Nat.add_le_add_right (Nat.le_add_right _ need) _) hfit)
+
+/-! ### In-line floats, positions, widths and heights -/
+
+/-- Rule 6: a float met inside a line is never placed above the line box's top. -/
+theorem lineTop_not_above (empty : Bool) (used avail w top bottom : Nat) (h : top ≤ bottom) :
+    top ≤ floatLineTop empty used avail w top bottom := by
+  unfold floatLineTop
+  by_cases hc : (empty || decide (used + w ≤ avail)) = true
+  · rw [if_pos hc]; exact Nat.le_refl top
+  · rw [if_neg hc]; exact h
+
+theorem lineTop_fits (empty : Bool) (used avail w top bottom : Nat) (h : used + w ≤ avail) :
+    floatLineTop empty used avail w top bottom = top := by
+  unfold floatLineTop; rw [if_pos (or_inr empty (decide_eq_true h))]
+
+theorem lineTop_empty (used avail w top bottom : Nat) :
+    floatLineTop true used avail w top bottom = top := rfl
+
+theorem lineTop_below (used avail w top bottom : Nat) (h : avail < used + w) :
+    floatLineTop false used avail w top bottom = bottom := by
+  unfold floatLineTop
+  rw [show (false || decide (used + w ≤ avail)) = false from decide_eq_false (Nat.not_le_of_gt h)]
+  rfl
+
+/-- A left float's left outer edge is its inset, never negative. -/
+theorem x_left (B inset w : Nat) : xOf true B inset w = (true, inset) := rfl
+
+/-- A right float that fits has its right outer edge at its inset from the BFC's right edge. -/
+theorem x_right (B inset w : Nat) (h : inset + w ≤ B) :
+    (xOf false B inset w).1 = true ∧ (xOf false B inset w).2 + (inset + w) = B := by
+  unfold xOf
+  rw [if_neg (fun hc : false = true => Bool.noConfusion hc), if_pos h]
+  exact ⟨rfl, Arith.sub_add_cancel B _ h⟩
+
+/-- A right float wider than its room overflows to the left (negative left edge). -/
+theorem x_right_overflow (B inset w : Nat) (h : B < inset + w) :
+    (xOf false B inset w).1 = false ∧ (xOf false B inset w).2 + B = inset + w := by
+  unfold xOf
+  rw [if_neg (fun hc : false = true => Bool.noConfusion hc), if_neg (Nat.not_le_of_gt h)]
+  exact ⟨rfl, Arith.sub_add_cancel _ B (Nat.le_of_lt h)⟩
+
+theorem shrinkFit_le_pref (minC avail pref : Nat) : shrinkFit minC avail pref ≤ pref :=
+  minN_le_right _ _
+
+theorem shrinkFit_ge_min (minC avail pref : Nat) (h : minC ≤ pref) :
+    minC ≤ shrinkFit minC avail pref :=
+  le_minN (le_maxN_left _ _) h
+
+theorem shrinkFit_le_avail (minC avail pref : Nat) (h : minC ≤ avail) :
+    shrinkFit minC avail pref ≤ avail :=
+  Nat.le_trans (minN_le_left _ _) (Nat.le_of_eq (Grid.maxN_of_le h))
+
+theorem shrinkFit_avail (minC avail pref : Nat) (h1 : minC ≤ avail) (h2 : avail ≤ pref) :
+    shrinkFit minC avail pref = avail :=
+  Nat.le_antisymm (shrinkFit_le_avail minC avail pref h1)
+    (le_minN (Nat.le_of_eq (Grid.maxN_of_le h1).symm) h2)
+
+/-- `overflow` other than `visible` makes a block a BFC root. -/
+theorem bfcRoot_overflow (root floated absPos inlineBlock flowRoot flexItem : Bool) :
+    bfcRoot root floated absPos inlineBlock flowRoot flexItem false = true := by
+  unfold bfcRoot; exact or_inr _ rfl
+
+/-- `display: flow-root` makes a block a BFC root. -/
+theorem bfcRoot_flowRoot (root floated absPos inlineBlock flexItem ov : Bool) :
+    bfcRoot root floated absPos inlineBlock true flexItem ov = true := by
+  unfold bfcRoot; exact or_inl _ (or_inl _ (or_inr _ rfl))
+
+/-- A float is a BFC root. -/
+theorem bfcRoot_float (root absPos inlineBlock flowRoot flexItem ov : Bool) :
+    bfcRoot root true absPos inlineBlock flowRoot flexItem ov = true := by
+  unfold bfcRoot
+  exact or_inl _ (or_inl _ (or_inl _ (or_inl _ (or_inl _ (or_inr _ rfl)))))
+
+/-- An in-flow, non-root block box with `overflow: visible` is not a BFC root. -/
+theorem bfcRoot_plain_block : bfcRoot false false false false false false true = false := rfl
+
+/-- A BFC root's auto height includes every float of its BFC (10.6.7). -/
+theorem bfc_height_covers_floats (content : Nat) (F : List Fl) (e : Fl) (he : e ∈ F) :
+    e.bottom ≤ autoHeight true content (bottomMax F) :=
+  Nat.le_trans (bottomMax_ge F e he) (le_maxN_right _ _)
+
+theorem bfc_height_covers_content (root : Bool) (content fb : Nat) :
+    content ≤ autoHeight root content fb := by
+  cases root with
+  | true => exact le_maxN_left _ _
+  | false => exact Nat.le_refl _
+
+/-- A BFC root's auto height is no taller than its content and floats need. -/
+theorem bfc_height_exact (content : Nat) (F : List Fl) :
+    autoHeight true content (bottomMax F) = maxN content (bottomMax F) := rfl
+
+/-- Any other block's auto height ignores floats (10.6.3). -/
+theorem nonroot_height_ignores_floats (content fb : Nat) : autoHeight false content fb = content :=
+  rfl
+
+/-- 9.7: an absolutely positioned box does not float. -/
+theorem floatEff_abs (code : Nat) (dispNone : Bool) : floatEff code dispNone true = 0 := by
+  unfold floatEff; rw [if_pos (or_inr dispNone rfl)]
+
+theorem floatEff_none (code : Nat) (absPos : Bool) : floatEff code true absPos = 0 := rfl
+
+theorem floatEff_static : floatEff 1 false false = 1 ∧ floatEff 2 false false = 2 ∧
+    floatEff 0 false false = 0 ∧ floatEff 7 false false = 0 := ⟨rfl, rfl, rfl, rfl⟩
+
+theorem floatEff_le (code : Nat) (dispNone absPos : Bool) : floatEff code dispNone absPos ≤ 2 := by
+  unfold floatEff
+  by_cases h1 : (dispNone || absPos) = true
+  · rw [if_pos h1]; exact Nat.zero_le _
+  · rw [if_neg h1]
+    by_cases h2 : (decide (code = 1) || decide (code = 2)) = true
+    · rw [if_pos h2]
+      cases or_true_elim h2 with
+      | inl h => rw [of_decide_eq_true h]; exact Nat.le_succ 1
+      | inr h => rw [of_decide_eq_true h]; exact Nat.le_refl 2
+    · rw [if_neg h2]; exact Nat.zero_le _
+
+/-- `clear` on an inline box does nothing. -/
+theorem clearEff_inline (code : Nat) : clearEff code false = 0 := rfl
+
+theorem clearEff_block (code : Nat) (h : code ≤ 3) : clearEff code true = code := by
+  unfold clearEff; rw [if_pos (and_intro rfl (decide_eq_true h))]
+
+/-! ### Kernel bounds -/
+
+/-- Kernel arguments are lengths of at most `Flex.freeCap` units, so the sums `float_fits` and
+    `float_edge` form fit `u64`. -/
+theorem sum3_fits_u64 {a b c : Nat} (ha : a ≤ Flex.freeCap) (hb : b ≤ Flex.freeCap)
+    (hc : c ≤ Flex.freeCap) : a + b + c < 18446744073709551616 :=
+  Nat.lt_of_le_of_lt (add3_le_mono ha hb hc) (by decide)
+
+/-! ### Examples (units of 1/64 px) -/
+
+/-- A request with no `clear` in the BFC's own content box. -/
+def req (left : Bool) (y0 w h : Nat) : Req := ⟨left, 0, ⟨0, 0⟩, y0, w, h⟩
+
+theorem float_examples :
+    -- Three 100px x 50px left floats in a 250px BFC: the third does not fit beside the first
+    -- two and drops below them, back to the left edge.
+    (placeAll 16000 [req true 0 6400 3200, req true 0 6400 3200, req true 0 6400 3200]).map
+      (fun f => (f.inset, f.top)) = [(0, 3200), (6400, 0), (0, 0)] ∧
+    -- A 100px x 100px left float, a 100px x 50px right float, then a 100px x 30px left float:
+    -- 300px do not fit in 250px, so it drops to the right float's bottom.
+    (placeAll 16000 [req true 0 6400 1920, req false 0 6400 3200, req true 0 6400 6400]).map
+      (fun f => (f.inset, f.top)) = [(6400, 3200), (0, 0), (0, 0)] ∧
+    -- Rule 5: a 200px float drops below a first 200px float; a later 30px float laid out from
+    -- y = 0 is not placed above it, though there is room beside the first.
+    (placeAll 16000 [req true 0 1920 640, req true 0 12800 3200, req true 0 12800 3200]).map
+      (fun f => (f.inset, f.top)) = [(12800, 3200), (0, 3200), (0, 0)] ∧
+    -- `clear: left` on a right float puts it below the left float.
+    (placeAll 16000 [⟨false, 1, ⟨0, 0⟩, 0, 6400, 640⟩, req true 0 6400 6400]).map
+      (fun f => (f.inset, f.top)) = [(0, 6400), (0, 0)] ∧
+    -- A float wider than its containing block, alone, sits at its left edge; a second left
+    -- float cannot sit beside it (rule 7) and goes below it.
+    (placeAll 16000 [req true 0 640 640, req true 0 19200 3200]).map
+      (fun f => (f.inset, f.top)) = [(0, 3200), (0, 0)] ∧
+    -- A line box beside a 100px x 100px left float: a 50px word fits in the 150px left; a
+    -- 200px word does not, and the line moves below the float, to the full 250px.
+    (lineY 16000 ⟨0, 0⟩ 3200 1280 0 [⟨true, 0, 0, 6400, 6400⟩],
+      lineLeft 16000 ⟨0, 0⟩ 3200 1280 0 [⟨true, 0, 0, 6400, 6400⟩],
+      lineAvail 16000 ⟨0, 0⟩ 3200 1280 0 [⟨true, 0, 0, 6400, 6400⟩]) = (0, 6400, 9600) ∧
+    (lineY 16000 ⟨0, 0⟩ 12800 1280 0 [⟨true, 0, 0, 6400, 6400⟩],
+      lineAvail 16000 ⟨0, 0⟩ 12800 1280 0 [⟨true, 0, 0, 6400, 6400⟩]) = (6400, 16000) ∧
+    -- A float starting halfway down a line's height shortens it.
+    lineAvail 16000 ⟨0, 0⟩ 0 1280 0 [⟨false, 0, 640, 6400, 6400⟩] = 9600 ∧
+    -- A nested containing block 20px in from the left: a 100px left float of the BFC leaves
+    -- it 80px of room on that side; the line starts at the float's right edge.
+    lineLeft 16000 ⟨1280, 0⟩ 0 1280 0 [⟨true, 0, 0, 6400, 6400⟩] = 6400 ∧
+    -- A 300px right float in a 250px BFC overflows 50px to the left.
+    xOf false 16000 0 19200 = (false, 3200) ∧
+    -- A 100px right float's left outer edge is at 150px.
+    xOf false 16000 0 6400 = (true, 9600) := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-! ### The kernels' field functions -/
+
+theorem meets_fields (y h : Nat) (f : Fl) : meets y h f = meetsF y h f.top f.bottom := rfl
+
+theorem bandOk_fields (B : Nat) (c : Cb) (need y h : Nat) (F : List Fl) :
+    bandOk B c need y h F =
+      okF (anyMeets y h F) (fitsF (edgeSide c true y h F) need (edgeSide c false y h F) B) := rfl
+
+theorem sideBase_fields (c : Cb) : sideBase c true = c.a ∧ sideBase c false = c.b := ⟨rfl, rfl⟩
+
+theorem clearY_cons (code : Nat) (f : Fl) (r : List Fl) :
+    clearY code (f :: r) = clearStep code f.left (clearY code r) f.bottom := rfl
+
+theorem findY_succ (B : Nat) (c : Cb) (need h : Nat) (F : List Fl) (n y : Nat) :
+    findY B c need h F (n + 1) y =
+      if okF (anyMeets y h F) (fitsF (edgeSide c true y h F) need (edgeSide c false y h F) B)
+          = true then y
+      else if (lowerOf y h F).1 = true then findY B c need h F n (lowerOf y h F).2 else y := rfl
+
+end Floats
+
+/-! ## Shaping: ligatures (GSUB 4 and 7), mark attachment (GPOS 4), one advance for measuring and painting (G2)
+
+`src/render/font.rs` maps each character to one glyph through `cmap` and reads only pair
+kerning (legacy `kern`, GPOS `kern` PairPos); it reads no GSUB and no GPOS mark lookups.
+`src/render/fontbook.rs` (`advance`), `src/render/paint.rs` (`run`) and `src/pdf_out.rs` each
+walk the characters again with their own loop and their own arithmetic (CSS px `f32`, device
+px `f32`, 1/1000 em), and `src/layout/text.rs` and `src/layout/bidi.rs` add `letter-spacing`
+once per character of the string while paint adds it once per drawn glyph. The bundled faces
+(`assets/fonts`) are subset with `--layout-features=kern` and `GSUB` dropped. This section
+states what the shaping code must compute, and as theorems what must never happen: a ligature
+that consumes a glyph other than its components, or a skipped glyph, or anything after its last
+component; a ligature matched with fewer glyphs left than it has components (a read past the
+input); a source character lost or duplicated by shaping; a ligature on text no ligature
+covers; an Extension lookup read as another Extension; a discretionary ligature applied by
+default, or an optional ligature applied under `letter-spacing`; a lookup applied twice or out
+of LookupList order; a mark whose anchor does not meet its base's anchor; mark positioning that
+changes the measured width; `letter-spacing` inside a cluster; and a painted run whose pen after
+the last glyph differs from its measured width.
+
+Sources, each read as the rule it states:
+* OpenType 1.9.1, GSUB, "LookupType 4: Ligature Substitution Subtable": the Coverage table
+  names the first glyph of each ligature; its LigatureSet lists the Ligature tables "ordered by
+  preference"; a Ligature table holds `ligatureGlyph`, `componentCount` and
+  `componentGlyphIDs[componentCount - 1]`, which "start with the second component, ordered in
+  writing direction". The ligature replaces the matched sequence.
+* OpenType 1.9.1, GSUB "LookupType 7: Extension Substitution" and GPOS "LookupType 9: Extension
+  Positioning": the subtable is read as `extensionLookupType`, which "must be set to any lookup
+  type other than" the Extension type itself.
+* OpenType 1.9.1, "Lookup table", `lookupFlag`: bit 1 `IGNORE_BASE_GLYPHS`, bit 2
+  `IGNORE_LIGATURES`, bit 3 `IGNORE_MARKS` ("If set, skips over all combining marks"), bit 4
+  `USE_MARK_FILTERING_SET` ("skips over all marks not in the mark filtering set"), and the high
+  byte `MARK_ATTACHMENT_CLASS_FILTER` ("If not zero, skips over all marks of attachment type
+  different from specified"); GDEF `GlyphClassDef`: 1 base, 2 ligature, 3 mark, 4 component.
+  The glyphs a lookup skips stay in the string; a lookup acts on each glyph in turn, and after
+  a substitution resumes at the glyph after the substituted sequence.
+* OpenType 1.9.1, GPOS "LookupType 4: Mark-to-Base Attachment Positioning Subtable" (format 1):
+  the MarkArray gives each covered mark its class and anchor, the BaseArray each covered base an
+  anchor per class; the mark is positioned so that its anchor point meets the anchor point of
+  the closest preceding base glyph (marks in between are passed over). Attachment moves the
+  mark; it changes no advance.
+* CSS Fonts 4, 7.1 (default features): "Required ligatures, common ligatures and contextual
+  forms must be enabled by default (OpenType features: rlig, liga, clig, calt), along with
+  localized forms (OpenType feature: locl), and features required for proper display of
+  composed characters and marks (OpenType features: ccmp, mark, mkmk)"; 6.4,
+  `font-variant-ligatures: normal`: discretionary (`dlig`) and historical (`hlig`) ligatures
+  are off.
+* CSS Text 3, 8.2: "letter-spacing ... specifies additional spacing between adjacent
+  typographic character units"; "When the effective spacing between two characters is not zero
+  (due to either justification or a non-zero value of letter-spacing), user agents should not
+  apply optional ligatures."
+* PDF 32000-1:2008, 9.10.3: a `ToUnicode` `bfchar` maps one character code to a UTF-16 string,
+  which may hold several characters (a ligature's components).
+* Chromium: HarfBuzz positions in 1/64 px (26.6), each font-unit value scaled on its own;
+  `letter-spacing` disables `liga` and `clig`; FreeType `FT_MulDiv` rounds to nearest with ties
+  away from zero.
+
+Deliberate readings:
+* A glyph of the string carries its glyph id and its source characters (indices into the text):
+  a cmap glyph has its one character, a ligature the characters of its components in order
+  (`Gl`). The PDF `ToUnicode` entry of a glyph is its source characters.
+* The skip test of a lookup (`skipped`) is applied to the GDEF class the font gives: when the
+  font has a `GlyphClassDef` its classes are used as they are, never resynthesized from Unicode
+  (HarfBuzz). In Liberation 2.1.5 the combining marks U+0300 to U+036F are class 1 (base), so
+  `IGNORE_MARKS` does not pass over them and a mark's base search stops at a preceding mark.
+* A positioning lookup acts only on the glyphs it does not skip (`skipped`, from its flag and
+  mark filtering set), as a substitution lookup does: a mark a MarkBasePos lookup skips is not
+  attached by it. The base search itself does not depend on the lookup: it stops at the nearest
+  preceding glyph that is not a mark (HarfBuzz searches with `IGNORE_MARKS` alone).
+* Ligature matching starts at a glyph the lookup does not skip; each component is matched
+  against the next glyph the lookup does not skip; skipped glyphs passed on the way are kept and
+  follow the ligature, in order, and are not offered to the same lookup again. A `componentCount`
+  of 0 is malformed: that Ligature table never matches (the parser drops it). `componentCount`
+  1 replaces the first glyph alone.
+* Features are those of the script `latn` (else `DFLT`), default language system. Only
+  ligature subtables (GSUB type 4) are applied; other GSUB types are skipped, never misread.
+  The lookups of all enabled features are applied once each, in LookupList index order. The
+  language system's required feature (`requiredFeatureIndex`) is always enabled, whatever its
+  tag; only its optional features are filtered by `featureOn` (`planOrder`).
+* U+200C ZERO WIDTH NON-JOINER stays in the string through substitution as a glyph no lookup
+  covers and none skips, so no ligature matches across it; it is removed before positioning (no
+  advance, nothing drawn). U+200D ZERO WIDTH JOINER is removed before substitution, so it never
+  blocks a ligature.
+* Lengths are 1/64 px. Every font-unit value (advance, kerning, anchor coordinate) is scaled on
+  its own to 1/64 px at size `s` (in 1/64 px per em) with `upem` units per em, rounded to
+  nearest with ties away from zero (`scaleN`, `scaleS`); after that, all sums are exact. A
+  signed length is a pair of naturals (`Z`, value `p - n`).
+* A run is the list of shaped glyphs (`SG`): kerning before the glyph, advance, spacing after
+  it, and drawing offsets. Measurement is the sum of the run's steps; painting (raster and PDF)
+  walks the same run from a pen, drawing each glyph at the pen plus its kerning and offset. Both
+  are computed from one shaped run, never by re-walking the characters.
+* `letter-spacing` is added once after each cluster: after a glyph that is the last or is
+  followed by a glyph that starts a new cluster. A glyph continues a cluster when its first
+  source character is a combining mark (`Mn`, `Me`, `Mc`); a ligature is one cluster. The
+  spacing after the last cluster is kept (Chromium).
+* Not specified here: contextual lookups (GSUB 5 and 6, GPOS 7 and 8), MarkToMark (`mkmk`,
+  GPOS 6), MarkToLigature (GPOS 5), cursive attachment, vertical text, script itemization, and
+  the bounds checks of the table parser (every read is a checked `get`).
+
+Kernels. Each decision is a loop-free kernel of `proof/extract_algebra.rs` that production
+calls; `MoliProofs.lean` proves each equal to its function here. The loops (the walk of a
+ligature's components, the ligature set, the string, the lookups, the base search,
+the run's pen) stay in Rust and are exactly the recursions `matchComps` (`match_step_in`,
+`match_step_out`), `ligAt`, `applyLookup` (`apply_cons_skip`, `apply_cons_lig`,
+`apply_cons_none`), `shapeLigs`, `planOrder`, `baseOf`, `paint`, `width` and `spacing` below.
+Feature tags are passed as `Feat.code`.
+* `font_lookup_type(gpos: bool, lookup_type: u16, ext_type: u16) -> u16` is `effType`.
+* `font_glyph_skipped(flag: u16, class: u8, mark_class: u8, in_set: bool) -> bool` is
+  `skipped`.
+* `font_lig_step(in_bounds: bool, skipped: bool, equal: bool) -> u8` is `ligStep`.
+* `font_feature_on(code: u8, spacing_zero: bool) -> bool` is `featureOn (Feat.ofCode code)`.
+* `font_scale(mag: u64, size64: u64, upem: u64) -> u64` is `scaleN` (no overflow:
+  `scale_fits_u64`).
+* `font_mark_base_candidate(class: u8) -> bool` is `baseCand`.
+* `font_mark_attach(mark_cov: bool, has_base: bool, base_cov: bool, anchor: bool) -> bool` is
+  `attaches`.
+* `font_spacing_after(last: bool, next_cont: bool) -> bool` is `spAfter`.
+-/
+
+namespace Shaping
+
+open Text (All app_assoc app_nil perm_refl perm_middle perm_append_left)
+
+/-! ### Lookup types and lookup flags -/
+
+/-- The Extension lookup type: 9 in GPOS, 7 in GSUB. -/
+def extOf (gpos : Bool) : Nat := cond gpos 9 7
+
+/-- The type a subtable is read as: an Extension subtable is read as its
+    `extensionLookupType`; one naming the Extension type again is invalid (0, never applied). -/
+def effType (gpos : Bool) (t ext : Nat) : Nat :=
+  cond (Nat.beq t (extOf gpos)) (cond (Nat.beq ext (extOf gpos)) 0 ext) t
+
+theorem effType_plain (gpos : Bool) (t ext : Nat) (h : Nat.beq t (extOf gpos) = false) :
+    effType gpos t ext = t := by
+  unfold effType; rw [h]; rfl
+
+theorem beq_self : ∀ (n : Nat), Nat.beq n n = true
+  | 0 => rfl
+  | n + 1 => beq_self n
+
+theorem effType_ext (gpos : Bool) (ext : Nat) (h : Nat.beq ext (extOf gpos) = false) :
+    effType gpos (extOf gpos) ext = ext := by
+  have hx : Nat.beq (extOf gpos) (extOf gpos) = true := beq_self (extOf gpos)
+  unfold effType; rw [hx, h]; rfl
+
+/-- An Extension is never read as an Extension: no chain of Extensions is followed. -/
+theorem effType_not_ext (gpos : Bool) (t ext : Nat) :
+    Nat.beq (effType gpos t ext) (extOf gpos) = false := by
+  unfold effType
+  cases ht : Nat.beq t (extOf gpos) with
+  | false => exact ht
+  | true =>
+      cases he : Nat.beq ext (extOf gpos) with
+      | false => exact he
+      | true => cases gpos <;> rfl
+
+/-- A GSUB ligature subtable is read directly or through an Extension. -/
+theorem effType_ligature : effType false 4 0 = 4 ∧ effType false 7 4 = 4 ∧
+    effType false 7 7 = 0 ∧ effType true 9 4 = 4 ∧ effType true 9 9 = 0 ∧
+    effType true 4 9 = 4 := by decide
+
+/-- Bit `k` of a lookup flag. -/
+def bit (f k : Nat) : Bool := Nat.beq (f / 2 ^ k % 2) 1
+
+/-- Whether a lookup with flag `flag` skips a glyph of GDEF class `cls`, mark attachment class
+    `mac`, in the lookup's mark filtering set or not (`inSet`). -/
+def skipped (flag cls mac : Nat) (inSet : Bool) : Bool :=
+  cond (Nat.beq cls 1) (bit flag 1)
+    (cond (Nat.beq cls 2) (bit flag 2)
+      (cond (Nat.beq cls 3)
+        (bit flag 3 || cond (bit flag 4) (!inSet)
+          (!Nat.beq (flag / 256) 0 && !Nat.beq (flag / 256) mac))
+        false))
+
+/-- A glyph with no GDEF class (0) or class 4 (component) is never skipped. -/
+theorem skipped_unclassified (flag cls mac : Nat) (inSet : Bool) (h1 : Nat.beq cls 1 = false)
+    (h2 : Nat.beq cls 2 = false) (h3 : Nat.beq cls 3 = false) :
+    skipped flag cls mac inSet = false := by
+  unfold skipped; rw [h1, h2, h3]; rfl
+
+theorem skipped_base (flag mac : Nat) (inSet : Bool) :
+    skipped flag 1 mac inSet = bit flag 1 := rfl
+
+theorem skipped_ligature (flag mac : Nat) (inSet : Bool) :
+    skipped flag 2 mac inSet = bit flag 2 := rfl
+
+/-- `IGNORE_MARKS` skips every mark. -/
+theorem skipped_ignore_marks (flag mac : Nat) (inSet : Bool) (h : bit flag 3 = true) :
+    skipped flag 3 mac inSet = true := by
+  show (bit flag 3 || _) = true
+  rw [h]; rfl
+
+/-- `USE_MARK_FILTERING_SET` skips exactly the marks outside the set. -/
+theorem skipped_filter_set (flag mac : Nat) (inSet : Bool) (h3 : bit flag 3 = false)
+    (h4 : bit flag 4 = true) : skipped flag 3 mac inSet = !inSet := by
+  show (bit flag 3 || cond (bit flag 4) _ _) = _
+  rw [h3, h4]; rfl
+
+/-- A mark attachment class filter skips exactly the marks of another class. -/
+theorem skipped_attach_class (flag mac : Nat) (inSet : Bool) (h3 : bit flag 3 = false)
+    (h4 : bit flag 4 = false) (hf : Nat.beq (flag / 256) 0 = false) :
+    skipped flag 3 mac inSet = !Nat.beq (flag / 256) mac := by
+  show (bit flag 3 || cond (bit flag 4) _ (!Nat.beq (flag / 256) 0 && _)) = _
+  rw [h3, h4, hf]; rfl
+
+/-- A lookup with flag 0 skips nothing. -/
+theorem skipped_flag_zero (cls mac : Nat) (inSet : Bool) : skipped 0 cls mac inSet = false := by
+  unfold skipped
+  cases Nat.beq cls 1 <;> cases Nat.beq cls 2 <;> cases Nat.beq cls 3 <;> rfl
+
+/-- The flags of the Liberation 2.1.5 lookups: 1 (right-to-left) skips nothing, 8 skips marks
+    only, 7 skips bases and ligatures, 256 skips marks of another attachment class. -/
+theorem skipped_liberation_flags :
+    (skipped 1 1 0 false, skipped 1 2 0 false, skipped 1 3 0 false) = (false, false, false) ∧
+    (skipped 8 1 0 false, skipped 8 2 0 false, skipped 8 3 0 false) = (false, false, true) ∧
+    (skipped 7 1 0 false, skipped 7 2 0 false, skipped 7 3 0 false) = (true, true, false) ∧
+    (skipped 256 3 1 false, skipped 256 3 2 false) = (false, true) := by decide
+
+/-! ### Ligature matching -/
+
+/-- A glyph of the string: its id and its source characters. -/
+structure Gl where
+  gid : Nat
+  src : List Nat
+
+/-- The source characters of a string of glyphs, in string order. -/
+def srcOf : List Gl → List Nat
+  | [] => []
+  | g :: l => g.src ++ srcOf l
+
+/-- The glyphs of `l` that pass `p`, in order. -/
+def sel {α : Type} (p : α → Bool) : List α → List α
+  | [] => []
+  | a :: l => cond (p a) (a :: sel p l) (sel p l)
+
+/-- One step of the component walk at a position: 0 the input has ended (fail; nothing is
+    read), 1 a skipped glyph (keep it, move on), 2 the component (take it, move on), 3 a
+    glyph that is neither (fail). -/
+def ligStep (inBounds skip equal : Bool) : Nat :=
+  cond inBounds (cond skip 1 (cond equal 2 3)) 0
+
+/-- Matching the components `comps` (second component onward) against the glyphs after the
+    first one: `some (kept, used, rest)` with the skipped glyphs passed, the glyphs taken as
+    components, and the glyphs after the last component. -/
+def matchComps (skip : Nat → Bool) : List Nat → List Gl → Option (List Gl × List Gl × List Gl)
+  | [], gs => some ([], [], gs)
+  | _ :: _, [] => none
+  | c :: cs, g :: gs =>
+      cond (skip g.gid)
+        (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+        (cond (Nat.beq g.gid c)
+          (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none)
+
+/-- With no component left, the match is complete and consumes nothing. -/
+theorem match_nil (skip : Nat → Bool) (gs : List Gl) :
+    matchComps skip [] gs = some ([], [], gs) := by
+  cases gs <;> rfl
+
+/-- The walk's continuation for a step code. -/
+def stepOut (code : Nat) (x : Gl) (onSkip onTake : Option (List Gl × List Gl × List Gl)) :
+    Option (List Gl × List Gl × List Gl) :=
+  cond (Nat.beq code 1) (Option.map (fun r => (x :: r.1, r.2.1, r.2.2)) onSkip)
+    (cond (Nat.beq code 2) (Option.map (fun r => (r.1, x :: r.2.1, r.2.2)) onTake) none)
+
+/-- The glyph at position `p`, or `d` past the end. -/
+def glyphAt (d : Gl) : List Gl → Nat → Gl
+  | [], _ => d
+  | g :: _, 0 => g
+  | _ :: l, p + 1 => glyphAt d l p
+
+theorem drop_at (d : Gl) : ∀ (l : List Gl) (p : Nat), p < l.length →
+    l.drop p = glyphAt d l p :: l.drop (p + 1)
+  | [], _, h => absurd h (Nat.not_lt_zero _)
+  | _ :: _, 0, _ => rfl
+  | _ :: l, p + 1, h => drop_at d l p (Nat.lt_of_succ_lt_succ h)
+
+theorem drop_past : ∀ (l : List Gl) (p : Nat), l.length ≤ p → l.drop p = []
+  | [], _, _ => List.drop_nil
+  | _ :: _, 0, h => absurd h (Nat.not_succ_le_zero _)
+  | _ :: l, p + 1, h => drop_past l p (Nat.le_of_succ_le_succ h)
+
+/-- The walk at an index inside the input: one step of `ligStep`. -/
+theorem match_step_in (skip : Nat → Bool) (d : Gl) (c : Nat) (cs : List Nat) (l : List Gl)
+    (p : Nat) (h : p < l.length) :
+    matchComps skip (c :: cs) (l.drop p) =
+      stepOut (ligStep true (skip (glyphAt d l p).gid) (Nat.beq (glyphAt d l p).gid c))
+        (glyphAt d l p) (matchComps skip (c :: cs) (l.drop (p + 1)))
+        (matchComps skip cs (l.drop (p + 1))) := by
+  rw [drop_at d l p h]
+  show cond (skip (glyphAt d l p).gid) _ _ = _
+  cases skip (glyphAt d l p).gid with
+  | true => rfl
+  | false => cases Nat.beq (glyphAt d l p).gid c <;> rfl
+
+/-- Never past the input: at an index at or past the end the step is 0 whatever was read
+    there, and the match fails. -/
+theorem match_step_out (skip : Nat → Bool) (c : Nat) (cs : List Nat) (l : List Gl) (p : Nat)
+    (h : l.length ≤ p) (s e : Bool) :
+    ligStep false s e = 0 ∧ matchComps skip (c :: cs) (l.drop p) = none := by
+  rw [drop_past l p h]
+  exact ⟨rfl, rfl⟩
+
+/-- The glyph taken for a component is that component. -/
+theorem ligStep_take (s e : Bool) : Nat.beq (ligStep true s e) 2 = (!s && e) := by
+  cases s <;> cases e <;> rfl
+
+/-- A skipped glyph is never taken for a component, a glyph that is not skipped is never
+    passed over. -/
+theorem ligStep_skip (s e : Bool) : Nat.beq (ligStep true s e) 1 = s := by
+  cases s <;> cases e <;> rfl
+
+/-- The last element of a list, if any, passes `q`. -/
+def EndsWith (q : Gl → Prop) (pre : List Gl) : Prop :=
+  ∃ a x, pre = a ++ [x] ∧ q x
+
+/-- A match replaces exactly its component sequence: the glyphs it consumes are `pre` (with
+    `gs = pre ++ rest`), the components it takes are the glyphs of `pre` the lookup does not
+    skip, and they are the components in order; the glyphs it passes are the skipped glyphs of
+    `pre`; and `pre` ends at the last component (with no component, `pre` is empty). -/
+theorem match_replaces (skip : Nat → Bool) :
+    ∀ (comps : List Nat) (gs kept used rest : List Gl),
+      matchComps skip comps gs = some (kept, used, rest) →
+      ∃ pre, gs = pre ++ rest ∧ sel (fun g => skip g.gid) pre = kept ∧
+        sel (fun g => !skip g.gid) pre = used ∧ used.map Gl.gid = comps ∧
+        ((comps = [] ∧ pre = []) ∨ EndsWith (fun x => skip x.gid = false) pre)
+  | [], gs, kept, used, rest, h => by
+      rw [match_nil] at h
+      cases h
+      exact ⟨[], rfl, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
+  | _ :: _, [], _, _, _, h => by cases h
+  | c :: cs, g :: gs, kept, used, rest, h => by
+      have hu : matchComps skip (c :: cs) (g :: gs) =
+          cond (skip g.gid)
+            (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+            (cond (Nat.beq g.gid c)
+              (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none) :=
+        rfl
+      rw [hu] at h
+      cases hs : skip g.gid with
+      | true =>
+          rw [hs] at h
+          cases hm : matchComps skip (c :: cs) gs with
+          | none => rw [hm] at h; cases h
+          | some r =>
+              rw [hm] at h
+              obtain ⟨k, u, r'⟩ := r
+              cases h
+              obtain ⟨pre, hg, hk, hus, hc, he⟩ := match_replaces skip (c :: cs) gs k u r' hm
+              refine ⟨g :: pre, ?_, ?_, ?_, hc, ?_⟩
+              · rw [hg]; rfl
+              · show cond (skip g.gid) _ _ = _
+                rw [hs, hk]; rfl
+              · show cond (!skip g.gid) _ _ = _
+                rw [hs, hus]; rfl
+              · cases he with
+                | inl hn => cases hn.1
+                | inr he =>
+                    obtain ⟨a, x, hp, hx⟩ := he
+                    exact Or.inr ⟨g :: a, x, by rw [hp]; rfl, hx⟩
+      | false =>
+          rw [hs] at h
+          cases hb : Nat.beq g.gid c with
+          | false => rw [hb] at h; cases h
+          | true =>
+              rw [hb] at h
+              cases hm : matchComps skip cs gs with
+              | none => rw [hm] at h; cases h
+              | some r =>
+                  rw [hm] at h
+                  obtain ⟨k, u, r'⟩ := r
+                  cases h
+                  obtain ⟨pre, hg, hk, hus, hc, he⟩ := match_replaces skip cs gs k u r' hm
+                  refine ⟨g :: pre, ?_, ?_, ?_, ?_, ?_⟩
+                  · rw [hg]; rfl
+                  · show cond (skip g.gid) _ _ = _
+                    rw [hs, hk]; rfl
+                  · show cond (!skip g.gid) _ _ = _
+                    rw [hs, hus]; rfl
+                  · show g.gid :: u.map Gl.gid = c :: cs
+                    rw [Nat.eq_of_beq_eq_true hb, hc]
+                  · cases he with
+                    | inl hn =>
+                        rw [hn.2]
+                        exact Or.inr ⟨[], g, rfl, hs⟩
+                    | inr he =>
+                        obtain ⟨a, x, hp, hx⟩ := he
+                        exact Or.inr ⟨g :: a, x, by rw [hp]; rfl, hx⟩
+
+/-- The glyphs of `gs` the lookup does not skip. -/
+def live (skip : Nat → Bool) (gs : List Gl) : Nat := (sel (fun g => !skip g.gid) gs).length
+
+theorem live_skip (skip : Nat → Bool) (g : Gl) (gs : List Gl) (h : skip g.gid = true) :
+    live skip (g :: gs) = live skip gs := by
+  unfold live
+  show (cond (!skip g.gid) (g :: sel (fun x => !skip x.gid) gs)
+    (sel (fun x => !skip x.gid) gs)).length = _
+  rw [h]; rfl
+
+theorem live_take (skip : Nat → Bool) (g : Gl) (gs : List Gl) (h : skip g.gid = false) :
+    live skip (g :: gs) = live skip gs + 1 := by
+  unfold live
+  show (cond (!skip g.gid) (g :: sel (fun x => !skip x.gid) gs)
+    (sel (fun x => !skip x.gid) gs)).length = _
+  rw [h]; rfl
+
+/-- A match needs a glyph for every component. -/
+theorem match_needs (skip : Nat → Bool) :
+    ∀ (comps : List Nat) (gs : List Gl) (r : List Gl × List Gl × List Gl),
+      matchComps skip comps gs = some r → comps.length ≤ live skip gs
+  | [], _, _, _ => Nat.zero_le _
+  | _ :: _, [], _, h => by cases h
+  | c :: cs, g :: gs, r, h => by
+      have hu : matchComps skip (c :: cs) (g :: gs) =
+          cond (skip g.gid)
+            (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+            (cond (Nat.beq g.gid c)
+              (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none) :=
+        rfl
+      rw [hu] at h
+      cases hs : skip g.gid with
+      | true =>
+          rw [hs] at h
+          cases hm : matchComps skip (c :: cs) gs with
+          | none => rw [hm] at h; cases h
+          | some r' =>
+              have ih := match_needs skip (c :: cs) gs r' hm
+              rw [live_skip skip g gs hs]
+              exact ih
+      | false =>
+          rw [hs] at h
+          cases hb : Nat.beq g.gid c with
+          | false => rw [hb] at h; cases h
+          | true =>
+              rw [hb] at h
+              cases hm : matchComps skip cs gs with
+              | none => rw [hm] at h; cases h
+              | some r' =>
+                  have ih := match_needs skip cs gs r' hm
+                  rw [live_take skip g gs hs]
+                  exact Nat.succ_le_succ ih
+
+/-- Never past the input: with fewer glyphs left than components, nothing matches. -/
+theorem match_short (skip : Nat → Bool) (comps : List Nat) (gs : List Gl)
+    (h : live skip gs < comps.length) : matchComps skip comps gs = none := by
+  cases hm : matchComps skip comps gs with
+  | none => rfl
+  | some r => exact absurd (match_needs skip comps gs r hm) (Nat.not_le_of_gt h)
+
+theorem len_app {α : Type} : ∀ (a b : List α), (a ++ b).length = a.length + b.length
+  | [], b => (Nat.zero_add b.length).symm
+  | _ :: a, b => by
+      show (a ++ b).length + 1 = a.length + 1 + b.length
+      rw [len_app a b, Nat.add_right_comm]
+
+/-- A match passes, takes or leaves every glyph exactly once. -/
+theorem match_length (skip : Nat → Bool) :
+    ∀ (comps : List Nat) (gs kept used rest : List Gl),
+      matchComps skip comps gs = some (kept, used, rest) →
+      kept.length + (used.length + rest.length) = gs.length
+  | [], gs, kept, used, rest, h => by
+      rw [match_nil] at h
+      cases h
+      show 0 + (0 + gs.length) = gs.length
+      rw [Nat.zero_add, Nat.zero_add]
+  | _ :: _, [], _, _, _, h => by cases h
+  | c :: cs, g :: gs, kept, used, rest, h => by
+      have hu : matchComps skip (c :: cs) (g :: gs) =
+          cond (skip g.gid)
+            (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+            (cond (Nat.beq g.gid c)
+              (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none) :=
+        rfl
+      rw [hu] at h
+      cases hs : skip g.gid with
+      | true =>
+          rw [hs] at h
+          cases hm : matchComps skip (c :: cs) gs with
+          | none => rw [hm] at h; cases h
+          | some r =>
+              rw [hm] at h
+              obtain ⟨k, u, r'⟩ := r
+              cases h
+              have ih := match_length skip (c :: cs) gs k u r' hm
+              show k.length + 1 + (u.length + r'.length) = gs.length + 1
+              rw [Nat.add_right_comm, ih]
+      | false =>
+          rw [hs] at h
+          cases hb : Nat.beq g.gid c with
+          | false => rw [hb] at h; cases h
+          | true =>
+              rw [hb] at h
+              cases hm : matchComps skip cs gs with
+              | none => rw [hm] at h; cases h
+              | some r =>
+                  rw [hm] at h
+                  obtain ⟨k, u, r'⟩ := r
+                  cases h
+                  have ih := match_length skip cs gs k u r' hm
+                  show k.length + (u.length + 1 + r'.length) = gs.length + 1
+                  rw [Nat.add_right_comm u.length, ← Nat.add_assoc, ← Nat.add_assoc,
+                    Nat.add_assoc k.length, ih]
+
+theorem perm_app_middle {α : Type} (b : List α) :
+    ∀ (a c : List α), List.Perm (a ++ (b ++ c)) (b ++ (a ++ c))
+  | [], _ => perm_refl _
+  | x :: a, c => .trans (.cons x (perm_app_middle b a c)) (perm_middle x b (a ++ c))
+
+theorem srcOf_app : ∀ (a b : List Gl), srcOf (a ++ b) = srcOf a ++ srcOf b
+  | [], _ => rfl
+  | g :: a, b => by
+      show g.src ++ srcOf (a ++ b) = (g.src ++ srcOf a) ++ srcOf b
+      rw [srcOf_app a b, app_assoc]
+
+/-- A match keeps every source character: what it takes, passes and leaves is the input. -/
+theorem match_perm (skip : Nat → Bool) :
+    ∀ (comps : List Nat) (gs kept used rest : List Gl),
+      matchComps skip comps gs = some (kept, used, rest) →
+      List.Perm (srcOf used ++ (srcOf kept ++ srcOf rest)) (srcOf gs)
+  | [], gs, kept, used, rest, h => by
+      rw [match_nil] at h
+      cases h
+      exact perm_refl _
+  | _ :: _, [], _, _, _, h => by cases h
+  | c :: cs, g :: gs, kept, used, rest, h => by
+      have hu : matchComps skip (c :: cs) (g :: gs) =
+          cond (skip g.gid)
+            (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+            (cond (Nat.beq g.gid c)
+              (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none) :=
+        rfl
+      rw [hu] at h
+      cases hs : skip g.gid with
+      | true =>
+          rw [hs] at h
+          cases hm : matchComps skip (c :: cs) gs with
+          | none => rw [hm] at h; cases h
+          | some r =>
+              rw [hm] at h
+              obtain ⟨k, u, r'⟩ := r
+              cases h
+              have ih := match_perm skip (c :: cs) gs k u r' hm
+              show List.Perm (srcOf u ++ ((g.src ++ srcOf k) ++ srcOf r')) (g.src ++ srcOf gs)
+              rw [app_assoc]
+              exact .trans (perm_app_middle g.src (srcOf u) _) (perm_append_left ih g.src)
+      | false =>
+          rw [hs] at h
+          cases hb : Nat.beq g.gid c with
+          | false => rw [hb] at h; cases h
+          | true =>
+              rw [hb] at h
+              cases hm : matchComps skip cs gs with
+              | none => rw [hm] at h; cases h
+              | some r =>
+                  rw [hm] at h
+                  obtain ⟨k, u, r'⟩ := r
+                  cases h
+                  have ih := match_perm skip cs gs k u r' hm
+                  show List.Perm ((g.src ++ srcOf u) ++ (srcOf k ++ srcOf r')) (g.src ++ srcOf gs)
+                  rw [app_assoc]
+                  exact perm_append_left ih g.src
+
+/-- With no skipped glyph, a match passes nothing and keeps the source order. -/
+theorem match_ordered (skip : Nat → Bool) :
+    ∀ (comps : List Nat) (gs kept used rest : List Gl),
+      All (fun g => skip g.gid = false) gs →
+      matchComps skip comps gs = some (kept, used, rest) →
+      kept = [] ∧ srcOf used ++ srcOf rest = srcOf gs ∧ All (fun g => skip g.gid = false) rest
+  | [], gs, kept, used, rest, ha, h => by
+      rw [match_nil] at h
+      cases h
+      exact ⟨rfl, rfl, ha⟩
+  | _ :: _, [], _, _, _, _, h => by cases h
+  | c :: cs, g :: gs, kept, used, rest, ⟨hg, ha⟩, h => by
+      have hu : matchComps skip (c :: cs) (g :: gs) =
+          cond (skip g.gid)
+            (Option.map (fun r => (g :: r.1, r.2.1, r.2.2)) (matchComps skip (c :: cs) gs))
+            (cond (Nat.beq g.gid c)
+              (Option.map (fun r => (r.1, g :: r.2.1, r.2.2)) (matchComps skip cs gs)) none) :=
+        rfl
+      rw [hu, hg] at h
+      cases hb : Nat.beq g.gid c with
+      | false => rw [hb] at h; cases h
+      | true =>
+          rw [hb] at h
+          cases hm : matchComps skip cs gs with
+          | none => rw [hm] at h; cases h
+          | some r =>
+              rw [hm] at h
+              obtain ⟨k, u, r'⟩ := r
+              cases h
+              obtain ⟨hk, hs, hr⟩ := match_ordered skip cs gs k u r' ha hm
+              refine ⟨hk, ?_, hr⟩
+              show (g.src ++ srcOf u) ++ srcOf r' = g.src ++ srcOf gs
+              rw [app_assoc, hs]
+
+/-- The ligature set of the glyph `g` (its `(ligatureGlyph, components)` in preference order)
+    tried at `g`, followed by `gs`: the first that matches, as the ligature glyph (with the
+    source characters of `g` and of its components), the glyphs passed, and the rest. -/
+def ligAt (skip : Nat → Bool) (g : Gl) (gs : List Gl) :
+    List (Nat × List Nat) → Option (Gl × List Gl × List Gl)
+  | [] => none
+  | e :: more =>
+      (matchComps skip e.2 gs).elim (ligAt skip g gs more)
+        (fun r => some (⟨e.1, g.src ++ srcOf r.2.1⟩, r.1, r.2.2))
+
+/-- The ligature used is the first of the set, in preference order, whose components match. -/
+theorem ligAt_first (skip : Nat → Bool) (g : Gl) (gs : List Gl) :
+    ∀ (set : List (Nat × List Nat)) (l : Gl) (kept rest : List Gl),
+      ligAt skip g gs set = some (l, kept, rest) →
+      ∃ before e after used, set = before ++ e :: after ∧
+        All (fun e' => matchComps skip e'.2 gs = none) before ∧
+        matchComps skip e.2 gs = some (kept, used, rest) ∧ l.gid = e.1 ∧
+        l.src = g.src ++ srcOf used
+  | [], _, _, _, h => by cases h
+  | e :: more, l, kept, rest, h => by
+      have hu : ligAt skip g gs (e :: more) = (matchComps skip e.2 gs).elim
+          (ligAt skip g gs more) (fun r => some (⟨e.1, g.src ++ srcOf r.2.1⟩, r.1, r.2.2)) := rfl
+      rw [hu] at h
+      cases hm : matchComps skip e.2 gs with
+      | none =>
+          rw [hm] at h
+          obtain ⟨b, e', a, u, hs, hb, he, hl, hsrc⟩ := ligAt_first skip g gs more l kept rest h
+          exact ⟨e :: b, e', a, u, by rw [hs]; rfl, ⟨hm, hb⟩, he, hl, hsrc⟩
+      | some r =>
+          rw [hm] at h
+          obtain ⟨k, u, r'⟩ := r
+          cases h
+          exact ⟨[], e, more, u, rfl, True.intro, hm, rfl, rfl⟩
+
+/-- No ligature is used only when none of the set matches. -/
+theorem ligAt_none (skip : Nat → Bool) (g : Gl) (gs : List Gl) :
+    ∀ (set : List (Nat × List Nat)), ligAt skip g gs set = none →
+      All (fun e => matchComps skip e.2 gs = none) set
+  | [], _ => True.intro
+  | e :: more, h => by
+      have hu : ligAt skip g gs (e :: more) = (matchComps skip e.2 gs).elim
+          (ligAt skip g gs more) (fun r => some (⟨e.1, g.src ++ srcOf r.2.1⟩, r.1, r.2.2)) := rfl
+      rw [hu] at h
+      cases hm : matchComps skip e.2 gs with
+      | none =>
+          rw [hm] at h
+          exact ⟨hm, ligAt_none skip g gs more h⟩
+      | some r => rw [hm] at h; cases h
+
+/-! ### Applying a ligature lookup to a string -/
+
+/-- One lookup over the string, left to right, with `n` steps of fuel: a skipped glyph is
+    passed; at any other glyph its ligature set is tried; a ligature is followed by the glyphs
+    it passed and the walk resumes after its last component. -/
+def applyN (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    Nat → List Gl → List Gl
+  | 0, gs => gs
+  | _ + 1, [] => []
+  | n + 1, g :: gs =>
+      cond (skip g.gid) (g :: applyN skip set n gs)
+        ((ligAt skip g gs (set g.gid)).elim (g :: applyN skip set n gs)
+          (fun o => o.1 :: (o.2.1 ++ applyN skip set n o.2.2)))
+
+/-- One lookup over the whole string. -/
+def applyLookup (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) (gs : List Gl) :
+    List Gl :=
+  applyN skip set gs.length gs
+
+theorem ligAt_rest_le (skip : Nat → Bool) (g : Gl) (gs : List Gl)
+    (set : List (Nat × List Nat)) (l : Gl) (kept rest : List Gl)
+    (h : ligAt skip g gs set = some (l, kept, rest)) : rest.length ≤ gs.length := by
+  obtain ⟨_, e, _, u, _, _, hm, _, _⟩ := ligAt_first skip g gs set l kept rest h
+  have hl := match_length skip e.2 gs kept u rest hm
+  rw [← hl]
+  exact Nat.le_trans (Nat.le_add_left rest.length u.length) (Nat.le_add_left _ kept.length)
+
+/-- Fuel beyond the string's length changes nothing: `applyLookup` is the loop. -/
+theorem applyN_fuel (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    ∀ (n m : Nat) (gs : List Gl), gs.length ≤ n → gs.length ≤ m →
+      applyN skip set n gs = applyN skip set m gs
+  | 0, m, [], _, _ => by cases m <;> rfl
+  | 0, _, _ :: _, h, _ => absurd h (Nat.not_succ_le_zero _)
+  | _ + 1, 0, [], _, _ => rfl
+  | _ + 1, 0, _ :: _, _, h => absurd h (Nat.not_succ_le_zero _)
+  | _ + 1, _ + 1, [], _, _ => rfl
+  | n + 1, m + 1, g :: gs, hn, hm => by
+      have hn' : gs.length ≤ n := Nat.le_of_succ_le_succ hn
+      have hm' : gs.length ≤ m := Nat.le_of_succ_le_succ hm
+      show cond (skip g.gid) _ _ = cond (skip g.gid) _ _
+      cases skip g.gid with
+      | true =>
+          show g :: applyN skip set n gs = g :: applyN skip set m gs
+          rw [applyN_fuel skip set n m gs hn' hm']
+      | false =>
+          show Option.elim _ _ _ = Option.elim _ _ _
+          cases hl : ligAt skip g gs (set g.gid) with
+          | none =>
+              show g :: applyN skip set n gs = g :: applyN skip set m gs
+              rw [applyN_fuel skip set n m gs hn' hm']
+          | some o =>
+              obtain ⟨l, k, r⟩ := o
+              have hr := ligAt_rest_le skip g gs (set g.gid) l k r hl
+              show l :: (k ++ applyN skip set n r) = l :: (k ++ applyN skip set m r)
+              rw [applyN_fuel skip set n m r (Nat.le_trans hr hn') (Nat.le_trans hr hm')]
+
+theorem applyLookup_fuel (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) (n : Nat)
+    (gs : List Gl) (h : gs.length ≤ n) : applyN skip set n gs = applyLookup skip set gs :=
+  applyN_fuel skip set n gs.length gs h (Nat.le_refl _)
+
+/-- The loop at a glyph the lookup skips: the glyph is passed. -/
+theorem apply_cons_skip (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) (g : Gl)
+    (gs : List Gl) (h : skip g.gid = true) :
+    applyLookup skip set (g :: gs) = g :: applyLookup skip set gs := by
+  show cond (skip g.gid) _ _ = _
+  rw [h]
+  show g :: applyN skip set gs.length gs = _
+  rfl
+
+/-- The loop at a glyph where no ligature of its set matches: the glyph is kept. -/
+theorem apply_cons_none (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) (g : Gl)
+    (gs : List Gl) (h : skip g.gid = false) (hl : ligAt skip g gs (set g.gid) = none) :
+    applyLookup skip set (g :: gs) = g :: applyLookup skip set gs := by
+  show cond (skip g.gid) _ _ = _
+  rw [h]
+  show Option.elim _ _ _ = _
+  rw [hl]
+  rfl
+
+/-- The loop at a glyph where a ligature matches: the ligature, the glyphs it passed, and the
+    loop resumed after its last component. -/
+theorem apply_cons_lig (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) (g : Gl)
+    (gs : List Gl) (l : Gl) (kept rest : List Gl) (h : skip g.gid = false)
+    (hl : ligAt skip g gs (set g.gid) = some (l, kept, rest)) :
+    applyLookup skip set (g :: gs) = l :: (kept ++ applyLookup skip set rest) := by
+  show cond (skip g.gid) _ _ = _
+  rw [h]
+  show Option.elim _ _ _ = _
+  rw [hl]
+  show l :: (kept ++ applyN skip set gs.length rest) = _
+  rw [applyLookup_fuel skip set gs.length rest (ligAt_rest_le skip g gs _ l kept rest hl)]
+
+/-- A lookup loses and duplicates no source character. -/
+theorem applyN_perm (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    ∀ (n : Nat) (gs : List Gl), List.Perm (srcOf (applyN skip set n gs)) (srcOf gs)
+  | 0, _ => perm_refl _
+  | _ + 1, [] => .nil
+  | n + 1, g :: gs => by
+      show List.Perm (srcOf (cond (skip g.gid) _ _)) _
+      cases skip g.gid with
+      | true => exact perm_append_left (applyN_perm skip set n gs) g.src
+      | false =>
+          show List.Perm (srcOf (Option.elim _ _ _)) _
+          cases hl : ligAt skip g gs (set g.gid) with
+          | none => exact perm_append_left (applyN_perm skip set n gs) g.src
+          | some o =>
+              obtain ⟨l, k, r⟩ := o
+              obtain ⟨_, e, _, u, _, _, hm, _, hsrc⟩ := ligAt_first skip g gs _ l k r hl
+              show List.Perm (l.src ++ srcOf (k ++ applyN skip set n r)) (g.src ++ srcOf gs)
+              rw [hsrc, srcOf_app, app_assoc]
+              apply perm_append_left _ g.src
+              have hp := match_perm skip e.2 gs k u r hm
+              apply List.Perm.trans _ hp
+              apply perm_append_left _ (srcOf u)
+              apply perm_append_left _ (srcOf k)
+              exact applyN_perm skip set n r
+
+/-- A lookup never adds a glyph. -/
+theorem applyN_length (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    ∀ (n : Nat) (gs : List Gl), (applyN skip set n gs).length ≤ gs.length
+  | 0, _ => Nat.le_refl _
+  | _ + 1, [] => Nat.le_refl _
+  | n + 1, g :: gs => by
+      show List.length (cond (skip g.gid) _ _) ≤ _
+      cases skip g.gid with
+      | true => exact Nat.succ_le_succ (applyN_length skip set n gs)
+      | false =>
+          show List.length (Option.elim _ _ _) ≤ _
+          cases hl : ligAt skip g gs (set g.gid) with
+          | none => exact Nat.succ_le_succ (applyN_length skip set n gs)
+          | some o =>
+              obtain ⟨l, k, r⟩ := o
+              obtain ⟨_, e, _, u, _, _, hm, _, _⟩ := ligAt_first skip g gs _ l k r hl
+              have hlen := match_length skip e.2 gs k u r hm
+              show (k ++ applyN skip set n r).length + 1 ≤ gs.length + 1
+              apply Nat.succ_le_succ
+              rw [len_app, ← hlen]
+              apply Nat.add_le_add_left
+              exact Nat.le_trans (applyN_length skip set n r) (Nat.le_add_left _ _)
+
+/-- On text whose glyphs start no ligature, a lookup changes nothing. -/
+theorem applyN_uncovered (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    ∀ (n : Nat) (gs : List Gl), All (fun g => set g.gid = []) gs → applyN skip set n gs = gs
+  | 0, _, _ => rfl
+  | _ + 1, [], _ => rfl
+  | n + 1, g :: gs, ⟨hg, ha⟩ => by
+      show cond (skip g.gid) _ _ = _
+      cases skip g.gid with
+      | true =>
+          show g :: applyN skip set n gs = _
+          rw [applyN_uncovered skip set n gs ha]
+      | false =>
+          show Option.elim (ligAt skip g gs (set g.gid)) _ _ = _
+          rw [hg]
+          show g :: applyN skip set n gs = _
+          rw [applyN_uncovered skip set n gs ha]
+
+/-- With no glyph skipped, a lookup keeps the source characters in text order: the
+    concatenated `ToUnicode` strings of the glyphs are the text. -/
+theorem applyN_ordered (skip : Nat → Bool) (set : Nat → List (Nat × List Nat)) :
+    ∀ (n : Nat) (gs : List Gl), All (fun g => skip g.gid = false) gs →
+      srcOf (applyN skip set n gs) = srcOf gs
+  | 0, _, _ => rfl
+  | _ + 1, [], _ => rfl
+  | n + 1, g :: gs, ⟨hg, ha⟩ => by
+      show srcOf (cond (skip g.gid) _ _) = _
+      rw [hg]
+      show srcOf (Option.elim _ _ _) = _
+      cases hl : ligAt skip g gs (set g.gid) with
+      | none =>
+          show g.src ++ srcOf (applyN skip set n gs) = _
+          rw [applyN_ordered skip set n gs ha]
+          rfl
+      | some o =>
+          obtain ⟨l, k, r⟩ := o
+          obtain ⟨_, e, _, u, _, _, hm, _, hsrc⟩ := ligAt_first skip g gs _ l k r hl
+          obtain ⟨hk, hs, hr⟩ := match_ordered skip e.2 gs k u r ha hm
+          show l.src ++ srcOf (k ++ applyN skip set n r) = g.src ++ srcOf gs
+          rw [hk, hsrc]
+          show (g.src ++ srcOf u) ++ srcOf (applyN skip set n r) = _
+          rw [applyN_ordered skip set n r hr, app_assoc, hs]
+
+/-! ### The lookups of a run -/
+
+/-- A ligature lookup: its skip test (from its flag and the font's GDEF) and its ligature sets
+    by first glyph (empty for an uncovered glyph). -/
+structure LigLookup where
+  skip : Nat → Bool
+  set : Nat → List (Nat × List Nat)
+
+/-- The lookups in order, each over the whole string before the next. -/
+def shapeLigs : List LigLookup → List Gl → List Gl
+  | [], gs => gs
+  | l :: ls, gs => shapeLigs ls (applyLookup l.skip l.set gs)
+
+/-- The glyphs of the text before substitution: one per character, in text order. -/
+def seed (cmap : Nat → Nat) (i : Nat) : List Nat → List Gl
+  | [] => []
+  | c :: cs => ⟨cmap c, [i]⟩ :: seed cmap (i + 1) cs
+
+/-- The indices `i, i + 1, ..., i + n - 1`. -/
+def idxs (i : Nat) : Nat → List Nat
+  | 0 => []
+  | n + 1 => i :: idxs (i + 1) n
+
+theorem seed_src (cmap : Nat → Nat) : ∀ (i : Nat) (cs : List Nat),
+    srcOf (seed cmap i cs) = idxs i cs.length
+  | _, [] => rfl
+  | i, _ :: cs => by
+      show [i] ++ srcOf (seed cmap (i + 1) cs) = i :: idxs (i + 1) cs.length
+      rw [seed_src cmap (i + 1) cs]
+      rfl
+
+theorem shapeLigs_perm : ∀ (ls : List LigLookup) (gs : List Gl),
+    List.Perm (srcOf (shapeLigs ls gs)) (srcOf gs)
+  | [], _ => perm_refl _
+  | l :: ls, gs => .trans (shapeLigs_perm ls _) (applyN_perm l.skip l.set gs.length gs)
+
+/-- Shaping draws every character of the text exactly once: the source characters of the
+    shaped glyphs are the text's indices, rearranged at most around skipped glyphs. -/
+theorem shaping_keeps_every_character (ls : List LigLookup) (cmap : Nat → Nat)
+    (cs : List Nat) : List.Perm (srcOf (shapeLigs ls (seed cmap 0 cs))) (idxs 0 cs.length) := by
+  have h := shapeLigs_perm ls (seed cmap 0 cs)
+  rw [seed_src] at h
+  exact h
+
+theorem shapeLigs_length : ∀ (ls : List LigLookup) (gs : List Gl),
+    (shapeLigs ls gs).length ≤ gs.length
+  | [], _ => Nat.le_refl _
+  | l :: ls, gs => Nat.le_trans (shapeLigs_length ls _) (applyN_length l.skip l.set _ gs)
+
+/-- Lookups that skip nothing (flag 0, as the Liberation tone-letter `ccmp` lookup) keep the
+    text order. -/
+theorem shapeLigs_ordered : ∀ (ls : List LigLookup) (gs : List Gl),
+    All (fun l => ∀ x, l.skip x = false) ls → srcOf (shapeLigs ls gs) = srcOf gs
+  | [], _, _ => rfl
+  | l :: ls, gs, ⟨hl, ha⟩ => by
+      show srcOf (shapeLigs ls (applyLookup l.skip l.set gs)) = _
+      rw [shapeLigs_ordered ls _ ha]
+      exact applyN_ordered l.skip l.set gs.length gs (Text.all_of_mem gs (fun g _ => hl g.gid))
+
+/-- Text no lookup covers is not changed by shaping (all Latin text in the bundled faces). -/
+theorem shapeLigs_uncovered : ∀ (ls : List LigLookup) (gs : List Gl),
+    All (fun l => ∀ x, l.set x = []) ls → shapeLigs ls gs = gs
+  | [], _, _ => rfl
+  | l :: ls, gs, ⟨hl, ha⟩ => by
+      show shapeLigs ls (applyN l.skip l.set gs.length gs) = _
+      rw [applyN_uncovered l.skip l.set gs.length gs (Text.all_of_mem gs (fun g _ => hl g.gid))]
+      exact shapeLigs_uncovered ls gs ha
+
+/-! ### Features and lookup order -/
+
+/-- The feature tags the shaper distinguishes; `other` is every other tag. -/
+inductive Feat where
+  | ccmp | locl | rlig | liga | clig | calt | dlig | hlig | kern | mark | mkmk | other
+  deriving DecidableEq
+
+def Feat.code : Feat → Nat
+  | .ccmp => 0 | .locl => 1 | .rlig => 2 | .liga => 3 | .clig => 4 | .calt => 5
+  | .dlig => 6 | .hlig => 7 | .kern => 8 | .mark => 9 | .mkmk => 10 | .other => 11
+
+def Feat.ofCode : Nat → Feat
+  | 0 => .ccmp | 1 => .locl | 2 => .rlig | 3 => .liga | 4 => .clig | 5 => .calt
+  | 6 => .dlig | 7 => .hlig | 8 => .kern | 9 => .mark | 10 => .mkmk | _ => .other
+
+theorem Feat.ofCode_code (f : Feat) : Feat.ofCode f.code = f := by cases f <;> rfl
+
+/-- Whether a feature is on for a run with `letter-spacing` zero (`z`) or not (CSS Fonts 4
+    7.1 and 6.4, CSS Text 3 8.2). -/
+def featureOn : Feat → Bool → Bool
+  | .ccmp, _ | .locl, _ | .rlig, _ | .calt, _ => true
+  | .liga, z | .clig, z => z
+  | .kern, _ | .mark, _ | .mkmk, _ => true
+  | .dlig, _ | .hlig, _ | .other, _ => false
+
+/-- Required ligatures, composition and marks are always on. -/
+theorem feature_required (z : Bool) : featureOn .ccmp z = true ∧ featureOn .rlig z = true ∧
+    featureOn .locl z = true ∧ featureOn .mark z = true ∧ featureOn .mkmk z = true :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Discretionary and historical ligatures are never on by default (`dlig` of Liberation, the
+    Hebrew alef-lamed ligature, is not applied). -/
+theorem feature_dlig_off (z : Bool) : featureOn .dlig z = false ∧ featureOn .hlig z = false :=
+  ⟨rfl, rfl⟩
+
+/-- Optional ligatures are on exactly when the spacing is zero. -/
+theorem feature_optional_spacing (z : Bool) :
+    featureOn .liga z = z ∧ featureOn .clig z = z := ⟨rfl, rfl⟩
+
+/-- Tags the shaper does not know (`subs`, `sups`, `smcp`, ...) are off. -/
+theorem feature_other_off (z : Bool) : featureOn .other z = false := rfl
+
+/-- `ls` sorted ascending without repeats. -/
+def Asc : List Nat → Prop
+  | [] => True
+  | x :: l => (∀ y, y ∈ l → x < y) ∧ Asc l
+
+/-- Insertion into an ascending list, keeping one copy. -/
+def insertS (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: l => cond (Nat.blt x y) (x :: y :: l) (cond (Nat.beq x y) (y :: l) (y :: insertS x l))
+
+theorem mem_insertS (x : Nat) : ∀ (l : List Nat) (z : Nat), z ∈ insertS x l → z = x ∨ z ∈ l
+  | [], z, h => by
+      cases h with
+      | head => exact Or.inl rfl
+      | tail _ h => cases h
+  | y :: l, z, h => by
+      revert h
+      show z ∈ cond (Nat.blt x y) _ _ → _
+      cases Nat.blt x y with
+      | true =>
+          intro h
+          cases h with
+          | head => exact Or.inl rfl
+          | tail _ h => exact Or.inr h
+      | false =>
+          show z ∈ cond (Nat.beq x y) _ _ → _
+          cases Nat.beq x y with
+          | true => exact Or.inr
+          | false =>
+              intro h
+              cases h with
+              | head => exact Or.inr (.head l)
+              | tail _ h =>
+                  cases mem_insertS x l z h with
+                  | inl he => exact Or.inl he
+                  | inr hl => exact Or.inr (.tail y hl)
+
+theorem insertS_mem (x : Nat) : ∀ (l : List Nat) (z : Nat), (z = x ∨ z ∈ l) → z ∈ insertS x l
+  | [], z, h => by
+      cases h with
+      | inl he => rw [he]; exact .head []
+      | inr hl => cases hl
+  | y :: l, z, h => by
+      show z ∈ cond (Nat.blt x y) _ _
+      cases Nat.blt x y with
+      | true =>
+          cases h with
+          | inl he => rw [he]; exact .head _
+          | inr hl => exact .tail x hl
+      | false =>
+          show z ∈ cond (Nat.beq x y) _ _
+          cases hb : Nat.beq x y with
+          | true =>
+              cases h with
+              | inl he => rw [he, Nat.eq_of_beq_eq_true hb]; exact .head l
+              | inr hl => exact hl
+          | false =>
+              cases h with
+              | inl he => exact .tail y (insertS_mem x l z (Or.inl he))
+              | inr hl =>
+                  cases hl with
+                  | head => exact .head _
+                  | tail _ hl => exact .tail y (insertS_mem x l z (Or.inr hl))
+
+theorem lt_of_blt_false_beq_false {x y : Nat} (h1 : Nat.blt x y = false)
+    (h2 : Nat.beq x y = false) : y < x := by
+  apply Nat.lt_of_not_le
+  intro hle
+  cases Nat.eq_or_lt_of_le hle with
+  | inl he => rw [he, beq_self] at h2; cases h2
+  | inr hlt =>
+      have : Nat.blt x y = true := Nat.ble_eq_true_of_le hlt
+      rw [h1] at this
+      cases this
+
+theorem insertS_asc (x : Nat) : ∀ (l : List Nat), Asc l → Asc (insertS x l)
+  | [], _ => ⟨fun _ h => (by cases h), True.intro⟩
+  | y :: l, ⟨hy, hl⟩ => by
+      show Asc (cond (Nat.blt x y) _ _)
+      cases hb : Nat.blt x y with
+      | true =>
+          have hxy : x < y := Nat.le_of_ble_eq_true hb
+          refine ⟨fun z hz => ?_, hy, hl⟩
+          cases hz with
+          | head => exact hxy
+          | tail _ hz => exact Nat.lt_trans hxy (hy z hz)
+      | false =>
+          show Asc (cond (Nat.beq x y) _ _)
+          cases he : Nat.beq x y with
+          | true => exact ⟨hy, hl⟩
+          | false =>
+              have hyx : y < x := lt_of_blt_false_beq_false hb he
+              refine ⟨fun z hz => ?_, insertS_asc x l hl⟩
+              cases mem_insertS x l z hz with
+              | inl hzx => rw [hzx]; exact hyx
+              | inr hzl => exact hy z hzl
+
+/-- Inserting the lookups of one feature. -/
+def insertAll : List Nat → List Nat → List Nat
+  | [], acc => acc
+  | x :: xs, acc => insertAll xs (insertS x acc)
+
+/-- The lookups of the enabled features, collected in LookupList index order. -/
+def collect (z : Bool) : List (Feat × List Nat) → List Nat → List Nat
+  | [], acc => acc
+  | f :: fs, acc => collect z fs (cond (featureOn f.1 z) (insertAll f.2 acc) acc)
+
+/-- The lookups a run applies, given its script's features and their lookup indices. -/
+def lookupOrder (z : Bool) (fs : List (Feat × List Nat)) : List Nat := collect z fs []
+
+theorem insertAll_asc : ∀ (xs acc : List Nat), Asc acc → Asc (insertAll xs acc)
+  | [], _, h => h
+  | x :: xs, acc, h => insertAll_asc xs _ (insertS_asc x acc h)
+
+theorem collect_asc (z : Bool) : ∀ (fs : List (Feat × List Nat)) (acc : List Nat),
+    Asc acc → Asc (collect z fs acc)
+  | [], _, h => h
+  | f :: fs, acc, h => by
+      apply collect_asc z fs
+      show Asc (cond (featureOn f.1 z) _ _)
+      cases featureOn f.1 z with
+      | true => exact insertAll_asc f.2 acc h
+      | false => exact h
+
+/-- Each lookup is applied once, in ascending LookupList order. -/
+theorem lookupOrder_asc (z : Bool) (fs : List (Feat × List Nat)) : Asc (lookupOrder z fs) :=
+  collect_asc z fs [] True.intro
+
+theorem insertAll_mem : ∀ (xs acc : List Nat) (y : Nat),
+    y ∈ insertAll xs acc → y ∈ xs ∨ y ∈ acc
+  | [], _, _, h => Or.inr h
+  | x :: xs, acc, y, h => by
+      cases insertAll_mem xs (insertS x acc) y h with
+      | inl hx => exact Or.inl (.tail x hx)
+      | inr hi =>
+          cases mem_insertS x acc y hi with
+          | inl he => rw [he]; exact Or.inl (.head xs)
+          | inr ha => exact Or.inr ha
+
+theorem mem_insertAll : ∀ (xs acc : List Nat) (y : Nat),
+    (y ∈ xs ∨ y ∈ acc) → y ∈ insertAll xs acc
+  | [], _, _, h => by
+      cases h with
+      | inl hx => cases hx
+      | inr ha => exact ha
+  | x :: xs, acc, y, h => by
+      apply mem_insertAll xs (insertS x acc) y
+      cases h with
+      | inl hx =>
+          cases hx with
+          | head => exact Or.inr (insertS_mem x acc x (Or.inl rfl))
+          | tail _ hx => exact Or.inl hx
+      | inr ha => exact Or.inr (insertS_mem x acc y (Or.inr ha))
+
+/-- Every lookup applied belongs to an enabled feature. -/
+theorem collect_sound (z : Bool) : ∀ (fs : List (Feat × List Nat)) (acc : List Nat) (y : Nat),
+    y ∈ collect z fs acc → y ∈ acc ∨ ∃ f, f ∈ fs ∧ featureOn f.1 z = true ∧ y ∈ f.2
+  | [], _, _, h => Or.inl h
+  | f :: fs, acc, y, h => by
+      cases collect_sound z fs _ y h with
+      | inr he =>
+          obtain ⟨f', hf, hon, hy⟩ := he
+          exact Or.inr ⟨f', .tail f hf, hon, hy⟩
+      | inl hacc =>
+          revert hacc
+          cases hon : featureOn f.1 z with
+          | false => exact Or.inl
+          | true =>
+              intro hacc
+              cases insertAll_mem f.2 acc y hacc with
+              | inl hx => exact Or.inr ⟨f, .head fs, hon, hx⟩
+              | inr ha => exact Or.inl ha
+
+/-- Every lookup of an enabled feature is applied. -/
+theorem collect_complete (z : Bool) : ∀ (fs : List (Feat × List Nat)) (acc : List Nat) (y : Nat),
+    (y ∈ acc ∨ ∃ f, f ∈ fs ∧ featureOn f.1 z = true ∧ y ∈ f.2) → y ∈ collect z fs acc
+  | [], _, _, h => by
+      cases h with
+      | inl ha => exact ha
+      | inr he =>
+          obtain ⟨_, hf, _, _⟩ := he
+          cases hf
+  | f :: fs, acc, y, h => by
+      apply collect_complete z fs
+      have keep : y ∈ acc → y ∈ cond (featureOn f.1 z) (insertAll f.2 acc) acc := by
+        intro ha
+        cases featureOn f.1 z with
+        | true => exact mem_insertAll f.2 acc y (Or.inr ha)
+        | false => exact ha
+      cases h with
+      | inl ha => exact Or.inl (keep ha)
+      | inr he =>
+          obtain ⟨f', hf, hon, hy⟩ := he
+          cases hf with
+          | head =>
+              refine Or.inl ?_
+              rw [hon]
+              exact mem_insertAll f.2 acc y (Or.inl hy)
+          | tail _ hf => exact Or.inr ⟨f', hf, hon, hy⟩
+
+/-- The lookups applied are exactly those of the enabled features. -/
+theorem lookupOrder_mem (z : Bool) (fs : List (Feat × List Nat)) (y : Nat) :
+    (y ∈ lookupOrder z fs → ∃ f, f ∈ fs ∧ featureOn f.1 z = true ∧ y ∈ f.2) ∧
+    ((∃ f, f ∈ fs ∧ featureOn f.1 z = true ∧ y ∈ f.2) → y ∈ lookupOrder z fs) := by
+  refine ⟨fun h => ?_, fun h => collect_complete z fs [] y (Or.inr h)⟩
+  cases collect_sound z fs [] y h with
+  | inl hn => cases hn
+  | inr he => exact he
+
+/-- The lookups a run applies when its language system names a required feature whose lookups
+    are `req`: those are applied whatever the feature's tag, and the optional features follow
+    `featureOn` (OpenType 1.9.1, LangSys `requiredFeatureIndex`). -/
+def planOrder (z : Bool) (req : List Nat) (fs : List (Feat × List Nat)) : List Nat :=
+  collect z fs (insertAll req [])
+
+/-- Each lookup of the plan is applied once, in ascending LookupList order. -/
+theorem planOrder_asc (z : Bool) (req : List Nat) (fs : List (Feat × List Nat)) :
+    Asc (planOrder z req fs) :=
+  collect_asc z fs _ (insertAll_asc req [] True.intro)
+
+/-- The lookups applied are exactly the required feature's and those of the enabled optional
+    features: a required feature is applied even when its tag is one `featureOn` turns off. -/
+theorem planOrder_mem (z : Bool) (req : List Nat) (fs : List (Feat × List Nat)) (y : Nat) :
+    y ∈ planOrder z req fs ↔ y ∈ req ∨ ∃ f, f ∈ fs ∧ featureOn f.1 z = true ∧ y ∈ f.2 := by
+  constructor
+  · intro h
+    cases collect_sound z fs _ y h with
+    | inl ha =>
+        cases insertAll_mem req [] y ha with
+        | inl hr => exact Or.inl hr
+        | inr hn => cases hn
+    | inr he => exact Or.inr he
+  · intro h
+    apply collect_complete z fs _ y
+    cases h with
+    | inl hr => exact Or.inl (mem_insertAll req [] y (Or.inl hr))
+    | inr he => exact Or.inr he
+
+/-- With no required feature the plan is `lookupOrder`. -/
+theorem planOrder_no_required (z : Bool) (fs : List (Feat × List Nat)) :
+    planOrder z [] fs = lookupOrder z fs := rfl
+
+/-! ### Units: font units to 1/64 px -/
+
+/-- A magnitude `mag` in font units at `s` 1/64 px per em with `upem` units per em, rounded
+    to nearest, ties up (away from zero once the sign is restored). -/
+def scaleN (mag s upem : Nat) : Nat :=
+  cond (Nat.beq upem 0) 0 ((2 * mag * s + upem) / (2 * upem))
+
+theorem beq_pos {u : Nat} (h : 0 < u) : Nat.beq u 0 = false := by
+  cases u with
+  | zero => exact absurd h (Nat.lt_irrefl 0)
+  | succ _ => rfl
+
+theorem lt_two_mul {u : Nat} (h : 0 < u) : u < 2 * u := by
+  rw [Nat.two_mul]
+  exact Nat.lt_add_of_pos_right h
+
+theorem two_pos {u : Nat} (h : 0 < u) : 0 < 2 * u :=
+  Nat.lt_trans h (lt_two_mul h)
+
+/-- The scaled value is within half a 1/64 px of the exact one:
+    `scaleN * upem - 1/2 upem ≤ mag * s < scaleN * upem + 1/2 upem`, doubled. -/
+theorem scale_near (mag s upem : Nat) (h : 0 < upem) :
+    scaleN mag s upem * (2 * upem) ≤ 2 * mag * s + upem ∧
+    2 * mag * s + upem < (scaleN mag s upem + 1) * (2 * upem) := by
+  unfold scaleN
+  rw [beq_pos h]
+  exact ⟨Flex.div_mul_le' _ _ (two_pos h), Flex.lt_div_succ_mul _ _ (two_pos h)⟩
+
+theorem scale_mono (s upem : Nat) {a b : Nat} (hab : a ≤ b) : scaleN a s upem ≤ scaleN b s upem := by
+  unfold scaleN
+  cases hu : Nat.beq upem 0 with
+  | true => exact Nat.le_refl 0
+  | false =>
+      have hpos : 0 < upem := by
+        cases upem with
+        | zero => cases hu
+        | succ _ => exact Nat.succ_pos _
+      apply Flex.div_mono _ (two_pos hpos)
+      apply Nat.add_le_add_right
+      exact Nat.mul_le_mul_right s (Nat.mul_le_mul_left 2 hab)
+
+/-- A length that is a whole number of 1/64 px is kept exactly. -/
+theorem scale_exact (s upem k mag : Nat) (h : 0 < upem) (hk : mag * s = k * upem) :
+    scaleN mag s upem = k := by
+  unfold scaleN
+  rw [beq_pos h]
+  have e : 2 * mag * s = k * (2 * upem) := by
+    rw [Grid.mul_assoc', hk, ← Grid.mul_assoc', Nat.mul_comm 2 k, Grid.mul_assoc']
+  rw [e]
+  apply Flex.div_unique (two_pos h) (Nat.le_add_right _ _)
+  rw [Flex.add_mul', Nat.one_mul]
+  exact Nat.add_lt_add_left (lt_two_mul h) _
+
+theorem scale_zero (s upem : Nat) : scaleN 0 s upem = 0 := by
+  cases hu : upem with
+  | zero => rfl
+  | succ u => exact scale_exact s (u + 1) 0 0 (Nat.succ_pos u) (by rw [Nat.zero_mul, Nat.zero_mul])
+
+/-- No overflow in `u64`: magnitudes below 2^20 font units, sizes below 2^32 / 64 px, and
+    `upem` below 2^16. -/
+theorem scale_fits_u64 {mag s upem : Nat} (hm : mag < 1048576) (hs : s < 4294967296)
+    (hu : upem < 65536) : 2 * mag * s + upem < 18446744073709551616 := by
+  have h1 : 2 * mag * s ≤ 2 * 1048576 * 4294967296 :=
+    Nat.mul_le_mul (Nat.mul_le_mul_left 2 (Nat.le_of_lt hm)) (Nat.le_of_lt hs)
+  have h2 : 2 * mag * s + upem ≤ 2 * 1048576 * 4294967296 + 65536 :=
+    Nat.add_le_add h1 (Nat.le_of_lt hu)
+  exact Nat.lt_of_le_of_lt h2 (by decide)
+
+/-! ### Signed lengths -/
+
+/-- A signed length, `p - n`. -/
+structure Z where
+  p : Nat
+  n : Nat
+
+def Z.zero : Z := ⟨0, 0⟩
+def Z.add (a b : Z) : Z := ⟨a.p + b.p, a.n + b.n⟩
+def Z.sub (a b : Z) : Z := ⟨a.p + b.n, a.n + b.p⟩
+def Z.ofNat (k : Nat) : Z := ⟨k, 0⟩
+/-- Same value. -/
+def Z.Eqv (a b : Z) : Prop := a.p + b.n = b.p + a.n
+/-- The value as (positive part, negative part), normalized. -/
+def Z.norm (a : Z) : Nat × Nat := (a.p - a.n, a.n - a.p)
+
+/-- A signed font-unit value (`neg`, `mag`) scaled to 1/64 px. -/
+def scaleS (neg : Bool) (mag s upem : Nat) : Z :=
+  cond neg ⟨0, scaleN mag s upem⟩ ⟨scaleN mag s upem, 0⟩
+
+/-- Rounding is symmetric: a value and its negation scale to opposite lengths. -/
+theorem scale_symmetric (mag s upem : Nat) :
+    Z.Eqv ((scaleS true mag s upem).add (scaleS false mag s upem)) Z.zero := by
+  show 0 + scaleN mag s upem + 0 = 0 + (scaleN mag s upem + 0)
+  rw [Nat.zero_add, Nat.zero_add]
+
+theorem Z.add_assoc (a b c : Z) : (a.add b).add c = a.add (b.add c) := by
+  show (⟨a.p + b.p + c.p, a.n + b.n + c.n⟩ : Z) = ⟨a.p + (b.p + c.p), a.n + (b.n + c.n)⟩
+  rw [Nat.add_assoc, Nat.add_assoc]
+
+theorem Z.add_zero (a : Z) : a.add Z.zero = a := rfl
+
+theorem Z.add_right_comm (a b c : Z) : (a.add b).add c = (a.add c).add b := by
+  show (⟨a.p + b.p + c.p, a.n + b.n + c.n⟩ : Z) = ⟨a.p + c.p + b.p, a.n + c.n + b.n⟩
+  rw [Nat.add_right_comm a.p b.p c.p, Nat.add_right_comm a.n b.n c.n]
+
+theorem Z.zero_add (a : Z) : Z.zero.add a = a := by
+  show (⟨0 + a.p, 0 + a.n⟩ : Z) = a
+  rw [Nat.zero_add, Nat.zero_add]
+
+theorem Z.eqv_refl (a : Z) : Z.Eqv a a := rfl
+
+theorem Z.eqv_symm {a b : Z} (h : Z.Eqv a b) : Z.Eqv b a := h.symm
+
+theorem Z.eqv_trans {a b c : Z} (h1 : Z.Eqv a b) (h2 : Z.Eqv b c) : Z.Eqv a c := by
+  unfold Z.Eqv at *
+  apply CookieImport.add_right_cancel b.n
+  rw [Nat.add_right_comm, h1, Nat.add_right_comm, h2, Nat.add_right_comm]
+
+theorem Z.eqv_add {a a' : Z} (c : Z) (h : Z.Eqv a a') : Z.Eqv (a.add c) (a'.add c) := by
+  show a.p + c.p + (a'.n + c.n) = a'.p + c.p + (a.n + c.n)
+  rw [Nat.add_add_add_comm, h, Nat.add_add_add_comm]
+
+theorem Z.sub_add_eqv (a b : Z) : Z.Eqv ((a.sub b).add b) a := by
+  show a.p + b.n + b.p + a.n = a.p + (a.n + b.p + b.n)
+  rw [Nat.add_assoc, Nat.add_assoc, Nat.add_assoc]
+  exact congrArg (a.p + ·) (by rw [Nat.add_comm b.n, Nat.add_comm b.p a.n, Nat.add_assoc])
+
+theorem Z.add_sub_eqv (a b : Z) : Z.Eqv (a.add (b.sub a)) b := by
+  show a.p + (b.p + a.n) + b.n = b.p + (a.n + (b.n + a.p))
+  rw [Nat.add_left_comm, Nat.add_assoc, Nat.add_assoc, Nat.add_comm b.n a.p,
+    Nat.add_left_comm a.n a.p, Nat.add_comm a.n]
+
+/-! ### Runs: one advance for measuring and painting -/
+
+/-- A shaped glyph, in 1/64 px: kerning before it, its advance, the spacing after it, and its
+    drawing offsets from the pen (mark attachment). -/
+structure SG where
+  gid : Nat
+  kern : Z
+  adv : Nat
+  sp : Z
+  dx : Z
+  dy : Z
+
+/-- How far a glyph moves the pen. -/
+def SG.step (g : SG) : Z := (g.kern.add (Z.ofNat g.adv)).add g.sp
+
+/-- The measured width of a run: the sum of its steps. -/
+def width : List SG → Z
+  | [] => Z.zero
+  | g :: gs => g.step.add (width gs)
+
+/-- Painting a run from `pen`: where each glyph is drawn (`x`, `y` offset), and the pen after
+    the last glyph. -/
+def paint (pen : Z) : List SG → List (Z × Z) × Z
+  | [] => ([], pen)
+  | g :: gs =>
+      (((pen.add g.kern).add g.dx, g.dy) :: (paint (pen.add g.step) gs).1,
+        (paint (pen.add g.step) gs).2)
+
+/-- Measurement and paint agree: the pen after painting a run has moved by exactly its
+    measured width. -/
+theorem paint_end (pen : Z) : ∀ (rs : List SG), (paint pen rs).2 = pen.add (width rs)
+  | [] => rfl
+  | g :: gs => by
+      show (paint (pen.add g.step) gs).2 = pen.add (g.step.add (width gs))
+      rw [paint_end (pen.add g.step) gs, Z.add_assoc]
+
+theorem width_app : ∀ (a b : List SG), width (a ++ b) = (width a).add (width b)
+  | [], b => (Z.zero_add (width b)).symm
+  | g :: a, b => by
+      show g.step.add (width (a ++ b)) = (g.step.add (width a)).add (width b)
+      rw [width_app a b, Z.add_assoc]
+
+/-- Painting a concatenation: the second part starts where the first part's width ends. -/
+theorem paint_app (pen : Z) : ∀ (a b : List SG),
+    (paint pen (a ++ b)).1 = (paint pen a).1 ++ (paint (pen.add (width a)) b).1
+  | [], b => rfl
+  | g :: a, b => by
+      show _ :: (paint (pen.add g.step) (a ++ b)).1 = _ :: ((paint (pen.add g.step) a).1 ++ _)
+      rw [paint_app (pen.add g.step) a b, Z.add_assoc pen g.step (width a)]
+      rfl
+
+/-- Where a glyph is drawn: the pen, the width of everything before it, its kerning and its
+    offset. -/
+theorem paint_at (pen : Z) (a : List SG) (g : SG) (b : List SG) :
+    (paint pen (a ++ g :: b)).1 = (paint pen a).1 ++
+      ((((pen.add (width a)).add g.kern).add g.dx, g.dy) ::
+        (paint ((pen.add (width a)).add g.step) b).1) :=
+  paint_app pen a (g :: b)
+
+/-- Offsets move a glyph, never the pen: the width ignores them. -/
+theorem step_offsets (g : SG) (dx dy : Z) : ({ g with dx := dx, dy := dy } : SG).step = g.step :=
+  rfl
+
+/-! ### Mark-to-base attachment -/
+
+/-- A glyph the backward base search stops at: not GDEF class 3. -/
+def baseCand (cls : Nat) : Bool := !Nat.beq cls 3
+
+/-- The base of a mark: `before` is the glyphs before the mark, nearest first; `some k` is the
+    `k`-th nearest (counting from 0), the first that is not a mark. Production computes it for
+    every glyph in one forward pass that keeps the last candidate seen: by the two cases below,
+    the base of a glyph is the glyph just before it when that is a candidate, and otherwise the
+    base of that glyph. -/
+def baseOf (cls : Nat → Nat) : List SG → Option Nat
+  | [] => none
+  | g :: gs => cond (baseCand (cls g.gid)) (some 0) ((baseOf cls gs).map Nat.succ)
+
+/-- The base found is not a mark and every glyph between it and the mark is one. -/
+theorem baseOf_spec (cls : Nat → Nat) : ∀ (before : List SG) (k : Nat),
+    baseOf cls before = some k →
+    ∃ mid b rest, before = mid ++ b :: rest ∧ mid.length = k ∧ baseCand (cls b.gid) = true ∧
+      All (fun g => baseCand (cls g.gid) = false) mid
+  | [], _, h => by cases h
+  | g :: gs, k, h => by
+      revert h
+      show cond (baseCand (cls g.gid)) _ _ = _ → _
+      cases hc : baseCand (cls g.gid) with
+      | true =>
+          intro h
+          cases h
+          exact ⟨[], g, gs, rfl, rfl, hc, True.intro⟩
+      | false =>
+          cases hb : baseOf cls gs with
+          | none => intro h; cases h
+          | some j =>
+              intro h
+              cases h
+              obtain ⟨mid, b, rest, hs, hl, hbc, hm⟩ := baseOf_spec cls gs j hb
+              exact ⟨g :: mid, b, rest, by rw [hs]; rfl, by rw [← hl]; rfl, hbc, ⟨hc, hm⟩⟩
+
+/-- No base: every glyph before the mark is a mark. -/
+theorem baseOf_none (cls : Nat → Nat) : ∀ (before : List SG), baseOf cls before = none →
+    All (fun g => baseCand (cls g.gid) = false) before
+  | [], _ => True.intro
+  | g :: gs, h => by
+      revert h
+      show cond (baseCand (cls g.gid)) _ _ = _ → _
+      cases hc : baseCand (cls g.gid) with
+      | true => intro h; cases h
+      | false =>
+          cases hb : baseOf cls gs with
+          | none => intro _; exact ⟨hc, baseOf_none cls gs hb⟩
+          | some _ => intro h; cases h
+
+/-- A mark is attached when it is covered, has a base, the base is covered, and the base has an
+    anchor for the mark's class. -/
+def attaches (markCov hasBase baseCov anchor : Bool) : Bool :=
+  markCov && hasBase && baseCov && anchor
+
+theorem attaches_iff (a b c d : Bool) (h : attaches a b c d = true) :
+    a = true ∧ b = true ∧ c = true ∧ d = true := by
+  cases a <;> cases b <;> cases c <;> cases d <;> first | exact ⟨rfl, rfl, rfl, rfl⟩ | cases h
+
+/-- The mark `m`'s horizontal offset so that its anchor `max` meets the anchor `bax` of the
+    base `b`, with the marks `mid` between them. -/
+def attachDx (b : SG) (mid : List SG) (m : SG) (bax max : Z) : Z :=
+  ((b.kern.add b.dx).add bax).sub ((b.step.add (width mid)).add (m.kern.add max))
+
+/-- The mark's vertical offset. -/
+def attachDy (b : SG) (bay may : Z) : Z := (b.dy.add bay).sub may
+
+/-- The mark, attached. -/
+def attach (b : SG) (mid : List SG) (m : SG) (bax bay max may : Z) : SG :=
+  { m with dx := attachDx b mid m bax max, dy := attachDy b bay may }
+
+theorem Z.eqv_add_left (P : Z) {a b : Z} (h : Z.Eqv a b) : Z.Eqv (P.add a) (P.add b) := by
+  show P.p + a.p + (P.n + b.n) = P.p + b.p + (P.n + a.n)
+  rw [Nat.add_add_add_comm, h, Nat.add_add_add_comm]
+
+theorem eqv_shift (P a b : Z) : Z.Eqv ((P.add a).add (b.sub a)) (P.add b) := by
+  rw [Z.add_assoc]
+  exact Z.eqv_add_left P (Z.add_sub_eqv a b)
+
+/-- Mark-to-base attachment: painted from any pen, the attached mark's anchor meets its base's
+    anchor, horizontally and vertically, whatever comes before the base or after the mark. -/
+theorem mark_anchor_meets (pen : Z) (pre mid post : List SG) (b m : SG) (bax bay max may : Z) :
+    ∃ p₁ p₂ xb xm,
+      (paint pen (pre ++ b :: (mid ++ attach b mid m bax bay max may :: post))).1 =
+        (paint pen pre).1 ++ (xb, b.dy) :: ((paint p₁ mid).1 ++
+          (xm, attachDy b bay may) :: (paint p₂ post).1) ∧
+      Z.Eqv (xm.add max) (xb.add bax) ∧ Z.Eqv ((attachDy b bay may).add may) (b.dy.add bay) := by
+  refine ⟨(pen.add (width pre)).add b.step,
+    (((pen.add (width pre)).add b.step).add (width mid)).add
+      (attach b mid m bax bay max may).step,
+    ((pen.add (width pre)).add b.kern).add b.dx,
+    ((((pen.add (width pre)).add b.step).add (width mid)).add m.kern).add
+      (attachDx b mid m bax max), ?_, ?_, Z.sub_add_eqv _ _⟩
+  · rw [paint_at pen pre b, paint_at ((pen.add (width pre)).add b.step) mid]
+    rfl
+  · have e1 : (((((pen.add (width pre)).add b.step).add (width mid)).add m.kern).add
+          (attachDx b mid m bax max)).add max =
+        ((pen.add (width pre)).add ((b.step.add (width mid)).add (m.kern.add max))).add
+          (attachDx b mid m bax max) := by
+      rw [Z.add_right_comm _ (attachDx b mid m bax max) max,
+        Z.add_assoc (pen.add (width pre)) b.step (width mid),
+        Z.add_assoc ((pen.add (width pre)).add (b.step.add (width mid))) m.kern max,
+        Z.add_assoc (pen.add (width pre)) (b.step.add (width mid)) (m.kern.add max)]
+    have e2 : (((pen.add (width pre)).add b.kern).add b.dx).add bax =
+        (pen.add (width pre)).add ((b.kern.add b.dx).add bax) := by
+      rw [Z.add_assoc (pen.add (width pre)) b.kern b.dx,
+        Z.add_assoc (pen.add (width pre)) (b.kern.add b.dx) bax]
+    rw [e1, e2]
+    exact eqv_shift _ _ _
+
+/-- Attaching a mark never changes the measured width. -/
+theorem attach_keeps_width (pre post mid : List SG) (b m : SG) (bax bay max may : Z) :
+    width (pre ++ attach b mid m bax bay max may :: post) = width (pre ++ m :: post) := by
+  rw [width_app, width_app]
+  rfl
+
+/-! ### Letter spacing per cluster -/
+
+/-- Whether the spacing goes after a glyph: it is the last, or the next glyph starts a new
+    cluster. -/
+def spAfter (last nextCont : Bool) : Bool := last || !nextCont
+
+/-- The spacing after each glyph of a run, from the glyphs' continuation flags. -/
+def spacing (ls : Z) : List Bool → List Z
+  | [] => []
+  | [_] => [ls]
+  | _ :: c :: cs => cond (spAfter false c) ls Z.zero :: spacing ls (c :: cs)
+
+/-- The clusters of a run: its first glyph and every glyph that does not continue a cluster. -/
+def starts : List Bool → Nat
+  | [] => 0
+  | [_] => 1
+  | _ :: c :: cs => cond c 0 1 + starts (c :: cs)
+
+def sumZ : List Z → Z
+  | [] => Z.zero
+  | z :: zs => z.add (sumZ zs)
+
+/-- `k` times `ls`. -/
+def rep (ls : Z) : Nat → Z
+  | 0 => Z.zero
+  | k + 1 => ls.add (rep ls k)
+
+/-- The spacing of a run is once per cluster (not once per character, nor per glyph). -/
+theorem spacing_total (ls : Z) : ∀ (cs : List Bool), sumZ (spacing ls cs) = rep ls (starts cs)
+  | [] => rfl
+  | [_] => rfl
+  | _ :: c :: cs => by
+      show (cond (spAfter false c) ls Z.zero).add (sumZ (spacing ls (c :: cs))) =
+        rep ls (cond c 0 1 + starts (c :: cs))
+      rw [spacing_total ls (c :: cs)]
+      cases c with
+      | true =>
+          show Z.zero.add _ = rep ls (0 + _)
+          rw [Nat.zero_add, Z.zero_add]
+      | false =>
+          show ls.add _ = rep ls (1 + _)
+          rw [Nat.add_comm]
+          rfl
+
+/-- No spacing inside a cluster: a mark stays against its base. -/
+theorem spacing_in_cluster (ls : Z) (a : Bool) (cs : List Bool) :
+    spacing ls (a :: true :: cs) = Z.zero :: spacing ls (true :: cs) := rfl
+
+/-- One spacing per glyph slot. -/
+theorem spacing_length (ls : Z) : ∀ (cs : List Bool), (spacing ls cs).length = cs.length
+  | [] => rfl
+  | [_] => rfl
+  | _ :: c :: cs => congrArg (· + 1) (spacing_length ls (c :: cs))
+
+/-! ### Examples (1/64 px; Liberation Sans 2.1.5 values, `upem` 2048, 16 px so `s` = 1024) -/
+
+/-- Model glyph ids: the tone letters U+02E5 to U+02E9 are 1 to 5; 159, 158, 109, 954 and 92
+    stand for the contour glyphs `uni02E502E902E9`, `uni02E502E902E8`, `uni02E502E9`,
+    `uni02E902E902E8` and `uni02E902E6`. The sets keep the font's preference order. -/
+def toneSet (g : Nat) : List (Nat × List Nat) :=
+  cond (Nat.beq g 1) [(159, [5, 5]), (158, [5, 4]), (109, [5])]
+    (cond (Nat.beq g 5) [(954, [5, 4]), (92, [2])] [])
+
+/-- The `ccmp` tone-letter lookup of Liberation Sans and Serif (lookup 3, flag 0). -/
+def toneLookup : LigLookup := ⟨fun _ => false, toneSet⟩
+
+/-- A ligature lookup with `IGNORE_MARKS` over a model `f`+`i` ligature (70, 73 to 64257),
+    with 300 a GDEF class 3 mark. -/
+def fiLookup : LigLookup :=
+  ⟨fun g => skipped 8 (cond (Nat.beq g 300) 3 1) 0 false,
+    fun g => cond (Nat.beq g 70) [(64257, [73])] []⟩
+
+def sg (gid adv : Nat) : SG := ⟨gid, Z.zero, adv, Z.zero, Z.zero, Z.zero⟩
+
+theorem shaping_examples :
+    -- ˥˩˩ is one contour glyph with all three characters; ˥˩ is another.
+    (shapeLigs [toneLookup] (seed id 0 [1, 5, 5])).map Gl.gid = [159] ∧
+    srcOf (shapeLigs [toneLookup] (seed id 0 [1, 5, 5])) = [0, 1, 2] ∧
+    (shapeLigs [toneLookup] (seed id 0 [1, 5])).map Gl.gid = [109] ∧
+    -- The longest is preferred because the font lists it first; the walk resumes after it.
+    (shapeLigs [toneLookup] (seed id 0 [1, 5, 5, 5])).map Gl.gid = [159, 5] ∧
+    (shapeLigs [toneLookup] (seed id 0 [5, 1, 5, 5])).map Gl.gid = [5, 159] ∧
+    -- A set member needing more glyphs than are left is not matched (˩ at the end).
+    (shapeLigs [toneLookup] (seed id 0 [5])).map Gl.gid = [5] ∧
+    -- Latin text is untouched: Liberation has no `f`+`i` ligature.
+    (shapeLigs [toneLookup] (seed id 0 [70, 73])).map Gl.gid = [70, 73] ∧
+    -- A skipped mark between components follows the ligature and keeps its character.
+    (shapeLigs [fiLookup] (seed id 0 [70, 300, 73])).map Gl.gid = [64257, 300] ∧
+    srcOf (shapeLigs [fiLookup] (seed id 0 [70, 300, 73])) = [0, 2, 1] ∧
+    -- Liberation Sans `latn` GSUB: `ccmp` (1, 2, 3) is applied, `dlig` (0), `subs` and `sups`
+    -- (6, 5) are not, with or without letter-spacing.
+    lookupOrder true [(.ccmp, [1, 2, 3]), (.dlig, [0]), (.other, [6]), (.other, [5])] =
+      [1, 2, 3] ∧
+    lookupOrder false [(.ccmp, [1, 2, 3]), (.dlig, [0]), (.other, [6]), (.other, [5])] =
+      [1, 2, 3] ∧
+    -- A face with `liga`: dropped under letter-spacing; lookups in index order, once each.
+    lookupOrder true [(.liga, [4, 2]), (.ccmp, [2, 0])] = [0, 2, 4] ∧
+    lookupOrder false [(.liga, [4, 2]), (.ccmp, [2, 0])] = [0, 2] ∧
+    -- Scaling at 16 px: 784 units (a tone letter) is 392/64 px, 1111 (the contour glyph)
+    -- 556, 1139 (`e`) 570, 275 and 580 (anchor x) 138 and 290.
+    (scaleN 784 1024 2048, scaleN 1111 1024 2048, scaleN 1139 1024 2048,
+      scaleN 275 1024 2048, scaleN 580 1024 2048) = (392, 556, 570, 138, 290) ∧
+    -- The contour glyph measures 556, not three letters' 1176.
+    (width [sg 159 556]).norm = (556, 0) ∧
+    (width [sg 1 392, sg 5 392, sg 5 392]).norm = (1176, 0) ∧
+    -- `e` + U+0301 in Liberation Sans: base anchor (580, 1540), mark anchor (-275, 1540): the
+    -- acute is drawn at 428 = 570 - 142, its anchor at 428 - 138 = 290, the base's anchor.
+    (attachDx (sg 101 570) [] (sg 769 0) ⟨290, 0⟩ ⟨0, 138⟩).norm = (0, 142) ∧
+    ((paint Z.zero [sg 101 570, attach (sg 101 570) [] (sg 769 0) ⟨290, 0⟩ ⟨770, 0⟩ ⟨0, 138⟩
+        ⟨770, 0⟩]).1.map (fun d => (d.1.norm, d.2.norm))) = [((0, 0), (0, 0)), ((428, 0), (0, 0))] ∧
+    (paint Z.zero [sg 101 570, attach (sg 101 570) [] (sg 769 0) ⟨290, 0⟩ ⟨770, 0⟩ ⟨0, 138⟩
+        ⟨770, 0⟩]).2.norm = (570, 0) ∧
+    -- Spacing of 1 px (64) on `e` + U+0301 is added once, after the mark; on the ligature ˥˩˩
+    -- once.
+    (spacing ⟨64, 0⟩ [false, true]).map Z.norm = [(0, 0), (64, 0)] ∧
+    (sumZ (spacing ⟨64, 0⟩ [false, true])).norm = (64, 0) ∧
+    (sumZ (spacing ⟨64, 0⟩ [false])).norm = (64, 0) := by
+  decide
+
+end Shaping
+
 end MoliSpec

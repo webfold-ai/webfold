@@ -974,24 +974,41 @@ async fn cdp_unsupported_list_answers_method_not_found() {
     }
 }
 
-/// `Performance.enable` and `Audits.enable` used to answer `{}` while doing nothing. They now
-/// answer -32601 (named in the unsupported list, not the no-op allowlist). `WebMCP.enable` is
-/// no longer refused: it is implemented (see `cdp_webmcp_*`).
+/// The held methods (`MoliSpec.HeldCdp`) are implemented: none is a silent no-op and none is
+/// refused. `Performance.enable` and `Audits.enable` answer `{}` and start their domains.
 #[tokio::test]
-async fn cdp_silent_success_domains_are_refused_not_acknowledged() {
+async fn cdp_held_methods_are_implemented_not_acknowledged() {
     let mut session = fresh_session();
-    for m in ["Performance.enable", "Audits.enable"] {
-        assert!(!caps::NOOP.contains(&m), "{m} still on the no-op allowlist");
+    for m in [
+        "Page.enable",
+        "Log.enable",
+        "Performance.enable",
+        "Audits.enable",
+        "Emulation.setFocusEmulationEnabled",
+        "Browser.setDownloadBehavior",
+        "Network.setCacheDisabled",
+        "Runtime.runIfWaitingForDebugger",
+    ] {
         assert!(
-            caps::UNSUPPORTED.contains(&m),
-            "{m} missing from unsupported"
+            caps::IMPLEMENTED.contains(&m),
+            "{m} not in the implemented list"
         );
-        let (code, msg) = dispatch(&mut session, m, json!({}))
-            .await
-            .expect_err(&format!("{m} must not succeed"));
-        assert_eq!(code, -32601, "{m}");
-        assert!(msg.contains(m), "message {msg:?}");
+        assert!(!caps::NOOP.contains(&m), "{m} still on the no-op allowlist");
+        assert!(!caps::UNSUPPORTED.contains(&m), "{m} still refused");
     }
+    dispatch(
+        &mut session,
+        "Browser.setDownloadBehavior",
+        json!({"behavior": "deny"}),
+    )
+    .await
+    .expect("deny is a valid behavior");
+    dispatch(&mut session, "Performance.enable", json!({}))
+        .await
+        .expect("Performance.enable succeeds");
+    dispatch(&mut session, "Audits.enable", json!({}))
+        .await
+        .expect("Audits.enable succeeds");
 }
 
 #[tokio::test]
@@ -1001,9 +1018,15 @@ async fn cdp_capabilities_report_lists_refused_domains_as_unsupported() {
         .await
         .unwrap();
     let has = |class: &str, m: &str| v[class].as_array().unwrap().iter().any(|x| x == m);
-    for m in ["Performance.enable", "Audits.enable"] {
-        assert!(has("unsupported", m), "{m} not reported unsupported");
+    for m in [
+        "Performance.enable",
+        "Audits.enable",
+        "Log.enable",
+        "Page.enable",
+    ] {
+        assert!(has("implemented", m), "{m} not reported implemented");
         assert!(!has("noop", m), "{m} still reported as noop");
+        assert!(!has("unsupported", m), "{m} still reported unsupported");
     }
     for m in ["WebMCP.enable", "WebMCP.listTools", "WebMCP.invokeTool"] {
         assert!(has("implemented", m), "{m} not reported implemented");
@@ -1258,7 +1281,8 @@ async fn cdp_capabilities_method_reports_three_classes() {
     assert_eq!(v["wildcard"], false);
     let has = |class: &str, m: &str| v[class].as_array().unwrap().iter().any(|x| x == m);
     assert!(has("implemented", "Page.navigate"));
-    assert!(has("noop", "Network.setCacheDisabled"));
+    assert!(has("implemented", "Network.setCacheDisabled"));
+    assert!(!has("noop", "Network.setCacheDisabled"));
     assert!(has("implemented", "Network.setUserAgentOverride"));
     assert!(has("implemented", "Page.printToPDF"));
     assert!(!has("unsupported", "Page.printToPDF"));
@@ -1626,3 +1650,6 @@ async fn cdp_print_to_pdf_refuses_wrong_types_and_unbounded_lengths() {
         .unwrap_err();
     assert_eq!(err.0, -32602);
 }
+
+#[path = "held_domains.rs"]
+mod held_domains;
