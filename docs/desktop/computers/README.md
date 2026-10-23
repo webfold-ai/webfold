@@ -181,7 +181,7 @@ micro-VM tier (see "Not done").
 | 31 | audit tampering | SHA-256 chain, context-bound, semantic checks | enforced+tested; tail truncation: documented-only (needs an external anchor) |
 | 32 | audit flooding | per-epoch cap on refusal records, fail-closed when full (transitions refused, close and timeouts still work) | enforced+tested |
 | 33 | resources leak after hostile bursts | RAII guards for connections and streams | enforced+tested (fd count, slot counters) |
-| 34 | one Computer's wedged display blocks everything | `tick` uses `try_lock`; `close` kills processes before taking the lock | enforced+tested (mock) |
+| 34 | a wedged display (a same-uid workload `SIGSTOP`s Xvfb) blocks the gateway | `is_closed` is lock-free; `tick` uses `try_lock` and closes a Computer whose injection has been stuck for 2 s; `close` kills the processes before taking the lock; the RFB server asks the display for its size off the async workers | enforced+tested (mock, and a real stopped Xvfb recovers in about 2 s). Until the tick fires, up to a few async workers can be parked in that Computer's injector: bounded, not eliminated |
 | 35 | viewer stops asking for updates and the X event queue grows | damage hints drained every 250 ms while idle | enforced+tested |
 
 ## Verified against real software
