@@ -19,13 +19,15 @@
 //! * **Coverage** is Basic Latin, Latin-1, a few Latin Extended-A letters and common
 //!   punctuation/arrows. Anything else renders as the font's `.notdef` box (deterministic
 //!   "tofu"), never as a fallback to a host font.
-//! * **Shaping limits:** one code point = one glyph, advance from `hmtx`, plus pair kerning
-//!   (GPOS `kern` feature or legacy `kern` table, whichever the face carries). No ligatures, no
-//!   complex scripts, no bidi, no combining-mark placement. The bundled sans and serif faces
-//!   keep Liberation's GPOS `kern` lookups (applied to the advance only); the mono faces have
-//!   none, as a monospace face should not.
+//! * **Shaping:** every run is shaped once by [`super::shape`]: GSUB `ccmp`/`rlig`/`liga`
+//!   ligatures (`liga` and `clig` only at zero letter-spacing), GPOS `kern` pairs (skipping
+//!   the glyphs a lookup ignores), GPOS `mark` attachment of combining marks, and letter-spacing
+//!   once per cluster. Measurement, painting and PDF output all read that one run. There are no
+//!   complex scripts and no bidi shaping; the mono faces have no Latin ligatures and no kerning,
+//!   as a monospace face should not.
 
 use super::font::{Font, FontError};
+use super::shape::{shape, ShapedRun};
 
 /// Index of a face inside a [`FontBook`].
 pub type FaceId = u8;
@@ -245,24 +247,38 @@ impl FontBook {
         })
     }
 
-    /// Advance width of `text` in CSS px at `px`: the sum of per-glyph advances from `hmtx`,
-    /// each adjacent pair adjusted by its kerning value (zero for fonts with no kerning data).
-    pub fn advance(&self, id: FaceId, px: f32, text: &str) -> f32 {
-        let Some(face) = self.face(id) else {
-            return 0.0;
-        };
-        let upem = face.font.units_per_em() as f32;
-        let mut total = 0.0f32;
-        let mut prev: Option<u16> = None;
-        for ch in Self::glyph_chars(text) {
-            let gid = face.font.glyph_index(ch);
-            if let Some(p) = prev {
-                total += face.font.pair_adjust_units(p, gid) as f32 * px / upem;
-            }
-            total += face.font.advance_units(gid) as f32 * px / upem;
-            prev = Some(gid);
+    /// A whole CSS px size in 1/64 px. It saturates instead of overflowing: a size past
+    /// `u64::MAX / 64` px is `u64::MAX`, which the shaper clamps to the largest size its kernels
+    /// take, never a product that wrapped to a small size.
+    pub fn size64(px: i64) -> u64 {
+        (px.max(0) as u64).saturating_mul(64)
+    }
+
+    /// The shaped run of `text` in face `id` (see [`super::shape`]): `size64` is the size and
+    /// `ls64` the letter-spacing, both in 1/64 CSS px. An unknown face gives an empty run.
+    pub fn shape_run(&self, id: FaceId, size64: u64, text: &str, ls64: i64) -> ShapedRun {
+        match self.face(id) {
+            Some(face) => shape(&face.font, text, size64, ls64),
+            None => ShapedRun {
+                glyphs: Vec::new(),
+                width: 0,
+            },
         }
-        total
+    }
+
+    /// Advance width of `text` in CSS px at `px`: the width of its shaped run (glyph advances,
+    /// kerning and mark placement; no letter-spacing).
+    pub fn advance(&self, id: FaceId, px: f32, text: &str) -> f32 {
+        self.advance_spaced(id, px, text, 0)
+    }
+
+    /// Advance width of `text` in CSS px at `px` with `ls` CSS px of letter-spacing, from the
+    /// same shaped run that paints it.
+    pub fn advance_spaced(&self, id: FaceId, px: f32, text: &str, ls: i64) -> f32 {
+        let size64 = (px.max(0.0) * 64.0).round() as u64;
+        self.shape_run(id, size64, text, ls.saturating_mul(64))
+            .width as f32
+            / 64.0
     }
 
     /// Ascent/descent/line-gap rounded to whole CSS px at `px`.
@@ -287,6 +303,21 @@ impl FontBook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_huge_px_size_saturates_instead_of_wrapping() {
+        assert_eq!(FontBook::size64(16), 16 * 64);
+        assert_eq!(FontBook::size64(-3), 0);
+        // 2^58 px is 2^64 in 1/64 px: a plain product wraps to a zero size and an empty run.
+        let huge = 1i64 << 58;
+        assert_eq!(FontBook::size64(huge), u64::MAX);
+        assert_eq!(FontBook::size64(i64::MAX), u64::MAX);
+        let book = FontBook::bundled().expect("bundled fonts");
+        let sans = book.resolve("sans-serif", 400, false);
+        let run = book.shape_run(sans, FontBook::size64(huge), "a", 0);
+        assert!(run.width > 0, "the run keeps its advance");
+        assert_eq!(run, book.shape_run(sans, u64::MAX, "a", 0));
+    }
 
     fn book() -> &'static FontBook {
         FontBook::bundled().expect("bundled fonts are compiled in by default")
@@ -427,8 +458,13 @@ mod tests {
         }
         // Monospace faces are never kerned, so their advance is the per-glyph sum.
         let text = "AV To Wa Yo Hello, world!";
+        // Advances are rounded to 1/64 px per glyph (`MoliSpec.Shaping.scaleN`), so the sum
+        // differs from the exact float sum by at most half a unit per glyph.
+        let slack = text.chars().count() as f32 / 128.0;
         for id in 8..12u8 {
-            assert_eq!(b.advance(id, 16.0, text), unkerned_sum(b, id, 16.0, text));
+            let got = b.advance(id, 16.0, text);
+            let want = unkerned_sum(b, id, 16.0, text);
+            assert!((got - want).abs() <= slack, "face {id}: {got} vs {want}");
         }
         assert!(b.advance(0, 16.0, text) < unkerned_sum(b, 0, 16.0, text));
     }

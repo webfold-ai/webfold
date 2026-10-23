@@ -136,7 +136,10 @@ async fn build_env(session: &mut Session, id: u64) -> Env {
     let url = session_url(session, id).await;
     let st = session.page_state(id);
     let media = st.emu.media_features(vw, vh);
+    let has_focus = super::super::domains::page_has_focus(session, id);
+    let st = session.page_state(id);
     Env {
+        has_focus,
         page: id,
         viewport: (vw, vh),
         scroll: (st.scroll_x, st.scroll_y),

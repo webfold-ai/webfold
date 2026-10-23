@@ -33,9 +33,13 @@ by reflexivity. Its scalar literal construction also introduces
 `Classical.choice`. For this finite, loop-free extraction, `Constructive.lean`
 instead supplies:
 
-- `BitVec 8`, `BitVec 32` and `BitVec 64` words;
+- `BitVec 8`, `BitVec 16`, `BitVec 32` and `BitVec 64` words (`Std.U8`, `U16`, `U32`,
+  `U64`, with `#u8`, `#u16`, `#u32`, `#u64` literals); `U16` carries the OpenType lookup
+  type and lookup flag of the shaping kernels;
 - explicit success/error results with error propagation;
-- modular wrapping addition and checked addition/subtraction;
+- modular wrapping addition and checked addition, subtraction, multiplication,
+  division and remainder (a zero divisor is an error, as Rust panics);
+- Rust `as` casts between those unsigned widths (`UScalar.cast`, truncating);
 - fixed-width literals and the generated Rust operations' expected names.
 
 This is an explicit change of model carrier, not an equivalence theorem about
@@ -54,6 +58,29 @@ The trust boundary includes Rust/Charon/Aeneas translation, this small prelude,
 the deterministic import adapter, and Lean's kernel. The adapter checks the
 ten-function surface and body identity; Lean checks the resulting definitions
 and proofs. This is not a proof of the translator or of machine-code execution.
+
+## Shaping kernels (G2)
+
+Eight loop-free decisions of the text shaper are kernels of `extract_algebra.rs`,
+called by `src/render/shape.rs` through `html_extract::algebra`: `font_lookup_type`,
+`font_glyph_skipped`, `font_lig_step`, `font_feature_on`, `font_scale`,
+`font_mark_base_candidate`, `font_mark_attach` and `font_spacing_after`.
+`MoliProofs.lean` proves each extracted definition equal to its function in
+`MoliSpec.Shaping` (`font_*_refines`); `font_scale` under the bounds the shaper
+keeps (magnitude below 2^20, size below 2^32 1/64 px, units per em below 2^16).
+
+The boundary: the loops stay in Rust and are not extracted. The ligature
+component walk, the ligature set, the string, the lookup plan (required feature
+plus enabled optional features), the forward base search, the run's pen and the
+letter-spacing per cluster are read as the recursions `matchComps`, `ligAt`,
+`applyLookup`, `shapeLigs`, `planOrder`, `baseOf`, `paint`, `width` and
+`spacing`; the theorems about those recursions (no character lost or
+duplicated, anchors meet, attachment keeps the width, one spacing per cluster)
+are about the spec, and the correspondence of each Rust loop to its recursion
+is by review and runtime tests, not by proof. Table parsing (offsets, coverage,
+class definitions, anchors, `ToUnicode`) is unmodelled. Contextual lookups,
+MarkToMark (`mkmk`, GPOS 6), MarkToLigature and cursive attachment are not
+applied and not specified.
 
 ## What zero axioms means here
 

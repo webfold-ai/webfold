@@ -312,53 +312,53 @@ fn apply_flex_shorthand(fl: &mut FlexStyle, v: &str, ctx: &LenCtx) {
 // Items
 // ─────────────────────────────────────────────────────────────────────────────
 
-enum Kind {
+pub(super) enum Kind {
     /// An element child, laid out as a block box.
     Boxed(usize),
     /// Consecutive text (or one replaced element), wrapped in an anonymous flex item.
     Run(Vec<InlineAtom>),
 }
 
-struct Item {
-    kind: Kind,
-    fl: FlexStyle,
+pub(super) struct Item {
+    pub(super) kind: Kind,
+    pub(super) fl: FlexStyle,
     /// Physical margins `[top, right, bottom, left]`, in px.
-    margin: [i64; 4],
+    pub(super) margin: [i64; 4],
     /// Padding plus border per side, `[top, right, bottom, left]`.
-    pad: [i64; 4],
+    pub(super) pad: [i64; 4],
     /// `margin-left: auto`, `margin-right: auto`.
-    auto_lr: (bool, bool),
+    pub(super) auto_lr: (bool, bool),
     /// Declared content-box sizes (`box-sizing` already applied).
-    fixed_w: Option<f64>,
-    fixed_h: Option<f64>,
-    min_w: Option<f64>,
-    max_w: Option<f64>,
-    min_h: Option<f64>,
-    max_h: Option<f64>,
+    pub(super) fixed_w: Option<f64>,
+    pub(super) fixed_h: Option<f64>,
+    pub(super) min_w: Option<f64>,
+    pub(super) max_w: Option<f64>,
+    pub(super) min_h: Option<f64>,
+    pub(super) max_h: Option<f64>,
     /// Flex base size and the clamp range of the main size, content-box.
-    base: f64,
-    lo: f64,
-    hi: Option<f64>,
+    pub(super) base: f64,
+    pub(super) lo: f64,
+    pub(super) hi: Option<f64>,
     /// Hypothetical main size: the base size clamped to `[lo, hi]`.
-    hypo: f64,
+    pub(super) hypo: f64,
     /// Resolved main size after the flexible-length algorithm.
-    target: f64,
+    pub(super) target: f64,
     /// Content-box cross size. Set before the main size for a column item; for a row item it is
     /// the declared height or the natural height at the resolved width.
-    cross: f64,
+    pub(super) cross: f64,
     /// `true` when `cross` came from a declared size, so `stretch` does not override it.
-    cross_fixed: bool,
+    pub(super) cross_fixed: bool,
     /// Flex base size, used min and max main sizes and the resolved main size, in units.
-    base_u: u64,
-    lo_u: u64,
-    hi_u: Option<u64>,
-    target_u: u64,
+    pub(super) base_u: u64,
+    pub(super) lo_u: u64,
+    pub(super) hi_u: Option<u64>,
+    pub(super) target_u: u64,
     /// A scroll container (any non-`visible` overflow): its automatic minimum size is zero.
-    scroll: bool,
+    pub(super) scroll: bool,
 }
 
 impl Item {
-    fn new(kind: Kind, fl: FlexStyle) -> Item {
+    pub(super) fn new(kind: Kind, fl: FlexStyle) -> Item {
         Item {
             kind,
             fl,
@@ -386,7 +386,7 @@ impl Item {
         }
     }
 
-    fn boxed(cx: &mut Cx, idx: usize, content_w: i64, own: &Inh) -> Item {
+    pub(super) fn boxed(cx: &mut Cx, idx: usize, content_w: i64, own: &Inh) -> Item {
         let r = cx.resolve(idx, content_w, own);
         let s = r.style;
         let (mt, mr, mb, ml) = s.margin.resolve((0, 0, 0, 0));
@@ -425,7 +425,7 @@ impl Item {
     }
 
     /// Margin plus padding plus border along the main (`row`) or cross axis.
-    fn ext(&self, row: bool, main: bool) -> f64 {
+    pub(super) fn ext(&self, row: bool, main: bool) -> f64 {
         let horizontal = row == main;
         let (a, b) = if horizontal { (1, 3) } else { (0, 2) };
         ((self.margin[a] + self.margin[b] + self.pad[a] + self.pad[b]) as f64).max(0.0)
@@ -433,26 +433,26 @@ impl Item {
 
     /// Margin plus padding along the main axis in units, signed: a negative margin shrinks the
     /// outer size (CSS outer-size arithmetic).
-    fn ext_u(&self, row: bool) -> i64 {
+    pub(super) fn ext_u(&self, row: bool) -> i64 {
         let (a, b) = if row { (1, 3) } else { (0, 2) };
         (self.margin[a] + self.margin[b] + self.pad[a] + self.pad[b]) * 64
     }
 
     /// The main-axis start side (left for a row, top for a column) in units.
-    fn ext_start_u(&self, row: bool) -> i64 {
+    pub(super) fn ext_start_u(&self, row: bool) -> i64 {
         let s = if row { 3 } else { 0 };
         (self.margin[s] + self.pad[s]) * 64
     }
 
-    fn ext_main(&self, row: bool) -> f64 {
+    pub(super) fn ext_main(&self, row: bool) -> f64 {
         self.ext_u(row) as f64 / UNITS
     }
 
-    fn ext_cross(&self, row: bool) -> f64 {
+    pub(super) fn ext_cross(&self, row: bool) -> f64 {
         self.ext(row, false)
     }
 
-    fn fixed_main(&self, row: bool) -> Option<f64> {
+    pub(super) fn fixed_main(&self, row: bool) -> Option<f64> {
         if row {
             self.fixed_w
         } else {
@@ -460,7 +460,7 @@ impl Item {
         }
     }
 
-    fn min_main(&self, row: bool) -> Option<f64> {
+    pub(super) fn min_main(&self, row: bool) -> Option<f64> {
         if row {
             self.min_w
         } else {
@@ -468,7 +468,7 @@ impl Item {
         }
     }
 
-    fn max_main(&self, row: bool) -> Option<f64> {
+    pub(super) fn max_main(&self, row: bool) -> Option<f64> {
         if row {
             self.max_w
         } else {
@@ -508,7 +508,7 @@ fn align_of(fl: &FlexStyle, it: &Item) -> Pos {
 /// Collect the flex items of `el_idx`: element children (blockified), contiguous text as
 /// anonymous items, and replaced elements as single-atom items. Absolutely positioned children
 /// are deferred exactly as [`layout_children`] defers them.
-fn collect_items(
+pub(super) fn collect_items(
     cx: &mut Cx,
     el_idx: usize,
     (x, y): (i64, i64),
@@ -635,7 +635,7 @@ fn probe_item<T>(cx: &mut Cx, idx: usize, f: impl FnOnce(&mut Cx) -> T) -> Probe
 }
 
 /// Run `f` with the content size of `idx` forced to `force` (`(width, height)`, content-box).
-fn with_force<T>(
+pub(super) fn with_force<T>(
     cx: &mut Cx,
     idx: usize,
     force: (Option<i64>, Option<i64>),
@@ -657,7 +657,7 @@ fn with_force<T>(
 /// Min-content and max-content content-box widths of an item. The max-content width is the
 /// widest line of its text, or the right edge of its widest sized box, measured from the
 /// content origin. The min-content width is the same measurement at zero width.
-fn intrinsic(cx: &mut Cx, it: &Item, own: &Inh) -> (f64, f64) {
+pub(super) fn intrinsic(cx: &mut Cx, it: &Item, own: &Inh) -> (f64, f64) {
     match &it.kind {
         Kind::Boxed(idx) => {
             let idx = *idx;
@@ -682,7 +682,7 @@ fn intrinsic(cx: &mut Cx, it: &Item, own: &Inh) -> (f64, f64) {
 
 /// Margin-box height of an item laid out at content width `w` (the margin box of a block, the
 /// height of an anonymous run).
-fn item_height(cx: &mut Cx, it: &Item, own: &Inh, w: i64, avail: i64) -> i64 {
+pub(super) fn item_height(cx: &mut Cx, it: &Item, own: &Inh, w: i64, avail: i64) -> i64 {
     match &it.kind {
         Kind::Boxed(idx) => {
             let idx = *idx;
@@ -721,7 +721,7 @@ const FREE_CAP: u64 = 4_294_967_295;
 const FLEX_MAX_ITEMS: usize = 262_144;
 
 /// Layout units per pixel (Chromium `LayoutUnit`: 1/64 px).
-const UNITS: f64 = 64.0;
+pub(super) const UNITS: f64 = 64.0;
 
 /// Largest margin, padding or border a flex item keeps, in px: `2^25` px, the range of Chromium's
 /// `LayoutUnit` in layout units. A larger value saturates to this bound, so every outer-size sum
@@ -729,12 +729,12 @@ const UNITS: f64 = 64.0;
 const EXT_PX_LIM: i64 = 1 << 25;
 
 /// A margin, padding or border value saturated into `[-EXT_PX_LIM, EXT_PX_LIM]`.
-fn ext_px(v: i64) -> i64 {
+pub(super) fn ext_px(v: i64) -> i64 {
     v.clamp(-EXT_PX_LIM, EXT_PX_LIM)
 }
 
 /// A length in layout units, saturated into `[0, FREE_CAP]`.
-fn units_of(px: f64) -> u64 {
+pub(super) fn units_of(px: f64) -> u64 {
     (px * UNITS).round().clamp(0.0, FREE_CAP as f64) as u64
 }
 
@@ -745,16 +745,16 @@ fn signed_units(px: f64) -> i64 {
 
 /// One item of a line in layout units, as the kernels take it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct UnitItem {
-    base: u64,
-    lo: u64,
-    hi: Option<u64>,
-    grow: u32,
-    shrink: u32,
+pub(super) struct UnitItem {
+    pub(super) base: u64,
+    pub(super) lo: u64,
+    pub(super) hi: Option<u64>,
+    pub(super) grow: u32,
+    pub(super) shrink: u32,
 }
 
 /// Flex factor in millionths, saturated into `u32`.
-fn factor_units(f: f32) -> u32 {
+pub(super) fn factor_units(f: f32) -> u32 {
     (f as f64 * 1e6).round().clamp(0.0, u32::MAX as f64) as u32
 }
 
@@ -869,7 +869,7 @@ fn flex_round(grow: bool, cap: u64, fixed: u64, initial: u32, slots: &mut [Slot]
 /// `FLEX_MAX_ITEMS` items does: a room above `FREE_CAP` units, or fixed space above `FREE_CAP`
 /// units (huge negative margins or gaps). `FlexLine.flex_line_binding` covers exactly the lines
 /// this function flexes.
-fn resolve_units(cap: Option<u64>, fixed: u64, items: &[UnitItem]) -> Vec<u64> {
+pub(super) fn resolve_units(cap: Option<u64>, fixed: u64, items: &[UnitItem]) -> Vec<u64> {
     let Some(cap) = cap else {
         return items.iter().map(|it| clamp_item(it.base, it)).collect();
     };
@@ -966,7 +966,7 @@ fn justify_offsets(justify: Pos, free: f64, count: usize) -> (f64, f64) {
 
 /// Container's definite content height: a forced height from a flex parent, or a declared
 /// `height`.
-fn container_definite_h(cx: &Cx, el_idx: usize, rs: &Resolved) -> Option<f64> {
+pub(super) fn container_definite_h(cx: &Cx, el_idx: usize, rs: &Resolved) -> Option<f64> {
     if let Some((_, Some(h))) = cx.flex_force.get(&el_idx) {
         return Some(*h as f64);
     }

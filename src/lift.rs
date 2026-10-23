@@ -17,6 +17,282 @@ const DOM_SEP: &str = "\x1f";
 /// (see [`literal_kind`]). It is not an argument; the engine strips it before the call.
 pub const ARG_KINDS_MARK: char = '\u{1e}';
 
+/// Marks the trailing part of a binding call that carries each argument's structure, encoded by
+/// [`encode_args`] (the engine evaluates it for the binding protocol; see `cdp_hooks`).
+pub const ARG_NODES_MARK: char = '\u{1d}';
+
+/// The structure of a call argument, as far as the binding protocol needs its value: a literal,
+/// a name or member path read as the page reads it, a `+` of two arguments, an object or an array
+/// of those. The engine evaluates it at run time, so a local or a concatenation has its value.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ArgNode {
+    Str(String),
+    /// A number, as its text (`-0`, `1e3`, `NaN`, `Infinity`, `-Infinity`).
+    Num(String),
+    Bool(bool),
+    Null,
+    Undefined,
+    /// A function or an arrow function.
+    Function,
+    /// A name or a member path, read as the page's text is read (`local:N`, a global path).
+    Text(String),
+    Add(Box<ArgNode>, Box<ArgNode>),
+    Object(Vec<(String, ArgNode)>),
+    Array(Vec<ArgNode>),
+}
+
+/// The structure of an argument, or `None` for an argument the lifter cannot evaluate (a call, an
+/// unlowered member chain, a fractional literal). Such a call is refused at run time.
+fn arg_node(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> Option<ArgNode> {
+    match expr {
+        JsExpr::Str(s) => Some(ArgNode::Str(s.clone())),
+        JsExpr::Num(n) => Some(ArgNode::Num(n.to_string())),
+        JsExpr::Bool(b) => Some(ArgNode::Bool(*b)),
+        JsExpr::Null => Some(ArgNode::Null),
+        JsExpr::Ident(s) if s == "undefined" && scope.get(s).is_none() => Some(ArgNode::Undefined),
+        JsExpr::Ident(s) => Some(ArgNode::Text(
+            scope
+                .get(s)
+                .map_or_else(|| s.clone(), |idx| format!("local:{idx}")),
+        )),
+        JsExpr::Unary {
+            op: UnaryOp::Neg,
+            arg,
+        } => match arg.as_ref() {
+            JsExpr::Num(n) => Some(ArgNode::Num(format!("-{n}"))),
+            JsExpr::Ident(s) if s == "Infinity" && scope.get(s).is_none() => {
+                Some(ArgNode::Num("-Infinity".to_string()))
+            }
+            _ => None,
+        },
+        JsExpr::Group(e) => arg_node(e, scope),
+        JsExpr::Function { .. } | JsExpr::ArrowFunction { .. } => Some(ArgNode::Function),
+        JsExpr::Object(entries) => entries
+            .iter()
+            .map(|(k, v)| Some((k.clone(), arg_node(v, scope)?)))
+            .collect::<Option<Vec<_>>>()
+            .map(ArgNode::Object),
+        JsExpr::Array(elems) => elems
+            .iter()
+            .map(|e| arg_node(e, scope))
+            .collect::<Option<Vec<_>>>()
+            .map(ArgNode::Array),
+        JsExpr::BinOp {
+            op: BinOp::Add,
+            left,
+            right,
+        } => Some(ArgNode::Add(
+            Box::new(arg_node(left, scope)?),
+            Box::new(arg_node(right, scope)?),
+        )),
+        JsExpr::Member { .. } | JsExpr::Index { .. } => {
+            dom_path_scoped(expr, scope).map(ArgNode::Text)
+        }
+        _ => None,
+    }
+}
+
+fn push_len_text(out: &mut String, text: &str) {
+    out.push_str(&format!("{}:{text}", text.len()));
+}
+
+fn encode_node(node: &ArgNode, out: &mut String) {
+    match node {
+        ArgNode::Str(s) => {
+            out.push('s');
+            push_len_text(out, s);
+        }
+        ArgNode::Num(t) => {
+            out.push('n');
+            push_len_text(out, t);
+        }
+        ArgNode::Text(t) => {
+            out.push('x');
+            push_len_text(out, t);
+        }
+        ArgNode::Bool(true) => out.push('T'),
+        ArgNode::Bool(false) => out.push('F'),
+        ArgNode::Null => out.push('z'),
+        ArgNode::Undefined => out.push('u'),
+        ArgNode::Function => out.push('g'),
+        ArgNode::Add(a, b) => {
+            out.push('+');
+            encode_node(a, out);
+            encode_node(b, out);
+        }
+        ArgNode::Object(entries) => {
+            out.push_str(&format!("o{}:", entries.len()));
+            for (key, value) in entries {
+                push_len_text(out, key);
+                encode_node(value, out);
+            }
+        }
+        ArgNode::Array(items) => {
+            out.push_str(&format!("a{}:", items.len()));
+            for item in items {
+                encode_node(item, out);
+            }
+        }
+    }
+}
+
+/// The text of a binding call's argument structures, or `None` when a string would collide with
+/// the payload's separators.
+fn encode_args(nodes: &[ArgNode]) -> Option<String> {
+    let mut out = String::new();
+    for node in nodes {
+        encode_node(node, &mut out);
+    }
+    (!out.contains([ARG_KINDS_MARK, ARG_NODES_MARK]) && !out.contains(DOM_SEP)).then_some(out)
+}
+
+/// Reads `count` argument structures written by [`encode_args`]; `None` if the text is malformed.
+pub fn decode_args(text: &str, count: usize) -> Option<Vec<ArgNode>> {
+    let mut reader = NodeReader { rest: text };
+    let nodes = (0..count)
+        .map(|_| reader.node())
+        .collect::<Option<Vec<_>>>()?;
+    reader.rest.is_empty().then_some(nodes)
+}
+
+struct NodeReader<'a> {
+    rest: &'a str,
+}
+
+impl NodeReader<'_> {
+    fn take(&mut self) -> Option<char> {
+        let c = self.rest.chars().next()?;
+        self.rest = &self.rest[c.len_utf8()..];
+        Some(c)
+    }
+
+    /// A decimal count followed by `:`.
+    fn count(&mut self) -> Option<usize> {
+        let end = self.rest.find(|c: char| !c.is_ascii_digit())?;
+        let n = self.rest[..end].parse().ok()?;
+        self.rest = self.rest[end..].strip_prefix(':')?;
+        Some(n)
+    }
+
+    /// A length in bytes, `:`, then that many bytes of text.
+    fn len_text(&mut self) -> Option<String> {
+        let n = self.count()?;
+        let text = self.rest.get(..n)?.to_string();
+        self.rest = &self.rest[n..];
+        Some(text)
+    }
+
+    fn node(&mut self) -> Option<ArgNode> {
+        Some(match self.take()? {
+            's' => ArgNode::Str(self.len_text()?),
+            'n' => ArgNode::Num(self.len_text()?),
+            'x' => ArgNode::Text(self.len_text()?),
+            'T' => ArgNode::Bool(true),
+            'F' => ArgNode::Bool(false),
+            'z' => ArgNode::Null,
+            'u' => ArgNode::Undefined,
+            'g' => ArgNode::Function,
+            '+' => {
+                let a = self.node()?;
+                let b = self.node()?;
+                ArgNode::Add(Box::new(a), Box::new(b))
+            }
+            'o' => {
+                let count = self.count()?;
+                let mut entries = Vec::new();
+                for _ in 0..count {
+                    let key = self.len_text()?;
+                    entries.push((key, self.node()?));
+                }
+                ArgNode::Object(entries)
+            }
+            'a' => {
+                let count = self.count()?;
+                let mut items = Vec::new();
+                for _ in 0..count {
+                    items.push(self.node()?);
+                }
+                ArgNode::Array(items)
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// The index of a local named by a plain `local:N` text (no accessor).
+pub fn plain_local(text: &str) -> Option<usize> {
+    text.strip_prefix("local:")?.parse().ok()
+}
+
+/// The structure of a `const`/`let`/`var` initializer whose value is fixed by the initializer: a
+/// literal, or a plain read of other locals (locals are never reassigned). `None` for an
+/// initializer that reads a page value, which can change after the declaration.
+pub fn literal_local(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> Option<ArgNode> {
+    fn fixed(node: &ArgNode) -> bool {
+        match node {
+            ArgNode::Text(text) => plain_local(text).is_some(),
+            ArgNode::Add(a, b) => fixed(a) && fixed(b),
+            ArgNode::Object(entries) => entries.iter().all(|(_, v)| fixed(v)),
+            ArgNode::Array(items) => items.iter().all(fixed),
+            _ => true,
+        }
+    }
+    arg_node(expr, scope).filter(fixed)
+}
+
+/// Whether a call's callee may name a page binding: a free identifier, or `window.` or
+/// `globalThis.` followed by one name. Host and DOM APIs keep their own call paths.
+fn is_binding_candidate(
+    callee: &JsExpr,
+    path: &str,
+    scope: &hashtrinity::Table<String, usize>,
+) -> bool {
+    match callee {
+        JsExpr::Ident(name) => {
+            scope.get(name).is_none() && !is_host_path(name) && !is_dom_path(name)
+        }
+        JsExpr::Member { object, .. } => {
+            matches!(object.as_ref(), JsExpr::Ident(root)
+                if (root == "window" || root == "globalThis") && scope.get(root).is_none())
+                && !is_host_path(path)
+        }
+        _ => false,
+    }
+}
+
+/// The `DomCall` term of a binding candidate. Each argument has its text (as a DOM argument) and
+/// its structure. If an argument has no structure the call is refused: its arguments are empty and
+/// every kind letter is `r`, which the engine turns into a thrown error on a binding route.
+fn binding_call_term(
+    path: String,
+    args: &[JsExpr],
+    scope: &hashtrinity::Table<String, usize>,
+) -> Term {
+    let nodes: Option<Vec<ArgNode>> = args.iter().map(|arg| arg_node(arg, scope)).collect();
+    let mut parts = vec![path];
+    match nodes.as_deref().and_then(encode_args) {
+        Some(encoded) => {
+            parts.extend(
+                args.iter()
+                    .map(|arg| dom_arg_scoped(arg, scope).unwrap_or_default()),
+            );
+            parts.push(format!(
+                "{ARG_KINDS_MARK}{}",
+                args.iter().map(literal_kind).collect::<String>()
+            ));
+            parts.push(format!("{ARG_NODES_MARK}{encoded}"));
+        }
+        None => {
+            parts.extend(args.iter().map(|_| String::new()));
+            parts.push(format!("{ARG_KINDS_MARK}{}", "r".repeat(args.len())));
+        }
+    }
+    Term::App(
+        Box::new(Term::Prim(PrimOp::DomCall)),
+        Box::new(Term::Str(parts.join(DOM_SEP))),
+    )
+}
+
 /// The literal kind of a call argument: `s` a string literal, `n` a number, `b` a boolean, `z`
 /// null, `u` undefined; any other argument is `x` and its kind is read from its value.
 fn literal_kind(expr: &JsExpr) -> char {
@@ -1448,6 +1724,12 @@ fn lift_expr(
         } => {
             let callee_t = lift_expr(callee, scope, next)?;
             if let Some(path) = dom_path_scoped(callee, scope) {
+                // A call that may name a page binding (`Runtime.addBinding`, or a function
+                // Playwright exposed) is always routed as a DOM call, so the engine decides at run
+                // time (`MoliSpec.Binding.route`) whatever its arguments are.
+                if is_binding_candidate(callee, &path, scope) {
+                    return Ok(binding_call_term(path, args, scope));
+                }
                 if is_dom_path(&path) || is_host_path(&path) {
                     let arguments = args
                         .iter()
@@ -1455,19 +1737,6 @@ fn lift_expr(
                         .collect::<Option<Vec<_>>>()
                         .ok_or_else(|| "unsupported DOM call argument".to_string())?;
                     return Ok(dom_call_term(path, arguments, args));
-                }
-                // A call to a free identifier may be a page binding (`Runtime.addBinding`, or a
-                // function Playwright exposed). Routed as a DOM call, the engine decides at run
-                // time (`MoliSpec.Binding.route`). Arguments that do not lower as DOM arguments keep
-                // the ordinary call path.
-                if matches!(callee.as_ref(), JsExpr::Ident(name) if scope.get(name).is_none()) {
-                    if let Some(arguments) = args
-                        .iter()
-                        .map(|arg| dom_arg_scoped(arg, scope))
-                        .collect::<Option<Vec<_>>>()
-                    {
-                        return Ok(dom_call_term(path, arguments, args));
-                    }
                 }
             }
 
@@ -1631,11 +1900,19 @@ fn lift_expr(
             }
             if let Some(path) = dom_path_scoped(target, scope) {
                 if is_dom_path(&path) {
-                    let value = dom_arg_scoped(value, scope)
+                    let text = dom_arg_scoped(value, scope)
                         .ok_or_else(|| format!("unsupported DOM assignment value for {path}"))?;
+                    // The value's structure travels with the text (as a call's arguments do), so a
+                    // page global keeps the kind the page computes for it.
+                    let mut parts = vec![path, text];
+                    if let Some(node) = arg_node(value, scope) {
+                        if let Some(encoded) = encode_args(std::slice::from_ref(&node)) {
+                            parts.push(format!("{ARG_NODES_MARK}{encoded}"));
+                        }
+                    }
                     return Ok(Term::App(
                         Box::new(Term::Prim(PrimOp::DomSet)),
-                        Box::new(Term::Str(format!("{path}{DOM_SEP}{value}"))),
+                        Box::new(Term::Str(parts.join(DOM_SEP))),
                     ));
                 }
             }

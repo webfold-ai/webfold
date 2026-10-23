@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::html_extract::algebra;
+use crate::lift::ArgNode;
 
 /// A `alert` / `confirm` / `prompt` call made by page code. The runtime is synchronous, so the
 /// call returns immediately with the dismissed default (`undefined` / `false` / `null`); the
@@ -28,9 +29,20 @@ pub(super) struct PageHooks {
     /// main world's binding slots, and the controller's sequence numbers and outstanding calls.
     binding: BindingModel,
     /// `window.<name> = value` / `globalThis.<name> = value` assignments.
-    globals: std::collections::HashMap<String, Value>, // LOOP-EXEMPT: keyed lookup
+    /// Page-set globals (`window.<name> = value`), each held as the binding protocol reads it.
+    globals: std::collections::HashMap<String, JsVal>, // LOOP-EXEMPT: keyed lookup
     /// The element holding keyboard focus (`document.activeElement`), if any.
     focused: Option<usize>,
+    /// `Network.setCacheDisabled`: navigations of this page bypass the HTTP cache.
+    pub(crate) cache_disabled: bool,
+    /// A navigation response the browser downloads, not yet taken by the CDP layer.
+    pub(crate) download: Option<PendingDownload>,
+    /// The `download` attribute of the link the next navigation of this page follows, set just
+    /// before that fetch and cleared by it (`Engine::set_download_attr`).
+    pub(crate) download_attr: Option<DownloadAttr>,
+    /// Set while the page has no focus (neither system focus nor focus emulation). Element
+    /// `focus` and `blur` are then not dispatched; `document.hasFocus()` is false.
+    unfocused: bool,
     /// The event object of the event being dispatched, as `(field, value)` pairs.
     current_event: Option<Vec<(String, Value)>>,
     /// Headers (and user agent) the next document request carries.
@@ -43,6 +55,11 @@ pub(super) struct PageHooks {
     response_body: String,
     /// The literal kind of each argument of the DOM call being dispatched (see `ARG_KINDS_MARK`).
     arg_kinds: String,
+    /// The structure of each argument of the DOM call being dispatched (see `ARG_NODES_MARK`).
+    arg_nodes: Vec<ArgNode>,
+    /// The literal initializer of each local, by slot, with the token of the binding it describes
+    /// (`lift::literal_local`). A record whose token is no longer the slot's is never used.
+    local_literals: std::collections::HashMap<usize, (u64, ArgNode)>, // LOOP-EXEMPT: keyed lookup
     /// Emulated environment (viewport, media, locale, geolocation, ...).
     env: PageEnv,
 }
@@ -199,9 +216,30 @@ pub(super) fn geolocation_call(page: &mut Page, args: &[&str]) -> Value {
 }
 
 impl PageHooks {
-    /// Records the literal kinds of the DOM call about to be dispatched.
-    pub(super) fn set_arg_kinds(&mut self, kinds: &str) {
+    /// Records the literal kinds and the structures of the DOM call about to be dispatched.
+    pub(super) fn set_call_args(&mut self, kinds: &str, nodes: Vec<ArgNode>) {
         self.arg_kinds = kinds.to_string();
+        self.arg_nodes = nodes;
+    }
+
+    /// Records the literal of the binding `token` of local `idx` (`None`: the local has none).
+    pub(super) fn set_local_literal(&mut self, idx: usize, token: u64, node: Option<ArgNode>) {
+        match node {
+            Some(node) => {
+                self.local_literals.insert(idx, (token, node));
+            }
+            None => {
+                self.local_literals.remove(&idx);
+            }
+        }
+    }
+
+    /// The literal of local `idx` while `token` is its current binding.
+    fn local_literal(&self, idx: usize, token: u64) -> Option<&ArgNode> {
+        self.local_literals
+            .get(&idx)
+            .filter(|(t, _)| *t == token)
+            .map(|(_, node)| node)
     }
 
     /// A new document starts with no page-set globals (init scripts and the document's own
@@ -236,6 +274,11 @@ impl PageHooks {
         self.env.scripts_disabled
     }
 
+    /// `document.hasFocus()` of the page: false while the page is in the background.
+    pub(super) fn has_focus(&self) -> bool {
+        !self.unfocused
+    }
+
     pub(super) fn current_event(&self) -> Option<&Vec<(String, Value)>> {
         self.current_event.as_ref()
     }
@@ -258,24 +301,43 @@ fn global_name(path: &str) -> Option<&str> {
     .then_some(name)
 }
 
-/// Store a `window.<name> = value` assignment. Integers stay numbers, `true`/`false` booleans.
-pub(super) fn global_set(page: &mut Page, path: &str, value: &str) -> Option<Value> {
-    let name = global_name(path)?.to_string();
-    let v = match value {
-        "true" => Value::Bool(true),
-        "false" => Value::Bool(false),
-        other => other
-            .parse::<i64>()
-            .map(Value::Num)
-            .unwrap_or_else(|_| Value::Str(other.to_string())),
+/// Store a `window.<name> = value` assignment. The value is the right-hand side's structure
+/// (`node`, as lift.rs recorded it), evaluated as the page computes it, so a string stays a string
+/// and `null` stays distinct from `undefined`. Without a structure the text is the value.
+/// `Ok(None)` when `path` is not a global.
+pub(super) fn global_set(
+    page: &mut Page,
+    path: &str,
+    value: &str,
+    node: Option<&ArgNode>,
+) -> Result<Option<Value>, String> {
+    let Some(name) = global_name(path).map(str::to_string) else {
+        return Ok(None);
     };
-    page.hooks.globals.insert(name, v.clone());
-    Some(v)
+    let js = match node {
+        Some(node) => eval_node(page, node)?,
+        None => JsVal::Str(value.to_string()),
+    };
+    let v = global_value(&js);
+    page.hooks.globals.insert(name, js);
+    Ok(Some(v))
+}
+
+/// The value a page global reads as in ordinary code. `null` and `undefined` both read as unset,
+/// and a function has no value an ordinary read can carry.
+fn global_value(v: &JsVal) -> Value {
+    match v {
+        JsVal::Undefined | JsVal::Null | JsVal::Function => Value::Null,
+        JsVal::Bool(b) => Value::Bool(*b),
+        JsVal::Num(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => Value::Num(*n as i64),
+        JsVal::Str(s) => Value::Str(s.clone()),
+        other => Value::Str(to_text(other).unwrap_or_default()),
+    }
 }
 
 /// Read back a `window.<name>` global set by page code or an init script.
 pub(super) fn global_get(page: &Page, path: &str) -> Option<Value> {
-    page.hooks.globals.get(global_name(path)?).cloned()
+    page.hooks.globals.get(global_name(path)?).map(global_value)
 }
 
 /// Record a dialog call raised by page code and return the dismissed default.
@@ -563,26 +625,137 @@ pub(super) fn playwright_controller_call(
     })
 }
 
-/// The payload a value of the page carries, with its JavaScript kind.
-enum ArgPayload {
-    Nothing,
-    Text(String),
-    Number(f64),
+/// A value of the page as the binding protocol sees it: its `MoliSpec.Binding.JsKind` and the
+/// payload its wire form needs.
+#[derive(Clone, Debug, PartialEq)]
+enum JsVal {
+    Undefined,
+    Null,
     Bool(bool),
-    Value(Value),
+    /// A finite number other than -0.
+    Num(f64),
+    NaN,
+    PosInf,
+    NegInf,
+    NegZero,
+    Str(String),
+    Function,
+    Object(Vec<(String, JsVal)>),
+    Array(Vec<JsVal>),
 }
 
-/// The kind of a page value (`MoliSpec.Binding.JsKind`), with the payload its wire form needs.
-fn value_kind(v: &Value) -> (u8, ArgPayload) {
+/// The `JsKind` code of a value (`MoliSpec.Binding.JsKind`).
+fn kind_code(v: &JsVal) -> u8 {
     match v {
-        Value::Num(n) => (KIND_NUMBER, ArgPayload::Number(*n as f64)),
-        Value::Bool(b) => (KIND_BOOL, ArgPayload::Bool(*b)),
-        Value::Str(s) => (KIND_STRING, ArgPayload::Text(s.clone())),
-        Value::Closure { .. } => (KIND_FUNCTION, ArgPayload::Nothing),
-        Value::Record(_) => (KIND_OBJECT, ArgPayload::Value(v.clone())),
-        Value::List(_) => (KIND_ARRAY, ArgPayload::Value(v.clone())),
-        Value::Null | Value::Term(_) => (KIND_UNDEFINED, ArgPayload::Nothing),
+        JsVal::Undefined => KIND_UNDEFINED,
+        JsVal::Null => KIND_NULL,
+        JsVal::Bool(_) => KIND_BOOL,
+        JsVal::Num(_) => KIND_NUMBER,
+        JsVal::NaN => KIND_NAN,
+        JsVal::PosInf => KIND_POS_INF,
+        JsVal::NegInf => KIND_NEG_INF,
+        JsVal::NegZero => KIND_NEG_ZERO,
+        JsVal::Str(_) => KIND_STRING,
+        JsVal::Function => KIND_FUNCTION,
+        JsVal::Object(_) => KIND_OBJECT,
+        JsVal::Array(_) => KIND_ARRAY,
     }
+}
+
+/// A JavaScript number, in the kind its value falls under.
+fn number(f: f64) -> JsVal {
+    if f.is_nan() {
+        JsVal::NaN
+    } else if f.is_infinite() {
+        if f > 0.0 {
+            JsVal::PosInf
+        } else {
+            JsVal::NegInf
+        }
+    } else if f == 0.0 && f.is_sign_negative() {
+        JsVal::NegZero
+    } else {
+        JsVal::Num(f)
+    }
+}
+
+/// The number a number literal's text names (`lift.rs` `ArgNode::Num`).
+fn number_text(text: &str) -> JsVal {
+    match text {
+        "NaN" => JsVal::NaN,
+        "Infinity" => JsVal::PosInf,
+        "-Infinity" => JsVal::NegInf,
+        _ => text.parse::<f64>().map_or(JsVal::NaN, number),
+    }
+}
+
+/// The value a page global or a bound local holds, as the binding protocol reads it.
+fn from_value(v: &Value) -> JsVal {
+    match v {
+        Value::Num(n) => number(*n as f64),
+        Value::Bool(b) => JsVal::Bool(*b),
+        Value::Str(s) => JsVal::Str(s.clone()),
+        Value::Closure { .. } => JsVal::Function,
+        Value::Record(fields) => JsVal::Object(
+            fields
+                .iter()
+                .map(|(k, item)| (k.clone(), from_value(item)))
+                .collect(),
+        ),
+        Value::List(items) => JsVal::Array(items.iter().map(from_value).collect()),
+        Value::Null | Value::Term(_) => JsVal::Undefined,
+    }
+}
+
+/// `ToString` of a value, for a string concatenation.
+fn to_text(v: &JsVal) -> Result<String, String> {
+    Ok(match v {
+        JsVal::Undefined => "undefined".to_string(),
+        JsVal::Null => "null".to_string(),
+        JsVal::Bool(b) => b.to_string(),
+        JsVal::Num(n) => n.to_string(),
+        JsVal::NaN => "NaN".to_string(),
+        JsVal::PosInf => "Infinity".to_string(),
+        JsVal::NegInf => "-Infinity".to_string(),
+        JsVal::NegZero => "0".to_string(),
+        JsVal::Str(s) => s.clone(),
+        JsVal::Object(_) => "[object Object]".to_string(),
+        JsVal::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                JsVal::Undefined | JsVal::Null => Ok(String::new()),
+                other => to_text(other),
+            })
+            .collect::<Result<Vec<_>, String>>()?
+            .join(","),
+        JsVal::Function => {
+            return Err("TypeError: a function cannot be a binding argument's operand".to_string())
+        }
+    })
+}
+
+/// `ToNumber` of a value that is not a string, object or array (see [`add`]).
+fn to_number(v: &JsVal) -> f64 {
+    match v {
+        JsVal::Undefined => f64::NAN,
+        JsVal::Null => 0.0,
+        JsVal::Bool(b) => f64::from(u8::from(*b)),
+        JsVal::Num(n) => *n,
+        JsVal::PosInf => f64::INFINITY,
+        JsVal::NegInf => f64::NEG_INFINITY,
+        JsVal::NegZero => -0.0,
+        _ => f64::NAN,
+    }
+}
+
+/// `a + b`: a string concatenation when either side is a string, an object or an array, numeric
+/// addition otherwise.
+fn add(a: JsVal, b: JsVal) -> Result<JsVal, String> {
+    let stringy = |v: &JsVal| matches!(v, JsVal::Str(_) | JsVal::Object(_) | JsVal::Array(_));
+    if stringy(&a) || stringy(&b) {
+        return Ok(JsVal::Str(format!("{}{}", to_text(&a)?, to_text(&b)?)));
+    }
+    Ok(number(to_number(&a) + to_number(&b)))
 }
 
 /// The value of a bound `local:N[.field]` reference.
@@ -595,36 +768,29 @@ fn local_value(page: &Page, path: &str) -> Option<Value> {
     Some(resolve_accessor(local, &rest[split..]))
 }
 
-/// The kind and payload of a call argument. A string literal (`letter` `s`) is a string whatever
-/// its text. Otherwise the kind is read from the argument's text: a literal, a bound local or a
-/// page global; an unknown identifier is `undefined`.
-fn classify_arg(page: &Page, raw: &str, letter: char) -> (u8, ArgPayload) {
-    if letter == 's' {
-        return (KIND_STRING, ArgPayload::Text(raw.to_string()));
-    }
-    // The literal kinds of the call's text (`lift.rs` `literal_kind`) decide these before the text.
-    match letter {
-        'u' => return (KIND_UNDEFINED, ArgPayload::Nothing),
-        'z' => return (KIND_NULL, ArgPayload::Nothing),
-        _ => {}
-    }
+/// The thrown message of an argument the page cannot read (never a silent `undefined`).
+const CANNOT_EVALUATE: &str = "TypeError: an argument of this call cannot be evaluated";
+
+/// The value a call argument's text names: a string literal, a bound local, a literal, a page
+/// global, or any other name or member path, read as the page's ordinary read reads it (the
+/// DOM, the location, the navigator, the window). An unset read is `undefined`.
+fn classify_text(page: &mut Page, raw: &str) -> Result<JsVal, String> {
     let text = raw.trim();
     if text.starts_with('"') || text.starts_with('\'') {
-        return (KIND_STRING, ArgPayload::Text(resolve_str(page, text)));
+        return Ok(JsVal::Str(resolve_str(page, text)));
     }
     if text.starts_with("local:") {
-        return local_value(page, text)
-            .map_or((KIND_UNDEFINED, ArgPayload::Nothing), |v| value_kind(&v));
+        return Ok(local_value(page, text).map_or(JsVal::Undefined, |v| from_value(&v)));
     }
     match text {
-        "undefined" => return (KIND_UNDEFINED, ArgPayload::Nothing),
-        "null" => return (KIND_NULL, ArgPayload::Nothing),
-        "true" => return (KIND_BOOL, ArgPayload::Bool(true)),
-        "false" => return (KIND_BOOL, ArgPayload::Bool(false)),
-        "NaN" => return (KIND_NAN, ArgPayload::Nothing),
-        "Infinity" => return (KIND_POS_INF, ArgPayload::Nothing),
-        "-Infinity" => return (KIND_NEG_INF, ArgPayload::Nothing),
-        "-0" => return (KIND_NEG_ZERO, ArgPayload::Nothing),
+        "undefined" => return Ok(JsVal::Undefined),
+        "null" => return Ok(JsVal::Null),
+        "true" => return Ok(JsVal::Bool(true)),
+        "false" => return Ok(JsVal::Bool(false)),
+        "NaN" => return Ok(JsVal::NaN),
+        "Infinity" => return Ok(JsVal::PosInf),
+        "-Infinity" => return Ok(JsVal::NegInf),
+        "-0" => return Ok(JsVal::NegZero),
         _ => {}
     }
     let numeric = text.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
@@ -633,40 +799,83 @@ fn classify_arg(page: &Page, raw: &str, letter: char) -> (u8, ArgPayload) {
             .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
     if numeric {
         if let Ok(n) = text.parse::<f64>() {
-            if n.is_infinite() {
-                return if n > 0.0 {
-                    (KIND_POS_INF, ArgPayload::Nothing)
-                } else {
-                    (KIND_NEG_INF, ArgPayload::Nothing)
-                };
-            }
-            if n == 0.0 && text.starts_with('-') {
-                return (KIND_NEG_ZERO, ArgPayload::Nothing);
-            }
-            return (KIND_NUMBER, ArgPayload::Number(n));
+            return Ok(number(n));
         }
     }
-    global_get(page, text).map_or((KIND_UNDEFINED, ArgPayload::Nothing), |v| value_kind(&v))
+    if let Some(name) = global_name(text) {
+        if let Some(v) = page.hooks.globals.get(name) {
+            return Ok(v.clone());
+        }
+    }
+    dom_get(page, text)
+        .map(|v| from_value(&v))
+        .map_err(|_| CANNOT_EVALUATE.to_string())
+}
+
+/// An argument without a structure: its text, read by its literal kind (`lift.rs` `literal_kind`).
+/// A refused argument (`r`) is never routed, so it reads as `undefined`.
+fn classify_plain(page: &mut Page, raw: &str, letter: char) -> Result<JsVal, String> {
+    match letter {
+        's' => Ok(JsVal::Str(raw.to_string())),
+        'u' | 'r' => Ok(JsVal::Undefined),
+        'z' => Ok(JsVal::Null),
+        _ => classify_text(page, raw),
+    }
+}
+
+/// The literal a plain `local:N` text names, while that binding of `N` is current.
+fn literal_of_local(page: &Page, text: &str) -> Option<ArgNode> {
+    let idx = crate::lift::plain_local(text)?;
+    page.hooks
+        .local_literal(idx, page.system.local_token(idx))
+        .cloned()
+}
+
+/// The value of an argument's structure (`lift.rs` `ArgNode`), evaluated as the page would.
+fn eval_node(page: &mut Page, node: &ArgNode) -> Result<JsVal, String> {
+    Ok(match node {
+        ArgNode::Str(s) => JsVal::Str(s.clone()),
+        ArgNode::Num(text) => number_text(text),
+        ArgNode::Bool(b) => JsVal::Bool(*b),
+        ArgNode::Null => JsVal::Null,
+        ArgNode::Undefined => JsVal::Undefined,
+        ArgNode::Function => JsVal::Function,
+        ArgNode::Text(text) => match literal_of_local(page, text) {
+            Some(node) => eval_node(page, &node)?,
+            None => classify_text(page, text)?,
+        },
+        ArgNode::Add(a, b) => add(eval_node(page, a)?, eval_node(page, b)?)?,
+        ArgNode::Object(entries) => JsVal::Object(
+            entries
+                .iter()
+                .map(|(k, v)| Ok((k.clone(), eval_node(page, v)?)))
+                .collect::<Result<Vec<_>, String>>()?,
+        ),
+        ArgNode::Array(items) => JsVal::Array(
+            items
+                .iter()
+                .map(|item| eval_node(page, item))
+                .collect::<Result<Vec<_>, String>>()?,
+        ),
+    })
 }
 
 /// Playwright's `serializeAsCallArgument` of one value, in the form the kernel `binding_arg_form`
 /// names. Arrays and objects take their ids in visiting order from `last_id`, as Playwright's
 /// serializer does (an id is taken before the members are visited).
-fn serialize_kind(kind: u8, payload: ArgPayload, last_id: &mut u64) -> Json {
-    match algebra::binding_arg_form(kind) {
-        0 => Json::String(match payload {
-            ArgPayload::Text(s) => s,
+fn serialize(v: &JsVal, last_id: &mut u64) -> Json {
+    match algebra::binding_arg_form(kind_code(v)) {
+        0 => Json::String(match v {
+            JsVal::Str(s) => s.clone(),
             _ => String::new(),
         }),
-        1 => match payload {
+        1 => match v {
             // A whole number is sent as an integer, as Playwright's JSON.stringify does.
-            ArgPayload::Number(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => Json::from(n as i64),
-            ArgPayload::Number(n) => {
-                serde_json::Number::from_f64(n).map_or(Json::Null, Json::Number)
-            }
+            JsVal::Num(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => Json::from(*n as i64),
+            JsVal::Num(n) => serde_json::Number::from_f64(*n).map_or(Json::Null, Json::Number),
             _ => Json::Null,
         },
-        2 => Json::Bool(matches!(payload, ArgPayload::Bool(true))),
+        2 => Json::Bool(matches!(v, JsVal::Bool(true))),
         3 => serde_json::json!({"v": "undefined"}),
         4 => serde_json::json!({"v": "null"}),
         5 => serde_json::json!({"v": "NaN"}),
@@ -676,29 +885,24 @@ fn serialize_kind(kind: u8, payload: ArgPayload, last_id: &mut u64) -> Json {
         10 => {
             *last_id += 1;
             let id = *last_id;
-            let items = match payload {
-                ArgPayload::Value(Value::List(items)) => items,
-                _ => Vec::new(),
+            let items = match v {
+                JsVal::Array(items) => items.as_slice(),
+                _ => &[],
             };
-            let mut a = Vec::with_capacity(items.len());
-            for item in items {
-                let (k, p) = value_kind(&item);
-                a.push(serialize_kind(k, p, last_id));
-            }
+            let a: Vec<Json> = items.iter().map(|item| serialize(item, last_id)).collect();
             serde_json::json!({"a": a, "id": id})
         }
         11 => {
             *last_id += 1;
             let id = *last_id;
-            let fields = match payload {
-                ArgPayload::Value(Value::Record(fields)) => fields,
-                _ => Vec::new(),
+            let fields = match v {
+                JsVal::Object(fields) => fields.as_slice(),
+                _ => &[],
             };
-            let mut o = Vec::with_capacity(fields.len());
-            for (key, item) in fields {
-                let (k, p) = value_kind(&item);
-                o.push(serde_json::json!({"k": key, "v": serialize_kind(k, p, last_id)}));
-            }
+            let o: Vec<Json> = fields
+                .iter()
+                .map(|(key, item)| serde_json::json!({"k": key, "v": serialize(item, last_id)}))
+                .collect();
             serde_json::json!({"o": o, "id": id})
         }
         // A bigint is never a page value here, and a function is not serialized (`null`).
@@ -718,21 +922,33 @@ pub(super) fn record_binding_call(
     args: &[&str],
 ) -> Option<Result<Value, String>> {
     let name = binding_name(path).to_string();
-    let kinds = page.hooks.arg_kinds.clone();
-    let classified: Vec<(u8, ArgPayload)> = args
+    // Not a binding: the ordinary call path (`route` is 0 exactly when the name has no slot).
+    if page.hooks.binding.route(&name, 0, false) == 0 {
+        return None;
+    }
+    let letters = page.hooks.arg_kinds.clone();
+    let nodes = page.hooks.arg_nodes.clone();
+    let values: Result<Vec<JsVal>, String> = args
         .iter()
         .enumerate()
-        .map(|(i, a)| classify_arg(page, a, kinds.chars().nth(i).unwrap_or('x')))
+        .map(|(i, a)| match nodes.get(i) {
+            Some(node) => eval_node(page, node),
+            None => classify_plain(page, a, letters.chars().nth(i).unwrap_or('x')),
+        })
         .collect();
-    let first_is_string = classified.first().is_some_and(|(k, _)| *k == KIND_STRING);
+    let values = match values {
+        Ok(values) => values,
+        Err(e) => return Some(Err(e)),
+    };
+    let first_is_string = matches!(values.first(), Some(JsVal::Str(_)));
     match page
         .hooks
         .binding
-        .route(&name, classified.len(), first_is_string)
+        .route(&name, values.len(), first_is_string)
     {
         1 => {
-            let payload = match classified.into_iter().next() {
-                Some((_, ArgPayload::Text(s))) => s,
+            let payload = match values.into_iter().next() {
+                Some(JsVal::Str(s)) => s,
                 _ => String::new(),
             };
             page.hooks.binding_calls.push((name, payload));
@@ -744,10 +960,7 @@ pub(super) fn record_binding_call(
         )),
         4 => {
             // Each argument is serialized with its own id counter, as Playwright does.
-            let serialized: Vec<Json> = classified
-                .into_iter()
-                .map(|(k, p)| serialize_kind(k, p, &mut 0))
-                .collect();
+            let serialized: Vec<Json> = values.iter().map(|v| serialize(v, &mut 0)).collect();
             let seq = page.hooks.binding.call(&name);
             let payload = serde_json::json!({
                 "name": name,
@@ -922,7 +1135,89 @@ impl Engine {
     }
 }
 
+/// The `download` attribute of an `<a>` or `<area>` a click follows: its value (empty when the
+/// attribute has none) and whether the user agent honours it, which is the case when the URL is
+/// same origin with the page or a `data:` URL. An honoured attribute downloads the
+/// response whatever its type (`MoliSpec.HeldCdp.isDownload`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadAttr {
+    pub name: String,
+    pub honoured: bool,
+}
+
+/// A navigation response that is a download (see `Engine::set_capture_downloads`): its URL, the
+/// name it suggests, its status and headers, and its body exactly as received. `expected_bytes` is the
+/// response's `Content-Length`, when it has one: a body shorter than that did not arrive whole.
+#[derive(Debug, Clone)]
+pub struct PendingDownload {
+    pub url: String,
+    pub suggested_name: String,
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+    pub expected_bytes: Option<u64>,
+}
+
 impl Engine {
+    /// Set the `download` attribute the next navigation of page `page_id` follows. Callers set it
+    /// immediately before the navigation and clear it (`None`) after, under the same lock, so it
+    /// never reaches another navigation.
+    pub fn set_download_attr(&mut self, page_id: u64, attr: Option<DownloadAttr>) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.hooks.download_attr = attr;
+        }
+    }
+
+    /// Take the download a navigation of page `page_id` captured, if any.
+    pub fn take_download(&mut self, page_id: u64) -> Option<PendingDownload> {
+        self.pages.get_mut(&page_id)?.hooks.download.take()
+    }
+
+    /// The size of page `page_id`'s document as `Performance` reports it: its connected DOM
+    /// nodes (the document node, the elements and the text nodes in the tree), the callbacks
+    /// registered with `addEventListener`, and the bytes of its source.
+    pub fn document_size(&self, page_id: u64) -> (u64, u64, u64) {
+        let Some(page) = self.pages.get(&page_id) else {
+            return (0, 0, 0);
+        };
+        // A page without a parsed document still holds its Document node (about:blank), so the
+        // node count is at least one: `Documents <= Nodes` holds for every page.
+        let nodes = page.document.as_ref().map_or(1, |doc| {
+            let connected = |n: &crate::dom::Node| u64::from(n.connected);
+            1 + doc.elements.iter().map(|e| connected(&e.node)).sum::<u64>()
+                + doc.nodes.iter().map(connected).sum::<u64>()
+        });
+        (
+            nodes,
+            page.listener_count,
+            page.hooks.response_body.len() as u64,
+        )
+    }
+
+    /// Set whether navigations of page `page_id` bypass the HTTP cache.
+    pub fn set_page_cache_disabled(&mut self, page_id: u64, disabled: bool) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.cache_disabled = disabled;
+        }
+    }
+
+    /// Whether page `page_id` has focus: `document.hasFocus()` and element focus events follow it.
+    /// A page the CDP layer has not set is focused.
+    pub fn page_has_focus(&self, page_id: u64) -> bool {
+        match self.pages.get(&page_id) {
+            Some(page) => !page.hooks.unfocused,
+            None => true,
+        }
+    }
+
+    /// Set whether page `page_id` has focus (`Emulation.setFocusEmulationEnabled` and the front
+    /// target, as the CDP layer computes them).
+    pub fn set_page_focus(&mut self, page_id: u64, focused: bool) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.unfocused = !focused;
+        }
+    }
+
     /// Run `f` over the page's document, if it has one.
     pub fn with_document<R>(&self, page_id: u64, f: impl FnOnce(&Document) -> R) -> Option<R> {
         self.pages.get(&page_id)?.document.as_ref().map(f)
@@ -935,6 +1230,25 @@ impl Engine {
         f: impl FnOnce(&mut Document) -> R,
     ) -> Option<R> {
         self.pages.get_mut(&page_id)?.document.as_mut().map(f)
+    }
+
+    /// Dispatch the window half of a focus change: `focus` or `blur` at the window, whose
+    /// listeners (`window.addEventListener`) run. It does not bubble. The caller decides the
+    /// change (`held::focus_change`); the focused element is dispatched by `focused_element`.
+    pub fn dispatch_window_focus(&mut self, page_id: u64, name: &str) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        page.hooks.current_event = Some(vec![
+            ("type".to_string(), Value::Str(name.to_string())),
+            ("target".to_string(), Value::Str("window".to_string())),
+            ("bubbles".to_string(), Value::Bool(false)),
+        ]);
+        let ev = PageEvent {
+            target: "window".to_string(),
+            event: name.to_string(),
+        };
+        let result = run_page_event(page, ev).and_then(|()| drain_runtime(page));
+        page.hooks.current_event = None;
+        result
     }
 
     /// The element that holds keyboard focus (`document.activeElement`), if any.
@@ -1104,6 +1418,9 @@ pub(super) fn focus_node(page: &mut Page, idx: usize) -> Result<bool, String> {
         return Ok(true);
     }
     let old = page.hooks.focused.replace(idx);
+    if page.hooks.unfocused {
+        return Ok(true);
+    }
     if let Some(old) = old {
         dispatch_on_page(page, old, "blur", false, Vec::new())?;
         dispatch_on_page(page, old, "focusout", true, Vec::new())?;
@@ -1117,8 +1434,10 @@ pub(super) fn focus_node(page: &mut Page, idx: usize) -> Result<bool, String> {
 pub(super) fn blur_node(page: &mut Page, idx: usize) -> Result<(), String> {
     if page.hooks.focused == Some(idx) {
         page.hooks.focused = None;
-        dispatch_on_page(page, idx, "blur", false, Vec::new())?;
-        dispatch_on_page(page, idx, "focusout", true, Vec::new())?;
+        if !page.hooks.unfocused {
+            dispatch_on_page(page, idx, "blur", false, Vec::new())?;
+            dispatch_on_page(page, idx, "focusout", true, Vec::new())?;
+        }
     }
     Ok(())
 }
