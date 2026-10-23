@@ -30,8 +30,8 @@ licence strategy, it is a press release.
 
 Two corrections to earlier drafts, recorded so nobody re-derives them:
 
-- The split is **not** a licence boundary. Both crates are GPL-3.0-or-later with the apeiron
-  exception. Anyone may read both. Any argument that the split prevents a competitor from inheriting
+- The split is **not** a licence boundary. Both crates are Apache-2.0 (superseding the earlier GPL
+  decision). Anyone may read both. Any argument that the split prevents a competitor from inheriting
   the capability is false and must not appear in sales material.
 - The SaaS platform is a **separate closed image** that consumes the core over its API. It is not a
   closed fork of the core, and it never links it.

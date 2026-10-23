@@ -2,8 +2,8 @@
 name = "webfold-ee"
 version = "0.1.0"
 edition = "2021"
-description = "Enterprise Edition for webfold: the OSINT face and enterprise-only capabilities, feature-gated, outside the main crate. GPL-3.0-or-later WITH the apeiron exception, matching webfold."
-license = "GPL-3.0-or-later"
+description = "Enterprise Edition for webfold: the OSINT face and enterprise-only capabilities, feature-gated, outside the main crate. Apache-2.0."
+license = "Apache-2.0"
 # Not published; kept out of the registry. Its licence differs from the FSL-1.1-ALv2 core (see the note at the end
 # of docs/EE-SCOPE.md and docs/EE-BOUNDARY.md in the repository root).
 publish = false

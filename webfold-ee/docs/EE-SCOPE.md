@@ -1,5 +1,8 @@
 # Enterprise Edition scope and collection doctrine
 
+> **Licence superseded (2026-10-23):** `webfold-ee` and `webfold-view` are Apache-2.0, and the EE boundary is no longer
+> maintained. The GPL reasoning in §0 below is historical.
+
 Status: normative, 2026-10-05. Governs `webfold-ee`, the crate that carries webfold's OSINT face
 and its enterprise-only capabilities. The doctrine here is **code**, not prose: every rule in §3 has
 a type, an error, and a test. Where this document and `src/policy.rs` disagree, the code is wrong.

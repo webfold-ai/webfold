@@ -1,7 +1,6 @@
 //! Enterprise Edition for webfold.
 //!
-//! The core (webfold + this crate) is GPL-3.0-or-later WITH the apeiron
-//! exception. This crate is core *capability* — the OSINT face and the
+//! This crate is Apache-2.0. It is core *capability* — the OSINT face and the
 //! privileged transports — gated by cargo features at build time, and
 //! entitlement-gated a second time by the SaaS image at deploy time
 //! (docs/EE-SCOPE.md §0.3). Neither gate alone is sufficient.

@@ -1,7 +1,7 @@
 //! The Enterprise Edition CLI.
 //!
 //! One binary, one job: the faces that moved out of the core crate. It
-//! depends on `webfold` (GPL-3.0-or-later + apeiron exception) as an
+//! depends on `webfold` as an
 //! ordinary path dependency, so the core is used at arm's length — the
 //! boundary the licence actually draws.
 //!
