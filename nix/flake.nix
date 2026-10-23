@@ -1,0 +1,175 @@
+# Reproducible, sandboxed Crane builds for webfold, reusing the tas-nix-build library from
+# Tasmanian-Cloud/hosting-runtime (nix/lib is vendored unchanged; see README.md).
+#
+# Use from a checkout:   nix build ./nix#webfold
+#
+# Rules this file keeps (same as hosting-runtime/nix/flake.nix):
+#  * No `nixConfig`: a flake must never be able to add substituters or trusted keys.
+#  * Every input is pinned by rev in its URL and by narHash in flake.lock.
+#  * Every git source in Cargo.lock must have a matching input below, at the same rev. A missing or
+#    mismatched one is an evaluation error in lib/pipeline.nix (fail closed), never a network fetch.
+#
+# All eight git dependencies are PRIVATE. They are locked from a credentialed checkout with
+# scripts/pin-input.sh (README.md, "Private dependencies"); no credential is read by this flake.
+{
+  description = "webfold: reproducible, sandboxed Crane builds (tas-nix-build pattern)";
+
+  inputs = {
+    nixpkgs.url = "https://channels.nixos.org/nixos-26.05/nixexprs.tar.xz";
+
+    crane.url = "git+https://github.com/ipetkov/crane?ref=refs/tags/v0.24.0";
+
+    rust-overlay = {
+      url = "git+https://github.com/oxalica/rust-overlay?shallow=1";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    advisory-db = {
+      url = "git+https://github.com/rustsec/advisory-db?shallow=1";
+      flake = false;
+    };
+
+    # ---- git dependencies named in Cargo.lock (revs must equal the locked revs).
+    transport = {
+      url = "git+https://github.com/Ptyktos/transport?rev=7d18e36924acc18922b51b41f9739c04a63547b6&shallow=1";
+      flake = false;
+    };
+    transcode = {
+      url = "git+https://github.com/Ptyktos/transcode?rev=f855e4217105863354f58c1d1c840685fff6e44b&shallow=1";
+      flake = false;
+    };
+    superdocuments = {
+      url = "git+https://github.com/Ptyktos/superdocuments?rev=786e8bd30a94e31c31867ff158249e68c69f8505&shallow=1";
+      flake = false;
+    };
+    ruler = {
+      url = "git+https://github.com/Ptyktos/ruler?rev=bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673&shallow=1";
+      flake = false;
+    };
+    relayfold = {
+      url = "git+https://github.com/Ptyktos/relayfold?rev=39538daedeccd5933e022f9929ae5d9586d129f6&shallow=1";
+      flake = false;
+    };
+    hashtrinity = {
+      url = "git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0&shallow=1";
+      flake = false;
+    };
+    calamine-apeiron = {
+      url = "git+https://github.com/Ptyktos/calamine-apeiron?rev=0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e&shallow=1";
+      flake = false;
+    };
+    apeiron = {
+      url = "git+https://github.com/Ptyktos/apeiron?rev=a2b50938679888cba22e5174e8dce92dfb6414cc&shallow=1";
+      flake = false;
+    };
+  };
+
+  outputs =
+    inputs@{
+      self,
+      nixpkgs,
+      crane,
+      rust-overlay,
+      advisory-db,
+      ...
+    }:
+    let
+      systems = [ "x86_64-linux" ];
+      repo = self.sourceInfo.outPath;
+      forAllSystems = f: nixpkgs.lib.genAttrs systems f;
+
+      gitInputs = {
+        "https://github.com/Ptyktos/transport" = inputs.transport;
+        "https://github.com/Ptyktos/transcode" = inputs.transcode;
+        "https://github.com/Ptyktos/superdocuments" = inputs.superdocuments;
+        "https://github.com/Ptyktos/ruler" = inputs.ruler;
+        "https://github.com/Ptyktos/relayfold" = inputs.relayfold;
+        "https://github.com/Ptyktos/hashtrinity" = inputs.hashtrinity;
+        "https://github.com/Ptyktos/calamine-apeiron" = inputs.calamine-apeiron;
+        "https://github.com/Ptyktos/apeiron" = inputs.apeiron;
+      };
+
+      perSystem =
+        system:
+        let
+          pkgs = import nixpkgs {
+            inherit system;
+            overlays = [ rust-overlay.overlays.default ];
+          };
+          lib = pkgs.lib;
+          tc = import ./lib/toolchain.nix {
+            inherit pkgs;
+            self = repo;
+          };
+          craneLib = (crane.mkLib pkgs).overrideToolchain (_: tc.build);
+          mk = import ./lib/pipeline.nix {
+            self = repo;
+            inherit
+              pkgs
+              lib
+              craneLib
+              advisory-db
+              inputs
+              gitInputs
+              ;
+          };
+
+          # Cargo sources plus the data the tests read (tests/, fixtures/, assets/, ...). The
+          # dependency build uses Crane's dummy source, so editing these does not rebuild deps.
+          src = lib.cleanSourceWith {
+            src = repo;
+            filter =
+              path: type:
+              (craneLib.filterCargoSources path type)
+              || (builtins.match ".*/(tests|fixtures|assets|packs|seeds|compat|proof)(/.*)?" path != null);
+          };
+
+          webfold = mk.pipeline {
+            name = "webfold";
+            inherit src;
+            lockFile = repo + "/Cargo.lock";
+            denyConfig = repo + "/deny.toml";
+            bins = {
+              webfold = { };
+              webfold-mcp = { };
+              webfold-scanner = { };
+              flaresolverr = { };
+              bench = { };
+              dev-search-bench = { };
+            };
+          };
+
+          prefixed = prefix: lib.mapAttrs' (n: v: lib.nameValuePair "${prefix}-${n}" v);
+        in
+        {
+          packages = webfold.bins // {
+            sbom = webfold.sbom;
+            default = webfold.bins.webfold;
+          };
+
+          checks = prefixed "webfold" webfold.checks;
+
+          devShells.default = craneLib.devShell {
+            packages = [
+              pkgs.cargo-deny
+              pkgs.cargo-audit
+              pkgs.cargo-cyclonedx
+              pkgs.jq
+              pkgs.git
+            ];
+          };
+
+          legacyPackages.materials = {
+            toolchain = tc.channel;
+            drvPaths.webfold = webfold.bins.webfold.drvPath;
+          };
+        };
+      outs = forAllSystems perSystem;
+    in
+    {
+      packages = nixpkgs.lib.mapAttrs (_: o: o.packages) outs;
+      checks = nixpkgs.lib.mapAttrs (_: o: o.checks) outs;
+      devShells = nixpkgs.lib.mapAttrs (_: o: o.devShells) outs;
+      legacyPackages = nixpkgs.lib.mapAttrs (_: o: o.legacyPackages) outs;
+    };
+}
