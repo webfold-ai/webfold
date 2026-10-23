@@ -56,8 +56,11 @@ impl DocTree {
     /// Every node, plus its heading path, flattened — the order a reader walks.
     pub fn walk(&self) -> Vec<(&Node, Vec<String>)> {
         let mut out = Vec::new();
-        let mut stack: Vec<(&Node, Vec<String>)> =
-            self.root().map(|n| (n, n.heading_path.clone())).into_iter().collect();
+        let mut stack: Vec<(&Node, Vec<String>)> = self
+            .root()
+            .map(|n| (n, n.heading_path.clone()))
+            .into_iter()
+            .collect();
         while let Some((node, path)) = stack.pop() {
             out.push((node, path.clone()));
             for &c in node.children.iter().rev() {
@@ -121,7 +124,7 @@ impl NodeIndex {
             // an index that keeps only the last document added is a worse bug
             // than a slow one — it is silent, and it looks like a recall miss.
             match self.postings.get_mut(&term) {
-                Some(existing) => existing.entries.extend(entries.drain(..)),
+                Some(existing) => existing.entries.append(&mut entries),
                 None => {
                     self.postings
                         .insert(term, crate::corpus::postings::Postings::new(entries));
@@ -188,6 +191,7 @@ impl NodeIndex {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)] // test assertions: a failed expect is the failure report
 mod tests {
     use super::*;
 
@@ -210,19 +214,31 @@ mod tests {
                 children: vec![],
             });
         }
-        DocTree { source_id: id.into(), nodes }
+        DocTree {
+            source_id: id.into(),
+            nodes,
+        }
     }
 
     #[test]
     fn the_hit_is_a_section_not_a_document() {
-        let t = tree("s1", &[("Alpha", &["rust", "borrow"]), ("Beta", &["cooking", "pasta"])]);
+        let t = tree(
+            "s1",
+            &[
+                ("Alpha", &["rust", "borrow"]),
+                ("Beta", &["cooking", "pasta"]),
+            ],
+        );
         let mut idx = NodeIndex::new();
         idx.add_tree(&t, 0);
         let hits = idx.search(&["pasta".to_string()]);
         assert!(!hits.is_empty(), "a term in one section must hit");
         let (tree_idx, node_id) = idx.origin(hits[0].0).expect("a hit resolves to an origin");
         assert_eq!(tree_idx, 0);
-        assert_eq!(node_id, 2, "the hit must be the Beta NODE, not the document");
+        assert_eq!(
+            node_id, 2,
+            "the hit must be the Beta NODE, not the document"
+        );
     }
 
     #[test]
@@ -244,7 +260,11 @@ mod tests {
         let hits = idx.search(&["common".to_string(), "rare".to_string()]);
         assert!(!hits.is_empty());
         let (tree_idx, top) = idx.origin(hits[0].0).expect("origin");
-        assert_eq!((tree_idx, top), (1, 2), "the section carrying the rare term (s2 node 2) must rank first");
+        assert_eq!(
+            (tree_idx, top),
+            (1, 2),
+            "the section carrying the rare term (s2 node 2) must rank first"
+        );
     }
 
     #[test]
@@ -321,7 +341,15 @@ mod tests {
             nodes: vec![Node {
                 id: 0,
                 parent: None,
-                summary: (0..40).map(|i| if i == 0 { "hit".into() } else { format!("filler{i}") }).collect(),
+                summary: (0..40)
+                    .map(|i| {
+                        if i == 0 {
+                            "hit".into()
+                        } else {
+                            format!("filler{i}")
+                        }
+                    })
+                    .collect(),
                 byte_range: (0, 400),
                 heading_path: vec![],
                 children: vec![],
@@ -332,6 +360,9 @@ mod tests {
         let hits = idx.search(&["hit".to_string()]);
         assert!(hits.len() >= 2);
         let first = idx.origin(hits[0].0).expect("origin");
-        assert_eq!(first.0, 0, "a one-term node must beat a 40-term node for that term");
+        assert_eq!(
+            first.0, 0,
+            "a one-term node must beat a 40-term node for that term"
+        );
     }
 }

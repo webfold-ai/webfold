@@ -42,7 +42,7 @@
 
 use serde::Serialize;
 
-use super::sites::{Site, Signal};
+use super::sites::{Signal, Site};
 use super::username::{self, DEFAULT_RATE_LIMIT_MS};
 
 /// A handle that exists on most of the table.
@@ -88,7 +88,11 @@ impl Outcome {
         match self.status {
             Some(s) if self.absent_marker => format!("{s}/absent"),
             Some(s) => format!("{s}/{}", self.occurrences),
-            None => format!("\u{2014}/{} {}", self.occurrences, self.error.as_deref().unwrap_or("")),
+            None => format!(
+                "\u{2014}/{} {}",
+                self.occurrences,
+                self.error.as_deref().unwrap_or("")
+            ),
         }
     }
 }
@@ -235,7 +239,12 @@ pub fn drift(site: &Site, observed: Observed) -> Option<Drift> {
     // learns to be ignored. So it is reported, and it does not fail.
     let unsafe_direction = matches!(expected, Signal::NonDiscriminating)
         && !matches!(site.signal, Signal::NonDiscriminating);
-    Some(Drift { site: site.key, recorded: site.signal, measured: expected, unsafe_direction })
+    Some(Drift {
+        site: site.key,
+        recorded: site.signal,
+        measured: expected,
+        unsafe_direction,
+    })
 }
 
 /// A site whose recorded evidence rule no longer matches its behaviour.
@@ -305,7 +314,11 @@ impl CalibrateOutcome {
     /// manufactures findings. A SAFE direction (the table is conservative) is
     /// a prompt, not a failure.
     pub fn exit_code(&self) -> i32 {
-        if self.report.has_unsafe_drift() { 1 } else { 0 }
+        if self.report.has_unsafe_drift() {
+            1
+        } else {
+            0
+        }
     }
 }
 
@@ -326,11 +339,7 @@ pub fn render(report: &Report) -> String {
     ));
     for row in &report.rows {
         let mark = if row.drift {
-            if report
-                .unsafe_drift
-                .iter()
-                .any(|d| d.site == row.site)
-            {
+            if report.unsafe_drift.iter().any(|d| d.site == row.site) {
                 "UNSAFE DRIFT"
             } else {
                 "drift"
@@ -407,9 +416,9 @@ pub async fn calibrate(
     timeout_secs: u64,
     _admitted: crate::policy::Admitted,
 ) -> Result<CalibrateOutcome, super::OsintError> {
+    use std::sync::Arc;
     use webfold::citation::{CitationError, PropType, StatementBuilder};
     use webfold::fetch::FetchOptions;
-    use std::sync::Arc;
 
     let handle = username::validate_username(handle)?;
     let control = username::validate_username(control)?;
@@ -504,11 +513,23 @@ pub async fn calibrate(
             // The site is known: the rows were built from this same `sites`
             // slice, so a lookup here cannot miss, and a miss is a bug to
             // surface rather than an Option to smooth over.
-            sites.iter().find(|s| s.key == r.site).copied().and_then(|site| drift(site, r.measured))
+            sites
+                .iter()
+                .find(|s| s.key == r.site)
+                .copied()
+                .and_then(|site| drift(site, r.measured))
         })
         .collect();
-    let unsafe_drift: Vec<Drift> = drift.iter().filter(|d| d.unsafe_direction).cloned().collect();
-    let safe_drift: Vec<Drift> = drift.iter().filter(|d| !d.unsafe_direction).cloned().collect();
+    let unsafe_drift: Vec<Drift> = drift
+        .iter()
+        .filter(|d| d.unsafe_direction)
+        .cloned()
+        .collect();
+    let safe_drift: Vec<Drift> = drift
+        .iter()
+        .filter(|d| !d.unsafe_direction)
+        .cloned()
+        .collect();
     let report = Report {
         handle: handle.to_string(),
         control: control.to_string(),

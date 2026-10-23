@@ -19,11 +19,11 @@
 //! The types below are the contract. The handlers land in `webfold-ee`'s
 //! binary; the wire is transport + hashtrinity, never serde_json.
 
-pub mod source;
 pub mod ask;
 pub mod citation;
 pub mod doctree;
 pub mod postings;
+pub mod source;
 
 pub use ask::{Answer, AskRequest};
 pub use citation::{Citation, CitationId};

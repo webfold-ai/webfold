@@ -21,7 +21,11 @@ pub struct AskRequest {
 
 impl AskRequest {
     pub fn new(question: &str) -> Self {
-        Self { question: question.into(), sources: Vec::new(), max_citations: 8 }
+        Self {
+            question: question.into(),
+            sources: Vec::new(),
+            max_citations: 8,
+        }
     }
 }
 
@@ -71,7 +75,10 @@ mod tests {
             question: "q".into(),
             text: "because".into(),
             citations: vec![cite()],
-            grounding: Grounding { verified: 1, total: 1 },
+            grounding: Grounding {
+                verified: 1,
+                total: 1,
+            },
         };
         assert!(a.is_returnable());
     }
@@ -84,7 +91,10 @@ mod tests {
             question: "q".into(),
             text: "because".into(),
             citations: vec![cite()],
-            grounding: Grounding { verified: 0, total: 1 },
+            grounding: Grounding {
+                verified: 0,
+                total: 1,
+            },
         };
         assert!(!a.is_returnable());
     }
@@ -95,7 +105,10 @@ mod tests {
             question: "q".into(),
             text: String::new(),
             citations: vec![cite()],
-            grounding: Grounding { verified: 1, total: 1 },
+            grounding: Grounding {
+                verified: 1,
+                total: 1,
+            },
         };
         assert!(!a.is_returnable());
     }

@@ -295,7 +295,9 @@ pub async fn self_report(
     let body = super::get_text(SELF_IP_ENDPOINT, timeout_secs).await?;
     let ip = body.trim().to_string();
     if ip.is_empty() {
-        return Err(OsintError::Provider { detail: "ipify returned an empty body".into() });
+        return Err(OsintError::Provider {
+            detail: "ipify returned an empty body".into(),
+        });
     }
     // The witness mints one — call admit again on the same scope the caller
     // used; if the caller's request was admissible, the inner one is too.

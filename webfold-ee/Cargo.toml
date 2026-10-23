@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 description = "Enterprise Edition for webfold: the OSINT face and enterprise-only capabilities, feature-gated, outside the main crate. GPL-3.0-or-later WITH the apeiron exception, matching webfold."
 license = "GPL-3.0-or-later"
+# Not published; kept out of the registry. Its licence differs from the FSL-1.1-ALv2 core (see the note at the end
+# of docs/EE-SCOPE.md and docs/EE-BOUNDARY.md in the repository root).
+publish = false
 
 [features]
 default = ["ee"]
@@ -27,29 +30,23 @@ osint = ["ee", "native"]
 
 # Privileged capabilities. Each is off by default and each pulls a heavy
 # or privileged dependency only when enabled.
-# Tor transport (moved out of webfold/src/fetch_tor.rs). Heavy: arti-client
-# plus its whole tor_proto graph.
-tor = ["ee", "dep:arti-client", "dep:http", "dep:tor-rtcompat"]
+# There is no `tor` feature here any more. It pulled arti-client 0.27 (tor-dirmgr -> rusqlite 0.32 ->
+# libsqlite3-sys 0.30), and cargo allows one crate that `links = "sqlite3"` per dependency graph; webfold uses
+# rusqlite 0.40 (libsqlite3-sys 0.38), so the two cannot share a lockfile. It is also why `integrations/` is its own
+# package outside the workspace. The former transport is kept, uncompiled, as archive/transport_tor.rs (README there);
+# integrations/src/fetch_tor.rs is the maintained arti adapter.
 
 [dependencies]
-# The dependency runs ONE way: this crate -> webfold. webfold never depends
-# back on it, because a path dep in both directions is a cycle cargo cannot
-# resolve, and because GPL copyleft would then reach the core through us.
-# That is also why webfold's `osint` face is GONE from the core rather than
-# re-exported behind a feature: a re-export needs the edge we must not draw.
-# Pinned by rev, not by branch: the doctrine below compiles against the
-# citation-graph types (webfold::citation::{Statement, ArchiveRef, StatementBuilder}),
-# so the build must not drift with main. 0dabf3766ed8 is the revision that
-# carries them.
-webfold = { git = "https://github.com/Ptyktos/webfold.git", rev = "0dabf3766ed8", default-features = false, features = ["native"] }
+# The dependency runs ONE way: this crate -> webfold. webfold never depends back on it: a path dependency in both
+# directions is a cycle cargo cannot resolve (tests/ee_boundary.rs in the core asserts it never appears). That is
+# also why the core's `osint` face is gone from src/ rather than re-exported behind a feature. This crate now lives
+# in the same repository and workspace as webfold, so the edge is a path dependency on the current core.
+webfold = { path = "..", default-features = false, features = ["native"] }
 tokio = { version = "1", features = ["rt", "macros", "sync", "io-util", "time", "net"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 futures-util = "0.3"
 zstd = "0.13"
-arti-client = { version = "0.27", optional = true, features = ["tokio", "rustls"] }
-http = { version = "1", optional = true }
-tor-rtcompat = { version = "0.27", optional = true }
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -57,4 +54,3 @@ unsafe_code = "forbid"
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
-[workspace]

@@ -190,9 +190,16 @@ pub fn admit(req: &Request) -> Result<(), ScopeRefused> {
 pub fn purpose_is_apt(subject: Subject, purpose: Purpose) -> bool {
     matches!(
         (subject, purpose),
-        (Subject::PublicCompany | Subject::Domain, Purpose::PublicRecordResearch)
-            | (Subject::OperatorAsset, Purpose::OwnAssetResearch | Purpose::PublicRecordResearch)
-            | (Subject::ThreatReport, Purpose::ThreatIntelResearch | Purpose::PublicRecordResearch)
+        (
+            Subject::PublicCompany | Subject::Domain,
+            Purpose::PublicRecordResearch
+        ) | (
+            Subject::OperatorAsset,
+            Purpose::OwnAssetResearch | Purpose::PublicRecordResearch
+        ) | (
+            Subject::ThreatReport,
+            Purpose::ThreatIntelResearch | Purpose::PublicRecordResearch
+        )
     )
 }
 
@@ -308,10 +315,7 @@ mod tests {
     fn assert_refused(result: Result<Admitted, ScopeRefused>, expected: ScopeRefused) {
         match result {
             Err(actual) => assert_eq!(actual, expected),
-            Ok(_) => panic!(
-                "expected refusal {:?} but a witness was minted",
-                expected
-            ),
+            Ok(_) => panic!("expected refusal {:?} but a witness was minted", expected),
         }
     }
 
@@ -319,10 +323,7 @@ mod tests {
     fn check_refuses_a_natural_person_without_a_witness() {
         let mut r = company();
         r.subject = Subject::NaturalPerson;
-        assert_refused(
-            Admitted::check(&r),
-            ScopeRefused::CovertProfileAggregation,
-        );
+        assert_refused(Admitted::check(&r), ScopeRefused::CovertProfileAggregation);
     }
 
     #[test]
@@ -339,10 +340,7 @@ mod tests {
             purpose: Declared::Yes(Purpose::ThreatIntelResearch),
             join_width: 1,
         };
-        assert_refused(
-            Admitted::check(&r),
-            ScopeRefused::PurposeDoesNotFitSubject,
-        );
+        assert_refused(Admitted::check(&r), ScopeRefused::PurposeDoesNotFitSubject);
     }
 
     #[test]
@@ -363,7 +361,10 @@ mod tests {
     #[test]
     fn provenance_missing_has_a_human_readable_display() {
         let s = format!("{}", ProvenanceMissing);
-        assert!(s.contains("ArchiveRef"), "Display must name the missing field: {s}");
+        assert!(
+            s.contains("ArchiveRef"),
+            "Display must name the missing field: {s}"
+        );
     }
 
     // STEP 4 — typed refusals, one per out-of-scope class. EE-SCOPE.md §3
@@ -452,7 +453,11 @@ mod tests {
             None => panic!("could not find `pub struct Admitted` in {path}"),
         };
         let head = &text[..struct_idx];
-        let derive_line = match head.lines().rev().find(|l| l.trim_start().starts_with("#[derive")) {
+        let derive_line = match head
+            .lines()
+            .rev()
+            .find(|l| l.trim_start().starts_with("#[derive"))
+        {
             Some(l) => l.to_string(),
             None => panic!("no `#[derive(...)]` line precedes `pub struct Admitted` in {path}"),
         };

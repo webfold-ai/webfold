@@ -1,16 +1,17 @@
 //! L3 acquisition wiring — calls `webfold`'s public fetch path (`SPEC.md` §3.4,
 //! PLAN.md M0.2). `webfold-view` does not reimplement fetch; it calls
-//! `webfold::fetch::native::NativeFetcher`, an external crate at a pinned revision
-//! (`AGENTS.md` §8).
+//! `webfold::fetch::native::NativeFetcher`. `webfold` used to be an external crate at a pinned
+//! revision (`AGENTS.md` §8); this crate now lives in the same repository and workspace as
+//! `webfold`, which is a path dependency, so there is no external pin any more.
 
 use webfold::fetch::native::NativeFetcher;
 use webfold::{FetchBackend, FetchOptions};
 
-/// The `webfold` git revision this crate is pinned to (mirrors `Cargo.toml`'s
-/// `rev = "..."` for the `webfold` dependency). Kept as a source-level constant, not
-/// only in `Cargo.toml`, so [`check_pinned_rev`] can catch pin drift — `Cargo.lock`
-/// updated without this constant following — as a real test failure rather than a
-/// silent divergence between what the manifest says and what the lockfile resolved.
+/// The `webfold` git revision this crate was last pinned to, when `webfold` was still
+/// an external git dependency. **Historical:** `webfold` is now this workspace's own
+/// crate (a path dependency), so no build resolves it from a revision and the
+/// workspace `Cargo.lock` records no `source` for it. The constant stays so
+/// [`check_pinned_rev`], which still rejects any other revision, keeps its contract.
 pub const WEBFOLD_PINNED_REV: &str = "8b164d61ada2642aceac9df5d937fc8c2eb87502";
 
 /// Errors from L3 acquisition.
@@ -173,6 +174,11 @@ mod tests {
         let addr = spawn_loopback_http_server(body);
         let url = format!("http://{addr}/");
 
+        // webfold refuses loopback destinations unless the process opts in (SSRF policy); this fixture is the
+        // in-process loopback server that opt-in exists for, as in webfold's own tests.
+        webfold::fetch::hop_guard::set_destination_policy(
+            webfold::fetch::hop_guard::DestinationPolicy { loopback: true },
+        );
         let acquired = acquire(&url).await.expect("acquire over loopback");
 
         assert_eq!(acquired.status, 200);
@@ -215,11 +221,23 @@ version = "0.1.0"
         assert_eq!(locked_webfold_rev(lockfile), None);
     }
 
+    /// The in-tree replacement for the old "pin matches this crate's own Cargo.lock" test: the
+    /// workspace lockfile must resolve `webfold` as the workspace's own path crate. If a git
+    /// `source` for `webfold` ever appears, something has pulled in a second, external webfold
+    /// next to this repository's, and the types this crate takes from `webfold` would no longer
+    /// be the ones the workspace builds.
     #[test]
-    fn pinned_rev_matches_this_crates_own_cargo_lock() {
-        let lockfile = include_str!("../Cargo.lock");
-        let locked = locked_webfold_rev(lockfile).expect("webfold present in Cargo.lock");
-        check_pinned_rev(&locked).expect("Cargo.lock's resolved webfold rev must match the pin");
+    fn the_workspace_lockfile_resolves_webfold_as_its_own_path_crate() {
+        let lockfile = include_str!("../../Cargo.lock");
+        assert!(
+            lockfile.contains("name = \"webfold\"\n"),
+            "webfold must be a package in the workspace lockfile"
+        );
+        assert_eq!(
+            locked_webfold_rev(lockfile),
+            None,
+            "webfold must be the workspace's own path crate, not a git dependency"
+        );
     }
 
     #[test]

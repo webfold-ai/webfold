@@ -147,20 +147,33 @@ mod tests {
     #[test]
     fn out_of_bounds_is_refused() {
         let c = citation((4, 900), "quick brown");
-        assert_eq!(verify_against(&c, "the quick brown fox"), Err(Unverified::RangeOutOfBounds));
+        assert_eq!(
+            verify_against(&c, "the quick brown fox"),
+            Err(Unverified::RangeOutOfBounds)
+        );
     }
 
     #[test]
     fn an_empty_range_is_refused() {
         let c = citation((4, 4), "");
-        assert_eq!(verify_against(&c, "the quick brown fox"), Err(Unverified::EmptyRange));
+        assert_eq!(
+            verify_against(&c, "the quick brown fox"),
+            Err(Unverified::EmptyRange)
+        );
     }
 
     #[test]
     fn a_partially_grounded_answer_is_not_grounded() {
-        let g = Grounding { verified: 1, total: 3 };
+        let g = Grounding {
+            verified: 1,
+            total: 3,
+        };
         assert!(!g.is_complete());
-        assert!(!Grounding { verified: 0, total: 0 }.is_complete());
+        assert!(!Grounding {
+            verified: 0,
+            total: 0
+        }
+        .is_complete());
     }
 
     // MUTATION CONTROL: change `slice == c.quote` to `slice.contains(&c.quote)`

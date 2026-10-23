@@ -132,7 +132,9 @@ impl Postings {
             return Self::default();
         }
         let bitset = u16::from_le_bytes([buf[0], buf[1]]);
-        let mut freqs: Vec<u16> = (1..=MAX_FREQUENCY).filter(|f| bitset & (1 << (f - 1)) != 0).collect();
+        let freqs: Vec<u16> = (1..=MAX_FREQUENCY)
+            .filter(|f| bitset & (1 << (f - 1)) != 0)
+            .collect();
         if freqs.is_empty() {
             return Self::default();
         }
@@ -222,7 +224,12 @@ mod tests {
         // vs three frequency bytes in the encoded form.
         let p = Postings::new(vec![(1, 1), (2, 3), (3, 1), (4, 3), (5, 2), (6, 1)]);
         let buf = p.encode();
-        assert!(buf.len() < p.naive_bytes(), "encoded {} vs naive {}", buf.len(), p.naive_bytes());
+        assert!(
+            buf.len() < p.naive_bytes(),
+            "encoded {} vs naive {}",
+            buf.len(),
+            p.naive_bytes()
+        );
     }
 
     #[test]

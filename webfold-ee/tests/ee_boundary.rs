@@ -136,13 +136,15 @@ fn every_probe_function_takes_an_admitted_witness() {
                         continue;
                     }
                     let mut block = String::from(l);
-                    let mut depth: i32 = l.matches('{').count() as i32 - l.matches('}').count() as i32;
+                    let mut depth: i32 =
+                        l.matches('{').count() as i32 - l.matches('}').count() as i32;
                     while depth <= 0 {
                         match lines.next() {
                             Some(n) => {
                                 block.push('\n');
                                 block.push_str(n);
-                                depth += n.matches('{').count() as i32 - n.matches('}').count() as i32;
+                                depth +=
+                                    n.matches('{').count() as i32 - n.matches('}').count() as i32;
                             }
                             None => break,
                         }
@@ -153,7 +155,8 @@ fn every_probe_function_takes_an_admitted_witness() {
                 }
                 None
             });
-        let decl = decl_line.unwrap_or_else(|| panic!("could not find a pub fn named {fn_name} in {path}"));
+        let decl = decl_line
+            .unwrap_or_else(|| panic!("could not find a pub fn named {fn_name} in {path}"));
         assert!(
             decl.contains("Admitted"),
             "probe {fn_name} in {path} does not take an Admitted witness:\n{decl}\n\
@@ -200,8 +203,8 @@ fn every_probe_returns_a_statement() {
             .unwrap_or_else(|| panic!("could not find a pub fn named {fn_name} in {path}"));
         // The signature must declare the return type as either
         // `webfold::citation::Statement` or `Vec<webfold::citation::Statement>`.
-        let has_statement = decl.contains("webfold::citation::Statement")
-            || decl.contains("CalibrateOutcome");
+        let has_statement =
+            decl.contains("webfold::citation::Statement") || decl.contains("CalibrateOutcome");
         assert!(
             has_statement,
             "probe {fn_name} in {path} does not return webfold::citation::Statement:\n{decl}\n\
@@ -332,20 +335,14 @@ async fn cli_entry_point_with_no_declaration_refuses() {
 
     // Same for the phone and username commands: even when the rest of the
     // args are valid, the absent scope refuses.
-    let code = webfold_ee::cli_osint::run(&[
-        String::from("phone"),
-        String::from("+6281234567890"),
-    ])
-    .await;
+    let code =
+        webfold_ee::cli_osint::run(&[String::from("phone"), String::from("+6281234567890")]).await;
     assert_eq!(
         code, 20,
         "phone with no scope must refuse (exit 20); got {code}"
     );
-    let code = webfold_ee::cli_osint::run(&[
-        String::from("username"),
-        String::from("torvalds"),
-    ])
-    .await;
+    let code =
+        webfold_ee::cli_osint::run(&[String::from("username"), String::from("torvalds")]).await;
     assert_eq!(
         code, 20,
         "username with no scope must refuse (exit 20); got {code}"

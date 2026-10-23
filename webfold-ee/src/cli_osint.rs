@@ -112,7 +112,10 @@ fn positional(args: &[String]) -> Option<String> {
 /// Report an error in the requested shape and return its exit code.
 fn report(err: &OsintError, as_json: bool) -> i32 {
     if as_json {
-        println!("{}", serde_json::to_string_pretty(&err.to_json()).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&err.to_json()).unwrap_or_default()
+        );
     } else {
         eprintln!("error {err}");
     }
@@ -207,7 +210,11 @@ fn scope_from_args(args: &[String]) -> Result<Request, OsintError> {
             detail: format!("--join-width: {s:?} is not a non-negative integer"),
         })?,
     };
-    Ok(Request { subject, purpose, join_width })
+    Ok(Request {
+        subject,
+        purpose,
+        join_width,
+    })
 }
 
 /// For `phone` and `username`, refuse unless the caller declared the
@@ -292,13 +299,20 @@ fn sites_cmd(args: &[String], as_json: bool) -> i32 {
         return 0;
     }
     let live = sites::default_sites(admitted).len();
-    println!("username probe table ({} sites, {} live)\n", sites::SITES.len(), live);
+    println!(
+        "username probe table ({} sites, {} live)\n",
+        sites::SITES.len(),
+        live
+    );
     for s in sites::SITES {
         let state = match s.retired {
             Some(d) => format!("retired {d}"),
             None => "live".to_string(),
         };
-        println!("  {:<12} {:<18} {:<10} {}", s.key, s.label, state, s.template);
+        println!(
+            "  {:<12} {:<18} {:<10} {}",
+            s.key, s.label, state, s.template
+        );
         if let Some(n) = s.note {
             println!("  {:<12} note: {n}", "");
         }
@@ -347,7 +361,13 @@ async fn ip_cmd(args: &[String], as_json: bool) -> i32 {
         Ok(a) => a,
         Err(e) => return report(&e, as_json),
     };
-    match osint::ip::lookup(&addr, timeout_of(args, osint::ip::DEFAULT_TIMEOUT_SECS), admitted).await {
+    match osint::ip::lookup(
+        &addr,
+        timeout_of(args, osint::ip::DEFAULT_TIMEOUT_SECS),
+        admitted,
+    )
+    .await
+    {
         Ok(stmt) => {
             let v = osint::statement_to_json(&stmt);
             if as_json {
@@ -370,7 +390,8 @@ async fn self_cmd(args: &[String], as_json: bool) -> i32 {
         Ok(a) => a,
         Err(e) => return report(&e, as_json),
     };
-    match osint::ip::self_report(timeout_of(args, osint::ip::DEFAULT_TIMEOUT_SECS), admitted).await {
+    match osint::ip::self_report(timeout_of(args, osint::ip::DEFAULT_TIMEOUT_SECS), admitted).await
+    {
         Ok(stmt) => {
             let v = osint::statement_to_json(&stmt);
             if as_json {
@@ -405,8 +426,7 @@ fn print_statement(v: &serde_json::Value) {
             println!("\n  value (parsed):");
             println!(
                 "{}",
-                serde_json::to_string_pretty(&parsed)
-                    .unwrap_or_else(|_| raw.to_string())
+                serde_json::to_string_pretty(&parsed).unwrap_or_else(|_| raw.to_string())
             );
         }
         Err(_) => {
@@ -504,7 +524,14 @@ async fn username_cmd(args: &[String], as_json: bool) -> i32 {
         .unwrap_or(username::DEFAULT_CONCURRENCY);
     let timeout = timeout_of(args, username::DEFAULT_TIMEOUT_SECS);
 
-    let fut = username::probe_username(&name, &selected, concurrency, timeout, username::DEFAULT_RATE_LIMIT_MS, probe_witness);
+    let fut = username::probe_username(
+        &name,
+        &selected,
+        concurrency,
+        timeout,
+        username::DEFAULT_RATE_LIMIT_MS,
+        probe_witness,
+    );
     let statements = match fut.await {
         Ok(r) => r,
         Err(e) => return report(&OsintError::from(e), as_json),
@@ -512,11 +539,12 @@ async fn username_cmd(args: &[String], as_json: bool) -> i32 {
 
     // JSON output: a list of Statements, one per site finding.
     if as_json {
-        let json: Vec<serde_json::Value> = statements
-            .iter()
-            .map(osint::statement_to_json)
-            .collect();
-        println!("{}", serde_json::to_string_pretty(&json).unwrap_or_default());
+        let json: Vec<serde_json::Value> =
+            statements.iter().map(osint::statement_to_json).collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json).unwrap_or_default()
+        );
     } else {
         print_statements(&statements);
     }
@@ -544,11 +572,9 @@ fn resolve_sites(
     scope: &Request,
 ) -> Result<Vec<&'static sites::Site>, username::UsernameError> {
     let Some(spec) = take_value(args, "--sites") else {
-        let witness = Admitted::check(scope).map_err(|e| {
-            username::UsernameError::Probe {
-                site: "default_sites".to_string(),
-                detail: format!("scope refused: {e}"),
-            }
+        let witness = Admitted::check(scope).map_err(|e| username::UsernameError::Probe {
+            site: "default_sites".to_string(),
+            detail: format!("scope refused: {e}"),
         })?;
         return Ok(sites::default_sites(witness));
     };
@@ -565,11 +591,9 @@ fn resolve_sites(
             // Fresh witness per per-site lookup, against the caller's scope.
             // The witness is single-use: cloning would let one admission pass
             // through more probes than the gate actually saw.
-            let witness = Admitted::check(scope).map_err(|e| {
-                username::UsernameError::Probe {
-                    site: k.to_string(),
-                    detail: format!("scope refused: {e}"),
-                }
+            let witness = Admitted::check(scope).map_err(|e| username::UsernameError::Probe {
+                site: k.to_string(),
+                detail: format!("scope refused: {e}"),
             })?;
             sites::site_by_key(k, witness)
                 .ok_or_else(|| username::UsernameError::UnknownSite { key: k.to_string() })
@@ -611,23 +635,39 @@ async fn calibrate_cmd(args: &[String], as_json: bool) -> i32 {
         Ok(v) => v,
         Err(e) => return report(&OsintError::from(e), as_json),
     };
-    let handle = take_value(args, "--handle").unwrap_or_else(|| calibrate::DEFAULT_HANDLE.to_string());
-    let control = take_value(args, "--control").unwrap_or_else(|| calibrate::DEFAULT_CONTROL.to_string());
+    let handle =
+        take_value(args, "--handle").unwrap_or_else(|| calibrate::DEFAULT_HANDLE.to_string());
+    let control =
+        take_value(args, "--control").unwrap_or_else(|| calibrate::DEFAULT_CONTROL.to_string());
     let concurrency = take_value(args, "--concurrency")
         .and_then(|v| v.parse().ok())
         .unwrap_or(username::DEFAULT_CONCURRENCY);
     let timeout = timeout_of(args, username::DEFAULT_TIMEOUT_SECS);
 
-    let outcome =
-        match calibrate::calibrate(&handle, &control, &selected, concurrency, timeout, probe_witness).await {
-            Ok(o) => o,
-            Err(e) => return report(&e, as_json),
-        };
+    let outcome = match calibrate::calibrate(
+        &handle,
+        &control,
+        &selected,
+        concurrency,
+        timeout,
+        probe_witness,
+    )
+    .await
+    {
+        Ok(o) => o,
+        Err(e) => return report(&e, as_json),
+    };
 
     if as_json {
-        let json: Vec<serde_json::Value> =
-            outcome.statements.iter().map(osint::statement_to_json).collect();
-        println!("{}", serde_json::to_string_pretty(&json).unwrap_or_default());
+        let json: Vec<serde_json::Value> = outcome
+            .statements
+            .iter()
+            .map(osint::statement_to_json)
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json).unwrap_or_default()
+        );
     } else {
         for (i, stmt) in outcome.statements.iter().enumerate() {
             let v = osint::statement_to_json(stmt);

@@ -84,12 +84,17 @@ fn a_national_number_is_read_in_its_region_and_loses_its_trunk_prefix() {
     // resolve identically here.
     let n = phone::PhoneNumber::parse("081234567890", "ID").unwrap();
     assert_eq!(n.e164(), "+6281234567890");
-    assert_eq!(n.nsn, "81234567890", "the national significant number excludes the trunk 0");
+    assert_eq!(
+        n.nsn, "81234567890",
+        "the national significant number excludes the trunk 0"
+    );
     // Without a region a national string cannot be interpreted at all, and saying
     // so is better than guessing the country from the first two digits.
     assert_eq!(
         phone::PhoneNumber::parse("081234567890", "ZZ"),
-        Err(ParseError::UnknownRegion { region: "ZZ".into() })
+        Err(ParseError::UnknownRegion {
+            region: "ZZ".into()
+        })
     );
 }
 
@@ -98,21 +103,44 @@ fn a_national_number_is_read_in_its_region_and_loses_its_trunk_prefix() {
 /// fixed two-digit read of `+1234567` invents a country that does not exist.
 #[test]
 fn calling_code_split_prefers_an_assigned_code_at_every_width() {
-    assert_eq!(phone::PhoneNumber::parse("+12345678901", "US").unwrap().cc, 1);
-    assert_eq!(phone::PhoneNumber::parse("+6281234567890", "ID").unwrap().cc, 62);
-    assert_eq!(phone::PhoneNumber::parse("+12125550123", "US").unwrap().nsn, "2125550123");
+    assert_eq!(
+        phone::PhoneNumber::parse("+12345678901", "US").unwrap().cc,
+        1
+    );
+    assert_eq!(
+        phone::PhoneNumber::parse("+6281234567890", "ID")
+            .unwrap()
+            .cc,
+        62
+    );
+    assert_eq!(
+        phone::PhoneNumber::parse("+12125550123", "US").unwrap().nsn,
+        "2125550123"
+    );
     // +358 (Finland) must not be read as +35, which is unassigned.
-    assert_eq!(phone::PhoneNumber::parse("+358401234567", "FI").unwrap().cc, 358);
+    assert_eq!(
+        phone::PhoneNumber::parse("+358401234567", "FI").unwrap().cc,
+        358
+    );
 }
 
 #[test]
 fn malformed_numbers_are_named_rather_than_repaired() {
     assert_eq!(phone::PhoneNumber::parse("", "ID"), Err(ParseError::Empty));
-    assert_eq!(phone::PhoneNumber::parse("not a number", "ID"), Err(ParseError::Empty));
-    assert_eq!(phone::PhoneNumber::parse("+62 812 3456 7890 1234", "ID"), Err(ParseError::TooLong { digits: 17 }));
+    assert_eq!(
+        phone::PhoneNumber::parse("not a number", "ID"),
+        Err(ParseError::Empty)
+    );
+    assert_eq!(
+        phone::PhoneNumber::parse("+62 812 3456 7890 1234", "ID"),
+        Err(ParseError::TooLong { digits: 17 })
+    );
     // A leading zero in the national significant number is the classic "pasted a
     // national format where an international one was wanted" mistake.
-    assert_eq!(phone::PhoneNumber::parse("+62081234567890", "ID"), Err(ParseError::LeadingZero));
+    assert_eq!(
+        phone::PhoneNumber::parse("+62081234567890", "ID"),
+        Err(ParseError::LeadingZero)
+    );
     assert!(matches!(
         phone::PhoneNumber::parse("+999123456", "ID"),
         Err(ParseError::UnknownCallingCode { calling_code: 999 })
@@ -145,7 +173,10 @@ fn validity_is_three_state_and_null_is_not_false() {
     // A number too short to be a national significant number at all is refused at
     // parse time with a named error, rather than parsed into something that can
     // only ever be invalid.
-    assert_eq!(phone::PhoneNumber::parse("+62812", "ID"), Err(ParseError::TooShort { digits: 3 }));
+    assert_eq!(
+        phone::PhoneNumber::parse("+62812", "ID"),
+        Err(ParseError::TooShort { digits: 3 })
+    );
 }
 
 /// A tri-state that is really a two-state is a regression: `null` is the whole
@@ -176,13 +207,43 @@ fn the_undecidable_state_is_reachable_from_the_public_api() {
 fn the_longest_matching_prefix_wins() {
     // +49 151… is mobile even though `15` could be read as the head of a fixed
     // range, and +44 800… is toll-free even though `8` is in the fixed list.
-    assert_eq!(phone::PhoneNumber::parse("+4915123456789", "DE").unwrap().number_type(), NumberType::Mobile);
-    assert_eq!(phone::PhoneNumber::parse("+448001234567", "GB").unwrap().number_type(), NumberType::TollFree);
-    assert_eq!(phone::PhoneNumber::parse("+498001234567", "DE").unwrap().number_type(), NumberType::TollFree);
+    assert_eq!(
+        phone::PhoneNumber::parse("+4915123456789", "DE")
+            .unwrap()
+            .number_type(),
+        NumberType::Mobile
+    );
+    assert_eq!(
+        phone::PhoneNumber::parse("+448001234567", "GB")
+            .unwrap()
+            .number_type(),
+        NumberType::TollFree
+    );
+    assert_eq!(
+        phone::PhoneNumber::parse("+498001234567", "DE")
+            .unwrap()
+            .number_type(),
+        NumberType::TollFree
+    );
     // NANP classifies by area code, not by leading digit, and says so.
-    assert_eq!(phone::PhoneNumber::parse("+12125550123", "US").unwrap().number_type(), NumberType::FixedLineOrMobile);
-    assert_eq!(phone::PhoneNumber::parse("+18005550123", "US").unwrap().number_type(), NumberType::TollFree);
-    assert_eq!(phone::PhoneNumber::parse("+19005550123", "US").unwrap().number_type(), NumberType::PremiumRate);
+    assert_eq!(
+        phone::PhoneNumber::parse("+12125550123", "US")
+            .unwrap()
+            .number_type(),
+        NumberType::FixedLineOrMobile
+    );
+    assert_eq!(
+        phone::PhoneNumber::parse("+18005550123", "US")
+            .unwrap()
+            .number_type(),
+        NumberType::TollFree
+    );
+    assert_eq!(
+        phone::PhoneNumber::parse("+19005550123", "US")
+            .unwrap()
+            .number_type(),
+        NumberType::PremiumRate
+    );
 }
 
 #[test]
@@ -270,7 +331,12 @@ fn the_report_marks_the_two_fields_it_does_not_fill() {
 #[test]
 fn the_region_table_is_sorted_and_keeps_one_plan_per_calling_code() {
     for w in regions::REGIONS.windows(2) {
-        assert!(w[0].cc < w[1].cc, "REGIONS must be sorted by cc: {} then {}", w[0].cc, w[1].cc);
+        assert!(
+            w[0].cc < w[1].cc,
+            "REGIONS must be sorted by cc: {} then {}",
+            w[0].cc,
+            w[1].cc
+        );
     }
     // binary_search is only correct because of the sort plus uniqueness, and both
     // are what make `region_for_cc` right.
@@ -286,8 +352,18 @@ fn a_prefix_cannot_be_in_two_type_lists() {
     // The classifier tests toll-free, then premium, then mobile, then fixed, so
     // an overlap would silently resolve to whichever is tested first.
     for r in regions::REGIONS {
-        for (a, an) in [("mobile", r.mobile), ("fixed", r.fixed), ("toll_free", r.toll_free), ("premium", r.premium)] {
-            for (b, bn) in [("mobile", r.mobile), ("fixed", r.fixed), ("toll_free", r.toll_free), ("premium", r.premium)] {
+        for (a, an) in [
+            ("mobile", r.mobile),
+            ("fixed", r.fixed),
+            ("toll_free", r.toll_free),
+            ("premium", r.premium),
+        ] {
+            for (b, bn) in [
+                ("mobile", r.mobile),
+                ("fixed", r.fixed),
+                ("toll_free", r.toll_free),
+                ("premium", r.premium),
+            ] {
                 if a >= b {
                     continue;
                 }
@@ -307,7 +383,12 @@ fn a_prefix_cannot_be_in_two_type_lists() {
 #[test]
 fn every_plan_is_self_consistent() {
     for r in regions::REGIONS {
-        assert!(!r.nsn_len.is_empty(), "{} +{} has no permitted lengths", r.iso, r.cc);
+        assert!(
+            !r.nsn_len.is_empty(),
+            "{} +{} has no permitted lengths",
+            r.iso,
+            r.cc
+        );
         assert!(
             r.national_prefix.chars().all(|c| c.is_ascii_digit()),
             "{} +{}: trunk prefix {:?} is not digits",
@@ -316,9 +397,25 @@ fn every_plan_is_self_consistent() {
             r.national_prefix
         );
         assert!(!r.iso.is_empty() && !r.name.is_empty());
-        assert!(!r.timezones.is_empty(), "{} +{} has no timezone", r.iso, r.cc);
-        for p in r.mobile.iter().chain(r.fixed).chain(r.toll_free).chain(r.premium) {
-            assert!(!p.is_empty() && p.chars().all(|c| c.is_ascii_digit()), "{} +{}: bad prefix {p:?}", r.iso, r.cc);
+        assert!(
+            !r.timezones.is_empty(),
+            "{} +{} has no timezone",
+            r.iso,
+            r.cc
+        );
+        for p in r
+            .mobile
+            .iter()
+            .chain(r.fixed)
+            .chain(r.toll_free)
+            .chain(r.premium)
+        {
+            assert!(
+                !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()),
+                "{} +{}: bad prefix {p:?}",
+                r.iso,
+                r.cc
+            );
         }
     }
 }
@@ -335,7 +432,10 @@ fn an_iso_code_resolves_and_nanp_is_reachable_from_both_of_its_countries() {
 fn coverage_admits_it_is_a_subset() {
     let c = Coverage::now();
     assert!(c.encoded_regions > 0);
-    assert!(c.encoded_regions < c.libphonenumber_regions, "the table is not the whole corpus and must not claim to be");
+    assert!(
+        c.encoded_regions < c.libphonenumber_regions,
+        "the table is not the whole corpus and must not claim to be"
+    );
     assert!(!c.unencoded_calling_codes_note.is_empty());
 }
 
@@ -349,17 +449,32 @@ fn a_username_cannot_choose_the_host_path() {
     // Every one of these is an attempt to move the request somewhere the caller
     // did not name: a path separator, a query, a fragment, an encoded one.
     for hostile in [
-        "../../admin", "a/b", "a?b=c", "a#b", "%2e%2e%2fadmin", "user@evil.test",
-        "a\\b", "a b",
+        "../../admin",
+        "a/b",
+        "a?b=c",
+        "a#b",
+        "%2e%2e%2fadmin",
+        "user@evil.test",
+        "a\\b",
+        "a b",
     ] {
         match username::validate_username(hostile) {
-            Err(e) => assert!(!e.to_string().is_empty(), "{hostile}: an error needs a reason"),
+            Err(e) => assert!(
+                !e.to_string().is_empty(),
+                "{hostile}: an error needs a reason"
+            ),
             Ok(encoded) => {
                 assert!(
-                    !encoded.contains('/') && !encoded.contains('?') && !encoded.contains('#') && !encoded.contains('@'),
+                    !encoded.contains('/')
+                        && !encoded.contains('?')
+                        && !encoded.contains('#')
+                        && !encoded.contains('@'),
                     "{hostile:?} encoded to {encoded:?}, which still steers the request"
                 );
-                assert_eq!(username::build_url(site("github"), &encoded), format!("https://www.github.com/{encoded}"));
+                assert_eq!(
+                    username::build_url(site("github"), &encoded),
+                    format!("https://www.github.com/{encoded}")
+                );
             }
         }
     }
@@ -368,8 +483,14 @@ fn a_username_cannot_choose_the_host_path() {
 #[test]
 fn username_rejections_are_named() {
     assert_eq!(username::validate_username(""), Err(UsernameError::Empty));
-    assert_eq!(username::validate_username("   "), Err(UsernameError::Empty));
-    assert_eq!(username::validate_username("..."), Err(UsernameError::NoAlphanumeric));
+    assert_eq!(
+        username::validate_username("   "),
+        Err(UsernameError::Empty)
+    );
+    assert_eq!(
+        username::validate_username("..."),
+        Err(UsernameError::NoAlphanumeric)
+    );
     assert!(matches!(
         username::validate_username(&"a".repeat(65)),
         Err(UsernameError::TooLong { len: 65 })
@@ -386,7 +507,10 @@ fn username_rejections_are_named() {
 #[test]
 fn a_percent_encoded_handle_round_trips_into_a_safe_url() {
     assert_eq!(username::validate_username("a/b").unwrap(), "a%2Fb");
-    assert!(username::validate_username("a b").is_err(), "whitespace is refused, not encoded");
+    assert!(
+        username::validate_username("a b").is_err(),
+        "whitespace is refused, not encoded"
+    );
     assert_eq!(
         username::build_url(site("reddit"), "a%2Fb"),
         "https://www.reddit.com/user/a%2Fb"
@@ -409,8 +533,14 @@ fn a_200_is_not_automatically_a_profile() {
     assert_eq!(username::classify(reddit, &e), Verdict::Inconclusive);
 
     // A shell that echoes the requested URL once is not a profile.
-    assert_eq!(username::classify(site("twitch"), &ev(200, 1)), Verdict::Inconclusive);
-    assert_eq!(username::classify(site("twitch"), &ev(200, 48)), Verdict::Found);
+    assert_eq!(
+        username::classify(site("twitch"), &ev(200, 1)),
+        Verdict::Inconclusive
+    );
+    assert_eq!(
+        username::classify(site("twitch"), &ev(200, 48)),
+        Verdict::Found
+    );
 
     // A not-found page inside a 200.
     let mut m = ev(200, 65);
@@ -426,7 +556,11 @@ fn a_200_is_not_automatically_a_profile() {
 fn a_platform_that_answers_200_for_anything_is_never_a_finding() {
     for key in ["telegram", "tiktok"] {
         let s = site(key);
-        assert_eq!(s.signal, Signal::NonDiscriminating, "{key} was measured non-discriminating");
+        assert_eq!(
+            s.signal,
+            Signal::NonDiscriminating,
+            "{key} was measured non-discriminating"
+        );
         // Real handle: 18 and 8 occurrences. Invented: 14 and 1. Both 200. Both
         // must come back inconclusive, which is the only honest verdict.
         assert_eq!(username::classify(s, &ev(200, 18)), Verdict::Inconclusive);
@@ -438,7 +572,11 @@ fn a_platform_that_answers_200_for_anything_is_never_a_finding() {
 fn the_classifier_covers_every_status_shape() {
     let g = site("github");
     assert_eq!(username::classify(g, &ev(200, 133)), Verdict::Found);
-    assert_eq!(username::classify(g, &ev(404, 12)), Verdict::NotFound, "404 outranks the echo");
+    assert_eq!(
+        username::classify(g, &ev(404, 12)),
+        Verdict::NotFound,
+        "404 outranks the echo"
+    );
     assert_eq!(username::classify(g, &ev(410, 0)), Verdict::NotFound);
     for status in [301, 302, 401, 403, 405, 429, 500, 502, 999] {
         assert_eq!(
@@ -454,8 +592,14 @@ fn a_retired_platform_is_retired_rather_than_absent() {
     // Upstream reports both of these by HTTP status, so a farewell page reads as
     // "username not found" — a statement about a person made from a dead website.
     for key in ["stumbleupon", "periscope"] {
-        assert!(site(key).retired.is_some(), "{key} must carry a retirement date");
-        assert_eq!(username::classify(site(key), &ev(200, 20)), Verdict::Retired);
+        assert!(
+            site(key).retired.is_some(),
+            "{key} must carry a retirement date"
+        );
+        assert_eq!(
+            username::classify(site(key), &ev(200, 20)),
+            Verdict::Retired
+        );
         assert_eq!(username::classify(site(key), &ev(404, 0)), Verdict::Retired);
     }
 }
@@ -465,8 +609,15 @@ fn the_occurrence_threshold_sits_inside_the_measured_gap() {
     // Real profiles measured 22-89 occurrences; non-existent ones 0-2. The
     // threshold has to separate those groups, and sit away from either edge, or
     // it is fitted to one sample.
-    assert_eq!(count_occurrences("torvalds torvalds torvalds", "torvalds"), 3);
-    assert_eq!(count_occurrences("TORVALDS torvalds", "torvalds"), 2, "case-insensitive");
+    assert_eq!(
+        count_occurrences("torvalds torvalds torvalds", "torvalds"),
+        3
+    );
+    assert_eq!(
+        count_occurrences("TORVALDS torvalds", "torvalds"),
+        2,
+        "case-insensitive"
+    );
     assert_eq!(count_occurrences("torvalds", "TOrVaLdS"), 1);
     assert_eq!(count_occurrences("nothing here", "torvalds"), 0);
     assert_eq!(count_occurrences("abc", ""), 0);
@@ -474,9 +625,13 @@ fn the_occurrence_threshold_sits_inside_the_measured_gap() {
     // definition. What is worth pinning is the BEHAVIOUR it selects: a shell
     // echoing the handle once must NOT count as naming it, and a response at
     // the threshold must.
-    assert!(
-        !Evidence { status: 200, not_found_marker: None, challenge_marker: None, handle_occurrences: 2 }.names_handle()
-    );
+    assert!(!Evidence {
+        status: 200,
+        not_found_marker: None,
+        challenge_marker: None,
+        handle_occurrences: 2
+    }
+    .names_handle());
 
     assert!(ev(200, HANDLE_OCCURRENCE_THRESHOLD).names_handle());
 }
@@ -495,7 +650,12 @@ fn every_template_takes_exactly_one_handle() {
             s.key,
             s.template.matches("{}").count()
         );
-        assert!(s.template.starts_with("https://"), "{}: plaintext template {}", s.key, s.template);
+        assert!(
+            s.template.starts_with("https://"),
+            "{}: plaintext template {}",
+            s.key,
+            s.template
+        );
     }
 }
 
@@ -505,11 +665,19 @@ fn site_keys_are_unique_and_live_sites_exclude_the_retired_ones() {
     keys.sort_unstable();
     let before = keys.len();
     keys.dedup();
-    assert_eq!(keys.len(), before, "a duplicate key would make --sites ambiguous");
+    assert_eq!(
+        keys.len(),
+        before,
+        "a duplicate key would make --sites ambiguous"
+    );
 
     let witness = admitted();
     for s in sites::default_sites(witness) {
-        assert!(s.retired.is_none(), "{} is retired but in the default set", s.key);
+        assert!(
+            s.retired.is_none(),
+            "{} is retired but in the default set",
+            s.key
+        );
     }
     assert!(
         sites::default_sites(admitted()).len() < sites::SITES.len(),
@@ -536,7 +704,10 @@ fn no_template_puts_the_handle_in_a_query_string() {
 fn unknown_site_keys_are_refused_rather_than_probed() {
     let witness = admitted();
     assert!(sites::site_by_key("github", admitted()).is_some());
-    assert!(sites::site_by_key("GitHub", admitted()).is_some(), "keys are case-insensitive");
+    assert!(
+        sites::site_by_key("GitHub", admitted()).is_some(),
+        "keys are case-insensitive"
+    );
     assert!(sites::site_by_key("not-a-site", witness).is_none());
 }
 
@@ -559,7 +730,10 @@ fn coordinates_keep_full_precision() {
         geo.maps_url.as_deref(),
         Some("https://www.google.com/maps/@-27.4679371,153.0280882,8z")
     );
-    assert!(geo.maps_url.unwrap().contains("-27.4679371"), "precision must not be truncated");
+    assert!(
+        geo.maps_url.unwrap().contains("-27.4679371"),
+        "precision must not be truncated"
+    );
 }
 
 /// Upstream indexes `ip_data["type"]` without checking `success`, and ipwho.is
@@ -570,20 +744,34 @@ fn a_failed_provider_lookup_is_refused_at_the_json_layer() {
     let raw: RawGeo =
         serde_json::from_str(r#"{"success":false,"message":"Reserved range. See https://developers.cloudflare.com/cdn-cgi/trace","ip":"10.0.0.1"}"#)
             .unwrap();
-    assert!(!raw.success, "the success flag must survive deserialisation");
-    assert_eq!(raw.message.as_deref(), Some("Reserved range. See https://developers.cloudflare.com/cdn-cgi/trace"));
-    assert_eq!(raw.ip_type, None, "no field may be invented from a failed lookup");
+    assert!(
+        !raw.success,
+        "the success flag must survive deserialisation"
+    );
+    assert_eq!(
+        raw.message.as_deref(),
+        Some("Reserved range. See https://developers.cloudflare.com/cdn-cgi/trace")
+    );
+    assert_eq!(
+        raw.ip_type, None,
+        "no field may be invented from a failed lookup"
+    );
     assert_eq!(raw.city, None);
 }
 
 #[test]
 fn a_lookup_without_coordinates_has_no_map_link() {
     // A link with one coordinate missing is a link to the Gulf of Guinea.
-    let raw: RawGeo = serde_json::from_str(r#"{"success":true,"ip":"8.8.8.8","country":"United States"}"#).unwrap();
+    let raw: RawGeo =
+        serde_json::from_str(r#"{"success":true,"ip":"8.8.8.8","country":"United States"}"#)
+            .unwrap();
     let geo = IpGeo::from_raw(raw);
     assert_eq!(geo.maps_url, None);
     assert_eq!(geo.city, None, "an unreported field is None, never a guess");
-    assert!(!geo.accuracy.is_empty(), "the accuracy caveat travels with the payload");
+    assert!(
+        !geo.accuracy.is_empty(),
+        "the accuracy caveat travels with the payload"
+    );
 }
 
 #[test]
@@ -604,7 +792,10 @@ fn the_provider_payload_maps_onto_every_reported_field() {
     assert_eq!(geo.isp.as_deref(), Some("Cloudflare"));
     assert_eq!(geo.flag.as_deref(), Some("🇦🇺"));
     assert_eq!(geo.timezone_is_dst, Some(false));
-    assert_eq!(geo.maps_url.as_deref(), Some("https://www.google.com/maps/@-27.4698,153.0251,8z"));
+    assert_eq!(
+        geo.maps_url.as_deref(),
+        Some("https://www.google.com/maps/@-27.4698,153.0251,8z")
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -633,7 +824,11 @@ fn the_exit_code_taxonomy_matches_the_media_face() {
 fn a_phone_parse_error_is_a_usage_error_and_names_the_problem() {
     let e: OsintError = phone::PhoneNumber::parse("+9991", "ID").unwrap_err().into();
     assert_eq!(e.exit_code(), 2);
-    assert!(e.detail().contains("999"), "the message must name what was wrong: {}", e.detail());
+    assert!(
+        e.detail().contains("999"),
+        "the message must name what was wrong: {}",
+        e.detail()
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -646,7 +841,12 @@ fn a_phone_parse_error_is_a_usage_error_and_names_the_problem() {
 // ---------------------------------------------------------------------------
 
 fn out(status: u16, occurrences: usize) -> Outcome {
-    Outcome { status: Some(status), occurrences, absent_marker: false, error: None }
+    Outcome {
+        status: Some(status),
+        occurrences,
+        absent_marker: false,
+        error: None,
+    }
 }
 
 #[test]
@@ -700,7 +900,10 @@ fn a_marker_that_fires_for_a_real_handle_is_not_a_not_found_marker() {
     }
     // Pinterest's marker is real, and is what resolves its 200-for-everything
     // response: absent is said in words there.
-    assert!(site("pinterest").not_found_markers.iter().any(|m| m.contains("not found")));
+    assert!(site("pinterest")
+        .not_found_markers
+        .iter()
+        .any(|m| m.contains("not found")));
     let mut control = out(200, 6);
     control.absent_marker = true;
     assert_eq!(
@@ -743,17 +946,23 @@ fn only_the_unsafe_direction_of_drift_is_drift_that_fails() {
     // recorded `StatusAndIdentity` (its control handle resolves but is not named).
     let soundcloud = site("soundcloud");
     assert!(
-        calibrate::drift(soundcloud, Observed::NonDiscriminating).unwrap().unsafe_direction,
+        calibrate::drift(soundcloud, Observed::NonDiscriminating)
+            .unwrap()
+            .unsafe_direction,
         "a Status row claiming evidence the platform no longer gives must be unsafe"
     );
     assert!(
-        calibrate::drift(twitch, Observed::NonDiscriminating).unwrap().unsafe_direction,
+        calibrate::drift(twitch, Observed::NonDiscriminating)
+            .unwrap()
+            .unsafe_direction,
         "StatusAndIdentity is also a claim of evidence, so it is unsafe in the same direction"
     );
     // The safe direction is the opposite one: the table is being conservative.
     let tiktok = site("tiktok");
     assert!(
-        !calibrate::drift(tiktok, Observed::StatusAndIdentity).unwrap().unsafe_direction,
+        !calibrate::drift(tiktok, Observed::StatusAndIdentity)
+            .unwrap()
+            .unsafe_direction,
         "a NonDiscriminating row that could be relaxed is a prompt, not a failure"
     );
     // A row already recording what was measured is not drift at all.
@@ -770,16 +979,37 @@ fn only_the_unsafe_direction_of_drift_is_drift_that_fails() {
 fn a_sweep_that_learned_nothing_is_not_drift() {
     let twitch = site("twitch");
     // Both refused: a bot wall tells us about the client, not the table.
-    assert_eq!(calibrate::observed(twitch, &out(403, 0), &out(403, 0)), Observed::Refused);
+    assert_eq!(
+        calibrate::observed(twitch, &out(403, 0), &out(403, 0)),
+        Observed::Refused
+    );
     // Neither handle exists: a deleted DEFAULT_HANDLE looks exactly like this.
-    assert_eq!(calibrate::observed(twitch, &out(404, 0), &out(404, 0)), Observed::NoEvidence);
+    assert_eq!(
+        calibrate::observed(twitch, &out(404, 0), &out(404, 0)),
+        Observed::NoEvidence
+    );
     // The real handle gone while the control survives — same verdict.
-    assert_eq!(calibrate::observed(twitch, &out(404, 0), &out(200, 0)), Observed::NoEvidence);
+    assert_eq!(
+        calibrate::observed(twitch, &out(404, 0), &out(200, 0)),
+        Observed::NoEvidence
+    );
     // No transport answer at all.
-    let nothing = Outcome { status: None, occurrences: 0, absent_marker: false, error: Some("refused".into()) };
-    assert_eq!(calibrate::observed(twitch, &nothing, &out(200, 5)), Observed::Refused);
+    let nothing = Outcome {
+        status: None,
+        occurrences: 0,
+        absent_marker: false,
+        error: Some("refused".into()),
+    };
+    assert_eq!(
+        calibrate::observed(twitch, &nothing, &out(200, 5)),
+        Observed::Refused
+    );
     // None of these may produce drift.
-    for v in [Observed::Refused, Observed::NoEvidence, Observed::Inconclusive] {
+    for v in [
+        Observed::Refused,
+        Observed::NoEvidence,
+        Observed::Inconclusive,
+    ] {
         assert_eq!(calibrate::drift(twitch, v), None, "{v:?} must not be drift");
     }
 }
@@ -788,7 +1018,10 @@ fn a_sweep_that_learned_nothing_is_not_drift() {
 fn a_retired_platform_is_never_probed_or_reported_as_drift() {
     for key in ["stumbleupon", "periscope"] {
         let s = site(key);
-        assert_eq!(calibrate::observed(s, &out(200, 20), &out(404, 0)), Observed::Retired);
+        assert_eq!(
+            calibrate::observed(s, &out(200, 20), &out(404, 0)),
+            Observed::Retired
+        );
         assert_eq!(calibrate::drift(s, Observed::Retired), None);
     }
 }

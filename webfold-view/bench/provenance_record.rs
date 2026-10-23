@@ -40,7 +40,6 @@
 #![allow(clippy::needless_raw_string_hashes)]
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
@@ -137,16 +136,11 @@ fn registry_sha256() -> Option<String> {
 
 fn build_runs() -> Result<Vec<Run<'static>>, String> {
     let fixtures = load_registry()?;
-    // The webfold revision recorded is the one this binary was COMPILED against, read from
-    // `Cargo.lock` (`webfold_view::acquire::locked_webfold_rev`). An earlier version probed
-    // sibling checkouts (`WEBFOLD_DIR`, `/home/ctown/projects/webfold`, `../webfold`) and
-    // recorded that checkout's HEAD, which is whatever a developer happened to have, not
-    // the pinned dependency; when none existed it recorded "unknown" and `--verify` still
-    // passed.
-    let webfold_commit = fs::read_to_string("Cargo.lock")
-        .ok()
-        .and_then(|lock| webfold_view::acquire::locked_webfold_rev(&lock))
-        .unwrap_or_else(|| "unknown".to_string());
+    // webfold and webfold-view are one repository now, so both commits are the HEAD this binary was
+    // built from. Before the merge, the webfold revision was read from this crate's `Cargo.lock`
+    // (the external git pin); that was deliberately not a sibling checkout's HEAD, which is whatever a
+    // developer happened to have. An unreadable HEAD still records "unknown" and `--verify` rejects it.
+    let webfold_commit = git_head(Path::new(".")).unwrap_or_else(|| "unknown".to_string());
     let view_commit = git_head(Path::new(".")).unwrap_or_else(|| "unknown".to_string());
     let reg_sha = registry_sha256().unwrap_or_else(|| "unknown".to_string());
 
@@ -404,9 +398,9 @@ mod tests {
     }
 
     #[test]
-    fn the_checked_in_lockfile_yields_the_pinned_webfold_rev() {
-        let lock = include_str!("../Cargo.lock");
-        let rev = webfold_view::acquire::locked_webfold_rev(lock).expect("webfold in Cargo.lock");
-        assert_eq!(rev.len(), 40, "full commit expected, got {rev}");
+    fn the_workspace_lockfile_has_no_external_webfold_source() {
+        // The webfold commit is the repository HEAD now; the lockfile must not name a second one.
+        let lock = include_str!("../../Cargo.lock");
+        assert_eq!(webfold_view::acquire::locked_webfold_rev(lock), None);
     }
 }

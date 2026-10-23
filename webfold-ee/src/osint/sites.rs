@@ -241,7 +241,9 @@ pub static SITES: &[Site] = &[
         // Upstream probes `https://www.youtube.com/{}`, a form YouTube retired in
         // 2019 in favour of `/@handle`. Probing the retired form reports every
         // handle as absent, which is the worse of the two wrong answers.
-        note: Some("template diverges from upstream: YouTube retired the /{user} vanity form in 2019"),
+        note: Some(
+            "template diverges from upstream: YouTube retired the /{user} vanity form in 2019",
+        ),
         retired: None,
         not_found_markers: &[],
         signal: Signal::Status,

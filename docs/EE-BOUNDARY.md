@@ -7,7 +7,7 @@ Operately: `webfold-ee-extract-the-of-EtYfRPYpxrNjgH8pd0uyTU`.
 
 | Capability | Home | Gate |
 |---|---|---|
-| OSINT face (GhostTrack port: ip, phone, username, sites, calibrate) | `Ptyktos/webfold-ee` | gone from `src/` and `tests/`; asserted absent |
+| OSINT face (GhostTrack port: ip, phone, username, sites, calibrate) | `webfold-ee/` (this workspace; the former `webfold-ee` repository is retired) | gone from `src/` and `tests/`; asserted absent |
 | tor transport (`fetch_tor.rs`) | `integrations` package, opt-in `tor` feature | asserted present there, never in the root crate, never a default feature |
 | scan (target planning, SYN build) | core, `scan` feature | opt-in |
 | scan-raw (raw socket send/recv, CAP_NET_RAW) | core, `scan-raw` feature | opt-in, unix-narrowed gate |
@@ -87,3 +87,16 @@ The separate task `webfold-ee-enforce` - probes through `policy::admit` - is
 blocked until the citation-graph `Statement` type lands. Measured on this
 branch: `src/policy.rs` does not exist and `grep -rn "fn admit" src --include=*.rs`
 returns nothing, so there is no admission surface to probe yet.
+## Consolidation (2026-10)
+
+The `webfold-ee` and `webfold-view` repositories were merged into this one as the workspace members
+`webfold-ee/` and `webfold-view/`, with their commit history preserved (`git log -- webfold-ee`). They depend on
+the core by path, so the boundary above is now enforced by the one-way cargo edge plus `tests/ee_boundary.rs`, not
+by a repository split. Consequences:
+
+- `webfold-ee`'s `tor` feature and `transport` module are archived (`webfold-ee/archive/`): arti pulls rusqlite 0.32
+  and collides with the core's rusqlite on the `sqlite3` `links` key in a single lockfile. The core's own tor
+  adapter remains under `integrations/`.
+- Licences are unchanged and unresolved: `webfold-ee` declares GPL-3.0-or-later, `webfold-view` declares none, the
+  core is FSL-1.1-ALv2. Both crates are `publish = false`. An owner decision is needed on the in-tree licences.
+- `webfold-view` resolves `webfold` as the workspace path crate; its former git-rev pin and `Cargo.lock` are gone.

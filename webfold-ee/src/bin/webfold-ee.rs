@@ -48,10 +48,7 @@ async fn main() {
             }
         }
         Some("capabilities") => {
-            let caps = [
-                (webfold_ee::Capability::Osint, cfg!(feature = "osint")),
-                (webfold_ee::Capability::Tor, cfg!(feature = "tor")),
-            ];
+            let caps = [(webfold_ee::Capability::Osint, cfg!(feature = "osint"))];
             if args.iter().any(|a| a == "--json") {
                 let items: Vec<_> = caps
                     .iter()
@@ -67,7 +64,12 @@ async fn main() {
                 println!("[{}]", items.join(","));
             } else {
                 for (c, on) in caps {
-                    println!("{:<8} {:<16} {}", format!("{c:?}").to_lowercase(), c.feature(), if on { "compiled in" } else { "absent" });
+                    println!(
+                        "{:<8} {:<16} {}",
+                        format!("{c:?}").to_lowercase(),
+                        c.feature(),
+                        if on { "compiled in" } else { "absent" }
+                    );
                 }
             }
             0

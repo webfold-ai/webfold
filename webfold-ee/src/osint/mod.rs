@@ -180,13 +180,17 @@ impl std::fmt::Display for OsintError {
 
 impl From<phone::ParseError> for OsintError {
     fn from(e: phone::ParseError) -> Self {
-        Self::Usage { detail: e.to_string() }
+        Self::Usage {
+            detail: e.to_string(),
+        }
     }
 }
 
 impl From<username::UsernameError> for OsintError {
     fn from(e: username::UsernameError) -> Self {
-        Self::Usage { detail: e.to_string() }
+        Self::Usage {
+            detail: e.to_string(),
+        }
     }
 }
 
@@ -237,15 +241,23 @@ pub(crate) async fn get_text_with_archive(
         ..FetchOptions::default()
     };
     let fetcher = webfold::fetch::native::NativeFetcher::new();
-    let FetchResponse { status, headers, body } = fetcher
+    let FetchResponse {
+        status,
+        headers,
+        body,
+    } = fetcher
         .fetch(url, &opts)
         .await
         .map_err(|e| OsintError::Network { detail: e })?;
     if !(200..=299).contains(&status) {
         return Err(if status == 404 {
-            OsintError::NotFound { detail: format!("{url} answered HTTP {status}") }
+            OsintError::NotFound {
+                detail: format!("{url} answered HTTP {status}"),
+            }
         } else {
-            OsintError::Provider { detail: format!("{url} answered HTTP {status}") }
+            OsintError::Provider {
+                detail: format!("{url} answered HTTP {status}"),
+            }
         });
     }
     let archive = archive_response(url, &body, status, &headers)
@@ -306,7 +318,13 @@ pub(crate) fn archive_payload(
     // Only allow [a-z0-9-_] in the label to keep the filename safe.
     let safe_label: String = label
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let path: PathBuf = dir.join(format!("{safe_label}-{stamp}-{n}.warc"));
 
@@ -337,7 +355,10 @@ pub(crate) fn archive_payload(
     // the CDX coordinates a reader needs to seek straight to the record.
     let offset = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     if let Err(err) = writer.write_response(&record) {
-        eprintln!("provenance: write_response failed for {}: {err}", path.display());
+        eprintln!(
+            "provenance: write_response failed for {}: {err}",
+            path.display()
+        );
         return None;
     }
     let after = match writer.finish() {
@@ -370,7 +391,9 @@ pub(crate) fn archive_payload(
         .unwrap_or_else(|| format!("urn:uuid:webfold-ee-{safe_label}-{stamp}-{n}"));
 
     let digest = ArchiveRef::payload_digest(body);
-    Some(ArchiveRef::new(&path, record_id, offset, length, digest, url))
+    Some(ArchiveRef::new(
+        &path, record_id, offset, length, digest, url,
+    ))
 }
 
 /// Convenience that archives a live network response. The body bytes are

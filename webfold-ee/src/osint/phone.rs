@@ -181,7 +181,9 @@ impl PhoneNumber {
             return Err(ParseError::Empty);
         }
         if digits.len() > 15 {
-            return Err(ParseError::TooLong { digits: digits.len() });
+            return Err(ParseError::TooLong {
+                digits: digits.len(),
+            });
         }
 
         // Where does the international number start? A `+` anywhere in the
@@ -240,9 +242,8 @@ impl PhoneNumber {
             (region.cc, nsn)
         };
 
-        let region = regions::region_for_cc(cc).ok_or(ParseError::UnknownCallingCode {
-            calling_code: cc,
-        })?;
+        let region = regions::region_for_cc(cc)
+            .ok_or(ParseError::UnknownCallingCode { calling_code: cc })?;
         if nsn.is_empty() {
             return Err(ParseError::TooShort { digits: 0 });
         }
@@ -278,7 +279,9 @@ impl PhoneNumber {
         }
         let r = self.region;
         let n = &self.nsn;
-        if best_match(n, r.mobile) || best_match(n, r.fixed) || best_match(n, r.toll_free)
+        if best_match(n, r.mobile)
+            || best_match(n, r.fixed)
+            || best_match(n, r.toll_free)
             || best_match(n, r.premium)
         {
             return Some(true);
@@ -381,7 +384,9 @@ fn take_calling_code(digits: &str) -> Result<(u16, String), ParseError> {
             continue;
         }
         let head = &digits[..width];
-        let Ok(cc) = head.parse::<u16>() else { continue };
+        let Ok(cc) = head.parse::<u16>() else {
+            continue;
+        };
         if regions::region_for_cc(cc).is_some() {
             return Ok((cc, digits[width..].to_string()));
         }

@@ -3,8 +3,10 @@ name = "webfold-view"
 version = "0.1.0"
 edition = "2021"
 description = "Embedded, in-application browser-like render/interaction engine. Host-embedding API over webfold acquisition and superdocuments conversion. Not a standalone browser."
-# No LICENSE file exists in this repo yet (scope question — flagged in the M0 PR,
-# not decided here). Omitting `license`/`license-file` rather than inventing one.
+# This crate had no LICENSE of its own in its former repository (a scope question flagged in the M0 PR, never
+# decided). It now sits in this workspace, whose LICENSE is FSL-1.1-ALv2; nothing here sets a licence for it.
+# Not published (`publish = false`), so cargo-deny's `[licenses.private]` ignore applies.
+publish = false
 
 [lib]
 path = "src/lib.rs"
@@ -38,62 +40,26 @@ name = "dom_parity"
 path = "bench/dom_parity.rs"
 
 [dependencies]
-# Pinned per AGENTS.md §8: resolves from its GitHub URL at a pinned revision.
-# `native` (tokio + rustls + transport, etc.) is webfold's default feature set
-# already, listed explicitly here so the acquisition dependency is self-documenting:
-# L3 acquisition needs webfold's real network fetch path, not the WASM/no_std shape.
-webfold = { git = "https://github.com/Ptyktos/webfold", rev = "8b164d61ada2642aceac9df5d937fc8c2eb87502", features = [
-    "native",
-] }
-# webfold::fetch::native::NativeFetcher::fetch is async; our own acquire() and its
-# tests need an executor. Feature set mirrors webfold's own tokio needs.
+# One workspace, one lock: webfold is the parent directory, and the git dependencies below are written exactly
+# as the root Cargo.toml writes them, so each resolves to the same Cargo SourceId as everywhere else in the graph
+# (AGENTS.md §8). The workarounds this crate carried as a standalone root (a [patch] collapsing the GitLab mirror
+# edges, a second superdocuments instance, an apeiron pinned to the retired Ptyktos/apeiron) are gone with it:
+# [patch] tables only apply in the workspace root, which already carries the ones that are still needed.
+# `native` (tokio + rustls + transport, etc.) is webfold's default feature set already, listed explicitly so the
+# acquisition dependency is self-documenting: L3 acquisition needs webfold's real network fetch path.
+webfold = { path = "..", features = ["native"] }
+# webfold::fetch::native::NativeFetcher::fetch is async; our own acquire() and its tests need an executor.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util"] }
-# Pinned per AGENTS.md §8. Note: webfold (above) depends on superdocuments too, at
-# `tag = "v0.8.1"` (a different commit than this rev) — two separate superdocuments
-# crate instances end up in this build's graph. That is only a problem if a
-# superdocuments type crosses from one instance into the other; it does not here:
-# webfold::document::convert_bytes returns a plain String (std, not a foreign
-# type), and this crate's own superdocuments::graph usage is entirely ours. See
-# src/convert.rs's module doc for the full argument.
-superdocuments = { git = "https://github.com/Ptyktos/superdocuments", rev = "38ff1bedb05e5abc512f3aa63048ddde90b26799" }
-# quality_parity consumes registry.json; serde_json for the array/object
-# walk. Avoids hand-rolling a JSON reader for one bin.
+# Same revision as webfold's own superdocuments edge, so there is one superdocuments instance in the graph.
+superdocuments = { git = "https://github.com/Ptyktos/superdocuments", rev = "e0fb9a808ce7eca632d840365a6332f7dd571681" }
+# quality_parity consumes registry.json; serde_json for the array/object walk.
 serde_json = "1"
-# M2.1 L0 primitives (PLAN.md, SPEC.md §3.1): content-addressed storage on
-# `hashtrinity::Table`, raw-byte folding on `apeiron`. AGENTS.md §8 requires hashtrinity and
-# apeiron to resolve to the exact same Cargo SourceId as every other consumer in the graph.
-# Pinned bare (no `rev`), matching webfold's OWN direct hashtrinity edge exactly, so our
-# `Table` and webfold's/superdocuments' own internal use of it are the same compiled type.
-#
-# One divergence is left, and it is not fixable from this manifest: `transport` (pulled in by
-# webfold's "native" feature) depends on `relayfold`, which pins hashtrinity by an EXPLICIT
-# `rev = "2c36b995..."` on this same github.com/Ptyktos/hashtrinity URL -- a different
-# `GitReference` (`Rev` vs our `DefaultBranch`) on the identical repo, hence a second SourceId
-# (confirmed via `cargo tree -e no-dev`). Cargo's `[patch]` table refuses to patch a URL a
-# manifest ALSO depends on directly ("patches must point to different sources" -- tried both a
-# bare and an explicit-rev patch value against this URL, both rejected on that basis; only a
-# URL this manifest does NOT itself depend on, like the GitLab mirror below, can be patched).
-# There is no upstream fix available either: `relayfold` and `transport` are external, pinned
-# dependencies (AGENTS.md §8 forbids forking them). This is the same class of dormant,
-# harmless divergence webfold's own Cargo.toml documents and leaves unfixed for its GitLab-vs-
-# GitHub split ("not this crate's bug to fix blind") -- and, like that one, it is inert here:
-# `relayfold` sits three hops inside `transport`'s networking internals and never re-exports a
-# `hashtrinity` type through `transport`'s or `webfold`'s public API, so no `hashtrinity::Table`
-# value ever crosses from `relayfold`'s copy into this crate's or webfold's own code.
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity.git" }
-# Pinned at the exact rev hashtrinity's own Cargo.toml pins internally
-# (a2b50938679888cba22e5174e8dce92dfb6414cc, same bare-`.git` + explicit-`rev` form) so our
-# direct `apeiron::fold::fold_bytes` call and hashtrinity::Table's internal apeiron use share
-# one SourceId, not two incompatible `apeiron` types crossing an API boundary.
-apeiron = { git = "https://github.com/Ptyktos/apeiron.git", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }
-
-# Collapses the GitLab-mirror hashtrinity edges (`transcode`, `transport`, and webfold's
-# transitive `superdocuments@v0.8.1`) onto our GitHub pin above. Matches AGENTS.md §8's
-# explicitly-permitted pattern -- webfold's own Cargo.toml carries this identical block.
-[patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity.git" }
-
-[patch."https://gitlab.tas.twn.network/lucas/apeiron.git"]
-apeiron = { git = "https://github.com/Ptyktos/apeiron.git", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }
+# M2.1 L0 primitives (PLAN.md, SPEC.md §3.1): content-addressed storage on `hashtrinity::Table`, raw-byte folding
+# on `apeiron`. Same specs as the root manifest, so `Table` is one compiled type across webfold, superdocuments and
+# this crate.
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0" }
+# apeiron lives on the `apeiron` branch of Ptyktos/hashtrinity (Ptyktos/apeiron is retired); 255ca30 is its
+# Apache-2.0 tip, the one the root [patch] resolves every apeiron dependency to.
+apeiron = { git = "https://github.com/Ptyktos/hashtrinity", rev = "255ca3018a0f06300153d905cb19b37ea548bb56" }
 
 [dev-dependencies]

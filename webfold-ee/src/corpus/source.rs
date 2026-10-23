@@ -108,7 +108,10 @@ mod tests {
             Err(e) => e,
             Ok(()) => panic!("a crawl wider than the join limit must be refused"),
         };
-        assert!(err.contains("refused"), "the refusal must keep its reason: {err}");
+        assert!(
+            err.contains("refused"),
+            "the refusal must keep its reason: {err}"
+        );
     }
 
     #[test]
@@ -118,7 +121,12 @@ mod tests {
 
     #[test]
     fn a_single_url_is_in_scope() {
-        let s = Source { id: String::new(), kind: SourceKind::Url, locator: "https://example.com".into(), width: 1 };
+        let s = Source {
+            id: String::new(),
+            kind: SourceKind::Url,
+            locator: "https://example.com".into(),
+            width: 1,
+        };
         assert!(s.admit().is_ok());
     }
 

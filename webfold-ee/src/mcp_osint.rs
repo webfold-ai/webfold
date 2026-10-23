@@ -176,9 +176,15 @@ fn scope_from_args(args: &Value) -> Result<Request, String> {
     };
     let join_width: u16 = match args.get("join_width").and_then(|v| v.as_u64()) {
         None => 1,
-        Some(n) => n.try_into().map_err(|_| format!("join_width {n} does not fit in u16"))?,
+        Some(n) => n
+            .try_into()
+            .map_err(|_| format!("join_width {n} does not fit in u16"))?,
     };
-    Ok(Request { subject, purpose, join_width })
+    Ok(Request {
+        subject,
+        purpose,
+        join_width,
+    })
 }
 
 /// The scope refusal, as a tool error the caller cannot mistake for data.
@@ -231,12 +237,16 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
                 .and_then(|v| v.as_str())
                 .ok_or("missing ip")?;
             let t = timeout_arg(args, osint::ip::DEFAULT_TIMEOUT_SECS);
-            let g = osint::ip::lookup(ip, t, admitted).await.map_err(|e| e.to_string())?;
+            let g = osint::ip::lookup(ip, t, admitted)
+                .await
+                .map_err(|e| e.to_string())?;
             Ok(osint::statement_to_json(&g))
         }
         "webfold_osint_self_ip" => {
             let t = timeout_arg(args, osint::ip::DEFAULT_TIMEOUT_SECS);
-            let g = osint::ip::self_report(t, admitted).await.map_err(|e| e.to_string())?;
+            let g = osint::ip::self_report(t, admitted)
+                .await
+                .map_err(|e| e.to_string())?;
             Ok(osint::statement_to_json(&g))
         }
         "webfold_osint_phone" => {
@@ -246,7 +256,8 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
                 .and_then(|v| v.as_str())
                 .ok_or("missing number")?;
             let region = args.get("region").and_then(|v| v.as_str()).unwrap_or("ID");
-            let info = osint::phone::inspect(number, region, admitted).map_err(|e| e.to_string())?;
+            let info =
+                osint::phone::inspect(number, region, admitted).map_err(|e| e.to_string())?;
             Ok(osint::statement_to_json(&info))
         }
         "webfold_osint_username" => {
@@ -291,7 +302,8 @@ async fn run(name: &str, args: &Value) -> Result<Value, String> {
             )
             .await
             .map_err(|e| e.to_string())?;
-            let v: Vec<serde_json::Value> = statements.iter().map(osint::statement_to_json).collect();
+            let v: Vec<serde_json::Value> =
+                statements.iter().map(osint::statement_to_json).collect();
             Ok(serde_json::json!({
                 "kind": "webfold_osint_username",
                 "schema_version": osint::SCHEMA_VERSION,
@@ -324,7 +336,10 @@ fn sites_json() -> Value {
     // need to mint a witness itself. The caller already admitted the request
     // before reaching this; the JSON payload is introspection of the table,
     // not a probe.
-    let live = osint::sites::SITES.iter().filter(|s| s.retired.is_none()).count();
+    let live = osint::sites::SITES
+        .iter()
+        .filter(|s| s.retired.is_none())
+        .count();
     json!({
         "kind": "webfold_osint_sites",
         "schema_version": osint::SCHEMA_VERSION,

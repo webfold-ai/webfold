@@ -28,26 +28,35 @@
 
 use serde::Serialize;
 
-use super::sites::{self, Site, Signal};
+use super::sites::{self, Signal, Site};
 
 /// Why a username string cannot be used.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "code", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum UsernameError {
     Empty,
-    TooLong { len: usize },
+    TooLong {
+        len: usize,
+    },
     /// Nothing but dots, or a leading dot — no platform accepts it, and some
     /// treat it as a traversal.
     NoAlphanumeric,
     /// Whitespace or a control character. Upstream would send it as a request
     /// line and get an error back from the transport instead of an answer.
-    IllegalCharacter { ch: String },
+    IllegalCharacter {
+        ch: String,
+    },
     /// A `--sites` entry that is not in the table.
-    UnknownSite { key: String },
+    UnknownSite {
+        key: String,
+    },
     /// A per-site probe could not archive its response, so the sweep refused
     /// per `policy::ProvenanceMissing`. The site key and detail name the
     /// step that failed.
-    Probe { site: String, detail: String },
+    Probe {
+        site: String,
+        detail: String,
+    },
 }
 
 impl std::fmt::Display for UsernameError {
@@ -63,10 +72,7 @@ impl std::fmt::Display for UsernameError {
                 f,
                 "no site keyed {key:?}; see `webfold osint sites` for the table"
             ),
-            Self::Probe { site, detail } => write!(
-                f,
-                "site {site}: {detail}"
-            ),
+            Self::Probe { site, detail } => write!(f, "site {site}: {detail}"),
         }
     }
 }
@@ -120,10 +126,14 @@ pub fn validate_username(raw: &str) -> Result<String, UsernameError> {
         return Err(UsernameError::Empty);
     }
     if s.chars().count() > MAX_USERNAME_LEN {
-        return Err(UsernameError::TooLong { len: s.chars().count() });
+        return Err(UsernameError::TooLong {
+            len: s.chars().count(),
+        });
     }
     if s.chars().any(|c| c.is_control() || c.is_whitespace()) {
-        return Err(UsernameError::IllegalCharacter { ch: "whitespace or control".into() });
+        return Err(UsernameError::IllegalCharacter {
+            ch: "whitespace or control".into(),
+        });
     }
     if !s.chars().any(|c| c.is_ascii_alphanumeric()) {
         return Err(UsernameError::NoAlphanumeric);
@@ -485,7 +495,11 @@ fn classify_response(
             site: site.key,
             label: site.label,
             url: url.to_string(),
-            verdict: if site.retired.is_some() { Verdict::Retired } else { Verdict::Inconclusive },
+            verdict: if site.retired.is_some() {
+                Verdict::Retired
+            } else {
+                Verdict::Inconclusive
+            },
             status: None,
             body_bytes: 0,
             note: site.retired,

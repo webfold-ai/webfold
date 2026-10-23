@@ -65,8 +65,9 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 
-/// The `webfold` rev every API row was graded against. Must equal the rev in
-/// `Cargo.toml` (a unit test enforces it).
+/// The `webfold` rev every API row was graded against. Historical since the crate joined the webfold workspace:
+/// webfold is now a path dependency, so the matrix tracks the checkout it is built from and no manifest pin
+/// remains to compare against (a unit test checks the lockfile has no external webfold source).
 const PINNED_WEBFOLD_REV: &str = "8b164d61ada2642aceac9df5d937fc8c2eb87502";
 
 #[derive(Debug, Clone, Copy)]
@@ -819,12 +820,12 @@ mod tests {
     }
 
     #[test]
-    fn graded_rev_matches_cargo_toml_pin() {
+    fn webfold_is_a_workspace_path_dependency() {
         let manifest = include_str!("../Cargo.toml");
         assert!(
-            manifest.contains(PINNED_WEBFOLD_REV),
-            "MATRIX was graded against {PINNED_WEBFOLD_REV} but Cargo.toml pins a different \
-             webfold rev; re-verify every row against the new rev, then update the constant"
+            manifest.contains("webfold = { path = \"..\""),
+            "webfold-view must depend on the workspace's own webfold by path, not a git rev; \
+             re-grade MATRIX (graded against {PINNED_WEBFOLD_REV}) when the Engine API changes"
         );
     }
 
