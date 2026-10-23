@@ -100,7 +100,7 @@ dependencies = [
 [[package]]
 name = "apeiron"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/hashtrinity?rev=a2b50938679888cba22e5174e8dce92dfb6414cc#a2b50938679888cba22e5174e8dce92dfb6414cc"
+source = "git+https://github.com/Ptyktos/hashtrinity?rev=255ca3018a0f06300153d905cb19b37ea548bb56#255ca3018a0f06300153d905cb19b37ea548bb56"
 
 [[package]]
 name = "array-init"
@@ -495,7 +495,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 [[package]]
 name = "calamine"
 version = "0.36.1"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=3eaa82638caeef518fade79c13d8563a4d3b4d75#3eaa82638caeef518fade79c13d8563a4d3b4d75"
+source = "git+https://github.com/Ptyktos/superdocuments?rev=e0fb9a808ce7eca632d840365a6332f7dd571681#e0fb9a808ce7eca632d840365a6332f7dd571681"
 dependencies = [
  "apeiron",
  "atoi_simd",
@@ -2939,7 +2939,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "superdocuments"
 version = "0.8.1"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=3eaa82638caeef518fade79c13d8563a4d3b4d75#3eaa82638caeef518fade79c13d8563a4d3b4d75"
+source = "git+https://github.com/Ptyktos/superdocuments?rev=e0fb9a808ce7eca632d840365a6332f7dd571681#e0fb9a808ce7eca632d840365a6332f7dd571681"
 dependencies = [
  "apeiron",
  "encoding_rs",
@@ -3118,9 +3118,9 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
-version = "1.53.1"
+version = "1.54.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "202caea871b69668250d242070849eb495be178ed697a3e98aebce5bc81a0bed"
+checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
 dependencies = [
  "bytes",
  "libc",
@@ -3243,7 +3243,7 @@ dependencies = [
 [[package]]
 name = "transcode"
 version = "0.2.0"
-source = "git+https://github.com/Ptyktos/transcode?rev=f855e4217105863354f58c1d1c840685fff6e44b#f855e4217105863354f58c1d1c840685fff6e44b"
+source = "git+https://github.com/Ptyktos/transcode?rev=8e65c5afeb8adb9663511760b80e19156970207e#8e65c5afeb8adb9663511760b80e19156970207e"
 
 [[package]]
 name = "transport"
