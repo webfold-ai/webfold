@@ -365,10 +365,15 @@ Named so they can be closed, not left implicit.
     the 10 pages it let through were all on target. A third request is made when an answer is
     soft-blocked; on the 3 queries retried it did not recover two of them, and one "recovered" into a
     forum thread that is not an answer, so the screen has false negatives too.
-  - `webfold ask <query>` reads the top pages through the selection model, ranks passages (BM25 with a
-    phrase bonus, agreement weighting, maximal marginal relevance with near-duplicate removal), quotes
-    the best declarative sentence verbatim (hatnotes skipped), and with `--llm` asks an
-    OpenAI-compatible model for a cited answer. Each `[n]` is checked against passage n: tested
+  - `webfold ask <query>` reads the top pages through the policy router (G23: webfold's own async
+    fetcher, per-host queues, no curl), selects main content with the trained model, and ranks
+    passages with the PageIndex-shaped heading tree ported from memoryfold (`src/doctree/`): a
+    vectorless BM25 beam walk over each page's sections using the tree-optimisation cost laws, then
+    BM25 over query-term postings (`Postings`, `bm25_term`), agreement weighting, maximal marginal
+    relevance with near-duplicate removal. Per-source walks run on the hashtrinity worker pool; sets
+    and tables are hashtrinity `Table`s. Each passage carries its heading path and byte range. The
+    best declarative sentence is quoted verbatim (hatnotes skipped); with `--llm` an
+    OpenAI-compatible model writes a cited answer and each `[n]` is checked against passage n: tested
     against a mock model, a supported claim scored 0.75 and an invented one 0.17 and was flagged. No
     real model was called (no key in the development environment).
   - `webfold search-eval --queries tests/data/search-eval-queries.json` reports nDCG@10, MRR, recall@20
@@ -396,7 +401,7 @@ Named so they can be closed, not left implicit.
   5. Soft-block screen tuned on a labelled set of blocked and healthy pages: OPEN (hand-judged sample only).
 - **Formal:** none; fusion and ranking are deterministic pure functions and a Lean model is owed
   (blocked on G15).
-- **Owner:** webfold (`src/serp.rs`, `src/serp_api.rs`, `src/serp_consensus.rs`, `src/answer.rs`, `src/search_eval.rs`).
+- **Owner:** webfold (`src/serp.rs`, `src/search/`, `src/doctree/`).
 
 ## G21. Username account-existence checks
 
@@ -450,12 +455,64 @@ Named so they can be closed, not left implicit.
   development F1 0.7625 (precision 0.7085, recall 0.9085), held-out test F1 **0.797** (0.734 / 0.943),
   median 0.5 ms per page. For comparison, test F1: webfold `md` before selection 0.815, webfold `md`
   with selection 0.861, Trafilatura (published) 0.833. Its `html` module is a diverged fork of the same
-  extractor lineage as webfold's `html_extract` (1,174 against 1,547 lines) with no main-content
+  extractor lineage as webfold's `html_extract` (1,174 against 1,500 lines) with no main-content
   selection, so "superdocuments beats Trafilatura" holds for webfold's path, not for this one.
 - **DoD:** superdocuments' HTML path reaches webfold's pre-selection score (test F1 at least 0.815) by
   taking webfold's repaired extractor rather than maintaining a second copy; and exposes the
   selection (or webfold stops presenting superdocuments' HTML conversion as equivalent): OPEN.
 - **Owner:** superdocuments (`src/html/`), webfold (`src/html_extract/`).
+
+## G23. Policy-driven fetching, URL de-duplication and the answer-block router
+
+- **Evidence, grade `tested`, with `measured` where stated (one network, one day):**
+  - `webfold route <blocks>` extracts links from answer blocks in parallel on the hashtrinity pool,
+    folds spellings of one page to one key (`utm_` tails, `arxiv.org/pdf/ID` against `/abs/ID`,
+    versions, `doi.org` against `dx.doi.org`, arXiv's own DOIs, PubMed and PMC forms), and keeps one
+    entry per page with every block that mentioned it. Membership is a Bloom filter in front of an
+    exact hashtrinity `Table` confirmed by string, so a false positive never merges two URLs
+    (tested with a deliberately saturated filter; the production filter measured below 2% against a
+    1% target). The run prints the reconciliation (mentions per block, unique, duplicates) so a
+    total such as 1,051 mentions against 1,129 unique cannot be asserted without the arithmetic.
+  - Fetching is three separate things: a **resolver** (Crossref and Unpaywall for DOIs and
+    Nature/Springer, arXiv PDF, PubMed to PMC through the id converter, GitHub README and raw files,
+    ACL PDFs), an **execution** (HTTP through `NativeFetcher`, FlareSolverr worker over its
+    `POST /v1` contract with a named session) and an **egress** (direct, datacentre, residential,
+    Tor, each only when a proxy is configured). A per-host policy lists which executions and egresses
+    are allowed; the default is HTTP from the direct egress only, so browser, residential and Tor are
+    opt-in per host.
+  - Every attempt is classified into one of twelve outcomes (resolved full text, resolved metadata,
+    paywalled, login required, challenge, rate limited, forbidden, not found, transient, timeout,
+    extraction invalid, unsupported). A 200 is not a success until extraction verifies (150 words
+    minimum). Escalation follows the outcome: a challenge goes to a stronger execution on the same
+    egress before it changes egress; a 403 with no challenge, a 404, a paywall or a login wall never
+    escalates even when a proxy is available (tested); a 429 waits for `Retry-After` on the same
+    route and gives up past the host's cap; transient failures retry twice.
+  - Each host has a concurrency semaphore, a minimum interval, a pause after 429 and a retry
+    budget; a slow host does not occupy the global slots of the others (tested: 8 requests to one
+    host at 2 concurrent took at least 230 ms, 8 hosts finished in parallel). Entries that resolve
+    to the same copy share one fetch. A JSONL manifest records, per URL, every attempt as
+    `route:outcome@resolver`, wall time and cost; metrics report metadata and full-text coverage,
+    extraction validity, failure reason by host, escalation and proxy success counts, cost per
+    usable document, and p50/p95.
+  - **Measured, 8 URLs, 2026-10-23, release build, direct egress:** 7 full text, 1 invalid (the
+    example.com page is 20 words); the Nature URL and its DOI both resolved to the open arXiv copy
+    through Crossref and Unpaywall without touching the publisher; PubMed 31451110 resolved to PMC
+    full text; ACL and arXiv PDFs extracted. One 6.1 s outlier was a large arXiv PDF in
+    superdocuments (extraction runs off the async workers, so other hosts were not held up).
+- **Not shown:** the FlareSolverr executor and every non-direct egress are tested against local
+  mocks only; no residential proxy, Tor circuit or running FlareSolverr worker was available. webfold
+  has no JavaScript engine on this path, so there is no browser executor and the router never picks
+  one. The reconciliation of any particular 1,051/1,129 corpus needs that corpus.
+- **DoD:**
+  1. Taxonomy, policy, classifier, limiter, resolvers, dedup, manifest, metrics: MET (tested).
+  2. A live run through a real FlareSolverr worker and a real proxy, with the incremental-success
+     figures filled in: OPEN.
+  3. Browser execution (headless path) behind the same `Executor` trait: OPEN.
+  4. Manifest-driven resume (skip entries already resolved): OPEN; the manifest is written and read
+     back, the router does not yet consume it.
+- **Formal:** none; classification and `next_route` are pure total functions and a Lean model is
+  owed (blocked on G15).
+- **Owner:** webfold (`src/search/{urlset,fetch_policy,resolve,route,exec}`, `src/cli/route.rs`).
 
 ## Order of work
 

@@ -804,9 +804,16 @@ pub async fn explore(
 /// entries that failed to tell their claimed from their unclaimed username. Excluding them trades
 /// coverage for fewer false negatives and positives.
 pub fn parse_quarantine(json: &str) -> Result<std::collections::BTreeSet<String>, String> {
-    let v: Value = serde_json::from_str(json).map_err(|e| format!("quarantine file is not JSON: {e}"))?;
-    let list = v.get("unreliable").and_then(Value::as_array).ok_or("quarantine file has no \"unreliable\" array")?;
-    Ok(list.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+    let v: Value =
+        serde_json::from_str(json).map_err(|e| format!("quarantine file is not JSON: {e}"))?;
+    let list = v
+        .get("unreliable")
+        .and_then(Value::as_array)
+        .ok_or("quarantine file has no \"unreliable\" array")?;
+    Ok(list
+        .iter()
+        .filter_map(|x| x.as_str().map(str::to_string))
+        .collect())
 }
 
 /// What probing a site's own claimed and unclaimed usernames showed.

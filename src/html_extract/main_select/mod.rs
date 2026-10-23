@@ -5,9 +5,12 @@
 //! place among its neighbours, and the DOM it sat in (`BlockCtx`). `features` is the single
 //! source of the model's input, used both to dump training data and to score at runtime.
 
-use super::ctx::BlockCtx;
-use super::main_model as model;
+pub mod ctx;
+#[rustfmt::skip]
+mod model;
+
 use super::Block;
+use ctx::BlockCtx;
 
 /// Number of class/id sub-token bins per scope (`near`, `far`).
 pub const BINS: usize = 64;

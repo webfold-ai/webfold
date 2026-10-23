@@ -7,7 +7,11 @@
 //! a source, so it cannot be invented, but it can be the wrong sentence. When a model writes the
 //! answer, `check_citations` tests each `[n]` against the passage it points at.
 
-use std::collections::{BTreeMap, BTreeSet};
+use crate::doctree::tokenize;
+use crate::postings::{bm25_term, Bm25Params, Postings};
+use hashtrinity::Table;
+use std::collections::BTreeSet;
+use std::sync::Mutex;
 
 /// One source page, already converted to Markdown.
 #[derive(Debug, Clone)]
@@ -25,6 +29,10 @@ pub struct Passage {
     pub source: usize,
     pub text: String,
     pub score: f64,
+    /// Headings from the page's title down to the section this passage came from.
+    pub heading_path: Vec<String>,
+    /// Byte range of that section in the source's Markdown (`&markdown[a..b]` is the section).
+    pub byte_range: (usize, usize),
 }
 
 const STOP: &[&str] = &[
@@ -132,7 +140,23 @@ fn plain(line: &str) -> String {
 /// with almost no letters are dropped; a long paragraph is cut at sentence ends.
 pub fn split_passages(markdown: &str, max_words: usize) -> Vec<String> {
     let mut out = Vec::new();
-    for para in markdown.split("\n\n") {
+    // Page markers are bookkeeping, and a heading line is its own unit: neither belongs inside a
+    // passage's text (the heading is carried as the passage's section path instead).
+    let mut cleaned = String::with_capacity(markdown.len());
+    for line in markdown.lines() {
+        let t = line.trim();
+        if t.starts_with("<!-- page ") && t.ends_with("-->") {
+            cleaned.push_str("\n\n");
+        } else if t.starts_with('#') {
+            cleaned.push_str("\n\n");
+            cleaned.push_str(line);
+            cleaned.push_str("\n\n");
+        } else {
+            cleaned.push_str(line);
+            cleaned.push('\n');
+        }
+    }
+    for para in cleaned.split("\n\n") {
         let para = para.trim();
         if para.is_empty() || link_share(para) > 0.5 {
             continue;
@@ -165,63 +189,231 @@ pub fn split_passages(markdown: &str, max_words: usize) -> Vec<String> {
     out
 }
 
-/// BM25 (k1 1.2, b 0.75) of each passage against the query terms, with a small bonus when the
-/// query's words appear together in order.
-fn bm25(passages: &[String], terms: &[String], phrase: &str) -> Vec<f64> {
-    let docs: Vec<Vec<String>> = passages.iter().map(|p| words(p)).collect();
-    let n = docs.len() as f64;
-    let avg = docs.iter().map(Vec::len).sum::<usize>() as f64 / n.max(1.0);
-    let mut df: BTreeMap<&str, f64> = BTreeMap::new();
-    for t in terms {
-        df.insert(t, docs.iter().filter(|d| d.contains(t)).count() as f64);
-    }
-    docs.iter()
-        .zip(passages)
-        .map(|(d, p)| {
-            let len = d.len() as f64;
-            let mut s = 0.0;
-            for t in terms {
-                let tf = d.iter().filter(|w| *w == t).count() as f64;
-                if tf == 0.0 {
-                    continue;
+/// Query-term frequencies per passage, as the postings face: `term -> [(passage, tf)]`, plus each
+/// passage's length in tokens. Only the query's terms are indexed, so building it is one pass over
+/// the passages' tokens and scoring touches only passages that hold a query term.
+struct PassageIndex {
+    postings: Postings,
+    lengths: Vec<u32>,
+}
+
+impl PassageIndex {
+    fn build(passages: &[String], terms: &[String]) -> Self {
+        let mut wanted: Table<String, bool> = Table::with_capacity(terms.len() * 2);
+        for t in terms {
+            wanted.mark(t.clone());
+        }
+        let mut postings = Postings::new();
+        let mut lengths = Vec::with_capacity(passages.len());
+        for (doc, text) in passages.iter().enumerate() {
+            let tokens = tokenize(text);
+            lengths.push(tokens.len() as u32);
+            let mut tf: Table<String, i64> = Table::with_capacity(8);
+            for t in tokens {
+                if wanted.has(&t) {
+                    tf.add(t, 1);
                 }
-                let idf = (1.0 + (n - df[t.as_str()] + 0.5) / (df[t.as_str()] + 0.5)).ln();
-                s += idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * len / avg.max(1.0)));
             }
-            if !phrase.is_empty() && p.to_lowercase().contains(phrase) {
-                s *= 1.25;
+            for (term, count) in tf.iter() {
+                postings.insert(term, doc as u64, *count as u32);
             }
-            s
+        }
+        Self { postings, lengths }
+    }
+
+    /// BM25 of every passage against the query terms, term at a time over the postings, with a
+    /// small bonus when the query's words appear together in order.
+    fn scores(&self, passages: &[String], terms: &[String], phrase: &str) -> Vec<f64> {
+        let n = passages.len() as u32;
+        let avgdl = (self.lengths.iter().map(|&l| f64::from(l)).sum::<f64>() / f64::from(n.max(1)))
+            .max(1.0) as f32;
+        let params = Bm25Params::default();
+        let mut score = vec![0.0f64; passages.len()];
+        let mut seen: Table<String, bool> = Table::with_capacity(terms.len() * 2);
+        for t in terms {
+            if seen.has(t) {
+                continue; // a repeated query word counts once
+            }
+            seen.mark(t.clone());
+            let list = self.postings.get(t);
+            let df = list.len() as f32;
+            for p in list {
+                let d = p.doc_id as usize;
+                score[d] += f64::from(bm25_term(
+                    p.term_freq as f32,
+                    df,
+                    n,
+                    self.lengths[d],
+                    avgdl,
+                    params,
+                ));
+            }
+        }
+        if !phrase.is_empty() {
+            for (d, p) in passages.iter().enumerate() {
+                if score[d] > 0.0 && p.to_lowercase().contains(phrase) {
+                    score[d] *= 1.25;
+                }
+            }
+        }
+        score
+    }
+}
+
+/// Jaccard of two sorted, de-duplicated id lists, by merge: O(a + b).
+fn jaccard_ids(a: &[u32], b: &[u32]) -> f64 {
+    let (mut i, mut j, mut inter) = (0usize, 0usize, 0usize);
+    while i < a.len() && j < b.len() {
+        match a[i].cmp(&b[j]) {
+            std::cmp::Ordering::Equal => {
+                inter += 1;
+                i += 1;
+                j += 1;
+            }
+            std::cmp::Ordering::Less => i += 1,
+            std::cmp::Ordering::Greater => j += 1,
+        }
+    }
+    let union = a.len() + b.len() - inter;
+    if union == 0 {
+        0.0
+    } else {
+        inter as f64 / union as f64
+    }
+}
+
+/// One section of a source the tree walk reached.
+struct Section {
+    source: usize,
+    heading_path: Vec<String>,
+    byte_range: (usize, usize),
+    /// BM25 score of the section in the tree walk (0 when the whole page is used).
+    score: f64,
+    text: String,
+}
+
+/// Default size of a virtual page, in bytes. The tree's cost laws count pages, and a web page has
+/// none, so the Markdown is cut into pages of about this size at paragraph boundaries; without
+/// that every page is one page and the walk always returns the whole document.
+pub const VIRTUAL_PAGE_BYTES: usize = 1500;
+
+/// The Markdown cut into virtual pages of about `page_bytes` (never inside a code fence) and joined
+/// with `<!-- page N -->` markers. Passage `byte_range`s index into this document.
+pub fn paged_document(markdown: &str, page_bytes: usize) -> String {
+    let mut pages: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut in_fence = false;
+    for para in markdown.split("\n\n") {
+        let fences = para.matches("```").count();
+        if !cur.is_empty() && !in_fence && cur.len() + para.len() > page_bytes {
+            pages.push(std::mem::take(&mut cur));
+        }
+        if !cur.is_empty() {
+            cur.push_str("\n\n");
+        }
+        cur.push_str(para);
+        if fences % 2 == 1 {
+            in_fence = !in_fence;
+        }
+    }
+    if !cur.trim().is_empty() {
+        pages.push(cur);
+    }
+    crate::doctree::DocTree::document_from_pages(&pages)
+}
+
+/// The sections of `source` that answer `query`: a PageIndex-shaped walk of the page's heading
+/// tree (memoryfold's `doctree`: vectorless BM25 over titles, extractive summaries and bodies, beam
+/// search, subtree merge by cost). A page without headings is read whole, so a flat page is not
+/// lost; a headed page whose walk finds nothing that scores yields nothing.
+fn sections_of(index: usize, source: &Source, query: &str, page_bytes: usize) -> Vec<Section> {
+    use crate::doctree::{DocTree, WalkParams};
+    let doc = paged_document(&source.markdown, page_bytes);
+    let tree = DocTree::from_markdown(&doc);
+    if tree.len() <= 2 {
+        return vec![Section {
+            source: index,
+            heading_path: Vec::new(),
+            byte_range: (0, doc.len()),
+            score: 0.0,
+            text: doc,
+        }];
+    }
+    let hits = tree.search(
+        query,
+        WalkParams {
+            beam: 4,
+            max_hits: 6,
+            routing: 1,
+            trigger_pages: 1,
+        },
+    );
+    hits.into_iter()
+        .map(|h| {
+            // `Hit.heading_path` is the ancestors only; the section's own title closes the path.
+            let mut heading_path = h.heading_path;
+            heading_path.push(h.title);
+            Section {
+                source: index,
+                text: tree.section_text(h.node_id).to_string(),
+                heading_path,
+                byte_range: h.byte_range,
+                score: h.score,
+            }
         })
         .collect()
 }
 
-fn jaccard(a: &BTreeSet<String>, b: &BTreeSet<String>) -> f64 {
-    let i = a.intersection(b).count() as f64;
-    let u = a.union(b).count() as f64;
-    if u == 0.0 {
-        0.0
-    } else {
-        i / u
-    }
+/// [`rank_with`] at the default virtual-page size.
+pub fn rank(query: &str, sources: &[Source], k: usize, max_words: usize) -> Vec<Passage> {
+    rank_with(query, sources, k, max_words, VIRTUAL_PAGE_BYTES)
 }
 
-/// Rank passages of all `sources` for `query` and pick `k` with MMR (lambda 0.7).
-pub fn rank(query: &str, sources: &[Source], k: usize, max_words: usize) -> Vec<Passage> {
-    let terms = query_terms(query);
+/// Rank the passages of the sections the tree walk reached in all `sources` for `query` and pick
+/// `k` with MMR (lambda 0.7). A passage scores by its BM25 against the query, weighted by how many
+/// independent index families returned its source and by how well its section scored in the walk.
+/// The per-source tree walks run in parallel on hashtrinity's worker pool (they share nothing, and
+/// the pool's static partition is schedule-free, so the result does not depend on the schedule).
+pub fn rank_with(
+    query: &str,
+    sources: &[Source],
+    k: usize,
+    max_words: usize,
+    page_bytes: usize,
+) -> Vec<Passage> {
+    let terms: Vec<String> = query_terms(query)
+        .iter()
+        .flat_map(|t| tokenize(t))
+        .collect();
     let phrase = words(query).join(" ");
+    let slots: Vec<Mutex<Vec<Section>>> =
+        (0..sources.len()).map(|_| Mutex::new(Vec::new())).collect();
+    hashtrinity::par::Pool::global().dispatch(sources.len(), |i| {
+        let secs = sections_of(i, &sources[i], query, page_bytes);
+        *slots[i]
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = secs;
+    });
+    let sections: Vec<Section> = slots
+        .into_iter()
+        .flat_map(|m| {
+            m.into_inner()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        })
+        .collect();
+    let best_section = sections.iter().map(|s| s.score).fold(0.0f64, f64::max);
     let mut texts = Vec::new();
-    let mut owner = Vec::new();
-    for (i, s) in sources.iter().enumerate() {
-        for p in split_passages(&s.markdown, max_words) {
+    let mut owner = Vec::new(); // index into `sections`
+    for (si, sec) in sections.iter().enumerate() {
+        for p in split_passages(&sec.text, max_words) {
             texts.push(p);
-            owner.push(i);
+            owner.push(si);
         }
     }
     if texts.is_empty() || terms.is_empty() {
         return Vec::new();
     }
-    let base = bm25(&texts, &terms, &phrase);
+    let base = PassageIndex::build(&texts, &terms).scores(&texts, &terms, &phrase);
     let top = base.iter().cloned().fold(0.0f64, f64::max);
     if top <= 0.0 {
         return Vec::new();
@@ -229,17 +421,46 @@ pub fn rank(query: &str, sources: &[Source], k: usize, max_words: usize) -> Vec<
     let scored: Vec<f64> = base
         .iter()
         .zip(&owner)
-        .map(|(b, &o)| b / top * (1.0 + 0.15 * (sources[o].agree.max(1) - 1) as f64))
+        .map(|(b, &o)| {
+            let sec = &sections[o];
+            let section_weight = if best_section > 0.0 {
+                0.5 + 0.5 * sec.score / best_section
+            } else {
+                1.0
+            };
+            b / top * (1.0 + 0.15 * (sources[sec.source].agree.max(1) - 1) as f64) * section_weight
+        })
         .collect();
-    let sets: Vec<BTreeSet<String>> = texts
+    // Term ids (one interner), then each passage as a sorted id set for merge-based Jaccard.
+    let mut ids: Table<String, u32> = Table::with_capacity(texts.len() * 8);
+    let sets: Vec<Vec<u32>> = texts
         .iter()
-        .map(|t| words(t).into_iter().collect())
+        .map(|t| {
+            let mut v: Vec<u32> = tokenize(t)
+                .into_iter()
+                .map(|w| match ids.get(&w) {
+                    Some(&id) => id,
+                    None => {
+                        let id = ids.len() as u32;
+                        ids.put(w, id);
+                        id
+                    }
+                })
+                .collect();
+            v.sort_unstable();
+            v.dedup();
+            v
+        })
         .collect();
     let mut chosen: Vec<usize> = Vec::new();
     let mut left: Vec<usize> = (0..texts.len()).filter(|&i| scored[i] > 0.0).collect();
     while chosen.len() < k && !left.is_empty() {
         // A passage that repeats one already chosen adds nothing, however well it scores.
-        left.retain(|&i| chosen.iter().all(|&c| jaccard(&sets[i], &sets[c]) < 0.8));
+        left.retain(|&i| {
+            chosen
+                .iter()
+                .all(|&c| jaccard_ids(&sets[i], &sets[c]) < 0.8)
+        });
         if left.is_empty() {
             break;
         }
@@ -249,7 +470,7 @@ pub fn rank(query: &str, sources: &[Source], k: usize, max_words: usize) -> Vec<
             .map(|(pos, &i)| {
                 let redundancy = chosen
                     .iter()
-                    .map(|&c| jaccard(&sets[i], &sets[c]))
+                    .map(|&c| jaccard_ids(&sets[i], &sets[c]))
                     .fold(0.0, f64::max);
                 (pos, 0.7 * scored[i] - 0.3 * redundancy)
             })
@@ -259,10 +480,15 @@ pub fn rank(query: &str, sources: &[Source], k: usize, max_words: usize) -> Vec<
     }
     chosen
         .into_iter()
-        .map(|i| Passage {
-            source: owner[i],
-            text: texts[i].clone(),
-            score: scored[i],
+        .map(|i| {
+            let sec = &sections[owner[i]];
+            Passage {
+                source: sec.source,
+                text: texts[i].clone(),
+                score: scored[i],
+                heading_path: sec.heading_path.clone(),
+                byte_range: sec.byte_range,
+            }
         })
         .collect()
 }
@@ -331,10 +557,16 @@ pub fn citation_prompt(query: &str, passages: &[Passage], sources: &[Source]) ->
          Do not use outside knowledge.\n\n",
     );
     for (i, ps) in passages.iter().enumerate() {
+        let section = if ps.heading_path.is_empty() {
+            String::new()
+        } else {
+            format!(" > {}", ps.heading_path.join(" > "))
+        };
         p.push_str(&format!(
-            "[{}] ({}) {}\n\n",
+            "[{}] ({}{}) {}\n\n",
             i + 1,
             sources[ps.source].url,
+            section,
             ps.text
         ));
     }
@@ -527,5 +759,54 @@ mod tests {
         let ps = rank("rust ownership", &sources, 2, 90);
         let p = citation_prompt("rust ownership", &ps, &sources);
         assert!(p.contains("[1] (https://docs.test/own)") && p.ends_with("Answer:"));
+    }
+
+    const DOC: &str = "# Kubernetes guide\n\nA short introduction to the platform and how this guide is organised for new readers today.\n\n## Installation\n\nInstall the command line tool with your package manager and then verify the version it reports on your machine.\n\n## Pod lifecycle\n\nA pod moves through the phases Pending, Running, Succeeded and Failed, and the kubelet reports the current phase in the pod status field.\n\n### Init containers\n\nInit containers run to completion one after another before the app containers of the pod are started by the kubelet.\n\n## Networking\n\nEvery pod receives its own cluster IP address and containers in a pod share one network namespace for local communication.";
+
+    #[test]
+    fn the_section_walk_finds_the_right_section_and_keeps_provenance() {
+        let sources = vec![src("https://k8s.test/guide", DOC, 1)];
+        let r = rank_with("kubernetes pod lifecycle phases", &sources, 2, 90, 160);
+        assert!(!r.is_empty());
+        assert!(
+            r[0].text.contains("Pending, Running, Succeeded and Failed"),
+            "{:?}",
+            r[0]
+        );
+        assert_eq!(
+            r[0].heading_path.last().map(String::as_str),
+            Some("Pod lifecycle"),
+            "{:?}",
+            r[0].heading_path
+        );
+        // the byte range is a real slice of the paged document and contains the passage
+        let (a, b) = r[0].byte_range;
+        let doc = paged_document(DOC, 160);
+        assert!(doc[a..b].contains("Pending, Running, Succeeded and Failed"));
+        // sections about other things are not read at all
+        assert!(r.iter().all(|p| !p.text.contains("package manager")));
+    }
+
+    #[test]
+    fn a_headed_page_with_no_matching_section_yields_nothing_but_a_flat_page_is_read_whole() {
+        let sources = vec![src("https://k8s.test/guide", DOC, 1)];
+        assert!(rank_with("quantum chromodynamics lattice", &sources, 3, 90, 160).is_empty());
+        let flat = vec![src(
+            "https://flat.test/",
+            "Canberra is the capital city of Australia and the seat of its government today.",
+            1,
+        )];
+        assert_eq!(rank("capital of australia", &flat, 3, 90).len(), 1);
+    }
+
+    #[test]
+    fn the_prompt_names_the_section_a_passage_came_from() {
+        let sources = vec![src("https://k8s.test/guide", DOC, 1)];
+        let ps = rank_with("pod lifecycle phases", &sources, 2, 90, 160);
+        let p = citation_prompt("pod lifecycle phases", &ps, &sources);
+        assert!(
+            p.contains("(https://k8s.test/guide > Kubernetes guide > Pod lifecycle) A pod moves"),
+            "{p}"
+        );
     }
 }

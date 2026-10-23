@@ -7,7 +7,7 @@
 //! tag flags and hashed class/id sub-tokens when a block is flushed. It is off (`None`) unless a
 //! caller asks for context, so the default conversion path pays one branch per tag.
 
-use super::{attr_val, eqi};
+use super::super::{attr_val, eqi};
 
 /// Ancestor-tag flags in `BlockCtx::flags`.
 pub mod flag {
@@ -42,7 +42,7 @@ struct Frame {
 }
 
 #[derive(Default)]
-pub(super) struct CtxTracker {
+pub(in crate::html_extract) struct CtxTracker {
     frames: Vec<Frame>,
 }
 
@@ -83,8 +83,8 @@ fn token_bins(value: &str) -> u64 {
 }
 
 impl CtxTracker {
-    pub(super) fn open(&mut self, tag: &[u8], attrs: &[u8], self_close: bool) {
-        if self_close || super::is_void_tag(tag) {
+    pub(in crate::html_extract) fn open(&mut self, tag: &[u8], attrs: &[u8], self_close: bool) {
+        if self_close || super::super::is_void_tag(tag) {
             return;
         }
         let mut flags = 0u32;
@@ -138,13 +138,13 @@ impl CtxTracker {
         });
     }
 
-    pub(super) fn close(&mut self, tag: &[u8]) {
+    pub(in crate::html_extract) fn close(&mut self, tag: &[u8]) {
         if let Some(pos) = self.frames.iter().rposition(|f| eqi(&f.tag, tag)) {
             self.frames.truncate(pos);
         }
     }
 
-    pub(super) fn snapshot(&self) -> BlockCtx {
+    pub(in crate::html_extract) fn snapshot(&self) -> BlockCtx {
         let mut ctx = BlockCtx {
             depth: self.frames.len().min(u16::MAX as usize) as u16,
             ..BlockCtx::default()
@@ -158,6 +158,28 @@ impl CtxTracker {
         }
         ctx
     }
+}
+
+/// Hydrated blocks carry no DOM ancestry; pad so `ctxs[i]` still belongs to `blocks[i]`.
+pub(in crate::html_extract) fn pad(ctxs: &mut Vec<BlockCtx>, collecting: bool, blocks: usize) {
+    if collecting {
+        ctxs.resize(blocks, BlockCtx::default());
+    }
+}
+
+/// Tokenise HTML into blocks plus, for each block, the DOM context it was emitted from
+/// (`ctxs[i]` belongs to `blocks[i]`). Same blocks as [`to_blocks`], by construction.
+pub fn to_blocks_with_ctx(html: &str, base: &str) -> (Vec<super::super::Block>, Vec<BlockCtx>) {
+    let effective_base = super::super::scan::effective_base(html, base);
+    super::super::scan_blocks_collect(
+        html,
+        &effective_base,
+        base,
+        true,
+        super::super::AriaHiddenPolicy::ExcludeSubtree,
+        super::super::FormContentPolicy::ExcludeOrdinaryFormText,
+        true,
+    )
 }
 
 #[cfg(test)]
@@ -185,5 +207,31 @@ mod tests {
     fn short_and_numeric_tokens_are_ignored() {
         assert_eq!(token_bins("a b 1234 xy"), 0);
         assert_ne!(token_bins("sidebar"), 0);
+    }
+}
+
+#[cfg(test)]
+mod alignment_tests {
+    use super::*;
+    use crate::html_extract::to_blocks;
+
+    #[test]
+    fn ctx_collection_does_not_change_the_blocks_and_stays_aligned() {
+        let html = r#"<html><body><nav>skip me</nav><article class="post"><h1>Title</h1>
+            <p>First paragraph of body text.</p><div class="related-posts"><p>Read this too</p></div>
+            </article><footer>fine print</footer></body></html>"#;
+        let plain = to_blocks(html, "");
+        let (with, ctxs) = to_blocks_with_ctx(html, "");
+        assert_eq!(plain.len(), with.len());
+        assert_eq!(with.len(), ctxs.len());
+        for (a, b) in plain.iter().zip(&with) {
+            assert_eq!((&a.md, a.sig, &a.links), (&b.md, b.sig, &b.links));
+        }
+        let related = with
+            .iter()
+            .position(|b| b.md.contains("Read this too"))
+            .unwrap();
+        assert!(ctxs[related].flags & flag::ARTICLE != 0);
+        assert!(ctxs[related].near != 0);
     }
 }

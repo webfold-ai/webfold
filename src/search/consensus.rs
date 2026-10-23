@@ -154,7 +154,7 @@ pub enum Verdict {
 /// the query has no words or there are no organic rows. A heuristic: it cannot recognise a relevant
 /// page that avoids the query's words.
 pub fn query_overlap(resp: &SerpResponse, query: &str) -> Option<f64> {
-    let terms = crate::answer::query_terms(query);
+    let terms = crate::search::answer::query_terms(query);
     let rows: Vec<_> = resp.results.iter().filter(|r| !r.ad).collect();
     if terms.iter().all(|t| t.chars().count() < 3) || rows.is_empty() {
         return None;

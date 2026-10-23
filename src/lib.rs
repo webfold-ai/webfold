@@ -62,7 +62,7 @@ pub mod identity;
 pub mod webbotauth;
 // HTTP cache (ported from moli-http-cache); `http_cache::CachingFetcher` wraps a FetchBackend.
 #[cfg(feature = "native")]
-pub mod answer; // passage ranking (BM25 + MMR), verbatim quick answer, cited-answer prompt and citation checks
+pub mod doctree; // PageIndex-shaped document tree + vectorless BM25 beam walk (ported from memoryfold)
 #[cfg(feature = "native")]
 pub mod http_cache;
 pub mod layout;
@@ -74,6 +74,8 @@ pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/fl
 #[cfg(feature = "native")]
 pub mod news_crawl; // news crawling: feed/sitemap discovery -> frontier -> fetch -> WARC (the webfold-native news-crawl DAG)
 pub mod node_signature;
+#[cfg(feature = "native")]
+pub mod osint; // account-existence checks over a maigret-format site database
 pub mod pdf_out; // vector PDF output (embedded fonts, paths, per-op raster) for CDP Page.printToPDF
 pub mod pii;
 pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
@@ -97,13 +99,9 @@ pub mod sandbox; // Landlock-backed sandbox primitive — closes CTI-LANE.md §7
 #[cfg(feature = "scan")]
 pub mod scan;
 #[cfg(feature = "native")]
-pub mod search_eval; // nDCG / MRR / recall over labelled queries
+pub mod search; // engines, consensus, passage ranking and cited answers, retrieval metrics
 #[cfg(feature = "native")]
 pub mod serp;
-#[cfg(feature = "native")]
-pub mod serp_api; // JSON/Atom engines (Wikipedia, OpenAlex, arXiv, Hacker News, Crossref)
-#[cfg(feature = "native")]
-pub mod serp_consensus; // family-aware consensus ranking and per-engine verdicts over normalized SERPs
 #[cfg(feature = "native")]
 pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration
 pub mod site_evidence; // per-(target, config) evidence ledger on the (sangdb_core-shaped) Log<T> face (R-1)
@@ -118,8 +116,6 @@ pub mod syscall;
 /// face beside [`crate::pii`] and `density`: pii redacts, density compresses,
 /// tells measures.
 pub mod tells;
-#[cfg(feature = "native")]
-pub mod username; // account-existence checks over a maigret-format site database
 #[cfg(feature = "native")]
 pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid + chrono)
 pub mod wasm;

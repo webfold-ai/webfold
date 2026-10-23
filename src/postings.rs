@@ -70,10 +70,7 @@ pub struct Bm25Params {
 
 impl Default for Bm25Params {
     fn default() -> Self {
-        Self {
-            k1: 1.2,
-            b: 0.75,
-        }
+        Self { k1: 1.2, b: 0.75 }
     }
 }
 
@@ -222,16 +219,31 @@ impl Postings {
             Ok(idx) => postings[idx].term_freq as f32,
             Err(_) => return 0.0,
         };
-        // df = number of docs containing the term.
-        let df = postings.len() as f32;
-        // idf = ln((N - df + 0.5) / (df + 0.5) + 1).
-        let idf = ((n_docs as f32 - df + 0.5) / (df + 0.5) + 1.0).ln();
-        // length-normalisation.
-        let length_norm = 1.0 - params.b + params.b * (doc_length as f32 / avgdl);
-        // tf saturation.
-        let tf_norm = (tf * (params.k1 + 1.0)) / (tf + params.k1 * length_norm);
-        idf * tf_norm
+        bm25_term(tf, postings.len() as f32, n_docs, doc_length, avgdl, params)
     }
+}
+
+/// The BM25 contribution of one term to one document, from its parts: `tf` occurrences in a
+/// document of `doc_length` tokens, `df` documents holding the term out of `n_docs`, corpus mean
+/// length `avgdl`. [`Postings::bm25_score`] is this plus a lookup; a caller that walks a term's
+/// postings itself (term-at-a-time scoring over only the documents that hold it) calls this
+/// directly, so there is one formula.
+#[must_use]
+pub fn bm25_term(
+    tf: f32,
+    df: f32,
+    n_docs: u32,
+    doc_length: u32,
+    avgdl: f32,
+    params: Bm25Params,
+) -> f32 {
+    // idf = ln((N - df + 0.5) / (df + 0.5) + 1).
+    let idf = ((n_docs as f32 - df + 0.5) / (df + 0.5) + 1.0).ln();
+    // length-normalisation.
+    let length_norm = 1.0 - params.b + params.b * (doc_length as f32 / avgdl);
+    // tf saturation.
+    let tf_norm = (tf * (params.k1 + 1.0)) / (tf + params.k1 * length_norm);
+    idf * tf_norm
 }
 
 // ─── Tests ────────────────────────────────────────────────────────
@@ -303,8 +315,14 @@ mod tests {
         assert_eq!(
             merged,
             vec![
-                Posting { doc_id: 1, term_freq: 3 },
-                Posting { doc_id: 2, term_freq: 1 },
+                Posting {
+                    doc_id: 1,
+                    term_freq: 3
+                },
+                Posting {
+                    doc_id: 2,
+                    term_freq: 1
+                },
             ]
         );
     }
