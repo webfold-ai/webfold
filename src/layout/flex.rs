@@ -582,6 +582,7 @@ pub(super) fn collect_items(
                     continue;
                 }
                 flush(&mut run, &mut items);
+                cx.flex_grid_items.insert(ci);
                 items.push(Item::boxed(cx, ci, content_w, own));
             }
         }
@@ -612,9 +613,11 @@ fn probe<T>(cx: &mut Cx, f: impl FnOnce(&mut Cx) -> T) -> Probe<T> {
     let saved_fixed = std::mem::replace(&mut cx.max_fixed, 0);
     let saved_w = cx.inline_w;
     let saved_base = cx.last_baseline.take();
+    let saved_bfcs = super::float::mark(cx);
     cx.z_stack.push(Vec::new());
     cx.ext_stack.push((0, 0));
     let out = f(cx);
+    super::float::restore(cx, saved_bfcs);
     cx.ext_stack.pop();
     cx.z_stack.pop();
     let widest = std::mem::replace(&mut cx.max_line, saved_line);

@@ -1,6 +1,7 @@
 //! The inline formatting context: atoms, word wrap, baseline alignment and decorations.
 
 use super::bidi;
+use super::float;
 use super::linebreak;
 use super::*;
 use crate::html_extract::algebra;
@@ -291,6 +292,7 @@ pub(super) fn collect_inline(
     tc: &TextCtx,
     owner: Option<usize>,
     atoms: &mut Vec<InlineAtom>,
+    floats: &mut Vec<float::PendingFloat>,
 ) {
     let doc = cx.doc;
     for cref in children {
@@ -306,6 +308,23 @@ pub(super) fn collect_inline(
                 };
                 let tag = el.tag_name.to_ascii_lowercase();
                 let disp = cx.display_of(idx, &tag, cx.inline_w, &tc.inh);
+                // A float nested in inline content, replaced (`<a><img float>`) or not, is taken
+                // out of the run and placed with it, from the atom it precedes (9.5: a float is
+                // never inline), as `layout_children` does before it matches on the display.
+                if cx.rich.is_some() && disp != Display::None && tag != "br" {
+                    let r = cx.resolve(idx, cx.inline_w, &tc.inh);
+                    let code = float::float_code(r.rich.float_code, false);
+                    if code != 0 {
+                        floats.push(float::PendingFloat {
+                            atom: atoms.len(),
+                            el: idx,
+                            left: code == 1,
+                            clear: float::clear_code(r.rich.clear_code),
+                            inh: tc.inh.clone(),
+                        });
+                        continue;
+                    }
+                }
                 match disp {
                     Display::None => {}
                     Display::Replaced => {
@@ -327,7 +346,7 @@ pub(super) fn collect_inline(
                         }
                         let child = child_text_ctx(cx, idx, &tag, tc);
                         element_boundary(cx, tc, atoms, &el.node);
-                        collect_inline(cx, &el.node.children, &child, Some(idx), atoms);
+                        collect_inline(cx, &el.node.children, &child, Some(idx), atoms, floats);
                     }
                 }
             }
@@ -496,7 +515,7 @@ fn is_collapsible_space(atom: &InlineAtom) -> bool {
 
 /// Whether `atom` is a space that hangs past the end of its line (CSS Text 3 section 4.1.3):
 /// `break-spaces` keeps its spaces as content, every other value hangs them.
-fn hangs_at_line_end(atom: &InlineAtom) -> bool {
+pub(super) fn hangs_at_line_end(atom: &InlineAtom) -> bool {
     matches!(atom, InlineAtom::Space { .. })
         && atom_ws_code(atom).is_some_and(algebra::ws_end_spaces_hang)
 }
@@ -504,7 +523,7 @@ fn hangs_at_line_end(atom: &InlineAtom) -> bool {
 /// The lines of `atoms`: the indices of each line's atoms, and the height of the forced break that
 /// ends it (0 when a soft break or the end of the paragraph does). A line ends before each forced
 /// break and before each soft break; a collapsible space that would open a line is dropped.
-fn split_lines(atoms: &[InlineAtom], breaks: &[bool]) -> Vec<(Vec<usize>, i64)> {
+pub(super) fn split_lines(atoms: &[InlineAtom], breaks: &[bool]) -> Vec<(Vec<usize>, i64)> {
     let mut lines: Vec<(Vec<usize>, i64)> = vec![(Vec::new(), 0)];
     for (ai, atom) in atoms.iter().enumerate() {
         if let InlineAtom::Break(h) = atom {
@@ -652,6 +671,113 @@ fn run_breaks(run: &[InlineAtom], avail: u64, out: &mut [bool]) {
 
 /// Rich-mode inline formatting: greedy wrap, baseline alignment, `text-align`, underline /
 /// line-through rects. Blank lines made by `<br><br>` keep their height.
+/// Ascent and descent of a line of rich atoms; the line box is their sum.
+pub(super) fn line_metrics(line: &[Cow<InlineAtom>]) -> (i64, i64) {
+    let mut asc = 0i64;
+    let mut desc = 0i64;
+    for a in line {
+        let (a_asc, a_desc) = match a.as_ref() {
+            InlineAtom::Word(w) => w.rt.map_or((0, 0), |r| (r.asc, r.desc)),
+            InlineAtom::Space { rt, .. } => rt.map_or((0, 0), |r| (r.asc, r.desc)),
+            InlineAtom::Replaced(r) => {
+                let b = r.rich.as_ref().map_or(r.h, |rr| rr.base_off).clamp(0, r.h);
+                (b, r.h - b)
+            }
+            InlineAtom::Box(b) => (b.base_off.clamp(0, b.h), b.h - b.base_off.clamp(0, b.h)),
+            InlineAtom::Break(_) => (0, 0),
+        };
+        asc = asc.max(a_asc);
+        desc = desc.max(a_desc);
+    }
+    (asc, desc)
+}
+
+/// Paints one line of rich atoms on the baseline `baseline`, laid from `left` across `width` and
+/// aligned by `align`. Updates the line statistics (`max_line`, `last_baseline`).
+pub(super) fn paint_rich_line(
+    cx: &mut Cx,
+    line: &[Cow<InlineAtom>],
+    baseline: i64,
+    left: i64,
+    width: i64,
+    align: Align,
+) {
+    cx.last_baseline = Some(baseline);
+    cx.last_baseline = Some(baseline);
+    let natural_w: i64 = line.iter().map(|a| atom_size(a.as_ref()).0).sum();
+    cx.max_line = cx.max_line.max(natural_w);
+    let off = match align {
+        Align::Left => 0,
+        Align::Center => ((width - natural_w) / 2).max(0),
+        Align::Right => (width - natural_w).max(0),
+    };
+    let mut px = left + off;
+    for atom in line {
+        match atom.as_ref() {
+            InlineAtom::Word(wd) => {
+                let Some(rt) = wd.rt else { continue };
+                let visible = !matches!(wd.ink, Ink::Rgba(_, 0));
+                if visible {
+                    cx.ops.push(PaintOp::Run {
+                        x: px,
+                        baseline: baseline - rt.shift,
+                        w: rt.w,
+                        s: wd.s.clone(),
+                        px: rt.px,
+                        face: rt.face,
+                        ink: wd.ink,
+                        letter_spacing: rt.ls,
+                    });
+                    push_decorations(&mut cx.ops, px, baseline - rt.shift, rt.w, &rt, wd.ink);
+                }
+                if let Some(owner_idx) = wd.owner {
+                    merge_rect(
+                        &mut cx.geo,
+                        owner_idx,
+                        px,
+                        baseline - rt.shift - rt.asc,
+                        rt.w,
+                        rt.asc + rt.desc,
+                    );
+                }
+                px += rt.w;
+            }
+            InlineAtom::Space { rt, ink, .. } => {
+                if let Some(rt) = rt {
+                    if rt.deco != 0 && !matches!(ink, Ink::Rgba(_, 0)) {
+                        push_decorations(&mut cx.ops, px, baseline - rt.shift, rt.w, rt, *ink);
+                    }
+                    px += rt.w;
+                }
+            }
+            InlineAtom::Replaced(r) => {
+                let b = r.rich.as_ref().map_or(r.h, |rr| rr.base_off).clamp(0, r.h);
+                let ry = baseline - b;
+                controls::emit_replaced(cx, r, px, ry);
+                cx.ext_add(px + r.w, ry + r.h);
+                if let Some(el_idx) = r.el_idx {
+                    merge_rect(&mut cx.geo, el_idx, px, ry, r.w, r.h);
+                }
+                px += r.w;
+            }
+            InlineAtom::Box(b) => {
+                let by = baseline - b.base_off.clamp(0, b.h);
+                for op in &b.ops {
+                    let mut op = op.clone();
+                    op.shift(px, by);
+                    cx.ops.push(op);
+                }
+                for r in &b.rects {
+                    merge_rect(&mut cx.geo, r.el_idx, r.x + px, r.y + by, r.w, r.h);
+                }
+                cx.ext_add(px + b.w, by + b.h);
+                px += b.w;
+            }
+            InlineAtom::Break(_) => {}
+        }
+    }
+}
+
 pub(super) fn layout_inline_rich(
     cx: &mut Cx,
     atoms: &[InlineAtom],
@@ -693,96 +819,9 @@ pub(super) fn layout_inline_rich(
                 .map(|&ai| Cow::Borrowed(&atoms[ai]))
                 .collect(),
         };
-        let mut asc = 0i64;
-        let mut desc = 0i64;
-        for a in &line {
-            let (a_asc, a_desc) = match a.as_ref() {
-                InlineAtom::Word(w) => w.rt.map_or((0, 0), |r| (r.asc, r.desc)),
-                InlineAtom::Space { rt, .. } => rt.map_or((0, 0), |r| (r.asc, r.desc)),
-                InlineAtom::Replaced(r) => {
-                    let b = r.rich.as_ref().map_or(r.h, |rr| rr.base_off).clamp(0, r.h);
-                    (b, r.h - b)
-                }
-                InlineAtom::Box(b) => (b.base_off.clamp(0, b.h), b.h - b.base_off.clamp(0, b.h)),
-                InlineAtom::Break(_) => (0, 0),
-            };
-            asc = asc.max(a_asc);
-            desc = desc.max(a_desc);
-        }
+        let (asc, desc) = line_metrics(&line);
         let baseline = cy + asc;
-        cx.last_baseline = Some(baseline);
-        let natural_w: i64 = line.iter().map(|a| atom_size(a.as_ref()).0).sum();
-        cx.max_line = cx.max_line.max(natural_w);
-        let off = match inh.align {
-            Align::Left => 0,
-            Align::Center => ((content_w - natural_w) / 2).max(0),
-            Align::Right => (content_w - natural_w).max(0),
-        };
-        let mut px = x + off;
-        for atom in &line {
-            match atom.as_ref() {
-                InlineAtom::Word(wd) => {
-                    let Some(rt) = wd.rt else { continue };
-                    let visible = !matches!(wd.ink, Ink::Rgba(_, 0));
-                    if visible {
-                        cx.ops.push(PaintOp::Run {
-                            x: px,
-                            baseline: baseline - rt.shift,
-                            w: rt.w,
-                            s: wd.s.clone(),
-                            px: rt.px,
-                            face: rt.face,
-                            ink: wd.ink,
-                            letter_spacing: rt.ls,
-                        });
-                        push_decorations(&mut cx.ops, px, baseline - rt.shift, rt.w, &rt, wd.ink);
-                    }
-                    if let Some(owner_idx) = wd.owner {
-                        merge_rect(
-                            &mut cx.geo,
-                            owner_idx,
-                            px,
-                            baseline - rt.shift - rt.asc,
-                            rt.w,
-                            rt.asc + rt.desc,
-                        );
-                    }
-                    px += rt.w;
-                }
-                InlineAtom::Space { rt, ink, .. } => {
-                    if let Some(rt) = rt {
-                        if rt.deco != 0 && !matches!(ink, Ink::Rgba(_, 0)) {
-                            push_decorations(&mut cx.ops, px, baseline - rt.shift, rt.w, rt, *ink);
-                        }
-                        px += rt.w;
-                    }
-                }
-                InlineAtom::Replaced(r) => {
-                    let b = r.rich.as_ref().map_or(r.h, |rr| rr.base_off).clamp(0, r.h);
-                    let ry = baseline - b;
-                    controls::emit_replaced(cx, r, px, ry);
-                    cx.ext_add(px + r.w, ry + r.h);
-                    if let Some(el_idx) = r.el_idx {
-                        merge_rect(&mut cx.geo, el_idx, px, ry, r.w, r.h);
-                    }
-                    px += r.w;
-                }
-                InlineAtom::Box(b) => {
-                    let by = baseline - b.base_off.clamp(0, b.h);
-                    for op in &b.ops {
-                        let mut op = op.clone();
-                        op.shift(px, by);
-                        cx.ops.push(op);
-                    }
-                    for r in &b.rects {
-                        merge_rect(&mut cx.geo, r.el_idx, r.x + px, r.y + by, r.w, r.h);
-                    }
-                    cx.ext_add(px + b.w, by + b.h);
-                    px += b.w;
-                }
-                InlineAtom::Break(_) => {}
-            }
-        }
+        paint_rich_line(cx, &line, baseline, x, content_w, inh.align);
         cy += asc + desc;
     }
     cy - y
