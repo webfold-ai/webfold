@@ -1,0 +1,60 @@
+[package]
+name = "webfold-ee"
+version = "0.1.0"
+edition = "2021"
+description = "Enterprise Edition for webfold: the OSINT face and enterprise-only capabilities, feature-gated, outside the main crate. GPL-3.0-or-later WITH the apeiron exception, matching webfold."
+license = "GPL-3.0-or-later"
+
+[features]
+default = ["ee"]
+
+# The EE surface as a whole: the single switch a customer buys. It gates
+# the *surface*, not the capabilities — each capability still needs its
+# own feature, so `--no-default-features --features ee` yields a crate
+# that compiles and does nothing privileged.
+ee = []
+
+# The OSINT face (moved out of webfold/src/osint). Implies `ee`: the
+# doctrine that constrains it ships in this crate, so the code that
+# collects and the code that refuses must never be separable.
+# The moved probes are gated on webfold's own `native` feature name. It is
+# declared here rather than rewritten, so the moved source stays
+# byte-identical to what shipped in webfold: `native` here means "this build
+# has a real async fetch path, so the probes can actually make requests".
+native = []
+
+osint = ["ee", "native"]
+
+# Privileged capabilities. Each is off by default and each pulls a heavy
+# or privileged dependency only when enabled.
+# Tor transport (moved out of webfold/src/fetch_tor.rs). Heavy: arti-client
+# plus its whole tor_proto graph.
+tor = ["ee", "dep:arti-client", "dep:http", "dep:tor-rtcompat"]
+
+[dependencies]
+# The dependency runs ONE way: this crate -> webfold. webfold never depends
+# back on it, because a path dep in both directions is a cycle cargo cannot
+# resolve, and because GPL copyleft would then reach the core through us.
+# That is also why webfold's `osint` face is GONE from the core rather than
+# re-exported behind a feature: a re-export needs the edge we must not draw.
+# Pinned by rev, not by branch: the doctrine below compiles against the
+# citation-graph types (webfold::citation::{Statement, ArchiveRef, StatementBuilder}),
+# so the build must not drift with main. 0dabf3766ed8 is the revision that
+# carries them.
+webfold = { git = "https://github.com/Ptyktos/webfold.git", rev = "0dabf3766ed8", default-features = false, features = ["native"] }
+tokio = { version = "1", features = ["rt", "macros", "sync", "io-util", "time", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+futures-util = "0.3"
+zstd = "0.13"
+arti-client = { version = "0.27", optional = true, features = ["tokio", "rustls"] }
+http = { version = "1", optional = true }
+tor-rtcompat = { version = "0.27", optional = true }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+[workspace]
