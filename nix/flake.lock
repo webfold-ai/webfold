@@ -171,15 +171,15 @@
     "superdocuments": {
       "flake": false,
       "locked": {
-        "lastModified": 1792736437,
-        "narHash": "sha256-zOvHFDWLKCgThy2C4/7yr7NcQ5rrCbC+hIol7S1STNc=",
-        "rev": "1cfc5c1bb89c9dab0a972d7bfcba58f1a5b5487b",
+        "lastModified": 1792736921,
+        "narHash": "sha256-iulRvsKoWEw2EdBybExSI8j8NhkcYijVu1aonuZ3wW0=",
+        "rev": "d6dd2ba809e42a1d9f02913d43fc13bc8fda793f",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/superdocuments"
       },
       "original": {
-        "rev": "1cfc5c1bb89c9dab0a972d7bfcba58f1a5b5487b",
+        "rev": "d6dd2ba809e42a1d9f02913d43fc13bc8fda793f",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/superdocuments"
@@ -188,15 +188,15 @@
     "transcode": {
       "flake": false,
       "locked": {
-        "lastModified": 1789829410,
-        "narHash": "sha256-tozzY6Z+qnq4EhiKhqBBTw9JR3VjBrQ4+RYcGp5DWsQ=",
-        "rev": "f855e4217105863354f58c1d1c840685fff6e44b",
+        "lastModified": 1792736902,
+        "narHash": "sha256-7yGf9cMfILxUcenmo1AK9WwDBsgU/w922z/2qVLkprY=",
+        "rev": "8e65c5afeb8adb9663511760b80e19156970207e",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/transcode"
       },
       "original": {
-        "rev": "f855e4217105863354f58c1d1c840685fff6e44b",
+        "rev": "8e65c5afeb8adb9663511760b80e19156970207e",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/transcode"

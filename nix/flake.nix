@@ -35,11 +35,11 @@
       flake = false;
     };
     transcode = {
-      url = "git+https://github.com/Ptyktos/transcode?rev=f855e4217105863354f58c1d1c840685fff6e44b&shallow=1";
+      url = "git+https://github.com/Ptyktos/transcode?rev=8e65c5afeb8adb9663511760b80e19156970207e&shallow=1";
       flake = false;
     };
     superdocuments = {
-      url = "git+https://github.com/Ptyktos/superdocuments?rev=1cfc5c1bb89c9dab0a972d7bfcba58f1a5b5487b&shallow=1";
+      url = "git+https://github.com/Ptyktos/superdocuments?rev=d6dd2ba809e42a1d9f02913d43fc13bc8fda793f&shallow=1";
       flake = false;
     };
     ruler = {
@@ -125,7 +125,9 @@
             filter =
               path: type:
               (craneLib.filterCargoSources path type)
-              || (builtins.match ".*/(tests|fixtures|assets|packs|seeds|compat|proof)(/.*)?" path != null);
+              || (builtins.match ".*/(tests|fixtures|assets|packs|seeds|compat|proof)(/.*)?" path != null)
+              # webfold's manifest says `license-file = "LICENSE"`; cargo-deny reads it.
+              || (builtins.match ".*/LICENSE" path != null);
           };
 
           webfold = mk.pipeline {
