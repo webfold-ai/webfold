@@ -483,10 +483,71 @@ fn rule_media_matches(rule: &Rule, sheet: &Stylesheet) -> bool {
     rule.media.iter().all(|m| m.matches(&sheet.media))
 }
 
+/// The rules of one [`Stylesheet`] bucketed by what each selector's subject compound requires
+/// of the element it matches: an id, a class, a tag name, or nothing indexable. A rule can only
+/// match an element if one of its selectors' buckets is keyed by the element's id, one of its
+/// classes or its tag, or is the unkeyed bucket, so the cascade tests only those rules. Built
+/// for one sheet as it is; it does not follow later edits to `rules`.
+#[derive(Debug, Default)]
+pub struct RuleIndex {
+    by_id: std::collections::HashMap<String, Vec<usize>>,
+    by_class: std::collections::HashMap<String, Vec<usize>>,
+    by_tag: std::collections::HashMap<String, Vec<usize>>,
+    unkeyed: Vec<usize>,
+}
+
+impl RuleIndex {
+    pub fn new(sheet: &Stylesheet) -> RuleIndex {
+        let mut index = RuleIndex::default();
+        for (ri, rule) in sheet.rules.iter().enumerate() {
+            for sel in &rule.selectors {
+                let Some(subject) = sel.compounds.last() else {
+                    continue; // an empty selector matches nothing
+                };
+                let bucket = if let Some(id) = &subject.id {
+                    index.by_id.entry(id.clone()).or_default()
+                } else if let Some(class) = subject.classes.first() {
+                    index.by_class.entry(class.clone()).or_default()
+                } else if let Some(tag) = &subject.type_name {
+                    index.by_tag.entry(tag.to_ascii_lowercase()).or_default()
+                } else {
+                    &mut index.unkeyed
+                };
+                if bucket.last() != Some(&ri) {
+                    bucket.push(ri);
+                }
+            }
+        }
+        index
+    }
+
+    /// Indices of the rules that can match `el_idx`, ascending (source order) and unique.
+    fn candidates(&self, doc: &Document, el_idx: usize, out: &mut Vec<usize>) {
+        out.clear();
+        out.extend_from_slice(&self.unkeyed);
+        if let Some(el) = doc.elements.get(el_idx) {
+            if let Some(rules) = el.id.as_ref().and_then(|id| self.by_id.get(id)) {
+                out.extend_from_slice(rules);
+            }
+            for class in &el.class_list {
+                if let Some(rules) = self.by_class.get(class) {
+                    out.extend_from_slice(rules);
+                }
+            }
+            if let Some(rules) = self.by_tag.get(&el.tag_name.to_ascii_lowercase()) {
+                out.extend_from_slice(rules);
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+    }
+}
+
 fn collect_candidates<'a>(
     doc: &Document,
     el_idx: usize,
     sheet: &'a Stylesheet,
+    index: Option<&RuleIndex>,
     ms: &MatchState,
     out: &mut Vec<Candidate<'a>>,
 ) {
@@ -494,7 +555,15 @@ fn collect_candidates<'a>(
         Origin::UserAgent => (TIER_UA_NORMAL, TIER_UA_IMPORTANT),
         Origin::Author => (TIER_AUTHOR_NORMAL, TIER_AUTHOR_IMPORTANT),
     };
-    for rule in &sheet.rules {
+    let mut picked = Vec::new();
+    let rules: Box<dyn Iterator<Item = &'a Rule> + '_> = match index {
+        Some(index) => {
+            index.candidates(doc, el_idx, &mut picked);
+            Box::new(picked.iter().map(|&ri| &sheet.rules[ri]))
+        }
+        None => Box::new(sheet.rules.iter()),
+    };
+    for rule in rules {
         if !rule_media_matches(rule, sheet) {
             continue;
         }
@@ -562,8 +631,20 @@ pub fn cascade_declarations_with_state<'a>(
     sheet: &'a Stylesheet,
     ms: &MatchState,
 ) -> Vec<(&'a str, &'a str)> {
+    cascade_declarations_indexed(doc, el_idx, sheet, None, ms)
+}
+
+/// [`cascade_declarations_with_state`] with `index` (built from `sheet`) limiting which rules
+/// are tested. The result is identical; only rules that cannot match are skipped.
+pub fn cascade_declarations_indexed<'a>(
+    doc: &Document,
+    el_idx: usize,
+    sheet: &'a Stylesheet,
+    index: Option<&RuleIndex>,
+    ms: &MatchState,
+) -> Vec<(&'a str, &'a str)> {
     let mut cands = Vec::new();
-    collect_candidates(doc, el_idx, sheet, ms, &mut cands);
+    collect_candidates(doc, el_idx, sheet, index, ms, &mut cands);
     cands.sort_by_key(|c| c.key);
     cands.into_iter().map(|c| (c.property, c.value)).collect()
 }
@@ -586,11 +667,24 @@ pub fn cascade_full(
     ms: &MatchState,
     include_ua: bool,
 ) -> Vec<CascadedDecl> {
+    cascade_full_indexed(doc, el_idx, author, None, ms, include_ua)
+}
+
+/// [`cascade_full`] with `author_index` (built from `author`) limiting which author rules are
+/// tested. The result is identical; only rules that cannot match are skipped.
+pub fn cascade_full_indexed(
+    doc: &Document,
+    el_idx: usize,
+    author: &Stylesheet,
+    author_index: Option<&RuleIndex>,
+    ms: &MatchState,
+    include_ua: bool,
+) -> Vec<CascadedDecl> {
     let mut cands: Vec<Candidate<'_>> = Vec::new();
     if include_ua {
-        collect_candidates(doc, el_idx, ua_stylesheet(), ms, &mut cands);
+        collect_candidates(doc, el_idx, ua_stylesheet(), None, ms, &mut cands);
     }
-    collect_candidates(doc, el_idx, author, ms, &mut cands);
+    collect_candidates(doc, el_idx, author, author_index, ms, &mut cands);
     let inline = doc
         .elements
         .get(el_idx)
