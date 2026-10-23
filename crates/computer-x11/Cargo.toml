@@ -1,0 +1,20 @@
+[package]
+publish = false
+name = "computer-x11"
+description = "Xvfb launcher plus X11-backed FrameSource (GetImage + XDamage) and InputSink (XTEST) for sandbox Computers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+computer-rfb = { path = "../computer-rfb" }
+x11rb = { version = "0.13", features = ["xtest", "damage"] }
+getrandom = "0.3"
+rustix = { version = "1", default-features = false, features = ["std", "process"] }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

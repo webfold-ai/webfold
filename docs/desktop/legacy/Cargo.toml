@@ -9,6 +9,7 @@ members = [
     "crates/mcp-server",
     "crates/computer-takeover",
     "crates/computer-rfb",
+    "crates/computer-x11",
 ]
 
 [workspace.package]
