@@ -5,10 +5,13 @@
 //! publisher URL). [`canonicalize`] folds those to one key; [`UrlSet`] keeps one entry per key and
 //! remembers every block that mentioned it.
 //!
-//! Membership is two-level: a [`Bloom`] filter answers "definitely new" in a handful of bit probes
-//! with no allocation, and only a "maybe" is confirmed against the exact table (a hashtrinity
-//! `Table` keyed by the 64-bit hash of the canonical string, with the string compared on a hit, so
-//! a Bloom false positive or a 64-bit collision never merges two different URLs).
+//! Membership is one exact hashtrinity `Table<String, u32>` keyed by the canonical string: no hash
+//! of our own, no collision handling, no false positives. A Bloom filter in front was built first
+//! and removed: on hashtrinity-bench's protocol (4M stream, 1M distinct) it added about 90 ns/item
+//! to the table it was meant to shield (366 against 279 ns with a bare table), which matches
+//! hashtrinity's own finding that a Bloom filter is 4.5x slower than the table for dedup. It only
+//! wins on RAM (about 1 MB per million at 1% against tens of MB), which does not matter at the
+//! hundreds-to-millions of URLs an answer or crawl frontier holds.
 
 use hashtrinity::Table;
 use serde::{Deserialize, Serialize};
@@ -22,21 +25,6 @@ const TRACKING: &[&str] = &[
 fn is_tracking(key: &str) -> bool {
     let k = key.to_ascii_lowercase();
     k.starts_with("utm_") || TRACKING.contains(&k.as_str())
-}
-
-/// 64-bit FNV-1a of `s` mixed with `salt`.
-fn hash64(s: &str, salt: u64) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ salt.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    for b in s.bytes() {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    // finaliser (splitmix64) so low bits are usable for bit indexing
-    h ^= h >> 30;
-    h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    h ^= h >> 27;
-    h = h.wrapping_mul(0x94d0_49bb_1331_11eb);
-    h ^ (h >> 31)
 }
 
 /// A DOI inside a path or string: `10.` + 4-9 digits + `/` + suffix, up to whitespace or a query.
@@ -149,72 +137,6 @@ pub fn canonicalize(raw: &str) -> Option<String> {
     Some(out)
 }
 
-/// A Bloom filter over 64-bit hashes (Kirsch-Mitzenmacher double hashing). No false negatives;
-/// the false-positive rate is about the `fp_rate` asked for while no more than `capacity` items
-/// have been added.
-#[derive(Debug, Clone)]
-pub struct Bloom {
-    bits: Vec<u64>,
-    m: u64,
-    k: u32,
-    items: usize,
-}
-
-impl Bloom {
-    #[must_use]
-    pub fn with_capacity(capacity: usize, fp_rate: f64) -> Self {
-        let n = capacity.max(1) as f64;
-        let p = fp_rate.clamp(1e-9, 0.5);
-        let m = ((-n * p.ln()) / (std::f64::consts::LN_2.powi(2)))
-            .ceil()
-            .max(64.0) as u64;
-        let k = ((m as f64 / n) * std::f64::consts::LN_2)
-            .round()
-            .clamp(1.0, 24.0) as u32;
-        Self {
-            bits: vec![0; m.div_ceil(64) as usize],
-            m,
-            k,
-            items: 0,
-        }
-    }
-
-    #[inline]
-    fn probes(&self, h: u64) -> impl Iterator<Item = u64> + '_ {
-        let h2 = (h.rotate_left(32) ^ 0x9E37_79B9_7F4A_7C15) | 1;
-        (0..u64::from(self.k)).map(move |i| h.wrapping_add(i.wrapping_mul(h2)) % self.m)
-    }
-
-    /// Add a hash; `true` when at least one bit was newly set (the item was probably new).
-    pub fn insert(&mut self, h: u64) -> bool {
-        let mut fresh = false;
-        let probes: Vec<u64> = self.probes(h).collect();
-        for b in probes {
-            let (w, bit) = ((b / 64) as usize, 1u64 << (b % 64));
-            fresh |= self.bits[w] & bit == 0;
-            self.bits[w] |= bit;
-        }
-        self.items += 1;
-        fresh
-    }
-
-    #[must_use]
-    pub fn maybe_contains(&self, h: u64) -> bool {
-        self.probes(h)
-            .all(|b| self.bits[(b / 64) as usize] & (1u64 << (b % 64)) != 0)
-    }
-
-    #[must_use]
-    pub fn bits(&self) -> u64 {
-        self.m
-    }
-
-    #[must_use]
-    pub fn hashes(&self) -> u32 {
-        self.k
-    }
-}
-
 /// One distinct URL and where it was mentioned.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Entry {
@@ -236,53 +158,31 @@ pub enum Inserted {
 /// De-duplicating set of canonical URLs.
 #[derive(Debug)]
 pub struct UrlSet {
-    bloom: Bloom,
-    exact: Table<u64, u32>,
+    ids: Table<String, u32>,
     entries: Vec<Entry>,
-    /// Lookups the Bloom filter answered "maybe" for that the exact table then refuted.
-    pub bloom_false_positives: usize,
 }
 
 impl UrlSet {
     #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
-            bloom: Bloom::with_capacity(capacity, 0.01),
-            exact: Table::with_capacity(capacity * 2),
+            ids: Table::with_capacity(capacity * 2),
             entries: Vec::with_capacity(capacity),
-            bloom_false_positives: 0,
         }
     }
 
     /// Add `raw` as mentioned in `block`. `None` when it is not a fetchable URL.
     pub fn insert(&mut self, raw: &str, block: u32) -> Option<Inserted> {
         let canonical = canonicalize(raw)?;
-        let base = hash64(&canonical, 0);
-        if self.bloom.maybe_contains(base) {
-            // confirm against the exact table; probe salted keys past any 64-bit collision
-            let mut salt = 0u64;
-            loop {
-                match self.exact.get(&hash64(&canonical, salt)) {
-                    Some(&id) if self.entries[id as usize].canonical == canonical => {
-                        let blocks = &mut self.entries[id as usize].blocks;
-                        if let Err(pos) = blocks.binary_search(&block) {
-                            blocks.insert(pos, block);
-                        }
-                        return Some(Inserted::Duplicate(id));
-                    }
-                    Some(_) => salt += 1,
-                    None => break,
-                }
+        if let Some(&id) = self.ids.get(&canonical) {
+            let blocks = &mut self.entries[id as usize].blocks;
+            if let Err(pos) = blocks.binary_search(&block) {
+                blocks.insert(pos, block);
             }
-            self.bloom_false_positives += 1;
-        }
-        let mut salt = 0u64;
-        while self.exact.get(&hash64(&canonical, salt)).is_some() {
-            salt += 1;
+            return Some(Inserted::Duplicate(id));
         }
         let id = self.entries.len() as u32;
-        self.exact.put(hash64(&canonical, salt), id);
-        self.bloom.insert(base);
+        self.ids.put(canonical.clone(), id);
         self.entries.push(Entry {
             id,
             canonical,
@@ -305,11 +205,6 @@ impl UrlSet {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
-    }
-
-    #[must_use]
-    pub fn bloom(&self) -> &Bloom {
-        &self.bloom
     }
 }
 
@@ -444,21 +339,6 @@ mod tests {
     }
 
     #[test]
-    fn bloom_has_no_false_negatives_and_about_the_asked_false_positive_rate() {
-        let mut b = Bloom::with_capacity(20_000, 0.01);
-        for i in 0..20_000u64 {
-            b.insert(hash64(&format!("https://x.test/{i}"), 0));
-        }
-        assert!((0..20_000u64).all(|i| b.maybe_contains(hash64(&format!("https://x.test/{i}"), 0))));
-        let fp = (0..50_000u64)
-            .filter(|i| b.maybe_contains(hash64(&format!("https://other.test/{i}"), 0)))
-            .count() as f64
-            / 50_000.0;
-        assert!(fp < 0.02, "false-positive rate {fp} against a 1% target");
-        assert!(b.hashes() >= 5 && b.bits() > 20_000 * 8);
-    }
-
-    #[test]
     fn the_set_keeps_one_entry_per_page_and_every_block_that_mentioned_it() {
         let mut s = UrlSet::with_capacity(16);
         assert_eq!(
@@ -484,33 +364,22 @@ mod tests {
     }
 
     #[test]
-    fn a_bloom_false_positive_never_merges_two_different_urls() {
-        // a tiny filter saturates quickly, so most lookups are "maybe"; the exact table must still separate them
-        let mut s = UrlSet {
-            bloom: Bloom::with_capacity(4, 0.5),
-            exact: Table::with_capacity(64),
-            entries: Vec::new(),
-            bloom_false_positives: 0,
-        };
-        for i in 0..500 {
+    fn many_distinct_urls_stay_distinct_and_repeats_merge() {
+        let mut s = UrlSet::with_capacity(8);
+        for i in 0..5000 {
             assert!(matches!(
                 s.insert(&format!("https://x.test/p{i}"), 0),
                 Some(Inserted::New(_))
             ));
         }
-        assert_eq!(s.len(), 500);
-        assert!(
-            s.bloom_false_positives > 100,
-            "saturated filter should refute many maybes: {}",
-            s.bloom_false_positives
-        );
-        for i in 0..500 {
+        for i in 0..5000 {
             assert!(matches!(
-                s.insert(&format!("https://x.test/p{i}"), 1),
+                s.insert(&format!("https://x.test/p{i}?utm_source=z"), 1),
                 Some(Inserted::Duplicate(_))
             ));
         }
-        assert_eq!(s.len(), 500);
+        assert_eq!(s.len(), 5000);
+        assert!(s.entries().iter().all(|e| e.blocks == vec![0, 1]));
     }
 
     #[test]
@@ -536,5 +405,82 @@ mod tests {
         write_manifest(&path, &[rec.clone()]).unwrap();
         assert_eq!(read_manifest(&path).unwrap(), vec![rec]);
         std::fs::remove_dir_all(dir).ok();
+    }
+}
+
+/// Membership-structure comparison on the hashtrinity-bench protocol (stream of 4M, 1M distinct,
+/// ns/item), plus the canonicaliser. Run: `cargo test --release --lib urlset::bench -- --ignored --nocapture`.
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    #[ignore = "benchmark; run in release with --nocapture"]
+    fn membership_bench() {
+        let (n, distinct) = (4_000_000usize, 1_000_000usize);
+        let urls: Vec<String> = (0..distinct)
+            .map(|i| {
+                format!(
+                    "https://host{}.example.org/articles/{}/page-{}",
+                    i % 5000,
+                    i / 7,
+                    i
+                )
+            })
+            .collect();
+        let stream: Vec<&String> = (0..n)
+            .map(|i| &urls[(i.wrapping_mul(2654435761)) % distinct])
+            .collect();
+        let time = |name: &str, f: &mut dyn FnMut() -> usize| {
+            let t = Instant::now();
+            let found = f();
+            println!(
+                "{name:<44} {:>7.1} ns/item  distinct={found}",
+                t.elapsed().as_nanos() as f64 / n as f64
+            );
+        };
+        time("Table<String,u32> (what UrlSet uses)", &mut || {
+            let mut t: Table<String, u32> = Table::with_capacity(distinct * 2);
+            let mut c = 0;
+            for u in &stream {
+                if t.get(*u).is_none() {
+                    t.put((*u).clone(), c as u32);
+                    c += 1;
+                }
+            }
+            c as usize
+        });
+        time("Table<&str,u32> (borrowed key)", &mut || {
+            let mut t: Table<&str, u32> = Table::with_capacity(distinct * 2);
+            let mut c = 0;
+            for u in &stream {
+                let k = u.as_str();
+                if t.get(&k).is_none() {
+                    t.put(k, c as u32);
+                    c += 1;
+                }
+            }
+            c as usize
+        });
+        time("std HashSet<String> (owning)", &mut || {
+            let mut s = std::collections::HashSet::new();
+            for u in &stream {
+                if !s.contains(*u) {
+                    s.insert((*u).clone());
+                }
+            }
+            s.len()
+        });
+        let t = Instant::now();
+        let ok = urls
+            .iter()
+            .take(200_000)
+            .filter_map(|u| canonicalize(u))
+            .count();
+        println!(
+            "canonicalize                                 {:>7.1} ns/url   ok={ok}",
+            t.elapsed().as_nanos() as f64 / 200_000.0
+        );
     }
 }

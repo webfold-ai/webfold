@@ -73,15 +73,18 @@ pub(super) fn recover(hydrations: &[HydrationPayload], html: &str, base: &str, w
 /// Drop blocks at `from..` that repeat an earlier block's text.
 #[cfg(feature = "native")]
 fn dedupe_from(w: &mut Walk, from: usize) {
-    let mut seen: std::collections::HashSet<String> = w.blocks[..from]
-        .iter()
-        .map(|b| b.md.trim().to_string())
-        .collect();
+    let mut seen: hashtrinity::Table<String, bool> =
+        hashtrinity::Table::with_capacity(w.blocks.len() * 2 + 16);
+    for b in &w.blocks[..from] {
+        seen.mark(b.md.trim().to_string());
+    }
     let tail = w.blocks.split_off(from);
-    w.blocks.extend(
-        tail.into_iter()
-            .filter(|b| seen.insert(b.md.trim().to_string())),
-    );
+    w.blocks.extend(tail.into_iter().filter(|b| {
+        let key = b.md.trim().to_string();
+        let fresh = !seen.has(&key);
+        seen.mark(key);
+        fresh
+    }));
 }
 
 /// Each `<name ...>` element: its attribute bytes and, for raw-text elements, the inner text.

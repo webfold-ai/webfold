@@ -112,7 +112,6 @@ pub(crate) fn route_cmd(args: &[String]) {
     }
     let mut m = metrics(&records, &mentions);
     m["wall_ms"] = serde_json::json!(t0.elapsed().as_millis() as u64);
-    m["bloom_false_positives"] = serde_json::json!(set.bloom_false_positives);
     if arg_present(args, "--records") {
         m["records"] = serde_json::json!(records);
     }

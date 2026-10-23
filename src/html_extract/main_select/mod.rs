@@ -44,9 +44,15 @@ fn lexical_bins(md: &str) -> u128 {
             continue;
         }
         if is_word(c) {
-            for b in c.to_lowercase().to_string().bytes() {
-                h ^= b as u64;
+            if c.is_ascii() {
+                // same bytes as the general path, without allocating a String per character
+                h ^= u64::from(c.to_ascii_lowercase() as u8);
                 h = h.wrapping_mul(0x100000001b3);
+            } else {
+                for b in c.to_lowercase().to_string().bytes() {
+                    h ^= b as u64;
+                    h = h.wrapping_mul(0x100000001b3);
+                }
             }
             in_word = true;
         } else if in_word {
@@ -135,17 +141,18 @@ struct Shape {
 fn shape(md: &str) -> Shape {
     let (n, linked) = word_counts(md);
     let body = md.trim();
-    let chars = body.chars().count().max(1) as f32;
-    let letters: Vec<char> = body.chars().collect();
-    let digits = letters.iter().filter(|c| c.is_ascii_digit()).count() as f32;
-    let upper = letters.iter().filter(|c| c.is_uppercase()).count() as f32;
+    let (mut count, mut digits, mut upper) = (0usize, 0usize, 0usize);
+    for c in body.chars() {
+        count += 1;
+        digits += usize::from(c.is_ascii_digit());
+        upper += usize::from(c.is_uppercase());
+    }
+    let chars = count.max(1) as f32;
+    let (digits, upper) = (digits as f32, upper as f32);
     let first = body.chars().next();
     let last = body.chars().last();
-    let mut key = 0xcbf29ce484222325u64;
-    for b in body.to_lowercase().bytes() {
-        key ^= b as u64;
-        key = key.wrapping_mul(0x100000001b3);
-    }
+    // grouping key for repeated blocks: hashtrinity's proven fold of the lowercased text
+    let key = hashtrinity::Coord::coord(body.to_lowercase().as_str());
     Shape {
         n: n as f32,
         chars,
@@ -169,7 +176,7 @@ fn shape(md: &str) -> Shape {
 /// One feature row per block. `blocks.len() == ctxs.len()` is required.
 pub fn features(blocks: &[Block], ctxs: &[BlockCtx]) -> Vec<[f32; NF]> {
     debug_assert_eq!(blocks.len(), ctxs.len());
-    let shapes: Vec<Shape> = blocks.iter().map(|b| shape(&b.md)).collect();
+    let shapes: Vec<Shape> = par_map(blocks.len(), |i| shape(&blocks[i].md));
     let n_blocks = blocks.len();
     let long: Vec<usize> = shapes
         .iter()
@@ -181,18 +188,34 @@ pub fn features(blocks: &[Block], ctxs: &[BlockCtx]) -> Vec<[f32; NF]> {
     sorted_n.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let median = sorted_n.get(sorted_n.len() / 2).copied().unwrap_or(0.0);
     let total_words: f32 = shapes.iter().map(|s| s.n).sum();
-    let mut dup = std::collections::HashMap::<u64, u32>::new();
+    let mut dup: hashtrinity::Table<u64, i64> = hashtrinity::Table::with_capacity(n_blocks * 2);
     for s in &shapes {
-        *dup.entry(s.key).or_insert(0) += 1;
+        dup.add(s.key, 1);
     }
-    let mut rows = Vec::with_capacity(n_blocks);
-    for (i, s) in shapes.iter().enumerate() {
+    // Distance to the nearest long block, in one pass each way (was a scan of every long block per block).
+    let mut near_long = vec![if long.is_empty() { 99.0f32 } else { f32::MAX }; n_blocks];
+    let mut last: Option<usize> = None;
+    for i in 0..n_blocks {
+        if long.binary_search(&i).is_ok() {
+            last = Some(i);
+        }
+        if let Some(j) = last {
+            near_long[i] = (i - j) as f32;
+        }
+    }
+    let mut next: Option<usize> = None;
+    for i in (0..n_blocks).rev() {
+        if long.binary_search(&i).is_ok() {
+            next = Some(i);
+        }
+        if let Some(j) = next {
+            near_long[i] = near_long[i].min((j - i) as f32);
+        }
+    }
+    let row_of = |i: usize| -> [f32; NF] {
+        let s = &shapes[i];
         let c = &ctxs[i];
-        let dist_long = long
-            .iter()
-            .map(|&j| (i as i64 - j as i64).unsigned_abs())
-            .min()
-            .unwrap_or(99) as f32;
+        let dist_long = near_long[i];
         let (first_long, last_long) = (long.first().copied(), long.last().copied());
         let in_span = match (first_long, last_long) {
             (Some(a), Some(b)) => (a <= i && i <= b) as u8 as f32,
@@ -218,7 +241,7 @@ pub fn features(blocks: &[Block], ctxs: &[BlockCtx]) -> Vec<[f32; NF]> {
             n_blocks as f32,
             long.len() as f32,
             median,
-            *dup.get(&s.key).unwrap_or(&1) as f32,
+            dup.count(&s.key).max(1) as f32,
             dist_long,
             in_span,
             first_long.map_or(-99.0, |a| i as f32 - a as f32),
@@ -252,9 +275,35 @@ pub fn features(blocks: &[Block], ctxs: &[BlockCtx]) -> Vec<[f32; NF]> {
         for b in 0..LEX_BINS {
             row[NUMERIC + 2 * BINS + b] = ((lex >> b) & 1) as f32;
         }
-        rows.push(row);
+        row
+    };
+    par_map(n_blocks, row_of)
+}
+
+/// `f(0..n)` in order, on the hashtrinity worker pool in chunks once the page is big enough to
+/// repay the dispatch. Each index is independent, so the result equals the serial map exactly.
+fn par_map<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    const CHUNK: usize = 128;
+    if n <= 2 * CHUNK {
+        return (0..n).map(f).collect();
     }
-    rows
+    let chunks = n.div_ceil(CHUNK);
+    let slots: Vec<std::sync::Mutex<Vec<T>>> = (0..chunks)
+        .map(|_| std::sync::Mutex::new(Vec::new()))
+        .collect();
+    hashtrinity::par::Pool::global().dispatch(chunks, |c| {
+        let out: Vec<T> = (c * CHUNK..((c + 1) * CHUNK).min(n)).map(&f).collect();
+        *slots[c]
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = out;
+    });
+    slots
+        .into_iter()
+        .flat_map(|m| {
+            m.into_inner()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -265,6 +314,64 @@ mod tests {
     fn word_counts_ignore_link_urls_and_count_label_words() {
         assert_eq!(word_counts("plain words here"), (3, 0));
         assert_eq!(word_counts("see [the docs](https://x.y/a_b) now"), (4, 2));
+    }
+
+    #[test]
+    fn distance_to_the_nearest_long_block_matches_the_brute_force_definition() {
+        // one long block 150 places from the start: the distance must not clamp at 99
+        let long = format!("<p>{}</p>", "word ".repeat(60));
+        let html = format!(
+            "{}{}{}",
+            "<p>short bit</p>".repeat(150),
+            long,
+            "<p>tail bit</p>".repeat(120)
+        );
+        let (b, c) = crate::html_extract::to_blocks_with_ctx(&html, "");
+        let rows = features(&b, &c);
+        let longs: Vec<usize> = (0..b.len())
+            .filter(|&i| word_counts(&b[i].md).0 >= 40)
+            .collect();
+        assert_eq!(longs.len(), 1);
+        for (i, row) in rows.iter().enumerate() {
+            let want = longs
+                .iter()
+                .map(|&j| (i as i64 - j as i64).unsigned_abs())
+                .min()
+                .unwrap_or(99) as f32;
+            assert_eq!(row[18], want, "block {i}");
+        }
+        assert!(rows[0][18] > 99.0);
+    }
+
+    #[test]
+    fn pages_over_the_size_cap_are_returned_whole() {
+        let para = format!("<p>{}</p>", "filler words ".repeat(40));
+        let html = format!("<nav><a href=\"/x\">menu</a></nav><article><h1>T</h1>{}</article>", para.repeat(MAX_SELECT_BYTES / para.len() + 50));
+        let (b, c) = crate::html_extract::to_blocks_with_ctx(&html, "");
+        let n = b.len();
+        assert_eq!(select_main(b, &c, DEFAULT_THRESHOLD).len(), n);
+        let small = "<nav><a href=\"/x\">menu</a></nav><article><h1>T</h1><p>Some words in a paragraph of a real article about things.</p></article>";
+        let (b2, c2) = crate::html_extract::to_blocks_with_ctx(small, "");
+        assert!(select_main(b2.clone(), &c2, DEFAULT_THRESHOLD).len() <= b2.len());
+    }
+
+    #[test]
+    fn par_map_equals_the_serial_map_across_the_chunk_boundary() {
+        for n in [0, 1, 255, 256, 257, 1000, 4097] {
+            let par = par_map(n, |i| i * 3 + 1);
+            let serial: Vec<usize> = (0..n).map(|i| i * 3 + 1).collect();
+            assert_eq!(par, serial, "n = {n}");
+        }
+    }
+
+    #[test]
+    fn probabilities_are_deterministic_on_a_page_large_enough_to_use_the_pool() {
+        let html = (0..700)
+            .map(|i| format!("<p>paragraph number {i} with some words to count</p>"))
+            .collect::<String>();
+        let (b, c) = crate::html_extract::to_blocks_with_ctx(&html, "");
+        assert!(b.len() > 256);
+        assert_eq!(content_probabilities(&b, &c), content_probabilities(&b, &c));
     }
 
     #[test]
@@ -374,17 +481,28 @@ pub fn content_probabilities(blocks: &[Block], ctxs: &[BlockCtx]) -> Vec<f64> {
         return Vec::new();
     }
     let rows = features(blocks, ctxs);
-    let p1: Vec<f64> = rows.iter().map(|r| predict1(r)).collect();
-    stack(&rows, &p1).iter().map(|r| predict2(r)).collect()
+    let p1: Vec<f64> = par_map(rows.len(), |i| predict1(&rows[i]));
+    let stacked = stack(&rows, &p1);
+    par_map(stacked.len(), |i| predict2(&stacked[i]))
 }
 
 /// Default keep threshold: the F1-optimal point on the development cross-validation, which also
 /// keeps recall near 0.89. `0.5` trades recall for precision (see `docs/WCXB-MAIN-SELECT.md`).
 pub const DEFAULT_THRESHOLD: f64 = 0.35;
 
+/// Pages whose blocks total more than this many Markdown bytes (about 4 MB of HTML) are returned
+/// whole. Selection is linear but costs about 40 ms per MB of Markdown on top of the scan, which
+/// would take a 5 MB page past the 100 ms document gate; at that size the page is a feed or a
+/// listing, not an article, and keeping everything is the safe answer. WCXB's held-out split has
+/// no page this large; three of its 1,497 development pages do.
+pub const MAX_SELECT_BYTES: usize = 1_000_000;
+
 /// Blocks judged main content at `threshold`; a page with no block above it is returned whole,
 /// because an empty answer is worse than a noisy one.
 pub fn select_main(blocks: Vec<Block>, ctxs: &[BlockCtx], threshold: f64) -> Vec<Block> {
+    if blocks.iter().map(|b| b.md.len()).sum::<usize>() > MAX_SELECT_BYTES {
+        return blocks;
+    }
     let probs = content_probabilities(&blocks, ctxs);
     if !probs.iter().any(|&p| p >= threshold) {
         return blocks;
@@ -395,4 +513,61 @@ pub fn select_main(blocks: Vec<Block>, ctxs: &[BlockCtx], threshold: f64) -> Vec
         .filter(|(_, p)| *p >= threshold)
         .map(|(b, _)| b)
         .collect()
+}
+
+#[cfg(test)]
+mod stage_timing {
+    use super::*;
+    use std::time::Instant;
+
+    /// Per-stage cost on a large page. Run: `WF_SEL_HTML=page.html cargo test --release --lib
+    /// main_select::stage_timing -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "benchmark; needs WF_SEL_HTML"]
+    fn stages() {
+        let Ok(path) = std::env::var("WF_SEL_HTML") else {
+            return;
+        };
+        let html = std::fs::read_to_string(path).unwrap();
+        for _ in 0..3 {
+            let t = Instant::now();
+            let plain = crate::html_extract::to_blocks(&html, "");
+            println!(
+                "scan (no ctx) {:>8.1} ms  ({} blocks)",
+                t.elapsed().as_secs_f64() * 1e3,
+                plain.len()
+            );
+        }
+        for _ in 0..3 {
+            let t = Instant::now();
+            let (b, _) = crate::html_extract::to_blocks_with_ctx(&html, "");
+            println!(
+                "scan+ctx      {:>8.1} ms  ({} blocks)",
+                t.elapsed().as_secs_f64() * 1e3,
+                b.len()
+            );
+        }
+        let t = Instant::now();
+        let (blocks, ctxs) = crate::html_extract::to_blocks_with_ctx(&html, "");
+        println!(
+            "scan+ctx      {:>8.1} ms  ({} blocks)",
+            t.elapsed().as_secs_f64() * 1e3,
+            blocks.len()
+        );
+        let t = Instant::now();
+        let rows = features(&blocks, &ctxs);
+        println!("features      {:>8.1} ms", t.elapsed().as_secs_f64() * 1e3);
+        let t = Instant::now();
+        let p1: Vec<f64> = par_map(rows.len(), |i| predict1(&rows[i]));
+        println!("predict1      {:>8.1} ms", t.elapsed().as_secs_f64() * 1e3);
+        let t = Instant::now();
+        let st = stack(&rows, &p1);
+        println!("stack         {:>8.1} ms", t.elapsed().as_secs_f64() * 1e3);
+        let t = Instant::now();
+        let _p2 = par_map(st.len(), |i| predict2(&st[i]));
+        println!("predict2      {:>8.1} ms", t.elapsed().as_secs_f64() * 1e3);
+        let t = Instant::now();
+        let _ = crate::render(&blocks, None, 1);
+        println!("render        {:>8.1} ms", t.elapsed().as_secs_f64() * 1e3);
+    }
 }

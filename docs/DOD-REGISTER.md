@@ -867,6 +867,20 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
 
 ---
 
+- **Update (selection cost, measured on this branch, release, shared 4-core box, 5 MB rendered page,
+  eight runs each):** plain `md --all-blocks` median about 80 ms; with selection before the fixes
+  below median about 132 ms (+50 ms). Fixes: nearest-long-block distance in two linear passes
+  (was a scan of every long block per block), per-block shapes, feature rows and tree predictions
+  on the hashtrinity worker pool, the repeat-block count on a hashtrinity `Table` keyed by its
+  proven fold instead of a std map with FNV, no per-character `String` in the lexical bins; those
+  took the selection stages from about 55 ms to about 30 ms. A page whose blocks total more than
+  1 MB of Markdown (about 4 MB of HTML) is now returned whole, which keeps the 5 MB page at a median
+  of about 87 ms. WCXB held-out output is byte-identical after all of it (511 pages, F1 0.8608); the
+  development split has three pages over that size. `real_world_stress::
+  test_massive_document_throughput_and_scaling` (the pillar-5 gate, a repetitive-table page) fails
+  here at 162 to 268 ms, the same as the 217 to 274 ms recorded on `main` in section 0: the cost is
+  the scanner, not the selection, and this branch neither causes nor fixes it.
+
 ## G20. Search: consensus, engine verdicts, reading, cited answers
 
 - **Evidence, grade `tested`, with `measured` where stated (one network, one day):**
@@ -987,10 +1001,13 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
   - `webfold route <blocks>` extracts links from answer blocks in parallel on the hashtrinity pool,
     folds spellings of one page to one key (`utm_` tails, `arxiv.org/pdf/ID` against `/abs/ID`,
     versions, `doi.org` against `dx.doi.org`, arXiv's own DOIs, PubMed and PMC forms), and keeps one
-    entry per page with every block that mentioned it. Membership is a Bloom filter in front of an
-    exact hashtrinity `Table` confirmed by string, so a false positive never merges two URLs
-    (tested with a deliberately saturated filter; the production filter measured below 2% against a
-    1% target). The run prints the reconciliation (mentions per block, unique, duplicates) so a
+    entry per page with every block that mentioned it. Membership is one exact hashtrinity `Table<String,u32>` keyed by the canonical
+    string. A Bloom filter in front was built first and removed after measurement (hashtrinity-bench
+    protocol, 4M stream, 1M distinct, release, shared 4-core box, single runs): Bloom plus table 366
+    ns/item against 279 for the bare table; the final `Table<String,u32>` 222, borrowed-key
+    `Table<&str,u32>` 158, std `HashSet<String>` 457; canonicalising one URL costs 553 ns, so
+    membership is not the cost. That matches hashtrinity's own finding (Bloom 4.5x slower than the
+    table for dedup; its advantage is RAM, irrelevant at this size). The run prints the reconciliation (mentions per block, unique, duplicates) so a
     total such as 1,051 mentions against 1,129 unique cannot be asserted without the arithmetic.
   - Fetching is three separate things: a **resolver** (Crossref and Unpaywall for DOIs and
     Nature/Springer, arXiv PDF, PubMed to PMC through the id converter, GitHub README and raw files,
