@@ -693,3 +693,48 @@ fn close_does_not_wait_for_an_injector_stuck_on_a_wedged_display() {
     assert!(r.computer.is_closed());
     assert!(*r.backend.destroyed.lock().unwrap());
 }
+
+#[test]
+fn a_display_wedged_inside_an_injection_is_detected_and_the_computer_killed() {
+    // The injector never returns until the display is killed. After the wedge threshold the tick
+    // closes the Computer (which kills the display and frees the injector) instead of waiting.
+    let r = rig();
+    let ctl = auth(&r.computer, Scope::Control);
+    r.computer.takeover(&ctl, "").unwrap();
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (unblock_tx, unblock_rx) = mpsc::channel::<()>();
+    let unblock_tx = std::sync::Mutex::new(unblock_tx);
+    *r.backend.on_terminate.lock().unwrap() = Some(Box::new(move || {
+        let _ = unblock_tx.lock().unwrap().send(());
+    }));
+    let stuck = std::thread::spawn({
+        let c = r.computer.clone();
+        let ctl = ctl.clone();
+        move || {
+            let _ = c.human_input(&ctl, |_| {
+                entered_tx.send(()).unwrap();
+                let _ = unblock_rx.recv_timeout(Duration::from_secs(20));
+                Ok(())
+            });
+        }
+    });
+    entered_rx.recv().unwrap();
+    // Not yet wedged: a quick injection in progress is not a reason to close.
+    r.clock.advance(1_500);
+    assert!(!r.computer.tick());
+    assert!(
+        !r.computer.is_closed(),
+        "is_closed must not wait for the lock"
+    );
+    // Past the threshold the tick pulls the plug.
+    r.clock.advance(1_000);
+    let t0 = std::time::Instant::now();
+    assert!(r.computer.tick());
+    stuck.join().unwrap();
+    assert!(t0.elapsed() < Duration::from_secs(5));
+    assert!(r.computer.is_closed());
+    assert_eq!(
+        r.computer.status().closed.as_deref(),
+        Some("wedged_display")
+    );
+}

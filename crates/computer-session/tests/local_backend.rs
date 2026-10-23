@@ -541,3 +541,51 @@ fn dropping_an_instance_without_destroy_still_kills_it() {
         0
     );
 }
+
+#[test]
+fn a_really_stopped_xvfb_cannot_wedge_the_gateway() {
+    // A workload sharing the uid can SIGSTOP Xvfb. Input then piles up in the socket until the
+    // injector blocks inside a write while holding the Computer's lock. The tick must notice,
+    // kill the display, and let everything go.
+    let r = rig();
+    let c = r
+        .mgr
+        .create(&tenant(), &spec(LandlockMode::Off), None)
+        .unwrap();
+    let t = c
+        .mint_token(Scope::Control, Duration::from_secs(600))
+        .unwrap();
+    let ctl = c.authenticate(&t.token, &[Scope::Control]).unwrap();
+    c.takeover(&ctl, "").unwrap();
+    let xvfb = c.status().pids[0];
+    assert!(std::process::Command::new("kill")
+        .args(["-STOP", &xvfb.to_string()])
+        .status()
+        .unwrap()
+        .success());
+    let flooder = std::thread::spawn({
+        let c = c.clone();
+        let ctl = ctl.clone();
+        move || {
+            for i in 0..2_000_000u32 {
+                // Large pointer moves and key pairs: each is a 36-byte XTEST request.
+                let res = c.human_input(&ctl, |s| s.pointer(0, (i % 600) as u16, (i % 400) as u16));
+                if res.is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    let t0 = Instant::now();
+    wait_for("the wedge to be detected and the Computer closed", || {
+        c.tick()
+    });
+    assert_eq!(c.status().closed.as_deref(), Some("wedged_display"));
+    flooder.join().unwrap();
+    eprintln!(
+        "MEASURE wedged display detected and recovered in {:?}",
+        t0.elapsed()
+    );
+    assert!(t0.elapsed() < Duration::from_secs(12));
+    wait_for("Xvfb to be gone", || gone(xvfb));
+}

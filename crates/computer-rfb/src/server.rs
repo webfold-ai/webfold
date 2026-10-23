@@ -110,7 +110,7 @@ struct Conn<F> {
 /// down when a connection drops. A clean client disconnect is `Ok`.
 pub async fn serve<S, F, I>(
     mut stream: S,
-    mut source: F,
+    source: F,
     mut sink: I,
     cfg: RfbConfig,
 ) -> Result<SessionStats, RfbError>
@@ -119,7 +119,15 @@ where
     F: FrameSource,
     I: InputSink,
 {
-    let (w, h) = source.size()?;
+    // The display may be slow or wedged: ask for its size on a blocking thread, not a worker.
+    let (source, size) = tokio::task::spawn_blocking(move || {
+        let mut source = source;
+        let size = source.size();
+        (source, size)
+    })
+    .await
+    .map_err(|e| RfbError::Source(SourceError(format!("frame source task failed: {e}"))))?;
+    let (w, h) = size?;
     let result = run(&mut stream, source, w, h, &mut sink, &cfg).await;
     sink.release_all();
     result

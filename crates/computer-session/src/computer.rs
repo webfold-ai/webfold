@@ -149,7 +149,15 @@ struct Core {
     closed: Option<String>,
 }
 
+/// An injection running longer than this means the display is wedged (stopped or stuck): the tick
+/// closes the Computer, which kills the display and so releases the injector.
+const WEDGE_MS: u64 = 2_000;
+
 struct Shared {
+    /// Set once closed; readable without the lock so lookups never queue behind an injector.
+    closed_flag: std::sync::atomic::AtomicBool,
+    /// Clock time (+1) at which the current injection started, or 0 when none is running.
+    injecting_since: AtomicU64,
     terminator: crate::backend::Terminator,
     id: ComputerId,
     tenant: TenantId,
@@ -224,6 +232,8 @@ impl Computer {
         let terminator = instance.terminator();
         Ok(Computer {
             shared: Arc::new(Shared {
+                closed_flag: std::sync::atomic::AtomicBool::new(false),
+                injecting_since: AtomicU64::new(0),
                 terminator,
                 id,
                 tenant,
@@ -452,7 +462,9 @@ impl Computer {
             return Err(InputError::Refused(r));
         }
         c.last_activity_ms = now;
+        self.shared.injecting_since.store(now + 1, Ordering::SeqCst);
         let r = f(c.human_input.as_mut());
+        self.shared.injecting_since.store(0, Ordering::SeqCst);
         match r {
             Ok(()) => {
                 self.shared
@@ -542,7 +554,15 @@ impl Computer {
         let mut c = match self.shared.core.try_lock() {
             Ok(g) => g,
             Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
-            Err(std::sync::TryLockError::WouldBlock) => return false,
+            Err(std::sync::TryLockError::WouldBlock) => {
+                // Held by an injection that has run too long: the display is wedged.
+                let since = self.shared.injecting_since.load(Ordering::SeqCst);
+                if since != 0 && self.now().saturating_add(1).saturating_sub(since) > WEDGE_MS {
+                    self.close("wedged_display");
+                    return true;
+                }
+                return false;
+            }
         };
         if c.closed.is_some() {
             return true;
@@ -561,7 +581,7 @@ impl Computer {
             None
         };
         if let Some(r) = reason {
-            Self::close_locked(&mut c, now, r);
+            Self::close_locked(&mut c, &self.shared.closed_flag, now, r);
             return true;
         }
         false
@@ -575,15 +595,21 @@ impl Computer {
         (self.shared.terminator)();
         let mut c = lock(&self.shared.core);
         let now = self.now();
-        Self::close_locked(&mut c, now, reason);
+        Self::close_locked(&mut c, &self.shared.closed_flag, now, reason);
     }
 
-    fn close_locked(c: &mut Core, now: u64, reason: &str) {
+    fn close_locked(
+        c: &mut Core,
+        shared_closed: &std::sync::atomic::AtomicBool,
+        now: u64,
+        reason: &str,
+    ) {
         if c.closed.is_some() {
             return;
         }
         let _ = c.machine.close(now, reason);
         c.closed = Some(reason.to_string());
+        shared_closed.store(true, Ordering::SeqCst);
         c.tokens.revoke_all();
         c.human_input.release_all();
         c.human_holding = false;
@@ -592,7 +618,7 @@ impl Computer {
 
     /// True once closed.
     pub fn is_closed(&self) -> bool {
-        lock(&self.shared.core).closed.is_some()
+        self.shared.closed_flag.load(Ordering::SeqCst)
     }
 }
 
