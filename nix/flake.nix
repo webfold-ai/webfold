@@ -29,6 +29,13 @@
       flake = false;
     };
 
+    # Benchmark and review evidence the tests read (benchmarks/ and bench/). CI copies it in with
+    # tools/webfold/link_bench.sh at this same pin; keep the two revisions identical.
+    webfold-bench = {
+      url = "git+https://github.com/webfold-ai/webfold-bench?rev=1885fc73f9c0c27ffc84a57ffb9f1bdbd4c36d7f&shallow=1";
+      flake = false;
+    };
+
     # ---- git dependencies named in Cargo.lock (revs must equal the locked revs).
     transport = {
       url = "git+https://github.com/Ptyktos/transport?rev=7d18e36924acc18922b51b41f9739c04a63547b6&shallow=1";
@@ -118,17 +125,25 @@
               ;
           };
 
-          # Cargo sources plus the data the tests read (tests/, fixtures/, assets/, ...). The
-          # dependency build uses Crane's dummy source, so editing these does not rebuild deps.
-          src = lib.cleanSourceWith {
-            src = repo;
-            filter =
-              path: type:
-              (craneLib.filterCargoSources path type)
-              || (builtins.match ".*/(tests|fixtures|assets|packs|seeds|compat|proof)(/.*)?" path != null)
-              # webfold's manifest says `license-file = "LICENSE"`; cargo-deny reads it.
-              || (builtins.match ".*/LICENSE" path != null);
-          };
+          # Every git-tracked file: the tests read docs/, fixtures/, assets/ and more, and the whole tree is
+          # 18 MB. (Crane builds dependencies from a dummy source made from the Cargo files alone.)
+          cargoSrc = lib.cleanSource repo;
+
+          # What tools/webfold/link_bench.sh does in CI: real copies (the review gates refuse symlinks) of
+          # webfold-bench's benchmarks/ and bench/, each with a marker naming the revision.
+          benchRev = inputs.webfold-bench.rev;
+          # Then CI's second step: unpack the byte-pinned review evidence (benchmarks/review) from
+          # benchmarks/review-bundle with the repository's own script, which verifies every digest.
+          src = pkgs.runCommand "webfold-src" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+            cp -r ${cargoSrc} $out
+            chmod -R u+w $out
+            for dir in benchmarks bench; do
+              cp -r ${inputs.webfold-bench}/bench/webfold/$dir $out/$dir
+              chmod -R u+w $out/$dir
+              echo ${benchRev} > $out/$dir/.webfold-bench-rev
+            done
+            (cd $out && python3 ${repo + "/tools/webfold/review_bundle.py"} --materialize benchmarks/review-bundle --root .)
+          '';
 
           webfold = mk.pipeline {
             name = "webfold";
@@ -153,7 +168,15 @@
             default = webfold.bins.webfold;
           };
 
-          checks = prefixed "webfold" webfold.checks;
+          # The tests shell out to curl.
+          checks = prefixed "webfold" (
+            webfold.checks
+            // {
+              test = webfold.checks.test.overrideAttrs (old: {
+                nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.curl ];
+              });
+            }
+          );
 
           devShells.default = craneLib.devShell {
             packages = [

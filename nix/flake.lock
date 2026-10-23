@@ -127,7 +127,8 @@
         "rust-overlay": "rust-overlay",
         "superdocuments": "superdocuments",
         "transcode": "transcode",
-        "transport": "transport"
+        "transport": "transport",
+        "webfold-bench": "webfold-bench"
       }
     },
     "ruler": {
@@ -217,6 +218,23 @@
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/transport"
+      }
+    },
+    "webfold-bench": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791813222,
+        "narHash": "sha256-pKFq48aBjvv9Ayc+aLyX2k5o9BgD0BE5zIDF8Ym1xgo=",
+        "rev": "1885fc73f9c0c27ffc84a57ffb9f1bdbd4c36d7f",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/webfold-ai/webfold-bench"
+      },
+      "original": {
+        "rev": "1885fc73f9c0c27ffc84a57ffb9f1bdbd4c36d7f",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/webfold-ai/webfold-bench"
       }
     }
   },
