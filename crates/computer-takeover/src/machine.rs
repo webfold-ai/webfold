@@ -458,6 +458,22 @@ impl Takeover {
         }
     }
 
+    /// Records that an input was refused by a rule outside this machine (for example a view-only
+    /// token). Rate-limited exactly like refusals decided here, so it cannot flood the log.
+    pub fn record_refusal(&mut self, now: u64, actor: &str, code: &'static str) {
+        self.tick(now);
+        if self.noise_epoch != self.epoch {
+            self.noise_epoch = self.epoch;
+            self.noise_count = 0;
+        }
+        if self.noise_count < NOISE_PER_EPOCH && self.log.len() < self.cfg.max_undrained_events {
+            self.noise_count += 1;
+            self.append(Op::InputRefused, Outcome::Denied(code.to_string()), self.state, actor, "");
+        } else {
+            self.suppressed = self.suppressed.saturating_add(1);
+        }
+    }
+
     /// Decides whether `actor` may inject input right now, presenting fencing token `epoch`.
     ///
     /// Timeouts are applied first, so an expired takeover is refused even if [`Takeover::tick`] was

@@ -1028,3 +1028,19 @@ fn every_state_op_pair_is_total_and_never_panics() {
         verify_chain("computer-1", m.events()).unwrap();
     }
 }
+
+#[test]
+fn external_refusals_are_recorded_rate_limited_and_chained() {
+    let mut m = machine();
+    for _ in 0..1000 {
+        m.record_refusal(1, "viewer:abc", "view_only");
+    }
+    let n = m
+        .events()
+        .iter()
+        .filter(|e| e.op == Op::InputRefused && e.outcome == Outcome::Denied("view_only".into()))
+        .count();
+    assert_eq!(n, 16, "recorded at most 16 per epoch");
+    assert!(m.suppressed_records() >= 984);
+    verify_chain("computer-1", m.events()).unwrap();
+}

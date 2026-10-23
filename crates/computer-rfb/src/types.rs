@@ -185,3 +185,27 @@ impl From<SourceError> for RfbError {
         RfbError::Source(e)
     }
 }
+
+impl FrameSource for Box<dyn FrameSource> {
+    fn size(&mut self) -> Result<(u16, u16), SourceError> {
+        (**self).size()
+    }
+    fn grab(&mut self, rect: Rect) -> Result<Vec<u8>, SourceError> {
+        (**self).grab(rect)
+    }
+    fn damage(&mut self) -> Result<Damage, SourceError> {
+        (**self).damage()
+    }
+}
+
+impl InputSink for Box<dyn InputSink> {
+    fn key(&mut self, down: bool, keysym: u32) -> Result<(), SinkError> {
+        (**self).key(down, keysym)
+    }
+    fn pointer(&mut self, buttons: u8, x: u16, y: u16) -> Result<(), SinkError> {
+        (**self).pointer(buttons, x, y)
+    }
+    fn release_all(&mut self) {
+        (**self).release_all()
+    }
+}
