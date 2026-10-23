@@ -15,6 +15,10 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::time::{timeout, Instant};
 
+/// How often damage hints are drained while the client has no request pending, so a viewer that
+/// stops asking for updates cannot make the source accumulate events without bound.
+const IDLE_DRAIN_EVERY: Duration = Duration::from_millis(250);
+
 const ENC_RAW: i32 = 0;
 const ENC_ZRLE: i32 = 16;
 const ENC_DESKTOP_SIZE: i32 = -223;
@@ -283,7 +287,8 @@ impl<F: FrameSource> Conn<F> {
                     .saturating_sub(t.elapsed())
                     .max(Duration::from_millis(2)),
                 (Some(_), None) => Duration::from_millis(1),
-                _ => idle_left,
+                // Nothing requested: wake up often enough to keep draining damage hints (below).
+                (None, _) => idle_left.min(IDLE_DRAIN_EVERY),
             };
             tokio::select! {
                 read = stream.read(&mut buf) => {
@@ -299,6 +304,9 @@ impl<F: FrameSource> Conn<F> {
                     self.try_update(stream, cfg).await?;
                 }
                 () = tokio::time::sleep(tick.min(idle_left)) => {
+                    if self.pending.is_none() {
+                        self.drain_damage().await?;
+                    }
                     self.try_update(stream, cfg).await?;
                 }
             }
@@ -365,6 +373,29 @@ impl<F: FrameSource> Conn<F> {
             }
             Err(SinkError::Fatal(m)) => Err(RfbError::Sink(m)),
         }
+    }
+
+    /// Reads the source's damage hints into `dirty` without grabbing pixels.
+    async fn drain_damage(&mut self) -> Result<(), RfbError> {
+        let Some(mut src) = self.source.take() else {
+            return Err(RfbError::Source(SourceError("frame source lost".into())));
+        };
+        let (src, res) = tokio::task::spawn_blocking(move || {
+            let r = src.damage();
+            (src, r)
+        })
+        .await
+        .map_err(|e| RfbError::Source(SourceError(format!("frame source task failed: {e}"))))?;
+        self.source = Some(src);
+        if let Damage::Rects(rs) = res? {
+            let full = Rect::full(self.size.0, self.size.1);
+            let mut u = self.dirty.unwrap_or_default();
+            for r in rs {
+                u = u.union(&r.intersect(&full));
+            }
+            self.dirty = Some(u).filter(|r| !r.is_empty());
+        }
+        Ok(())
     }
 
     async fn probe(&mut self, rect: Rect, force: bool) -> Result<Probe, RfbError> {

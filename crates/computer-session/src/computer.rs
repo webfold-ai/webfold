@@ -150,6 +150,7 @@ struct Core {
 }
 
 struct Shared {
+    terminator: crate::backend::Terminator,
     id: ComputerId,
     tenant: TenantId,
     clock: Arc<dyn Clock>,
@@ -220,8 +221,10 @@ impl Computer {
             .input_sink()
             .map_err(|e| ComputerError::Backend(e.to_string()))?;
         let size = instance.size();
+        let terminator = instance.terminator();
         Ok(Computer {
             shared: Arc::new(Shared {
+                terminator,
                 id,
                 tenant,
                 clock,
@@ -534,7 +537,13 @@ impl Computer {
     /// Applies timeouts: takeover idle/max duration, Computer idle timeout and maximum lifetime,
     /// and a dead desktop. Returns true once the Computer is closed.
     pub fn tick(&self) -> bool {
-        let mut c = lock(&self.shared.core);
+        // Never wait for a Computer whose lock is held (an injector stuck on a wedged display):
+        // the next tick tries again, and `close` has its own way around the lock.
+        let mut c = match self.shared.core.try_lock() {
+            Ok(g) => g,
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return false,
+        };
         if c.closed.is_some() {
             return true;
         }
@@ -561,6 +570,9 @@ impl Computer {
     /// Closes the Computer: revokes every token, releases held input, kills every process and the
     /// desktop, removes its files. Idempotent.
     pub fn close(&self, reason: &str) {
+        // Kill the processes first, without the lock: if another thread is blocked writing to a
+        // stopped or wedged display while holding it, killing the display is what lets it go.
+        (self.shared.terminator)();
         let mut c = lock(&self.shared.core);
         let now = self.now();
         Self::close_locked(&mut c, now, reason);

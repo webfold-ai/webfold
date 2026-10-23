@@ -51,7 +51,10 @@ impl FrameSource for Blank {
     }
 }
 
+pub type Hook = Arc<Mutex<Option<Box<dyn Fn() + Send>>>>;
+
 pub struct MockInstance {
+    pub on_terminate: Hook,
     pub rec: Recorder,
     pub destroyed: Arc<Mutex<bool>>,
     pub alive: Arc<Mutex<bool>>,
@@ -96,12 +99,21 @@ impl Instance for MockInstance {
     fn process_ids(&self) -> Vec<u32> {
         vec![]
     }
+    fn terminator(&self) -> Terminator {
+        let hook = self.on_terminate.clone();
+        std::sync::Arc::new(move || {
+            if let Some(f) = hook.lock().unwrap().as_ref() {
+                f();
+            }
+        })
+    }
     fn destroy(&mut self) {
         *self.destroyed.lock().unwrap() = true;
     }
 }
 
 pub struct MockBackend {
+    pub on_terminate: Hook,
     pub rec: Recorder,
     pub destroyed: Arc<Mutex<bool>>,
     pub alive: Arc<Mutex<bool>>,
@@ -110,6 +122,7 @@ pub struct MockBackend {
 impl MockBackend {
     pub fn new() -> Arc<MockBackend> {
         Arc::new(MockBackend {
+            on_terminate: Arc::new(Mutex::new(None)),
             rec: Recorder::default(),
             destroyed: Arc::new(Mutex::new(false)),
             alive: Arc::new(Mutex::new(true)),
@@ -127,6 +140,7 @@ impl ComputerBackend for MockBackend {
         _spec: &ComputerSpec,
     ) -> Result<Box<dyn Instance>, BackendError> {
         Ok(Box::new(MockInstance {
+            on_terminate: self.on_terminate.clone(),
             rec: self.rec.clone(),
             destroyed: self.destroyed.clone(),
             alive: self.alive.clone(),

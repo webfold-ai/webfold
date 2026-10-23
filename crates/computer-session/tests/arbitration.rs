@@ -646,3 +646,50 @@ fn a_revoked_or_expired_holder_token_hands_control_back_at_once() {
     r.computer.tick();
     assert_eq!(r.computer.status().state, State::Handback);
 }
+
+#[test]
+fn close_does_not_wait_for_an_injector_stuck_on_a_wedged_display() {
+    // A thread holds the Computer's lock inside an injection that can only finish once the display
+    // is killed. `close` must kill the display first, without the lock, or it would wait forever;
+    // `tick` must not wait either.
+    let r = rig();
+    let ctl = auth(&r.computer, Scope::Control);
+    r.computer.takeover(&ctl, "").unwrap();
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (unblock_tx, unblock_rx) = mpsc::channel::<()>();
+    let unblock_tx = std::sync::Mutex::new(unblock_tx);
+    *r.backend.on_terminate.lock().unwrap() = Some(Box::new(move || {
+        let _ = unblock_tx.lock().unwrap().send(());
+    }));
+    let stuck = std::thread::spawn({
+        let c = r.computer.clone();
+        let ctl = ctl.clone();
+        move || {
+            let _ = c.human_input(&ctl, |_| {
+                entered_tx.send(()).unwrap();
+                let _ = unblock_rx.recv_timeout(Duration::from_secs(20));
+                Ok(())
+            });
+        }
+    });
+    entered_rx.recv().unwrap();
+    // tick() returns immediately instead of queueing behind the stuck injector.
+    let t0 = std::time::Instant::now();
+    assert!(!r.computer.tick());
+    assert!(t0.elapsed() < Duration::from_millis(500));
+    // close() unblocks the injector by killing the display, then completes.
+    let closer = std::thread::spawn({
+        let c = r.computer.clone();
+        move || c.close("wedged")
+    });
+    let t0 = std::time::Instant::now();
+    closer.join().unwrap();
+    stuck.join().unwrap();
+    assert!(
+        t0.elapsed() < Duration::from_secs(5),
+        "close took {:?}",
+        t0.elapsed()
+    );
+    assert!(r.computer.is_closed());
+    assert!(*r.backend.destroyed.lock().unwrap());
+}

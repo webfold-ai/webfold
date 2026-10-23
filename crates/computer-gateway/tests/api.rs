@@ -28,7 +28,12 @@ async fn create_status_delete_and_the_hardening_report() {
         .contains(&v["hardening"]["landlock"]["status"].as_str().unwrap()));
     // No secret, path, pid or cookie is exposed.
     let text = v.to_string();
-    assert!(!text.contains("Xauthority") && !text.contains("cookie") && !text.contains("\"pid\"") && !text.contains("\"pids\""));
+    assert!(
+        !text.contains("Xauthority")
+            && !text.contains("cookie")
+            && !text.contains("\"pid\"")
+            && !text.contains("\"pids\"")
+    );
 
     let r = http(
         f.addr,

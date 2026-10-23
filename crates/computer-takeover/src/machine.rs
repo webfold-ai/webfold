@@ -468,7 +468,13 @@ impl Takeover {
         }
         if self.noise_count < NOISE_PER_EPOCH && self.log.len() < self.cfg.max_undrained_events {
             self.noise_count += 1;
-            self.append(Op::InputRefused, Outcome::Denied(code.to_string()), self.state, actor, "");
+            self.append(
+                Op::InputRefused,
+                Outcome::Denied(code.to_string()),
+                self.state,
+                actor,
+                "",
+            );
         } else {
             self.suppressed = self.suppressed.saturating_add(1);
         }

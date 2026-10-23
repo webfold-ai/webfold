@@ -32,6 +32,10 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
     "Unicode-3.0",
     "Unlicense",
+    # Added with the computer-* crates: `subtle` (constant-time token compare) and `matchit`
+    # (axum's router) are BSD-3-Clause; `zlib-rs` is Zlib. Both are permissive.
+    "BSD-3-Clause",
+    "Zlib",
 ]
 
 [bans]

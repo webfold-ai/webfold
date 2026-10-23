@@ -165,6 +165,16 @@ fn close(code: u16, reason: &'static str) -> Message {
     }))
 }
 
+/// Why the inbound pump stopped.
+enum Inbound {
+    /// The peer closed or the socket failed.
+    Ended,
+    /// The peer sent a text frame (this is a binary protocol).
+    TextFrame,
+    /// Writing to the RFB side stalled.
+    Stalled,
+}
+
 async fn bridge(socket: WebSocket, state: Arc<AppState>, computer: Computer, token: Verified) {
     let cfg = &state.cfg;
     let write_timeout = Duration::from_secs(10);
@@ -192,35 +202,58 @@ async fn bridge(socket: WebSocket, state: Arc<AppState>, computer: Computer, tok
     let mut rfb = tokio::spawn(serve(rfb_end, frames, sink, rfb_cfg));
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (mut from_rfb, mut to_rfb) = tokio::io::split(bridge_end);
+
+    // Inbound (WebSocket -> RFB) runs in its own task. If it shared a loop with the outbound
+    // direction, a client flooding input while the RFB side was busy writing a large update could
+    // leave each side waiting for the other to read.
+    let epoch = Instant::now();
+    let last_rx_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let (ev_tx, mut ev_rx) = tokio::sync::mpsc::channel::<Inbound>(1);
+    let inbound = {
+        let last_rx_ms = last_rx_ms.clone();
+        tokio::spawn(async move {
+            let touch = || {
+                last_rx_ms.store(
+                    u64::try_from(epoch.elapsed().as_millis()).unwrap_or(u64::MAX),
+                    Ordering::Relaxed,
+                );
+            };
+            let why = loop {
+                match ws_rx.next().await {
+                    None | Some(Err(_) | Ok(Message::Close(_))) => break Inbound::Ended,
+                    Some(Ok(Message::Binary(data))) => {
+                        touch();
+                        if !matches!(
+                            tokio::time::timeout(write_timeout, to_rfb.write_all(&data)).await,
+                            Ok(Ok(()))
+                        ) {
+                            break Inbound::Stalled;
+                        }
+                    }
+                    Some(Ok(Message::Ping(_) | Message::Pong(_))) => touch(),
+                    Some(Ok(Message::Text(_))) => break Inbound::TextFrame,
+                }
+            };
+            let _ = ev_tx.send(why).await;
+        })
+    };
+
     let mut buf = vec![0u8; 32 * 1024];
     let mut tick = tokio::time::interval(Duration::from_millis(cfg.reauth_interval_ms));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let idle = Duration::from_millis(cfg.stream_idle_timeout_ms);
     let ping_every = Duration::from_millis(cfg.ping_interval_ms);
-    let mut last_rx = Instant::now();
     let mut last_ping = Instant::now();
     let max_chunk = cfg.max_ws_frame_bytes;
 
     loop {
         tokio::select! {
-            msg = ws_rx.next() => {
-                match msg {
-                    None | Some(Err(_)) => break,
-                    Some(Ok(Message::Binary(data))) => {
-                        last_rx = Instant::now();
-                        match tokio::time::timeout(write_timeout, to_rfb.write_all(&data)).await {
-                            Ok(Ok(())) => {}
-                            _ => break,
-                        }
-                    }
-                    Some(Ok(Message::Close(_))) => break,
-                    Some(Ok(Message::Ping(_) | Message::Pong(_))) => last_rx = Instant::now(),
-                    Some(Ok(Message::Text(_))) => {
-                        state.metrics.ws_protocol_violations.fetch_add(1, Ordering::Relaxed);
-                        let _ = ws_tx.send(close(CLOSE_UNSUPPORTED, "binary frames only")).await;
-                        break;
-                    }
+            ev = ev_rx.recv() => {
+                if let Some(Inbound::TextFrame) = ev {
+                    state.metrics.ws_protocol_violations.fetch_add(1, Ordering::Relaxed);
+                    let _ = tokio::time::timeout(write_timeout, ws_tx.send(close(CLOSE_UNSUPPORTED, "binary frames only"))).await;
                 }
+                break;
             }
             n = from_rfb.read(&mut buf) => {
                 match n {
@@ -229,6 +262,7 @@ async fn bridge(socket: WebSocket, state: Arc<AppState>, computer: Computer, tok
                         for chunk in buf[..n].chunks(max_chunk) {
                             let send = ws_tx.send(Message::Binary(chunk.to_vec().into()));
                             if !matches!(tokio::time::timeout(write_timeout, send).await, Ok(Ok(()))) {
+                                inbound.abort();
                                 rfb.abort();
                                 return;
                             }
@@ -242,7 +276,10 @@ async fn bridge(socket: WebSocket, state: Arc<AppState>, computer: Computer, tok
                     let _ = tokio::time::timeout(write_timeout, ws_tx.send(close(CLOSE_POLICY, "authorisation ended"))).await;
                     break;
                 }
-                if last_rx.elapsed() > idle {
+                let quiet_ms = u64::try_from(epoch.elapsed().as_millis())
+                    .unwrap_or(u64::MAX)
+                    .saturating_sub(last_rx_ms.load(Ordering::Relaxed));
+                if Duration::from_millis(quiet_ms) > idle {
                     state.metrics.streams_closed_idle.fetch_add(1, Ordering::Relaxed);
                     let _ = tokio::time::timeout(write_timeout, ws_tx.send(close(CLOSE_AWAY, "idle"))).await;
                     break;
@@ -255,6 +292,7 @@ async fn bridge(socket: WebSocket, state: Arc<AppState>, computer: Computer, tok
             _ = &mut rfb => break,
         }
     }
+    inbound.abort();
     rfb.abort();
     let _ = tokio::time::timeout(Duration::from_secs(1), ws_tx.close()).await;
 }

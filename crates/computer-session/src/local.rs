@@ -162,6 +162,10 @@ fn process_start_time(pid: u32) -> Option<u64> {
     after_comm.split_whitespace().nth(19)?.parse().ok()
 }
 
+fn lock_leaders(l: &Leaders) -> std::sync::MutexGuard<'_, Vec<(u32, Option<u64>)>> {
+    l.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 fn kill_group(pid: u32) {
     use rustix::process::{kill_process_group, Pid, Signal};
     if let Some(p) = i32::try_from(pid).ok().and_then(Pid::from_raw) {
@@ -251,7 +255,12 @@ impl ComputerBackend for LocalXvfbBackend {
                 );
             }));
             let xvfb = XvfbServer::start(o).map_err(|e| BackendError::Failed(e.to_string()))?;
+            let leaders: Leaders = Default::default();
+            if let Some(p) = xvfb.pid() {
+                lock_leaders(&leaders).push((p, process_start_time(p)));
+            }
             let inst = LocalInstance {
+                leaders,
                 dir: dir.clone(),
                 xvfb,
                 workloads: Vec::new(),
@@ -278,7 +287,11 @@ struct Running {
     start_time: Option<u64>,
 }
 
+/// (pid, start time) of every process group leader we started, for [`Instance::terminator`].
+type Leaders = std::sync::Arc<std::sync::Mutex<Vec<(u32, Option<u64>)>>>;
+
 struct LocalInstance {
+    leaders: Leaders,
     dir: PathBuf,
     xvfb: XvfbServer,
     workloads: Vec<Running>,
@@ -555,11 +568,24 @@ impl Instance for LocalInstance {
             .collect()
     }
 
+    fn terminator(&self) -> Terminator {
+        let leaders = self.leaders.clone();
+        std::sync::Arc::new(move || {
+            for (pid, start) in lock_leaders(&leaders).iter() {
+                // Only a process that is still the one we started: a recycled pid is left alone.
+                if process_start_time(*pid) == *start {
+                    kill_group(*pid);
+                }
+            }
+        })
+    }
+
     fn destroy(&mut self) {
         if self.destroyed {
             return;
         }
         self.destroyed = true;
+        lock_leaders(&self.leaders).clear();
         for w in &mut self.workloads {
             kill_group(w.child.id());
             let _ = w.child.kill();

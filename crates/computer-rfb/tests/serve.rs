@@ -778,3 +778,55 @@ async fn a_huge_declared_cut_text_is_streamed_past_and_the_session_continues() {
     let stats = srv.await.unwrap().unwrap();
     assert_eq!(stats.cut_text_dropped, 1);
 }
+
+#[tokio::test]
+async fn damage_hints_are_drained_while_the_client_asks_for_nothing() {
+    let screen = Screen::new(64, 64, Hint::Exact);
+    let calls = Arc::new(Mutex::new(0usize));
+    struct Counting(Screen, Arc<Mutex<usize>>);
+    impl FrameSource for Counting {
+        fn size(&mut self) -> Result<(u16, u16), SourceError> {
+            self.0.size()
+        }
+        fn grab(&mut self, r: Rect) -> Result<Vec<u8>, SourceError> {
+            self.0.grab(r)
+        }
+        fn damage(&mut self) -> Result<Damage, SourceError> {
+            *self.1.lock().unwrap() += 1;
+            self.0.damage()
+        }
+    }
+    let (a, b) = duplex(1 << 16);
+    let srv = tokio::spawn(serve(
+        b,
+        Counting(screen.clone(), calls.clone()),
+        Sink::default(),
+        cfg(),
+    ));
+    let mut c = RfbClient::connect(a, "RFB 003.008\n").await.unwrap();
+    c.set_encodings(&[0]).await.unwrap();
+    c.request_full().await.unwrap();
+    update(&mut c).await;
+    let before = *calls.lock().unwrap();
+    // Silence from the client for a second: the source is still polled, so a real X source keeps
+    // its event queue empty.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let drained = *calls.lock().unwrap() - before;
+    assert!(drained >= 3, "only {drained} drains in 1.1 s of silence");
+    // And what was drained is not lost: a change made during the silence is sent on the next request.
+    screen.paint(
+        Rect {
+            x: 8,
+            y: 8,
+            w: 4,
+            h: 4,
+        },
+        [9, 9, 9],
+    );
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    c.request(true, Rect::full(64, 64)).await.unwrap();
+    update(&mut c).await;
+    assert_eq!(c.fb, screen.snapshot());
+    drop(c);
+    srv.await.unwrap().unwrap();
+}

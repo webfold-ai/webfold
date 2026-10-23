@@ -34,7 +34,8 @@ mod gate;
 
 pub use backend::{
     BackendError, ComputerBackend, ComputerSpec, Hardening, HardeningReport, Instance,
-    LandlockMode, LandlockStatus, Limits, WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
+    LandlockMode, LandlockStatus, Limits, Terminator, WorkloadId, WorkloadSpec, WorkloadStatus,
+    MAX_WORKLOADS,
 };
 pub use capability::{MintedToken, Scope, TokenError, TokenStore, Verified, MAX_TOKEN_LEN};
 pub use clock::{Clock, ManualClock, SystemClock};

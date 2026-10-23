@@ -297,6 +297,9 @@ pub enum LandlockStatus {
     },
 }
 
+/// See [`Instance::terminator`].
+pub type Terminator = std::sync::Arc<dyn Fn() + Send + Sync>;
+
 /// One hosted desktop. Dropping it destroys it.
 pub trait Instance: Send {
     /// Screen size.
@@ -325,6 +328,12 @@ pub trait Instance: Send {
 
     /// Process ids of the desktop and the workloads (for operators and leak checks).
     fn process_ids(&self) -> Vec<u32>;
+
+    /// A handle that kills every process of this Computer **without** needing access to the
+    /// instance, so it works while another thread is blocked inside the instance (for example
+    /// writing to a wedged X server while holding the Computer's lock). It only kills; `destroy`
+    /// still has to run afterwards to reap and clean up. Safe to call repeatedly, from any thread.
+    fn terminator(&self) -> Terminator;
 
     /// Kills every workload and the desktop and removes every file and socket. Idempotent.
     fn destroy(&mut self);

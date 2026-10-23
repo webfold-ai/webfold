@@ -612,9 +612,17 @@ async fn connection_floods_and_request_floods_are_limited() {
         "the burst is still served: {codes:?}"
     );
     assert!(f.state.metrics.rate_limited.load(Ordering::Relaxed) > 0);
+}
 
-    // Upgrade flood with bad tokens: limited by the stricter upgrade bucket.
-    tokio::time::sleep(Duration::from_secs(2)).await;
+#[tokio::test]
+async fn upgrade_attempts_have_their_own_stricter_limit() {
+    let f = Fixture::start_with(|c| {
+        c.rate_upgrades = computer_gateway::config::Bucket {
+            per_second: 1.0,
+            burst: 5.0,
+        };
+    })
+    .await;
     let mut ups = Vec::new();
     for _ in 0..20 {
         ups.push(
@@ -633,6 +641,25 @@ async fn connection_floods_and_request_floods_are_limited() {
         );
     }
     assert!(ups.contains(&429), "{ups:?}");
+    assert!(
+        ups.iter().filter(|c| **c == 404).count() >= 5,
+        "the burst is still answered: {ups:?}"
+    );
+    // Ordinary requests from the same address are not throttled by the upgrade bucket.
+    for _ in 0..20 {
+        assert_eq!(
+            http(
+                f.addr,
+                "GET",
+                "/v1/computers/cmp_00000000000000000000000000000000",
+                &[("x-ptyktos-tenant", TENANT)],
+                None
+            )
+            .await
+            .status,
+            404
+        );
+    }
 }
 
 #[tokio::test]
@@ -802,4 +829,41 @@ async fn a_live_viewer_of_a_static_desktop_stays_and_a_silent_client_is_dropped(
     .await;
     assert!(f.state.metrics.streams_closed_idle.load(Ordering::Relaxed) >= 1);
     drop(silent);
+}
+
+#[tokio::test]
+async fn a_bidirectional_flood_does_not_deadlock_the_bridge() {
+    // The client floods input (1.8 MB of pointer events) while demanding full-screen raw updates
+    // it does not read for a while: both directions of the bridge are saturated at once.
+    let f = Fixture::start().await;
+    let id = f.create_probe().await;
+    let t = f.mint(&id, "view", 120).await;
+    let (mut c, _close) = rfb_client(ws_ok(&f, &id, &t).await).await;
+    c.set_encodings(&[0]).await.unwrap();
+    for i in 0..300_000u32 {
+        c.pointer(0, (i % 600) as u16, (i % 400) as u16)
+            .await
+            .unwrap();
+        if i % 20_000 == 0 {
+            c.request(false, Rect::full(c.width, c.height))
+                .await
+                .unwrap();
+        }
+    }
+    // Now drain: updates keep coming and the stream is still alive.
+    let mut got = 0;
+    let end = Instant::now() + Duration::from_secs(20);
+    while got < 3 && Instant::now() < end {
+        c.request(false, Rect::full(c.width, c.height))
+            .await
+            .unwrap();
+        if tokio::time::timeout(Duration::from_secs(5), c.read_update())
+            .await
+            .is_ok_and(|r| r.is_ok())
+        {
+            got += 1;
+        }
+    }
+    assert!(got >= 3, "the stream stalled under a bidirectional flood");
+    still_healthy(&f, &id).await;
 }
