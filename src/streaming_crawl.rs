@@ -529,7 +529,7 @@ pub mod streaming {
         /// Identifying User-Agent string. The W0 spec says the UA must
         /// be identifying; the default is webfold's contact line.
         pub user_agent: String,
-        /// Optional host allow-list (lower-case scheme://host[:port]).
+        /// Optional host allow-list (lower-case scheme://host`:port`).
         /// When `Some`, only URLs whose scheme://host is in the set
         /// are queued onto the frontier; outlinks to other hosts are
         /// recorded in `CrawlEvent::Fetched.outlinks` for visibility

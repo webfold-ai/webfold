@@ -513,8 +513,8 @@ pub fn to_trajectory(
 /// enriched path requires `WEBFOLD_SOCIAL_COOKIES` with a valid session.
 ///
 /// Instagram reel URLs look like:
-///   https://www.instagram.com/reel/CRCABC123/
-///   https://www.instagram.com/p/CRCABC123/
+///   <https://www.instagram.com/reel/CRCABC123/>
+///   <https://www.instagram.com/p/CRCABC123/>
 #[derive(Debug, Clone, Default)]
 pub struct Reel {
     /// The permalink URL.

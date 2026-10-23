@@ -87,7 +87,7 @@ pub(crate) async fn recover_with_budget<B: FetchBackend>(
 /// Render a captured Redoc shell against a previously acquired OpenAPI JSON document.
 ///
 /// This supports deterministic offline conversion and uses the same shell, URL, selector,
-/// operation and renderer code as [`recover_with_budget`]. The caller remains responsible for the status
+/// operation and renderer code as `recover_with_budget`. The caller remains responsible for the status
 /// and response-header checks that are available only when acquiring the document.
 pub fn render_saved_spec(
     html: &str,

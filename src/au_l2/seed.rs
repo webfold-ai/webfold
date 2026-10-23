@@ -40,11 +40,11 @@ pub enum SeedSource {
 /// Per-institution licence triple (per-row, not per-source).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SeedLicence {
-    /// MIT (Hipo upstream licence, per the repo's LICENSE file [T]; verify on adoption).
+    /// MIT (Hipo upstream licence, per the repo's LICENSE file `T`; verify on adoption).
     Mit,
-    /// CC BY 2.5 AU (CRICOS dataset, verbatim from `data.gov.au/data/dataset/cricos` [V]).
+    /// CC BY 2.5 AU (CRICOS dataset, verbatim from `data.gov.au/data/dataset/cricos` `V`).
     CcByTwoPointFiveAu,
-    /// CC BY 3.0 AU (TEQSA homepage, verbatim from `www.teqsa.gov.au/copyright` [V]).
+    /// CC BY 3.0 AU (TEQSA homepage, verbatim from `www.teqsa.gov.au/copyright` `V`).
     CcByThreeAu,
     /// CC BY 4.0 (per source; e.g. research data Australia default).
     CcByFour,

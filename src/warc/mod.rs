@@ -43,12 +43,12 @@
 //!   record carries the request's headers with credentials redacted by
 //!   default. `WARC-Payload-Digest` covers the HTTP payload (after the head),
 //!   `WARC-Block-Digest` the whole block, and records end with `\r\n\r\n`.
-//!   See [`http`].
+//!   See `http`.
 //! * [`WarcShape::BodyOnly`] (**WARC/1.0**): the block is the response body
 //!   only, for non-HTTP payloads (an engine-rendered DOM dump). It is the same
 //!   four-record set (the `request` record is a stub: method, path, `Host`,
 //!   `User-Agent`, `Accept`), not a response-only file. Block digest keeps
-//!   webfold's original scope (see [`records`]).
+//!   webfold's original scope (see `records`).
 //!
 //! ```text
 //! WARC/1.0\r\n                              (BodyOnly response)
@@ -66,7 +66,7 @@
 //! ```
 //!
 //! Two standard digest headers carry integrity (`sha256`, base32 — see
-//! [`records`] for the exact byte string each covers). The non-standard
+//! `records` for the exact byte string each covers). The non-standard
 //! `Webfold-*` headers are namespaced and KEPT for backward compatibility
 //! with existing webfold consumers; stock WARC readers ignore them, so any
 //! archive produced here still plays with downstream tools.
@@ -250,7 +250,7 @@ pub struct WarcRecord<'a> {
 /// with it the WARC version of every record in the file:
 ///
 /// * [`WarcShape::HttpBlock`] (default, `WARC/1.1`): the block is the HTTP
-///   message (status line, headers, body). See [`http`] for the exact bytes,
+///   message (status line, headers, body). See `http` for the exact bytes,
 ///   the redaction rules and the Transfer-/Content-Encoding decisions.
 /// * [`WarcShape::BodyOnly`] (`WARC/1.0`): the block is the response body only;
 ///   the same four-record set, with a stub `request` record.

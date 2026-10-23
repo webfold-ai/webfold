@@ -28,7 +28,7 @@
 //! |---|---|---|
 //! | `raw_tier_allowed` | enum | the source's classified tier — e.g. `Bulk`, `PublicMetadata`, `Reuse` |
 //! | `raw_retention_days` | u32 | hard ceiling on raw storage; 0 = forever, >0 = days |
-//! | `derived_tiers_allowed` | Vec<Tier> | what derived columns may be built from this source |
+//! | `derived_tiers_allowed` | `Vec<Tier>` | what derived columns may be built from this source |
 //! | `attribution_text` | string | the exact attribution the UI must display |
 //! | `synthetic_numbers_allowed` | bool | may results be reported with SYNTHETIC row counts |
 //! | `delete_on_withdrawal` | bool | true → ABR's delete-on-withdrawal duty applies; the ingest must also DELETE prior records when the source publishes a withdrawal |

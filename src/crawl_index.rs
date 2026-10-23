@@ -67,7 +67,7 @@ const RIGHTS_GOVERNED_HOSTS: &[&str] = &[
 ];
 
 /// Whether `url` belongs to a source context the rights gate governs (see
-/// [`RIGHTS_GOVERNED_HOSTS`]). Other web pages are indexed without the gate.
+/// `RIGHTS_GOVERNED_HOSTS`). Other web pages are indexed without the gate.
 pub fn rights_governed(url: &str) -> bool {
     let Some(rest) = url
         .strip_prefix("https://")

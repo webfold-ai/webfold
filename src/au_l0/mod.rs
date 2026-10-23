@@ -12,11 +12,11 @@
 //! Per `docs/CITATION-GRAPH-SPEC.md` and the owner rule in `AGENTS.md`, every record
 //! emitted by an `au_l0` adapter carries:
 //!
-//! * an [`ArchiveRef`] coordinate back to its origin (the live `Source::origin`
+//! * an `ArchiveRef` coordinate back to its origin (the live `Source::origin`
 //!   URL is recorded as the resource URL; `offset`/`length` are 0 until the
 //!   raw payload is captured into a WARC by a future `webfold capture` lane);
 //! * a [`source::License`] triple (`license_id` / `license_title` /
-//!   `license_url`) so [`source::RefuseUnknown`] can do the read-path check
+//!   `license_url`) so `source::RefuseUnknown` can do the read-path check
 //!   the brief calls for and fail closed.
 //!
 //! ## Where this fits in the existing home
@@ -24,7 +24,7 @@
 //! `webfold::sink` (W1) and `webfold::citation` are the existing owned modules;
 //! this crate does not reimplement either. Adapters emit shapes that fit
 //! `sink::SinkRecord` (provenance + record JSON + extracted_at) and call the
-//! rights check in [`source::RefuseUnknown`] before `Sink::write`. The
+//! rights check in `source::RefuseUnknown` before `Sink::write`. The
 //! transfer to a `webfold::citation::Statement` happens on the read path,
 //! not here — a downstream corpusforge lane wraps each landed record into
 //! a `Statement` using the WARC coordinates a future capture produces.

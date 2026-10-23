@@ -5,8 +5,8 @@
 //! safety, and size-quota eviction.
 //!
 //! Ported from moli's `moli-http-cache` crate. [`CachingFetcher`] puts it on the fetch
-//! path: it wraps any `FetchBackend`. The `webfold index` commands take `--http-cache
-//! <dir>`; `news-crawl` and both MCP servers read the `WEBFOLD_HTTP_CACHE` directory
+//! path: it wraps any `FetchBackend`. The `webfold index` commands take
+//! `--http-cache <dir>`; `news-crawl` and both MCP servers read the `WEBFOLD_HTTP_CACHE` directory
 //! ([`with_http_cache`]). The on-disk format follows moli's
 //! version-4 layout (`<key>.entry/meta.json` plus `body.<unique>.bin`).
 //!

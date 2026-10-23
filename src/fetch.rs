@@ -64,7 +64,7 @@ pub struct HopEvidence {
 ///
 /// `final_url` is webfold's own last request, not a transport-reported field:
 /// webfold owns the redirect loop so that every hop passes
-/// [`hop_guard`](self::hop_guard) before its socket opens, and the transport
+/// [`hop_guard`] before its socket opens, and the transport
 /// reports the URL of the single hop it was asked for. `hops` carries that
 /// transport-reported URI per hop, and a hop is refused if the authority the
 /// transport reports disagrees with the authority webfold checked.
@@ -107,7 +107,7 @@ pub struct FetchOptions {
     /// `Cookie`, `Cookie2` — is sent only to the origin of `effective_url` (or, absent
     /// that, the URL the fetch was given). A redirect to a different origin, or the same
     /// host under a downgraded scheme, refuses the hop rather than carrying it: see
-    /// [`caller_credential_origin`](Self::caller_credential_origin) on the native
+    /// `caller_credential_origin` on the native
     /// backend. Non-credential headers are unchanged and go to every hop.
     ///
     /// On the proxy route (`proxy` is `Some`) a credential header is refused outright
@@ -999,7 +999,7 @@ pub mod native {
         /// **Redirect strategy: webfold's own hop loop, not the transport's.** The
         /// transport follows redirects inside `send()` (`redirect(true)` by default,
         /// `transport` rev `f2d67d7` `src/http_client.rs`) and every hop it follows
-        /// opens a socket without running [`hop_guard`](super::hop_guard), so
+        /// opens a socket without running [`hop_guard`], so
         /// delegating the chain would move the destination check off the path the
         /// per-hop SSRF invariant depends on. Owning the loop costs the
         /// transport-reported final URL — `resp.url()` is the URL of the single hop

@@ -1,9 +1,12 @@
 //! webfold-scanner — GitHub product-basis competitive scanner CLI.
 //!
 //! Subcommands:
+//!
+//! ```text
 //!   fetch    <owner/repo> [--dir D]        fetch + unpack repo tarball (HEAD)
 //!   scan     <path> [--packs D] [--out D] [--meta owner/repo]
 //!   discover --query Q [--max N]           partitioned GitHub repo search
+//! ```
 
 #![allow(
     dead_code,

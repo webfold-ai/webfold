@@ -1,7 +1,7 @@
 //! Bounded extraction state: the explicit open/close stack and the output budget that the
 //! tokenizer in [`super`] drives over one HTML source.
 //!
-//! The production scan (`super::scan_blocks_for_page`) drives a [`DepthGate`] for a whole
+//! The production scan (`super::scan_blocks_for_page`) drives a `DepthGate` for a whole
 //! source: every non-void open tag enters its stack and every matching end tag leaves it, so
 //! nesting is bounded by a counter rather than by the input; depth overflow discards partial
 //! blocks. `DepthGate` makes exactly [`BoundedExtraction`]'s open/close decisions but keeps no
@@ -14,12 +14,12 @@
 //!
 //! | bound | enforced by | refusal |
 //! |---|---|---|
-//! | `max_depth` | production `to_blocks` via [`DepthGate`] (empty result, no partial blocks) and `extract_traced` | [`ExtractionRefusal::DepthExceeded`] (`extract_traced` only) |
+//! | `max_depth` | production `to_blocks` via `DepthGate` (empty result, no partial blocks) and `extract_traced` | [`ExtractionRefusal::DepthExceeded`] (`extract_traced` only) |
 //! | `max_output_bytes`, `max_blocks` | `extract_traced` | [`ExtractionRefusal::OutputExceeded`], [`ExtractionRefusal::BlockLimitExceeded`] |
-//! | malformed end tag | [`BoundedExtraction::close`], which returns it; the production scan's [`DepthGate`] ignores it, as `BoundedExtraction` would, and keeps its own tolerant emission, because a mismatched end tag is legal HTML | [`ExtractionRefusal::UnexpectedClose`], [`ExtractionRefusal::MismatchedClose`] |
+//! | malformed end tag | [`BoundedExtraction::close`], which returns it; the production scan's `DepthGate` ignores it, as `BoundedExtraction` would, and keeps its own tolerant emission, because a mismatched end tag is legal HTML | [`ExtractionRefusal::UnexpectedClose`], [`ExtractionRefusal::MismatchedClose`] |
 //! | element still open at end of source | [`BoundedExtraction::finish`], `extract_traced` | [`ExtractionRefusal::UnclosedElements`] |
 //!
-//! Every [`BoundedExtraction`] path returns `Result`; [`DepthGate`] answers `open` with a
+//! Every [`BoundedExtraction`] path returns `Result`; `DepthGate` answers `open` with a
 //! refusal flag. No bound is met by truncating silently. Non-claims: this is
 //! not an HTML validator, not a CommonMark renderer, and not the markdown output path — the
 //! production markdown blocks remain [`super::Block`].
@@ -50,7 +50,7 @@ pub struct ExtractionBounds {
 
 impl ExtractionBounds {
     /// Bounds for a source of `source_bytes` bytes: [`DEFAULT_MAX_DEPTH`] deep, output bounded
-    /// by a wide multiple of the source with [`MIN_OUTPUT_BYTES`] as the floor.
+    /// by a wide multiple of the source with `MIN_OUTPUT_BYTES` as the floor.
     pub fn for_source(source_bytes: usize) -> Self {
         Self {
             max_depth: DEFAULT_MAX_DEPTH,
