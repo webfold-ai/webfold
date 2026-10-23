@@ -171,7 +171,7 @@ impl<'a> Cx<'a> {
         }
         let mut cx = Cx {
             doc,
-            sheet,
+            sheet: style::LayoutSheet::new(sheet),
             viewport: (opts.viewport_w, opts.viewport_h),
             rich: opts.rich,
             ops: Vec::new(),
@@ -231,7 +231,7 @@ impl<'a> Cx<'a> {
         let tag = el.tag_name.to_ascii_lowercase();
         if self.rich.is_none() {
             return Resolved {
-                style: resolve_style(self.doc, el_idx, &self.sheet),
+                style: style::resolve_layout_style(self.doc, el_idx, &self.sheet),
                 rich: RichStyle::default(),
                 own: parent.clone(),
                 display: display_for(&tag),
@@ -242,7 +242,12 @@ impl<'a> Cx<'a> {
             .into_iter()
             .map(|(p, v)| (p.to_string(), v.to_string()))
             .collect();
-        decls.extend(style::cascade_ordered(self.doc, el_idx, &self.sheet));
+        decls.extend(style::cascade_ordered(
+            self.doc,
+            el_idx,
+            &self.sheet,
+            Some(self.sheet.index()),
+        ));
         // `font-size` first: every other relative length resolves against the element's own.
         let mut own_px = parent.px;
         for (p, v) in &decls {

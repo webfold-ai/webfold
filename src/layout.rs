@@ -542,7 +542,7 @@ type ZItem = (i32, usize, Vec<PaintOp>);
 
 struct Cx<'a> {
     doc: &'a Document,
-    sheet: crate::css::Stylesheet,
+    sheet: style::LayoutSheet,
     viewport: (i64, i64),
     rich: Option<&'a RichEnv<'a>>,
     ops: Vec<PaintOp>,
