@@ -7486,6 +7486,1752 @@ theorem binding_kernel_arg_form_kind (k : MoliSpec.Binding.JsKind) :
   have hx : (BitVec.ofNat 8 k.code).toNat = k.code := (lit_eq (BitVec.ofNat 8 k.code) hk).mp rfl
   rw [binding_arg_form_refines, hx, MoliSpec.Binding.argFormCode_spec]
 
+/-! ## Grid layout kernels (`src/layout/grid/`, CSS Grid Layout 1) (G1)
+    Propext-free refinements (no simp/omega/propext in the proof terms). -/
+
+
+private theorem gx_cast64 (x : Std.U32) :
+    (UScalar.cast .U64 x : Std.U64) = BitVec.ofNat 64 x.toNat :=
+  rfl
+
+private theorem gx_div {w : Nat} (a b : BitVec w) (h : 0 < b.toNat) :
+    (a / b : Result (BitVec w)) = ok (BitVec.ofNat w (a.toNat / b.toNat)) := by
+  show checkedDiv a b = _
+  unfold checkedDiv
+  have hne : ¬ b.toNat = 0 := fun e => by
+    rw [e] at h
+    exact Nat.lt_irrefl 0 h
+  rw [if_neg hne]
+
+private theorem gx_mul32 (a b : Std.U32) : a.toNat * b.toNat < 2 ^ 64 :=
+  Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_pred_of_lt a.isLt) (Nat.le_pred_of_lt b.isLt))
+    (by decide)
+
+theorem grid_track_limit_refines (base : Std.U64) (has_limit : Bool) (limit : Std.U64) :
+    grid_track_limit base has_limit limit =
+      ok (BitVec.ofNat 64 (Grid.limitFields base.toNat has_limit limit.toNat)) := by
+  cases has_limit with
+  | true => exact congrArg ok (ofNat_toNat_eq limit).symm
+  | false => exact congrArg ok (ofNat_toNat_eq base).symm
+
+theorem grid_fr_leftover_refines (space used : Std.U64) :
+    grid_fr_leftover space used = ok (BitVec.ofNat 64 (Grid.leftoverOf space.toNat used.toNat)) := by
+  unfold grid_fr_leftover Grid.leftoverOf
+  by_cases h : used ≤ space
+  · rw [if_pos h]
+    exact sub_ok space used ((bv_le_iff used space).mp h)
+  · rw [if_neg h]
+    have hn : ¬ used.toNat ≤ space.toNat := fun e => h ((bv_le_iff used space).mpr e)
+    have hle : space.toNat ≤ used.toNat := Nat.le_of_lt (Nat.lt_of_not_le hn)
+    rw [Arith.sub_eq_zero_of_le space.toNat used.toNat hle]
+
+theorem grid_fr_total_refines (flex_sum : Std.U64) :
+    grid_fr_total flex_sum = ok (BitVec.ofNat 64 (Grid.frTotal flex_sum.toNat)) := by
+  unfold grid_fr_total Grid.frTotal
+  by_cases h : flex_sum < 1000000#64
+  · have hn : flex_sum.toNat < Flex.factorOne := by
+      have e := (bv_lt_iff flex_sum (1000000#64)).mp h
+      rw [ofNat_lit 64 1000000 (by decide)] at e
+      exact e
+    rw [if_pos h, if_pos hn]
+    rfl
+  · have hn : ¬ flex_sum.toNat < Flex.factorOne := fun e => h ((bv_lt_iff _ _).mpr (by
+      rw [ofNat_lit 64 1000000 (by decide)]
+      exact e))
+    rw [if_neg h, if_neg hn, ofNat_toNat_eq]
+
+theorem grid_next_start_refines (start size gap : Std.U64)
+    (h : start.toNat + size.toNat + gap.toNat < 2 ^ 64) :
+    grid_next_start start size gap =
+      ok (BitVec.ofNat 64 (Grid.nextStart start.toNat size.toNat gap.toNat)) := by
+  have h1 : start.toNat + size.toNat < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.le_add_right _ _) h
+  have e1 : (BitVec.ofNat 64 (start.toNat + size.toNat) : Std.U64).toNat =
+      start.toNat + size.toNat := ofNat_lit 64 _ h1
+  unfold grid_next_start Grid.nextStart
+  rw [add_ok start size h1, ok_bind]
+  rw [add_ok (BitVec.ofNat 64 (start.toNat + size.toNat)) gap (by rw [e1]; exact h)]
+  rw [e1]
+
+
+private theorem gx_ofCode_zero (v : Nat) : Grid.Breadth.ofCode 0 v = .fixed v := rfl
+
+private theorem gx_ofCode_ne (c v : Nat) (hc : ¬ c = 0) (u : Nat) :
+    Grid.Breadth.ofCode c v ≠ .fixed u := by
+  unfold Grid.Breadth.ofCode
+  rw [if_neg hc]
+  by_cases h2 : c = 2
+  · rw [if_pos h2]
+    intro e
+    cases e
+  · rw [if_neg h2]
+    by_cases h3 : c = 3
+    · rw [if_pos h3]
+      intro e
+      cases e
+    · rw [if_neg h3]
+      by_cases h4 : c = 4
+      · rw [if_pos h4]
+        intro e
+        cases e
+      · rw [if_neg h4]
+        intro e
+        cases e
+
+private theorem gx_base_none (x : Grid.Breadth) (hx : ∀ w, x ≠ .fixed w) :
+    Grid.baseInit x = 0 := by
+  cases x with
+  | fixed w => exact absurd rfl (hx w)
+  | auto => rfl
+  | minContent => rfl
+  | maxContent => rfl
+  | flex _ => rfl
+
+private theorem gx_limit_none (m x : Grid.Breadth) (hx : ∀ w, x ≠ .fixed w) :
+    Grid.limitInit ⟨m, x⟩ = none := by
+  cases x with
+  | fixed w => exact absurd rfl (hx w)
+  | auto => rfl
+  | minContent => rfl
+  | maxContent => rfl
+  | flex _ => rfl
+
+private theorem gx_limit_fixed (m : Grid.Breadth) (u : Nat) :
+    Grid.limitInit ⟨m, .fixed u⟩ = some (Grid.maxN (Grid.baseInit m) u) := rfl
+
+private theorem gx_init_closed (a b c d : Nat) :
+    Grid.initFields a b c d = ((if a = 0 then b else 0), (if c = 0 then true else false),
+      (if c = 0 then Grid.maxN (if a = 0 then b else 0) d else 0)) := by
+  unfold Grid.initFields Grid.init
+  by_cases ha : a = 0
+  · subst ha
+    by_cases hc : c = 0
+    · subst hc
+      rfl
+    · rw [gx_ofCode_zero b, gx_limit_none (Grid.Breadth.fixed b) (Grid.Breadth.ofCode c d)
+        (fun w => gx_ofCode_ne c d hc w), if_neg hc, if_neg hc]
+      rfl
+  · by_cases hc : c = 0
+    · subst hc
+      rw [gx_ofCode_zero d, gx_limit_fixed (Grid.Breadth.ofCode a b) d,
+        gx_base_none (Grid.Breadth.ofCode a b) (fun w => gx_ofCode_ne a b ha w), if_neg ha]
+      rfl
+    · rw [gx_base_none (Grid.Breadth.ofCode a b) (fun w => gx_ofCode_ne a b ha w),
+        gx_limit_none (Grid.Breadth.ofCode a b) (Grid.Breadth.ofCode c d)
+          (fun w => gx_ofCode_ne c d hc w), if_neg ha, if_neg hc, if_neg hc]
+      rfl
+
+
+private theorem gx_toNat_of_eq {w : Nat} (x : BitVec w) (k : Nat) (hk : k < 2 ^ w)
+    (e : x = BitVec.ofNat w k) : x.toNat = k := by
+  rw [e, ofNat_lit w k hk]
+
+theorem grid_track_init_refines (min_kind : Std.U8) (min_val : Std.U64) (max_kind : Std.U8)
+    (max_val : Std.U64) :
+    grid_track_init min_kind min_val max_kind max_val =
+      ok (BitVec.ofNat 64 (Grid.initFields min_kind.toNat min_val.toNat max_kind.toNat
+          max_val.toNat).1,
+        (Grid.initFields min_kind.toNat min_val.toNat max_kind.toNat max_val.toNat).2.1,
+        BitVec.ofNat 64 (Grid.initFields min_kind.toNat min_val.toNat max_kind.toNat
+          max_val.toNat).2.2) := by
+  rw [gx_init_closed]
+  unfold grid_track_init
+  by_cases hm : min_kind.toNat = 0 <;> by_cases hx : max_kind.toNat = 0
+  · rw [if_pos (bv_eq_of min_kind (by decide) hm), if_pos hm]
+    refine (ok_bind _ _).trans ?_
+    dsimp only
+    rw [if_pos (bv_eq_of max_kind (by decide) hx), if_pos hx, if_pos hx]
+    by_cases hb : min_val ≤ max_val
+    · rw [if_pos hb, Grid.maxN, if_pos ((bv_le_iff _ _).mp hb), ofNat_toNat_eq, ofNat_toNat_eq]
+    · rw [if_neg hb, Grid.maxN, if_neg (fun e => hb ((bv_le_iff _ _).mpr e)), ofNat_toNat_eq]
+  · rw [if_pos (bv_eq_of min_kind (by decide) hm), if_pos hm]
+    refine (ok_bind _ _).trans ?_
+    dsimp only
+    rw [
+      if_neg (fun e => hx (gx_toNat_of_eq max_kind 0 (by decide) e)), if_neg hx, if_neg hx,
+      ofNat_toNat_eq]
+  · rw [if_neg (fun e => hm (gx_toNat_of_eq min_kind 0 (by decide) e)), if_neg hm]
+    refine (ok_bind _ _).trans ?_
+    dsimp only
+    rw [if_pos (bv_eq_of max_kind (by decide) hx), if_pos hx, if_pos hx,
+      if_pos ((bv_le_iff (0#64) max_val).mpr (Nat.zero_le _)), Grid.maxN,
+      if_pos (Nat.zero_le _), ofNat_toNat_eq]
+  · rw [if_neg (fun e => hm (gx_toNat_of_eq min_kind 0 (by decide) e)), if_neg hm]
+    refine (ok_bind _ _).trans ?_
+    dsimp only
+    rw [if_neg (fun e => hx (gx_toNat_of_eq max_kind 0 (by decide) e)), if_neg hx, if_neg hx]
+
+
+private theorem gx_dec {p q : Prop} [Decidable p] [Decidable q] (h : p → q) (h' : q → p) :
+    decide p = decide q := by
+  by_cases hp : p
+  · rw [decide_eq_true hp, decide_eq_true (h hp)]
+  · rw [decide_eq_false hp, decide_eq_false (fun hq => hp (h' hq))]
+
+private theorem gx_lt_ofNat_r {w : Nat} (x : BitVec w) (b : Nat) (hb : b < 2 ^ w) :
+    (x < BitVec.ofNat w b) ↔ x.toNat < b :=
+  ⟨fun h => by
+      have e := (bv_lt_iff _ _).mp h
+      rw [ofNat_lit w b hb] at e
+      exact e,
+    fun h => (bv_lt_iff _ _).mpr (by rw [ofNat_lit w b hb]; exact h)⟩
+
+private theorem gx_lt_ofNat_l {w : Nat} (a : Nat) (ha : a < 2 ^ w) (y : BitVec w) :
+    (BitVec.ofNat w a < y) ↔ a < y.toNat :=
+  ⟨fun h => by
+      have e := (bv_lt_iff _ _).mp h
+      rw [ofNat_lit w a ha] at e
+      exact e,
+    fun h => (bv_lt_iff _ _).mpr (by rw [ofNat_lit w a ha]; exact h)⟩
+
+private theorem gx_le_ofNat_l {w : Nat} (a : Nat) (ha : a < 2 ^ w) (y : BitVec w) :
+    (BitVec.ofNat w a ≤ y) ↔ a ≤ y.toNat :=
+  ⟨fun h => by
+      have e := (bv_le_iff _ _).mp h
+      rw [ofNat_lit w a ha] at e
+      exact e,
+    fun h => (bv_le_iff _ _).mpr (by rw [ofNat_lit w a ha]; exact h)⟩
+
+private theorem gx_lt_ofNat {w : Nat} (a b : Nat) (ha : a < 2 ^ w) (hb : b < 2 ^ w) :
+    ((BitVec.ofNat w a : BitVec w) < BitVec.ofNat w b) ↔ a < b :=
+  (gx_lt_ofNat_l a ha _).trans (by
+    rw [ofNat_lit w b hb])
+
+private theorem gx_le_ofNat {w : Nat} (a b : Nat) (ha : a < 2 ^ w) (hb : b < 2 ^ w) :
+    ((BitVec.ofNat w a : BitVec w) ≤ BitVec.ofNat w b) ↔ a ≤ b :=
+  (gx_le_ofNat_l a ha _).trans (by
+    rw [ofNat_lit w b hb])
+
+theorem grid_fr_violates_refines (leftover total base flex : Std.U32) (frozen : Bool) :
+    grid_fr_violates leftover total base flex frozen =
+      ok (Grid.violatesOf leftover.toNat total.toNat base.toNat flex.toNat frozen) := by
+  unfold grid_fr_violates Grid.violatesOf
+  cases frozen with
+  | true => rfl
+  | false =>
+    rw [if_neg Bool.false_ne_true]
+    have hLF : leftover.toNat * flex.toNat < 2 ^ 64 := gx_mul32 leftover flex
+    have hBT : base.toNat * total.toNat < 2 ^ 64 := gx_mul32 base total
+    have hL : (BitVec.ofNat 64 leftover.toNat : Std.U64).toNat = leftover.toNat :=
+      ofNat_lit 64 _ (Nat.lt_of_lt_of_le leftover.isLt (by decide))
+    have hF : (BitVec.ofNat 64 flex.toNat : Std.U64).toNat = flex.toNat :=
+      ofNat_lit 64 _ (Nat.lt_of_lt_of_le flex.isLt (by decide))
+    have hB : (BitVec.ofNat 64 base.toNat : Std.U64).toNat = base.toNat :=
+      ofNat_lit 64 _ (Nat.lt_of_lt_of_le base.isLt (by decide))
+    have hT : (BitVec.ofNat 64 total.toNat : Std.U64).toNat = total.toNat :=
+      ofNat_lit 64 _ (Nat.lt_of_lt_of_le total.isLt (by decide))
+    refine (ok_bind _ _).trans ?_
+    refine (ok_bind _ _).trans ?_
+    rw [gx_cast64 leftover, gx_cast64 flex,
+      mul_ok (BitVec.ofNat 64 leftover.toNat) (BitVec.ofNat 64 flex.toNat)
+        (by rw [hL, hF]; exact hLF)]
+    refine (ok_bind _ _).trans ?_
+    refine (ok_bind _ _).trans ?_
+    refine (ok_bind _ _).trans ?_
+    rw [gx_cast64 base, gx_cast64 total,
+      mul_ok (BitVec.ofNat 64 base.toNat) (BitVec.ofNat 64 total.toNat)
+        (by rw [hB, hT]; exact hBT)]
+    refine (ok_bind _ _).trans ?_
+    rw [hL, hF, hB, hT]
+    exact congrArg ok (gx_dec (fun e => (gx_lt_ofNat _ _ hLF hBT).mp e)
+      (fun e => (gx_lt_ofNat _ _ hLF hBT).mpr e))
+
+
+theorem grid_fr_size_refines (frozen : Bool) (base share : Std.U64) :
+    grid_fr_size frozen base share =
+      ok (BitVec.ofNat 64 (Grid.frSizeOf frozen base.toNat share.toNat)) := by
+  cases frozen with
+  | true => exact congrArg ok (ofNat_toNat_eq base).symm
+  | false =>
+    show (if base ≤ share then ok share else ok base) =
+      ok (BitVec.ofNat 64 (if base.toNat ≤ share.toNat then share.toNat else base.toNat))
+    by_cases h : base ≤ share
+    · rw [if_pos h, if_pos ((bv_le_iff base share).mp h), ofNat_toNat_eq]
+    · rw [if_neg h, if_neg (fun e => h ((bv_le_iff base share).mpr e)), ofNat_toNat_eq]
+
+theorem grid_ratio_le_refines (n1 d1 n2 d2 : Std.U32) :
+    grid_ratio_le n1 d1 n2 d2 = ok (Grid.ratioLe (n1.toNat, d1.toNat) (n2.toNat, d2.toNat)) := by
+  unfold grid_ratio_le Grid.ratioLe
+  have h1 : n1.toNat * d2.toNat < 2 ^ 64 := gx_mul32 n1 d2
+  have h2 : n2.toNat * d1.toNat < 2 ^ 64 := gx_mul32 n2 d1
+  have e1 : (BitVec.ofNat 64 n1.toNat : Std.U64).toNat = n1.toNat :=
+    ofNat_lit 64 _ (Nat.lt_of_lt_of_le n1.isLt (by decide))
+  have e2 : (BitVec.ofNat 64 d2.toNat : Std.U64).toNat = d2.toNat :=
+    ofNat_lit 64 _ (Nat.lt_of_lt_of_le d2.isLt (by decide))
+  have e3 : (BitVec.ofNat 64 n2.toNat : Std.U64).toNat = n2.toNat :=
+    ofNat_lit 64 _ (Nat.lt_of_lt_of_le n2.isLt (by decide))
+  have e4 : (BitVec.ofNat 64 d1.toNat : Std.U64).toNat = d1.toNat :=
+    ofNat_lit 64 _ (Nat.lt_of_lt_of_le d1.isLt (by decide))
+  refine (ok_bind _ _).trans ?_
+  refine (ok_bind _ _).trans ?_
+  rw [gx_cast64 n1, gx_cast64 d2, mul_ok (BitVec.ofNat 64 n1.toNat) (BitVec.ofNat 64 d2.toNat)
+    (by rw [e1, e2]; exact h1)]
+  refine (ok_bind _ _).trans ?_
+  refine (ok_bind _ _).trans ?_
+  refine (ok_bind _ _).trans ?_
+  rw [gx_cast64 n2, gx_cast64 d1, mul_ok (BitVec.ofNat 64 n2.toNat) (BitVec.ofNat 64 d1.toNat)
+    (by rw [e3, e4]; exact h2)]
+  refine (ok_bind _ _).trans ?_
+  rw [e1, e2, e3, e4]
+  exact congrArg ok (gx_dec (fun e => (gx_le_ofNat _ _ h1 h2).mp e)
+    (fun e => (gx_le_ofNat _ _ h1 h2).mpr e))
+
+theorem grid_row_from_refines (r0 c0 r : Std.U32) :
+    grid_row_from r0 c0 r = ok (BitVec.ofNat 32 (Grid.rowFrom r0.toNat c0.toNat r.toNat)) := by
+  unfold grid_row_from Grid.rowFrom
+  by_cases h : r.toNat = r0.toNat
+  · rw [if_pos (BitVec.eq_of_toNat_eq h), if_pos h, ofNat_toNat_eq]
+  · rw [if_neg (fun e => h (congrArg BitVec.toNat e)), if_neg h]
+
+theorem grid_locked_start_refines (cs r c : Std.U32) (h : r.toNat + 1 < 2 ^ 32) :
+    grid_locked_start cs r c =
+      ok (BitVec.ofNat 32 (Grid.lockedStart cs.toNat r.toNat c.toNat)) := by
+  unfold grid_locked_start Grid.lockedStart
+  by_cases hc : cs < c
+  · rw [if_pos hc, add_lit r h, if_pos ((bv_lt_iff _ _).mp hc)]
+  · rw [if_neg hc, if_neg (fun e => hc ((bv_lt_iff _ _).mpr e)), ofNat_toNat_eq]
+
+theorem grid_max_refines (a b : Std.U64) :
+    grid_max a b = ok (BitVec.ofNat 64 (Grid.maxN a.toNat b.toNat)) := by
+  unfold grid_max Grid.maxN
+  by_cases h : a ≤ b
+  · rw [if_pos h, if_pos ((bv_le_iff a b).mp h), ofNat_toNat_eq]
+  · rw [if_neg h, if_neg (fun e => h ((bv_le_iff a b).mpr e)), ofNat_toNat_eq]
+
+theorem grid_self_mode_refines (self_code items_code : Std.U8) :
+    grid_self_mode self_code items_code =
+      ok (BitVec.ofNat 8 (Grid.selfMode self_code.toNat items_code.toNat)) := by
+  unfold grid_self_mode Grid.selfMode
+  by_cases hs : self_code.toNat = 0
+  · rw [if_pos (bv_eq_of self_code (by decide) hs), if_pos hs]
+    by_cases hi : items_code.toNat = 0
+    · rw [if_pos (bv_eq_of items_code (by decide) hi), if_pos hi]
+    · rw [if_neg (fun e => hi (congrArg BitVec.toNat e)), if_neg hi, ofNat_toNat_eq]
+  · rw [if_neg (fun e => hs (congrArg BitVec.toNat e)), if_neg hs, ofNat_toNat_eq]
+
+theorem grid_stretches_refines (mode : Std.U8) (auto_size ratio : Bool) :
+    grid_stretches mode auto_size ratio = ok (Grid.stretches mode.toNat auto_size ratio) := by
+  unfold grid_stretches Grid.stretches
+  cases auto_size with
+  | false => rfl
+  | true =>
+    by_cases h2 : mode.toNat = 2
+    · rw [if_pos (bv_eq_of mode (by decide) h2), decide_eq_true h2]
+      rfl
+    · rw [if_neg (fun e => h2 (congrArg BitVec.toNat e)), decide_eq_false h2]
+      by_cases h1 : mode.toNat = 1
+      · rw [if_pos (bv_eq_of mode (by decide) h1), decide_eq_true h1]
+        cases ratio <;> rfl
+      · rw [if_neg (fun e => h1 (congrArg BitVec.toNat e)), decide_eq_false h1]
+        rfl
+
+theorem grid_meet_refines (a n b m : Std.U32) (h1 : b.toNat + m.toNat < 2 ^ 32)
+    (h2 : a.toNat + n.toNat < 2 ^ 32) :
+    grid_meet a n b m = ok (Grid.meet a.toNat n.toNat b.toNat m.toNat) := by
+  unfold grid_meet Grid.meet
+  rw [add_ok b m h1]
+  refine (ok_bind _ _).trans ?_
+  by_cases hab : a.toNat < b.toNat + m.toNat
+  · rw [if_pos ((gx_lt_ofNat_r a _ h1).mpr hab), add_ok a n h2]
+    refine (ok_bind _ _).trans ?_
+    rw [decide_eq_true hab]
+    exact congrArg ok (gx_dec (fun e => (gx_lt_ofNat_r b _ h2).mp e)
+      (fun e => (gx_lt_ofNat_r b _ h2).mpr e))
+  · rw [if_neg (fun e => hab ((gx_lt_ofNat_r a _ h1).mp e)), decide_eq_false hab]
+    rfl
+
+theorem grid_fits_refines (c n cols : Std.U32) (h : c.toNat + n.toNat < 2 ^ 32) :
+    grid_fits c n cols = ok (Grid.fitsCols c.toNat n.toNat cols.toNat) := by
+  unfold grid_fits Grid.fitsCols
+  rw [add_ok c n h]
+  refine (ok_bind _ _).trans ?_
+  exact congrArg ok (gx_dec (fun e => (gx_le_ofNat_l _ h cols).mp e)
+    (fun e => (gx_le_ofNat_l _ h cols).mpr e))
+
+
+private theorem gx_fr_sum (n flex d : Std.U32) : n.toNat * flex.toNat + d.toNat / 2 < 2 ^ 64 :=
+  Nat.lt_of_le_of_lt (Nat.add_le_add (Nat.mul_le_mul (Nat.le_pred_of_lt n.isLt)
+    (Nat.le_pred_of_lt flex.isLt)) (Nat.le_trans (div_le_self' d.toNat 2 (by decide))
+    (Nat.le_pred_of_lt d.isLt))) (by decide)
+
+private theorem gx_le_ofNat_r {w : Nat} (x : BitVec w) (b : Nat) (hb : b < 2 ^ w) :
+    (x ≤ BitVec.ofNat w b) ↔ x.toNat ≤ b :=
+  ⟨fun h => by
+      have e := (bv_le_iff _ _).mp h
+      rw [ofNat_lit w b hb] at e
+      exact e,
+    fun h => (bv_le_iff _ _).mpr (by rw [ofNat_lit w b hb]; exact h)⟩
+
+private theorem gx_ofNat_eq0 {q : Nat} (hq : q < 2 ^ 64) (e : (BitVec.ofNat 64 q : Std.U64) = 0#64) :
+    q = 0 := by
+  have h := congrArg BitVec.toNat e
+  rw [ofNat_lit 64 q hq] at h
+  exact h
+
+private theorem gx_maxN_ok (base : Std.U64) (q : Nat) (hq : q < 2 ^ 64) :
+    (if base ≤ BitVec.ofNat 64 q then ok (BitVec.ofNat 64 q) else ok base) =
+      ok (BitVec.ofNat 64 (Grid.maxN base.toNat q)) := by
+  unfold Grid.maxN
+  by_cases h : base.toNat ≤ q
+  · rw [if_pos ((gx_le_ofNat_r base q hq).mpr h), if_pos h]
+  · rw [if_neg (fun e => h ((gx_le_ofNat_r base q hq).mp e)), if_neg h, ofNat_toNat_eq]
+
+theorem grid_fr_apply_refines (base : Std.U64) (n d flex : Std.U32) (hd : 0 < d.toNat) :
+    grid_fr_apply base n d flex =
+      ok (BitVec.ofNat 64 (Grid.frApply (n.toNat, d.toNat) base.toNat flex.toNat)) := by
+  unfold grid_fr_apply Grid.frApply
+  have hprod : n.toNat * flex.toNat < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.le_add_right _ _) (gx_fr_sum n flex d)
+  have hsum : n.toNat * flex.toNat + d.toNat / 2 < 2 ^ 64 := gx_fr_sum n flex d
+  have hn : (BitVec.ofNat 64 n.toNat : Std.U64).toNat = n.toNat :=
+    ofNat_lit 64 _ (Nat.lt_of_lt_of_le n.isLt (by decide))
+  have hf : (BitVec.ofNat 64 flex.toNat : Std.U64).toNat = flex.toNat :=
+    ofNat_lit 64 _ (Nat.lt_of_lt_of_le flex.isLt (by decide))
+  have hdd : (BitVec.ofNat 64 d.toNat : Std.U64).toNat = d.toNat :=
+    ofNat_lit 64 _ (Nat.lt_of_lt_of_le d.isLt (by decide))
+  have hA : (BitVec.ofNat 64 (n.toNat * flex.toNat) : Std.U64).toNat = n.toNat * flex.toNat :=
+    ofNat_lit 64 _ hprod
+  have hB : (BitVec.ofNat 64 (d.toNat / 2) : Std.U64).toNat = d.toNat / 2 :=
+    ofNat_lit 64 _ (Nat.lt_of_le_of_lt (div_le_self' d.toNat 2 (by decide))
+      (Nat.lt_of_lt_of_le d.isLt (by decide)))
+  have hS : (BitVec.ofNat 64 (n.toNat * flex.toNat + d.toNat / 2) : Std.U64).toNat =
+      n.toNat * flex.toNat + d.toNat / 2 := ofNat_lit 64 _ hsum
+  have hQ : (n.toNat * flex.toNat + d.toNat / 2) / d.toNat < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (div_le_self' _ _ hd) hsum
+  refine (ok_bind _ _).trans ?_
+  refine (ok_bind _ _).trans ?_
+  rw [gx_cast64 n, gx_cast64 flex, mul_ok (BitVec.ofNat 64 n.toNat) (BitVec.ofNat 64 flex.toNat)
+    (by rw [hn, hf]; exact hprod), hn, hf]
+  refine (ok_bind _ _).trans ?_
+  refine (ok_bind _ _).trans ?_
+  rw [gx_cast64 d, div_lit (BitVec.ofNat 64 d.toNat) (by decide) (by decide), hdd]
+  refine (ok_bind _ _).trans ?_
+  rw [add_ok (BitVec.ofNat 64 (n.toNat * flex.toNat)) (BitVec.ofNat 64 (d.toNat / 2))
+    (by rw [hA, hB]; exact hsum), hA, hB]
+  refine (ok_bind _ _).trans ?_
+  refine (ok_bind _ _).trans ?_
+  rw [gx_div (BitVec.ofNat 64 (n.toNat * flex.toNat + d.toNat / 2))
+    (BitVec.ofNat 64 d.toNat) (by rw [hdd]; exact hd), hS, hdd]
+  refine (ok_bind _ _).trans ?_
+  exact gx_maxN_ok base _ hQ
+
+theorem grid_span_size_refines (sum : Std.U64) (n : Std.U32) (gap : Std.U64)
+    (h : sum.toNat + (n.toNat - 1) * gap.toNat < 2 ^ 64) :
+    grid_span_size sum n gap =
+      ok (BitVec.ofNat 64 (Grid.spanSizeOf sum.toNat n.toNat gap.toNat)) := by
+  unfold grid_span_size Grid.spanSizeOf
+  by_cases hn : n.toNat = 0
+  · rw [if_pos (bv_eq_of n (by decide) hn)]
+    refine (ok_bind _ _).trans ?_
+    dsimp only
+    have hz : (BitVec.ofNat 64 ((0#64 : Std.U64).toNat * gap.toNat) : Std.U64).toNat = 0 := by
+      show (BitVec.ofNat 64 (0 * gap.toNat)).toNat = 0
+      rw [Nat.zero_mul]
+      rfl
+    rw [mul_ok (0#64) gap (by show 0 * gap.toNat < 2 ^ 64; rw [Nat.zero_mul]; decide)]
+    refine (ok_bind _ _).trans ?_
+    rw [add_ok sum (BitVec.ofNat 64 ((0#64 : Std.U64).toNat * gap.toNat))
+      (by rw [hz, Nat.add_zero]; exact sum.isLt), hz, hn, Nat.zero_sub, Nat.zero_mul, Nat.add_zero]
+  · rw [if_neg (fun e => hn (congrArg BitVec.toNat e))]
+    have hone : (BitVec.ofNat 32 1 : Std.U32).toNat = 1 := ofNat_lit 32 1 (by decide)
+    have hle1 : (BitVec.ofNat 32 1 : Std.U32).toNat ≤ n.toNat := by
+      rw [hone]
+      exact Nat.pos_of_ne_zero hn
+    have hM1 : (BitVec.ofNat 32 (n.toNat - 1) : Std.U32).toNat = n.toNat - 1 :=
+      ofNat_lit 32 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) n.isLt)
+    have hP : (n.toNat - 1) * gap.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.le_add_left _ _) h
+    have hPb : (BitVec.ofNat 64 ((n.toNat - 1) * gap.toNat) : Std.U64).toNat =
+        (n.toNat - 1) * gap.toNat := ofNat_lit 64 _ hP
+    have hMb : (BitVec.ofNat 64 (n.toNat - 1) : Std.U64).toNat = n.toNat - 1 :=
+      ofNat_lit 64 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.lt_of_lt_of_le n.isLt (by decide)))
+    rw [sub_ok n (BitVec.ofNat 32 1) hle1]
+    refine (ok_bind _ _).trans ?_
+    refine (ok_bind _ _).trans ?_
+    dsimp only
+    rw [gx_cast64, hone, hM1, mul_ok (BitVec.ofNat 64 (n.toNat - 1)) gap
+      (by rw [hMb]; exact hP)]
+    refine (ok_bind _ _).trans ?_
+    rw [hMb, add_ok sum (BitVec.ofNat 64 ((n.toNat - 1) * gap.toNat)) (by rw [hPb]; exact h), hPb]
+
+
+theorem grid_auto_repeat_refines (avail gap base unit : Std.U64)
+    (h : avail.toNat + gap.toNat < 2 ^ 64) :
+    grid_auto_repeat avail gap base unit =
+      ok (BitVec.ofNat 64 (Grid.autoRepeat avail.toNat gap.toNat base.toNat unit.toNat)) := by
+  unfold grid_auto_repeat Grid.autoRepeat
+  by_cases hu : unit.toNat = 0
+  · rw [if_pos (bv_eq_of unit (by decide) hu), if_pos hu]
+  · rw [if_neg (fun e => hu (congrArg BitVec.toNat e)), if_neg hu, add_ok avail gap h]
+    refine (ok_bind _ _).trans ?_
+    dsimp only
+    have hA : (BitVec.ofNat 64 (avail.toNat + gap.toNat) : Std.U64).toNat =
+        avail.toNat + gap.toNat := ofNat_lit 64 _ h
+    have hu' : 0 < unit.toNat := Nat.pos_of_ne_zero hu
+    have hq' : avail.toNat + gap.toNat - base.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.sub_le _ _) h
+    have hAb : (BitVec.ofNat 64 (avail.toNat + gap.toNat - base.toNat) : Std.U64).toNat =
+        avail.toNat + gap.toNat - base.toNat := ofNat_lit 64 _ hq'
+    have hqq : (avail.toNat + gap.toNat - base.toNat) / unit.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (div_le_self' _ _ hu') hq'
+    by_cases hb : base.toNat ≤ avail.toNat + gap.toNat
+    · rw [if_pos ((gx_le_ofNat_r base _ h).mpr hb)]
+      rw [sub_ok (BitVec.ofNat 64 (avail.toNat + gap.toNat)) base (by rw [hA]; exact hb), hA]
+      refine (ok_bind _ _).trans ?_
+      rw [gx_div (BitVec.ofNat 64 (avail.toNat + gap.toNat - base.toNat)) unit hu', hAb]
+      refine (ok_bind _ _).trans ?_
+      by_cases hq : (avail.toNat + gap.toNat - base.toNat) / unit.toNat = 0
+      · rw [if_pos (congrArg (BitVec.ofNat 64) hq), if_pos hq]
+      · rw [if_neg (fun e => hq (gx_ofNat_eq0 hqq e)), if_neg hq]
+    · rw [if_neg (fun e => hb ((gx_le_ofNat_r base _ h).mp e))]
+      refine (ok_bind _ _).trans ?_
+      rw [gx_div (BitVec.ofNat 64 0) unit hu']
+      refine (ok_bind _ _).trans ?_
+      have hz0 : avail.toNat + gap.toNat - base.toNat = 0 :=
+        Arith.sub_eq_zero_of_le _ _ (Nat.le_of_lt (Nat.lt_of_not_le hb))
+      have hz1 : (BitVec.ofNat 64 0 : Std.U64).toNat / unit.toNat = 0 := by
+        show 0 / unit.toNat = 0
+        exact Flex.zero_div' _ hu'
+      rw [hz1, if_pos rfl, hz0, Flex.zero_div' _ hu', if_pos rfl]
+
+
+private theorem gx_absDiff_lt (a b : Nat) (h : a < b) : Flex.absDiff a b = b - a := by
+  unfold Flex.absDiff
+  rw [Arith.sub_eq_zero_of_le a b (Nat.le_of_lt h), Nat.zero_add]
+
+private theorem gx_absDiff_ge (a b : Nat) (h : b ≤ a) : Flex.absDiff a b = a - b := by
+  unfold Flex.absDiff
+  rw [Arith.sub_eq_zero_of_le b a h, Nat.add_zero]
+
+theorem grid_align_offset_refines (mode : Std.U8) (safe : Bool) (area size : Std.U64) :
+    grid_align_offset mode safe area size =
+      ok ((Grid.alignOffset mode.toNat safe area.toNat size.toNat).1,
+        BitVec.ofNat 64 (Grid.alignOffset mode.toNat safe area.toNat size.toNat).2) := by
+  unfold grid_align_offset Grid.alignOffset
+  by_cases hao : area.toNat < size.toNat
+  · rw [if_pos ((bv_lt_iff area size).mpr hao), sub_ok size area (Nat.le_of_lt hao)]
+    refine (ok_bind _ _).trans ?_
+    refine (ok_bind _ _).trans ?_
+    dsimp only
+    rw [decide_eq_true hao, gx_absDiff_lt _ _ hao]
+    have hS : size.toNat - area.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.sub_le _ _) size.isLt
+    cases safe with
+    | true => rfl
+    | false =>
+      rw [if_neg Bool.false_ne_true, if_neg (show ¬ ((false && true) = true) from by decide)]
+      by_cases m4 : mode.toNat = 4
+      · rw [if_pos (bv_eq_of mode (by decide) m4), if_pos m4]
+      · rw [if_neg (fun e => m4 (congrArg BitVec.toNat e)), if_neg m4]
+        by_cases m5 : mode.toNat = 5
+        · rw [if_pos (bv_eq_of mode (by decide) m5), if_pos m5]
+          refine (ok_bind _ _).trans ?_
+          rw [ofNat_lit 64 _ hS]
+          rfl
+        · rw [if_neg (fun e => m5 (congrArg BitVec.toNat e)), if_neg m5]
+  · rw [if_neg (fun e => hao ((bv_lt_iff area size).mp e)),
+      sub_ok area size (Nat.le_of_not_lt hao)]
+    refine (ok_bind _ _).trans ?_
+    dsimp only
+    refine (ok_bind _ _).trans ?_
+    dsimp only
+    rw [decide_eq_false hao, gx_absDiff_ge _ _ (Nat.le_of_not_lt hao)]
+    have hS : area.toNat - size.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.sub_le _ _) area.isLt
+    cases safe with
+    | true =>
+      rw [if_pos (rfl : true = true), if_neg Bool.false_ne_true,
+        if_neg (show ¬ ((true && false) = true) from by decide)]
+      by_cases m4 : mode.toNat = 4
+      · rw [if_pos (bv_eq_of mode (by decide) m4), if_pos m4]
+      · rw [if_neg (fun e => m4 (congrArg BitVec.toNat e)), if_neg m4]
+        by_cases m5 : mode.toNat = 5
+        · rw [if_pos (bv_eq_of mode (by decide) m5), if_pos m5]
+          refine (ok_bind _ _).trans ?_
+          rw [ofNat_lit 64 _ hS]
+          rfl
+        · rw [if_neg (fun e => m5 (congrArg BitVec.toNat e)), if_neg m5]
+    | false =>
+      rw [if_neg Bool.false_ne_true, if_neg (show ¬ ((false && false) = true) from by decide)]
+      by_cases m4 : mode.toNat = 4
+      · rw [if_pos (bv_eq_of mode (by decide) m4), if_pos m4]
+      · rw [if_neg (fun e => m4 (congrArg BitVec.toNat e)), if_neg m4]
+        by_cases m5 : mode.toNat = 5
+        · rw [if_pos (bv_eq_of mode (by decide) m5), if_pos m5]
+          refine (ok_bind _ _).trans ?_
+          rw [ofNat_lit 64 _ hS]
+          rfl
+        · rw [if_neg (fun e => m5 (congrArg BitVec.toNat e)), if_neg m5]
+
+
+
+private theorem gx_sub1_add (o k : Nat) (hk : k ≠ 0) : o + (k - 1) = o + k - 1 := by
+  cases k with
+  | zero => exact absurd rfl hk
+  | succ m => rfl
+
+theorem grid_line_refines (origin lines : Std.U32) (neg : Bool) (k : Std.U32)
+    (h1 : origin.toNat + lines.toNat < 2 ^ 32) (h2 : origin.toNat + k.toNat < 2 ^ 32) :
+    grid_line origin lines neg k =
+      ok ((Grid.lineFields origin.toNat lines.toNat neg k.toNat).1,
+        BitVec.ofNat 32 (Grid.lineFields origin.toNat lines.toNat neg k.toNat).2) := by
+  unfold grid_line Grid.lineFields Grid.lineIndex
+  by_cases hk : k.toNat = 0
+  · rw [if_pos (bv_eq_of k (by decide) hk), if_pos hk]
+  · rw [if_neg (fun e => hk (congrArg BitVec.toNat e)), if_neg hk]
+    cases neg with
+    | true =>
+      rw [if_pos (rfl : true = true), if_pos (rfl : true = true), add_ok origin lines h1]
+      refine (ok_bind _ _).trans ?_
+      by_cases hkl : k.toNat ≤ origin.toNat + lines.toNat
+      · rw [if_pos ((gx_le_ofNat_r k _ h1).mpr hkl), if_pos hkl,
+          sub_ok (BitVec.ofNat 32 (origin.toNat + lines.toNat)) k
+            (by rw [ofNat_lit 32 _ h1]; exact hkl), ofNat_lit 32 _ h1]
+        refine (ok_bind _ _).trans ?_
+        rfl
+      · rw [if_neg (fun e => hkl ((gx_le_ofNat_r k _ h1).mp e)), if_neg hkl]
+
+    | false =>
+      rw [if_neg Bool.false_ne_true, if_neg Bool.false_ne_true,
+        sub_ok k (BitVec.ofNat 32 1) (by rw [ofNat_lit 32 1 (by decide)]; exact Nat.pos_of_ne_zero hk)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 32 1 (by decide), add_ok origin (BitVec.ofNat 32 (k.toNat - 1))
+        (by rw [ofNat_lit 32 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) k.isLt)]
+            exact Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.sub_le _ _) _) h2)]
+      refine (ok_bind _ _).trans ?_
+      rw [ofNat_lit 32 _ (Nat.lt_of_le_of_lt (Nat.sub_le _ _) k.isLt),
+        gx_sub1_add origin.toNat k.toNat hk]
+
+
+
+private theorem gx_eq_of {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) (h : x.toNat = k) :
+    x = BitVec.ofNat w k :=
+  bv_eq_of x hk h
+
+private theorem gx_ne_of {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) (h : ¬ x.toNat = k) :
+    ¬ x = BitVec.ofNat w k :=
+  fun e => h (by rw [e, ofNat_lit w k hk])
+
+theorem grid_axis_place_refines (sk : Std.U8) (sv : Std.U32) (ek : Std.U8) (ev : Std.U32) :
+    grid_axis_place sk sv ek ev =
+      ok ((Grid.placeFields sk.toNat sv.toNat ek.toNat ev.toNat).1,
+        BitVec.ofNat 32 (Grid.placeFields sk.toNat sv.toNat ek.toNat ev.toNat).2.1,
+        BitVec.ofNat 32 (Grid.placeFields sk.toNat sv.toNat ek.toNat ev.toNat).2.2) := by
+  unfold grid_axis_place Grid.placeFields Grid.Edge.ofCode Grid.axisPlace Grid.spanOf
+  by_cases a1 : sk.toNat = 1
+  · rw [if_pos (bv_eq_of sk (by decide) a1), if_pos a1]
+    by_cases c1 : ek.toNat = 1
+    · rw [if_pos (bv_eq_of ek (by decide) c1), if_pos c1]
+      try dsimp only
+      by_cases lt : sv.toNat < ev.toNat
+      · rw [if_pos ((bv_lt_iff sv ev).mpr lt), if_pos lt, sub_ok ev sv (Nat.le_of_lt lt)]
+        refine (ok_bind _ _).trans ?_
+        try dsimp only
+        rw [ofNat_toNat_eq]
+      · rw [if_neg (fun e => lt ((bv_lt_iff sv ev).mp e)), if_neg lt]
+        by_cases gt : ev.toNat < sv.toNat
+        · rw [if_pos ((bv_lt_iff ev sv).mpr gt), if_pos gt, sub_ok sv ev (Nat.le_of_lt gt)]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [ofNat_toNat_eq]
+        · rw [if_neg (fun e => gt ((bv_lt_iff ev sv).mp e)), if_neg gt]
+          try dsimp only
+          rw [ofNat_toNat_eq]
+    · rw [if_neg (gx_ne_of _ (by decide) c1), if_neg c1]
+      try dsimp only
+      by_cases c2 : ek.toNat = 2
+      · rw [if_pos (bv_eq_of ek (by decide) c2), if_pos c2]
+        try dsimp only
+        by_cases z : ev.toNat = 0
+        · rw [if_pos (bv_eq_of ev (by decide) z), if_pos z]
+          try dsimp only
+          rw [ofNat_toNat_eq]
+        · rw [if_neg (gx_ne_of _ (by decide) z), if_neg z]
+          try dsimp only
+          rw [ofNat_toNat_eq, ofNat_toNat_eq]
+      · rw [if_neg (gx_ne_of _ (by decide) c2), if_neg c2]
+        try dsimp only
+        rw [ofNat_toNat_eq]
+  · rw [if_neg (gx_ne_of _ (by decide) a1), if_neg a1]
+    by_cases a2 : sk.toNat = 2
+    · rw [if_pos (bv_eq_of sk (by decide) a2), if_pos a2]
+      try dsimp only
+      by_cases z : sv.toNat = 0
+      · rw [if_pos (bv_eq_of sv (by decide) z)]
+        refine (ok_bind _ _).trans ?_
+        try dsimp only
+        by_cases c1 : ek.toNat = 1
+        · rw [if_pos (bv_eq_of ek (by decide) c1), if_pos c1]
+          try dsimp only
+          rw [if_pos z]
+          by_cases h : 1 < ev.toNat
+          · rw [if_pos ((bv_lt_iff (1#32) ev).mpr h), sub_ok ev (1#32) (Nat.le_of_lt h)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            try rfl
+          · rw [if_neg (fun e => h ((bv_lt_iff (1#32) ev).mp e)),
+              Arith.sub_eq_zero_of_le ev.toNat 1 (Nat.le_of_not_lt h)]
+            try dsimp only
+            try rfl
+        · rw [if_neg (gx_ne_of ek (by decide) c1), if_neg c1]
+          by_cases c2 : ek.toNat = 2
+          · rw [if_pos c2]
+            try dsimp only
+            rw [if_pos z]
+            try rfl
+          · rw [if_neg c2]
+            try dsimp only
+            rw [if_pos z]
+            try rfl
+      · rw [if_neg (gx_ne_of sv (by decide) z)]
+        refine (ok_bind _ _).trans ?_
+        try dsimp only
+        by_cases c1 : ek.toNat = 1
+        · rw [if_pos (bv_eq_of ek (by decide) c1), if_pos c1]
+          try dsimp only
+          rw [if_neg z]
+          by_cases lt : sv.toNat < ev.toNat
+          · rw [if_pos ((bv_lt_iff sv ev).mpr lt), sub_ok ev sv (Nat.le_of_lt lt)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [ofNat_toNat_eq]
+          · rw [if_neg (fun e => lt ((bv_lt_iff sv ev).mp e)),
+              Arith.sub_eq_zero_of_le ev.toNat sv.toNat (Nat.le_of_not_lt lt)]
+            try dsimp only
+            rw [ofNat_toNat_eq]
+        · rw [if_neg (gx_ne_of ek (by decide) c1), if_neg c1]
+          by_cases c2 : ek.toNat = 2
+          · rw [if_pos c2]
+            try dsimp only
+            rw [if_neg z]
+            try dsimp only
+            rw [ofNat_toNat_eq]
+          · rw [if_neg c2]
+            try dsimp only
+            rw [if_neg z]
+            try dsimp only
+            rw [ofNat_toNat_eq]
+    · rw [if_neg (gx_ne_of _ (by decide) a2), if_neg a2]
+      try dsimp only
+      by_cases c1 : ek.toNat = 1
+      · rw [if_pos (bv_eq_of ek (by decide) c1), if_pos c1]
+        try dsimp only
+        by_cases hpos : 0 < ev.toNat
+        · rw [if_pos ((bv_lt_iff (0#32) ev).mpr hpos), sub_ok ev (1#32) (by exact hpos)]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          try rfl
+        · rw [if_neg (fun e => hpos ((bv_lt_iff (0#32) ev).mp e)),
+            Arith.sub_eq_zero_of_le ev.toNat 1 (Nat.le_trans (Nat.le_of_not_lt hpos) (by decide))]
+          try dsimp only
+          try rfl
+      · rw [if_neg (gx_ne_of _ (by decide) c1), if_neg c1]
+        try dsimp only
+        by_cases c2 : ek.toNat = 2
+        · rw [if_pos (bv_eq_of ek (by decide) c2), if_pos c2]
+          try dsimp only
+          by_cases z : ev.toNat = 0
+          · rw [if_pos (bv_eq_of ev (by decide) z), if_pos z]
+            try dsimp only
+            try rfl
+          · rw [if_neg (gx_ne_of _ (by decide) z), if_neg z]
+            try dsimp only
+            rw [ofNat_toNat_eq]
+        · rw [if_neg (gx_ne_of _ (by decide) c2), if_neg c2]
+          try dsimp only
+          try rfl
+
+
+theorem grid_axis_deficit_refines (sk : Std.U8) (sv : Std.U32) (ek : Std.U8) (ev : Std.U32) :
+    grid_axis_deficit sk sv ek ev =
+      ok (BitVec.ofNat 32 (Grid.deficitFields sk.toNat sv.toNat ek.toNat ev.toNat)) := by
+  unfold grid_axis_deficit Grid.deficitFields Grid.Edge.ofCode Grid.axisDeficit Grid.spanOf
+  by_cases a1 : sk.toNat = 1
+  · rw [if_pos (bv_eq_of sk (by decide) a1), if_pos a1]
+    try dsimp only
+    try rfl
+  · rw [if_neg (gx_ne_of sk (by decide) a1), if_neg a1]
+    by_cases a2 : sk.toNat = 2
+    · rw [if_pos (bv_eq_of sk (by decide) a2), if_pos a2]
+      try dsimp only
+      by_cases c1 : ek.toNat = 1
+      · rw [if_pos (bv_eq_of ek (by decide) c1), if_pos c1]
+        try dsimp only
+        by_cases z : sv.toNat = 0
+        · rw [if_pos (bv_eq_of sv (by decide) z)]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_pos z]
+          by_cases h : ev.toNat < 1
+          · rw [if_pos ((bv_lt_iff ev (1#32)).mpr h), sub_ok (1#32) ev (Nat.le_of_lt h)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            try rfl
+          · rw [if_neg (fun e => h ((bv_lt_iff ev (1#32)).mp e)),
+              Arith.sub_eq_zero_of_le 1 ev.toNat (Nat.le_of_not_lt h)]
+            try rfl
+        · rw [if_neg (gx_ne_of sv (by decide) z)]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_neg z]
+          by_cases lt : ev.toNat < sv.toNat
+          · rw [if_pos ((bv_lt_iff ev sv).mpr lt), sub_ok sv ev (Nat.le_of_lt lt)]
+            try dsimp only
+            try rfl
+          · rw [if_neg (fun e => lt ((bv_lt_iff ev sv).mp e)),
+              Arith.sub_eq_zero_of_le sv.toNat ev.toNat (Nat.le_of_not_lt lt)]
+            try rfl
+      · rw [if_neg (gx_ne_of ek (by decide) c1), if_neg c1]
+        try dsimp only
+        by_cases c2 : ek.toNat = 2
+        · rw [if_pos c2]
+          try dsimp only
+          try rfl
+        · rw [if_neg c2]
+          try dsimp only
+          try rfl
+    · rw [if_neg (gx_ne_of sk (by decide) a2), if_neg a2]
+      try dsimp only
+      by_cases c1 : ek.toNat = 1
+      · rw [if_pos (bv_eq_of ek (by decide) c1), if_pos c1]
+        try dsimp only
+        by_cases z : ev.toNat = 0
+        · rw [if_pos (bv_eq_of ev (by decide) z), z]
+          try rfl
+        · rw [if_neg (gx_ne_of ev (by decide) z),
+            Arith.sub_eq_zero_of_le 1 ev.toNat (Nat.pos_of_ne_zero z)]
+          try rfl
+      · rw [if_neg (gx_ne_of ek (by decide) c1), if_neg c1]
+        try dsimp only
+        by_cases c2 : ek.toNat = 2
+        · rw [if_pos c2]
+          try dsimp only
+          try rfl
+        · rw [if_neg c2]
+          try dsimp only
+          try rfl
+
+
+
+private theorem gx_base_fixed (k : Nat) (h : k = 0) (m : Grid.Breadth) (base : Nat)
+    (c : Grid.Contrib) : Grid.baseAfter ⟨Grid.Breadth.ofCode k 0, m⟩ base c = base := by
+  subst h
+  rfl
+
+private theorem gx_base_minC (k : Nat) (h : k = 2) (m : Grid.Breadth) (base : Nat)
+    (c : Grid.Contrib) :
+    Grid.baseAfter ⟨Grid.Breadth.ofCode k 0, m⟩ base c = Grid.maxN base c.minC := by
+  subst h
+  rfl
+
+private theorem gx_base_maxC (k : Nat) (h : k = 3) (m : Grid.Breadth) (base : Nat)
+    (c : Grid.Contrib) :
+    Grid.baseAfter ⟨Grid.Breadth.ofCode k 0, m⟩ base c = Grid.maxN base c.maxC := by
+  subst h
+  rfl
+
+private theorem gx_base_else (k : Nat) (h0 : ¬ k = 0) (h2 : ¬ k = 2) (h3 : ¬ k = 3) (m : Grid.Breadth)
+    (base : Nat) (c : Grid.Contrib) :
+    Grid.baseAfter ⟨Grid.Breadth.ofCode k 0, m⟩ base c = Grid.maxN base c.minimum := by
+  unfold Grid.Breadth.ofCode
+  rw [if_neg h0, if_neg h2, if_neg h3]
+  by_cases h4 : k = 4
+  · rw [if_pos h4]
+    rfl
+  · rw [if_neg h4]
+    rfl
+
+private theorem gx_limit_unch (k : Nat) (h : k = 0 ∨ k = 4) (m : Grid.Breadth) (l : Option Nat)
+    (c : Grid.Contrib) : Grid.limitAfter ⟨m, Grid.Breadth.ofCode k 0⟩ l c = l := by
+  rcases h with h | h
+  · subst h
+    rfl
+  · subst h
+    rfl
+
+private theorem gx_limit_minC (k : Nat) (h : k = 2) (m : Grid.Breadth) (l : Option Nat)
+    (c : Grid.Contrib) :
+    Grid.limitAfter ⟨m, Grid.Breadth.ofCode k 0⟩ l c = Grid.raiseLimit l c.minC := by
+  subst h
+  rfl
+
+private theorem gx_limit_else (k : Nat) (h0 : ¬ k = 0) (h4 : ¬ k = 4) (h2 : ¬ k = 2) (m : Grid.Breadth)
+    (l : Option Nat) (c : Grid.Contrib) :
+    Grid.limitAfter ⟨m, Grid.Breadth.ofCode k 0⟩ l c = Grid.raiseLimit l c.maxC := by
+  unfold Grid.Breadth.ofCode
+  rw [if_neg h0, if_neg h2]
+  by_cases h3 : k = 3
+  · rw [if_pos h3]
+    rfl
+  · rw [if_neg h3, if_neg h4]
+    rfl
+
+
+private theorem gx_contrib_closed (mk xk base : Nat) (has : Bool) (l mn mc mx : Nat) :
+    Grid.contributeFields mk xk base has l mn mc mx =
+      (if (if xk = 0 ∨ xk = 4 then has else true) = true then
+        ((if mk = 0 then base else if mk = 2 then Grid.maxN base mc else if mk = 3 then
+          Grid.maxN base mx else Grid.maxN base mn),
+          true,
+          Grid.maxN ((if mk = 0 then base else if mk = 2 then Grid.maxN base mc else if mk = 3 then
+            Grid.maxN base mx else Grid.maxN base mn))
+            (if xk = 0 ∨ xk = 4 then l else if has = true then
+              Grid.maxN l (if xk = 2 then mc else mx) else (if xk = 2 then mc else mx)))
+      else
+        ((if mk = 0 then base else if mk = 2 then Grid.maxN base mc else if mk = 3 then
+          Grid.maxN base mx else Grid.maxN base mn), false, 0)) := by
+  unfold Grid.contributeFields Grid.contribute Grid.Sizes.ofFields Grid.Sizes.fields
+  by_cases hm0 : mk = 0
+  · rw [gx_base_fixed mk hm0, if_pos hm0]
+    by_cases hx : xk = 0 ∨ xk = 4
+    · rw [gx_limit_unch xk hx, if_pos hx, if_pos hx]
+      cases has <;> rfl
+    · have h0 : ¬ xk = 0 := fun h => hx (Or.inl h)
+      have h4 : ¬ xk = 4 := fun h => hx (Or.inr h)
+      by_cases hx2 : xk = 2
+      · rw [gx_limit_minC xk hx2, if_neg hx, if_neg hx, if_pos hx2]
+        cases has <;> rfl
+      · rw [gx_limit_else xk h0 h4 hx2, if_neg hx, if_neg hx, if_neg hx2]
+        cases has <;> rfl
+  · by_cases hm2 : mk = 2
+    · rw [gx_base_minC mk hm2, if_neg hm0, if_pos hm2]
+      by_cases hx : xk = 0 ∨ xk = 4
+      · rw [gx_limit_unch xk hx, if_pos hx, if_pos hx]
+        cases has <;> rfl
+      · have h0 : ¬ xk = 0 := fun h => hx (Or.inl h)
+        have h4 : ¬ xk = 4 := fun h => hx (Or.inr h)
+        by_cases hx2 : xk = 2
+        · rw [gx_limit_minC xk hx2, if_neg hx, if_neg hx, if_pos hx2]
+          cases has <;> rfl
+        · rw [gx_limit_else xk h0 h4 hx2, if_neg hx, if_neg hx, if_neg hx2]
+          cases has <;> rfl
+    · by_cases hm3 : mk = 3
+      · rw [gx_base_maxC mk hm3, if_neg hm0, if_neg hm2, if_pos hm3]
+        by_cases hx : xk = 0 ∨ xk = 4
+        · rw [gx_limit_unch xk hx, if_pos hx, if_pos hx]
+          cases has <;> rfl
+        · have h0 : ¬ xk = 0 := fun h => hx (Or.inl h)
+          have h4 : ¬ xk = 4 := fun h => hx (Or.inr h)
+          by_cases hx2 : xk = 2
+          · rw [gx_limit_minC xk hx2, if_neg hx, if_neg hx, if_pos hx2]
+            cases has <;> rfl
+          · rw [gx_limit_else xk h0 h4 hx2, if_neg hx, if_neg hx, if_neg hx2]
+            cases has <;> rfl
+      · rw [gx_base_else mk hm0 hm2 hm3, if_neg hm0, if_neg hm2, if_neg hm3]
+        by_cases hx : xk = 0 ∨ xk = 4
+        · rw [gx_limit_unch xk hx, if_pos hx, if_pos hx]
+          cases has <;> rfl
+        · have h0 : ¬ xk = 0 := fun h => hx (Or.inl h)
+          have h4 : ¬ xk = 4 := fun h => hx (Or.inr h)
+          by_cases hx2 : xk = 2
+          · rw [gx_limit_minC xk hx2, if_neg hx, if_neg hx, if_pos hx2]
+            cases has <;> rfl
+          · rw [gx_limit_else xk h0 h4 hx2, if_neg hx, if_neg hx, if_neg hx2]
+            cases has <;> rfl
+
+private theorem gx_maxN_lt' (a b : Std.U64) : Grid.maxN a.toNat b.toNat < 2 ^ 64 := by
+  unfold Grid.maxN
+  by_cases h : a.toNat ≤ b.toNat
+  · rw [if_pos h]
+    exact b.isLt
+  · rw [if_neg h]
+    exact a.isLt
+
+private theorem gx_maxN_ofNat (a b : Std.U64) :
+    (BitVec.ofNat 64 (Grid.maxN a.toNat b.toNat)).toNat = Grid.maxN a.toNat b.toNat :=
+  ofNat_lit 64 _ (gx_maxN_lt' a b)
+
+
+set_option maxHeartbeats 4000000 in
+theorem grid_track_contribute_refines (min_kind max_kind : Std.U8) (base : Std.U64)
+    (has_limit : Bool) (limit minimum min_c max_c : Std.U64) :
+    grid_track_contribute min_kind max_kind base has_limit limit minimum min_c max_c =
+      ok (BitVec.ofNat 64 (Grid.contributeFields min_kind.toNat max_kind.toNat base.toNat
+          has_limit limit.toNat minimum.toNat min_c.toNat max_c.toNat).1,
+        (Grid.contributeFields min_kind.toNat max_kind.toNat base.toNat has_limit limit.toNat
+          minimum.toNat min_c.toNat max_c.toNat).2.1,
+        BitVec.ofNat 64 (Grid.contributeFields min_kind.toNat max_kind.toNat base.toNat
+          has_limit limit.toNat minimum.toNat min_c.toNat max_c.toNat).2.2) := by
+  rw [gx_contrib_closed]
+  unfold grid_track_contribute
+  by_cases hm0 : min_kind.toNat = 0
+  · by_cases hx0 : max_kind.toNat = 0
+    · by_cases hh : has_limit = true
+      · rw [if_pos (bv_eq_of min_kind (by decide) hm0)]
+        refine (ok_bind _ _).trans ?_
+        try dsimp only
+        rw [if_pos hm0]
+        rw [if_pos (bv_eq_of max_kind (by decide) hx0)]
+        refine (ok_bind _ _).trans ?_
+        try dsimp only
+        rw [if_pos (Or.inl hx0), if_pos (Or.inl hx0)]
+        rw [if_pos hh]
+        rw [grid_max_refines]
+        refine (ok_bind _ _).trans ?_
+        try dsimp only
+        rw [if_pos hh]
+        try rw [gx_maxN_ofNat]
+        try rw [gx_maxN_ofNat]
+        try rw [ofNat_toNat_eq]
+        try rw [ofNat_toNat_eq]
+        try rw [ofNat_toNat_eq]
+        try rfl
+      · rw [if_pos (bv_eq_of min_kind (by decide) hm0)]
+        refine (ok_bind _ _).trans ?_
+        try dsimp only
+        rw [if_pos hm0]
+        rw [if_pos (bv_eq_of max_kind (by decide) hx0)]
+        refine (ok_bind _ _).trans ?_
+        try dsimp only
+        rw [if_pos (Or.inl hx0), if_pos (Or.inl hx0)]
+        rw [if_neg hh]
+        rw [if_neg hh]
+        try rw [gx_maxN_ofNat]
+        try rw [gx_maxN_ofNat]
+        try rw [ofNat_toNat_eq]
+        try rw [ofNat_toNat_eq]
+        try rw [ofNat_toNat_eq]
+        try rfl
+    · by_cases hx4 : max_kind.toNat = 4
+      · by_cases hh : has_limit = true
+        · rw [if_pos (bv_eq_of min_kind (by decide) hm0)]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_pos hm0]
+          rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_pos (bv_eq_of max_kind (by decide) hx4)]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_pos (Or.inr hx4), if_pos (Or.inr hx4)]
+          rw [if_pos hh]
+          rw [grid_max_refines]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_pos hh]
+          try rw [gx_maxN_ofNat]
+          try rw [gx_maxN_ofNat]
+          try rw [ofNat_toNat_eq]
+          try rw [ofNat_toNat_eq]
+          try rw [ofNat_toNat_eq]
+          try rfl
+        · rw [if_pos (bv_eq_of min_kind (by decide) hm0)]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_pos hm0]
+          rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_pos (bv_eq_of max_kind (by decide) hx4)]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_pos (Or.inr hx4), if_pos (Or.inr hx4)]
+          rw [if_neg hh]
+          rw [if_neg hh]
+          try rw [gx_maxN_ofNat]
+          try rw [gx_maxN_ofNat]
+          try rw [ofNat_toNat_eq]
+          try rw [ofNat_toNat_eq]
+          try rw [ofNat_toNat_eq]
+          try rfl
+      · by_cases hx2 : max_kind.toNat = 2
+        · by_cases hh : has_limit = true
+          · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+            rw [if_pos (bv_eq_of min_kind (by decide) hm0)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos hm0]
+            rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_pos (bv_eq_of max_kind (by decide) hx2)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hxq, if_neg hxq, if_pos hx2]
+            rw [if_pos hh]
+            rw [grid_max_refines]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos (rfl : true = true)]
+            rw [grid_max_refines]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos hh]
+            rw [if_pos (rfl : true = true)]
+            try rw [gx_maxN_ofNat]
+            try rw [gx_maxN_ofNat]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rfl
+          · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+            rw [if_pos (bv_eq_of min_kind (by decide) hm0)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos hm0]
+            rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_pos (bv_eq_of max_kind (by decide) hx2)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hxq, if_neg hxq, if_pos hx2]
+            rw [if_neg hh]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos (rfl : true = true)]
+            rw [grid_max_refines]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hh]
+            rw [if_pos (rfl : true = true)]
+            try rw [gx_maxN_ofNat]
+            try rw [gx_maxN_ofNat]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rfl
+        · by_cases hh : has_limit = true
+          · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+            rw [if_pos (bv_eq_of min_kind (by decide) hm0)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos hm0]
+            rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_neg (gx_ne_of max_kind (by decide) hx2)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hxq, if_neg hxq, if_neg hx2]
+            rw [if_pos hh]
+            rw [grid_max_refines]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos (rfl : true = true)]
+            rw [grid_max_refines]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos hh]
+            rw [if_pos (rfl : true = true)]
+            try rw [gx_maxN_ofNat]
+            try rw [gx_maxN_ofNat]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rfl
+          · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+            rw [if_pos (bv_eq_of min_kind (by decide) hm0)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos hm0]
+            rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_neg (gx_ne_of max_kind (by decide) hx2)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hxq, if_neg hxq, if_neg hx2]
+            rw [if_neg hh]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos (rfl : true = true)]
+            rw [grid_max_refines]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hh]
+            rw [if_pos (rfl : true = true)]
+            try rw [gx_maxN_ofNat]
+            try rw [gx_maxN_ofNat]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rfl
+  · by_cases hm2 : min_kind.toNat = 2
+    · by_cases hx0 : max_kind.toNat = 0
+      · by_cases hh : has_limit = true
+        · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_pos (bv_eq_of min_kind (by decide) hm2)]
+          rw [grid_max_refines base min_c]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_neg hm0, if_pos hm2]
+          rw [if_pos (bv_eq_of max_kind (by decide) hx0)]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_pos (Or.inl hx0), if_pos (Or.inl hx0)]
+          rw [if_pos hh]
+          rw [grid_max_refines]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_pos hh]
+          try rw [gx_maxN_ofNat]
+          try rw [gx_maxN_ofNat]
+          try rw [ofNat_toNat_eq]
+          try rw [ofNat_toNat_eq]
+          try rw [ofNat_toNat_eq]
+          try rfl
+        · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_pos (bv_eq_of min_kind (by decide) hm2)]
+          rw [grid_max_refines base min_c]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_neg hm0, if_pos hm2]
+          rw [if_pos (bv_eq_of max_kind (by decide) hx0)]
+          refine (ok_bind _ _).trans ?_
+          try dsimp only
+          rw [if_pos (Or.inl hx0), if_pos (Or.inl hx0)]
+          rw [if_neg hh]
+          rw [if_neg hh]
+          try rw [gx_maxN_ofNat]
+          try rw [gx_maxN_ofNat]
+          try rw [ofNat_toNat_eq]
+          try rw [ofNat_toNat_eq]
+          try rw [ofNat_toNat_eq]
+          try rfl
+      · by_cases hx4 : max_kind.toNat = 4
+        · by_cases hh : has_limit = true
+          · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_pos (bv_eq_of min_kind (by decide) hm2)]
+            rw [grid_max_refines base min_c]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hm0, if_pos hm2]
+            rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_pos (bv_eq_of max_kind (by decide) hx4)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos (Or.inr hx4), if_pos (Or.inr hx4)]
+            rw [if_pos hh]
+            rw [grid_max_refines]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos hh]
+            try rw [gx_maxN_ofNat]
+            try rw [gx_maxN_ofNat]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rfl
+          · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_pos (bv_eq_of min_kind (by decide) hm2)]
+            rw [grid_max_refines base min_c]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hm0, if_pos hm2]
+            rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_pos (bv_eq_of max_kind (by decide) hx4)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos (Or.inr hx4), if_pos (Or.inr hx4)]
+            rw [if_neg hh]
+            rw [if_neg hh]
+            try rw [gx_maxN_ofNat]
+            try rw [gx_maxN_ofNat]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rfl
+        · by_cases hx2 : max_kind.toNat = 2
+          · by_cases hh : has_limit = true
+            · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+              rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_pos (bv_eq_of min_kind (by decide) hm2)]
+              rw [grid_max_refines base min_c]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hm0, if_pos hm2]
+              rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_pos (bv_eq_of max_kind (by decide) hx2)]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hxq, if_neg hxq, if_pos hx2]
+              rw [if_pos hh]
+              rw [grid_max_refines]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos (rfl : true = true)]
+              rw [grid_max_refines]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos hh]
+              rw [if_pos (rfl : true = true)]
+              try rw [gx_maxN_ofNat]
+              try rw [gx_maxN_ofNat]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rfl
+            · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+              rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_pos (bv_eq_of min_kind (by decide) hm2)]
+              rw [grid_max_refines base min_c]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hm0, if_pos hm2]
+              rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_pos (bv_eq_of max_kind (by decide) hx2)]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hxq, if_neg hxq, if_pos hx2]
+              rw [if_neg hh]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos (rfl : true = true)]
+              rw [grid_max_refines]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hh]
+              rw [if_pos (rfl : true = true)]
+              try rw [gx_maxN_ofNat]
+              try rw [gx_maxN_ofNat]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rfl
+          · by_cases hh : has_limit = true
+            · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+              rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_pos (bv_eq_of min_kind (by decide) hm2)]
+              rw [grid_max_refines base min_c]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hm0, if_pos hm2]
+              rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_neg (gx_ne_of max_kind (by decide) hx2)]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hxq, if_neg hxq, if_neg hx2]
+              rw [if_pos hh]
+              rw [grid_max_refines]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos (rfl : true = true)]
+              rw [grid_max_refines]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos hh]
+              rw [if_pos (rfl : true = true)]
+              try rw [gx_maxN_ofNat]
+              try rw [gx_maxN_ofNat]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rfl
+            · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+              rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_pos (bv_eq_of min_kind (by decide) hm2)]
+              rw [grid_max_refines base min_c]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hm0, if_pos hm2]
+              rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_neg (gx_ne_of max_kind (by decide) hx2)]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hxq, if_neg hxq, if_neg hx2]
+              rw [if_neg hh]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos (rfl : true = true)]
+              rw [grid_max_refines]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hh]
+              rw [if_pos (rfl : true = true)]
+              try rw [gx_maxN_ofNat]
+              try rw [gx_maxN_ofNat]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rfl
+    · by_cases hm3 : min_kind.toNat = 3
+      · by_cases hx0 : max_kind.toNat = 0
+        · by_cases hh : has_limit = true
+          · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_pos (bv_eq_of min_kind (by decide) hm3)]
+            rw [grid_max_refines base max_c]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hm0, if_neg hm2, if_pos hm3]
+            rw [if_pos (bv_eq_of max_kind (by decide) hx0)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos (Or.inl hx0), if_pos (Or.inl hx0)]
+            rw [if_pos hh]
+            rw [grid_max_refines]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos hh]
+            try rw [gx_maxN_ofNat]
+            try rw [gx_maxN_ofNat]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rfl
+          · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_pos (bv_eq_of min_kind (by decide) hm3)]
+            rw [grid_max_refines base max_c]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hm0, if_neg hm2, if_pos hm3]
+            rw [if_pos (bv_eq_of max_kind (by decide) hx0)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos (Or.inl hx0), if_pos (Or.inl hx0)]
+            rw [if_neg hh]
+            rw [if_neg hh]
+            try rw [gx_maxN_ofNat]
+            try rw [gx_maxN_ofNat]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rfl
+        · by_cases hx4 : max_kind.toNat = 4
+          · by_cases hh : has_limit = true
+            · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_pos (bv_eq_of min_kind (by decide) hm3)]
+              rw [grid_max_refines base max_c]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hm0, if_neg hm2, if_pos hm3]
+              rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_pos (bv_eq_of max_kind (by decide) hx4)]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos (Or.inr hx4), if_pos (Or.inr hx4)]
+              rw [if_pos hh]
+              rw [grid_max_refines]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos hh]
+              try rw [gx_maxN_ofNat]
+              try rw [gx_maxN_ofNat]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rfl
+            · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_pos (bv_eq_of min_kind (by decide) hm3)]
+              rw [grid_max_refines base max_c]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hm0, if_neg hm2, if_pos hm3]
+              rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_pos (bv_eq_of max_kind (by decide) hx4)]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos (Or.inr hx4), if_pos (Or.inr hx4)]
+              rw [if_neg hh]
+              rw [if_neg hh]
+              try rw [gx_maxN_ofNat]
+              try rw [gx_maxN_ofNat]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rfl
+          · by_cases hx2 : max_kind.toNat = 2
+            · by_cases hh : has_limit = true
+              · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+                rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_pos (bv_eq_of min_kind (by decide) hm3)]
+                rw [grid_max_refines base max_c]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hm0, if_neg hm2, if_pos hm3]
+                rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_pos (bv_eq_of max_kind (by decide) hx2)]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hxq, if_neg hxq, if_pos hx2]
+                rw [if_pos hh]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos (rfl : true = true)]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos hh]
+                rw [if_pos (rfl : true = true)]
+                try rw [gx_maxN_ofNat]
+                try rw [gx_maxN_ofNat]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rfl
+              · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+                rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_pos (bv_eq_of min_kind (by decide) hm3)]
+                rw [grid_max_refines base max_c]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hm0, if_neg hm2, if_pos hm3]
+                rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_pos (bv_eq_of max_kind (by decide) hx2)]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hxq, if_neg hxq, if_pos hx2]
+                rw [if_neg hh]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos (rfl : true = true)]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hh]
+                rw [if_pos (rfl : true = true)]
+                try rw [gx_maxN_ofNat]
+                try rw [gx_maxN_ofNat]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rfl
+            · by_cases hh : has_limit = true
+              · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+                rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_pos (bv_eq_of min_kind (by decide) hm3)]
+                rw [grid_max_refines base max_c]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hm0, if_neg hm2, if_pos hm3]
+                rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_neg (gx_ne_of max_kind (by decide) hx2)]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hxq, if_neg hxq, if_neg hx2]
+                rw [if_pos hh]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos (rfl : true = true)]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos hh]
+                rw [if_pos (rfl : true = true)]
+                try rw [gx_maxN_ofNat]
+                try rw [gx_maxN_ofNat]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rfl
+              · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+                rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_pos (bv_eq_of min_kind (by decide) hm3)]
+                rw [grid_max_refines base max_c]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hm0, if_neg hm2, if_pos hm3]
+                rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_neg (gx_ne_of max_kind (by decide) hx2)]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hxq, if_neg hxq, if_neg hx2]
+                rw [if_neg hh]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos (rfl : true = true)]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hh]
+                rw [if_pos (rfl : true = true)]
+                try rw [gx_maxN_ofNat]
+                try rw [gx_maxN_ofNat]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rfl
+      · by_cases hx0 : max_kind.toNat = 0
+        · by_cases hh : has_limit = true
+          · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_neg (gx_ne_of min_kind (by decide) hm3)]
+            rw [grid_max_refines base minimum]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hm0, if_neg hm2, if_neg hm3]
+            rw [if_pos (bv_eq_of max_kind (by decide) hx0)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos (Or.inl hx0), if_pos (Or.inl hx0)]
+            rw [if_pos hh]
+            rw [grid_max_refines]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos hh]
+            try rw [gx_maxN_ofNat]
+            try rw [gx_maxN_ofNat]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rfl
+          · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_neg (gx_ne_of min_kind (by decide) hm3)]
+            rw [grid_max_refines base minimum]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_neg hm0, if_neg hm2, if_neg hm3]
+            rw [if_pos (bv_eq_of max_kind (by decide) hx0)]
+            refine (ok_bind _ _).trans ?_
+            try dsimp only
+            rw [if_pos (Or.inl hx0), if_pos (Or.inl hx0)]
+            rw [if_neg hh]
+            rw [if_neg hh]
+            try rw [gx_maxN_ofNat]
+            try rw [gx_maxN_ofNat]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rw [ofNat_toNat_eq]
+            try rfl
+        · by_cases hx4 : max_kind.toNat = 4
+          · by_cases hh : has_limit = true
+            · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_neg (gx_ne_of min_kind (by decide) hm3)]
+              rw [grid_max_refines base minimum]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hm0, if_neg hm2, if_neg hm3]
+              rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_pos (bv_eq_of max_kind (by decide) hx4)]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos (Or.inr hx4), if_pos (Or.inr hx4)]
+              rw [if_pos hh]
+              rw [grid_max_refines]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos hh]
+              try rw [gx_maxN_ofNat]
+              try rw [gx_maxN_ofNat]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rfl
+            · rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_neg (gx_ne_of min_kind (by decide) hm3)]
+              rw [grid_max_refines base minimum]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_neg hm0, if_neg hm2, if_neg hm3]
+              rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_pos (bv_eq_of max_kind (by decide) hx4)]
+              refine (ok_bind _ _).trans ?_
+              try dsimp only
+              rw [if_pos (Or.inr hx4), if_pos (Or.inr hx4)]
+              rw [if_neg hh]
+              rw [if_neg hh]
+              try rw [gx_maxN_ofNat]
+              try rw [gx_maxN_ofNat]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rw [ofNat_toNat_eq]
+              try rfl
+          · by_cases hx2 : max_kind.toNat = 2
+            · by_cases hh : has_limit = true
+              · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+                rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_neg (gx_ne_of min_kind (by decide) hm3)]
+                rw [grid_max_refines base minimum]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hm0, if_neg hm2, if_neg hm3]
+                rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_pos (bv_eq_of max_kind (by decide) hx2)]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hxq, if_neg hxq, if_pos hx2]
+                rw [if_pos hh]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos (rfl : true = true)]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos hh]
+                rw [if_pos (rfl : true = true)]
+                try rw [gx_maxN_ofNat]
+                try rw [gx_maxN_ofNat]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rfl
+              · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+                rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_neg (gx_ne_of min_kind (by decide) hm3)]
+                rw [grid_max_refines base minimum]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hm0, if_neg hm2, if_neg hm3]
+                rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_pos (bv_eq_of max_kind (by decide) hx2)]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hxq, if_neg hxq, if_pos hx2]
+                rw [if_neg hh]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos (rfl : true = true)]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hh]
+                rw [if_pos (rfl : true = true)]
+                try rw [gx_maxN_ofNat]
+                try rw [gx_maxN_ofNat]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rfl
+            · by_cases hh : has_limit = true
+              · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+                rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_neg (gx_ne_of min_kind (by decide) hm3)]
+                rw [grid_max_refines base minimum]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hm0, if_neg hm2, if_neg hm3]
+                rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_neg (gx_ne_of max_kind (by decide) hx2)]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hxq, if_neg hxq, if_neg hx2]
+                rw [if_pos hh]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos (rfl : true = true)]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos hh]
+                rw [if_pos (rfl : true = true)]
+                try rw [gx_maxN_ofNat]
+                try rw [gx_maxN_ofNat]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rfl
+              · have hxq : ¬ (max_kind.toNat = 0 ∨ max_kind.toNat = 4) := fun h => h.elim hx0 hx4
+                rw [if_neg (gx_ne_of min_kind (by decide) hm0), if_neg (gx_ne_of min_kind (by decide) hm2), if_neg (gx_ne_of min_kind (by decide) hm3)]
+                rw [grid_max_refines base minimum]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hm0, if_neg hm2, if_neg hm3]
+                rw [if_neg (gx_ne_of max_kind (by decide) hx0), if_neg (gx_ne_of max_kind (by decide) hx4), if_neg (gx_ne_of max_kind (by decide) hx2)]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hxq, if_neg hxq, if_neg hx2]
+                rw [if_neg hh]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_pos (rfl : true = true)]
+                rw [grid_max_refines]
+                refine (ok_bind _ _).trans ?_
+                try dsimp only
+                rw [if_neg hh]
+                rw [if_pos (rfl : true = true)]
+                try rw [gx_maxN_ofNat]
+                try rw [gx_maxN_ofNat]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rw [ofNat_toNat_eq]
+                try rfl
+
+
+theorem grid_len_refines (pct : Bool) (value : Std.U64) (definite : Bool) (basis : Std.U64)
+    (h : basis.toNat * value.toNat < 2 ^ 64) :
+    grid_len pct value definite basis =
+      ok ((Grid.lenFields pct value.toNat definite basis.toNat).1,
+        BitVec.ofNat 64 (Grid.lenFields pct value.toNat definite basis.toNat).2) := by
+  cases pct with
+  | false =>
+      show ok (true, value) = ok (true, BitVec.ofNat 64 value.toNat)
+      rw [ofNat_toNat_eq]
+  | true =>
+      cases definite with
+      | false => rfl
+      | true =>
+          unfold grid_len
+          rw [mul_ok basis value h, ok_bind, div_lit (BitVec.ofNat 64 (basis.toNat * value.toNat))
+            (by decide) (by decide), ok_bind, ofNat_lit 64 _ h]
+          rfl
+
 /-! ## Shaping kernels (`MoliSpec.Shaping`): lookup types, lookup flags, ligature steps,
     feature codes, scale, mark attachment and spacing. -/
 

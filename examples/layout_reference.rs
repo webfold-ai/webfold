@@ -8,9 +8,9 @@
 //!   cargo run --example layout_reference -- --verbose    # also list each box off by > 0.5px
 //!   cargo run --release --example layout_reference -- --time 200   # median layout time per fixture
 //!
-//! Gate: exits nonzero when a flex fixture (name starts with `flex_`) has a box off by more than
+//! Gate: exits nonzero when a flex fixture (name starts with `flex_` or `grid_`) has a box off by more than
 //! 0.5px, or a Chromium box with no webfold rect or a different tag. Pass `--all` to gate every
-//! fixture. Grid and float fixtures are out of the gate until those features land (G1).
+//! fixture. Float fixtures are out of the gate until that feature lands.
 //!
 //! For every element Chromium renders (not in <head>, computed display != none), the matching
 //! webfold box is looked up by DOM arena index. Each pair must also agree on tag name, or it is
@@ -232,7 +232,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             continue;
         }
         let st = measure(name, &html, &chrome, mode, &env, verbose);
-        let gated = gate_all || name.starts_with("flex_");
+        let gated = gate_all || name.starts_with("flex_") || name.starts_with("grid_");
         if gated && (st.dev_max > VERBOSE_THRESHOLD_PX || st.missing > 0 || st.tag_mismatch > 0) {
             gate_failures.push(name.clone());
         }

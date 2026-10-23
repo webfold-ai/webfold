@@ -1,0 +1,11 @@
+//! Search: engines, independent-index consensus, passage ranking and answers, retrieval metrics.
+
+pub mod answer;
+pub mod api;
+pub mod consensus;
+pub mod eval;
+pub mod exec;
+pub mod fetch_policy;
+pub mod resolve;
+pub mod route;
+pub mod urlset;
