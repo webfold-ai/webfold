@@ -39,7 +39,7 @@
       flake = false;
     };
     superdocuments = {
-      url = "git+https://github.com/Ptyktos/superdocuments?rev=786e8bd30a94e31c31867ff158249e68c69f8505&shallow=1";
+      url = "git+https://github.com/Ptyktos/superdocuments?rev=1cfc5c1bb89c9dab0a972d7bfcba58f1a5b5487b&shallow=1";
       flake = false;
     };
     ruler = {
@@ -55,7 +55,7 @@
       flake = false;
     };
     calamine-apeiron = {
-      url = "git+https://github.com/Ptyktos/calamine-apeiron?rev=0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e&shallow=1";
+      url = "git+https://github.com/Ptyktos/calamine-apeiron?rev=03ba3afbf93dc2972a68fbf3f0653cffa9c77628&shallow=1";
       flake = false;
     };
     # Ptyktos/apeiron is retired: the crate lives in Ptyktos/hashtrinity (branch `apeiron`), which Cargo.toml

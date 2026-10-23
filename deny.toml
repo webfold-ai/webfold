@@ -98,10 +98,9 @@ allow = [
 ]
 confidence-threshold = 0.93
 
-# The pinned transcode 0.2.0 revision has neither a licence expression nor
-# licence text. Do not infer a grant from another revision. cargo-deny must
-# reject this dependency until its owner provides licensed source at the pin
-# or the dependency can be moved to a compatible licensed revision.
+# transcode 0.2.0 used to be rejected here as unlicensed: the pinned revision had neither a licence
+# expression nor licence text. The pin (8e65c5a) is the same code plus LICENSE-MIT and
+# `license = "MIT"`, matching the repository's own LICENSE-MIT on main.
 
 # `apeiron` used to be rejected here as GPL-3.0-or-later (the rev webfold pinned, a2b5093, carried a
 # GPL-3 LICENSE). It is retired: the apeiron crate lives in Ptyktos/hashtrinity (branch `apeiron`),

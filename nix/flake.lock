@@ -20,15 +20,15 @@
     "calamine-apeiron": {
       "flake": false,
       "locked": {
-        "lastModified": 1790679661,
-        "narHash": "sha256-rtmnU426zzUorXAdt8sDw6kyfQARKNCA3JVuvTPNae8=",
-        "rev": "0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e",
+        "lastModified": 1792736602,
+        "narHash": "sha256-zRsbDdysRTef5AKtN6btPbdqhIhGG0mwFdC8cvL7dD4=",
+        "rev": "03ba3afbf93dc2972a68fbf3f0653cffa9c77628",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/calamine-apeiron"
       },
       "original": {
-        "rev": "0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e",
+        "rev": "03ba3afbf93dc2972a68fbf3f0653cffa9c77628",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/calamine-apeiron"
@@ -171,15 +171,15 @@
     "superdocuments": {
       "flake": false,
       "locked": {
-        "lastModified": 1791615780,
-        "narHash": "sha256-gO7ecV1NXV8hmqpLibuNxuUWTbIVlufZdNI7Nw6FZCM=",
-        "rev": "786e8bd30a94e31c31867ff158249e68c69f8505",
+        "lastModified": 1792736437,
+        "narHash": "sha256-zOvHFDWLKCgThy2C4/7yr7NcQ5rrCbC+hIol7S1STNc=",
+        "rev": "1cfc5c1bb89c9dab0a972d7bfcba58f1a5b5487b",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/superdocuments"
       },
       "original": {
-        "rev": "786e8bd30a94e31c31867ff158249e68c69f8505",
+        "rev": "1cfc5c1bb89c9dab0a972d7bfcba58f1a5b5487b",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/superdocuments"
