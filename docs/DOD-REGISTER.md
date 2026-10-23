@@ -867,6 +867,175 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
 
 ---
 
+## G20. Search: consensus, engine verdicts, reading, cited answers
+
+- **Evidence, grade `tested`, with `measured` where stated (one network, one day):**
+  - `webfold search --consensus [--profile web|tech|academic|all | --engines a,b]` queries engines at
+    once and ranks pages by how many independent index families return them (DuckDuckGo and Yahoo serve
+    Bing's index, so they count once). Eight engines: DuckDuckGo, Bing, Ecosia (HTML) and Wikipedia,
+    OpenAlex, arXiv, Hacker News, Crossref (JSON/Atom). Live fixtures are saved for arXiv, Hacker
+    News, Crossref and Wikipedia; OpenAlex is written against its documented schema and was
+    rate-limited from the development network, so it is not live-verified.
+  - Each engine reports a verdict (healthy, blocked, soft_blocked, selector_rot, empty, unreachable);
+    only healthy engines vote. `soft_blocked` flags fluent results that mostly ignore the query (a
+    row must contain at least half of the query's content words; stop words do not count).
+    Hand-judged on 24 Bing queries: of 15 flagged, 11 were clearly unrelated (Wells Fargo for a TLS
+    question, Māori deities for Pride and Prejudice), 4 were on the right topic but too generic;
+    the 10 pages it let through were all on target. A third request is made when an answer is
+    soft-blocked; on the 3 queries retried it did not recover two of them, and one "recovered" into a
+    forum thread that is not an answer, so the screen has false negatives too.
+  - `webfold ask <query>` reads the top pages through the policy router (G23: webfold's own async
+    fetcher, per-host queues, no curl), selects main content with the trained model, and ranks
+    passages with the PageIndex-shaped heading tree ported from memoryfold (`src/doctree/`): a
+    vectorless BM25 beam walk over each page's sections using the tree-optimisation cost laws, then
+    BM25 over query-term postings (`Postings`, `bm25_term`), agreement weighting, maximal marginal
+    relevance with near-duplicate removal. Per-source walks run on the hashtrinity worker pool; sets
+    and tables are hashtrinity `Table`s. Each passage carries its heading path and byte range. The
+    best declarative sentence is quoted verbatim (hatnotes skipped); with `--llm` an
+    OpenAI-compatible model writes a cited answer and each `[n]` is checked against passage n: tested
+    against a mock model, a supported claim scored 0.75 and an invented one 0.17 and was flagged. No
+    real model was called (no key in the development environment).
+  - `webfold search-eval --queries tests/data/search-eval-queries.json` reports nDCG@10, MRR, recall@20
+    and hit@10 for the consensus and each engine on 41 authored queries (tech 10, Australia 10,
+    facts 6, academic 6, health 3, science 3, general 3). Labels are URL substrings I wrote; they show
+    movement, not absolute truth. Run on 2026-10-22 from the development network (DuckDuckGo and
+    Ecosia never answered; Bing answered 16 of 41): **consensus nDCG@10 0.277, MRR 0.482, hit@10
+    0.61, recall@20 0.31**; best single engines Wikipedia (0.225, 0.47, 0.54, 0.18) and Bing (0.195,
+    0.243, 0.29, 0.21). Australian-government queries scored 0.0 because the web engines that serve
+    them were blocked or soft-blocked; this is a statement about that network, not the code.
+- **Defects found and fixed on the way:** Bing `/ck/a` tracking links could never match another
+  engine's URL (now unwrapped); the pinned transport cannot set a custom User-Agent, so Wikimedia's
+  requested agent is not sent; passage text leaked link URLs and footnote numbers (now parsed
+  properly, tested); MMR alone picked an exact duplicate over a weakly relevant passage (near
+  duplicates now excluded).
+- **DoD:**
+  1. Consensus ranking, verdicts, eight engines, reading, passage ranking, verbatim answer, citation
+     check, retrieval harness: MET (tested).
+  2. Retrieval quality on a network where the web engines answer: OPEN. The number above comes from
+     a blocked network and should be rerun from an ordinary connection.
+  3. HTML parsers for Brave, Mojeek, Yahoo and Startpage: OPEN. From the development network Brave
+     returned 429, Mojeek 403, Yahoo reset the connection and Startpage redirected, so no real
+     response could be saved to write and test selectors against; unverified selectors were not written.
+  4. Cited answers with a real model, and a faithfulness measure beyond the lexical check: OPEN.
+  5. Soft-block screen tuned on a labelled set of blocked and healthy pages: OPEN (hand-judged sample only).
+- **Formal:** none; fusion and ranking are deterministic pure functions and a Lean model is owed
+  (blocked on G15).
+- **Owner:** webfold (`src/serp.rs`, `src/search/`, `src/doctree/`).
+
+## G21. Username account-existence checks
+
+- **Evidence, grade `tested` and `measured`:** `webfold username <name> --db <data.json>[,<more.json>]`
+  checks which sites in a Maigret-format database (MIT; supplied by the operator, not bundled) have a
+  profile page, through webfold's fetcher (destination guard, politeness). The username is
+  percent-encoded into its slot; disabled, non-GET and bot-protected entries are reported unknown, not
+  bypassed. A hit is re-probed with a control username and demoted if the site reports a profile there
+  too (6 false positives of 231 probed sites became 0 over 400 entries).
+- **Measured over the whole database** (`--self-check`, 2026-10-23, 10 s timeout, one cloud network;
+  summary in `data/username-selfcheck-2026-10-23.json`): 8,147 entries, 7,212 testable, 935 skipped
+  (698 disabled in the database, the rest bot-protected or unsupported). For the username each entry
+  says exists: found 5,861 (81.3%), reported not found 730 (**10.1% false negatives**), unknown 621
+  (8.6%). For the username each entry says cannot exist: reported found 66 (**0.9% false positives**),
+  not found 6,518, unknown 628. **5,778 of 7,212 testable entries (80.1%) get both right.** Some false
+  negatives are stale claimed usernames in the database, not wrong decisions. `--quarantine
+  data/username-selfcheck-2026-10-23.json` excludes the 1,434 entries that failed either probe, trading
+  coverage for fewer errors; because it is chosen on the same pairs it tests, the remaining error
+  rate is optimistic.
+- **Added:** `--extract` (public page metadata: name, description, image, title, declared links),
+  `--recursive [--depth n] [--max-names n]` (follows only links a profile declares for itself,
+  `rel="me"` and JSON-LD `sameAs`, and matches them against the other sites' URL templates; an earlier
+  version followed every outbound link and produced edges to a site owner's footer accounts), `--report
+  out.html|csv|json` (HTML escaped, CSV cells that start with a formula character prefixed),
+  `--proxy URL | --tor`. Live: extraction returned names and links on 17 of 17 found profiles in a
+  300-site run; recursion followed a Gist's declared link to a Mastodon account; with `--proxy` the
+  proxy log showed every probe arriving as a CONNECT, and a redirecting profile came back unknown.
+  The proxy route was tested through a local HTTP CONNECT proxy; SOCKS5 and a real Tor daemon were not.
+- **Sites:** `data/username-sites-extra.json` adds seven verified entries (OzBargain, aus.social,
+  mastodon.au, theblower.au, bne.social, melb.social, mastodon.nz), each passing `--self-check` twice a
+  minute apart, and TryHackMe as a bot-protected entry: every `/p/*` and `/api/*` request returns HTTP
+  429 with `x-vercel-mitigated: challenge`, so it reports unknown and is not bypassed. Twenty-five other
+  Australian and New Zealand candidates (Whirlpool, HotCopper, Gumtree, Seek, Trade Me, Airtasker and
+  others) were rejected with reasons in `data/username-sites-extra.md`.
+- **Limits, stated:** a hit is a page that looks like a profile, not proof of identity. Use needs a
+  lawful basis (the Maigret disclaimer applies in spirit).
+- **DoD:**
+  1. Account-existence check with control probe, self-check, quarantine: MET.
+  2. Profile-data extraction, recursive search, reports, proxy routing: MET (tested; Tor not exercised).
+  3. False-negative rate below 5% on the entries that are testable: NOT MET (10.1%; quarantine reduces it
+     only by dropping entries).
+  4. POST-based and bot-protected entries, including TryHackMe: OPEN, by decision (reported unknown).
+  5. A maintained database and refresh path: OPEN (the operator brings the file).
+- **Formal:** the decision function is pure over (site, probe); a Lean model is owed (blocked on G15).
+- **Owner:** webfold (`src/username.rs`, `data/`).
+
+## G22. superdocuments' HTML path trails webfold's
+
+- **Evidence, grade `measured`:** `superdocuments::document::convert_bytes("html", ..)` (revision
+  `786e8bd`, identical on main `c1cac3f`) scored through WCXB with the benchmark's `evaluate.py`:
+  development F1 0.7625 (precision 0.7085, recall 0.9085), held-out test F1 **0.797** (0.734 / 0.943),
+  median 0.5 ms per page. For comparison, test F1: webfold `md` before selection 0.815, webfold `md`
+  with selection 0.861, Trafilatura (published) 0.833. Its `html` module is a diverged fork of the same
+  extractor lineage as webfold's `html_extract` (1,174 against 1,500 lines) with no main-content
+  selection, so "superdocuments beats Trafilatura" holds for webfold's path, not for this one.
+- **DoD:** superdocuments' HTML path reaches webfold's pre-selection score (test F1 at least 0.815) by
+  taking webfold's repaired extractor rather than maintaining a second copy; and exposes the
+  selection (or webfold stops presenting superdocuments' HTML conversion as equivalent): OPEN.
+- **Owner:** superdocuments (`src/html/`), webfold (`src/html_extract/`).
+
+## G23. Policy-driven fetching, URL de-duplication and the answer-block router
+
+- **Evidence, grade `tested`, with `measured` where stated (one network, one day):**
+  - `webfold route <blocks>` extracts links from answer blocks in parallel on the hashtrinity pool,
+    folds spellings of one page to one key (`utm_` tails, `arxiv.org/pdf/ID` against `/abs/ID`,
+    versions, `doi.org` against `dx.doi.org`, arXiv's own DOIs, PubMed and PMC forms), and keeps one
+    entry per page with every block that mentioned it. Membership is a Bloom filter in front of an
+    exact hashtrinity `Table` confirmed by string, so a false positive never merges two URLs
+    (tested with a deliberately saturated filter; the production filter measured below 2% against a
+    1% target). The run prints the reconciliation (mentions per block, unique, duplicates) so a
+    total such as 1,051 mentions against 1,129 unique cannot be asserted without the arithmetic.
+  - Fetching is three separate things: a **resolver** (Crossref and Unpaywall for DOIs and
+    Nature/Springer, arXiv PDF, PubMed to PMC through the id converter, GitHub README and raw files,
+    ACL PDFs), an **execution** (HTTP through `NativeFetcher`, FlareSolverr worker over its
+    `POST /v1` contract with a named session) and an **egress** (direct, datacentre, residential,
+    Tor, each only when a proxy is configured). A per-host policy lists which executions and egresses
+    are allowed; the default is HTTP from the direct egress only, so browser, residential and Tor are
+    opt-in per host.
+  - Every attempt is classified into one of twelve outcomes (resolved full text, resolved metadata,
+    paywalled, login required, challenge, rate limited, forbidden, not found, transient, timeout,
+    extraction invalid, unsupported). A 200 is not a success until extraction verifies (150 words
+    minimum). Escalation follows the outcome: a challenge goes to a stronger execution on the same
+    egress before it changes egress; a 403 with no challenge, a 404, a paywall or a login wall never
+    escalates even when a proxy is available (tested); a 429 waits for `Retry-After` on the same
+    route and gives up past the host's cap; transient failures retry twice.
+  - Each host has a concurrency semaphore, a minimum interval, a pause after 429 and a retry
+    budget; a slow host does not occupy the global slots of the others (tested: 8 requests to one
+    host at 2 concurrent took at least 230 ms, 8 hosts finished in parallel). Entries that resolve
+    to the same copy share one fetch. A JSONL manifest records, per URL, every attempt as
+    `route:outcome@resolver`, wall time and cost; metrics report metadata and full-text coverage,
+    extraction validity, failure reason by host, escalation and proxy success counts, cost per
+    usable document, and p50/p95.
+  - **Measured, 8 URLs, 2026-10-23, release build, direct egress:** 7 full text, 1 invalid (the
+    example.com page is 20 words); the Nature URL and its DOI both resolved to the open arXiv copy
+    through Crossref and Unpaywall without touching the publisher; PubMed 31451110 resolved to PMC
+    full text; ACL and arXiv PDFs extracted. One 6.1 s outlier was a large arXiv PDF in
+    superdocuments (extraction runs off the async workers, so other hosts were not held up).
+- **Not shown:** the FlareSolverr executor and every non-direct egress are tested against local
+  mocks only; no residential proxy, Tor circuit or running FlareSolverr worker was available. There
+  is no separate browser executor because rendering does not need one: the extractor reads SPA
+  hydration payloads and declarative shadow DOM from the fetched bytes without running scripts. A
+  page whose data is fetched client-side after load, with nothing in the HTML, is reported as
+  `extraction_invalid`; how often that happens on the target corpus is unmeasured. The reconciliation of any particular 1,051/1,129 corpus needs that corpus.
+- **DoD:**
+  1. Taxonomy, policy, classifier, limiter, resolvers, dedup, manifest, metrics: MET (tested).
+  2. A live run through a real FlareSolverr worker and a real proxy, with the incremental-success
+     figures filled in: OPEN.
+  3. Measure `extraction_invalid` on SPA-heavy hosts against a real corpus and, where the payload is
+     genuinely absent from the HTML, decide whether a headless worker is warranted: OPEN.
+  4. Manifest-driven resume (skip entries already resolved): OPEN; the manifest is written and read
+     back, the router does not yet consume it.
+- **Formal:** none; classification and `next_route` are pure total functions and a Lean model is
+  owed (blocked on G15).
+- **Owner:** webfold (`src/search/{urlset,fetch_policy,resolve,route,exec}`, `src/cli/route.rs`).
+
 ## G24. Rendering client-side pages without running JavaScript
 
 - **Evidence, grade `tested`:** `tests/spa_nojs_review.rs` runs 28 fixture pages (Next, Nuxt 2 and 3,
