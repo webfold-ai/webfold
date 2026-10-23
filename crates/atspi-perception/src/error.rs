@@ -45,7 +45,7 @@ pub enum ActErrorCode {
     /// The element exists and is actionable, but is currently disabled/non-sensitive.
     DisabledElement,
     /// The handle is real and current, but it resolves outside this session's allowlist (see
-    /// [`crate::session::DesktopSession::new`]) — the adapter refuses to drive applications it
+    /// [`crate::session::DesktopSession::connect`]) — the adapter refuses to drive applications it
     /// was not pointed at.
     OutOfScope,
     /// The element does not implement the interface this action needs, or the mechanism is not

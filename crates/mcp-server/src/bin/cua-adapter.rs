@@ -163,11 +163,10 @@ async fn main() -> Result<()> {
     } else {
         None
     };
-    let mut session =
-        DesktopSession::connect(config.allowlist.clone(), config.depth, hid)
-            .await
-            .context("connecting to org.a11y.Bus")?
-            .with_deny(config.deny.clone());
+    let mut session = DesktopSession::connect(config.allowlist.clone(), config.depth, hid)
+        .await
+        .context("connecting to org.a11y.Bus")?
+        .with_deny(config.deny.clone());
 
     let stdin = tokio::io::stdin();
     let mut lines = tokio::io::BufReader::new(stdin).lines();
@@ -229,7 +228,9 @@ async fn main() -> Result<()> {
                         format!("malformed act request: {e}"),
                     )),
                     Ok(act) => {
-                        let actuator = bridge.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
+                        let actuator = bridge
+                            .as_mut()
+                            .map(|b| b.as_mut() as &mut dyn UinputActuator);
                         session
                             .act(&act, actuator)
                             .await
@@ -249,7 +250,9 @@ async fn main() -> Result<()> {
                 }) {
                 Err(e) => Err(e),
                 Ok((requests, stop_on_failure)) => {
-                    let actuator = bridge.as_mut().map(|b| b.as_mut() as &mut dyn UinputActuator);
+                    let actuator = bridge
+                        .as_mut()
+                        .map(|b| b.as_mut() as &mut dyn UinputActuator);
                     session
                         .act_burst(&requests, actuator, stop_on_failure)
                         .await

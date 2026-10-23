@@ -119,7 +119,7 @@ impl Pointer {
         Ok(())
     }
 
-    /// Moves the real pointer to the absolute screen position `(x, y)`. Unlike [`move_to`], which is
+    /// Moves the real pointer to the absolute screen position `(x, y)`. Unlike [`Self::move_to`], which is
     /// relative to wherever this process last left the pointer, this first homes the pointer, so an
     /// absolute target lands correctly even when the cursor started somewhere else or a person has
     /// moved it since.
@@ -135,8 +135,16 @@ impl Pointer {
     /// produced this code.
     pub fn home(&mut self) -> Result<()> {
         let events = [
-            InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_X.0, -HOME_DELTA),
-            InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_Y.0, -HOME_DELTA),
+            InputEvent::new(
+                EventType::RELATIVE.0,
+                RelativeAxisCode::REL_X.0,
+                -HOME_DELTA,
+            ),
+            InputEvent::new(
+                EventType::RELATIVE.0,
+                RelativeAxisCode::REL_Y.0,
+                -HOME_DELTA,
+            ),
             InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0),
         ];
         self.device.emit(&events)?;
@@ -181,13 +189,7 @@ impl Pointer {
     /// for both libinput and the macOS/Wayland shims, so the
     /// receiver sees a smooth drag. Callers wanting a slower or
     /// faster drag can pass a larger or smaller value.
-    pub fn drag_to(
-        &mut self,
-        x: i32,
-        y: i32,
-        button: Button,
-        step_px: i32,
-    ) -> Result<()> {
+    pub fn drag_to(&mut self, x: i32, y: i32, button: Button, step_px: i32) -> Result<()> {
         let code = button.key_code().0;
         // 1) Press the button at the current position.
         self.device.emit(&[
@@ -305,11 +307,7 @@ mod scroll_drag_tests {
         // the loop terminates when both dx_total and dy_total are
         // zero. This test asserts that property for a range of
         // inputs.
-        fn drag_path(
-            from: (i32, i32),
-            to: (i32, i32),
-            step: i32,
-        ) -> Vec<(i32, i32)> {
+        fn drag_path(from: (i32, i32), to: (i32, i32), step: i32) -> Vec<(i32, i32)> {
             let (mut x, mut y) = from;
             let mut path = vec![(x, y)];
             loop {

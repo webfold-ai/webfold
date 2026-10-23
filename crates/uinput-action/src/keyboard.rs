@@ -146,7 +146,7 @@ const NAMED_KEYS: &[(&str, KeyCode)] = &[
     ("f12", KeyCode::KEY_F12),
 ];
 
-/// The keycode for one chord key name: a single character (`"s"`, `"7"`) or a [`NAMED_KEYS`]
+/// The keycode for one chord key name: a single character (`"s"`, `"7"`) or a `NAMED_KEYS`
 /// entry (`"ctrl"`, `"enter"`). `None` for anything else, so an unknown name is a refusal rather
 /// than a guess at what the agent meant.
 pub fn key_for_name(name: &str) -> Option<KeyCode> {

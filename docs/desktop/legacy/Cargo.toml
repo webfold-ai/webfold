@@ -23,7 +23,7 @@ rust-version = "1.78"
 # Explicit "tokio" feature (-> connection-tokio + proxies-tokio) instead. This was live-wrong
 # in the scaffold from day one, just never caught because tree.rs never actually opened a
 # connection body-first (it always returned "not yet implemented" before this).
-atspi = { version = "0.26", default-features = false, features = ["tokio"] }
+atspi = { version = "0.30", default-features = false, features = ["connection", "proxies", "tokio"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 evdev = "0.13"
 uinput = "0.1"
