@@ -7,7 +7,7 @@
 
 use super::color::{parse_css_color, parse_length_px, Rgba};
 use super::selector::{MatchState, StateSet};
-use super::{cascade_full, Stylesheet};
+use super::{cascade_full_indexed, RuleIndex, Stylesheet};
 use crate::dom::Document;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -81,16 +81,29 @@ const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ComputedStyle {
+    /// Every property except custom properties.
     values: BTreeMap<String, String>,
+    /// Custom properties (`--*`). They all inherit, and a page can define thousands on `:root`,
+    /// so a child shares its parent's map and copies it only when it declares its own.
+    vars: Rc<BTreeMap<String, String>>,
 }
 
 impl ComputedStyle {
     pub fn get(&self, prop: &str) -> Option<&str> {
-        self.values.get(prop).map(String::as_str)
+        if prop.starts_with("--") {
+            self.vars.get(prop).map(String::as_str)
+        } else {
+            self.values.get(prop).map(String::as_str)
+        }
     }
 
+    /// All properties in name order. `--` names sort before every other property name, so the
+    /// custom properties come first.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.values.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+        self.vars
+            .iter()
+            .chain(self.values.iter())
+            .map(|(k, v)| (k.as_str(), v.as_str()))
     }
 
     fn set(&mut self, prop: &str, val: &str) {
@@ -602,30 +615,30 @@ fn compute_with_parent(
     doc: &Document,
     el_idx: usize,
     author: &Stylesheet,
+    author_index: Option<&RuleIndex>,
     ms: &MatchState,
     parent: Option<&ComputedStyle>,
 ) -> ComputedStyle {
-    let decls = cascade_full(doc, el_idx, author, ms, true);
+    let decls = cascade_full_indexed(doc, el_idx, author, author_index, ms, true);
     let mut style = ComputedStyle::default();
     if let Some(p) = parent {
         for (k, v) in &p.values {
-            if k.starts_with("--") || INHERITED.contains(&k.as_str()) {
+            if INHERITED.contains(&k.as_str()) {
                 style.values.insert(k.clone(), v.clone());
             }
         }
+        style.vars = Rc::clone(&p.vars);
     }
     for d in &decls {
         if d.property.starts_with("--") {
-            style
-                .values
-                .insert(d.property.clone(), d.value.trim().to_string());
+            Rc::make_mut(&mut style.vars).insert(d.property.clone(), d.value.trim().to_string());
         }
     }
     for d in &decls {
         if d.property.starts_with("--") {
             continue;
         }
-        let Some(value) = substitute_vars(&d.value, &style.values, 0) else {
+        let Some(value) = substitute_vars(&d.value, &style.vars, 0) else {
             continue; // invalid at computed-value time: behaves as `unset`, i.e. keep inherited
         };
         apply_declaration(&mut style, parent, &d.property, &value);
@@ -667,6 +680,16 @@ pub fn computed_style_with_state(
     el_idx: usize,
     states: StateSet,
 ) -> ComputedStyle {
+    computed_style_with_state_indexed(doc, sheet, None, el_idx, states)
+}
+
+fn computed_style_with_state_indexed(
+    doc: &Document,
+    sheet: &Stylesheet,
+    index: Option<&RuleIndex>,
+    el_idx: usize,
+    states: StateSet,
+) -> ComputedStyle {
     let ms = if states.is_none() {
         MatchState::NONE
     } else {
@@ -674,16 +697,25 @@ pub fn computed_style_with_state(
     };
     let mut parent: Option<ComputedStyle> = None;
     for idx in chain_to_root(doc, el_idx) {
-        parent = Some(compute_with_parent(doc, idx, sheet, &ms, parent.as_ref()));
+        parent = Some(compute_with_parent(
+            doc,
+            idx,
+            sheet,
+            index,
+            &ms,
+            parent.as_ref(),
+        ));
     }
     parent.unwrap_or_default()
 }
 
 /// Caches default-state computed styles so auditing a whole document does not recompute each
-/// ancestor chain per element.
+/// ancestor chain per element, and indexes the sheet's rules so each element is matched only
+/// against rules that can apply to it.
 pub struct StyleResolver<'a> {
     doc: &'a Document,
     sheet: &'a Stylesheet,
+    index: RuleIndex,
     cache: RefCell<HashMap<usize, Rc<ComputedStyle>>>,
 }
 
@@ -692,6 +724,7 @@ impl<'a> StyleResolver<'a> {
         StyleResolver {
             doc,
             sheet,
+            index: RuleIndex::new(sheet),
             cache: RefCell::new(HashMap::new()),
         }
     }
@@ -710,6 +743,7 @@ impl<'a> StyleResolver<'a> {
                         self.doc,
                         idx,
                         self.sheet,
+                        Some(&self.index),
                         &MatchState::NONE,
                         parent.as_deref(),
                     ));
@@ -723,6 +757,6 @@ impl<'a> StyleResolver<'a> {
     }
 
     pub fn style_with_state(&self, el_idx: usize, states: StateSet) -> ComputedStyle {
-        computed_style_with_state(self.doc, self.sheet, el_idx, states)
+        computed_style_with_state_indexed(self.doc, self.sheet, Some(&self.index), el_idx, states)
     }
 }

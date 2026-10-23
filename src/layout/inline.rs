@@ -377,7 +377,7 @@ pub(super) fn replaced_atom(cx: &mut Cx, el_idx: usize, tag: &str, tc: &TextCtx)
     // border-radius on any replaced kind) — see `ReplacedStyle`. This is the same
     // one-off carve-out `img` already had for its own `style` attribute, extended to the full
     // cascade so a `<style>button{background:...}</style>` rule reaches a `<button>` too.
-    let own_style = resolve_style(doc, el_idx, &cx.sheet);
+    let own_style = super::style::resolve_layout_style(doc, el_idx, &cx.sheet);
     let rstyle = ReplacedStyle::from_box_style(&own_style);
     let mk = |w: i64, h: i64, kind: ReplacedKind, style: ReplacedStyle| {
         InlineAtom::Replaced(ReplacedBox {
