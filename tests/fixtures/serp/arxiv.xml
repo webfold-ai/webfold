@@ -1,0 +1,277 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/v7dSERwgy14rQntfx21nda34tzk</id>
+  <title>arXiv Query: search_query=all:rust OR all:ownership OR all:and OR all:borrowing&amp;id_list=&amp;start=0&amp;max_results=10</title>
+  <updated>2026-10-22T22:34:16Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=all:rust+OR+(all:ownership+OR+(all:and+OR+all:borrowing))&amp;start=0&amp;max_results=10&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>10</opensearch:itemsPerPage>
+  <opensearch:totalResults>6628</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/1804.07608v2</id>
+    <title>An Executable Operational Semantics for Rust with the Formalization of Ownership and Borrowing</title>
+    <updated>2020-07-24T20:20:58Z</updated>
+    <link href="https://arxiv.org/abs/1804.07608v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1804.07608v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Rust is an emergent systems programming language highlighting memory safety by its Ownership and Borrowing System (OBS). The existing formal semantics for Rust only covers limited subsets of the major language features of Rust. Moreover, they formalize OBS as type systems at the language-level, which can only be used to conservatively analyze programs against the OBS invariants at compile-time. That is, they are not executable, and thus cannot be used for automated verification of runtime behavior.
+  In this paper, we propose RustSEM, a new executable operational semantics for Rust. RustSEM covers a much larger subset of the major language features than existing semantics. Moreover, RustSEM provides an operational semantics for OBS at the memory-level, which can be used to verify the runtime behavior of Rust programs against the OBS invariants. We have implemented RustSEM in the executable semantics modeling tool K-Framework. We have evaluated the semantics correctness of RustSEM wrt. the Rust compiler using around 700 tests. In particular, we have proposed a new technique for testing semantic consistency to ensure the absence of semantic ambiguities on all possible execution selections. We have also evaluated the potential applications of RustSEM in automated runtime and formal verification for both functional and memory properties. Experimental results show that RustSEM can enhance the memory safety mechanism of Rust, as it is more powerful than OBS in detecting memory errors.</summary>
+    <category term="cs.PL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2018-04-17T02:01:43Z</published>
+    <arxiv:primary_category term="cs.PL"/>
+    <author>
+      <name>Shuanglong Kan</name>
+    </author>
+    <author>
+      <name>Zhe Chen</name>
+    </author>
+    <author>
+      <name>David Sanan</name>
+    </author>
+    <author>
+      <name>Shang-Wei Lin</name>
+    </author>
+    <author>
+      <name>Yang Liu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2011.09012v1</id>
+    <title>RustViz: Interactively Visualizing Ownership and Borrowing</title>
+    <updated>2020-11-18T00:19:27Z</updated>
+    <link href="https://arxiv.org/abs/2011.09012v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2011.09012v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Rust is a systems programming language that guarantees memory safety without the need for a garbage collector by statically tracking ownership and borrowing events. The associated rules are subtle and unique among industry programming languages, which can make learning Rust more challenging. Motivated by the challenges that Rust learners face, we are developing RustViz, a tool that allows teachers to generate an interactive timeline depicting ownership and borrowing events for each variable in a Rust code example. These visualizations are intended to help Rust learners develop an understanding of ownership and borrowing by example. This paper introduces RustViz by example, shows how teachers can use it to generate visualizations, describes learning goals, and proposes a study designed to evaluate RustViz based on these learning goals.</summary>
+    <category term="cs.PL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2020-11-18T00:19:27Z</published>
+    <arxiv:comment>9 pages, 3 figures. Presented at HATRA 2020 (Human Aspects of Types and Reasoning Assistants)</arxiv:comment>
+    <arxiv:primary_category term="cs.PL"/>
+    <author>
+      <name> Gongming</name>
+      <arxiv:affiliation>Gabriel</arxiv:affiliation>
+    </author>
+    <author>
+      <name> Luo</name>
+    </author>
+    <author>
+      <name>Vishnu Reddy</name>
+    </author>
+    <author>
+      <name>Marcelo Almeida</name>
+    </author>
+    <author>
+      <name>Yingying Zhu</name>
+    </author>
+    <author>
+      <name>Ke Du</name>
+    </author>
+    <author>
+      <name>Cyrus Omar</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2309.04134v1</id>
+    <title>A Grounded Conceptual Model for Ownership Types in Rust</title>
+    <updated>2023-09-08T05:28:56Z</updated>
+    <link href="https://arxiv.org/abs/2309.04134v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2309.04134v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Programmers learning Rust struggle to understand ownership types, Rust's core mechanism for ensuring memory safety without garbage collection. This paper describes our attempt to systematically design a pedagogy for ownership types. First, we studied Rust developers' misconceptions of ownership to create the Ownership Inventory, a new instrument for measuring a person's knowledge of ownership. We found that Rust learners could not connect Rust's static and dynamic semantics, such as determining why an ill-typed program would (or would not) exhibit undefined behavior. Second, we created a conceptual model of Rust's semantics that explains borrow checking in terms of flow-sensitive permissions on paths into memory. Third, we implemented a Rust compiler plugin that visualizes programs under the model. Fourth, we integrated the permissions model and visualizations into a broader pedagogy of ownership by writing a new ownership chapter for The Rust Programming Language, a popular Rust textbook. Fifth, we evaluated an initial deployment of our pedagogy against the original version, using reader responses to the Ownership Inventory as a point of comparison. Thus far, the new pedagogy has improved learner scores on the Ownership Inventory by an average of 9% ($N = 342, d = 0.56$).</summary>
+    <category term="cs.PL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.HC" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2023-09-08T05:28:56Z</published>
+    <arxiv:comment>Published at OOPSLA 2023</arxiv:comment>
+    <arxiv:primary_category term="cs.PL"/>
+    <author>
+      <name>Will Crichton</name>
+    </author>
+    <author>
+      <name>Gavin Gray</name>
+    </author>
+    <author>
+      <name>Shriram Krishnamurthi</name>
+    </author>
+    <arxiv:doi>10.1145/3622841</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1145/3622841" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2602.07455v1</id>
+    <title>RustCompCert: A Verified and Verifying Compiler for a Sequential Subset of Rust</title>
+    <updated>2026-02-07T09:15:35Z</updated>
+    <link href="https://arxiv.org/abs/2602.07455v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2602.07455v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>We present our ongoing work on developing an end-to-end verified Rust compiler based on CompCert. It provides two guarantees: one is semantics preservation from Rust to assembly, i.e., the behaviors of source code includes the behaviors of target code, with which the properties verified at the source can be preserved down to the target; the other is memory safety ensured by the verifying compilation -- the borrow checking pass, which can simplify the verification of Rust programs, e.g., by allowing the verification tools focus on the functional correctness.</summary>
+    <category term="cs.PL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-02-07T09:15:35Z</published>
+    <arxiv:comment>Submitted to Rust Verify 2026</arxiv:comment>
+    <arxiv:primary_category term="cs.PL"/>
+    <author>
+      <name>Jinhua Wu</name>
+    </author>
+    <author>
+      <name>Yuting Wang</name>
+    </author>
+    <author>
+      <name>Liukun Yu</name>
+    </author>
+    <author>
+      <name>Linglong Meng</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2604.15290v4</id>
+    <title>Pure Borrow: Linear Haskell Meets Rust-Style Borrowing</title>
+    <updated>2026-06-05T14:38:16Z</updated>
+    <link href="https://arxiv.org/abs/2604.15290v4" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2604.15290v4" rel="related" type="application/pdf" title="pdf"/>
+    <summary>A promising approach to unifying functional and imperative programming paradigms is to localize mutation using linear or affine types. Haskell, a purely functional language, was recently extended with linear types by Bernardy et al., in the name of Linear Haskell. However, it remained unknown whether such a pure language could safely support non-local borrowing in the style of Rust, where each borrower can be freely split and dropped without direct communication of ownership back to the lender.
+  We answer this question affirmatively with Pure Borrow, a novel framework that realizes Rust-style borrowing in Linear Haskell with purity. Notably, it features parallel state mutation with affine mutable references inside pure computation, unlike the IO and ST monads and existing Linear Haskell APIs. It also enjoys purity, lazy evaluation, first-class polymorphism and leak freedom, unlike Rust. We implement Pure Borrow simply as a library in Linear Haskell and demonstrate its power with a case study in parallel computing. We formalize the core of Pure Borrow and build a metatheory that works toward establishing safety, leak freedom and confluence, with a new, history-based model of borrowing.</summary>
+    <category term="cs.PL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-04-16T17:53:51Z</published>
+    <arxiv:comment>Extended version of the PLDI 2026 paper</arxiv:comment>
+    <arxiv:primary_category term="cs.PL"/>
+    <author>
+      <name>Yusuke Matsushita</name>
+    </author>
+    <author>
+      <name>Hiromi Ishii</name>
+    </author>
+    <arxiv:doi>10.1145/3808259</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1145/3808259" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2303.10515v1</id>
+    <title>Ownership guided C to Rust translation</title>
+    <updated>2023-03-18T23:14:04Z</updated>
+    <link href="https://arxiv.org/abs/2303.10515v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2303.10515v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Dubbed a safer C, Rust is a modern programming language that combines memory safety and low-level control. This interesting combination has made Rust very popular among developers and there is a growing trend of migrating legacy codebases (very often in C) to Rust. In this paper, we present a C to Rust translation approach centred around static ownership analysis. We design a suite of analyses that infer ownership models of C pointers and automatically translate the pointers into safe Rust equivalents. The resulting tool, Crown, scales to real-world codebases (half a million lines of code in less than 10 seconds) and achieves a high conversion rate.</summary>
+    <category term="cs.PL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.SE" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2023-03-18T23:14:04Z</published>
+    <arxiv:primary_category term="cs.PL"/>
+    <author>
+      <name>Hanliang Zhang</name>
+    </author>
+    <author>
+      <name>Cristina David</name>
+    </author>
+    <author>
+      <name>Yijun Yu</name>
+    </author>
+    <author>
+      <name>Meng Wang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2110.01098v2</id>
+    <title>Garbage Collection Makes Rust Easier to Use: A Randomized Controlled Trial of the Bronze Garbage Collector</title>
+    <updated>2022-02-15T14:55:41Z</updated>
+    <link href="https://arxiv.org/abs/2110.01098v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2110.01098v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Rust is a general-purpose programming language that is both type- and memory-safe. Rust does not use a garbage collector, but rather achieves these properties through a sophisticated, but complex, type system. Doing so makes Rust very efficient, but makes Rust relatively hard to learn and use. We designed Bronze, an optional, library-based garbage collector for Rust. To see whether Bronze could make Rust more usable, we conducted a randomized controlled trial with volunteers from a 633-person class, collecting data from 428 students in total. We found that for a task that required managing complex aliasing, Bronze users were more likely to complete the task in the time available, and those who did so required only about a third as much time (4 hours vs. 12 hours). We found no significant difference in total time, even though Bronze users re-did the task without Bronze afterward. Surveys indicated that ownership, borrowing, and lifetimes were primary causes of the challenges that users faced when using Rust.</summary>
+    <category term="cs.SE" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.PL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2021-10-03T20:26:24Z</published>
+    <arxiv:comment>Michael Coblenz, Michelle L. Mazurek, and Michael Hicks. 2022. Garbage Collection Makes Rust Easier to Use: A Randomized Controlled Trial of the Bronze Garbage Collector. In 44th International Conference on Software Engineering (ICSE '22), May 21-29, 2022, Pittsburgh, PA, USA. ACM, New York, NY, USA, 12 pages. https://doi.org/10.1145/3510003.3510107</arxiv:comment>
+    <arxiv:primary_category term="cs.SE"/>
+    <author>
+      <name>Michael Coblenz</name>
+    </author>
+    <author>
+      <name>Michelle Mazurek</name>
+    </author>
+    <author>
+      <name>Michael Hicks</name>
+    </author>
+    <arxiv:doi>10.1145/3510003.3510107</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1145/3510003.3510107" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2401.06082v3</id>
+    <title>Borrowing from historical control data in a Bayesian time-to-event model with flexible baseline hazard function</title>
+    <updated>2024-09-12T13:42:57Z</updated>
+    <link href="https://arxiv.org/abs/2401.06082v3" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2401.06082v3" rel="related" type="application/pdf" title="pdf"/>
+    <summary>There is currently a focus on statistical methods which can use historical trial information to help accelerate the discovery, development and delivery of medicine. Bayesian methods can be constructed so that the borrowing is "dynamic" in the sense that the similarity of the data helps to determine how much information is used. In the time to event setting with one historical data set, a popular model for a range of baseline hazards is the piecewise exponential model where the time points are fixed and a borrowing structure is imposed on the model. Although convenient for implementation this approach effects the borrowing capability of the model. We propose a Bayesian model which allows the time points to vary and a dependency to be placed between the baseline hazards. This serves to smooth the posterior baseline hazard improving both model estimation and borrowing characteristics. We explore a variety of prior structures for the borrowing within our proposed model and assess their performance against established approaches. We demonstrate that this leads to improved type I error in the presence of prior data conflict and increased power. We have developed accompanying software which is freely available and enables easy implementation of the approach.</summary>
+    <category term="stat.ME" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-01-11T17:58:54Z</published>
+    <arxiv:comment>Explanation of how to choose borrowing hyperparameters for the lump-and-smear prior</arxiv:comment>
+    <arxiv:primary_category term="stat.ME"/>
+    <arxiv:journal_ref>Biostatistics, 27(1):kxag006, 2026</arxiv:journal_ref>
+    <author>
+      <name>Darren A. V. Scott</name>
+    </author>
+    <author>
+      <name>Alex Lewin</name>
+    </author>
+    <arxiv:doi>10.1093/biostatistics/kxag006</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1093/biostatistics/kxag006" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2503.21691v5</id>
+    <title>Place Capability Graphs: A General-Purpose Model of Rust's Ownership and Borrowing Guarantees</title>
+    <updated>2025-08-25T20:21:19Z</updated>
+    <link href="https://arxiv.org/abs/2503.21691v5" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2503.21691v5" rel="related" type="application/pdf" title="pdf"/>
+    <summary>  Rust's novel type system has proved an attractive target for verification and program analysis tools, due to the rich guarantees it provides for controlling aliasing and mutability. However, fully understanding, extracting and exploiting these guarantees is subtle and challenging: existing models for Rust's type checking either support a smaller idealised language disconnected from real-world Rust code, or come with severe limitations in terms of precise modelling of Rust borrows, composite types storing them, function signatures and loops.
+  In this paper, we present a novel model of Rust's type-checking called Place Capability Graphs, which lifts these limitations, and which can be directly calculated from the Rust compiler's own programmatic representations and analyses. We demonstrate that our model supports over 97% of Rust functions in the most popular public crates, and show its suitability as a general-purpose basis for verification and program analysis tools by developing promising new prototype versions of the existing Flowistry and Prusti tools.</summary>
+    <category term="cs.PL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2025-03-27T16:55:41Z</published>
+    <arxiv:primary_category term="cs.PL"/>
+    <author>
+      <name>Zachary Grannan</name>
+    </author>
+    <author>
+      <name>Aurea Bílá</name>
+    </author>
+    <author>
+      <name>Jonáš Fiala</name>
+    </author>
+    <author>
+      <name>Jasper Geer</name>
+    </author>
+    <author>
+      <name>Markus de Medeiros</name>
+    </author>
+    <author>
+      <name>Peter Müller</name>
+    </author>
+    <author>
+      <name>Alexander J. Summers</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2503.12511v3</id>
+    <title>SACTOR: LLM-Driven Correct and Idiomatic C to Rust Translation with Static Analysis and FFI-Based Verification</title>
+    <updated>2025-12-22T20:28:48Z</updated>
+    <link href="https://arxiv.org/abs/2503.12511v3" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2503.12511v3" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Translating software written in C to Rust has significant benefits in improving memory safety. However, manual translation is cumbersome, error-prone, and often produces unidiomatic code. Large language models (LLMs) have demonstrated promise in producing idiomatic translations, but offer no correctness guarantees. We propose SACTOR, an LLM-driven C-to-Rust translation tool that employs a two-step process: an initial "unidiomatic" translation to preserve semantics, followed by an "idiomatic" refinement to align with Rust standards. To validate correctness of our function-wise incremental translation that mixes C and Rust, we use end-to-end testing via the foreign function interface. We evaluate SACTOR on 200 programs from two public datasets and on two more real-world scenarios (a 50-sample subset of CRust-Bench and the libogg library), comparing multiple LLMs. Across datasets, SACTOR delivers high end-to-end correctness and produces safe, idiomatic Rust with up to 7 times fewer Clippy warnings; On CRust-Bench, SACTOR achieves an average (across samples) of 85% unidiomatic and 52% idiomatic success, and on libogg it attains full unidiomatic and up to 78% idiomatic coverage on GPT-5.</summary>
+    <category term="cs.SE" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.PL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2025-03-16T14:05:26Z</published>
+    <arxiv:comment>35 pages, 15 figures Previously named as "LLM-Driven Multi-step Translation from C to Rust using Static Analysis"</arxiv:comment>
+    <arxiv:primary_category term="cs.SE"/>
+    <author>
+      <name>Tianyang Zhou</name>
+    </author>
+    <author>
+      <name>Ziyi Zhang</name>
+    </author>
+    <author>
+      <name>Haowen Lin</name>
+    </author>
+    <author>
+      <name>Somesh Jha</name>
+    </author>
+    <author>
+      <name>Mihai Christodorescu</name>
+    </author>
+    <author>
+      <name>Kirill Levchenko</name>
+    </author>
+    <author>
+      <name>Varun Chandrasekaran</name>
+    </author>
+  </entry>
+</feed>
