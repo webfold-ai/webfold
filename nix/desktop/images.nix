@@ -28,9 +28,15 @@ let
       grep -rl python "$bin/libexec" | xargs -r rm -f
     '';
   });
+  # seatd (a libseat backend wlroots links) pulls full systemd (~85 MB) for logind support; the
+  # headless backend opens no seat. sway also references swaybg (a wallpaper client, with librsvg and
+  # libjxl, ~30 MB) in its default config; the session uses its own config and sets no wallpaper.
+  seatd = pkgs.seatd.override { systemdSupport = false; };
+  noSwaybg = pkgs.runCommand "no-swaybg" { } "mkdir -p $out/bin";
   sway = pkgs.sway-unwrapped.override {
     inherit libinput;
-    wlroots_0_20 = pkgs.wlroots_0_20.override { inherit libinput; };
+    swaybg = noSwaybg;
+    wlroots_0_20 = pkgs.wlroots_0_20.override { inherit libinput seatd; };
     enableXWayland = false;
     systemdSupport = false;
   };

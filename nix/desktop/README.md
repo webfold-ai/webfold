@@ -39,7 +39,7 @@ All six gates pass; the three binaries and the SBOM rebuild bit-identically. Run
 
 `nix/images.nix` builds the container images the live tests run in, replacing the 24 GB third-party
 `cua-xfce` image. Headless sway (wlroots, pixman renderer), a session D-Bus, AT-SPI, a virtual
-keyboard and pointer (`vinput`), and the three faces. No Xwayland, no systemd-aware dbus/AT-SPI, no
+keyboard and pointer (`vinput`), and the three faces. No Xwayland, no swaybg, no systemd-aware sway/seatd/dbus/AT-SPI, no
 libinput Python tools.
 
     nix build ./nix#cua-desktop-oci        # runtime
@@ -48,8 +48,8 @@ libinput Python tools.
 
 | image | size on disk (`docker image inspect`) |
 |---|---|
-| `cua-desktop:nix` | 807 MB |
-| `cua-desktop-test:nix` | 1.4 GB (GTK3, Python/PyGObject, fonts) |
+| `cua-desktop:nix` | 467 MB |
+| `cua-desktop-test:nix` | 1.1 GB (GTK3, Python/PyGObject, fonts) |
 
 Sizes are the extracted size Docker reports, not the tarball: Nix store hardlinks make the tarball
 look about half as large. Verified in the test image: the session boots as uid 65534 and
