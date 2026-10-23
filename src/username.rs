@@ -800,6 +800,15 @@ pub async fn explore(
     (results, edges)
 }
 
+/// Names listed as `unreliable` in a saved self-check summary (`data/username-selfcheck-*.json`):
+/// entries that failed to tell their claimed from their unclaimed username. Excluding them trades
+/// coverage for fewer false negatives and positives.
+pub fn parse_quarantine(json: &str) -> Result<std::collections::BTreeSet<String>, String> {
+    let v: Value = serde_json::from_str(json).map_err(|e| format!("quarantine file is not JSON: {e}"))?;
+    let list = v.get("unreliable").and_then(Value::as_array).ok_or("quarantine file has no \"unreliable\" array")?;
+    Ok(list.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+}
+
 /// What probing a site's own claimed and unclaimed usernames showed.
 #[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
 pub struct SelfCheck {
@@ -1077,6 +1086,13 @@ mod tests {
             serde_json::from_str(&render_report("json", "u", &[f], &[]).unwrap()).unwrap();
         assert_eq!(json["findings"][0]["outcome"], "found");
         assert!(render_report("pdf", "u", &[], &[]).is_err());
+    }
+
+    #[test]
+    fn quarantine_lists_are_read_and_bad_files_refused() {
+        let q = parse_quarantine(r#"{"checked":"x","unreliable":["A","B"]}"#).unwrap();
+        assert!(q.contains("A") && q.contains("B") && q.len() == 2);
+        assert!(parse_quarantine("{}").is_err() && parse_quarantine("nope").is_err());
     }
 
     #[test]

@@ -2328,7 +2328,7 @@ fn username_cmd(args: &[String]) {
     let name = args.get(2).filter(|a| !a.starts_with("--"));
     if name.is_none() && !self_check_mode {
         eprintln!(
-            "usage: webfold username <name> --db <data.json>[,<more.json>] [--tags a,b] [--limit n] [--concurrency n] [--timeout secs] [--include-disabled] [--found-only] [--no-control] [--extract] [--recursive [--depth n] [--max-names n]] [--proxy url | --tor] [--report out.html|csv|json]\n       webfold username --self-check --db <data.json> [--tags a,b] [--limit n]\n\
+            "usage: webfold username <name> --db <data.json>[,<more.json>] [--tags a,b] [--limit n] [--concurrency n] [--timeout secs] [--include-disabled] [--found-only] [--no-control] [--extract] [--recursive [--depth n] [--max-names n]] [--proxy url | --tor] [--quarantine selfcheck.json] [--report out.html|csv|json]\n       webfold username --self-check --db <data.json> [--tags a,b] [--limit n]\n\
              The database is a Maigret-format data.json (MIT, https://github.com/soxoj/maigret); webfold does not bundle it.\n\
              A hit means a profile-like page exists at that URL, not that it belongs to a particular person. Use it only with a lawful basis."
         );
@@ -2362,6 +2362,19 @@ fn username_cmd(args: &[String]) {
             .filter(|t| !t.is_empty())
             .collect();
         sites.retain(|s| want.iter().any(|t| s.tags.iter().any(|x| x == t)));
+    }
+    if let Some(path) = arg_val(args, "--quarantine") {
+        let json = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            eprintln!("cannot read {path:?}: {e}");
+            std::process::exit(1)
+        });
+        let bad = webfold::username::parse_quarantine(&json).unwrap_or_else(|e| {
+            eprintln!("{path}: {e}");
+            std::process::exit(1)
+        });
+        let before = sites.len();
+        sites.retain(|s| !bad.contains(&s.name));
+        eprintln!("quarantine: {} of {before} entries excluded as unreliable", before - sites.len());
     }
     if let Some(n) = arg_usize(args, "--limit") {
         sites.truncate(n);

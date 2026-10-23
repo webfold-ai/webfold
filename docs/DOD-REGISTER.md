@@ -321,6 +321,13 @@ Named so they can be closed, not left implicit.
   5-fold cross-validated F1 0.812 (the in-sample dev figure, 0.835, is not evidence). Forum, product
   and collection pages remain the weak types (held-out F1 0.76, 0.75, 0.73). Conditions and the
   per-type table are in `webfold-bench/bench/wcxb/README.md`.
+- **Error rates on the held-out test split** (block-level labels: a block is content when at least half
+  its words are in the reference; word-weighted; default threshold 0.35): chrome words kept (false
+  positive rate) 42.1%, content words dropped (false negative rate) 3.4%, word precision 90.5%, word
+  recall 96.6%. The threshold trades them: 0.2 gives 57.2% / 1.1%, 0.5 gives 28.9% / 6.0%, 0.65 gives
+  19.6% / 9.4%. By type, false negatives are highest on forums (14.3%) and collections (8.4%), false
+  positives highest on services (63%) and documentation (61%). The default was fixed from
+  development cross-validation before these were computed.
 - **Scope limit:** WCXB has about one page per domain, so the cross-page template fold cannot engage.
   This is the single-page configuration, not the crawl configuration.
 - **DoD:**
@@ -341,55 +348,114 @@ Named so they can be closed, not left implicit.
   indexing are the obligations); blocked on G15.
 - **Owner:** webfold (`src/html_extract/`).
 
-## G20. Search: independent-index consensus and engine verdicts
+## G20. Search: consensus, engine verdicts, reading, cited answers
 
-- **Evidence, grade `tested`:** `webfold search --consensus` queries several engines at once and ranks
-  pages by how many independent index families return them (DuckDuckGo and Yahoo serve Bing's index, so
-  they count once). Each engine reports a verdict for the attempt: healthy, blocked, soft_blocked
-  (fluent results that mostly ignore the query), selector_rot, empty, unreachable. Only healthy engines
-  vote. Six unit tests in `src/serp_consensus.rs`; removing the Bing family turns
-  `engines_of_one_family_are_one_vote` red (checked). A live run from this sandbox found Bing's
-  `/ck/a` tracking links, which could never match another engine's URL; `normalize_url` now unwraps them
-  (test `bing_tracking_links_are_unwrapped_to_the_destination`).
-- **Assumption, stated in the module:** the family table (Bing: bing, duckduckgo, yahoo; Google:
-  ecosia, google, startpage) comes from public descriptions of those engines, not from anything this
-  crate observes.
+- **Evidence, grade `tested`, with `measured` where stated (one network, one day):**
+  - `webfold search --consensus [--profile web|tech|academic|all | --engines a,b]` queries engines at
+    once and ranks pages by how many independent index families return them (DuckDuckGo and Yahoo serve
+    Bing's index, so they count once). Eight engines: DuckDuckGo, Bing, Ecosia (HTML) and Wikipedia,
+    OpenAlex, arXiv, Hacker News, Crossref (JSON/Atom). Live fixtures are saved for arXiv, Hacker
+    News, Crossref and Wikipedia; OpenAlex is written against its documented schema and was
+    rate-limited from the development network, so it is not live-verified.
+  - Each engine reports a verdict (healthy, blocked, soft_blocked, selector_rot, empty, unreachable);
+    only healthy engines vote. `soft_blocked` flags fluent results that mostly ignore the query (a
+    row must contain at least half of the query's content words; stop words do not count).
+    Hand-judged on 24 Bing queries: of 15 flagged, 11 were clearly unrelated (Wells Fargo for a TLS
+    question, Māori deities for Pride and Prejudice), 4 were on the right topic but too generic;
+    the 10 pages it let through were all on target. A third request is made when an answer is
+    soft-blocked; on the 3 queries retried it did not recover two of them, and one "recovered" into a
+    forum thread that is not an answer, so the screen has false negatives too.
+  - `webfold ask <query>` reads the top pages through the selection model, ranks passages (BM25 with a
+    phrase bonus, agreement weighting, maximal marginal relevance with near-duplicate removal), quotes
+    the best declarative sentence verbatim (hatnotes skipped), and with `--llm` asks an
+    OpenAI-compatible model for a cited answer. Each `[n]` is checked against passage n: tested
+    against a mock model, a supported claim scored 0.75 and an invented one 0.17 and was flagged. No
+    real model was called (no key in the development environment).
+  - `webfold search-eval --queries tests/data/search-eval-queries.json` reports nDCG@10, MRR, recall@20
+    and hit@10 for the consensus and each engine on 41 authored queries (tech 10, Australia 10,
+    facts 6, academic 6, health 3, science 3, general 3). Labels are URL substrings I wrote; they show
+    movement, not absolute truth. Run on 2026-10-22 from the development network (DuckDuckGo and
+    Ecosia never answered; Bing answered 16 of 41): **consensus nDCG@10 0.277, MRR 0.482, hit@10
+    0.61, recall@20 0.31**; best single engines Wikipedia (0.225, 0.47, 0.54, 0.18) and Bing (0.195,
+    0.243, 0.29, 0.21). Australian-government queries scored 0.0 because the web engines that serve
+    them were blocked or soft-blocked; this is a statement about that network, not the code.
+- **Defects found and fixed on the way:** Bing `/ck/a` tracking links could never match another
+  engine's URL (now unwrapped); the pinned transport cannot set a custom User-Agent, so Wikimedia's
+  requested agent is not sent; passage text leaked link URLs and footnote numbers (now parsed
+  properly, tested); MMR alone picked an exact duplicate over a weakly relevant passage (near
+  duplicates now excluded).
 - **DoD:**
-  1. Consensus ranking, per-engine verdicts, Bing unwrapping: MET (tested).
-  2. Retrieval quality measured against a labelled query set (nDCG, MRR, Recall@k): OPEN. No harness yet.
-  3. More engines than DuckDuckGo, Bing, Ecosia (SearchWala lists 17): OPEN.
-  4. Read the top pages and rank passages (BM25, freshness, diversity): OPEN.
-  5. Cited answer synthesis with a configurable model: OPEN (`llm.rs` has only a chat helper).
-  6. Soft-block screen threshold (0.3 overlap, 5+ rows) tuned on labelled blocked and healthy pages: OPEN.
-- **Formal:** none; the fusion is a deterministic pure function and a Lean model is owed (blocked on G15).
-- **Owner:** webfold (`src/serp.rs`, `src/serp_consensus.rs`).
+  1. Consensus ranking, verdicts, eight engines, reading, passage ranking, verbatim answer, citation
+     check, retrieval harness: MET (tested).
+  2. Retrieval quality on a network where the web engines answer: OPEN. The number above comes from
+     a blocked network and should be rerun from an ordinary connection.
+  3. HTML parsers for Brave, Mojeek, Yahoo and Startpage: OPEN. From the development network Brave
+     returned 429, Mojeek 403, Yahoo reset the connection and Startpage redirected, so no real
+     response could be saved to write and test selectors against; unverified selectors were not written.
+  4. Cited answers with a real model, and a faithfulness measure beyond the lexical check: OPEN.
+  5. Soft-block screen tuned on a labelled set of blocked and healthy pages: OPEN (hand-judged sample only).
+- **Formal:** none; fusion and ranking are deterministic pure functions and a Lean model is owed
+  (blocked on G15).
+- **Owner:** webfold (`src/serp.rs`, `src/serp_api.rs`, `src/serp_consensus.rs`, `src/answer.rs`, `src/search_eval.rs`).
 
 ## G21. Username account-existence checks
 
-- **Evidence, grade `tested` and `measured`:** `webfold username <name> --db <data.json>` checks which
-  sites in a Maigret-format database (MIT; supplied by the operator, not bundled) have a profile page.
-  It reads the database's three check types, merges engine templates, percent-encodes the username so it
-  cannot add path, query or host, skips disabled, non-GET, bot-protected and pattern-invalid entries
-  instead of probing or bypassing them, and goes through webfold's fetcher (destination guard,
-  politeness). Seven unit tests in `src/username.rs`.
-- **Measured false positives:** with a name nobody holds, over 400 entries (231 actually probed) the
-  first version reported 6 sites as having a profile (2.6%). The control probe now in `run` re-checks
-  every hit with a control username and demotes a site that reports it too: 0 of 400 on the same run,
-  and a real username (`octocat`, coding sites) is still found. One run on one day; sites change.
-  `--self-check` probes each entry's own claimed and unclaimed usernames to show which entries tell
-  present from absent today.
-- **Limits, stated:** a hit is a page that looks like a profile, not proof of identity; many entries are
-  unknown because they are disabled (about 8% of the database), bot-protected, rate-limited or return
-  5xx. Use needs a lawful basis (the Maigret disclaimer applies in spirit).
+- **Evidence, grade `tested` and `measured`:** `webfold username <name> --db <data.json>[,<more.json>]`
+  checks which sites in a Maigret-format database (MIT; supplied by the operator, not bundled) have a
+  profile page, through webfold's fetcher (destination guard, politeness). The username is
+  percent-encoded into its slot; disabled, non-GET and bot-protected entries are reported unknown, not
+  bypassed. A hit is re-probed with a control username and demoted if the site reports a profile there
+  too (6 false positives of 231 probed sites became 0 over 400 entries).
+- **Measured over the whole database** (`--self-check`, 2026-10-23, 10 s timeout, one cloud network;
+  summary in `data/username-selfcheck-2026-10-23.json`): 8,147 entries, 7,212 testable, 935 skipped
+  (698 disabled in the database, the rest bot-protected or unsupported). For the username each entry
+  says exists: found 5,861 (81.3%), reported not found 730 (**10.1% false negatives**), unknown 621
+  (8.6%). For the username each entry says cannot exist: reported found 66 (**0.9% false positives**),
+  not found 6,518, unknown 628. **5,778 of 7,212 testable entries (80.1%) get both right.** Some false
+  negatives are stale claimed usernames in the database, not wrong decisions. `--quarantine
+  data/username-selfcheck-2026-10-23.json` excludes the 1,434 entries that failed either probe, trading
+  coverage for fewer errors; because it is chosen on the same pairs it tests, the remaining error
+  rate is optimistic.
+- **Added:** `--extract` (public page metadata: name, description, image, title, declared links),
+  `--recursive [--depth n] [--max-names n]` (follows only links a profile declares for itself,
+  `rel="me"` and JSON-LD `sameAs`, and matches them against the other sites' URL templates; an earlier
+  version followed every outbound link and produced edges to a site owner's footer accounts), `--report
+  out.html|csv|json` (HTML escaped, CSV cells that start with a formula character prefixed),
+  `--proxy URL | --tor`. Live: extraction returned names and links on 17 of 17 found profiles in a
+  300-site run; recursion followed a Gist's declared link to a Mastodon account; with `--proxy` the
+  proxy log showed every probe arriving as a CONNECT, and a redirecting profile came back unknown.
+  The proxy route was tested through a local HTTP CONNECT proxy; SOCKS5 and a real Tor daemon were not.
+- **Sites:** `data/username-sites-extra.json` adds seven verified entries (OzBargain, aus.social,
+  mastodon.au, theblower.au, bne.social, melb.social, mastodon.nz), each passing `--self-check` twice a
+  minute apart, and TryHackMe as a bot-protected entry: every `/p/*` and `/api/*` request returns HTTP
+  429 with `x-vercel-mitigated: challenge`, so it reports unknown and is not bypassed. Twenty-five other
+  Australian and New Zealand candidates (Whirlpool, HotCopper, Gumtree, Seek, Trade Me, Airtasker and
+  others) were rejected with reasons in `data/username-sites-extra.md`.
+- **Limits, stated:** a hit is a page that looks like a profile, not proof of identity. Use needs a
+  lawful basis (the Maigret disclaimer applies in spirit).
 - **DoD:**
-  1. Account-existence check with control probe and self-check: MET.
-  2. Extraction of profile data and recursive search: OPEN (not built).
-  3. Report formats (HTML, graph, CSV): OPEN.
-  4. Tor, I2P and proxy routing for these probes: OPEN.
-  5. POST-based and bot-protected entries: OPEN, by decision (protected entries are reported unknown).
-  6. A maintained database and a refresh path: OPEN (the operator brings the file).
-- **Formal:** the decision function is pure over (site, probe); a Lean model is owed, blocked on G15.
-- **Owner:** webfold (`src/username.rs`).
+  1. Account-existence check with control probe, self-check, quarantine: MET.
+  2. Profile-data extraction, recursive search, reports, proxy routing: MET (tested; Tor not exercised).
+  3. False-negative rate below 5% on the entries that are testable: NOT MET (10.1%; quarantine reduces it
+     only by dropping entries).
+  4. POST-based and bot-protected entries, including TryHackMe: OPEN, by decision (reported unknown).
+  5. A maintained database and refresh path: OPEN (the operator brings the file).
+- **Formal:** the decision function is pure over (site, probe); a Lean model is owed (blocked on G15).
+- **Owner:** webfold (`src/username.rs`, `data/`).
+
+## G22. superdocuments' HTML path trails webfold's
+
+- **Evidence, grade `measured`:** `superdocuments::document::convert_bytes("html", ..)` (revision
+  `786e8bd`, identical on main `c1cac3f`) scored through WCXB with the benchmark's `evaluate.py`:
+  development F1 0.7625 (precision 0.7085, recall 0.9085), held-out test F1 **0.797** (0.734 / 0.943),
+  median 0.5 ms per page. For comparison, test F1: webfold `md` before selection 0.815, webfold `md`
+  with selection 0.861, Trafilatura (published) 0.833. Its `html` module is a diverged fork of the same
+  extractor lineage as webfold's `html_extract` (1,174 against 1,547 lines) with no main-content
+  selection, so "superdocuments beats Trafilatura" holds for webfold's path, not for this one.
+- **DoD:** superdocuments' HTML path reaches webfold's pre-selection score (test F1 at least 0.815) by
+  taking webfold's repaired extractor rather than maintaining a second copy; and exposes the
+  selection (or webfold stops presenting superdocuments' HTML conversion as equivalent): OPEN.
+- **Owner:** superdocuments (`src/html/`), webfold (`src/html_extract/`).
 
 ## Order of work
 
