@@ -75,19 +75,43 @@ if os.path.exists(EXEMPT_FILE):
 
 violations = []
 
-# Audit source file lengths (<= 1500 lines)
-for root, dirs, files in os.walk("src"):
-    for file in files:
-        if file.endswith(".rs"):
-            path = os.path.join(root, file)
-            with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                lines = sum(1 for _ in f)
-            limit = file_exemptions.get(path, 1500)
-            if lines > limit:
-                violations.append(f"File {path} exceeds limit: {lines} lines (ceiling {limit})")
+# Audit source file lengths (<= 1500 lines). Files compiled into src/ from outside it, through
+# #[path = "..."] or include!("..."), are owned files too: the kernels under proof/ count.
+# A #[path] or include! target resolves relative to the directory of the file that names it.
+import re
+def reached_rs_files():
+    pending = []
+    for root, dirs, files in os.walk("src"):
+        for file in files:
+            if file.endswith(".rs"):
+                pending.append(os.path.join(root, file))
+    seen = set()
+    while pending:
+        path = os.path.normpath(pending.pop())
+        if path in seen or not os.path.isfile(path):
+            continue
+        seen.add(path)
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        base = os.path.dirname(path)
+        for match in re.finditer(r'#\[path = "([^"]+)"\]|include!\("([^"]+)"\)', text):
+            pending.append(os.path.join(base, match.group(1) or match.group(2)))
+    return sorted(seen)
 
-# Audit directory fanout (<= 12 files)
-for root, dirs, files in os.walk("src"):
+reached = reached_rs_files()
+for path in reached:
+    with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        lines = sum(1 for _ in f)
+    limit = file_exemptions.get(path, 1500)
+    if lines > limit:
+        violations.append(f"File {path} exceeds limit: {lines} lines (ceiling {limit})")
+
+# Audit directory fanout (<= 12 files): every directory under src/, and every directory outside it
+# that holds a file reached from src/.
+fanout_dirs = [root for root, dirs, files in os.walk("src")]
+fanout_dirs += sorted({os.path.dirname(path) for path in reached} - set(fanout_dirs))
+for root in fanout_dirs:
+    files = [f for f in os.listdir(root) if os.path.isfile(os.path.join(root, f))]
     rs_files = [f for f in files if f.endswith(".rs")]
     count = len(rs_files)
     limit = dir_exemptions.get(root, 12)

@@ -89,11 +89,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          aeneas_out="$(nix build --max-jobs 1 --no-link --print-out-paths 'github:AeneasVerif/aeneas/557f7a15f3b75e18ddae224fc65db0807b70acdf#aeneas')"
+          aeneas_out="$(nix build -L --max-jobs 1 --no-link --print-out-paths 'github:AeneasVerif/aeneas/557f7a15f3b75e18ddae224fc65db0807b70acdf#aeneas')"
+          # The aeneas output links bin/charon from the Charon commit its flake.lock pins.
+          aeneas_version="$("$aeneas_out/bin/aeneas" -version)"
+          charon_version="$("$aeneas_out/bin/charon" version)"
+          echo "aeneas: $aeneas_version"
+          echo "charon: $charon_version"
+          # A flake build stamps self.shortRev, which is 7 hex digits (557f7a1); a build from
+          # a git checkout may print a longer abbreviation (557f7a15). Accept either.
+          case "$aeneas_version" in
+            "aeneas 557f7a1"*) ;;
+            *) echo "unexpected aeneas version: $aeneas_version" >&2; exit 1 ;;
+          esac
+          test "$charon_version" = "0.1.270 (62585970fc75f61d83c7898ff8dfdd7edaa3c073)"
           echo "WEBFOLD_AENEAS=$aeneas_out/bin/aeneas" >> "$GITHUB_ENV"
           echo "WEBFOLD_CHARON=$aeneas_out/bin/charon" >> "$GITHUB_ENV"
-          test "$("$aeneas_out/bin/aeneas" -version)" = "aeneas 557f7a15"
-          test "$("$aeneas_out/bin/charon" version)" = "0.1.270 (62585970fc75f61d83c7898ff8dfdd7edaa3c073)"
 
       - name: Cache Cargo registry and index
         uses: actions/cache@v4
