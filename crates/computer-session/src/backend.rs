@@ -1,5 +1,6 @@
 //! The seam between the lifecycle manager and whatever actually hosts a desktop.
 
+use crate::ids::ComputerId;
 use computer_rfb::{FrameSource, InputSink};
 use computer_x11::DisplayAddr;
 use std::fmt;
@@ -257,6 +258,15 @@ pub struct WorkloadStatus {
 /// hope: a control that could not be applied says so.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HardeningReport {
+    /// The isolation tier, named for what it is: `"process"` means the workload shares the host
+    /// kernel, network and PID space with the gateway.
+    pub tier: &'static str,
+    /// The workload shares the host kernel.
+    pub shared_kernel: bool,
+    /// The workload has its own network namespace (egress can be denied by default).
+    pub network_isolated: bool,
+    /// The workload has its own PID namespace.
+    pub pid_isolated: bool,
     /// `no_new_privs` is set on every workload.
     pub no_new_privs: bool,
     /// Workloads run in their own process group, killed as a group.
@@ -325,8 +335,13 @@ pub trait ComputerBackend: Send + Sync + 'static {
     /// Short name for logs and metrics.
     fn name(&self) -> &'static str;
 
-    /// Creates a desktop with the given spec.
-    fn create(&self, spec: &ComputerSpec) -> Result<Box<dyn Instance>, BackendError>;
+    /// Creates a desktop for the Computer `id` with the given spec. The id names the backend's
+    /// on-disk state, so operators can map a directory or process back to a Computer.
+    fn create(
+        &self,
+        id: &ComputerId,
+        spec: &ComputerSpec,
+    ) -> Result<Box<dyn Instance>, BackendError>;
 }
 
 #[cfg(test)]

@@ -114,7 +114,7 @@ impl ComputerManager {
         let id = ComputerId::random().map_err(|e| ManagerError::Backend(e.to_string()))?;
         let instance = self
             .backend
-            .create(spec)
+            .create(&id, spec)
             .map_err(|e| ManagerError::Backend(e.to_string()))?;
         let computer = Computer::start(
             id.clone(),

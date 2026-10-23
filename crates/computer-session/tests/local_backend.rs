@@ -168,7 +168,9 @@ fn dropping_everything_kills_the_process_groups() {
 fn stale_sessions_from_a_crashed_gateway_are_reaped() {
     let base = tempfile::tempdir().unwrap();
     let backend = LocalXvfbBackend::new(LocalConfig::new(base.path().join("sessions"))).unwrap();
-    let mut inst = backend.create(&spec(LandlockMode::Off)).unwrap();
+    let mut inst = backend
+        .create(&ComputerId::random().unwrap(), &spec(LandlockMode::Off))
+        .unwrap();
     let id = inst.exec(&sh("sleep 300")).unwrap();
     let pids = inst.process_ids();
     assert!(inst.workloads().iter().any(|w| w.id == id && w.running));
@@ -524,7 +526,9 @@ fn a_dead_xvfb_closes_the_computer_on_the_next_tick() {
 fn dropping_an_instance_without_destroy_still_kills_it() {
     let base = tempfile::tempdir().unwrap();
     let backend = LocalXvfbBackend::new(LocalConfig::new(base.path().join("sessions"))).unwrap();
-    let mut inst = backend.create(&spec(LandlockMode::Off)).unwrap();
+    let mut inst = backend
+        .create(&ComputerId::random().unwrap(), &spec(LandlockMode::Off))
+        .unwrap();
     inst.exec(&sh("sleep 300")).unwrap();
     let pids = inst.process_ids();
     assert_eq!(pids.len(), 2);

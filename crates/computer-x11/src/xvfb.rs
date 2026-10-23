@@ -29,7 +29,8 @@ pub struct XvfbOptions {
     pub socket_dir: PathBuf,
     /// Xvfb binary.
     pub xvfb: PathBuf,
-    /// Display numbers to draw from.
+    /// Display numbers to draw from. Keep the upper bound at or below 59535: client libraries such
+    /// as x11rb compute the TCP port `6000 + display` in 16 bits and overflow above that.
     pub display_range: std::ops::RangeInclusive<u32>,
     /// How long to wait for the server to accept connections.
     pub start_timeout: Duration,
@@ -46,7 +47,7 @@ impl XvfbOptions {
             dir,
             socket_dir: PathBuf::from("/tmp/.X11-unix"),
             xvfb: PathBuf::from("Xvfb"),
-            display_range: 1000..=60000,
+            display_range: 1000..=59000,
             start_timeout: Duration::from_secs(15),
             configure: None,
         }
@@ -91,6 +92,12 @@ impl XvfbServer {
                 opts.dir.display(),
                 mode & 0o777
             )));
+        }
+        if *opts.display_range.end() > 59_535 {
+            return Err(X11Error::Setup(
+                "display numbers above 59535 break client libraries (6000 + display overflows u16)"
+                    .into(),
+            ));
         }
         let cookie = Cookie::random()?;
         let auth_path = opts.dir.join("Xauthority");
@@ -152,7 +159,7 @@ impl XvfbServer {
                     });
                 }
                 if Instant::now() > deadline {
-                    stop_child(&mut child, &sock, number);
+                    stop_child(&mut child, &sock, number, false);
                     return Err(X11Error::Setup("Xvfb did not become ready in time".into()));
                 }
                 std::thread::sleep(Duration::from_millis(25));
@@ -191,10 +198,25 @@ impl XvfbServer {
         matches!(self.child.as_mut().map(Child::try_wait), Some(Ok(None)))
     }
 
-    /// Stops the server and removes its socket and lock file. Idempotent.
+    /// Stops the server (SIGTERM, a short grace period, then SIGKILL) and removes its socket and
+    /// lock file. Idempotent.
     pub fn stop(&mut self) {
         if let Some(mut child) = self.child.take() {
-            stop_child(&mut child, &self.addr.socket_path(), self.addr.number);
+            stop_child(&mut child, &self.addr.socket_path(), self.addr.number, true);
+        }
+        let _ = std::fs::remove_file(&self.auth_path);
+    }
+
+    /// Kills the server immediately (SIGKILL to its process group) and removes its socket and lock
+    /// file. For tearing a session down while holding a lock others wait on. Idempotent.
+    pub fn kill(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            stop_child(
+                &mut child,
+                &self.addr.socket_path(),
+                self.addr.number,
+                false,
+            );
         }
         let _ = std::fs::remove_file(&self.auth_path);
     }
@@ -207,13 +229,18 @@ impl Drop for XvfbServer {
 }
 
 /// SIGTERM the group, wait briefly, SIGKILL the group, reap, remove leftovers.
-fn stop_child(child: &mut Child, sock: &std::path::Path, number: u32) {
+fn stop_child(child: &mut Child, sock: &std::path::Path, number: u32, graceful: bool) {
     use rustix::process::{kill_process_group, Pid, Signal};
     let pid = i32::try_from(child.id()).ok().and_then(Pid::from_raw);
-    if let Some(pid) = pid {
+    if let (Some(pid), true) = (pid, graceful) {
         let _ = kill_process_group(pid, Signal::TERM);
     }
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now()
+        + if graceful {
+            Duration::from_secs(2)
+        } else {
+            Duration::ZERO
+        };
     while Instant::now() < deadline {
         if matches!(child.try_wait(), Ok(Some(_))) {
             break;

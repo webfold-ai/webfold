@@ -11,6 +11,7 @@ members = [
     "crates/computer-rfb",
     "crates/computer-x11",
     "crates/computer-session",
+    "crates/computer-gateway",
 ]
 
 [workspace.package]

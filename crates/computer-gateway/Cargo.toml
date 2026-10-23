@@ -1,0 +1,43 @@
+[package]
+publish = false
+name = "computer-gateway"
+description = "HTTP/WebSocket gateway for sandbox Computers: create, inspect, take over, hand back, audit, and watch a live desktop over RFB-on-WebSocket (noVNC compatible)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version = "1.85"
+
+[dependencies]
+computer-takeover = { path = "../computer-takeover" }
+computer-rfb = { path = "../computer-rfb" }
+computer-session = { path = "../computer-session" }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws", "query"] }
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "http1", "service"] }
+tower = { version = "0.5", default-features = false }
+tokio = { workspace = true, features = ["net", "io-util", "rt-multi-thread", "macros", "time", "sync", "signal"] }
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+x11rb = "0.13"
+
+[dev-dependencies]
+tokio-tungstenite = "0.24"
+tempfile = "3"
+computer-x11 = { path = "../computer-x11" }
+
+[[bin]]
+name = "computer-gateway"
+path = "src/main.rs"
+
+[[bin]]
+name = "computer-probe"
+path = "src/bin/computer-probe.rs"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

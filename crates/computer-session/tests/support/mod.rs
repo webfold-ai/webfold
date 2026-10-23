@@ -81,6 +81,10 @@ impl Instance for MockInstance {
     }
     fn hardening(&self) -> HardeningReport {
         HardeningReport {
+            tier: "mock",
+            shared_kernel: true,
+            network_isolated: false,
+            pid_isolated: false,
             no_new_privs: true,
             process_group: true,
             env_scrubbed: true,
@@ -117,7 +121,11 @@ impl ComputerBackend for MockBackend {
     fn name(&self) -> &'static str {
         "mock"
     }
-    fn create(&self, _spec: &ComputerSpec) -> Result<Box<dyn Instance>, BackendError> {
+    fn create(
+        &self,
+        _id: &ComputerId,
+        _spec: &ComputerSpec,
+    ) -> Result<Box<dyn Instance>, BackendError> {
         Ok(Box::new(MockInstance {
             rec: self.rec.clone(),
             destroyed: self.destroyed.clone(),

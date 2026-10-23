@@ -71,7 +71,7 @@ impl LocalConfig {
             base_dir,
             xvfb: PathBuf::from("/usr/bin/Xvfb"),
             socket_dir: PathBuf::from("/tmp/.X11-unix"),
-            display_range: 1000..=60000,
+            display_range: 1000..=59000,
             start_timeout: Duration::from_secs(15),
         }
     }
@@ -217,9 +217,12 @@ impl ComputerBackend for LocalXvfbBackend {
         "local-xvfb"
     }
 
-    fn create(&self, spec: &ComputerSpec) -> Result<Box<dyn Instance>, BackendError> {
+    fn create(
+        &self,
+        id: &ComputerId,
+        spec: &ComputerSpec,
+    ) -> Result<Box<dyn Instance>, BackendError> {
         spec.validate()?;
-        let id = ComputerId::random().map_err(|e| BackendError::Failed(e.to_string()))?;
         let dir = self.cfg.base_dir.join(id.as_str());
         let mk = |p: &Path| {
             fs::DirBuilder::new()
@@ -521,6 +524,10 @@ impl Instance for LocalInstance {
             _ => landlock_probe(),
         };
         HardeningReport {
+            tier: "process",
+            shared_kernel: true,
+            network_isolated: false,
+            pid_isolated: false,
             no_new_privs: true,
             process_group: true,
             env_scrubbed: true,
@@ -558,7 +565,7 @@ impl Instance for LocalInstance {
             let _ = w.child.kill();
             let _ = w.child.wait();
         }
-        self.xvfb.stop();
+        self.xvfb.kill();
         let _ = fs::remove_dir_all(&self.dir);
     }
 }

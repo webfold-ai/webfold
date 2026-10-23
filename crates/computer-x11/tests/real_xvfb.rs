@@ -608,3 +608,12 @@ fn xvfb_is_started_with_nolisten_tcp_and_the_private_auth_file() {
         fx.xvfb.xauthority().as_path()
     );
 }
+
+#[test]
+fn display_numbers_that_break_client_libraries_are_refused() {
+    let dir = TempDir::new();
+    let mut o = XvfbOptions::new(dir.0.clone());
+    o.display_range = 59_000..=60_000;
+    let err = XvfbServer::start(o).unwrap_err();
+    assert!(err.to_string().contains("59535"), "{err}");
+}
