@@ -28,18 +28,36 @@ impl Session {
         st.loader_id.clone()
     }
 
+    /// The loader of the page's current document: the committed one, or (before any commit)
+    /// the latest, created for the initial document when there is none.
     pub(super) fn loader_id(&mut self, id: u64) -> String {
         let st = self.page_state(id);
+        if !st.committed_loader.is_empty() {
+            return st.committed_loader.clone();
+        }
         if st.loader_id.is_empty() {
             st.loader_seq += 1;
             st.loader_id = format!("wfl-{id}-{}", st.loader_seq);
+            // The initial document is already committed.
+            st.committed_loader.clone_from(&st.loader_id);
         }
         st.loader_id.clone()
     }
 
-    /// `Page.lifecycleEvent`, only once the client enabled lifecycle events.
-    pub(super) fn emit_lifecycle(&mut self, id: u64, frame_id: &str, loader_id: &str, name: &str) {
-        if !self.page_state(id).lifecycle_enabled {
+    /// The domains page `id`'s flatten-mode session has enabled.
+    pub(super) fn delivery(&mut self, id: u64) -> held::Delivery {
+        let st = self.page_state(id);
+        held::Delivery {
+            page: st.page_enabled,
+            lifecycle: st.lifecycle_enabled,
+            runtime: st.runtime_enabled,
+        }
+    }
+
+    /// `Page.lifecycleEvent` for navigation event `code`, sent only when the page's enables
+    /// deliver it (`cdp_nav_event_delivered`).
+    pub(super) fn emit_lifecycle(&mut self, id: u64, frame_id: &str, loader_id: &str, code: u8) {
+        if !self.delivery(id).sends(code) {
             return;
         }
         self.emit_event(
@@ -47,29 +65,44 @@ impl Session {
             json!({
                 "frameId": frame_id,
                 "loaderId": loader_id,
-                "name": name,
+                "name": held::nav::lifecycle_name(code),
                 "timestamp": monotonic_seconds(),
             }),
         );
+    }
+
+    /// The event `method` for navigation event `code`, sent only when the page's enables
+    /// deliver it.
+    pub(super) fn emit_nav_event(&mut self, id: u64, code: u8, method: &str, params: Value) {
+        if self.delivery(id).sends(code) {
+            self.emit_event(method, params);
+        }
     }
 
     /// Announce a fresh default execution context for `frame_id` (and the isolated worlds the
     /// client created earlier) after `executionContextsCleared`.
     pub(super) fn announce_contexts(&mut self, id: u64, frame_id: &str, origin: &str) {
         self.page_state(id).contexts.clear();
+        let announce = self.delivery(id).sends(held::nav::CONTEXT_CREATED);
         let ctx_id = self.next_node_id();
         let unique = format!("wf-ctx-{frame_id}-{ctx_id}");
         let st = self.page_state(id);
-        st.contexts.push((ctx_id, unique));
+        st.contexts.push((ctx_id, unique, String::new()));
         st.main_context = Some(ctx_id);
-        emit_execution_context(self, frame_id, ctx_id, origin);
+        if announce {
+            emit_execution_context(self, frame_id, ctx_id, origin);
+        }
         let worlds = self.isolated_worlds.clone();
         for wn in worlds {
             let wctx = self.next_node_id();
-            self.page_state(id)
-                .contexts
-                .push((wctx, format!("wf-ctx-{frame_id}-{wctx}")));
-            emit_isolated_context(self, frame_id, &wn, wctx);
+            self.page_state(id).contexts.push((
+                wctx,
+                format!("wf-ctx-{frame_id}-{wctx}"),
+                wn.clone(),
+            ));
+            if announce {
+                emit_isolated_context(self, frame_id, &wn, wctx);
+            }
         }
     }
 
@@ -93,10 +126,11 @@ pub(super) enum LoadKind {
     ContentReplaced,
 }
 
-/// Emit the commit and load events of a finished document load, in Chrome's order:
-/// `executionContextsCleared`, `frameNavigated`, the new contexts, `DOMContentLoaded`, `load`,
-/// the network-idle events (no subresource is fetched, so the page is idle on load), and
-/// `frameStoppedLoading`.
+/// Emit the rest of a document load, in the code order of `MoliSpec.HeldCdp`: the stale
+/// contexts are cleared, the document is navigated, its contexts are announced, it commits,
+/// `DOMContentLoaded` and `load` fire, the page stops loading, and then the network is idle.
+/// Each event is sent only when the page's enables deliver it. The two starting events
+/// (`frameStartedLoading`, `init`) are sent when the navigation begins.
 pub(super) fn emit_load_events(
     session: &mut Session,
     id: u64,
@@ -108,7 +142,14 @@ pub(super) fn emit_load_events(
     // The document was replaced: node ids, search results and scroll position are stale.
     session.nodes.forget_page(id);
     session.pw_handles.retain(|_, h| h.page != id);
-    session.page_state(id).forced_pseudo.clear();
+    {
+        let st = session.page_state(id);
+        st.forced_pseudo.clear();
+        // The document reached commit and every load event below: a lifecycle replay and the
+        // mixed-content audit follow it.
+        st.committed_loader = loader_id.to_string();
+        st.document_seq += 1;
+    }
     if kind == LoadKind::NewDocument {
         let st = session.page_state(id);
         st.scroll_x = 0;
@@ -116,8 +157,15 @@ pub(super) fn emit_load_events(
         st.input_files.clear();
         // Chrome clears the old JS worlds on a main-frame navigation, so Playwright drops
         // the stale context BEFORE the fresh one is announced.
-        session.emit_event("Runtime.executionContextsCleared", json!({}));
-        session.emit_event(
+        session.emit_nav_event(
+            id,
+            held::nav::CONTEXTS_CLEARED,
+            "Runtime.executionContextsCleared",
+            json!({}),
+        );
+        session.emit_nav_event(
+            id,
+            held::nav::FRAME_NAVIGATED,
             "Page.frameNavigated",
             json!({
                 "frame": {
@@ -134,20 +182,30 @@ pub(super) fn emit_load_events(
             }),
         );
         session.announce_contexts(id, &frame_id, url);
+        session.emit_lifecycle(id, &frame_id, loader_id, held::nav::COMMIT);
     }
-    session.emit_event(
+    session.emit_nav_event(
+        id,
+        held::nav::DOM_CONTENT_EVENT_FIRED,
         "Page.domContentEventFired",
         json!({"timestamp": monotonic_seconds()}),
     );
-    session.emit_lifecycle(id, &frame_id, loader_id, "DOMContentLoaded");
-    session.emit_event(
+    session.emit_lifecycle(id, &frame_id, loader_id, held::nav::DOM_CONTENT_LOADED);
+    session.emit_nav_event(
+        id,
+        held::nav::LOAD_EVENT_FIRED,
         "Page.loadEventFired",
         json!({"timestamp": monotonic_seconds()}),
     );
-    session.emit_lifecycle(id, &frame_id, loader_id, "load");
-    session.emit_lifecycle(id, &frame_id, loader_id, "networkAlmostIdle");
-    session.emit_lifecycle(id, &frame_id, loader_id, "networkIdle");
-    session.emit_event("Page.frameStoppedLoading", json!({"frameId": frame_id}));
+    session.emit_lifecycle(id, &frame_id, loader_id, held::nav::LOAD);
+    session.emit_nav_event(
+        id,
+        held::nav::FRAME_STOPPED_LOADING,
+        "Page.frameStoppedLoading",
+        json!({"frameId": frame_id}),
+    );
+    session.emit_lifecycle(id, &frame_id, loader_id, held::nav::NETWORK_ALMOST_IDLE);
+    session.emit_lifecycle(id, &frame_id, loader_id, held::nav::NETWORK_IDLE);
 }
 
 /// The `Page.navigate` error text Chrome would report for a failed fetch.
@@ -230,7 +288,28 @@ pub(super) fn page_set_lifecycle_events_enabled(
     params: &Value,
 ) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
-    session.page_state(id).lifecycle_enabled = params["enabled"].as_bool().unwrap_or(false);
+    let on = params["enabled"].as_bool().unwrap_or(false);
+    session.page_state(id).lifecycle_enabled = on;
+    // Enabling re-sends the events the current document already reached, in code order
+    // (`cdp_lifecycle_replayed`). It does not wait for `Page.enable`. A navigation that has not
+    // committed (paused, or ending as a download or a failure) reached none of them.
+    if on {
+        let loader = session.page_state(id).committed_loader.clone();
+        if !loader.is_empty() {
+            let frame_id = id.to_string();
+            for code in held::replayed_lifecycle_codes() {
+                session.emit_event(
+                    "Page.lifecycleEvent",
+                    json!({
+                        "frameId": frame_id,
+                        "loaderId": loader,
+                        "name": held::nav::lifecycle_name(code),
+                        "timestamp": monotonic_seconds(),
+                    }),
+                );
+            }
+        }
+    }
     Ok(empty())
 }
 
@@ -262,7 +341,9 @@ pub(super) async fn page_set_document_content(
     }
     let url = session_url(session, id).await;
     let loader = session.loader_id(id);
-    session.emit_event(
+    session.emit_nav_event(
+        id,
+        held::nav::FRAME_STARTED_LOADING,
         "Page.frameStartedLoading",
         json!({"frameId": id.to_string()}),
     );
@@ -276,9 +357,9 @@ pub(super) async fn session_url(session: &Session, id: u64) -> String {
     engine.page_url(id).unwrap_or("").to_string()
 }
 
-pub(super) fn page_bring_to_front(session: &mut Session) -> Result<Value, (i64, String)> {
+pub(super) async fn page_bring_to_front(session: &mut Session) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
-    session.active_target = Some(id.to_string());
+    domains::set_front(session, Some(id)).await;
     Ok(empty())
 }
 
@@ -317,6 +398,20 @@ pub(super) fn page_handle_dialog(
 /// binding calls and dialogs. Call after anything that may have run page script.
 pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
     push_env(session, id).await;
+    // Once per document load (a new document or replaced content): the mixed-content audit of
+    // the loaded document.
+    let document = session.page_state(id).document_seq;
+    if document != 0 && session.page_state(id).audited_document != document {
+        session.page_state(id).audited_document = document;
+        let url = session
+            .engine
+            .lock()
+            .await
+            .page_url(id)
+            .unwrap_or("")
+            .to_string();
+        domains::audit_document(session, id, &url).await;
+    }
     let (console, errors, bindings, dialogs, url) = {
         let seen = session.page_state(id).console_seen;
         let mut engine = session.engine.lock().await;
@@ -401,20 +496,79 @@ pub(super) async fn runtime_add_binding(
     session: &mut Session,
     params: &Value,
 ) -> Result<Value, (i64, String)> {
-    let name = params["name"]
-        .as_str()
-        .filter(|n| !n.is_empty())
-        .ok_or((-32602, "missing name".to_string()))?
-        .to_string();
+    // A missing or null parameter is absent; a present one must have its declared type.
+    let name = params["name"].as_str().map(str::to_string);
+    let ctx_id_value = params.get("executionContextId").filter(|v| !v.is_null());
+    let ctx_name_value = params.get("executionContextName").filter(|v| !v.is_null());
+    let well_typed = name.is_some()
+        && ctx_id_value.is_none_or(|v| v.is_i64() || v.is_u64())
+        && ctx_name_value.is_none_or(|v| v.is_string());
     let id = target_id(session)?;
-    {
-        let mut engine = session.engine.lock().await;
-        engine.add_binding(id, &name).map_err(|e| (-32000, e))?;
+    let (main, live) = {
+        let st = session.page_state(id);
+        (st.main_context, st.contexts.clone())
+    };
+    let ctx_id = ctx_id_value.and_then(Value::as_u64);
+    let ctx_name = ctx_name_value.and_then(Value::as_str).map(str::to_string);
+    let has_id = ctx_id_value.is_some();
+    let has_name = ctx_name_value.is_some();
+    // A id that is not a u64 (a negative one, say) is no context: `None` never names the main one.
+    let ctx_is_main = ctx_id.is_some() && ctx_id == main;
+    let ctx_found = ctx_is_main || ctx_id.is_some_and(|i| live.iter().any(|(c, _, _)| *c == i));
+    let name_is_main = ctx_name.as_deref() == Some("");
+    let name_str = name.clone().unwrap_or_default();
+    let already = session.engine.lock().await.binding_in_main(id, &name_str);
+    let code = crate::html_extract::algebra::binding_add_decision(
+        well_typed,
+        has_id,
+        ctx_found,
+        ctx_is_main,
+        has_name,
+        name_is_main,
+        already,
+    );
+    match code {
+        2 => return Err((-32602, "Invalid parameters".to_string())),
+        3 => {
+            return Err((
+                -32602,
+                "executionContextName is mutually exclusive with executionContextId".to_string(),
+            ))
+        }
+        4 => {
+            return Err((
+                -32602,
+                "Cannot find execution context with given executionContextId".to_string(),
+            ))
+        }
+        _ => {}
     }
-    let st = session.page_state(id);
-    if !st.bindings.contains(&name) {
-        st.bindings.push(name);
-    }
+    // The scope's reach (`visible`) and the live contexts other than the main one it reaches.
+    let other_than_main = |c: &(u64, String, String)| Some(c.0) != main;
+    let reaches_main = if has_id {
+        ctx_is_main
+    } else if has_name {
+        name_is_main
+    } else {
+        true
+    };
+    let keeps_main = !has_id && (!has_name || name_is_main);
+    let other = if has_id {
+        ctx_found && !ctx_is_main
+    } else if has_name {
+        live.iter()
+            .any(|c| other_than_main(c) && Some(c.2.as_str()) == ctx_name.as_deref())
+    } else {
+        live.iter().any(other_than_main)
+    };
+    session.engine.lock().await.add_binding_accepted(
+        id,
+        &name_str,
+        reaches_main,
+        other,
+        keeps_main,
+        code == 0,
+    );
     Ok(empty())
 }
 
@@ -428,6 +582,5 @@ pub(super) async fn runtime_remove_binding(
         .to_string();
     let id = target_id(session)?;
     session.engine.lock().await.remove_binding(id, &name);
-    session.page_state(id).bindings.retain(|b| *b != name);
     Ok(empty())
 }

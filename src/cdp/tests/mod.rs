@@ -974,23 +974,41 @@ async fn cdp_unsupported_list_answers_method_not_found() {
     }
 }
 
-/// `Performance.enable`, `Audits.enable` and `WebMCP.enable` used to answer `{}` while doing
-/// nothing. They now answer -32601 (named in the unsupported list, not the no-op allowlist).
+/// The held methods (`MoliSpec.HeldCdp`) are implemented: none is a silent no-op and none is
+/// refused. `Performance.enable` and `Audits.enable` answer `{}` and start their domains.
 #[tokio::test]
-async fn cdp_silent_success_domains_are_refused_not_acknowledged() {
+async fn cdp_held_methods_are_implemented_not_acknowledged() {
     let mut session = fresh_session();
-    for m in ["Performance.enable", "Audits.enable", "WebMCP.enable"] {
-        assert!(!caps::NOOP.contains(&m), "{m} still on the no-op allowlist");
+    for m in [
+        "Page.enable",
+        "Log.enable",
+        "Performance.enable",
+        "Audits.enable",
+        "Emulation.setFocusEmulationEnabled",
+        "Browser.setDownloadBehavior",
+        "Network.setCacheDisabled",
+        "Runtime.runIfWaitingForDebugger",
+    ] {
         assert!(
-            caps::UNSUPPORTED.contains(&m),
-            "{m} missing from unsupported"
+            caps::IMPLEMENTED.contains(&m),
+            "{m} not in the implemented list"
         );
-        let (code, msg) = dispatch(&mut session, m, json!({}))
-            .await
-            .expect_err(&format!("{m} must not succeed"));
-        assert_eq!(code, -32601, "{m}");
-        assert!(msg.contains(m), "message {msg:?}");
+        assert!(!caps::NOOP.contains(&m), "{m} still on the no-op allowlist");
+        assert!(!caps::UNSUPPORTED.contains(&m), "{m} still refused");
     }
+    dispatch(
+        &mut session,
+        "Browser.setDownloadBehavior",
+        json!({"behavior": "deny"}),
+    )
+    .await
+    .expect("deny is a valid behavior");
+    dispatch(&mut session, "Performance.enable", json!({}))
+        .await
+        .expect("Performance.enable succeeds");
+    dispatch(&mut session, "Audits.enable", json!({}))
+        .await
+        .expect("Audits.enable succeeds");
 }
 
 #[tokio::test]
@@ -1000,9 +1018,18 @@ async fn cdp_capabilities_report_lists_refused_domains_as_unsupported() {
         .await
         .unwrap();
     let has = |class: &str, m: &str| v[class].as_array().unwrap().iter().any(|x| x == m);
-    for m in ["Performance.enable", "Audits.enable", "WebMCP.enable"] {
-        assert!(has("unsupported", m), "{m} not reported unsupported");
+    for m in [
+        "Performance.enable",
+        "Audits.enable",
+        "Log.enable",
+        "Page.enable",
+    ] {
+        assert!(has("implemented", m), "{m} not reported implemented");
         assert!(!has("noop", m), "{m} still reported as noop");
+        assert!(!has("unsupported", m), "{m} still reported unsupported");
+    }
+    for m in ["WebMCP.enable", "WebMCP.listTools", "WebMCP.invokeTool"] {
+        assert!(has("implemented", m), "{m} not reported implemented");
     }
 }
 
@@ -1129,6 +1156,122 @@ async fn cdp_print_to_pdf_returns_base64_pdf_with_one_page_per_viewport() {
     assert_eq!(err.0, -32602);
 }
 
+/// Throughput of `Page.printToPDF` on one fixed multi-page document, in pages per second
+/// (median of five timed runs after one warm-up). Run with:
+/// `cargo test --release --lib cdp_print_to_pdf_throughput -- --ignored --nocapture`.
+/// DoD round trip for `Page.printToPDF`: the real CDP path writes a PDF, then the poppler tools
+/// (`pdfinfo`, `pdftotext`) and `qpdf --check` read it back. Needs `poppler-utils` and `qpdf` on
+/// PATH, so it is run explicitly: `cargo test --lib cdp_print_to_pdf_round_trip -- --ignored`.
+#[tokio::test]
+#[ignore = "needs pdfinfo, pdftotext and qpdf on PATH"]
+async fn cdp_print_to_pdf_round_trip_through_pdfinfo_pdftotext_and_qpdf() {
+    let mut eng = Engine::new();
+    let id = eng.new_page("about:blank");
+    eng.set_page_html(
+        id,
+        "<body style='margin:0;font-family:serif'>\
+         <h1>Quarterly Report</h1>\
+         <p>Revenue grew by twelve percent across every region this quarter.</p>\
+         <table style='border-collapse:collapse'><tr>\
+         <td style='border:1px solid #333;padding:6px'>Region North</td>\
+         <td style='border:2px dashed #900;background:#fde;padding:6px'>Region South</td>\
+         </tr></table>\
+         <div style='height:2400px;background:linear-gradient(#fff,#39c)'></div>\
+         <p>Closing remarks on page three.</p></body>",
+        "https://round-trip.test/",
+    )
+    .unwrap();
+    let engine = Arc::new(Mutex::new(eng));
+    let (event_tx, _event_rx) = mpsc::unbounded_channel();
+    let mut session = Session::new(engine, event_tx);
+    session.target_id = Some(id.to_string());
+    let pdf = print_pdf(&mut session, json!({}))
+        .await
+        .expect("printToPDF");
+    let dir = std::env::temp_dir().join(format!("webfold-pdf-rt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("out.pdf");
+    std::fs::write(&path, &pdf).unwrap();
+    let run = |tool: &str, args: &[&str]| {
+        let out = std::process::Command::new(tool)
+            .args(args)
+            .output()
+            .unwrap_or_else(|e| panic!("{tool} must be on PATH: {e}"));
+        assert!(
+            out.status.success(),
+            "{tool} {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let p = path.to_str().unwrap();
+
+    let info = run("pdfinfo", &[p]);
+    let field = |key: &str| {
+        info.lines()
+            .find_map(|l| l.strip_prefix(key))
+            .map(|v| v.trim().to_string())
+            .unwrap_or_else(|| panic!("pdfinfo has no {key:?}: {info}"))
+    };
+    assert_eq!(field("Pages:"), "3");
+    assert_eq!(field("Page size:"), "612 x 792 pts (letter)");
+    assert_eq!(field("PDF version:"), "1.7");
+
+    let text = run("pdftotext", &[p, "-"]);
+    assert!(text.contains("Quarterly Report"), "{text}");
+    assert!(text.contains("Revenue grew by twelve percent"), "{text}");
+    assert!(text.contains("Region South"), "{text}");
+    assert!(text.contains("Closing remarks on page three."), "{text}");
+
+    run("qpdf", &["--check", p]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+#[ignore = "timing benchmark; run explicitly in release"]
+async fn cdp_print_to_pdf_throughput() {
+    let mut body = String::from("<body style='margin:0;font-family:serif'>");
+    for i in 0..60 {
+        body.push_str(&format!(
+            "<h2>Section {i}</h2><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do \
+             eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, \
+             quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</p>\
+             <table border='1' style='border-collapse:collapse;width:100%'><tr>\
+             <td style='border:1px solid #333;padding:4px'>cell {i}a</td>\
+             <td style='border:2px dashed #900;background:#fde'>cell {i}b</td></tr></table>"
+        ));
+    }
+    body.push_str("</body>");
+    let mut eng = Engine::new();
+    let id = eng.new_page("about:blank");
+    eng.set_page_html(id, &body, "https://bench.test/").unwrap();
+    let engine = Arc::new(Mutex::new(eng));
+    let (event_tx, _event_rx) = mpsc::unbounded_channel();
+    let mut session = Session::new(engine, event_tx);
+    session.target_id = Some(id.to_string());
+    let pages = {
+        let pdf = print_pdf(&mut session, json!({}))
+            .await
+            .expect("printToPDF");
+        String::from_utf8_lossy(&pdf)
+            .matches("/Type /Page ")
+            .count()
+    };
+    let mut rates = Vec::new();
+    for _ in 0..5 {
+        let t = std::time::Instant::now();
+        print_pdf(&mut session, json!({}))
+            .await
+            .expect("printToPDF");
+        rates.push(pages as f64 / t.elapsed().as_secs_f64());
+    }
+    rates.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    println!(
+        "printToPDF throughput: {pages} pages, median {:.1} pages/s",
+        rates[2]
+    );
+}
+
 #[tokio::test]
 async fn cdp_capabilities_method_reports_three_classes() {
     let mut session = fresh_session();
@@ -1138,7 +1281,8 @@ async fn cdp_capabilities_method_reports_three_classes() {
     assert_eq!(v["wildcard"], false);
     let has = |class: &str, m: &str| v[class].as_array().unwrap().iter().any(|x| x == m);
     assert!(has("implemented", "Page.navigate"));
-    assert!(has("noop", "Network.setCacheDisabled"));
+    assert!(has("implemented", "Network.setCacheDisabled"));
+    assert!(!has("noop", "Network.setCacheDisabled"));
     assert!(has("implemented", "Network.setUserAgentOverride"));
     assert!(has("implemented", "Page.printToPDF"));
     assert!(!has("unsupported", "Page.printToPDF"));
@@ -1312,3 +1456,200 @@ fn cdp_in_page_function_surface_matches_the_native_implementations() {
         .as_array()
         .is_some_and(|a| !a.is_empty()));
 }
+
+// ─── WebMCP: the page's declarative and imperative tools over CDP ───────────
+
+const WEBMCP_PAGE: &str = r#"<html><body>
+    <form toolname="search" tooldescription="Search" action="/search" method="get">
+      <input id="q" name="q" required>
+    </form></body></html>"#;
+
+/// A session on a page with one declarative form and one imperative tool (`greet`), registered
+/// through the page's `navigator.modelContext` the way a page script would.
+fn webmcp_session() -> (Session, mpsc::UnboundedReceiver<Value>) {
+    let (event_tx, event_rx) = mpsc::unbounded_channel();
+    let mut eng = Engine::new();
+    let id = eng.new_page("https://shop.test/");
+    eng.set_page_html(id, WEBMCP_PAGE, "https://shop.test/")
+        .expect("page html");
+    crate::cdp::call_page_function(
+        &mut eng,
+        id,
+        r#"() => { navigator.modelContext.registerTool({name: "greet", description: "Greet",
+            execute: async (input) => "hi " + input.who}) }"#,
+        &[],
+    )
+    .expect("register");
+    let mut session = Session::new(Arc::new(Mutex::new(eng)), event_tx);
+    session.target_id = Some(id.to_string());
+    (session, event_rx)
+}
+
+#[tokio::test]
+async fn cdp_webmcp_enable_emits_the_page_tools() {
+    let (mut session, mut events) = webmcp_session();
+    dispatch(&mut session, "WebMCP.enable", json!({}))
+        .await
+        .expect("WebMCP.enable is implemented");
+
+    let update = std::iter::from_fn(|| events.try_recv().ok())
+        .find(|msg| msg["method"] == "WebMCP.toolsUpdated")
+        .expect("WebMCP.toolsUpdated is emitted on enable");
+    let names: Vec<&str> = update["params"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert_eq!(names, ["search", "greet"]);
+    assert_eq!(
+        update["params"]["tools"][0]["inputSchema"]["required"],
+        json!(["q"])
+    );
+}
+
+#[tokio::test]
+async fn cdp_webmcp_list_and_invoke_an_imperative_tool() {
+    let (mut session, _events) = webmcp_session();
+    let listed = dispatch(&mut session, "WebMCP.listTools", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(listed["tools"][1]["name"], "greet");
+
+    let invoked = dispatch(
+        &mut session,
+        "WebMCP.invokeTool",
+        json!({"toolName": "greet", "input": {"who": "ada"}}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(invoked["kind"], "imperative");
+    assert_eq!(invoked["result"], "hi ada");
+}
+
+#[tokio::test]
+async fn cdp_webmcp_invokes_a_declarative_form_without_submitting_when_asked() {
+    let (mut session, _events) = webmcp_session();
+    let applied = dispatch(
+        &mut session,
+        "WebMCP.invokeTool",
+        json!({"toolName": "search", "input": {"q": "kettle"}, "submit": false}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(applied["submitted"], false);
+    assert_eq!(applied["tool"], "search");
+}
+
+#[tokio::test]
+async fn cdp_webmcp_refuses_an_unknown_tool_and_a_missing_name() {
+    let (mut session, _events) = webmcp_session();
+    let (code, msg) = dispatch(
+        &mut session,
+        "WebMCP.invokeTool",
+        json!({"toolName": "nope", "input": {}}),
+    )
+    .await
+    .expect_err("unknown tool");
+    assert_eq!(code, -32000);
+    assert!(msg.contains("no"), "{msg}");
+
+    let (code, _) = dispatch(&mut session, "WebMCP.invokeTool", json!({"input": {}}))
+        .await
+        .expect_err("missing toolName");
+    assert_eq!(code, -32602);
+}
+
+#[tokio::test]
+async fn cdp_webmcp_disable_is_acknowledged() {
+    let (mut session, _events) = webmcp_session();
+    dispatch(&mut session, "WebMCP.disable", json!({}))
+        .await
+        .expect("WebMCP.disable answers");
+}
+
+/// The three-page document of the page-count tests: 2500 CSS px at the default 740 px width.
+async fn three_page_session() -> Session {
+    let mut eng = Engine::new();
+    let id = eng.new_page("about:blank");
+    eng.set_page_html(
+        id,
+        "<body style='margin:0'><div style='height:2500px;background:#c03'>x</div></body>",
+        "https://print.test/",
+    )
+    .unwrap();
+    let engine = Arc::new(Mutex::new(eng));
+    let (event_tx, _event_rx) = mpsc::unbounded_channel();
+    let mut session = Session::new(engine, event_tx);
+    session.target_id = Some(id.to_string());
+    session
+}
+
+#[tokio::test]
+async fn cdp_print_to_pdf_selects_pages_as_the_proven_kernels_do() {
+    let mut session = three_page_session().await;
+    let count = |pdf: &[u8]| String::from_utf8_lossy(pdf).matches("/Type /Page ").count();
+
+    // D2: a range past the end is cut at the last page, not refused.
+    let pdf = print_pdf(&mut session, json!({ "pageRanges": "1-5" }))
+        .await
+        .expect("1-5 on three pages");
+    assert_eq!(count(&pdf), 3);
+    // D1: repeats and request order do not print a page twice or out of order.
+    let pdf = print_pdf(&mut session, json!({ "pageRanges": "3,1,1" }))
+        .await
+        .expect("3,1,1");
+    assert_eq!(count(&pdf), 2);
+    // D4: open ends, empty items and a trailing comma are accepted.
+    let pdf = print_pdf(&mut session, json!({ "pageRanges": "1,,3," }))
+        .await
+        .expect("1,,3,");
+    assert_eq!(count(&pdf), 2);
+    let pdf = print_pdf(&mut session, json!({ "pageRanges": "2-" }))
+        .await
+        .expect("2-");
+    assert_eq!(count(&pdf), 2);
+    // D3: an end above MAX_PAGES is a valid u32 and is capped at the page count.
+    let pdf = print_pdf(&mut session, json!({ "pageRanges": "1-20000" }))
+        .await
+        .expect("1-20000");
+    assert_eq!(count(&pdf), 3);
+    // A range that names no page is refused with -32602 (code 2), a syntax error too.
+    let err = print_pdf(&mut session, json!({ "pageRanges": "9" }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.0, -32602);
+    assert!(err.1.contains("exceeds page count"), "{}", err.1);
+    let err = print_pdf(&mut session, json!({ "pageRanges": "3-1" }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.0, -32602);
+    assert!(err.1.contains("syntax error"), "{}", err.1);
+}
+
+#[tokio::test]
+async fn cdp_print_to_pdf_refuses_wrong_types_and_unbounded_lengths() {
+    let mut session = three_page_session().await;
+    // D8: a number pageRanges and a string landscape are invalid params, not defaults.
+    for params in [
+        json!({ "pageRanges": 3 }),
+        json!({ "landscape": "true" }),
+        json!({ "printBackground": "yes" }),
+    ] {
+        let err = print_pdf(&mut session, params.clone()).await.unwrap_err();
+        assert_eq!(err.0, -32602, "{params}");
+    }
+    // D6: a sheet whose points do not fit in 64 bits is refused, not written with 300 digits.
+    let err = print_pdf(&mut session, json!({ "paperWidth": 1e300 }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.0, -32602);
+    // The scale bounds are checked on the millionths the kernel decides.
+    let err = print_pdf(&mut session, json!({ "scale": 2.5 }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.0, -32602);
+}
+
+#[path = "held_domains.rs"]
+mod held_domains;

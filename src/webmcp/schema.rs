@@ -3,20 +3,23 @@
 //! Form controls retain DOM order in their JSON schema.
 
 use crate::dom::{Document, Element};
+use crate::html_extract::algebra::webmcp_control_eligible;
 
 use super::forms::{
-    ancestors, checkable_values, control_label, input_type, is_tag, option_values, select_options,
-    subtree, text_content, InputType,
+    ancestors, checkable_values, control_label, enabled_options, input_type, is_disabled, is_tag,
+    kind_code, option_values, subtree, text_content, InputType,
 };
+use super::validity::parameter_required;
 
 /// Eligible controls grouped by trimmed parameter name, in first-appearance (DOM) order.
 pub type ParameterControls = Vec<(String, Vec<usize>)>;
 
 const DATE_CONTEXT: &str = "Dates MUST be provided in 'YYYY-MM-DD' format.";
 
-/// Group the form controls under `root` by trimmed `name`. Disabled controls are skipped,
-/// and so are readonly inputs and textareas. Shape checks happen later, when the schema
-/// or fill plan is built.
+/// Group the form controls under `root` by trimmed `name`, keeping the eligible ones. A control
+/// is eligible when `webmcp_control_eligible` holds: it is a supported kind, not actually disabled
+/// (`is_disabled`, which includes a disabled fieldset), and not readonly where `readonly` takes
+/// effect. Shape checks happen later, when the schema or fill plan is built.
 pub fn parameter_controls(doc: &Document, root: usize) -> ParameterControls {
     let mut groups: ParameterControls = Vec::new();
     for idx in subtree(doc, root) {
@@ -25,11 +28,15 @@ pub fn parameter_controls(doc: &Document, root: usize) -> ParameterControls {
         };
         let is_control =
             is_tag(element, "select") || is_tag(element, "textarea") || is_tag(element, "input");
-        if !is_control || element.attr("disabled").is_some() {
+        if !is_control {
             continue;
         }
-        let readonly_ok = is_tag(element, "select") || element.attr("readonly").is_none();
-        if !readonly_ok {
+        let eligible = webmcp_control_eligible(
+            kind_code(element),
+            is_disabled(doc, idx),
+            element.attr("readonly").is_some(),
+        );
+        if !eligible {
             continue;
         }
         let Some(name) = element
@@ -63,11 +70,7 @@ pub fn input_schema(
         if let Some(property) =
             parameter_schema(doc, &controls, &label_handles, &mut pattern_is_usable)
         {
-            let is_required = controls.iter().any(|control| {
-                doc.elements
-                    .get(*control)
-                    .is_some_and(|element| element.attr("required").is_some())
-            });
+            let is_required = parameter_required(doc, &controls);
             if is_required {
                 required.push(json_string(&name));
             }
@@ -123,7 +126,7 @@ fn parameter_schema(
     let element = parameter_element(doc, controls)?;
     let mut fields: Vec<(&str, String)>;
     if is_tag(element, "select") {
-        let options = select_options(doc, controls[0]);
+        let options = enabled_options(doc, controls[0]);
         let values = option_values(doc, &options);
         let alternatives = options
             .iter()

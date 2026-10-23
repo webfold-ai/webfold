@@ -437,6 +437,8 @@ impl Interp<'_> {
             }
             Host::Document => "[object HTMLDocument]".into(),
             Host::Window => "[object Window]".into(),
+            Host::Navigator => "[object Navigator]".into(),
+            Host::ModelContext => "[object ModelContext]".into(),
             Host::TextNode(_) => "[object Text]".into(),
             Host::Location => self.env.url.clone(),
             Host::Global(g) => format!("function {g}() {{ [native code] }}"),
@@ -465,6 +467,9 @@ impl Interp<'_> {
             Host::TextNode(t) => self.text_get(*t, this, key),
             Host::Document => self.document_get(this, key),
             Host::Window => self.window_get(this, key),
+            Host::Navigator if key == "modelContext" => Ok(V::host(Host::ModelContext)),
+            Host::Navigator => self.window_get(this, key),
+            Host::ModelContext => Ok(V::Undef),
             Host::Style(i) => {
                 let cs = self.computed(*i);
                 if key == "getPropertyValue" || key == "length" {

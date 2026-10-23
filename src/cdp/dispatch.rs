@@ -2,6 +2,7 @@
 //! arm here and is not on the named no-op allowlist in `caps.rs` answers JSON-RPC -32601.
 
 use super::*;
+use crate::html_extract::algebra;
 
 pub(super) async fn dispatch(
     session: &mut Session,
@@ -46,6 +47,12 @@ pub(super) async fn dispatch(
         "Emulation.setGeolocationOverride" => set_geolocation_override(session, &params).await,
         "Browser.getVersion" => Ok(browser_version()),
 
+        // WebMCP (runtime.rs): the page's declarative and imperative tools
+        "WebMCP.enable" => webmcp_enable(session, true).await,
+        "WebMCP.disable" => webmcp_enable(session, false).await,
+        "WebMCP.listTools" => webmcp_list_tools(session).await,
+        "WebMCP.invokeTool" => webmcp_invoke_tool(session, &params).await,
+
         // Target
         "Target.setDiscoverTargets" => set_discover_targets(session, &params).await,
         "Target.createTarget" => target_create(session, params).await,
@@ -69,7 +76,7 @@ pub(super) async fn dispatch(
         // Runtime.enable also announces the main-frame execution context, which
         // Playwright's page init waits on before any evaluate/locator/click.
         "Runtime.enable" => {
-            session.enabled_domains.mark("Runtime".into());
+            domains::set_page_domain(session, "Runtime", true);
             if let Some(tid) = session.target_id.clone() {
                 let url = match target_id(session) {
                     Ok(id) => session_url(session, id).await,
@@ -90,13 +97,28 @@ pub(super) async fn dispatch(
             Ok(empty())
         }
 
+        // Held domains (`domains.rs`): their state is per page, and it gates their events.
+        "Page.enable" => domains::page_domain(session, true),
+        "Page.disable" => domains::page_domain(session, false),
+        "Log.enable" => domains::log_domain(session, true),
+        "Log.disable" => domains::log_domain(session, false),
+        "Performance.enable" => domains::performance_domain(session, true),
+        "Performance.disable" => domains::performance_domain(session, false),
+        "Performance.getMetrics" => domains::performance_get_metrics(session).await,
+        "Audits.enable" => domains::audits_domain(session, true),
+        "Audits.disable" => domains::audits_domain(session, false),
+        "Emulation.setFocusEmulationEnabled" => {
+            domains::set_focus_emulation(session, &params).await
+        }
+        "Browser.setDownloadBehavior" => domains::set_download_behavior(session, &params),
+        "Network.setCacheDisabled" => domains::network_set_cache_disabled(session, &params).await,
+        "Runtime.runIfWaitingForDebugger" => domains::run_if_waiting_for_debugger(session).await,
+
         // Domain enables: recorded in `enabled_domains`, no other effect.
-        "Page.enable"
-        | "DOM.enable"
+        "DOM.enable"
         | "Console.enable"
         | "Security.enable"
         | "Overlay.enable"
-        | "Log.enable"
         | "IO.enable"
         | "Input.enable"
         | "Debugger.enable"
@@ -122,7 +144,7 @@ pub(super) async fn dispatch(
         "Page.addScriptToEvaluateOnNewDocument" => page_add_script(session, &params).await,
         "Page.removeScriptToEvaluateOnNewDocument" => page_remove_script(session, &params).await,
         "Page.setDocumentContent" => page_set_document_content(session, &params).await,
-        "Page.bringToFront" => page_bring_to_front(session),
+        "Page.bringToFront" => page_bring_to_front(session).await,
         "Page.handleJavaScriptDialog" => page_handle_dialog(session, &params),
         "Page.setInterceptFileChooserDialog" => page_set_intercept_file_chooser(session, &params),
         "Runtime.addBinding" => runtime_add_binding(session, &params).await,
@@ -226,67 +248,92 @@ pub(super) fn emit_execution_context(session: &Session, frame_id: &str, ctx_id: 
     );
 }
 
-/// `Page.printToPDF`: a raster-backed PDF of the whole document. Honors `paperWidth`,
-/// `paperHeight` (inches, default US Letter), `landscape`, the four margins (inches, default
-/// 1 cm), `scale` (0.1-2) and `pageRanges`: the document is laid out at the printable width
-/// (96 px per inch, divided by `scale`), rasterized and sliced into paper-height pages.
+/// `Page.printToPDF`: a PDF of the whole document, vector text and rules with embedded fonts,
+/// raster only for images and other ops the painter draws (see `crate::pdf_out`). Honors
+/// `paperWidth`, `paperHeight` (inches, default US Letter), `landscape`, the four margins
+/// (inches, default 1 cm), `scale` (0.1-2) and `pageRanges`: the document is laid out at the
+/// printable width (96 px per inch, divided by `scale`) and cut into paper-height pages, and
+/// the pages a range names are printed in document order, once each.
 /// Options this renderer cannot produce are refused with -32602 rather than ignored:
 /// `displayHeaderFooter`, `preferCSSPageSize`, `transferMode: "ReturnAsStream"`,
 /// `generateTaggedPDF` and `generateDocumentOutline`. `printBackground` is accepted, but the
-/// raster always includes backgrounds. See `crate::pdf_out`.
+/// background is always included. A parameter of the wrong type is -32602 too.
 async fn page_print_to_pdf(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
     let print = PrintOptions::from_params(params)?;
     let id = target_id(session)?;
     let (vw, vh) = print.layout_viewport();
     let media = session.page_state(id).emu.media_features(vw, vh);
-    let opts = crate::render::RenderOptions {
-        viewport_w: vw.clamp(1, i64::from(u32::MAX)) as u32,
-        viewport_h: vh.clamp(1, i64::from(u32::MAX)) as u32,
-        full_page: true,
-        format: crate::render::ScreenshotFormat::Png,
-        ..Default::default()
-    };
-    let shot = session
+    let layout = session
         .engine
         .lock()
         .await
         .with_document(id, |doc| {
             let doc = emulation::with_media_applied(doc, &media);
-            crate::render::render_page(&doc, None, &opts)
+            crate::render::page::layout_for_print(
+                &doc,
+                &crate::render::NoImages,
+                vw.clamp(1, i64::from(u32::MAX)) as u32,
+                vh.clamp(1, i64::from(u32::MAX)) as u32,
+            )
         })
         .ok_or((-32000, "no document".to_string()))?
         .map_err(|e| (-32000, format!("Cannot print to PDF: {e}")))?;
-    // render_page only hands back encoded bytes; decode the PNG to get the RGBA raster back.
-    let raster = transcode::png::decode(&shot.bytes)
+    let mut geometry = crate::pdf_out::PdfGeometry {
+        paper: print.paper(),
+        margins: print.margins(),
+        scale: print.scale(),
+        pages: None,
+    };
+    // The selection is judged against the laid-out page count, after layout.
+    let total = crate::pdf_out::page_count(layout.content_height, &geometry)
         .map_err(|e| (-32000, format!("Cannot print to PDF: {e}")))?;
-    let pdf = crate::pdf_out::build_raster_pdf_with(
-        &raster.pixels,
-        raster.width,
-        raster.height,
-        print.paper(),
-        print.margins(),
-        print.page_ranges.as_deref(),
-    )
-    .map_err(|e| {
-        if e.0.contains("past the last page") {
-            (-32602, format!("Page range exceeds page count: {e}"))
-        } else {
-            (-32000, e.to_string())
-        }
-    })?;
+    let selected = crate::pdf_out::select_pages(&print.page_ranges, total);
+    let ranges_ok = print
+        .page_ranges
+        .iter()
+        .all(|&(first, last)| algebra::pdf_range_ok(first, last));
+    match algebra::pdf_select_outcome(ranges_ok, selected.len() as u32) {
+        1 => return Err((-32602, "Page range syntax error".to_string())),
+        2 => return Err((-32602, "Page range exceeds page count".to_string())),
+        _ => {}
+    }
+    geometry.pages = Some(selected);
+    let pdf = crate::pdf_out::build_pdf(&layout, &crate::render::NoImages, &geometry)
+        .map_err(|e| (-32000, e.to_string()))?;
     Ok(json!({ "data": crate::render::base64_encode(&pdf) }))
 }
 
-/// `Page.printToPDF` parameters, in inches as CDP sends them.
+/// `Page.printToPDF` parameters, validated by the proven kernels (`MoliSpec.PrintPdf`). The
+/// sheet is held in integers: lengths in micro-inches as printed, the scale in millionths.
 #[derive(Debug, Clone, PartialEq)]
 struct PrintOptions {
-    paper_w_in: f64,
-    paper_h_in: f64,
-    /// Top, right, bottom, left.
-    margin_in: [f64; 4],
-    scale: f64,
-    /// 0-based page indices, in request order; `None` prints every page.
-    page_ranges: Option<Vec<usize>>,
+    /// The sheet as printed, landscape applied, in micro-inches.
+    width_uin: u64,
+    height_uin: u64,
+    /// Top, right, bottom, left, in micro-inches, each on its named edge.
+    margin_uin: [u64; 4],
+    /// The content box, in micro-inches.
+    content_w_uin: u64,
+    content_h_uin: u64,
+    /// The scale in millionths.
+    scale_millionths: u64,
+    /// `(first, last)` 1-based inclusive page ranges in request order; empty prints every page.
+    page_ranges: Vec<(u32, u32)>,
+}
+
+/// A length or scale in millionths of its unit, `round(v * 1e6)`, after refusing a negative or
+/// non-finite value. A value too large for 64 bits saturates and the kernels refuse it.
+fn millionths(key: &str, value: f64) -> Result<u64, (i64, String)> {
+    if !value.is_finite() || value < 0.0 {
+        return Err((-32602, format!("{key} must be a non-negative number")));
+    }
+    Ok((value * 1e6).round() as u64)
+}
+
+/// A micro-inch length as micro-points in PDF points. Only called on lengths the kernels have
+/// accepted, so the conversion fits in 64 bits.
+fn points(micro_in: u64) -> f64 {
+    algebra::pdf_points(micro_in).1 as f64 / 1e6
 }
 
 impl PrintOptions {
@@ -301,122 +348,198 @@ impl PrintOptions {
                     .ok_or_else(|| (-32602, format!("{key} must be a number"))),
             }
         };
-        let flag = |key: &str| params.get(key).and_then(Value::as_bool).unwrap_or(false);
+        let flag = |key: &str| -> Result<bool, (i64, String)> {
+            match params.get(key) {
+                None | Some(Value::Null) => Ok(false),
+                Some(Value::Bool(value)) => Ok(*value),
+                Some(_) => Err((-32602, format!("{key} must be a boolean"))),
+            }
+        };
         for unsupported in [
             "displayHeaderFooter",
             "preferCSSPageSize",
             "generateTaggedPDF",
             "generateDocumentOutline",
         ] {
-            if flag(unsupported) {
+            if flag(unsupported)? {
                 return Err(invalid(format!(
                     "{unsupported} is not supported by the raster PDF renderer"
                 )));
             }
         }
-        if params.get("transferMode").and_then(Value::as_str) == Some("ReturnAsStream") {
-            return Err(invalid(
-                "transferMode ReturnAsStream is not supported; use ReturnAsBase64".to_string(),
-            ));
+        flag("printBackground")?;
+        match params
+            .get("transferMode")
+            .filter(|v| !v.is_null())
+            .map(Value::as_str)
+        {
+            None | Some(Some("ReturnAsBase64")) => {}
+            Some(Some("ReturnAsStream")) => {
+                return Err(invalid(
+                    "transferMode ReturnAsStream is not supported; use ReturnAsBase64".to_string(),
+                ));
+            }
+            Some(_) => {
+                return Err(invalid(
+                    "transferMode must be ReturnAsBase64 or ReturnAsStream".to_string(),
+                ));
+            }
         }
         const CM_IN: f64 = 1.0 / 2.54;
-        let (mut paper_w_in, mut paper_h_in) =
-            (number("paperWidth", 8.5)?, number("paperHeight", 11.0)?);
-        if flag("landscape") {
-            std::mem::swap(&mut paper_w_in, &mut paper_h_in);
-        }
-        let margin_in = [
-            number("marginTop", CM_IN)?,
-            number("marginRight", CM_IN)?,
-            number("marginBottom", CM_IN)?,
-            number("marginLeft", CM_IN)?,
+        let landscape = flag("landscape")?;
+        let paper_w = millionths("paperWidth", number("paperWidth", 8.5)?)?;
+        let paper_h = millionths("paperHeight", number("paperHeight", 11.0)?)?;
+        let (width_uin, height_uin) = algebra::pdf_orient(landscape, paper_w, paper_h);
+        let margin =
+            |key: &str| -> Result<u64, (i64, String)> { millionths(key, number(key, CM_IN)?) };
+        let margin_uin = [
+            margin("marginTop")?,
+            margin("marginRight")?,
+            margin("marginBottom")?,
+            margin("marginLeft")?,
         ];
-        let scale = number("scale", 1.0)?;
-        if !(0.1..=2.0).contains(&scale) {
+        let [top, right, bottom, left] = margin_uin;
+        let scale_millionths = millionths("scale", number("scale", 1.0)?)?;
+        if !algebra::pdf_scale_ok(scale_millionths) {
             return Err(invalid("scale is outside [0.1 - 2]".to_string()));
         }
-        if !(paper_w_in > 0.0 && paper_h_in > 0.0) || margin_in.iter().any(|m| *m < 0.0) {
-            return Err(invalid(
-                "paper size must be positive and margins non-negative".to_string(),
-            ));
-        }
-        if paper_w_in - margin_in[1] - margin_in[3] <= 0.0
-            || paper_h_in - margin_in[0] - margin_in[2] <= 0.0
-        {
+        let (content_ok_w, content_w_uin) = algebra::pdf_content_extent(width_uin, left, right);
+        if !content_ok_w {
             return Err(invalid("content area is empty".to_string()));
         }
-        let page_ranges = match params.get("pageRanges").and_then(Value::as_str) {
-            None => None,
-            Some(ranges) if ranges.trim().is_empty() => None,
-            Some(ranges) => Some(parse_page_ranges(ranges).map_err(invalid)?),
+        let (content_ok_h, content_h_uin) = algebra::pdf_content_extent(height_uin, top, bottom);
+        if !content_ok_h {
+            return Err(invalid("content area is empty".to_string()));
+        }
+        let too_large = "paper size is too large for a PDF page".to_string();
+        for length in [width_uin, height_uin, content_w_uin, content_h_uin]
+            .into_iter()
+            .chain(margin_uin)
+        {
+            if !algebra::pdf_points(length).0 {
+                return Err(invalid(too_large));
+            }
+        }
+        let page_ranges = match params.get("pageRanges") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::String(ranges)) => parse_page_ranges(ranges).map_err(invalid)?,
+            Some(_) => return Err(invalid("pageRanges must be a string".to_string())),
         };
+        if page_ranges
+            .iter()
+            .any(|&(first, last)| !algebra::pdf_range_ok(first, last))
+        {
+            return Err(invalid("Page range syntax error".to_string()));
+        }
         Ok(Self {
-            paper_w_in,
-            paper_h_in,
-            margin_in,
-            scale,
+            width_uin,
+            height_uin,
+            margin_uin,
+            content_w_uin,
+            content_h_uin,
+            scale_millionths,
             page_ranges,
         })
     }
 
-    /// CSS layout viewport for the printable box: 96 px per inch, divided by `scale`.
+    /// The scale as the PDF writer takes it.
+    fn scale(&self) -> f64 {
+        self.scale_millionths as f64 / 1e6
+    }
+
+    /// CSS layout viewport for the printable box: the content box at 96 px per inch, divided
+    /// by the scale.
     fn layout_viewport(&self) -> (i64, i64) {
-        let w = (self.paper_w_in - self.margin_in[1] - self.margin_in[3]) * 96.0 / self.scale;
-        let h = (self.paper_h_in - self.margin_in[0] - self.margin_in[2]) * 96.0 / self.scale;
-        (w.round().max(1.0) as i64, h.round().max(1.0) as i64)
+        let css = |micro_in: u64| micro_in as f64 / 1e6 * 96.0 / self.scale();
+        (
+            css(self.content_w_uin).round().max(1.0) as i64,
+            css(self.content_h_uin).round().max(1.0) as i64,
+        )
     }
 
     fn paper(&self) -> crate::pdf_out::PageSize {
         crate::pdf_out::PageSize {
-            width_pt: self.paper_w_in * 72.0,
-            height_pt: self.paper_h_in * 72.0,
+            width_pt: points(self.width_uin),
+            height_pt: points(self.height_uin),
         }
     }
 
     fn margins(&self) -> crate::pdf_out::Margins {
+        let [top, right, bottom, left] = self.margin_uin;
         crate::pdf_out::Margins {
-            top_pt: self.margin_in[0] * 72.0,
-            right_pt: self.margin_in[1] * 72.0,
-            bottom_pt: self.margin_in[2] * 72.0,
-            left_pt: self.margin_in[3] * 72.0,
+            top_pt: points(top),
+            right_pt: points(right),
+            bottom_pt: points(bottom),
+            left_pt: points(left),
         }
     }
 }
 
-/// `"1-5, 8, 11-13"` (1-based, inclusive) to 0-based indices in request order.
-fn parse_page_ranges(ranges: &str) -> Result<Vec<usize>, String> {
-    const LIMIT: usize = crate::pdf_out::MAX_PAGES;
+/// `pageRanges` (`"1-5, 8, 11-13"`, `"3-"`, `"-4"`, `"-"`) as 1-based inclusive `(first, last)`
+/// pairs in request order, with Chromium's grammar (`TextPageRangesToPageRanges`): an empty item
+/// is skipped, an open start is page 1, an open end is `u32::MAX`, and a number that does not fit
+/// in `u32` is a syntax error. Whether a range is well formed is decided by `pdf_range_ok`.
+fn parse_page_ranges(ranges: &str) -> Result<Vec<(u32, u32)>, String> {
     let syntax = || format!("Page range syntax error: {ranges:?}");
-    let mut pages = Vec::new();
-    for part in ranges.split(',') {
-        let part = part.trim();
-        let (first, last) = match part.split_once('-') {
-            Some((a, b)) => (a.trim(), b.trim()),
-            None => (part, part),
+    let number = |s: &str| -> Option<u32> {
+        if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
+            s.parse().ok()
+        } else {
+            None
+        }
+    };
+    let mut pairs = Vec::new();
+    for item in ranges.split(',') {
+        let item = item.trim();
+        if item.is_empty() {
+            continue;
+        }
+        let pair = match item.split_once('-') {
+            None => {
+                let page = number(item).ok_or_else(syntax)?;
+                (page, page)
+            }
+            Some((start, end)) => {
+                let (start, end) = (start.trim(), end.trim());
+                let first = if start.is_empty() {
+                    1
+                } else {
+                    number(start).ok_or_else(syntax)?
+                };
+                let last = if end.is_empty() {
+                    u32::MAX
+                } else {
+                    number(end).ok_or_else(syntax)?
+                };
+                (first, last)
+            }
         };
-        let first: usize = first.parse().map_err(|_| syntax())?;
-        let last: usize = last.parse().map_err(|_| syntax())?;
-        if first == 0 || last < first || last > LIMIT {
-            return Err(syntax());
-        }
-        pages.extend(first - 1..last);
-        if pages.len() > LIMIT {
-            return Err(syntax());
-        }
+        pairs.push(pair);
     }
-    Ok(pages)
+    Ok(pairs)
 }
 
 #[cfg(test)]
 mod print_to_pdf_tests {
     use super::*;
 
+    /// The CDP error message of a request that must be refused with -32602.
+    fn refused(params: Value) -> String {
+        let (code, message) = PrintOptions::from_params(&params).unwrap_err();
+        assert_eq!(code, -32602, "{params}");
+        message
+    }
+
     #[test]
     fn defaults_are_letter_with_one_centimetre_margins() {
         let print = PrintOptions::from_params(&json!({})).unwrap();
-        assert_eq!((print.paper_w_in, print.paper_h_in), (8.5, 11.0));
+        assert_eq!((print.width_uin, print.height_uin), (8_500_000, 11_000_000));
+        assert_eq!(print.margin_uin, [393_701; 4]);
+        assert_eq!(print.scale_millionths, 1_000_000);
+        assert!(print.page_ranges.is_empty());
+        assert_eq!(print.paper().width_pt, 612.0);
+        assert_eq!(print.paper().height_pt, 792.0);
         assert_eq!(print.layout_viewport(), (740, 980));
-        assert!(print.page_ranges.is_none());
     }
 
     #[test]
@@ -432,8 +555,18 @@ mod print_to_pdf_tests {
         let a4 = json!({ "paperWidth": 8.27, "paperHeight": 11.69, "landscape": true,
             "marginTop": 0, "marginBottom": 0, "marginLeft": 0, "marginRight": 0, "scale": 2 });
         let print = PrintOptions::from_params(&a4).unwrap();
-        assert_eq!(print.paper().width_pt, 11.69 * 72.0);
+        assert_eq!(print.paper().width_pt, 841.68);
+        assert_eq!(print.paper().height_pt, 595.44);
         assert_eq!(print.layout_viewport(), (561, 397));
+    }
+
+    #[test]
+    fn scale_is_bounded_by_the_proven_range() {
+        assert!(PrintOptions::from_params(&json!({ "scale": 0.1 })).is_ok());
+        assert!(PrintOptions::from_params(&json!({ "scale": 2 })).is_ok());
+        refused(json!({ "scale": 0.09 }));
+        refused(json!({ "scale": 2.01 }));
+        refused(json!({ "scale": -1 }));
     }
 
     #[test]
@@ -442,14 +575,56 @@ mod print_to_pdf_tests {
             json!({ "displayHeaderFooter": true }),
             json!({ "preferCSSPageSize": true }),
             json!({ "transferMode": "ReturnAsStream" }),
-            json!({ "scale": 3 }),
+            json!({ "transferMode": "ReturnAsFile" }),
             json!({ "pageRanges": "3-1" }),
             json!({ "pageRanges": "0" }),
+            json!({ "pageRanges": "4294967296" }),
+            json!({ "pageRanges": "1-2-3" }),
             json!({ "marginLeft": 5, "marginRight": 5 }),
         ] {
-            let err = PrintOptions::from_params(&params).unwrap_err();
-            assert_eq!(err.0, -32602, "{params}");
+            refused(params);
         }
-        assert_eq!(parse_page_ranges("1-3, 5").unwrap(), vec![0, 1, 2, 4]);
+    }
+
+    #[test]
+    fn wrong_typed_parameters_are_refused_not_ignored() {
+        refused(json!({ "pageRanges": 3 }));
+        refused(json!({ "landscape": "true" }));
+        refused(json!({ "displayHeaderFooter": "yes" }));
+        refused(json!({ "printBackground": 1 }));
+    }
+
+    #[test]
+    fn lengths_beyond_a_64_bit_point_value_are_refused() {
+        let message = refused(json!({ "paperWidth": 1e300 }));
+        assert!(message.contains("too large"), "{message}");
+        refused(json!({ "paperHeight": 1e300, "landscape": true }));
+        refused(json!({ "paperWidth": -1 }));
+    }
+
+    #[test]
+    fn page_ranges_follow_chromium_grammar() {
+        assert_eq!(parse_page_ranges("1-3, 5").unwrap(), vec![(1, 3), (5, 5)]);
+        assert_eq!(
+            parse_page_ranges("3,1,1").unwrap(),
+            vec![(3, 3), (1, 1), (1, 1)]
+        );
+        assert_eq!(parse_page_ranges("1,,3,").unwrap(), vec![(1, 1), (3, 3)]);
+        assert_eq!(parse_page_ranges("2-").unwrap(), vec![(2, u32::MAX)]);
+        assert_eq!(parse_page_ranges("-4").unwrap(), vec![(1, 4)]);
+        assert_eq!(parse_page_ranges("-").unwrap(), vec![(1, u32::MAX)]);
+        assert_eq!(parse_page_ranges("1-20000").unwrap(), vec![(1, 20_000)]);
+        assert_eq!(
+            parse_page_ranges("4294967295").unwrap(),
+            vec![(u32::MAX, u32::MAX)]
+        );
+        assert!(parse_page_ranges("").unwrap().is_empty());
+        for bad in ["a", "+1", "1.5", "1-2-3", "4294967296", "1 2"] {
+            assert!(parse_page_ranges(bad).is_err(), "{bad}");
+        }
+        // A zero or reversed range parses; the kernel refuses it.
+        assert_eq!(parse_page_ranges("0").unwrap(), vec![(0, 0)]);
+        assert!(!algebra::pdf_range_ok(0, 0));
+        assert!(!algebra::pdf_range_ok(3, 1));
     }
 }

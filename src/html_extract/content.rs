@@ -160,7 +160,10 @@ impl Containment {
             || tag == b"figure"
             || (tag == b"button" && preserve_button_label)
             || (pre && tag == b"button")
-            || (tag == b"form" && is_aspnet_form(attrs));
+            || (tag == b"form" && is_aspnet_form(attrs))
+            // a declarative shadow root is the component's rendered content, not an inert template
+            || (tag == b"template"
+                && (has_attr_name(attrs, b"shadowrootmode") || has_attr_name(attrs, b"shadowroot")));
         // A main region can be nested in a site's outer aside wrapper. A nav,
         // hidden ancestor or other hard exclusion still excludes its contents.
         let soft = !transparent && (tag == b"header" || (tag == b"aside" && self.main == 0));
@@ -454,6 +457,9 @@ pub(super) fn handle_open(
             w.table_hidden(tag);
         }
         let preserve_button_label = tag == b"button" && !w.href_stack.is_empty();
+        if let Some(tracker) = w.ctx.as_mut() {
+            tracker.open(tag, attrs, self_close);
+        }
         w.containment.open(
             tag,
             attrs,
@@ -464,6 +470,9 @@ pub(super) fn handle_open(
         return;
     }
     let preserve_button_label = tag == b"button" && !w.href_stack.is_empty();
+    if let Some(tracker) = w.ctx.as_mut() {
+        tracker.open(tag, attrs, self_close);
+    }
     w.containment.open(
         tag,
         attrs,
@@ -610,6 +619,9 @@ pub(super) fn handle_open(
 
 pub(super) fn handle_close(w: &mut Walk, tag: &[u8]) {
     let was_dropping = w.is_dropping();
+    if let Some(tracker) = w.ctx.as_mut() {
+        tracker.close(tag);
+    }
     let Some(code_line) = w.containment.close(tag) else {
         return;
     };

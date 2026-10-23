@@ -16,7 +16,10 @@ use crate::acquisition::coordinator::{
 use crate::dom::{ChildRef, Document};
 use crate::fold::spectral_fold;
 use crate::headless::build_dom_tree;
-use crate::lift::{lift_expression, lift_statement, parse_js, JsExpr, JsStmt};
+use crate::lift::{
+    decode_args, lift_expression, lift_statement, literal_local, parse_js, ArgNode, JsExpr, JsStmt,
+    ARG_KINDS_MARK, ARG_NODES_MARK, TYPEOF_DOM_PREFIX,
+};
 use crate::stealth::StealthConfig;
 use crate::substrate::{PrimOp, System, Term, Value};
 use crate::syscall::{register_defaults, SyscallTable};
@@ -24,7 +27,10 @@ use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::{sync::mpsc, time};
 
 mod cdp_hooks;
-pub use cdp_hooks::{can_receive_focus, select_options, select_value, DialogRequest, PageEnv};
+pub use cdp_hooks::{
+    can_receive_focus, select_options, select_value, DialogRequest, DownloadAttr, PageEnv,
+    PendingDownload,
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. ENGINE — the top-level browser engine
@@ -47,6 +53,10 @@ pub struct Engine {
     /// transport::http_client::Client duplicate-User-Agent bug that this thread
     /// also surfaces.
     bot_identity: Option<crate::identity::BotIdentityConfig>,
+    /// Set on the engine a CDP server owns: a navigation response that is a download is
+    /// captured (`take_download`) instead of being rendered as a document. Other engines in the
+    /// same process render it.
+    capture_downloads: bool,
 }
 
 impl Engine {
@@ -59,7 +69,14 @@ impl Engine {
             next_id: 1,
             stealth: StealthConfig::new(),
             bot_identity: None,
+            capture_downloads: false,
         }
+    }
+
+    /// Capture download responses for the CDP layer (`take_download`) instead of rendering
+    /// them. Only the engine a CDP server owns sets this.
+    pub fn set_capture_downloads(&mut self, on: bool) {
+        self.capture_downloads = on;
     }
 
     pub fn with_stealth(mut self, stealth: StealthConfig) -> Self {
@@ -73,6 +90,21 @@ impl Engine {
     pub fn with_bot_identity(mut self, identity: crate::identity::BotIdentityConfig) -> Self {
         self.bot_identity = Some(identity);
         self
+    }
+
+    /// The WebMCP imperative tools `navigator.modelContext` registered on a page.
+    pub fn model_context(&self, page_id: u64) -> Option<&crate::webmcp::ImperativeRegistry> {
+        self.pages.get(&page_id).map(|page| &page.model_context)
+    }
+
+    /// Mutable access to a page's imperative tool registry.
+    pub fn model_context_mut(
+        &mut self,
+        page_id: u64,
+    ) -> Option<&mut crate::webmcp::ImperativeRegistry> {
+        self.pages
+            .get_mut(&page_id)
+            .map(|page| &mut page.model_context)
     }
 
     /// Create a new page (substrate). Each page gets its own `System`.
@@ -93,6 +125,7 @@ impl Engine {
             cone_stats: None,
             stealth: self.stealth.clone(),
             event_rotors: hashtrinity::Table::new(),
+            listener_count: 0,
             event_tx,
             event_rx,
             timer_rotors: HashMap::new(), // LOOP-EXEMPT: .remove()
@@ -102,6 +135,7 @@ impl Engine {
             local_storage: HashMap::new(), // LOOP-EXEMPT: .remove()/.clear()
             session_storage: HashMap::new(), // LOOP-EXEMPT: .remove()/.clear()
             cookies: HashMap::new(),       // LOOP-EXEMPT: .remove()
+            cookie_writes: Vec::new(),
             history: vec![url.to_string()],
             history_index: 0,
             last_status: 0,
@@ -109,6 +143,7 @@ impl Engine {
             defined_properties: std::collections::HashMap::new(),
             last_execution: None,
             hooks: cdp_hooks::PageHooks::default(),
+            model_context: crate::webmcp::ImperativeRegistry::default(),
         };
         self.pages.insert(id, page);
         id
@@ -148,6 +183,12 @@ impl Engine {
         url: &str,
         post_body: Option<&str>,
     ) -> Result<String, String> {
+        // The `download` attribute of the link this fetch follows (taken here, so it reaches
+        // no later navigation).
+        let download_attr = self
+            .pages
+            .get_mut(&page_id)
+            .and_then(|p| p.hooks.download_attr.take());
         let (stealth, ua, extra, cookie) = {
             let page = self.pages.get(&page_id).ok_or("page not found")?;
             let stealth = page.stealth.clone();
@@ -175,19 +216,124 @@ impl Engine {
         // response — the page loads with that content and a script can still run — and a
         // FlareSolverr-style caller specifically needs to execute a challenge page's script,
         // which by definition only ever arrives on a non-2xx status.
-        let (html, status, headers) = crate::headless::fetch_with_options(
-            url,
-            &ua,
-            None,
-            &stealth,
-            self.bot_identity.as_ref(),
-            cookie.as_deref(),
-            post_body,
-            &extra,
-        )
-        .await?;
+        let cache_disabled = self
+            .pages
+            .get(&page_id)
+            .is_some_and(|p| p.hooks.cache_disabled);
+        // `Network.setCacheDisabled` sends the no-cache request headers with or without a cache
+        // store, on proxied and credentialed requests too, as Chrome does.
+        let extra = if cache_disabled {
+            crate::http_cache::cache_disabled_headers(extra)
+        } else {
+            extra
+        };
+        let (body, status, headers) = if post_body.is_none() {
+            // GET navigations go through the HTTP cache (`WEBFOLD_HTTP_CACHE`), with this page's
+            // `Network.setCacheDisabled` bypass.
+            let backend: std::sync::Arc<dyn crate::fetch::FetchBackend> =
+                std::sync::Arc::new(NavigationFetch {
+                    stealth: stealth.clone(),
+                    bot_identity: self.bot_identity.clone(),
+                    cookie: cookie.clone(),
+                });
+            let backend = crate::http_cache::with_http_cache(backend, None);
+            let options = crate::fetch::FetchOptions {
+                user_agent: Some(ua.clone()),
+                extra_headers: Some(extra.clone()),
+                cache_disabled,
+                ..Default::default()
+            };
+            let response = backend.fetch(url, &options).await?;
+            (response.body, response.status, response.headers)
+        } else {
+            crate::headless::fetch_bytes_with_options(
+                url,
+                &ua,
+                None,
+                &stealth,
+                self.bot_identity.as_ref(),
+                cookie.as_deref(),
+                post_body,
+                &extra,
+            )
+            .await?
+        };
+        let Some((body, headers)) =
+            self.capture_if_download(page_id, url, status, headers, body, download_attr)
+        else {
+            return Ok(String::new());
+        };
+        let html =
+            crate::headless::inject_stealth(String::from_utf8_lossy(&body).into_owned(), &stealth);
         self.install_document(page_id, url, html, status, headers)
             .await
+    }
+
+    /// A download commits no document: when the response is one (`cdp_is_download`, on an engine
+    /// that captures downloads), it is captured byte for byte for the CDP layer
+    /// (`take_download`) and `None` is returned; otherwise the body and headers come back.
+    fn capture_if_download(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        status: u16,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+        download_attr: Option<DownloadAttr>,
+    ) -> Option<(Vec<u8>, Vec<(String, String)>)> {
+        let has_download_attr = download_attr.is_some();
+        let attr_honoured = download_attr.as_ref().is_some_and(|a| a.honoured);
+        if !(self.capture_downloads
+            && crate::html_extract::algebra::cdp_is_download(
+                response_disposition_attachment(&headers),
+                response_renderable(&headers),
+                has_download_attr,
+                attr_honoured,
+            ))
+        {
+            return Some((body, headers));
+        }
+        // A non-empty `download` value names the file, as Chromium does; otherwise the
+        // response's own name.
+        let suggested_name = download_attr
+            .map(|a| a.name)
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| suggested_file_name(url, &headers));
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.hooks.download = Some(PendingDownload {
+                url: url.to_string(),
+                suggested_name,
+                status,
+                expected_bytes: content_length(&headers),
+                headers,
+                body,
+            });
+        }
+        None
+    }
+
+    /// Receive a response obtained without a fetch (request interception,
+    /// `Fetch.fulfillRequest`) as navigation `url` of page `page_id`: a download is captured and
+    /// returned, exactly as for a fetched response; anything else is committed as the page's
+    /// document (`commit_document`).
+    pub async fn receive_response(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        body: Vec<u8>,
+        status: u16,
+        headers: Vec<(String, String)>,
+        download_attr: Option<DownloadAttr>,
+    ) -> Result<Option<PendingDownload>, String> {
+        match self.capture_if_download(page_id, url, status, headers, body, download_attr) {
+            None => Ok(self.take_download(page_id)),
+            Some((body, headers)) => {
+                let html = String::from_utf8_lossy(&body);
+                self.commit_document(page_id, url, &html, status, headers)
+                    .await?;
+                Ok(None)
+            }
+        }
     }
 
     /// Install an already-obtained response as the page's document: build the DOM, run init
@@ -224,6 +370,7 @@ impl Engine {
             // Navigation replaces the document-scoped runtime. Reusing an event rotor from the
             // previous document would make a same-URL reload dispatch stale callbacks.
             page.event_rotors = hashtrinity::Table::new();
+            page.listener_count = 0;
             page.timer_rotors.clear();
             while page.event_rx.try_recv().is_ok() {}
             while page.timer_rx.try_recv().is_ok() {}
@@ -301,6 +448,15 @@ impl Engine {
                     .map(|(k, v)| (k.clone(), v.clone()))
                     .collect()
             })
+            .unwrap_or_default()
+    }
+
+    /// The raw `document.cookie` writes of page `page_id` since the last call, attributes
+    /// included, in write order, each with the URL of the document that wrote it.
+    pub fn take_page_cookie_writes(&mut self, page_id: u64) -> Vec<(String, String)> {
+        self.pages
+            .get_mut(&page_id)
+            .map(|p| std::mem::take(&mut p.cookie_writes))
             .unwrap_or_default()
     }
 
@@ -414,6 +570,9 @@ impl Engine {
 
     fn evaluate_once(&mut self, page_id: u64, js: &str) -> Result<Value, String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        if let Some(outcome) = cdp_hooks::playwright_controller_call(page, js) {
+            return outcome;
+        }
 
         let stmts = parse_js(js).map_err(|e| format!("parse error: {e}"))?;
         let mut scope = hashtrinity::Table::new();
@@ -448,8 +607,16 @@ impl Engine {
                     };
                     let idx = next_idx;
                     next_idx += 1;
+                    // A binding argument may send the initializer's literal instead of the bound
+                    // value (`literal_local`); the record is valid while the slot keeps this binding.
+                    let literal = match init {
+                        Some(e) => literal_local(e, &scope),
+                        None => Some(ArgNode::Undefined),
+                    };
                     scope.put(name.clone(), idx);
                     page.system.bind(idx, val);
+                    let token = page.system.local_token(idx);
+                    page.hooks.set_local_literal(idx, token, literal);
                 }
                 JsStmt::Expr(e) => {
                     let term = lift_expression(e, &mut scope, &mut next_idx)
@@ -858,14 +1025,83 @@ fn eval_dom_term(page: &mut Page, term: &Term) -> Result<Option<Value>, String> 
     };
     let parts: Vec<&str> = payload.split(DOM_SEP).collect();
     let path = parts.first().copied().unwrap_or("");
-    let args = &parts[1..];
+    let call = split_call_parts(&parts[1..]);
+    let args = call.args;
     let value = match op {
         PrimOp::DomGet => dom_get(page, path),
-        PrimOp::DomSet => dom_set(page, path, args.first().copied().unwrap_or("")),
-        PrimOp::DomCall => dom_call(page, path, args),
+        PrimOp::DomSet => {
+            // The structure of the assigned value (lift.rs `ARG_NODES_MARK`), which a global keeps.
+            let node = call
+                .nodes
+                .and_then(|text| decode_args(text, 1))
+                .and_then(|mut nodes| nodes.pop());
+            dom_set(
+                page,
+                path,
+                args.first().copied().unwrap_or(""),
+                node.as_ref(),
+            )
+        }
+        PrimOp::DomCall if call.kinds.contains('r') => refused_dom_call(page, path),
+        PrimOp::DomCall => {
+            // The structures of the arguments (lift.rs `ARG_NODES_MARK`) are what the binding
+            // protocol evaluates; a payload without them keeps the text of each argument.
+            let nodes = call
+                .nodes
+                .and_then(|text| decode_args(text, args.len()))
+                .unwrap_or_default();
+            page.hooks.set_call_args(call.kinds, nodes);
+            let outcome = dom_call(page, path, args);
+            page.hooks.set_call_args("", Vec::new());
+            outcome
+        }
         _ => Ok(Value::Null),
     }?;
     Ok(Some(value))
+}
+
+/// The parts of a DOM call after its path: the arguments, then (for a call lowered with
+/// [`ARG_KINDS_MARK`] / [`ARG_NODES_MARK`]) the literal kinds and the argument structures.
+struct CallParts<'a> {
+    args: &'a [&'a str],
+    kinds: &'a str,
+    nodes: Option<&'a str>,
+}
+
+fn split_call_parts<'a>(parts: &'a [&'a str]) -> CallParts<'a> {
+    let mut rest = parts;
+    let mut nodes = None;
+    if let Some((last, init)) = rest.split_last() {
+        if let Some(text) = last.strip_prefix(ARG_NODES_MARK) {
+            nodes = Some(text);
+            rest = init;
+        }
+    }
+    match rest.split_last() {
+        Some((last, init)) if last.starts_with(ARG_KINDS_MARK) => CallParts {
+            args: init,
+            kinds: &last[ARG_KINDS_MARK.len_utf8()..],
+            nodes,
+        },
+        _ => CallParts {
+            args: rest,
+            kinds: "",
+            nodes,
+        },
+    }
+}
+
+/// A call whose arguments cannot be evaluated (lift.rs `binding_call_term`). A binding throws,
+/// since its call has no value it could carry; any other bare name keeps the value its call always
+/// had, its own name. Other paths are refused.
+fn refused_dom_call(page: &mut Page, path: &str) -> Result<Value, String> {
+    if cdp_hooks::binding_is_function(page, path) {
+        return Err("TypeError: an argument of this call cannot be evaluated".to_string());
+    }
+    if path.contains(['.', '(', '[']) {
+        return Err(format!("unsupported DOM call argument in {path}"));
+    }
+    Ok(Value::Str(path.to_string()))
 }
 
 fn dom_prim_payload(term: &Term) -> Option<(PrimOp, &str)> {
@@ -892,6 +1128,9 @@ fn split_path_property(path: &str) -> Option<(String, String)> {
 }
 
 fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
+    if let Some(target) = path.strip_prefix(TYPEOF_DOM_PREFIX) {
+        return Ok(Value::Str(dom_typeof(page, target)?.to_string()));
+    }
     if let Some(v) = location_dispatch(page, path, &[]) {
         return Ok(v);
     }
@@ -1030,6 +1269,27 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
+/// `typeof <path>` at run time. A binding registered with `Runtime.addBinding` (or exposed
+/// by Playwright) is a function; otherwise the type of what the path reads, where an unset
+/// path (`Null`) is `undefined`.
+fn dom_typeof(page: &mut Page, target: &str) -> Result<&'static str, String> {
+    if cdp_hooks::binding_is_function(page, target) {
+        return Ok("function");
+    }
+    // A free identifier that names no binding is typed as its lowering always typed it.
+    if !target.contains(['.', '(', '[']) && !target.starts_with("local:") {
+        return Ok("string");
+    }
+    Ok(match dom_get(page, target)? {
+        Value::Num(_) => "number",
+        Value::Bool(_) => "boolean",
+        Value::Str(_) => "string",
+        Value::Closure { .. } => "function",
+        Value::Null => "undefined",
+        Value::Record(_) | Value::List(_) | Value::Term(_) => "object",
+    })
+}
+
 fn resolve_dom_val(page: &mut Page, value: &str) -> String {
     if let Some(pos) = value.find("navigator.") {
         let (prefix, prop) = (&value[..pos], &value[pos..]);
@@ -1048,7 +1308,12 @@ fn resolve_dom_val(page: &mut Page, value: &str) -> String {
 /// Route a property assignment through the coordinator: a field the runtime
 /// implements is a named `dom_mutation`, and any other path is a named refusal
 /// instead of a silent null.
-fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
+fn dom_set(
+    page: &mut Page,
+    path: &str,
+    value: &str,
+    node: Option<&ArgNode>,
+) -> Result<Value, String> {
     // A value that names a bound local (`el.textContent = event.key`, `el.title = name`) is the
     // local's current value, not the text "local:N".
     let resolved;
@@ -1058,7 +1323,11 @@ fn dom_set(page: &mut Page, path: &str, value: &str) -> Result<Value, String> {
     } else {
         value
     };
-    let applied = dom_set_field(page, path, value).map(Ok);
+    let applied = match cdp_hooks::global_set(page, path, value, node) {
+        Ok(Some(v)) => Some(Ok(v)),
+        Ok(None) => dom_set_field(page, path, value).map(Ok),
+        Err(e) => Some(Err(e)),
+    };
     execute_requested(page, RuntimeOperation::DomMutation, applied)
 }
 
@@ -1091,6 +1360,12 @@ fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
 
     match path {
         "document.cookie" => {
+            // The raw write is kept for the CDP layer, which applies the cookie rules to it.
+            if page.cookie_writes.len() >= COOKIE_WRITE_CAP {
+                page.cookie_writes.remove(0);
+            }
+            page.cookie_writes
+                .push((page.url.clone(), value.to_string()));
             set_cookie_pair(&mut page.cookies, value);
             return Some(Value::Str(value.to_string()));
         }
@@ -1099,10 +1374,6 @@ fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
             return Some(Value::Str(page.url.clone()));
         }
         _ => {}
-    }
-
-    if let Some(v) = cdp_hooks::global_set(page, path, value) {
-        return Some(v);
     }
 
     if let Some((idx, field)) = resolve_dom_field(page, path) {
@@ -1311,6 +1582,7 @@ fn dom_call(page: &mut Page, path: &str, args: &[&str]) -> Result<Value, String>
 fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Value, String>> {
     match path {
         "Object.defineProperty" => Some(Ok(apply_define_property(page, args))),
+        "document.hasFocus" => Some(Ok(Value::Bool(page.hooks.has_focus()))),
         "setTimeout" | "window.setTimeout" => {
             let callback = args.first().copied().unwrap_or("");
             let delay_ms = args.get(1).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
@@ -1335,7 +1607,11 @@ fn dom_call_tail(page: &mut Page, path: &str, args: &[&str]) -> Option<Result<Va
             }
             Some(Ok(Value::Null))
         }
-        other => cdp_hooks::record_binding_call(page, other, args).map(Ok),
+        // A free identifier that names no binding keeps the value its call always had: the name
+        // itself. Dotted paths with no implementation stay refusals.
+        other => cdp_hooks::record_binding_call(page, other, args).or_else(|| {
+            (!other.contains(['.', '(', '['])).then(|| Ok(Value::Str(other.to_string())))
+        }),
     }
 }
 
@@ -1454,6 +1730,9 @@ fn storage_key(
 /// The cookie jar. Same std type as [`StorageMap`] and exempt for the same reason (`iter`/`keys`
 /// over a live map), but aliased separately so the name still says what it holds.
 type CookieJar = HashMap<String, String>; // LOOP-EXEMPT: iter/keys
+
+/// How many raw `document.cookie` writes a page keeps for the CDP layer before the oldest is dropped.
+const COOKIE_WRITE_CAP: usize = 1000;
 
 fn cookie_string(cookies: &CookieJar) -> String {
     let mut pairs = cookies
@@ -1753,7 +2032,7 @@ fn node_action_dispatch(
             let attr = args.first().copied().unwrap_or("");
             let value = args.get(1).copied().unwrap_or("");
             let set_path = format!("{target_path}.{attr}");
-            dom_set(page, &set_path, value)
+            dom_set(page, &set_path, value, None)
         }
         NodeAction::AppendChild => {
             let Some((parent, _)) = resolve_dom_field(page, target_path) else {
@@ -1936,6 +2215,9 @@ fn add_event_listener(
 ) -> Result<Value, String> {
     let target = event_target_id(page, target_path);
     let key = event_key(&target, event);
+    if !callback.trim().is_empty() {
+        page.listener_count += 1;
+    }
     page.event_rotors
         .insert_with(key, callback.to_string(), |new, mut old| {
             if !old.is_empty() && !new.is_empty() {
@@ -2500,6 +2782,8 @@ struct Page {
     stealth: StealthConfig,
     /// Event listener rotors: one composed callback string per target+event.
     event_rotors: hashtrinity::Table<String, String>,
+    /// The callbacks `addEventListener` registered on the current document (`Performance`).
+    listener_count: u64,
     event_tx: mpsc::UnboundedSender<PageEvent>,
     event_rx: mpsc::UnboundedReceiver<PageEvent>,
     /// Timer rotors: one callback string per timer id, cleared by timeout or cancel.
@@ -2513,6 +2797,9 @@ struct Page {
     session_storage: HashMap<String, String>, // LOOP-EXEMPT: .remove()/.clear()
     /// Cookie map for document.cookie.
     cookies: HashMap<String, String>, // LOOP-EXEMPT: .remove()
+    /// The raw `document.cookie` writes, attributes included, not yet taken by the CDP layer,
+    /// each with the URL of the document that wrote it.
+    cookie_writes: Vec<(String, String)>,
     /// Same-tab navigation stack for history/location APIs.
     history: Vec<String>,
     history_index: usize,
@@ -2529,6 +2816,8 @@ struct Page {
     last_execution: Option<ExecutionOutcome>,
     /// State the CDP server reads and writes (init scripts, dialogs, bindings, script errors).
     hooks: cdp_hooks::PageHooks,
+    /// WebMCP imperative tools registered through `navigator.modelContext`.
+    model_context: crate::webmcp::ImperativeRegistry,
 }
 
 /// A stored descriptor from `Object.defineProperty`. The runtime supports the
@@ -2561,8 +2850,13 @@ struct TimerEvent {
 // §4. SCRIPT EXTRACTION — find inline JS in HTML (for lift→fold→eval pipeline)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Extract all inline scripts from an HTML document (both <script> blocks and
+/// Extract all inline scripts from an HTML document (both `<script>` blocks and
 /// inline event handlers).
+/// The text of each `<script>` element of `html`, in document order.
+pub fn document_scripts(html: &str) -> Vec<String> {
+    extract_scripts(html)
+}
+
 fn extract_scripts(html: &str) -> Vec<String> {
     let mut scripts = Vec::new();
     let b = html.as_bytes();
@@ -2716,3 +3010,215 @@ impl CrawlEngine {
 #[cfg(test)]
 #[path = "engine/tests.rs"]
 mod tests;
+
+/// The network fetch under a navigation: the same request `headless::fetch_with_options` makes,
+/// as a [`FetchBackend`](crate::fetch::FetchBackend) so the HTTP cache can sit in front of it.
+struct NavigationFetch {
+    stealth: crate::stealth::StealthConfig,
+    bot_identity: Option<crate::identity::BotIdentityConfig>,
+    cookie: Option<String>,
+}
+
+impl crate::fetch::FetchBackend for NavigationFetch {
+    fn fetch<'a>(
+        &'a self,
+        url: &'a str,
+        options: &'a crate::fetch::FetchOptions,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>>
+                + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            let ua = options
+                .user_agent
+                .clone()
+                .unwrap_or_else(|| concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string());
+            let extra = options.extra_headers.clone().unwrap_or_default();
+            let (body, status, headers) = crate::headless::fetch_bytes_with_options(
+                url,
+                &ua,
+                None,
+                &self.stealth,
+                self.bot_identity.as_ref(),
+                self.cookie.as_deref(),
+                None,
+                &extra,
+            )
+            .await?;
+            Ok(crate::fetch::FetchResponse {
+                status,
+                headers,
+                body,
+            })
+        })
+    }
+}
+
+/// Whether a response's `Content-Disposition` asks for an attachment.
+fn response_disposition_attachment(headers: &[(String, String)]) -> bool {
+    headers.iter().any(|(k, v)| {
+        k.eq_ignore_ascii_case("content-disposition")
+            && v.trim_start()
+                .to_ascii_lowercase()
+                .starts_with("attachment")
+    })
+}
+
+/// The `Content-Length` of a response, when it is a number.
+fn content_length(headers: &[(String, String)]) -> Option<u64> {
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, v)| v.trim().parse::<u64>().ok())
+}
+
+/// The `text/*` subtypes Chromium does not render as a document: calendars, contacts, tables and
+/// rich text. Chromium downloads them (`net::IsUnsupportedTextMimeType`).
+const UNSUPPORTED_TEXT_TYPES: &[&str] = &[
+    "text/calendar",
+    "text/x-calendar",
+    "text/vcalendar",
+    "text/x-vcalendar",
+    "text/vcard",
+    "text/x-vcard",
+    "text/x-vcf",
+    "text/directory",
+    "text/ldif",
+    "text/qif",
+    "text/x-qif",
+    "text/csv",
+    "text/x-csv",
+    "text/comma-separated-values",
+    "text/tab-separated-values",
+    "text/tsv",
+    "text/ofx",
+    "text/x-ofx",
+    "text/rtf",
+    "text/vnd.sun.j2me.app-descriptor",
+];
+
+/// The `application/*` types Chromium renders as a document (`net::IsSupportedNonImageMimeType`):
+/// scripts shown as text, JSON, XML and the feed formats. The `+json` and `+xml` suffix families
+/// are rendered too, and are matched separately.
+const RENDERED_APPLICATION_TYPES: &[&str] = &[
+    "application/javascript",
+    "application/x-javascript",
+    "application/ecmascript",
+    "application/x-ecmascript",
+    "application/json",
+    "application/xml",
+    "application/xhtml+xml",
+    "application/rss+xml",
+    "application/atom+xml",
+];
+
+/// Whether the page renders a response's type, as Chromium decides it: images, `text/*` except
+/// the unsupported text types, and the markup, script and JSON types. Any other type is a
+/// download under `Browser.setDownloadBehavior`. A response without a type is rendered, as a
+/// browser sniffs it.
+fn response_renderable(headers: &[(String, String)]) -> bool {
+    let Some((_, ty)) = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+    else {
+        return true;
+    };
+    let ty = ty
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if ty.is_empty() || ty.starts_with("image/") {
+        return true;
+    }
+    if ty.starts_with("text/") {
+        return !UNSUPPORTED_TEXT_TYPES.contains(&ty.as_str());
+    }
+    RENDERED_APPLICATION_TYPES.contains(&ty.as_str())
+        || (ty.starts_with("application/") && (ty.ends_with("+xml") || ty.ends_with("+json")))
+}
+
+#[cfg(test)]
+mod response_renderable_tests {
+    use super::response_renderable;
+
+    fn typed(ty: &str) -> Vec<(String, String)> {
+        vec![("Content-Type".to_string(), ty.to_string())]
+    }
+
+    #[test]
+    fn follows_chromiums_rendered_types() {
+        for ty in [
+            "text/html; charset=utf-8",
+            "text/plain",
+            "TEXT/HTML",
+            "image/png",
+            "application/json",
+            "application/javascript",
+            "application/x-javascript",
+            "application/ecmascript",
+            "application/xml",
+            "application/xhtml+xml",
+            "application/rss+xml",
+            "application/atom+xml",
+            "application/problem+json",
+            "application/ld+json",
+            "application/vnd.api+json",
+            "application/soap+xml",
+            "",
+        ] {
+            assert!(response_renderable(&typed(ty)), "{ty} renders");
+        }
+        assert!(response_renderable(&[]), "no type renders");
+    }
+
+    #[test]
+    fn downloads_what_chromium_downloads() {
+        for ty in [
+            "text/csv",
+            "text/calendar",
+            "text/vcard",
+            "text/tab-separated-values",
+            "text/rtf",
+            "application/octet-stream",
+            "application/pdf",
+            "application/zip",
+            "application/vnd.ms-excel",
+            "video/mp4",
+        ] {
+            assert!(!response_renderable(&typed(ty)), "{ty} downloads");
+        }
+    }
+}
+
+/// The name a download suggests: the `filename` of `Content-Disposition`, else the last segment
+/// of the URL path, else `download`.
+fn suggested_file_name(url: &str, headers: &[(String, String)]) -> String {
+    let from_header = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-disposition"))
+        .and_then(|(_, v)| {
+            v.split(';').find_map(|part| {
+                let part = part.trim();
+                let (key, value) = part.split_once('=')?;
+                key.trim()
+                    .eq_ignore_ascii_case("filename")
+                    .then(|| value.trim().trim_matches('"').to_string())
+            })
+        });
+    let from_url = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .rsplit('/')
+        .next()
+        .filter(|s| !s.is_empty() && !s.contains(':'))
+        .map(str::to_string);
+    from_header
+        .or(from_url)
+        .unwrap_or_else(|| "download".to_string())
+}

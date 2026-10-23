@@ -5,8 +5,11 @@
 //! `private`, or vary on `*` are never stored ([`cacheable_response_parts_policy`]).
 //! A request that carries credentials (`Authorization`, `Proxy-Authorization`, `Cookie`)
 //! bypasses the cache in both directions, so an authenticated response is never replayed
-//! to a later caller without them. `Vary` is matched against the headers actually sent,
-//! including the `User-Agent` set through [`FetchOptions::user_agent`].
+//! to a later caller without them. A request routed through a proxy ([`FetchOptions::proxy`])
+//! bypasses the cache in both directions too: its response is the proxy's view of the URL,
+//! so it is never stored for a direct caller, and a direct caller's stored response is never
+//! served on the proxy route. `Vary` is matched against the headers actually sent, including
+//! the `User-Agent` set through [`FetchOptions::user_agent`].
 
 use std::io::Read as _;
 use std::pin::Pin;
@@ -54,21 +57,42 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
         url: &str,
         options: &FetchOptions,
     ) -> Result<FetchResponse, String> {
-        let request_headers = sent_request_headers(options);
-        if request_headers
-            .iter()
-            .any(|(name, _)| is_credential_header(name))
+        // With the cache disabled the request carries `no-cache` and nothing stored is read;
+        // the response is still stored below. This holds on every route, the bypasses below
+        // included.
+        let disabled_options;
+        let options = if options.cache_disabled {
+            disabled_options = no_cache_request(options);
+            &disabled_options
+        } else {
+            options
+        };
+        // A proxied request is answered by the proxy's route, not the origin's direct one, so
+        // neither the stored direct response nor a stored proxied response may stand for it.
+        if options.proxy.is_some()
+            || sent_request_headers(options)
+                .iter()
+                .any(|(name, _)| is_credential_header(name))
         {
             return self.inner.fetch(url, options).await;
         }
+        let request_headers = sent_request_headers(options);
         let key = HttpCacheStore::key_for_url(url);
         let force_validate = request_headers
             .iter()
             .any(|(name, value)| request_header_requires_validation(name, value));
-        let cached = self.store.load_reader(&key).ok().flatten().filter(|entry| {
-            entry.metadata.request_url == url
-                && request_matches_vary(&entry.metadata.vary_headers, &request_headers)
-        });
+        let read_allowed = crate::html_extract::algebra::cdp_cache_read_allowed(
+            options.cache_disabled,
+            false,
+            false,
+        );
+        let cached = read_allowed
+            .then(|| self.store.load_reader(&key).ok().flatten())
+            .flatten()
+            .filter(|entry| {
+                entry.metadata.request_url == url
+                    && request_matches_vary(&entry.metadata.vary_headers, &request_headers)
+            });
         let Some(mut entry) = cached else {
             return self.fetch_and_store(url, options, &request_headers).await;
         };
@@ -100,6 +124,7 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
                 &request_headers,
                 &fetched.response,
                 fetched.effective_url,
+                options.cache_disabled,
             );
             return Ok(fetched.response);
         }
@@ -125,17 +150,22 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
             request_headers,
             &fetched.response,
             fetched.effective_url,
+            options.cache_disabled,
         );
         Ok(fetched.response)
     }
 
-    /// Best effort: a response that cannot be stored is still returned to the caller.
+    /// Best effort: a response that cannot be stored is still returned to the caller. The store
+    /// decision is `cdp_cache_write_allowed`: with the cache disabled a response is still stored.
+    /// A proxied or credentialed request is answered before this point (see `fetch`), so it is
+    /// never stored here.
     fn store_if_cacheable(
         &self,
         url: &str,
         request_headers: &[(String, String)],
         response: &FetchResponse,
         effective_url: Option<String>,
+        cache_disabled: bool,
     ) {
         let Ok(request_url) = Url::parse(url) else {
             return;
@@ -145,13 +175,22 @@ impl<B: FetchBackend + ?Sized> CachingFetcher<B> {
             .and_then(|effective| Url::parse(effective).ok())
             .unwrap_or_else(|| request_url.clone());
         let headers = header_bytes(&response.headers);
-        let Some(policy) = cacheable_response_parts_policy(
+        let policy = cacheable_response_parts_policy(
             &request_url,
             &final_url,
             response.status,
             &headers,
             final_url != request_url,
-        ) else {
+        );
+        if !crate::html_extract::algebra::cdp_cache_write_allowed(
+            cache_disabled,
+            false,
+            false,
+            policy.is_some(),
+        ) {
+            return;
+        }
+        let Some(policy) = policy else {
             return;
         };
         let Some(vary_names) = response_vary_header_names(&headers) else {
@@ -184,6 +223,36 @@ impl<B: FetchBackend + ?Sized> FetchBackend for CachingFetcher<B> {
     ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
         Box::pin(self.fetch_cached(url, options))
     }
+}
+
+/// `headers` with the `no-cache` request headers that `cdp_cache_request_headers` names for a
+/// cache-disabled request: `Pragma` and `Cache-Control`, each only when absent. Applied to the
+/// request itself, so the headers go out whether or not a cache store is configured.
+pub fn cache_disabled_headers(mut headers: Vec<(String, String)>) -> Vec<(String, String)> {
+    let has = |headers: &[(String, String)], name: &str| {
+        headers.iter().any(|(n, _)| n.eq_ignore_ascii_case(name))
+    };
+    let bits = crate::html_extract::algebra::cdp_cache_request_headers(
+        true,
+        has(headers.as_slice(), "pragma"),
+        has(headers.as_slice(), "cache-control"),
+    );
+    if bits & 1 != 0 {
+        headers.push(("Pragma".to_string(), "no-cache".to_string()));
+    }
+    if bits & 2 != 0 {
+        headers.push(("Cache-Control".to_string(), "no-cache".to_string()));
+    }
+    headers
+}
+
+/// `options` with the cache-disabled request headers (`cache_disabled_headers`).
+fn no_cache_request(options: &FetchOptions) -> FetchOptions {
+    let mut out = options.clone();
+    out.extra_headers = Some(cache_disabled_headers(
+        options.extra_headers.clone().unwrap_or_default(),
+    ));
+    out
 }
 
 /// The caller-controlled request headers the backend sends: `extra_headers` plus the
@@ -312,6 +381,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cache_disabled_bypasses_the_stored_response_and_still_stores() {
+        let origin = Origin::new(&[("Cache-Control", "max-age=600")]);
+        let fetcher = CachingFetcher::new(origin.clone(), store("disabled"));
+        fetcher.fetch(URL, &FetchOptions::default()).await.unwrap();
+        let off = FetchOptions {
+            cache_disabled: true,
+            ..Default::default()
+        };
+        let bypassed = fetcher.fetch(URL, &off).await.unwrap();
+        assert_eq!(origin.hits(), 2, "a disabled cache goes to the network");
+        assert_eq!(bypassed.body, b"body 2");
+        let sent = origin.requests.lock().unwrap()[1].clone();
+        assert!(sent.contains(&("Pragma".to_string(), "no-cache".to_string())));
+        assert!(sent.contains(&("Cache-Control".to_string(), "no-cache".to_string())));
+        // The disabled response was still stored: an enabled request is served from it.
+        let after = fetcher.fetch(URL, &FetchOptions::default()).await.unwrap();
+        assert_eq!(origin.hits(), 2, "the disabled response was stored");
+        assert_eq!(after.body, b"body 2");
+    }
+
+    #[tokio::test]
     async fn stale_entries_revalidate_and_a_304_serves_the_cached_body() {
         let origin = Origin::new(&[("Cache-Control", "max-age=0"), ("ETag", "\"v1\"")]);
         let fetcher = CachingFetcher::new(origin.clone(), store("revalidate"));
@@ -387,6 +477,111 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cache_disabled_sends_no_cache_on_the_credentialed_and_proxied_bypasses() {
+        let origin = Origin::new(&[("Cache-Control", "max-age=600")]);
+        let fetcher = CachingFetcher::new(origin.clone(), store("disabled-bypass"));
+        let credentialed = FetchOptions {
+            cache_disabled: true,
+            extra_headers: Some(vec![("Authorization".into(), "Bearer t".into())]),
+            ..FetchOptions::default()
+        };
+        let proxied = FetchOptions {
+            cache_disabled: true,
+            proxy: Some("http://proxy.test:3128".to_string()),
+            ..FetchOptions::default()
+        };
+        fetcher.fetch(URL, &credentialed).await.unwrap();
+        fetcher.fetch(URL, &proxied).await.unwrap();
+        let requests = origin.requests.lock().unwrap().clone();
+        assert_eq!(requests.len(), 2);
+        for sent in requests {
+            assert!(
+                sent.contains(&("Pragma".to_string(), "no-cache".to_string())),
+                "{sent:?}"
+            );
+            assert!(
+                sent.contains(&("Cache-Control".to_string(), "no-cache".to_string())),
+                "{sent:?}"
+            );
+        }
+    }
+
+    /// Answers each request by its route: a direct request gets `direct`, a proxied one gets
+    /// `proxied`. Records the route of every request it sees.
+    struct RouteOrigin {
+        direct: FetchResponse,
+        proxied: FetchResponse,
+        routes: Mutex<Vec<Option<String>>>,
+    }
+
+    impl FetchBackend for RouteOrigin {
+        fn fetch<'a>(
+            &'a self,
+            _url: &'a str,
+            options: &'a FetchOptions,
+        ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
+        {
+            Box::pin(async move {
+                self.routes.lock().unwrap().push(options.proxy.clone());
+                Ok(match &options.proxy {
+                    Some(_) => self.proxied.clone(),
+                    None => self.direct.clone(),
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_proxied_request_never_reuses_a_stored_direct_response() {
+        // A cacheable direct robots.txt (200, `Disallow: /`) is stored first. The proxied
+        // request for the same URL must reach the proxy, not that stored entry.
+        let origin = Arc::new(RouteOrigin {
+            direct: FetchResponse {
+                status: 200,
+                headers: vec![("Cache-Control".into(), "max-age=600".into())],
+                body: b"User-agent: *\nDisallow: /\n".to_vec(),
+            },
+            proxied: FetchResponse {
+                status: 503,
+                headers: vec![],
+                body: b"maintenance".to_vec(),
+            },
+            routes: Mutex::new(Vec::new()),
+        });
+        let fetcher = CachingFetcher::new(origin.clone(), store("route-bypass"));
+        let url = "https://route.test/robots.txt";
+        let direct = fetcher.fetch(url, &FetchOptions::default()).await.unwrap();
+        assert_eq!(direct.status, 200);
+        // The direct entry is stored: a second direct request is served from the cache.
+        fetcher.fetch(url, &FetchOptions::default()).await.unwrap();
+        assert_eq!(
+            origin.routes.lock().unwrap().len(),
+            1,
+            "the direct entry was not stored"
+        );
+        let proxy = "http://proxy.test:3128";
+        let proxied = fetcher
+            .fetch(
+                url,
+                &FetchOptions {
+                    proxy: Some(proxy.to_string()),
+                    ..FetchOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            proxied.status, 503,
+            "the proxy's own answer, not the stored direct 200"
+        );
+        assert_eq!(proxied.body, b"maintenance");
+        assert_eq!(
+            *origin.routes.lock().unwrap(),
+            vec![None, Some(proxy.to_string())]
+        );
+    }
+
+    #[tokio::test]
     async fn with_http_cache_wraps_only_when_given_a_directory() {
         let origin = Origin::new(&[("Cache-Control", "max-age=600")]);
         let dir = std::env::temp_dir().join(format!(
@@ -399,5 +594,36 @@ mod tests {
         cached.fetch(URL, &FetchOptions::default()).await.unwrap();
         assert_eq!(origin.hits(), 1);
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod cache_disabled_header_tests {
+    use super::cache_disabled_headers;
+
+    fn named(headers: &[(String, String)], name: &str) -> Vec<String> {
+        headers
+            .iter()
+            .filter(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.clone())
+            .collect()
+    }
+
+    #[test]
+    fn no_cache_headers_are_added_when_absent_and_only_once() {
+        let out = cache_disabled_headers(Vec::new());
+        assert_eq!(named(&out, "Pragma"), ["no-cache"]);
+        assert_eq!(named(&out, "Cache-Control"), ["no-cache"]);
+        let again = cache_disabled_headers(out.clone());
+        assert_eq!(again, out, "applying the decision twice adds nothing");
+    }
+
+    #[test]
+    fn an_existing_header_is_kept_and_only_the_missing_one_is_added() {
+        let out =
+            cache_disabled_headers(vec![("cache-control".to_string(), "max-age=0".to_string())]);
+        assert_eq!(named(&out, "Pragma"), ["no-cache"]);
+        assert_eq!(named(&out, "cache-control"), ["max-age=0"]);
+        assert_eq!(out.len(), 2);
     }
 }

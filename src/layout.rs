@@ -34,8 +34,9 @@
 //!     divide the containing block's leftover horizontal space between
 //!     whichever side(s) are `auto` — both auto splits it evenly (real
 //!     centering), one auto pushes the box to the opposite edge. This is the
-//!     same block-width algorithm a real browser uses (CSS 2.1 §10.3.3); it
-//!     is deliberately *not* `display: flex`, and there is still no vertical
+//!     same block-width algorithm a real browser uses (CSS 2.1 §10.3.3). It
+//!     applies to normal-flow blocks only: the children of a flex container
+//!     are sized and placed by `flex.rs`. There is still no vertical
 //!     centering (real CSS doesn't give normal-flow blocks that either — auto
 //!     top/bottom margins compute to `0`). Without an explicit `width` a
 //!     block already fills the containing block, so per the same algorithm
@@ -81,12 +82,13 @@
 //!     placement/containing-block resolution); `position: relative` applies
 //!     `top`/`left` as a paint-time offset, which is the one part of the spec
 //!     this subset does implement.
-//!   - The DOM builder (`headless::build_dom_tree`) trims every text node, so
-//!     genuine inter-tag whitespace ("word <b>bold</b> word") is already gone
-//!     by the time it reaches here. `ensure_boundary_space` reinserts a single
-//!     space at every element/text boundary inside inline content to
-//!     compensate — right for ordinary prose, occasionally one space too many
-//!     when a tag is glued to punctuation in the source (`<b>Warning</b>:`).
+//!   - The DOM builder (`headless::build_dom_tree`) trims every text node and
+//!     records the source white space beside it (`Node::space_before`).
+//!     `ensure_boundary_space` puts one space at an element/text boundary only
+//!     where the source had white space there, so `<b>Warning</b>:` has none.
+//!     Under a value that keeps spaces or segment breaks (`pre`, `pre-wrap`,
+//!     `pre-line`, `break-spaces`), the whitespace-only text dropped before a node
+//!     (`Node::ws_before`) is laid out as source text instead (`element_boundary`).
 //!   - No image decoding: an `<img>` with declared `width`/`height` paints a
 //!     sized placeholder box; without declared dimensions it contributes a
 //!     zero-size box rather than an invented one.
@@ -103,10 +105,15 @@ use crate::dom::{ChildRef, Document};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+mod bidi;
 mod colors;
 mod controls;
 mod cx;
+mod flex;
+mod float;
+mod grid;
 mod inline;
+mod linebreak;
 mod ops;
 mod rich;
 mod style;
@@ -553,15 +560,29 @@ struct Cx<'a> {
     propagate_el: Option<usize>,
     /// Widest line placed since the counter was last reset (shrink-to-fit measurement).
     max_line: i64,
+    /// Right edge of the widest box with a declared or forced width, relative to the origin of
+    /// the measurement (see `flex::probe`).
+    max_fixed: i64,
+    /// Forced content size `(width, height)` of flex items and flex containers, keyed by
+    /// element (see `flex::with_force`).
+    flex_force: HashMap<usize, (Option<i64>, Option<i64>)>,
+    /// The box being measured by `flex::probe_item`. Its own width does not count toward its
+    /// intrinsic size, only the widths of its descendants do.
+    measure_root: Option<usize>,
     /// Baseline of the most recently placed line (absolute y), for inline-block baselines.
     last_baseline: Option<i64>,
-    /// Suppress the boundary space before the next atom (it follows `<sub>`/`<sup>`).
-    glue: bool,
     /// Per-block accumulators of the right/bottom extent of descendant boxes (scrollable
     /// overflow), clamped by `overflow` clips as blocks finish.
     ext_stack: Vec<(i64, i64)>,
+    /// Block formatting contexts in scope, innermost last (see `float`): each holds the floats of
+    /// its context. Pushed by the boxes that establish one (`float::Bfc`).
+    bfcs: Vec<float::Bfc>,
+    /// Boxes that are items of a flex or grid container (see `flex::collect_items`). Each
+    /// establishes a block formatting context (CSS Flexbox 4, Grid 6).
+    flex_grid_items: std::collections::HashSet<usize>,
 }
 
+#[derive(Clone)]
 struct ListState {
     ordered: bool,
     next: i64,
@@ -585,6 +606,38 @@ struct Word {
     owner: Option<usize>,
     /// Rich-mode measurements; `None` in legacy mode.
     rt: Option<RunInfo>,
+    /// The boxes the word sits in, for the `white-space` that governs its opportunities.
+    path: BoxChain,
+}
+
+/// The `white-space` of each box around an inline atom, from the block outward, each with the
+/// element it belongs to. A soft wrap opportunity takes the value of the innermost box holding
+/// both characters on either side of it (CSS Text 3 section 5.1), so each atom keeps its chain.
+pub(super) type BoxChain = Rc<Vec<(usize, WhiteSpace)>>;
+
+/// The `white-space` of the box that contains an atom (the innermost one of its chain).
+pub(super) fn box_ws(chain: &BoxChain) -> WhiteSpace {
+    chain.last().map_or(WhiteSpace::Normal, |&(_, ws)| ws)
+}
+
+/// The `white-space` that governs the opportunity between two atoms: the innermost box both sit
+/// in, which is the common prefix of their chains.
+pub(super) fn governing_ws(left: &BoxChain, right: &BoxChain) -> WhiteSpace {
+    let mut ws = WhiteSpace::Normal;
+    for (l, r) in left.iter().zip(right.iter()) {
+        if l.0 != r.0 {
+            break;
+        }
+        ws = l.1;
+    }
+    ws
+}
+
+/// `chain` with the box of element `el`, whose `white-space` is `ws`, pushed innermost.
+pub(super) fn push_box(chain: &BoxChain, el: usize, ws: WhiteSpace) -> BoxChain {
+    let mut v: Vec<(usize, WhiteSpace)> = chain.as_ref().clone();
+    v.push((el, ws));
+    Rc::new(v)
 }
 
 #[derive(Debug, Clone)]
@@ -594,6 +647,9 @@ enum InlineAtom {
         scale: i64,
         rt: Option<RunInfo>,
         ink: Ink,
+        /// The boxes the space sits in: its own box gives `white-space` for the opportunity
+        /// after it.
+        path: BoxChain,
     },
     /// A forced line break; the payload is the rich-mode height of a blank line it ends.
     Break(i64),
@@ -611,6 +667,8 @@ struct BoxAtom {
     base_off: i64,
     ops: Vec<PaintOp>,
     rects: Vec<ElementRect>,
+    /// The boxes the atomic inline sits in.
+    path: BoxChain,
 }
 
 #[derive(Debug, Clone)]
@@ -625,6 +683,8 @@ struct ReplacedBox {
     el_idx: Option<usize>,
     /// Rich mode: how this box paints and where its baseline sits.
     rich: Option<controls::RichReplaced>,
+    /// The boxes the replaced element sits in.
+    path: BoxChain,
 }
 
 #[derive(Debug, Clone)]
@@ -666,6 +726,8 @@ struct TextCtx {
     inh: Inh,
     ink: Ink,
     scale: i64,
+    /// The boxes the text sits in (see [`BoxChain`]).
+    chain: BoxChain,
 }
 
 impl TextCtx {
@@ -675,11 +737,13 @@ impl TextCtx {
                 scale: 0,
                 rt: Some(measure_run(env, &self.inh, " ")),
                 ink: self.inh.ink(),
+                path: self.chain.clone(),
             },
             None => InlineAtom::Space {
                 scale: self.scale,
                 rt: None,
                 ink: self.ink,
+                path: self.chain.clone(),
             },
         }
     }
@@ -776,6 +840,8 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
     let style = rs.style;
     let rstyle = &rs.rich;
     let is_root = doc.document_element == Some(el_idx);
+    // Size forced by the flex algorithm for this box (see `flex::layout_flex`).
+    let forced = cx.flex_force.get(&el_idx).copied();
 
     let (pt, pr, pb, pl);
     let (bt, br, bb, bl);
@@ -804,7 +870,10 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
     // explicit `width`, since padding/border are now known and needed to work out how much
     // horizontal space is actually left over in the containing block (`avail_w`) once the box's
     // own width/border/padding are accounted for.
-    if style.width.is_some() && (style.margin_left_auto || style.margin_right_auto) {
+    if forced.is_none()
+        && style.width.is_some()
+        && (style.margin_left_auto || style.margin_right_auto)
+    {
         let cw = apply_axis(
             style.width,
             style.min_width,
@@ -828,14 +897,17 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
 
     let content_x = x + ml + bl + pl;
     let content_y = y + mt + bt + pt;
-    let content_w = apply_axis(
-        style.width,
-        style.min_width,
-        style.max_width,
-        extra_w,
-        style.border_box,
-        (avail_w - ml - mr - extra_w).max(0),
-    );
+    let content_w = match forced.and_then(|f| f.0) {
+        Some(w) => w,
+        None => apply_axis(
+            style.width,
+            style.min_width,
+            style.max_width,
+            extra_w,
+            style.border_box,
+            (avail_w - ml - mr - extra_w).max(0),
+        ),
+    };
 
     // Rich-only structure: stacking context, containing-block frame, lists, clip, opacity.
     let position = rstyle.position;
@@ -901,6 +973,35 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
         marker_ops = list_marker_ops(cx, &rs, content_x, content_y, n);
     }
 
+    // Block formatting context (9.4.1): the floats of this box's children are placed in it.
+    let abs_pos = rich_on && matches!(position, Position::Absolute | Position::Fixed);
+    let flex_item = rich_on && cx.flex_grid_items.contains(&el_idx);
+    // Table cells and captions are block containers that are not block boxes (CSS 2.1 9.4.1),
+    // so they take the `inlineBlock` case of `bfcRoot`: floats inside a cell stay in the cell.
+    // The tag stands for the UA stylesheet's `display` only while the author sets none: a
+    // `<td style="display:block">` is an ordinary block box and its floats are not contained.
+    let table_box = rstyle.table_box
+        || (rich_on && rstyle.display.is_none() && matches!(tag.as_str(), "td" | "th" | "caption"));
+    let bfc_root = rich_on
+        && float::establishes_bfc(
+            is_root,
+            rstyle.float_code,
+            abs_pos,
+            rstyle.inline_block || table_box,
+            rstyle.flow_root,
+            flex_item,
+            rstyle.overflow_x == Overflow::Visible && rstyle.overflow_y == Overflow::Visible,
+        );
+    if bfc_root {
+        cx.bfcs.push(float::Bfc {
+            origin_x: content_x,
+            origin_y: content_y,
+            width: float::cap_px(content_w),
+            floats: Vec::new(),
+        });
+    }
+    let bfc_snapshot = cx.bfcs.last().cloned().filter(|_| bfc_root);
+
     // Children, with an `overflow: auto` retry when a scrollbar turns out to be needed.
     let mut scroll_bar =
         rich_on && sb_w > 0 && (rstyle.overflow_y == Overflow::Scroll) && style.height.is_some();
@@ -937,6 +1038,10 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
                 radius: 0,
             });
             1
+        } else if rich_on && rs.rich.flex.container {
+            flex::layout_flex(cx, el_idx, content_x, content_y, child_w(sb), &rs)
+        } else if rich_on && rs.rich.grid.container {
+            grid::layout_grid(cx, el_idx, content_x, content_y, child_w(sb), &rs)
         } else {
             layout_children(
                 cx,
@@ -957,14 +1062,25 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
         if let Some(g) = geo_snapshot {
             cx.geo = g;
         }
+        if let (Some(snap), Some(top)) = (&bfc_snapshot, cx.bfcs.last_mut()) {
+            *top = snap.clone();
+        }
         scroll_bar = true;
         content_h = layout_kids(cx, true);
+    }
+    // A BFC root's auto height reaches the bottom of its floats (CSS 2.1 10.6.7).
+    if bfc_root && forced.and_then(|f| f.1).is_none() && style.height.is_none() {
+        if let Some(bfc) = cx.bfcs.last() {
+            content_h = float::auto_height(content_h, &bfc.floats);
+        }
     }
     let natural_h = content_h;
     // `height` keeps its historical "at least this tall" meaning for block boxes; `min-height`
     // raises and `max-height` caps the result (CSS 2.1 §10.7: min wins over max). A clipping
     // box (`overflow` not visible) takes a declared height exactly.
-    let content_h = if clips && (style.height.is_some() || style.max_height.is_some()) {
+    let content_h = if let Some(h) = forced.and_then(|f| f.1) {
+        h
+    } else if clips && (style.height.is_some() || style.max_height.is_some()) {
         declared_h(natural_h)
     } else {
         let conv = |v: i64| {
@@ -1146,6 +1262,11 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
     // the pre-shift layout footprint, since a11y geometry checks (target size, focus-obscured
     // overlap) care about where the element visually IS, not where flow would have put it.
     merge_rect(&mut cx.geo, el_idx, box_x + dx, box_y + dy, bw, bh);
+    if (style.width.is_some() || forced.is_some_and(|f| f.0.is_some()))
+        && cx.measure_root != Some(el_idx)
+    {
+        cx.max_fixed = cx.max_fixed.max(box_x + bw);
+    }
     // Scrollable overflow: descendants' extents (clipped by this box's `overflow`) plus its own
     // border box. `position: fixed` boxes do not scroll with the page.
     let (mut cr, mut cb) = cx.ext_stack.pop().unwrap_or((0, 0));
@@ -1177,6 +1298,9 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
         }
     }
 
+    if bfc_root {
+        cx.bfcs.pop();
+    }
     mt + bt + pt + content_h + pb + bb + mb
 }
 
@@ -1448,24 +1572,28 @@ fn layout_children(
             effective_ink(Ink::Text, text_color)
         },
         scale: self_scale,
+        chain: Rc::new(vec![(el_idx, own.ws)]),
     };
     let closed_details = rich_on && tag == "details" && el.attr("open").is_none();
     let is_row = rich_on && tag == "tr";
     cx.inline_w = content_w;
     let mut cy = y;
     let mut run: Vec<InlineAtom> = Vec::new();
+    // Floats met since the run was flushed, each before the run's atom `atom` (see `float`).
+    let mut pending: Vec<float::PendingFloat> = Vec::new();
     let mut prev_mb: Option<i64> = None;
 
     macro_rules! flush_run {
         () => {
-            if !run.is_empty() {
+            if !run.is_empty() || !pending.is_empty() {
                 let h = if rich_on {
-                    layout_inline_rich(cx, &run, x, cy, content_w, own)
+                    float::layout_run(cx, &run, &pending, x, cy, content_w, own)
                 } else {
                     layout_inline_legacy(&run, x, cy, content_w, &mut cx.ops, &mut cx.geo)
                 };
                 cy += h;
                 run.clear();
+                pending.clear();
                 prev_mb = None;
             }
         };
@@ -1495,7 +1623,28 @@ fn layout_children(
                 } else {
                     each
                 };
-                let h = layout_block(cx, *ci, x + each * k as i64, y, w, own);
+                let cell_x = x + each * k as i64;
+                // A `<td>` whose author `display` is not `table-cell` is not a cell: it sits in an
+                // anonymous cell (CSS 2.1 17.2.1), and that cell is the block formatting context
+                // root that holds the floats the element does not contain itself.
+                let anon_cell = rich_on && {
+                    let r = cx.resolve(*ci, w, own);
+                    r.rich.display.is_some() && !r.rich.table_box
+                };
+                if anon_cell {
+                    cx.bfcs.push(float::Bfc {
+                        origin_x: cell_x,
+                        origin_y: y,
+                        width: float::cap_px(w),
+                        floats: Vec::new(),
+                    });
+                }
+                let mut h = layout_block(cx, *ci, cell_x, y, w, own);
+                if anon_cell {
+                    if let Some(cell) = cx.bfcs.pop() {
+                        h = float::auto_height(h, &cell.floats);
+                    }
+                }
                 row_h = row_h.max(h);
             }
             return row_h;
@@ -1509,7 +1658,14 @@ fn layout_children(
                     continue;
                 }
                 if let Some(node) = doc.nodes.get(idx) {
-                    push_text(cx, &node.node_value, &tc, None, &mut run);
+                    push_text(
+                        cx,
+                        &source_text(node),
+                        node.space_before,
+                        &tc,
+                        None,
+                        &mut run,
+                    );
                 }
             }
             ChildRef::Element(child_idx) => {
@@ -1540,16 +1696,33 @@ fn layout_children(
                         continue;
                     }
                 }
+                // A float is taken out of the flow here and placed with the run (see `float`).
+                if rich_on && disp != Display::None {
+                    let r = cx.resolve(child_idx, content_w, own);
+                    let code = float::float_code(r.rich.float_code, false);
+                    if code != 0 {
+                        pending.push(float::PendingFloat {
+                            atom: run.len(),
+                            el: child_idx,
+                            left: code == 1,
+                            clear: float::clear_code(r.rich.clear_code),
+                            inh: own.clone(),
+                        });
+                        continue;
+                    }
+                }
                 match disp {
                     Display::None => {}
                     Display::Block => {
                         flush_run!();
                         let mut collapse = 0;
                         let mut child_mb = None;
+                        let mut clear = 0;
                         if rich_on {
                             let r = cx.resolve(child_idx, content_w, own);
                             let mt = r.style.margin.top.unwrap_or(0);
                             child_mb = Some(r.style.margin.bottom.unwrap_or(0));
+                            clear = float::clear_code(r.rich.clear_code);
                             if let Some(pm) = prev_mb {
                                 if pm > 0 && mt > 0 {
                                     collapse = pm.min(mt);
@@ -1557,12 +1730,15 @@ fn layout_children(
                             }
                         }
                         cy -= collapse;
+                        if clear != 0 {
+                            cy = float::clear_to(cx, cy, clear);
+                        }
                         let h = layout_block(cx, child_idx, x, cy, content_w, own);
                         cy += h;
                         prev_mb = child_mb;
                     }
                     Display::Replaced => {
-                        ensure_boundary_space(cx, &tc, &mut run);
+                        element_boundary(cx, &tc, &mut run, &child.node);
                         let a = replaced_atom(cx, child_idx, &ctag, &tc);
                         run.push(a);
                     }
@@ -1572,7 +1748,7 @@ fn layout_children(
                             continue;
                         }
                         if rich_on && cx.resolve(child_idx, content_w, own).rich.inline_block {
-                            ensure_boundary_space(cx, &tc, &mut run);
+                            element_boundary(cx, &tc, &mut run, &child.node);
                             let a = inline_block_atom(cx, child_idx, &tc);
                             run.push(a);
                             continue;
@@ -1588,22 +1764,18 @@ fn layout_children(
                                     effective_ink(Ink::Text, text_color)
                                 },
                                 scale: self_scale,
+                                chain: push_box(&tc.chain, child_idx, own.ws),
                             }
                         };
-                        let glued = matches!(ctag.as_str(), "sub" | "sup");
-                        if glued {
-                            cx.glue = false;
-                        } else {
-                            ensure_boundary_space(cx, &tc, &mut run);
-                        }
+                        element_boundary(cx, &tc, &mut run, &child.node);
                         collect_inline(
                             cx,
                             &child.node.children,
                             &child_tc,
                             Some(child_idx),
                             &mut run,
+                            &mut pending,
                         );
-                        cx.glue = glued;
                     }
                 }
             }
@@ -1616,5 +1788,8 @@ fn layout_children(
 // Tests build DOM via `headless::build_dom_tree` (the real HTML parser, same
 // path production screenshots go through), which is native-feature-gated —
 // so these are too, matching this crate's WASM/`--no-default-features` split.
+#[cfg(all(test, feature = "native"))]
+#[path = "layout/tests/shaping.rs"]
+mod shaping_tests;
 #[cfg(all(test, feature = "native"))]
 mod tests;

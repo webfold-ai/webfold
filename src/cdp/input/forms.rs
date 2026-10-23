@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::dom::ChildRef;
+use crate::engine::DownloadAttr;
 
 /// Resolve `href` against `base` the way a browser resolves a link: absolute URLs and
 /// non-hierarchical schemes pass through; `//host`, `/path`, `?query`, `#fragment` and relative
@@ -243,11 +244,15 @@ async fn navigate_from_page(
     id: u64,
     url: &str,
     post: Option<&str>,
+    download: Option<DownloadAttr>,
 ) -> Result<(), (i64, String)> {
     if url.starts_with("javascript:") {
         return Ok(());
     }
-    if post.is_none() && url.contains('#') {
+    // An honoured `download` attribute downloads the link instead of navigating: the page keeps
+    // its URL and history, so neither the fragment shortcut nor the history entry applies.
+    let honoured = download.as_ref().is_some_and(|d| d.honoured);
+    if post.is_none() && url.contains('#') && !honoured {
         let same = {
             let cur = session_url(session, id).await;
             cur.split('#').next() == url.split('#').next()
@@ -259,11 +264,36 @@ async fn navigate_from_page(
             return Ok(());
         }
     }
-    let r = run_navigation(session, url, post).await?;
-    if !r["errorText"].is_null() {
+    let downloads = session.page_state(id).downloads;
+    let r = run_navigation(session, url, post, download).await?;
+    // A response that was a download (`net::ERR_ABORTED` too) committed nothing: the page keeps
+    // its URL and history. Only a failed navigation keeps the click in history.
+    let downloaded = session.page_state(id).downloads != downloads;
+    if !r["errorText"].is_null() && !honoured && !downloaded {
         session.engine.lock().await.push_history_entry(id, url);
     }
     Ok(())
+}
+
+/// Whether the user agent honours a `download` attribute on a link to `url` from a page at
+/// `page_url`: the URL is same origin with the page, or a `data:` URL (HTML, "allowed to
+/// download"), whose bytes are in the URL itself (`run_navigation` decodes it). A `blob:` URL is
+/// not honoured: webfold keeps no blob store to read its bytes from. A page with no origin of
+/// its own (no URL, `about:blank`) honours none that is not `data:`.
+pub(super) fn download_attr_honoured(page_url: &str, url: &str) -> bool {
+    if url
+        .get(..5)
+        .is_some_and(|p| p.eq_ignore_ascii_case("data:"))
+    {
+        return true;
+    }
+    if url.starts_with("blob:") {
+        return false;
+    }
+    if page_url.is_empty() || page_url == "about:blank" {
+        return false;
+    }
+    crate::syscall::url_to_origin(url) == crate::syscall::url_to_origin(page_url)
 }
 
 /// Submit `form`: fire `submit`, then navigate to its action (GET query or POST body).
@@ -294,7 +324,7 @@ pub(super) async fn submit_form(
     let target = resolve_url(&base, &action);
     let body = encode_pairs(&pairs);
     if method == "post" {
-        navigate_from_page(session, id, &target, Some(&body)).await
+        navigate_from_page(session, id, &target, Some(&body), None).await
     } else {
         let no_frag = target.split('#').next().unwrap_or("");
         let no_query = no_frag.split('?').next().unwrap_or("");
@@ -303,7 +333,7 @@ pub(super) async fn submit_form(
         } else {
             format!("{no_query}?{body}")
         };
-        navigate_from_page(session, id, &url, None).await
+        navigate_from_page(session, id, &url, None, None).await
     }
 }
 
@@ -368,7 +398,7 @@ pub(super) async fn click_default_action(
 ) -> Result<(), (i64, String)> {
     #[derive(Debug)]
     enum Plan {
-        Navigate(String),
+        Navigate(String, Option<String>),
         Checkbox(usize),
         Radio(usize),
         Option(usize, usize),
@@ -384,7 +414,7 @@ pub(super) async fn click_default_action(
             match tag.as_str() {
                 "a" | "area" => {
                     if let Some(h) = attr_of(doc, i, "href") {
-                        return Plan::Navigate(h);
+                        return Plan::Navigate(h, attr_of(doc, i, "download"));
                     }
                 }
                 "input" => {
@@ -455,10 +485,14 @@ pub(super) async fn click_default_action(
     })
     .await?;
     match plan {
-        Plan::Navigate(href) => {
+        Plan::Navigate(href, download) => {
             let base = session_url(session, id).await;
             let url = resolve_url(&base, &href);
-            navigate_from_page(session, id, &url, None).await?;
+            let download = download.map(|name| DownloadAttr {
+                honoured: download_attr_honoured(&base, &url),
+                name,
+            });
+            navigate_from_page(session, id, &url, None, download).await?;
         }
         Plan::Checkbox(i) => {
             write_doc(session, id, |doc| {
@@ -594,7 +628,7 @@ pub(super) fn child_elements(doc: &Document, idx: usize) -> Vec<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_url;
+    use super::{download_attr_honoured, resolve_url};
 
     #[test]
     fn resolves_links_like_a_browser() {
@@ -616,5 +650,23 @@ mod tests {
             assert_eq!(resolve_url(base, href), want, "href {href:?}");
         }
         assert_eq!(resolve_url("https://a.test", "x"), "https://a.test/x");
+    }
+
+    #[test]
+    fn download_attribute_is_honoured_for_same_origin_and_data_not_blob() {
+        let page = "https://a.test/dir/index.html";
+        assert!(download_attr_honoured(page, "https://a.test/report.txt"));
+        assert!(download_attr_honoured(page, "https://a.test:443/x?y#z"));
+        assert!(!download_attr_honoured(page, "https://b.test/report.txt"));
+        assert!(!download_attr_honoured(page, "http://a.test/report.txt"));
+        assert!(!download_attr_honoured(
+            page,
+            "https://a.test:8443/report.txt"
+        ));
+        assert!(download_attr_honoured(page, "data:text/plain,hi"));
+        // No blob store backs a `blob:` URL, so its attribute is not claimed as honoured.
+        assert!(!download_attr_honoured(page, "blob:https://a.test/uuid"));
+        assert!(!download_attr_honoured("about:blank", "https://a.test/x"));
+        assert!(!download_attr_honoured("", "https://a.test/x"));
     }
 }

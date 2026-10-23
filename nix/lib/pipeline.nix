@@ -1,4 +1,6 @@
-# VENDORED from Tasmanian-Cloud/hosting-runtime nix/lib/pipeline.nix @ 4f62c245d963 (branch claude/ecstatic-albattani-j5f66c: "<url>#<rev>" gitInputs keys, needed for two hashtrinity revisions).
+# VENDORED UNCHANGED from Tasmanian-Cloud/hosting-runtime nix/lib/pipeline.nix @ c6bda8ebff2bffb6e72791e5616d8db6816355a4.
+# Do not fork behaviour here: change it in hosting-runtime and re-vendor (nix/README.md).
+# The Crane pipeline: one deps derivation, one package per binary, and one derivation per gate.
 #
 #   pipeline { name; src; lockFile; denyConfig; bins }   a self-contained workspace
 #   slice    { name; members; siblings; lockFile; bins }  a slice of hosting-runtime's workspace
@@ -40,11 +42,8 @@ let
     let
       p = lib.head ps;
       g = parseGitSource p.source;
-      # An input is keyed by its repository URL, or by "<url>#<rev>" when one workspace locks the same
-      # repository at two revisions (e.g. a dependency pinned at one commit and a crate that lives on
-      # another branch of that same repository). The "<url>#<rev>" key wins when both exist.
       input =
-        gitInputs."${g.url}#${g.rev}" or gitInputs.${g.url}
+        gitInputs.${g.url}
           or (throw "tas-nix-build: Cargo.lock names git source ${p.source} but flake.nix has no input for ${g.url}; add one (scripts/pin-input.sh) and review it like a dependency");
     in
     assert
@@ -241,9 +240,7 @@ in
           "cp $textPath $out";
 
       # cargo-deny `sources`: allow exactly the git repositories that are flake inputs.
-      allowGit = lib.concatMapStringsSep ", " (u: "\"${u}\"") (
-        lib.unique (map (k: lib.head (lib.splitString "#" k)) (lib.attrNames gitInputs))
-      );
+      allowGit = lib.concatMapStringsSep ", " (u: "\"${u}\"") (lib.attrNames gitInputs);
       denyFile = builtins.toFile "deny.toml" (
         builtins.replaceStrings [ "allow-git = []" ] [ "allow-git = [ ${allowGit} ]" ] rootDeny
       );

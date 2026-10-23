@@ -97,7 +97,7 @@ flowchart TD
 - **Proposal only:** the planned webfold-dag engine would route face calls through its K=4 executor (`EXEC`). This is not an implemented or enforceable runtime invariant today.
 - **Proposal only:** the executor is intended to use the trichotomy comparison primitive. Its complexity and any comparison with Exa remain unmeasured.
 - The K=4 executor and its iotaDB face integration are planned, not implemented; this document does not define a current production path.
-- The intended proof boundary is the song/sanguine/apeiron corpus. CI builds the standalone Lean package and audits authored declarations against the allowed axiom cone (`propext`, `Classical.choice`, `Quot.sound`); a comparator mutation control checks the equality regression. There are still no engine theorems or iotaDB refinement contracts, so these checks establish neither engine correctness nor correspondence with an implementation.
+- The intended proof boundary is the song/sanguine/apeiron corpus. The current `webfold-dag/proof/` files are not an accepted proof of the engine: they contain admissions and are not wired into the authoritative proof gate.
 
 ---
 

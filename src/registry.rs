@@ -660,6 +660,7 @@ impl<B: crate::fetch::FetchBackend + Send + Sync> Probe for TransportProbe<B> {
             max_redirects: 5,
             timeout_ms: 10_000,
             rate_limit_ms: 0,
+            cache_disabled: false,
             extra_headers: if extra_headers.is_empty() {
                 None
             } else {

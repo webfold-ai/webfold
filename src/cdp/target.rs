@@ -84,8 +84,9 @@ pub(super) async fn target_info(session: &Session, id: u64) -> Value {
     })
 }
 
-/// Announce page `id` to a client that attaches (`attachedToTarget`), once.
-pub(super) async fn emit_attached(session: &mut Session, target_id: &str) {
+/// Announce page `id` to a client that attaches (`attachedToTarget`), once. `waiting` marks a
+/// target held at its start (`waitForDebuggerOnStart`) until `Runtime.runIfWaitingForDebugger`.
+pub(super) async fn emit_attached(session: &mut Session, target_id: &str, waiting: bool) {
     // Idempotent: Playwright asserts target uniqueness ("Duplicate target") if
     // attachedToTarget fires twice for the same id.
     if session.attached.has(&target_id.to_string()) {
@@ -102,7 +103,7 @@ pub(super) async fn emit_attached(session: &mut Session, target_id: &str) {
         json!({
             "sessionId": session_id_for(target_id),
             "targetInfo": info,
-            "waitingForDebugger": false
+            "waitingForDebugger": waiting
         }),
     );
 }
@@ -137,14 +138,15 @@ pub(super) async fn set_discover_targets(session: &mut Session, params: &Value) 
 
 pub(super) async fn set_auto_attach(session: &mut Session, params: &Value) -> R {
     session.auto_attach = params["autoAttach"].as_bool().unwrap_or(true);
+    session.wait_for_debugger = params["waitForDebuggerOnStart"].as_bool().unwrap_or(false);
     session.enabled_domains.mark("Target".into());
     if session.auto_attach {
         let ids: Vec<u64> = session.targets.keys().copied().collect();
         for id in ids {
-            emit_attached(session, &id.to_string()).await;
+            emit_attached(session, &id.to_string(), false).await;
         }
         if let Some(tid) = session.target_id.clone() {
-            emit_attached(session, &tid).await;
+            emit_attached(session, &tid, false).await;
         }
     }
     Ok(empty())
@@ -177,13 +179,22 @@ pub(super) async fn target_create(session: &mut Session, params: Value) -> R {
             st.viewport_height = h;
         }
     }
-    session.active_target = Some(target_id.clone());
+    domains::set_front(session, Some(id)).await;
     if session.discover {
         let info = target_info(session, id).await;
         session.emit_event("Target.targetCreated", json!({"targetInfo": info}));
     }
+    // A target attached with `waitForDebuggerOnStart` starts held: it is announced with
+    // `waitingForDebugger`, and its url is not loaded until `Runtime.runIfWaitingForDebugger`.
+    let paused = held::start_paused(session.auto_attach, session.wait_for_debugger, true);
+    if paused {
+        session.page_state(id).held_start = Some(url.clone());
+    }
     if session.auto_attach {
-        emit_attached(session, &target_id).await;
+        emit_attached(session, &target_id, paused).await;
+    }
+    if paused {
+        return Ok(json!({ "targetId": target_id }));
     }
     if !url.is_empty() && url != "about:blank" {
         // the initial navigation happens after the target exists, with its events
@@ -234,7 +245,7 @@ async fn retire_target(session: &mut Session, id: u64) {
         .remove(&id)
         .map(|st| st.contexts)
         .unwrap_or_default();
-    for (ctx_id, unique) in contexts {
+    for (ctx_id, unique, _) in contexts {
         session.emit_event_for(
             Some(&tid),
             "Runtime.executionContextDestroyed",
@@ -257,8 +268,13 @@ async fn retire_target(session: &mut Session, id: u64) {
     if session.target_id.as_deref() == Some(&tid) {
         session.target_id = None;
     }
+    // The closed page leaves the front: the most recently created surviving target takes it.
+    // The closed page is not refocused (its state is gone and must not be recreated).
     if session.active_target.as_deref() == Some(&tid) {
         session.active_target = None;
+        if let Some(&next) = session.targets.keys().next_back() {
+            domains::set_front(session, Some(next)).await;
+        }
     }
     session.emit_event("Target.targetDestroyed", json!({"targetId": tid}));
 }
@@ -306,14 +322,14 @@ pub(super) async fn target_get_info(session: &mut Session, params: &Value) -> R 
 
 pub(super) async fn target_activate(session: &mut Session, params: &Value) -> R {
     let id = known_target(session, params)?;
-    session.active_target = Some(id.to_string());
+    domains::set_front(session, Some(id)).await;
     Ok(empty())
 }
 
 pub(super) async fn target_attach(session: &mut Session, params: &Value) -> R {
     let id = known_target(session, params)?;
     let tid = id.to_string();
-    emit_attached(session, &tid).await;
+    emit_attached(session, &tid, false).await;
     Ok(json!({ "sessionId": session_id_for(&tid) }))
 }
 

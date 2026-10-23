@@ -185,9 +185,13 @@ impl<'a> Cx<'a> {
             inline_w: opts.viewport_w,
             propagate_el: None,
             max_line: 0,
+            max_fixed: 0,
+            flex_force: HashMap::new(),
+            measure_root: None,
             last_baseline: None,
-            glue: false,
             ext_stack: Vec::new(),
+            bfcs: Vec::new(),
+            flex_grid_items: Default::default(),
         };
         if cx.rich.is_some() {
             cx.collect_keyframes();
@@ -523,8 +527,10 @@ impl<'a> Cx<'a> {
         let saved_ops = std::mem::take(&mut self.ops);
         let saved_geo = std::mem::take(&mut self.geo);
         let saved_max = std::mem::replace(&mut self.max_line, 0);
+        let saved_bfcs = super::float::mark(self);
         self.ext_stack.push((0, 0));
         let h_box = layout_block(self, d.idx, 0, 0, trial_avail, &d.inh);
+        super::float::restore(self, saved_bfcs);
         self.ext_stack.pop();
         let fit = self.max_line;
         self.ops = saved_ops;

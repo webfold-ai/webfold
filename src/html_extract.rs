@@ -1,11 +1,13 @@
 #[path = "../proof/extract_algebra.rs"]
-mod algebra;
+pub(crate) mod algebra;
 
 #[cfg(feature = "native")]
 mod booking;
 #[cfg(feature = "native")]
 mod cms;
 mod content;
+pub mod main_select;
+pub use main_select::ctx::{self, to_blocks_with_ctx};
 pub mod extraction_state;
 #[cfg(not(feature = "native"))]
 #[path = "html_extract/next_data_fallback.rs"]
@@ -177,7 +179,9 @@ struct Walk {
     href_stack: Vec<String>,
     tables: Vec<table::Table>,
     adjacent_span: bool,
-    sp: bool, // last char was space (inline whitespace collapse)
+    sp: bool,                     // last char was space (inline whitespace collapse)
+    ctx: Option<ctx::CtxTracker>, // Some only when the caller asked for block context
+    ctxs: Vec<ctx::BlockCtx>,
 }
 
 impl Walk {
@@ -224,6 +228,8 @@ impl Walk {
                 sig,
                 links: std::mem::take(&mut self.cur_links),
             });
+            self.ctxs
+                .extend(self.ctx.as_ref().map(ctx::CtxTracker::snapshot));
         }
         self.cur.clear();
         self.cur_links.clear();
@@ -686,6 +692,27 @@ fn scan_blocks_for_page(
     aria_hidden_policy: AriaHiddenPolicy,
     form_content_policy: FormContentPolicy,
 ) -> Vec<Block> {
+    scan_blocks_collect(
+        html,
+        base,
+        original_url,
+        allow_hydration,
+        aria_hidden_policy,
+        form_content_policy,
+        false,
+    )
+    .0
+}
+
+fn scan_blocks_collect(
+    html: &str,
+    base: &str,
+    original_url: &str,
+    allow_hydration: bool,
+    aria_hidden_policy: AriaHiddenPolicy,
+    form_content_policy: FormContentPolicy,
+    collect_ctx: bool,
+) -> (Vec<Block>, Vec<ctx::BlockCtx>) {
     #[cfg(not(feature = "native"))]
     let _ = original_url;
     let b = html.as_bytes();
@@ -713,6 +740,8 @@ fn scan_blocks_for_page(
         tables: Vec::new(),
         adjacent_span: false,
         sp: true,
+        ctx: collect_ctx.then(ctx::CtxTracker::default),
+        ctxs: Vec::new(),
     };
 
     while i < n {
@@ -763,7 +792,7 @@ fn scan_blocks_for_page(
                     // matches `extraction_state::extract_traced`. Past the depth bound the scan
                     // refuses the entire document rather than returning a partial prefix.
                     if !self_close && !bounds_state.open(b, (start, j)) {
-                        return Vec::new();
+                        return (Vec::new(), Vec::new());
                     }
                     let end = if eqi(tag, b"script") {
                         b"</script" as &[u8]
@@ -889,7 +918,7 @@ fn scan_blocks_for_page(
                 }
                 // Exceeding the nesting bound invalidates all partial document output.
                 if !self_close && !is_void_tag(tag) && !bounds_state.open(b, (start, j)) {
-                    return Vec::new();
+                    return (Vec::new(), Vec::new());
                 }
                 handle_open(
                     &mut w,
@@ -924,7 +953,8 @@ fn scan_blocks_for_page(
     if (w.blocks.is_empty() || word_count < 50) && !hydrations.is_empty() {
         unpack_hydration_to_blocks(&hydrations, &mut w, base);
     }
-    w.blocks
+    ctx::pad(&mut w.ctxs, w.ctx.is_some(), w.blocks.len());
+    (w.blocks, w.ctxs)
 }
 
 // ── byte helpers (no allocation) ──

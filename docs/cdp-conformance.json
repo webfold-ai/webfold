@@ -1,10 +1,10 @@
 {
   "meta": {
     "label": "after",
-    "date": "2026-10-10T15:03:42.542Z",
-    "binary": "/home/user/wt/bin/wf-pw",
-    "binary_sha256": "afc93562c3df7b1f832c2dd85caacb7e2be2743b1ed698968103ce46f37646e3",
-    "source_commit": "b52fbb1a8d01f8f2b3a0eb5967dd829dde8cc7f4",
+    "date": "2026-10-15T00:40:37.971Z",
+    "binary": "/home/user/wf-build/target/release/webfold",
+    "binary_sha256": "5a9b7171c64f63dd6cc6df29c74ea56fa3d001aef21b25851e722f5052e7d50f",
+    "source_commit": "f98fb93d04cb7cc4681815b06b47c079e8bae900",
     "clients": {
       "playwright-core": "1.61.1",
       "puppeteer-core": "25.13.0",
@@ -16,21 +16,21 @@
   "server_runs": [
     {
       "client": "playwright",
-      "responses_recorded": 227,
+      "responses_recorded": 229,
       "server_exited_before_teardown": false,
       "exit": null,
       "stderr_tail": ""
     },
     {
       "client": "puppeteer",
-      "responses_recorded": 133,
+      "responses_recorded": 16,
       "server_exited_before_teardown": false,
       "exit": null,
       "stderr_tail": ""
     },
     {
       "client": "cdp_probe.py",
-      "responses_recorded": 13,
+      "responses_recorded": 14,
       "server_exited_before_teardown": false,
       "exit": null,
       "stderr_tail": ""
@@ -44,8 +44,9 @@
     }
   ],
   "tally": {
-    "PASS": 49,
-    "NO-OP-ACKNOWLEDGED": 9
+    "PASS": 45,
+    "UNSUPPORTED": 2,
+    "NO-OP-ACKNOWLEDGED": 6
   },
   "rows": [
     {
@@ -58,11 +59,11 @@
     },
     {
       "method": "Audits.enable",
-      "status": "NO-OP-ACKNOWLEDGED",
+      "status": "UNSUPPORTED",
       "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
+      "ok": 0,
+      "errors": 1,
+      "note": "server answered -32601 (method not found)"
     },
     {
       "method": "Browser.getVersion",
@@ -99,8 +100,8 @@
     {
       "method": "DOM.describeNode",
       "status": "PASS",
-      "calls": 17,
-      "ok": 17,
+      "calls": 1,
+      "ok": 1,
       "errors": 0,
       "note": "returned a result"
     },
@@ -123,8 +124,8 @@
     {
       "method": "DOM.resolveNode",
       "status": "PASS",
-      "calls": 17,
-      "ok": 17,
+      "calls": 1,
+      "ok": 1,
       "errors": 0,
       "note": "returned a result"
     },
@@ -147,8 +148,8 @@
     {
       "method": "Emulation.setDeviceMetricsOverride",
       "status": "PASS",
-      "calls": 6,
-      "ok": 6,
+      "calls": 4,
+      "ok": 4,
       "errors": 0,
       "note": "returned a result"
     },
@@ -169,22 +170,6 @@
       "note": "acknowledged with {} / constant; no effect implemented"
     },
     {
-      "method": "Emulation.setTouchEmulationEnabled",
-      "status": "PASS",
-      "calls": 2,
-      "ok": 2,
-      "errors": 0,
-      "note": "returned a result"
-    },
-    {
-      "method": "Fetch.continueRequest",
-      "status": "PASS",
-      "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "returned a result"
-    },
-    {
       "method": "Fetch.disable",
       "status": "PASS",
       "calls": 1,
@@ -195,8 +180,8 @@
     {
       "method": "Fetch.enable",
       "status": "PASS",
-      "calls": 2,
-      "ok": 2,
+      "calls": 1,
+      "ok": 1,
       "errors": 0,
       "note": "returned a result"
     },
@@ -211,16 +196,16 @@
     {
       "method": "Input.dispatchKeyEvent",
       "status": "PASS",
-      "calls": 18,
-      "ok": 18,
+      "calls": 12,
+      "ok": 12,
       "errors": 0,
       "note": "returned a result"
     },
     {
       "method": "Input.dispatchMouseEvent",
       "status": "PASS",
-      "calls": 10,
-      "ok": 10,
+      "calls": 7,
+      "ok": 7,
       "errors": 0,
       "note": "returned a result"
     },
@@ -241,14 +226,6 @@
       "note": "acknowledged with {} / constant; no effect implemented"
     },
     {
-      "method": "Network.deleteCookies",
-      "status": "PASS",
-      "calls": 2,
-      "ok": 2,
-      "errors": 0,
-      "note": "returned a result"
-    },
-    {
       "method": "Network.enable",
       "status": "PASS",
       "calls": 3,
@@ -257,28 +234,12 @@
       "note": "returned a result"
     },
     {
-      "method": "Network.getCookies",
-      "status": "PASS",
-      "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "returned a result"
-    },
-    {
       "method": "Network.setCacheDisabled",
       "status": "NO-OP-ACKNOWLEDGED",
-      "calls": 3,
-      "ok": 3,
+      "calls": 2,
+      "ok": 2,
       "errors": 0,
       "note": "acknowledged with {} / constant; no effect implemented"
-    },
-    {
-      "method": "Network.setCookies",
-      "status": "PASS",
-      "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "returned a result"
     },
     {
       "method": "Network.setExtraHTTPHeaders",
@@ -299,16 +260,16 @@
     {
       "method": "Page.captureScreenshot",
       "status": "PASS",
-      "calls": 3,
-      "ok": 3,
+      "calls": 2,
+      "ok": 2,
       "errors": 0,
       "note": "returned a result"
     },
     {
       "method": "Page.createIsolatedWorld",
       "status": "PASS",
-      "calls": 3,
-      "ok": 3,
+      "calls": 2,
+      "ok": 2,
       "errors": 0,
       "note": "returned a result"
     },
@@ -339,8 +300,16 @@
     {
       "method": "Page.navigate",
       "status": "PASS",
-      "calls": 10,
-      "ok": 10,
+      "calls": 8,
+      "ok": 8,
+      "errors": 0,
+      "note": "returned a result"
+    },
+    {
+      "method": "Page.printToPDF",
+      "status": "PASS",
+      "calls": 1,
+      "ok": 1,
       "errors": 0,
       "note": "returned a result"
     },
@@ -354,25 +323,25 @@
     },
     {
       "method": "Performance.enable",
-      "status": "NO-OP-ACKNOWLEDGED",
+      "status": "UNSUPPORTED",
       "calls": 1,
-      "ok": 1,
-      "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
+      "ok": 0,
+      "errors": 1,
+      "note": "server answered -32601 (method not found)"
     },
     {
       "method": "Runtime.addBinding",
       "status": "PASS",
-      "calls": 3,
-      "ok": 3,
+      "calls": 1,
+      "ok": 1,
       "errors": 0,
       "note": "returned a result"
     },
     {
       "method": "Runtime.callFunctionOn",
       "status": "PASS",
-      "calls": 123,
-      "ok": 123,
+      "calls": 96,
+      "ok": 96,
       "errors": 0,
       "note": "returned a result"
     },
@@ -387,24 +356,16 @@
     {
       "method": "Runtime.evaluate",
       "status": "PASS",
-      "calls": 15,
-      "ok": 15,
-      "errors": 0,
-      "note": "returned a result"
-    },
-    {
-      "method": "Runtime.getProperties",
-      "status": "PASS",
-      "calls": 2,
-      "ok": 2,
+      "calls": 12,
+      "ok": 12,
       "errors": 0,
       "note": "returned a result"
     },
     {
       "method": "Runtime.releaseObject",
       "status": "PASS",
-      "calls": 49,
-      "ok": 49,
+      "calls": 24,
+      "ok": 24,
       "errors": 0,
       "note": "returned a result"
     },
@@ -506,34 +467,35 @@
     },
     {
       "method": "WebMCP.enable",
-      "status": "NO-OP-ACKNOWLEDGED",
+      "status": "PASS",
       "calls": 1,
       "ok": 1,
       "errors": 0,
-      "note": "acknowledged with {} / constant; no effect implemented"
+      "note": "returned a result"
     }
   ],
   "events": {
     "Target.attachedToTarget": 4,
-    "Runtime.executionContextCreated": 28,
-    "Page.frameStartedLoading": 11,
-    "Page.lifecycleEvent": 49,
-    "Network.requestWillBeSent": 9,
-    "Network.responseReceived": 9,
-    "Network.loadingFinished": 9,
-    "Runtime.executionContextsCleared": 10,
-    "Page.frameNavigated": 10,
-    "Page.domContentEventFired": 11,
-    "Page.loadEventFired": 11,
-    "Page.frameStoppedLoading": 11,
+    "Runtime.executionContextCreated": 23,
+    "Page.frameStartedLoading": 9,
+    "Page.lifecycleEvent": 39,
+    "Network.requestWillBeSent": 7,
+    "Network.responseReceived": 7,
+    "Network.loadingFinished": 7,
+    "Runtime.executionContextsCleared": 8,
+    "Page.frameNavigated": 8,
+    "Page.domContentEventFired": 9,
+    "Page.loadEventFired": 9,
+    "Page.frameStoppedLoading": 9,
+    "Runtime.bindingCalled": 1,
     "Runtime.consoleAPICalled": 2,
-    "Runtime.exceptionThrown": 8,
-    "Fetch.requestPaused": 2,
+    "Runtime.exceptionThrown": 4,
+    "Fetch.requestPaused": 1,
     "Runtime.executionContextDestroyed": 5,
     "Target.detachedFromTarget": 2,
     "Target.targetDestroyed": 2,
     "Target.targetCreated": 1,
-    "Target.targetInfoChanged": 1
+    "WebMCP.toolsUpdated": 1
   },
   "clients": {
     "playwright": {
@@ -570,8 +532,8 @@
         },
         {
           "n": "exposeFunction (Runtime.addBinding)",
-          "s": "FAIL",
-          "d": "typeof string"
+          "s": "PASS",
+          "d": "function; client got [\"x\",\"y\"]"
         },
         {
           "n": "page.on(console)",
@@ -721,7 +683,7 @@
         {
           "n": "screenshot bytes",
           "s": "PASS",
-          "d": "21530 bytes"
+          "d": "21125 bytes"
         },
         {
           "n": "newContext isolates cookies",
@@ -739,7 +701,7 @@
           "d": ""
         }
       ],
-      "stderr_tail": "\n=== 39/40 PASS ===\n"
+      "stderr_tail": "\n=== 40/40 PASS ===\n"
     },
     "puppeteer": {
       "results": [
@@ -750,83 +712,8 @@
         },
         {
           "n": "newPage",
-          "s": "PASS",
-          "d": ""
-        },
-        {
-          "n": "goto(waitUntil:'load')",
-          "s": "PASS",
-          "d": "null"
-        },
-        {
-          "n": "evaluate(1+2)",
-          "s": "PASS",
-          "d": "3"
-        },
-        {
-          "n": "title()",
-          "s": "PASS",
-          "d": "Webfold Parity"
-        },
-        {
-          "n": "$eval #title textContent",
-          "s": "PASS",
-          "d": "Hello Webflow"
-        },
-        {
-          "n": "$$ .row count",
-          "s": "PASS",
-          "d": "3"
-        },
-        {
-          "n": "boundingBox #btn",
-          "s": "PASS",
-          "d": "{\"x\":8,\"y\":87,\"height\":19,\"width\":42}"
-        },
-        {
-          "n": "click #btn",
-          "s": "PASS",
-          "d": ""
-        },
-        {
-          "n": "out after click",
-          "s": "PASS",
-          "d": "clicked"
-        },
-        {
-          "n": "type #inp",
-          "s": "PASS",
-          "d": "hi"
-        },
-        {
-          "n": "keyboard.press Backspace",
-          "s": "PASS",
-          "d": "h"
-        },
-        {
-          "n": "setViewport 800x600",
-          "s": "PASS",
-          "d": "800"
-        },
-        {
-          "n": "setCookie + cookies()",
-          "s": "PASS",
-          "d": "1"
-        },
-        {
-          "n": "setRequestInterception",
-          "s": "PASS",
-          "d": ""
-        },
-        {
-          "n": "content() bytes",
-          "s": "PASS",
-          "d": "891 bytes"
-        },
-        {
-          "n": "screenshot bytes",
-          "s": "PASS",
-          "d": "21530 bytes"
+          "s": "FAIL",
+          "d": "Protocol error (Audits.enable): Audits.enable is not supported by webfold's CDP subset"
         },
         {
           "n": "browser.disconnect",
@@ -834,11 +721,11 @@
           "d": ""
         }
       ],
-      "stderr_tail": "\n=== 18/18 PASS ===\n"
+      "stderr_tail": "\n=== 2/3 PASS ===\n"
     },
     "cdp_probe_py": {
       "summary": {
-        "results": 13,
+        "results": 14,
         "errors": 0,
         "events": 9
       },
@@ -847,9 +734,9 @@
     }
   },
   "capabilities": {
-    "implemented": 116,
-    "noop": 44,
-    "unsupported": 1,
+    "implemented": 121,
+    "noop": 41,
+    "unsupported": 2,
     "wildcard": false
   }
 }

@@ -30,7 +30,7 @@ mod vary;
 mod writer;
 
 pub use self::{
-    fetcher::{with_http_cache, CachingFetcher, HTTP_CACHE_ENV},
+    fetcher::{cache_disabled_headers, with_http_cache, CachingFetcher, HTTP_CACHE_ENV},
     metadata::{HttpCacheEntryMetadata, HttpCacheVaryHeader},
     policy::{
         cache_expires_at_unix_ms, cacheable_response_parts_policy,

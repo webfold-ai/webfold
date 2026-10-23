@@ -70,6 +70,10 @@ def source_files(project: Path) -> list[Path]:
     if project.resolve() == ROOT.resolve():
         for name in (
             "proof/extract_algebra.rs",
+            "proof/extract_algebra_parts/core.rs",
+            "proof/extract_algebra_parts/cdp.rs",
+            "proof/extract_algebra_parts/grid.rs",
+            "proof/extract_algebra_parts/font.rs",
             ".cargo/config.toml",
             "tools/corpus_review/main.rs",
             "tools/corpus_review/capture.py",

@@ -1,6 +1,11 @@
 use super::*;
 use crate::headless::build_dom_tree;
 
+mod float;
+mod grid;
+mod rich_boxes;
+use rich_boxes::{rich_box, rich_rects};
+
 fn ops_for(html: &str, w: i64) -> Vec<PaintOp> {
     let doc = build_dom_tree(html, "http://test/");
     layout_page(&doc, w, 2000)
@@ -908,4 +913,659 @@ fn style_and_script_close_tags_do_not_pop_their_parent() {
             .children
             .contains(&ChildRef::Element(body)));
     }
+}
+
+/// The text and baseline of each run `html` paints, in the order the layout emits them, from the
+/// real rich layout with the bundled faces (the path `render_page` takes), in a `w` px viewport.
+/// Runs must not overlap and must advance left to right.
+pub(crate) fn drawn_runs_at(html: &str, w: i64) -> Vec<(String, i64)> {
+    let book = crate::render::FontBook::bundled().expect("bundled fonts");
+    let doc = build_dom_tree(html, "http://t/");
+    let env = RichEnv {
+        text: book,
+        images: &NoImageSizes,
+        animation: AnimationMode::Settled,
+        scrollbar_w: 0,
+        caret: false,
+    };
+    let layout = layout_with(
+        &doc,
+        &LayoutOptions {
+            viewport_w: w,
+            viewport_h: 600,
+            rich: Some(&env),
+            extra_sheet: None,
+        },
+    );
+    let runs: Vec<(i64, i64, i64, String)> = layout
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            PaintOp::Run {
+                x, w, baseline, s, ..
+            } => Some((*x, *w, *baseline, s.clone())),
+            _ => None,
+        })
+        .collect();
+    // Runs on one line never overlap and advance left to right; runs on different lines are
+    // stacked, so they are not compared.
+    for pair in runs.windows(2).filter(|p| p[0].2 == p[1].2) {
+        assert!(
+            pair[0].0 + pair[0].1 <= pair[1].0,
+            "runs overlap or run backwards: {pair:?}"
+        );
+    }
+    runs.into_iter().map(|(_, _, b, s)| (s, b)).collect()
+}
+// ─────────────────────────────────────────────────────────────────────────────
+// Flexbox (rich mode): see `flex.rs`
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn flex_justify_center_offsets_the_items_by_the_free_space() {
+    // Container at x = 8 (body margin), 300px wide, items 60px and 80px: 160px free, 80px each side.
+    let html = r#"<html><body><div style="display:flex;justify-content:center;width:300px"><div style="width:60px;height:20px"></div><div style="width:80px;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    let a = rich_box(&rects, html, "div", 1);
+    let b = rich_box(&rects, html, "div", 2);
+    assert_eq!((a.0, a.2), (88, 60), "first item {a:?}");
+    assert_eq!((b.0, b.2), (148, 80), "second item {b:?}");
+}
+
+#[test]
+fn flex_grow_shares_the_free_space_in_proportion_to_the_factors() {
+    let html = r#"<html><body><div style="display:flex;width:300px"><div style="flex:1;height:20px"></div><div style="flex:2;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 100);
+    assert_eq!(rich_box(&rects, html, "div", 2).2, 200);
+}
+
+#[test]
+fn flex_shrink_scales_equal_bases_down_to_the_container() {
+    let html = r#"<html><body><div style="display:flex;width:300px"><div style="width:200px;height:20px"></div><div style="width:200px;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 150);
+    assert_eq!(rich_box(&rects, html, "div", 2).2, 150);
+}
+
+#[test]
+fn flex_wrap_breaks_items_into_lines_and_stacks_the_lines() {
+    // 250px holds two 100px items per line: two lines, the second 20px lower.
+    let html = r#"<html><body><div style="display:flex;flex-wrap:wrap;width:250px"><div style="width:100px;height:20px"></div><div style="width:100px;height:20px"></div><div style="width:100px;height:20px"></div><div style="width:100px;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    let third = rich_box(&rects, html, "div", 3);
+    let fourth = rich_box(&rects, html, "div", 4);
+    assert_eq!((third.0, third.1), (8, 28), "third item starts line two");
+    assert_eq!(
+        (fourth.0, fourth.1),
+        (108, 28),
+        "fourth item follows it on line two"
+    );
+}
+
+#[test]
+fn flex_frozen_items_count_at_their_target_in_the_free_space() {
+    // The frozen item (min-width 100px, flex-grow 0) counts at 100px, leaving 100px of free space;
+    // the factor sum 0.5 takes half of it (CSS Flexbox 9.7 step 4 and 5b): 50px.
+    let html = r#"<html><body><div style="display:flex;width:200px"><div style="flex:0.5 0 0px"></div><div style="flex:0 0 0px;min-width:100px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 50);
+}
+
+#[test]
+fn flex_automatic_minimum_never_exceeds_a_definite_max_width() {
+    // CSS Flexbox 4.5: the content-based minimum is clamped by the definite maximum (50px).
+    let html = r#"<html><body><div style="display:flex;width:300px"><div style="max-width:50px">Supercalifragilisticexpialidocious</div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 50);
+}
+
+#[test]
+fn flex_scroll_container_has_a_zero_automatic_minimum() {
+    // An overflow:hidden item is a scroll container: its automatic minimum is zero, so the
+    // 100px line holds it at 100px instead of its 215px word.
+    let html = r#"<html><body><div style="display:flex;width:100px"><div style="overflow:hidden;flex:0 1 300px">Supercalifragilisticexpialidocious</div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 100);
+}
+
+#[test]
+fn flex_painted_widths_tile_the_line_when_shares_are_rounded() {
+    // Six flex:1 items in 100px: unit-exact shares 1067,1066,1067,1067,1066,1067 snap to pixel
+    // edges 0,17,33,50,67,83,100, so the widths are 17,16,17,17,16,17 with no gap or overlap.
+    let items: String = (0..6).map(|_| r#"<div style="flex:1"></div>"#).collect();
+    let html =
+        format!(r#"<html><body><div style="display:flex;width:100px">{items}</div></body></html>"#);
+    let rects = rich_rects(&html);
+    let widths: Vec<i64> = (1..=6)
+        .map(|k| rich_box(&rects, &html, "div", k).2)
+        .collect();
+    assert_eq!(widths, vec![17, 16, 17, 17, 16, 17]);
+    let xs: Vec<i64> = (1..=6)
+        .map(|k| rich_box(&rects, &html, "div", k).0)
+        .collect();
+    assert_eq!(xs, vec![8, 25, 41, 58, 75, 91]);
+}
+
+#[test]
+fn flex_three_equal_items_in_100px_leave_no_gap_at_the_second_edge() {
+    // Unit-exact shares 2133,2134,2133 snap to edges 0,33,67,100: widths 33,34,33 that tile the
+    // line (the D4 case with three items; the old per-item rounding left a 1px gap at x = 66).
+    let items: String = (0..3).map(|_| r#"<div style="flex:1"></div>"#).collect();
+    let html =
+        format!(r#"<html><body><div style="display:flex;width:100px">{items}</div></body></html>"#);
+    let rects = rich_rects(&html);
+    let widths: Vec<i64> = (1..=3)
+        .map(|k| rich_box(&rects, &html, "div", k).2)
+        .collect();
+    assert_eq!(widths, vec![33, 34, 33]);
+    let xs: Vec<i64> = (1..=3)
+        .map(|k| rich_box(&rects, &html, "div", k).0)
+        .collect();
+    assert_eq!(xs, vec![8, 41, 75]);
+}
+
+#[test]
+fn flex_shrink_splits_the_overflow_by_base_size_without_residue() {
+    // 200px and 100px bases shrink into 100px in ratio 2:1 (CSS Flexbox 9.7 step 5b), so the
+    // exact sizes are 66.67px and 33.33px, that is 4267 and 2133 units (`flex_examples`). The
+    // snapped edges 0,67,100 give widths 67 and 33.
+    let html = r#"<html><body><div style="display:flex;width:100px"><div style="width:200px;height:20px"></div><div style="width:100px;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 67);
+    assert_eq!(rich_box(&rects, html, "div", 2).2, 33);
+}
+
+#[test]
+fn flex_extreme_margins_saturate_without_overflow_or_lost_sign() {
+    // A margin beyond 2^25px saturates to that bound, as Chromium's LayoutUnit does. The
+    // negative margin still enters the free space: the 200px line holds a 2^25px room, so the
+    // item's border box is 2^25 + 200 px wide and starts 2^25 px left of the container.
+    let html = r#"<html><body><div style="display:flex;width:200px"><div style="flex:1;height:20px;margin-left:-1e30px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    let item = rich_box(&rects, html, "div", 1);
+    assert_eq!(item.0, 8 - (1 << 25), "negative margin kept at the bound");
+    assert_eq!(item.2, (1 << 25) + 200, "outer size is the 200px line");
+    // A huge positive margin cannot overflow either; the item shrinks to its min size.
+    let html2 = r#"<html><body><div style="display:flex;width:200px"><div style="flex:1;height:20px;margin-left:1e30px"></div></div></body></html>"#;
+    let rects2 = rich_rects(html2);
+    assert_eq!(rich_box(&rects2, html2, "div", 1).2, 0);
+}
+
+#[test]
+fn flex_huge_gap_saturates_and_leaves_the_line_unflexed() {
+    // Three items with a 1e8px column gap: the gap saturates at u32::MAX units (67108864px), so
+    // the fixed space exceeds the kernels' domain and the items keep their hypothetical sizes
+    // (0px), while the placement still applies the saturated gap.
+    let html = r#"<html><body><div style="display:flex;width:200px;column-gap:100000000px"><div style="flex:1;height:20px"></div><div style="flex:1;height:20px"></div><div style="flex:1;height:20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 0);
+    assert_eq!(rich_box(&rects, html, "div", 2).0, 8 + 67_108_864);
+}
+
+#[test]
+fn flex_negative_margin_adds_to_the_free_space() {
+    // margin-left:-20px: the item's outer size is 200px, so its border box is 220px wide and
+    // ends at the container's right edge (the container starts at x = 8).
+    let html = r#"<html><body><div style="display:flex;width:200px"><div style="flex:1;margin-left:-20px"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    let item = rich_box(&rects, html, "div", 1);
+    assert_eq!((item.0, item.2), (-12, 220));
+}
+
+#[test]
+fn flex_factors_outside_the_css_number_grammar_are_ignored() {
+    // A negative grow is invalid: the earlier 2 stands, so the items split 2:1 (133px, 67px).
+    let html = r#"<html><body><div style="display:flex;width:200px"><div style="flex-grow:2;flex-grow:-1"></div><div style="flex:1"></div></div></body></html>"#;
+    let rects = rich_rects(html);
+    assert_eq!(rich_box(&rects, html, "div", 1).2, 133);
+    assert_eq!(rich_box(&rects, html, "div", 2).2, 67);
+    // `inf` is not a CSS number: grow keeps its default 0, so the item stays at its min (10px).
+    let html2 = r#"<html><body><div style="display:flex;width:200px"><div style="flex-grow:inf;min-width:10px"></div><div style="flex:1"></div></div></body></html>"#;
+    let rects2 = rich_rects(html2);
+    assert_eq!(rich_box(&rects2, html2, "div", 1).2, 10);
+    assert_eq!(rich_box(&rects2, html2, "div", 2).2, 190);
+}
+
+#[test]
+fn flex_shorthand_and_keywords_parse_to_the_spec_defaults() {
+    let ctx = LenCtx {
+        em: 16.0,
+        rem: 16.0,
+        vw: 800.0,
+        vh: 600.0,
+        pct_base: Some(300.0),
+    };
+    let parse = |decls: &[(&str, &str)]| {
+        let mut fl = flex::FlexStyle::default();
+        for (p, v) in decls {
+            flex::apply_flex(&mut fl, p, v, &ctx);
+        }
+        fl
+    };
+    let one = parse(&[("flex", "2")]);
+    assert_eq!((one.grow, one.shrink), (2.0, 1.0));
+    assert_eq!(one.basis, flex::Basis::Len(flex::FlexLen::Pct(0.0)));
+    let none = parse(&[("flex", "none")]);
+    assert_eq!(
+        (none.grow, none.shrink, none.basis),
+        (0.0, 0.0, flex::Basis::Auto)
+    );
+    let basis = parse(&[("flex", "100px")]);
+    assert_eq!((basis.grow, basis.shrink), (1.0, 1.0));
+    assert_eq!(basis.basis, flex::Basis::Len(flex::FlexLen::Px(100.0)));
+    let col = parse(&[("flex-flow", "column wrap")]);
+    assert!(!col.row && col.wrap == flex::Wrap::Yes);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Text: white space and line breaking (UAX #14, CSS Text 3), see `inline.rs` and `bidi.rs`
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Every run of `html` drawn in rich mode at viewport width `w`, in paint order: its left edge,
+/// its baseline and its text.
+fn text_runs(html: &str, w: i64) -> Vec<(i64, i64, String)> {
+    run_geometry(html, w)
+        .into_iter()
+        .map(|(x, _, b, s)| (x, b, s))
+        .collect()
+}
+
+/// Every run of `html` drawn in rich mode at viewport width `w`, in paint order: its left edge,
+/// its advance, its baseline and its text.
+fn run_geometry(html: &str, w: i64) -> Vec<(i64, i64, i64, String)> {
+    let book = crate::render::FontBook::bundled().expect("bundled fonts");
+    let doc = build_dom_tree(html, "http://t/");
+    let env = RichEnv {
+        text: book,
+        images: &NoImageSizes,
+        animation: AnimationMode::Settled,
+        scrollbar_w: 0,
+        caret: false,
+    };
+    let layout = layout_with(
+        &doc,
+        &LayoutOptions {
+            viewport_w: w,
+            viewport_h: 600,
+            rich: Some(&env),
+            extra_sheet: None,
+        },
+    );
+    layout
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            PaintOp::Run {
+                x, w, baseline, s, ..
+            } => Some((*x, *w, *baseline, s.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The baseline of the run whose text is `word`, which must be drawn once.
+fn baseline_of(runs: &[(i64, i64, String)], word: &str) -> i64 {
+    let hits: Vec<i64> = runs.iter().filter(|r| r.2 == word).map(|r| r.1).collect();
+    assert_eq!(
+        hits.len(),
+        1,
+        "`{word}` drawn {} times in {runs:?}",
+        hits.len()
+    );
+    hits[0]
+}
+
+/// The left edge of the run whose text is `word`, which must be drawn once.
+fn left_of(runs: &[(i64, i64, String)], word: &str) -> i64 {
+    let hits: Vec<i64> = runs.iter().filter(|r| r.2 == word).map(|r| r.0).collect();
+    assert_eq!(
+        hits.len(),
+        1,
+        "`{word}` drawn {} times in {runs:?}",
+        hits.len()
+    );
+    hits[0]
+}
+
+/// A no-break space is not white space: `10&nbsp;km` is one word at any width, so it is never
+/// split across lines and its no-break space is kept (CSS Text 3 section 4, UAX #14 GL).
+#[test]
+fn no_break_space_stays_inside_its_word_at_any_width() {
+    let runs = text_runs("<p>10&nbsp;km</p>", 1);
+    let texts: Vec<&str> = runs.iter().map(|r| r.2.as_str()).collect();
+    assert_eq!(texts, ["10\u{a0}km"]);
+}
+
+/// A subscript has no opportunity against the text it is glued to (UAX #14 LB23, NU x AL): the
+/// base and the trailing letter stay on one line at any width.
+#[test]
+fn glued_subscript_is_not_split_from_its_base() {
+    let runs = text_runs("<p>H<sub>2</sub>O</p>", 1);
+    assert_eq!(baseline_of(&runs, "H"), baseline_of(&runs, "O"));
+}
+
+/// A `nowrap` span inside a wrapping block keeps its words on one line: its own white space
+/// governs the opportunities inside it, while the block still wraps before the span.
+#[test]
+fn nowrap_span_inside_a_wrapping_block_does_not_wrap() {
+    let runs = text_runs(
+        "<p>aa <span style=\"white-space:nowrap\">bb cc dd</span></p>",
+        50,
+    );
+    let line = baseline_of(&runs, "bb");
+    assert_eq!(line, baseline_of(&runs, "cc"));
+    assert_eq!(line, baseline_of(&runs, "dd"));
+    assert_ne!(
+        baseline_of(&runs, "aa"),
+        line,
+        "the block wraps before the span"
+    );
+}
+
+/// A `normal` span inside a `nowrap` block wraps: the value of the box holding the space governs
+/// the opportunity after it.
+#[test]
+fn normal_span_inside_a_nowrap_block_still_wraps() {
+    let runs = text_runs(
+        "<p style=\"white-space:nowrap\">aa <span style=\"white-space:normal\">bb cc dd</span></p>",
+        50,
+    );
+    assert_ne!(baseline_of(&runs, "bb"), baseline_of(&runs, "cc"));
+}
+
+/// `pre-line` collapses the spaces of a line and keeps its newline as a forced break.
+#[test]
+fn pre_line_collapses_spaces_and_keeps_newlines() {
+    let runs = text_runs("<p style=\"white-space:pre-line\">a    b\nc</p>", 800);
+    let texts: Vec<&str> = runs.iter().map(|r| r.2.as_str()).collect();
+    assert_eq!(texts, ["a", "b", "c"]);
+    assert_eq!(baseline_of(&runs, "a"), baseline_of(&runs, "b"));
+    assert_ne!(baseline_of(&runs, "b"), baseline_of(&runs, "c"));
+    let collapsed = text_runs("<p>a b</p>", 800);
+    assert_eq!(
+        left_of(&runs, "b") - left_of(&runs, "a"),
+        left_of(&collapsed, "b") - left_of(&collapsed, "a")
+    );
+}
+
+/// `pre-wrap` keeps every space, and a tab advances to the next multiple of eight space advances
+/// from the line start (CSS Text 3 `tab-size`): the `b` of `a<tab>b` sits where the `b` of eight
+/// spaces and `b` sits, whatever the width of `a`.
+#[test]
+fn pre_wrap_keeps_spaces_and_tabs_advance_to_tab_stops() {
+    let spaced = text_runs("<p style=\"white-space:pre-wrap\">        b</p>", 800);
+    let tabbed = text_runs("<p style=\"white-space:pre-wrap\">a\tb</p>", 800);
+    assert_eq!(left_of(&tabbed, "b"), left_of(&spaced, "b"));
+    let collapsed = text_runs("<p>a b</p>", 800);
+    assert!(
+        left_of(&spaced, "b") > left_of(&collapsed, "b"),
+        "spaces are kept"
+    );
+}
+
+/// `break-spaces` keeps its spaces as content, like `pre-wrap` does on a line that fits.
+#[test]
+fn break_spaces_keeps_its_spaces_like_pre_wrap() {
+    let broken = text_runs("<p style=\"white-space:break-spaces\">a   b</p>", 800);
+    let wrapped = text_runs("<p style=\"white-space:pre-wrap\">a   b</p>", 800);
+    assert_eq!(left_of(&broken, "b"), left_of(&wrapped, "b"));
+}
+
+/// A zero or negative available width is zero, not one: each word with room for nothing goes on a
+/// line of its own, and nothing panics.
+#[test]
+fn zero_width_block_breaks_every_word_onto_its_own_line() {
+    let runs = text_runs("<p style=\"width:0px\">aa bb</p>", 800);
+    assert_ne!(baseline_of(&runs, "aa"), baseline_of(&runs, "bb"));
+}
+
+/// A collapsible space that opens a line is removed, so it takes no room in the line it opens: a
+/// word after a forced break starts flush left, and the first word of the next line still fits
+/// beside its own space.
+#[test]
+fn leading_collapsible_space_after_a_forced_break_takes_no_room() {
+    let after_break = text_runs("<p style=\"white-space:pre-line\">aa\n bb</p>", 800);
+    let plain = text_runs("<p>bb</p>", 800);
+    assert_eq!(left_of(&after_break, "bb"), left_of(&plain, "bb"));
+}
+
+/// `break-spaces` has an opportunity after every preserved space, so the spaces that do not fit
+/// on the first line wrap, take room at the start of the second line, and `bbbb` follows them
+/// there (CSS Text 3 section 3).
+#[test]
+fn break_spaces_wraps_the_spaces_that_do_not_fit() {
+    let runs = text_runs(
+        "<p style=\"white-space:break-spaces;margin:0\">aaaa        bbbb</p>",
+        50,
+    );
+    assert_ne!(baseline_of(&runs, "aaaa"), baseline_of(&runs, "bbbb"));
+    assert!(
+        left_of(&runs, "bbbb") > 0,
+        "the spaces that do not fit must be content on the second line: {runs:?}"
+    );
+}
+
+/// `pre-wrap` spaces hang at the break, so `bbbb` starts the second line at its left edge.
+#[test]
+fn pre_wrap_hanging_spaces_leave_the_next_word_at_the_line_start() {
+    let runs = text_runs(
+        "<p style=\"white-space:pre-wrap;margin:0\">aaaa        bbbb</p>",
+        50,
+    );
+    assert_ne!(baseline_of(&runs, "aaaa"), baseline_of(&runs, "bbbb"));
+    assert_eq!(left_of(&runs, "bbbb"), left_of(&runs, "aaaa"));
+}
+
+/// The end-of-line spaces of `break-spaces` are content, not hanging spaces: they stay in the line,
+/// so right-aligned text sits left of its edge, while `pre-wrap` hangs them and sits flush right.
+#[test]
+fn break_spaces_trailing_spaces_are_content_at_the_line_end() {
+    let kept = text_runs(
+        "<p style=\"white-space:break-spaces;text-align:right;margin:0\">a   </p>",
+        300,
+    );
+    let hung = text_runs(
+        "<p style=\"white-space:pre-wrap;text-align:right;margin:0\">a   </p>",
+        300,
+    );
+    assert!(
+        left_of(&kept, "a") < left_of(&hung, "a"),
+        "kept {kept:?} hung {hung:?}"
+    );
+}
+
+/// Two inline boxes with an opportunity between them, in a zero-width block, go on separate lines.
+/// The available width is zero, not one: the 1px box fits nothing and breaks before itself.
+#[test]
+fn zero_width_block_breaks_before_a_box_that_fits_nothing() {
+    let html = "<p style=\"width:0px\"><span style=\"display:inline-block;width:0px;height:1px\"></span><span style=\"display:inline-block;width:1px;height:1px\"></span></p>";
+    let rects = rich_rects(html);
+    let y_of = |el: usize| {
+        rects
+            .iter()
+            .find(|r| r.el_idx == el)
+            .map(|r| r.y)
+            .expect("box")
+    };
+    // The paragraph is element 0 and the two boxes are elements 1 and 2 in document order.
+    assert_ne!(y_of(1), y_of(2));
+}
+
+/// A negative available width is zero: the breaks are those of a zero-width line, and nothing
+/// panics.
+#[test]
+fn negative_available_width_breaks_like_zero() {
+    let atom = |w: i64| {
+        InlineAtom::Replaced(ReplacedBox {
+            w,
+            h: 1,
+            kind: ReplacedKind::Image,
+            style: ReplacedStyle::default(),
+            el_idx: None,
+            rich: None,
+            path: BoxChain::default(),
+        })
+    };
+    let atoms = [atom(0), atom(1)];
+    let zero = super::inline::soft_breaks(&atoms, 0);
+    assert_eq!(super::inline::soft_breaks(&atoms, -5), zero);
+    assert_eq!(zero, [false, true]);
+}
+
+/// Without white space in the source, a tag boundary is no word space: `foo<span>bar</span>` draws
+/// `bar` flush against `foo`, as one word.
+#[test]
+fn tag_boundary_without_source_space_draws_no_space() {
+    let runs = run_geometry("<p>foo<span>bar</span></p>", 800);
+    let texts: Vec<&str> = runs.iter().map(|r| r.3.as_str()).collect();
+    assert_eq!(texts, ["foo", "bar"]);
+    let (foo, bar) = (&runs[0], &runs[1]);
+    assert_eq!(bar.0, foo.0 + foo.1);
+    assert_eq!(foo.2, bar.2);
+}
+
+/// The same glued words do not break apart at a narrow width: no opportunity lies between them.
+#[test]
+fn tag_boundary_without_source_space_never_breaks() {
+    let runs = text_runs("<p>foo<span>bar</span></p>", 1);
+    assert_eq!(baseline_of(&runs, "foo"), baseline_of(&runs, "bar"));
+}
+
+/// A source space at a tag boundary is a word space, and it breaks at a narrow width.
+#[test]
+fn tag_boundary_with_source_space_breaks_at_a_narrow_width() {
+    let runs = text_runs("<p>a <span>b</span></p>", 1);
+    assert_ne!(baseline_of(&runs, "a"), baseline_of(&runs, "b"));
+}
+
+/// A space between two tags is kept as a word space, even though the text node holding it is
+/// only white space.
+#[test]
+fn space_between_two_tags_is_kept_at_a_narrow_width() {
+    let runs = text_runs("<p><b>a</b> <i>b</i></p>", 1);
+    assert_ne!(baseline_of(&runs, "a"), baseline_of(&runs, "b"));
+}
+
+/// The source space after a superscript is drawn: `x<sup>2</sup> y` keeps its word space, and
+/// the superscript sits raised on its own baseline.
+#[test]
+fn source_space_after_a_superscript_is_drawn() {
+    let runs = run_geometry("<p>x<sup>2</sup> y</p>", 800);
+    let texts: Vec<&str> = runs.iter().map(|r| r.3.as_str()).collect();
+    assert_eq!(texts, ["x", "2", "y"]);
+    let (sup, y) = (&runs[1], &runs[2]);
+    assert!(y.0 > sup.0 + sup.1, "the source space before `y` is drawn");
+    assert_eq!(runs[0].2, y.2);
+    assert_ne!(sup.2, y.2);
+}
+
+/// A button label collapses its white space the way text does: a no-break space stays inside the
+/// label.
+#[test]
+fn button_label_keeps_its_no_break_space() {
+    let ops = ops_for("<button>10&nbsp;km</button>", 800);
+    let labels: Vec<String> = text_lines(&ops).into_iter().map(|t| t.2).collect();
+    assert!(labels.contains(&"10\u{a0}km".to_string()), "{labels:?}");
+}
+
+/// The left edge of the run whose text is `word` in rich mode, which must be drawn once.
+fn x_of(runs: &[(i64, i64, i64, String)], word: &str) -> i64 {
+    let hits: Vec<i64> = runs.iter().filter(|r| r.3 == word).map(|r| r.0).collect();
+    assert_eq!(
+        hits.len(),
+        1,
+        "`{word}` drawn {} times in {runs:?}",
+        hits.len()
+    );
+    hits[0]
+}
+
+/// A newline right after the start tag of `pre` is not content (HTML tree construction): the
+/// block starts at the same baseline as one written on the start tag's line, and a second
+/// newline is an empty line.
+#[test]
+fn pre_drops_a_newline_right_after_its_start_tag() {
+    let with = text_runs("<pre>\nab</pre>", 800);
+    let without = text_runs("<pre>ab</pre>", 800);
+    assert_eq!(baseline_of(&with, "ab"), baseline_of(&without, "ab"));
+    let second = text_runs("<pre>\n\nab</pre>", 800);
+    assert!(baseline_of(&second, "ab") > baseline_of(&without, "ab"));
+}
+
+/// A newline between two inline boxes in `pre` is a segment break: the second box starts a new
+/// line, and it is not the collapsed space it is under `normal`.
+#[test]
+fn pre_keeps_a_newline_between_tags_as_a_segment_break() {
+    let runs = text_runs("<pre><span>a</span>\n<span>b</span></pre>", 800);
+    assert_ne!(baseline_of(&runs, "a"), baseline_of(&runs, "b"));
+}
+
+/// Under `pre` and `pre-wrap` every space of the source between two tags is drawn, as it is inside
+/// one text node: `<span>a</span>   <span>b</span>` spaces `b` like `a   b`.
+#[test]
+fn pre_and_pre_wrap_keep_every_space_between_tags() {
+    for ws in ["pre", "pre-wrap"] {
+        let tagged = run_geometry(
+            &format!("<p style=\"white-space:{ws}\"><span>a</span>   <span>b</span></p>"),
+            800,
+        );
+        let plain = run_geometry(&format!("<p style=\"white-space:{ws}\">a   b</p>"), 800);
+        assert_eq!(
+            x_of(&tagged, "b") - x_of(&tagged, "a"),
+            x_of(&plain, "b") - x_of(&plain, "a"),
+            "{ws}: {tagged:?} vs {plain:?}"
+        );
+    }
+}
+
+/// Under `normal` the whitespace-only text between two tags is one word space, however many
+/// characters of white space the source holds, newlines included.
+#[test]
+fn normal_collapses_whitespace_between_tags_to_one_space() {
+    let folded = run_geometry("<p><span>a</span>\n   <span>b</span></p>", 800);
+    let single = run_geometry("<p><span>a</span> <span>b</span></p>", 800);
+    assert_eq!(x_of(&folded, "b"), x_of(&single, "b"));
+}
+
+/// A tab in `pre` advances to the next multiple of eight space advances from the line start:
+/// after `a` it lands where eight spaces do.
+#[test]
+fn pre_tab_advances_to_the_next_tab_stop() {
+    let tab = run_geometry("<pre>a\tb</pre>", 800);
+    let eight = run_geometry("<pre>        b</pre>", 800);
+    assert_eq!(x_of(&tab, "b"), x_of(&eight, "b"));
+}
+
+/// The tab stops of a line count from the start of the line box, across text nodes: a tab after
+/// `ab` and `c` in two boxes lands where the same tab does after `abc` in one text node.
+#[test]
+fn pre_tab_stop_counts_columns_across_text_nodes() {
+    let split = run_geometry("<pre>ab<span>c\td</span></pre>", 800);
+    let whole = run_geometry("<pre>abc\td</pre>", 800);
+    assert_eq!(x_of(&split, "d"), x_of(&whole, "d"));
+}
+
+/// Legacy layout (no rich environment) keeps a no-break space inside its word at any width.
+#[test]
+fn legacy_no_break_space_stays_inside_its_word() {
+    let ops = ops_for("<p>10&nbsp;km</p>", 1);
+    let texts: Vec<String> = text_lines(&ops).into_iter().map(|t| t.2).collect();
+    assert_eq!(texts, ["10\u{a0}km"]);
+}
+
+/// Legacy layout keeps a subscript on the line of its base: no break opportunity lies between a
+/// number and a letter (UAX #14 LB23).
+#[test]
+fn legacy_glued_subscript_stays_on_its_line() {
+    let ops = ops_for("<p>H<sub>2</sub>O</p>", 1);
+    let lines = text_lines(&ops);
+    let y_of = |word: &str| {
+        lines
+            .iter()
+            .find(|t| t.2 == word)
+            .map(|t| t.1)
+            .unwrap_or_else(|| panic!("no `{word}` in {lines:?}"))
+    };
+    assert_eq!(y_of("H"), y_of("O"));
 }

@@ -40,11 +40,13 @@ pub mod citation; // content-addressed Statement over the existing WARC/ArchiveR
 pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | computed | exhausted
 pub mod cookie_import; // Chrome/Firefox cookie-store import (SQLite copy read, AES-256-GCM for Chrome v10 with a supplied key)
 pub mod crawl_index;
-// BotIdentity mode — Web Bot Auth (RFC 9421 HTTP Message Signatures) + BotIdentityConfig.
-// Per the W-7 white-space move in web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md:
-// the implementation ships on the original `feat/bot-identity-mode` branch (commit fd7b85d);
-// this PR ports the new modules into main without yet wiring the headless.rs CDP path
-// or engine.rs. Threading is a follow-up PR per the W-7 spec.
+pub mod postings; // Inverted index (postings) — the public API over CrawlIndex's per-corpus term → (doc, term-freq) map
+pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichotomy hybrid retrieval (PR #12 in the super-stack sequence)
+             // BotIdentity mode — Web Bot Auth (RFC 9421 HTTP Message Signatures) + BotIdentityConfig.
+             // Per the W-7 white-space move in web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md:
+             // the implementation ships on the original `feat/bot-identity-mode` branch (commit fd7b85d);
+             // this PR ports the new modules into main without yet wiring the headless.rs CDP path
+             // or engine.rs. Threading is a follow-up PR per the W-7 spec.
 pub mod css;
 pub mod dns;
 #[cfg(feature = "native")]
@@ -60,6 +62,8 @@ pub mod identity;
 pub mod webbotauth;
 // HTTP cache (ported from moli-http-cache); `http_cache::CachingFetcher` wraps a FetchBackend.
 #[cfg(feature = "native")]
+pub mod doctree; // PageIndex-shaped document tree + vectorless BM25 beam walk (ported from memoryfold)
+#[cfg(feature = "native")]
 pub mod http_cache;
 pub mod layout;
 pub mod lift;
@@ -70,7 +74,9 @@ pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/fl
 #[cfg(feature = "native")]
 pub mod news_crawl; // news crawling: feed/sitemap discovery -> frontier -> fetch -> WARC (the webfold-native news-crawl DAG)
 pub mod node_signature;
-pub mod pdf_out; // raster-backed PDF output for CDP Page.printToPDF (moli-style: one image, one page per viewport)
+#[cfg(feature = "native")]
+pub mod osint; // account-existence checks over a maigret-format site database
+pub mod pdf_out; // vector PDF output (embedded fonts, paths, per-op raster) for CDP Page.printToPDF
 pub mod pii;
 pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
 #[cfg(feature = "native")]
@@ -92,6 +98,8 @@ pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolver
 pub mod sandbox; // Landlock-backed sandbox primitive — closes CTI-LANE.md §7 sandbox gap
 #[cfg(feature = "scan")]
 pub mod scan;
+#[cfg(feature = "native")]
+pub mod search; // engines, consensus, passage ranking and cited answers, retrieval metrics
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]

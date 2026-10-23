@@ -6,13 +6,17 @@
 //!   cargo run --example layout_reference                 # rich mode (what render_page uses)
 //!   cargo run --example layout_reference -- --legacy     # legacy bitmap-font mode
 //!   cargo run --example layout_reference -- --verbose    # also list each box off by > 0.5px
+//!   cargo run --release --example layout_reference -- --time 200   # median layout time per fixture
+//!
+//! Gate: exits nonzero when a flex, grid or float fixture (name starts with `flex_`, `grid_` or
+//! `float_`) has a box off by more than 0.5px, or a Chromium box with no webfold rect or a different
+//! tag. Pass `--all` to gate every fixture.
 //!
 //! For every element Chromium renders (not in <head>, computed display != none), the matching
 //! webfold box is looked up by DOM arena index. Each pair must also agree on tag name, or it is
 //! counted as a tag mismatch and skipped. Chromium elements with no webfold rect are counted as
 //! "missing". Deviation is measured on x, y, width and height, in CSS px.
 //!
-//! Exits 0 in all cases: this is a measurement, not a pass/fail gate.
 
 use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
@@ -150,10 +154,35 @@ fn measure(
     st
 }
 
+/// Median wall-clock time of `reps` runs of `layout_with`, in microseconds.
+fn time_layout(html: &str, env: &RichEnv<'_>, reps: usize) -> f64 {
+    let doc = build_dom_tree(html, "http://fixture.test/");
+    let opts = LayoutOptions {
+        viewport_w: VIEWPORT_W,
+        viewport_h: VIEWPORT_H,
+        rich: Some(env),
+        extra_sheet: None,
+    };
+    let mut samples: Vec<f64> = (0..reps.max(1))
+        .map(|_| {
+            let t = std::time::Instant::now();
+            std::hint::black_box(layout_with(&doc, &opts));
+            t.elapsed().as_secs_f64() * 1e6
+        })
+        .collect();
+    samples.sort_by(|a, b| a.total_cmp(b));
+    samples[samples.len() / 2]
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let legacy = args.iter().any(|a| a == "--legacy");
     let verbose = args.iter().any(|a| a == "--verbose");
+    let gate_all = args.iter().any(|a| a == "--all");
+    let time_reps: Option<usize> = args
+        .iter()
+        .position(|a| a == "--time")
+        .map(|i| args.get(i + 1).and_then(|v| v.parse().ok()).unwrap_or(100));
     let mode = if legacy { Mode::Legacy } else { Mode::Rich };
 
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/layout_reference");
@@ -178,19 +207,38 @@ fn main() -> Result<(), Box<dyn Error>> {
         "webfold layout vs Chromium {} ({mode_name} mode, viewport {VIEWPORT_W}x{VIEWPORT_H})",
         json["chromium"].as_str().unwrap_or("unknown")
     );
-    println!(
-        "{:<28} {:>8} {:>8} {:>8} {:>7} {:>9} {:>9}",
-        "fixture", "rendered", "matched", "missing", "tagmis", "max px", "mean px"
-    );
+    if time_reps.is_some() {
+        println!("{:<34} {:>12}", "fixture", "layout us");
+    } else {
+        println!(
+            "{:<28} {:>8} {:>8} {:>8} {:>7} {:>9} {:>9}",
+            "fixture", "rendered", "matched", "missing", "tagmis", "max px", "mean px"
+        );
+    }
 
     let mut total = Stats::default();
     let mut total_fixtures = 0usize;
     let mut clean_fixtures = 0usize;
     let mut worst_overall: Option<(String, f64, String)> = None;
+    let mut gate_failures: Vec<String> = Vec::new();
+    let mut timing_total = 0.0f64;
     for (name, boxes_val) in sorted {
         let html = fs::read_to_string(root.join("fixtures").join(format!("{name}.html")))?;
         let chrome = parse_boxes(boxes_val)?;
+        if let Some(reps) = time_reps {
+            let us = time_layout(&html, &env, reps);
+            timing_total += us;
+            println!("{:<34} {:>12.1}", name, us);
+            continue;
+        }
         let st = measure(name, &html, &chrome, mode, &env, verbose);
+        let gated = gate_all
+            || name.starts_with("flex_")
+            || name.starts_with("grid_")
+            || name.starts_with("float_");
+        if gated && (st.dev_max > VERBOSE_THRESHOLD_PX || st.missing > 0 || st.tag_mismatch > 0) {
+            gate_failures.push(name.clone());
+        }
 
         let mean = if st.dev_n == 0 {
             0.0
@@ -225,6 +273,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         total.dev_max = total.dev_max.max(st.dev_max);
     }
 
+    if time_reps.is_some() {
+        println!("TOTAL layout time (sum of per-fixture medians): {timing_total:.1} us");
+        return Ok(());
+    }
     let overall_mean = if total.dev_n == 0 {
         0.0
     } else {
@@ -245,5 +297,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Some((name, _, w)) = worst_overall {
         println!("largest single deviation: [{name}] {w}");
     }
+    if !gate_failures.is_empty() {
+        eprintln!(
+            "GATE FAILED: {} fixture(s) off by more than {VERBOSE_THRESHOLD_PX}px or with missing/mismatched boxes: {}",
+            gate_failures.len(),
+            gate_failures.join(", ")
+        );
+        std::process::exit(1);
+    }
+    println!("GATE PASSED: every gated fixture is within {VERBOSE_THRESHOLD_PX}px");
     Ok(())
 }

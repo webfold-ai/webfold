@@ -34,6 +34,8 @@ pub enum Align {
     Right,
 }
 
+/// The `white-space` values (CSS Text 3 section 3). The predicates on a value are the verified
+/// kernels of `proof/extract_algebra.rs`, through their `u8` codes (`WhiteSpace::code`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WhiteSpace {
     #[default]
@@ -41,6 +43,29 @@ pub enum WhiteSpace {
     Pre,
     PreWrap,
     NoWrap,
+    PreLine,
+    BreakSpaces,
+}
+
+impl WhiteSpace {
+    /// The code the `white-space` kernels take: 0 normal, 1 pre, 2 nowrap, 3 pre-wrap, 4 pre-line,
+    /// 5 break-spaces.
+    pub(super) fn code(self) -> u8 {
+        match self {
+            WhiteSpace::Normal => 0,
+            WhiteSpace::Pre => 1,
+            WhiteSpace::NoWrap => 2,
+            WhiteSpace::PreWrap => 3,
+            WhiteSpace::PreLine => 4,
+            WhiteSpace::BreakSpaces => 5,
+        }
+    }
+
+    /// Whether segment breaks (newlines) are kept as forced line breaks. Only `normal` and
+    /// `nowrap` collapse them into spaces.
+    pub(super) fn keeps_newlines(self) -> bool {
+        !matches!(self, WhiteSpace::Normal | WhiteSpace::NoWrap)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -163,8 +188,23 @@ pub type KeyframeDecls = Vec<(String, String)>;
 #[derive(Debug, Clone, Default)]
 pub struct RichStyle {
     pub display: Option<Display>,
+    /// Flex container and flex item properties (see `flex`).
+    pub flex: super::flex::FlexStyle,
+    /// Grid container and grid item properties (see `grid`).
+    pub grid: super::grid::GridStyle,
     /// `display: inline-block` (and friends): laid out as one atom in the inline flow.
     pub inline_block: bool,
+    /// `display: flow-root`: a block formatting context root (CSS Display 3).
+    pub flow_root: bool,
+    /// `display: table-cell` or `table-caption`: a block container that establishes a block
+    /// formatting context (CSS 2.1 9.4.1), as do table cells and captions in the UA stylesheet.
+    pub table_box: bool,
+    /// `float` as specified: 0 `none`, 1 `left`, 2 `right` (see `float`; computed through
+    /// `algebra::float_effective`).
+    pub float_code: u8,
+    /// `clear` as specified: 0 `none`, 1 `left`, 2 `right`, 3 `both` (computed through
+    /// `algebra::float_clear_effective`).
+    pub clear_code: u8,
     /// `vertical-align`: `1` = super, `-1` = sub, `0` = baseline.
     pub valign: Option<i8>,
     pub visibility_hidden: Option<bool>,
@@ -774,6 +814,8 @@ pub(super) fn apply_rich(
 ) {
     let val = val.trim();
     let lower = val.to_ascii_lowercase();
+    super::flex::apply_flex(&mut r.flex, prop, val, ctx);
+    super::grid::apply_grid(&mut r.grid, prop, val, ctx);
     let len = |t: &str| len_f32(t, ctx).map(|f| f.round() as i64);
     match prop {
         "vertical-align" => {
@@ -784,7 +826,24 @@ pub(super) fn apply_rich(
                 _ => r.valign,
             }
         }
+        "float" => {
+            r.float_code = match lower.as_str() {
+                "left" => 1,
+                "right" => 2,
+                _ => 0,
+            }
+        }
+        "clear" => {
+            r.clear_code = match lower.as_str() {
+                "left" => 1,
+                "right" => 2,
+                "both" => 3,
+                _ => 0,
+            }
+        }
         "display" => {
+            r.flow_root = lower == "flow-root";
+            r.table_box = matches!(lower.as_str(), "table-cell" | "table-caption");
             r.inline_block = matches!(
                 lower.as_str(),
                 "inline-block" | "inline-flex" | "inline-grid" | "inline-table"
@@ -1130,7 +1189,9 @@ pub(super) fn apply_rich(
         "white-space" => {
             r.white_space = match lower.as_str() {
                 "pre" => Some(WhiteSpace::Pre),
-                "pre-wrap" | "pre-line" | "break-spaces" => Some(WhiteSpace::PreWrap),
+                "pre-wrap" => Some(WhiteSpace::PreWrap),
+                "pre-line" => Some(WhiteSpace::PreLine),
+                "break-spaces" => Some(WhiteSpace::BreakSpaces),
                 "nowrap" => Some(WhiteSpace::NoWrap),
                 "normal" => Some(WhiteSpace::Normal),
                 _ => r.white_space,

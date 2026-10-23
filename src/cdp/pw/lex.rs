@@ -17,6 +17,9 @@ pub(super) struct Token {
     pub tok: Tok,
     /// A line terminator separates this token from the previous one (automatic semicolons).
     pub nl_before: bool,
+    /// Character offsets of the token's first and one-past-last character in the source.
+    pub start: usize,
+    pub end: usize,
 }
 
 const PUNCTS: &[&str] = &[
@@ -59,6 +62,7 @@ pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, String> {
             i += 2;
             continue;
         }
+        let tok_start = i;
         let tok = if c.is_ascii_digit()
             || (c == '.' && chars.get(i + 1).is_some_and(char::is_ascii_digit))
         {
@@ -94,12 +98,19 @@ pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, String> {
             i += p.chars().count();
             Tok::Punct(p)
         };
-        out.push(Token { tok, nl_before: nl });
+        out.push(Token {
+            tok,
+            nl_before: nl,
+            start: tok_start,
+            end: i,
+        });
         nl = false;
     }
     out.push(Token {
         tok: Tok::Eof,
         nl_before: nl,
+        start: chars.len(),
+        end: chars.len(),
     });
     Ok(out)
 }

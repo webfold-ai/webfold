@@ -24,6 +24,9 @@ use std::io::{self, BufRead, Write};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use webfold::fetch::native::robots_policy::{
+    robots_fetch_options, shared_cache, ROBOTS_USER_AGENT,
+};
 use webfold::fetch::{FetchBackend, FetchOptions};
 use webfold::social::Channel;
 
@@ -738,6 +741,7 @@ fn fetch_json(args: &Value) -> Result<String, String> {
         max_redirects: opt_u64(args, "max_redirects").unwrap_or(10) as u32,
         timeout_ms: timeout.saturating_mul(1000),
         rate_limit_ms: 0,
+        cache_disabled: false,
         extra_headers: None,
         // No credential headers are set on this route, so the origin that owns them is
         // the requested URL's own; `caller_credential_origin` reads it from the fetch
@@ -1246,7 +1250,8 @@ fn harness_fetch(args: &Value) -> Result<String, String> {
     let respect_robots = opt_bool(args, "respect_robots").unwrap_or(true);
     let rate_limit_ms = opt_u64(args, "rate_limit_ms").unwrap_or(250);
 
-    if respect_robots && !robots_allows(url)? {
+    let proxy = opt_str(args, "proxy").filter(|p| !p.is_empty());
+    if respect_robots && !robots_allows(url, proxy)? {
         return Ok(json!({
             "url": url,
             "policy": {
@@ -2431,45 +2436,25 @@ fn write_cache(url: &str, body: &str) {
     let _ = std::fs::write(cache_path(url), body);
 }
 
-fn robots_allows(url: &str) -> Result<bool, String> {
+/// Whether robots.txt allows `url` on the route the request will take: through `proxy`
+/// when one is given, otherwise direct. Robots.txt is read through the same route, so a
+/// proxied request is judged by the proxy's own view of the origin (RFC 9309 2.3.1.4).
+fn robots_allows(url: &str, proxy: Option<&str>) -> Result<bool, String> {
     let Some(origin) = origin(url) else {
         return Ok(true);
     };
-    let robots = format!("{origin}/robots.txt");
     let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
-    let text = rt.block_on(async {
+    let (policy, _) = rt.block_on(async {
         let fetcher = native_backend();
-        let opts = FetchOptions {
-            follow_redirects: true,
-            max_redirects: 5,
-            timeout_ms: 10_000,
-            ..Default::default()
-        };
-        fetcher.fetch(&robots, &opts).await
+        shared_cache()
+            .policy_for(&origin, proxy, |robots_url| async move {
+                fetcher
+                    .fetch(&robots_url, &robots_fetch_options(proxy))
+                    .await
+            })
+            .await
     });
-    let Ok(resp) = text else {
-        return Ok(true);
-    };
-    if resp.status >= 400 {
-        return Ok(true);
-    }
-    let path = url_path(url);
-    let body = String::from_utf8_lossy(&resp.body).to_lowercase();
-    let mut active = false;
-    for line in body.lines().map(str::trim) {
-        if let Some(v) = line.strip_prefix("user-agent:") {
-            let ua = v.trim();
-            active = ua == "*" || ua.contains("webfold");
-        } else if active {
-            if let Some(v) = line.strip_prefix("disallow:") {
-                let disallow = v.trim();
-                if !disallow.is_empty() && path.starts_with(disallow) {
-                    return Ok(false);
-                }
-            }
-        }
-    }
-    Ok(true)
+    Ok(policy.allows_url(ROBOTS_USER_AGENT, url))
 }
 
 fn rate_limit(url: &str, ms: u64) {
@@ -2495,19 +2480,7 @@ fn rate_limit(url: &str, ms: u64) {
 }
 
 fn origin(url: &str) -> Option<String> {
-    let scheme_end = url.find("://").map(|p| p + 3)?;
-    let rest = &url[scheme_end..];
-    let host_end = rest.find('/').unwrap_or(rest.len());
-    Some(format!("{}{}", &url[..scheme_end], &rest[..host_end]))
-}
-
-fn url_path(url: &str) -> String {
-    let Some(scheme_end) = url.find("://").map(|p| p + 3) else {
-        return "/".to_string();
-    };
-    let rest = &url[scheme_end..];
-    rest.find('/')
-        .map_or_else(|| "/".to_string(), |i| rest[i..].to_string())
+    url.contains("://").then(|| webfold::fetch::origin_key(url))
 }
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {

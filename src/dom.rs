@@ -61,6 +61,23 @@ pub struct Node {
     pub next_sibling: Option<usize>,
     // Connected status flag
     pub connected: bool,
+    /// Document white space (U+0020, U+0009, U+000A, U+000D) in the source directly before this
+    /// node, with no other node between them: the trailing white space of the text before it, or
+    /// the leading white space of its own text, or whitespace-only text that was dropped. The
+    /// layout puts a word space at a tag boundary only where the source had one (CSS Text 3
+    /// section 4), so `foo<b>bar</b>` has none.
+    pub space_before: bool,
+    /// Document white space the DOM builder trimmed from the start and the end of a text node.
+    /// White-space values that preserve spaces (`pre`, `pre-wrap`, `break-spaces`, `pre-line`)
+    /// lay out the source text as it was: [`Node::ws_lead`] + value + [`Node::ws_trail`].
+    pub ws_lead: String,
+    pub ws_trail: String,
+    /// The whitespace-only text the DOM builder dropped directly before this node (no other node
+    /// between them), in source order. White-space values that preserve spaces or segment breaks
+    /// lay it out as source text before the node (CSS Text 3 section 4); the collapsing values
+    /// use [`Node::space_before`] alone. A text node's own dropped whitespace is in `ws_before`
+    /// too, and [`Node::ws_lead`] holds only the whitespace trimmed from its own value.
+    pub ws_before: String,
 }
 
 impl Node {
@@ -74,6 +91,10 @@ impl Node {
             prev_sibling: None,
             next_sibling: None,
             connected: false,
+            space_before: false,
+            ws_lead: String::new(),
+            ws_trail: String::new(),
+            ws_before: String::new(),
         }
     }
 
@@ -87,6 +108,10 @@ impl Node {
             prev_sibling: None,
             next_sibling: None,
             connected: false,
+            space_before: false,
+            ws_lead: String::new(),
+            ws_trail: String::new(),
+            ws_before: String::new(),
         }
     }
 }
@@ -588,7 +613,7 @@ pub fn decode_html_entities(s: &str) -> String {
             "gt" => Some(">".into()),
             "quot" => Some("\"".into()),
             "apos" => Some("'".into()),
-            "nbsp" => Some(" ".into()),
+            "nbsp" => Some("\u{a0}".into()),
             "mdash" => Some("\u{2014}".into()),
             "ndash" => Some("\u{2013}".into()),
             "hellip" => Some("\u{2026}".into()),

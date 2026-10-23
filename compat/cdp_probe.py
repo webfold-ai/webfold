@@ -55,6 +55,7 @@ send("Accessibility.getFullAXTree", sessionId="WFS-1")
 send("DOMSnapshot.captureSnapshot", {"computedStyles": ["color", "display"]}, sessionId="WFS-1")
 send("webfold.auditAccessibility", sessionId="WFS-1")
 send("Page.captureScreenshot", {"format": "png"}, sessionId="WFS-1")
+send("Page.printToPDF", {"printBackground": True}, sessionId="WFS-1")
 send("Target.getTargets")
 time.sleep(1.5)
 stop = True

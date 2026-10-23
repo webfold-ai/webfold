@@ -12,6 +12,12 @@ pub trait TextMeasure: Sync {
     /// Advance width of `text` at `px` CSS px: glyph advances plus pair kerning, matching
     /// where the painter places the glyphs.
     fn advance(&self, face: u8, px: f32, text: &str) -> f32;
+    /// Advance width of `text` at `px` CSS px with `ls` CSS px of letter-spacing. The default
+    /// adds `ls` once per character; a shaping measure overrides it so that spacing follows
+    /// the clusters it paints.
+    fn advance_spaced(&self, face: u8, px: f32, text: &str, ls: i64) -> f32 {
+        self.advance(face, px, text) + (ls * text.chars().count() as i64) as f32
+    }
     /// `(ascent, descent, line_gap)` in whole CSS px at `px`.
     fn line_metrics(&self, face: u8, px: f32) -> (i64, i64, i64);
 }
@@ -131,9 +137,7 @@ pub fn measure_run(env: &super::RichEnv<'_>, inh: &Inh, text: &str) -> RunInfo {
     let face = env.text.resolve_face(&inh.family, inh.weight, inh.italic);
     let px_i = inh.px.round().max(1.0) as i64;
     let pxf = px_i as f32;
-    let adv = env.text.advance(face, pxf, text);
-    let chars = text.chars().count() as i64;
-    let w = (adv + (inh.ls * chars) as f32).round() as i64;
+    let w = env.text.advance_spaced(face, pxf, text, inh.ls).round() as i64;
     let (a, d, gap) = env.text.line_metrics(face, pxf);
     let content = a + d;
     let line = match inh.line_h {

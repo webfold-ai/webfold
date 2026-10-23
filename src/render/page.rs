@@ -195,6 +195,9 @@ impl TextMeasure for FontBook {
     fn advance(&self, face: u8, px: f32, text: &str) -> f32 {
         FontBook::advance(self, face, px, text)
     }
+    fn advance_spaced(&self, face: u8, px: f32, text: &str, ls: i64) -> f32 {
+        FontBook::advance_spaced(self, face, px, text, ls)
+    }
     fn line_metrics(&self, face: u8, px: f32) -> (i64, i64, i64) {
         let m = FontBook::line_metrics(self, face, px);
         (m.ascent, m.descent, m.line_gap)
@@ -318,6 +321,52 @@ pub fn layout_metrics(
         layout_viewport: (opts.viewport_w, opts.viewport_h),
         visual_viewport: (0.0, 0.0, opts.viewport_w as f64, opts.viewport_h as f64),
         content_size: (laid.content.0 as u32, laid.content.1 as u32),
+    })
+}
+
+/// A document laid out for `Page.printToPDF`: the paint-op list [`render_page`] paints, kept as
+/// vector data so the PDF writer can draw text and rules as text and paths.
+#[derive(Debug, Clone)]
+pub struct PrintLayout {
+    pub ops: Vec<PaintOp>,
+    /// Document content size in CSS px (never smaller than the layout viewport).
+    pub content_width: u32,
+    pub content_height: u32,
+    /// Canvas background from the root or `body`, as `(colour, alpha)`.
+    pub background: Option<(Color, u8)>,
+}
+
+/// Lay `doc` out at `viewport_w` x `viewport_h` CSS px with the same settings `render_page`
+/// uses for a full-page capture (no scrollbar, no caret, settled animations).
+pub fn layout_for_print(
+    doc: &Document,
+    images: &dyn ImageSource,
+    viewport_w: u32,
+    viewport_h: u32,
+) -> Result<PrintLayout, RenderError> {
+    let book = FontBook::bundled().ok_or(RenderError::FontsUnavailable)?;
+    let store = ImageStore::new(images);
+    let env = RichEnv {
+        text: book,
+        images: &store,
+        animation: AnimationMode::Settled,
+        scrollbar_w: 0,
+        caret: false,
+    };
+    let laid = run_layout(
+        doc,
+        None,
+        &env,
+        i64::from(viewport_w),
+        i64::from(viewport_h),
+        true,
+        false,
+    );
+    Ok(PrintLayout {
+        ops: laid.ops,
+        content_width: laid.content.0.max(0) as u32,
+        content_height: laid.content.1.max(0) as u32,
+        background: laid.canvas_bg,
     })
 }
 

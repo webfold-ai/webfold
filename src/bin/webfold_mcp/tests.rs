@@ -400,3 +400,101 @@ fn challenge_not_solved_does_not_claim_success() {
         "must not report success when flaresolverr's own solution is still a 403: {parsed}"
     );
 }
+
+/// A loopback HTTP proxy fixture for absolute-form requests (`GET http://origin/path`).
+/// `handler` maps the origin-form path to a status and body. `seen` records every request
+/// target as it arrived, so a test can show what the proxy was asked for.
+struct ProxyFixture {
+    proxy: String,
+    seen: Arc<Mutex<Vec<String>>>,
+}
+
+fn serve_proxy(handler: impl Fn(&str) -> (u16, String) + Send + Sync + 'static) -> ProxyFixture {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind proxy fixture");
+    let proxy = format!("http://{}", listener.local_addr().unwrap());
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let handler = Arc::new(handler);
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let handler = handler.clone();
+            let log = log.clone();
+            std::thread::spawn(move || {
+                let mut request = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match stream.read(&mut buf) {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => request.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let head = String::from_utf8_lossy(&request).into_owned();
+                let target = head.split_whitespace().nth(1).unwrap_or("/").to_string();
+                log.lock().unwrap().push(target.clone());
+                let path = match target.find("://") {
+                    Some(scheme) => match target[scheme + 3..].find('/') {
+                        Some(slash) => target[scheme + 3 + slash..].to_string(),
+                        None => "/".to_string(),
+                    },
+                    None => target.clone(),
+                };
+                let (status, body) = handler(&path);
+                let reply = format!(
+                    "HTTP/1.1 {status} Status\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(reply.as_bytes());
+            });
+        }
+    });
+    ProxyFixture { proxy, seen }
+}
+
+/// A public origin (its address needs no lookup) that only the proxy fixture answers for.
+const MCP_PROXIED_ORIGIN: &str = "http://93.184.216.35";
+
+#[test]
+fn robots_allows_reads_robots_txt_through_the_named_proxy() {
+    // Defect D1, MCP half: robots.txt travels the proxy the page request names.
+    let proxy = serve_proxy(|path| match path {
+        "/robots.txt" => (200, "User-agent: *\nDisallow: /private\n".to_string()),
+        _ => (200, "page".to_string()),
+    });
+    assert!(!robots_allows(&format!("{MCP_PROXIED_ORIGIN}/private"), Some(&proxy.proxy)).unwrap());
+    assert!(robots_allows(&format!("{MCP_PROXIED_ORIGIN}/public"), Some(&proxy.proxy)).unwrap());
+    let seen = proxy.seen.lock().unwrap().clone();
+    assert!(
+        seen.iter()
+            .any(|t| t == &format!("{MCP_PROXIED_ORIGIN}/robots.txt")),
+        "robots.txt must be requested through the proxy: {seen:?}"
+    );
+}
+
+#[test]
+fn harness_fetch_judges_a_proxied_page_by_the_proxys_robots_txt() {
+    let proxy = serve_proxy(|path| match path {
+        "/robots.txt" => (200, "User-agent: *\nDisallow: /\n".to_string()),
+        _ => (200, "page".to_string()),
+    });
+    let args = json!({
+        "url": format!("{MCP_PROXIED_ORIGIN}/page"),
+        "proxy": proxy.proxy,
+        "cache": false,
+        "respect_robots": true,
+    });
+    let out: Value = serde_json::from_str(&harness_fetch(&args).unwrap()).unwrap();
+    assert_eq!(out["policy"]["robots_status"], "disallowed", "{out}");
+    let seen = proxy.seen.lock().unwrap().clone();
+    assert!(
+        seen.iter()
+            .any(|t| t == &format!("{MCP_PROXIED_ORIGIN}/robots.txt")),
+        "the robots.txt request must reach the proxy: {seen:?}"
+    );
+    assert!(
+        !seen
+            .iter()
+            .any(|t| t == &format!("{MCP_PROXIED_ORIGIN}/page")),
+        "the disallowed page must never reach the proxy: {seen:?}"
+    );
+}

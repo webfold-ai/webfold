@@ -317,6 +317,316 @@ async fn bindings_report_calls_made_by_page_code() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn binding_is_a_function_and_exposed_calls_reach_the_client_in_wire_format() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    // Playwright registers its transport binding first, then exposes each function through
+    // its binding controller (what `page.exposeFunction` evaluates in every frame).
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        c.eval_value("typeof window.__playwright__binding__").await,
+        "function"
+    );
+    assert_eq!(c.eval_value("typeof window.wfAdd").await, "undefined");
+    // Playwright evaluates the registration as an IIFE (see its `initScript`).
+    let r = c
+        .eval("(() => {\n  globalThis['__playwright__binding__controller__'].addBinding(\"wfAdd\")\n})();")
+        .await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    assert_eq!(c.eval_value("typeof window.wfAdd").await, "function");
+    c.clear_events();
+    c.eval(r#"window.wfAdd("x", "y")"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    assert_eq!(calls[0]["params"]["name"], "__playwright__binding__");
+    let wire: Value =
+        serde_json::from_str(calls[0]["params"]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        wire,
+        json!({"name": "wfAdd", "seq": 1, "serializedArgs": ["x", "y"]})
+    );
+    // Playwright's cleanup script drops the function again.
+    c.eval(r#"{ globalThis['__playwright__binding__controller__'].removeBinding("wfAdd") };"#)
+        .await;
+    assert_eq!(c.eval_value("typeof window.wfAdd").await, "undefined");
+    c.clear_events();
+    c.eval(r#"window.wfAdd("late")"#).await;
+    assert!(c.events_named("Runtime.bindingCalled").is_empty());
+    // Without the transport function, exposing is accepted and the call throws a TypeError: the
+    // exposed function exists (`typeof` is "function") and reports nothing to the client.
+    c.eval(r#"{ globalThis['__playwright__binding__controller__'].removeBinding("__playwright__binding__") };"#)
+        .await;
+    let r = c
+        .eval(r#"globalThis['__playwright__binding__controller__'].addBinding("wfOther")"#)
+        .await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    assert_eq!(c.eval_value("typeof window.wfOther").await, "function");
+    c.clear_events();
+    let r = c.eval(r#"window.wfOther("x")"#).await;
+    assert!(!r["exceptionDetails"].is_null(), "{r}");
+    assert!(c.events_named("Runtime.bindingCalled").is_empty());
+    // The carrier itself cannot be exposed: every exposed call would call itself.
+    let r = c
+        .eval(r#"globalThis['__playwright__binding__controller__'].addBinding("__playwright__binding__")"#)
+        .await;
+    assert!(!r["exceptionDetails"].is_null(), "{r}");
+}
+
+/// Install Playwright's transport function and expose `name` through the controller, as
+/// `page.exposeFunction` does (`addBinding(name, false)` in Playwright 1.5x).
+async fn expose(c: &mut Cdp, name: &str, two_args: bool) {
+    c.eval(&format!(
+        "(() => {{\n  globalThis['__playwright__binding__controller__'].addBinding(\"{name}\"{})\n}})();",
+        if two_args { ", false" } else { "" }
+    ))
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn add_binding_refuses_bad_parameters_and_scopes_other_worlds_away_from_main() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    // Both context parameters are refused, before the id is looked up.
+    let e = c
+        .page(
+            "Runtime.addBinding",
+            json!({"name": "wfX", "executionContextId": 1, "executionContextName": ""}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(e["code"], -32602, "{e}");
+    // An id that is no live context is refused.
+    let e = c
+        .page(
+            "Runtime.addBinding",
+            json!({"name": "wfX", "executionContextId": 987654}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(e["code"], -32602, "{e}");
+    // A missing name and a context id that is not an integer are malformed.
+    let e = c.page("Runtime.addBinding", json!({})).await.unwrap_err();
+    assert_eq!(e["code"], -32602, "{e}");
+    let e = c
+        .page(
+            "Runtime.addBinding",
+            json!({"name": "wfX", "executionContextId": "1"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(e["code"], -32602, "{e}");
+    // The empty name is an ordinary name: CDP does not judge it.
+    c.page("Runtime.addBinding", json!({"name": ""}))
+        .await
+        .unwrap();
+    // A binding scoped to another world is not a function in the main world.
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__puppeteer_utility_world__",
+               "executionContextName": "__puppeteer_utility_world__"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        c.eval_value("typeof window.__puppeteer_utility_world__")
+            .await,
+        "undefined"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn binding_calls_take_exactly_one_string_and_exposed_arguments_keep_their_kinds() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    c.page("Runtime.addBinding", json!({"name": "wfPing"}))
+        .await
+        .unwrap();
+    c.clear_events();
+    // Anything but exactly one string argument throws and reports nothing.
+    for call in [
+        "window.wfPing()",
+        "window.wfPing(1)",
+        r#"window.wfPing("a", "b")"#,
+    ] {
+        let r = c.eval(call).await;
+        assert!(!r["exceptionDetails"].is_null(), "{call}: {r}");
+    }
+    assert!(c.events_named("Runtime.bindingCalled").is_empty());
+    c.eval(r#"globalThis.wfPing("one")"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    assert_eq!(calls[0]["params"]["payload"], "one");
+
+    // Exposed arguments: raw number and boolean, the special values v-tagged, a string raw.
+    expose(&mut c, "wfA", false).await;
+    c.clear_events();
+    c.eval(r#"window.wfA(1, true, "s", null, NaN)"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    let wire: Value =
+        serde_json::from_str(calls[0]["params"]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        wire["serializedArgs"],
+        json!([1, true, "s", {"v": "null"}, {"v": "NaN"}])
+    );
+    assert_eq!(wire["seq"], 1);
+
+    // Sequence numbers count per name, from 1 at each expose.
+    expose(&mut c, "wfB", false).await;
+    c.clear_events();
+    c.eval(r#"window.wfB("b")"#).await;
+    c.eval(r#"window.wfA("a")"#).await;
+    let seqs: Vec<Value> = c
+        .events_named("Runtime.bindingCalled")
+        .iter()
+        .map(|e| {
+            let w: Value = serde_json::from_str(e["params"]["payload"].as_str().unwrap()).unwrap();
+            w["seq"].clone()
+        })
+        .collect();
+    assert_eq!(seqs, vec![json!(1), json!(2)], "{:?}", c.event_names());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn exposed_calls_are_outstanding_until_one_delivery() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    expose(&mut c, "wfA", false).await;
+    c.eval(r#"window.wfA("x")"#).await;
+    let deliver = |seq: u64| {
+        format!(
+            "globalThis['__playwright__binding__controller__'].deliverBindingResult({{\"name\":\"wfA\",\"seq\":{seq},\"result\":5}})"
+        )
+    };
+    let r = c.eval(&deliver(1)).await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    // Delivered once: a second delivery, or one for a call never made, is a TypeError.
+    let r = c.eval(&deliver(1)).await;
+    assert!(!r["exceptionDetails"].is_null(), "{r}");
+    let r = c.eval(&deliver(9)).await;
+    assert!(!r["exceptionDetails"].is_null(), "{r}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn binding_names_resolve_the_same_through_every_path_and_removal_keeps_the_function() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    c.page("Runtime.addBinding", json!({"name": "wfPing"}))
+        .await
+        .unwrap();
+    // `globalThis.` and `window.` name the same binding for typeof and for the call.
+    assert_eq!(c.eval_value("typeof globalThis.wfPing").await, "function");
+    c.clear_events();
+    c.eval(r#"globalThis.wfPing("g")"#).await;
+    assert_eq!(c.events_named("Runtime.bindingCalled").len(), 1);
+    // Runtime.removeBinding unsubscribes and never deletes the function.
+    c.page("Runtime.removeBinding", json!({"name": "wfPing"}))
+        .await
+        .unwrap();
+    assert_eq!(c.eval_value("typeof window.wfPing").await, "function");
+    c.clear_events();
+    c.eval(r#"window.wfPing("late")"#).await;
+    assert!(c.events_named("Runtime.bindingCalled").is_empty());
+    // The name form Playwright sends with `needsHandle` exposes too; a handle is refused.
+    expose(&mut c, "wfC", true).await;
+    assert_eq!(c.eval_value("typeof window.wfC").await, "function");
+    let r = c
+        .eval(r#"globalThis['__playwright__binding__controller__'].addBinding("wfH", true)"#)
+        .await;
+    assert!(!r["exceptionDetails"].is_null(), "{r}");
+    assert_eq!(c.eval_value("typeof window.wfH").await, "undefined");
+    // Runtime.removeBinding of an exposed name leaves it exposed and routed to the carrier.
+    expose(&mut c, "wfA", false).await;
+    c.page("Runtime.removeBinding", json!({"name": "wfA"}))
+        .await
+        .unwrap();
+    assert_eq!(c.eval_value("typeof window.wfA").await, "function");
+    c.clear_events();
+    c.eval(r#"window.wfA("still")"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    assert_eq!(calls[0]["params"]["name"], "__playwright__binding__");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_document_keeps_persisted_bindings_and_drops_exposed_functions() {
+    let fx = fixture(vec![
+        ("/a", "text/html", page_html("<p>a</p>")),
+        ("/b", "text/html", page_html("<p>b</p>")),
+    ]);
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": fx.url("/a")}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    c.page("Runtime.addBinding", json!({"name": "wfPersist"}))
+        .await
+        .unwrap();
+    expose(&mut c, "wfGone", false).await;
+    c.eval(r#"window.wfGone("first")"#).await;
+    c.page("Page.navigate", json!({"url": fx.url("/b")}))
+        .await
+        .unwrap();
+    assert_eq!(c.eval_value("typeof window.wfPersist").await, "function");
+    assert_eq!(c.eval_value("typeof window.wfGone").await, "undefined");
+    c.clear_events();
+    c.eval(r#"window.wfPersist("again")"#).await;
+    assert_eq!(c.events_named("Runtime.bindingCalled").len(), 1);
+    // Exposing anew restarts the sequence numbers.
+    expose(&mut c, "wfGone", false).await;
+    c.clear_events();
+    c.eval(r#"window.wfGone("second")"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    let wire: Value =
+        serde_json::from_str(calls[0]["params"]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(wire["seq"], 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn dialogs_open_then_close_when_handled() {
     let addr = start_server().await;
     let mut c = enabled_page(addr).await;
@@ -482,4 +792,450 @@ async fn init_script_globals_are_visible_to_page_code_and_reset_per_document() {
         .await
         .unwrap();
     assert!(c.eval_value("window.__wf_init").await.is_null());
+}
+
+/// `UtilityScript.evaluate(isFunction, returnByValue, expression, argCount, ...args)` as Playwright
+/// 1.61.1 sends it through `Runtime.callFunctionOn`, with the reply argument serialized as
+/// `serializeAsCallArgument` writes it.
+async fn utility_script_call(c: &mut Cdp, expression: &str, arg: Value) -> Value {
+    let arguments = vec![
+        json!({"objectId": "wf-utilityScript"}),
+        json!({"value": true}),
+        json!({"value": false}),
+        json!({"value": expression}),
+        json!({"value": 1}),
+        json!({"value": arg}),
+    ];
+    c.page(
+        "Runtime.callFunctionOn",
+        json!({
+            "functionDeclaration": "(utilityScript, ...args) => utilityScript.evaluate(...args)",
+            "objectId": "wf-utilityScript",
+            "arguments": arguments,
+            "returnByValue": true,
+            "awaitPromise": true,
+            "userGesture": true,
+        }),
+    )
+    .await
+    .expect("callFunctionOn")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn playwright_delivery_settles_the_outstanding_call_once() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    expose(&mut c, "wfAdd", false).await;
+    c.clear_events();
+    c.eval(r#"window.wfAdd(2, 3)"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    let wire: Value =
+        serde_json::from_str(calls[0]["params"]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(wire["name"], "wfAdd");
+    assert_eq!(wire["seq"], 1);
+    // Playwright's reply: `arg => globalThis[controller].deliverBindingResult(arg)` with the
+    // argument `{name, seq, result}` serialized as an object (`{o: [{k, v}]}`).
+    let reply = |seq: u64| {
+        json!({"o": [
+            {"k": "name", "v": "wfAdd"},
+            {"k": "seq", "v": seq},
+            {"k": "result", "v": 5},
+        ], "id": 1})
+    };
+    let expression =
+        "arg => globalThis['__playwright__binding__controller__'].deliverBindingResult(arg)";
+    let first = utility_script_call(&mut c, expression, reply(1)).await;
+    assert!(
+        first["exceptionDetails"].is_null(),
+        "first delivery: {first}"
+    );
+    // The call is settled: a second delivery of the same call, and one for a call never made,
+    // both throw.
+    let second = utility_script_call(&mut c, expression, reply(1)).await;
+    assert!(
+        !second["exceptionDetails"].is_null(),
+        "second delivery: {second}"
+    );
+    let never = utility_script_call(&mut c, expression, reply(9)).await;
+    assert!(!never["exceptionDetails"].is_null(), "unmade call: {never}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bare_names_are_bindings_for_typeof_and_for_calls() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    c.page("Runtime.addBinding", json!({"name": "wfPing"}))
+        .await
+        .unwrap();
+    expose(&mut c, "wfA", false).await;
+    // `typeof <bare name>` agrees with the qualified form.
+    assert_eq!(c.eval_value("typeof wfPing").await, "function");
+    assert_eq!(c.eval_value("typeof wfA").await, "function");
+    assert_eq!(c.eval_value("typeof window.wfA").await, "function");
+    // `typeof undefined` is the value's own type.
+    assert_eq!(c.eval_value("typeof undefined").await, "undefined");
+    // A bare call reaches the binding model: one string notifies, anything else throws.
+    c.clear_events();
+    let r = c.eval(r#"wfPing("bare")"#).await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    assert_eq!(calls[0]["params"]["name"], "wfPing");
+    assert_eq!(calls[0]["params"]["payload"], "bare");
+    let r = c.eval(r#"wfPing("a", "b")"#).await;
+    assert!(!r["exceptionDetails"].is_null(), "{r}");
+    assert_eq!(c.events_named("Runtime.bindingCalled").len(), 1);
+    // A bare exposed call is numbered and sent to the carrier with its kinds.
+    c.clear_events();
+    c.eval(r#"wfA(1, "s")"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    let wire: Value =
+        serde_json::from_str(calls[0]["params"]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(wire["name"], "wfA");
+    assert_eq!(wire["seq"], 1);
+    assert_eq!(wire["serializedArgs"], json!([1, "s"]));
+    // Removing a V8 binding keeps the function and silences its calls.
+    c.page("Runtime.removeBinding", json!({"name": "wfPing"}))
+        .await
+        .unwrap();
+    assert_eq!(c.eval_value("typeof wfPing").await, "function");
+    c.clear_events();
+    let r = c.eval(r#"wfPing("after")"#).await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    assert!(c.events_named("Runtime.bindingCalled").is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn undefined_and_null_arguments_keep_their_kinds() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    expose(&mut c, "wfU", false).await;
+    c.clear_events();
+    c.eval(r#"wfU(undefined, null, -0, "x")"#).await;
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    let wire: Value =
+        serde_json::from_str(calls[0]["params"]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        wire["serializedArgs"],
+        json!([{"v": "undefined"}, {"v": "null"}, {"v": "-0"}, "x"]),
+        "{wire}"
+    );
+}
+
+/// The wire message of the last exposed call, parsed.
+fn last_wire(c: &Cdp) -> Value {
+    let calls = c.events_named("Runtime.bindingCalled");
+    let last = calls.last().expect("an exposed call was sent");
+    serde_json::from_str(last["params"]["payload"].as_str().unwrap()).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn binding_arguments_keep_the_value_the_page_computes() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    c.page("Runtime.addBinding", json!({"name": "wfP"}))
+        .await
+        .unwrap();
+    expose(&mut c, "wfA", false).await;
+    // A V8 binding receives the string the concatenation computes, whatever its operands.
+    c.clear_events();
+    let r = c.eval(r#"window.wfP("a" + "b")"#).await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    assert_eq!(calls[0]["params"]["payload"], "ab");
+    c.clear_events();
+    let r = c.eval(r#"const n3 = 5; wfP("v" + n3)"#).await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    assert_eq!(calls[0]["params"]["payload"], "v5");
+    // An exposed call sends the concatenated string as a raw string.
+    c.clear_events();
+    c.eval(r#"wfA("a" + "b")"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!(["ab"]));
+    // Addition of two numbers is numeric.
+    c.clear_events();
+    c.eval(r#"wfA(1 + 2)"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([3]));
+    // A function, an arrow function: serialized as null, not as its body.
+    c.clear_events();
+    c.eval(r#"wfA(function () { return 1; })"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([null]));
+    c.clear_events();
+    c.eval(r#"window.wfA(() => 1)"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([null]));
+    // Array and object literals: the id is taken before the members are visited.
+    c.clear_events();
+    c.eval(r#"wfA([1, 2])"#).await;
+    assert_eq!(
+        last_wire(&c)["serializedArgs"],
+        json!([{"a": [1, 2], "id": 1}])
+    );
+    c.clear_events();
+    c.eval(r#"wfA({a: 1})"#).await;
+    assert_eq!(
+        last_wire(&c)["serializedArgs"],
+        json!([{"o": [{"k": "a", "v": 1}], "id": 1}])
+    );
+    // Nested literals take their ids in visiting order.
+    c.clear_events();
+    c.eval(r#"wfA([{b: "t"}, [2]])"#).await;
+    assert_eq!(
+        last_wire(&c)["serializedArgs"],
+        json!([{"a": [{"o": [{"k": "b", "v": "t"}], "id": 2}, {"a": [2], "id": 3}], "id": 1}])
+    );
+}
+
+/// A binding argument read from the page (the DOM, the location, the window) carries the value the
+/// page's own read gives, and its kind: a V8 binding gets one string, an exposed call the raw form.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn binding_arguments_read_the_page_as_the_page_reads_it() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    c.page("Runtime.addBinding", json!({"name": "wfP"}))
+        .await
+        .unwrap();
+    expose(&mut c, "wfA", false).await;
+    c.eval(r#"document.title = "Webfold Parity""#).await;
+    c.clear_events();
+    let r = c.eval(r#"wfP(document.title)"#).await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    assert_eq!(calls[0]["params"]["payload"], "Webfold Parity");
+    let href = c.eval_value("location.href").await;
+    c.clear_events();
+    let r = c.eval(r#"wfP(location.href)"#).await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    assert_eq!(calls[0]["params"]["payload"], href);
+    // Exposed calls keep the raw string and the raw number of the page's reads.
+    c.clear_events();
+    c.eval(r#"wfA(location.href, window.innerWidth)"#).await;
+    assert_eq!(
+        last_wire(&c)["serializedArgs"],
+        json!([href, 1920]),
+        "{}",
+        last_wire(&c)
+    );
+    c.clear_events();
+    c.eval(r#"wfA(document.title)"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!(["Webfold Parity"]));
+}
+
+/// A page global keeps the kind of the value assigned to it: a string stays a string, and `null`
+/// and `undefined` stay distinct from each other and from the text "null".
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn page_globals_keep_the_kind_of_their_value() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    c.page("Runtime.addBinding", json!({"name": "wfP"}))
+        .await
+        .unwrap();
+    expose(&mut c, "wfA", false).await;
+    c.eval(r#"window.g1 = "5""#).await;
+    c.eval(r#"window.g2 = "true""#).await;
+    c.eval("window.g4 = undefined").await;
+    c.eval("window.wfG = null").await;
+    c.eval("window.n = 7").await;
+    // Ordinary reads see the same kinds: a string global is a string, the nullish ones unset.
+    assert_eq!(c.eval_value("typeof window.g1").await, "string");
+    assert_eq!(c.eval_value("typeof window.g4").await, "undefined");
+    assert_eq!(c.eval_value("typeof window.wfG").await, "undefined");
+    assert_eq!(c.eval_value("typeof window.n").await, "number");
+    // A V8 binding receives a string global that holds "5" or "true" as one string.
+    c.clear_events();
+    let r = c.eval(r#"wfP(window.g1)"#).await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls.len(), 1, "{:?}", c.event_names());
+    assert_eq!(calls[0]["params"]["payload"], "5");
+    c.clear_events();
+    let r = c.eval(r#"wfP(window.g2)"#).await;
+    assert!(r["exceptionDetails"].is_null(), "{r}");
+    let calls = c.events_named("Runtime.bindingCalled");
+    assert_eq!(calls[0]["params"]["payload"], "true");
+    // An exposed call sends each global as the kind it holds.
+    c.clear_events();
+    c.eval(r#"wfA(window.g1)"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!(["5"]));
+    c.clear_events();
+    c.eval(r#"wfA(window.g4)"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([{"v": "undefined"}]));
+    c.clear_events();
+    c.eval(r#"wfA(window.wfG)"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([{"v": "null"}]));
+    c.clear_events();
+    c.eval(r#"wfA(window.n)"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([7]));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn binding_arguments_that_cannot_be_evaluated_are_thrown_never_lost() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    c.page("Runtime.addBinding", json!({"name": "wfP"}))
+        .await
+        .unwrap();
+    expose(&mut c, "wfA", false).await;
+    // The bare and the window-qualified forms both throw on the binding route, and report nothing.
+    c.clear_events();
+    for call in [
+        "wfP(String(3))",
+        r#"window.wfP(JSON.stringify({a: 1}))"#,
+        "wfA(String(3))",
+        r#"window.wfA(JSON.stringify({a: 1}))"#,
+        // A fractional literal is read as a member access by the lexer (integer literals only).
+        "wfA(1.5)",
+    ] {
+        let r = c.eval(call).await;
+        assert!(!r["exceptionDetails"].is_null(), "{call}: {r}");
+    }
+    assert!(c.events_named("Runtime.bindingCalled").is_empty());
+    // The binding is still a function, and the refused exposed calls were not numbered.
+    assert_eq!(c.eval_value("typeof wfP").await, "function");
+    let r = c
+        .eval(r#"globalThis['__playwright__binding__controller__'].deliverBindingResult({"name":"wfA","seq":1,"result":5})"#)
+        .await;
+    assert!(!r["exceptionDetails"].is_null(), "{r}");
+    // A call the lifter can evaluate still reaches the binding after the refusals.
+    c.eval(r#"wfA("ok")"#).await;
+    assert_eq!(last_wire(&c)["seq"], 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn add_binding_refuses_a_negative_context_id() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    let e = c
+        .page(
+            "Runtime.addBinding",
+            json!({"name": "wfNeg", "executionContextId": -1}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(e["code"], -32602, "{e}");
+    assert_eq!(c.eval_value("typeof window.wfNeg").await, "undefined");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn locals_send_the_literal_they_were_declared_with() {
+    let addr = start_server().await;
+    let mut c = enabled_page(addr).await;
+    c.page("Page.navigate", json!({"url": "about:blank"}))
+        .await
+        .unwrap();
+    c.page(
+        "Runtime.addBinding",
+        json!({"name": "__playwright__binding__"}),
+    )
+    .await
+    .unwrap();
+    expose(&mut c, "wfA", false).await;
+    // An object, an array, a null, an undefined and a number, each held in a local.
+    c.clear_events();
+    c.eval(r#"const o = {a: 1}; wfA(o)"#).await;
+    assert_eq!(
+        last_wire(&c)["serializedArgs"],
+        json!([{"o": [{"k": "a", "v": 1}], "id": 1}])
+    );
+    c.clear_events();
+    c.eval(r#"const xs = [7]; wfA(xs)"#).await;
+    assert_eq!(
+        last_wire(&c)["serializedArgs"],
+        json!([{"a": [7], "id": 1}])
+    );
+    c.clear_events();
+    c.eval(r#"const q = null; wfA(q)"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([{"v": "null"}]));
+    c.clear_events();
+    c.eval(r#"let u; wfA(u)"#).await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([{"v": "undefined"}]));
+    c.clear_events();
+    c.eval(r#"const n = 5; const s = "x" + "y"; wfA(n, s)"#)
+        .await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([5, "xy"]));
+    // A local read from the page is a snapshot of its value at the declaration, not a literal.
+    c.clear_events();
+    c.eval(r#"window.wfGv = 1; const v = window.wfGv; window.wfGv = 2; wfA(v)"#)
+        .await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([1]));
+    // A later evaluation reuses slot 0 for a local read from the page: it sends that value, not
+    // the literal the earlier evaluation declared in its slot 0.
+    c.eval(r#"const first = {a: 1};"#).await;
+    c.clear_events();
+    c.eval(r#"window.wfGv = 7; const p = window.wfGv; wfA(p)"#)
+        .await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([7]));
 }

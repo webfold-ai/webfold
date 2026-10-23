@@ -10,24 +10,24 @@ use std::time::Instant;
 use webfold::fetch::AcquisitionLimits;
 use webfold::{chunk_markdown, links, render, to_blocks, Template};
 
-/// Build the SERP URL for a given engine. `q` is already percent-encoded by
-/// `query_component`. The engines here are the ones wired into
-/// `webfold::serp::normalize` and the default fallback chain in `search`.
-fn search_url(engine: &str, q: &str) -> String {
-    match engine {
-        "bing" => format!("https://www.bing.com/search?q={q}"),
-        "ecosia" => format!("https://www.ecosia.org/search?q={q}"),
-        // default + duckduckgo
-        _ => format!("https://html.duckduckgo.com/html/?q={q}"),
-    }
-}
-
 #[path = "acquisition/cli.rs"]
 mod acquisition_cli;
+#[path = "cli/ask.rs"]
+mod cli_ask;
 #[path = "cli/document.rs"]
 mod cli_document;
+#[path = "cli/gain.rs"]
+mod cli_gain;
 #[path = "cli/replay.rs"]
 mod cli_replay;
+#[path = "cli/report.rs"]
+mod cli_report;
+#[path = "cli/route.rs"]
+mod cli_route;
+#[path = "cli/search.rs"]
+mod cli_search;
+#[path = "cli/username.rs"]
+mod cli_username;
 #[path = "cli/warc.rs"]
 mod cli_warc;
 #[path = "cli/pdf_objstm.rs"]
@@ -37,6 +37,7 @@ use cli_document::{
     pdf_to_markdown, print_chunks, query_component, read_source, read_source_bytes_with_timeout,
     read_source_with_timeout,
 };
+use cli_search::{engine_report, engines_from_args, run_consensus, search_eval_cmd, search_url};
 use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 
 // The single source of truth for the subcommand list — printed by `--help`/`-h`/`help`, on a
@@ -421,7 +422,7 @@ fn main() {
         },
         "search" => {
             let query = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--corpus <dir>]");
+                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--consensus [--profile web|tech|academic|all | --engines a,b,c]] [--corpus <dir>]");
                 std::process::exit(2)
             });
             if let Some(dir) = arg_val(&args, "--corpus") {
@@ -492,6 +493,19 @@ fn main() {
             // fix; --backend pins one engine and skips the rest.
             let backend = arg_val(&args, "--backend").unwrap_or_else(|| "auto".into());
             let quiet = arg_present(&args, "--quiet");
+            if arg_present(&args, "--consensus") {
+                // Ask every engine at once and rank by how many independent index families
+                // return a page (see webfold::search::consensus). Each engine also reports a
+                // verdict for this attempt, so a blocked or broken parser is visible.
+                let engines = engines_from_args(&args);
+                let count = arg_usize(&args, "--count").unwrap_or(10).min(50);
+                let (attempts, hits) = run_consensus(query, &engines, count);
+                println!(
+                    "{}",
+                    serde_json::json!({ "query": query, "engines": engine_report(query, &attempts), "hits": hits })
+                );
+                return;
+            }
             let backends: Vec<&str> = match backend.as_str() {
                 "auto" => vec!["duckduckgo", "bing", "ecosia"],
                 "ddg" | "duckduckgo" => vec!["duckduckgo"],
@@ -629,7 +643,19 @@ fn main() {
                 );
             }
             let t0 = Instant::now();
-            let blocks = to_blocks(&html, &b);
+            // Single-page main-content selection (see docs/WCXB-MAIN-SELECT.md). `--all-blocks`
+            // keeps every block; `--precision` raises the keep threshold for cleaner output.
+            let blocks = if arg_present(&args, "--all-blocks") {
+                to_blocks(&html, &b)
+            } else {
+                let threshold = if arg_present(&args, "--precision") {
+                    0.5
+                } else {
+                    webfold::html_extract::main_select::DEFAULT_THRESHOLD
+                };
+                let (all, ctxs) = webfold::html_extract::to_blocks_with_ctx(&html, &b);
+                webfold::html_extract::main_select::select_main(all, &ctxs, threshold)
+            };
             let (md, kept, _) = render(&blocks, None, 1);
             let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
             let want_json = arg_present(&args, "--json");
@@ -917,6 +943,8 @@ fn main() {
             }
         }
         "replay" => cli_replay::run_replay(&args),
+        "gain" => std::process::exit(cli_gain::run_gain(&args)),
+        "report" => std::process::exit(cli_report::run_report(&args)),
         "dump" => {
             let (Some(warc), Some(out)) = (args.get(2), args.get(3)) else {
                 eprintln!("usage: webfold dump <warc-file> <out-file> [--max n]");
@@ -1104,6 +1132,10 @@ fn main() {
         }
         "capture" => capture_cmd(&args),
         "social" => social_cmd(&args),
+        "username" => cli_username::username_cmd(&args),
+        "ask" => cli_ask::ask_cmd(&args),
+        "route" => cli_route::route_cmd(&args),
+        "search-eval" => search_eval_cmd(&args),
         "sink" => sink_cmd(&args),
         "verify" => verify_cmd(&args),
         "doctor" => doctor_cmd(&args),

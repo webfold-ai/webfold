@@ -56,10 +56,6 @@ ignore = [
     # superdocuments rev, or any addition of a call into `pdf::acroform`,
     # must re-run this check rather than inherit it.
     "RUSTSEC-2026-0187",
-    # `unsafe-libyaml` is unmaintained (RUSTSEC-2024-0449) — an advisory of project status, not a
-    # vulnerability; no patched version exists. Transitive through `serde_yaml` (deprecated),
-    # which webfold names directly. Replace `serde_yaml` with a maintained fork to retire this.
-    "RUSTSEC-2024-0449",
 ]
 
 # Use cargo-audit defaults for the official, fresh RustSec database.

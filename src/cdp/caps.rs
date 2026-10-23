@@ -8,6 +8,10 @@ use super::*;
 pub(super) const IMPLEMENTED: &[&str] = &[
     "webfold.getCapabilities",
     "Browser.getVersion",
+    "WebMCP.enable",
+    "WebMCP.disable",
+    "WebMCP.listTools",
+    "WebMCP.invokeTool",
     "Target.setDiscoverTargets",
     "Target.createTarget",
     "Target.closeTarget",
@@ -123,6 +127,19 @@ pub(super) const IMPLEMENTED: &[&str] = &[
     "Fetch.continueRequest",
     "Fetch.fulfillRequest",
     "Fetch.failRequest",
+    "Page.enable",
+    "Page.disable",
+    "Log.enable",
+    "Log.disable",
+    "Performance.enable",
+    "Performance.disable",
+    "Performance.getMetrics",
+    "Audits.enable",
+    "Audits.disable",
+    "Emulation.setFocusEmulationEnabled",
+    "Browser.setDownloadBehavior",
+    "Network.setCacheDisabled",
+    "Runtime.runIfWaitingForDebugger",
 ];
 
 /// Acknowledged no-ops: the request is accepted with `{}` (or a constant) and nothing happens.
@@ -130,12 +147,10 @@ pub(super) const IMPLEMENTED: &[&str] = &[
 /// as such by `webfold.getCapabilities` and in `docs/CDP-CONFORMANCE.md`.
 pub(super) const NOOP: &[&str] = &[
     // domain enables that only record the domain as enabled
-    "Page.enable",
     "DOM.enable",
     "Console.enable",
     "Security.enable",
     "Overlay.enable",
-    "Log.enable",
     "IO.enable",
     "Input.enable",
     "Debugger.enable",
@@ -148,12 +163,8 @@ pub(super) const NOOP: &[&str] = &[
     "Database.enable",
     // constants / stubs with a dedicated arm
     // setup and input methods acknowledged without effect
-    "Browser.setDownloadBehavior",
-    "Emulation.setFocusEmulationEnabled",
     "Page.setBypassCSP",
     "Page.stopLoading",
-    "Runtime.runIfWaitingForDebugger",
-    "Network.setCacheDisabled",
     "Network.clearBrowserCache",
     "Network.setBypassServiceWorker",
     "Security.setIgnoreCertificateErrors",
@@ -177,10 +188,10 @@ pub(super) const NOOP: &[&str] = &[
 
 /// Methods webfold names and refuses with -32601. (Every method that is on none of the three
 /// lists is refused the same way; this list records the ones that were named explicitly.)
-/// `Performance`, `Audits` and `WebMCP` were once acknowledged as no-ops; nothing in webfold
-/// implements them, so they are refused rather than reported as succeeding.
-/// `Page.printToPDF` moved to IMPLEMENTED with the raster PDF writer.
-pub(super) const UNSUPPORTED: &[&str] = &["Performance.enable", "Audits.enable", "WebMCP.enable"];
+/// `Performance` and `Audits` were once acknowledged as no-ops; nothing in webfold implements
+/// them, so they are refused rather than reported as succeeding. `WebMCP` moved to IMPLEMENTED
+/// with the page's tools. `Page.printToPDF` moved to IMPLEMENTED with the raster PDF writer.
+pub(super) const UNSUPPORTED: &[&str] = &[];
 
 pub(super) fn is_noop(method: &str) -> bool {
     NOOP.contains(&method)
