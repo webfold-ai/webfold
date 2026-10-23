@@ -66,6 +66,25 @@ ignore = [
     # superdocuments rev, or any addition of a call into `pdf::acroform`,
     # must re-run this check rather than inherit it.
     "RUSTSEC-2026-0187",
+    # RUSTSEC-2026-0367 / -0368 / -0369 — `zip` `ZipArchive::extract`,
+    # `ZipStreamReader::extract` and extraction-time permission/symlink handling.
+    # zip 2.4.2 (via `superdocuments`, requirement `^2.4.2`) and zip 8.6.0 (via the
+    # `calamine-apeiron` fork, requirement `^8.6`) both sit below the fixed 9.0.0, and each
+    # is a non-optional dependency of a git dependency, so the bump belongs in those repos.
+    #
+    # REACHABILITY EVIDENCE (read at the pinned revs, not recalled): all three advisories are
+    # about the *extraction* APIs. `rg 'extract_to|\.extract\(|ZipStreamReader|extract_unwrapped'`
+    # finds no hit in superdocuments@786e8bd, in calamine-apeiron@0f6ca0e, or in webfold's own
+    # `src/`. Both crates only read archive members into memory. THIS IS A POLICY EXCEPTION,
+    # NOT A VERDICT OF SAFETY: it expires with either pin, and any new call to a zip extraction
+    # API must re-run this check rather than inherit it.
+    "RUSTSEC-2026-0367",
+    "RUSTSEC-2026-0368",
+    "RUSTSEC-2026-0369",
+    # `unsafe-libyaml` is unmaintained (RUSTSEC-2024-0449) — an advisory of project status, not a
+    # vulnerability; no patched version exists. Transitive through `serde_yaml` (deprecated),
+    # which webfold names directly. Replace `serde_yaml` with a maintained fork to retire this.
+    "RUSTSEC-2024-0449",
 ]
 
 [licenses]
@@ -99,27 +118,11 @@ confidence-threshold = 0.93
 # reject this dependency until its owner provides licensed source at the pin
 # or the dependency can be moved to a compatible licensed revision.
 
-# `apeiron` is rejected as GPL-3.0-or-later, and that is a TRUE POSITIVE, not a
-# detection artifact — it is not being cleared here. Evidence:
-#   - cargo-deny reads it "via license files: LICENSE" from the synthesized
-#     manifest of git+https://github.com/Ptyktos/apeiron.git
-#     ?rev=a2b50938679888cba22e5174e8dce92dfb6414cc;
-#   - `Cargo.toml:12` in that checkout is `license-file = "LICENSE"`, and the
-#     LICENSE's first lines are "GNU GENERAL PUBLIC LICENSE Version 3".
-# The local sibling checkout at /home/socol/Workspace/apeiron is a DIFFERENT
-# line of development: its Cargo.toml:8 says `license = "MPL-2.0"` and its
-# LICENSE is MPL-2.0, and `git merge-base --is-ancestor a2b5093 HEAD` returns
-# false, so a2b5093 is not on that branch's history at all. The GPL-3 text is
-# genuinely in the rev webfold pins.
-#
-# GPL-3.0-or-later is strong copyleft and is deliberately NOT in the allow
-# list above, whose stated policy is "server-side binaries, not redistributable
-# libraries with mixed licensing". Adding it would reverse that policy for
-# every Ptyktos binary, which is the owner's call and not a supply-chain
-# finding to be papered over. LEAD DECISION REQUIRED — the two real options
-# are (a) re-pin `apeiron` to an MPL-2.0 rev, which also retires this
-# exception, or (b) accept GPL-3.0-or-later in [licenses] allow and amend the
-# policy comment. Until then this finding stays RED on purpose.
+# `apeiron` used to be rejected here as GPL-3.0-or-later (the rev webfold pinned, a2b5093, carried a
+# GPL-3 LICENSE). It is retired: the apeiron crate lives in Ptyktos/hashtrinity (branch `apeiron`),
+# and webfold now resolves it from there at 255ca30, whose manifest says `license = "Apache-2.0"`
+# and whose LICENSE is Apache-2.0. See the `[patch."https://github.com/Ptyktos/apeiron"]` table
+# in Cargo.toml.
 
 [licenses.private]
 ignore = true

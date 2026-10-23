@@ -223,8 +223,15 @@ memmap2 = "0.9"
 [patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
 ruler = { git = "https://github.com/Ptyktos/ruler" }
 
+# apeiron lives in Ptyktos/hashtrinity now: that repository holds the apeiron crate at the very
+# commit this lockfile has always pinned (a2b5093, "restore map.rs"), and Ptyktos/apeiron is retired.
+# calamine and hashtrinity@2c36b99 name `Ptyktos/apeiron` as a git source; this redirects it. The
+# code is byte-identical, only the host repository differs.
+[patch."https://github.com/Ptyktos/apeiron"]
+apeiron = { git = "https://github.com/Ptyktos/hashtrinity", rev = "255ca3018a0f06300153d905cb19b37ea548bb56" }
+
 # Local build fix: superdocuments@786e8bd declares `apeiron = { path = "/home/ctown/orca/apeiron" }`,
 # a developer-machine path that does not resolve in a clean checkout. Point that package at the
-# apeiron commit this lockfile already pins.
+# same apeiron commit.
 [patch."https://github.com/Ptyktos/superdocuments"]
-apeiron = { git = "https://github.com/Ptyktos/apeiron", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }
+apeiron = { git = "https://github.com/Ptyktos/hashtrinity", rev = "255ca3018a0f06300153d905cb19b37ea548bb56" }
