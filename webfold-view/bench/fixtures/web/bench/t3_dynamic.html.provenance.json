@@ -1,0 +1,13 @@
+{
+  "id": "web/bench/t3_dynamic",
+  "kind": "vendored/webfold-bench/competitive/firecrawl_maxun",
+  "authored_by": "webfold-bench maintainers (firecrawl_maxun competitive track)",
+  "license": "FSL-1.1-ALv2 (vendored from webfold-bench)",
+  "source": "vendored from /home/ctown/projects/webfold-bench/bench/competitive/firecrawl_maxun/fixtures/t3_dynamic.html; dynamic-SPA-shaped HTML",
+  "date_collected": "2026-09-30",
+  "size_bytes": 0,
+  "sha256": "",
+  "expected": ["Dynamic catalogue", "Page 1", "One", "Two", "19.95", "29.50"],
+  "min_chars": 60,
+  "quality_note": "Static-conversion expectations only: records Three/Four exist only after a JS click and are not expected. min_chars lowered from the default 100 because the correct static output is 77 chars (2026-10-09: 0.77 at floor 100, 1.0 at floor 60 with these substrings)."
+}

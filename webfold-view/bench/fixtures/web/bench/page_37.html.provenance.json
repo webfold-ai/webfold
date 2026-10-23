@@ -1,0 +1,12 @@
+{
+  "id": "web/bench/page_37",
+  "kind": "vendored/webfold-bench/competitive/crawl4ai",
+  "authored_by": "webfold-bench maintainers (crawl4ai hermetic-v1 block-04)",
+  "license": "FSL-1.1-ALv2 (vendored from webfold-bench)",
+  "source": "vendored from /home/ctown/projects/webfold-bench/bench/competitive/crawl4ai/fixtures/hermetic-v1/block-04/page_37.html",
+  "date_collected": "2026-09-30",
+  "size_bytes": 0,
+  "sha256": "",
+  "expected": [],
+  "min_chars": 100
+}
