@@ -514,10 +514,12 @@ pub(super) fn cascade_ordered(
     doc: &Document,
     el_idx: usize,
     sheet: &crate::css::Stylesheet,
+    index: Option<&crate::css::RuleIndex>,
 ) -> Vec<(String, String)> {
     let mut normal: Vec<(String, String)> = Vec::new();
     let mut important: Vec<(String, String)> = Vec::new();
-    for (p, v) in crate::css::cascade_declarations(doc, el_idx, sheet) {
+    let none = crate::css::MatchState::NONE;
+    for (p, v) in crate::css::cascade_declarations_indexed(doc, el_idx, sheet, index, &none) {
         let p = p.to_ascii_lowercase();
         match v.trim_end().strip_suffix(IMPORTANT_MARK) {
             Some(bare) => important.push((p, bare.trim_end().to_string())),
@@ -576,14 +578,31 @@ pub fn parse_style(style: &str) -> BoxStyle {
 /// stylesheet rule regardless of specificity (CSS2 §6.4.1) — putting it last, unconditionally,
 /// is what implements that rule; it's not a specificity comparison at all.
 pub fn resolve_style(doc: &Document, el_idx: usize, sheet: &crate::css::Stylesheet) -> BoxStyle {
+    resolve_style_with(doc, el_idx, sheet, None, has_marks(sheet))
+}
+
+/// [`resolve_style`] against a [`LayoutSheet`], whose rule index and importance marks are
+/// computed once for the whole layout instead of per element.
+pub(super) fn resolve_layout_style(doc: &Document, el_idx: usize, sheet: &LayoutSheet) -> BoxStyle {
+    resolve_style_with(doc, el_idx, &sheet.sheet, Some(&sheet.index), sheet.marks)
+}
+
+fn resolve_style_with(
+    doc: &Document,
+    el_idx: usize,
+    sheet: &crate::css::Stylesheet,
+    index: Option<&crate::css::RuleIndex>,
+    marks: bool,
+) -> BoxStyle {
     let mut s = BoxStyle::default();
-    if has_marks(sheet) {
-        for (prop, val) in cascade_ordered(doc, el_idx, sheet) {
+    if marks {
+        for (prop, val) in cascade_ordered(doc, el_idx, sheet, index) {
             apply_declaration(&mut s, &prop, &val, None);
         }
         return s;
     }
-    for (prop, val) in crate::css::cascade_declarations(doc, el_idx, sheet) {
+    let none = crate::css::MatchState::NONE;
+    for (prop, val) in crate::css::cascade_declarations_indexed(doc, el_idx, sheet, index, &none) {
         apply_declaration(&mut s, prop, val, None);
     }
     if let Some(el) = doc.elements.get(el_idx) {
@@ -606,6 +625,35 @@ pub fn resolve_style(doc: &Document, el_idx: usize, sheet: &crate::css::Styleshe
 }
 
 /// Does `sheet` carry importance sentinels (built by `rich_stylesheet`)?
+/// The layout's stylesheet together with what every element's cascade needs from it,
+/// computed once: the rule index and whether any declaration carries [`IMPORTANT_MARK`].
+pub(super) struct LayoutSheet {
+    sheet: crate::css::Stylesheet,
+    index: crate::css::RuleIndex,
+    marks: bool,
+}
+
+impl LayoutSheet {
+    pub(super) fn new(sheet: crate::css::Stylesheet) -> LayoutSheet {
+        LayoutSheet {
+            index: crate::css::RuleIndex::new(&sheet),
+            marks: has_marks(&sheet),
+            sheet,
+        }
+    }
+
+    pub(super) fn index(&self) -> &crate::css::RuleIndex {
+        &self.index
+    }
+}
+
+impl std::ops::Deref for LayoutSheet {
+    type Target = crate::css::Stylesheet;
+    fn deref(&self) -> &crate::css::Stylesheet {
+        &self.sheet
+    }
+}
+
 fn has_marks(sheet: &crate::css::Stylesheet) -> bool {
     sheet.rules.iter().any(|r| {
         r.declarations
