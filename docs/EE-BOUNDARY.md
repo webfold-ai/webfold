@@ -97,6 +97,4 @@ by a repository split. Consequences:
 - `webfold-ee`'s `tor` feature and `transport` module are archived (`webfold-ee/archive/`): arti pulls rusqlite 0.32
   and collides with the core's rusqlite on the `sqlite3` `links` key in a single lockfile. The core's own tor
   adapter remains under `integrations/`.
-- Licences are unchanged and unresolved: `webfold-ee` declares GPL-3.0-or-later, `webfold-view` declares none, the
-  core is FSL-1.1-ALv2. Both crates are `publish = false`. An owner decision is needed on the in-tree licences.
 - `webfold-view` resolves `webfold` as the workspace path crate; its former git-rev pin and `Cargo.lock` are gone.
