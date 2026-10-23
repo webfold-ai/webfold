@@ -122,6 +122,25 @@ echo "== extracting constructive Webfold kernel =="
     --start-from crate::font_mark_base_candidate \
     --start-from crate::font_mark_attach \
     --start-from crate::font_spacing_after \
+    --start-from crate::float_meets \
+    --start-from crate::float_on_side \
+    --start-from crate::float_edge \
+    --start-from crate::float_side_base \
+    --start-from crate::float_fits \
+    --start-from crate::float_band_ok \
+    --start-from crate::float_lower \
+    --start-from crate::float_clears \
+    --start-from crate::float_clear_step \
+    --start-from crate::float_max \
+    --start-from crate::float_start \
+    --start-from crate::float_avail \
+    --start-from crate::float_x \
+    --start-from crate::float_line_top \
+    --start-from crate::float_shrink_fit \
+    --start-from crate::float_bfc_root \
+    --start-from crate::float_auto_height \
+    --start-from crate::float_effective \
+    --start-from crate::float_clear_effective \
     -- --crate-type lib --crate-name webfold_math "$PROOF_DIR/extract_algebra.rs"
 "$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar \
     "$TMP/webfold_math.llbc"
@@ -136,7 +155,7 @@ raw = path.read_text()
 assert raw.count('public import Aeneas') == 1
 assert raw.count('open Aeneas Aeneas.Std Result ControlFlow Error') == 1
 body = raw.split('namespace webfold_math\n', 1)[1]
-expected = set('font_lookup_type font_glyph_skipped font_lig_step font_feature_on font_scale font_mark_base_candidate font_mark_attach font_spacing_after template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at cache_sat_sub cache_max_u64 cache_clamp_add cache_apparent_age webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable proxy_transfer_outcome robots_permits is_leap_year days_in_month days_before_month days_before_year days_from_civil http_date_ms rfc850_year webmcp_control_eligible webmcp_required_applies webmcp_entry_accept webmcp_choice_accept webmcp_value_missing webmcp_required_met webmcp_submit_allowed cookie_layout cookie_route cookie_pkcs7_body_len cookie_digest_strip pdf_range_ok pdf_range_step pdf_select_outcome pdf_scale_ok pdf_orient pdf_content_extent pdf_points flex_clamp flex_auto_min flex_inflexible flex_free flex_limit_free flex_raw_weight flex_reduce flex_share flex_target flex_freeze flex_px grid_len grid_track_init grid_track_contribute grid_track_limit grid_fr_leftover grid_fr_total grid_fr_violates grid_fr_size grid_ratio_le grid_fr_apply grid_next_start grid_span_size grid_auto_repeat grid_line grid_axis_place grid_axis_deficit grid_meet grid_fits grid_row_from grid_locked_start grid_max grid_self_mode grid_stretches grid_align_offset bidi_level_max bidi_level_min bidi_lowest_odd bidi_pass_runs bidi_in_pass bidi_is_rtl ws_wraps ws_collapses ws_end_spaces_hang css_doc_white_space soft_wrap line_seg_step line_break_before line_advance binding_add_decision binding_call_route binding_arg_form cdp_nav_event_delivered cdp_lifecycle_replayed cdp_target_start_paused cdp_debugger_release cdp_focus_effective cdp_focus_change cdp_download_params cdp_download_route cdp_is_download cdp_download_name_byte cdp_download_name_fallback cdp_download_progress cdp_cache_read_allowed cdp_cache_write_allowed cdp_cache_request_headers cdp_perf_counter_step cdp_stream_enable_replays cdp_stream_evicts cdp_log_entry cdp_mixed_content cdp_cookie_verdict'.split())
+expected = set('font_lookup_type font_glyph_skipped font_lig_step font_feature_on font_scale font_mark_base_candidate font_mark_attach font_spacing_after template_freq_add is_chrome keep_content is_drop_tag to_lowercase_ascii is_safe_public_ipv4 mix2_guard_active retry_step must_escalate aria_hidden_suppressed serp_rank_step serp_classify serp_dedup_keep cache_entry_stale cache_expires_at cache_sat_sub cache_max_u64 cache_clamp_add cache_apparent_age webmcp_coerce_bool webmcp_values_unique robots_verdict robots_entry_reusable proxy_transfer_outcome robots_permits is_leap_year days_in_month days_before_month days_before_year days_from_civil http_date_ms rfc850_year webmcp_control_eligible webmcp_required_applies webmcp_entry_accept webmcp_choice_accept webmcp_value_missing webmcp_required_met webmcp_submit_allowed cookie_layout cookie_route cookie_pkcs7_body_len cookie_digest_strip pdf_range_ok pdf_range_step pdf_select_outcome pdf_scale_ok pdf_orient pdf_content_extent pdf_points flex_clamp flex_auto_min flex_inflexible flex_free flex_limit_free flex_raw_weight flex_reduce flex_share flex_target flex_freeze flex_px grid_len grid_track_init grid_track_contribute grid_track_limit grid_fr_leftover grid_fr_total grid_fr_violates grid_fr_size grid_ratio_le grid_fr_apply grid_next_start grid_span_size grid_auto_repeat grid_line grid_axis_place grid_axis_deficit grid_meet grid_fits grid_row_from grid_locked_start grid_max grid_self_mode grid_stretches grid_align_offset bidi_level_max bidi_level_min bidi_lowest_odd bidi_pass_runs bidi_in_pass bidi_is_rtl ws_wraps ws_collapses ws_end_spaces_hang css_doc_white_space soft_wrap line_seg_step line_break_before line_advance binding_add_decision binding_call_route binding_arg_form cdp_nav_event_delivered cdp_lifecycle_replayed cdp_target_start_paused cdp_debugger_release cdp_focus_effective cdp_focus_change cdp_download_params cdp_download_route cdp_is_download cdp_download_name_byte cdp_download_name_fallback cdp_download_progress cdp_cache_read_allowed cdp_cache_write_allowed cdp_cache_request_headers cdp_perf_counter_step cdp_stream_enable_replays cdp_stream_evicts cdp_log_entry cdp_mixed_content cdp_cookie_verdict float_meets float_on_side float_edge float_side_base float_fits float_band_ok float_lower float_clears float_clear_step float_max float_start float_avail float_x float_line_top float_shrink_fit float_bfc_root float_auto_height float_effective float_clear_effective'.split())
 assert set(re.findall(r'^def (\w+)', body, re.M)) == expected, 'Kernel surface changed; review required'
 assert not re.search(r'\b(sorry|axiom|opaque|unsafe|partial_fixpoint|noncomputable)\b|Result\.div', body), 'Unsupported extraction'
 adapted = raw.replace('public import Aeneas', 'public import Constructive').replace(

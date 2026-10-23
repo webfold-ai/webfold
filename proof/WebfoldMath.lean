@@ -1764,6 +1764,242 @@ def binding_arg_form (kind : Std.U8) : Result Std.U8 := do
                                then ok 12#u8
                                else ok 3#u8
 
+/-- [webfold_math::float_max]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 9:0-15:1
+    Visibility: public -/
+def float_max (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
+  if a <= b
+  then ok b
+  else ok a
+
+/-- [webfold_math::float_meets]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 21:0-23:1
+    Visibility: public -/
+def float_meets
+  (y : Std.U64) (h : Std.U64) (top : Std.U64) (bottom : Std.U64) :
+  Result Bool
+  := do
+  if y < bottom
+  then if top <= y
+       then ok true
+       else let i ← y + h
+            ok (top < i)
+  else ok false
+
+/-- [webfold_math::float_on_side]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 28:0-34:1
+    Visibility: public -/
+def float_on_side (left : Bool) (float_left : Bool) : Result Bool := do
+  if left
+  then ok float_left
+  else ok (¬ float_left)
+
+/-- [webfold_math::float_edge]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 39:0-45:1
+    Visibility: public -/
+def float_edge
+  (sel : Bool) (meets : Bool) (acc : Std.U64) (inset : Std.U64) (w : Std.U64) :
+  Result Std.U64
+  := do
+  if sel
+  then if meets
+       then let i ← inset + w
+            float_max acc i
+       else ok acc
+  else ok acc
+
+/-- [webfold_math::float_side_base]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 49:0-55:1
+    Visibility: public -/
+def float_side_base
+  (left : Bool) (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
+  if left
+  then ok a
+  else ok b
+
+/-- [webfold_math::float_fits]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 60:0-62:1
+    Visibility: public -/
+def float_fits
+  (l : Std.U64) (need : Std.U64) (r : Std.U64) (bfc_w : Std.U64) :
+  Result Bool
+  := do
+  let i ← l + need
+  let i1 ← i + r
+  ok (i1 <= bfc_w)
+
+/-- [webfold_math::float_band_ok]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 67:0-69:1
+    Visibility: public -/
+def float_band_ok (any : Bool) (fits : Bool) : Result Bool := do
+  if any
+  then ok fits
+  else ok true
+
+/-- [webfold_math::float_lower]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 74:0-88:1
+    Visibility: public -/
+def float_lower
+  (has : Bool) (acc : Std.U64) (meets : Bool) (bottom : Std.U64) :
+  Result (Bool × Std.U64)
+  := do
+  if meets
+  then
+    if has
+    then if acc <= bottom
+         then ok (true, acc)
+         else ok (true, bottom)
+    else ok (true, bottom)
+  else ok (has, acc)
+
+/-- [webfold_math::float_clears]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 93:0-95:1
+    Visibility: public -/
+def float_clears (code : Std.U8) (left : Bool) : Result Bool := do
+  if code = 3#u8
+  then ok true
+  else if left
+       then ok (code = 1#u8)
+       else ok (code = 2#u8)
+
+/-- [webfold_math::float_clear_step]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 100:0-106:1
+    Visibility: public -/
+def float_clear_step
+  (code : Std.U8) (left : Bool) (acc : Std.U64) (bottom : Std.U64) :
+  Result Std.U64
+  := do
+  let b ← float_clears code left
+  if b
+  then float_max acc bottom
+  else ok acc
+
+/-- [webfold_math::float_start]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 112:0-114:1
+    Visibility: public -/
+def float_start
+  (y0 : Std.U64) (top_max : Std.U64) (clear_y : Std.U64) : Result Std.U64 := do
+  let i ← float_max y0 top_max
+  float_max i clear_y
+
+/-- [webfold_math::float_avail]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 119:0-125:1
+    Visibility: public -/
+def float_avail
+  (bfc_w : Std.U64) (l : Std.U64) (r : Std.U64) : Result Std.U64 := do
+  let i ← l + r
+  if i < bfc_w
+  then let i1 ← bfc_w - l
+       i1 - r
+  else ok 0#u64
+
+/-- [webfold_math::float_x]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 131:0-139:1
+    Visibility: public -/
+def float_x
+  (left : Bool) (bfc_w : Std.U64) (inset : Std.U64) (w : Std.U64) :
+  Result (Bool × Std.U64)
+  := do
+  if left
+  then ok (true, inset)
+  else
+    let i ← inset + w
+    if i <= bfc_w
+    then let i1 ← bfc_w - i
+         ok (true, i1)
+    else let i1 ← i - bfc_w
+         ok (false, i1)
+
+/-- [webfold_math::float_line_top]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 145:0-151:1
+    Visibility: public -/
+def float_line_top
+  (empty : Bool) (used : Std.U64) (avail : Std.U64) (w : Std.U64)
+  (top : Std.U64) (bottom : Std.U64) :
+  Result Std.U64
+  := do
+  if empty
+  then ok top
+  else let i ← used + w
+       if i <= avail
+       then ok top
+       else ok bottom
+
+/-- [webfold_math::float_shrink_fit]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 156:0-163:1
+    Visibility: public -/
+def float_shrink_fit
+  (min_c : Std.U64) (avail : Std.U64) (pref : Std.U64) : Result Std.U64 := do
+  let m ← float_max min_c avail
+  if m <= pref
+  then ok m
+  else ok pref
+
+/-- [webfold_math::float_bfc_root]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 169:0-179:1
+    Visibility: public -/
+def float_bfc_root
+  (root : Bool) (floated : Bool) (abs_pos : Bool) (inline_block : Bool)
+  (flow_root : Bool) (flex_item : Bool) (overflow_visible : Bool) :
+  Result Bool
+  := do
+  if root
+  then ok true
+  else
+    if floated
+    then ok true
+    else
+      if abs_pos
+      then ok true
+      else
+        if inline_block
+        then ok true
+        else
+          if flow_root
+          then ok true
+          else if flex_item
+               then ok true
+               else ok (¬ overflow_visible)
+
+/-- [webfold_math::float_auto_height]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 185:0-191:1
+    Visibility: public -/
+def float_auto_height
+  (bfc_root : Bool) (content : Std.U64) (float_bottom : Std.U64) :
+  Result Std.U64
+  := do
+  if bfc_root
+  then float_max content float_bottom
+  else ok content
+
+/-- [webfold_math::float_effective]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 197:0-205:1
+    Visibility: public -/
+def float_effective
+  (code : Std.U8) (disp_none : Bool) (abs_pos : Bool) : Result Std.U8 := do
+  if disp_none
+  then ok 0#u8
+  else
+    if abs_pos
+    then ok 0#u8
+    else
+      if code = 1#u8
+      then ok code
+      else if code = 2#u8
+           then ok code
+           else ok 0#u8
+
+/-- [webfold_math::float_clear_effective]:
+    Source: 'proof/extract_algebra_parts/float.rs', lines 210:0-216:1
+    Visibility: public -/
+def float_clear_effective
+  (code : Std.U8) (block_level : Bool) : Result Std.U8 := do
+  if block_level
+  then if code <= 3#u8
+       then ok code
+       else ok 0#u8
+  else ok 0#u8
+
 /-- [webfold_math::font_lookup_type]:
     Source: 'proof/extract_algebra_parts/font.rs', lines 7:0-18:1
     Visibility: public -/

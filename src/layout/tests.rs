@@ -1,6 +1,7 @@
 use super::*;
 use crate::headless::build_dom_tree;
 
+mod float;
 mod grid;
 mod rich_boxes;
 use rich_boxes::{rich_box, rich_rects};

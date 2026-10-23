@@ -9675,4 +9675,318 @@ theorem font_spacing_after_continuation (last : Bool) :
   rw [font_spacing_after_refines]
   cases last <;> rfl
 
+/-! ## Float layout kernels (`src/layout/float.rs`, CSS 2.1 9.5 to 9.5.2) (G1)
+    Propext-free refinements (no simp/omega/propext in the proof terms). Each kernel of
+    `proof/extract_algebra_parts/float.rs` computes its `MoliSpec.Floats` field function for every
+    input whose lengths are at most `Flex.freeCap`, so every sum of two or three of them fits `u64`. -/
+
+private theorem fl_ite_true {α : Type} (a b : α) : (if (true : Bool) = true then a else b) = a :=
+  rfl
+
+private theorem fl_ite_false {α : Type} (a b : α) :
+    (if (false : Bool) = true then a else b) = b :=
+  rfl
+
+private theorem fl_sum2 {x y : Nat} (hx : x ≤ Flex.freeCap) (hy : y ≤ Flex.freeCap) :
+    x + y < 2 ^ 64 :=
+  Nat.lt_of_le_of_lt (Nat.add_le_add hx hy) (by decide)
+
+private theorem fl_sum3 {x y z : Nat} (hx : x ≤ Flex.freeCap) (hy : y ≤ Flex.freeCap)
+    (hz : z ≤ Flex.freeCap) : x + y + z < 2 ^ 64 :=
+  Floats.sum3_fits_u64 hx hy hz
+
+/-- A `u8` literal is its natural, and a word equals a literal exactly when its natural does. -/
+private theorem fl_eq_iff {w k : Nat} (x : BitVec w) (hk : k < 2 ^ w) :
+    x = BitVec.ofNat w k ↔ x.toNat = k :=
+  ⟨fun e => by rw [e, ofNat_lit w k hk], fun e => bv_eq_of x hk e⟩
+
+private theorem fl_maxN_lt {a b : Nat} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) :
+    Grid.maxN a b < 2 ^ 64 := by
+  unfold Grid.maxN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact hb
+  · rw [if_neg h]; exact ha
+
+private theorem fl_minN_lt {a b : Nat} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) :
+    Floats.minN a b < 2 ^ 64 := by
+  unfold Floats.minN
+  by_cases h : a ≤ b
+  · rw [if_pos h]; exact ha
+  · rw [if_neg h]; exact hb
+
+theorem float_max_refines (a b : Std.U64) :
+    float_max a b = ok (BitVec.ofNat 64 (Grid.maxN a.toNat b.toNat)) := by
+  unfold float_max Grid.maxN
+  by_cases h : a.toNat ≤ b.toNat
+  · rw [if_pos ((bv_le_iff a b).mpr h), if_pos h]
+    exact congrArg ok (ofNat_toNat_eq b).symm
+  · rw [if_neg (fun e => h ((bv_le_iff a b).mp e)), if_neg h]
+    exact congrArg ok (ofNat_toNat_eq a).symm
+
+theorem float_meets_refines (y h top bottom : Std.U64)
+    (hy : y.toNat ≤ Flex.freeCap) (hh : h.toNat ≤ Flex.freeCap) :
+    float_meets y h top bottom = ok (Floats.meetsF y.toNat h.toNat top.toNat bottom.toNat) := by
+  have hs := fl_sum2 hy hh
+  unfold float_meets Floats.meetsF
+  by_cases hyb : y.toNat < bottom.toNat
+  · rw [if_pos ((bv_lt_iff y bottom).mpr hyb), decide_eq_true hyb, Bool.true_and]
+    by_cases ht : top.toNat ≤ y.toNat
+    · rw [if_pos ((bv_le_iff top y).mpr ht), decide_eq_true ht, Bool.true_or]
+    · rw [if_neg (fun e => ht ((bv_le_iff top y).mp e)), decide_eq_false ht, Bool.false_or,
+        add_ok y h hs, ok_bind]
+      exact congrArg ok (gx_dec (fun e => (gx_lt_ofNat_r top _ hs).mp e)
+        (fun e => (gx_lt_ofNat_r top _ hs).mpr e))
+  · rw [if_neg (fun e => hyb ((bv_lt_iff y bottom).mp e)), decide_eq_false hyb, Bool.false_and]
+
+theorem float_on_side_refines (left fl : Bool) :
+    float_on_side left fl = ok (Floats.onSide left ⟨fl, 0, 0, 0, 0⟩) := by
+  unfold float_on_side Floats.onSide
+  cases left with
+  | false => cases fl <;> rfl
+  | true => rfl
+
+
+theorem float_edge_refines (sel meets : Bool) (acc inset w : Std.U64)
+    (hi : inset.toNat ≤ Flex.freeCap) (hw : w.toNat ≤ Flex.freeCap) :
+    float_edge sel meets acc inset w =
+      ok (BitVec.ofNat 64 (Floats.edgeStep sel meets acc.toNat inset.toNat w.toNat)) := by
+  have hs := fl_sum2 hi hw
+  unfold float_edge Floats.edgeStep
+  cases sel with
+  | false => exact congrArg ok (ofNat_toNat_eq acc).symm
+  | true =>
+      cases meets with
+      | false => exact congrArg ok (ofNat_toNat_eq acc).symm
+      | true =>
+          rw [add_ok inset w hs, ok_bind, float_max_refines, ofNat_lit 64 _ hs]
+          rfl
+
+theorem float_side_base_refines (left : Bool) (a b : Std.U64) :
+    float_side_base left a b =
+      ok (BitVec.ofNat 64 (Floats.sideBase ⟨a.toNat, b.toNat⟩ left)) := by
+  unfold float_side_base Floats.sideBase
+  cases left with
+  | false => exact congrArg ok (ofNat_toNat_eq b).symm
+  | true => exact congrArg ok (ofNat_toNat_eq a).symm
+
+theorem float_fits_refines (l need r bfc_w : Std.U64)
+    (hl : l.toNat ≤ Flex.freeCap) (hn : need.toNat ≤ Flex.freeCap)
+    (hr : r.toNat ≤ Flex.freeCap) :
+    float_fits l need r bfc_w = ok (Floats.fitsF l.toNat need.toNat r.toNat bfc_w.toNat) := by
+  have h2 := fl_sum2 hl hn
+  have h3 := fl_sum3 hl hn hr
+  have e1 : (BitVec.ofNat 64 (l.toNat + need.toNat)).toNat = l.toNat + need.toNat :=
+    ofNat_lit 64 _ h2
+  unfold float_fits Floats.fitsF
+  rw [add_ok l need h2, ok_bind, add_ok (BitVec.ofNat 64 (l.toNat + need.toNat)) r
+    (by rw [e1]; exact h3), ok_bind, e1]
+  exact congrArg ok (gx_dec (fun e => (gx_le_ofNat_l _ h3 bfc_w).mp e)
+    (fun e => (gx_le_ofNat_l _ h3 bfc_w).mpr e))
+
+theorem float_band_ok_refines (any fits : Bool) :
+    float_band_ok any fits = ok (Floats.okF any fits) := by
+  unfold float_band_ok Floats.okF
+  cases any <;> cases fits <;> rfl
+
+theorem float_lower_refines (has : Bool) (acc : Std.U64) (meets : Bool) (bottom : Std.U64) :
+    float_lower has acc meets bottom =
+      ok ((Floats.lowerStep has acc.toNat meets bottom.toNat).1,
+        BitVec.ofNat 64 (Floats.lowerStep has acc.toNat meets bottom.toNat).2) := by
+  unfold float_lower Floats.lowerStep
+  cases meets with
+  | false => exact congrArg ok (congrArg (Prod.mk has) (ofNat_toNat_eq acc).symm)
+  | true =>
+      cases has with
+      | false => exact congrArg ok (congrArg (Prod.mk true) (ofNat_toNat_eq bottom).symm)
+      | true =>
+          by_cases h : acc.toNat ≤ bottom.toNat
+          · have hm1 : BitVec.ofNat 64 (Floats.minN acc.toNat bottom.toNat) = acc := by
+              unfold Floats.minN
+              rw [if_pos h, ofNat_toNat_eq]
+            rw [if_pos ((bv_le_iff acc bottom).mpr h)]
+            exact congrArg ok (congrArg (Prod.mk true) hm1.symm)
+          · have hm2 : BitVec.ofNat 64 (Floats.minN acc.toNat bottom.toNat) = bottom := by
+              unfold Floats.minN
+              rw [if_neg h, ofNat_toNat_eq]
+            rw [if_neg (fun e => h ((bv_le_iff acc bottom).mp e))]
+            exact congrArg ok (congrArg (Prod.mk true) hm2.symm)
+
+theorem float_clears_refines (code : Std.U8) (left : Bool) :
+    float_clears code left = ok (Floats.clears code.toNat left) := by
+  unfold float_clears Floats.clears
+  by_cases h3 : code.toNat = 3
+  · rw [if_pos ((fl_eq_iff (k := 3) code (by decide)).mpr h3), decide_eq_true h3, Bool.true_or]
+  · rw [if_neg (fun e => h3 ((fl_eq_iff (k := 3) code (by decide)).mp e)), decide_eq_false h3,
+      Bool.false_or]
+    cases left with
+    | true =>
+        exact congrArg ok (gx_dec (fun e => (fl_eq_iff (k := 1) code (by decide)).mp e)
+          (fun e => (fl_eq_iff (k := 1) code (by decide)).mpr e))
+    | false =>
+        exact congrArg ok (gx_dec (fun e => (fl_eq_iff (k := 2) code (by decide)).mp e)
+          (fun e => (fl_eq_iff (k := 2) code (by decide)).mpr e))
+
+
+theorem float_clear_step_refines (code : Std.U8) (left : Bool) (acc bottom : Std.U64) :
+    float_clear_step code left acc bottom =
+      ok (BitVec.ofNat 64 (Floats.clearStep code.toNat left acc.toNat bottom.toNat)) := by
+  unfold float_clear_step Floats.clearStep
+  rw [float_clears_refines]
+  refine (ok_bind _ _).trans ?_
+  by_cases hc : Floats.clears code.toNat left = true
+  · rw [if_pos hc, if_pos hc, float_max_refines]
+  · rw [if_neg hc, if_neg hc]
+    exact congrArg ok (ofNat_toNat_eq acc).symm
+
+
+theorem float_start_refines (y0 tm cy : Std.U64) :
+    float_start y0 tm cy = ok (BitVec.ofNat 64 (Floats.startOf y0.toNat tm.toNat cy.toNat)) := by
+  unfold float_start Floats.startOf
+  rw [float_max_refines]
+  refine (ok_bind _ _).trans ?_
+  rw [float_max_refines, ofNat_lit 64 _ (fl_maxN_lt y0.isLt tm.isLt)]
+
+
+theorem float_avail_refines (bfc_w l r : Std.U64) (hl : l.toNat ≤ Flex.freeCap)
+    (hr : r.toNat ≤ Flex.freeCap) :
+    float_avail bfc_w l r = ok (BitVec.ofNat 64 (Floats.availOf bfc_w.toNat l.toNat r.toNat)) := by
+  have hs := fl_sum2 hl hr
+  unfold float_avail Floats.availOf
+  rw [add_ok l r hs, ok_bind]
+  by_cases hlt : l.toNat + r.toNat < bfc_w.toNat
+  · have hsl : l.toNat ≤ bfc_w.toNat := Nat.le_trans (Nat.le_add_right _ _) (Nat.le_of_lt hlt)
+    have hb : bfc_w.toNat - l.toNat < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.sub_le _ _) bfc_w.isLt
+    have e2 : (BitVec.ofNat 64 (bfc_w.toNat - l.toNat)).toNat = bfc_w.toNat - l.toNat :=
+      ofNat_lit 64 _ hb
+    rw [if_pos ((gx_lt_ofNat_l _ hs bfc_w).mpr hlt), sub_ok bfc_w l hsl, ok_bind,
+      sub_ok (BitVec.ofNat 64 (bfc_w.toNat - l.toNat)) r
+        (by rw [e2]; exact Floats.le_sub_of_add_le' (by rw [Nat.add_comm]; exact Nat.le_of_lt hlt)),
+      e2]
+  · rw [if_neg (fun e => hlt ((gx_lt_ofNat_l _ hs bfc_w).mp e))]
+    have hz : bfc_w.toNat - l.toNat - r.toNat = 0 :=
+      Floats.avail_zero bfc_w.toNat l.toNat r.toNat (Nat.le_of_not_lt hlt)
+    rw [hz]
+
+
+theorem float_x_refines (left : Bool) (bfc_w inset w : Std.U64) (hi : inset.toNat ≤ Flex.freeCap)
+    (hw : w.toNat ≤ Flex.freeCap) :
+    float_x left bfc_w inset w =
+      ok ((Floats.xOf left bfc_w.toNat inset.toNat w.toNat).1,
+        BitVec.ofNat 64 (Floats.xOf left bfc_w.toNat inset.toNat w.toNat).2) := by
+  have hs := fl_sum2 hi hw
+  have e1 : (BitVec.ofNat 64 (inset.toNat + w.toNat)).toNat = inset.toNat + w.toNat :=
+    ofNat_lit 64 _ hs
+  unfold float_x
+  cases left with
+  | true => exact congrArg ok (congrArg (Prod.mk true) (ofNat_toNat_eq inset).symm)
+  | false =>
+      by_cases hle : inset.toNat + w.toNat ≤ bfc_w.toNat
+      · have hx : Floats.xOf false bfc_w.toNat inset.toNat w.toNat =
+            (true, bfc_w.toNat - (inset.toNat + w.toNat)) := if_pos hle
+        rw [hx, add_ok inset w hs, ok_bind,
+          if_pos ((gx_le_ofNat_l _ hs bfc_w).mpr hle),
+          sub_ok bfc_w (BitVec.ofNat 64 (inset.toNat + w.toNat))
+            (by rw [e1]; exact hle), ok_bind, e1]
+        rfl
+      · have hx : Floats.xOf false bfc_w.toNat inset.toNat w.toNat =
+            (false, inset.toNat + w.toNat - bfc_w.toNat) := if_neg hle
+        rw [hx, add_ok inset w hs, ok_bind,
+          if_neg (fun e => hle ((gx_le_ofNat_l _ hs bfc_w).mp e)),
+          sub_ok (BitVec.ofNat 64 (inset.toNat + w.toNat)) bfc_w
+            (by rw [e1]; exact Nat.le_of_lt (Nat.lt_of_not_le hle)), ok_bind, e1]
+        rfl
+
+
+theorem float_line_top_refines (empty : Bool) (used avail w top bottom : Std.U64)
+    (hu : used.toNat ≤ Flex.freeCap) (hw : w.toNat ≤ Flex.freeCap) :
+    float_line_top empty used avail w top bottom =
+      ok (BitVec.ofNat 64 (Floats.floatLineTop empty used.toNat avail.toNat w.toNat top.toNat
+        bottom.toNat)) := by
+  have hs := fl_sum2 hu hw
+  unfold float_line_top Floats.floatLineTop
+  cases empty with
+  | true => exact congrArg ok (ofNat_toNat_eq top).symm
+  | false =>
+      by_cases hle : used.toNat + w.toNat ≤ avail.toNat
+      · rw [add_ok used w hs, ok_bind, if_pos ((gx_le_ofNat_l _ hs avail).mpr hle),
+          Bool.false_or, decide_eq_true hle]
+        exact congrArg ok (ofNat_toNat_eq top).symm
+      · rw [add_ok used w hs, ok_bind, if_neg (fun e => hle ((gx_le_ofNat_l _ hs avail).mp e)),
+          Bool.false_or, decide_eq_false hle]
+        exact congrArg ok (ofNat_toNat_eq bottom).symm
+
+
+theorem float_shrink_fit_refines (min_c avail pref : Std.U64) :
+    float_shrink_fit min_c avail pref =
+      ok (BitVec.ofNat 64 (Floats.shrinkFit min_c.toNat avail.toNat pref.toNat)) := by
+  have hm := fl_maxN_lt min_c.isLt avail.isLt
+  unfold float_shrink_fit Floats.shrinkFit
+  rw [float_max_refines]
+  refine (ok_bind _ _).trans ?_
+  by_cases h : Grid.maxN min_c.toNat avail.toNat ≤ pref.toNat
+  · rw [if_pos ((gx_le_ofNat_l _ hm pref).mpr h)]
+    unfold Floats.minN
+    rw [if_pos h]
+  · rw [if_neg (fun e => h ((gx_le_ofNat_l _ hm pref).mp e))]
+    unfold Floats.minN
+    rw [if_neg h]
+    exact congrArg ok (ofNat_toNat_eq pref).symm
+
+
+theorem float_bfc_root_refines (root floated abs_pos inline_block flow_root flex_item
+    overflow_visible : Bool) :
+    float_bfc_root root floated abs_pos inline_block flow_root flex_item overflow_visible =
+      ok (Floats.bfcRoot root floated abs_pos inline_block flow_root flex_item
+        overflow_visible) := by
+  unfold float_bfc_root Floats.bfcRoot
+  cases root <;> cases floated <;> cases abs_pos <;> cases inline_block <;> cases flow_root <;>
+    cases flex_item <;> cases overflow_visible <;> rfl
+
+theorem float_auto_height_refines (bfc_root : Bool) (content fb : Std.U64) :
+    float_auto_height bfc_root content fb =
+      ok (BitVec.ofNat 64 (Floats.autoHeight bfc_root content.toNat fb.toNat)) := by
+  unfold float_auto_height Floats.autoHeight
+  cases bfc_root with
+  | false => exact congrArg ok (ofNat_toNat_eq content).symm
+  | true =>
+      rw [float_max_refines]
+      rfl
+
+theorem float_effective_refines (code : Std.U8) (disp_none abs_pos : Bool) :
+    float_effective code disp_none abs_pos =
+      ok (BitVec.ofNat 8 (Floats.floatEff code.toNat disp_none abs_pos)) := by
+  unfold float_effective Floats.floatEff
+  cases disp_none with
+  | true => rfl
+  | false =>
+      cases abs_pos with
+      | true => rfl
+      | false =>
+          by_cases h1 : code.toNat = 1
+          · rw [if_pos ((fl_eq_iff (k := 1) code (by decide)).mpr h1), decide_eq_true h1,
+              Bool.true_or]
+            exact congrArg ok (ofNat_toNat_eq code).symm
+          · rw [if_neg (fun e => h1 ((fl_eq_iff (k := 1) code (by decide)).mp e)),
+              decide_eq_false h1, Bool.false_or]
+            by_cases h2 : code.toNat = 2
+            · rw [if_pos ((fl_eq_iff (k := 2) code (by decide)).mpr h2), decide_eq_true h2]
+              exact congrArg ok (ofNat_toNat_eq code).symm
+            · rw [if_neg (fun e => h2 ((fl_eq_iff (k := 2) code (by decide)).mp e)),
+                decide_eq_false h2]
+              rfl
+
+
+theorem float_clear_effective_refines (code : Std.U8) (block_level : Bool) :
+    float_clear_effective code block_level =
+      ok (BitVec.ofNat 8 (Floats.clearEff code.toNat block_level)) := by
+  unfold float_clear_effective Floats.clearEff
+  cases block_level with
+  | false => rfl
+  | true =>
+      by_cases h : code.toNat ≤ 3
+      · rw [if_pos ((gx_le_ofNat_r code 3 (by decide)).mpr h), decide_eq_true h]
+        exact congrArg ok (ofNat_toNat_eq code).symm
+      · rw [if_neg (fun e => h ((gx_le_ofNat_r code 3 (by decide)).mp e)), decide_eq_false h]
+        rfl
+
 end MoliProofs
