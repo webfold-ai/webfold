@@ -238,8 +238,14 @@ memmap2 = "0.9"
 [patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
 ruler = { git = "https://github.com/Ptyktos/ruler" }
 
+# Ptyktos/apeiron no longer exists on GitHub; its history (through a2b5093, the commit every
+# dependent pins) lives on the `apeiron` branch of Ptyktos/hashtrinity. hashtrinity,
+# calamine-apeiron and superdocuments still name the old URL, so redirect that source here.
+[patch."https://github.com/Ptyktos/apeiron"]
+apeiron = { git = "https://github.com/Ptyktos/hashtrinity", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }
+
 # Local build fix: superdocuments@786e8bd declares `apeiron = { path = "/home/ctown/orca/apeiron" }`,
 # a developer-machine path that does not resolve in a clean checkout. Point that package at the
-# apeiron commit this lockfile already pins.
+# same apeiron commit.
 [patch."https://github.com/Ptyktos/superdocuments"]
-apeiron = { git = "https://github.com/Ptyktos/apeiron", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }
+apeiron = { git = "https://github.com/Ptyktos/hashtrinity", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }
