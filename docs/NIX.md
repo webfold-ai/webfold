@@ -27,15 +27,17 @@ Only git-tracked files are visible to Nix: `git add` new files first. Builders n
 
 No source file, `Cargo.toml` or `Cargo.lock` was edited. `flake.nix`, `flake.lock` and this file were added.
 
-- Eight git sources of `Cargo.lock` are flake inputs pinned by rev and narHash (`apeiron`, `calamine-apeiron`,
-  `hashtrinity`, `relayfold`, `ruler`, `superdocuments`, `transcode`, `transport`). `rustChannel = "1.99.0"` (no
+- The git sources of `Cargo.lock` are flake inputs pinned by rev and narHash (`hashtrinity`, `relayfold`, `ruler`,
+  `superdocuments`, `transcode`, `transport`, and `apeiron`, which is the `apeiron` branch of Ptyktos/hashtrinity
+  because Ptyktos/apeiron is gone). The lock names hashtrinity at two revs, so the second is keyed `"<url>#<rev>"`
+  in `gitInputs` (needs hosting-runtime#73). `rustChannel = "1.99.0"` (no
   `rust-toolchain.toml`; CI uses `stable`). `cleanSource = false`: the tests read `fixtures/`, `tests/**`, `assets/`
   at run time. Policy `deny.toml` is the repository's own (valid TOML; its `[sources.allow-org]` covers the inputs).
 - Three pipelines are composed because of tas-nix defect 06 (a `--workspace` in `cargoExtraArgs` breaks the doc
   gate): binaries/SBOM/images/clippy/fmt/deny/audit with `--locked --workspace` (AGENTS.md section 6), `doc` with
   the defaults, `test` with `--lib --bins` plus the integration tests that can be built (F1).
-- Two `TEMPORARY` input wrappers in `flake.nix`, for tas-nix defects 02 and 07 (below): the same trees at the same
-  revs with one path made loadable.
+- One `TEMPORARY` input wrapper in `flake.nix`, for tas-nix defect 02 (below): the same tree at the same rev with
+  one path made loadable. (The defect-07 wrapper is gone: superdocuments@3eaa826 has no path dependency.)
 - `crateNativeBuildInputs = [ curl ]`: `src/headless.rs` shells out to `curl`; its test blocks forever on a loopback
   listener when `curl` is missing. The two OCI images carry `curl` and the CA bundle for the same reason.
 - `testSkip` (28 tests, reasons at the call site): no Chromium (22 in `tests/browser_acquisition_review.rs`), no
@@ -43,7 +45,7 @@ No source file, `Cargo.toml` or `Cargo.lock` was edited. `flake.nix`, `flake.loc
   wall-clock assertion (`real_world_stress`). They stay in the repository's own harness.
 - The images' licence label is `FSL-1.1-ALv2` (the library's default is AGPL).
 
-## Results (2026-10-23, x86_64-linux, Nix 2.34.6, `sandbox-fallback = false`, cold start)
+## Results (2026-10-23, x86_64-linux, Nix 2.34.6; refreshed on top of webfold#108)
 
 | Item | Result |
 |---|---|
@@ -51,11 +53,11 @@ No source file, `Cargo.toml` or `Cargo.lock` was edited. `flake.nix`, `flake.loc
 | `webfold-sbom`, OCI layouts for `webfold` and `webfold-mcp` | build |
 | `repro-check` | REPRODUCIBLE for `.#webfold`, `.#webfold-sbom`, `.#webfold-mcp-oci-layout` (`nix run .#repro-check`; the other binaries and `webfold-oci-layout` were not rebuilt twice) |
 | gate `fmt` | **pass** |
-| gate `test` | **fail on 5 tests; 1797 pass**, 6 ignored, 28 skipped by name (above). The 5, none skipped: F2, F3, F4, F5 below |
-| gate `clippy` | **fail: does not compile** the test targets that need `benchmarks/review` (F1); so no lint verdict |
-| gate `doc` | **fail**: `webfold-exad/src/lib.rs:13` unresolved link ``webfold-exad::AGENTS_POLICY`` |
-| gate `deny` | **fail**, licences only (bans and sources pass): `apeiron` at the pinned rev has a GPL-3.0-or-later `LICENSE`; `transcode 0.2.0` is unlicensed; `webfold` itself has no `license` expression (it uses `license-file`; warning) |
-| gate `audit` | **fail**, 12 advisories in the lock: `rustls 0.23.45` RUSTSEC-2026-0346/0347/0348/0349, `rustls-webpki 0.103.15` RUSTSEC-2026-0382, `zip 2.4.2` and `zip 8.6.0` RUSTSEC-2026-0367/0368/0369, `unsafe-libyaml 0.2.11` RUSTSEC-2024-0449 (unmaintained). The log also has a "couldn't check if the package is yanked" line per crate (no network); the gate ignores `yanked` on purpose |
+| gate `test` | **fail on 6 tests**, none skipped: F2 (2), F3, F4 and `ee_boundary::the_osint_face_is_not_in_the_core` (`src/osint` from #99; the EE boundary is no longer maintained). F5 is fixed. Run before #108's webfold-ee/webfold-view members were added |
+| gate `clippy` | **fail: does not compile** the test targets that need `benchmarks/review` (F1, e.g. `tests/redoc_acquisition_review.rs`); so no lint verdict |
+| gate `doc` | **pass** (before #108's new members) |
+| gate `deny` | **pass**: advisories, bans, licences and sources (transcode is MIT and apeiron Apache-2.0 at the pinned revs) |
+| gate `audit` | **pass** (the per-crate "couldn't check if the package is yanked" lines are the sandbox having no index; the gate ignores `yanked` on purpose) |
 
 No gate was weakened and no product file was edited.
 
@@ -90,9 +92,10 @@ the `fetch` tool schema); `flaresolverr` on 127.0.0.1:8191 (`request.get` for a 
 - 02: a git dependency whose crate reaches outside its own directory cannot be vendored (hashtrinity's
   `hashtrinity_derive`); `hashtrinity-vendorable` hands the lib the same tree with the file inside the crate.
 - 06: `--workspace` in `cargoExtraArgs` breaks the doc gate (hence the three pipelines).
-- 07: `superdocuments@786e8bd` declares `apeiron = { path = "/home/ctown/orca/apeiron" }`; this repository's
-  `[patch]` replaces it so cargo never reads it, but Crane's vendoring runs `cargo metadata` on the manifest and
-  fails; `superdocuments-loadable` points the path at an empty stand-in crate (never compiled).
+- 07 (no longer hit): `superdocuments@786e8bd` declared a developer-machine path dependency that Crane's vendoring
+  could not load; superdocuments@3eaa826 takes apeiron from git, so the wrapper was removed.
+- 08 (fixed in hosting-runtime#73, same key as #72): `gitInputs` took one input per URL, so a lock naming one repository at two
+  revs (hashtrinity `main` and its `apeiron` branch) could not be vendored.
 - `relayfold` and `ruler` have no `rev` in `Cargo.toml` (they track the default branch; `Cargo.lock` records
   `39538da` and `bb42d5e`). `39538da` is not an ancestor of relayfold's default branch in the local checkout; whether
   `bb42d5e` is on ruler's was not checked (shallow clone). The library wants default-branch revs: pin both in
@@ -100,8 +103,8 @@ the `fetch` tool schema); `flaresolverr` on 127.0.0.1:8191 (`request.get` for a 
 
 ## Pinning and re-pinning the build layer
 
-`inputs.tas-nix.url` names `hosting-runtime` rev `b42be0f2381f77a09e6cc86bb42f6d398b2e7b7a` (head of branch
-`claude/vigilant-heisenberg-kjspke`). **That branch is not merged**; after the squash merge the rev may become
+`inputs.tas-nix.url` names `hosting-runtime` rev `b55ee121bef91ab494841349173268819e052543` (head of branch
+`claude/tas-nix-git-inputs-per-rev`, hosting-runtime#73, stacked on #71). **Neither is merged**; after the squash merge the rev may become
 unreachable and every consumer must move to the merge commit:
 
 1. Edit `rev=` in `flake.nix`.
