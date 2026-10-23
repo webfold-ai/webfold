@@ -56,21 +56,6 @@ ignore = [
     # superdocuments rev, or any addition of a call into `pdf::acroform`,
     # must re-run this check rather than inherit it.
     "RUSTSEC-2026-0187",
-    # RUSTSEC-2026-0367 / -0368 / -0369 — `zip` `ZipArchive::extract`,
-    # `ZipStreamReader::extract` and extraction-time permission/symlink handling.
-    # zip 2.4.2 (via `superdocuments`, requirement `^2.4.2`) and zip 8.6.0 (via the
-    # `calamine-apeiron` fork, requirement `^8.6`) both sit below the fixed 9.0.0, and each
-    # is a non-optional dependency of a git dependency, so the bump belongs in those repos.
-    #
-    # REACHABILITY EVIDENCE (read at the pinned revs, not recalled): all three advisories are
-    # about the *extraction* APIs. `rg 'extract_to|\.extract\(|ZipStreamReader|extract_unwrapped'`
-    # finds no hit in superdocuments@786e8bd, in calamine-apeiron@0f6ca0e, or in webfold's own
-    # `src/`. Both crates only read archive members into memory. THIS IS A POLICY EXCEPTION,
-    # NOT A VERDICT OF SAFETY: it expires with either pin, and any new call to a zip extraction
-    # API must re-run this check rather than inherit it.
-    "RUSTSEC-2026-0367",
-    "RUSTSEC-2026-0368",
-    "RUSTSEC-2026-0369",
     # `unsafe-libyaml` is unmaintained (RUSTSEC-2024-0449) — an advisory of project status, not a
     # vulnerability; no patched version exists. Transitive through `serde_yaml` (deprecated),
     # which webfold names directly. Replace `serde_yaml` with a maintained fork to retire this.

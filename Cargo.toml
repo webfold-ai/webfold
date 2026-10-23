@@ -99,12 +99,12 @@ memchr = "2"
 transcode = { version = "0.2.0",  git = "https://github.com/Ptyktos/transcode", rev = "f855e4217105863354f58c1d1c840685fff6e44b" }
 ruler = { version = "0.1.0",  git = "https://github.com/Ptyktos/ruler" }
 # Shared document conversion; `document.rs` preserves Webfold's compatibility API.
-superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "786e8bd" }
+superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "1cfc5c1bb89c9dab0a972d7bfcba58f1a5b5487b" }
 # One hashtrinity for the whole graph: the exact SourceId transport and superdocuments pin
 # (GitHub URL, this rev, no `.git`) so `hashtrinity::Table<K, V>` is one type everywhere. A
 # differing URL/rev makes it two crates (E0308 "multiple different versions of crate `hashtrinity`").
 hashtrinity = { version = "0.1.0",  git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", features = ["codec"] }
-zip = { version = "2.4.2", default-features = false, features = ["deflate"], optional = true }
+zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
 # For the legislation.gov.au EPUB walk: parse the iframe `src` and
 # resolve the EPUB root against the page URL. `url` is already in the
@@ -112,7 +112,7 @@ quick-xml = { version = "0.42", optional = true }
 # `fetch` subcommand can call `url::Url::parse` directly.
 url = "2"
 libc = { version = "0.2", optional = true }
-calamine = { version = "0.36.1",  git = "https://github.com/Ptyktos/calamine-apeiron.git", rev = "0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e", optional = true }
+calamine = { version = "0.36.1",  git = "https://github.com/Ptyktos/calamine-apeiron.git", rev = "03ba3afbf93dc2972a68fbf3f0653cffa9c77628", optional = true }
 encoding_rs = { version = "0.8", optional = true }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
@@ -201,7 +201,7 @@ rusqlite = { version = "0.40.2", features = ["bundled"], optional = true }
 ring = { version = "0.17.14", optional = true }
 
 [dev-dependencies]
-zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # CDP transcript integration test (the `cdp_recorded_transcript_replays_10_actions_over_websocket`
 # unit test inside `src/cdp.rs`, not a separate `tests/cdp_transcript.rs` integration target)
 # spins up the `serve` task and connects a WebSocket client to it. tokio-tungstenite is already
@@ -224,14 +224,9 @@ memmap2 = "0.9"
 ruler = { git = "https://github.com/Ptyktos/ruler" }
 
 # apeiron lives in Ptyktos/hashtrinity now: that repository holds the apeiron crate at the very
-# commit this lockfile has always pinned (a2b5093, "restore map.rs"), and Ptyktos/apeiron is retired.
-# calamine and hashtrinity@2c36b99 name `Ptyktos/apeiron` as a git source; this redirects it. The
-# code is byte-identical, only the host repository differs.
+# crate (branch `apeiron`) and Ptyktos/apeiron is retired.
+# hashtrinity@2c36b99 still names `Ptyktos/apeiron` as a git source; this redirects it. superdocuments and
+# calamine-apeiron now name hashtrinity directly. The code is the same commit the lockfile always
+# pinned, now its Apache-2.0 tip.
 [patch."https://github.com/Ptyktos/apeiron"]
-apeiron = { git = "https://github.com/Ptyktos/hashtrinity", rev = "255ca3018a0f06300153d905cb19b37ea548bb56" }
-
-# Local build fix: superdocuments@786e8bd declares `apeiron = { path = "/home/ctown/orca/apeiron" }`,
-# a developer-machine path that does not resolve in a clean checkout. Point that package at the
-# same apeiron commit.
-[patch."https://github.com/Ptyktos/superdocuments"]
 apeiron = { git = "https://github.com/Ptyktos/hashtrinity", rev = "255ca3018a0f06300153d905cb19b37ea548bb56" }

@@ -1,0 +1,225 @@
+{
+  "nodes": {
+    "advisory-db": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1792733877,
+        "narHash": "sha256-qFpvX9KKpXlIc50mEHYmEmuFU19n+YjmlL0lXipL700=",
+        "ref": "refs/heads/main",
+        "rev": "c244ff02630e2e4e1eb69e01914b14a37dad7cbb",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/rustsec/advisory-db"
+      },
+      "original": {
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/rustsec/advisory-db"
+      }
+    },
+    "calamine-apeiron": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1790679661,
+        "narHash": "sha256-rtmnU426zzUorXAdt8sDw6kyfQARKNCA3JVuvTPNae8=",
+        "rev": "0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/calamine-apeiron"
+      },
+      "original": {
+        "rev": "0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/calamine-apeiron"
+      }
+    },
+    "crane": {
+      "locked": {
+        "lastModified": 1787326676,
+        "narHash": "sha256-lWhBbBvC05/xwivKBBiM2YNizpmgqCgyOIzomvRuwxs=",
+        "ref": "refs/tags/v0.24.0",
+        "rev": "692f7e9ef2ece8125b466f66f2af532b3edaed0d",
+        "revCount": 891,
+        "type": "git",
+        "url": "https://github.com/ipetkov/crane"
+      },
+      "original": {
+        "ref": "refs/tags/v0.24.0",
+        "type": "git",
+        "url": "https://github.com/ipetkov/crane"
+      }
+    },
+    "hashtrinity": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1790582013,
+        "narHash": "sha256-gJ+1c8Msiy9BhPY34Iz2x2HT6r9C+QjkJuqQzHgPTZQ=",
+        "rev": "2c36b995c82c073c71df7c28b14c62665d62cbf0",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/hashtrinity"
+      },
+      "original": {
+        "rev": "2c36b995c82c073c71df7c28b14c62665d62cbf0",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/hashtrinity"
+      }
+    },
+    "hashtrinity-apeiron": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1792631491,
+        "narHash": "sha256-ABYuC2cGsd/4lrogqKsRc2u2RUyJps5toPVj4HfoKRk=",
+        "rev": "255ca3018a0f06300153d905cb19b37ea548bb56",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/hashtrinity"
+      },
+      "original": {
+        "rev": "255ca3018a0f06300153d905cb19b37ea548bb56",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/hashtrinity"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1792615934,
+        "narHash": "sha256-q1ku4ygV7tdmv5Q9QYwhVDsNMZRJcRYjVczoX5+XWBo=",
+        "rev": "da6dc0e7b26060f2f71ce3ef7088fb56ee44fa36",
+        "type": "tarball",
+        "url": "https://releases.nixos.org/nixos/26.05/nixos-26.05.12400.da6dc0e7b260/nixexprs.tar.xz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://channels.nixos.org/nixos-26.05/nixexprs.tar.xz"
+      }
+    },
+    "relayfold": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1790822564,
+        "narHash": "sha256-hOhy9+jxcWsrkkC7KTf20T75gxZlL2CSjmcp9Wzfvzg=",
+        "rev": "39538daedeccd5933e022f9929ae5d9586d129f6",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/relayfold"
+      },
+      "original": {
+        "rev": "39538daedeccd5933e022f9929ae5d9586d129f6",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/relayfold"
+      }
+    },
+    "root": {
+      "inputs": {
+        "advisory-db": "advisory-db",
+        "calamine-apeiron": "calamine-apeiron",
+        "crane": "crane",
+        "hashtrinity": "hashtrinity",
+        "hashtrinity-apeiron": "hashtrinity-apeiron",
+        "nixpkgs": "nixpkgs",
+        "relayfold": "relayfold",
+        "ruler": "ruler",
+        "rust-overlay": "rust-overlay",
+        "superdocuments": "superdocuments",
+        "transcode": "transcode",
+        "transport": "transport"
+      }
+    },
+    "ruler": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1789618499,
+        "narHash": "sha256-Y5FQ/aNTqGolZ1gyWSIhZ3wkruZPqUQitECbG2piszc=",
+        "rev": "bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/ruler"
+      },
+      "original": {
+        "rev": "bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/ruler"
+      }
+    },
+    "rust-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1792653800,
+        "narHash": "sha256-E8zFJilWlORqzIUJizyhZ/0WKBOizuM6s1nRSgPRomo=",
+        "ref": "refs/heads/master",
+        "rev": "5f267b7f323a4d6df0b9c0e3eaa043cbe85386f2",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/oxalica/rust-overlay"
+      },
+      "original": {
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/oxalica/rust-overlay"
+      }
+    },
+    "superdocuments": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791615780,
+        "narHash": "sha256-gO7ecV1NXV8hmqpLibuNxuUWTbIVlufZdNI7Nw6FZCM=",
+        "rev": "786e8bd30a94e31c31867ff158249e68c69f8505",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/superdocuments"
+      },
+      "original": {
+        "rev": "786e8bd30a94e31c31867ff158249e68c69f8505",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/superdocuments"
+      }
+    },
+    "transcode": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1789829410,
+        "narHash": "sha256-tozzY6Z+qnq4EhiKhqBBTw9JR3VjBrQ4+RYcGp5DWsQ=",
+        "rev": "f855e4217105863354f58c1d1c840685fff6e44b",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/transcode"
+      },
+      "original": {
+        "rev": "f855e4217105863354f58c1d1c840685fff6e44b",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/transcode"
+      }
+    },
+    "transport": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1790732953,
+        "narHash": "sha256-OQTWqVTUZ8VuLuVVbJhrL0EsNwxFxnn89u9qP7/3TSY=",
+        "rev": "7d18e36924acc18922b51b41f9739c04a63547b6",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/transport"
+      },
+      "original": {
+        "rev": "7d18e36924acc18922b51b41f9739c04a63547b6",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/Ptyktos/transport"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

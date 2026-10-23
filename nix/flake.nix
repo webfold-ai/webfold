@@ -58,8 +58,11 @@
       url = "git+https://github.com/Ptyktos/calamine-apeiron?rev=0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e&shallow=1";
       flake = false;
     };
-    apeiron = {
-      url = "git+https://github.com/Ptyktos/apeiron?rev=a2b50938679888cba22e5174e8dce92dfb6414cc&shallow=1";
+    # Ptyktos/apeiron is retired: the crate lives in Ptyktos/hashtrinity (branch `apeiron`), which Cargo.toml
+    # patches in at 255ca30. The same repository is also locked at 2c36b99 (`hashtrinity` above), so
+    # gitInputs below keys both by "<url>#<rev>".
+    hashtrinity-apeiron = {
+      url = "git+https://github.com/Ptyktos/hashtrinity?rev=255ca3018a0f06300153d905cb19b37ea548bb56&shallow=1";
       flake = false;
     };
   };
@@ -84,9 +87,10 @@
         "https://github.com/Ptyktos/superdocuments" = inputs.superdocuments;
         "https://github.com/Ptyktos/ruler" = inputs.ruler;
         "https://github.com/Ptyktos/relayfold" = inputs.relayfold;
-        "https://github.com/Ptyktos/hashtrinity" = inputs.hashtrinity;
         "https://github.com/Ptyktos/calamine-apeiron" = inputs.calamine-apeiron;
-        "https://github.com/Ptyktos/apeiron" = inputs.apeiron;
+        # One repository, two locked revisions.
+        "https://github.com/Ptyktos/hashtrinity#2c36b995c82c073c71df7c28b14c62665d62cbf0" = inputs.hashtrinity;
+        "https://github.com/Ptyktos/hashtrinity#255ca3018a0f06300153d905cb19b37ea548bb56" = inputs.hashtrinity-apeiron;
       };
 
       perSystem =
