@@ -1,7 +1,7 @@
 //! Policy-driven fetching: what happened, how to try next, and how fast a host may be asked.
 //!
 //! A fetch is described by three separate things that must not be fused into one "fallback chain":
-//! the [`Resolver`] that turns an identifier into candidate URLs (see `resolve.rs`), the
+//! the `Resolver` that turns an identifier into candidate URLs (see `resolve.rs`), the
 //! [`Execution`] that retrieves one (plain HTTP, a browser, FlareSolverr) and the [`Egress`] the
 //! request leaves from (direct, datacentre proxy, residential proxy, Tor). A [`PolicyTable`] says,
 //! per host, which executions and egresses are even allowed (browser, residential and Tor are off
@@ -447,7 +447,7 @@ impl HostLimiter {
         Some(at.saturating_duration_since(now))
     }
 
-    /// Release a slot taken by [`reserve`]; a 429 pauses the whole host for `pause`.
+    /// Release a slot taken by `reserve`; a 429 pauses the whole host for `pause`.
     pub fn release(&self, host: &str, now: Instant, outcome: Outcome, pause: Option<Duration>) {
         let mut map = self.state.lock().unwrap();
         let s = map.entry(host.to_string()).or_default();

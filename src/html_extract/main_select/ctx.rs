@@ -168,7 +168,7 @@ pub(in crate::html_extract) fn pad(ctxs: &mut Vec<BlockCtx>, collecting: bool, b
 }
 
 /// Tokenise HTML into blocks plus, for each block, the DOM context it was emitted from
-/// (`ctxs[i]` belongs to `blocks[i]`). Same blocks as [`to_blocks`], by construction.
+/// (`ctxs[i]` belongs to `blocks[i]`). Same blocks as `to_blocks`, by construction.
 pub fn to_blocks_with_ctx(html: &str, base: &str) -> (Vec<super::super::Block>, Vec<BlockCtx>) {
     let effective_base = super::super::scan::effective_base(html, base);
     super::super::scan_blocks_collect(

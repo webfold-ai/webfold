@@ -12,7 +12,7 @@
 //! ## Coordinates we consume, not invent
 //!
 //! The archive pointer is [`ArchiveRef`], built from what `src/warc/mod.rs`
-//! already produces: the SURT stable coordinate ([`warc::surt_for`]), the
+//! already produces: the SURT stable coordinate (`warc::surt_for`), the
 //! WARC record id, the record byte offset and payload length, and the
 //! payload digest. There is no new parser and no new ingestion here (LF-17).
 //!
@@ -40,7 +40,7 @@ use crate::warc::surt_for;
 /// outlives the WARC file it was cut from (spec §2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchiveRef {
-    /// WARC file path, as written by [`warc::WarcWriter::warc_path`].
+    /// WARC file path, as written by `warc::WarcWriter::warc_path`.
     pub path: PathBuf,
     /// WARC-Record-ID of the record holding the payload.
     pub record_id: String,

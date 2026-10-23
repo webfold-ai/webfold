@@ -14,11 +14,11 @@ use crate::substrate::{PrimOp, Term};
 const DOM_SEP: &str = "\x1f";
 
 /// Marks the trailing part of a DOM call payload: one letter per argument giving its literal kind
-/// (see [`literal_kind`]). It is not an argument; the engine strips it before the call.
+/// (see `literal_kind`). It is not an argument; the engine strips it before the call.
 pub const ARG_KINDS_MARK: char = '\u{1e}';
 
 /// Marks the trailing part of a binding call that carries each argument's structure, encoded by
-/// [`encode_args`] (the engine evaluates it for the binding protocol; see `cdp_hooks`).
+/// `encode_args` (the engine evaluates it for the binding protocol; see `cdp_hooks`).
 pub const ARG_NODES_MARK: char = '\u{1d}';
 
 /// The structure of a call argument, as far as the binding protocol needs its value: a literal,
@@ -146,7 +146,7 @@ fn encode_args(nodes: &[ArgNode]) -> Option<String> {
     (!out.contains([ARG_KINDS_MARK, ARG_NODES_MARK]) && !out.contains(DOM_SEP)).then_some(out)
 }
 
-/// Reads `count` argument structures written by [`encode_args`]; `None` if the text is malformed.
+/// Reads `count` argument structures written by `encode_args`; `None` if the text is malformed.
 pub fn decode_args(text: &str, count: usize) -> Option<Vec<ArgNode>> {
     let mut reader = NodeReader { rest: text };
     let nodes = (0..count)

@@ -11,7 +11,7 @@ use std::time::SystemTime;
 /// A licence as recorded on the source portal. The triple mirrors what
 /// every CKAN portal returns on `package_show`; Socrata portals supply a
 /// subset (a `license` string + `accessLevel`), normalised into the same
-/// `License` shape at the Socrata adapter (a later wave; see [`Portal`]
+/// `License` shape at the Socrata adapter (a later wave; see `Portal`
 /// entries with `Platform::Socrata`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct License {
@@ -65,13 +65,13 @@ impl License {
 pub struct SourceOrigin {
     /// `SourceKind` tag — which adapter produced this record.
     pub kind: SourceKind,
-    /// The portal handle from [`PORTALS`], or `None` if the record came
+    /// The portal handle from `PORTALS`, or `None` if the record came
     /// from a non-portal source (e.g. a direct download URL scraped from
     /// a TAS LISTdata directory).
     pub portal: Option<&'static str>,
     /// The resource URL the record was fetched from (the
     /// `resources[].url` in CKAN, or the `data.gov.au/.../download`
-    /// redirect target). Required even when [`portal`] is None.
+    /// redirect target). Required even when `portal` is None.
     pub url: String,
     /// Last-Modified header date the server returned (`None` if no
     /// such header was present).

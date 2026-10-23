@@ -39,7 +39,7 @@
 //! [`DocTree::search`] walks the tree with a beam, using
 //! [`tree_optimize::should_expand`] / [`should_merge`] to decide whether to descend
 //! into an internal node or return it whole. Only the frontier is scored, so the number of
-//! [`TreeHit::visited_nodes`] reported by [`DocTree::search_trace`] is sublinear in the node
+//! `TreeHit::visited_nodes` reported by [`DocTree::search_trace`] is sublinear in the node
 //! count on wide documents.
 //!
 //! ## Export

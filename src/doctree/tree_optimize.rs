@@ -61,7 +61,7 @@ use serde::{Deserialize, Serialize};
 
 /// Standard routing cost — one page-equivalent visit to read the
 /// node's title + summary + child descriptions. Operator-tunable
-/// via [`expand_threshold`].
+/// via `expand_threshold`.
 pub const DEFAULT_ROUTING_COST: u64 = 1;
 
 /// Trigger threshold — only consider expanding nodes whose subtree

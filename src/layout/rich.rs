@@ -35,7 +35,7 @@ pub enum Align {
 }
 
 /// The `white-space` values (CSS Text 3 section 3). The predicates on a value are the verified
-/// kernels of `proof/extract_algebra.rs`, through their `u8` codes ([`WhiteSpace::code`]).
+/// kernels of `proof/extract_algebra.rs`, through their `u8` codes (`WhiteSpace::code`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WhiteSpace {
     #[default]

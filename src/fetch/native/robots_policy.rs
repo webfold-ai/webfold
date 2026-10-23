@@ -74,7 +74,7 @@ pub enum RobotsPolicy {
 impl RobotsPolicy {
     /// Maps one robots.txt fetch result to its policy. `Err` is a transport failure.
     /// Complexity: O(B) time and O(R) space for a B-byte body with R parsed rules.
-    /// The verdict is [`robots_verdict`], the extracted kernel proved against
+    /// The verdict is `robots_verdict`, the extracted kernel proved against
     /// `MoliSpec.robotsVerdict` in `proof/MoliProofs.lean`.
     pub fn from_fetch(result: Result<FetchResponse, String>) -> Self {
         let (outcome, status) = match &result {
@@ -92,7 +92,7 @@ impl RobotsPolicy {
 
     /// Whether `user_agent` may fetch `url` under this policy. A URL that does not
     /// parse has no robots path to check and is allowed under [`Self::Rules`].
-    /// The gate is [`robots_permits`], proved against `MoliSpec.RobotsGate.robotsPermits`.
+    /// The gate is `robots_permits`, proved against `MoliSpec.RobotsGate.robotsPermits`.
     pub fn allows_url(&self, user_agent: &str, url: &str) -> bool {
         let (verdict, rules_allow) = match self {
             Self::Rules(rules) => (

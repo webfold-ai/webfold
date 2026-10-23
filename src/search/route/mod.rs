@@ -31,7 +31,7 @@ pub struct Raw {
 
 pub type ExecFuture<'a> = Pin<Box<dyn Future<Output = Result<Raw, String>> + Send + 'a>>;
 
-/// Retrieves one URL by one route. Implementations: [`NativeExecutor`] (HTTP, direct or through a
+/// Retrieves one URL by one route. Implementations: `NativeExecutor` (HTTP, direct or through a
 /// configured proxy) and `FlareSolverrExecutor`. A route the executor does not list in `supports`
 /// is never chosen: the policy is intersected with it before any decision.
 pub trait Executor: Send + Sync {

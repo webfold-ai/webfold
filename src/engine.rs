@@ -2850,7 +2850,7 @@ struct TimerEvent {
 // §4. SCRIPT EXTRACTION — find inline JS in HTML (for lift→fold→eval pipeline)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Extract all inline scripts from an HTML document (both <script> blocks and
+/// Extract all inline scripts from an HTML document (both `<script>` blocks and
 /// inline event handlers).
 /// The text of each `<script>` element of `html`, in document order.
 pub fn document_scripts(html: &str) -> Vec<String> {

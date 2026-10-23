@@ -10,7 +10,7 @@
 //!   architecture doc is recorded in `AGENTS.md` and mechanically enforced
 //!   inside the crate's own test suite.
 //!
-//! See [`webfold-exad::AGENTS_POLICY`] for the policy text this crate ships
+//! See [`AGENTS_POLICY`] for the policy text this crate ships
 //! with, and `tests/guard_no_banned_deps.rs` for the mechanical enforcement.
 
 #![doc(html_root_url = "https://docs.rs/webfold-exad/0.0.0")]
