@@ -49,6 +49,36 @@ Agent  ──JSON──▶  face (mcp-server | cua-adapter | atspi-ego-lite)
 - `crates/atspi-controls` — a mutation-control gate: it breaks each critical
   guard in turn and checks that the live suite turns red.
 
+## Computers
+
+A sandbox *Computer* is an isolated Linux desktop session that an agent drives with the faces above,
+which a human can **watch live**, **take over** (mouse and keyboard) and **hand back**. Agent and
+human never inject at the same time: a fenced arbiter decides, every change of hands is in a
+hash-chained audit log, and a `view` token's input is dropped on the server.
+
+| crate | role |
+| --- | --- |
+| `computer-takeover` | the arbitration state machine, fencing epochs, audit chain (pure, no unsafe) |
+| `computer-rfb` | server-side RFB 3.8 for noVNC (Raw, ZRLE), bounded parser, no display dependency |
+| `computer-x11` | private Xvfb with a cookie, `GetImage`/XDamage frames, XTEST input |
+| `computer-session` | backends, hardened workloads (Landlock, `no_new_privs`, rlimits), capability tokens, the `Computer` |
+| `computer-gateway` | the HTTP/WebSocket service (`computer-gateway --config FILE.json`) |
+
+`x11-action` gains an optional `InputGate`, so an `X11Bridge` built with `with_gate` refuses agent
+actions while a human holds the desktop. Without a gate nothing changes.
+
+```sh
+cargo test -p computer-takeover -p computer-rfb -p computer-x11 -p computer-session -p computer-gateway \
+    --features computer-session/x11-action-gate     # needs Xvfb on PATH; no AT-SPI bus, no /dev/uinput
+```
+
+The local backend is the *process* tier: it shares the host kernel and network, and the API says so.
+Untrusted tenant code needs the micro-VM tier, which is not built. Architecture, wire protocol,
+threat model (each control labelled enforced+tested, enforced-untested or documented-only) and the
+list of what is not done: [`docs/computers/README.md`](docs/computers/README.md). Configuration,
+limits, metrics, runbook: [`docs/computers/OPERATIONS.md`](docs/computers/OPERATIONS.md). Browser
+viewer notes (noVNC-compatible; no UI code in this repo): [`docs/computers/viewer.md`](docs/computers/viewer.md).
+
 ## Actions
 
 Each action is offered per element only when the element really implements the
