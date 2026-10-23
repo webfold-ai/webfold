@@ -1,0 +1,286 @@
+[
+ {
+  "file": "next_flat.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [
+   "SECRET",
+   "Alice"
+  ],
+  "note": "Next pages router, fields at pageProps top level"
+ },
+ {
+  "file": "next_sections.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "Prices",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": "sections[] reader"
+ },
+ {
+  "file": "next_nested_refused.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "sustained increase"
+  ],
+  "note": "nested pageProps is configuration/state by policy"
+ },
+ {
+  "file": "nuxt3_devalue.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": "Nuxt 3 index-linked array"
+ },
+ {
+  "file": "nuxt2_json.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [
+   "SECRET"
+  ],
+  "note": "Nuxt 2 JSON-object form"
+ },
+ {
+  "file": "nuxt2_iife_refused.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "sustained increase"
+  ],
+  "note": "minified IIFE needs evaluation; refused, not guessed"
+ },
+ {
+  "file": "remix_context.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": ""
+ },
+ {
+  "file": "angular_ng_state.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": "Angular TransferState"
+ },
+ {
+  "file": "initial_state.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": "Vue/Vuex SSR"
+ },
+ {
+  "file": "preloaded_state_escaped.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase",
+   "kept"
+  ],
+  "forbid": [],
+  "note": "Redux, \\u003c escaping"
+ },
+ {
+  "file": "apollo_state.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": ""
+ },
+ {
+  "file": "astro_island.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": "Astro [type,value] props"
+ },
+ {
+  "file": "noscript_article.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": ""
+ },
+ {
+  "file": "noscript_js_notice.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "enable JavaScript"
+  ],
+  "note": "the standard notice is not content"
+ },
+ {
+  "file": "jsonld_article.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": ""
+ },
+ {
+  "file": "sveltekit_fetched.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": "rendered HTML, no payload needed"
+ },
+ {
+  "file": "lit_ssr_shadow.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [
+   "lit-part"
+  ],
+  "note": "Lit SSR declarative shadow root"
+ },
+ {
+  "file": "shadow_nested.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": "shadow root inside shadow root"
+ },
+ {
+  "file": "slot_fallback.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": ""
+ },
+ {
+  "file": "inert_template.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "sustained increase"
+  ],
+  "note": "a plain template is inert, as in a browser"
+ },
+ {
+  "file": "turbo_custom_elements.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": "custom elements with light-DOM children"
+ },
+ {
+  "file": "gatsby_ssr.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "note": "already server-rendered"
+ },
+ {
+  "file": "arbitrary_json_refused.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "sustained increase"
+  ],
+  "note": "unmarked JSON is page state, not content"
+ },
+ {
+  "file": "window_state_unlisted_refused.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "sustained increase"
+  ],
+  "note": "only the named framework globals are read"
+ },
+ {
+  "file": "meta_only_refused.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "sustained increase"
+  ],
+  "note": "metadata is not page content"
+ },
+ {
+  "file": "empty_shell.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [],
+  "note": "client-fetched data: nothing to recover"
+ },
+ {
+  "file": "rendered_page_ignores_state.html",
+  "kind": "recovered",
+  "want": [
+   "Rendered Title"
+  ],
+  "forbid": [
+   "STATE_HEADLINE",
+   "STATE_BODY",
+   "STATE_NOSCRIPT"
+  ],
+  "note": "state is only for shells"
+ },
+ {
+  "file": "first_source_wins.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [
+   "NOSCRIPT_COPY"
+  ],
+  "note": "a later source is not appended once an earlier one filled the page"
+ }
+]

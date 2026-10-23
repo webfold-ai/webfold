@@ -517,6 +517,27 @@ Named so they can be closed, not left implicit.
   owed (blocked on G15).
 - **Owner:** webfold (`src/search/{urlset,fetch_policy,resolve,route,exec}`, `src/cli/route.rs`).
 
+## G24. Rendering client-side pages without running JavaScript
+
+- **Evidence, grade `tested`:** `tests/spa_nojs_review.rs` runs 28 fixture pages (Next, Nuxt 2 and 3,
+  Remix, Angular, Vue/Redux/Apollo state, Astro islands, Lit and nested declarative shadow DOM,
+  slots, noscript, JSON-LD, already-rendered pages) and asserts which must yield content and which
+  must not, with forbidden strings for config and sibling state. Two mutation controls were run: the
+  strict reader replaced by the loose one leaked `SECRET_FLAG_DESCRIPTION` and a user name from a
+  Nuxt 2 state tree; removing the in-loop sparse check let a noscript copy be appended after state
+  had filled the page. Both turned the suite red and were restored. Regression: WCXB held-out test output is byte-identical to before on all 511 pages (F1 0.8608), so the fallbacks changed nothing on that corpus. A declarative shadow root
+  (`<template shadowrootmode>`) was previously dropped; fixed. Design and compatibility matrix:
+  `docs/NO-JS-RENDERING.md`.
+- **Not shown:** recovered-versus-shell rates on live pages by host (fixtures are hand-built in each
+  framework's shape); Qwik, Solid and Marko; production Nuxt 2 (IIFE); Next payloads nested below
+  `pageProps` (refused by an existing policy test). Synthetic 4-7 MB shells recover in 0.33-0.62 s (release), slower per byte than rendered HTML.
+- **DoD:**
+  1. Fixture suite, strict reader, shadow DOM, refusals documented: MET (tested).
+  2. A live-corpus run reporting recovered, shell and wrong-content counts by framework: OPEN.
+  3. Qwik/Solid/Marko payloads, and a reviewed decision on nested Next props: OPEN.
+- **Formal:** none; the reader is a pure function of the bytes and a Lean model is owed (G15).
+- **Owner:** webfold (`src/html_extract/`, `tests/spa_nojs_review.rs`).
+
 ## Order of work
 
 1. G16 harness first, so every later change has a before and after number. G18 (PDF correctness) gates the speed comparison, so it comes first among the PDF items.

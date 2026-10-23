@@ -15,6 +15,12 @@ fn script_trivia(mut input: &str) -> Option<&str> {
 
 // Admit only a standalone JSON object assigned to the supported Remix name.
 pub(super) fn remix_assignment_json(script: &str) -> Option<&str> {
+    assignment_json(script, &["__remixContext"])
+}
+
+// Admit only a script that is exactly `[var|let|const] [window.]NAME = {json};` for one of `names`.
+// Anything else (an IIFE, a call, a second statement) is refused: the payload is data or nothing.
+pub(super) fn assignment_json<'a>(script: &'a str, names: &[&str]) -> Option<&'a str> {
     let mut rest = script_trivia(script)?;
     let declaration = ["var", "let", "const"].iter().any(|keyword| {
         rest.strip_prefix(keyword).is_some_and(|after| {
@@ -28,14 +34,12 @@ pub(super) fn remix_assignment_json(script: &str) -> Option<&str> {
         let end = rest.find(char::is_whitespace)?;
         rest = script_trivia(&rest[end..])?;
     }
-    if let Some(after) = rest.strip_prefix("window.__remixContext") {
-        if declaration {
-            return None;
-        }
-        rest = after;
-    } else {
-        rest = rest.strip_prefix("__remixContext")?;
+    let windowed = rest.strip_prefix("window.");
+    if windowed.is_some() && declaration {
+        return None;
     }
+    let named = windowed.unwrap_or(rest);
+    rest = names.iter().find_map(|name| named.strip_prefix(name))?;
     rest = script_trivia(rest)?.strip_prefix('=')?;
     rest = script_trivia(rest)?;
     if !rest.starts_with('{') {

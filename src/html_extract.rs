@@ -16,6 +16,7 @@ mod next_data_fallback;
 mod photo;
 mod scan;
 mod script_authority;
+mod state_blobs;
 mod table;
 #[cfg(feature = "native")]
 mod video;
@@ -945,14 +946,7 @@ fn scan_blocks_collect(
         w.finish_table();
     }
     w.flush();
-    let word_count: usize = w
-        .blocks
-        .iter()
-        .map(|b| b.md.split_whitespace().count())
-        .sum();
-    if (w.blocks.is_empty() || word_count < 50) && !hydrations.is_empty() {
-        unpack_hydration_to_blocks(&hydrations, &mut w, base);
-    }
+    state_blobs::recover(&hydrations, html, base, &mut w);
     ctx::pad(&mut w.ctxs, w.ctx.is_some(), w.blocks.len());
     (w.blocks, w.ctxs)
 }
