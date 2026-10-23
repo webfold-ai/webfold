@@ -145,6 +145,54 @@
             (cd $out && python3 ${repo + "/tools/webfold/review_bundle.py"} --materialize benchmarks/review-bundle --root .)
           '';
 
+          # Tests the hermetic sandbox cannot run, excluded by name from THIS gate only. ci.yml still runs every
+          # one of them (with a network, IPv6 loopback and Chrome installed); nothing is deleted or ignored in
+          # the source. Each group is why the sandbox cannot run it, checked against the failure text:
+          #  * chromeTests   22: spawn Chrome at its hard-coded default path /opt/google/chrome/chrome
+          #                  ("Chromium launch: No such file or directory").
+          #  * ipv6Tests     4: bind [::1] ("Address family not supported by protocol"); the sandbox has no IPv6.
+          #  * networkTests  1: a real TLS handshake with example.com ("no root trust anchors"); no network.
+          #  * timingTests   2: wall-clock thresholds (20 s and 100 ms) that this builder misses by 2-3x
+          #                  (59.8 s and 217 ms); they measure the machine, not the code.
+          chromeTests = [
+            "actual_library_disclosures_consume_fuel_and_refuse_insufficient_batches"
+            "absent_selected_region_refuses_at_bounded_observation_end"
+            "actual_scrolling_reveals_intersection_body_and_consumes_shared_fuel"
+            "actual_webfold_path_preserves_explicit_extraction_policies"
+            "blocked_and_http_error_states_are_explicit"
+            "closed_disclosure_answers_are_not_default_visible_content"
+            "default_link_label_cannot_satisfy_requested_readiness"
+            "delayed_selected_region_waits_for_actual_body_after_document_complete"
+            "exclusive_disclosures_are_captured_before_the_next_closes_them"
+            "explicit_document_scope_retains_order_and_only_contained_frames"
+            "matched_region_waits_for_actual_css_visibility"
+            "invalid_scope_selector_exposes_bounded_observation_reason"
+            "observed_button_link_children_preserve_css_and_aria_context"
+            "private_redirect_and_subresource_do_not_escape_proxy"
+            "public_link_labels_are_opt_in_and_never_private_form_values"
+            "raw_inner_text_cannot_claim_hidden_body_without_scroll_or_with_insufficient_fuel"
+            "readiness_and_snapshot_bounds_are_not_success_filler"
+            "real_external_modules_frames_css_and_literal_code"
+            "scoped_disclosures_cannot_reintroduce_outside_answers"
+            "rendered_target_acceptance_routes_through_the_coordinator_readiness_selection"
+            "scoped_readiness_cannot_use_outside_body_diagnostic"
+            "scrolling_and_disclosures_share_one_ui_budget_before_any_extra_click"
+          ];
+          ipv6Tests = [
+            "actual_cli_deadline_bounds_slow_https_acquisition"
+            "actual_https_cli_enforces_budget_and_separates_http_target"
+            "native_json_cli_retains_terminal_route_and_exact_source_without_refetch"
+            "shipped_cli_refuses_loopback_without_contacting_fixture"
+          ];
+          networkTests = [
+            "ssl_chain::tests::inspect_performs_a_real_handshake_and_reads_real_metadata"
+          ];
+          timingTests = [
+            "audit_and_ax_tree_survive_every_shipped_html_page"
+            "test_massive_document_throughput_and_scaling"
+          ];
+          sandboxSkips = chromeTests ++ ipv6Tests ++ networkTests ++ timingTests;
+
           webfold = mk.pipeline {
             name = "webfold";
             inherit src;
@@ -174,6 +222,11 @@
             // {
               test = webfold.checks.test.overrideAttrs (old: {
                 nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.curl ];
+                checkPhase = ''
+                  runHook preCheck
+                  cargoWithProfile test --locked --no-fail-fast -- ${lib.concatMapStringsSep " " (n: "--skip ${n}") sandboxSkips}
+                  runHook postCheck
+                '';
               });
             }
           );
