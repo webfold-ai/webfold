@@ -235,3 +235,17 @@ mod alignment_tests {
         assert!(ctxs[related].near != 0);
     }
 }
+
+#[cfg(test)]
+mod web_component_tests {
+    use crate::html_extract::to_blocks;
+
+    #[test]
+    fn declarative_shadow_dom_content_is_extracted_and_plain_templates_stay_inert() {
+        let html = r#"<body><my-card><template shadowrootmode="open"><h2>Shadow heading</h2><p>Inside the shadow root.</p></template><span slot="x">Slotted light text</span></my-card><template id="t"><p>Inert template body</p></template></body>"#;
+        let md: String = to_blocks(html, "").iter().map(|b| b.md.clone()).collect::<Vec<_>>().join("\n");
+        assert!(md.contains("Shadow heading") && md.contains("Inside the shadow root."), "{md}");
+        assert!(md.contains("Slotted light text"));
+        assert!(!md.contains("Inert template body"), "{md}");
+    }
+}

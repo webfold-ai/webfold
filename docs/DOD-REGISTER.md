@@ -500,14 +500,17 @@ Named so they can be closed, not left implicit.
     full text; ACL and arXiv PDFs extracted. One 6.1 s outlier was a large arXiv PDF in
     superdocuments (extraction runs off the async workers, so other hosts were not held up).
 - **Not shown:** the FlareSolverr executor and every non-direct egress are tested against local
-  mocks only; no residential proxy, Tor circuit or running FlareSolverr worker was available. webfold
-  has no JavaScript engine on this path, so there is no browser executor and the router never picks
-  one. The reconciliation of any particular 1,051/1,129 corpus needs that corpus.
+  mocks only; no residential proxy, Tor circuit or running FlareSolverr worker was available. There
+  is no separate browser executor because rendering does not need one: the extractor reads SPA
+  hydration payloads and declarative shadow DOM from the fetched bytes without running scripts. A
+  page whose data is fetched client-side after load, with nothing in the HTML, is reported as
+  `extraction_invalid`; how often that happens on the target corpus is unmeasured. The reconciliation of any particular 1,051/1,129 corpus needs that corpus.
 - **DoD:**
   1. Taxonomy, policy, classifier, limiter, resolvers, dedup, manifest, metrics: MET (tested).
   2. A live run through a real FlareSolverr worker and a real proxy, with the incremental-success
      figures filled in: OPEN.
-  3. Browser execution (headless path) behind the same `Executor` trait: OPEN.
+  3. Measure `extraction_invalid` on SPA-heavy hosts against a real corpus and, where the payload is
+     genuinely absent from the HTML, decide whether a headless worker is warranted: OPEN.
   4. Manifest-driven resume (skip entries already resolved): OPEN; the manifest is written and read
      back, the router does not yet consume it.
 - **Formal:** none; classification and `next_route` are pure total functions and a Lean model is

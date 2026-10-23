@@ -160,7 +160,10 @@ impl Containment {
             || tag == b"figure"
             || (tag == b"button" && preserve_button_label)
             || (pre && tag == b"button")
-            || (tag == b"form" && is_aspnet_form(attrs));
+            || (tag == b"form" && is_aspnet_form(attrs))
+            // a declarative shadow root is the component's rendered content, not an inert template
+            || (tag == b"template"
+                && (has_attr_name(attrs, b"shadowrootmode") || has_attr_name(attrs, b"shadowroot")));
         // A main region can be nested in a site's outer aside wrapper. A nav,
         // hidden ancestor or other hard exclusion still excludes its contents.
         let soft = !transparent && (tag == b"header" || (tag == b"aside" && self.main == 0));

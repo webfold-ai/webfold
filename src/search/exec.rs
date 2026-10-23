@@ -1,7 +1,9 @@
 //! Executors: how a URL is actually retrieved. Plain HTTP through webfold's own `NativeFetcher`
 //! (SSRF hop guard, robots, stealth headers, optional proxy per egress) and a FlareSolverr worker
-//! behind the same interface. There is no browser executor here: webfold has no JS engine on this
-//! path, so `supports` says so and the router never picks one.
+//! behind the same interface. There is no separate browser executor because none is needed for
+//! rendering: the extractor reads SPA state (Next/Nuxt/SvelteKit/Remix/Angular/RSC payloads, JSON-LD)
+//! and declarative shadow DOM straight from the fetched bytes, in closed form, without running
+//! scripts. `Execution::Browser` stays in the policy vocabulary for a future headless worker.
 
 use crate::fetch::native::NativeFetcher;
 use crate::fetch::{FetchBackend, FetchOptions};
