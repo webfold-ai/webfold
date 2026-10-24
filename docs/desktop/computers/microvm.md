@@ -120,7 +120,7 @@ and pass `ip=…` in the extra boot arguments). **Documented-only.**
 | control | status |
 |---|---|
 | authentication, role separation, bounded parsing, connection and per-role caps, handshake deadline | enforced+tested (13 tests with raw hostile clients against the real agent) |
-| `Exec` validated again in the guest (absolute program, env charset and deny-list, limits); a differential corpus keeps it equal to `computer-session`'s rule | enforced+tested |
+| `Exec` validated again in the guest (absolute program, env charset and deny-list, limits); a differential test over a corpus keeps it equal to `computer-session`s rule (the guest is stricter in one way: it refuses a NUL in the program path) | enforced+tested |
 | workload start through a re-exec shim: `setrlimit` CPU/AS/NOFILE/NPROC/FSIZE/CORE and `no_new_privs` before `exec`, scrubbed environment, own process group, killed as a group | enforced+tested (a workload reads its own `NoNewPrivs`, `ulimit` values and environment) |
 | display and workloads as uid 1000, agent as root, `WORKLOAD_UNPRIVILEGED` capability | **enforced-untested**: tests ran as the test user without a user switch; the capability is correctly *not* claimed there |
 | writable areas `nosuid,nodev,noexec` tmpfs, read-only root, `hidepid=2` | the mount table is pure data and tested; **applying it (PID 1) is enforced-untested** |
@@ -184,7 +184,7 @@ Firecracker v1.17.0, jailer v1.17.0 and cloud-hypervisor v54.0 were downloaded a
 ## Reproducing
 
 ```sh
-cargo test -p computer-microvm                                   # 112 tests, needs Xvfb
+cargo test -p computer-microvm                                   # 113 tests, needs Xvfb
 COMPUTERS_FC_RELEASE_DIR=… COMPUTERS_CH_BIN=… \
   cargo test -p computer-microvm --test real_binaries -- --ignored --test-threads=1   # 6 tests, root for the jailer
 COMPUTERS_REAL_VMM=1 COMPUTERS_FC_BIN=… COMPUTERS_GUEST_KERNEL=… COMPUTERS_GUEST_ROOTFS=… \

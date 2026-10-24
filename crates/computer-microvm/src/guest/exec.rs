@@ -192,4 +192,91 @@ mod tests {
         bad[1] = "x".into();
         assert!(parse_shim_args(&bad[1..]).is_err());
     }
+
+    /// The guest's re-validation and the host's must agree: a request one accepts and the other
+    /// refuses is a bug in one of them (the one stricter case is spelled out below).
+    #[cfg(feature = "host")]
+    #[test]
+    fn the_guest_and_the_host_validate_exec_requests_identically() {
+        use computer_session::{Limits, WorkloadSpec};
+        let programs = ["/bin/true", "bin/true", "", "/a\0b", "/usr/bin/xterm"];
+        let envs: Vec<Vec<(&str, &str)>> = vec![
+            vec![],
+            vec![("LANG", "C")],
+            vec![("LD_PRELOAD", "x")],
+            vec![("LD_LIBRARY_PATH", "/tmp")],
+            vec![("DISPLAY", ":0")],
+            vec![("XAUTHORITY", "/x")],
+            vec![("HOME", "/")],
+            vec![("PATH", "/tmp")],
+            vec![("TMPDIR", "/")],
+            vec![("IFS", " ")],
+            vec![("BASH_ENV", "/x")],
+            vec![("ENV", "/x")],
+            vec![("MALLOC_CHECK_", "3")],
+            vec![("GCONV_PATH", "/x")],
+            vec![("LOCPATH", "/x")],
+            vec![("lower", "x")],
+            vec![("1BAD", "x")],
+            vec![("", "x")],
+            vec![("A-B", "x")],
+            vec![("OK_NAME", "has\0nul")],
+            vec![("A_VALID_NAME_123", "v")],
+        ];
+        let limits = [
+            (5u64, 1u64 << 30, 64u64, 64u64),
+            (0, 1 << 30, 64, 64),
+            (5, 1, 64, 64),
+            (5, 1 << 30, 7, 64),
+            (5, 1 << 30, 64, 0),
+            (5, 16 << 20, 8, 1),
+        ];
+        let mut agree = 0;
+        for p in programs {
+            for e in &envs {
+                for (cpu, asz, nof, nproc) in limits {
+                    for nargs in [0usize, 64, 65] {
+                        let args: Vec<String> = vec!["a".to_string(); nargs];
+                        let host = WorkloadSpec {
+                            program: p.into(),
+                            args: args.clone(),
+                            env: e
+                                .iter()
+                                .map(|(k, v)| (k.to_string(), v.to_string()))
+                                .collect(),
+                            limits: Limits {
+                                cpu_seconds: cpu,
+                                address_space_bytes: asz,
+                                open_files: nof,
+                                processes: nproc,
+                                file_size_bytes: 1 << 20,
+                            },
+                        };
+                        let guest = ExecRequest {
+                            program: p.into(),
+                            args,
+                            env: host.env.clone(),
+                            limits: WireLimits {
+                                cpu_seconds: cpu,
+                                address_space_bytes: asz,
+                                open_files: nof,
+                                processes: nproc,
+                                file_size_bytes: 1 << 20,
+                            },
+                        };
+                        let (h, g) = (host.validate().is_ok(), validate_exec(&guest).is_ok());
+                        // The guest is stricter in exactly one way: it also refuses a NUL in the
+                        // program path (the host only checks that the path is absolute).
+                        if p.contains('\0') {
+                            assert!(!g);
+                        } else {
+                            assert_eq!(h, g, "{p:?} {e:?} {cpu} {asz} {nof} {nproc} {nargs}");
+                        }
+                        agree += 1;
+                    }
+                }
+            }
+        }
+        assert!(agree > 1000);
+    }
 }
