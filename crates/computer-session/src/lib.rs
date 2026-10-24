@@ -19,6 +19,7 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
+mod audit_factory;
 mod backend;
 mod capability;
 mod clock;
@@ -32,15 +33,19 @@ pub mod oci;
 #[cfg(feature = "x11-action-gate")]
 mod gate;
 
+pub use audit_factory::AuditFactory;
 pub use backend::{
     BackendError, ComputerBackend, ComputerSpec, Hardening, HardeningReport, Instance,
     LandlockMode, LandlockStatus, Limits, Terminator, WorkloadId, WorkloadSpec, WorkloadStatus,
     MAX_WORKLOADS,
 };
-pub use capability::{MintedToken, Scope, TokenError, TokenStore, Verified, MAX_TOKEN_LEN};
+pub use capability::{
+    MintedToken, RevokeOutcome, Scope, TokenError, TokenInfo, TokenStore, Verified, MAX_TOKEN_LEN,
+};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use computer::{
-    AgentHandle, AuditExport, Computer, ComputerError, InputError, Metrics, Status,
+    AgentHandle, AuditExport, AuditStatus, Computer, ComputerError, GuardReport, InputError,
+    Metrics, RevokedAll, Status,
 };
 pub use ids::{ComputerId, IdError, TenantId};
 pub use local::{LocalConfig, LocalXvfbBackend};

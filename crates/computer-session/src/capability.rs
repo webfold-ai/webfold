@@ -24,8 +24,12 @@ pub enum Scope {
     View,
     /// Watch, take over, inject input while holding the takeover, hand back.
     Control,
-    /// Operator actions: force-revoke, suspend, unsuspend, read the audit trail.
+    /// Operator actions: force-revoke, suspend, unsuspend, read the audit trail, list and revoke
+    /// tokens.
     Operator,
+    /// The agent's own credential: ask to resume after a handback, and query whether it may
+    /// inject (the fencing epoch). It cannot watch, take over, or administer anything.
+    Agent,
 }
 
 impl Scope {
@@ -35,6 +39,7 @@ impl Scope {
             Scope::View => "view",
             Scope::Control => "control",
             Scope::Operator => "operator",
+            Scope::Agent => "agent",
         }
     }
 
@@ -44,6 +49,7 @@ impl Scope {
             "view" => Some(Scope::View),
             "control" => Some(Scope::Control),
             "operator" => Some(Scope::Operator),
+            "agent" => Some(Scope::Agent),
             _ => None,
         }
     }
@@ -128,6 +134,34 @@ struct Record {
     revoked: bool,
 }
 
+/// What a listing shows about a token: never the secret, never its hash.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TokenInfo {
+    /// Public id.
+    pub id: String,
+    /// Scope.
+    pub scope: Scope,
+    /// Expiry on the Computer's clock (milliseconds).
+    pub expires_at_ms: u64,
+    /// Whether it was revoked (revoked tokens are kept, marked, until they would have expired).
+    pub revoked: bool,
+}
+
+/// What a revocation did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RevokeOutcome {
+    /// The token was live and is now revoked.
+    Revoked,
+    /// The token was already revoked (or expired): nothing changed.
+    AlreadyRevoked,
+    /// No such token in this store.
+    Unknown,
+}
+
+/// Most records kept, revoked tombstones included. Past this, revoked tombstones are dropped
+/// oldest-expiry first, so churn cannot grow the store without bound.
+const MAX_RECORDS_FACTOR: usize = 4;
+
 /// All tokens of one Computer.
 pub struct TokenStore {
     by_id: HashMap<String, Record>,
@@ -167,7 +201,7 @@ impl TokenStore {
             return Err(TokenError::BadTtl);
         }
         self.purge(now_ms);
-        if self.by_id.len() >= self.max_live {
+        if self.live_count(now_ms) >= self.max_live {
             return Err(TokenError::TooMany);
         }
         let mut raw = [0u8; 8 + 32];
@@ -250,12 +284,19 @@ impl TokenStore {
 
     /// Revokes one token by public id. Returns whether it existed.
     pub fn revoke(&mut self, id: &str) -> bool {
+        self.revoke_outcome(id, 0) != RevokeOutcome::Unknown
+    }
+
+    /// Revokes one token by public id and says what happened. Idempotent: a second revocation is
+    /// `AlreadyRevoked`, and a token that expired on its own counts as already dead.
+    pub fn revoke_outcome(&mut self, id: &str, now_ms: u64) -> RevokeOutcome {
         match self.by_id.get_mut(id) {
+            None => RevokeOutcome::Unknown,
+            Some(r) if r.revoked || now_ms >= r.expires_at_ms => RevokeOutcome::AlreadyRevoked,
             Some(r) => {
                 r.revoked = true;
-                true
+                RevokeOutcome::Revoked
             }
-            None => false,
         }
     }
 
@@ -266,10 +307,63 @@ impl TokenStore {
         }
     }
 
-    /// Drops expired and revoked records.
-    pub fn purge(&mut self, now_ms: u64) {
+    /// Revokes every live token except those whose id is in `keep`. Returns the ids revoked.
+    pub fn revoke_all_except(&mut self, keep: &[&str], now_ms: u64) -> Vec<String> {
+        let mut out = Vec::new();
+        for (id, r) in &mut self.by_id {
+            if !r.revoked && now_ms < r.expires_at_ms && !keep.contains(&id.as_str()) {
+                r.revoked = true;
+                out.push(id.clone());
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// A listing of the stored tokens (live and revoked, not expired), oldest expiry first. No
+    /// secrets, no hashes.
+    pub fn list(&self, now_ms: u64) -> Vec<TokenInfo> {
+        let mut v: Vec<TokenInfo> = self
+            .by_id
+            .iter()
+            .filter(|(_, r)| now_ms < r.expires_at_ms)
+            .map(|(id, r)| TokenInfo {
+                id: id.clone(),
+                scope: r.scope,
+                expires_at_ms: r.expires_at_ms,
+                revoked: r.revoked,
+            })
+            .collect();
+        v.sort_by(|a, b| (a.expires_at_ms, &a.id).cmp(&(b.expires_at_ms, &b.id)));
+        v
+    }
+
+    /// Unrevoked, unexpired tokens.
+    pub fn live_count(&self, now_ms: u64) -> usize {
         self.by_id
-            .retain(|_, r| !r.revoked && now_ms < r.expires_at_ms);
+            .values()
+            .filter(|r| !r.revoked && now_ms < r.expires_at_ms)
+            .count()
+    }
+
+    /// Drops expired records. Revoked ones stay (marked) until they would have expired, so a repeat
+    /// revocation is recognised and listings are honest, but they are capped.
+    pub fn purge(&mut self, now_ms: u64) {
+        self.by_id.retain(|_, r| now_ms < r.expires_at_ms);
+        let cap = self.max_live.saturating_mul(MAX_RECORDS_FACTOR);
+        if self.by_id.len() > cap {
+            let mut dead: Vec<(u64, String)> = self
+                .by_id
+                .iter()
+                .filter(|(_, r)| r.revoked)
+                .map(|(id, r)| (r.expires_at_ms, id.clone()))
+                .collect();
+            dead.sort();
+            let excess = self.by_id.len() - cap;
+            for (_, id) in dead.into_iter().take(excess) {
+                self.by_id.remove(&id);
+            }
+        }
     }
 
     /// Number of stored records.

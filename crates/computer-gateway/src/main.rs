@@ -1,5 +1,7 @@
 //! `computer-gateway`: `computer-gateway [--config FILE.json]` or `--print-default-config`.
 
+use computer_gateway::audit::GatewayAudit;
+use computer_gateway::config::TamperPolicy;
 use computer_gateway::{server, AppState, GatewayConfig};
 use computer_session::{ComputerManager, LocalConfig, LocalXvfbBackend, ManagerLimits};
 use std::sync::Arc;
@@ -52,13 +54,48 @@ async fn run() -> Result<(), String> {
     if reaped > 0 {
         tracing::warn!(reaped, "removed sessions left by a previous gateway");
     }
-    let mgr = Arc::new(ComputerManager::new(
+    let audit = match &cfg.audit {
+        Some(a) => {
+            let ga = GatewayAudit::open(a)?;
+            let rec = ga.recover();
+            tracing::info!(
+                sealed = rec.sealed.len(),
+                already_sealed = rec.already_sealed.len(),
+                suspect = rec.suspect.len(),
+                errors = rec.errors.len(),
+                verify_with = %ga.verifier_key(),
+                "audit recovery finished"
+            );
+            for (id, e) in &rec.errors {
+                tracing::error!(computer = %id, error = %e, "audit record could not be examined");
+            }
+            for (id, e) in &rec.suspect {
+                tracing::error!(computer = %id, error = %e, "audit record is suspected tampered with and was quarantined");
+            }
+            if rec.has_suspects() && a.on_tamper == TamperPolicy::Refuse {
+                return Err(format!(
+                    "{} audit record(s) are suspected tampered with (see the log); investigate, then remove their .quarantined markers, or set audit.on_tamper to \"quarantine\"",
+                    rec.suspect.len()
+                ));
+            }
+            Some(ga)
+        }
+        None => {
+            tracing::warn!("audit is in memory only: a restart loses it and nothing is anchored");
+            None
+        }
+    };
+    let mut manager = ComputerManager::new(
         Arc::new(backend),
         ManagerLimits {
             max_total: cfg.max_computers,
             max_per_tenant: cfg.max_computers_per_tenant,
         },
-    ));
+    );
+    if let Some(ga) = &audit {
+        manager = manager.with_audit(ga.factory());
+    }
+    let mgr = Arc::new(manager);
     let state = AppState::new(cfg.clone(), mgr.clone());
     let listener = server::bind(cfg.listen)
         .await
@@ -84,5 +121,8 @@ async fn run() -> Result<(), String> {
     tracing::info!("shutting down; closing every Computer");
     let m = mgr.clone();
     let _ = tokio::task::spawn_blocking(move || m.close_all("gateway_shutdown")).await;
+    if let Some(ga) = audit {
+        let _ = tokio::task::spawn_blocking(move || ga.drain(Duration::from_secs(10))).await;
+    }
     Ok(())
 }
