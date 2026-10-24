@@ -6,7 +6,10 @@
 //! `at-spi2-registryd`) inside one private `0700` directory, hands out the two addresses, and
 //! removes every process and socket again.
 //!
-//! * The workload gets `DBUS_SESSION_BUS_ADDRESS` and `AT_SPI_BUS_ADDRESS` ([`A11yBus::workload_env`]).
+//! * The workload gets `DBUS_SESSION_BUS_ADDRESS` ([`A11yBus::workload_env`]). The accessibility bus
+//!   address is not exported as `AT_SPI_BUS_ADDRESS` (Qt 6 then skips the session bus and never
+//!   registers); the embedder publishes it as the `AT_SPI_BUS` property of the display's root
+//!   window, as a desktop session does, and the session bus serves `org.a11y.Bus` as well.
 //! * The host-side perception connects to the same accessibility bus **by address**
 //!   (`atspi_perception::Perception::connect_address`), never through whatever session bus the
 //!   gateway process happens to have.

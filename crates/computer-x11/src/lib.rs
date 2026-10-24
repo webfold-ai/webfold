@@ -18,7 +18,9 @@ mod pristine;
 mod ready;
 mod xvfb;
 
-pub use connect::{write_xauthority, Cookie, DisplayAddr, X11Error, AUTH_NAME, COOKIE_LEN};
+pub use connect::{
+    write_xauthority, ActiveWindow, Cookie, DisplayAddr, X11Error, AUTH_NAME, COOKIE_LEN,
+};
 pub use frames::{CaptureMode, FrameOptions, ShmPolicy, X11Frames};
 pub use input::X11Input;
 pub use pristine::assert_pristine;

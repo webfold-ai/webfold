@@ -19,7 +19,7 @@ pub use agent::{
 };
 pub use audit::{AuditEntry, AuditLog, Outcome};
 pub use error::{ActError, ActErrorCode, Error};
-pub use gate::{ActGate, GateFuture};
+pub use gate::{ActGate, ActiveWindow, ActiveWindowInfo, GateFuture};
 pub use journal::AuditJournal;
 pub use node::{Bounds, NodeId, NodeRef, UiNode};
 pub use session::{validate_burst_len, DesktopSession, Guard, UinputActuator};
