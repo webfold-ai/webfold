@@ -15,6 +15,9 @@ computer-rfb = { path = "../computer-rfb" }
 computer-session = { path = "../computer-session" }
 computer-oci = { path = "../computer-oci" }
 computer-microvm = { path = "../computer-microvm" }
+computer-exec = { path = "../computer-exec" }
+computer-wasm = { path = "../computer-wasm" }
+subtle = "2"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws", "query"] }
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio", "server", "http1", "service"] }
