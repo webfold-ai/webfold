@@ -28,12 +28,16 @@ contradicts its anchors.
 | piece | where | status |
 |---|---|---|
 | `AuditSink` trait; `FileAuditSink` (`flock`, `write`+`sync_data` before `Ok`, partial write rolled back, poisoned on an unknowable failure, torn tail refused unless explicitly repaired, `0600`/`0700`, dir `fsync`) | `computer-audit` | enforced+tested |
-| `HttpAuditSink` (canonical JSON, Standard Webhooks/Svix signature, bounded `std::net` client, no vendor SDK) | `computer-audit` | enforced+tested against a local receiver; **not** against the production service; `http://` only |
+| `HttpAuditSink` (canonical JSON, Standard Webhooks/Svix signature, bounded `std::net` client, no vendor SDK) | `computer-audit` | enforced+tested against a local receiver and the reference receiver; **not** against the production service; `http://` and `https://` (see TLS below) |
 | Signed anchors: C2SP signed-note, tlog-checkpoint shaped, Ed25519, own previous-anchor chain | `computer-audit::anchor` | enforced+tested (including the published Go `note` test vector) |
 | `AnchorSink`: `FileAnchorSink` (refuses a location inside the audit directory), `HttpAnchorClient` (`HttpAnchorSink`) | `computer-audit` | file: enforced+tested; HTTP: enforced+tested against a local receiver |
-| `KeyProvider`: `FileKeyProvider` (development) | `computer-audit::keys` | enforced+tested. A `kleis`-backed provider and a remote signer are **documented-only** |
+| `KeyProvider`: `FileKeyProvider` (development), `KleisKeyProvider` (seed unsealed from `kleis` into memory), `RemoteKeyProvider` (key in `computer-audit-signer`, another process or uid) | `computer-audit::{keys,kleis,signer}` | enforced+tested; kleis against a live `kleis serve` built from the checkout, the signer across a real uid boundary (root only) |
+| `TrustSet`: pinned keys with validity windows, revocation times and signed rotation notes (`RotationNote`); `verify`, the receiver and gateway recovery use it; CLI `--trust`, `rotate`, `trust` | `computer-audit::trust` | enforced+tested |
+| `TlsHttp` / `AutoHttp`: rustls (ring) client for `https://` sinks, private CA bundle and/or system roots, optional SPKI pin | `computer-audit::tls` | enforced+tested against a local TLS server with a throwaway PKI |
+| `computer-audit-receiver`: reference receiver (auth, idempotent by seq+content, gap/conflict answers, anchors checked on arrival, full verification when sealed) | `computer-audit::receiver`, bin | enforced+tested end to end; it is a reference, not the production audit-chain service |
+| `computer-audit-signer`: signs only canonical anchor notes that continue what it signed before, with its own clock as the time authority | `computer-audit::signer`, bin | enforced+tested |
 | `DurableAudit`: the hook the Computer calls; anchors on the first event, every transition/token revocation, every N events, on an interval, and a final sealing anchor | `computer-audit::pipeline` | enforced+tested |
-| `Replicator`: tails the local files to the HTTP sinks with backoff; local log is the outbox | `computer-audit::replicator` | enforced+tested (receiver outage, receiver holding different history) |
+| `Replicator`: tails the local files to the HTTP sinks; local log is the outbox; persists its acknowledged position (resumes after a restart), bounds batches by events and bytes, jittered backoff, starts over when the receiver says it lost data | `computer-audit::replicator` | enforced+tested (receiver outage, restart, receiver amnesia, different history, bounded batches) |
 | `verify_with_anchor` and `computer-audit verify` | `computer-audit::verify`, bin | enforced+tested (matrix below) |
 | Crash recovery (`recover_and_seal`, `recover_directory`) with typed `TamperSuspected` and a persistent quarantine | `computer-audit::recover` | enforced+tested |
 | Gateway wiring: `audit` config, recovery at start (`on_tamper`: `refuse` or `quarantine`), a Computer is not started if its audit cannot be made durable, Computers close if it stays broken | `computer-gateway`, `computer-session` | enforced+tested |
@@ -117,10 +121,34 @@ more than `max-unanchored` events sit behind the newest anchor. For zero window 
   and a key inside the audit or anchor directory. A development key still lives in the gateway's memory, so it
   protects against an attacker who can write the audit directory (a compromised workload, a restored backup, an
   operator with disk access), not against one who owns the gateway process.
-* **Production: documented-only.** (1) A `kleis` `sec` secret holding the Ed25519 seed, read once at start through
-  `kleis`'s wire and sealed at rest by `seal`; the seed then sits in gateway memory, like the file key but with no
-  copy on the gateway's disk. (2) Better, a signing service that never hands the key over, behind the same
-  `KeyProvider::sign` trait. Neither is built; `KeyProvider` is the seam.
+* **`kleis` (`key_kleis`).** `kleis` has no signing operation: it stores secrets sealed at rest (`sec`/`seal`) and
+  returns them over a Vault-KV-shaped wire to a holder of a tenant root token. `KleisKeyProvider` therefore
+  *unseals the Ed25519 seed into the gateway's memory once at start* (transient copies zeroized). That removes the
+  key from the gateway's disk and config and makes it revocable by rotating the token; it does **not** protect
+  against whoever can read the gateway's memory (same uid with `ptrace`, a core dump, swap). The token file must
+  not lie inside the audit or anchor directories.
+* **A signer process (`key_signer`).** The real boundary: `computer-audit-signer` holds the key in another process
+  and, in a deployment, another uid; the gateway holds a shared secret and the signer's public key. Requests and
+  replies carry HMAC-SHA256 over a nonce and timestamp (replay, stale and swapped messages are refused; a squatter
+  on the socket cannot forge a reply). The unix socket answers only listed peer uids (`SO_PEERCRED`). The signer
+  is not a signing oracle: it signs only canonical anchor notes that continue the last anchor it signed for that
+  Computer (next sequence number, matching previous-anchor digest, nothing after a seal), refuses a *different*
+  anchor for a sequence number it already signed (`equivocation`: a rolled-back gateway cannot get a second
+  history signed), and refuses anchors whose time is more than `max_skew` from **its own** clock, so a compromised
+  gateway cannot obtain back-dated signatures. The price: if the signer signed anchor *n* and the gateway died
+  before storing it, the replacement for *n* is refused until an operator runs `computer-audit-signer reset-state`
+  (or `allow_reissue_latest` is set). A dead or hung signer costs one timeout, then a circuit breaker fails fast;
+  the pipeline reports `Degraded` and after `fail_grace` the Computer closes: **no signer, no Computer**.
+* **Rotation and revocation (`trust_list`, `computer-audit rotate|trust`).** A `RotationNote` is a signed note, signed
+  by the old key, naming the new key, the instant it takes over and a grace period. A verifier that pins only the
+  oldest key and is given the notes derives the rest, in any order; a note counts only if its signer is trusted and
+  unrevoked at its effective time. Keys may carry `valid_from`/`valid_until`/`revoked_at`; an anchor signed outside
+  its key's window fails with `anchor_key_revoked|expired|not_yet_valid` (exit 12). Limits: the time checked is
+  the one the *signer* wrote into the anchor, so a thief of a key can write any time into what they sign; what
+  stops them is the chain (anchors never go backwards, a forged parallel series is caught by the receiver's and the
+  witness's copies) and, with the signer process, the signer's own clock. Choose a revocation time as the moment of
+  the last anchor you still believe. Revoking a key does not revoke keys derived from it: revoke those as well. The
+  gateway refuses to start if its signing key is not in the trust list.
 * **The anchor store must be in a different trust domain**: another host, or a volume that a restore of the log's
   volume does not rewind, or the platform's audit-chain service. The gateway warns when both directories share a
   device. `FileAnchorSink::open_outside_of` refuses a location inside the audit directory. Same-volume anchors
@@ -235,21 +263,40 @@ POST <anchor_url>   the signed note, text/plain; Idempotency-Key: <id>/<seq>
                     2xx stored · 409 a different note has this seq · the receiver should verify the signature and store append-only
 ```
 
-The signature matches an independent HMAC computation and the `svix-wire` wire contract. TLS is not in this
-crate: use a local sidecar or the mesh, or supply an `HttpTransport`.
+The signature matches an independent HMAC computation and the `svix-wire` wire contract. The reference receiver
+(`computer-audit-receiver`, `receiver.rs`) adds: `409 {"error":"gap","expected":N}` when it holds fewer events than
+the batch assumes (the sender starts over from the beginning; the receiver skips what it has), `409 conflict` plus an
+`ALARM` file for a different event at a held sequence number, `425` for an anchor whose events have not arrived,
+`409 contradicts_log` for a signed anchor that disagrees with the stored events, `422 key_revoked|key_expired|…`
+for keys outside their window, and a full `verify_with_anchor` when the sealing anchor arrives
+(`GET /v1/verify?computer=ID` runs it on demand).
+
+**TLS.** `TlsHttp` (rustls, `ring` provider, TLS 1.2/1.3) always verifies chain and name. Trust anchors are the
+configured CA bundle and/or the system roots; the public Mozilla list is deliberately not bundled. An optional SPKI
+pin is checked in addition to the chain. The handshake completes before any request byte is sent; plain HTTP on a
+TLS port is a handshake error; redirects are not followed; secrets in URLs are refused. No client certificates (the
+receiver authenticates the gateway by bearer token and webhook signature). The platform's `safe-fetch` (async
+`reqwest`, private-address filtering, DNS pinning) is **not** linked here: the sinks need only an `HttpTransport`,
+and a `SafeFetchTransport` adapter in `hosting-runtime` would replace `AutoHttp` without touching a sink.
 
 ## Not built / honest limits
 
-* **Power-loss durability is not tested.** `kill -9` and real kernel write failures are (below); losing the page
-  cache is not reproducible here. It rests on `write`+`sync_data`+directory `fsync` as in `kleis`.
+* **Power loss** is tested on a loop-mounted ext4 image (`tests/powerloss.rs`, root only, at most 48 MB): the writer
+  is stopped, the loop device's backing file (the blocks the filesystem has actually written, not its page cache)
+  is copied, the copy is mounted (journal replay) and checked: every acknowledged event and anchor is there, the
+  chain and the anchors verify. A control writer that never syncs loses its data in the same experiment, so the
+  method can see loss. What it is not: a device that reorders or drops writes it acknowledged (`dm-flakey` and
+  `dm-log-writes` are not available in the sandbox), and it covers ext4 only.
 * One log file per Computer, no rotation (a Computer lives at most 24 h).
 * The audit endpoint reads the log under the Computer's lock; use the files and the CLI for large records.
-* Mint events are not audited (revocations are); the replicator resends from the start after a restart (receivers
-  are idempotent); records sealed locally but never shipped before a crash are not re-shipped automatically.
-* `https://` sinks, a `kleis` or remote-signer `KeyProvider`, the audit-chain service endpoint, and a `reship`
-  command are not built.
-* Key rotation: `verify` accepts several `--pubkey`s, but the gateway signs with one key and there is no rotation
-  procedure beyond restarting with a new key (old records verify with the old public key).
+* Shipping: the replicator persists its acknowledged position per Computer (default `ship.state` next to the log;
+  advisory: a state that does not match the log is ignored and everything is re-sent, which receivers tolerate). A
+  record sealed locally but not fully shipped before a crash is shipped again after the next start only if
+  recovery sees it (sealed records are re-queued by `recover`); there is no separate `reship` command.
+* Not built: the production audit-chain service endpoint (the reference receiver stands in), an `hosting-runtime`
+  `safe-fetch` transport adapter, client TLS certificates, and multi-node receivers.
+* Cargo note for contributors: worktrees that share one `CARGO_TARGET_DIR` and have the same crate layout collide
+  on first-party artifacts; `cargo clean -p computer-takeover -p computer-session` clears a stale mix.
 
 ## Tests
 
@@ -259,7 +306,9 @@ a process in the middle of a single multi-megabyte `write` (real torn tails; in 
 one, and repair removed it), races threads and processes for the lock, and runs a writer under `RLIMIT_FSIZE` so the
 kernel itself fails the write partway (the partial record is rolled back). ENOSPC during an append or an anchor
 publish, a failed rollback and a failed `fsync` are injected in unit tests. `crates/computer-gateway/tests/audit_e2e.rs`
-drives all of it through a live gateway, including the binary's start policy.
+drives all of it through a live gateway, including the binary's start policy. `audit_backends.rs` does the same for the
+key sources (signer, live kleis), a rotation with a trust list, and `https://` shipping to the reference receiver.
+`tests/{rotation,tls,signer,kleis,receiver,powerloss}.rs` in `computer-audit` cover the pieces above.
 
 ### Mutation checks
 

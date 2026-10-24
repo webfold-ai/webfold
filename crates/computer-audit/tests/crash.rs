@@ -10,8 +10,8 @@
 //!
 //! The "child" is this test binary re-executed with an environment variable: no extra binary.
 //! What this cannot show: power loss. `kill -9` leaves the page cache intact, so it proves torn-write
-//! recovery and lock release, not that an `fsync`ed record survives a cut power cord; that rests on
-//! `write` + `sync_data` + directory `fsync` exactly as in kleis, and is not tested here.
+//! recovery and lock release, not that an `fsync`ed record survives a cut power cord; that is
+//! `powerloss.rs` (a loop-mounted ext4 image).
 
 mod common;
 
