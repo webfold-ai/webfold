@@ -274,6 +274,13 @@ impl Drop for FakeAdbServer {
     }
 }
 
+fn socket_matches(pattern: &str, name: &str) -> bool {
+    match pattern.strip_suffix('*') {
+        Some(prefix) => name.starts_with(prefix),
+        None => pattern == name,
+    }
+}
+
 type SocketHandler = Arc<dyn Fn(TcpStream) + Send + Sync>;
 
 /// A small simulated device for the fake server.
@@ -285,8 +292,10 @@ pub struct SimpleAndroid {
 /// What [`SimpleAndroid`] holds.
 #[derive(Debug)]
 pub struct SimpleState {
-    /// Natural (rotation 0) size.
+    /// Natural (rotation 0) size, which `wm size` changes.
     pub natural: (u16, u16),
+    /// The size `wm size reset` returns to.
+    pub physical: (u16, u16),
     /// Density.
     pub dpi: u16,
     /// `sys.boot_completed`.
@@ -326,6 +335,7 @@ impl SimpleAndroid {
         Arc::new(Self {
             state: Mutex::new(SimpleState {
                 natural,
+                physical: natural,
                 dpi: 420,
                 booted: true,
                 rotation: Rotation::default(),
@@ -474,7 +484,7 @@ impl FakeAndroid for SimpleAndroid {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .iter()
-            .any(|(n, _)| n == name)
+            .any(|(n, _)| socket_matches(n, name))
     }
 
     fn abstract_socket(&self, name: &str, stream: TcpStream) -> bool {
@@ -483,7 +493,7 @@ impl FakeAndroid for SimpleAndroid {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .iter()
-            .find(|(n, _)| n == name)
+            .find(|(n, _)| socket_matches(n, name))
             .map(|(_, h)| h.clone());
         match h {
             Some(h) => {

@@ -15,6 +15,9 @@ computer-rfb = { path = "../computer-rfb" }
 computer-x11 = { path = "../computer-x11" }
 input-gate.workspace = true
 mobile-perception.workspace = true
+computer-adb = { path = "../computer-adb" }
+computer-scrcpy = { path = "../computer-scrcpy" }
+sha2 = "0.10"
 
 [lints.clippy]
 unwrap_used = "deny"

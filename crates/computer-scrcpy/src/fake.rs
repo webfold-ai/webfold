@@ -62,6 +62,12 @@ impl FakeScrcpy {
         dev.on_socket(&format!("scrcpy_{scid:08x}"), move |s| me.accept(s));
     }
 
+    /// Registers the server under every `scrcpy_*` socket, for a driver that picks its own id.
+    pub fn install_any(&self, dev: &SimpleAndroid) {
+        let me = self.clone();
+        dev.on_socket("scrcpy_*", move |s| me.accept(s));
+    }
+
     /// Control messages received, in order.
     pub fn control_log(&self) -> Vec<Message> {
         lock(&self.inner.state).control.clone()

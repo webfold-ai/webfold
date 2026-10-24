@@ -467,8 +467,10 @@ dependencies = [
 name = "computer-android"
 version = "0.1.0"
 dependencies = [
+ "computer-adb",
  "computer-mobile-core",
  "computer-rfb",
+ "computer-scrcpy",
  "computer-session",
  "computer-takeover",
  "computer-x11",
@@ -476,6 +478,7 @@ dependencies = [
  "mobile-action",
  "mobile-perception",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -504,7 +507,9 @@ name = "computer-gateway"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "computer-android",
  "computer-audit",
+ "computer-mobile-core",
  "computer-rfb",
  "computer-session",
  "computer-takeover",
@@ -512,6 +517,8 @@ dependencies = [
  "futures-util",
  "hyper",
  "hyper-util",
+ "input-gate",
+ "mobile-action",
  "rcgen",
  "rustls",
  "serde",
